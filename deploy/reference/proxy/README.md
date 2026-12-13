@@ -9,9 +9,11 @@ The checklist, the rules, the file layout and how to run it are in the operator 
 [Run QAuth behind a reverse proxy](https://docs.qauth.dev/operate/reverse-proxy/)
 (`apps/docs-site/src/content/docs/operate/reverse-proxy.md`).
 
-- `nginx.conf` and `qauth/` are QAuth's rules. Do not edit them.
+- `nginx.conf` and `qauth/` are QAuth's rules. Do not edit them. `qauth/realm.conf` serves a realm
+  host, and `qauth/challenge.conf` a hosted bot challenge's challenge host (#1021).
 - `site/` holds the three files you edit: the upstream addresses, the realm hosts and a hosted bot
-  challenge's script hosts (empty by default).
+  challenge's challenge host, the provider's script hosts it alone allows and the realm origins
+  that may frame it (empty by default).
 - `docker-compose.yml` at the root runs this configuration as the `proxy` service:
   `docker compose --profile proxy up -d`, with your copies of `site/` in `proxy/site/` and the
   certificate in `proxy/certs/`.

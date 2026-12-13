@@ -4,7 +4,7 @@ description: The checklist and the rules a reverse proxy in front of QAuth follo
 sidebar:
   label: Reverse proxy
   order: 10
-lastVerified: '2026-12-10'
+lastVerified: '2026-12-13'
 ---
 
 QAuth runs behind a reverse proxy ([ADR-019](/reference/records/adr/019-deployment-topology-and-trust-boundaries/),
@@ -46,13 +46,16 @@ Each item is a rule [below](#the-rules). The reference configuration meets every
       `Set-Cookie` comes back from it (rule 5).
 - [ ] Every `/ui/*` answer, errors and the proxy's own included, carries the ceremony
       `Content-Security-Policy`, `Referrer-Policy: no-referrer` and `Cache-Control: no-store`
-      in place of the app's. Only a content-hashed asset may be `immutable` (rule 6).
+      in place of the app's. Only a content-hashed asset may be `immutable`, and only the
+      interaction page may add a `frame-src`, the challenge host's origin (rule 6).
 - [ ] No upstream can make the proxy fetch another location (rule 7).
 - [ ] The first hop overwrites `X-Forwarded-For`, `X-Forwarded-Host` and `X-Forwarded-Proto`,
       removes the other forwarding headers, and `TRUST_PROXY` names the proxy (rule 8).
 - [ ] `/metrics`, `/internal/*` and their variants get `404` (rule 9).
 - [ ] Certificates are mounted as files (rule 10), and `X25519MLKEM768` comes first in the TLS
       groups (rule 11).
+- [ ] A hosted bot challenge, if the auth server runs one, runs on a challenge host of its own,
+      and no realm page names a provider's host (rule 12).
 - [ ] The auth server and the ceremony app are reachable only through the proxy.
 - [ ] `node scripts/check-proxy.mjs https://<realm host>` passes.
 
@@ -60,7 +63,8 @@ Each item is a rule [below](#the-rules). The reference configuration meets every
 
 1. **Realm hosts only.** Every realm's host goes to the auth server. The match is case-insensitive
    and ignores the port. Any other host gets `421 Misdirected Request`, with no realm context. Only
-   `/health` and `/ready` answer on every host. They go to the auth server.
+   `/health` and `/ready` answer on every host. They go to the auth server. A hosted bot
+   challenge's challenge host, when one is set up, has rules of its own (rule 12).
 2. **Route on the normalised path.** Merge repeated slashes, decode the percent-escapes of
    unreserved characters, and resolve `.` and `..` segments. Then match case-sensitively. Send the
    upstream the normalised path, not the raw request target, so it cannot read the path
@@ -95,16 +99,13 @@ Each item is a rule [below](#the-rules). The reference configuration meets every
      content. Serve any other file outside that prefix, where it gets `no-store`. The reference
      app's build already does this.
 
-   - One exception to the policy: a hosted bot-challenge provider's script hosts (ADR-019
-     Decision 5). The list is empty by default, and the built-in proof of work needs none. When
-     the auth server runs `BOT_CHALLENGE_PROVIDER=hosted`, the operator may name the provider's
-     hosts, and the proxy adds them to `script-src` and `frame-src` on the interaction page,
-     `/ui/interaction/*`, where a person signs in and signs up. No other path gets them, but a
-     password reset, consent and the logout confirmation share that path, so they get them too. Accept
-     only a list of `https` host sources separated by spaces, such as
-     `https://challenges.cloudflare.com`, and drop any other value whole: a `;` in it would end
-     the directive and add another. By naming hosts, the operator accepts that the provider's
-     script runs where passwords are typed, as part of the realm's trusted computing base.
+   - One addition to the policy, on the interaction page, `/ui/interaction/*`, alone: the origin
+     of a hosted bot challenge's challenge host as `frame-src` (rule 12, ADR-019 Decision 5). It
+     is unset by default, and the built-in proof of work needs none. Nothing else is ever added,
+     and no script source at all: a provider's script never runs on a realm host, so a password
+     reset, consent and the logout confirmation, which share the path, run none either. Accept
+     only one `https` origin, with no wildcard and no path, and drop any other value whole: a `;`
+     in it would end the directive and add another.
 7. **Let no upstream steer the proxy.** Ignore every response header that asks the proxy to fetch
    another location or file internally: nginx's `X-Accel-Redirect` and the other `X-Accel-*`
    headers, or their equivalent in another proxy. Otherwise the ceremony app could have the proxy
@@ -133,6 +134,33 @@ Each item is a rule [below](#the-rules). The reference configuration meets every
     groups, with the classical groups after it for a client without it.
     [TLS key exchange](/operate/tls-key-exchange/) configures common proxies and checks the result
     from outside.
+12. **Run a hosted bot challenge on a challenge host of its own.** Only when the auth server runs
+    `BOT_CHALLENGE_PROVIDER=hosted` (ADR-019 Decision 5). The captcha step's page frames
+    `/ui/challenge/` from the challenge host, and that document alone loads the provider's
+    script, on an origin where no password, code or consent is typed and to which QAuth's
+    `__Host-` cookies are never sent. The ceremony app's `CEREMONY_CHALLENGE_ORIGIN` names the
+    same origin as the interaction page's `frame-src` (rule 6). It is one origin for every realm,
+    so every realm host that runs a hosted challenge names that same one. The ceremony app frames
+    none on a realm host's own origin. The challenge host:
+    - sends `/ui/challenge/` and `/ui/assets/*` to the ceremony app, and answers every other path,
+      health endpoints included, `404`. A realm host answers `/ui/challenge/*` `404`;
+    - strips cookies both ways, as rule 5 does, and refuses rule 3's disguised separators;
+    - sets on `/ui/challenge/`, replacing whatever the app sent,
+      `Content-Security-Policy: default-src 'none'; base-uri 'none'; script-src 'self' <hosts>; style-src 'self' <hosts>; img-src 'self' data:; connect-src <hosts>; frame-src <hosts>; form-action 'none'; object-src 'none'; frame-ancestors <realm origins>`,
+      `Referrer-Policy: strict-origin` (the provider checks the host its widget runs on) and
+      `Cache-Control: no-store`. `<hosts>` are the provider's script hosts, `https` host sources
+      separated by spaces, such as `https://challenges.cloudflare.com` for Turnstile or
+      `https://hcaptcha.com https://*.hcaptcha.com` for hCaptcha, and `<realm origins>` the
+      `https` origins of the realms whose pages frame it. Without a valid value for both, it
+      answers `404`;
+    - sets on `/ui/assets/*`
+      `Content-Security-Policy: default-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`,
+      `Referrer-Policy: no-referrer` and rule 6's `Cache-Control`.
+
+    Register the challenge host, not a realm host, with the provider: its widget runs there. Give
+    the challenge host a domain of its own when you can. On a subdomain of a realm's domain it is
+    the same site as the realm, and a browser sends the realm's `SameSite=Lax` session cookie with
+    a request from the same site.
 
 ## The reference configuration
 
@@ -141,9 +169,10 @@ Each item is a rule [below](#the-rules). The reference configuration meets every
 | `nginx.conf`               | No       | The `http` block: path normalisation, the separator, `Cache-Control` and CSP maps, and the default server (421, health).   |
 | `qauth/realm.conf`         | No       | The rules of a realm host: path variants, internal paths, `/ui/*` and its headers, and everything else to the auth server. |
 | `qauth/proxy-headers.conf` | No       | `Host`, the forwarded headers and the ignored `X-Accel-*` headers, for every proxied location.                             |
+| `qauth/challenge.conf`     | No       | The rules of a hosted bot challenge's challenge host: the frame document, the assets, and `404` for everything else.       |
 | `site/upstreams.conf`      | Yes      | The addresses of the auth server and the ceremony app.                                                                     |
 | `site/realms.conf`         | Yes      | The realm hosts and their certificate paths. The hosts in it are examples.                                                 |
-| `site/bot-challenge.conf`  | Yes      | A hosted bot-challenge provider's script hosts, per realm host. Empty by default.                                          |
+| `site/bot-challenge.conf`  | Yes      | A hosted bot challenge: its challenge host, the provider's hosts, and the host's server block. Empty by default.           |
 | `test/`                    | No       | The two CI suites and their stub upstream ([The tests](#the-tests)).                                                       |
 
 Inside the container the files sit at `/etc/nginx/nginx.conf`, `/etc/nginx/qauth/` and
@@ -159,17 +188,41 @@ nginx resolves the upstream names once, at start, so the auth server and the cer
 resolvable when the proxy starts.
 
 The reference configuration leaves out a plain-HTTP listener and its redirect, and IPv6 listeners.
-A hosted bot-challenge provider's script hosts go in `site/bot-challenge.conf`, by realm host:
+A hosted bot challenge (rule 12) goes in `site/bot-challenge.conf`: the challenge host's origin per
+realm host, the provider's script hosts and the realm origins per challenge host, and the
+challenge host's server block, with a certificate that names it:
 
 ```nginx
-map $host $qauth_bot_challenge_hosts {
-    auth.example.com  "https://challenges.cloudflare.com";
+map $host $qauth_bot_challenge_frame {
+    auth.example.com  "https://challenge.example.net";
     default  "";
+}
+
+map $host $qauth_bot_challenge_hosts {
+    challenge.example.net  "https://challenges.cloudflare.com";
+    default  "";
+}
+
+map $host $qauth_bot_challenge_parents {
+    challenge.example.net  "https://auth.example.com";
+    default  "";
+}
+
+server {
+    listen 443 ssl;
+    http2 on;
+    server_name challenge.example.net;
+
+    ssl_certificate     /etc/nginx/certs/challenge-fullchain.pem;
+    ssl_certificate_key /etc/nginx/certs/challenge-privkey.pem;
+
+    include /etc/nginx/qauth/challenge.conf;
 }
 ```
 
-An existing `site/` directory from an earlier release needs this file, with the empty default,
-or nginx refuses to start.
+An existing `site/` directory from an earlier release needs this file as it ships now, with its
+three maps, or nginx refuses to start. A file from 0.2, which named the provider's script hosts
+per realm host, is one of them: copy the new file, then name the challenge host as above.
 
 ### With Docker Compose
 
@@ -244,16 +297,16 @@ It sends about thirty `GET` requests, one at a time and with no credential, and 
 check: `PASS`, `FAIL` with the reason, or `SKIP`. It exits `0` when every check passes, `1` when
 one fails, and `2` when the arguments are wrong or the realm host does not answer.
 
-| Rule                             | What the script checks                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
-| -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 6, the ceremony headers          | On `/ui/error`, on the interaction page `/ui/interaction/check-proxy`, on a `/ui/` path no page has, and on the stylesheet the page links: one `Content-Security-Policy` with exactly the directives and sources of the policy above (on the interaction page, a bot challenge's `https://` hosts may be added to `script-src` and `frame-src`; a directive given twice fails, since a browser applies the first), `Referrer-Policy: no-referrer`, `Cache-Control: no-store` (on a content-hashed asset, `no-store` or the `immutable` value), and no `Set-Cookie`. |
-| 5, the cookie strip              | `/ui/error` and the interaction page, each with `__Host-qauth_session=…; other=y` and with a `__HOST-QAUTH_` cookie, answer as they do without. The reference ceremony app refuses a request that carries a QAuth cookie, in any case, with `400`, so another answer means the cookie reached it.                                                                                                                                                                                                                                                                   |
-| 2 to 4, routing and the variants | `/%75i/error`, `//ui/error`, `/ui//error`, `/ui/./error`, `/ui/%2E/error` and `/x/../ui/error` answer as `/ui/error` does, under the ceremony headers, with the cookie stripped. `/ui/../.well-known/openid-configuration` answers as discovery does. An encoded slash, a backslash, `/UI/error`, `/Ui/error`, `/%55I/error`, `/ui;x/error` and `/ui` get `404`.                                                                                                                                                                                                    |
+| Rule                             | What the script checks                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
+| -------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 6, the ceremony headers          | On `/ui/error`, on the interaction page `/ui/interaction/check-proxy`, on a `/ui/` path no page has, and on the stylesheet the page links: one `Content-Security-Policy` with exactly the directives and sources of the policy above (on the interaction page, a `frame-src` of one `https://` origin, the challenge host's, may be added, and nothing else; a directive given twice fails, since a browser applies the first), `Referrer-Policy: no-referrer`, `Cache-Control: no-store` (on a content-hashed asset, `no-store` or the `immutable` value), and no `Set-Cookie`. |
+| 5, the cookie strip              | `/ui/error` and the interaction page, each with `__Host-qauth_session=…; other=y` and with a `__HOST-QAUTH_` cookie, answer as they do without. The reference ceremony app refuses a request that carries a QAuth cookie, in any case, with `400`, so another answer means the cookie reached it.                                                                                                                                                                                                                                                                                |
+| 2 to 4, routing and the variants | `/%75i/error`, `//ui/error`, `/ui//error`, `/ui/./error`, `/ui/%2E/error` and `/x/../ui/error` answer as `/ui/error` does, under the ceremony headers, with the cookie stripped. `/ui/../.well-known/openid-configuration` answers as discovery does. An encoded slash, a backslash, `/UI/error`, `/Ui/error`, `/%55I/error`, `/ui;x/error` and `/ui` get `404`.                                                                                                                                                                                                                 |
 
 It sees only what a browser sees. It cannot tell which upstream received a request or what that
 upstream received (rule 8's forwarded headers), a `Set-Cookie` the app sends only in answers the
-script does not ask for, the `X-Accel-*` headers (rule 7), or the hosts and internal paths (rules 1
-and 9). It assumes the reference ceremony app behind `/ui/`: a replacement that does not refuse
+script does not ask for, the `X-Accel-*` headers (rule 7), the hosts and internal paths (rules 1
+and 9), or a challenge host (rule 12). It assumes the reference ceremony app behind `/ui/`: a replacement that does not refuse
 QAuth cookies hides a proxy that passes them on. And a variant the auth server answers `404` looks
 the same as one the proxy refused. The [tests](#the-tests) prove those rules for the reference
 configuration.

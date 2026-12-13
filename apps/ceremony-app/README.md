@@ -19,6 +19,7 @@ alone; the browser posts every answer to the auth server itself.
 | ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `/ui/interaction/{id}` | The start page: the current step of the interaction, read with the id of its path and nothing else, shown by the screen registered for it. `return_to`, `redirect_uri`, `client_id` and every other parameter are ignored. A step with no screen gets the error page (`200`, and a log line naming the step); an ended interaction (`410`), a rate limit (`429`, the auth server's or the app's own, below) or an API failure gets an error page. |
 | `/ui/error`            | The error page a realm may name in `ceremonyApp.errorPage`: the page its `code` and facts name (below), and the `trace_id` the auth server sent, as text. Nothing in its query becomes a link, a form or a redirect.                                                                                                                                                                                                                              |
+| `/ui/challenge/`       | The hosted bot challenge's frame ([#1021]), served on the challenge host alone: an empty document whose script renders a hosted provider's widget and hands its token to the page that frames it (below). The same for every request, with no interaction in it.                                                                                                                                                                                  |
 
 Every error page is `libs/ui`'s `ErrorPage` with the request's trace id, which the log lines carry
 too.
@@ -81,11 +82,13 @@ The document's `lang` and `dir` name it, and every text comes from the catalog,
    endpoint for them is never reached.
 8. `/ui/brand/<light>-<dark>.css` is the stylesheet of a realm's brand colours, made from the path
    alone, `no-store`.
-9. A page answers a navigation only: a request whose `Sec-Fetch-Dest` names anything but `document`
-   (an image, a frame or a fetch, which another site can make a browser send) gets `400` and no
-   page, so it spends none of the browser's step reads. A browser that sends no `Sec-Fetch-Dest` is
-   answered as a navigation.
-10. Every page is `no-store`. A page that fails to render gets a `500` error page and a log line.
+9. `/ui/challenge/` is the hosted bot challenge's frame (`src/server/challenge-frame.ts`), answered
+   to a frame's load alone (`Sec-Fetch-Dest: iframe`, or none), `no-store`. It reads no step.
+10. A page answers a navigation only: a request whose `Sec-Fetch-Dest` names anything but `document`
+    (an image, a frame or a fetch, which another site can make a browser send) gets `400` and no
+    page, so it spends none of the browser's step reads. A browser that sends no `Sec-Fetch-Dest` is
+    answered as a navigation.
+11. Every page is `no-store`. A page that fails to render gets a `500` error page and a log line.
 
 The start page's loader counts each step read it would send against the browser's **step-read
 limit** (`src/server/step-read-limit.ts`; ADR-019 Decision 6, amended by #982): 60 reads a minute
@@ -98,12 +101,13 @@ A request must arrive within 30 s, its headers within 15 s.
 
 ## Settings
 
-| Variable                 | Default          | What it does                                                                                                                                                                                                                                                                                                                                                                            |
-| ------------------------ | ---------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `INTERACTION_API_URL`    | required         | The origin the pages read each step from, such as the realm's public origin. An `http` or `https` origin with no path, credentials, query or fragment.                                                                                                                                                                                                                                  |
-| `CEREMONY_TRUST_PROXY`   | none             | The proxies whose `X-Forwarded-For`, `-Host` and `-Proto` srvx believes: single IP addresses, comma-separated. `true`, hop counts and ranges are refused. Name the proxy in front of the app: otherwise every browser has the proxy's address, and they share one step-read limit. With none, the server logs a warning when it starts; `docker-compose.yml` names the `proxy` service. |
-| `CEREMONY_PSEUDO_LOCALE` | `off`            | `on` installs the test locale `en-XA` (English accented and 30% longer) beside English, for the browser checks. Any other value is refused.                                                                                                                                                                                                                                             |
-| `PORT`, `HOST`           | `3000`, every IP | Where the server listens.                                                                                                                                                                                                                                                                                                                                                               |
+| Variable                    | Default          | What it does                                                                                                                                                                                                                                                                                                                                                                            |
+| --------------------------- | ---------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `INTERACTION_API_URL`       | required         | The origin the pages read each step from, such as the realm's public origin. An `http` or `https` origin with no path, credentials, query or fragment.                                                                                                                                                                                                                                  |
+| `CEREMONY_TRUST_PROXY`      | none             | The proxies whose `X-Forwarded-For`, `-Host` and `-Proto` srvx believes: single IP addresses, comma-separated. `true`, hop counts and ranges are refused. Name the proxy in front of the app: otherwise every browser has the proxy's address, and they share one step-read limit. With none, the server logs a warning when it starts; `docker-compose.yml` names the `proxy` service. |
+| `CEREMONY_PSEUDO_LOCALE`    | `off`            | `on` installs the test locale `en-XA` (English accented and 30% longer) beside English, for the browser checks. Any other value is refused.                                                                                                                                                                                                                                             |
+| `CEREMONY_CHALLENGE_ORIGIN` | none             | The origin of the challenge host a hosted bot challenge runs on ([#1021]), such as `https://challenge.example.com`: never a realm host. Set it only when the auth server runs `BOT_CHALLENGE_PROVIDER=hosted` and the proxy serves that host. An `http` or `https` origin with no path, credentials, query or fragment. Without it, a hosted challenge shows its error state.           |
+| `PORT`, `HOST`              | `3000`, every IP | Where the server listens.                                                                                                                                                                                                                                                                                                                                                               |
 
 An invalid setting stops the server before it listens. `src/server/config.ts` is the one place the
 app reads the environment, and its test holds the list above to the auth server's address and how
@@ -248,8 +252,25 @@ The steps of a registration ([#640]), of an account's verification after its fir
   holds. It hashes `<challenge>:<nonce>` with Web Crypto until the digest has `difficulty` zero
   bits, puts the nonce in `captcha_token` and enables Continue, which is disabled in the page the
   server draws: without JavaScript, or where the script fails, nobody passes, and the page says
-  why. A hosted provider runs the operator's own script, which this app does not ship, so its page
-  shows the error state.
+  why.
+- **Hosted bot challenge** ([#1021], ADR-019 Decision 5): a hosted provider's script never runs on
+  the realm origin, so no page where a password, a code or another secret is typed allows it. The
+  `captcha` step's page frames `/ui/challenge/` on the challenge host
+  (`CEREMONY_CHALLENGE_ORIGIN`), sandboxed with `allow-scripts allow-same-origin allow-popups`:
+  the frame keeps the challenge host's origin, which the providers need, and can neither navigate
+  the page nor post a form. A window it opens keeps the sandbox, so that window cannot navigate the
+  page either. A challenge origin on the page's own host frames nothing: the step shows its error
+  state. `src/enhance/hosted-challenge.js` sends
+  the frame the provider's name, its site key and the page's theme, to the challenge host's origin
+  alone; `src/enhance/challenge-frame.js` loads the provider's script there, renders its widget and
+  sends back the token, which the page takes from that frame and origin alone, puts in
+  `captcha_token`, and enables Continue. The frame renders `turnstile`
+  (`https://challenges.cloudflare.com`) and `hcaptcha` (`https://hcaptcha.com`,
+  `https://*.hcaptcha.com`), the names the auth server's `BOT_CHALLENGE_HOSTED_NAME` takes for
+  them; another name, or no `CEREMONY_CHALLENGE_ORIGIN`, shows the error state. Both providers
+  were checked in this frame, under the challenge host's policy, with their test keys: Turnstile
+  refuses a frame sandboxed without `allow-same-origin` (an
+  opaque origin), which is why the frame is on a host of its own rather than the realm's.
 
 The code and new-password pages load the sign-in script, which names the address and the account
 from the personal read and sends their forms as JSON once; the code page also loads
@@ -464,3 +485,4 @@ which a tag rule cannot tell from the static one.
 [#661]: https://github.com/qauth-labs/qauth/issues/661
 [#708]: https://github.com/qauth-labs/qauth/issues/708
 [#844]: https://github.com/qauth-labs/qauth/issues/844
+[#1021]: https://github.com/qauth-labs/qauth/issues/1021

@@ -207,6 +207,17 @@
 >   approvals from anyone, so one admin of the realm can switch the unattended deletion off by
 >   adding it to the mandatory set. The deletion still refuses a service account's account and an
 >   admin's, and its audit row names the service account.
+>
+> **Amended 2026-12-13** with #1021, the maintainer's decision of that day on where a hosted bot
+> challenge's script runs. The 2026-10-19 amendment let it run on the sign-up and sign-in pages.
+> The reference proxy could not keep it there: those pages share one path with a password reset,
+> consent and the logout confirmation, so the provider's script was allowed on all of them.
+>
+> - Decision 5: no ceremony page on a realm host allows a third-party script. The `captcha` step's
+>   page frames a document of a challenge host, a host other than every realm host, and that
+>   document alone names the provider's script hosts. The interaction page's CSP gains the
+>   challenge host as its one frame source. The provider's script leaves the realm's trusted
+>   computing base.
 
 ## Context
 
@@ -468,16 +479,17 @@ A component library builds on `libs/ui`.
 Every ceremony page meets one baseline:
 
 - WCAG 2.2 AA.
-- A strict CSP, with no third-party scripts. The one exception is a hosted bot-challenge provider's
-  script hosts, which an operator may allow on the sign-up and sign-in pages (below).
+- A strict CSP, with no third-party scripts, a hosted bot-challenge provider's included: its script
+  runs in a frame, on a challenge host of its own (below).
 - `frame-ancestors 'none'`.
 - Password, the email-code step and TOTP work without JavaScript. Their forms post directly to the
   auth server, with the step's CSRF value (Decision 6).
 - Passkeys need JavaScript. So does a required bot challenge (below).
 
 The proxy enforces the header part of the baseline. On every `/ui/*` response it sets the CSP
-(scripts from the realm origin only, no third-party script, except the operator's challenge script
-hosts on the sign-up and sign-in pages), `frame-ancestors 'none'`, `Referrer-Policy: no-referrer`
+(scripts from the realm origin only, no third-party script; on the interaction page, the challenge
+host of a hosted bot challenge as its one frame source, when one is set up), `frame-ancestors
+'none'`, `Referrer-Policy: no-referrer`
 and `Cache-Control`, replacing whatever the app sent. `Cache-Control` is `no-store`, except on the
 fingerprinted static assets below. A replacement app cannot loosen them. QAuth's reference proxy
 configuration does this. The reference ceremony app runs under that policy with no inline script;
@@ -522,22 +534,38 @@ Why this is safe:
   trusted computing base anyway (above). An app that writes no hashed names gets `no-store` on
   every response: slower, never looser.
 
-**Bot challenge**, decided 2026-10-11 (maintainer). ADR-017 Decision 7 says when the engine
-requires one and how it checks the answer.
+**Bot challenge**, decided 2026-10-11 (maintainer); where a hosted provider's script runs,
+decided 2026-12-13 (maintainer, #1021). ADR-017 Decision 7 says when the engine requires one and
+how it checks the answer.
 
 - The reference ceremony app ships a proof-of-work challenge. Its script is the app's own and is
   served from the realm origin, so the CSP above needs no exception for it. The engine issues the
   puzzle and checks the answer.
-- An operator may add their own hosted challenge provider, and name script hosts for it. Those
-  hosts apply to the sign-up and sign-in pages only: there, the proxy adds them to the CSP's script
-  sources. On every other ceremony page, a required challenge is the built-in proof of work.
-- The list of script hosts is empty by default, so by default no ceremony page runs a third-party
-  script. It is operator configuration, not a brand setting: the theme tier still allows no custom
-  JavaScript.
-- By choosing a provider, the operator accepts that its script runs on the sign-up and sign-in
-  pages. Those are pages where passwords are typed. Like the ceremony app itself (above), the
-  provider's script joins the realm's trusted computing base there: it sees what the user types and
-  can act as the user on the realm origin.
+- An operator may add their own hosted challenge provider. It answers the step on the sign-up and
+  sign-in pages; on every other ceremony page, a required challenge is the built-in proof of work.
+- A hosted provider's script never runs on a realm host. The `captcha` step's page frames a
+  document of a challenge host, `/ui/challenge/`, and that document alone loads the provider's
+  script and renders its widget. The frame hands the provider's token to the page with
+  `postMessage`, and the page posts it to the engine as `captcha_token`, as it posts a solved
+  puzzle. The page takes a message from that frame on the challenge host's origin alone. The
+  frame answers the first page that starts it, and its CSP lets only the realm origins the
+  operator names frame it.
+- The challenge host is a host of its own, never a realm host, and best on a registrable domain
+  other than the realms'. QAuth's `__Host-` cookies never reach it, and the Interaction API
+  refuses an answer that is not same-origin (Decision 6), so the provider's script cannot answer a
+  step itself. A frame sandboxed to an opaque origin on the realm host was the other way to keep
+  the script off the realm origin, but Turnstile does not run there: tested on 2026-12-13 with its
+  test key, its script drops every message from an opaque origin. hCaptcha runs in either.
+- Only the challenge document's CSP names the provider's script hosts, in its script, style,
+  connect and frame sources. On a realm host, the interaction page's CSP gains the challenge host
+  as its one frame source and nothing else. No page where a password, a code or a consent is typed
+  runs the provider's script: not the sign-in and sign-up pages, nor a password reset, consent or
+  the logout confirmation, which share their path. The provider's script stays out of the realm's
+  trusted computing base. It sees only its frame, and what it can give the page is a token, which
+  the engine checks with the provider.
+- The challenge host and the script hosts are unset by default, so by default no ceremony page
+  frames or runs a third-party script. They are operator configuration, not a brand setting: the
+  theme tier still allows no custom JavaScript.
 - A required challenge needs JavaScript, whichever provider answers it. A user without JavaScript
   cannot complete a step that requires one; the challenge is never skipped for them (ADR-017
   Decision 7).
@@ -1121,8 +1149,10 @@ Decided 2026-10-10 (maintainer).
 - Passkeys need JavaScript. Only password, the email-code step and TOTP work without it. A required
   bot challenge needs it too, so a user without JavaScript who meets one cannot finish that ceremony
   until they turn it on.
-- An operator who adds a hosted bot-challenge provider runs its script on the sign-up and sign-in
-  pages, where passwords are typed.
+- An operator who adds a hosted bot-challenge provider provisions a challenge host for it, with its
+  DNS and TLS, and registers that host with the provider. The provider's script runs there and
+  draws what it likes in its frame on the `captcha` step's page, a field that asks for a password
+  among it: no page that asks for one frames it, but a person may still type one in.
 - Rebuilding today's server-rendered pages as a separate app is a large migration.
 - Several accounts on one browser make session handling, sign-out and `prompt=none` more complex.
 - A sandbox realm doubles the host, DNS and TLS work for every realm that uses one.

@@ -56,13 +56,20 @@ export const Route = createFileRoute('/interaction/$interactionId')({
         : [],
     // The screen's own script (`screens/page-scripts.ts`): the sign-in script on the sign-in,
     // consent and sign-up pages, with the passkey script where a passkey control is (#652), the
-    // bot challenge's on its page, the sign-out script on the sign-out page, the recovery codes
-    // script on theirs (#650); the copy script on an error page (#708).
+    // bot challenge's on its page (a hosted one's when it frames one, #1021), the sign-out script
+    // on the sign-out page, the recovery codes script on theirs (#650); the copy script on an
+    // error page (#708).
     scripts:
       loaderData === undefined
         ? []
         : loaderData.kind === 'step' && showsScreen(loaderData.interaction)
-          ? [...pageScripts(loaderData.interaction.step, loaderData.interaction.alternatives)]
+          ? [
+              ...pageScripts(
+                loaderData.interaction.step,
+                loaderData.interaction.alternatives,
+                loaderData.challengeFrame !== undefined
+              ),
+            ]
           : [{ src: COPY_SCRIPT_URL, defer: true }],
   }),
   component: StartRoute,
@@ -81,6 +88,7 @@ function StartRoute() {
       interaction={data.interaction}
       brand={data.brand}
       traceId={data.traceId}
+      {...(data.challengeFrame === undefined ? {} : { challengeFrame: data.challengeFrame })}
     />
   ) : (
     <CeremonyError kind={data.error} traceId={data.traceId} />

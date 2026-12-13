@@ -18,6 +18,9 @@
  *   believes (default: none; `server/trust-proxy.ts`).
  * - `CEREMONY_PSEUDO_LOCALE`: `on` installs the test locale `en-XA` for the
  *   browser checks (default `off`; `server/locales.ts`).
+ * - `CEREMONY_CHALLENGE_ORIGIN`: the challenge host a hosted bot challenge
+ *   runs on (default: none, and a hosted challenge shows its error state;
+ *   `server/challenge-frame.ts`).
  * - `PORT` (default 3000) and `HOST` (default: every interface), read by srvx.
  *
  * An invalid setting stops the server here, before it listens.
@@ -28,6 +31,7 @@ import { serve } from 'srvx';
 import { staticMiddleware } from 'srvx/static';
 import serverEntry from 'virtual:tanstack-start-server-entry';
 
+import { CHALLENGE_FRAME_SCRIPT_URL } from './enhance/scripts';
 import { type CeremonyConfig, readCeremonyConfig } from './server/config';
 import { ASSET_PREFIX, createCeremonyHandler, MAX_REQUEST_BODY_BYTES } from './server/handler';
 import { consoleLogger } from './server/log';
@@ -66,6 +70,7 @@ const handler = createCeremonyHandler({
     return hashedAssets(new Request(stripped, request), next);
   },
   locales: config.locales,
+  challengeFrameScript: CHALLENGE_FRAME_SCRIPT_URL,
 });
 
 serve({

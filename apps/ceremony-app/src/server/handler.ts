@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { installedLocales, resolveLocale } from '@qauth-labs/ui/i18n';
 
 import { brandStylesheet } from './brand-stylesheet';
+import { CHALLENGE_FRAME_PATH, challengeFrameDocument } from './challenge-frame';
 import { qauthCookieNames } from './cookies';
 import { errorResponse } from './error-document';
 import { consoleLogger, type Logger, routeOf } from './log';
@@ -57,6 +58,13 @@ export interface CeremonyHandlerOptions {
    * minute per browser address.
    */
   readonly stepReadLimit?: StepReadLimit;
+  /**
+   * The URL of the hosted bot challenge frame's script
+   * (`enhance/challenge-frame.js`), which the frame's document names
+   * (`challenge-frame.ts`). Without it, `/ui/challenge/` is a page like any
+   * other, and no page has one.
+   */
+  readonly challengeFrameScript?: string;
 }
 
 /** The client's address as srvx reports it: the TCP peer, or a trusted proxy's `X-Forwarded-For`. */
@@ -99,12 +107,17 @@ const plain = (status: number, body: string, headers: Record<string, string> = {
  *    `brand-stylesheet.ts`) gets the realm's colours as CSS, made from the
  *    path alone, `no-store` as the proxy sends everything outside
  *    `/ui/assets/`.
- * 9. A page answers a navigation only. A request whose `Sec-Fetch-Dest`
+ * 9. `/ui/challenge/` is the hosted bot challenge's frame
+ *    (`challenge-frame.ts`, #1021): the same document for every request,
+ *    made of no step read, answered to a frame's load (`Sec-Fetch-Dest:
+ *    iframe`) alone, `no-store`. The reference proxy serves it on the
+ *    challenge host only, and refuses the path on a realm host.
+ * 10. A page answers a navigation only. A request whose `Sec-Fetch-Dest`
  *    names anything but `document` (an image, a frame, a fetch: what another
  *    site can make a browser send) gets `400` and no page, so it spends none
  *    of the browser's step reads. A browser that sends no `Sec-Fetch-Dest`
  *    is answered as a navigation.
- * 10. Everything else is a page: `render` answers it, `no-store`. Should it
+ * 11. Everything else is a page: `render` answers it, `no-store`. Should it
  *    throw, the request gets a `500` error page and a log line.
  *
  * Each request runs in its own request context (`request-context.ts`) with a
@@ -186,6 +199,20 @@ export function createCeremonyHandler(
       }
 
       const fetchDest = request.headers.get('sec-fetch-dest');
+      if (pathname === CHALLENGE_FRAME_PATH && options.challengeFrameScript !== undefined) {
+        if (fetchDest !== null && fetchDest !== 'iframe') {
+          return plain(400, 'The challenge frame is answered to a frame only.');
+        }
+        return new Response(
+          request.method === 'HEAD'
+            ? null
+            : challengeFrameDocument(locale, options.challengeFrameScript),
+          {
+            status: 200,
+            headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' },
+          }
+        );
+      }
       if (fetchDest !== null && fetchDest !== 'document') {
         return plain(400, 'A page is answered to a navigation only.');
       }

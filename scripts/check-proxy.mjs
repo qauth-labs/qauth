@@ -9,8 +9,8 @@
  *   app sent, and sets no cookie; a content-hashed asset under `/ui/assets/`
  *   may instead be `public, max-age=31536000, immutable`, and the policy of
  *   the interaction page (`/ui/interaction/*`, where a person signs in) may
- *   add a hosted bot challenge's `https://` hosts to its script and frame
- *   sources;
+ *   add one `frame-src`: the `https://` origin of a hosted bot challenge's
+ *   challenge host (#1021), never a script source;
  * - no `__Host-qauth_*` cookie reaches the ceremony app, on the error page or
  *   the interaction page. The reference ceremony app refuses a request that
  *   carries one with `400`, so a page that answers otherwise with such a
@@ -77,12 +77,12 @@ export const PAGE = '/ui/error';
 export const INTERACTION = '/ui/interaction/check-proxy';
 
 /**
- * A hosted bot challenge's script host, which the interaction page's policy
- * alone may add to its script and frame sources (`site/bot-challenge.conf`;
- * the same pattern as `nginx.conf`'s).
+ * A hosted bot challenge's challenge host (#1021), which the interaction
+ * page's policy alone may name, as its one frame source
+ * (`site/bot-challenge.conf`; the same pattern as `nginx.conf`'s). The
+ * provider's script runs there, so no realm page names a script host.
  */
-export const CHALLENGE_HOST =
-  /^https:\/\/(?:\*\.)?[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+(?::[0-9]{1,5})?$/;
+export const CHALLENGE_ORIGIN = /^https:\/\/[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+(?::[0-9]{1,5})?$/;
 
 /** A path the auth server answers on every realm host. */
 export const DISCOVERY = '/.well-known/openid-configuration';
@@ -296,22 +296,23 @@ const sorted = (sources) => [...sources].sort().join(' ');
 
 /**
  * How `policy` differs from {@link CEREMONY_POLICY}, directive by directive.
- * With `challenge`, the interaction page's, a {@link CHALLENGE_HOST} in its
- * script and frame sources is allowed, and a `frame-src 'self'` with it.
+ * With `challenge`, the interaction page's, a `frame-src` of one
+ * {@link CHALLENGE_ORIGIN} is allowed, and nothing else: never one on
+ * `realmHost`, the host checked, where the provider's script would run beside
+ * the pages where secrets are typed.
  */
-function policyDifferences(policy, challenge) {
+function policyDifferences(policy, challenge, realmHost) {
   const want = directives(CEREMONY_POLICY).map;
   const { map: got, repeated } = directives(policy);
-  if (challenge) {
-    for (const name of ['script-src', 'frame-src']) {
-      const sources = got.get(name);
-      if (sources)
-        got.set(
-          name,
-          sources.filter((source) => !CHALLENGE_HOST.test(source))
-        );
+  if (challenge && !repeated.includes('frame-src')) {
+    const frames = got.get('frame-src');
+    if (
+      frames?.length === 1 &&
+      CHALLENGE_ORIGIN.test(frames[0]) &&
+      new URL(frames[0]).host !== realmHost?.toLowerCase()
+    ) {
+      got.delete('frame-src');
     }
-    if (sorted(got.get('frame-src') ?? []) === "'self'") got.delete('frame-src');
   }
   const differences = repeated.map((name) => `${name} given twice`);
   for (const [name, sources] of want) {
@@ -343,15 +344,16 @@ function oneHeader(answer, name, problem) {
  *
  * @param {Answer} answer
  * @param {string} path the normalised path
+ * @param {string} [realmHost] the host checked, which the interaction page may not frame
  * @returns {string[]}
  */
-export function ceremonyHeaderProblems(answer, path) {
+export function ceremonyHeaderProblems(answer, path, realmHost) {
   const cacheable = (answer.status === 200 || answer.status === 304) && HASHED_ASSET.test(path);
   const expected = (want) => (value) =>
     want.includes(value) ? undefined : `${value}, expected ${want.join(' or ')}`;
   const problems = [
     ...oneHeader(answer, 'content-security-policy', (value) => {
-      const differences = policyDifferences(value, path.startsWith('/ui/interaction/'));
+      const differences = policyDifferences(value, path.startsWith('/ui/interaction/'), realmHost);
       return differences.length === 0
         ? undefined
         : `content-security-policy is not the ceremony policy: ${differences.join(', ')}`;
@@ -440,7 +442,7 @@ export async function runChecks(target) {
     `ceremony headers on GET ${INTERACTION}`,
     interaction.problem
       ? [interaction.problem]
-      : ceremonyHeaderProblems(interaction.answer, INTERACTION)
+      : ceremonyHeaderProblems(interaction.answer, INTERACTION, target.base.host)
   );
 
   for (const [path, plain] of /** @type {const} */ ([

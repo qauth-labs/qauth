@@ -14,6 +14,8 @@ export interface StartPageProps {
   readonly brand: PageBrand;
   /** The request's trace id, for the error page of a step with no screen. */
   readonly traceId: string;
+  /** The hosted bot challenge's frame, for its screen (`ScreenProps`). */
+  readonly challengeFrame?: string;
 }
 
 /**
@@ -26,7 +28,13 @@ export interface StartPageProps {
  * Above the screen, the notice of a recovery code the answer before took
  * (#650), when the read carries it.
  */
-export function StartPage({ interactionId, interaction, brand, traceId }: StartPageProps) {
+export function StartPage({
+  interactionId,
+  interaction,
+  brand,
+  traceId,
+  challengeFrame,
+}: StartPageProps) {
   const { t } = useTranslator();
   const Screen = screenFor(interaction.step, interaction.params);
   if (Screen === undefined) {
@@ -43,7 +51,11 @@ export function StartPage({ interactionId, interaction, brand, traceId }: StartP
   return (
     <CeremonyShell brand={brand} step={interaction.step}>
       <StepNotice interaction={interaction} />
-      <Screen interactionId={interactionId} interaction={interaction} />
+      <Screen
+        interactionId={interactionId}
+        interaction={interaction}
+        {...(challengeFrame === undefined ? {} : { challengeFrame })}
+      />
     </CeremonyShell>
   );
 }

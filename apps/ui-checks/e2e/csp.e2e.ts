@@ -4,6 +4,14 @@ import { readFile } from 'node:fs/promises';
 import { type CDPSession, type Download, expect, type Page, test } from '@playwright/test';
 
 import { describeViolations, watchPolicy } from '../src/csp.js';
+import {
+  CHALLENGE_FRAME,
+  CHALLENGE_HOST,
+  HOSTED_HCAPTCHA,
+  HOSTED_TURNSTILE,
+  PROVIDER_HOSTS,
+  standInProviders,
+} from '../src/hosted-challenge.js';
 import { CEREMONY, TARGETS } from './targets.js';
 
 // #618, ADR-019 Decision 5: every ceremony page and state, served under the reference proxy's
@@ -298,6 +306,118 @@ test.describe('the sign-up screens', () => {
     const response = await page.goto(new URL(REGISTRATION_CLOSED, signUp.url).href);
     expect(response?.status()).toBe(410);
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('This sign-in has ended');
+  });
+});
+
+// #1021, ADR-019 Decision 5: a hosted bot challenge runs in a frame of the challenge host, whose
+// document alone names the provider's script hosts. The app's front frames it from the challenge
+// host (apps/ceremony-app/checks/serve.mts), with the policies of the reference proxy's nginx.conf
+// and qauth/challenge.conf, and the providers' scripts are answered with stand-ins
+// (src/hosted-challenge.ts). Turnstile's token goes on to a registration's address step, and
+// hCaptcha's to a sign-in's password.
+/** The pages where a secret or a decision is typed, which must name no provider host. */
+const SECRET_PAGES = [
+  'ceremony-app/start',
+  'ceremony-app/password',
+  'ceremony-app/sign-up',
+  'ceremony-app/new-password',
+  'ceremony-app/new-password/reset',
+  'ceremony-app/reset',
+  'ceremony-app/consent',
+  'ceremony-app/sign-out',
+].map((id) => TARGETS.find((target) => target.id === id));
+
+test.describe('a hosted bot challenge', () => {
+  test.skip(
+    [CHALLENGE, ...SECRET_PAGES].includes(undefined),
+    'the ceremony app is not among the apps checked'
+  );
+  // Read once the suite runs: where the ceremony app is not checked, `CHALLENGE` is undefined
+  // and the skip above keeps this hook from running.
+  let origin = '';
+  test.beforeAll(() => {
+    origin = new URL((CHALLENGE as NonNullable<typeof CHALLENGE>).url).origin;
+  });
+
+  test('names the provider hosts in the challenge document’s policy alone', async ({ page }) => {
+    await standInProviders(page);
+    // The challenge pages and every page where a secret or a decision is typed: a frame source,
+    // the challenge host, at most, and never a provider's host.
+    const pages = [
+      ...[HOSTED_TURNSTILE, HOSTED_HCAPTCHA].map((path) => ({
+        url: `${origin}${path}`,
+        frames: true,
+      })),
+      ...SECRET_PAGES.map((target) => ({
+        url: (target as NonNullable<typeof target>).url,
+        frames: false,
+      })),
+    ];
+    for (const { url, frames } of pages) {
+      const frame = frames
+        ? page.waitForResponse((response) => response.url() === CHALLENGE_FRAME)
+        : undefined;
+      const response = await page.goto(url, { waitUntil: 'networkidle' });
+      const header = (await response?.headerValue('content-security-policy')) ?? '';
+      expect(header, url).toContain("script-src 'self';");
+      expect(header, url).toContain(`frame-src ${CHALLENGE_HOST};`);
+      for (const host of PROVIDER_HOSTS) expect(header, url).not.toContain(host);
+
+      if (frame !== undefined) {
+        const document = await frame;
+        const policy = (await document.headerValue('content-security-policy')) ?? '';
+        expect(policy).toContain(`script-src 'self' ${PROVIDER_HOSTS.join(' ')};`);
+        expect(policy).toContain(`frame-ancestors ${origin}`);
+        expect(await document.headerValue('referrer-policy')).toBe('strict-origin');
+      }
+    }
+    // The realm origin never serves the challenge document.
+    expect((await page.request.get(`${origin}/ui/challenge/`)).status()).toBe(404);
+  });
+
+  test('passes Turnstile’s token from its frame, then goes on to the registration', async ({
+    page,
+  }) => {
+    await standInProviders(page);
+    const policy = await watchPolicy(page);
+    await page.goto(`${origin}${HOSTED_TURNSTILE}`, { waitUntil: 'networkidle' });
+    const next = page.getByRole('button', { name: 'Continue' });
+    await expect(page.locator('[data-challenge-status]')).toHaveText('Done. Press Continue.');
+    await expect(page.locator('[data-challenge-status]')).toBeVisible();
+    await expect(next).toBeEnabled();
+    await expect(page.locator('[data-challenge-broken]')).toBeHidden();
+    await expect(page.locator('[name=captcha_token]')).toHaveValue('ui-checks.turnstile-token');
+    const violations = await policy.read();
+    expect(violations, describeViolations(violations)).toEqual([]);
+    await next.click();
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Create your account');
+  });
+
+  test('passes hCaptcha’s token once its box is checked, then goes on to the password', async ({
+    page,
+  }) => {
+    await standInProviders(page);
+    const policy = await watchPolicy(page);
+    await page.goto(`${origin}${HOSTED_HCAPTCHA}`, { waitUntil: 'networkidle' });
+    const next = page.getByRole('button', { name: 'Continue' });
+    await expect(next).toBeDisabled();
+    await page
+      .frameLocator('iframe[data-challenge-frame]')
+      .getByRole('button', { name: 'I am human' })
+      .click();
+    await expect(page.locator('[data-challenge-status]')).toBeVisible();
+    await expect(next).toBeEnabled();
+    const violations = await policy.read();
+    expect(violations, describeViolations(violations)).toEqual([]);
+    await next.click();
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Enter your password');
+  });
+
+  test('shows the error state when the provider’s script does not load', async ({ page }) => {
+    await page.route(`${PROVIDER_HOSTS[0]}/**`, (route) => route.abort());
+    await page.goto(`${origin}${HOSTED_TURNSTILE}`, { waitUntil: 'networkidle' });
+    await expect(page.locator('[data-challenge-broken]')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Continue' })).toBeDisabled();
   });
 });
 

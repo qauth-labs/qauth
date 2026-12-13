@@ -17,6 +17,7 @@
  */
 import { createServerEntry, createStartHandler } from '@tanstack/react-start/server';
 
+import { CHALLENGE_FRAME_SCRIPT_URL } from './enhance/scripts';
 import { DEV_SERVER } from './server/config';
 import { createCeremonyHandler } from './server/handler';
 import { renderServerOnly } from './server/render';
@@ -25,6 +26,10 @@ const startHandler = createStartHandler(renderServerOnly);
 
 export default createServerEntry({
   fetch: DEV_SERVER
-    ? createCeremonyHandler({ render: startHandler, assets: (_request, next) => next() })
+    ? createCeremonyHandler({
+        render: startHandler,
+        assets: (_request, next) => next(),
+        challengeFrameScript: CHALLENGE_FRAME_SCRIPT_URL,
+      })
     : startHandler,
 });

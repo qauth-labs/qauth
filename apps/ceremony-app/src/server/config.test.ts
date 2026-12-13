@@ -28,11 +28,12 @@ function shippedSources(directory: string): string[] {
  * Decision 5): its one required setting is where the auth server is.
  */
 describe('the ceremony app’s configuration', () => {
-  it('is the auth server’s address and how the app listens, nothing else', () => {
+  it('is the auth server’s address, how the app listens and where a hosted challenge runs, nothing else', () => {
     expect([...CEREMONY_SETTINGS]).toEqual([
       'INTERACTION_API_URL',
       'CEREMONY_TRUST_PROXY',
       'CEREMONY_PSEUDO_LOCALE',
+      'CEREMONY_CHALLENGE_ORIGIN',
     ]);
     expect([...SERVER_SETTINGS]).toEqual(['PORT', 'HOST']);
   });
@@ -72,6 +73,34 @@ describe('the ceremony app’s configuration', () => {
       trustProxy: false,
       locales: ['en'],
     });
+  });
+
+  it('takes the challenge host’s origin, and none when it is blank (#1021)', () => {
+    const base = { INTERACTION_API_URL: 'http://auth-server:3000' };
+    expect(
+      readCeremonyConfig({ ...base, CEREMONY_CHALLENGE_ORIGIN: 'https://challenge.example.com' })
+        .challengeOrigin
+    ).toBe('https://challenge.example.com');
+    expect(
+      readCeremonyConfig({ ...base, CEREMONY_CHALLENGE_ORIGIN: 'https://challenge.example.com/' })
+        .challengeOrigin
+    ).toBe('https://challenge.example.com');
+    expect(readCeremonyConfig({ ...base, CEREMONY_CHALLENGE_ORIGIN: '  ' })).not.toHaveProperty(
+      'challengeOrigin'
+    );
+    for (const refused of [
+      'challenge.example.com',
+      'ftp://challenge.example.com',
+      'https://user:pass@challenge.example.com',
+      'https://challenge.example.com/ui/challenge/',
+      'https://challenge.example.com?x=1',
+      'https://challenge.example.com#x',
+    ]) {
+      expect(
+        () => readCeremonyConfig({ ...base, CEREMONY_CHALLENGE_ORIGIN: refused }),
+        refused
+      ).toThrow(/CEREMONY_CHALLENGE_ORIGIN/);
+    }
   });
 
   it('refuses an Interaction API URL that carries a credential', () => {
