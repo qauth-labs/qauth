@@ -517,7 +517,7 @@
       "get": {
         "operationId": "approvals.list",
         "summary": "List the approval requests the caller may read",
-        "description": "The approval requests of the realm the caller may read, newest first, one page at a time: its own, those it gave an approval, and those it may still give one, exactly as approvals.get reads them; no other admin's request shows. view=mine keeps the caller's own; view=waiting keeps the pending ones the caller may approve now, as the two-admin rule judges it; status keeps one status as shown. Each item is the approval as approvals.get answers it, its rendered display while it is open and the requester's reason as quoted text, with caller.mayApprove and, when it is false, caller.refusal. A page may hold fewer items than limit and still name a next cursor.",
+        "description": "The approval requests of the realm the caller may read, newest first, one page at a time: its own, those it gave an approval, and those another admin still has to approve when its grants made before the request let it approve the request's operation; no other admin's request shows. view=mine keeps the caller's own; view=waiting keeps the pending ones the caller may approve now, as the two-admin rule judges it; status keeps one status as shown. Each item is the approval as approvals.get answers it, its rendered display while it is open and the requester's reason as quoted text, with caller.mayApprove and, when it is false, caller.refusal. A page may hold fewer items than limit and still name a next cursor.",
         "parameters": [
           {
             "schema": {
@@ -842,18 +842,17 @@
                                       "own_request",
                                       "already_approved",
                                       "not_pending",
-                                      "service_account",
-                                      "no_approval_right",
                                       "recent_change",
                                       "requester_passkey",
-                                      "shared_passkey"
+                                      "shared_passkey",
+                                      "no_passkey"
                                     ]
                                   },
                                   {
                                     "type": "null"
                                   }
                                 ],
-                                "description": "Why the caller may not approve it; `null` when it may. `own_request`: the caller filed it. `already_approved`: the caller gave it an approval. `not_pending`: it waits for no approval any more. `service_account`: a service account never approves. `no_approval_right`: no grant of the caller gave `approvals.approve` on the realm for this operation before the request was made. `recent_change`: in the 7 days before the request the caller's account was created, was granted a role, or had its credentials, identifier or contact address changed. `requester_passkey`: every passkey the caller could approve with is registered to the requester's account. `shared_passkey`: every one gave the request an approval already, or is registered to an account that did."
+                                "description": "Why the caller may not approve it; `null` when it may. `own_request`: the caller filed it. `already_approved`: the caller gave it an approval. `not_pending`: it waits for no approval any more. `recent_change`: in the 7 days before the request the caller's account was created, was granted a role, or had its credentials, identifier or contact address changed. `requester_passkey`: every passkey the caller could approve with is registered to the requester's account. `shared_passkey`: none of the caller's passkeys may give it an approval, and at least one only because it gave the request an approval already or is registered to an account that did. `no_passkey`: the deployment's approval factor holds no passkey of the caller's."
                               }
                             },
                             "required": [

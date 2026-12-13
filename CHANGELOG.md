@@ -216,18 +216,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Listing approvals and the security operations in the admin API**
   ([#1321], ADR-019 Decision 7, ADR-020 §4). `approvals.list`
   (`GET /admin/v1-rc.0/realms/{realmId}/approvals`, `approvals.read`) pages
-  through the approval requests the caller may read, newest first: exactly
-  the ones `approvals.get` reads, so an admin that is neither the requester,
-  nor an approver of it, nor one that may still approve it sees nothing of
-  another admin's request. `view=mine` keeps the caller's own requests,
+  through the approval requests the caller may read, newest first: its own,
+  the ones it approved, and the ones another admin still has to approve when
+  its grants made before the request let it approve that operation, so an
+  admin that could not approve another admin's request, and did not, sees
+  nothing of it. `view=mine` keeps the caller's own requests,
   `view=waiting` the pending ones it may approve now, and `status` one
   status as shown. Each item is the approval as `approvals.get` answers it,
   with the operation as rendered when it was filed and the requester's
   reason as quoted text, and `caller.mayApprove` with, when it is false,
   `caller.refusal`: its own request, an approval it gave already, a request
-  that waits for none, or the two-admin rule's reason (no approval right
-  before the request, a change of the account in the 7 days before it, or a
-  passkey registered to the requester or shared with an earlier approver),
+  that waits for none, or the two-admin rule's reason (a change of the
+  account in the 7 days before the request, a passkey registered to the
+  requester or shared with an earlier approver, or no passkey at all),
   judged by the same checks the approval page makes. The approval factor
   now names the credentials an account could approve with, for that
   passkey check. `securityOperations.list`

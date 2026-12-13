@@ -93,6 +93,8 @@ interface Page<Item> {
 describe('the approval list and the security operation list (#1321, real containers)', () => {
   let booted: BootedAuthServer | undefined;
   let test: TestApprovalFactor | undefined;
+  /** The accounts the factor holds no passkey of: `credentialsOf` names none. */
+  const withoutPasskey = new Set<string>();
 
   /** The factor the app is booted with: each call goes to the current test factor. */
   const factorNow = (): ApprovalFactor => {
@@ -104,7 +106,8 @@ describe('the approval list and the security operation list (#1321, real contain
     createChallenge: (approval, approver) => factorNow().createChallenge(approval, approver),
     verify: (assertion) => factorNow().verify(assertion),
     isRegisteredTo: (credentialId, account) => factorNow().isRegisteredTo(credentialId, account),
-    credentialsOf: (account) => factorNow().credentialsOf(account),
+    credentialsOf: async (account) =>
+      withoutPasskey.has(account.accountId) ? [] : factorNow().credentialsOf(account),
   };
 
   beforeAll(async () => {
@@ -129,6 +132,7 @@ describe('the approval list and the security operation list (#1321, real contain
     // Imported once the boot reset the modules, as the engine is.
     const { createTestApprovalFactor } = await import('../testing/approval-factor');
     test = createTestApprovalFactor();
+    withoutPasskey.clear();
   });
 
   function app(): FastifyInstance {
@@ -331,12 +335,18 @@ describe('the approval list and the security operation list (#1321, real contain
     const read = await send('GET', `${realmPath(realmId)}/approvals/${requestId}`, viewer.token);
     expect(read.statusCode).toBe(404);
 
-    // An admin of another realm reaches no request of this one.
+    // An admin granted its role after the request was filed is no approver
+    // of it: no grant made before the request let it approve.
+    const late = await realmAdmin(realmId);
+    for (const query of ['', 'status=pending']) {
+      expect((await list(realmId, late, query)).items, query).toEqual([]);
+    }
+
+    // An admin of another realm reaches no request of this one: a realm
+    // outside its grants answers as one that does not exist.
     const beta = await tenant('beta');
     const outsider = await realmAdmin(beta);
     await ageAdminAccount(app().dbPool, outsider.userId);
-    expect((await list(beta, outsider)).items).toEqual([]);
-    // A realm outside its grants answers as one that does not exist.
     const elsewhere = await send('GET', `${realmPath(realmId)}/approvals`, outsider.token);
     expect(elsewhere.statusCode).toBe(404);
 
@@ -354,14 +364,14 @@ describe('the approval list and the security operation list (#1321, real contain
     const { realmId, requester, second, firstId, requestId } = await waitingRequest();
 
     // Made just now: created and granted a role in the 7 days before a
-    // request filed now, and granted none before the one filed earlier.
+    // request filed now. Granted none before the one filed earlier, it is no
+    // approver of that one and does not see it.
     const fresh = await realmAdmin(realmId);
     const freshFiled = await file(realmId, requester, { password: { minScore: 0 } });
     expect(freshFiled.statusCode, freshFiled.body).toBe(201);
     const listed = await list(realmId, fresh);
     expect(listed.items.map((item) => [item.id, item.caller])).toEqual([
       [freshFiled.json<{ id: string }>().id, { mayApprove: false, refusal: 'recent_change' }],
-      [requestId, { mayApprove: false, refusal: 'no_approval_right' }],
     ]);
 
     // The requester's own requests, the used one included.
@@ -372,6 +382,16 @@ describe('the approval list and the security operation list (#1321, real contain
     for (const item of mine.items) {
       expect(item.caller).toEqual({ mayApprove: false, refusal: 'own_request' });
     }
+
+    // An approver the deployment's factor holds no passkey of.
+    withoutPasskey.add(second.userId);
+    const unkeyed = await list(realmId, second, 'status=pending');
+    expect(unkeyed.items.find((listed) => listed.id === requestId)?.caller).toEqual({
+      mayApprove: false,
+      refusal: 'no_passkey',
+    });
+    expect((await list(realmId, second, 'view=waiting')).items).toEqual([]);
+    withoutPasskey.delete(second.userId);
 
     // A passkey of the approver's that is registered to the requester too.
     factor().register(requester.approver, factor().credentialOf(second.approver));

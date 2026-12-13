@@ -148,23 +148,24 @@ every realm lists them all, and the list confirms no realm the caller could not 
 
 The [API conventions](/reference/api-conventions/) say how an approval is filed, approved and used.
 
-`approvals.list` (`approvals.read`, #1321) lists the requests the caller may read, newest first:
-the same ones `approvals.get` reads, so no admin sees another admin's request unless it may approve
-it or did. `view=mine` keeps the caller's own requests, `view=waiting` the pending ones the caller
-may approve now, and `status` one status as shown. Each item is the approval as `approvals.get`
-answers it, with its rendered `display` while it is open and the requester's reason as quoted text,
-never markup, and `caller`: `mayApprove`, and when it is false the `refusal` that says why:
+`approvals.list` (`approvals.read`, #1321) lists the requests the caller may read and could approve
+or did, newest first: the ones it filed, the ones it approved, and, when its grants made before a
+request let it approve that request's operation, the ones another admin still has to approve. No
+admin sees another admin's request unless it could approve it or did. `view=mine` keeps the caller's own requests, `view=waiting` the pending ones the
+caller may approve now, and `status` one status as shown. Each item is the approval as
+`approvals.get` answers it, with its rendered `display` while it is open and the requester's reason
+as quoted text, never markup, and `caller`: `mayApprove`, and when it is false the `refusal` that
+says why:
 
-| `refusal`           | The caller may not approve because                                                                                                           |
-| ------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
-| `own_request`       | it filed the request. A requester gives its own step-up on the approval page; `approvals` shows whether it is in.                            |
-| `already_approved`  | it gave the request an approval already.                                                                                                     |
-| `not_pending`       | the request waits for no approval any more: approved, used, denied, cancelled or expired.                                                    |
-| `service_account`   | a service account never approves.                                                                                                            |
-| `no_approval_right` | no grant of its account gave `approvals.approve` on the realm for this operation before the request was made.                                |
-| `recent_change`     | in the 7 days before the request its account was created, was granted a role, or had its credentials, identifier or contact address changed. |
-| `requester_passkey` | every passkey it could approve with is registered to the requester's account too.                                                            |
-| `shared_passkey`    | every passkey it could approve with gave the request an approval already, or is registered to an account that did.                           |
+| `refusal`           | The caller may not approve because                                                                                                                           |
+| ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `own_request`       | it filed the request. A requester gives its own step-up on the approval page; `approvals` shows whether it is in.                                            |
+| `already_approved`  | it gave the request an approval already.                                                                                                                     |
+| `not_pending`       | the request waits for no approval any more: approved, used, denied, cancelled or expired.                                                                    |
+| `recent_change`     | in the 7 days before the request its account was created, was granted a role, or had its credentials, identifier or contact address changed.                 |
+| `requester_passkey` | every passkey it could approve with is registered to the requester's account too.                                                                            |
+| `shared_passkey`    | none of its passkeys may approve the request, and at least one only because it gave the request an approval already or is registered to an account that did. |
+| `no_passkey`        | the deployment's approval factor holds no passkey of its account.                                                                                            |
 
 The two-admin rule decides `mayApprove` as the approval page does before it asks for the passkey
 ([Security operations](/reference/security-operations/#two-admin-approval)). The passkey checks

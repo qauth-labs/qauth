@@ -395,8 +395,8 @@ classification of the operation the approval is for: the caller needs every perm
 declares, and `qauth:admin:security`. Reading (`approvals.get`) needs `approvals.read`, and only
 the requester, an account that gave one of its approvals and an account that may still give one
 read an approval. Anyone else gets 404 `not_found`, exactly as for an id that does not exist.
-Listing (`approvals.list`, #1321) needs `approvals.read` too and shows exactly the approvals the
-caller may read, each with whether the caller may approve it and, if not, why
+Listing (`approvals.list`, #1321) needs `approvals.read` too and shows the approvals the caller
+filed, approved or could approve, each with whether the caller may approve it and, if not, why
 ([Admin API](/reference/admin-api/#approvals)). An
 approval's representation holds the operation's path parameters and query, never its body. Its `reason`, `params` and `query` are raw values, not display text; a page shows `display` instead, which is `null` once the approval is no longer open.
 

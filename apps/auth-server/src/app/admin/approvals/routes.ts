@@ -38,7 +38,7 @@ import {
   opHashOf,
 } from './canonical-request';
 import { renderOperation } from './display';
-import { approverJudge, eligibleApprovers } from './eligibility';
+import { approverJudge, eligibleApprovers, type JudgedRefusal } from './eligibility';
 import {
   APPROVAL_LIFETIME_MS,
   approvalResource,
@@ -53,12 +53,7 @@ import {
   parseApprovalVersion,
   shownStatus,
 } from './standing';
-import {
-  approvalsFromOthers,
-  APPROVE_PERMISSION,
-  type ApproverRefusal,
-  operationApprovalRequirement,
-} from './two-admin';
+import { approvalsFromOthers, APPROVE_PERMISSION, operationApprovalRequirement } from './two-admin';
 
 /**
  * THE APPROVAL ROUTES OF THE ADMIN API (ADR-019 Decision 7, issue #512).
@@ -96,6 +91,9 @@ const SECURITY_OPERATION_LIST = 'admin.securityOperations';
  * cursor to read on from (#1321).
  */
 const MAX_SCANNED_APPROVALS = 1000;
+
+/** The fewest approvals the approval list reads at a time, whatever its `limit`. */
+const SCAN_BATCH = 100;
 
 /** The statuses an approval is shown with. */
 const APPROVAL_STATUSES = [
@@ -214,27 +212,35 @@ const CALLER_REFUSALS = [
   'own_request',
   'already_approved',
   'not_pending',
-  'service_account',
-  'no_approval_right',
   'recent_change',
   'requester_passkey',
   'shared_passkey',
+  'no_passkey',
 ] as const;
 
 type CallerRefusal = (typeof CALLER_REFUSALS)[number];
 
-/** The two-admin rule's refusal (`./two-admin.ts`), as the approval list names it. */
-function callerRefusalOf(refusal: ApproverRefusal | null): CallerRefusal | null {
+/** An account that is no approver of a request: the list shows it nothing of it. */
+const NOT_AN_APPROVER = Symbol('not an approver');
+
+/**
+ * The two-admin rule's refusal (`./two-admin.ts`), as the approval list names
+ * it, or {@link NOT_AN_APPROVER} for an account the rule gives no approval
+ * right for the request: a service account, an account of another realm, or
+ * one no grant made before the request let approve its operation.
+ */
+function callerRefusalOf(
+  refusal: JudgedRefusal | null
+): CallerRefusal | null | typeof NOT_AN_APPROVER {
   switch (refusal) {
     case null:
       return null;
     case 'requester':
       return 'own_request';
     case 'service-account':
-      return 'service_account';
     case 'other-realm':
     case 'no-approval-right':
-      return 'no_approval_right';
+      return NOT_AN_APPROVER;
     case 'new-account':
     case 'new-grant':
     case 'security-change':
@@ -243,6 +249,8 @@ function callerRefusalOf(refusal: ApproverRefusal | null): CallerRefusal | null 
       return 'requester_passkey';
     case 'approver-credential':
       return 'shared_passkey';
+    case 'no-credential':
+      return 'no_passkey';
   }
 }
 
@@ -268,7 +276,7 @@ const approvalListItemSchema = approvalSchema
         }),
         refusal: z.enum(CALLER_REFUSALS).nullable().meta({
           description:
-            "Why the caller may not approve it; `null` when it may. `own_request`: the caller filed it. `already_approved`: the caller gave it an approval. `not_pending`: it waits for no approval any more. `service_account`: a service account never approves. `no_approval_right`: no grant of the caller gave `approvals.approve` on the realm for this operation before the request was made. `recent_change`: in the 7 days before the request the caller's account was created, was granted a role, or had its credentials, identifier or contact address changed. `requester_passkey`: every passkey the caller could approve with is registered to the requester's account. `shared_passkey`: every one gave the request an approval already, or is registered to an account that did.",
+            "Why the caller may not approve it; `null` when it may. `own_request`: the caller filed it. `already_approved`: the caller gave it an approval. `not_pending`: it waits for no approval any more. `recent_change`: in the 7 days before the request the caller's account was created, was granted a role, or had its credentials, identifier or contact address changed. `requester_passkey`: every passkey the caller could approve with is registered to the requester's account. `shared_passkey`: none of the caller's passkeys may give it an approval, and at least one only because it gave the request an approval already or is registered to an account that did. `no_passkey`: the deployment's approval factor holds no passkey of the caller's.",
         }),
       })
       .meta({ description: 'Where the caller stands towards the request.' }),
@@ -632,7 +640,7 @@ export const approvalRoutes: FastifyPluginAsync = async (fastify) => {
         ...common,
         summary: 'List the approval requests the caller may read',
         description:
-          "The approval requests of the realm the caller may read, newest first, one page at a time: its own, those it gave an approval, and those it may still give one, exactly as approvals.get reads them; no other admin's request shows. view=mine keeps the caller's own; view=waiting keeps the pending ones the caller may approve now, as the two-admin rule judges it; status keeps one status as shown. Each item is the approval as approvals.get answers it, its rendered display while it is open and the requester's reason as quoted text, with caller.mayApprove and, when it is false, caller.refusal. A page may hold fewer items than limit and still name a next cursor.",
+          "The approval requests of the realm the caller may read, newest first, one page at a time: its own, those it gave an approval, and those another admin still has to approve when its grants made before the request let it approve the request's operation; no other admin's request shows. view=mine keeps the caller's own; view=waiting keeps the pending ones the caller may approve now, as the two-admin rule judges it; status keeps one status as shown. Each item is the approval as approvals.get answers it, its rendered display while it is open and the requester's reason as quoted text, with caller.mayApprove and, when it is false, caller.refusal. A page may hold fewer items than limit and still name a next cursor.",
         'x-qauth-errors': [400, 401, 403, 404],
         params: realmParams,
         querystring: listQuery,
@@ -665,13 +673,16 @@ export const approvalRoutes: FastifyPluginAsync = async (fastify) => {
         if (view === 'mine' && !standing.isRequester) return null;
         const shown = shownStatus(approval, now);
         if (status !== undefined && shown !== status) return null;
-        const refusal: CallerRefusal | null = standing.isRequester
-          ? 'own_request'
-          : standing.hasApproved
-            ? 'already_approved'
-            : shown !== 'pending'
-              ? 'not_pending'
-              : callerRefusalOf(await judge.refusal(approval, now));
+        let refusal: CallerRefusal | null;
+        if (standing.isRequester) refusal = 'own_request';
+        else if (standing.hasApproved) refusal = 'already_approved';
+        else {
+          // An account the two-admin rule gives no approval right for the
+          // request reads nothing of it here, whatever its status (#1321).
+          const judged = callerRefusalOf(await judge.refusal(approval, now));
+          if (judged === NOT_AN_APPROVER) return null;
+          refusal = shown === 'pending' ? judged : 'not_pending';
+        }
         if (view === 'waiting' && refusal !== null) return null;
         return {
           ...approvalResource(approval, {
@@ -688,6 +699,7 @@ export const approvalRoutes: FastifyPluginAsync = async (fastify) => {
       let after = cursor === undefined ? undefined : decodeCursor(APPROVAL_LIST, cursor);
       let scanned = 0;
       let nextCursor: string | null = null;
+      const batch = Math.max(limit + 1, SCAN_BATCH);
       scan: for (;;) {
         const rows = await request.server.repositories.adminApprovals.pageReadable(
           caller.targetRealm.id,
@@ -698,10 +710,15 @@ export const approvalRoutes: FastifyPluginAsync = async (fastify) => {
             ...(view === 'waiting' ? { awaitingReader: true } : {}),
             ...(status === undefined ? {} : { status }),
           },
-          { limit: limit + 1, ...(after === undefined ? {} : { after }) },
+          { limit: batch, ...(after === undefined ? {} : { after }) },
           tx
         );
         for (const row of rows) {
+          if (scanned === MAX_SCANNED_APPROVALS && after !== undefined) {
+            // Bounded: the rest of the list is read on from where this stopped.
+            nextCursor = encodeCursor(APPROVAL_LIST, after);
+            break scan;
+          }
           const item = await itemOf(row);
           if (item !== null) {
             if (items.length === limit) {
@@ -716,12 +733,7 @@ export const approvalRoutes: FastifyPluginAsync = async (fastify) => {
           after = { at: row.createdAt, id: row.id };
           scanned += 1;
         }
-        if (rows.length < limit + 1) break;
-        if (scanned >= MAX_SCANNED_APPROVALS && after !== undefined) {
-          // Bounded: the rest of the list is read on from where this stopped.
-          nextCursor = encodeCursor(APPROVAL_LIST, after);
-          break;
-        }
+        if (rows.length < batch) break;
       }
       reply.header('cache-control', 'no-store');
       return { items, nextCursor };
