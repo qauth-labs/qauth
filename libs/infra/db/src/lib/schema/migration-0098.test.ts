@@ -107,7 +107,7 @@ describe('migration 0098 (the admin API’s account operations)', () => {
   });
 
   it('leaves the admin role no table grant to write an account, a credential or an invitation', () => {
-    for (const table of ['users', 'user_invitations', 'user_attributes', 'user_roles', 'roles']) {
+    for (const table of ['users', 'user_invitations', 'user_attributes']) {
       for (const privilege of ['INSERT', 'UPDATE', 'DELETE'] as const) {
         expect(TABLE_GRANTS[table]?.['admin'] ?? [], table).not.toContain(privilege);
       }

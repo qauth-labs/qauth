@@ -34,6 +34,8 @@ export type * from './lib/reserved-audiences';
 export * from './lib/reserved-audiences';
 export type * from './lib/reserved-scopes';
 export * from './lib/reserved-scopes';
+export type * from './lib/roles-and-groups';
+export * from './lib/roles-and-groups';
 export type * from './lib/security-effects';
 export * from './lib/security-effects';
 export type * from './lib/url';
