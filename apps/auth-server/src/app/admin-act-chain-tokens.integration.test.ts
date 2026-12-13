@@ -133,7 +133,7 @@ async function fixtureAccountRoutes(app: FastifyInstance) {
   await app.register(async (scope) => {
     registerAdminActChainAudit(scope);
     scope.get(
-      '/account/v1-rc.0/fixture-act-chain/undeclared',
+      '/account/v1-rc.1/fixture-act-chain/undeclared',
       {
         config: { surface: 'api' },
         schema: { hide: true },
@@ -152,7 +152,7 @@ async function fixtureAccountRoutes(app: FastifyInstance) {
       actChain: 'accepted',
     });
     scope.get(
-      '/account/v1-rc.0/fixture-act-chain/fresh',
+      '/account/v1-rc.1/fixture-act-chain/fresh',
       {
         config: { surface: 'api' },
         schema: { ...fresh.schema, hide: true },
@@ -386,7 +386,7 @@ describe('act-chain tokens for admins acting for a user (#523, real containers)'
     return rows;
   }
 
-  const CONSENTS = '/account/v1-rc.0/consents';
+  const CONSENTS = '/account/v1-rc.1/consents';
 
   it('mints a token for the user, naming the admin, for the account API, bound to the admin key', async () => {
     const { realm, userId, requester, accessToken, tokenType } = await actChainToken();
@@ -416,7 +416,7 @@ describe('act-chain tokens for admins acting for a user (#523, real containers)'
     const { requester, accessToken } = await actChainToken();
     const response = await accountCall(
       'GET',
-      '/account/v1-rc.0/fixture-act-chain/undeclared',
+      '/account/v1-rc.1/fixture-act-chain/undeclared',
       accessToken
     );
     expect(response.statusCode, response.body).toBe(403);
@@ -429,12 +429,12 @@ describe('act-chain tokens for admins acting for a user (#523, real containers)'
   // refuses it.
   it('is refused by a route that asks for a fresh sign-in, and by an operation that refuses it', async () => {
     const { accessToken } = await actChainToken({ scopes: [ACCOUNT_READ, ACCOUNT_WRITE] });
-    const fresh = await accountCall('GET', '/account/v1-rc.0/fixture-act-chain/fresh', accessToken);
+    const fresh = await accountCall('GET', '/account/v1-rc.1/fixture-act-chain/fresh', accessToken);
     expect(fresh.statusCode, fresh.body).toBe(403);
     expect(fresh.json()).toMatchObject({ code: 'delegated_token_refused' });
 
     // The real password change asks for a fresh sign-in and refuses the token.
-    const change = await accountCall('POST', '/account/v1-rc.0/password/change', accessToken, {
+    const change = await accountCall('POST', '/account/v1-rc.1/password/change', accessToken, {
       payload: { currentPassword: 'irrelevant', newPassword: 'irrelevant as well' },
     });
     expect(change.statusCode, change.body).toBe(403);
@@ -528,7 +528,7 @@ describe('act-chain tokens for admins acting for a user (#523, real containers)'
     expect((await accountCall('GET', CONSENTS, accessToken)).statusCode).toBe(200);
     expect((await accountCall('GET', CONSENTS, accessToken)).statusCode).toBe(200);
     expect(
-      (await accountCall('GET', '/account/v1-rc.0/fixture-act-chain/fresh', accessToken)).statusCode
+      (await accountCall('GET', '/account/v1-rc.1/fixture-act-chain/fresh', accessToken)).statusCode
     ).toBe(403);
 
     const chain = {

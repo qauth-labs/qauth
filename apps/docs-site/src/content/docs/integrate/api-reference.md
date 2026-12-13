@@ -1132,28 +1132,28 @@ another user is the same `404` as one that does not exist).
 
 ---
 
-## Account API (`account` family, v1-rc.0)
+## Account API (`account` family, v1-rc.1)
 
 An end user's own account (#524), for the account console's backend. A token whose only audience
-is `urn:qauth:aud:account:v1-rc.0`, sent as a Bearer or DPoP token; a token for the developer API is
+is `urn:qauth:aud:account:v1-rc.1`, sent as a Bearer or DPoP token; a token for the developer API is
 refused here with `401`, and the reverse. A read needs `qauth:account:read` and a change
 `qauth:account:write` (#933), or `403` `forbidden` with the `insufficient_scope` challenge. The
-conventions are those of the developer API above. `GET /account/v1-rc.0/openapi.json` returns the
+conventions are those of the developer API above. `GET /account/v1-rc.1/openapi.json` returns the
 account API's own document, as the developer API's does: the operations below that the server
 serves. The whole contract, with the operations still to come, is on
 [Account API](/reference/account-api/).
 
-### `GET /account/v1-rc.0/consents`
+### `GET /account/v1-rc.1/consents`
 
 The user's active consents, in the order and representation of
 `GET /developer/v1-rc.0/consents`. Errors: `400`, `401`, `403`.
 
-### `DELETE /account/v1-rc.0/consents/{consentId}`
+### `DELETE /account/v1-rc.1/consents/{consentId}`
 
 Revoke one of the user's consents, as `DELETE /developer/v1-rc.0/consents/{consentId}` does.
 **`204 No Content`**. Errors: `400`, `401`, `403`, `404`.
 
-### `GET /account/v1-rc.0/linked-accounts`
+### `GET /account/v1-rc.1/linked-accounts`
 
 The upstream accounts linked to the user (#670), newest first, a page at a time: each with its
 `id`, its `provider` type, the provider's `providerName` while the realm has it on, and
@@ -1162,7 +1162,7 @@ an authorization request with
 [`qauth_link`](/integrate/oauth-flow/#linking-an-upstream-account), which asks the person to sign
 in again. Errors: `400`, `401`, `403`.
 
-### `DELETE /account/v1-rc.0/linked-accounts/{linkedAccountId}`
+### `DELETE /account/v1-rc.1/linked-accounts/{linkedAccountId}`
 
 Unlink one of the user's upstream accounts: the account no longer signs in through that provider,
 and the owner gets an email notice. Needs a fresh sign-in with the account's strongest factor and
@@ -1170,7 +1170,7 @@ refuses an act-chain token, as every change to the ways into the account does. T
 way to sign in is `409` `last_credential`; one of another user is the same `404` as one that does
 not exist. **`204 No Content`**. Errors: `400`, `401`, `403`, `404`, `409`.
 
-### `GET /account/v1-rc.0/sign-in-methods`
+### `GET /account/v1-rc.1/sign-in-methods`
 
 The user's sign-in methods at a glance (#1107): whether a password is set and when it was last
 set (`changedAt`, `null` without one and for a password set before the server recorded the
@@ -1180,7 +1180,7 @@ account has a contact address, and `freshAuthenticationFactor`, the `amr` value 
 must hold before a change to the account (`pop`, `otp` or `pwd`). Takes an act-chain token. Sent
 with `Cache-Control: no-store`. Errors: `400`, `401`, `403`.
 
-### `POST /account/v1-rc.0/password/change`
+### `POST /account/v1-rc.1/password/change`
 
 Change the user's password, with the current one: a JSON body of `currentPassword` and
 `newPassword`. Needs a fresh sign-in with the account's strongest factor and refuses an act-chain
@@ -1193,7 +1193,7 @@ unredeemed authorization codes end, the session the token names in `sid` stays s
 `user.password_changed` is recorded and the owner gets the "password changed" notice. Access
 tokens already issued stay valid until they expire. **`204 No Content`**. Errors: `400`, `401`, `403`, `404`, `422`, `429`, `503`.
 
-### `GET /account/v1-rc.0/passkeys`
+### `GET /account/v1-rc.1/passkeys`
 
 The user's passkeys (#1108), newest first, a page at a time: each with its `id`, its `nickname`
 (`Passkey` for one the person never named), `backedUp` (whether it syncs, such as through a
@@ -1203,12 +1203,12 @@ operation here: it is an authorization request with
 which the hosted pages run on the realm's origin. Takes an act-chain token. Errors: `400`, `401`,
 `403`.
 
-### `GET /account/v1-rc.0/passkeys/{passkeyId}`
+### `GET /account/v1-rc.1/passkeys/{passkeyId}`
 
 One of the user's passkeys, as the list shows it, with its `ETag`. One of another user is the same
 `404` as one that does not exist. Takes an act-chain token. Errors: `400`, `401`, `403`, `404`.
 
-### `PATCH /account/v1-rc.0/passkeys/{passkeyId}`
+### `PATCH /account/v1-rc.1/passkeys/{passkeyId}`
 
 Rename one of the user's passkeys: a JSON Merge Patch (`application/merge-patch+json`) of
 `nickname`, at most 64 characters with no markup bracket or control character, sent with
@@ -1217,7 +1217,7 @@ Rename one of the user's passkeys: a JSON Merge Patch (`application/merge-patch+
 refuses an act-chain token. Answers the renamed passkey and its new `ETag`. Errors: `400`, `401`,
 `403`, `404`, `412`, `415`, `428`.
 
-### `DELETE /account/v1-rc.0/passkeys/{passkeyId}`
+### `DELETE /account/v1-rc.1/passkeys/{passkeyId}`
 
 Remove one of the user's passkeys, on the hosted account page's logic. Needs a fresh sign-in with
 the account's strongest factor, or one that used a recovery code in place of a lost passkey, and
@@ -1228,7 +1228,7 @@ account's recovery codes. The account's last way to sign in is `409` `last_crede
 last second factor the realm requires of the account `409` `second_factor_required`. The owner gets
 the "passkey removed" notice. **`204 No Content`**. Errors: `400`, `401`, `403`, `404`, `409`.
 
-### `POST /account/v1-rc.0/totp/enrollment`
+### `POST /account/v1-rc.1/totp/enrollment`
 
 Start an authenticator-app enrolment (#1109): a new 160-bit secret, answered once as `secret`
 (base32) and `otpauthUri`, with `algorithm` `SHA1`, `digits` `6`, `period` `30` and `expiresAt`, ten
@@ -1239,7 +1239,7 @@ account that has an authenticator app is `409` `conflict`, unless the sign-in us
 in place of it: that enrolment replaces the app once confirmed. An unclaimed account and one with
 no address are `409` `conflict` too. **`201 Created`**. Errors: `400`, `401`, `403`, `409`, `503`.
 
-### `POST /account/v1-rc.0/totp/enrollment/confirm`
+### `POST /account/v1-rc.1/totp/enrollment/confirm`
 
 Bind the started enrolment with the first code the app shows, `{"code":"492039"}`. A wrong code is
 `400` `invalid_code` and leaves the enrolment for another; none started, lapsed or already confirmed
@@ -1250,7 +1250,7 @@ is new for the realm's window (ADR-017 Decision 8), and is named on the session 
 instead. The owner gets the "authenticator app added"
 notice. Same fresh sign-in and act-chain rule as the start. Errors: `400`, `401`, `403`, `404`, `503`.
 
-### `DELETE /account/v1-rc.0/totp`
+### `DELETE /account/v1-rc.1/totp`
 
 Remove the user's authenticator app, on the hosted account page's logic. Needs a fresh sign-in with
 the account's strongest factor, or one that used a recovery code in place of a lost app, and refuses
@@ -1259,20 +1259,20 @@ also ends what its sign-in opened. The last second factor the realm requires is 
 `second_factor_required`. The owner gets the "authenticator app removed" notice. **`204 No
 Content`**. Errors: `400`, `401`, `403`, `404`, `409`, `503`.
 
-### `GET /account/v1-rc.0/recovery-codes`
+### `GET /account/v1-rc.1/recovery-codes`
 
 How many of the user's recovery codes are left (`remaining`) and when the set was issued
 (`issuedAt`, `null` without one). Never the codes. Takes an act-chain token. Errors: `400`, `401`,
 `403`.
 
-### `POST /account/v1-rc.0/recovery-codes/regenerate`
+### `POST /account/v1-rc.1/recovery-codes/regenerate`
 
 Issue a new set of ten recovery codes, answered once as `codes` and `issuedAt`; every code of the old
 set stops working. Needs a fresh sign-in with the account's strongest factor and refuses an act-chain
 token. An account with no second factor or passkey is `409` `conflict`. The owner gets the "recovery
 codes regenerated" notice. Errors: `400`, `401`, `403`, `409`.
 
-### `GET /account/v1-rc.0/sessions`
+### `GET /account/v1-rc.1/sessions`
 
 The user's live browser sessions (#1110), most recently used first, a page at a time: each with its
 `id`, `current` (`true` on the session the token names in `sid`; a refreshed token names none, so
@@ -1281,7 +1281,7 @@ agent, such as `Firefox on Linux` (`Unknown device` when it names nothing known)
 session's address or cookie. A session that has ended, expired or sat idle past the realm's limit is
 not listed. Takes an act-chain token. Errors: `400`, `401`, `403`.
 
-### `DELETE /account/v1-rc.0/sessions/{sessionId}`
+### `DELETE /account/v1-rc.1/sessions/{sessionId}`
 
 End one of the user's sessions, on the hosted account page's logic: its cookie stops working, its
 unredeemed authorization codes and the refresh-token families its sign-in opened end, every app it
@@ -1291,7 +1291,7 @@ takes access away, so it needs no fresh sign-in and takes an act-chain token. A 
 user, or one that has ended, is the same `404` as one that does not exist. **`204 No Content`**.
 Errors: `400`, `401`, `403`, `404`.
 
-### `POST /account/v1-rc.0/sessions/end-all`
+### `POST /account/v1-rc.1/sessions/end-all`
 
 Sign out everywhere: every session of the user ends, each app a session signed in to with a
 back-channel logout URI gets a logout token, and every unredeemed authorization code and
@@ -1307,7 +1307,7 @@ refreshed one. Needs no fresh sign-in and takes an act-chain token.
 
 :::caution[Deprecated]
 Deprecated since #524: every answer carries the `Deprecation` header (RFC 9745), and the operations
-are `deprecated` in `openapi.json`. Use [`GET /account/v1-rc.0/consents`](#get-accountv1-rc0consents).
+are `deprecated` in `openapi.json`. Use [`GET /account/v1-rc.1/consents`](#get-accountv1-rc1consents).
 The path keeps working until the release-candidate cleanup removes it
 ([Deprecations](/reference/api-conventions/#deprecations)).
 :::

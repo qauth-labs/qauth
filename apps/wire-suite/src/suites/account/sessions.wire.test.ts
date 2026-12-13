@@ -37,23 +37,23 @@ async function expectUnauthorized(response: Response): Promise<void> {
   }
 }
 
-describe('[GET /account/v1-rc.0/sessions] the live sessions', () => {
+describe('[GET /account/v1-rc.1/sessions] the live sessions', () => {
   it('answers a request without an access token with 401 and a bare Bearer challenge', async () => {
-    await expectUnauthorized(await request('GET', '/account/v1-rc.0/sessions'));
+    await expectUnauthorized(await request('GET', '/account/v1-rc.1/sessions'));
   });
 });
 
-describe('[DELETE /account/v1-rc.0/sessions/{sessionId}] the end of one session', () => {
+describe('[DELETE /account/v1-rc.1/sessions/{sessionId}] the end of one session', () => {
   it('answers a request without an access token with 401 and a bare Bearer challenge', async () => {
-    await expectUnauthorized(await request('DELETE', `/account/v1-rc.0/sessions/${randomUUID()}`));
+    await expectUnauthorized(await request('DELETE', `/account/v1-rc.1/sessions/${randomUUID()}`));
   });
 });
 
-describe('[POST /account/v1-rc.0/sessions/end-all] sign out everywhere', () => {
+describe('[POST /account/v1-rc.1/sessions/end-all] sign out everywhere', () => {
   it('answers a request without an access token with 401 and a bare Bearer challenge, with a body or none', async () => {
-    await expectUnauthorized(await request('POST', '/account/v1-rc.0/sessions/end-all'));
+    await expectUnauthorized(await request('POST', '/account/v1-rc.1/sessions/end-all'));
     await expectUnauthorized(
-      await request('POST', '/account/v1-rc.0/sessions/end-all', {
+      await request('POST', '/account/v1-rc.1/sessions/end-all', {
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ keepCurrent: true }),
       })

@@ -13,7 +13,7 @@ import { registerAccountSignInMethodRoutes } from './sign-in-methods';
 import { registerAccountTotpRoutes } from './totp';
 
 /**
- * THE ACCOUNT API, `/account/v1-rc.0` (ADR-019 Decision 7, #524).
+ * THE ACCOUNT API, `/account/v1-rc.1` (ADR-019 Decision 7, #524).
  *
  * An end user manages their own account. Its first routes are the consents:
  * the active grants the user gave, and their revocation, which replace the
@@ -26,7 +26,7 @@ import { registerAccountTotpRoutes } from './totp';
  * signing out everywhere (#1110).
  *
  * Every route is guarded by `requireFamilyToken('account')` (#509): a token
- * whose only audience is `urn:qauth:aud:account:v1-rc.0`, as the account
+ * whose only audience is `urn:qauth:aud:account:v1-rc.1`, as the account
  * console's backend holds it, sent as a Bearer or a DPoP token, whose
  * subject is an enabled user of the request's realm (#869), and which
  * carries the account scope of the operation's class (#933):
@@ -42,7 +42,7 @@ import { registerAccountTotpRoutes } from './totp';
  * Every answer carries `Cache-Control: no-store`, as the account contract
  * states: each is the user's own, errors included (#1107).
  */
-export const autoPrefix = '/account/v1-rc.0';
+export const autoPrefix = '/account/v1-rc.1';
 
 export default async function (fastify: FastifyInstance) {
   fastify.addHook('onSend', async (_request, reply, payload) => {

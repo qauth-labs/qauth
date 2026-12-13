@@ -2,7 +2,7 @@
 
 The typed client of the account API v1 (#588), for a backend that holds a person's access token
 for the account audience, such as the account console's. Generated from the published contract,
-`apps/docs-site/public/account/v1-rc.0/openapi.json`: no type of the API is written by hand.
+`apps/docs-site/public/account/v1-rc.1/openapi.json`: no type of the API is written by hand.
 
 ```ts
 import { createAccountClient } from '@qauth-labs/shared-account-client';

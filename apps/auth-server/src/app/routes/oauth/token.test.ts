@@ -645,7 +645,7 @@ describe('POST /oauth/token route — client_credentials grant', () => {
 
   describe('a QAuth API audience (#509)', () => {
     const ADMIN_AUDIENCE = 'urn:qauth:aud:admin:v1-rc.0';
-    const ACCOUNT_AUDIENCE = 'urn:qauth:aud:account:v1-rc.0';
+    const ACCOUNT_AUDIENCE = 'urn:qauth:aud:account:v1-rc.1';
 
     async function issue(client: Record<string, unknown>, resource?: string[]) {
       const { fastify, ctx } = createFastifyStub();
@@ -4714,7 +4714,7 @@ describe('POST /oauth/token route — authorization_code grant', () => {
   });
 
   describe('a QAuth API audience (#509)', () => {
-    const ACCOUNT_AUDIENCE = 'urn:qauth:aud:account:v1-rc.0';
+    const ACCOUNT_AUDIENCE = 'urn:qauth:aud:account:v1-rc.1';
 
     it('is refused with invalid_target when the code binds one the client does not list', async () => {
       const { fastify, ctx, authCode } = setupAuthCodeStub();
@@ -4836,7 +4836,7 @@ describe('POST /oauth/token route — authorization_code grant', () => {
         fastify.repositories.authorizationCodes.findByCodeIncludingUsed as unknown as Mock
       ).mockResolvedValue({
         ...authCode,
-        resource: ['URN:qauth:aud:account:v1-rc.0'],
+        resource: ['URN:qauth:aud:account:v1-rc.1'],
       });
       await tokenRoute(fastify);
       if (!ctx.handler) throw new Error('Handler missing');
@@ -6428,7 +6428,7 @@ describe('POST /oauth/token route — refresh_token grant', () => {
     const { fastify, ctx, confidentialClient, storedToken } = setupRefreshStub();
     (fastify.repositories.oauthClients.findByClientId as unknown as Mock).mockResolvedValue({
       ...confidentialClient,
-      audience: ['urn:qauth:aud:account:v1-rc.0', 'https://api.example.com'],
+      audience: ['urn:qauth:aud:account:v1-rc.1', 'https://api.example.com'],
     });
     (
       fastify.repositories.refreshTokens.findByTokenHashIncludingRevoked as unknown as Mock
@@ -6448,11 +6448,11 @@ describe('POST /oauth/token route — refresh_token grant', () => {
     const { fastify, ctx, confidentialClient, storedToken } = setupRefreshStub();
     (fastify.repositories.oauthClients.findByClientId as unknown as Mock).mockResolvedValue({
       ...confidentialClient,
-      audience: ['urn:qauth:aud:account:v1-rc.0'],
+      audience: ['urn:qauth:aud:account:v1-rc.1'],
     });
     (
       fastify.repositories.refreshTokens.findByTokenHashIncludingRevoked as unknown as Mock
-    ).mockResolvedValue({ ...storedToken, resource: ['urn:qauth:aud:account:v1-rc.0'] });
+    ).mockResolvedValue({ ...storedToken, resource: ['urn:qauth:aud:account:v1-rc.1'] });
 
     await tokenRoute(fastify);
     if (!ctx.handler) throw new Error('Handler missing');
@@ -6460,12 +6460,12 @@ describe('POST /oauth/token route — refresh_token grant', () => {
     await ctx.handler(refreshRequest(), createReply());
     expect(fastify.jwtUtils.signAccessToken).toHaveBeenCalledWith(
       IN_REQUEST_REALM,
-      expect.objectContaining({ aud: 'urn:qauth:aud:account:v1-rc.0' })
+      expect.objectContaining({ aud: 'urn:qauth:aud:account:v1-rc.1' })
     );
   });
 
   describe('a family scope from a refresh token (#933)', () => {
-    const ACCOUNT = 'urn:qauth:aud:account:v1-rc.0';
+    const ACCOUNT = 'urn:qauth:aud:account:v1-rc.1';
 
     it('carries an account scope forward in a family bound to no key', async () => {
       const { fastify, ctx, confidentialClient, storedToken } = setupRefreshStub();
@@ -7405,7 +7405,7 @@ describe('POST /oauth/token route — token-exchange grant (RFC 8693, ADR-007 §
   });
 
   describe('a QAuth API audience (#509)', () => {
-    const ACCOUNT_AUDIENCE = 'urn:qauth:aud:account:v1-rc.0';
+    const ACCOUNT_AUDIENCE = 'urn:qauth:aud:account:v1-rc.1';
 
     it('is not passed on to an agent that does not list it', async () => {
       const { fastify, ctx } = setupExchangeStub({ subjectAud: ACCOUNT_AUDIENCE });
@@ -9350,7 +9350,7 @@ describe('POST /oauth/token — ID-JAG MINT (token exchange, ADR-011)', () => {
     const { fastify, ctx } = setupMintStub({
       subjectScope: 'qauth:account:read',
       scopes: ['qauth:account:read'],
-      audience: ['urn:qauth:aud:account:v1-rc.0'],
+      audience: ['urn:qauth:aud:account:v1-rc.1'],
     });
     await expect(invoke(fastify, ctx, mintRequest())).rejects.toThrow(InvalidScopeError);
     expect(emittedData(TOKEN_REQUEST_FAILED)).toEqual([

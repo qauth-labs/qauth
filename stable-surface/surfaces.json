@@ -51,7 +51,7 @@
     },
     {
       "name": "openapi-account",
-      "description": "The account API's own OpenAPI document as a default deployment serves it (ADR-019 Decision 7, ADR-018 §5, #525): the account operations the server serves, with the account family's info, contract version, server entry and security schemes. The public listener serves it at /account/v1-rc.0/openapi.json. The contract, with the operations still to come, is the account-api-v1 surface.",
+      "description": "The account API's own OpenAPI document as a default deployment serves it (ADR-019 Decision 7, ADR-018 §5, #525): the account operations the server serves, with the account family's info, contract version, server entry and security schemes. The public listener serves it at /account/v1-rc.1/openapi.json. The contract, with the operations still to come, is the account-api-v1 surface.",
       "format": "openapi",
       "generator": "pnpm exec nx run auth-server:openapi-export --skip-nx-cache",
       "path": "docs/api-baseline/openapi-account.json",
@@ -796,10 +796,10 @@
     },
     {
       "name": "account-api-v1",
-      "description": "The account API v1-rc.0 contract: the OpenAPI 3.1 document of /account/v1-rc.0, the API a signed-in person manages their own account with (ADR-019 Decision 7, ADR-018 §5, #588). The typed client in libs/shared/account-client is generated from it.",
+      "description": "The account API v1-rc.1 contract: the OpenAPI 3.1 document of /account/v1-rc.1, the API a signed-in person manages their own account with (ADR-019 Decision 7, ADR-018 §5, #588). The typed client in libs/shared/account-client is generated from it.",
       "format": "openapi",
       "generator": "pnpm exec nx run shared-account-contract:contract-export --skip-nx-cache",
-      "path": "apps/docs-site/public/account/v1-rc.0/openapi.json",
+      "path": "apps/docs-site/public/account/v1-rc.1/openapi.json",
       "stability": "stable"
     },
     {

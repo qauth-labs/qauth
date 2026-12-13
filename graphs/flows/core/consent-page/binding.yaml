@@ -711,7 +711,7 @@ scenarios:
     as: user
     setup:
       - signIn: browser
-    request: { query: { resource: 'urn:qauth:aud:account:v1-rc.0' } }
+    request: { query: { resource: 'urn:qauth:aud:account:v1-rc.1' } }
 
   selfServiceUnlistedReservedAudience:
     # audienceUnlistedShown: a client that registered itself names the account API's audience, which it never lists
@@ -748,7 +748,7 @@ scenarios:
         client_id: '{registeredClientId}'
         redirect_uri: https://consent-self-registered.example/callback
         scope: openid
-        resource: 'urn:qauth:aud:account:v1-rc.0'
+        resource: 'urn:qauth:aud:account:v1-rc.1'
 
   wrongCsrf:
     # csrfWrong: the form carries a value the session never held

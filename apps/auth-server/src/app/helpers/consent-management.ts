@@ -18,7 +18,7 @@ import { emitUserEvent, type UserEventOptions } from './user-events';
  *     its TanStack Start server functions. Authenticated by a developer Bearer
  *     access token, exactly like `/api/clients`. A Bearer token is not ambient,
  *     so there is no CSRF token to check and none is required.
- *   - `/developer/v1-rc.0/consents` and `/account/v1-rc.0/consents` (#524),
+ *   - `/developer/v1-rc.0/consents` and `/account/v1-rc.1/consents` (#524),
  *     which replace the two above: a token for the developer or the account
  *     API family, and the API conventions' representation and paging. The
  *     first two are deprecated aliases until their callers have moved.

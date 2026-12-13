@@ -187,8 +187,8 @@ describe('the operations', () => {
   });
 
   it('keeps the served consent operations where they are', () => {
-    expect(paths['/account/v1-rc.0/consents']?.['get']?.operationId).toBe('account.consents.list');
-    expect(paths['/account/v1-rc.0/consents/{consentId}']?.['delete']?.operationId).toBe(
+    expect(paths['/account/v1-rc.1/consents']?.['get']?.operationId).toBe('account.consents.list');
+    expect(paths['/account/v1-rc.1/consents/{consentId}']?.['delete']?.operationId).toBe(
       'account.consents.delete'
     );
     expect(operationNamed('account.consents.list').permission).toBe('consents.read');

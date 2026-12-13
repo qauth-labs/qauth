@@ -24,18 +24,18 @@ async function expectUnauthorized(response: Response): Promise<void> {
   expect(problem).not.toHaveProperty('password');
 }
 
-describe('[GET /account/v1-rc.0/sign-in-methods] the sign-in methods', () => {
+describe('[GET /account/v1-rc.1/sign-in-methods] the sign-in methods', () => {
   it('answers a request without an access token with 401 and a bare Bearer challenge', async () => {
     await expectUnauthorized(
-      await fetch(serverPath(baseUrl, '/account/v1-rc.0/sign-in-methods'), { redirect: 'manual' })
+      await fetch(serverPath(baseUrl, '/account/v1-rc.1/sign-in-methods'), { redirect: 'manual' })
     );
   });
 });
 
-describe('[POST /account/v1-rc.0/password/change] the password change', () => {
+describe('[POST /account/v1-rc.1/password/change] the password change', () => {
   it('answers a request without an access token with 401 and a bare Bearer challenge', async () => {
     await expectUnauthorized(
-      await fetch(serverPath(baseUrl, '/account/v1-rc.0/password/change'), {
+      await fetch(serverPath(baseUrl, '/account/v1-rc.1/password/change'), {
         method: 'POST',
         redirect: 'manual',
         headers: { 'content-type': 'application/json' },

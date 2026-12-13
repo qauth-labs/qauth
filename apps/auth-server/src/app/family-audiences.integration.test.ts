@@ -19,7 +19,12 @@ import {
   signInWithPassword,
   startE2eInfrastructure,
 } from '../testing/e2e-harness';
-import { API_FAMILIES, API_FAMILY_AUDIENCES, type ApiFamily } from './api-conventions/families';
+import {
+  API_FAMILIES,
+  API_FAMILY_AUDIENCES,
+  API_FAMILY_PREFIXES,
+  type ApiFamily,
+} from './api-conventions/families';
 
 /**
  * ONE AUDIENCE PER API FAMILY, AND A TOKEN GUARD FOR EACH (#509, ADR-019
@@ -61,7 +66,7 @@ const CIMD_REDIRECT_URI = 'https://agent.example.com/callback';
 
 /** The probe route of a family, and the one that also needs a scope. */
 function probePath(family: ApiFamily, suffix = 'probe'): string {
-  return `/${family}/v1-rc.0/${suffix}`;
+  return `${API_FAMILY_PREFIXES[family]}/${suffix}`;
 }
 
 /** The machine client whose `audience` lists one family's audience. */

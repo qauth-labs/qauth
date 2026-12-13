@@ -111,7 +111,7 @@ describe('manifestSchema', () => {
     expect(result.success).toBe(false);
   });
 
-  it.each(['urn:qauth:aud:developer:v1-rc.0', 'URN:QAUTH:AUD:account:v1-rc.0'])(
+  it.each(['urn:qauth:aud:developer:v1-rc.0', 'URN:QAUTH:AUD:account:v1-rc.1'])(
     'refuses a CIMD entry granting the reserved audience %s (#509)',
     (audience) => {
       const result = manifestSchema.safeParse({
@@ -129,7 +129,7 @@ describe('manifestSchema', () => {
   );
 
   it('lets a provisioned client list a reserved audience (#509)', () => {
-    const accountConsole = { ...machineClient, audience: ['urn:qauth:aud:account:v1-rc.0'] };
+    const accountConsole = { ...machineClient, audience: ['urn:qauth:aud:account:v1-rc.1'] };
     expect(manifestSchema.parse({ realm: 'master', clients: [accountConsole] })).toEqual({
       realm: 'master',
       clients: [accountConsole],

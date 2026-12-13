@@ -38,16 +38,16 @@ async function expectUnauthorized(response: Response): Promise<void> {
 
 const JSON_BODY = { 'content-type': 'application/json' };
 
-describe('[POST /account/v1-rc.0/totp/enrollment] the start of an authenticator-app enrolment', () => {
+describe('[POST /account/v1-rc.1/totp/enrollment] the start of an authenticator-app enrolment', () => {
   it('answers a request without an access token with 401 and a bare Bearer challenge', async () => {
-    await expectUnauthorized(await request('POST', '/account/v1-rc.0/totp/enrollment'));
+    await expectUnauthorized(await request('POST', '/account/v1-rc.1/totp/enrollment'));
   });
 });
 
-describe('[POST /account/v1-rc.0/totp/enrollment/confirm] the confirmation of an enrolment', () => {
+describe('[POST /account/v1-rc.1/totp/enrollment/confirm] the confirmation of an enrolment', () => {
   it('answers a request without an access token with 401 and a bare Bearer challenge', async () => {
     await expectUnauthorized(
-      await request('POST', '/account/v1-rc.0/totp/enrollment/confirm', {
+      await request('POST', '/account/v1-rc.1/totp/enrollment/confirm', {
         headers: JSON_BODY,
         body: JSON.stringify({ code: '492039' }),
       })
@@ -55,20 +55,20 @@ describe('[POST /account/v1-rc.0/totp/enrollment/confirm] the confirmation of an
   });
 });
 
-describe('[DELETE /account/v1-rc.0/totp] the removal of the authenticator app', () => {
+describe('[DELETE /account/v1-rc.1/totp] the removal of the authenticator app', () => {
   it('answers a request without an access token with 401 and a bare Bearer challenge', async () => {
-    await expectUnauthorized(await request('DELETE', '/account/v1-rc.0/totp'));
+    await expectUnauthorized(await request('DELETE', '/account/v1-rc.1/totp'));
   });
 });
 
-describe('[GET /account/v1-rc.0/recovery-codes] the recovery codes’ status', () => {
+describe('[GET /account/v1-rc.1/recovery-codes] the recovery codes’ status', () => {
   it('answers a request without an access token with 401 and a bare Bearer challenge', async () => {
-    await expectUnauthorized(await request('GET', '/account/v1-rc.0/recovery-codes'));
+    await expectUnauthorized(await request('GET', '/account/v1-rc.1/recovery-codes'));
   });
 });
 
-describe('[POST /account/v1-rc.0/recovery-codes/regenerate] a new set of recovery codes', () => {
+describe('[POST /account/v1-rc.1/recovery-codes/regenerate] a new set of recovery codes', () => {
   it('answers a request without an access token with 401 and a bare Bearer challenge', async () => {
-    await expectUnauthorized(await request('POST', '/account/v1-rc.0/recovery-codes/regenerate'));
+    await expectUnauthorized(await request('POST', '/account/v1-rc.1/recovery-codes/regenerate'));
   });
 });

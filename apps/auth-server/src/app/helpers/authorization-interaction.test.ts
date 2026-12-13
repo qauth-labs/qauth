@@ -676,10 +676,10 @@ describe('authorizationInteractionStart', () => {
         targetOf({ audience }) as never,
         SESSION as never
       ) as Promise<{ step: InteractionStep }>;
-    const mixed = await startFor(['urn:qauth:aud:account:v1-rc.0', 'https://api.example.com/']);
+    const mixed = await startFor(['urn:qauth:aud:account:v1-rc.1', 'https://api.example.com/']);
     expect(mixed.step.params['audience']).toEqual(['https://api.example.com/']);
     // Only QAuth API audiences: the token's `aud` is the client id, and none is shown.
-    const reserved = await startFor(['urn:qauth:aud:account:v1-rc.0']);
+    const reserved = await startFor(['urn:qauth:aud:account:v1-rc.1']);
     expect(reserved.step.params).not.toHaveProperty('audience');
   });
 

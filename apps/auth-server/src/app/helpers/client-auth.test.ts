@@ -713,7 +713,7 @@ describe('resolveAudience', () => {
 });
 
 describe('resolveUserGrantAudience (#509)', () => {
-  const ACCOUNT = 'urn:qauth:aud:account:v1-rc.0';
+  const ACCOUNT = 'urn:qauth:aud:account:v1-rc.1';
   const base = {
     id: 'c',
     clientId: 'app',
@@ -743,7 +743,7 @@ describe('resolveUserGrantAudience (#509)', () => {
 
 describe('unlistedReservedAudiences (#509)', () => {
   const ADMIN = 'urn:qauth:aud:admin:v1-rc.0';
-  const ACCOUNT = 'urn:qauth:aud:account:v1-rc.0';
+  const ACCOUNT = 'urn:qauth:aud:account:v1-rc.1';
   /** A client that may hold the admin audience (#522). */
   const KEYED = { tokenEndpointAuthMethod: 'private_key_jwt' } as const;
 

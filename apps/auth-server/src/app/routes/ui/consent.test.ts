@@ -501,13 +501,13 @@ describe('UI /ui/consent GET — rendering', () => {
     const { cookie } = await signIn(sessions, { sid: 'sid-509-listed' });
     (fastify.repositories.oauthClients.findByClientId as unknown as Mock).mockResolvedValue({
       ...CLIENT,
-      audience: ['urn:qauth:aud:account:v1-rc.0'],
+      audience: ['urn:qauth:aud:account:v1-rc.1'],
     });
 
     const { reply, state } = createReply();
     await ctx.get!(
       {
-        query: { ...BASE_QUERY, resource: ['urn:qauth:aud:account:v1-rc.0'] },
+        query: { ...BASE_QUERY, resource: ['urn:qauth:aud:account:v1-rc.1'] },
         url: '/ui/consent?...',
         headers: { cookie },
         ip: '127.0.0.1',
@@ -516,7 +516,7 @@ describe('UI /ui/consent GET — rendering', () => {
     );
 
     expect(state.body as string).toContain(
-      'Tokens will be valid for:</strong> urn:qauth:aud:account:v1-rc.0'
+      'Tokens will be valid for:</strong> urn:qauth:aud:account:v1-rc.1'
     );
   });
 

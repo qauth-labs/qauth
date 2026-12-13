@@ -345,7 +345,7 @@ describe('assertManagementToken', () => {
         assertManagementToken(
           fastify,
           REALM,
-          portalClaims({ aud: 'urn:qauth:aud:account:v1-rc.0' })
+          portalClaims({ aud: 'urn:qauth:aud:account:v1-rc.1' })
         )
       ).rejects.toThrow(JWTInvalidError);
     });

@@ -38,7 +38,7 @@
         "command": "tsx src/scripts/export-contract.ts",
         "cwd": "libs/shared/account-contract"
       },
-      "description": "Write the account API contract's published files: the OpenAPI 3.1 document apps/docs-site/public/account/v1-rc.0/openapi.json and the docs page apps/docs-site/src/content/docs/reference/account-api.md. The stable-surface check runs it and fails on drift."
+      "description": "Write the account API contract's published files: the OpenAPI 3.1 document apps/docs-site/public/account/v1-rc.1/openapi.json and the docs page apps/docs-site/src/content/docs/reference/account-api.md. The stable-surface check runs it and fails on drift."
     }
   },
   "// targets": "to see all targets run: nx show project shared-account-contract --web"

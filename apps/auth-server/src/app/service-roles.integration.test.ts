@@ -86,13 +86,13 @@ const DEFAULT_ROUTES_BEFORE_THE_MANIFEST: readonly string[] = [
  * and fonts of the auth server's own pages (#472).
  */
 const DEFAULT_ROUTES_ADDED_SINCE: readonly string[] = [
-  'DELETE /account/v1-rc.0/consents/:consentId',
-  'DELETE /account/v1-rc.0/linked-accounts/:linkedAccountId',
+  'DELETE /account/v1-rc.1/consents/:consentId',
+  'DELETE /account/v1-rc.1/linked-accounts/:linkedAccountId',
   'DELETE /developer/v1-rc.0/clients/:clientId',
   'DELETE /developer/v1-rc.0/clients/:clientId/api-keys/:keyId',
   'DELETE /developer/v1-rc.0/consents/:consentId',
-  'GET /account/v1-rc.0/consents',
-  'GET /account/v1-rc.0/linked-accounts',
+  'GET /account/v1-rc.1/consents',
+  'GET /account/v1-rc.1/linked-accounts',
   'GET /assets/ui/:file',
   'GET /developer/v1-rc.0/clients',
   'GET /developer/v1-rc.0/clients/:clientId',
@@ -148,24 +148,24 @@ const DEFAULT_ROUTES_ADDED_SINCE: readonly string[] = [
   'GET /ui/totp/:interactionId',
   'GET /ui/totp-setup/:interactionId',
   // The account API's sign-in methods and password change (#1107).
-  'GET /account/v1-rc.0/sign-in-methods',
-  'POST /account/v1-rc.0/password/change',
+  'GET /account/v1-rc.1/sign-in-methods',
+  'POST /account/v1-rc.1/password/change',
   // The account API's passkeys (#1108).
-  'GET /account/v1-rc.0/passkeys',
-  'GET /account/v1-rc.0/passkeys/:passkeyId',
-  'PATCH /account/v1-rc.0/passkeys/:passkeyId',
-  'DELETE /account/v1-rc.0/passkeys/:passkeyId',
+  'GET /account/v1-rc.1/passkeys',
+  'GET /account/v1-rc.1/passkeys/:passkeyId',
+  'PATCH /account/v1-rc.1/passkeys/:passkeyId',
+  'DELETE /account/v1-rc.1/passkeys/:passkeyId',
   // The account API's authenticator app and recovery codes (#1109).
-  'POST /account/v1-rc.0/totp/enrollment',
-  'POST /account/v1-rc.0/totp/enrollment/confirm',
-  'DELETE /account/v1-rc.0/totp',
-  'GET /account/v1-rc.0/recovery-codes',
-  'POST /account/v1-rc.0/recovery-codes/regenerate',
+  'POST /account/v1-rc.1/totp/enrollment',
+  'POST /account/v1-rc.1/totp/enrollment/confirm',
+  'DELETE /account/v1-rc.1/totp',
+  'GET /account/v1-rc.1/recovery-codes',
+  'POST /account/v1-rc.1/recovery-codes/regenerate',
   // The account API's sessions and sign-out everywhere (#1110).
-  'GET /account/v1-rc.0/sessions',
-  'DELETE /account/v1-rc.0/sessions/:sessionId',
-  'POST /account/v1-rc.0/sessions/end-all', // The account and developer APIs' own OpenAPI documents (#525).
-  'GET /account/v1-rc.0/openapi.json',
+  'GET /account/v1-rc.1/sessions',
+  'DELETE /account/v1-rc.1/sessions/:sessionId',
+  'POST /account/v1-rc.1/sessions/end-all', // The account and developer APIs' own OpenAPI documents (#525).
+  'GET /account/v1-rc.1/openapi.json',
   'GET /developer/v1-rc.0/openapi.json',
   // The reference endpoint of a hybrid token's ML-DSA-65 signature (#1232).
   'GET /pqc/signature',

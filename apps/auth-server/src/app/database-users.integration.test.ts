@@ -89,7 +89,7 @@ const REDIRECT_URI = 'https://app.example.com/callback';
 const SCOPES = ['openid', 'email'];
 const MACHINE_CLIENT_ID = 'roles-machine';
 const DEVELOPER = '/developer/v1-rc.0';
-const ACCOUNT = '/account/v1-rc.0';
+const ACCOUNT = '/account/v1-rc.1';
 
 /** The admin process's one AuthMethod plugin, for its plugin operations (#600). */
 const PLUGIN_PACKAGE = '@example/qauth-plugin-corp-sso';

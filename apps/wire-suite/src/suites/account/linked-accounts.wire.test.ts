@@ -29,16 +29,16 @@ async function expectUnauthorized(response: Response): Promise<void> {
   expect(problem).not.toHaveProperty('items');
 }
 
-describe('[GET /account/v1-rc.0/linked-accounts] the linked upstream accounts', () => {
+describe('[GET /account/v1-rc.1/linked-accounts] the linked upstream accounts', () => {
   it('answers a request without an access token with 401 and a bare Bearer challenge', async () => {
-    await expectUnauthorized(await request('GET', '/account/v1-rc.0/linked-accounts'));
+    await expectUnauthorized(await request('GET', '/account/v1-rc.1/linked-accounts'));
   });
 });
 
-describe('[DELETE /account/v1-rc.0/linked-accounts/{linkedAccountId}] the unlink of an upstream account', () => {
+describe('[DELETE /account/v1-rc.1/linked-accounts/{linkedAccountId}] the unlink of an upstream account', () => {
   it('answers a request without an access token with 401 and a bare Bearer challenge', async () => {
     await expectUnauthorized(
-      await request('DELETE', `/account/v1-rc.0/linked-accounts/${randomUUID()}`)
+      await request('DELETE', `/account/v1-rc.1/linked-accounts/${randomUUID()}`)
     );
   });
 });

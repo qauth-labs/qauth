@@ -50,9 +50,9 @@ import {
  */
 
 const DEVELOPER = '/developer/v1-rc.0';
-const ACCOUNT = '/account/v1-rc.0';
+const ACCOUNT = '/account/v1-rc.1';
 const DEVELOPER_AUDIENCE = 'urn:qauth:aud:developer:v1-rc.0';
-const ACCOUNT_AUDIENCE = 'urn:qauth:aud:account:v1-rc.0';
+const ACCOUNT_AUDIENCE = 'urn:qauth:aud:account:v1-rc.1';
 /** The scopes of the two families (#933). */
 const DEVELOPER_READ = 'qauth:developer:read';
 const DEVELOPER_WRITE = 'qauth:developer:write';

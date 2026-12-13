@@ -147,7 +147,7 @@ export const upstreamLinkParamSchema = z.string().max(64).optional().meta({
 
 export const qauthActionParamSchema = z.enum(AUTHORIZATION_ACTIONS).optional().meta({
   description:
-    "QAuth's set-up parameter (#1108): a change to the account's sign-in methods that runs on the realm origin. `setup_passkey` adds a passkey: a fresh sign-in, whatever session the browser has, then the passkey enrolment, then the code at the redirect URI. The person may decline the enrolment; the code comes back either way, and the account API's passkey list tells what was bound. Only a client whose `audience` lists `urn:qauth:aud:account:v1-rc.0` may ask for it (else `unauthorized_client`), never with `prompt=create` or `qauth_link`, and only while the interaction UI and passkey sign-in are on (else `invalid_request`).",
+    "QAuth's set-up parameter (#1108): a change to the account's sign-in methods that runs on the realm origin. `setup_passkey` adds a passkey: a fresh sign-in, whatever session the browser has, then the passkey enrolment, then the code at the redirect URI. The person may decline the enrolment; the code comes back either way, and the account API's passkey list tells what was bound. Only a client whose `audience` lists `urn:qauth:aud:account:v1-rc.1` may ask for it (else `unauthorized_client`), never with `prompt=create` or `qauth_link`, and only while the interaction UI and passkey sign-in are on (else `invalid_request`).",
 });
 
 /* -------------------------------------------------------------------------- */

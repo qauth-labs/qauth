@@ -290,7 +290,7 @@ describe('GET /oauth/authorize — a passkey set-up (qauth_action, #1108)', () =
 
   it('refuses it while the interaction UI is off, even for a client of the account API', async () => {
     server = await buildServer();
-    clients().mockResolvedValue({ ...CLIENT, audience: ['urn:qauth:aud:account:v1-rc.0'] });
+    clients().mockResolvedValue({ ...CLIENT, audience: ['urn:qauth:aud:account:v1-rc.1'] });
 
     const response = await server.inject({ method: 'GET', url: `/oauth/authorize?${SET_UP}` });
 

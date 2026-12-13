@@ -393,7 +393,7 @@ describe('toCimdClientInsert — the reserved urn:qauth:aud: namespace (#509)', 
   it.each([
     ['audience', 'urn:qauth:aud:developer:v1-rc.0'],
     ['audience', ['https://api.example.com', 'urn:qauth:aud:admin:v1-rc.0']],
-    ['resource', 'URN:QAUTH:AUD:account:v1-rc.0'],
+    ['resource', 'URN:QAUTH:AUD:account:v1-rc.1'],
     ['resource', ['urn:qauth:aud:other']],
   ])('ignores a document whose %s names %j, and grants nothing for it', (member, value) => {
     const doc = cimdDocumentSchema.parse(validDoc({ [member]: value }));

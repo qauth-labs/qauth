@@ -835,7 +835,7 @@ describe('the consent step of the Interaction API (#629, real containers)', () =
   });
 
   it('refuses a QAuth API audience the client does not list before any step, and shows one it lists (#509)', async () => {
-    const audience = 'urn:qauth:aud:account:v1-rc.0';
+    const audience = 'urn:qauth:aud:account:v1-rc.1';
     await createClient('listing-app', { audience: [audience] });
     const jar = await signInWithPassword(server(), EMAIL);
     const createdBefore = await events(CREATED);

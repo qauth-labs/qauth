@@ -56,7 +56,7 @@ describe('publicRouteProblem', () => {
   it('admits every other path, the other families and the unversioned ones included', () => {
     for (const url of [
       '/oauth/token',
-      '/account/v1-rc.0/consents',
+      '/account/v1-rc.1/consents',
       '/developer/v1-rc.0/clients',
       '/administration',
       '/api/clients',
