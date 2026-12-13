@@ -50,7 +50,7 @@ export const REALM_NOT_EXPORTABLE_MESSAGE =
  */
 const realmFileResponseSchema = z.record(z.string(), z.unknown()).meta({
   id: 'AdminRealmFile',
-  description: `The realm file, format ${REALM_FILE_FORMAT}, whose JSON Schema is ${REALM_FILE_SCHEMA_ID}: the realm's policies, a secret field left out, and the clients the operator manages, in canonical order.`,
+  description: `The realm file, format ${REALM_FILE_FORMAT}, whose JSON Schema is ${REALM_FILE_SCHEMA_ID}: the realm's policies, a secret field left out, the clients the operator manages, and the realm's roles and groups, in canonical order.`,
 });
 
 /**
@@ -78,7 +78,7 @@ export const exportRoutes: FastifyPluginAsync = async (fastify) => {
         // A DPoP-bound admin token (#520).
         security: [{ [ADMIN_SECURITY_SCHEME]: [] }],
         summary: 'Export a realm as a realm file',
-        description: `Answers the realm's configuration as a realm file (${REALM_FILE_FORMAT}): format, realm (the realm's name), policies (every field, a secret field such as mail.smtp.password left out with no marker) and clients (the clients the operator manages, sorted by client_id, without a client secret or a private key member). A client a developer owns, a self-registered or CIMD client, the system client and a service account's are left out. Fields that describe the realm's environment, such as a client's environment, stay. The text is canonical (members in a fixed order, every set sorted): two exports of the same state are byte-identical, and importing the file into the realm plans no change. Content-Disposition names the file <realm>.realm.json. It needs realms.export; it writes nothing and shows no secret. A realm holding a value no realm file can hold, such as a stored URL with a user name or password, is refused (422), naming each client and member, never a value; so is a realm with more than ${MAX_IMPORT_CLIENTS} clients.`,
+        description: `Answers the realm's configuration as a realm file (${REALM_FILE_FORMAT}): format, realm (the realm's name), policies (every field, a secret field such as mail.smtp.password left out with no marker) and clients (the clients the operator manages, sorted by client_id, without a client secret or a private key member), roles (realm roles and client roles, sorted by role, a client role's as <client_id>/<role>) and groups (sorted by name, each with its default flag, attributes and roles; never its members, and no role an account holds). A client a developer owns, a self-registered or CIMD client, the system client and a service account's are left out. Fields that describe the realm's environment, such as a client's environment, stay. The text is canonical (members in a fixed order, every set sorted): two exports of the same state are byte-identical, and importing the file into the realm plans no change. Content-Disposition names the file <realm>.realm.json. It needs realms.export; it writes nothing and shows no secret. A realm holding a value no realm file can hold, such as a stored URL with a user name or password, is refused (422), naming each client and member, never a value; so is a realm with more than ${MAX_IMPORT_CLIENTS} clients.`,
         'x-qauth-errors': [400, 401, 403, 404, 422, 503],
         params: realmParams,
         response: { 200: realmFileResponseSchema },

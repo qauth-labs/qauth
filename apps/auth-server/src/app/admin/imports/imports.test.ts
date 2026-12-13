@@ -67,7 +67,13 @@ describe('the dry-run operation (#518)', () => {
     expect(OPERATION_REGISTRY.get(IMPORT_OPERATION_IDS.plan)).toMatchObject({
       class: 'read',
       effects: [],
-      permissions: ['realms.import.plan', 'realms.read', 'clients.read'],
+      permissions: [
+        'realms.import.plan',
+        'realms.read',
+        'clients.read',
+        'roles.read',
+        'groups.read',
+      ],
     });
     expect(
       scopesOf(

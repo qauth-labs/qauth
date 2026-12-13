@@ -67,11 +67,16 @@ export const IMPORT_OPERATION_IDS = Object.freeze({
   apply: 'realms.imports.apply',
 } as const);
 
-/** What every import needs, as a plan shows the realm's policies and clients: the dry run's permissions. */
+/**
+ * What every import needs, as a plan shows the realm's policies, clients,
+ * roles and groups: the dry run's permissions.
+ */
 const PLAN_PERMISSIONS: readonly string[] = Object.freeze([
   'realms.import.plan',
   'realms.read',
   'clients.read',
+  'roles.read',
+  'groups.read',
 ]);
 
 /** The message of an import whose plan an approver could not be shown in full. */
@@ -127,8 +132,8 @@ async function loadApplyState(request: FastifyRequest, input: ClassifyInput): Pr
   }
   // Every apply needs the dry run's permissions, whatever it changes. The
   // pipeline reads the state of a caller that holds any one declared
-  // permission; one that cannot read the realm and its clients learns
-  // nothing of them here, neither from a refusal of the file nor from
+  // permission; one that cannot read the realm, its clients, its roles and
+  // its groups learns nothing of them here, neither from a refusal of the file nor from
   // whether its digest matches.
   if (PLAN_PERMISSIONS.some((id) => !caller.permissions.has(id))) {
     throw new ForbiddenError('The caller lacks a permission this admin operation needs');

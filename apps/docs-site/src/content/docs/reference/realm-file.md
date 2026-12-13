@@ -476,8 +476,9 @@ the same digest, quoted.
   the body is 412.
 - **Each change is authorized** with the permissions and scopes the plan
   lists for it, and the request needs them all, with the dry run's
-  (`realms.import.plan`, `realms.read`, `clients.read`): a caller lacking
-  one is refused (403) for the whole import. A plan of neutral client fields
+  (`realms.import.plan`, `realms.read`, `clients.read`, `roles.read`,
+  `groups.read`): a caller lacking one is refused (403) for the whole
+  import. A plan of neutral client fields
   alone, such as `name`, is a write (`qauth:admin:write`) with no approval;
   a plan that changes nothing is a read.
 - **A plan with a security change** needs `qauth:admin:security` and an
