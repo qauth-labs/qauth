@@ -60,7 +60,7 @@ You need Docker and a workspace install (`pnpm install`). One command builds the
 every step and removes the containers:
 
 ```bash
-UPGRADE_BASELINE=v0.1.3 scripts/upgrade-test/upgrade-test.sh all
+UPGRADE_BASELINE=v0.2.11 scripts/upgrade-test/upgrade-test.sh all
 ```
 
 Its ports default to `3000` (the server), `5432` (Postgres) and `8025` (Mailpit's API) on
