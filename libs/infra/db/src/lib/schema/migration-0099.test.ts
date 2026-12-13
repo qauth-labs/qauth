@@ -3,8 +3,8 @@
  * #1324): the groups, their members and their roles, each kept in one realm;
  * a role's name unique in its realm or its client; a client role going with
  * its client; an account holding only a role of its realm; and the default
- * groups every new account joins. Their behaviour against a real Postgres is
- * held by `roles-groups.integration.test.ts` and the auth server's
+ * groups every new account but a service account's joins. Their behaviour
+ * against a real Postgres is held by the auth server's
  * `admin-roles-groups.integration.test.ts`.
  */
 import { readFileSync } from 'node:fs';
@@ -155,6 +155,9 @@ describe('migration 0099 (realm roles, client roles and flat groups)', () => {
 
   it("puts every new account in its realm's default groups, on every path that creates one", () => {
     const body = functionNamed('users_join_default_groups');
+    // A service account's joins none: an operator grants it its roles alone.
+    expect(body).toMatch(/IF NEW\."is_service_account" THEN\s+RETURN NULL;\s+END IF;/);
+    expect(body.indexOf('is_service_account')).toBeLessThan(body.indexOf('INSERT INTO'));
     expect(body).toContain('SECURITY DEFINER');
     expect(body).toContain('SET search_path = pg_catalog, pg_temp');
     expect(body).toContain('INSERT INTO public."group_members"');

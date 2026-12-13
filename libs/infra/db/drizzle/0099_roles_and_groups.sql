@@ -112,13 +112,18 @@ CREATE TRIGGER "user_roles_same_realm"
   FOR EACH ROW
   EXECUTE FUNCTION "user_roles_same_realm"();
 --> statement-breakpoint
--- Every account created in a realm joins the realm's default groups.
+-- Every account created in a realm joins the realm's default groups; a
+-- service account's (migration 0078), whose roles an operator grants it
+-- alone, joins none.
 CREATE FUNCTION "users_join_default_groups"() RETURNS trigger
 LANGUAGE plpgsql
 SECURITY DEFINER
 SET search_path = pg_catalog, pg_temp
 AS $$
 BEGIN
+  IF NEW."is_service_account" THEN
+    RETURN NULL;
+  END IF;
   INSERT INTO public."group_members" ("realm_id", "group_id", "user_id")
   SELECT NEW."realm_id", g."id", NEW."id"
     FROM public."groups" g

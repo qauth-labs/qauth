@@ -27,9 +27,9 @@ export interface RealmGroup {
   readonly description: string | null;
   /** Each a name and one string. */
   readonly attributes: Readonly<Record<string, string>>;
-  /** Whether every account created in the realm joins it. */
+  /** Whether every account created in the realm, a service account's aside, joins it. */
   readonly isDefault: boolean;
-  /** Raised by one with every change of the group itself. */
+  /** Raised by one with every change of the group's settings or of the roles it carries. */
   readonly version: number;
   readonly createdAt: number;
   readonly updatedAt: number;
@@ -103,9 +103,16 @@ export interface GroupsRepository {
   listRoleLinks(realmId: string, tx?: DbClient): Promise<GroupRoleLink[]>;
   /** Whether the group `groupId` carries the role `roleId`. */
   carries(realmId: string, groupId: string, roleId: string, tx?: DbClient): Promise<boolean>;
-  /** Make the group carry the role, both of the realm. Answers whether it did not already. */
+  /**
+   * Make the group carry the role, both of the realm, raising the group's
+   * version: the roles it carries are part of it. Answers whether it did not
+   * already.
+   */
   addRole(realmId: string, groupId: string, roleId: string, tx?: DbClient): Promise<boolean>;
-  /** Make the group stop carrying the role. Answers whether it carried it. */
+  /**
+   * Make the group stop carrying the role, raising the group's version.
+   * Answers whether it carried it.
+   */
   removeRole(realmId: string, groupId: string, roleId: string, tx?: DbClient): Promise<boolean>;
   /** One page of the group's accounts, newest member first by `added_at` and then account id. */
   pageMembers(
@@ -159,6 +166,18 @@ const GROUP_COLUMNS = {
   createdAt: groups.createdAt,
   updatedAt: groups.updatedAt,
 } as const;
+
+/**
+ * Raise the version of the group `groupId` of the realm by one: what it
+ * carries changed, and an approval or an `If-Match` bound to the group as it
+ * was must not pass against it (#1324).
+ */
+async function raiseVersion(db: DbClient, realmId: string, groupId: string): Promise<void> {
+  await db
+    .update(groups)
+    .set({ version: sql`${groups.version} + 1`, updatedAt: EPOCH_MS_NOW })
+    .where(and(eq(groups.realmId, realmId), eq(groups.id, groupId)));
+}
 
 /**
  * Factory for the groups repository (#1324).
@@ -308,18 +327,22 @@ export function createGroupsRepository(defaultDb: DbClient): GroupsRepository {
 
     async addRole(realmId, groupId, roleId, tx) {
       if (!ids(realmId, groupId, roleId)) return false;
+      const db = tx ?? defaultDb;
       // The composite foreign keys refuse a group or a role of another realm.
-      const inserted = await (tx ?? defaultDb)
+      const inserted = await db
         .insert(groupRoles)
         .values({ realmId, groupId, roleId })
         .onConflictDoNothing()
         .returning({ roleId: groupRoles.roleId });
-      return inserted.length > 0;
+      if (inserted.length === 0) return false;
+      await raiseVersion(db, realmId, groupId);
+      return true;
     },
 
     async removeRole(realmId, groupId, roleId, tx) {
       if (!ids(realmId, groupId, roleId)) return false;
-      const removed = await (tx ?? defaultDb)
+      const db = tx ?? defaultDb;
+      const removed = await db
         .delete(groupRoles)
         .where(
           and(
@@ -329,7 +352,9 @@ export function createGroupsRepository(defaultDb: DbClient): GroupsRepository {
           )
         )
         .returning({ roleId: groupRoles.roleId });
-      return removed.length > 0;
+      if (removed.length === 0) return false;
+      await raiseVersion(db, realmId, groupId);
+      return true;
     },
 
     async pageMembers(realmId, groupId, page, tx) {

@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, lt, or, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, lt, or, sql } from 'drizzle-orm';
 
 import type { DbClient } from '../../types';
 import type { KeysetPage } from '../../types/repository';
@@ -127,7 +127,8 @@ export interface RolesRepository {
   ): Promise<RealmRole | undefined | 'name_taken'>;
   /**
    * Delete the role `id` while it is at `expectedVersion`, with every
-   * assignment of it. Answers whether it was deleted.
+   * assignment of it, raising the version of every group that carried it.
+   * Answers whether it was deleted.
    */
   delete(realmId: string, id: string, expectedVersion: number, tx?: DbClient): Promise<boolean>;
   /** How many accounts hold the role `id` directly, and how many groups carry it. */
@@ -297,11 +298,33 @@ export function createRolesRepository(defaultDb: DbClient): RolesRepository {
 
     async delete(realmId, id, expectedVersion, tx) {
       if (!isUuid(realmId) || !isUuid(id) || !isVersion(expectedVersion)) return false;
-      const removed = await (tx ?? defaultDb)
+      const db = tx ?? defaultDb;
+      // The groups that carry it, read before the delete takes their hold of
+      // it with it (`group_roles`' foreign key cascades).
+      const carriers = await db
+        .select({ groupId: groupRoles.groupId })
+        .from(groupRoles)
+        .where(and(eq(groupRoles.realmId, realmId), eq(groupRoles.roleId, id)));
+      const removed = await db
         .delete(roles)
         .where(and(ofRealm(realmId, id), eq(roles.version, expectedVersion)))
         .returning({ id: roles.id });
-      return removed.length > 0;
+      if (removed.length === 0) return false;
+      if (carriers.length > 0) {
+        await db
+          .update(groups)
+          .set({ version: sql`${groups.version} + 1`, updatedAt: EPOCH_MS_NOW })
+          .where(
+            and(
+              eq(groups.realmId, realmId),
+              inArray(
+                groups.id,
+                carriers.map((carrier) => carrier.groupId)
+              )
+            )
+          );
+      }
+      return true;
     },
 
     async countAssignments(realmId, id, tx) {
