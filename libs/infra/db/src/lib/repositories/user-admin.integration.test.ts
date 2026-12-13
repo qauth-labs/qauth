@@ -11,6 +11,7 @@
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 
 import { requireDockerOrSkip } from '@qauth-labs/shared-testing';
+import { sql } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import type { DbClient } from '../db';
@@ -73,16 +74,29 @@ describe("the admin API's account operations (real Postgres, #1322)", () => {
     return row.id;
   }
 
-  /** A password account of the realm, created at `createdAt`. */
+  /**
+   * A password account of the realm, created at `createdAt`. The primary
+   * credential takes the database's clock and must share the account's
+   * creation time (0068), so both are back-dated together after the insert.
+   */
   async function account(realmId: string, address: string, createdAt = Date.now()) {
-    return users().create(
-      { realmId, createdAt, updatedAt: createdAt },
+    const created = await users().create(
+      { realmId },
       {
         providerType: 'password',
         externalSub: address,
         credentialData: { password_hash: '$argon2id$hash', email_verified: true },
       }
     );
+    await inTransaction(async (tx) => {
+      await tx.execute(
+        sql`UPDATE users SET created_at = ${createdAt}, updated_at = ${createdAt} WHERE id = ${created.id}`
+      );
+      await tx.execute(
+        sql`UPDATE user_credentials SET created_at = ${createdAt} WHERE user_id = ${created.id}`
+      );
+    });
+    return { ...created, createdAt, updatedAt: createdAt };
   }
 
   async function inTransaction<T>(work: (tx: DbClient) => Promise<T>): Promise<T> {
