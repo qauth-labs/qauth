@@ -213,6 +213,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   again on the first mail after the realm's policies change; a classical one
   is a warning that names the realm. The certificate check, the group list,
   the STARTTLS requirement and the address checks are unchanged.
+- **Listing approvals and the security operations in the admin API**
+  ([#1321], ADR-019 Decision 7, ADR-020 §4). `approvals.list`
+  (`GET /admin/v1-rc.0/realms/{realmId}/approvals`, `approvals.read`) pages
+  through the approval requests the caller may read, newest first: exactly
+  the ones `approvals.get` reads, so an admin that is neither the requester,
+  nor an approver of it, nor one that may still approve it sees nothing of
+  another admin's request. `view=mine` keeps the caller's own requests,
+  `view=waiting` the pending ones it may approve now, and `status` one
+  status as shown. Each item is the approval as `approvals.get` answers it,
+  with the operation as rendered when it was filed and the requester's
+  reason as quoted text, and `caller.mayApprove` with, when it is false,
+  `caller.refusal`: its own request, an approval it gave already, a request
+  that waits for none, or the two-admin rule's reason (no approval right
+  before the request, a change of the account in the 7 days before it, or a
+  passkey registered to the requester or shared with an earlier approver),
+  judged by the same checks the approval page makes. The approval factor
+  now names the credentials an account could approve with, for that
+  passkey check. `securityOperations.list`
+  (`GET /admin/v1-rc.0/realms/{realmId}/security-operations`,
+  `realms.read`) lists the server's security operations with what each does
+  and its effects: the ids a realm's mandatory two-admin set names. Both are
+  experimental, as the whole admin API is.
 
 ### Changed
 
@@ -7559,6 +7581,7 @@ It adds migrations 0068 and 0069.
 [#1248]: https://github.com/qauth-labs/qauth/issues/1248
 [#1249]: https://github.com/qauth-labs/qauth/issues/1249
 [#1251]: https://github.com/qauth-labs/qauth/issues/1251
+[#1321]: https://github.com/qauth-labs/qauth/issues/1321
 
 ### Deprecated
 

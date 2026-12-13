@@ -3,7 +3,7 @@ title: Admin API
 description: Every operation of the admin API, /admin/v1-rc.0, with its operation id, and where the OpenAPI document of each API family is served and published.
 sidebar:
   order: 4
-lastVerified: '2026-12-06'
+lastVerified: '2026-12-13'
 ---
 
 The admin API manages the deployment's realms and each realm: its hosts, its policies, its
@@ -138,13 +138,46 @@ every realm lists them all, and the list confirms no realm the caller could not 
 
 ## Approvals
 
-| Operation                                                            | `operationId`      | What it does                                              |
-| -------------------------------------------------------------------- | ------------------ | --------------------------------------------------------- |
-| `POST /admin/v1-rc.0/realms/{realmId}/approvals`                     | `approvals.create` | File an approval for one request of a security operation. |
-| `GET /admin/v1-rc.0/realms/{realmId}/approvals/{approvalId}`         | `approvals.get`    | Read an approval request.                                 |
-| `POST /admin/v1-rc.0/realms/{realmId}/approvals/{approvalId}/cancel` | `approvals.cancel` | Withdraw an approval request the caller filed.            |
+| Operation                                                            | `operationId`             | What it does                                              |
+| -------------------------------------------------------------------- | ------------------------- | --------------------------------------------------------- |
+| `POST /admin/v1-rc.0/realms/{realmId}/approvals`                     | `approvals.create`        | File an approval for one request of a security operation. |
+| `GET /admin/v1-rc.0/realms/{realmId}/approvals/{approvalId}`         | `approvals.get`           | Read an approval request.                                 |
+| `POST /admin/v1-rc.0/realms/{realmId}/approvals/{approvalId}/cancel` | `approvals.cancel`        | Withdraw an approval request the caller filed.            |
+| `GET /admin/v1-rc.0/realms/{realmId}/approvals`                      | `approvals.list`          | List the approval requests the caller may read.           |
+| `GET /admin/v1-rc.0/realms/{realmId}/security-operations`            | `securityOperations.list` | List the server's security operations.                    |
 
 The [API conventions](/reference/api-conventions/) say how an approval is filed, approved and used.
+
+`approvals.list` (`approvals.read`, #1321) lists the requests the caller may read, newest first:
+the same ones `approvals.get` reads, so no admin sees another admin's request unless it may approve
+it or did. `view=mine` keeps the caller's own requests, `view=waiting` the pending ones the caller
+may approve now, and `status` one status as shown. Each item is the approval as `approvals.get`
+answers it, with its rendered `display` while it is open and the requester's reason as quoted text,
+never markup, and `caller`: `mayApprove`, and when it is false the `refusal` that says why:
+
+| `refusal`           | The caller may not approve because                                                                                                           |
+| ------------------- | -------------------------------------------------------------------------------------------------------------------------------------------- |
+| `own_request`       | it filed the request. A requester gives its own step-up on the approval page; `approvals` shows whether it is in.                            |
+| `already_approved`  | it gave the request an approval already.                                                                                                     |
+| `not_pending`       | the request waits for no approval any more: approved, used, denied, cancelled or expired.                                                    |
+| `service_account`   | a service account never approves.                                                                                                            |
+| `no_approval_right` | no grant of its account gave `approvals.approve` on the realm for this operation before the request was made.                                |
+| `recent_change`     | in the 7 days before the request its account was created, was granted a role, or had its credentials, identifier or contact address changed. |
+| `requester_passkey` | every passkey it could approve with is registered to the requester's account too.                                                            |
+| `shared_passkey`    | every passkey it could approve with gave the request an approval already, or is registered to an account that did.                           |
+
+The two-admin rule decides `mayApprove` as the approval page does before it asks for the passkey
+([Security operations](/reference/security-operations/#two-admin-approval)). The passkey checks
+read the credentials the deployment's approval factor holds for the caller, so a server without a
+factor (until the passkey factor ships) does not judge them. A page may hold fewer items than
+`limit` and still name a `nextCursor`: one page reads at most 1,000 approvals, and the next goes
+on from where it stopped.
+
+`securityOperations.list` (`realms.read`) lists every security operation of the server's
+registry: its id as `operation`, what it does as `description`, and its `effects`. Those are the
+ids a realm's mandatory two-admin set, `admin.twoAdminMandatoryOperations`, names, which
+`realms.policies.update` changes. The approval engine's own `approvals.create` and
+`approvals.cancel` are not listed: no approval is asked for them.
 
 ## Clients
 
