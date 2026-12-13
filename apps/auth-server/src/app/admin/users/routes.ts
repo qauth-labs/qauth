@@ -19,6 +19,7 @@ import {
   recordAdminChange,
   requestAdminCaller,
 } from '../pipeline';
+import { accountRoutes } from './account-routes';
 import { deleteAccountOfRealm } from './deletion';
 import {
   accountVerificationStateVersion,
@@ -38,10 +39,10 @@ import {
  *
  * `users.verify` reads the account (`./operations.ts`), so the pipeline
  * answers 428 without `If-Match` and 412 when it names another version of
- * the account. No route reads an account yet (the admin console's user
- * screen, #682, adds one), so `If-Match: *` names whichever version is
- * current: the approval binds the version it was filed against either way,
- * and the call it approves runs only against that one.
+ * the account. Its version is its own, not the `ETag` `users.get` answers
+ * (`./account-routes.ts`, #1322), so `If-Match: *` names whichever version
+ * is current: the approval binds the version it was filed against either
+ * way, and the call it approves runs only against that one.
  *
  * The handler reads the account again in its transaction and records the
  * verification only while the account is the one the call was classified
@@ -186,6 +187,8 @@ export const userRoutes: FastifyPluginAsync = async (fastify) => {
   const operations = userOperations(fastify);
   if (operations.verify !== undefined) verificationRoute(fastify, operations.verify);
   if (operations.delete !== undefined) deletionRoute(fastify, operations.delete);
+  // List, read, invite, edit, disable and enable (#1322).
+  accountRoutes(fastify);
 };
 
 /** `users.verify`'s route (#1052). */

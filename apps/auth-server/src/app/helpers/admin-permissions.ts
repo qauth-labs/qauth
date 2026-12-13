@@ -326,11 +326,25 @@ export const ADMIN_PERMISSIONS: readonly AdminPermission[] = Object.freeze([
       "Seal a value for a security operation's secret member in a realm: it changes nothing, and the operation that sets the value still needs its own permission and an approval (#984).",
   }),
   definePermission({
+    id: 'users.read',
+    class: 'read',
+    resource: 'users',
+    description:
+      "List, search and read a realm's accounts, each with its credentials (never a secret), its invitation (never its link) and its attributes (#1322).",
+  }),
+  definePermission({
+    id: 'users.write',
+    class: 'write',
+    resource: 'users',
+    description:
+      "Create an account by invitation, with no password; edit its names; and disable it, which ends its sessions and refresh tokens. Never a service account's account, nor an admin's switch (#1322).",
+  }),
+  definePermission({
     id: 'users.security',
     class: 'security',
     resource: 'users',
     description:
-      'Verify an account as the operator, so it counts as verified for sign-in and for owning an agent and an unclaimed account is claimed (#1052).',
+      'Verify an account as the operator, so it counts as verified for sign-in and for owning an agent and an unclaimed account is claimed (#1052); enable a disabled account, whose credentials authenticate it again (#1322).',
   }),
   definePermission({
     id: 'users.delete',

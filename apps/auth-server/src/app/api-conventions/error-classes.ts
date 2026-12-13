@@ -38,6 +38,7 @@ import {
 } from '@qauth-labs/shared-errors';
 
 import { PlanChangedError } from '../admin/imports/errors';
+import { AccountAdministrationConflictError } from '../helpers/account-administration-errors';
 import { AccountDeletionConflictError } from '../helpers/account-deletion-errors';
 import {
   AccountFactorConflictError,
@@ -306,6 +307,14 @@ export const APP_ERROR_CLASSES: readonly ErrorClassEntry[] = [
   // that holds an admin grant (#681).
   {
     errorClass: AccountDeletionConflictError,
+    code: 'conflict',
+    oauthError: 'invalid_request',
+  },
+  // An admin's change of an account refused as the account or the realm
+  // stands (#1322): a service account's account, an admin's switch, or an
+  // invitation the realm cannot mail.
+  {
+    errorClass: AccountAdministrationConflictError,
     code: 'conflict',
     oauthError: 'invalid_request',
   },

@@ -271,9 +271,9 @@ export const userRecoveryCodesFailed = defineEventType({
 });
 
 /**
- * An operator's switch of an account (#748). Until the admin API has user
- * operations (#681), the `db:disable-user` operator tool is the one path that
- * emits these, in the transaction of the change.
+ * A switch of an account (#748): the `db:disable-user` operator tool and the
+ * admin API's `users.disable` and `users.enable` (#1322) emit these, in the
+ * transaction of the change.
  */
 
 export const userDisabled = defineEventType({
@@ -281,7 +281,7 @@ export const userDisabled = defineEventType({
   version: 1,
   rc: 0,
   description:
-    'An operator disabled an account: it can no longer sign in or obtain tokens, and every browser session and token issued to it before now stays refused, also after it is enabled again. The operator tool also ends, in the same transaction, the browser sessions, refresh tokens and unredeemed authorization codes the account holds, and records a `user.session_revoked` for each session it ended.',
+    'An operator or an admin disabled an account: it can no longer sign in or obtain tokens, and every browser session and token issued to it before now stays refused, also after it is enabled again. The operator tool and the admin API (`users.disable`) also end, in the same transaction, the browser sessions, refresh tokens and unredeemed authorization codes the account holds, and record a `user.session_revoked` for each session they ended.',
   category: 'admin',
   severity: 'warning',
   since: FIRST_RELEASE,
@@ -298,7 +298,7 @@ export const userEnabled = defineEventType({
   version: 1,
   rc: 0,
   description:
-    'An operator enabled a disabled account again. The person signs in again: what was issued before the account was disabled stays refused.',
+    'An operator or an admin enabled a disabled account again. The person signs in again: what was issued before the account was disabled stays refused.',
   category: 'admin',
   severity: 'info',
   since: FIRST_RELEASE,

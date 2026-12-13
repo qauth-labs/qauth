@@ -420,9 +420,11 @@ export function adminTransaction(request: FastifyRequest): AdminTransaction {
  * the order they were asked for; one that throws is logged, and the call,
  * whose change has committed, still succeeds.
  *
- * Nothing that leaves the process belongs here: an effect outside the
+ * Nothing that leaves the process is made here: an effect outside the
  * database that another party sees goes through a record the transaction
- * writes (an outbox).
+ * writes (an outbox), or is started here as a background task after the
+ * commit, as `users.create` starts its invitation mail (#1322; ADR-019
+ * Decision 7 allows a mail "after the commit itself").
  *
  * @throws {Error} outside the handler of an admin route
  */
