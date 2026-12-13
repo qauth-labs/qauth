@@ -6,6 +6,11 @@ import {
   ENGINE_ACCOUNT_EXISTS_SUBJECT,
   EngineAccountExistsEmail,
 } from '../templates/engine/account-exists';
+import { AccountLinkEmail, accountLinkSubject } from '../templates/engine/account-link';
+import {
+  ADMIN_ACCOUNT_CHANGE_SUBJECTS,
+  AdminAccountChangeEmail,
+} from '../templates/engine/admin-account-change';
 import { CodeEmail, codeEmailSubject, type MailCodePurpose } from '../templates/engine/code-email';
 import {
   PASSKEY_REMOVED_SUBJECT,
@@ -125,8 +130,16 @@ export type EngineMail =
   | { readonly template: 'recovery_codes_failed' }
   | { readonly template: 'passkey_added' }
   | { readonly template: 'totp_added' }
-  | { readonly template: 'passkey_removed' }
-  | { readonly template: 'totp_removed' }
+  | {
+      readonly template: 'passkey_removed';
+      /** Set when an administrator removed it (#1323), not the owner on the account page. */
+      readonly by?: 'admin';
+    }
+  | {
+      readonly template: 'totp_removed';
+      /** Set when an administrator removed it (#1323), not the owner on the account page. */
+      readonly by?: 'admin';
+    }
   | { readonly template: 'second_factor_disabled' }
   | { readonly template: 'second_factor_failed' }
   | {
@@ -150,6 +163,26 @@ export type EngineMail =
       readonly template: 'upstream_unlinked';
       /** The upstream provider's name as the operator set it (#670): 1 to 64 characters. */
       readonly providerName: string;
+      /** Set when an administrator removed the link (#1323). */
+      readonly by?: 'admin';
+    }
+  | {
+      readonly template: 'account_link';
+      /** What the link does: set up how the person signs in, or choose a new password. */
+      readonly kind: 'setup' | 'reset';
+      /** A one-time token, 32 CSPRNG bytes, base64url, as the invitation's. */
+      readonly setupToken: string;
+      /** At most 7 days, as the invitation's. */
+      readonly expiresInSeconds: number;
+    }
+  | {
+      readonly template: 'admin_account_change';
+      /** What an administrator did to the account: a notice, with no link and no secret. */
+      readonly change:
+        | 'link_copied'
+        | 'identifier_changed'
+        | 'recovery_codes_removed'
+        | 'wallet_unlinked';
     };
 
 /** The name of an engine mail template. */
@@ -254,6 +287,14 @@ function checkProviderName(name: unknown): string {
     );
   }
   return name;
+}
+
+/** Who removed a credential: nobody named (the owner), or an administrator (#1323). */
+function checkBy(by: unknown): 'admin' | undefined {
+  if (by !== undefined && by !== 'admin') {
+    throw new EngineMailError('a removal is by the owner or by an administrator');
+  }
+  return by;
 }
 
 function checkPass(pass: unknown): string {
@@ -373,16 +414,16 @@ export const ENGINE_MAIL_TEMPLATES: {
     carriesPass: false,
     carriesCode: () => false,
     subject: () => PASSKEY_REMOVED_SUBJECT,
-    element: (_mail: MailOf<'passkey_removed'>, { baseUrl, brand }: EngineMailContext) =>
-      createElement(PasskeyRemovedEmail, { brand, baseUrl }),
+    element: (mail: MailOf<'passkey_removed'>, { baseUrl, brand }: EngineMailContext) =>
+      createElement(PasskeyRemovedEmail, { brand, baseUrl, by: checkBy(mail.by) }),
   }),
   totp_removed: Object.freeze({
     realmMaySwitchOff: false,
     carriesPass: false,
     carriesCode: () => false,
     subject: () => TOTP_REMOVED_SUBJECT,
-    element: (_mail: MailOf<'totp_removed'>, { baseUrl, brand }: EngineMailContext) =>
-      createElement(TotpRemovedEmail, { brand, baseUrl }),
+    element: (mail: MailOf<'totp_removed'>, { baseUrl, brand }: EngineMailContext) =>
+      createElement(TotpRemovedEmail, { brand, baseUrl, by: checkBy(mail.by) }),
   }),
   second_factor_disabled: Object.freeze({
     realmMaySwitchOff: false,
@@ -422,7 +463,53 @@ export const ENGINE_MAIL_TEMPLATES: {
         brand,
         baseUrl,
         providerName: checkProviderName(mail.providerName),
+        by: checkBy(mail.by),
       }),
+  }),
+  account_link: Object.freeze({
+    realmMaySwitchOff: false,
+    // Its token is a bearer value, as the invitation's: never counted or
+    // suppressed at a send cap.
+    carriesPass: true,
+    carriesCode: () => false,
+    subject: (mail: MailOf<'account_link'>) => accountLinkSubject(mail.kind),
+    element: (mail: MailOf<'account_link'>, { baseUrl, brand }: EngineMailContext) => {
+      if (mail.kind !== 'setup' && mail.kind !== 'reset') {
+        throw new EngineMailError('a link sets up an account or resets its password');
+      }
+      if (!isMailPass(mail.setupToken)) {
+        throw new EngineMailError('a set-up token is 43 base64url characters');
+      }
+      return createElement(AccountLinkEmail, {
+        brand,
+        baseUrl,
+        kind: mail.kind,
+        linkUrl: mailPassUrl(baseUrl, mail.setupToken),
+        expiresIn: checkLifetime(
+          mail.expiresInSeconds,
+          SETUP_MAX_EXPIRES_IN_SECONDS,
+          'a set-up link'
+        ),
+      });
+    },
+  }),
+  admin_account_change: Object.freeze({
+    realmMaySwitchOff: false,
+    carriesPass: false,
+    carriesCode: () => false,
+    subject: (mail: MailOf<'admin_account_change'>) => {
+      const subject = (ADMIN_ACCOUNT_CHANGE_SUBJECTS as Record<string, string | undefined>)[
+        mail.change
+      ];
+      if (subject === undefined) throw new EngineMailError('not a change an administrator makes');
+      return subject;
+    },
+    element: (mail: MailOf<'admin_account_change'>, { baseUrl, brand }: EngineMailContext) => {
+      if (!Object.hasOwn(ADMIN_ACCOUNT_CHANGE_SUBJECTS, mail.change)) {
+        throw new EngineMailError('not a change an administrator makes');
+      }
+      return createElement(AdminAccountChangeEmail, { brand, baseUrl, change: mail.change });
+    },
   }),
   invitation: Object.freeze({
     realmMaySwitchOff: false,

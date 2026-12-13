@@ -19,6 +19,8 @@ export interface UpstreamAccountEmailProps {
   readonly baseUrl: string;
   /** The provider's name as the operator set it. */
   readonly providerName: string;
+  /** Who removed the link, when an administrator of this service did (#1323). */
+  readonly by?: 'admin';
 }
 
 /** "An account was linked to your account". */
@@ -42,8 +44,16 @@ export function UpstreamLinkedEmail({ brand, baseUrl, providerName }: UpstreamAc
   );
 }
 
-/** "An account was unlinked from your account". */
-export function UpstreamUnlinkedEmail({ brand, baseUrl, providerName }: UpstreamAccountEmailProps) {
+/**
+ * "An account was unlinked from your account". With `by: 'admin'` (#1323) it
+ * says an administrator of this service removed the link.
+ */
+export function UpstreamUnlinkedEmail({
+  brand,
+  baseUrl,
+  providerName,
+  by,
+}: UpstreamAccountEmailProps) {
   return (
     <EngineMailLayout
       brand={brand}
@@ -51,14 +61,29 @@ export function UpstreamUnlinkedEmail({ brand, baseUrl, providerName }: Upstream
       preview={`Your ${providerName} account was unlinked`}
       title="An account was unlinked"
     >
-      <Paragraph brand={brand}>
-        The {providerName} account linked to the account that uses this email address was just
-        removed. Signing in with it no longer signs in to this account.
-      </Paragraph>
-      <Paragraph brand={brand}>
-        If this was not you, someone signed in to your account: change your password, and tell the
-        administrator of this service at once.
-      </Paragraph>
+      {by === 'admin' ? (
+        <>
+          <Paragraph brand={brand}>
+            An administrator of this service just removed the link to {providerName} from the
+            account that uses this email address. Signing in with it no longer signs in to this
+            account.
+          </Paragraph>
+          <Paragraph brand={brand}>
+            If you did not ask for this, tell the administrator of this service at once.
+          </Paragraph>
+        </>
+      ) : (
+        <>
+          <Paragraph brand={brand}>
+            The {providerName} account linked to the account that uses this email address was just
+            removed. Signing in with it no longer signs in to this account.
+          </Paragraph>
+          <Paragraph brand={brand}>
+            If this was not you, someone signed in to your account: change your password, and tell
+            the administrator of this service at once.
+          </Paragraph>
+        </>
+      )}
     </EngineMailLayout>
   );
 }
