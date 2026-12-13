@@ -1,6 +1,6 @@
 /**
- * The typed client of the QAuth Account API v1-rc.0, generated from
- * `apps/docs-site/public/account/v1-rc.0/openapi.json` by
+ * The typed client of the QAuth Account API v1-rc.1, generated from
+ * `apps/docs-site/public/account/v1-rc.1/openapi.json` by
  * `pnpm exec nx run shared-account-client:generate`. Do not edit it by
  * hand: the tests fail while it differs from what the generator writes.
  */
@@ -13,7 +13,7 @@ import {
 } from '../lib/runtime';
 
 /** The version label of the document this client was generated from. */
-export const ACCOUNT_API_VERSION = 'v1-rc.0';
+export const ACCOUNT_API_VERSION = 'v1-rc.1';
 
 /** An RFC 9457 problem details document with a stable `code` and a `trace_id`, and no prose: no `detail`, no `instance`, and field errors as reason codes. */
 export interface Problem {
@@ -334,6 +334,7 @@ export type SecurityLogKind =
   | 'recovery_codes_failed'
   | 'send_ceiling_reached'
   | 'identifier_changed'
+  | 'setup_link_issued'
   | 'account_linked'
   | 'account_unlinked'
   | 'consent_granted'
@@ -474,6 +475,7 @@ export interface NoticePreference {
     | 'send_ceiling_reached'
     | 'second_factor_failed'
     | 'identifier_changed'
+    | 'setup_link_issued'
     | 'account_linked'
     | 'account_unlinked'
     | 'account_deleted'
@@ -488,7 +490,7 @@ export interface NoticePreference {
 export interface Operations {
   'account.profile.get': {
     method: 'GET';
-    path: '/account/v1-rc.0/profile';
+    path: '/account/v1-rc.1/profile';
     request: Record<string, never>;
     responses: {
       200: Profile;
@@ -503,7 +505,7 @@ export interface Operations {
   };
   'account.profile.update': {
     method: 'PATCH';
-    path: '/account/v1-rc.0/profile';
+    path: '/account/v1-rc.1/profile';
     request: { headers: { 'If-Match': string }; body: ProfilePatch };
     responses: {
       200: Profile;
@@ -523,7 +525,7 @@ export interface Operations {
   };
   'account.signInMethods.get': {
     method: 'GET';
-    path: '/account/v1-rc.0/sign-in-methods';
+    path: '/account/v1-rc.1/sign-in-methods';
     request: Record<string, never>;
     responses: {
       200: SignInMethods;
@@ -538,7 +540,7 @@ export interface Operations {
   };
   'account.password.change': {
     method: 'POST';
-    path: '/account/v1-rc.0/password/change';
+    path: '/account/v1-rc.1/password/change';
     request: { body: PasswordChangeRequest };
     responses: {
       204: undefined;
@@ -557,7 +559,7 @@ export interface Operations {
   };
   'account.passkeys.list': {
     method: 'GET';
-    path: '/account/v1-rc.0/passkeys';
+    path: '/account/v1-rc.1/passkeys';
     request: { query?: { limit?: number; cursor?: string } };
     responses: {
       200: PasskeyPage;
@@ -572,7 +574,7 @@ export interface Operations {
   };
   'account.passkeys.get': {
     method: 'GET';
-    path: '/account/v1-rc.0/passkeys/{passkeyId}';
+    path: '/account/v1-rc.1/passkeys/{passkeyId}';
     request: { path: { passkeyId: string } };
     responses: {
       200: Passkey;
@@ -588,7 +590,7 @@ export interface Operations {
   };
   'account.passkeys.update': {
     method: 'PATCH';
-    path: '/account/v1-rc.0/passkeys/{passkeyId}';
+    path: '/account/v1-rc.1/passkeys/{passkeyId}';
     request: { path: { passkeyId: string }; headers: { 'If-Match': string }; body: PasskeyPatch };
     responses: {
       200: Passkey;
@@ -609,7 +611,7 @@ export interface Operations {
   };
   'account.passkeys.delete': {
     method: 'DELETE';
-    path: '/account/v1-rc.0/passkeys/{passkeyId}';
+    path: '/account/v1-rc.1/passkeys/{passkeyId}';
     request: { path: { passkeyId: string } };
     responses: {
       204: undefined;
@@ -626,7 +628,7 @@ export interface Operations {
   };
   'account.totp.enrollment.create': {
     method: 'POST';
-    path: '/account/v1-rc.0/totp/enrollment';
+    path: '/account/v1-rc.1/totp/enrollment';
     request: Record<string, never>;
     responses: {
       201: TotpEnrollment;
@@ -642,7 +644,7 @@ export interface Operations {
   };
   'account.totp.enrollment.confirm': {
     method: 'POST';
-    path: '/account/v1-rc.0/totp/enrollment/confirm';
+    path: '/account/v1-rc.1/totp/enrollment/confirm';
     request: { body: TotpConfirmRequest };
     responses: {
       200: TotpConfirmResult;
@@ -660,7 +662,7 @@ export interface Operations {
   };
   'account.totp.delete': {
     method: 'DELETE';
-    path: '/account/v1-rc.0/totp';
+    path: '/account/v1-rc.1/totp';
     request: Record<string, never>;
     responses: {
       204: undefined;
@@ -677,7 +679,7 @@ export interface Operations {
   };
   'account.recoveryCodes.get': {
     method: 'GET';
-    path: '/account/v1-rc.0/recovery-codes';
+    path: '/account/v1-rc.1/recovery-codes';
     request: Record<string, never>;
     responses: {
       200: RecoveryCodeStatus;
@@ -692,7 +694,7 @@ export interface Operations {
   };
   'account.recoveryCodes.regenerate': {
     method: 'POST';
-    path: '/account/v1-rc.0/recovery-codes/regenerate';
+    path: '/account/v1-rc.1/recovery-codes/regenerate';
     request: Record<string, never>;
     responses: {
       200: RecoveryCodeSet;
@@ -708,7 +710,7 @@ export interface Operations {
   };
   'account.linkedAccounts.list': {
     method: 'GET';
-    path: '/account/v1-rc.0/linked-accounts';
+    path: '/account/v1-rc.1/linked-accounts';
     request: { query?: { limit?: number; cursor?: string } };
     responses: {
       200: LinkedAccountPage;
@@ -723,7 +725,7 @@ export interface Operations {
   };
   'account.linkedAccounts.delete': {
     method: 'DELETE';
-    path: '/account/v1-rc.0/linked-accounts/{linkedAccountId}';
+    path: '/account/v1-rc.1/linked-accounts/{linkedAccountId}';
     request: { path: { linkedAccountId: string } };
     responses: {
       204: undefined;
@@ -740,7 +742,7 @@ export interface Operations {
   };
   'account.sessions.list': {
     method: 'GET';
-    path: '/account/v1-rc.0/sessions';
+    path: '/account/v1-rc.1/sessions';
     request: { query?: { limit?: number; cursor?: string } };
     responses: {
       200: SessionPage;
@@ -755,7 +757,7 @@ export interface Operations {
   };
   'account.sessions.delete': {
     method: 'DELETE';
-    path: '/account/v1-rc.0/sessions/{sessionId}';
+    path: '/account/v1-rc.1/sessions/{sessionId}';
     request: { path: { sessionId: string } };
     responses: {
       204: undefined;
@@ -771,7 +773,7 @@ export interface Operations {
   };
   'account.sessions.endAll': {
     method: 'POST';
-    path: '/account/v1-rc.0/sessions/end-all';
+    path: '/account/v1-rc.1/sessions/end-all';
     request: { body?: EndAllSessionsRequest };
     responses: {
       204: undefined;
@@ -788,7 +790,7 @@ export interface Operations {
   };
   'account.securityLog.list': {
     method: 'GET';
-    path: '/account/v1-rc.0/security-log';
+    path: '/account/v1-rc.1/security-log';
     request: { query?: { limit?: number; cursor?: string; kind?: SecurityLogKind } };
     responses: {
       200: SecurityLogPage;
@@ -803,7 +805,7 @@ export interface Operations {
   };
   'account.securityLog.report': {
     method: 'POST';
-    path: '/account/v1-rc.0/security-log/{entryId}/report';
+    path: '/account/v1-rc.1/security-log/{entryId}/report';
     request: { path: { entryId: string } };
     responses: {
       204: undefined;
@@ -820,7 +822,7 @@ export interface Operations {
   };
   'account.addresses.get': {
     method: 'GET';
-    path: '/account/v1-rc.0/addresses';
+    path: '/account/v1-rc.1/addresses';
     request: Record<string, never>;
     responses: {
       200: Addresses;
@@ -835,7 +837,7 @@ export interface Operations {
   };
   'account.addressChange.create': {
     method: 'POST';
-    path: '/account/v1-rc.0/address-change';
+    path: '/account/v1-rc.1/address-change';
     request: { body: AddressChangeRequest };
     responses: {
       202: AddressChange;
@@ -852,7 +854,7 @@ export interface Operations {
   };
   'account.addressChange.confirm': {
     method: 'POST';
-    path: '/account/v1-rc.0/address-change/confirm';
+    path: '/account/v1-rc.1/address-change/confirm';
     request: { body: AddressChangeConfirmRequest };
     responses: {
       200: Addresses;
@@ -870,7 +872,7 @@ export interface Operations {
   };
   'account.consents.list': {
     method: 'GET';
-    path: '/account/v1-rc.0/consents';
+    path: '/account/v1-rc.1/consents';
     request: { query?: { limit?: number; cursor?: string } };
     responses: {
       200: ConsentPage;
@@ -885,7 +887,7 @@ export interface Operations {
   };
   'account.consents.delete': {
     method: 'DELETE';
-    path: '/account/v1-rc.0/consents/{consentId}';
+    path: '/account/v1-rc.1/consents/{consentId}';
     request: { path: { consentId: string } };
     responses: {
       204: undefined;
@@ -901,7 +903,7 @@ export interface Operations {
   };
   'account.deletion.get': {
     method: 'GET';
-    path: '/account/v1-rc.0/deletion';
+    path: '/account/v1-rc.1/deletion';
     request: Record<string, never>;
     responses: {
       200: DeletionPreview;
@@ -916,7 +918,7 @@ export interface Operations {
   };
   'account.deletion.create': {
     method: 'POST';
-    path: '/account/v1-rc.0/deletion';
+    path: '/account/v1-rc.1/deletion';
     request: { body: DeletionRequest };
     responses: {
       204: undefined;
@@ -933,7 +935,7 @@ export interface Operations {
   };
   'account.notificationPreferences.get': {
     method: 'GET';
-    path: '/account/v1-rc.0/notification-preferences';
+    path: '/account/v1-rc.1/notification-preferences';
     request: Record<string, never>;
     responses: {
       200: NotificationPreferences;
@@ -952,7 +954,7 @@ export interface Operations {
 export const OPERATIONS = {
   'account.profile.get': {
     method: 'GET',
-    path: '/account/v1-rc.0/profile',
+    path: '/account/v1-rc.1/profile',
     pathPatterns: {},
     query: [],
     headers: [],
@@ -964,7 +966,7 @@ export const OPERATIONS = {
   },
   'account.profile.update': {
     method: 'PATCH',
-    path: '/account/v1-rc.0/profile',
+    path: '/account/v1-rc.1/profile',
     pathPatterns: {},
     query: [],
     headers: ['If-Match'],
@@ -976,7 +978,7 @@ export const OPERATIONS = {
   },
   'account.signInMethods.get': {
     method: 'GET',
-    path: '/account/v1-rc.0/sign-in-methods',
+    path: '/account/v1-rc.1/sign-in-methods',
     pathPatterns: {},
     query: [],
     headers: [],
@@ -988,7 +990,7 @@ export const OPERATIONS = {
   },
   'account.password.change': {
     method: 'POST',
-    path: '/account/v1-rc.0/password/change',
+    path: '/account/v1-rc.1/password/change',
     pathPatterns: {},
     query: [],
     headers: [],
@@ -1000,7 +1002,7 @@ export const OPERATIONS = {
   },
   'account.passkeys.list': {
     method: 'GET',
-    path: '/account/v1-rc.0/passkeys',
+    path: '/account/v1-rc.1/passkeys',
     pathPatterns: {},
     query: ['limit', 'cursor'],
     headers: [],
@@ -1012,7 +1014,7 @@ export const OPERATIONS = {
   },
   'account.passkeys.get': {
     method: 'GET',
-    path: '/account/v1-rc.0/passkeys/{passkeyId}',
+    path: '/account/v1-rc.1/passkeys/{passkeyId}',
     pathPatterns: { passkeyId: '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' },
     query: [],
     headers: [],
@@ -1024,7 +1026,7 @@ export const OPERATIONS = {
   },
   'account.passkeys.update': {
     method: 'PATCH',
-    path: '/account/v1-rc.0/passkeys/{passkeyId}',
+    path: '/account/v1-rc.1/passkeys/{passkeyId}',
     pathPatterns: { passkeyId: '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' },
     query: [],
     headers: ['If-Match'],
@@ -1036,7 +1038,7 @@ export const OPERATIONS = {
   },
   'account.passkeys.delete': {
     method: 'DELETE',
-    path: '/account/v1-rc.0/passkeys/{passkeyId}',
+    path: '/account/v1-rc.1/passkeys/{passkeyId}',
     pathPatterns: { passkeyId: '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' },
     query: [],
     headers: [],
@@ -1048,7 +1050,7 @@ export const OPERATIONS = {
   },
   'account.totp.enrollment.create': {
     method: 'POST',
-    path: '/account/v1-rc.0/totp/enrollment',
+    path: '/account/v1-rc.1/totp/enrollment',
     pathPatterns: {},
     query: [],
     headers: [],
@@ -1060,7 +1062,7 @@ export const OPERATIONS = {
   },
   'account.totp.enrollment.confirm': {
     method: 'POST',
-    path: '/account/v1-rc.0/totp/enrollment/confirm',
+    path: '/account/v1-rc.1/totp/enrollment/confirm',
     pathPatterns: {},
     query: [],
     headers: [],
@@ -1072,7 +1074,7 @@ export const OPERATIONS = {
   },
   'account.totp.delete': {
     method: 'DELETE',
-    path: '/account/v1-rc.0/totp',
+    path: '/account/v1-rc.1/totp',
     pathPatterns: {},
     query: [],
     headers: [],
@@ -1084,7 +1086,7 @@ export const OPERATIONS = {
   },
   'account.recoveryCodes.get': {
     method: 'GET',
-    path: '/account/v1-rc.0/recovery-codes',
+    path: '/account/v1-rc.1/recovery-codes',
     pathPatterns: {},
     query: [],
     headers: [],
@@ -1096,7 +1098,7 @@ export const OPERATIONS = {
   },
   'account.recoveryCodes.regenerate': {
     method: 'POST',
-    path: '/account/v1-rc.0/recovery-codes/regenerate',
+    path: '/account/v1-rc.1/recovery-codes/regenerate',
     pathPatterns: {},
     query: [],
     headers: [],
@@ -1108,7 +1110,7 @@ export const OPERATIONS = {
   },
   'account.linkedAccounts.list': {
     method: 'GET',
-    path: '/account/v1-rc.0/linked-accounts',
+    path: '/account/v1-rc.1/linked-accounts',
     pathPatterns: {},
     query: ['limit', 'cursor'],
     headers: [],
@@ -1120,7 +1122,7 @@ export const OPERATIONS = {
   },
   'account.linkedAccounts.delete': {
     method: 'DELETE',
-    path: '/account/v1-rc.0/linked-accounts/{linkedAccountId}',
+    path: '/account/v1-rc.1/linked-accounts/{linkedAccountId}',
     pathPatterns: {
       linkedAccountId: '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$',
     },
@@ -1134,7 +1136,7 @@ export const OPERATIONS = {
   },
   'account.sessions.list': {
     method: 'GET',
-    path: '/account/v1-rc.0/sessions',
+    path: '/account/v1-rc.1/sessions',
     pathPatterns: {},
     query: ['limit', 'cursor'],
     headers: [],
@@ -1146,7 +1148,7 @@ export const OPERATIONS = {
   },
   'account.sessions.delete': {
     method: 'DELETE',
-    path: '/account/v1-rc.0/sessions/{sessionId}',
+    path: '/account/v1-rc.1/sessions/{sessionId}',
     pathPatterns: { sessionId: '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' },
     query: [],
     headers: [],
@@ -1158,7 +1160,7 @@ export const OPERATIONS = {
   },
   'account.sessions.endAll': {
     method: 'POST',
-    path: '/account/v1-rc.0/sessions/end-all',
+    path: '/account/v1-rc.1/sessions/end-all',
     pathPatterns: {},
     query: [],
     headers: [],
@@ -1170,7 +1172,7 @@ export const OPERATIONS = {
   },
   'account.securityLog.list': {
     method: 'GET',
-    path: '/account/v1-rc.0/security-log',
+    path: '/account/v1-rc.1/security-log',
     pathPatterns: {},
     query: ['limit', 'cursor', 'kind'],
     headers: [],
@@ -1182,7 +1184,7 @@ export const OPERATIONS = {
   },
   'account.securityLog.report': {
     method: 'POST',
-    path: '/account/v1-rc.0/security-log/{entryId}/report',
+    path: '/account/v1-rc.1/security-log/{entryId}/report',
     pathPatterns: { entryId: '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' },
     query: [],
     headers: [],
@@ -1194,7 +1196,7 @@ export const OPERATIONS = {
   },
   'account.addresses.get': {
     method: 'GET',
-    path: '/account/v1-rc.0/addresses',
+    path: '/account/v1-rc.1/addresses',
     pathPatterns: {},
     query: [],
     headers: [],
@@ -1206,7 +1208,7 @@ export const OPERATIONS = {
   },
   'account.addressChange.create': {
     method: 'POST',
-    path: '/account/v1-rc.0/address-change',
+    path: '/account/v1-rc.1/address-change',
     pathPatterns: {},
     query: [],
     headers: [],
@@ -1218,7 +1220,7 @@ export const OPERATIONS = {
   },
   'account.addressChange.confirm': {
     method: 'POST',
-    path: '/account/v1-rc.0/address-change/confirm',
+    path: '/account/v1-rc.1/address-change/confirm',
     pathPatterns: {},
     query: [],
     headers: [],
@@ -1230,7 +1232,7 @@ export const OPERATIONS = {
   },
   'account.consents.list': {
     method: 'GET',
-    path: '/account/v1-rc.0/consents',
+    path: '/account/v1-rc.1/consents',
     pathPatterns: {},
     query: ['limit', 'cursor'],
     headers: [],
@@ -1242,7 +1244,7 @@ export const OPERATIONS = {
   },
   'account.consents.delete': {
     method: 'DELETE',
-    path: '/account/v1-rc.0/consents/{consentId}',
+    path: '/account/v1-rc.1/consents/{consentId}',
     pathPatterns: { consentId: '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' },
     query: [],
     headers: [],
@@ -1254,7 +1256,7 @@ export const OPERATIONS = {
   },
   'account.deletion.get': {
     method: 'GET',
-    path: '/account/v1-rc.0/deletion',
+    path: '/account/v1-rc.1/deletion',
     pathPatterns: {},
     query: [],
     headers: [],
@@ -1266,7 +1268,7 @@ export const OPERATIONS = {
   },
   'account.deletion.create': {
     method: 'POST',
-    path: '/account/v1-rc.0/deletion',
+    path: '/account/v1-rc.1/deletion',
     pathPatterns: {},
     query: [],
     headers: [],
@@ -1278,7 +1280,7 @@ export const OPERATIONS = {
   },
   'account.notificationPreferences.get': {
     method: 'GET',
-    path: '/account/v1-rc.0/notification-preferences',
+    path: '/account/v1-rc.1/notification-preferences',
     pathPatterns: {},
     query: [],
     headers: [],

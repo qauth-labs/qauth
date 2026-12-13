@@ -2,8 +2,8 @@
   "openapi": "3.1.0",
   "info": {
     "title": "QAuth Account API",
-    "version": "v1-rc.0",
-    "description": "The account API is how a signed-in person manages their own account (ADR-019 Decision 7): the profile, the sign-in methods, the sessions, the security log, the addresses, the connected apps, the notices and deleting the account. The account console calls it from its backend, with the person’s access token.\n\n## Status\n\n- This document is the contract, published before the implementation. The auth server serves eighteen of its operations today: `account.consents.list` and `account.consents.delete`, `account.linkedAccounts.list` and `account.linkedAccounts.delete`, `account.signInMethods.get` and `account.password.change`, `account.passkeys.list`, `account.passkeys.get`, `account.passkeys.update` and `account.passkeys.delete`, `account.totp.enrollment.create`, `account.totp.enrollment.confirm` and `account.totp.delete`, `account.recoveryCodes.get` and `account.recoveryCodes.regenerate`, and `account.sessions.list`, `account.sessions.delete` and `account.sessions.endAll`; the others arrive with the account console’s backend. The served operations still answer errors with the auth server’s general problem document, which may carry `detail` and `errors[].message`; the implementation of this contract narrows them to its problem document. It also narrows what the two consent operations send beyond that: `client_name` is the name the client registered, which no display rule has checked; and the path accepts an id in capital letters.\n- `GET /consents` and `DELETE /consents/{id}`, which the hosted UI calls with the session cookie and an `X-CSRF-Token` header, are deprecated aliases of `account.consents.list` and `account.consents.delete`. They are removed when the account console replaces the hosted UI’s consents page.\n- `GET /api/consents` and `DELETE /api/consents/{id}`, deprecated for `/developer/v1-rc.0/consents`, list and revoke a person’s consents with a developer-audience token. A person’s consents move from the developer portal to the account console (ADR-020 §3), so `account.consents.*` is what the console calls. Retiring the developer family’s consent operations is a change of that family’s own contract.\n\n## Tokens\n\n- The callers are backends, such as the account console’s, that hold a person’s access token whose only audience is `urn:qauth:aud:account:v1-rc.0`, sent as a Bearer token or, while the server’s DPoP support is on, a DPoP-bound one. No cookie authenticates a call, and the server sends no CORS headers. Each operation names the audience in `x-qauth-audience`.\n- The token’s subject is an enabled user of the request’s realm, and every operation acts on that user’s own account only. A resource of another account answers `not_found`, as one that does not exist.\n- Each operation names the permission it needs in `x-qauth-permission` and its class in `x-qauth-class`. The token needs the account scope of that class: `qauth:account:read` for a `read` operation, `qauth:account:write` for a `write` one. The two are independent, so a caller that reads and writes asks for both. A token without it gets 403 `forbidden` with `WWW-Authenticate: Bearer realm=\"OAuth\", error=\"insufficient_scope\", scope=\"<the scope>\"`, or, for a request in the `DPoP` scheme, `WWW-Authenticate: DPoP error=\"insufficient_scope\", scope=\"<the scope>\", algs=\"<the proof algorithms>\"`, before any other rule of the operation. QAuth issues these scopes only to a client whose audience an operator set to `urn:qauth:aud:account:v1-rc.0`.\n\n## Fresh authentication\n\n- An operation whose `x-qauth-fresh-authentication` is `strongest-factor` needs a sign-in at most 300 seconds old (the token’s `auth_time`) whose `amr` holds the account’s strongest bound factor: `pop` when a passkey is bound, else `otp` when an authenticator app is, else `pwd`.\n- `strongest-factor-or-recovery-code` also accepts a sign-in of the same age that used a recovery code in place of a lost second factor. Only the two halves of a rebind after a lost factor take it (ADR-017 Decision 8): removing a passkey or the authenticator app, and binding a new authenticator app.\n- Otherwise the operation answers 401 `insufficient_user_authentication` (RFC 9470 §3) with the challenge `WWW-Authenticate: Bearer error=\"insufficient_user_authentication\", max_age=\"300\"` when the sign-in is too old, or `max_age=\"0\"` when it is recent but lacks the strongest factor. The problem document carries the same `max_age`. The caller sends the person to the authorization endpoint with that `max_age`, and repeats the call with the new token. That sign-in ends with the account’s strongest bound factor, since a sign-in completes only once the transaction has proved it (ADR-017, the downgrade rule).\n\n## Act-chain tokens\n\n- An act-chain token (RFC 8693 `act`: an admin or an agent acting for the person) never counts as the person’s fresh authentication.\n- An operation whose `x-qauth-act-chain` is `refused` answers an act-chain token with 403 `delegated_token_refused`, before any fresh-authentication check, so a delegated caller never gets a challenge it cannot meet. Every operation that changes a credential, an identifier, the contact address or a linked account refuses one, and so do deleting the account and reporting a sign-in as not the person’s.\n\n## Rules\n\n- Typed data from the auth server’s own records, never HTML. Every string a response carries is an enum, a constant or a bounded value with a pattern. A display value has no markup bracket, no control, format, private-use or unassigned character, no line separator, and no space at either end, and `x-qauth-display` says where it comes from.\n- A request takes no unbounded text: a value the person types, such as a profile value or a passkey’s name, is a bounded display value too. A password is the one exception: it takes any character, appears only in a request (`writeOnly`) and is never shown.\n- Every error is an RFC 9457 problem document (`application/problem+json`) with a stable `code` and a `trace_id`, and no prose: no `detail`, no `instance`, and field errors as reason codes. Each error response lists the codes it may carry in `x-qauth-problem-codes`, a closed list per operation.\n- A list pages by cursor: `limit` (1 to 200, default 50) and `cursor`, the opaque `nextCursor` of the previous page, which is `null` on the last page.\n- An update is a JSON Merge Patch (RFC 7396, `application/merge-patch+json`) sent with `If-Match`, the `ETag` of the resource’s last read. A stale value answers 412 `precondition_failed`, a missing one 428 `precondition_required`.\n- Every answer carries `Cache-Control: no-store`.\n- The security log keeps an entry for 90 days by default, a realm setting. Its `kind` is a closed list, built from QAuth’s events through an allow list.\n\n## Versioning\n\n- The path and the audience carry the major version. Until QAuth 1.0.0 it is a release candidate, `/account/v1-rc.<M>` and `urn:qauth:aud:account:v1-rc.<M>` (today `/account/v1-rc.0`), and nothing about it is promised: a breaking change raises `<M>` for both. The release that ships 1.0.0 serves `/account/v1`.\n- Within a major version, changes are additive only: new operations, new optional request members, new response members, and new values of an extensible set (problem codes, field error reasons, password rejection reasons, profile field types, security notices).\n- A client ignores response members it does not know, and treats a problem code it does not know by its HTTP status. A request with a member the operation does not declare is refused.\n- The published schemas close response objects (`additionalProperties: false`) to describe this version exactly. A later version may add members, so a client must not validate responses strictly against an older schema, and ignores the members it does not know.\n- Removing or renaming a member, changing a type, tightening validation, changing a status code, removing an operation, changing what an operation asks of the token (`x-qauth-fresh-authentication`, `x-qauth-act-chain`) and adding to a closed set, such as the security log’s kinds, need a new major version.\n- A successor major version is served beside the previous one for at least 12 months, and the previous one stays until the next major release of QAuth.",
+    "version": "v1-rc.1",
+    "description": "The account API is how a signed-in person manages their own account (ADR-019 Decision 7): the profile, the sign-in methods, the sessions, the security log, the addresses, the connected apps, the notices and deleting the account. The account console calls it from its backend, with the person’s access token.\n\n## Status\n\n- This document is the contract, published before the implementation. The auth server serves eighteen of its operations today: `account.consents.list` and `account.consents.delete`, `account.linkedAccounts.list` and `account.linkedAccounts.delete`, `account.signInMethods.get` and `account.password.change`, `account.passkeys.list`, `account.passkeys.get`, `account.passkeys.update` and `account.passkeys.delete`, `account.totp.enrollment.create`, `account.totp.enrollment.confirm` and `account.totp.delete`, `account.recoveryCodes.get` and `account.recoveryCodes.regenerate`, and `account.sessions.list`, `account.sessions.delete` and `account.sessions.endAll`; the others arrive with the account console’s backend. The served operations still answer errors with the auth server’s general problem document, which may carry `detail` and `errors[].message`; the implementation of this contract narrows them to its problem document. It also narrows what the two consent operations send beyond that: `client_name` is the name the client registered, which no display rule has checked; and the path accepts an id in capital letters.\n- `GET /consents` and `DELETE /consents/{id}`, which the hosted UI calls with the session cookie and an `X-CSRF-Token` header, are deprecated aliases of `account.consents.list` and `account.consents.delete`. They are removed when the account console replaces the hosted UI’s consents page.\n- `GET /api/consents` and `DELETE /api/consents/{id}`, deprecated for `/developer/v1-rc.0/consents`, list and revoke a person’s consents with a developer-audience token. A person’s consents move from the developer portal to the account console (ADR-020 §3), so `account.consents.*` is what the console calls. Retiring the developer family’s consent operations is a change of that family’s own contract.\n\n## Tokens\n\n- The callers are backends, such as the account console’s, that hold a person’s access token whose only audience is `urn:qauth:aud:account:v1-rc.1`, sent as a Bearer token or, while the server’s DPoP support is on, a DPoP-bound one. No cookie authenticates a call, and the server sends no CORS headers. Each operation names the audience in `x-qauth-audience`.\n- The token’s subject is an enabled user of the request’s realm, and every operation acts on that user’s own account only. A resource of another account answers `not_found`, as one that does not exist.\n- Each operation names the permission it needs in `x-qauth-permission` and its class in `x-qauth-class`. The token needs the account scope of that class: `qauth:account:read` for a `read` operation, `qauth:account:write` for a `write` one. The two are independent, so a caller that reads and writes asks for both. A token without it gets 403 `forbidden` with `WWW-Authenticate: Bearer realm=\"OAuth\", error=\"insufficient_scope\", scope=\"<the scope>\"`, or, for a request in the `DPoP` scheme, `WWW-Authenticate: DPoP error=\"insufficient_scope\", scope=\"<the scope>\", algs=\"<the proof algorithms>\"`, before any other rule of the operation. QAuth issues these scopes only to a client whose audience an operator set to `urn:qauth:aud:account:v1-rc.1`.\n\n## Fresh authentication\n\n- An operation whose `x-qauth-fresh-authentication` is `strongest-factor` needs a sign-in at most 300 seconds old (the token’s `auth_time`) whose `amr` holds the account’s strongest bound factor: `pop` when a passkey is bound, else `otp` when an authenticator app is, else `pwd`.\n- `strongest-factor-or-recovery-code` also accepts a sign-in of the same age that used a recovery code in place of a lost second factor. Only the two halves of a rebind after a lost factor take it (ADR-017 Decision 8): removing a passkey or the authenticator app, and binding a new authenticator app.\n- Otherwise the operation answers 401 `insufficient_user_authentication` (RFC 9470 §3) with the challenge `WWW-Authenticate: Bearer error=\"insufficient_user_authentication\", max_age=\"300\"` when the sign-in is too old, or `max_age=\"0\"` when it is recent but lacks the strongest factor. The problem document carries the same `max_age`. The caller sends the person to the authorization endpoint with that `max_age`, and repeats the call with the new token. That sign-in ends with the account’s strongest bound factor, since a sign-in completes only once the transaction has proved it (ADR-017, the downgrade rule).\n\n## Act-chain tokens\n\n- An act-chain token (RFC 8693 `act`: an admin or an agent acting for the person) never counts as the person’s fresh authentication.\n- An operation whose `x-qauth-act-chain` is `refused` answers an act-chain token with 403 `delegated_token_refused`, before any fresh-authentication check, so a delegated caller never gets a challenge it cannot meet. Every operation that changes a credential, an identifier, the contact address or a linked account refuses one, and so do deleting the account and reporting a sign-in as not the person’s.\n\n## Rules\n\n- Typed data from the auth server’s own records, never HTML. Every string a response carries is an enum, a constant or a bounded value with a pattern. A display value has no markup bracket, no control, format, private-use or unassigned character, no line separator, and no space at either end, and `x-qauth-display` says where it comes from.\n- A request takes no unbounded text: a value the person types, such as a profile value or a passkey’s name, is a bounded display value too. A password is the one exception: it takes any character, appears only in a request (`writeOnly`) and is never shown.\n- Every error is an RFC 9457 problem document (`application/problem+json`) with a stable `code` and a `trace_id`, and no prose: no `detail`, no `instance`, and field errors as reason codes. Each error response lists the codes it may carry in `x-qauth-problem-codes`, a closed list per operation.\n- A list pages by cursor: `limit` (1 to 200, default 50) and `cursor`, the opaque `nextCursor` of the previous page, which is `null` on the last page.\n- An update is a JSON Merge Patch (RFC 7396, `application/merge-patch+json`) sent with `If-Match`, the `ETag` of the resource’s last read. A stale value answers 412 `precondition_failed`, a missing one 428 `precondition_required`.\n- Every answer carries `Cache-Control: no-store`.\n- The security log keeps an entry for 90 days by default, a realm setting. Its `kind` is a closed list, built from QAuth’s events through an allow list.\n\n## Versioning\n\n- The path and the audience carry the major version. Until QAuth 1.0.0 it is a release candidate, `/account/v1-rc.<M>` and `urn:qauth:aud:account:v1-rc.<M>` (today `/account/v1-rc.1`), and nothing about it is promised: a breaking change raises `<M>` for both. The release that ships 1.0.0 serves `/account/v1`.\n- Within a major version, changes are additive only: new operations, new optional request members, new response members, and new values of an extensible set (problem codes, field error reasons, password rejection reasons, profile field types, security notices).\n- A client ignores response members it does not know, and treats a problem code it does not know by its HTTP status. A request with a member the operation does not declare is refused.\n- The published schemas close response objects (`additionalProperties: false`) to describe this version exactly. A later version may add members, so a client must not validate responses strictly against an older schema, and ignores the members it does not know.\n- Removing or renaming a member, changing a type, tightening validation, changing a status code, removing an operation, changing what an operation asks of the token (`x-qauth-fresh-authentication`, `x-qauth-act-chain`) and adding to a closed set, such as the security log’s kinds, need a new major version.\n- A successor major version is served beside the previous one for at least 12 months, and the previous one stays until the next major release of QAuth.",
     "license": {
       "name": "Apache-2.0",
       "identifier": "Apache-2.0"
@@ -54,11 +54,11 @@
     }
   ],
   "paths": {
-    "/account/v1-rc.0/profile": {
+    "/account/v1-rc.1/profile": {
       "get": {
         "operationId": "account.profile.get",
         "summary": "Read the profile",
-        "description": "The profile fields the realm’s profile schema lets the person read, with their values and rules, and the groups the person belongs to.\n\nToken: audience `urn:qauth:aud:account:v1-rc.0`; no fresh authentication; an act-chain token is accepted.",
+        "description": "The profile fields the realm’s profile schema lets the person read, with their values and rules, and the groups the person belongs to.\n\nToken: audience `urn:qauth:aud:account:v1-rc.1`; no fresh authentication; an act-chain token is accepted.",
         "tags": [
           "Profile"
         ],
@@ -73,7 +73,7 @@
         "x-qauth-stability": "stable",
         "x-qauth-class": "read",
         "x-qauth-permission": "profile.read",
-        "x-qauth-audience": "urn:qauth:aud:account:v1-rc.0",
+        "x-qauth-audience": "urn:qauth:aud:account:v1-rc.1",
         "x-qauth-fresh-authentication": "none",
         "x-qauth-act-chain": "accepted",
         "responses": {
@@ -330,7 +330,7 @@
       "patch": {
         "operationId": "account.profile.update",
         "summary": "Update the profile",
-        "description": "Change the values of fields the person may edit, validated by the realm’s profile schema. It never changes an identifier, the contact address, a verified value or a claim the server sets itself: those fields are refused with `unprocessable_content`.\n\nToken: audience `urn:qauth:aud:account:v1-rc.0`; no fresh authentication; an act-chain token is accepted.",
+        "description": "Change the values of fields the person may edit, validated by the realm’s profile schema. It never changes an identifier, the contact address, a verified value or a claim the server sets itself: those fields are refused with `unprocessable_content`.\n\nToken: audience `urn:qauth:aud:account:v1-rc.1`; no fresh authentication; an act-chain token is accepted.",
         "tags": [
           "Profile"
         ],
@@ -345,7 +345,7 @@
         "x-qauth-stability": "stable",
         "x-qauth-class": "write",
         "x-qauth-permission": "profile.write",
-        "x-qauth-audience": "urn:qauth:aud:account:v1-rc.0",
+        "x-qauth-audience": "urn:qauth:aud:account:v1-rc.1",
         "x-qauth-fresh-authentication": "none",
         "x-qauth-act-chain": "accepted",
         "parameters": [
@@ -749,11 +749,11 @@
         }
       }
     },
-    "/account/v1-rc.0/sign-in-methods": {
+    "/account/v1-rc.1/sign-in-methods": {
       "get": {
         "operationId": "account.signInMethods.get",
         "summary": "Read the sign-in methods",
-        "description": "Every way the person can sign in: whether a password is set, how many passkeys, whether TOTP is on, how many recovery codes are left, how many accounts are linked, whether there is a contact address, and the factor a fresh authentication must hold.\n\nToken: audience `urn:qauth:aud:account:v1-rc.0`; no fresh authentication; an act-chain token is accepted.",
+        "description": "Every way the person can sign in: whether a password is set, how many passkeys, whether TOTP is on, how many recovery codes are left, how many accounts are linked, whether there is a contact address, and the factor a fresh authentication must hold.\n\nToken: audience `urn:qauth:aud:account:v1-rc.1`; no fresh authentication; an act-chain token is accepted.",
         "tags": [
           "Sign-in methods"
         ],
@@ -768,7 +768,7 @@
         "x-qauth-stability": "stable",
         "x-qauth-class": "read",
         "x-qauth-permission": "signInMethods.read",
-        "x-qauth-audience": "urn:qauth:aud:account:v1-rc.0",
+        "x-qauth-audience": "urn:qauth:aud:account:v1-rc.1",
         "x-qauth-fresh-authentication": "none",
         "x-qauth-act-chain": "accepted",
         "responses": {
@@ -992,11 +992,11 @@
         }
       }
     },
-    "/account/v1-rc.0/password/change": {
+    "/account/v1-rc.1/password/change": {
       "post": {
         "operationId": "account.password.change",
         "summary": "Change the password",
-        "description": "Replace the password, with the current one. The realm’s password policy and breach list apply to the new one. A wrong current password counts on the account’s failure ladder. Afterwards the account’s other sessions and refresh-token families end, this session stays, and the \"password changed\" notice goes out. An account without a password gets `not_found`: setting a first password is not an account API operation.\n\nToken: audience `urn:qauth:aud:account:v1-rc.0`; fresh authentication with the account’s strongest factor (at most 300 seconds old); an act-chain token is refused.",
+        "description": "Replace the password, with the current one. The realm’s password policy and breach list apply to the new one. A wrong current password counts on the account’s failure ladder. Afterwards the account’s other sessions and refresh-token families end, this session stays, and the \"password changed\" notice goes out. An account without a password gets `not_found`: setting a first password is not an account API operation.\n\nToken: audience `urn:qauth:aud:account:v1-rc.1`; fresh authentication with the account’s strongest factor (at most 300 seconds old); an act-chain token is refused.",
         "tags": [
           "Sign-in methods"
         ],
@@ -1011,7 +1011,7 @@
         "x-qauth-stability": "stable",
         "x-qauth-class": "write",
         "x-qauth-permission": "password.write",
-        "x-qauth-audience": "urn:qauth:aud:account:v1-rc.0",
+        "x-qauth-audience": "urn:qauth:aud:account:v1-rc.1",
         "x-qauth-fresh-authentication": "strongest-factor",
         "x-qauth-act-chain": "refused",
         "requestBody": {
@@ -1330,11 +1330,11 @@
         }
       }
     },
-    "/account/v1-rc.0/passkeys": {
+    "/account/v1-rc.1/passkeys": {
       "get": {
         "operationId": "account.passkeys.list",
         "summary": "List the passkeys",
-        "description": "The passkeys bound to the account, newest first. Adding one is not an account API operation: it runs in the ceremony app on the realm host, whose name is the passkey’s relying-party ID (ADR-020 §1).\n\nToken: audience `urn:qauth:aud:account:v1-rc.0`; no fresh authentication; an act-chain token is accepted.",
+        "description": "The passkeys bound to the account, newest first. Adding one is not an account API operation: it runs in the ceremony app on the realm host, whose name is the passkey’s relying-party ID (ADR-020 §1).\n\nToken: audience `urn:qauth:aud:account:v1-rc.1`; no fresh authentication; an act-chain token is accepted.",
         "tags": [
           "Sign-in methods"
         ],
@@ -1349,7 +1349,7 @@
         "x-qauth-stability": "stable",
         "x-qauth-class": "read",
         "x-qauth-permission": "passkeys.read",
-        "x-qauth-audience": "urn:qauth:aud:account:v1-rc.0",
+        "x-qauth-audience": "urn:qauth:aud:account:v1-rc.1",
         "x-qauth-fresh-authentication": "none",
         "x-qauth-act-chain": "accepted",
         "parameters": [
@@ -1602,11 +1602,11 @@
         }
       }
     },
-    "/account/v1-rc.0/passkeys/{passkeyId}": {
+    "/account/v1-rc.1/passkeys/{passkeyId}": {
       "get": {
         "operationId": "account.passkeys.get",
         "summary": "Read a passkey",
-        "description": "One passkey, with the `ETag` a rename names.\n\nToken: audience `urn:qauth:aud:account:v1-rc.0`; no fresh authentication; an act-chain token is accepted.",
+        "description": "One passkey, with the `ETag` a rename names.\n\nToken: audience `urn:qauth:aud:account:v1-rc.1`; no fresh authentication; an act-chain token is accepted.",
         "tags": [
           "Sign-in methods"
         ],
@@ -1621,7 +1621,7 @@
         "x-qauth-stability": "stable",
         "x-qauth-class": "read",
         "x-qauth-permission": "passkeys.read",
-        "x-qauth-audience": "urn:qauth:aud:account:v1-rc.0",
+        "x-qauth-audience": "urn:qauth:aud:account:v1-rc.1",
         "x-qauth-fresh-authentication": "none",
         "x-qauth-act-chain": "accepted",
         "parameters": [
@@ -1882,7 +1882,7 @@
       "patch": {
         "operationId": "account.passkeys.update",
         "summary": "Rename a passkey",
-        "description": "Change the name the person gave a passkey. A name is no credential, so it needs no fresh authentication (ADR-020 §3); an act-chain token is still refused, as on every change to a credential’s record.\n\nToken: audience `urn:qauth:aud:account:v1-rc.0`; no fresh authentication; an act-chain token is refused.",
+        "description": "Change the name the person gave a passkey. A name is no credential, so it needs no fresh authentication (ADR-020 §3); an act-chain token is still refused, as on every change to a credential’s record.\n\nToken: audience `urn:qauth:aud:account:v1-rc.1`; no fresh authentication; an act-chain token is refused.",
         "tags": [
           "Sign-in methods"
         ],
@@ -1897,7 +1897,7 @@
         "x-qauth-stability": "stable",
         "x-qauth-class": "write",
         "x-qauth-permission": "passkeys.write",
-        "x-qauth-audience": "urn:qauth:aud:account:v1-rc.0",
+        "x-qauth-audience": "urn:qauth:aud:account:v1-rc.1",
         "x-qauth-fresh-authentication": "none",
         "x-qauth-act-chain": "refused",
         "parameters": [
@@ -2303,7 +2303,7 @@
       "delete": {
         "operationId": "account.passkeys.delete",
         "summary": "Remove a passkey",
-        "description": "Unbind a passkey. The last credential that can sign in, such as the only passkey of a passkey-only account, is refused with `last_credential`; the last second factor the realm requires, with `second_factor_required`. A sign-in that used a recovery code in place of a lost passkey may remove it, the first half of a rebind (ADR-017 Decision 8). The \"passkey removed\" notice goes out.\n\nToken: audience `urn:qauth:aud:account:v1-rc.0`; fresh authentication with the account’s strongest factor or a recovery code (at most 300 seconds old); an act-chain token is refused.",
+        "description": "Unbind a passkey. The last credential that can sign in, such as the only passkey of a passkey-only account, is refused with `last_credential`; the last second factor the realm requires, with `second_factor_required`. A sign-in that used a recovery code in place of a lost passkey may remove it, the first half of a rebind (ADR-017 Decision 8). The \"passkey removed\" notice goes out.\n\nToken: audience `urn:qauth:aud:account:v1-rc.1`; fresh authentication with the account’s strongest factor or a recovery code (at most 300 seconds old); an act-chain token is refused.",
         "tags": [
           "Sign-in methods"
         ],
@@ -2318,7 +2318,7 @@
         "x-qauth-stability": "stable",
         "x-qauth-class": "write",
         "x-qauth-permission": "passkeys.write",
-        "x-qauth-audience": "urn:qauth:aud:account:v1-rc.0",
+        "x-qauth-audience": "urn:qauth:aud:account:v1-rc.1",
         "x-qauth-fresh-authentication": "strongest-factor-or-recovery-code",
         "x-qauth-act-chain": "refused",
         "parameters": [
@@ -2594,11 +2594,11 @@
         }
       }
     },
-    "/account/v1-rc.0/totp/enrollment": {
+    "/account/v1-rc.1/totp/enrollment": {
       "post": {
         "operationId": "account.totp.enrollment.create",
         "summary": "Start an authenticator-app enrolment",
-        "description": "Draw a new TOTP secret and return it once, as text and as an `otpauth://` URI. Nothing is bound until the enrolment is confirmed within ten minutes; a new enrolment replaces one not yet confirmed. No code is mailed: a verified account binds its first second factor after the fresh sign-in alone (ADR-017 Decision 8). An account that has TOTP gets `conflict`, as do an unclaimed account, which binds no factor, and one with no address for the app to show. A sign-in that used a recovery code in place of a lost second factor may enrol a new one, which replaces a bound authenticator app once confirmed.\n\nToken: audience `urn:qauth:aud:account:v1-rc.0`; fresh authentication with the account’s strongest factor or a recovery code (at most 300 seconds old); an act-chain token is refused.",
+        "description": "Draw a new TOTP secret and return it once, as text and as an `otpauth://` URI. Nothing is bound until the enrolment is confirmed within ten minutes; a new enrolment replaces one not yet confirmed. No code is mailed: a verified account binds its first second factor after the fresh sign-in alone (ADR-017 Decision 8). An account that has TOTP gets `conflict`, as do an unclaimed account, which binds no factor, and one with no address for the app to show. A sign-in that used a recovery code in place of a lost second factor may enrol a new one, which replaces a bound authenticator app once confirmed.\n\nToken: audience `urn:qauth:aud:account:v1-rc.1`; fresh authentication with the account’s strongest factor or a recovery code (at most 300 seconds old); an act-chain token is refused.",
         "tags": [
           "Sign-in methods"
         ],
@@ -2613,7 +2613,7 @@
         "x-qauth-stability": "stable",
         "x-qauth-class": "write",
         "x-qauth-permission": "totp.write",
-        "x-qauth-audience": "urn:qauth:aud:account:v1-rc.0",
+        "x-qauth-audience": "urn:qauth:aud:account:v1-rc.1",
         "x-qauth-fresh-authentication": "strongest-factor-or-recovery-code",
         "x-qauth-act-chain": "refused",
         "responses": {
@@ -2857,11 +2857,11 @@
         }
       }
     },
-    "/account/v1-rc.0/totp/enrollment/confirm": {
+    "/account/v1-rc.1/totp/enrollment/confirm": {
       "post": {
         "operationId": "account.totp.enrollment.confirm",
         "summary": "Confirm an authenticator-app enrolment",
-        "description": "Bind the started enrolment’s secret with a first valid code; a wrong code is `invalid_code`, binds nothing, and leaves the enrolment for another. The first second factor of the account also issues the first set of recovery codes, returned once. The \"authenticator app added\" notice goes out. Without a started enrolment, or after it lapsed, the answer is `not_found`.\n\nToken: audience `urn:qauth:aud:account:v1-rc.0`; fresh authentication with the account’s strongest factor or a recovery code (at most 300 seconds old); an act-chain token is refused.",
+        "description": "Bind the started enrolment’s secret with a first valid code; a wrong code is `invalid_code`, binds nothing, and leaves the enrolment for another. The first second factor of the account also issues the first set of recovery codes, returned once. The \"authenticator app added\" notice goes out. Without a started enrolment, or after it lapsed, the answer is `not_found`.\n\nToken: audience `urn:qauth:aud:account:v1-rc.1`; fresh authentication with the account’s strongest factor or a recovery code (at most 300 seconds old); an act-chain token is refused.",
         "tags": [
           "Sign-in methods"
         ],
@@ -2876,7 +2876,7 @@
         "x-qauth-stability": "stable",
         "x-qauth-class": "write",
         "x-qauth-permission": "totp.write",
-        "x-qauth-audience": "urn:qauth:aud:account:v1-rc.0",
+        "x-qauth-audience": "urn:qauth:aud:account:v1-rc.1",
         "x-qauth-fresh-authentication": "strongest-factor-or-recovery-code",
         "x-qauth-act-chain": "refused",
         "requestBody": {
@@ -3196,11 +3196,11 @@
         }
       }
     },
-    "/account/v1-rc.0/totp": {
+    "/account/v1-rc.1/totp": {
       "delete": {
         "operationId": "account.totp.delete",
         "summary": "Remove the authenticator app",
-        "description": "Unbind TOTP. The last second factor the realm’s policy requires for the account is refused with `second_factor_required`. A sign-in that used a recovery code in place of a lost authenticator app may remove it, the first half of a rebind (ADR-017 Decision 8). The \"authenticator app removed\" notice goes out. An account without TOTP gets `not_found`.\n\nToken: audience `urn:qauth:aud:account:v1-rc.0`; fresh authentication with the account’s strongest factor or a recovery code (at most 300 seconds old); an act-chain token is refused.",
+        "description": "Unbind TOTP. The last second factor the realm’s policy requires for the account is refused with `second_factor_required`. A sign-in that used a recovery code in place of a lost authenticator app may remove it, the first half of a rebind (ADR-017 Decision 8). The \"authenticator app removed\" notice goes out. An account without TOTP gets `not_found`.\n\nToken: audience `urn:qauth:aud:account:v1-rc.1`; fresh authentication with the account’s strongest factor or a recovery code (at most 300 seconds old); an act-chain token is refused.",
         "tags": [
           "Sign-in methods"
         ],
@@ -3215,7 +3215,7 @@
         "x-qauth-stability": "stable",
         "x-qauth-class": "write",
         "x-qauth-permission": "totp.write",
-        "x-qauth-audience": "urn:qauth:aud:account:v1-rc.0",
+        "x-qauth-audience": "urn:qauth:aud:account:v1-rc.1",
         "x-qauth-fresh-authentication": "strongest-factor-or-recovery-code",
         "x-qauth-act-chain": "refused",
         "responses": {
@@ -3466,11 +3466,11 @@
         }
       }
     },
-    "/account/v1-rc.0/recovery-codes": {
+    "/account/v1-rc.1/recovery-codes": {
       "get": {
         "operationId": "account.recoveryCodes.get",
         "summary": "Read the recovery codes’ status",
-        "description": "How many recovery codes are left, and when the set was issued. Never the codes.\n\nToken: audience `urn:qauth:aud:account:v1-rc.0`; no fresh authentication; an act-chain token is accepted.",
+        "description": "How many recovery codes are left, and when the set was issued. Never the codes.\n\nToken: audience `urn:qauth:aud:account:v1-rc.1`; no fresh authentication; an act-chain token is accepted.",
         "tags": [
           "Sign-in methods"
         ],
@@ -3485,7 +3485,7 @@
         "x-qauth-stability": "stable",
         "x-qauth-class": "read",
         "x-qauth-permission": "recoveryCodes.read",
-        "x-qauth-audience": "urn:qauth:aud:account:v1-rc.0",
+        "x-qauth-audience": "urn:qauth:aud:account:v1-rc.1",
         "x-qauth-fresh-authentication": "none",
         "x-qauth-act-chain": "accepted",
         "responses": {
@@ -3693,11 +3693,11 @@
         }
       }
     },
-    "/account/v1-rc.0/recovery-codes/regenerate": {
+    "/account/v1-rc.1/recovery-codes/regenerate": {
       "post": {
         "operationId": "account.recoveryCodes.regenerate",
         "summary": "Regenerate the recovery codes",
-        "description": "Issue a new set of ten recovery codes, returned once; the old set stops working. An account without a second factor or a passkey has no recovery codes and gets `conflict`. The \"recovery codes regenerated\" notice goes out.\n\nToken: audience `urn:qauth:aud:account:v1-rc.0`; fresh authentication with the account’s strongest factor (at most 300 seconds old); an act-chain token is refused.",
+        "description": "Issue a new set of ten recovery codes, returned once; the old set stops working. An account without a second factor or a passkey has no recovery codes and gets `conflict`. The \"recovery codes regenerated\" notice goes out.\n\nToken: audience `urn:qauth:aud:account:v1-rc.1`; fresh authentication with the account’s strongest factor (at most 300 seconds old); an act-chain token is refused.",
         "tags": [
           "Sign-in methods"
         ],
@@ -3712,7 +3712,7 @@
         "x-qauth-stability": "stable",
         "x-qauth-class": "write",
         "x-qauth-permission": "recoveryCodes.write",
-        "x-qauth-audience": "urn:qauth:aud:account:v1-rc.0",
+        "x-qauth-audience": "urn:qauth:aud:account:v1-rc.1",
         "x-qauth-fresh-authentication": "strongest-factor",
         "x-qauth-act-chain": "refused",
         "responses": {
@@ -3962,11 +3962,11 @@
         }
       }
     },
-    "/account/v1-rc.0/linked-accounts": {
+    "/account/v1-rc.1/linked-accounts": {
       "get": {
         "operationId": "account.linkedAccounts.list",
         "summary": "List the linked upstream accounts",
-        "description": "The upstream accounts linked to the account, newest first: the provider and when it was linked, never the identity’s subject at the provider. Linking one is not an account API operation: it runs on the realm host, as an authorization request with `qauth_link` that signs the person in to the account again in the same interaction (ADR-020 §1 and §3).\n\nToken: audience `urn:qauth:aud:account:v1-rc.0`; no fresh authentication; an act-chain token is accepted.",
+        "description": "The upstream accounts linked to the account, newest first: the provider and when it was linked, never the identity’s subject at the provider. Linking one is not an account API operation: it runs on the realm host, as an authorization request with `qauth_link` that signs the person in to the account again in the same interaction (ADR-020 §1 and §3).\n\nToken: audience `urn:qauth:aud:account:v1-rc.1`; no fresh authentication; an act-chain token is accepted.",
         "tags": [
           "Linked accounts"
         ],
@@ -3981,7 +3981,7 @@
         "x-qauth-stability": "stable",
         "x-qauth-class": "read",
         "x-qauth-permission": "linkedAccounts.read",
-        "x-qauth-audience": "urn:qauth:aud:account:v1-rc.0",
+        "x-qauth-audience": "urn:qauth:aud:account:v1-rc.1",
         "x-qauth-fresh-authentication": "none",
         "x-qauth-act-chain": "accepted",
         "parameters": [
@@ -4232,11 +4232,11 @@
         }
       }
     },
-    "/account/v1-rc.0/linked-accounts/{linkedAccountId}": {
+    "/account/v1-rc.1/linked-accounts/{linkedAccountId}": {
       "delete": {
         "operationId": "account.linkedAccounts.delete",
         "summary": "Unlink an upstream account",
-        "description": "Remove a linked upstream account: the account no longer signs in through its provider, and the attributes the provider gave stay. The last way the account can sign in is refused with `last_credential`. Needs a fresh sign-in with the strongest factor the account holds, as every change to the ways into the account does; an act-chain token is refused (ADR-019 Decision 7). The \"account unlinked\" notice goes out, and the security log records it.\n\nToken: audience `urn:qauth:aud:account:v1-rc.0`; fresh authentication with the account’s strongest factor (at most 300 seconds old); an act-chain token is refused.",
+        "description": "Remove a linked upstream account: the account no longer signs in through its provider, and the attributes the provider gave stay. The last way the account can sign in is refused with `last_credential`. Needs a fresh sign-in with the strongest factor the account holds, as every change to the ways into the account does; an act-chain token is refused (ADR-019 Decision 7). The \"account unlinked\" notice goes out, and the security log records it.\n\nToken: audience `urn:qauth:aud:account:v1-rc.1`; fresh authentication with the account’s strongest factor (at most 300 seconds old); an act-chain token is refused.",
         "tags": [
           "Linked accounts"
         ],
@@ -4251,7 +4251,7 @@
         "x-qauth-stability": "stable",
         "x-qauth-class": "write",
         "x-qauth-permission": "linkedAccounts.write",
-        "x-qauth-audience": "urn:qauth:aud:account:v1-rc.0",
+        "x-qauth-audience": "urn:qauth:aud:account:v1-rc.1",
         "x-qauth-fresh-authentication": "strongest-factor",
         "x-qauth-act-chain": "refused",
         "parameters": [
@@ -4523,11 +4523,11 @@
         }
       }
     },
-    "/account/v1-rc.0/sessions": {
+    "/account/v1-rc.1/sessions": {
       "get": {
         "operationId": "account.sessions.list",
         "summary": "List the sessions",
-        "description": "The account’s browser sessions, most recently used first, each with a device label, an approximate location, when it started and when it was last used. `current` marks the one this request’s token came through.\n\nToken: audience `urn:qauth:aud:account:v1-rc.0`; no fresh authentication; an act-chain token is accepted.",
+        "description": "The account’s browser sessions, most recently used first, each with a device label, an approximate location, when it started and when it was last used. `current` marks the one this request’s token came through.\n\nToken: audience `urn:qauth:aud:account:v1-rc.1`; no fresh authentication; an act-chain token is accepted.",
         "tags": [
           "Sessions"
         ],
@@ -4542,7 +4542,7 @@
         "x-qauth-stability": "stable",
         "x-qauth-class": "read",
         "x-qauth-permission": "sessions.read",
-        "x-qauth-audience": "urn:qauth:aud:account:v1-rc.0",
+        "x-qauth-audience": "urn:qauth:aud:account:v1-rc.1",
         "x-qauth-fresh-authentication": "none",
         "x-qauth-act-chain": "accepted",
         "parameters": [
@@ -4809,11 +4809,11 @@
         }
       }
     },
-    "/account/v1-rc.0/sessions/{sessionId}": {
+    "/account/v1-rc.1/sessions/{sessionId}": {
       "delete": {
         "operationId": "account.sessions.delete",
         "summary": "End a session",
-        "description": "End one session: its cookie stops working, its refresh-token families end, and every app it signed in to gets a back-channel logout. It needs no fresh authentication: ending a session only takes access away.\n\nToken: audience `urn:qauth:aud:account:v1-rc.0`; no fresh authentication; an act-chain token is accepted.",
+        "description": "End one session: its cookie stops working, its refresh-token families end, and every app it signed in to gets a back-channel logout. It needs no fresh authentication: ending a session only takes access away.\n\nToken: audience `urn:qauth:aud:account:v1-rc.1`; no fresh authentication; an act-chain token is accepted.",
         "tags": [
           "Sessions"
         ],
@@ -4828,7 +4828,7 @@
         "x-qauth-stability": "stable",
         "x-qauth-class": "write",
         "x-qauth-permission": "sessions.write",
-        "x-qauth-audience": "urn:qauth:aud:account:v1-rc.0",
+        "x-qauth-audience": "urn:qauth:aud:account:v1-rc.1",
         "x-qauth-fresh-authentication": "none",
         "x-qauth-act-chain": "accepted",
         "parameters": [
@@ -5069,11 +5069,11 @@
         }
       }
     },
-    "/account/v1-rc.0/sessions/end-all": {
+    "/account/v1-rc.1/sessions/end-all": {
       "post": {
         "operationId": "account.sessions.endAll",
         "summary": "Sign out everywhere",
-        "description": "End every session of the account, revoke every refresh-token family, and send a back-channel logout to every app with a session (ADR-017 Decision 8). The session this request’s token came through stays only when `keepCurrent` asks for it.\n\nToken: audience `urn:qauth:aud:account:v1-rc.0`; no fresh authentication; an act-chain token is accepted.",
+        "description": "End every session of the account, revoke every refresh-token family, and send a back-channel logout to every app with a session (ADR-017 Decision 8). The session this request’s token came through stays only when `keepCurrent` asks for it.\n\nToken: audience `urn:qauth:aud:account:v1-rc.1`; no fresh authentication; an act-chain token is accepted.",
         "tags": [
           "Sessions"
         ],
@@ -5088,7 +5088,7 @@
         "x-qauth-stability": "stable",
         "x-qauth-class": "write",
         "x-qauth-permission": "sessions.write",
-        "x-qauth-audience": "urn:qauth:aud:account:v1-rc.0",
+        "x-qauth-audience": "urn:qauth:aud:account:v1-rc.1",
         "x-qauth-fresh-authentication": "none",
         "x-qauth-act-chain": "accepted",
         "requestBody": {
@@ -5348,11 +5348,11 @@
         }
       }
     },
-    "/account/v1-rc.0/security-log": {
+    "/account/v1-rc.1/security-log": {
       "get": {
         "operationId": "account.securityLog.list",
         "summary": "List the security log",
-        "description": "The account’s security log, newest first: the last 90 days by default, a realm setting. Only the caller’s own entries, and never a raw IP address. A failed sign-in is listed only when its password was right (`second_factor_failed`). `kind` filters by one kind.\n\nToken: audience `urn:qauth:aud:account:v1-rc.0`; no fresh authentication; an act-chain token is accepted.",
+        "description": "The account’s security log, newest first: the last 90 days by default, a realm setting. Only the caller’s own entries, and never a raw IP address. A failed sign-in is listed only when its password was right (`second_factor_failed`). `kind` filters by one kind.\n\nToken: audience `urn:qauth:aud:account:v1-rc.1`; no fresh authentication; an act-chain token is accepted.",
         "tags": [
           "Security log"
         ],
@@ -5367,7 +5367,7 @@
         "x-qauth-stability": "stable",
         "x-qauth-class": "read",
         "x-qauth-permission": "securityLog.read",
-        "x-qauth-audience": "urn:qauth:aud:account:v1-rc.0",
+        "x-qauth-audience": "urn:qauth:aud:account:v1-rc.1",
         "x-qauth-fresh-authentication": "none",
         "x-qauth-act-chain": "accepted",
         "parameters": [
@@ -5649,11 +5649,11 @@
         }
       }
     },
-    "/account/v1-rc.0/security-log/{entryId}/report": {
+    "/account/v1-rc.1/security-log/{entryId}/report": {
       "post": {
         "operationId": "account.securityLog.report",
         "summary": "Report \"this wasn’t me\"",
-        "description": "Report a sign-in the person does not recognise: the session it started ends with its refresh-token families, and the account’s next sign-in asks for a new password (the `update_password` required action). An entry that is not `reportable` gets `conflict`. It refuses an act-chain token: only the person may say a sign-in was not theirs, and the report changes what the next sign-in asks for.\n\nToken: audience `urn:qauth:aud:account:v1-rc.0`; no fresh authentication; an act-chain token is refused.",
+        "description": "Report a sign-in the person does not recognise: the session it started ends with its refresh-token families, and the account’s next sign-in asks for a new password (the `update_password` required action). An entry that is not `reportable` gets `conflict`. It refuses an act-chain token: only the person may say a sign-in was not theirs, and the report changes what the next sign-in asks for.\n\nToken: audience `urn:qauth:aud:account:v1-rc.1`; no fresh authentication; an act-chain token is refused.",
         "tags": [
           "Security log"
         ],
@@ -5668,7 +5668,7 @@
         "x-qauth-stability": "stable",
         "x-qauth-class": "write",
         "x-qauth-permission": "securityLog.report",
-        "x-qauth-audience": "urn:qauth:aud:account:v1-rc.0",
+        "x-qauth-audience": "urn:qauth:aud:account:v1-rc.1",
         "x-qauth-fresh-authentication": "none",
         "x-qauth-act-chain": "refused",
         "parameters": [
@@ -5936,11 +5936,11 @@
         }
       }
     },
-    "/account/v1-rc.0/addresses": {
+    "/account/v1-rc.1/addresses": {
       "get": {
         "operationId": "account.addresses.get",
         "summary": "Read the addresses",
-        "description": "The address the account signs in with, its contact address, and whether the realm lets the person change the sign-in address.\n\nToken: audience `urn:qauth:aud:account:v1-rc.0`; no fresh authentication; an act-chain token is accepted.",
+        "description": "The address the account signs in with, its contact address, and whether the realm lets the person change the sign-in address.\n\nToken: audience `urn:qauth:aud:account:v1-rc.1`; no fresh authentication; an act-chain token is accepted.",
         "tags": [
           "Addresses"
         ],
@@ -5955,7 +5955,7 @@
         "x-qauth-stability": "stable",
         "x-qauth-class": "read",
         "x-qauth-permission": "addresses.read",
-        "x-qauth-audience": "urn:qauth:aud:account:v1-rc.0",
+        "x-qauth-audience": "urn:qauth:aud:account:v1-rc.1",
         "x-qauth-fresh-authentication": "none",
         "x-qauth-act-chain": "accepted",
         "responses": {
@@ -6164,11 +6164,11 @@
         }
       }
     },
-    "/account/v1-rc.0/address-change": {
+    "/account/v1-rc.1/address-change": {
       "post": {
         "operationId": "account.addressChange.create",
         "summary": "Start an address change",
-        "description": "Start changing the sign-in address, or adding a contact address to an account that signs in without one. An 8-digit code goes to the new address through the capped sender. The answer is the same, in body and timing, whether or not the address belongs to another account; that account’s owner gets the \"account already exists\" notice. A realm that blocks the change answers `disabled_by_realm`. A new start replaces one not yet confirmed.\n\nToken: audience `urn:qauth:aud:account:v1-rc.0`; fresh authentication with the account’s strongest factor (at most 300 seconds old); an act-chain token is refused.",
+        "description": "Start changing the sign-in address, or adding a contact address to an account that signs in without one. An 8-digit code goes to the new address through the capped sender. The answer is the same, in body and timing, whether or not the address belongs to another account; that account’s owner gets the \"account already exists\" notice. A realm that blocks the change answers `disabled_by_realm`. A new start replaces one not yet confirmed.\n\nToken: audience `urn:qauth:aud:account:v1-rc.1`; fresh authentication with the account’s strongest factor (at most 300 seconds old); an act-chain token is refused.",
         "tags": [
           "Addresses"
         ],
@@ -6183,7 +6183,7 @@
         "x-qauth-stability": "stable",
         "x-qauth-class": "write",
         "x-qauth-permission": "addresses.write",
-        "x-qauth-audience": "urn:qauth:aud:account:v1-rc.0",
+        "x-qauth-audience": "urn:qauth:aud:account:v1-rc.1",
         "x-qauth-fresh-authentication": "strongest-factor",
         "x-qauth-act-chain": "refused",
         "requestBody": {
@@ -6467,11 +6467,11 @@
         }
       }
     },
-    "/account/v1-rc.0/address-change/confirm": {
+    "/account/v1-rc.1/address-change/confirm": {
       "post": {
         "operationId": "account.addressChange.confirm",
         "summary": "Confirm an address change",
-        "description": "Complete the change with the code mailed to the new address. A new sign-in address replaces the old one in one transaction; the old address gets the \"address changed\" notice, and the account’s other sessions and refresh-token families end. Accounts are never matched or linked by address. Without a started change, or after it lapsed, the answer is `not_found`.\n\nToken: audience `urn:qauth:aud:account:v1-rc.0`; fresh authentication with the account’s strongest factor (at most 300 seconds old); an act-chain token is refused.",
+        "description": "Complete the change with the code mailed to the new address. A new sign-in address replaces the old one in one transaction; the old address gets the \"address changed\" notice, and the account’s other sessions and refresh-token families end. Accounts are never matched or linked by address. Without a started change, or after it lapsed, the answer is `not_found`.\n\nToken: audience `urn:qauth:aud:account:v1-rc.1`; fresh authentication with the account’s strongest factor (at most 300 seconds old); an act-chain token is refused.",
         "tags": [
           "Addresses"
         ],
@@ -6486,7 +6486,7 @@
         "x-qauth-stability": "stable",
         "x-qauth-class": "write",
         "x-qauth-permission": "addresses.write",
-        "x-qauth-audience": "urn:qauth:aud:account:v1-rc.0",
+        "x-qauth-audience": "urn:qauth:aud:account:v1-rc.1",
         "x-qauth-fresh-authentication": "strongest-factor",
         "x-qauth-act-chain": "refused",
         "requestBody": {
@@ -6797,11 +6797,11 @@
         }
       }
     },
-    "/account/v1-rc.0/consents": {
+    "/account/v1-rc.1/consents": {
       "get": {
         "operationId": "account.consents.list",
         "summary": "List the connected apps",
-        "description": "The person’s active consents, one per app, by when each was first given, newest first. A new grant to the same app keeps its place in the list.\n\nToken: audience `urn:qauth:aud:account:v1-rc.0`; no fresh authentication; an act-chain token is accepted.",
+        "description": "The person’s active consents, one per app, by when each was first given, newest first. A new grant to the same app keeps its place in the list.\n\nToken: audience `urn:qauth:aud:account:v1-rc.1`; no fresh authentication; an act-chain token is accepted.",
         "tags": [
           "Connected apps"
         ],
@@ -6816,7 +6816,7 @@
         "x-qauth-stability": "stable",
         "x-qauth-class": "read",
         "x-qauth-permission": "consents.read",
-        "x-qauth-audience": "urn:qauth:aud:account:v1-rc.0",
+        "x-qauth-audience": "urn:qauth:aud:account:v1-rc.1",
         "x-qauth-fresh-authentication": "none",
         "x-qauth-act-chain": "accepted",
         "parameters": [
@@ -7071,11 +7071,11 @@
         }
       }
     },
-    "/account/v1-rc.0/consents/{consentId}": {
+    "/account/v1-rc.1/consents/{consentId}": {
       "delete": {
         "operationId": "account.consents.delete",
         "summary": "Disconnect an app",
-        "description": "Revoke one consent, with every refresh token and unredeemed authorization code issued under it. A consent of another account is `not_found`, as one that does not exist. It only takes access away, so it takes an act-chain token: the event names the actor.\n\nToken: audience `urn:qauth:aud:account:v1-rc.0`; no fresh authentication; an act-chain token is accepted.",
+        "description": "Revoke one consent, with every refresh token and unredeemed authorization code issued under it. A consent of another account is `not_found`, as one that does not exist. It only takes access away, so it takes an act-chain token: the event names the actor.\n\nToken: audience `urn:qauth:aud:account:v1-rc.1`; no fresh authentication; an act-chain token is accepted.",
         "tags": [
           "Connected apps"
         ],
@@ -7090,7 +7090,7 @@
         "x-qauth-stability": "stable",
         "x-qauth-class": "write",
         "x-qauth-permission": "consents.write",
-        "x-qauth-audience": "urn:qauth:aud:account:v1-rc.0",
+        "x-qauth-audience": "urn:qauth:aud:account:v1-rc.1",
         "x-qauth-fresh-authentication": "none",
         "x-qauth-act-chain": "accepted",
         "parameters": [
@@ -7331,11 +7331,11 @@
         }
       }
     },
-    "/account/v1-rc.0/deletion": {
+    "/account/v1-rc.1/deletion": {
       "get": {
         "operationId": "account.deletion.get",
         "summary": "Preview the deletion",
-        "description": "Whether the realm lets the person delete the account, and what a deletion removes: sessions, consents, sign-in methods, and the developer clients and API keys the account owns.\n\nToken: audience `urn:qauth:aud:account:v1-rc.0`; no fresh authentication; an act-chain token is accepted.",
+        "description": "Whether the realm lets the person delete the account, and what a deletion removes: sessions, consents, sign-in methods, and the developer clients and API keys the account owns.\n\nToken: audience `urn:qauth:aud:account:v1-rc.1`; no fresh authentication; an act-chain token is accepted.",
         "tags": [
           "Account"
         ],
@@ -7350,7 +7350,7 @@
         "x-qauth-stability": "stable",
         "x-qauth-class": "read",
         "x-qauth-permission": "account.read",
-        "x-qauth-audience": "urn:qauth:aud:account:v1-rc.0",
+        "x-qauth-audience": "urn:qauth:aud:account:v1-rc.1",
         "x-qauth-fresh-authentication": "none",
         "x-qauth-act-chain": "accepted",
         "responses": {
@@ -7564,7 +7564,7 @@
       "post": {
         "operationId": "account.deletion.create",
         "summary": "Delete the account",
-        "description": "Delete the account at once: every row keyed to it, its sessions and refresh-token families, with a back-channel logout to every app for its `sub`. Audit records stay, detached from the account. The \"account deleted\" notice goes to its address, if any. A realm that turned self-deletion off answers `disabled_by_realm`; then only an admin deletes.\n\nToken: audience `urn:qauth:aud:account:v1-rc.0`; fresh authentication with the account’s strongest factor (at most 300 seconds old); an act-chain token is refused.",
+        "description": "Delete the account at once: every row keyed to it, its sessions and refresh-token families, with a back-channel logout to every app for its `sub`. Audit records stay, detached from the account. The \"account deleted\" notice goes to its address, if any. A realm that turned self-deletion off answers `disabled_by_realm`; then only an admin deletes.\n\nToken: audience `urn:qauth:aud:account:v1-rc.1`; fresh authentication with the account’s strongest factor (at most 300 seconds old); an act-chain token is refused.",
         "tags": [
           "Account"
         ],
@@ -7579,7 +7579,7 @@
         "x-qauth-stability": "stable",
         "x-qauth-class": "write",
         "x-qauth-permission": "account.delete",
-        "x-qauth-audience": "urn:qauth:aud:account:v1-rc.0",
+        "x-qauth-audience": "urn:qauth:aud:account:v1-rc.1",
         "x-qauth-fresh-authentication": "strongest-factor",
         "x-qauth-act-chain": "refused",
         "requestBody": {
@@ -7851,11 +7851,11 @@
         }
       }
     },
-    "/account/v1-rc.0/notification-preferences": {
+    "/account/v1-rc.1/notification-preferences": {
       "get": {
         "operationId": "account.notificationPreferences.get",
         "summary": "Read the notification preferences",
-        "description": "Every security notice, whether it is mandatory and whether the account receives it, and where notices go. A realm may switch off the notices that are not mandatory (ADR-020 §3).\n\nToken: audience `urn:qauth:aud:account:v1-rc.0`; no fresh authentication; an act-chain token is accepted.",
+        "description": "Every security notice, whether it is mandatory and whether the account receives it, and where notices go. A realm may switch off the notices that are not mandatory (ADR-020 §3).\n\nToken: audience `urn:qauth:aud:account:v1-rc.1`; no fresh authentication; an act-chain token is accepted.",
         "tags": [
           "Notifications"
         ],
@@ -7870,7 +7870,7 @@
         "x-qauth-stability": "stable",
         "x-qauth-class": "read",
         "x-qauth-permission": "notificationPreferences.read",
-        "x-qauth-audience": "urn:qauth:aud:account:v1-rc.0",
+        "x-qauth-audience": "urn:qauth:aud:account:v1-rc.1",
         "x-qauth-fresh-authentication": "none",
         "x-qauth-act-chain": "accepted",
         "responses": {
@@ -7941,6 +7941,11 @@
                     },
                     {
                       "notice": "identifier_changed",
+                      "mandatory": true,
+                      "enabled": true
+                    },
+                    {
+                      "notice": "setup_link_issued",
                       "mandatory": true,
                       "enabled": true
                     },
@@ -8156,7 +8161,7 @@
         "type": "http",
         "scheme": "bearer",
         "bearerFormat": "JWT",
-        "description": "An access token (RFC 9068) whose only audience is `urn:qauth:aud:account:v1-rc.0` and whose subject is a user of the realm."
+        "description": "An access token (RFC 9068) whose only audience is `urn:qauth:aud:account:v1-rc.1` and whose subject is a user of the realm."
       },
       "dpopAuth": {
         "type": "http",
@@ -9262,12 +9267,13 @@
           "recovery_codes_failed",
           "send_ceiling_reached",
           "identifier_changed",
+          "setup_link_issued",
           "account_linked",
           "account_unlinked",
           "consent_granted",
           "consent_revoked"
         ],
-        "description": "What happened. A closed list: a console may branch on every value. Each kind is built from QAuth events (the event types the docs page names).\n\n- `signed_in`: The person signed in. From `user.signed_in`.\n- `new_device`: The person signed in from a device QAuth had not seen for the account (the device recognition of #689). From `user.new_device_seen`.\n- `second_factor_failed`: A sign-in gave the right password and then a wrong second factor. Only these failed sign-ins are shown: a log of every failed sign-in would tell an attacker which guesses reached the account. From `user.sign_in_failed`.\n- `session_ended`: A session ended: a sign-out, one session ended from the console, or \"sign out everywhere\". From `user.signed_out`.\n- `password_changed`: The account’s password was changed. From `user.password_reset` and `user.password_changed`.\n- `credential_added`: A passkey or an authenticator app (TOTP) was added to the account. From `user.credential_added`.\n- `credential_removed`: A passkey, an authenticator app (TOTP) or the recovery codes were removed from the account. From `user.credential_removed` and `user.recovery_codes_removed`.\n- `credential_disabled`: The password or the authenticator app was disabled after too many wrong attempts (ADR-017 Decision 7). From `user.credential_disabled`.\n- `recovery_code_used`: A recovery code was used in place of a second factor. From `user.recovery_code_used`.\n- `recovery_codes_regenerated`: A new set of recovery codes replaced the old one. From `user.recovery_codes_regenerated`.\n- `recovery_codes_failed`: Recovery codes were tried and refused 100 times (ADR-017 Decision 7). From `user.recovery_codes_failed`.\n- `send_ceiling_reached`: Codes were requested for the account’s address past the per-address send ceiling, and a notice with a reset pass went to it (ADR-017 Decision 7). From `user.send_ceiling_reached`.\n- `identifier_changed`: The address the account signs in with, or its contact address, changed. From `user.identifier_changed`.\n- `account_linked`: A wallet or an upstream account was linked to the account. From `wallet.linked` and `user.upstream_linked`.\n- `account_unlinked`: A wallet or an upstream account was unlinked from the account. From `user.upstream_unlinked` and `user.wallet_unlinked`.\n- `consent_granted`: The person let an app access the account. From `consent.granted`.\n- `consent_revoked`: An app’s access to the account was withdrawn. From `consent.revoked`."
+        "description": "What happened. A closed list: a console may branch on every value. Each kind is built from QAuth events (the event types the docs page names).\n\n- `signed_in`: The person signed in. From `user.signed_in`.\n- `new_device`: The person signed in from a device QAuth had not seen for the account (the device recognition of #689). From `user.new_device_seen`.\n- `second_factor_failed`: A sign-in gave the right password and then a wrong second factor. Only these failed sign-ins are shown: a log of every failed sign-in would tell an attacker which guesses reached the account. From `user.sign_in_failed`.\n- `session_ended`: A session ended: a sign-out, one session ended from the console, or \"sign out everywhere\". From `user.signed_out`.\n- `password_changed`: The account’s password was changed. From `user.password_reset` and `user.password_changed`.\n- `credential_added`: A passkey or an authenticator app (TOTP) was added to the account. From `user.credential_added`.\n- `credential_removed`: A passkey, an authenticator app (TOTP) or the recovery codes were removed from the account. From `user.credential_removed` and `user.recovery_codes_removed`.\n- `credential_disabled`: The password or the authenticator app was disabled after too many wrong attempts (ADR-017 Decision 7). From `user.credential_disabled`.\n- `recovery_code_used`: A recovery code was used in place of a second factor. From `user.recovery_code_used`.\n- `recovery_codes_regenerated`: A new set of recovery codes replaced the old one. From `user.recovery_codes_regenerated`.\n- `recovery_codes_failed`: Recovery codes were tried and refused 100 times (ADR-017 Decision 7). From `user.recovery_codes_failed`.\n- `send_ceiling_reached`: Codes were requested for the account’s address past the per-address send ceiling, and a notice with a reset pass went to it (ADR-017 Decision 7). From `user.send_ceiling_reached`.\n- `identifier_changed`: The address the account signs in with, or its contact address, changed. From `user.identifier_changed`.\n- `setup_link_issued`: An admin issued a one-time link that sets up or resets how the account signs in. The entry never carries the link; what its use changes (a password, a passkey) is an entry of its own. From `user.setup_link_issued`.\n- `account_linked`: A wallet or an upstream account was linked to the account. From `wallet.linked` and `user.upstream_linked`.\n- `account_unlinked`: A wallet or an upstream account was unlinked from the account. From `user.upstream_unlinked` and `user.wallet_unlinked`.\n- `consent_granted`: The person let an app access the account. From `consent.granted`.\n- `consent_revoked`: An app’s access to the account was withdrawn. From `consent.revoked`."
       },
       "SecurityLogEntry": {
         "type": "object",
@@ -9729,6 +9735,7 @@
               "send_ceiling_reached",
               "second_factor_failed",
               "identifier_changed",
+              "setup_link_issued",
               "account_linked",
               "account_unlinked",
               "account_deleted"
