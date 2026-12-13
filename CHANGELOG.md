@@ -251,11 +251,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   that address alone after the commit, its link good once for 72 hours and
   kept in the database only as a hash, in no answer, event, audit row or
   log line. No account is matched, merged or looked up by an address. The
-  page the link opens is [#1388]'s: until then it opens the page of a link
-  no longer valid. `users.update` changes the first and last name (a JSON
-  Merge Patch, `users.write`). `users.disable` (`users.write`) disables the
-  account and, in the same transaction, ends its browser sessions, revokes
-  its refresh tokens and spends its codes, as `db:disable-user` does;
+  page the link opens is [#1388]'s (below). `users.update` changes the
+  first and last name (a JSON Merge Patch, `users.write`). `users.disable`
+  (`users.write`) disables the account and, in the same transaction, ends
+  its browser sessions, revokes its refresh tokens and spends its codes, as
+  `db:disable-user` does;
   `users.enable` is a security operation with the effect `credential-path`
   (`users.security`, an approval that shows the account and its credentials
   masked). The changes need `If-Match`, and refuse a service account's
@@ -329,6 +329,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Migration 0099 adds the tables, two triggers and a constraint whose build
   holds back reads of `oauth_clients` until the run commits
   ([Upgrades](https://docs.qauth.dev/operate/upgrades/#roles-and-groups-need-migration-0099s-grants-and-lock-oauth_clients-briefly)).
+- **The page an account's set-up link opens** ([#1388], ADR-019 Decision 7,
+  ADR-020 §3, ADR-017 Decision 5). The link an admin mails or copies for an
+  account created with no credential (`/auth/pass?pass=…`) now starts the
+  Interaction API's new `account_setup` step: the account's first password,
+  whose sign-in address is the one the link went to, or its first passkey
+  while passkey sign-in is on. Opening the link spends nothing, so a mail
+  scanner leaves it working; the transaction that stores the credential
+  spends it once, through the database. A password goes through the realm's
+  one password policy and breach list, shared with the reset and the
+  registration; a passkey through the WebAuthn provider. A mailed link proves
+  the address (the password's `email_verified` and the `email` attribute), so
+  no code is mailed; a copied one proves none. A used, expired, replaced,
+  damaged or other realm's link, and one whose account is disabled or holds a
+  password (or, mailed, any credential), gets the one page of a link no longer
+  valid. The set-up signs nobody in: the browser goes on to the account
+  page's sign-in. The token, the link and the address are in no event, log,
+  redirect or answer. Setting up records `user.account_set_up` (and a
+  passkey `user.credential_added`); `interaction.created` names the new
+  `account_setup` purpose. The ceremony app shows the step, the password
+  without JavaScript; the flow graph is `core.account-setup`. Migration 0101
+  adds two `SECURITY DEFINER` functions the `web` role runs
+  ([Upgrades](https://docs.qauth.dev/operate/upgrades/#opening-a-set-up-link-needs-migration-0101s-grants)).
 
 ### Changed
 
