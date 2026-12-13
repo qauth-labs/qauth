@@ -7,6 +7,13 @@ import {
 } from '@qauth-labs/infra-db/seed-manifest';
 import { systemClientSpecSchema } from '@qauth-labs/infra-db/system-client';
 import { isSetDirection, REALM_POLICY_REGISTRY } from '@qauth-labs/server-realm-policy';
+import {
+  GROUP_ROLES_MAX,
+  groupAttributesSchema,
+  groupNameSchema,
+  roleDescriptionSchema,
+  roleNameSchema,
+} from '@qauth-labs/shared-validation';
 import { z } from 'zod';
 
 /**
@@ -64,6 +71,90 @@ export const realmFileSystemClientSchema = systemClientSpecSchema.safeExtend({
   jwks: realmFileKeySetSchema.optional(),
 });
 
+/** A `client_id` as a role names its client: a client of the realm. */
+const roleClientIdSchema = z
+  .string()
+  .min(1)
+  .max(255)
+  .describe(
+    "The client_id of the client of a client role, a client of the realm; left out for a realm role. A client the realm does not hold, and the file's clients section does not create, is refused."
+  );
+
+/**
+ * A `roles` entry (ADR-020 §2 D, #1324): a realm role, or a client role of a
+ * client of the realm. Matched by its name and its client: {@link roleKeyOf}.
+ * No role names another: there are no composite roles. Which account holds
+ * it is never in a file.
+ */
+export const realmFileRoleSchema = z.strictObject({
+  role: roleNameSchema.describe(
+    "The role's name: unique among the realm roles, or among its client's roles. A mapper carries it into tokens as a claim value."
+  ),
+  client_id: roleClientIdSchema.optional(),
+  description: roleDescriptionSchema.optional().describe('What the role is for; never in a token.'),
+});
+
+/** A role as a group names it: its name, and its client's `client_id` for a client role. */
+export const realmFileRoleReferenceSchema = z.strictObject({
+  role: roleNameSchema,
+  client_id: roleClientIdSchema.optional(),
+});
+
+/**
+ * The key a role is matched by: its name for a realm role, and
+ * `<client_id>/<name>` for a client role. A role's name holds no `/`, so the
+ * last `/` splits the two.
+ */
+export function roleKeyOf(role: { readonly role: string; readonly client_id?: string }): string {
+  return role.client_id === undefined ? role.role : `${role.client_id}/${role.role}`;
+}
+
+/**
+ * A `groups` entry (ADR-020 §2 D, #1324): a flat group, with its attributes,
+ * whether it is a default group, and the roles it carries, each a role of
+ * the realm or of the file's `roles` section. No group names another: there
+ * is no group hierarchy. Its members are never in a file.
+ */
+export const realmFileGroupSchema = z
+  .strictObject({
+    group: groupNameSchema.describe("The group's name, unique in the realm."),
+    description: roleDescriptionSchema
+      .optional()
+      .describe('What the group is for; never in a token.'),
+    default: z
+      .boolean()
+      .optional()
+      .describe(
+        'Whether every account created in the realm joins the group as it is created. Left out: false.'
+      ),
+    attributes: groupAttributesSchema
+      .optional()
+      .describe(
+        'Each a name and one string, at most 20; a mapper may carry one into the tokens of the members. Left out: none.'
+      ),
+    roles: z
+      .array(realmFileRoleReferenceSchema)
+      .max(GROUP_ROLES_MAX)
+      .optional()
+      .describe(
+        'The roles the group carries, which every member holds, each a role of the realm or of the roles section. Left out: none.'
+      ),
+  })
+  .superRefine((group, ctx) => {
+    const seen = new Set<string>();
+    (group.roles ?? []).forEach((role, index) => {
+      const key = roleKeyOf(role);
+      if (seen.has(key)) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['roles', index],
+          message: `the group carries the role ${key} once: it is listed already`,
+        });
+      }
+      seen.add(key);
+    });
+  });
+
 /** One section of the realm file. */
 export interface RealmFileSection {
   /** Its top-level key. */
@@ -78,6 +169,12 @@ export interface RealmFileSection {
    * `policies`, whose fields are matched by their path.
    */
   readonly naturalKey: string | undefined;
+  /**
+   * The key an entry is matched by, when the natural key alone does not name
+   * it: a client role is named by its client and its name
+   * ({@link roleKeyOf}). The natural key's value by default.
+   */
+  readonly entryKey?: (entry: Record<string, unknown>) => string | undefined;
   /** One sentence on what it holds, for the JSON Schema and the docs page. */
   readonly summary: string;
   /** The schema of its value, or of one entry of a list. */
@@ -159,7 +256,8 @@ function canonicalClient(entry: unknown): unknown {
  * A scope of a protected resource in canonical order: its consent texts, a
  * map the file keys by locale, with the locales in code unit order. Every
  * other object of a file has the members of its schema, in the schema's
- * order; this map is the format's only one whose keys the file chooses.
+ * order; this map and a group's attributes are the format's only ones whose
+ * keys the file chooses.
  */
 function canonicalScope(entry: unknown): unknown {
   if (!isRecord(entry)) return structuredClone(entry);
@@ -185,6 +283,44 @@ function canonicalResource(entry: unknown): unknown {
     if (member === 'scopes') canonical[member] = sortedEntries(value, 'scope', canonicalScope);
     else if (isStringList(value)) canonical[member] = sortedSet(value);
     else canonical[member] = structuredClone(value);
+  }
+  return canonical;
+}
+
+/** A role's key, from an entry that may not be one. */
+function roleEntryKey(entry: unknown): string {
+  if (!isRecord(entry) || typeof entry['role'] !== 'string') return '';
+  const clientId = typeof entry['client_id'] === 'string' ? entry['client_id'] : undefined;
+  return roleKeyOf({
+    role: entry['role'],
+    ...(clientId === undefined ? {} : { client_id: clientId }),
+  });
+}
+
+/** Entries sorted by their role key, each copied. */
+function sortedRoles(value: unknown): unknown {
+  if (!Array.isArray(value)) return structuredClone(value);
+  return value
+    .map((entry) => structuredClone(entry))
+    .sort((a, b) => byCodeUnit(roleEntryKey(a), roleEntryKey(b)));
+}
+
+/**
+ * A group in canonical order: its roles by role key, its attributes, a map
+ * the file keys by attribute name, in code unit order.
+ */
+function canonicalGroup(entry: unknown): unknown {
+  if (!isRecord(entry)) return structuredClone(entry);
+  const canonical: Record<string, unknown> = {};
+  for (const [member, value] of Object.entries(entry)) {
+    if (member === 'roles') canonical[member] = sortedRoles(value);
+    else if (member === 'attributes' && isRecord(value)) {
+      canonical[member] = Object.fromEntries(
+        Object.entries(value)
+          .sort(([left], [right]) => byCodeUnit(left, right))
+          .map(([name, text]) => [name, structuredClone(text)])
+      );
+    } else canonical[member] = structuredClone(value);
   }
   return canonical;
 }
@@ -241,6 +377,25 @@ export const REALM_FILE_SECTIONS: readonly RealmFileSection[] = Object.freeze([
       "The realm's protected resources: each one's resource indicator (RFC 8707), the scopes it defines with their consent texts, who may ask for them, and the algorithm of its access tokens when it is not the realm's own, matched by resource.",
     schema: () => resourceSpecSchema,
     canonical: (value) => sortedEntries(value, 'resource', canonicalResource),
+  },
+  {
+    name: 'roles',
+    kind: 'list',
+    naturalKey: 'role',
+    entryKey: roleEntryKey,
+    summary:
+      "The realm's roles (ADR-020 §2 D): realm roles, and client roles of clients of the realm, matched by name, and a client role by its client_id and name. No composite roles; which account holds a role is never in a file.",
+    schema: () => realmFileRoleSchema,
+    canonical: sortedRoles,
+  },
+  {
+    name: 'groups',
+    kind: 'list',
+    naturalKey: 'group',
+    summary:
+      "The realm's flat groups (ADR-020 §2 D): each one's attributes, whether it is a default group every new account joins, and the roles it carries, matched by name. No group hierarchy; a group's members are never in a file.",
+    schema: () => realmFileGroupSchema,
+    canonical: (value) => sortedEntries(value, 'group', canonicalGroup),
   },
   {
     name: 'system_client',
