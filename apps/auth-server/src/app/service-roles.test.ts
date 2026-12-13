@@ -174,6 +174,9 @@ describe('what each role loads (the boot-time list)', () => {
       'deploymentNodes',
       // The resource server operations (#1087).
       'protectedResources',
+      // The role and group operations (#1324).
+      'roles',
+      'groups',
       // Whether a caller, or a would-be approver, is a service account (#522).
       'serviceAccounts',
       // The webhook subscription operations (#537).

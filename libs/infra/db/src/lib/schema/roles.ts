@@ -5,6 +5,7 @@ import {
   check,
   foreignKey,
   index,
+  integer,
   jsonb,
   pgTable,
   primaryKey,
@@ -56,6 +57,8 @@ export const roles = pgTable(
     oauthClientId: uuid('oauth_client_id'),
     enabled: boolean('enabled').notNull().default(true),
     metadata: jsonb('metadata').$type<Record<string, unknown> | null>(),
+    /** Raised by one with every change: the role's `ETag` in the admin API. */
+    version: integer('version').notNull().default(1),
     createdAt: bigint('created_at', { mode: 'number' }).notNull().default(EPOCH_MS_NOW),
     updatedAt: bigint('updated_at', { mode: 'number' }).notNull().default(EPOCH_MS_NOW),
   },
@@ -123,6 +126,8 @@ export const groups = pgTable(
       .default(sql`'{}'::jsonb`),
     /** Every account created in the realm joins it as it is created. */
     isDefault: boolean('is_default').notNull().default(false),
+    /** Raised by one with every change of the group itself: its `ETag` in the admin API. */
+    version: integer('version').notNull().default(1),
     createdAt: bigint('created_at', { mode: 'number' }).notNull().default(EPOCH_MS_NOW),
     updatedAt: bigint('updated_at', { mode: 'number' }).notNull().default(EPOCH_MS_NOW),
   },

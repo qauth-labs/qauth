@@ -1,5 +1,5 @@
 {
-  "id": "bb20fd5f-36ca-4f0a-b87e-687c13f1c0c9",
+  "id": "14206ed5-fc72-4393-ae68-65dd6f7f14b8",
   "prevId": "0f884152-fbaa-490b-a4a6-220a19ad882e",
   "version": "7",
   "dialect": "postgresql",
@@ -5365,6 +5365,13 @@
           "notNull": true,
           "default": false
         },
+        "version": {
+          "name": "version",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 1
+        },
         "created_at": {
           "name": "created_at",
           "type": "bigint",
@@ -5478,6 +5485,13 @@
           "type": "jsonb",
           "primaryKey": false,
           "notNull": false
+        },
+        "version": {
+          "name": "version",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 1
         },
         "created_at": {
           "name": "created_at",

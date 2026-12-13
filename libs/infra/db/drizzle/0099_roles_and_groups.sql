@@ -19,6 +19,8 @@
 -- (`oauth_clients_id_realm_id_unique`), and deleting it deletes its roles,
 -- with every assignment of them. No release before this one writes a role,
 -- so the dropped foreign key protects no row a running node relies on.
+-- `version`, raised by one with every change, is a role's and a group's
+-- `ETag` in the admin API; a role's existing rows start at 1.
 --
 -- user_roles_same_realm: an account holds only a role of its own realm,
 -- whoever writes the row. user_roles keeps its columns, so no running node
@@ -55,6 +57,7 @@ CREATE TABLE "groups" (
 	"description" varchar(500),
 	"attributes" jsonb DEFAULT '{}'::jsonb NOT NULL,
 	"is_default" boolean DEFAULT false NOT NULL,
+	"version" integer DEFAULT 1 NOT NULL,
 	"created_at" bigint DEFAULT (EXTRACT(EPOCH FROM NOW())::bigint * 1000) NOT NULL,
 	"updated_at" bigint DEFAULT (EXTRACT(EPOCH FROM NOW())::bigint * 1000) NOT NULL,
 	CONSTRAINT "groups_realm_name_unique" UNIQUE("realm_id","name"),
@@ -68,6 +71,7 @@ ALTER TABLE "roles" ADD CONSTRAINT "roles_id_realm_id_unique" UNIQUE("id","realm
 ALTER TABLE "roles" DROP CONSTRAINT "roles_oauth_client_id_oauth_clients_id_fk";
 --> statement-breakpoint
 DROP INDEX "idx_roles_realm_name_unique";--> statement-breakpoint
+ALTER TABLE "roles" ADD COLUMN "version" integer DEFAULT 1 NOT NULL;--> statement-breakpoint
 ALTER TABLE "group_members" ADD CONSTRAINT "group_members_group_realm_fk" FOREIGN KEY ("group_id","realm_id") REFERENCES "public"."groups"("id","realm_id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "group_members" ADD CONSTRAINT "group_members_user_realm_fk" FOREIGN KEY ("user_id","realm_id") REFERENCES "public"."users"("id","realm_id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "group_roles" ADD CONSTRAINT "group_roles_group_realm_fk" FOREIGN KEY ("group_id","realm_id") REFERENCES "public"."groups"("id","realm_id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
