@@ -2,8 +2,8 @@ import nodemailer from 'nodemailer';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 import type { EmailOptions, SmtpProviderConfig } from '../../types';
-import { SmtpConnectionTransport } from './smtp-connection-transport';
 import { SmtpEmailProvider } from './smtp.provider';
+import { SmtpConnectionTransport } from './smtp-connection-transport';
 
 // Mock nodemailer
 vi.mock('nodemailer', () => {

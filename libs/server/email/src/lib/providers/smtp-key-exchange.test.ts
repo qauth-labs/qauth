@@ -114,11 +114,21 @@ interface Session {
   loginOverTls: boolean | undefined;
   /** The messages the relay took, as their DATA lines. */
   readonly messages: string[];
+  /** Settles once the client's connection is closed. */
+  readonly closed: Promise<void>;
 }
 
 interface Relay {
   readonly port: number;
   readonly sessions: Session[];
+}
+
+/** How the relay answers, beyond the TLS it speaks. */
+interface RelayBehaviour {
+  /** `ok` by default; `reject` answers AUTH with 535; `none` offers no AUTH at all. */
+  readonly auth?: 'ok' | 'reject' | 'none';
+  /** `ok` by default; `reject` refuses every recipient with 550. */
+  readonly rcpt?: 'ok' | 'reject';
 }
 
 /**
@@ -132,7 +142,8 @@ function converse(
   session: Session,
   secure: boolean,
   upgrade: SecureContext | undefined,
-  greet: boolean
+  greet: boolean,
+  behaviour: RelayBehaviour
 ): void {
   let buffer = '';
   let message: string | undefined;
@@ -154,17 +165,29 @@ function converse(
       }
       const verb = line.split(' ', 1)[0]?.toUpperCase();
       if (verb === 'EHLO') {
-        const starttls = !secure && upgrade !== undefined ? ['250-STARTTLS'] : [];
-        write([`250-${RELAY_HOST}`, ...starttls, '250 AUTH PLAIN'].join('\r\n'));
+        const starttls = !secure && upgrade !== undefined ? ['STARTTLS'] : [];
+        const auth = behaviour.auth === 'none' ? [] : ['AUTH PLAIN'];
+        const lines = [RELAY_HOST, ...starttls, ...auth];
+        write(
+          lines
+            .map((text, index) => `250${index === lines.length - 1 ? ' ' : '-'}${text}`)
+            .join('\r\n')
+        );
       } else if (verb === 'STARTTLS' && !secure && upgrade !== undefined) {
         write('220 2.0.0 Ready to start TLS');
         socket.removeListener('data', onData);
         const secured = new TLSSocket(socket, { isServer: true, secureContext: upgrade });
-        converse(secured, session, true, undefined, false);
+        converse(secured, session, true, undefined, false, behaviour);
         return;
-      } else if (verb === 'AUTH') {
+      } else if (verb === 'AUTH' && behaviour.auth !== 'none') {
         session.loginOverTls = secure;
-        write('235 2.7.0 Authentication successful');
+        write(
+          behaviour.auth === 'reject'
+            ? '535 5.7.8 Authentication credentials invalid'
+            : '235 2.7.0 Authentication successful'
+        );
+      } else if (verb === 'RCPT' && behaviour.rcpt === 'reject') {
+        write('550 5.1.1 No such user');
       } else if (verb === 'MAIL' || verb === 'RCPT' || verb === 'RSET' || verb === 'NOOP') {
         write('250 2.0.0 OK');
       } else if (verb === 'DATA') {
@@ -186,18 +209,21 @@ function converse(
 /**
  * A local SMTP relay on 127.0.0.1: TLS from the start (`implicit`), STARTTLS
  * (`starttls`), or no TLS at all (`plain`), choosing its key exchange from
- * `groups`, an OpenSSL group list.
+ * `groups`, an OpenSSL group list, and answering as `behaviour` says.
  */
 async function startRelay(
   mode: 'implicit' | 'starttls' | 'plain',
-  groups: string = HYBRID_RELAY_GROUPS
+  groups: string = HYBRID_RELAY_GROUPS,
+  behaviour: RelayBehaviour = {}
 ): Promise<Relay> {
   const context = createSecureContext({ key, cert, ecdhCurve: groups });
   const sessions: Session[] = [];
   const onConnection = (socket: Socket) => {
-    const session: Session = { loginOverTls: undefined, messages: [] };
+    const closed = new Promise<void>((resolve) => socket.once('close', () => resolve()));
+    const session: Session = { loginOverTls: undefined, messages: [], closed };
     sessions.push(session);
-    converse(socket, session, mode === 'implicit', mode === 'starttls' ? context : undefined, true);
+    const upgrade = mode === 'starttls' ? context : undefined;
+    converse(socket, session, mode === 'implicit', upgrade, true, behaviour);
   };
   const server =
     mode === 'implicit'
@@ -352,9 +378,112 @@ describe('SmtpEmailProvider: the key exchange of each connection (#1210)', () =>
     const result = await provider.sendEmail(MAIL);
 
     expect(result.success).toBe(false);
+    expect(result.error).toMatch(/does not match certificate's altnames/);
     expect(log.info).not.toHaveBeenCalled();
     expect(log.warn).not.toHaveBeenCalled();
     expect(relay.sessions[0]?.loginOverTls).toBeUndefined();
     expect(relay.sessions[0]?.messages).toHaveLength(0);
+  });
+});
+
+/**
+ * The transport is QAuth's own send path over nodemailer's SMTP client, so
+ * what the library's transport did on a failure is checked here: each one is
+ * the mail's failure, the connection is closed, and nothing is sent before TLS.
+ */
+describe('SmtpEmailProvider: the send path over the SMTP client (#1210)', () => {
+  const noRecord = () => undefined;
+
+  it('refuses a relay that offers no STARTTLS, before any login or message', async () => {
+    const relay = await startRelay('plain');
+
+    const result = await providerFor(relay, false, noRecord).sendEmail(MAIL);
+
+    expect(result).toEqual({ success: false, error: expect.stringMatching(/STARTTLS/) });
+    await relay.sessions[0]?.closed;
+    expect(relay.sessions[0]?.loginOverTls).toBeUndefined();
+    expect(relay.sessions[0]?.messages).toHaveLength(0);
+  });
+
+  it('refuses a relay on implicit TLS whose certificate does not name the host', async () => {
+    const relay = await startRelay('implicit');
+    const provider = new SmtpEmailProvider({
+      host: 'other.test',
+      port: relay.port,
+      secure: true,
+      auth: { user: 'mailer', pass: 'relay-password' },
+      fromAddress: `no-reply@${RELAY_HOST}`,
+      connection: {
+        allowPlaintext: false,
+        allowedHosts: new Set(['other.test']),
+        lookup: async () => [{ address: '127.0.0.1' }],
+      },
+    });
+
+    const result = await provider.sendEmail(MAIL);
+
+    expect(result.success).toBe(false);
+    expect(result.error).toMatch(/does not match certificate's altnames/);
+    expect(relay.sessions.every((session) => session.messages.length === 0)).toBe(true);
+    expect(relay.sessions.every((session) => session.loginOverTls === undefined)).toBe(true);
+  });
+
+  it('fails the mail when the relay refuses the login, sending nothing', async () => {
+    const relay = await startRelay('starttls', HYBRID_RELAY_GROUPS, { auth: 'reject' });
+
+    const result = await providerFor(relay, false, noRecord).sendEmail(MAIL);
+
+    expect(result).toEqual({
+      success: false,
+      error: expect.stringMatching(/^SMTP connection error: Invalid login/),
+    });
+    expect(result.error).not.toContain('relay-password');
+    await relay.sessions[0]?.closed;
+    expect(relay.sessions[0]?.loginOverTls).toBe(true);
+    expect(relay.sessions[0]?.messages).toHaveLength(0);
+  });
+
+  it('sends without a login to a relay that offers none', async () => {
+    const relay = await startRelay('starttls', HYBRID_RELAY_GROUPS, { auth: 'none' });
+
+    const result = await providerFor(relay, false, noRecord).sendEmail(MAIL);
+
+    expect(result).toEqual({ success: true, messageId: expect.any(String) });
+    expect(relay.sessions[0]?.loginOverTls).toBeUndefined();
+    expect(relay.sessions[0]?.messages).toHaveLength(1);
+    await relay.sessions[0]?.closed;
+  });
+
+  it('fails the mail when the relay refuses the recipient', async () => {
+    const relay = await startRelay('starttls', HYBRID_RELAY_GROUPS, { rcpt: 'reject' });
+
+    const result = await providerFor(relay, false, noRecord).sendEmail(MAIL);
+
+    expect(result).toEqual({ success: false, error: expect.stringMatching(/550 5\.1\.1/) });
+    await relay.sessions[0]?.closed;
+    expect(relay.sessions[0]?.messages).toHaveLength(0);
+  });
+
+  it('fails the mail when nothing listens on the port', async () => {
+    const { port } = await startRelay('starttls');
+    const server = servers.at(-1);
+    await new Promise<void>((resolve) => server?.close(() => resolve()));
+
+    const result = await providerFor({ port, sessions: [] }, false, noRecord).sendEmail(MAIL);
+
+    expect(result).toEqual({
+      success: false,
+      error: expect.stringMatching(/^SMTP connection error: .*ECONNREFUSED/),
+    });
+  });
+
+  it('puts the message ID of the mail it sent in the result', async () => {
+    const relay = await startRelay('implicit');
+
+    const result = await providerFor(relay, true, noRecord).sendEmail(MAIL);
+
+    expect(result.success).toBe(true);
+    expect(result.messageId).toMatch(/^<.+@.+>$/);
+    expect(relay.sessions[0]?.messages[0]).toContain(`Message-ID: ${result.messageId ?? ''}`);
   });
 });
