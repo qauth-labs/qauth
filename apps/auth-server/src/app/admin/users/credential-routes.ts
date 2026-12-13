@@ -644,7 +644,7 @@ export function credentialRoutes(fastify: FastifyInstance): void {
     ...operationSchemaExtensions(operation),
     ...common,
     summary,
-    description: `${description} Every session of the account ends, each client a session signed in to with a back-channel logout URI is queued a logout token, and the account is told at its contact address. A security operation: it needs users.security and an approval, filed with approvals.create against the account as it stands; where the realm makes any operation mandatory, two admins approve, and without a second one it is refused. If-Match names the account's ETag (428 without it, 412 when it moved). A service account's account and an account that holds an admin grant are refused (409): an admin's credentials change through admins.credentials.update. It takes no body, or an empty object.`,
+    description: `${description} Every session of the account ends, each client a session signed in to with a back-channel logout URI is queued a logout token, and the account is told at its contact address. A security operation: it needs users.security and an approval, filed with approvals.create against the account as it stands; where the realm's mandatory set lists the operation, two admins approve, and without a second one it is refused. If-Match names the account's ETag (428 without it, 412 when it moved). A service account's account and an account that holds an admin grant are refused (409): an admin's credentials change through admins.credentials.update. It takes no body, or an empty object.`,
     'x-qauth-errors': [400, 401, 403, 404, 409, 412, 428],
     params,
     headers: ifMatchHeadersSchema,

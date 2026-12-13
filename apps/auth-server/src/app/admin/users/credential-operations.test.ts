@@ -7,7 +7,11 @@ vi.mock('./accounts', async (importOriginal) => ({
   readAccount,
 }));
 
-import type { AdminOperationDefinition, RenderInput } from '../../helpers/admin-operations';
+import type {
+  AdminOperationDefinition,
+  RenderedField,
+  RenderInput,
+} from '../../helpers/admin-operations';
 import type { AccountState } from './accounts';
 import {
   COPIED_LINK_MINUTES,
@@ -56,17 +60,17 @@ const definition = (id: string): AdminOperationDefinition => {
 const render = (id: string, input: Partial<RenderInput>) => {
   const operation = definition(id);
   if (operation.render === undefined) throw new Error(`${id} renders nothing`);
-  return operation.render({
+  const rendered = operation.render({
     params: { userId: USER },
     body: null,
     state: STATE,
     ...input,
   } as RenderInput);
+  return { ...rendered, fields: rendered.fields ?? [] };
 };
 
-const fieldsOf = (rendered: {
-  fields: readonly { label: string; value: string; before?: string }[];
-}) => Object.fromEntries(rendered.fields.map((field) => [field.label, field]));
+const fieldsOf = (rendered: { readonly fields: readonly RenderedField[] }) =>
+  Object.fromEntries(rendered.fields.map((field) => [field.label, field]));
 
 describe('the credential operations (#1323)', () => {
   it('makes the send a write and every other one a security operation on the credential path', () => {

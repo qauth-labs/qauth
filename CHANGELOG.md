@@ -275,8 +275,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   and replaces the account's earlier link; it reaches only whoever a
   self-service reset reaches, so it needs no approval. Every other one is a
   security operation with the effect `credential-path` (`users.security`
-  and an approval, a second admin where the realm makes any operation
-  mandatory): `users.links.copy` answers a one-time link once, for 60
+  and an approval, a second admin where the realm's mandatory set lists
+  it): `users.links.copy` answers a one-time link once, for 60
   minutes unless the call says otherwise (at most a day), and no later
   read, event, audit row or log line has it; `users.identifiers.update`
   changes the address a password signs in with, unconfirmed until its

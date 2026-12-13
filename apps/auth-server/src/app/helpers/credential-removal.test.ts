@@ -2,7 +2,7 @@ import type { FastifyRequest } from 'fastify';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const { emitUserEvent, signsInNow } = vi.hoisted(() => ({
-  emitUserEvent: vi.fn(async () => undefined),
+  emitUserEvent: vi.fn(async (..._args: unknown[]) => undefined),
   signsInNow: vi.fn(async () => true),
 }));
 vi.mock('./user-events', () => ({ emitUserEvent }));
@@ -13,8 +13,8 @@ import {
   endWhatTheRemovalOpened,
   isRemovalTarget,
   type RemovableCredential,
-  removeAccountCredential,
   type RemovalRules,
+  removeAccountCredential,
 } from './credential-removal';
 
 /**

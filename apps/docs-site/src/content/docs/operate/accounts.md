@@ -364,8 +364,8 @@ account is told. No admin operation links an account to an upstream or wallet
 account.
 
 Each of these but the send is a security operation, filed and approved as an
-enable is; where the realm makes any operation mandatory, a second admin
-approves, and without one it is refused. Each records its event on the account
+enable is; where the realm's mandatory set lists the operation, a second
+admin approves, and without one it is refused. Each records its event on the account
 (`user.setup_link_issued`, `user.identifier_changed`,
 `user.credential_removed`, `user.recovery_codes_removed`,
 `user.upstream_unlinked`, `user.wallet_unlinked`) with the admin as the
