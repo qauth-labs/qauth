@@ -39,6 +39,8 @@ function stateOf(clients: readonly Record<string, unknown>[] = [APP]): ImportSta
     setSecrets: [],
     clients: clients.map((entry) => realmFileClientSchema.parse(entry)),
     unmanagedClients: new Map(),
+    roles: [],
+    groups: [],
     reservedClientId: () => undefined,
   };
 }
@@ -65,10 +67,15 @@ describe('realms.imports.apply (#531)', () => {
         'realms.import.plan',
         'realms.read',
         'clients.read',
+        'roles.read',
+        'groups.read',
         'realms.policies.write',
         'realms.policies.security',
         'clients.write',
         'clients.security',
+        'roles.write',
+        'roles.security',
+        'groups.security',
       ],
     });
     expect(operation?.effects).toContain('import');
@@ -97,13 +104,26 @@ describe('realms.imports.apply (#531)', () => {
     expect(classify(empty)).toMatchObject({
       class: 'read',
       effects: [],
-      permissions: ['clients.read', 'realms.import.plan', 'realms.read'],
+      permissions: [
+        'clients.read',
+        'groups.read',
+        'realms.import.plan',
+        'realms.read',
+        'roles.read',
+      ],
       failedClosed: null,
     });
     expect(classify(write)).toMatchObject({
       class: 'write',
       effects: [],
-      permissions: ['clients.read', 'clients.write', 'realms.import.plan', 'realms.read'],
+      permissions: [
+        'clients.read',
+        'clients.write',
+        'groups.read',
+        'realms.import.plan',
+        'realms.read',
+        'roles.read',
+      ],
       failedClosed: null,
     });
     expect(security.class).toBe('security');
@@ -113,9 +133,11 @@ describe('realms.imports.apply (#531)', () => {
       permissions: [
         'clients.read',
         'clients.security',
+        'groups.read',
         'realms.import.plan',
         'realms.policies.security',
         'realms.read',
+        'roles.read',
       ],
       failedClosed: null,
       stateVersion: security.digest,

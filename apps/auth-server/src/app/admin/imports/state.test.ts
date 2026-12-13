@@ -127,6 +127,8 @@ describe('a stored client as a realm file lists it (#518)', () => {
         setSecrets: [],
         clients: [entry],
         unmanagedClients: new Map<string, string>(),
+        roles: [],
+        groups: [],
         reservedClientId: () => undefined,
       };
       const file = parseRealmFile({ realm: 'acme', clients: [entry] });
@@ -155,6 +157,8 @@ describe('a stored value the format normalizes (#518)', () => {
       setSecrets: [],
       clients: [entry],
       unmanagedClients: new Map<string, string>(),
+      roles: [],
+      groups: [],
       reservedClientId: () => undefined,
     };
     const file = parseRealmFile({ realm: 'acme', clients: [realmFileClientOf(stored)] });

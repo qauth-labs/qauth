@@ -1,5 +1,11 @@
 import { REALM_POLICY_REGISTRY } from '@qauth-labs/fastify-plugin-realm-policy';
-import { type RealmFileClient, realmFileClientSchema } from '@qauth-labs/realm-file';
+import {
+  type RealmFileClient,
+  realmFileClientSchema,
+  type RealmFileGroup,
+  type RealmFileRole,
+  roleKeyOf,
+} from '@qauth-labs/realm-file';
 import type { FastifyInstance } from 'fastify';
 
 import {
@@ -13,8 +19,9 @@ import type { ImportState } from './section';
 
 /**
  * THE REALM AS AN IMPORT READS IT (issue #518): the stored policies, which
- * secret policy fields are set, and every client of the realm, split into
- * those a realm file describes and those it may not name. Read in the admin
+ * secret policy fields are set, every client of the realm, split into those
+ * a realm file describes and those it may not name, and its roles and groups
+ * (#1324), never who holds or belongs to one. Read in the admin
  * handler's transaction when there is one, at its READ COMMITTED level: each
  * read sees what was committed when it ran, so a write that commits between
  * two of them can show in one and not the other. The apply (#531) reads it
@@ -135,6 +142,82 @@ export function unmanagedReason(
   return undefined;
 }
 
+/** A stored role as the repository answers it. */
+type RoleRow = Awaited<ReturnType<FastifyInstance['repositories']['roles']['listByRealm']>>[number];
+
+/** A stored group as the repository answers it. */
+type GroupRow = Awaited<
+  ReturnType<FastifyInstance['repositories']['groups']['listByRealm']>
+>[number];
+
+/**
+ * A stored role as a realm file lists it (#1324): its name, its client's
+ * `client_id` for a client role, its description when it has one.
+ */
+export function realmFileRoleOf(
+  row: Pick<RoleRow, 'name' | 'clientId' | 'description'>
+): RealmFileRole {
+  return {
+    role: row.name,
+    ...(row.clientId === null ? {} : { client_id: row.clientId }),
+    ...(row.description === null ? {} : { description: row.description }),
+  };
+}
+
+/** Strings in UTF-16 code unit order. */
+const byCodeUnit = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
+
+/**
+ * A stored group as a realm file lists it (#1324): its name, its
+ * description when it has one, whether it is a default group, its
+ * attributes by name and the roles it carries by role key. Never a member.
+ */
+export function realmFileGroupOf(
+  row: Pick<GroupRow, 'name' | 'description' | 'isDefault' | 'attributes'>,
+  roles: readonly Pick<RoleRow, 'name' | 'clientId'>[]
+): RealmFileGroup {
+  return {
+    group: row.name,
+    ...(row.description === null ? {} : { description: row.description }),
+    default: row.isDefault,
+    attributes: Object.fromEntries(
+      Object.keys(row.attributes)
+        .sort(byCodeUnit)
+        .map((name) => [name, row.attributes[name]])
+    ),
+    roles: roles
+      .map((role) => ({
+        role: role.name,
+        ...(role.clientId === null ? {} : { client_id: role.clientId }),
+      }))
+      .sort((a, b) => byCodeUnit(roleKeyOf(a), roleKeyOf(b))),
+  };
+}
+
+/** The realm's roles and groups as a realm file lists them, read in `tx`. */
+async function rolesAndGroups(
+  server: ImportStateServer,
+  realmId: string,
+  tx: ImportReadTransaction
+): Promise<{ roles: RealmFileRole[]; groups: RealmFileGroup[] }> {
+  const roleRows = await server.repositories.roles.listByRealm(realmId, tx);
+  const groupRows = await server.repositories.groups.listByRealm(realmId, tx);
+  const links = await server.repositories.groups.listRoleLinks(realmId, tx);
+  const byId = new Map(roleRows.map((row) => [row.id, row] as const));
+  const carried = new Map<string, RoleRow[]>();
+  for (const link of links) {
+    const role = byId.get(link.roleId);
+    if (role === undefined) continue;
+    carried.set(link.groupId, [...(carried.get(link.groupId) ?? []), role]);
+  }
+  return {
+    roles: roleRows.map(realmFileRoleOf).sort((a, b) => byCodeUnit(roleKeyOf(a), roleKeyOf(b))),
+    groups: groupRows
+      .map((row) => realmFileGroupOf(row, carried.get(row.id) ?? []))
+      .sort((a, b) => byCodeUnit(a.group, b.group)),
+  };
+}
+
 /** How many clients one page reads. */
 const PAGE_SIZE = 200;
 
@@ -210,8 +293,9 @@ async function namedClients(
  *
  * `only` narrows the clients read to those it names: the seed script plans
  * without pruning, so the plan reads no other client, and a realm of any
- * size is seeded (#533). Without it every client is read, up to
- * {@link MAX_IMPORT_CLIENTS}.
+ * size is seeded (#533). It reads no role or group then: the seed applies
+ * neither (#1324). Without it every client is read, up to
+ * {@link MAX_IMPORT_CLIENTS}, and every role and group.
  *
  * @throws NotFoundError when the realm is gone
  * @throws TooManyClientsError when the realm holds more clients than an import reads
@@ -235,6 +319,10 @@ export async function readImportState(
       ? await everyClient(server, realm.id, tx)
       : await namedClients(server, realm.id, only, tx);
   const accounts = await server.repositories.serviceAccounts.list(realm.id, tx);
+  // The seed narrows its read and applies no role or group (#1324): it
+  // refuses a file with either section, so it reads neither.
+  const { roles, groups } =
+    only === undefined ? await rolesAndGroups(server, realm.id, tx) : { roles: [], groups: [] };
   const serviceAccountClients = new Set(accounts.map((account) => account.clientId));
   const clients: RealmFileClient[] = [];
   const unmanagedClients = new Map<string, string>();
@@ -262,5 +350,7 @@ export async function readImportState(
       }
       return undefined;
     },
+    roles,
+    groups,
   };
 }

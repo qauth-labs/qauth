@@ -67,11 +67,16 @@ export const IMPORT_OPERATION_IDS = Object.freeze({
   apply: 'realms.imports.apply',
 } as const);
 
-/** What every import needs, as a plan shows the realm's policies and clients: the dry run's permissions. */
+/**
+ * What every import needs, as a plan shows the realm's policies, clients,
+ * roles and groups: the dry run's permissions.
+ */
 const PLAN_PERMISSIONS: readonly string[] = Object.freeze([
   'realms.import.plan',
   'realms.read',
   'clients.read',
+  'roles.read',
+  'groups.read',
 ]);
 
 /** The message of an import whose plan an approver could not be shown in full. */
@@ -127,8 +132,8 @@ async function loadApplyState(request: FastifyRequest, input: ClassifyInput): Pr
   }
   // Every apply needs the dry run's permissions, whatever it changes. The
   // pipeline reads the state of a caller that holds any one declared
-  // permission; one that cannot read the realm and its clients learns
-  // nothing of them here, neither from a refusal of the file nor from
+  // permission; one that cannot read the realm, its clients, its roles and
+  // its groups learns nothing of them here, neither from a refusal of the file nor from
   // whether its digest matches.
   if (PLAN_PERMISSIONS.some((id) => !caller.permissions.has(id))) {
     throw new ForbiddenError('The caller lacks a permission this admin operation needs');
@@ -216,7 +221,7 @@ export const IMPORT_OPERATION_DEFINITIONS: readonly AdminOperationDefinition[] =
     effects: [],
     permissions: [...PLAN_PERMISSIONS],
     description:
-      "Plan the import of a realm file into a realm as a dry run: every change it would make to the realm's policies and its operator-managed clients, each before and after with its direction, class, effects, permissions and scopes, what the whole import would need, the secrets the realm would still need set, and the digest its approval binds to; it applies nothing, deletes an item the file leaves out only when it prunes, and never shows a secret.",
+      "Plan the import of a realm file into a realm as a dry run: every change it would make to the realm's policies, its operator-managed clients, its roles and its groups, each before and after with its direction, class, effects, permissions and scopes, what the whole import would need, the secrets the realm would still need set, and the digest its approval binds to; it applies nothing, deletes an item the file leaves out only when it prunes, and never shows a secret.",
   },
   {
     id: IMPORT_OPERATION_IDS.apply,
@@ -228,9 +233,12 @@ export const IMPORT_OPERATION_DEFINITIONS: readonly AdminOperationDefinition[] =
       'realms.policies.security',
       'clients.write',
       'clients.security',
+      'roles.write',
+      'roles.security',
+      'groups.security',
     ],
     description:
-      "Apply the import of a realm file whose dry-run plan the request names by its digest: the realm's policies, then its operator-managed clients, in one transaction, refused with 409 plan_changed when the plan moved since; each change needs its own permissions, a plan with a security change needs qauth:admin:security, an approval and, where the realm makes any operation mandatory, a second admin's, and a client created with a client secret answers it once.",
+      "Apply the import of a realm file whose dry-run plan the request names by its digest: the realm's policies, then its operator-managed clients, then its roles and its groups, in one transaction, refused with 409 plan_changed when the plan moved since; each change needs its own permissions, a plan with a security change needs qauth:admin:security, an approval and, where the realm makes any operation mandatory, a second admin's, and a client created with a client secret answers it once.",
     loadState: loadApplyState as AdminOperationDefinition['loadState'],
     stateVersion: (state: unknown) => (state as ImportPlan).digest,
     classify: (request: ClassifyInput, state: unknown) =>

@@ -978,6 +978,10 @@ export const oauthClients = pgTable(
   },
   (t) => [
     uniqueIndex('idx_oauth_clients_realm_client_id_unique').on(t.realmId, t.clientId),
+    // The target of `roles_client_realm_fk` (#1324): a client role's client is
+    // of the role's realm. A constraint rather than an index because
+    // drizzle-kit adds foreign keys before it creates indexes.
+    unique('oauth_clients_id_realm_id_unique').on(t.id, t.realmId),
     index('idx_oauth_clients_client_id').on(t.clientId),
     index('idx_oauth_clients_realm_id').on(t.realmId),
     index('idx_oauth_clients_developer_id').on(t.developerId),

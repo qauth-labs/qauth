@@ -18,10 +18,12 @@ import { defineSection } from './section';
  */
 
 describe('the section registry (#518)', () => {
-  it('ships policies and clients, keyed as the realm file keys them', () => {
+  it('ships policies, clients, roles and groups, keyed as the realm file keys them', () => {
     expect(IMPORT_SECTIONS.map(({ name, naturalKey }) => ({ name, naturalKey }))).toEqual([
       { name: 'policies', naturalKey: undefined },
       { name: 'clients', naturalKey: 'client_id' },
+      { name: 'roles', naturalKey: 'role' },
+      { name: 'groups', naturalKey: 'group' },
     ]);
     const order = REALM_FILE_SECTIONS.map((section) => section.name);
     const positions = IMPORT_SECTIONS.map((section) => order.indexOf(section.name));
@@ -65,7 +67,13 @@ describe('the dry-run operation (#518)', () => {
     expect(OPERATION_REGISTRY.get(IMPORT_OPERATION_IDS.plan)).toMatchObject({
       class: 'read',
       effects: [],
-      permissions: ['realms.import.plan', 'realms.read', 'clients.read'],
+      permissions: [
+        'realms.import.plan',
+        'realms.read',
+        'clients.read',
+        'roles.read',
+        'groups.read',
+      ],
     });
     expect(
       scopesOf(

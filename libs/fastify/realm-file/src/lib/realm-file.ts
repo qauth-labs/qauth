@@ -14,6 +14,8 @@ import { jsonPointer, type RealmFileIssue, realmFileIssues } from './issues';
 import {
   REALM_FILE_SECTIONS,
   realmFileClientSchema,
+  realmFileGroupSchema,
+  realmFileRoleSchema,
   realmFileSystemClientSchema,
 } from './sections';
 
@@ -34,11 +36,19 @@ import {
  * generates and timestamps, the sandbox pairing, and clients a developer owns
  * or that registered themselves. Items are matched by natural keys: the realm
  * by its name, which only advises (the caller chooses the target realm), a
- * client by its `client_id`, a protected resource by its `resource`.
+ * client by its `client_id`, a protected resource by its `resource`, a role
+ * by its name and client (`roleKeyOf`), a group by its name. Which account
+ * holds a role or belongs to a group is never in a file.
  */
 
 /** A `clients` entry, as parsed. */
 export type RealmFileClient = z.output<typeof realmFileClientSchema>;
+
+/** A `roles` entry, as parsed. */
+export type RealmFileRole = z.output<typeof realmFileRoleSchema>;
+
+/** A `groups` entry, as parsed. */
+export type RealmFileGroup = z.output<typeof realmFileGroupSchema>;
 
 /** A parsed realm file: defaults filled, in the shape of {@link realmFileSchema}. */
 export interface RealmFile {
@@ -48,6 +58,8 @@ export interface RealmFile {
   readonly clients?: readonly RealmFileClient[];
   readonly cimd_clients?: readonly CimdClientSpec[];
   readonly resources?: readonly ResourceSpec[];
+  readonly roles?: readonly RealmFileRole[];
+  readonly groups?: readonly RealmFileGroup[];
   readonly system_client?: SystemClientSpec;
 }
 
@@ -85,7 +97,8 @@ function uniqueNaturalKeys(file: Record<string, unknown>, ctx: z.core.$Refinemen
     let seen = firstSeen.get(key);
     if (seen === undefined) firstSeen.set(key, (seen = new Map()));
     for (const [entry, path] of entries) {
-      const name = (entry as Record<string, unknown>)[key];
+      const record = entry as Record<string, unknown>;
+      const name = section.entryKey === undefined ? record[key] : section.entryKey(record);
       if (typeof name !== 'string') continue;
       const where = path.join('.');
       const first = seen.get(name);
@@ -111,6 +124,8 @@ function buildSchema(policies: z.ZodType<RealmPolicies>) {
       clients: z.array(realmFileClientSchema).optional(),
       cimd_clients: z.array(cimdClientSpecSchema).optional(),
       resources: z.array(resourceSpecSchema).optional(),
+      roles: z.array(realmFileRoleSchema).optional(),
+      groups: z.array(realmFileGroupSchema).optional(),
       system_client: realmFileSystemClientSchema.optional(),
     })
     .superRefine(uniqueNaturalKeys);

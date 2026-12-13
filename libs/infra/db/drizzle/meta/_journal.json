@@ -694,6 +694,13 @@
       "when": 1797144480942,
       "tag": "0098_user_invitations",
       "breakpoints": true
+    },
+    {
+      "idx": 99,
+      "version": "7",
+      "when": 1797151347159,
+      "tag": "0099_roles_and_groups",
+      "breakpoints": true
     }
   ]
 }

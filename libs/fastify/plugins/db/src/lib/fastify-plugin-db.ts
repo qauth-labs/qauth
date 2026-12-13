@@ -24,6 +24,7 @@ import {
   createEventDeliveriesRepository,
   createEventRetentionRepository,
   createEventsRepository,
+  createGroupsRepository,
   createOAuthClientsRepository,
   createOAuthConsentsRepository,
   createOid4vpRequestStatesRepository,
@@ -34,6 +35,7 @@ import {
   createRealmsRepository,
   createRealmUpstreamProvidersRepository,
   createRefreshTokensRepository,
+  createRolesRepository,
   createServiceAccountsRepository,
   createSessionsRepository,
   createSsfStreamsRepository,
@@ -52,6 +54,7 @@ import {
   type EventDeliveriesRepository,
   type EventRetentionRepository,
   type EventsRepository,
+  type GroupsRepository,
   OAuthClientsRepository,
   type OAuthConsentsRepository,
   type Oid4vpRequestStatesRepository,
@@ -62,6 +65,7 @@ import {
   type RealmsRepository,
   type RealmUpstreamProvidersRepository,
   type RefreshTokensRepository,
+  type RolesRepository,
   type ServiceAccountsRepository,
   type SessionsRepository,
   type SsfStreamsRepository,
@@ -245,6 +249,19 @@ declare module 'fastify' {
        */
       protectedResources: ProtectedResourcesRepository;
       /**
+       * Each realm's roles, realm roles and client roles, and which account
+       * holds which role directly (ADR-020 §2 D, #1324): the admin API
+       * writes them; `effectiveAccessOf` reads what an account holds,
+       * directly and through its groups.
+       */
+      roles: RolesRepository;
+      /**
+       * Each realm's flat groups, their accounts and the roles they carry
+       * (#1324): the admin API writes them. An account joins its realm's
+       * default groups through a trigger as it is created.
+       */
+      groups: GroupsRepository;
+      /**
        * The service accounts of the admin API (ADR-019 Decision 7, #522):
        * the token endpoint reads a client's for every `client_credentials`
        * request, and the admin API reads a caller's on every call. No
@@ -304,6 +321,8 @@ const ALL_REPOSITORIES: Readonly<Record<RepositoryName, true>> = {
   realmUpstreamProviders: true,
   deploymentNodes: true,
   protectedResources: true,
+  roles: true,
+  groups: true,
   serviceAccounts: true,
   webhookSubscriptions: true,
 };
@@ -420,6 +439,8 @@ export const databasePlugin = fp<DatabasePluginOptions>(
       realmUpstreamProviders: () => createRealmUpstreamProvidersRepository(database.db),
       deploymentNodes: () => createDeploymentNodesRepository(database.db),
       protectedResources: () => createProtectedResourcesRepository(database.db),
+      roles: () => createRolesRepository(database.db),
+      groups: () => createGroupsRepository(database.db),
       serviceAccounts: () => createServiceAccountsRepository(database.db),
       webhookSubscriptions: () => createWebhookSubscriptionsRepository(database.db),
     };

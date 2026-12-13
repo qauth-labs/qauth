@@ -27,6 +27,6 @@ export const EXPORT_OPERATION_DEFINITIONS: readonly AdminOperationDefinition[] =
     effects: [],
     permissions: ['realms.export'],
     description:
-      "Export a realm's configuration as a realm file: its policies, a secret field left out, and the clients the operator manages, never a secret; in canonical order, so two exports of the same state are byte-identical, and an import of the file into the realm plans no change.",
+      "Export a realm's configuration as a realm file: its policies, a secret field left out, the clients the operator manages, never a secret, and its roles and groups, never an account's assignment; in canonical order, so two exports of the same state are byte-identical, and an import of the file into the realm plans no change.",
   },
 ]);

@@ -89,6 +89,38 @@ describe('canonicalRealmFile', () => {
     ]);
   });
 
+  it("sorts roles by their key (<client_id>/<role> for a client role), groups by name, and a group's roles and attributes", () => {
+    const canonicalFile = canonicalRealmFile(
+      parseRealmFile({
+        realm: 'master',
+        roles: [
+          { role: 'viewer' },
+          { role: 'editor', client_id: 'web' },
+          { role: 'admin' },
+          { role: 'editor', client_id: 'api' },
+        ],
+        groups: [
+          {
+            group: 'Staff',
+            attributes: { z: '1', a: '2' },
+            roles: [{ role: 'viewer' }, { role: 'editor', client_id: 'api' }],
+          },
+          { group: 'Admins' },
+        ],
+      })
+    );
+    expect(canonicalFile.roles?.map((role) => [role.client_id ?? null, role.role])).toEqual([
+      [null, 'admin'],
+      ['api', 'editor'],
+      [null, 'viewer'],
+      ['web', 'editor'],
+    ]);
+    expect(canonicalFile.groups?.map(({ group }) => group)).toEqual(['Admins', 'Staff']);
+    const staff = canonicalFile.groups?.[1];
+    expect(Object.keys(staff?.attributes ?? {})).toEqual(['a', 'z']);
+    expect(staff?.roles).toEqual([{ role: 'editor', client_id: 'api' }, { role: 'viewer' }]);
+  });
+
   it("sorts a client's sets, each value once, nested ones included", () => {
     const web = canonicalRealmFile(file()).clients?.find(({ client_id }) => client_id === 'web');
     expect(web?.grant_types).toEqual(['authorization_code', 'refresh_token']);

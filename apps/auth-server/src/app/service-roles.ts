@@ -156,7 +156,8 @@ export const SERVICE_ROLE_DEFINITIONS: Readonly<Record<ServiceRole, ServiceRoleD
     // operator-realm split (#694) enrols the new operator realm's first
     // admin through `adminEnrolments` (migration 0088's function). The
     // account operations (#1322) read an account's `userAttributes`, and a
-    // disablement spends its `authorizationCodes`.
+    // disablement spends its `authorizationCodes`. The role and group
+    // operations (#1324) read and write `roles` and `groups`.
     repositories: [
       'users',
       'adminEnrolments',
@@ -175,6 +176,8 @@ export const SERVICE_ROLE_DEFINITIONS: Readonly<Record<ServiceRole, ServiceRoleD
       'webhookSubscriptions',
       'authorizationCodes',
       'userAttributes',
+      'roles',
+      'groups',
     ],
   },
   signer: {

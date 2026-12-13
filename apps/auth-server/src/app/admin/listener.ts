@@ -48,6 +48,8 @@ import { pluginRoutes } from './plugins/routes';
 import { realmLifecycleRoutes } from './realms/lifecycle-routes';
 import { realmRoutes } from './realms/routes';
 import { resourceServerRoutes } from './resource-servers/routes';
+import { groupRoutes } from './roles-groups/groups-routes';
+import { roleRoutes } from './roles-groups/roles-routes';
 import { secretRoutes } from './secrets/routes';
 import { userRoutes } from './users/routes';
 import { webhookRoutes } from './webhooks/routes';
@@ -84,7 +86,8 @@ export const ADMIN_OPENAPI_PATH = familyDocumentPath('admin');
  * security operation's secrets (#984), the realm routes that read a realm and
  * update its policies (#517), the AuthMethod plugin routes (#600) and their
  * client-assertion key routes (#1073), the account routes (#1052), the
- * client routes (#632), the resource server routes (#1087), the realm-file
+ * client routes (#632), the resource server routes (#1087), the role and
+ * group routes (#1324), the realm-file
  * import's dry run (#518), the realm-file export (#530), the webhook
  * subscription routes (#537), the event read (#539), the realm lifecycle
  * routes (#694) and the administration of admins (#1320), whose operations
@@ -100,6 +103,8 @@ export const ADMIN_ROUTE_MODULES: readonly FastifyPluginAsync[] = Object.freeze(
   userRoutes,
   clientRoutes,
   resourceServerRoutes,
+  roleRoutes,
+  groupRoutes,
   importRoutes,
   exportRoutes,
   webhookRoutes,

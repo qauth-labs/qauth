@@ -8,12 +8,14 @@ import { createAdminRolesRepository } from './admin-roles.repository';
 import { createApiKeysRepository } from './api-keys.repository';
 import { createAuthorizationCodesRepository } from './authorization-codes.repository';
 import { createEmailVerificationTokensRepository } from './email-verification-tokens.repository';
+import { createGroupsRepository } from './groups.repository';
 import { createOAuthClientsRepository } from './oauth-clients.repository';
 import { createOAuthConsentsRepository } from './oauth-consents.repository';
 import { createOid4vpRequestStatesRepository } from './oid4vp-request-states.repository';
 import { createRealmAuthMethodPluginsRepository } from './realm-auth-method-plugins.repository';
 import { createRealmUpstreamProvidersRepository } from './realm-upstream-providers.repository';
 import { createRefreshTokensRepository } from './refresh-tokens.repository';
+import { createRolesRepository } from './roles.repository';
 import { createSessionsRepository } from './sessions.repository';
 import { createUserCredentialsRepository } from './user-credentials.repository';
 import { createUserRecoveryCodesRepository } from './user-recovery-codes.repository';
@@ -124,6 +126,19 @@ export function requiredRealmArgument(db: DbClient): void {
   // @ts-expect-error an admin role is looked up in a realm (#510)
   void adminRoles.findById(ID);
 
+  const roles = createRolesRepository(db);
+  const groups = createGroupsRepository(db);
+  // @ts-expect-error a role is looked up in a realm (#1324)
+  void roles.findById(ID);
+  // @ts-expect-error a role is assigned in a realm (#1324)
+  void roles.assignToUser(ID, OTHER_ID);
+  // @ts-expect-error what an account holds is read in its realm (#1324)
+  void roles.effectiveAccessOf(ID);
+  // @ts-expect-error a group is looked up in a realm (#1324)
+  void groups.findById(ID);
+  // @ts-expect-error an account joins a group in a realm (#1324)
+  void groups.addMember(ID, OTHER_ID);
+
   // @ts-expect-error a user id is looked up in a realm (#489)
   void users.findById(ID);
   // @ts-expect-error a user id is looked up in a realm (#489)
@@ -220,7 +235,50 @@ export function requiredRealmArgument(db: DbClient): void {
 /** One method call, made with {@link REALM_ID}; it may reject (no row). */
 type RealmScopedCall = readonly [name: string, call: (db: DbClient) => Promise<unknown>];
 
+const GROUP = { name: 'staff', description: null, attributes: {}, isDefault: false } as const;
+
 const CALLS: readonly RealmScopedCall[] = [
+  // A realm's roles and groups, and what an account holds (#1324).
+  ['roles.listByRealm', (db) => createRolesRepository(db).listByRealm(REALM_ID)],
+  ['roles.pageByRealm', (db) => createRolesRepository(db).pageByRealm(REALM_ID, { limit: 1 })],
+  ['roles.findById', (db) => createRolesRepository(db).findById(REALM_ID, ID)],
+  [
+    'roles.findByIdForUpdate',
+    (db) => createRolesRepository(db).findByIdForUpdate(REALM_ID, ID, db),
+  ],
+  [
+    'roles.update',
+    (db) => createRolesRepository(db).update(REALM_ID, ID, { name: 'x', description: null }, 1),
+  ],
+  ['roles.delete', (db) => createRolesRepository(db).delete(REALM_ID, ID, 1)],
+  ['roles.countAssignments', (db) => createRolesRepository(db).countAssignments(REALM_ID, ID)],
+  ['roles.userHolds', (db) => createRolesRepository(db).userHolds(REALM_ID, ID, OTHER_ID)],
+  ['roles.assignToUser', (db) => createRolesRepository(db).assignToUser(REALM_ID, ID, OTHER_ID)],
+  [
+    'roles.removeFromUser',
+    (db) => createRolesRepository(db).removeFromUser(REALM_ID, ID, OTHER_ID),
+  ],
+  ['roles.effectiveAccessOf', (db) => createRolesRepository(db).effectiveAccessOf(REALM_ID, ID)],
+  ['groups.listByRealm', (db) => createGroupsRepository(db).listByRealm(REALM_ID)],
+  ['groups.pageByRealm', (db) => createGroupsRepository(db).pageByRealm(REALM_ID, { limit: 1 })],
+  ['groups.findById', (db) => createGroupsRepository(db).findById(REALM_ID, ID)],
+  [
+    'groups.findByIdForUpdate',
+    (db) => createGroupsRepository(db).findByIdForUpdate(REALM_ID, ID, db),
+  ],
+  ['groups.update', (db) => createGroupsRepository(db).update(REALM_ID, ID, GROUP, 1)],
+  ['groups.delete', (db) => createGroupsRepository(db).delete(REALM_ID, ID, 1)],
+  ['groups.countMembers', (db) => createGroupsRepository(db).countMembers(REALM_ID, ID)],
+  ['groups.rolesOf', (db) => createGroupsRepository(db).rolesOf(REALM_ID, ID)],
+  ['groups.listRoleLinks', (db) => createGroupsRepository(db).listRoleLinks(REALM_ID)],
+  ['groups.carries', (db) => createGroupsRepository(db).carries(REALM_ID, ID, OTHER_ID)],
+  ['groups.removeRole', (db) => createGroupsRepository(db).removeRole(REALM_ID, ID, OTHER_ID)],
+  [
+    'groups.pageMembers',
+    (db) => createGroupsRepository(db).pageMembers(REALM_ID, ID, { limit: 1 }),
+  ],
+  ['groups.isMember', (db) => createGroupsRepository(db).isMember(REALM_ID, ID, OTHER_ID)],
+  ['groups.removeMember', (db) => createGroupsRepository(db).removeMember(REALM_ID, ID, OTHER_ID)],
   ['adminGrants.findById', (db) => createAdminGrantsRepository(db).findById(REALM_ID, ID)],
   ['adminGrants.listByUser', (db) => createAdminGrantsRepository(db).listByUser(REALM_ID, ID)],
   ['adminGrants.listLive', (db) => createAdminGrantsRepository(db).listLive(REALM_ID, ID)],

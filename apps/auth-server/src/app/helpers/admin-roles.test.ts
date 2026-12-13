@@ -67,6 +67,8 @@ describe('built-in roles (#507)', () => {
       'serviceAccounts.read',
       'clients.read',
       'resourceServers.read',
+      'roles.read',
+      'groups.read',
       'webhooks.read',
       'events.read',
       'approvals.read',
@@ -91,6 +93,9 @@ describe('built-in roles (#507)', () => {
       'clients.read',
       'clients.write',
       'resourceServers.read',
+      'roles.read',
+      'roles.write',
+      'groups.read',
       'webhooks.read',
       'events.read',
       'approvals.read',
@@ -273,6 +278,7 @@ describe('effectivePermissions (#507)', () => {
       'secrets.seal',
       'users.write',
       'clients.write',
+      'roles.write',
     ]);
   });
 
@@ -291,6 +297,8 @@ describe('effectivePermissions (#507)', () => {
       'serviceAccounts.security',
       'clients.security',
       'resourceServers.security',
+      'roles.security',
+      'groups.security',
       'webhooks.security',
       'approvals.approve',
     ]);

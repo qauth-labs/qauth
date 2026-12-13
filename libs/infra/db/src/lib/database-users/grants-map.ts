@@ -47,8 +47,11 @@ import { DATABASE_ROLES, type DatabaseRole } from './roles';
  *   its grants' `last_security_change_at` through the function of migration
  *   0074 alone, which `web`, `api` and `admin` execute (#521).
  * - `audit_logs`: read-only since #458, and nothing reads it at run time, so
- *   no role holds anything on it. `roles` and `user_roles` are written by
- *   nothing yet; the admin API reads them for its user list (#1322).
+ *   no role holds anything on it.
+ * - `roles`, `user_roles`, `groups`, `group_members` and `group_roles`: only
+ *   the admin API writes them (#1324). An account created on any path joins
+ *   its realm's default groups through the trigger of migration 0099, as the
+ *   table's owner, so no other role holds anything on `group_members`.
  * - No role holds `TRUNCATE`, `REFERENCES` or `TRIGGER`, owns a table, or can
  *   create one: only the migration runner's user, the owner, changes the
  *   schema.
@@ -168,6 +171,13 @@ export const TABLE_GRANTS: TableGrants = Object.freeze({
   // subscription it disabled (`webhook.subscription_disabled`, #538), and
   // only through migration 0094's function (FUNCTION_GRANTS below).
   events: { web: I, api: I, admin: I, signer: I, delivery: SD },
+  // A realm's flat groups, their accounts and the roles they carry (#1324):
+  // the admin API writes and reads them. An account created on any path joins
+  // the realm's default groups through migration 0099's trigger, as the
+  // table's owner. Nothing updates a membership or a group's role.
+  group_members: { admin: SID },
+  group_roles: { admin: SID },
+  groups: { admin: SIUD },
   // `web` stores CIMD clients as it fetches their documents; `api` also
   // registers, updates and deletes clients, and so does `admin` for any
   // client of a realm it administers (#632). `delivery` reads columns only.
@@ -202,9 +212,10 @@ export const TABLE_GRANTS: TableGrants = Object.freeze({
   // `admin` issues none: it revokes every token of a client whose
   // first-party profile an admin removed (#632), an `UPDATE … RETURNING`.
   refresh_tokens: { web: SIU, api: SIUD, admin: SU },
-  // A realm's roles (#683, #1324): the admin API's user list filters by the
-  // role an account holds (#1322). Nothing writes them yet.
-  roles: { admin: S },
+  // A realm's roles (#1324): the admin API creates, changes, deletes and
+  // lists them, and its user list filters by the role an account holds
+  // (#1322).
+  roles: { admin: SIUD },
   // The service accounts of the admin API (#522): the token endpoint, on
   // `api`, reads a client's service account for every `client_credentials`
   // request, and the admin API, on `admin`, reads a caller's on every call.
@@ -264,9 +275,10 @@ export const TABLE_GRANTS: TableGrants = Object.freeze({
   // stays with `INSERT` for the `RETURNING` of the write. Nothing updates a
   // row.
   user_required_actions: { web: SID, api: SID, admin: SI },
-  // Which account holds which role (#1324): the admin API's user list filters
-  // by it (#1322). Nothing writes it yet.
-  user_roles: { admin: S },
+  // Which account holds which role directly (#1324): the admin API assigns
+  // and removes a role, and its user list filters by it (#1322). Nothing
+  // updates a row.
+  user_roles: { admin: SID },
   // Each user's session epoch (#642): the owner's password reset, on `web`,
   // advances it (an upsert: `INSERT … ON CONFLICT DO UPDATE`), and the
   // browser-session lookup and the sign-in engine, on `web`, read it. Nothing

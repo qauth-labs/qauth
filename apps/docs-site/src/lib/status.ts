@@ -342,7 +342,7 @@ export const FEATURE_STATUS: FeatureStatus[] = [
     feature: 'Realm file',
     state: 'shipped',
     summary:
-      "A realm's policies and the clients its operator manages as one declarative file (`urn:qauth:realm-file:v1-rc.0`), through the admin API: an export with no secret in it (#530), the dry-run plan of an import with what each change needs (#518), and the import itself (#531), each change authorized as the single operation it equals, a security change approved against the plan's digest, everything in one transaction, and a new client's secret answered once; the `qauth` command line exports, diffs and imports a realm file through the admin API, from a laptop with a service account's key or from CI with a workload token (#532); the `db:seed-oauth-clients` seed reads its manifest as a realm file and applies it through the same import on the host, recorded in the admin audit log, with `--sync` and `--dry-run` beside `--rotate` (#533); and a sandbox realm's configuration promotes to its live realm as an import whose source is the paired sandbox, each value that describes the sandbox's environment withheld unless selected, and no secret copied (#555).",
+      "A realm's policies, the clients its operator manages, and its roles and groups (#1324) as one declarative file (`urn:qauth:realm-file:v1-rc.0`), through the admin API: an export with no secret in it (#530), the dry-run plan of an import with what each change needs (#518), and the import itself (#531), each change authorized as the single operation it equals, a security change approved against the plan's digest, everything in one transaction, and a new client's secret answered once; the `qauth` command line exports, diffs and imports a realm file through the admin API, from a laptop with a service account's key or from CI with a workload token (#532); the `db:seed-oauth-clients` seed reads its manifest as a realm file and applies it through the same import on the host, recorded in the admin audit log, with `--sync` and `--dry-run` beside `--rotate` (#533); and a sandbox realm's configuration promotes to its live realm as an import whose source is the paired sandbox, each value that describes the sandbox's environment withheld unless selected, and no secret copied (#555).",
   },
   {
     id: 'realm-lifecycle',
@@ -366,6 +366,14 @@ export const FEATURE_STATUS: FeatureStatus[] = [
     state: 'partial',
     summary:
       "Admins list, search and read a realm's accounts, create one by invitation, edit its names, and disable and enable it through the admin API (#1322, ADR-020 §3). The list is realm-scoped, newest first and paged by cursor, filtered by attribute, switch, role, credential type, creation and last sign-in; an account shows its credentials without a secret and its invitation without its link. No admin sets a password: an invited account has no credential, and one set-up link goes to its contact address alone, its token kept only as a hash and in no answer, event or log. Disabling ends the account's sessions, refresh tokens and codes in the same transaction; enabling it is a security operation that needs `users.security` and an approval. A service account's account, and an admin's switch, are refused. Open: the page the set-up link opens (#1388), copying a link and changing an address (#1323), and the admin console's screens (#681).",
+    flag: { name: 'ADMIN_API_ENABLED', default: 'off' },
+  },
+  {
+    id: 'admin-roles-groups',
+    feature: 'Roles and groups',
+    state: 'partial',
+    summary:
+      "Admins manage a realm's roles and flat groups through the admin API (#1324, ADR-020 §2 D): realm roles and client roles, groups with attributes, the roles they carry and default groups that every new account joins, and which account holds a role or belongs to a group. Creating a role is a write; renaming or deleting a role, giving or taking one, and every group change are security operations with an approval. No role or group nests another. The realm file holds the roles and groups, never who holds or belongs to one, and imports, exports and diffs them. A read answers an account's groups and every role it holds. Open: the mapper engine that carries them into tokens (#703), and the admin console's screens (#683).",
     flag: { name: 'ADMIN_API_ENABLED', default: 'off' },
   },
   {

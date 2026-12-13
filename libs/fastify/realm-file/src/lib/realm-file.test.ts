@@ -138,7 +138,7 @@ describe('the top-level keys', () => {
   // Acceptance criterion: a section unknown to this server version is
   // rejected with the section name. The growth rules name the sections a
   // later release may add; none is skipped.
-  it.each(['scopes', 'roles', 'groups', 'mappers', 'identityProviders', 'agentTypes', 'brand'])(
+  it.each(['scopes', 'mappers', 'identityProviders', 'agentTypes', 'brand'])(
     'refuse a section of a later release, %s, naming it',
     (section) => {
       const issues = issuesOf({ realm: 'master', [section]: [] });
@@ -511,6 +511,8 @@ describe('natural keys', () => {
       clients: 'client_id',
       cimd_clients: 'client_id',
       resources: 'resource',
+      roles: 'role',
+      groups: 'group',
       system_client: 'client_id',
     });
   });
@@ -528,6 +530,79 @@ describe('natural keys', () => {
         message: expect.stringContaining('is listed at clients.0 already'),
       }),
     ]);
+  });
+
+  it('match a role by its client and its name, so a realm role and client roles share a name', () => {
+    expect(
+      safeParseRealmFile({
+        realm: 'master',
+        roles: [
+          { role: 'editor' },
+          { role: 'editor', client_id: 'web' },
+          { role: 'editor', client_id: 'api' },
+        ],
+      })
+    ).toMatchObject({ success: true });
+    expect(
+      issuesOf({
+        realm: 'master',
+        roles: [
+          { role: 'editor', client_id: 'web' },
+          { role: 'viewer' },
+          { role: 'editor', client_id: 'web' },
+        ],
+      })
+    ).toEqual([
+      expect.objectContaining({
+        path: ['roles', 2, 'role'],
+        message: expect.stringContaining('is listed at roles.0 already'),
+      }),
+    ]);
+  });
+
+  it('refuse a group listed twice, and a role listed twice in one group', () => {
+    expect(issuesOf({ realm: 'master', groups: [{ group: 'Staff' }, { group: 'Staff' }] })).toEqual(
+      [expect.objectContaining({ path: ['groups', 1, 'group'] })]
+    );
+    expect(
+      issuesOf({
+        realm: 'master',
+        groups: [
+          {
+            group: 'Staff',
+            roles: [
+              { role: 'a', client_id: 'web' },
+              { role: 'a', client_id: 'web' },
+            ],
+          },
+        ],
+      })
+    ).toEqual([expect.objectContaining({ path: ['groups', 0, 'roles', 1] })]);
+  });
+
+  it('hold no assignment: no account, member, parent group or composite role', () => {
+    for (const raw of [
+      { roles: [{ role: 'admin', users: ['alice'] }] },
+      { roles: [{ role: 'admin', composites: ['viewer'] }] },
+      { groups: [{ group: 'Staff', members: ['alice'] }] },
+      { groups: [{ group: 'Staff', parent: 'Everyone' }] },
+      { groups: [{ group: 'Staff', subGroups: [] }] },
+      { groups: [{ group: 'Staff', roles: [{ role: 'admin', users: ['alice'] }] }] },
+    ]) {
+      expect(issuesOf({ realm: 'master', ...raw }).length, JSON.stringify(raw)).toBe(1);
+    }
+  });
+
+  it("refuse a role name or a group's attribute the admin API would refuse", () => {
+    expect(issuesOf({ realm: 'master', roles: [{ role: 'has/slash' }] })).toHaveLength(1);
+    expect(issuesOf({ realm: 'master', roles: [{ role: '' }] })).toHaveLength(1);
+    expect(
+      issuesOf({ realm: 'master', groups: [{ group: 'Staff', attributes: { '1bad': 'x' } }] })
+    ).toHaveLength(1);
+    const many = Object.fromEntries(Array.from({ length: 21 }, (_, i) => [`a${i}`, 'x']));
+    expect(
+      issuesOf({ realm: 'master', groups: [{ group: 'Staff', attributes: many }] })
+    ).toHaveLength(1);
   });
 
   it('compare the system client by the id it takes, SYSTEM_CLIENT_ID included', () => {

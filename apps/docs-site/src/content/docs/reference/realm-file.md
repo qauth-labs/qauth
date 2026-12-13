@@ -3,20 +3,20 @@ title: Realm file
 description: The declarative realm file, format urn:qauth:realm-file:v1-rc.0. Its top-level keys and sections, the natural keys an import matches by, what a file never holds, and the rules by which the format grows within version 1.
 sidebar:
   order: 9
-lastVerified: '2026-12-05'
+lastVerified: '2026-12-13'
 ---
 
 A realm file describes one realm's configuration as a JSON document: its
 [policies](/reference/realm-policies/), the clients the operator manages, the
 scopes granted to Client ID Metadata Document (CIMD) clients, the protected
-resources it registers and the developer portal's system client. It holds no
-secret value. The admin API exports and imports it, and the `qauth` command
+resources it registers, its roles and groups, and the developer portal's
+system client. It holds no secret value. The admin API exports and imports it, and the `qauth` command
 line does both through the admin API
 ([Realm files from the command line](/operate/realm-file/)); an import first
 shows a dry-run diff of every change, authorized change by change
 ([ADR-019](/reference/records/adr/019-deployment-topology-and-trust-boundaries/),
 Decision 11). The export, that dry run and applying an import are served now,
-for the `policies` and `clients` sections ([The export](#the-export),
+for the `policies`, `clients`, `roles` and `groups` sections ([The export](#the-export),
 [The import plan](#the-import-plan), [Applying an import](#applying-an-import)), and so is
 promoting a sandbox realm's configuration to its live realm
 ([Promoting a sandbox](#promoting-a-sandbox)). The format itself is fixed now, and it is inside the 1.0
@@ -63,7 +63,10 @@ reaches. Its `policies` and `clients` go through the same plan and apply as
 
 `cimd_clients`, `resources` and `system_client`, which an import does not
 plan yet, the seed applies as it always did, each entry converged on the
-file.
+file. A file that lists any role or group the seed refuses, naming the
+section: a realm's roles and groups are imported through the admin API,
+which authorizes each change. An empty `roles` or `groups`, as the export of
+a realm with none writes it, the seed takes.
 
 The JSON Schema (draft 2020-12) of the format is published at
 [`/schemas/realm-file-v1-rc.0.json`](/schemas/realm-file-v1-rc.0.json). It is
@@ -79,6 +82,8 @@ generated from the parser's own schema.
 | `clients`       | no       | The operator-managed OAuth clients.                                                                                                                                     |
 | `cimd_clients`  | no       | The operator's grants to CIMD clients.                                                                                                                                  |
 | `resources`     | no       | The realm's protected resources.                                                                                                                                        |
+| `roles`         | no       | The realm's roles: realm roles and client roles.                                                                                                                        |
+| `groups`        | no       | The realm's flat groups, with their attributes and roles.                                                                                                               |
 | `system_client` | no       | The developer portal's system client.                                                                                                                                   |
 
 A section a file leaves out says nothing about what it describes. Within a
@@ -175,6 +180,20 @@ members open, and refuses its private ones.
       "clients": "any_client"
     }
   ],
+  "roles": [
+    { "role": "editor", "description": "Edits every notebook" },
+    { "role": "moderator", "client_id": "notes-web" }
+  ],
+  "groups": [
+    {
+      "group": "Editors",
+      "description": "The content team",
+      "default": false,
+      "attributes": { "department": "content" },
+      "roles": [{ "role": "editor" }, { "role": "moderator", "client_id": "notes-web" }]
+    },
+    { "group": "Readers", "default": true, "attributes": {}, "roles": [] }
+  ],
   "system_client": {
     "redirect_uris": ["https://portal.notes.example.com/auth/callback"],
     "jwks_uri": "https://portal.notes.example.com/.well-known/jwks.json"
@@ -257,6 +276,43 @@ list of `client_id`s, and `access_token_signing_alg`, `RS256` or an ML-DSA set
 when its access tokens are not the realm's own algorithm
 ([Registering a protected resource's scopes](/operate/docker/#registering-a-protected-resources-scopes)).
 
+### `roles`
+
+Natural key: `role`, the role's name; a client role is matched by its
+client's `client_id` and its name, written `<client_id>/<role>` in a plan.
+
+Each entry is a role of the realm
+([ADR-020](/reference/records/adr/020-ui-surfaces-and-acceptance-criteria/) §2 D): `role`,
+its name, and `description`. A **realm role** has no `client_id`; a **client
+role** names the `client_id` of a client of the realm the operator manages,
+or of one the file's `clients` section creates; a client no realm file names
+(a developer's, a self-registered or CIMD client, the system client, a
+service account's) holds no role, and a file that gives it one is refused
+(422). A realm role and a client role may share a name,
+and two clients' roles may too; within the realm roles, or within one
+client's roles, a name appears once. A name is 1 to 100 characters of
+letters, digits, `.`, `_`, `:` and `-`, starting with a letter or a digit. A
+mapper carries a role's name into a token; no role holds another, as there
+are no composite roles.
+
+Which account holds a role is never in a file.
+
+### `groups`
+
+Natural key: `group`, the group's name.
+
+Each entry is a flat group of the realm: `group`, its name, unique in the
+realm; `description`; `default`, whether every account created in the realm,
+a service account's aside, joins it as it is created (left out: `false`); `attributes`, at most 20
+names, each with one string a mapper may carry into the tokens of the
+group's members (left out: none); and `roles`, the roles the group carries,
+which its members hold, each `{ "role": … }` or
+`{ "role": …, "client_id": … }` and listed once (left out: none). Each is a
+role of the realm or of the file's `roles` section. No group names another:
+there is no group hierarchy.
+
+A group's members are never in a file.
+
 ### `system_client`
 
 Natural key: `client_id`, `system` unless the file or `SYSTEM_CLIENT_ID` names
@@ -270,7 +326,7 @@ The developer portal's system client, as the migration runner provisions it:
 
 - The realm's host, its endpoint hosts and its issuer.
 - The realm's keys and its passkey RP ID.
-- Users and sessions.
+- Users and sessions, and so who holds a role or belongs to a group.
 - Secret values: a client's `client_secret`, a secret policy field such as the
   SMTP password, a JWK's private members (`d`, `p`, `q`, `dp`, `dq`, `qi`,
   `oth`, `k`, `priv`), and a user name or password in a URL, such as
@@ -291,8 +347,9 @@ private material, and that no string is a URL with a user name or password in
 its usual form, `scheme://user:password@host`. Some rules only the parser
 checks, before any import:
 
-- the rules between values: a `client_id` or a `resource` listed once in a
-  file, and the seed manifest's rules between a client's fields, such as
+- the rules between values: a `client_id`, a `resource`, a role (by its
+  client and name) or a group listed once in a file, a role listed once in
+  a group, and the seed manifest's rules between a client's fields, such as
   `jwks` or `jwks_uri` but not both;
 - the rules on one value that no JSON Schema keyword states, such as a
   redirect URI the consent screen can show where the code goes to, the shape
@@ -313,9 +370,12 @@ file (`realms.export`, a read: `qauth:admin:read` is enough). Its
 `Content-Disposition` names it `<realm>.realm.json`, so a browser saves it.
 
 - **What it holds**: `format`, `realm` (the realm's name), `policies` with
-  every field, and `clients`, every client the operator manages; `clients` is
-  `[]` when there is none, so the file describes the whole section. The other
-  sections are written once the import plans them.
+  every field, `clients`, every client the operator manages, `roles`, every
+  role of the realm, and `groups`, every group with its `default`,
+  `attributes` and `roles`; each list is `[]` when there is none, so the file
+  describes the whole section. The other sections are written once the
+  import plans them. No account is named: neither who holds a role nor who
+  belongs to a group.
 - **No secret**: a secret policy field, such as `mail.smtp.password`, is left
   out, with no `Set` flag or other marker; no client's secret or private key
   member is in it. A client a developer owns, one that registered itself, a
@@ -324,7 +384,8 @@ file (`realms.export`, a read: `qauth:admin:read` is enough). Its
   client's `environment` and `posture.maxEnvironmentLaxity`. The file
   describes the realm as it is.
 - **Canonical**: members in a fixed order, `clients` sorted by `client_id`,
-  every set sorted, two-space JSON with a final newline. Two exports of the
+  `roles` by name with client roles by `<client_id>/<role>`, `groups` by
+  name, every set sorted, two-space JSON with a final newline. Two exports of the
   same state are byte-identical, and an import of the file into the same
   realm plans no change.
 - **Refused** (422): a realm holding a value no realm file can hold, such as
@@ -340,7 +401,8 @@ file as `file` answers the plan of importing it into that realm
 nothing.
 
 - **Each change** names its `section`, its item by the natural key (`key`, a
-  client's `client_id`; `null` for `policies`), the field's `path`, its `op`
+  client's `client_id`, a role's name or `<client_id>/<role>`, a group's
+  name; `null` for `policies`), the field's `path`, its `op`
   (`create`, `update` or `delete`), the value `before` and `after`, its
   `direction` (`tightening`, `loosening` or `neutral`; an unknown direction
   counts as loosening), and the `class`, `effects`, `permissions` and
@@ -348,6 +410,12 @@ nothing.
   `realms.policies.update` judges it, a client field as `clients.update`
   does, and creating or deleting a client is a security change with the
   effect `token-content`, as `clients.create` and `clients.delete` are.
+  Creating a role is a write (`roles.write`), as `roles.create` is: no
+  account holds it yet. Changing a role's `description` or deleting a role
+  is a security change with the effect `token-content` (`roles.security`),
+  and so is every change of a group (`groups.security`): created, deleted,
+  or a change of its `description`, `default`, `attributes` (replaced
+  whole) or `roles`.
   `environmentBound` marks a value that describes where the realm runs
   (for `redirect_uris` and `post_logout_redirect_uris`, a change that adds
   or removes a URI that uses `http` or a loopback host; for a client
@@ -370,8 +438,17 @@ nothing.
   (`secretsToSet`), and a `digest`: the SHA-256, base64url, of the RFC 8785
   form of the realm id, the base `policies_version`, the prune flag and the
   changes. Anything the plan would do, and the base version, changes it.
-- **Nothing is deleted** unless the request sets `prune: true`: a client the
-  file leaves out stays, and a section the file leaves out says nothing.
+- **Nothing is deleted** unless the request sets `prune: true`: a client, a
+  role or a group the file leaves out stays, and a section the file leaves
+  out says nothing. A role or a group is matched by its name, so renaming
+  one in a file deletes it, with every assignment or membership, when the
+  import prunes, and creates another. A client a pruning import deletes
+  takes its client roles with it, so they are no change of their own.
+- **A role's direction**: a role created is neutral, a role deleted
+  tightens. A group created tightens nothing and is neutral, unless it is a
+  default group, which loosens; a role added to a group, or `default`
+  turned on, loosens; roles removed only, or `default` turned off, tighten;
+  a change of `attributes` counts as loosening.
 - **Its source**: `source` is `{ "type": "file", "realmId": null, "select": [] }`
   for a file, and names the sandbox for a promotion; `withheld` lists what a
   promotion left as the realm holds it, and is empty for a file.
@@ -381,7 +458,10 @@ nothing.
   `clients` names a client no realm file manages: a developer's, one that
   registered itself, a CIMD client, the system client or a service
   account's, or would create one under the system client's `client_id` or
-  a CIMD `client_id`.
+  a CIMD `client_id`; a client role whose `client_id` is no client of the
+  realm and none the file creates, or is one the import deletes; and a
+  group that carries a role the realm will not hold once the import's roles
+  are applied.
 
 No plan holds a secret: a secret policy field shows only `set` or `not set`,
 and a URL the realm stores with a user name or password shows them as `***`.
@@ -400,8 +480,9 @@ the same digest, quoted.
   the body is 412.
 - **Each change is authorized** with the permissions and scopes the plan
   lists for it, and the request needs them all, with the dry run's
-  (`realms.import.plan`, `realms.read`, `clients.read`): a caller lacking
-  one is refused (403) for the whole import. A plan of neutral client fields
+  (`realms.import.plan`, `realms.read`, `clients.read`, `roles.read`,
+  `groups.read`): a caller lacking one is refused (403) for the whole
+  import. A plan of neutral client fields
   alone, such as `name`, is a write (`qauth:admin:write`) with no approval;
   a plan that changes nothing is a read.
 - **A plan with a security change** needs `qauth:admin:security` and an
@@ -422,8 +503,10 @@ the same digest, quoted.
   a change of one, or a created client that sets one, is refused (422).
   The seed manifest sets them on the host.
 - **One transaction**: the policies first, as one change conditional on the
-  plan's base `policies_version`, then the clients in the plan's order. A
-  failure anywhere rolls back every change.
+  plan's base `policies_version`, then the clients, then the roles, then the
+  groups, each in the plan's order. Each role or group the plan changes or
+  deletes is locked and must still hold what the plan replaces, or the
+  answer is 409 `plan_changed`. A failure anywhere rolls back every change.
 - **A created client** belongs to no developer, is provisioned by the
   operator and is enabled. One whose `token_endpoint_auth_method` is
   `client_secret_basic` or `client_secret_post` gets a new secret, answered
@@ -434,7 +517,8 @@ the same digest, quoted.
   (for a promotion, the sandbox's id and the selected paths) and how many
   values were withheld, the prune flag, every change with its values masked as the plan
   masks them, and the `client_id` of each client given a secret. Each client created, changed or deleted also
-  records the event its admin operation records.
+  records the event its admin operation records; a role or group change is
+  recorded by that audit row alone.
 
 The same file applied again plans nothing, and its apply changes nothing.
 
@@ -482,8 +566,8 @@ against the live realm (ADR-019 Decision 11, ADR-020 §4). A body names
 
 The format grows within version 1 by these rules:
 
-- A later minor release may add an optional section: scopes, roles, groups,
-  mappers, identity providers, resource servers, agent types or brand. The
+- A later minor release may add an optional section: scopes, mappers,
+  identity providers, resource servers, agent types or brand. The
   area that builds the feature adds its section.
 - A section is added with its schema, its natural key and its diff rules. No
   section is added without them.

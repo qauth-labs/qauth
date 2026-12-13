@@ -318,7 +318,7 @@ describe('the grants map (#498)', () => {
       expect(FUNCTION_GRANTS[signature], signature).toEqual(['admin']);
     }
     expect(privilegesOf('admin', 'users')).toEqual(['SELECT']);
-    for (const table of ['user_attributes', 'user_invitations', 'roles', 'user_roles']) {
+    for (const table of ['user_attributes', 'user_invitations']) {
       expect(privilegesOf('admin', table), table).toEqual(['SELECT']);
     }
     // Of the credentials, columns alone, never the hashes and secrets.
@@ -372,6 +372,19 @@ describe('the grants map (#498)', () => {
         for (const column of columns ?? []) {
           expect(SCHEMA_TABLES.get(table), `${table}.${column}`).toContain(column);
         }
+      }
+    }
+  });
+
+  it('lets the admin API alone write roles, groups and their assignments (#1324)', () => {
+    expect(privilegesOf('admin', 'roles')).toEqual(['SELECT', 'INSERT', 'UPDATE', 'DELETE']);
+    expect(privilegesOf('admin', 'groups')).toEqual(['SELECT', 'INSERT', 'UPDATE', 'DELETE']);
+    for (const table of ['user_roles', 'group_members', 'group_roles']) {
+      expect(privilegesOf('admin', table), table).toEqual(['SELECT', 'INSERT', 'DELETE']);
+    }
+    for (const table of ['roles', 'user_roles', 'groups', 'group_members', 'group_roles']) {
+      for (const role of DATABASE_ROLES.filter((candidate) => candidate !== 'admin')) {
+        expect(privilegesOf(role, table), `${table}: ${role}`).toEqual([]);
       }
     }
   });

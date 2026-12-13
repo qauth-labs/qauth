@@ -14,7 +14,9 @@ import { PERMISSION_REGISTRY, type PermissionRegistry } from '../../helpers/admi
 import { ADMIN_SCOPES } from '../../helpers/admin-scopes';
 import { CHANGE_DIRECTIONS, scopesOf } from '../change-preview';
 import { CLIENTS_SECTION } from './clients-section';
+import { GROUPS_SECTION } from './groups-section';
 import { POLICIES_SECTION } from './policies-section';
+import { ROLES_SECTION } from './roles-section';
 import {
   changePath,
   type EnvironmentBoundPath,
@@ -75,6 +77,8 @@ import {
 export const IMPORT_SECTIONS: readonly ImportSection[] = Object.freeze([
   POLICIES_SECTION,
   CLIENTS_SECTION,
+  ROLES_SECTION,
+  GROUPS_SECTION,
 ]);
 
 /** The section `name` an import plans, if it plans one. */
@@ -93,10 +97,10 @@ export const importChangeSchema = z
   .object({
     section: z
       .string()
-      .meta({ description: 'The section of the realm file: policies or clients.' }),
+      .meta({ description: 'The section of the realm file: policies, clients, roles or groups.' }),
     key: z.string().nullable().meta({
       description:
-        "The item's natural key, such as a client's client_id; null for the policies, whose fields are matched by their path.",
+        "The item's natural key, such as a client's client_id, a role's name (a client role's as <client_id>/<name>) or a group's name; null for the policies, whose fields are matched by their path.",
     }),
     path: z.string().meta({
       description:
