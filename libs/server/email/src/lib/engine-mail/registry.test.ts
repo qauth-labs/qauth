@@ -188,6 +188,20 @@ describe('the engine mail registry (#637)', () => {
     }
   });
 
+  // The mock transport logs a mail's first 100 characters of text outside
+  // tests (`providers/mock.provider.ts`): a development log line never holds
+  // a link that works (#1322).
+  it('keeps the pass out of the first 100 characters of the text', async () => {
+    for (const mail of EVERY_MAIL.filter((m) => ENGINE_MAIL_TEMPLATES[m.template].carriesPass)) {
+      const { text } = await renderEngineMail(mail, {
+        baseUrl: BASE_URL,
+        brand: DEFAULT_MAIL_BRAND,
+      });
+      expect(text.slice(0, 100), mail.template).not.toContain(PASS.slice(0, 8));
+      expect(text, mail.template).toContain(PASS);
+    }
+  });
+
   it.each([
     ['verify_account', '12345678'],
     ['recovery', '87654321'],
