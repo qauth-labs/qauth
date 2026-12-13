@@ -1,5 +1,6 @@
 import type { StepDefinition } from '../step-definition';
 import {
+  accountSetup,
   adminEnrolment,
   emailCode,
   newPassword,
@@ -55,6 +56,7 @@ export const STEPS: readonly StepDefinition[] = [
   deviceConfirm,
   logoutConfirm,
   adminEnrolment,
+  accountSetup,
   approval,
 ];
 

@@ -1018,6 +1018,15 @@
       "stability": "stable"
     },
     {
+      "name": "interaction-step-account-setup-v1",
+      "description": "The urn:qauth:ia:account_setup:v1-rc.0 step as one record: its params, answer, personal data, errors and amr (ADR-019 Decision 7, ADR-020 §3, #1388). Compared as both: QAuth emits the params and personal data and accepts the answer.",
+      "format": "json-schema",
+      "role": "both",
+      "generator": "pnpm exec nx run shared-interaction-contract:contract-export --skip-nx-cache",
+      "path": "apps/docs-site/public/interaction/v1-rc.0/steps/account_setup.json",
+      "stability": "stable"
+    },
+    {
       "name": "interaction-step-approval-v1",
       "description": "The urn:qauth:ia:approval:v1-rc.0 step as one record: its params, answer, personal data, errors and amr (ADR-019 Decision 7, #617). Compared as both: QAuth emits the params and personal data and accepts the answer.",
       "format": "json-schema",

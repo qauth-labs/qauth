@@ -507,3 +507,105 @@ export const adminEnrolment = defineStep({
     next: { redirect: 'https://auth.example.com/auth/admin-enrolment/status?result=enrolled' },
   },
 });
+
+/** The reasons a password policy refuses a new password, as `new_password` names them. */
+const PASSWORD_REFUSAL_REASONS = ['too_short', 'too_long', 'blocklisted', 'too_weak'];
+
+/**
+ * The set-up of an account an admin created with no credential (#1388;
+ * ADR-019 Decision 7, ADR-020 §3): the page the account's one-time set-up
+ * link opens, where the person chooses how the account signs in.
+ */
+export const accountSetup = defineStep({
+  name: 'account_setup',
+  transports: ['interaction'],
+  summary: 'Sets up how an account an admin created signs in: a password or a passkey.',
+  description: `The page an account's one-time set-up link opens (ADR-019 Decision 7, ADR-020 §3). An admin created the account with no password and no credential, and mailed the link to its contact address (\`users.create\`, \`users.links.send\`) or copied it to hand over (\`users.links.copy\`). The link is \`/auth/pass?pass=…\` on the realm origin. Opening it starts an interaction at this step in that browser, with its own flow cookie, and redirects (303) to the ceremony page with the interaction id and nothing else. A token that is malformed, unknown, used, expired or another realm's, or whose account is disabled or holds a credential already, gets one page, the same for each, and no interaction. Opening the link spends nothing, so a link scanner that opens it first leaves it working: the token is spent once, in the transaction that stores the credential, and the interaction ends no later than the token expires. \`password\` is present when the account may set a password, whose sign-in identifier is the address the link holds, shown as the personal \`identifier\`. \`options\` is present while passkey sign-in is on (\`WEBAUTHN_ENABLED\`), with the personal \`user\`, as \`webauthn_create\` carries them. At least one of the two is present. An answer sets one of them, \`new_password\` or \`webauthn_response\`, never both. A password goes through the realm's password policy and breach list as \`new_password\`'s does: a refusal comes back with \`password_rejected\` and the reasons in \`password\`. A refused passkey registration comes back with \`invalid_credentials\` and new options. A mailed link proves the address: the password's address is verified, and no code is mailed. A copied link proves no address. Once the credential is stored, the interaction finishes with a redirect to the ceremony page of a sign-in to the account page, where the person signs in with what they set up. A cancel, or an answer that comes once the link can no longer be used, goes to the account page and stores nothing. Setting up adds no \`amr\` value and signs nobody in. The password works without JavaScript; the passkey needs it.`,
+  params: object(
+    {
+      password: object(
+        {
+          min_length: {
+            type: 'integer',
+            minimum: 8,
+            maximum: 256,
+            description: 'The shortest password the policy accepts, in code points.',
+          },
+          max_length: {
+            type: 'integer',
+            minimum: 8,
+            maximum: 256,
+            description: 'The longest password the policy accepts.',
+          },
+          reasons: {
+            type: 'array',
+            description: 'After a refused password: why the policy refused it.',
+            minItems: 1,
+            maxItems: 4,
+            uniqueItems: true,
+            items: closedEnum(PASSWORD_REFUSAL_REASONS, 'One reason.'),
+          },
+        },
+        ['min_length', 'max_length'],
+        'Present when the account may set a password: the policy’s bounds and, after a refused answer, why it was refused.'
+      ),
+      options: passkeyCreationOptions,
+    },
+    []
+  ),
+  personal: object(
+    { identifier: accountIdentifier, user: passkeyUserEntity },
+    [],
+    'With `password`: the address the password signs in with. With `options`: the user entity the passkey is created for.'
+  ),
+  answer: closedObject(
+    {
+      new_password: {
+        type: 'string',
+        minLength: 1,
+        maxLength: 256,
+        description: 'The new password. Sent alone, when the step offers `password`.',
+      },
+      webauthn_response: webauthnResponse(16384, 'attestation'),
+      nickname: displayText(
+        'account',
+        64,
+        'The name the person gives the new passkey, so they can tell it apart on their account page, such as "Work laptop". Read only beside `webauthn_response`; without it the passkey has no name until the person gives it one. At most 64 characters.'
+      ),
+    },
+    []
+  ),
+  errors: ['password_rejected', 'invalid_credentials'],
+  amr: [],
+  example: {
+    params: {
+      password: { min_length: 15, max_length: 256, reasons: ['too_short'] },
+      options: {
+        challenge: EXAMPLE_CHALLENGE,
+        rp: { id: 'auth.example.com', name: 'Example' },
+        pubKeyCredParams: [
+          { type: 'public-key', alg: -8 },
+          { type: 'public-key', alg: -7 },
+          { type: 'public-key', alg: -257 },
+        ],
+        timeout: 300000,
+        authenticatorSelection: { residentKey: 'required', userVerification: 'required' },
+        attestation: 'none',
+      },
+    },
+    error: 'password_rejected',
+    answer: { new_password: 'correct horse battery staple' },
+    personal: {
+      identifier: 'ada@example.com',
+      user: {
+        id: 'dXNlci1oYW5kbGUtYWRh',
+        name: 'ada@example.com',
+        displayName: 'ada@example.com',
+      },
+    },
+    next: {
+      redirect:
+        'https://auth.example.com/ui/interaction/aW50ZXJhY3Rpb24taWQtb2YtMzItcmFuZG9tLWJ5dGU',
+    },
+  },
+});

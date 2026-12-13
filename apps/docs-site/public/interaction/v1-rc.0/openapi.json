@@ -1560,6 +1560,101 @@
                       "expiresAt": "2026-10-26T10:00:00Z"
                     }
                   },
+                  "account_setup": {
+                    "summary": "urn:qauth:ia:account_setup:v1-rc.0",
+                    "value": {
+                      "step": "urn:qauth:ia:account_setup:v1-rc.0",
+                      "error": "password_rejected",
+                      "alternatives": [],
+                      "params": {
+                        "urn:qauth:ia:account_setup:v1-rc.0": {
+                          "password": {
+                            "min_length": 15,
+                            "max_length": 256,
+                            "reasons": [
+                              "too_short"
+                            ]
+                          },
+                          "options": {
+                            "challenge": "Qm9vbGVhbi1ub3QtYS1yZWFsLWNoYWxsZW5nZS0zMmI",
+                            "rp": {
+                              "id": "auth.example.com",
+                              "name": "Example"
+                            },
+                            "pubKeyCredParams": [
+                              {
+                                "type": "public-key",
+                                "alg": -8
+                              },
+                              {
+                                "type": "public-key",
+                                "alg": -7
+                              },
+                              {
+                                "type": "public-key",
+                                "alg": -257
+                              }
+                            ],
+                            "timeout": 300000,
+                            "authenticatorSelection": {
+                              "residentKey": "required",
+                              "userVerification": "required"
+                            },
+                            "attestation": "none"
+                          }
+                        }
+                      },
+                      "csrf": "cGVyLXN0ZXAtY3NyZi12YWx1ZS1vZi0zMi1ieXRlcyE",
+                      "client": {
+                        "kind": "cimd",
+                        "verifiedDomain": {
+                          "host": "app.example.com",
+                          "registrableDomain": "example.com",
+                          "sharedHosting": false
+                        },
+                        "redirect": {
+                          "target": "host",
+                          "host": "app.example.com"
+                        },
+                        "declaredName": "Example Notes",
+                        "newClient": false
+                      },
+                      "brand": {
+                        "logo": {
+                          "light": {
+                            "url": "/ui/assets/logo-3f9a1c2e.svg",
+                            "width": 160,
+                            "height": 40
+                          }
+                        },
+                        "colors": {
+                          "light": {
+                            "primary": "#1f5fbf"
+                          },
+                          "dark": {
+                            "primary": "#7aa7ef",
+                            "background": "#10141a"
+                          }
+                        },
+                        "font": "inter",
+                        "links": {
+                          "privacy": "https://example.com/privacy",
+                          "help": "https://example.com/help"
+                        },
+                        "strings": {
+                          "en": {
+                            "name": "Example",
+                            "title": "Sign in to Example"
+                          }
+                        },
+                        "darkMode": "enabled"
+                      },
+                      "uiLocales": [
+                        "en"
+                      ],
+                      "expiresAt": "2026-10-26T10:00:00Z"
+                    }
+                  },
                   "approval": {
                     "summary": "urn:qauth:ia:approval:v1-rc.0",
                     "value": {
@@ -2067,6 +2162,22 @@
                             "id": "YWRtaW4tdXNlci1oYW5kbGU",
                             "name": "admin-YWRtaW4t",
                             "displayName": "admin-YWRtaW4t"
+                          }
+                        }
+                      }
+                    }
+                  },
+                  "account_setup": {
+                    "summary": "urn:qauth:ia:account_setup:v1-rc.0",
+                    "value": {
+                      "step": "urn:qauth:ia:account_setup:v1-rc.0",
+                      "data": {
+                        "urn:qauth:ia:account_setup:v1-rc.0": {
+                          "identifier": "ada@example.com",
+                          "user": {
+                            "id": "dXNlci1oYW5kbGUtYWRh",
+                            "name": "ada@example.com",
+                            "displayName": "ada@example.com"
                           }
                         }
                       }
@@ -2889,7 +3000,7 @@
       "post": {
         "operationId": "interactions.answer",
         "summary": "Answer the current step",
-        "description": "Answer the current step, or one of the alternatives it offers, with the CSRF value of the step read. As JSON or as a plain HTML form post (`application/x-www-form-urlencoded`, UTF-8) with the same members, so a page works without JavaScript. In a form post every value is a string: a boolean is `true` or `false` (an unchecked checkbox sends nothing, which means `false`), and no member may be repeated. The request must come from the realm origin: `Sec-Fetch-Site` must be `same-origin`; when the browser sent no `Sec-Fetch-Site`, `Origin` must equal the realm origin, and an `Origin` of `null` or of any other origin is refused. A request that fails gets 403 `forbidden`. The server checks the origin, then the flow cookie, then the CSRF value, and runs no engine work before all three pass. A body is at most 16 KiB, or 64 KiB for an answer to `webauthn_create` or `admin_enrolment`, which carry a passkey registration (ADR-017 Decision 7); a larger one gets 413. A refused answer, such as a wrong password, is not an error: the same step comes back with `error` set and a new CSRF value.",
+        "description": "Answer the current step, or one of the alternatives it offers, with the CSRF value of the step read. As JSON or as a plain HTML form post (`application/x-www-form-urlencoded`, UTF-8) with the same members, so a page works without JavaScript. In a form post every value is a string: a boolean is `true` or `false` (an unchecked checkbox sends nothing, which means `false`), and no member may be repeated. The request must come from the realm origin: `Sec-Fetch-Site` must be `same-origin`; when the browser sent no `Sec-Fetch-Site`, `Origin` must equal the realm origin, and an `Origin` of `null` or of any other origin is refused. A request that fails gets 403 `forbidden`. The server checks the origin, then the flow cookie, then the CSRF value, and runs no engine work before all three pass. A body is at most 16 KiB, or 64 KiB for an answer to `webauthn_create`, `admin_enrolment` or `account_setup`, which may carry a passkey registration (ADR-017 Decision 7); a larger one gets 413. A refused answer, such as a wrong password, is not an error: the same step comes back with `error` set and a new CSRF value.",
         "tags": [
           "Interaction"
         ],
@@ -3099,6 +3210,14 @@
                     "type": "urn:qauth:ia:admin_enrolment:v1-rc.0",
                     "csrf": "cGVyLXN0ZXAtY3NyZi12YWx1ZS1vZi0zMi1ieXRlcyE",
                     "webauthn_response": "{\"id\":\"Xb3hH0p2SdK1nJw7eVq4yA\",\"rawId\":\"Xb3hH0p2SdK1nJw7eVq4yA\",\"type\":\"public-key\",\"response\":{\"clientDataJSON\":\"eyJ0eXBlIjoid2ViYXV0aG4uY3JlYXRlIn0\",\"attestationObject\":\"o2NmbXRkbm9uZWdhdHRTdG10oGhhdXRoRGF0YVjE\",\"transports\":[\"internal\",\"hybrid\"]},\"authenticatorAttachment\":\"platform\",\"clientExtensionResults\":{}}"
+                  }
+                },
+                "account_setup": {
+                  "summary": "urn:qauth:ia:account_setup:v1-rc.0",
+                  "value": {
+                    "type": "urn:qauth:ia:account_setup:v1-rc.0",
+                    "csrf": "cGVyLXN0ZXAtY3NyZi12YWx1ZS1vZi0zMi1ieXRlcyE",
+                    "new_password": "correct horse battery staple"
                   }
                 },
                 "approval": {
@@ -3989,6 +4108,13 @@
                       "location": "https://auth.example.com/auth/admin-enrolment/status?result=enrolled"
                     }
                   },
+                  "account_setup": {
+                    "summary": "urn:qauth:ia:account_setup:v1-rc.0",
+                    "value": {
+                      "result": "redirect",
+                      "location": "https://auth.example.com/ui/interaction/aW50ZXJhY3Rpb24taWQtb2YtMzItcmFuZG9tLWJ5dGU"
+                    }
+                  },
                   "approval": {
                     "summary": "urn:qauth:ia:approval:v1-rc.0",
                     "value": {
@@ -4247,7 +4373,7 @@
       "post": {
         "operationId": "interactions.cancel",
         "summary": "Cancel the interaction",
-        "description": "End the interaction without completing it: the client gets `access_denied`, and a logout ends with the person still signed in. As JSON or as a plain HTML form post (`application/x-www-form-urlencoded`, UTF-8) with the same members, so a page works without JavaScript. In a form post every value is a string: a boolean is `true` or `false` (an unchecked checkbox sends nothing, which means `false`), and no member may be repeated. The request must come from the realm origin: `Sec-Fetch-Site` must be `same-origin`; when the browser sent no `Sec-Fetch-Site`, `Origin` must equal the realm origin, and an `Origin` of `null` or of any other origin is refused. A request that fails gets 403 `forbidden`. The server checks the origin, then the flow cookie, then the CSRF value, and runs no engine work before all three pass. A body is at most 16 KiB, or 64 KiB for an answer to `webauthn_create` or `admin_enrolment`, which carry a passkey registration (ADR-017 Decision 7); a larger one gets 413.",
+        "description": "End the interaction without completing it: the client gets `access_denied`, and a logout ends with the person still signed in. As JSON or as a plain HTML form post (`application/x-www-form-urlencoded`, UTF-8) with the same members, so a page works without JavaScript. In a form post every value is a string: a boolean is `true` or `false` (an unchecked checkbox sends nothing, which means `false`), and no member may be repeated. The request must come from the realm origin: `Sec-Fetch-Site` must be `same-origin`; when the browser sent no `Sec-Fetch-Site`, `Origin` must equal the realm origin, and an `Origin` of `null` or of any other origin is refused. A request that fails gets 403 `forbidden`. The server checks the origin, then the flow cookie, then the CSRF value, and runs no engine work before all three pass. A body is at most 16 KiB, or 64 KiB for an answer to `webauthn_create`, `admin_enrolment` or `account_setup`, which may carry a passkey registration (ADR-017 Decision 7); a larger one gets 413.",
         "tags": [
           "Interaction"
         ],
@@ -5248,6 +5374,28 @@
             "if": {
               "properties": {
                 "step": {
+                  "const": "urn:qauth:ia:account_setup:v1-rc.0"
+                }
+              },
+              "required": [
+                "step"
+              ]
+            },
+            "then": {
+              "properties": {
+                "params": {
+                  "type": "object",
+                  "required": [
+                    "urn:qauth:ia:account_setup:v1-rc.0"
+                  ]
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "step": {
                   "const": "urn:qauth:ia:approval:v1-rc.0"
                 }
               },
@@ -5296,6 +5444,7 @@
           "urn:qauth:ia:device_confirm:v1-rc.0",
           "urn:qauth:ia:logout_confirm:v1-rc.0",
           "urn:qauth:ia:admin_enrolment:v1-rc.0",
+          "urn:qauth:ia:account_setup:v1-rc.0",
           "urn:qauth:ia:approval:v1-rc.0"
         ],
         "description": "A step name, `urn:qauth:ia:<name>:v1-rc.0`. A page shows its error page for a step it does not know."
@@ -5395,6 +5544,9 @@
           "urn:qauth:ia:admin_enrolment:v1-rc.0": {
             "$ref": "#/components/schemas/AdminEnrolmentParams"
           },
+          "urn:qauth:ia:account_setup:v1-rc.0": {
+            "$ref": "#/components/schemas/AccountSetupParams"
+          },
           "urn:qauth:ia:approval:v1-rc.0": {
             "$ref": "#/components/schemas/ApprovalParams"
           }
@@ -5473,6 +5625,9 @@
             "$ref": "#/components/schemas/AdminEnrolmentAnswer"
           },
           {
+            "$ref": "#/components/schemas/AccountSetupAnswer"
+          },
+          {
             "$ref": "#/components/schemas/ApprovalAnswer"
           }
         ],
@@ -5502,6 +5657,7 @@
             "urn:qauth:ia:device_confirm:v1-rc.0": "#/components/schemas/DeviceConfirmAnswer",
             "urn:qauth:ia:logout_confirm:v1-rc.0": "#/components/schemas/LogoutConfirmAnswer",
             "urn:qauth:ia:admin_enrolment:v1-rc.0": "#/components/schemas/AdminEnrolmentAnswer",
+            "urn:qauth:ia:account_setup:v1-rc.0": "#/components/schemas/AccountSetupAnswer",
             "urn:qauth:ia:approval:v1-rc.0": "#/components/schemas/ApprovalAnswer"
           }
         }
@@ -5671,6 +5827,9 @@
           },
           "urn:qauth:ia:admin_enrolment:v1-rc.0": {
             "$ref": "#/components/schemas/AdminEnrolmentPersonalData"
+          },
+          "urn:qauth:ia:account_setup:v1-rc.0": {
+            "$ref": "#/components/schemas/AccountSetupPersonalData"
           },
           "urn:qauth:ia:approval:v1-rc.0": {
             "$ref": "#/components/schemas/ApprovalPersonalData"
@@ -8457,6 +8616,299 @@
         "required": [
           "user"
         ],
+        "additionalProperties": false
+      },
+      "AccountSetupParams": {
+        "type": "object",
+        "properties": {
+          "password": {
+            "type": "object",
+            "description": "Present when the account may set a password: the policy’s bounds and, after a refused answer, why it was refused.",
+            "properties": {
+              "min_length": {
+                "type": "integer",
+                "minimum": 8,
+                "maximum": 256,
+                "description": "The shortest password the policy accepts, in code points."
+              },
+              "max_length": {
+                "type": "integer",
+                "minimum": 8,
+                "maximum": 256,
+                "description": "The longest password the policy accepts."
+              },
+              "reasons": {
+                "type": "array",
+                "description": "After a refused password: why the policy refused it.",
+                "minItems": 1,
+                "maxItems": 4,
+                "uniqueItems": true,
+                "items": {
+                  "type": "string",
+                  "enum": [
+                    "too_short",
+                    "too_long",
+                    "blocklisted",
+                    "too_weak"
+                  ],
+                  "description": "One reason."
+                }
+              }
+            },
+            "required": [
+              "min_length",
+              "max_length"
+            ],
+            "additionalProperties": false
+          },
+          "options": {
+            "type": "object",
+            "properties": {
+              "challenge": {
+                "type": "string",
+                "minLength": 43,
+                "maxLength": 128,
+                "pattern": "^[A-Za-z0-9_-]{43,128}$",
+                "description": "The challenge, at least 32 random bytes."
+              },
+              "rp": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 253,
+                    "pattern": "^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\\.)*[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$",
+                    "description": "The relying party ID: the realm’s host."
+                  },
+                  "name": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 64,
+                    "pattern": "^[^<>\\p{C}\\p{Z}\\u115F\\u1160\\u3164\\uFFA0](?:[^<>\\p{C}\\p{Zl}\\p{Zp}\\u115F\\u1160\\u3164\\uFFA0]*[^<>\\p{C}\\p{Z}\\u115F\\u1160\\u3164\\uFFA0])?$",
+                    "x-qauth-display": "realm",
+                    "description": "The realm’s display name."
+                  }
+                },
+                "required": [
+                  "id",
+                  "name"
+                ],
+                "additionalProperties": false
+              },
+              "pubKeyCredParams": {
+                "type": "array",
+                "minItems": 1,
+                "maxItems": 8,
+                "description": "The COSE algorithms the server accepts, preferred first.",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "type": {
+                      "const": "public-key"
+                    },
+                    "alg": {
+                      "type": "integer",
+                      "enum": [
+                        -8,
+                        -7,
+                        -257
+                      ],
+                      "description": "EdDSA, ES256 or RS256."
+                    }
+                  },
+                  "required": [
+                    "type",
+                    "alg"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "timeout": {
+                "type": "integer",
+                "minimum": 1000,
+                "maximum": 600000,
+                "description": "How long the ceremony may take, in milliseconds."
+              },
+              "authenticatorSelection": {
+                "type": "object",
+                "properties": {
+                  "residentKey": {
+                    "const": "required",
+                    "description": "A passkey is discoverable."
+                  },
+                  "userVerification": {
+                    "const": "required"
+                  }
+                },
+                "required": [
+                  "residentKey",
+                  "userVerification"
+                ],
+                "additionalProperties": false
+              },
+              "attestation": {
+                "const": "none",
+                "description": "QAuth asks for no attestation and claims nothing about the key store."
+              }
+            },
+            "required": [
+              "challenge",
+              "rp",
+              "pubKeyCredParams",
+              "authenticatorSelection",
+              "attestation"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "additionalProperties": false,
+        "x-qauth-step": {
+          "name": "urn:qauth:ia:account_setup:v1-rc.0",
+          "transports": [
+            "interaction"
+          ],
+          "errors": [
+            "password_rejected",
+            "invalid_credentials"
+          ],
+          "amr": []
+        }
+      },
+      "AccountSetupAnswer": {
+        "type": "object",
+        "description": "An answer to `urn:qauth:ia:account_setup:v1-rc.0`.",
+        "properties": {
+          "type": {
+            "const": "urn:qauth:ia:account_setup:v1-rc.0",
+            "description": "The step this request answers."
+          },
+          "csrf": {
+            "$ref": "#/components/schemas/Csrf"
+          },
+          "new_password": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 256,
+            "description": "The new password. Sent alone, when the step offers `password`."
+          },
+          "webauthn_response": {
+            "type": "string",
+            "minLength": 2,
+            "maxLength": 16384,
+            "contentMediaType": "application/json",
+            "contentSchema": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string"
+                },
+                "rawId": {
+                  "type": "string"
+                },
+                "type": {
+                  "const": "public-key"
+                },
+                "response": {
+                  "type": "object",
+                  "properties": {
+                    "clientDataJSON": {
+                      "type": "string"
+                    },
+                    "attestationObject": {
+                      "type": "string"
+                    },
+                    "transports": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    }
+                  },
+                  "required": [
+                    "clientDataJSON",
+                    "attestationObject"
+                  ]
+                },
+                "authenticatorAttachment": {
+                  "type": "string"
+                },
+                "clientExtensionResults": {
+                  "type": "object"
+                }
+              },
+              "required": [
+                "id",
+                "rawId",
+                "type",
+                "response",
+                "clientExtensionResults"
+              ]
+            },
+            "description": "The registration response, `PublicKeyCredential.toJSON()` (WebAuthn Level 3), as a JSON string. It is a string on both transports, so a form post carries it in one field (ADR-017 Decision 3)."
+          },
+          "nickname": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "pattern": "^[^<>\\p{C}\\p{Z}\\u115F\\u1160\\u3164\\uFFA0](?:[^<>\\p{C}\\p{Zl}\\p{Zp}\\u115F\\u1160\\u3164\\uFFA0]*[^<>\\p{C}\\p{Z}\\u115F\\u1160\\u3164\\uFFA0])?$",
+            "x-qauth-display": "account",
+            "description": "The name the person gives the new passkey, so they can tell it apart on their account page, such as \"Work laptop\". Read only beside `webauthn_response`; without it the passkey has no name until the person gives it one. At most 64 characters."
+          }
+        },
+        "required": [
+          "type",
+          "csrf"
+        ],
+        "additionalProperties": false
+      },
+      "AccountSetupPersonalData": {
+        "type": "object",
+        "description": "With `password`: the address the password signs in with. With `options`: the user entity the passkey is created for.",
+        "properties": {
+          "identifier": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 254,
+            "pattern": "^[^<>\\p{C}\\p{Z}\\u115F\\u1160\\u3164\\uFFA0](?:[^<>\\p{C}\\p{Zl}\\p{Zp}\\u115F\\u1160\\u3164\\uFFA0]*[^<>\\p{C}\\p{Z}\\u115F\\u1160\\u3164\\uFFA0])?$",
+            "x-qauth-display": "account",
+            "description": "The identifier of the account this transaction is for. Before a first factor succeeds it is the identifier exactly as the person gave it, after the one normalisation every input gets, whether or not an account holds it, so it tells nothing about which accounts exist; the form the account holds appears only after authentication. Personal data: only the personal-data read returns it."
+          },
+          "user": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 86,
+                "pattern": "^[A-Za-z0-9_-]{1,86}$",
+                "description": "The user handle: an opaque id, at most 64 bytes."
+              },
+              "name": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 64,
+                "pattern": "^[^<>\\p{C}\\p{Z}\\u115F\\u1160\\u3164\\uFFA0](?:[^<>\\p{C}\\p{Zl}\\p{Zp}\\u115F\\u1160\\u3164\\uFFA0]*[^<>\\p{C}\\p{Z}\\u115F\\u1160\\u3164\\uFFA0])?$",
+                "x-qauth-display": "account",
+                "description": "The account name the authenticator shows."
+              },
+              "displayName": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 64,
+                "pattern": "^[^<>\\p{C}\\p{Z}\\u115F\\u1160\\u3164\\uFFA0](?:[^<>\\p{C}\\p{Zl}\\p{Zp}\\u115F\\u1160\\u3164\\uFFA0]*[^<>\\p{C}\\p{Z}\\u115F\\u1160\\u3164\\uFFA0])?$",
+                "x-qauth-display": "account",
+                "description": "The display name the authenticator shows."
+              }
+            },
+            "required": [
+              "id",
+              "name",
+              "displayName"
+            ],
+            "additionalProperties": false
+          }
+        },
         "additionalProperties": false
       },
       "ApprovalParams": {

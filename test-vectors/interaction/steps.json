@@ -1603,6 +1603,128 @@
       }
     },
     {
+      "id": "account-setup",
+      "input": {
+        "step": {
+          "type": "urn:qauth:ia:account_setup:v1-rc.0",
+          "params": {
+            "password": {
+              "min_length": 15,
+              "max_length": 256,
+              "reasons": ["too_short"]
+            },
+            "options": {
+              "challenge": "Qm9vbGVhbi1ub3QtYS1yZWFsLWNoYWxsZW5nZS0zMmI",
+              "rp": {
+                "id": "auth.example.com",
+                "name": "Example"
+              },
+              "pubKeyCredParams": [
+                {
+                  "type": "public-key",
+                  "alg": -8
+                },
+                {
+                  "type": "public-key",
+                  "alg": -7
+                },
+                {
+                  "type": "public-key",
+                  "alg": -257
+                }
+              ],
+              "timeout": 300000,
+              "authenticatorSelection": {
+                "residentKey": "required",
+                "userVerification": "required"
+              },
+              "attestation": "none"
+            }
+          },
+          "answer": {
+            "new_password": "correct horse battery staple"
+          },
+          "personal": {
+            "identifier": "ada@example.com",
+            "user": {
+              "id": "dXNlci1oYW5kbGUtYWRh",
+              "name": "ada@example.com",
+              "displayName": "ada@example.com"
+            }
+          },
+          "error": "password_rejected",
+          "amr": []
+        },
+        "alternatives": [],
+        "fipa": {
+          "iss": "https://auth.example.com",
+          "auth_session": "YXV0aC1zZXNzaW9uLWhhbmRsZS1vZi0zMi1ieXRlcyE",
+          "interaction_types_supported": [
+            "urn:qauth:ia:identifier:v1-rc.0",
+            "urn:qauth:ia:password:v1-rc.0",
+            "urn:qauth:ia:email_code:v1-rc.0",
+            "urn:qauth:ia:new_password:v1-rc.0",
+            "urn:qauth:ia:password_reset:v1-rc.0",
+            "urn:qauth:ia:captcha:v1-rc.0",
+            "urn:qauth:ia:webauthn_get:v1-rc.0",
+            "urn:qauth:ia:webauthn_create:v1-rc.0",
+            "urn:qauth:ia:totp:v1-rc.0",
+            "urn:qauth:ia:account_setup:v1-rc.0"
+          ]
+        }
+      },
+      "expected": {
+        "interaction": {
+          "step": "urn:qauth:ia:account_setup:v1-rc.0",
+          "error": "password_rejected",
+          "alternatives": [],
+          "params": {
+            "urn:qauth:ia:account_setup:v1-rc.0": {
+              "password": {
+                "min_length": 15,
+                "max_length": 256,
+                "reasons": ["too_short"]
+              },
+              "options": {
+                "challenge": "Qm9vbGVhbi1ub3QtYS1yZWFsLWNoYWxsZW5nZS0zMmI",
+                "rp": {
+                  "id": "auth.example.com",
+                  "name": "Example"
+                },
+                "pubKeyCredParams": [
+                  {
+                    "type": "public-key",
+                    "alg": -8
+                  },
+                  {
+                    "type": "public-key",
+                    "alg": -7
+                  },
+                  {
+                    "type": "public-key",
+                    "alg": -257
+                  }
+                ],
+                "timeout": 300000,
+                "authenticatorSelection": {
+                  "residentKey": "required",
+                  "userVerification": "required"
+                },
+                "attestation": "none"
+              }
+            }
+          }
+        },
+        "fipa": {
+          "status": 403,
+          "body": {
+            "error": "redirect_to_web",
+            "iss": "https://auth.example.com"
+          }
+        }
+      }
+    },
+    {
       "id": "approval",
       "input": {
         "step": {
