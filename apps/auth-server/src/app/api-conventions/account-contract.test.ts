@@ -43,7 +43,7 @@ describe('the account API contract document', () => {
   it('is refused by that schema when broken, so the check is not vacuous', () => {
     const validate = openApiDocumentValidator();
     const broken = structuredClone(document) as { paths: Operations };
-    const read = broken.paths['/account/v1-rc.0/profile']?.['get'];
+    const read = broken.paths['/account/v1-rc.1/profile']?.['get'];
     if (read === undefined) throw new Error('no profile read');
     read['responses'] = 'none';
     expect(validate(broken)).toBe(false);

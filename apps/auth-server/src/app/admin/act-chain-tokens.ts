@@ -5,7 +5,7 @@
  * There is no impersonation. An admin who acts for a user gets an act-chain
  * token: `sub` is the user, `act` names the admin with its `sub`, `iss` and
  * `client_id`. The token is for the account API alone
- * (`urn:qauth:aud:account:v1-rc.0`), lives at most ten minutes, is bound to
+ * (`urn:qauth:aud:account:v1-rc.1`), lives at most ten minutes, is bound to
  * the admin's own DPoP key and carries no `auth_time`, so it never counts as
  * the user's sign-in. No password, session or cookie of the user is created.
  *

@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://docs.qauth.dev/schemas/events/user.upstream_unlinked.v1-rc.0.json",
   "title": "urn:qauth:event:user.upstream_unlinked:v1-rc.0",
-  "description": "The user.upstream_unlinked event, v1-rc.0. A person removed an upstream identity from their account through the account API, after a fresh sign-in. The account no longer signs in through that provider; the attributes the provider gave stay. The person is told by email.",
+  "description": "The user.upstream_unlinked event, v1-rc.0. A person removed an upstream identity from their account through the account API, after a fresh sign-in. The account no longer signs in through that provider; the attributes the provider gave stay. The person is told by email. An admin also removes one through the admin API (`users.linkedAccounts.delete`), with an approval; the actor is then the admin.",
   "type": "object",
   "properties": {
     "id": {

@@ -32,6 +32,710 @@
       },
       "ref": "#619",
       "release": "v0.3.0"
+    },
+    {
+      "surface": "openapi",
+      "change": {
+        "rule": "api-path-removed-without-deprecation",
+        "operation": "GET /account/v1-rc.0/consents",
+        "fingerprint": "d7247b88e3de",
+        "text": "api path removed without deprecation"
+      },
+      "ref": "#1323",
+      "release": "v0.3.0"
+    },
+    {
+      "surface": "openapi",
+      "change": {
+        "rule": "api-path-removed-without-deprecation",
+        "operation": "DELETE /account/v1-rc.0/consents/{consentId}",
+        "fingerprint": "ac75bb27c433",
+        "text": "api path removed without deprecation"
+      },
+      "ref": "#1323",
+      "release": "v0.3.0"
+    },
+    {
+      "surface": "openapi",
+      "change": {
+        "rule": "api-path-removed-without-deprecation",
+        "operation": "GET /account/v1-rc.0/linked-accounts",
+        "fingerprint": "8e4750348292",
+        "text": "api path removed without deprecation"
+      },
+      "ref": "#1323",
+      "release": "v0.3.0"
+    },
+    {
+      "surface": "openapi",
+      "change": {
+        "rule": "api-path-removed-without-deprecation",
+        "operation": "DELETE /account/v1-rc.0/linked-accounts/{linkedAccountId}",
+        "fingerprint": "a69270554acd",
+        "text": "api path removed without deprecation"
+      },
+      "ref": "#1323",
+      "release": "v0.3.0"
+    },
+    {
+      "surface": "openapi",
+      "change": {
+        "rule": "api-path-removed-without-deprecation",
+        "operation": "GET /account/v1-rc.0/passkeys",
+        "fingerprint": "c42335ded5bc",
+        "text": "api path removed without deprecation"
+      },
+      "ref": "#1323",
+      "release": "v0.3.0"
+    },
+    {
+      "surface": "openapi",
+      "change": {
+        "rule": "api-path-removed-without-deprecation",
+        "operation": "DELETE /account/v1-rc.0/passkeys/{passkeyId}",
+        "fingerprint": "b50fa00ea2d9",
+        "text": "api path removed without deprecation"
+      },
+      "ref": "#1323",
+      "release": "v0.3.0"
+    },
+    {
+      "surface": "openapi",
+      "change": {
+        "rule": "api-path-removed-without-deprecation",
+        "operation": "GET /account/v1-rc.0/passkeys/{passkeyId}",
+        "fingerprint": "f6244c139edc",
+        "text": "api path removed without deprecation"
+      },
+      "ref": "#1323",
+      "release": "v0.3.0"
+    },
+    {
+      "surface": "openapi",
+      "change": {
+        "rule": "api-path-removed-without-deprecation",
+        "operation": "PATCH /account/v1-rc.0/passkeys/{passkeyId}",
+        "fingerprint": "b15551c42ab1",
+        "text": "api path removed without deprecation"
+      },
+      "ref": "#1323",
+      "release": "v0.3.0"
+    },
+    {
+      "surface": "openapi",
+      "change": {
+        "rule": "api-path-removed-without-deprecation",
+        "operation": "POST /account/v1-rc.0/password/change",
+        "fingerprint": "feee30607b71",
+        "text": "api path removed without deprecation"
+      },
+      "ref": "#1323",
+      "release": "v0.3.0"
+    },
+    {
+      "surface": "openapi",
+      "change": {
+        "rule": "api-path-removed-without-deprecation",
+        "operation": "GET /account/v1-rc.0/recovery-codes",
+        "fingerprint": "65c21e046037",
+        "text": "api path removed without deprecation"
+      },
+      "ref": "#1323",
+      "release": "v0.3.0"
+    },
+    {
+      "surface": "openapi",
+      "change": {
+        "rule": "api-path-removed-without-deprecation",
+        "operation": "POST /account/v1-rc.0/recovery-codes/regenerate",
+        "fingerprint": "220a5730a384",
+        "text": "api path removed without deprecation"
+      },
+      "ref": "#1323",
+      "release": "v0.3.0"
+    },
+    {
+      "surface": "openapi",
+      "change": {
+        "rule": "api-path-removed-without-deprecation",
+        "operation": "GET /account/v1-rc.0/sessions",
+        "fingerprint": "f7a82776a5ca",
+        "text": "api path removed without deprecation"
+      },
+      "ref": "#1323",
+      "release": "v0.3.0"
+    },
+    {
+      "surface": "openapi",
+      "change": {
+        "rule": "api-path-removed-without-deprecation",
+        "operation": "POST /account/v1-rc.0/sessions/end-all",
+        "fingerprint": "e9265f23fc73",
+        "text": "api path removed without deprecation"
+      },
+      "ref": "#1323",
+      "release": "v0.3.0"
+    },
+    {
+      "surface": "openapi",
+      "change": {
+        "rule": "api-path-removed-without-deprecation",
+        "operation": "DELETE /account/v1-rc.0/sessions/{sessionId}",
+        "fingerprint": "58ad8d992cb2",
+        "text": "api path removed without deprecation"
+      },
+      "ref": "#1323",
+      "release": "v0.3.0"
+    },
+    {
+      "surface": "openapi",
+      "change": {
+        "rule": "api-path-removed-without-deprecation",
+        "operation": "GET /account/v1-rc.0/sign-in-methods",
+        "fingerprint": "8846a3ce2b36",
+        "text": "api path removed without deprecation"
+      },
+      "ref": "#1323",
+      "release": "v0.3.0"
+    },
+    {
+      "surface": "openapi",
+      "change": {
+        "rule": "api-path-removed-without-deprecation",
+        "operation": "DELETE /account/v1-rc.0/totp",
+        "fingerprint": "537e5b44299c",
+        "text": "api path removed without deprecation"
+      },
+      "ref": "#1323",
+      "release": "v0.3.0"
+    },
+    {
+      "surface": "openapi",
+      "change": {
+        "rule": "api-path-removed-without-deprecation",
+        "operation": "POST /account/v1-rc.0/totp/enrollment",
+        "fingerprint": "39df0686985a",
+        "text": "api path removed without deprecation"
+      },
+      "ref": "#1323",
+      "release": "v0.3.0"
+    },
+    {
+      "surface": "openapi",
+      "change": {
+        "rule": "api-path-removed-without-deprecation",
+        "operation": "POST /account/v1-rc.0/totp/enrollment/confirm",
+        "fingerprint": "f683d75af956",
+        "text": "api path removed without deprecation"
+      },
+      "ref": "#1323",
+      "release": "v0.3.0"
+    },
+    {
+      "surface": "openapi-account",
+      "change": {
+        "rule": "api-path-removed-without-deprecation",
+        "operation": "GET /account/v1-rc.0/consents",
+        "fingerprint": "d7247b88e3de",
+        "text": "api path removed without deprecation"
+      },
+      "ref": "#1323",
+      "release": "v0.3.0"
+    },
+    {
+      "surface": "openapi-account",
+      "change": {
+        "rule": "api-path-removed-without-deprecation",
+        "operation": "DELETE /account/v1-rc.0/consents/{consentId}",
+        "fingerprint": "ac75bb27c433",
+        "text": "api path removed without deprecation"
+      },
+      "ref": "#1323",
+      "release": "v0.3.0"
+    },
+    {
+      "surface": "openapi-account",
+      "change": {
+        "rule": "api-path-removed-without-deprecation",
+        "operation": "GET /account/v1-rc.0/linked-accounts",
+        "fingerprint": "8e4750348292",
+        "text": "api path removed without deprecation"
+      },
+      "ref": "#1323",
+      "release": "v0.3.0"
+    },
+    {
+      "surface": "openapi-account",
+      "change": {
+        "rule": "api-path-removed-without-deprecation",
+        "operation": "DELETE /account/v1-rc.0/linked-accounts/{linkedAccountId}",
+        "fingerprint": "a69270554acd",
+        "text": "api path removed without deprecation"
+      },
+      "ref": "#1323",
+      "release": "v0.3.0"
+    },
+    {
+      "surface": "openapi-account",
+      "change": {
+        "rule": "api-path-removed-without-deprecation",
+        "operation": "GET /account/v1-rc.0/passkeys",
+        "fingerprint": "c42335ded5bc",
+        "text": "api path removed without deprecation"
+      },
+      "ref": "#1323",
+      "release": "v0.3.0"
+    },
+    {
+      "surface": "openapi-account",
+      "change": {
+        "rule": "api-path-removed-without-deprecation",
+        "operation": "DELETE /account/v1-rc.0/passkeys/{passkeyId}",
+        "fingerprint": "b50fa00ea2d9",
+        "text": "api path removed without deprecation"
+      },
+      "ref": "#1323",
+      "release": "v0.3.0"
+    },
+    {
+      "surface": "openapi-account",
+      "change": {
+        "rule": "api-path-removed-without-deprecation",
+        "operation": "GET /account/v1-rc.0/passkeys/{passkeyId}",
+        "fingerprint": "f6244c139edc",
+        "text": "api path removed without deprecation"
+      },
+      "ref": "#1323",
+      "release": "v0.3.0"
+    },
+    {
+      "surface": "openapi-account",
+      "change": {
+        "rule": "api-path-removed-without-deprecation",
+        "operation": "PATCH /account/v1-rc.0/passkeys/{passkeyId}",
+        "fingerprint": "b15551c42ab1",
+        "text": "api path removed without deprecation"
+      },
+      "ref": "#1323",
+      "release": "v0.3.0"
+    },
+    {
+      "surface": "openapi-account",
+      "change": {
+        "rule": "api-path-removed-without-deprecation",
+        "operation": "POST /account/v1-rc.0/password/change",
+        "fingerprint": "feee30607b71",
+        "text": "api path removed without deprecation"
+      },
+      "ref": "#1323",
+      "release": "v0.3.0"
+    },
+    {
+      "surface": "openapi-account",
+      "change": {
+        "rule": "api-path-removed-without-deprecation",
+        "operation": "GET /account/v1-rc.0/recovery-codes",
+        "fingerprint": "65c21e046037",
+        "text": "api path removed without deprecation"
+      },
+      "ref": "#1323",
+      "release": "v0.3.0"
+    },
+    {
+      "surface": "openapi-account",
+      "change": {
+        "rule": "api-path-removed-without-deprecation",
+        "operation": "POST /account/v1-rc.0/recovery-codes/regenerate",
+        "fingerprint": "220a5730a384",
+        "text": "api path removed without deprecation"
+      },
+      "ref": "#1323",
+      "release": "v0.3.0"
+    },
+    {
+      "surface": "openapi-account",
+      "change": {
+        "rule": "api-path-removed-without-deprecation",
+        "operation": "GET /account/v1-rc.0/sessions",
+        "fingerprint": "f7a82776a5ca",
+        "text": "api path removed without deprecation"
+      },
+      "ref": "#1323",
+      "release": "v0.3.0"
+    },
+    {
+      "surface": "openapi-account",
+      "change": {
+        "rule": "api-path-removed-without-deprecation",
+        "operation": "POST /account/v1-rc.0/sessions/end-all",
+        "fingerprint": "e9265f23fc73",
+        "text": "api path removed without deprecation"
+      },
+      "ref": "#1323",
+      "release": "v0.3.0"
+    },
+    {
+      "surface": "openapi-account",
+      "change": {
+        "rule": "api-path-removed-without-deprecation",
+        "operation": "DELETE /account/v1-rc.0/sessions/{sessionId}",
+        "fingerprint": "58ad8d992cb2",
+        "text": "api path removed without deprecation"
+      },
+      "ref": "#1323",
+      "release": "v0.3.0"
+    },
+    {
+      "surface": "openapi-account",
+      "change": {
+        "rule": "api-path-removed-without-deprecation",
+        "operation": "GET /account/v1-rc.0/sign-in-methods",
+        "fingerprint": "8846a3ce2b36",
+        "text": "api path removed without deprecation"
+      },
+      "ref": "#1323",
+      "release": "v0.3.0"
+    },
+    {
+      "surface": "openapi-account",
+      "change": {
+        "rule": "api-path-removed-without-deprecation",
+        "operation": "DELETE /account/v1-rc.0/totp",
+        "fingerprint": "537e5b44299c",
+        "text": "api path removed without deprecation"
+      },
+      "ref": "#1323",
+      "release": "v0.3.0"
+    },
+    {
+      "surface": "openapi-account",
+      "change": {
+        "rule": "api-path-removed-without-deprecation",
+        "operation": "POST /account/v1-rc.0/totp/enrollment",
+        "fingerprint": "39df0686985a",
+        "text": "api path removed without deprecation"
+      },
+      "ref": "#1323",
+      "release": "v0.3.0"
+    },
+    {
+      "surface": "openapi-account",
+      "change": {
+        "rule": "api-path-removed-without-deprecation",
+        "operation": "POST /account/v1-rc.0/totp/enrollment/confirm",
+        "fingerprint": "f683d75af956",
+        "text": "api path removed without deprecation"
+      },
+      "ref": "#1323",
+      "release": "v0.3.0"
+    },
+    {
+      "surface": "account-api-v1",
+      "change": {
+        "rule": "api-path-removed-without-deprecation",
+        "operation": "POST /account/v1-rc.0/address-change",
+        "fingerprint": "beeb71713983",
+        "text": "api path removed without deprecation"
+      },
+      "ref": "#1323",
+      "release": "v0.3.0"
+    },
+    {
+      "surface": "account-api-v1",
+      "change": {
+        "rule": "api-path-removed-without-deprecation",
+        "operation": "POST /account/v1-rc.0/address-change/confirm",
+        "fingerprint": "5bb6abc5e9dc",
+        "text": "api path removed without deprecation"
+      },
+      "ref": "#1323",
+      "release": "v0.3.0"
+    },
+    {
+      "surface": "account-api-v1",
+      "change": {
+        "rule": "api-path-removed-without-deprecation",
+        "operation": "GET /account/v1-rc.0/addresses",
+        "fingerprint": "8ed5c48ae9d8",
+        "text": "api path removed without deprecation"
+      },
+      "ref": "#1323",
+      "release": "v0.3.0"
+    },
+    {
+      "surface": "account-api-v1",
+      "change": {
+        "rule": "api-path-removed-without-deprecation",
+        "operation": "GET /account/v1-rc.0/consents",
+        "fingerprint": "d7247b88e3de",
+        "text": "api path removed without deprecation"
+      },
+      "ref": "#1323",
+      "release": "v0.3.0"
+    },
+    {
+      "surface": "account-api-v1",
+      "change": {
+        "rule": "api-path-removed-without-deprecation",
+        "operation": "DELETE /account/v1-rc.0/consents/{consentId}",
+        "fingerprint": "ac75bb27c433",
+        "text": "api path removed without deprecation"
+      },
+      "ref": "#1323",
+      "release": "v0.3.0"
+    },
+    {
+      "surface": "account-api-v1",
+      "change": {
+        "rule": "api-path-removed-without-deprecation",
+        "operation": "GET /account/v1-rc.0/deletion",
+        "fingerprint": "b6bf7cb9438b",
+        "text": "api path removed without deprecation"
+      },
+      "ref": "#1323",
+      "release": "v0.3.0"
+    },
+    {
+      "surface": "account-api-v1",
+      "change": {
+        "rule": "api-path-removed-without-deprecation",
+        "operation": "POST /account/v1-rc.0/deletion",
+        "fingerprint": "622214de21a9",
+        "text": "api path removed without deprecation"
+      },
+      "ref": "#1323",
+      "release": "v0.3.0"
+    },
+    {
+      "surface": "account-api-v1",
+      "change": {
+        "rule": "api-path-removed-without-deprecation",
+        "operation": "GET /account/v1-rc.0/linked-accounts",
+        "fingerprint": "8e4750348292",
+        "text": "api path removed without deprecation"
+      },
+      "ref": "#1323",
+      "release": "v0.3.0"
+    },
+    {
+      "surface": "account-api-v1",
+      "change": {
+        "rule": "api-path-removed-without-deprecation",
+        "operation": "DELETE /account/v1-rc.0/linked-accounts/{linkedAccountId}",
+        "fingerprint": "a69270554acd",
+        "text": "api path removed without deprecation"
+      },
+      "ref": "#1323",
+      "release": "v0.3.0"
+    },
+    {
+      "surface": "account-api-v1",
+      "change": {
+        "rule": "api-path-removed-without-deprecation",
+        "operation": "GET /account/v1-rc.0/notification-preferences",
+        "fingerprint": "edcaed63d0d9",
+        "text": "api path removed without deprecation"
+      },
+      "ref": "#1323",
+      "release": "v0.3.0"
+    },
+    {
+      "surface": "account-api-v1",
+      "change": {
+        "rule": "api-path-removed-without-deprecation",
+        "operation": "GET /account/v1-rc.0/passkeys",
+        "fingerprint": "c42335ded5bc",
+        "text": "api path removed without deprecation"
+      },
+      "ref": "#1323",
+      "release": "v0.3.0"
+    },
+    {
+      "surface": "account-api-v1",
+      "change": {
+        "rule": "api-path-removed-without-deprecation",
+        "operation": "DELETE /account/v1-rc.0/passkeys/{passkeyId}",
+        "fingerprint": "b50fa00ea2d9",
+        "text": "api path removed without deprecation"
+      },
+      "ref": "#1323",
+      "release": "v0.3.0"
+    },
+    {
+      "surface": "account-api-v1",
+      "change": {
+        "rule": "api-path-removed-without-deprecation",
+        "operation": "GET /account/v1-rc.0/passkeys/{passkeyId}",
+        "fingerprint": "f6244c139edc",
+        "text": "api path removed without deprecation"
+      },
+      "ref": "#1323",
+      "release": "v0.3.0"
+    },
+    {
+      "surface": "account-api-v1",
+      "change": {
+        "rule": "api-path-removed-without-deprecation",
+        "operation": "PATCH /account/v1-rc.0/passkeys/{passkeyId}",
+        "fingerprint": "b15551c42ab1",
+        "text": "api path removed without deprecation"
+      },
+      "ref": "#1323",
+      "release": "v0.3.0"
+    },
+    {
+      "surface": "account-api-v1",
+      "change": {
+        "rule": "api-path-removed-without-deprecation",
+        "operation": "POST /account/v1-rc.0/password/change",
+        "fingerprint": "feee30607b71",
+        "text": "api path removed without deprecation"
+      },
+      "ref": "#1323",
+      "release": "v0.3.0"
+    },
+    {
+      "surface": "account-api-v1",
+      "change": {
+        "rule": "api-path-removed-without-deprecation",
+        "operation": "GET /account/v1-rc.0/profile",
+        "fingerprint": "f9947c02f540",
+        "text": "api path removed without deprecation"
+      },
+      "ref": "#1323",
+      "release": "v0.3.0"
+    },
+    {
+      "surface": "account-api-v1",
+      "change": {
+        "rule": "api-path-removed-without-deprecation",
+        "operation": "PATCH /account/v1-rc.0/profile",
+        "fingerprint": "cc474527e14d",
+        "text": "api path removed without deprecation"
+      },
+      "ref": "#1323",
+      "release": "v0.3.0"
+    },
+    {
+      "surface": "account-api-v1",
+      "change": {
+        "rule": "api-path-removed-without-deprecation",
+        "operation": "GET /account/v1-rc.0/recovery-codes",
+        "fingerprint": "65c21e046037",
+        "text": "api path removed without deprecation"
+      },
+      "ref": "#1323",
+      "release": "v0.3.0"
+    },
+    {
+      "surface": "account-api-v1",
+      "change": {
+        "rule": "api-path-removed-without-deprecation",
+        "operation": "POST /account/v1-rc.0/recovery-codes/regenerate",
+        "fingerprint": "220a5730a384",
+        "text": "api path removed without deprecation"
+      },
+      "ref": "#1323",
+      "release": "v0.3.0"
+    },
+    {
+      "surface": "account-api-v1",
+      "change": {
+        "rule": "api-path-removed-without-deprecation",
+        "operation": "GET /account/v1-rc.0/security-log",
+        "fingerprint": "98f4f04e6388",
+        "text": "api path removed without deprecation"
+      },
+      "ref": "#1323",
+      "release": "v0.3.0"
+    },
+    {
+      "surface": "account-api-v1",
+      "change": {
+        "rule": "api-path-removed-without-deprecation",
+        "operation": "POST /account/v1-rc.0/security-log/{entryId}/report",
+        "fingerprint": "7eb1346da9e8",
+        "text": "api path removed without deprecation"
+      },
+      "ref": "#1323",
+      "release": "v0.3.0"
+    },
+    {
+      "surface": "account-api-v1",
+      "change": {
+        "rule": "api-path-removed-without-deprecation",
+        "operation": "GET /account/v1-rc.0/sessions",
+        "fingerprint": "f7a82776a5ca",
+        "text": "api path removed without deprecation"
+      },
+      "ref": "#1323",
+      "release": "v0.3.0"
+    },
+    {
+      "surface": "account-api-v1",
+      "change": {
+        "rule": "api-path-removed-without-deprecation",
+        "operation": "POST /account/v1-rc.0/sessions/end-all",
+        "fingerprint": "e9265f23fc73",
+        "text": "api path removed without deprecation"
+      },
+      "ref": "#1323",
+      "release": "v0.3.0"
+    },
+    {
+      "surface": "account-api-v1",
+      "change": {
+        "rule": "api-path-removed-without-deprecation",
+        "operation": "DELETE /account/v1-rc.0/sessions/{sessionId}",
+        "fingerprint": "58ad8d992cb2",
+        "text": "api path removed without deprecation"
+      },
+      "ref": "#1323",
+      "release": "v0.3.0"
+    },
+    {
+      "surface": "account-api-v1",
+      "change": {
+        "rule": "api-path-removed-without-deprecation",
+        "operation": "GET /account/v1-rc.0/sign-in-methods",
+        "fingerprint": "8846a3ce2b36",
+        "text": "api path removed without deprecation"
+      },
+      "ref": "#1323",
+      "release": "v0.3.0"
+    },
+    {
+      "surface": "account-api-v1",
+      "change": {
+        "rule": "api-path-removed-without-deprecation",
+        "operation": "DELETE /account/v1-rc.0/totp",
+        "fingerprint": "537e5b44299c",
+        "text": "api path removed without deprecation"
+      },
+      "ref": "#1323",
+      "release": "v0.3.0"
+    },
+    {
+      "surface": "account-api-v1",
+      "change": {
+        "rule": "api-path-removed-without-deprecation",
+        "operation": "POST /account/v1-rc.0/totp/enrollment",
+        "fingerprint": "39df0686985a",
+        "text": "api path removed without deprecation"
+      },
+      "ref": "#1323",
+      "release": "v0.3.0"
+    },
+    {
+      "surface": "account-api-v1",
+      "change": {
+        "rule": "api-path-removed-without-deprecation",
+        "operation": "POST /account/v1-rc.0/totp/enrollment/confirm",
+        "fingerprint": "f683d75af956",
+        "text": "api path removed without deprecation"
+      },
+      "ref": "#1323",
+      "release": "v0.3.0"
     }
   ]
 }

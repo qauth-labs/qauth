@@ -5,14 +5,14 @@ every operation a signed-in person manages their own account with, written down 
 console or any handler. Pure data and schema builders, with no I/O.
 
 The published reference is the docs page `reference/account-api` (generated from this library) and
-the OpenAPI 3.1 document `apps/docs-site/public/account/v1-rc.0/openapi.json`. The typed client in
+the OpenAPI 3.1 document `apps/docs-site/public/account/v1-rc.1/openapi.json`. The typed client in
 `libs/shared/account-client` is generated from that document.
 
 ## What it holds
 
 | Module                       | What                                                                                                     |
 | ---------------------------- | -------------------------------------------------------------------------------------------------------- |
-| `lib/identifiers.ts`         | The version label `v1-rc.0`, the path prefix, the audience, the fresh-authentication and act-chain rules |
+| `lib/identifiers.ts`         | The version label `v1-rc.1`, the path prefix, the audience, the fresh-authentication and act-chain rules |
 | `lib/operations.ts`          | Every operation: path, permission, fresh authentication, act-chain rule, body, codes, one example        |
 | `lib/schemas.ts`             | The component schemas, under the display rule of the Interaction API's `schema-kit`                      |
 | `lib/problems.ts`            | The problem codes, the status each is sent with, the field-error and password-rejection reasons          |

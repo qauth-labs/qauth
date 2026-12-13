@@ -102,8 +102,9 @@ export const SECURITY_LOG_KINDS = {
     reportable: false,
   },
   credential_removed: {
-    description: 'A passkey or an authenticator app (TOTP) was removed from the account.',
-    sources: [registered('user.credential_removed')],
+    description:
+      'A passkey, an authenticator app (TOTP) or the recovery codes were removed from the account.',
+    sources: [registered('user.credential_removed'), registered('user.recovery_codes_removed')],
     reportable: false,
   },
   credential_disabled: {
@@ -135,7 +136,13 @@ export const SECURITY_LOG_KINDS = {
   },
   identifier_changed: {
     description: 'The address the account signs in with, or its contact address, changed.',
-    sources: [planned('user.identifier_changed', 690)],
+    sources: [registered('user.identifier_changed')],
+    reportable: false,
+  },
+  setup_link_issued: {
+    description:
+      'An admin issued a one-time link that sets up or resets how the account signs in. The entry never carries the link; what its use changes (a password, a passkey) is an entry of its own.',
+    sources: [registered('user.setup_link_issued')],
     reportable: false,
   },
   account_linked: {
@@ -145,7 +152,7 @@ export const SECURITY_LOG_KINDS = {
   },
   account_unlinked: {
     description: 'A wallet or an upstream account was unlinked from the account.',
-    sources: [registered('user.upstream_unlinked')],
+    sources: [registered('user.upstream_unlinked'), registered('user.wallet_unlinked')],
     reportable: false,
   },
   consent_granted: {

@@ -333,6 +333,30 @@ describe('the grants map (#498)', () => {
     }
   });
 
+  it('gives admin the credential functions of 0100 and a recovery-code summary, never a secret or a table write (#1323)', () => {
+    for (const signature of [
+      '"users_issue_setup_link"(uuid, uuid, varchar, varchar, bytea, bigint, bigint)',
+      '"user_credentials_for_removal"(uuid, uuid)',
+      '"users_remove_credential"(uuid, uuid, uuid)',
+      '"users_delete_recovery_codes"(uuid, uuid)',
+      '"users_change_password_identifier"(uuid, uuid, varchar)',
+    ]) {
+      expect(FUNCTION_GRANTS[signature], signature).toEqual(['admin']);
+    }
+    for (const table of ['user_credentials', 'user_recovery_codes', 'user_invitations']) {
+      expect(
+        privilegesOf('admin', table).filter((privilege) => privilege !== 'SELECT'),
+        table
+      ).toEqual([]);
+    }
+    expect(COLUMN_GRANTS['user_recovery_codes']?.admin).toEqual([
+      'realm_id',
+      'user_id',
+      'created_at',
+      'used_at',
+    ]);
+  });
+
   it("lets admin manage any client of a realm and revoke a client's tokens, never issue one (#632)", () => {
     expect(privilegesOf('admin', 'oauth_clients')).toEqual([
       'SELECT',

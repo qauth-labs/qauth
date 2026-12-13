@@ -50,6 +50,15 @@ const EVERY_MAIL: readonly EngineMail[] = [
   { template: 'upstream_linked', providerName: 'Example Corp' },
   { template: 'upstream_unlinked', providerName: 'Example Corp' },
   { template: 'invitation', setupToken: PASS, expiresInSeconds: 86_400 },
+  { template: 'passkey_removed', by: 'admin' },
+  { template: 'totp_removed', by: 'admin' },
+  { template: 'upstream_unlinked', providerName: 'Example Corp', by: 'admin' },
+  { template: 'account_link', kind: 'setup', setupToken: PASS, expiresInSeconds: 86_400 },
+  { template: 'account_link', kind: 'reset', setupToken: PASS, expiresInSeconds: 3_600 },
+  { template: 'admin_account_change', change: 'link_copied' },
+  { template: 'admin_account_change', change: 'identifier_changed' },
+  { template: 'admin_account_change', change: 'recovery_codes_removed' },
+  { template: 'admin_account_change', change: 'wallet_unlinked' },
 ];
 
 /** The attached QAuth logo's reference: a part of the message, not a link out of it. */
@@ -135,6 +144,129 @@ describe('the engine mail registry (#637)', () => {
       )
     ).rejects.toBeInstanceOf(EngineMailError);
   });
+
+  it.each([
+    ['setup', 'Set up how you sign in', 'set up the account'],
+    ['reset', 'Reset your password', 'reset the account'],
+  ] as const)(
+    'puts the %s link of an account on the realm’s auth server, never under /ui/ (#1323)',
+    async (kind, subject, forward) => {
+      const mail = {
+        template: 'account_link',
+        kind,
+        setupToken: PASS,
+        expiresInSeconds: 604_800,
+      } as const;
+      const rendered = await renderEngineMail(mail, {
+        baseUrl: BASE_URL,
+        brand: DEFAULT_MAIL_BRAND,
+      });
+      const links = linksOf(rendered.html, rendered.text);
+      expect(links.length).toBeGreaterThan(0);
+      for (const link of links) {
+        expect(link).toBe(`${BASE_URL}${MAIL_PASS_PATH}?pass=${PASS}`);
+      }
+      expect(rendered.subject).toBe(subject);
+      expect(rendered.subject).not.toContain(PASS);
+      expect(rendered.text.replace(/\s+/g, ' ')).toContain(forward);
+      expect(rendered.text).toContain('7 days');
+      expect(engineMailCarriesCode(mail)).toBe(false);
+      expect(isSwitchedOffByRealm('account_link', new Set(ENGINE_MAIL_NAMES))).toBe(false);
+    }
+  );
+
+  it('refuses an account link whose token, kind or lifetime is out of shape (#1323)', async () => {
+    const context = { baseUrl: BASE_URL, brand: DEFAULT_MAIL_BRAND };
+    const good = {
+      template: 'account_link',
+      kind: 'setup',
+      setupToken: PASS,
+      expiresInSeconds: 60,
+    };
+    for (const bad of [
+      { ...good, setupToken: 'short' },
+      { ...good, kind: 'other' },
+      { ...good, expiresInSeconds: 604_801 },
+    ]) {
+      await expect(renderEngineMail(bad as unknown as EngineMail, context)).rejects.toBeInstanceOf(
+        EngineMailError
+      );
+    }
+  });
+
+  it.each([
+    ['link_copied', 'A sign-in link was created for your account', 'rather than mailing it'],
+    [
+      'identifier_changed',
+      'The email address of your account was changed',
+      'no longer signs in to the account',
+    ],
+    ['recovery_codes_removed', 'Your recovery codes were removed', 'None of them works'],
+    ['wallet_unlinked', 'A wallet was unlinked from your account', 'It no longer signs in'],
+  ] as const)(
+    'sends the administrator notice %s, with no link and no switch (#1323)',
+    async (change, subject, says) => {
+      const mail = { template: 'admin_account_change', change } as const;
+      const rendered = await renderEngineMail(mail, {
+        baseUrl: BASE_URL,
+        brand: DEFAULT_MAIL_BRAND,
+      });
+      expect(rendered.subject).toBe(subject);
+      const text = rendered.text.replace(/\s+/g, ' ');
+      expect(text).toContain(says);
+      expect(text).toContain('administrator of this service');
+      expect(linksOf(rendered.html, rendered.text)).toEqual([]);
+      expect(engineMailCarriesCode(mail)).toBe(false);
+      expect(isSwitchedOffByRealm('admin_account_change', new Set(ENGINE_MAIL_NAMES))).toBe(false);
+    }
+  );
+
+  it('refuses an administrator notice for a change it does not know (#1323)', async () => {
+    await expect(
+      renderEngineMail({ template: 'admin_account_change', change: 'other' } as never, {
+        baseUrl: BASE_URL,
+        brand: DEFAULT_MAIL_BRAND,
+      })
+    ).rejects.toBeInstanceOf(EngineMailError);
+  });
+
+  it.each([
+    [{ template: 'passkey_removed' }, { template: 'passkey_removed', by: 'admin' }],
+    [{ template: 'totp_removed' }, { template: 'totp_removed', by: 'admin' }],
+    [
+      { template: 'upstream_unlinked', providerName: 'Example Corp' },
+      { template: 'upstream_unlinked', providerName: 'Example Corp', by: 'admin' },
+    ],
+  ] as const)(
+    'says an administrator removed it, not the account page, for %j with by: admin (#1323)',
+    async (owner, admin) => {
+      const context = { baseUrl: BASE_URL, brand: DEFAULT_MAIL_BRAND };
+      const own = await renderEngineMail(owner, context);
+      const byAdmin = await renderEngineMail(admin, context);
+      const text = byAdmin.text.replace(/\s+/g, ' ');
+      expect(text).toContain('An administrator of this service');
+      expect(text).toContain('If you did not ask for this, tell the administrator');
+      expect(text).not.toContain('account page');
+      expect(text).not.toContain('someone');
+      expect(byAdmin.subject).toBe(own.subject);
+      expect(await renderEngineMail({ ...owner, by: undefined } as EngineMail, context)).toEqual(
+        own
+      );
+      expect(own.text).not.toContain('An administrator');
+    }
+  );
+
+  it.each(['passkey_removed', 'totp_removed'] as const)(
+    'refuses %s removed by anyone but an administrator (#1323)',
+    async (template) => {
+      await expect(
+        renderEngineMail({ template, by: 'owner' } as never, {
+          baseUrl: BASE_URL,
+          brand: DEFAULT_MAIL_BRAND,
+        })
+      ).rejects.toBeInstanceOf(EngineMailError);
+    }
+  );
 
   it('loads the logo from the realm origin, with the name as its text alternative', async () => {
     const { html, images } = await renderEngineMail(

@@ -13,9 +13,9 @@
 
 /** The major version and its release-candidate number. */
 export const ACCOUNT_API_MAJOR = 1;
-export const ACCOUNT_API_RC = 0;
+export const ACCOUNT_API_RC = 1;
 
-/** `v1-rc.0`: the version label of the path, the audience and the published files. */
+/** `v1-rc.1`: the version label of the path, the audience and the published files. */
 export const ACCOUNT_API_VERSION = `v${ACCOUNT_API_MAJOR}-rc.${ACCOUNT_API_RC}` as const;
 
 /** The path prefix every operation of this version is served under. */

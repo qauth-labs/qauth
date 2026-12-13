@@ -145,6 +145,7 @@ export const ROUTE_MANIFEST: readonly RouteModule[] = [
       'roles',
       'serviceAccounts',
       'userCredentials',
+      'userRecoveryCodes',
       'users',
       'webhookSubscriptions',
     ],
@@ -254,7 +255,7 @@ export const ROUTE_MANIFEST: readonly RouteModule[] = [
   },
   {
     module: 'account',
-    prefix: '/account/v1-rc.0',
+    prefix: '/account/v1-rc.1',
     roles: ['api'],
     // The linked accounts (#670): the provider catalog's discovery reads
     // through the egress client, and the unlink notice goes out by email.

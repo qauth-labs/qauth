@@ -11,7 +11,7 @@ describe('the reserved urn:qauth:aud: namespace (#509)', () => {
     'urn:qauth:aud:admin:v1-rc.0',
     'urn:qauth:aud:other',
     'URN:QAuth:AUD:developer:v1-rc.0',
-    '  urn:qauth:aud:account:v1-rc.0',
+    '  urn:qauth:aud:account:v1-rc.1',
   ])('reserves %j', (value) => {
     expect(isReservedAudience(value)).toBe(true);
   });

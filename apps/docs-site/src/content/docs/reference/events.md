@@ -232,6 +232,10 @@ file's `$id` is its URL. The envelope's own schema accepts an event of any type.
 | [`urn:qauth:event:user.credential_removed:v1-rc.0`](#usercredential_removed-v1-rc0)                     | user     | warning  | v0.2.0  |
 | [`urn:qauth:event:user.passkey_renamed:v1-rc.0`](#userpasskey_renamed-v1-rc0)                           | user     | info     | v0.2.0  |
 | [`urn:qauth:event:user.recovery_codes_regenerated:v1-rc.0`](#userrecovery_codes_regenerated-v1-rc0)     | user     | warning  | v0.2.0  |
+| [`urn:qauth:event:user.recovery_codes_removed:v1-rc.0`](#userrecovery_codes_removed-v1-rc0)             | user     | warning  | v0.2.12 |
+| [`urn:qauth:event:user.identifier_changed:v1-rc.0`](#useridentifier_changed-v1-rc0)                     | user     | warning  | v0.2.12 |
+| [`urn:qauth:event:user.setup_link_issued:v1-rc.0`](#usersetup_link_issued-v1-rc0)                       | user     | warning  | v0.2.12 |
+| [`urn:qauth:event:user.wallet_unlinked:v1-rc.0`](#userwallet_unlinked-v1-rc0)                           | user     | warning  | v0.2.12 |
 | [`urn:qauth:event:user.agent_ownership_refused:v1-rc.0`](#useragent_ownership_refused-v1-rc0)           | user     | warning  | v0.2.0  |
 | [`urn:qauth:event:user.verified:v1-rc.0`](#userverified-v1-rc0)                                         | admin    | warning  | v0.2.3  |
 | [`urn:qauth:event:user.deleted:v1-rc.0`](#userdeleted-v1-rc0)                                           | admin    | warning  | v0.2.8  |
@@ -503,7 +507,7 @@ A person linked an upstream identity to their account: the provider proved the i
 
 ### user.upstream_unlinked v1-rc.0
 
-A person removed an upstream identity from their account through the account API, after a fresh sign-in. The account no longer signs in through that provider; the attributes the provider gave stay. The person is told by email.
+A person removed an upstream identity from their account through the account API, after a fresh sign-in. The account no longer signs in through that provider; the attributes the provider gave stay. The person is told by email. An admin also removes one through the admin API (`users.linkedAccounts.delete`), with an approval; the actor is then the admin.
 
 - Identifier: `urn:qauth:event:user.upstream_unlinked:v1-rc.0`
 - Category: `user` · Severity: `warning` · Since: v0.2.0
@@ -561,7 +565,7 @@ A passkey or an authenticator app (TOTP) was bound to a person’s account, in a
 
 ### user.credential_removed v1-rc.0
 
-A person removed a passkey or their authenticator app (TOTP) from their account on the hosted account page, after a fresh sign-in with the account’s strongest factor or with a recovery code in place of a lost one; or, while it was new (bound after a sign-in that proved only the password, #1064), after a fresh sign-in with the password. The account no longer signs in with it. An admin removes one from an admin’s account through the admin API (`admins.credentials.update`, #1320), which ends every session of the account, each with a `user.session_revoked`; the event’s actor is then the admin.
+A person removed a passkey or their authenticator app (TOTP) from their account on the hosted account page, after a fresh sign-in with the account’s strongest factor or with a recovery code in place of a lost one; or, while it was new (bound after a sign-in that proved only the password, #1064), after a fresh sign-in with the password. The account no longer signs in with it. An admin removes one from an admin’s account through the admin API (`admins.credentials.update`, #1320), which ends every session of the account, each with a `user.session_revoked`; the event’s actor is then the admin. An admin also removes one from a user’s account through `users.passkeys.delete` or `users.totp.delete`, with an approval; the event’s actor is then the admin.
 
 - Identifier: `urn:qauth:event:user.credential_removed:v1-rc.0`
 - Category: `user` · Severity: `warning` · Since: v0.2.0
@@ -600,6 +604,61 @@ A person issued a new set of recovery codes on the hosted account page, after a 
 - Security type · SSF: none ([SSF events](/reference/ssf-events/))
 
 `data` has no members: the envelope carries the event.
+
+### user.recovery_codes_removed v1-rc.0
+
+An admin removed an account’s recovery codes through the admin API (`users.recoveryCodes.delete`), with an approval: none of them signs in or recovers the account any longer. The person is told by email at the account’s contact address; an account with none has this record alone. The actor is the admin.
+
+- Identifier: `urn:qauth:event:user.recovery_codes_removed:v1-rc.0`
+- Category: `user` · Severity: `warning` · Since: v0.2.12
+- Subject: `user`, when known
+- Schema: [user.recovery_codes_removed.v1-rc.0.json](/schemas/events/user.recovery_codes_removed.v1-rc.0.json)
+- Security type · SSF: none ([SSF events](/reference/ssf-events/))
+
+`data` has no members: the envelope carries the event.
+
+### user.identifier_changed v1-rc.0
+
+An admin changed an account’s email address through the admin API (`users.identifiers.update`), with an approval. For an account with a password, it is the address its password signs in with: `credentialId` names that credential, and the new address counts as unconfirmed until its mailbox proves it. For an account with no password, it is the contact address its set-up link goes to, with no `credentialId`: the earlier link stops working and a new one goes to the new address. The old address is told by email. Neither address is in the event.
+
+- Identifier: `urn:qauth:event:user.identifier_changed:v1-rc.0`
+- Category: `user` · Severity: `warning` · Since: v0.2.12
+- Subject: `user`, when known
+- Schema: [user.identifier_changed.v1-rc.0.json](/schemas/events/user.identifier_changed.v1-rc.0.json)
+- Security type · SSF: none ([SSF events](/reference/ssf-events/))
+
+| Member         | Type | Required | Meaning                                                                                                  |
+| -------------- | ---- | -------- | -------------------------------------------------------------------------------------------------------- |
+| `credentialId` | UUID | no       | The id of the password credential whose sign-in address changed. Absent for an account with no password. |
+
+### user.setup_link_issued v1-rc.0
+
+An admin issued the account a one-time link that sets up or resets how it signs in: mailed to the account’s own contact address (`users.links.send`), mailed to a new contact address (`users.identifiers.update` on an account with no password) or returned once to the admin who asked (`users.links.copy`, a security operation with an approval). It replaces any earlier link of the account. The link, its token and the address are in no event.
+
+- Identifier: `urn:qauth:event:user.setup_link_issued:v1-rc.0`
+- Category: `user` · Severity: `warning` · Since: v0.2.12
+- Subject: `user`, when known
+- Schema: [user.setup_link_issued.v1-rc.0.json](/schemas/events/user.setup_link_issued.v1-rc.0.json)
+- Security type · SSF: none ([SSF events](/reference/ssf-events/))
+
+| Member     | Type                                      | Required | Meaning                                                                                                                                                                                                                     |
+| ---------- | ----------------------------------------- | -------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `kind`     | one of `setup`, `reset`, or a later value | yes      | `reset` for an account that holds a password, `setup` otherwise. The set may grow in a minor release.                                                                                                                       |
+| `delivery` | one of `mail`, `copy`, or a later value   | yes      | `mail`: sent to the account’s contact address (`users.links.send`), or to its new one (`users.identifiers.update`). `copy`: returned once to the admin who asked (`users.links.copy`). The set may grow in a minor release. |
+
+### user.wallet_unlinked v1-rc.0
+
+An admin removed a wallet binding from an account through the admin API (`users.linkedAccounts.delete`), with an approval. The account no longer signs in with that wallet. The person is told by email.
+
+- Identifier: `urn:qauth:event:user.wallet_unlinked:v1-rc.0`
+- Category: `user` · Severity: `warning` · Since: v0.2.12
+- Subject: `user`, when known
+- Schema: [user.wallet_unlinked.v1-rc.0.json](/schemas/events/user.wallet_unlinked.v1-rc.0.json)
+- Security type · SSF: none ([SSF events](/reference/ssf-events/))
+
+| Member         | Type | Required | Meaning                                            |
+| -------------- | ---- | -------- | -------------------------------------------------- |
+| `credentialId` | UUID | yes      | The id of the account credential that was removed. |
 
 ### user.agent_ownership_refused v1-rc.0
 

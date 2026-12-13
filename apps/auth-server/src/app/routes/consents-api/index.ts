@@ -13,7 +13,7 @@ import { requestRealm } from '../../helpers/request-realm';
  *
  * DEPRECATED since #524: the developer API serves the same consents at
  * `/developer/v1-rc.0/consents` (`routes/developer`), in the API conventions'
- * representation, and the account API at `/account/v1-rc.0/consents`. These
+ * representation, and the account API at `/account/v1-rc.1/consents`. These
  * paths keep their response shape until the release-candidate cleanup
  * removes them; every response carries the `Deprecation` header.
  *

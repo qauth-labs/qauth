@@ -30,7 +30,7 @@ import { requestRealm } from './request-realm';
  * the same operations under their own prefix, each behind its own guard, so
  * a token for one family never reaches the other's.
  *
- * - The account API, `/account/v1-rc.0/consents`, is the account console's
+ * - The account API, `/account/v1-rc.1/consents`, is the account console's
  *   (v0.4), which calls it from its backend with a Bearer or DPoP token for
  *   the account audience.
  * - The developer API, `/developer/v1-rc.0/consents`, is the developer

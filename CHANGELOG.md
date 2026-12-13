@@ -260,13 +260,50 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   (`users.security`, an approval that shows the account and its credentials
   masked). The changes need `If-Match`, and refuse a service account's
   account and, for a switch, an account that holds an admin grant (`409`).
-  Copying a set-up link and changing an address are [#1323]'s. Migration
-  0098 adds `user_invitations`, four `SECURITY DEFINER` functions and an
+  Copying a set-up link and changing an address are [#1323]'s (below).
+  Migration 0098 adds `user_invitations`, four `SECURITY DEFINER` functions and an
   index of `users` that locks its writes while it builds
   ([Upgrades](https://docs.qauth.dev/operate/upgrades/#managing-accounts-needs-migration-0098s-grants-and-locks-users-writes)).
   The `admin` nodes now load the mail transport; one whose roles are split
   from `api` cannot open a realm's mail secret and refuses an invitation
   with an address (`409`).
+- **A user's sign-in in the admin API: links, the address and removals**
+  ([#1323], ADR-019 Decision 7, ADR-020 §3 and Appendix). Under
+  `/admin/v1-rc.0/realms/{realmId}/users/{userId}`: `users.links.send`
+  (`users.write`) mails a set-up or reset link to the account's own contact
+  address (its password's address, or its invitation's), takes no address,
+  and replaces the account's earlier link; it reaches only whoever a
+  self-service reset reaches (a proved address, or an invitation repeated
+  while the account holds no credential), so it needs no approval. Every other one is a
+  security operation with the effect `credential-path` (`users.security`
+  and an approval, a second admin where the realm's mandatory set lists
+  it): `users.links.copy` answers a one-time link once, for 60
+  minutes unless the call says otherwise (at most a day), and no later
+  read, event, audit row or log line has it; `users.identifiers.update`
+  changes the address a password signs in with, unconfirmed until its
+  mailbox proves it (where the realm requires a verified account, the next
+  sign-in asks for a code first), or for an account with no password mails a
+  set-up link to the new address, and tells the old one; `users.passkeys.delete`,
+  `users.totp.delete`, `users.recoveryCodes.delete` and
+  `users.linkedAccounts.delete` remove a passkey, the authenticator app,
+  the recovery codes and an upstream or wallet link, and, as a disablement
+  does, spend the account's codes, revoke its refresh tokens and end every
+  session. An address change and a removal then stop every sign-in in
+  progress, best effort: a stop that cannot be written is logged. Each change tells the account at its contact address and
+  records its event with the admin as the actor: `user.setup_link_issued`,
+  `user.identifier_changed`, `user.credential_removed`,
+  `user.recovery_codes_removed`, `user.upstream_unlinked` and
+  `user.wallet_unlinked`; all four new ones show in the account security log,
+  the link as the new kind `setup_link_issued` (under Changed). An account
+  that holds an admin grant is refused (`409`): an admin's credentials
+  change through `admins.credentials.update`. No admin operation links an
+  upstream or wallet account. `users.get` now shows the account's recovery
+  codes (when
+  issued and how many are unused, never a code) and how its link was
+  delivered. The account API's, the account page's and the admin API's
+  removals share one implementation. Migration 0100 adds five
+  `SECURITY DEFINER` functions and lets a link have no address
+  ([Upgrades](https://docs.qauth.dev/operate/upgrades/#changing-a-users-sign-in-needs-migration-0100s-grants)).
 - **Roles and groups in the admin API and the realm file** ([#1324], the
   API half of [#683], ADR-020 §2 D, ADR-019 Decision 7). Under
   `/admin/v1-rc.0/realms/{realmId}`: `roles.*` creates, reads, lists,
@@ -295,6 +332,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **The account API moves to `v1-rc.1`** ([#1323], ADR-018 §5). **Breaking.**
+  The security log gains the kind `setup_link_issued`: an admin issued a
+  one-time link that sets up or resets how the account signs in, so an account
+  with no contact address, which no mail reaches, still sees a copied link in
+  its log. The kinds are a closed set a console may branch on, and before
+  1.0.0 adding to one raises the release candidate: the account API is served
+  at `/account/v1-rc.1` to tokens whose audience is
+  `urn:qauth:aud:account:v1-rc.1`, its contract is published at
+  `/account/v1-rc.1/openapi.json`, and an admin's act-chain token carries the
+  new audience. Nothing is served at `/account/v1-rc.0` any more. An account
+  console's backend calls the new path and asks for the new audience, and its
+  client lists `urn:qauth:aud:account:v1-rc.1` in its `audience` in place of
+  the old value; no migration rewrites it
+  ([upgrade notes](https://docs.qauth.dev/operate/upgrades/#the-account-api-moves-to-v1-rc1)).
+  The notification preferences add the notice `setup_link_issued`, which no
+  realm switches off.
 - **A passkey enrolment can name its new passkey** ([#652]). The
   `webauthn_create` answer takes an optional `nickname` beside
   `webauthn_response`: display text of at most 64 characters, which

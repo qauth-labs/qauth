@@ -136,6 +136,7 @@ function requestWith(fakes: Fakes = {}) {
           findByUser: quiet(() => (fakes.boundServiceAccount ? { id: 'bound' } : undefined)),
         },
         adminGrants: { listByUser: quiet(() => fakes.grants ?? []) },
+        userRecoveryCodes: { currentSet: quiet(() => undefined) },
         authorizationCodes: {
           invalidateForUser: async (userId: string, tx: unknown) => {
             steps.push(`spend codes ${userId} ${tx === TX ? 'tx' : 'no-tx'}`);
@@ -448,7 +449,13 @@ describe("an account's state, version and audit (#1322)", () => {
     credentials: [
       { id: CREDENTIAL, type: 'password', primary: true, disabled: false, identifier: 'a@x.io' },
     ],
-    invitation: { address: 'ada@example.com', expiresAt: CREATED + 1, usedAt: null },
+    invitation: {
+      address: 'ada@example.com',
+      delivery: 'mail',
+      expiresAt: CREATED + 1,
+      usedAt: null,
+    },
+    recoveryCodes: null,
   };
 
   it('versions what a change acts on, and the ETag quotes the version', () => {

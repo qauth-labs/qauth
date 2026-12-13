@@ -263,7 +263,9 @@ narrow it. The search finds accounts for an admin: QAuth never matches,
 merges or looks up an account by an address, and two accounts may hold one.
 An account shows its credentials (each one's type, whether it is the primary
 identity or disabled, and a password's address, never a hash, a key or a
-secret), its invitation (never its link) and, read alone, its attributes. Its
+secret), its live set-up or reset link (never the link itself) and, read
+alone, its recovery codes (when issued and how many are unused, never a code)
+and its attributes. Its
 `ETag` is the version a change names in `If-Match`; a sign-in does not move
 it.
 
@@ -284,10 +286,8 @@ only a hash of it. Leave `email` out for an account with no address, such as
 one that will sign in with a passkey alone: no mail is sent. A realm that
 cannot send mail refuses an `email` with `409`, and so does an `admin` node
 whose roles are split from `api`: the `admin` role may not decrypt a stored
-secret, so it cannot open the realm's SMTP password or Resend key. Sending the link to the
-account's own address is not a security operation; copying a link, or
-changing the address, is, and is not served yet. The page the set-up link
-opens is not served yet either: until it is, the link opens the page of a
+secret, so it cannot open the realm's SMTP password or Resend key. The page the
+set-up link opens is not served yet: until it is, the link opens the page of a
 link that is no longer valid, and the person cannot set the account up.
 
 **Edit** (`users.update`; `users.write`). A JSON Merge Patch of the first and
@@ -328,8 +328,61 @@ What was issued before the account was disabled stays refused
 ([Enabling an account again](#enabling-an-account-again)). It records
 `user.enabled`.
 
-A change of an account answers `428` without `If-Match` and `412` when the
-account changed since you read it. A service account's account is refused
+**Send a link** (`users.links.send`; `users.write`). It mails a one-time
+link to the account's own **contact address**: the address its password signs
+in with, or for an account with no password the address its invitation holds.
+It takes no address, and a body that names one is refused with `400`. For an
+account with a password the link resets it; for any other it sets the account
+up. It works once, for 72 hours, and replaces the account's earlier link. It
+reaches only whoever a self-service reset reaches, so it is not a security
+operation and needs no approval: it goes to a password's address only once a
+mailbox proved it, and to an invitation's address only while the account holds
+no credential, where it repeats the invitation. Any other address, a disabled
+account, an account with no contact address and a realm that cannot send mail
+from this server are refused with `409`: copy a link instead.
+
+**Copy a link** (`users.links.copy`; `users.security`). For a person who cannot
+read the contact address: the link is in the answer once, for 60 minutes
+unless `expiresInMinutes` says otherwise (5 to 1440), and in no later read,
+event, audit row or log line. Hand it to the person yourself. It replaces the
+account's earlier link, and the account is told at its contact address.
+
+**Change the address** (`users.identifiers.update`; `users.security`). A `PUT`
+of `{ "email": "<address>" }` to `…/users/<user id>/identifiers`. For an
+account with a password, the password signs in with the new address, which
+counts as unconfirmed until its mailbox proves it: where the realm requires a
+verified account, the next sign-in on the hosted pages asks for a code sent to
+it first, and [verifying the account](#verify-an-account) attests it instead.
+Any link, and every sign-in or reset in progress, stops working. For an
+account with no password, a new set-up link goes to the new address. The old
+address is told. An address another account's password signs in with is
+refused with `409`.
+
+**Remove a credential** (`users.passkeys.delete`, `users.totp.delete`,
+`users.recoveryCodes.delete`, `users.linkedAccounts.delete`;
+`users.security`). A `DELETE` of `…/passkeys/<credential id>`, `…/totp`,
+`…/recovery-codes` or `…/linked-accounts/<credential id>`, an upstream identity
+or a wallet binding. Unlike the person's own removal, it does not refuse the
+account's last way in: the person sets the account up again through a link.
+As a disablement does, it spends the account's unredeemed codes, revokes its
+refresh tokens and ends every session, each with a `user.session_revoked`;
+every sign-in in progress stops at its next round once the change committed
+(a stop that cannot be written is logged, and a sign-in under way may then
+finish), and the account is told. A notice the realm cannot mail is logged. An access token
+already issued works until it expires. No admin operation links an account to
+an upstream or wallet account.
+
+Each of these but the send is a security operation, filed and approved as an
+enable is; where the realm's mandatory set lists the operation, a second
+admin approves, and without one it is refused. Each records its event on the
+account (`user.setup_link_issued`, `user.identifier_changed`,
+`user.credential_removed`, `user.recovery_codes_removed`,
+`user.upstream_unlinked`, `user.wallet_unlinked`) with the admin as the
+actor. An account that holds an admin grant is refused with `409`: an admin's
+credentials change through `admins.credentials.update`.
+
+A change of an account but a send answers `428` without `If-Match` and `412`
+when the account changed since you read it. A service account's account is refused
 with `409`, for every change: it is managed through its own path
 ([Service accounts](/operate/service-accounts/)). An account that holds an
 admin grant is refused with `409` by a disable or an enable: an admin is

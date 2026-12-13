@@ -116,10 +116,10 @@ async function buildApp(): Promise<FastifyInstance> {
   app.get('/auth/conflict', async () => {
     throw new UniqueConstraintError('users_email_realm_key');
   });
-  app.get('/account/v1-rc.0/token', async () => {
+  app.get('/account/v1-rc.1/token', async () => {
     throw new JWTInvalidError('Invalid JWT token');
   });
-  app.get('/account/v1-rc.0/no-token', async () => {
+  app.get('/account/v1-rc.1/no-token', async () => {
     throw new MissingAccessTokenError('Missing or malformed Authorization header');
   });
   app.post('/auth/password', async () => {
@@ -457,7 +457,7 @@ describe('error-handler plugin (#513)', { timeout: 30_000 }, () => {
 
       const response = await app.inject({
         method: 'GET',
-        url: '/account/v1-rc.0/token',
+        url: '/account/v1-rc.1/token',
         headers: { authorization: 'Bearer bad-token' },
       });
 
@@ -643,14 +643,14 @@ describe('error-handler plugin (#513)', { timeout: 30_000 }, () => {
         const app = await buildApp();
 
         // What `requireJwt` throws for a request without a credential.
-        const missing = await app.inject({ method: 'GET', url: '/account/v1-rc.0/no-token' });
+        const missing = await app.inject({ method: 'GET', url: '/account/v1-rc.1/no-token' });
         expect(missing.statusCode).toBe(401);
         expect(bodyOf(missing)).toMatchObject({ status: 401, code: 'unauthorized' });
         expect(missing.headers['www-authenticate']).toBe('Bearer realm="OAuth"');
 
         // A refused-token class met by a request that sent no Authorization
         // header: the code is the class's, the challenge still names no error.
-        const unsent = await app.inject({ method: 'GET', url: '/account/v1-rc.0/token' });
+        const unsent = await app.inject({ method: 'GET', url: '/account/v1-rc.1/token' });
         expect(bodyOf(unsent)['code']).toBe('invalid_access_token');
         expect(unsent.headers['www-authenticate']).toBe('Bearer realm="OAuth"');
 
@@ -1098,11 +1098,11 @@ describe('error-handler plugin (#513)', { timeout: 30_000 }, () => {
       const app = Fastify({ logger: false, requestIdHeader: 'x-request-id' });
       app.decorate('dpop', dpop === 'off' ? null : ({ algorithms: ['ES256', 'EdDSA'] } as never));
       await app.register(errorHandler, dpop === 'only' ? { dpopOnly: true } : {});
-      app.post('/account/v1-rc.0/password/change', async (request) => {
+      app.post('/account/v1-rc.1/password/change', async (request) => {
         const maxAge = Number((request.query as { max_age?: string }).max_age ?? '300');
         throw new InsufficientUserAuthenticationError(maxAge);
       });
-      app.post('/account/v1-rc.0/deletion', async () => {
+      app.post('/account/v1-rc.1/deletion', async () => {
         throw new DelegatedTokenRefusedError();
       });
       return app;
@@ -1118,7 +1118,7 @@ describe('error-handler plugin (#513)', { timeout: 30_000 }, () => {
 
         const response = await app.inject({
           method: 'POST',
-          url: `/account/v1-rc.0/password/change?max_age=${maxAge}`,
+          url: `/account/v1-rc.1/password/change?max_age=${maxAge}`,
           headers: { authorization: 'Bearer a.b.c', 'x-request-id': 'trace-1' },
         });
 
@@ -1147,7 +1147,7 @@ describe('error-handler plugin (#513)', { timeout: 30_000 }, () => {
 
       const response = await app.inject({
         method: 'POST',
-        url: '/account/v1-rc.0/password/change?max_age=300',
+        url: '/account/v1-rc.1/password/change?max_age=300',
         headers: { authorization: 'Bearer a.b.c' },
       });
       const challenge = String(response.headers['www-authenticate']);
@@ -1175,7 +1175,7 @@ describe('error-handler plugin (#513)', { timeout: 30_000 }, () => {
 
       const dpop = await app.inject({
         method: 'POST',
-        url: '/account/v1-rc.0/password/change?max_age=300',
+        url: '/account/v1-rc.1/password/change?max_age=300',
         headers: { authorization: 'DPoP a.b.c' },
       });
       expect(dpop.headers['www-authenticate']).toBe(
@@ -1186,7 +1186,7 @@ describe('error-handler plugin (#513)', { timeout: 30_000 }, () => {
       // A Bearer token keeps the Bearer scheme while DPoP is on.
       const bearer = await app.inject({
         method: 'POST',
-        url: '/account/v1-rc.0/password/change?max_age=0',
+        url: '/account/v1-rc.1/password/change?max_age=0',
         headers: { authorization: 'Bearer a.b.c' },
       });
       expect(bearer.headers['www-authenticate']).toBe(
@@ -1198,7 +1198,7 @@ describe('error-handler plugin (#513)', { timeout: 30_000 }, () => {
       const only = await buildGuardApp('only');
       const anyScheme = await only.inject({
         method: 'POST',
-        url: '/account/v1-rc.0/password/change?max_age=0',
+        url: '/account/v1-rc.1/password/change?max_age=0',
         headers: { authorization: 'Bearer a.b.c' },
       });
       expect(anyScheme.headers['www-authenticate']).toBe(
@@ -1212,7 +1212,7 @@ describe('error-handler plugin (#513)', { timeout: 30_000 }, () => {
 
       const response = await app.inject({
         method: 'POST',
-        url: '/account/v1-rc.0/deletion',
+        url: '/account/v1-rc.1/deletion',
         headers: { authorization: 'Bearer a.b.c', 'x-request-id': 'trace-2' },
       });
 

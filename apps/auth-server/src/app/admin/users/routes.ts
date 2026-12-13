@@ -20,6 +20,7 @@ import {
   requestAdminCaller,
 } from '../pipeline';
 import { accountRoutes } from './account-routes';
+import { credentialRoutes } from './credential-routes';
 import { deleteAccountOfRealm } from './deletion';
 import {
   accountVerificationStateVersion,
@@ -189,6 +190,8 @@ export const userRoutes: FastifyPluginAsync = async (fastify) => {
   if (operations.delete !== undefined) deletionRoute(fastify, operations.delete);
   // List, read, invite, edit, disable and enable (#1322).
   accountRoutes(fastify);
+  // Links, the address and the removals of a user's credentials (#1323).
+  credentialRoutes(fastify);
 };
 
 /** `users.verify`'s route (#1052). */

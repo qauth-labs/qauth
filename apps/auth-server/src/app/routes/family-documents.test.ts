@@ -8,6 +8,7 @@ import {
 import { afterEach, describe, expect, it } from 'vitest';
 import { z } from 'zod';
 
+import { API_FAMILY_PREFIXES } from '../api-conventions/families';
 import {
   familyDocument,
   familyDocumentPath,
@@ -40,7 +41,7 @@ async function buildApp({ withSwagger = true } = {}): Promise<FastifyInstance> {
     ['developer', 'clients'],
   ] as const) {
     server.get(
-      `/${family}/v1-rc.0/${resource}`,
+      `${API_FAMILY_PREFIXES[family]}/${resource}`,
       {
         schema: {
           operationId: `${family}.${resource}.list`,
@@ -69,9 +70,11 @@ describe('GET <prefix>/openapi.json on the public listener', () => {
       expect(response.headers['cache-control']).toBe('public, max-age=3600');
       const document = response.json<OpenApiDocument>();
       expect(document).toEqual(familyDocument(server.swagger() as OpenApiDocument, family));
-      expect(document.info).toMatchObject({ version: 'v1-rc.0' });
+      expect(document.info).toMatchObject({
+        version: family === 'account' ? 'v1-rc.1' : 'v1-rc.0',
+      });
       expect(Object.keys(document.paths ?? {})).toEqual([
-        family === 'account' ? '/account/v1-rc.0/consents' : '/developer/v1-rc.0/clients',
+        family === 'account' ? '/account/v1-rc.1/consents' : '/developer/v1-rc.0/clients',
       ]);
     }
   );
@@ -106,7 +109,7 @@ describe('GET <prefix>/openapi.json on the public listener', () => {
     });
     await server.register(familyDocumentRoutes);
     expect(routes).toEqual([
-      ['/account/v1-rc.0/openapi.json', 'meta'],
+      ['/account/v1-rc.1/openapi.json', 'meta'],
       ['/developer/v1-rc.0/openapi.json', 'meta'],
     ]);
   });

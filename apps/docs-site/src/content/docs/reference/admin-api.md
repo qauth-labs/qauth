@@ -28,7 +28,7 @@ the family:
 | Family    | Served at                                             | Published as                                                              |
 | --------- | ----------------------------------------------------- | ------------------------------------------------------------------------- |
 | admin     | `GET /admin/v1-rc.0/openapi.json`, the admin listener | [`openapi-admin.json`](https://docs.qauth.dev/openapi-admin.json)         |
-| account   | `GET /account/v1-rc.0/openapi.json`                   | [`openapi-account.json`](https://docs.qauth.dev/openapi-account.json)     |
+| account   | `GET /account/v1-rc.1/openapi.json`                   | [`openapi-account.json`](https://docs.qauth.dev/openapi-account.json)     |
 | developer | `GET /developer/v1-rc.0/openapi.json`                 | [`openapi-developer.json`](https://docs.qauth.dev/openapi-developer.json) |
 
 A document lists the operations of its family that the server serves. An operation whose switch is
@@ -262,20 +262,39 @@ runs, and what each answer means.
 
 ## Accounts
 
-| Operation                                                          | `operationId`   | What it does                                                       |
-| ------------------------------------------------------------------ | --------------- | ------------------------------------------------------------------ |
-| `GET /admin/v1-rc.0/realms/{realmId}/users`                        | `users.list`    | List the accounts of a realm, searched and filtered.               |
-| `POST /admin/v1-rc.0/realms/{realmId}/users`                       | `users.create`  | Create an account by invitation, with no password.                 |
-| `GET /admin/v1-rc.0/realms/{realmId}/users/{userId}`               | `users.get`     | Read an account, its credentials, invitation and attributes.       |
-| `PATCH /admin/v1-rc.0/realms/{realmId}/users/{userId}`             | `users.update`  | Change an account's first and last name.                           |
-| `POST /admin/v1-rc.0/realms/{realmId}/users/{userId}/disable`      | `users.disable` | Disable an account, ending its sessions, refresh tokens and codes. |
-| `POST /admin/v1-rc.0/realms/{realmId}/users/{userId}/enable`       | `users.enable`  | Enable a disabled account. A security operation, with an approval. |
-| `POST /admin/v1-rc.0/realms/{realmId}/users/{userId}/verification` | `users.verify`  | Verify an account as the operator.                                 |
-| `DELETE /admin/v1-rc.0/realms/{realmId}/users/{userId}`            | `users.delete`  | Delete an account.                                                 |
+| Operation                                                                              | `operationId`                 | What it does                                                        |
+| -------------------------------------------------------------------------------------- | ----------------------------- | ------------------------------------------------------------------- |
+| `GET /admin/v1-rc.0/realms/{realmId}/users`                                            | `users.list`                  | List the accounts of a realm, searched and filtered.                |
+| `POST /admin/v1-rc.0/realms/{realmId}/users`                                           | `users.create`                | Create an account by invitation, with no password.                  |
+| `GET /admin/v1-rc.0/realms/{realmId}/users/{userId}`                                   | `users.get`                   | Read an account, its credentials, link, recovery codes, attributes. |
+| `PATCH /admin/v1-rc.0/realms/{realmId}/users/{userId}`                                 | `users.update`                | Change an account's first and last name.                            |
+| `POST /admin/v1-rc.0/realms/{realmId}/users/{userId}/disable`                          | `users.disable`               | Disable an account, ending its sessions, refresh tokens and codes.  |
+| `POST /admin/v1-rc.0/realms/{realmId}/users/{userId}/enable`                           | `users.enable`                | Enable a disabled account. A security operation, with an approval.  |
+| `POST /admin/v1-rc.0/realms/{realmId}/users/{userId}/verification`                     | `users.verify`                | Verify an account as the operator.                                  |
+| `DELETE /admin/v1-rc.0/realms/{realmId}/users/{userId}`                                | `users.delete`                | Delete an account.                                                  |
+| `POST /admin/v1-rc.0/realms/{realmId}/users/{userId}/links/send`                       | `users.links.send`            | Mail a set-up or reset link to the account's own contact address.   |
+| `POST /admin/v1-rc.0/realms/{realmId}/users/{userId}/links/copy`                       | `users.links.copy`            | Copy a one-time, short-lived set-up or reset link, answered once.   |
+| `PUT /admin/v1-rc.0/realms/{realmId}/users/{userId}/identifiers`                       | `users.identifiers.update`    | Change the account's email address; the old address is told.        |
+| `DELETE /admin/v1-rc.0/realms/{realmId}/users/{userId}/passkeys/{credentialId}`        | `users.passkeys.delete`       | Remove a passkey.                                                   |
+| `DELETE /admin/v1-rc.0/realms/{realmId}/users/{userId}/totp`                           | `users.totp.delete`           | Remove the authenticator app (TOTP).                                |
+| `DELETE /admin/v1-rc.0/realms/{realmId}/users/{userId}/recovery-codes`                 | `users.recoveryCodes.delete`  | Remove the recovery codes.                                          |
+| `DELETE /admin/v1-rc.0/realms/{realmId}/users/{userId}/linked-accounts/{credentialId}` | `users.linkedAccounts.delete` | Unlink an upstream or wallet account.                               |
 
-Reading needs `users.read`; creating, editing and disabling need `users.write`; enabling and
-verifying need `users.security` and an approval. No admin sets a password, and no account is
-matched, merged or looked up by an address. [Accounts](/operate/accounts/) explains each one.
+Reading needs `users.read`; creating, editing, disabling and sending a link need `users.write`;
+enabling, verifying, copying a link, changing the address and every removal need `users.security`
+and an approval. No admin sets a password, and no account is matched, merged or looked up by an
+address. [Accounts](/operate/accounts/) explains each one.
+
+A link goes to the account's own **contact address** alone: its password's address, or for an
+account with no password the address its invitation holds; the send takes no address. A copied
+link is in its answer once, for 60 minutes unless the call says otherwise (at most a day), and in
+no later read, event or log line. Either replaces the account's earlier link; for an account with
+a password it resets it, for any other it sets the account up. A send goes only to an address a
+mailbox proved, or repeats an invitation while the account holds no credential. Every change but the send is told
+to the account at its contact address, and each removal spends the account's codes, revokes its refresh tokens and ends every session
+of the account. An
+account that holds an admin grant is refused (409): an admin's credentials change through
+`admins.credentials.update`. No operation links an account to an upstream or wallet account.
 
 ## Roles and groups
 

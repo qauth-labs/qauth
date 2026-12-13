@@ -76,7 +76,7 @@ function claims(overrides: Partial<JWTPayload> = {}): JWTPayload {
     clientId: CLIENT_ID,
     jti: JTI,
     act: ACT,
-    aud: 'urn:qauth:aud:account:v1-rc.0',
+    aud: 'urn:qauth:aud:account:v1-rc.1',
     ...overrides,
   } as JWTPayload;
 }

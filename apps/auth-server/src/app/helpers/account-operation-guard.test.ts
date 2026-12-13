@@ -122,7 +122,7 @@ async function buildHarness(): Promise<Harness> {
     'account.consents.delete',
   ]) {
     const rules = rulesOf(id);
-    app.post(`/account/v1-rc.0/probe/${id}`, {
+    app.post(`/account/v1-rc.1/probe/${id}`, {
       preValidation: async (request) => {
         request.jwtPayload = harness.claims;
         await checkAccountOperation(request, rules);
@@ -131,7 +131,7 @@ async function buildHarness(): Promise<Harness> {
     });
   }
   // A route that asks for a fresh sign-in itself (#523).
-  app.post('/account/v1-rc.0/fresh', {
+  app.post('/account/v1-rc.1/fresh', {
     schema: { operationId: 'account.fixture.freshProbe' },
     preValidation: async (request) => {
       request.jwtPayload = harness.claims;
@@ -141,7 +141,7 @@ async function buildHarness(): Promise<Harness> {
       return { ran: 'fresh' };
     },
   });
-  app.post('/account/v1-rc.0/fresh-unnamed', {
+  app.post('/account/v1-rc.1/fresh-unnamed', {
     preValidation: async (request) => {
       request.jwtPayload = harness.claims;
     },
@@ -153,7 +153,7 @@ async function buildHarness(): Promise<Harness> {
   // A removal that names its passkey (#1108), as the account API's route
   // hands it to the guard (`accountOperation`'s `removing`).
   const removal = rulesOf('account.passkeys.delete');
-  app.post<{ Params: { passkeyId: string } }>('/account/v1-rc.0/remove/:passkeyId', {
+  app.post<{ Params: { passkeyId: string } }>('/account/v1-rc.1/remove/:passkeyId', {
     preValidation: async (request) => {
       request.jwtPayload = harness.claims;
       await checkAccountOperation(request, removal, {
@@ -170,7 +170,7 @@ async function buildHarness(): Promise<Harness> {
 function remove(harness: Harness, passkeyId: string) {
   return harness.app.inject({
     method: 'POST',
-    url: `/account/v1-rc.0/remove/${passkeyId}`,
+    url: `/account/v1-rc.1/remove/${passkeyId}`,
     headers: { authorization: 'Bearer a.b.c' },
   });
 }
@@ -178,7 +178,7 @@ function remove(harness: Harness, passkeyId: string) {
 function call(harness: Harness, id: string) {
   return harness.app.inject({
     method: 'POST',
-    url: `/account/v1-rc.0/probe/${id}`,
+    url: `/account/v1-rc.1/probe/${id}`,
     headers: { authorization: 'Bearer a.b.c' },
   });
 }
@@ -349,7 +349,7 @@ describe('the account operation guard (#663)', () => {
     const fresh = (harness: Harness, path = 'fresh') =>
       harness.app.inject({
         method: 'POST',
-        url: `/account/v1-rc.0/${path}`,
+        url: `/account/v1-rc.1/${path}`,
         headers: { authorization: 'Bearer a.b.c' },
       });
 

@@ -15,10 +15,22 @@ import { EngineMailLayout, Paragraph } from './layout';
 export interface CredentialRemovedEmailProps {
   readonly brand: MailBrand;
   readonly baseUrl: string;
+  /**
+   * Who removed it, when it was not the owner on the account page: an
+   * administrator of this service (#1323).
+   */
+  readonly by?: 'admin';
 }
 
 /** What to do for a person who did not act: someone signed in to the account. */
-function NotYou({ brand }: { readonly brand: MailBrand }) {
+function NotYou({ brand, by }: { readonly brand: MailBrand; readonly by?: 'admin' }) {
+  if (by === 'admin') {
+    return (
+      <Paragraph brand={brand}>
+        If you did not ask for this, tell the administrator of this service at once.
+      </Paragraph>
+    );
+  }
   return (
     <Paragraph brand={brand}>
       If this was not you, someone was able to sign in to your account: tell the administrator of
@@ -28,8 +40,11 @@ function NotYou({ brand }: { readonly brand: MailBrand }) {
   );
 }
 
-/** "A passkey was removed from your account". */
-export function PasskeyRemovedEmail({ brand, baseUrl }: CredentialRemovedEmailProps) {
+/**
+ * "A passkey was removed from your account". With `by: 'admin'` (#1323) it
+ * says an administrator of this service removed it, not the account page.
+ */
+export function PasskeyRemovedEmail({ brand, baseUrl, by }: CredentialRemovedEmailProps) {
   return (
     <EngineMailLayout
       brand={brand}
@@ -38,18 +53,23 @@ export function PasskeyRemovedEmail({ brand, baseUrl }: CredentialRemovedEmailPr
       title="A passkey was removed"
     >
       <Paragraph brand={brand}>
-        A passkey was just removed from the account that uses this email address, on its account
-        page. That passkey no longer signs in to the account.
+        {by === 'admin'
+          ? 'An administrator of this service just removed a passkey from the account that uses this email address.'
+          : 'A passkey was just removed from the account that uses this email address, on its account page.'}{' '}
+        That passkey no longer signs in to the account.
       </Paragraph>
-      <NotYou brand={brand} />
+      <NotYou brand={brand} by={by} />
     </EngineMailLayout>
   );
 }
 
 export const PASSKEY_REMOVED_SUBJECT = 'A passkey was removed from your account';
 
-/** "The authenticator app was removed from your account". */
-export function TotpRemovedEmail({ brand, baseUrl }: CredentialRemovedEmailProps) {
+/**
+ * "The authenticator app was removed from your account". With `by: 'admin'`
+ * (#1323) it says an administrator of this service removed it.
+ */
+export function TotpRemovedEmail({ brand, baseUrl, by }: CredentialRemovedEmailProps) {
   return (
     <EngineMailLayout
       brand={brand}
@@ -58,10 +78,12 @@ export function TotpRemovedEmail({ brand, baseUrl }: CredentialRemovedEmailProps
       title="The authenticator app was removed"
     >
       <Paragraph brand={brand}>
-        The authenticator app was just removed from the account that uses this email address, on its
-        account page. Signing in to the account no longer asks for a code from it.
+        {by === 'admin'
+          ? 'An administrator of this service just removed the authenticator app from the account that uses this email address.'
+          : 'The authenticator app was just removed from the account that uses this email address, on its account page.'}{' '}
+        Signing in to the account no longer asks for a code from it.
       </Paragraph>
-      <NotYou brand={brand} />
+      <NotYou brand={brand} by={by} />
     </EngineMailLayout>
   );
 }

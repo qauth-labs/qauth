@@ -5,20 +5,32 @@ import { realms, users } from './core';
 import { bytea } from './sql-helpers';
 
 /**
- * Invitations of accounts an admin created (ADR-020 §3, issue #1322).
+ * The one-time set-up or reset link of an account (ADR-020 §3, ADR-019
+ * Decision 7; issues #1322 and #1323): an admin's invitation, and the links
+ * an admin sends or copies later.
  *
  * `users.create` of the admin API creates an account with no password and no
  * credential. When the admin gives a contact address, it also creates one row
  * here: the address, and the SHA-256 of a one-time set-up token that only the
  * mail sent to that address carries, inside a set-up link built from the
- * realm row. The person sets the account up through that link; the hosted
- * step that redeems it is not built yet.
+ * realm row. Later, `users.links.send` mails a new link to the account's
+ * contact address and `users.links.copy` returns one, once, to the admin who
+ * asked (#1323); each replaces the row, so an account holds one live link at
+ * most. The person sets the account up, or for an account that holds a
+ * password chooses a new one, through that link; the hosted step that redeems
+ * it is #1388's.
  *
- * - `address` is the account's contact address while it holds no credential:
- *   the only address a set-up link goes to. It is stored as the admin typed
- *   it, normalized (lower case, trimmed). No account is matched, merged or
- *   looked up by it: two accounts may hold the same address, and a sign-in or
- *   a registration never reads it.
+ * - `address` is the contact address of an account that holds no password:
+ *   the only address a set-up link of such an account goes to. It is stored
+ *   as the admin typed it, normalized (lower case, trimmed). `NULL` for an
+ *   account with no such address: one that holds a password, whose contact
+ *   address is its password's, or one created with no address, which only a
+ *   copied link reaches. No account is matched, merged or looked up by it:
+ *   two accounts may hold the same address, and a sign-in or a registration
+ *   never reads it.
+ * - `delivery` says how the live token went out: `mail`, to the contact
+ *   address, or `copy`, returned once to the admin who asked, and to no
+ *   address.
  * - `token_hash` is SHA-256 over the token's 32 random bytes. The token
  *   itself is never stored, logged or recorded: only whoever holds the mail
  *   holds it (ADR-019 Decision 7).
@@ -32,7 +44,9 @@ import { bytea } from './sql-helpers';
  *   the realm removes the row.
  *
  * Who writes it: the admin role creates a row only through
- * `users_invite` (migration 0098), with the account it invites. No role holds
+ * `users_invite` (migration 0098), with the account it invites, and replaces
+ * it only through `users_issue_setup_link` and removes it only through
+ * `users_change_password_identifier` (migration 0100, #1323). No role holds
  * `INSERT`, `UPDATE` or `DELETE` on the table.
  */
 export const userInvitations = pgTable(
@@ -47,8 +61,10 @@ export const userInvitations = pgTable(
       .references(() => realms.id, { onDelete: 'cascade' }),
     /** The invited account. */
     userId: uuid('user_id').notNull(),
-    /** The contact address the set-up link goes to, normalized. */
-    address: varchar('address', { length: 320 }).notNull(),
+    /** The contact address of an account with no password, normalized; `NULL` for none. */
+    address: varchar('address', { length: 320 }),
+    /** How the live token went out: `mail` or `copy` (#1323). */
+    delivery: varchar('delivery', { length: 8 }).notNull().default('mail'),
     /** SHA-256 over the token's 32 bytes. */
     tokenHash: bytea('token_hash').notNull(),
     /** Epoch ms, set by the writer from the clock it computes the expiry with. */
@@ -73,7 +89,9 @@ export const userInvitations = pgTable(
       'user_invitations_used_after_created',
       sql`${t.usedAt} IS NULL OR ${t.usedAt} >= ${t.createdAt}`
     ),
+    check('user_invitations_delivery_known', sql`${t.delivery} IN ('mail', 'copy')`),
     // `normalizeEmail` of shared-validation: lower case, no surrounding space.
+    // A NULL address passes: an account with no contact address of its own.
     check(
       'user_invitations_address_normalized',
       sql`${t.address} = lower(btrim(${t.address})) AND length(${t.address}) > 0`

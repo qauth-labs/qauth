@@ -991,8 +991,8 @@ describe('POST /oauth/introspect route', () => {
   // family audience in a client's list never lets it read another client's
   // family token.
   it.each([
-    ['the family audience alone', ['urn:qauth:aud:account:v1-rc.0']],
-    ['the family audience beside its own', ['urn:qauth:aud:account:v1-rc.0', 'api.example.com']],
+    ['the family audience alone', ['urn:qauth:aud:account:v1-rc.1']],
+    ['the family audience beside its own', ['urn:qauth:aud:account:v1-rc.1', 'api.example.com']],
   ])(
     'returns active: false for another client’s family token when the client lists %s',
     async (_label, audience) => {
@@ -1011,7 +1011,7 @@ describe('POST /oauth/introspect route', () => {
       (fastify.jwtUtils.verifyOwnAccessToken as unknown as Mock).mockResolvedValue({
         sub: 'user-1',
         clientId: 'caller-app',
-        aud: 'urn:qauth:aud:account:v1-rc.0',
+        aud: 'urn:qauth:aud:account:v1-rc.1',
         exp: 1234567890,
         iat: 1234567800,
         iss: 'https://auth.example.com',
@@ -1039,13 +1039,13 @@ describe('POST /oauth/introspect route', () => {
       clientId: 'account-console',
       clientSecretHash: 'hashed-secret',
       enabled: true,
-      audience: ['urn:qauth:aud:account:v1-rc.0'],
+      audience: ['urn:qauth:aud:account:v1-rc.1'],
     });
     (fastify.passwordHasher.verifyPassword as unknown as Mock).mockResolvedValue(true);
     (fastify.jwtUtils.verifyOwnAccessToken as unknown as Mock).mockResolvedValue({
       sub: 'user-1',
       clientId: 'account-console',
-      aud: 'urn:qauth:aud:account:v1-rc.0',
+      aud: 'urn:qauth:aud:account:v1-rc.1',
       exp: 1234567890,
       iat: 1234567800,
       iss: 'https://auth.example.com',

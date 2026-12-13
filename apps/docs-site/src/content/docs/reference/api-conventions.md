@@ -24,7 +24,7 @@ is not limited to the families: every route that is not an OAuth protocol endpoi
 | Family    | Caller    | Path prefix          | Audience                          |
 | --------- | --------- | -------------------- | --------------------------------- |
 | admin     | Operator  | `/admin/v1-rc.0`     | `urn:qauth:aud:admin:v1-rc.0`     |
-| account   | End user  | `/account/v1-rc.0`   | `urn:qauth:aud:account:v1-rc.0`   |
+| account   | End user  | `/account/v1-rc.1`   | `urn:qauth:aud:account:v1-rc.1`   |
 | developer | Developer | `/developer/v1-rc.0` | `urn:qauth:aud:developer:v1-rc.0` |
 
 - The major version is in the path. Until QAuth 1.0.0 it is a release candidate, `v1-rc.<M>`, and
@@ -521,7 +521,7 @@ two-admin rule refuses, write a `denied` row of `approvals.approve`.
 
 | Family    | Routes                                                                                                                                |
 | --------- | ------------------------------------------------------------------------------------------------------------------------------------- |
-| account   | `GET /account/v1-rc.0/consents`, `DELETE /account/v1-rc.0/consents/{consentId}`                                                       |
+| account   | `GET /account/v1-rc.1/consents`, `DELETE /account/v1-rc.1/consents/{consentId}`                                                       |
 | developer | `/developer/v1-rc.0/clients` (list, create, read, update, delete, `regenerate-secret`), its `api-keys`, `/developer/v1-rc.0/consents` |
 
 They replace `/api/clients`, `/api/consents` and the cookie-authenticated `/consents`, which stay as
@@ -707,7 +707,7 @@ test fails when a class has no entry, and a test keeps the problem types page eq
 
 Each family is published as OpenAPI 3.1, in a document of its own (#525). The listener that serves
 the family serves it at `<prefix>/openapi.json`: `/admin/v1-rc.0/openapi.json` on the admin
-listener, `/account/v1-rc.0/openapi.json` and `/developer/v1-rc.0/openapi.json` on the public one.
+listener, `/account/v1-rc.1/openapi.json` and `/developer/v1-rc.0/openapi.json` on the public one.
 It is the family's operations cut from the listener's document, so an operation whose switch is off
 is not in it (ADR-018 §5). It has its own `info`, with the contract version (`v1-rc.0`) as
 `info.version`, a server entry, and the security schemes its operations take: `bearerAuth` and
@@ -881,8 +881,8 @@ off, and it may change in a minor release without a deprecation window (ADR-018 
 | `DELETE /api/clients/{clientId}/api-keys/{keyId}` | `DELETE /developer/v1-rc.0/clients/{clientId}/api-keys/{keyId}` | v0.2 (#524)   | —      |
 | `GET /api/consents`                               | `GET /developer/v1-rc.0/consents`                               | v0.2 (#524)   | —      |
 | `DELETE /api/consents/{id}`                       | `DELETE /developer/v1-rc.0/consents/{consentId}`                | v0.2 (#524)   | —      |
-| `GET /consents`                                   | `GET /account/v1-rc.0/consents`                                 | v0.2 (#524)   | —      |
-| `DELETE /consents/{id}`                           | `DELETE /account/v1-rc.0/consents/{consentId}`                  | v0.2 (#524)   | —      |
+| `GET /consents`                                   | `GET /account/v1-rc.1/consents`                                 | v0.2 (#524)   | —      |
+| `DELETE /consents/{id}`                           | `DELETE /account/v1-rc.1/consents/{consentId}`                  | v0.2 (#524)   | —      |
 
 Each answers as before, in its own shape, and carries `Deprecation: @1793404800` (2026-10-31) and
 `Link: <https://docs.qauth.dev/reference/api-conventions/#deprecations>; rel="deprecation"` on every

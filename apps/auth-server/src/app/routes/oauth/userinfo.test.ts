@@ -1183,7 +1183,7 @@ describe('/userinfo — the token must be addressed to userinfo (RFC 8707)', () 
     await expect(run()).resolves.toEqual({ sub: 'user-1' });
   });
 
-  it.each(['urn:qauth:aud:developer:v1-rc.0', 'urn:qauth:aud:account:v1-rc.0'])(
+  it.each(['urn:qauth:aud:developer:v1-rc.0', 'urn:qauth:aud:account:v1-rc.1'])(
     'refuses an API family token (%s) issued to any client but the system client',
     async (aud) => {
       const { run } = await callWith({ clientId: 'client-1', aud });
@@ -1192,7 +1192,7 @@ describe('/userinfo — the token must be addressed to userinfo (RFC 8707)', () 
   );
 
   it('refuses a system client token for another family', async () => {
-    const { run } = await callWith({ clientId: 'system', aud: 'urn:qauth:aud:account:v1-rc.0' });
+    const { run } = await callWith({ clientId: 'system', aud: 'urn:qauth:aud:account:v1-rc.1' });
     await expect(run()).rejects.toThrow(JWTInvalidError);
   });
 

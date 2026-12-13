@@ -337,14 +337,14 @@ export const ADMIN_PERMISSIONS: readonly AdminPermission[] = Object.freeze([
     class: 'write',
     resource: 'users',
     description:
-      "Create an account by invitation, with no password; edit its names; and disable it, which ends its sessions and refresh tokens. Never a service account's account, nor an admin's switch (#1322).",
+      "Create an account by invitation, with no password; edit its names; and disable it, which ends its sessions and refresh tokens (#1322); and mail a set-up or reset link to its own contact address (#1323). Never a service account's account, nor an admin's switch or credentials.",
   }),
   definePermission({
     id: 'users.security',
     class: 'security',
     resource: 'users',
     description:
-      'Verify an account as the operator, so it counts as verified for sign-in and for owning an agent and an unclaimed account is claimed (#1052); enable a disabled account, whose credentials authenticate it again (#1322).',
+      "Verify an account as the operator, so it counts as verified for sign-in and for owning an agent and an unclaimed account is claimed (#1052); enable a disabled account, whose credentials authenticate it again (#1322); copy a one-time set-up or reset link, change an account's address, and remove its passkeys, authenticator app, recovery codes and linked accounts (#1323).",
   }),
   definePermission({
     id: 'users.delete',

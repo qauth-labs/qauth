@@ -1,7 +1,7 @@
 import { z } from 'zod';
 
 /**
- * One active consent, as the account API (`/account/v1-rc.0/consents`) and
+ * One active consent, as the account API (`/account/v1-rc.1/consents`) and
  * the developer API (`/developer/v1-rc.0/consents`) show it (#524): the grant
  * a user gave a client, in the API conventions' representation. The client is
  * named by its OAuth `client_id`, which may be a URL (a Client ID Metadata

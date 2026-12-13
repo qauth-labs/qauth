@@ -34,7 +34,7 @@
  */
 
 /** The account API's audience: the one `aud` an act-chain token carries. */
-export const ACT_CHAIN_TOKEN_AUDIENCE = 'urn:qauth:aud:account:v1-rc.0';
+export const ACT_CHAIN_TOKEN_AUDIENCE = 'urn:qauth:aud:account:v1-rc.1';
 
 /** The scopes an act-chain token may carry: the account API's. */
 export const ACT_CHAIN_TOKEN_SCOPES: readonly string[] = Object.freeze([

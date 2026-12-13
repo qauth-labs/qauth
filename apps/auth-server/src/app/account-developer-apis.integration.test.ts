@@ -50,9 +50,9 @@ import {
  */
 
 const DEVELOPER = '/developer/v1-rc.0';
-const ACCOUNT = '/account/v1-rc.0';
+const ACCOUNT = '/account/v1-rc.1';
 const DEVELOPER_AUDIENCE = 'urn:qauth:aud:developer:v1-rc.0';
-const ACCOUNT_AUDIENCE = 'urn:qauth:aud:account:v1-rc.0';
+const ACCOUNT_AUDIENCE = 'urn:qauth:aud:account:v1-rc.1';
 /** The scopes of the two families (#933). */
 const DEVELOPER_READ = 'qauth:developer:read';
 const DEVELOPER_WRITE = 'qauth:developer:write';
@@ -522,7 +522,7 @@ describe('the account and developer APIs under versioned prefixes (#524, real co
       ['developer', DEVELOPER],
       ['account', ACCOUNT],
     ] as const)(
-      'lists and revokes on /%s/v1-rc.0/consents the consents /api/consents lists',
+      'lists and revokes on the %s API the consents /api/consents lists',
       async (family, prefix) => {
         const dev = await developer();
         const created = await oldClient(dev.token);
@@ -644,7 +644,7 @@ describe('the account and developer APIs under versioned prefixes (#524, real co
         /^\/(api\/clients|api\/consents|consents)(\/|$)/.test(path)
       );
       const replacements = operations.filter(({ path }) =>
-        /^\/(developer|account)\/v1-rc\.0\//.test(path)
+        [DEVELOPER, ACCOUNT].some((prefix) => path.startsWith(`${prefix}/`))
       );
 
       expect(old).toHaveLength(13);

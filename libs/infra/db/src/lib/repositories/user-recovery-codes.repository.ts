@@ -138,6 +138,19 @@ export interface UserRecoveryCodesRepository {
    */
   deleteSet(realmId: string, userId: string, tx?: DbClient): Promise<number>;
   /**
+   * Delete the set of the realm's account `userId` as the admin API does
+   * (`users.recoveryCodes.delete`, #1323), through
+   * `users_delete_recovery_codes` (migration 0100): the admin role holds no
+   * `DELETE` on the table, nor the `UPDATE` on `users` that
+   * {@link deleteSet}'s lock needs, so the caller locks the account itself
+   * (`users.lockForChange`). Only a person's account that holds no admin
+   * grant not revoked.
+   *
+   * @returns How many codes were deleted: 0 when the account held none, or
+   *   the function keeps it.
+   */
+  deleteSetAsAdmin(realmId: string, userId: string, tx: DbClient): Promise<number>;
+  /**
    * The account whose unused code has the lookup digest `digest` in the
    * realm (#655): `null` when no unused code has it, or when the codes of two
    * accounts do (which two codes of 80 bits never make), so a lookup names
@@ -324,6 +337,14 @@ export function createUserRecoveryCodesRepository(
           .where(and(ofAccount(realmId, userId), isNull(userRecoveryCodes.confirmedAt)));
         return true;
       });
+    },
+
+    async deleteSetAsAdmin(realmId, userId, tx) {
+      if (!SET_ID_PATTERN.test(userId)) return 0;
+      const { rows } = await tx.execute<{ deleted: number }>(
+        sql`select "users_delete_recovery_codes"(${realmId}::uuid, ${userId}::uuid) as "deleted"`
+      );
+      return Number(rows[0]?.deleted ?? 0);
     },
 
     async deleteSet(realmId, userId, tx) {

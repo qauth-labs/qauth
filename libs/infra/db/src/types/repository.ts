@@ -362,6 +362,51 @@ export interface UserCredentialsRepository {
       }
     | undefined
   >;
+  /**
+   * The credentials of the realm's account `userId` as the admin API's
+   * removal of one reads them (#1323), by id, through
+   * `user_credentials_for_removal` (migration 0100): the admin role holds no
+   * `SELECT` on `credential_data`, and reads here nothing secret of it.
+   */
+  listForRemoval(realmId: string, userId: string, tx?: DbClient): Promise<CredentialRemovalRow[]>;
+  /**
+   * Remove one passkey, authenticator app, upstream identity or wallet
+   * binding of the realm's account `userId` (`users.passkeys.delete`,
+   * `users.totp.delete`, `users.linkedAccounts.delete`, #1323), through
+   * `users_remove_credential` (migration 0100): never a password, and only
+   * while the account is a person's that holds no admin grant not revoked;
+   * an admin's credentials change through {@link removeAdminCredential}.
+   * `undefined` when nothing was removed.
+   */
+  removeUserCredential(
+    realmId: string,
+    userId: string,
+    credentialId: string,
+    tx: DbClient
+  ): Promise<{ readonly id: string; readonly providerType: string } | undefined>;
+  /**
+   * Change the address the password of the realm's account `userId` signs in
+   * with (`users.identifiers.update`, #1323), through
+   * `users_change_password_identifier` (migration 0100): the new address is
+   * unconfirmed until its mailbox proves it, the old one's verification
+   * tokens stop and the account's set-up or reset link goes. `identifier` is
+   * normalized (lower case, trimmed). Only a person's account that holds no
+   * admin grant not revoked.
+   *
+   * @returns the password credential's id, or `undefined` when nothing
+   * changed: no such password, the same address, or an account the function
+   * keeps
+   * @throws a unique violation (23505) of
+   * `idx_user_credentials_realm_provider_sub_unique` when another account's
+   * password signs in with the address; the caller's transaction is then
+   * aborted
+   */
+  changePasswordIdentifier(
+    realmId: string,
+    userId: string,
+    identifier: string,
+    tx: DbClient
+  ): Promise<string | undefined>;
   /** Every credential a user holds for one provider type (#238). */
   findAllByUserIdAndType(
     userId: string,
@@ -495,6 +540,26 @@ export interface CredentialSummaryRow {
   readonly createdAt: number;
   /** A password's address; `null` for any other type. */
   readonly identifier: string | null;
+}
+
+/**
+ * One credential of an account as the admin API's removal reads it
+ * ({@link UserCredentialsRepository.listForRemoval}, #1323): nothing secret.
+ */
+export interface CredentialRemovalRow {
+  readonly id: string;
+  readonly providerType: string;
+  /** The failure-ladder mark: when the credential was disabled, or `null`. */
+  readonly disabledAt: number | null;
+  /** Until when the credential is new (#1064), or `null` when it never was. */
+  readonly newUntil: number | null;
+  /** Whether it is an upstream identity (`credential_data.kind` `upstream`). */
+  readonly upstream: boolean;
+  /**
+   * Of a passkey, its `transports` and `backup_eligible`, which its removal
+   * event names the authenticator from; `null` for any other type.
+   */
+  readonly passkey: Readonly<Record<string, unknown>> | null;
 }
 
 /** One attribute of an account as the admin API reads it (#1322). */
