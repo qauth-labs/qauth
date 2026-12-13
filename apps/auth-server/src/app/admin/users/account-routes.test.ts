@@ -1,6 +1,8 @@
 import type { FastifyRequest } from 'fastify';
 import { describe, expect, it, vi } from 'vitest';
 
+import { realmCanMail } from './account-routes';
+
 vi.mock('../../../config/env', () => ({ env: { NODE_ENV: 'test' } }));
 
 const REALM = '018f2d6e-8a8b-7c3d-9e0f-1a2b3c4d5e6f';
@@ -22,13 +24,11 @@ describe('whether an invitation can be mailed from this server (#1322)', () => {
   it('asks the realm mail sender, a mock counting outside production', async () => {
     const canSend = vi.fn(async () => true);
     const { request } = requestWith({ canSend });
-    const { realmCanMail } = await import('./account-routes');
     expect(await realmCanMail(request, REALM)).toBe(true);
     expect(canSend).toHaveBeenCalledWith(REALM, { mockSends: true });
   });
 
   it('refuses where no mail sender is registered', async () => {
-    const { realmCanMail } = await import('./account-routes');
     expect(await realmCanMail(requestWith(null).request, REALM)).toBe(false);
   });
 
@@ -42,7 +42,6 @@ describe('whether an invitation can be mailed from this server (#1322)', () => {
         throw refusal;
       },
     });
-    const { realmCanMail } = await import('./account-routes');
     expect(await realmCanMail(request, REALM)).toBe(false);
     expect(warnings).toHaveLength(1);
     expect(warnings[0]?.[0]).toEqual({ realmId: REALM, error: 'SignerAccessDeniedError' });

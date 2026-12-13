@@ -449,7 +449,7 @@ Wrong recovery codes reached 100 in a row for an account, each after a first pro
 
 ### user.disabled v1-rc.0
 
-An operator disabled an account: it can no longer sign in or obtain tokens, and every browser session and token issued to it before now stays refused, also after it is enabled again. The operator tool also ends, in the same transaction, the browser sessions, refresh tokens and unredeemed authorization codes the account holds, and records a `user.session_revoked` for each session it ended.
+An operator or an admin disabled an account: it can no longer sign in or obtain tokens, and every browser session and token issued to it before now stays refused, also after it is enabled again. The operator tool and the admin API (`users.disable`) also end, in the same transaction, the browser sessions, refresh tokens and unredeemed authorization codes the account holds, and record a `user.session_revoked` for each session they ended.
 
 - Identifier: `urn:qauth:event:user.disabled:v1-rc.0`
 - Category: `admin` · Severity: `warning` · Since: v0.2.0
@@ -461,7 +461,7 @@ An operator disabled an account: it can no longer sign in or obtain tokens, and 
 
 ### user.enabled v1-rc.0
 
-An operator enabled a disabled account again. The person signs in again: what was issued before the account was disabled stays refused.
+An operator or an admin enabled a disabled account again. The person signs in again: what was issued before the account was disabled stays refused.
 
 - Identifier: `urn:qauth:event:user.enabled:v1-rc.0`
 - Category: `admin` · Severity: `info` · Since: v0.2.0
