@@ -336,7 +336,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   that frame and origin alone, and the frame is sandboxed without top
   navigation or forms. The reference app thereby runs a hosted Turnstile or
   hCaptcha challenge; until now it showed the step's error state, as it
-  still does for another provider or without a challenge host. The
+  still does for another provider, without a challenge host or with one on
+  the page's own host. The
   reference proxy's new `qauth/challenge.conf` serves the challenge host:
   the frame document, whose CSP alone names the provider's hosts and lets
   only the named realm origins frame it, with `Referrer-Policy:
@@ -348,7 +349,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   challenge host) and an example server block for the challenge host.
   **Replace the file:** nginx refuses to start with a copy from 0.2, which
   named the script hosts per realm host. `scripts/check-proxy.mjs` now fails
-  an interaction page whose policy names a script host.
+  an interaction page whose policy names a script host, or frames the
+  realm's own host.
 - **The docs site moves to Astro 7.4.14 and Starlight 0.42.11, and the
   workspace to Vite 8.4.1** ([#797]). Astro 7.4.14 fixes three medium
   advisories that the advisory database does not carry yet:

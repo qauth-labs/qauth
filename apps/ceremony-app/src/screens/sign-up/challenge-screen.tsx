@@ -78,7 +78,7 @@ export function ChallengeScreen({ interactionId, interaction, challengeFrame }: 
         <iframe
           src={challengeFrame}
           title={t('ceremony.challenge.frame-title')}
-          sandbox="allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox"
+          sandbox="allow-scripts allow-same-origin allow-popups"
           data-challenge-frame=""
           data-provider={hosted.name}
           data-site-key={hosted.site_key}

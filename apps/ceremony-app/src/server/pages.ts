@@ -63,6 +63,10 @@ function hostedChallengeFrame(
   if (origin === undefined || interaction.step !== CAPTCHA_STEP) return undefined;
   const params = interaction.params[CAPTCHA_STEP];
   if (params?.provider !== 'hosted' || !isHostedChallengeProvider(params.name)) return undefined;
+  // A challenge host that is the page's own host would run the provider's script on the realm
+  // origin, beside the pages where secrets are typed: none is framed, and the step shows its
+  // error state.
+  if (new URL(origin).host === currentRequest().host.toLowerCase()) return undefined;
   return challengeFrameUrl(origin);
 }
 

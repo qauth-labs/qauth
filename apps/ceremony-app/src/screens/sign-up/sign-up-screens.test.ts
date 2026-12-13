@@ -373,9 +373,7 @@ describe('the bot challenge', () => {
       expect(html).toContain('Complete the check below.');
       const frame = only(html, /<iframe[^>]*>/);
       expect(frame).toContain('src="https://challenge.example/ui/challenge/"');
-      expect(frame).toContain(
-        'sandbox="allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox"'
-      );
+      expect(frame).toContain('sandbox="allow-scripts allow-same-origin allow-popups"');
       expect(frame).toContain(`data-provider="${name}"`);
       expect(frame).toContain('data-site-key="site-key.1"');
       expect(frame).toContain('title="Check that you are not an automated program"');
@@ -411,10 +409,12 @@ describe('the bot challenge', () => {
     expect(html).toContain('The check did not pass. Complete it again, then press Continue.');
   });
 
-  it('shows the error state for a provider the frame cannot render, or with no challenge host', async () => {
+  it('shows the error state for a provider the frame cannot render, or with no challenge host of its own', async () => {
     for (const [origin, name] of [
       ['https://challenge.example', 'example'],
       ['', 'turnstile'],
+      // The page's own origin is no challenge host: the provider's script would run on it.
+      ['https://realm.example', 'turnstile'],
     ] as const) {
       vi.stubEnv('CEREMONY_CHALLENGE_ORIGIN', origin);
       const html = await page(challengeRead({ provider: 'hosted', name, site_key: 'site-key' }));

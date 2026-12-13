@@ -134,7 +134,7 @@ export const HOSTED_CHALLENGE_SCRIPT_URL: string = hostedChallengeScript;
  *   the realm origins that may frame it (`frame-ancestors`).
  * - It knows the providers `HOSTED_CHALLENGE_PROVIDERS` lists: `turnstile`
  *   (`https://challenges.cloudflare.com`) and `hcaptcha`
- *   (`https://js.hcaptcha.com` and `https://*.hcaptcha.com`). For another name,
+ *   (`https://hcaptcha.com` and `https://*.hcaptcha.com`). For another name,
  *   or a site key that is not 1 to 256 letters, digits, dots, dashes or
  *   underscores, it says it failed.
  * - It loads the provider's script with explicit rendering, renders its widget
@@ -142,10 +142,10 @@ export const HOSTED_CHALLENGE_SCRIPT_URL: string = hostedChallengeScript;
  *   token, that it expired or that it failed. It asks for the widget's
  *   height, and while hCaptcha shows its picture challenge for 600 pixels.
  *
- * The page sandboxes the frame (`allow-scripts allow-same-origin allow-popups
- * allow-popups-to-escape-sandbox`): the challenge host keeps its own origin,
- * which the providers need, and neither it nor the provider's frames inside it
- * can navigate the page or post a form.
+ * The page sandboxes the frame (`allow-scripts allow-same-origin
+ * allow-popups`): the challenge host keeps its own origin, which the providers
+ * need, and neither it, the provider's frames inside it nor a window it opens,
+ * which keeps the sandbox, can navigate the page or post a form.
  */
 export const CHALLENGE_FRAME_SCRIPT_URL: string = challengeFrameScript;
 

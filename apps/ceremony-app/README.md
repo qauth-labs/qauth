@@ -256,17 +256,20 @@ The steps of a registration ([#640]), of an account's verification after its fir
 - **Hosted bot challenge** ([#1021], ADR-019 Decision 5): a hosted provider's script never runs on
   the realm origin, so no page where a password, a code or another secret is typed allows it. The
   `captcha` step's page frames `/ui/challenge/` on the challenge host
-  (`CEREMONY_CHALLENGE_ORIGIN`), sandboxed with `allow-scripts allow-same-origin allow-popups
-  allow-popups-to-escape-sandbox`: the frame keeps the challenge host's origin, which the providers
-  need, and can neither navigate the page nor post a form. `src/enhance/hosted-challenge.js` sends
+  (`CEREMONY_CHALLENGE_ORIGIN`), sandboxed with `allow-scripts allow-same-origin allow-popups`:
+  the frame keeps the challenge host's origin, which the providers need, and can neither navigate
+  the page nor post a form. A window it opens keeps the sandbox, so that window cannot navigate the
+  page either. A challenge origin on the page's own host frames nothing: the step shows its error
+  state. `src/enhance/hosted-challenge.js` sends
   the frame the provider's name, its site key and the page's theme, to the challenge host's origin
   alone; `src/enhance/challenge-frame.js` loads the provider's script there, renders its widget and
   sends back the token, which the page takes from that frame and origin alone, puts in
   `captcha_token`, and enables Continue. The frame renders `turnstile`
-  (`https://challenges.cloudflare.com`) and `hcaptcha` (`https://js.hcaptcha.com`,
+  (`https://challenges.cloudflare.com`) and `hcaptcha` (`https://hcaptcha.com`,
   `https://*.hcaptcha.com`), the names the auth server's `BOT_CHALLENGE_HOSTED_NAME` takes for
   them; another name, or no `CEREMONY_CHALLENGE_ORIGIN`, shows the error state. Both providers
-  were checked in this frame: Turnstile refuses a frame sandboxed without `allow-same-origin` (an
+  were checked in this frame, under the challenge host's policy, with their test keys: Turnstile
+  refuses a frame sandboxed without `allow-same-origin` (an
   opaque origin), which is why the frame is on a host of its own rather than the realm's.
 
 The code and new-password pages load the sign-in script, which names the address and the account

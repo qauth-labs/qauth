@@ -10,7 +10,7 @@
  * nothing of the interaction: no id, no CSRF value, no personal data. Its
  * script (`enhance/challenge-frame.js`) takes the provider's name and site key
  * from the page that frames it, renders the provider's widget, and hands the
- * token back to that page alone (`enhance/challenge.js`).
+ * token back to that page alone (`enhance/hosted-challenge.js`).
  */
 
 /** Where the challenge host serves the frame: this path, exactly. */

@@ -499,6 +499,13 @@ describe('the policy and the asset pattern', () => {
     ]) {
       expect(ceremonyHeaderProblems(answer(policy), INTERACTION), policy).toHaveLength(1);
     }
+    // The realm's own host is no challenge host: the provider's script would run on it.
+    expect(
+      ceremonyHeaderProblems(answer(CHALLENGE_POLICY), INTERACTION, 'challenge.example.net')
+    ).toEqual([expect.stringContaining('an extra frame-src')]);
+    expect(
+      ceremonyHeaderProblems(answer(CHALLENGE_POLICY), INTERACTION, 'auth.example.com')
+    ).toEqual([]);
   });
 });
 

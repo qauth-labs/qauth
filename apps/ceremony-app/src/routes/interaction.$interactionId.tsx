@@ -56,8 +56,9 @@ export const Route = createFileRoute('/interaction/$interactionId')({
         : [],
     // The screen's own script (`screens/page-scripts.ts`): the sign-in script on the sign-in,
     // consent and sign-up pages, with the passkey script where a passkey control is (#652), the
-    // bot challenge's on its page (a hosted one's when it frames one), the sign-out script on the sign-out page, the recovery codes
-    // script on theirs (#650); the copy script on an error page (#708).
+    // bot challenge's on its page (a hosted one's when it frames one, #1021), the sign-out script
+    // on the sign-out page, the recovery codes script on theirs (#650); the copy script on an
+    // error page (#708).
     scripts:
       loaderData === undefined
         ? []

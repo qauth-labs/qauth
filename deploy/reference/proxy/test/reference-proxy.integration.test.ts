@@ -894,6 +894,7 @@ describe('the reference proxy (#482)', () => {
         '/ui/login',
         INTERACTION_PAGE,
         '/ui/challenge',
+        '/ui/assets',
         '/ui/challenge/x',
         '/UI/challenge/',
         '/ui%2Fchallenge/',

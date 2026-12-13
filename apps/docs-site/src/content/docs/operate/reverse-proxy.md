@@ -139,7 +139,9 @@ Each item is a rule [below](#the-rules). The reference configuration meets every
     `/ui/challenge/` from the challenge host, and that document alone loads the provider's
     script, on an origin where no password, code or consent is typed and to which QAuth's
     `__Host-` cookies are never sent. The ceremony app's `CEREMONY_CHALLENGE_ORIGIN` names the
-    same origin as the interaction page's `frame-src` (rule 6). The challenge host:
+    same origin as the interaction page's `frame-src` (rule 6). It is one origin for every realm,
+    so every realm host that runs a hosted challenge names that same one. The ceremony app frames
+    none on a realm host's own origin. The challenge host:
     - sends `/ui/challenge/` and `/ui/assets/*` to the ceremony app, and answers every other path,
       health endpoints included, `404`. A realm host answers `/ui/challenge/*` `404`;
     - strips cookies both ways, as rule 5 does, and refuses rule 3's disguised separators;
@@ -147,7 +149,8 @@ Each item is a rule [below](#the-rules). The reference configuration meets every
       `Content-Security-Policy: default-src 'none'; base-uri 'none'; script-src 'self' <hosts>; style-src 'self' <hosts>; img-src 'self' data:; connect-src <hosts>; frame-src <hosts>; form-action 'none'; object-src 'none'; frame-ancestors <realm origins>`,
       `Referrer-Policy: strict-origin` (the provider checks the host its widget runs on) and
       `Cache-Control: no-store`. `<hosts>` are the provider's script hosts, `https` host sources
-      separated by spaces, such as `https://challenges.cloudflare.com`, and `<realm origins>` the
+      separated by spaces, such as `https://challenges.cloudflare.com` for Turnstile or
+      `https://hcaptcha.com https://*.hcaptcha.com` for hCaptcha, and `<realm origins>` the
       `https` origins of the realms whose pages frame it. Without a valid value for both, it
       answers `404`;
     - sets on `/ui/assets/*`
