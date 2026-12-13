@@ -2890,23 +2890,36 @@ server records what a person or a client did in the event store, and migration
   type. Those rows are only in `audit_logs`.
 
 If you need that history, export the table before you run the 1.0 migration
-runner. The backup of [step 1](#1-back-up-the-database) holds it too, but a
-backup comes back whole or not at all; an export of the table alone is one you
-can read later:
+runner. The backup of [step 1](#1-back-up-the-database) holds it too, inside a
+dump of the whole database; an export of the table's rows is a file you can
+keep and read on its own. As CSV:
 
 ```bash
-# Adjust host, container and credentials to your deployment. The dump goes
+# Adjust host, container and credentials to your deployment. The rows go
 # straight to a file only you can read; no copy stays in the container.
-(umask 077 && docker exec qauth-postgres pg_dump -U qauth -d qauth --table=audit_logs > ./audit_logs.sql)
+(umask 077 && docker exec qauth-postgres psql -U qauth -d qauth -c "COPY audit_logs TO STDOUT WITH (FORMAT csv, HEADER)" > ./audit_logs.csv)
 ```
 
-Keep it where you keep your database backups: its rows hold IP addresses, user
-agents and, on refused sign-ins, the email address typed.
+`pg_dump --table=audit_logs` works too, but its file loads only into a
+database that has the table's column type `audit_event_type`, which the
+migration drops, and the `users` and `oauth_clients` tables its foreign keys
+name.
+
+Keep the export where you keep your database backups: its rows hold IP
+addresses, user agents and, on refused sign-ins, the email address typed.
 
 The migration drops the table without `CASCADE`. A view or another object of
-your own that depends on `audit_logs` stops it, and nothing changes: the error
-names the object. Drop that object, once you have exported what you need, and
-run the migration runner again.
+your own that depends on `audit_logs` stops it, and nothing changes: the
+migration runner reports that other objects depend on the table (`2BP01`).
+`psql` names them under `DETAIL` when you run the drop in a transaction you
+roll back:
+
+```sql
+BEGIN; DROP TABLE audit_logs; ROLLBACK;
+```
+
+Drop those objects, once you have exported what you need, and run the
+migration runner again.
 
 During a rolling upgrade, nodes of 0.2 keep working on the migrated database:
 none reads or writes the table. A node of 0.1 still writes it, and every

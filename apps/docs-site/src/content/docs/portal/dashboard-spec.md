@@ -567,7 +567,7 @@ operator to change this."
 > it: QAuth 1.0 drops the table and its repository
 > ([#1224](https://github.com/qauth-labs/qauth/issues/1224)).
 
-**Shipped foundation.** The audit-logs repository has four read methods.
+**The foundation as it stood in 0.2.** The audit-logs repository had four read methods.
 `findByRealmId`, `findByRealmAndUserId` and `findByRealmAndActorClientId` are realm-guarded — each adds a
 realm predicate over an `innerJoin`. **`findByUserId` is not.** Its conditions are
 `[eq(auditLogs.userId, userId)]` alone, with no realm predicate and no join; the guarded sibling
@@ -581,7 +581,7 @@ actor predicate. What is missing is an HTTP surface **and** a new developer-scop
 method. Nothing here proposes a new data _layer_, but it does propose a fifth finder, and that
 finder must carry its ownership predicate itself rather than inheriting a guarantee from a sibling.
 
-Pagination in the existing options object, the `FindAuditLogsOptions` interface, is
+Pagination in its options object, the `FindAuditLogsOptions` interface, was
 **offset-based**: `limit` and `offset`.
 
 ### Proposed — `GET /api/audit`
@@ -709,13 +709,13 @@ Returning a cursor on a full-but-final page produces a "Load more" button that l
 
 All optional, all `AND`-combined.
 
-| Parameter    | Type                                                | Notes                                                                |
-| ------------ | --------------------------------------------------- | -------------------------------------------------------------------- |
-| `clientId`   | UUID                                                | `oauth_clients.id`, matching every other per-client path in this API |
-| `event`      | string, exact match                                 | e.g. `oauth.token.exchange.failure`                                  |
-| `eventType`  | `auth\|token\|client\|security\|user\|realm\|agent` | The shipped enum (`libs/infra/db/drizzle/0000_young_vermin.sql:7`)   |
-| `success`    | boolean                                             |                                                                      |
-| `from`, `to` | integer, epoch milliseconds                         | Matches the column's own units                                       |
+| Parameter    | Type                                                | Notes                                                                     |
+| ------------ | --------------------------------------------------- | ------------------------------------------------------------------------- |
+| `clientId`   | UUID                                                | `oauth_clients.id`, matching every other per-client path in this API      |
+| `event`      | string, exact match                                 | e.g. `oauth.token.exchange.failure`                                       |
+| `eventType`  | `auth\|token\|client\|security\|user\|realm\|agent` | The enum (`libs/infra/db/drizzle/0006_open_wolfsbane.sql:1` adds `agent`) |
+| `success`    | boolean                                             |                                                                           |
+| `from`, `to` | integer, epoch milliseconds                         | Matches the column's own units                                            |
 
 **Decision — `clientId` is the row UUID, not the public `client_id` string.** Every other
 per-client path in this API takes the UUID — `clientIdParamsSchema` is `z.object({ id: z.uuid() })`

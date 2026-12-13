@@ -16,6 +16,7 @@
 --
 -- No CASCADE, hand-edited from what drizzle-kit generates: an object of the
 -- operator's own that depends on the table, such as a view, stops the
--- migration with its name, rather than going with the table unseen.
+-- migration (2BP01) and nothing changes, rather than going with the table
+-- unseen. The upgrade guide says how to find such an object.
 DROP TABLE "audit_logs";--> statement-breakpoint
 DROP TYPE "public"."audit_event_type";
