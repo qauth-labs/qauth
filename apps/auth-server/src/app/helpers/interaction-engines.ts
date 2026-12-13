@@ -10,7 +10,6 @@ import {
   createRepositoryAccountRegistrations,
   createRepositoryAccountResets,
   createRepositoryAddressVerifier,
-  createRepositoryPasswordUpdates,
   type EmailCodeSender,
   NO_SECOND_FACTOR_POLICY,
   REGISTRATION_NOT_ALLOWED,
@@ -46,6 +45,7 @@ import { resetAllowed, signInNotBefore } from './password-reset';
 import { registrationAllowed } from './registration';
 import { requestRealm } from './request-realm';
 import { createServerRoundLimiter } from './round-limits';
+import { createServerPasswordUpdates } from './server-passwords';
 import { upstreamProviderDirectory } from './upstream-providers';
 import { emitUserEvent, type EventTransaction } from './user-events';
 
@@ -263,36 +263,8 @@ export function createInteractionEngines(
     hostedPages: env.INTERACTION_UI_ENABLED === true,
     passkeys: fastify.passkeySignIn === true,
   });
-  const passwordUpdates = createRepositoryPasswordUpdates(
-    {
-      userCredentials: fastify.repositories.userCredentials,
-      users: fastify.repositories.users,
-      userRequiredActions: fastify.repositories.userRequiredActions,
-    },
-    (work) => fastify.db.transaction(work),
-    {
-      minLength: async (realmId) =>
-        accountPoliciesOf(fastify, await realmOf(realmId)).passwordMinLength,
-      // The one password policy (#634), as registration checks it: NFC, the
-      // minimum length, the blocklist with the address and the service and
-      // realm names as context words, and the score floor.
-      check: async ({ realmId, identifier, password }) => {
-        const realm = await realmOf(realmId);
-        const policies = accountPoliciesOf(fastify, realm);
-        const checked = fastify.passwordValidators
-          .forPolicy({ minLength: policies.passwordMinLength, minScore: policies.passwordMinScore })
-          .check(password, {
-            email: identifier,
-            serviceName: policies.serviceName,
-            realmName: realm.name,
-          });
-        return checked.valid
-          ? { kind: 'accepted', password: checked.password, normalization: checked.normalization }
-          : { kind: 'rejected', reasons: checked.reasons };
-      },
-      hash: (password) => fastify.passwordHasher.hashPassword(password),
-    }
-  );
+  // The one password policy (#634), as registration checks it.
+  const passwordUpdates = createServerPasswordUpdates(fastify);
   /**
    * Record a new account's `user.registered` event: it commits with the
    * account (ADR-019 Decision 8).

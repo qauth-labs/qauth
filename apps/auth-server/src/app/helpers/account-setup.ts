@@ -1,0 +1,627 @@
+import { randomBytes } from 'node:crypto';
+
+import {
+  buildPasswordCredentialData,
+  createPasskeyProvider,
+  EMAIL_ATTR_KEY,
+  generateWebAuthnUserHandle,
+  PASSWORD_PROVIDER_TYPE,
+  SELF_REPORTED_SOURCE,
+  WEBAUTHN_PROVIDER_TYPE,
+  webauthnCredentialDataSchema,
+  type WebAuthnEnrolment,
+  type WebAuthnProvider,
+  WebAuthnRejection,
+} from '@qauth-labs/fastify-plugin-federation';
+import {
+  checkNewPassword,
+  type NewPasswordPorts,
+  type PasswordUpdates,
+  readPasswordMinLength,
+} from '@qauth-labs/fastify-plugin-sign-in-engine';
+import {
+  BadRequestError,
+  extractConstraintName,
+  pgErrorCodeOf,
+  UniqueConstraintError,
+} from '@qauth-labs/shared-errors';
+import { stepUrn } from '@qauth-labs/shared-interaction-contract';
+import {
+  PASSWORD_MAX_LENGTH,
+  type PasswordRejectionReason,
+  resolveRpId,
+} from '@qauth-labs/shared-validation';
+import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
+
+import {
+  type InteractionDecision,
+  type InteractionState,
+  startAccountSetupInteraction,
+} from './interaction';
+import { InvalidAnswerError } from './interaction-errors';
+import type {
+  AccountSetupRequest,
+  InteractionPersonalData,
+  InteractionStep,
+} from './interaction-record';
+import { passkeyAuthenticatorOf } from './new-factors';
+import { storePasskeyEnrolment } from './passkey-enrolment';
+import {
+  accountNameOf,
+  createRedisWebAuthnChallenges,
+  relyingPartyNameOf,
+} from './passkey-sign-in';
+import { buildRealmUrl } from './realm-url';
+import { type RealmRow, requestRealm } from './request-realm';
+import { emitUserEvent } from './user-events';
+import { passkeyCeremonyOrigins } from './webauthn-relying-party';
+
+/**
+ * THE SET-UP OF AN ACCOUNT AN ADMIN CREATED (#1388; ADR-019 Decision 7,
+ * ADR-020 §3, ADR-017 Decision 5).
+ *
+ * An admin creates an account with no password and no credential, and mails
+ * a one-time set-up link to its contact address (`users.create`,
+ * `users.links.send`, #1322 and #1323) or copies one to hand over
+ * (`users.links.copy`). The link is `/auth/pass?pass=…`, which a mailed pass
+ * (#637) shares; this module serves what it opens.
+ *
+ * 1. Opening the link ({@link startAccountSetup}) reads the link the token
+ *    names and spends nothing, so a mail scanner that opens it first leaves
+ *    it working. A link that may be used starts an interaction of purpose
+ *    `account_setup` at its one step, in this browser, expiring no later than
+ *    the link. The step offers a password when the link holds an address,
+ *    which the password signs in with, and a passkey while passkey sign-in is
+ *    on. A token that is malformed, unknown, used, expired or another
+ *    realm's, an account that is disabled or holds a password already, a
+ *    mailed link of an account that holds any credential (which a mailbox
+ *    alone may not add to, ADR-017 Decision 8), and a link with nothing to
+ *    offer start nothing, and the route answers each with the same page. Why
+ *    is logged; the token never is.
+ * 2. An answer ({@link decideAccountSetup}) sets one of them. A password goes
+ *    through the one check of every new password, the realm's policy and its
+ *    breach list (`checkNewPassword` of the sign-in engine); a passkey through
+ *    the WebAuthn provider. The credential is stored and the link spent in
+ *    one transaction, with the address's proof and the events: the database
+ *    redeems the link once, and only while the account may still be set up
+ *    through it (`user_invitations_redeem`, migration 0101). A mailed link
+ *    proved the address: the password's `email_verified` and the `email`
+ *    attribute are true, and no code is mailed. A copied one proved none.
+ * 3. A stored credential finishes the interaction, and the browser goes on to
+ *    a sign-in to the account page ({@link AccountSetupResult} `set_up`),
+ *    where the person signs in with what they set up: the set-up itself
+ *    signs nobody in, as a mailbox proof never does (ADR-017 Decisions 5 and
+ *    10). A cancel, or a link that could no longer be used when the answer
+ *    came, goes to the account page and stores nothing.
+ */
+
+/** The `account_setup` step's URN. */
+export const ACCOUNT_SETUP_STEP = stepUrn('account_setup');
+
+/** How a set-up ended: a credential stored, or nothing. */
+export type AccountSetupResult =
+  | {
+      readonly kind: 'set_up';
+      /** The address a password set up signs in with, to prefill the sign-in. */
+      readonly loginHint?: string;
+    }
+  | { readonly kind: 'refused' }
+  | { readonly kind: 'cancelled' };
+
+/** Why a start was refused: logged, never answered. */
+type StartRefusal = 'malformed' | 'not_redeemable' | 'account' | 'credential' | 'nothing_offered';
+
+/** What {@link startAccountSetup} did. */
+export type AccountSetupStart =
+  | { readonly kind: 'started'; readonly id: string }
+  | { readonly kind: 'refused' };
+
+/** The password ports of the sign-in engine: one policy and one breach list. */
+export interface AccountSetupPasswords extends NewPasswordPorts {
+  readonly updates: Pick<PasswordUpdates, 'check' | 'minLength'>;
+}
+
+/** What the set-up uses beside the server. */
+export interface AccountSetupDependencies {
+  readonly passwords: AccountSetupPasswords;
+  /** The WebAuthn provider of the passkey's ceremony; Redis-backed by default. */
+  readonly provider?: WebAuthnProvider;
+}
+
+/**
+ * The link was spent or expired between the start and the stored credential,
+ * its account was disabled, deleted or given a credential meanwhile, or its
+ * address changed.
+ */
+class AccountSetupSpentError extends Error {
+  constructor() {
+    super('the set-up link could no longer be used when the credential was to be stored');
+    this.name = 'AccountSetupSpentError';
+  }
+}
+
+/**
+ * Why the credential's transaction found nothing left to set up, or
+ * `undefined` for an error that says nothing of the link: besides
+ * {@link AccountSetupSpentError}, the trigger `user_invitations_use_once` when
+ * the database's clock passed the expiry first, and the credential's foreign
+ * key when the account was deleted.
+ */
+function spentReasonOf(error: unknown): string | undefined {
+  if (error instanceof AccountSetupSpentError) return error.message;
+  const code = pgErrorCodeOf(error);
+  const constraint = extractConstraintName(error);
+  if (code === '23514' && constraint === 'user_invitations_use_once') {
+    return "the set-up link expired by the database's clock before the credential was stored";
+  }
+  if (code === '23503' && constraint === 'user_credentials_user_id_users_id_fk') {
+    return 'the set-up link’s account was deleted before the credential was stored';
+  }
+  return undefined;
+}
+
+/** The WebAuthn provider's transaction of a set-up's ceremony: the realm and the ceremony key. */
+function transactionOf(realmId: string, ceremony: string): string {
+  return `${realmId}:account-setup:${ceremony}`;
+}
+
+/** The realm row, read now: the RP ID lock its first passkey took may be newer than the request's. */
+async function currentRealm(fastify: FastifyInstance, realmId: string): Promise<RealmRow> {
+  const realm = await fastify.repositories.realms.findById(realmId);
+  if (realm === undefined) throw new Error('an account set-up for a realm that does not exist');
+  return realm;
+}
+
+/** The set-up's WebAuthn provider, over Redis. */
+export function accountSetupProvider(fastify: FastifyInstance): WebAuthnProvider {
+  return createPasskeyProvider(createRedisWebAuthnChallenges(fastify));
+}
+
+/** What a step of the set-up says beyond what it offers: a refused answer. */
+interface StepRefusal {
+  readonly error: 'password_rejected' | 'invalid_credentials';
+  readonly reasons?: readonly PasswordRejectionReason[];
+}
+
+/**
+ * The `account_setup` step for `held`: the password's bounds when it holds
+ * an address, and a new registration ceremony when it holds one, under the
+ * realm's RP ID and origin, with the account's user handle.
+ */
+async function setupStep(
+  fastify: FastifyInstance,
+  deps: Required<AccountSetupDependencies>,
+  realm: RealmRow,
+  held: AccountSetupRequest,
+  refusal?: StepRefusal
+): Promise<{ readonly step: InteractionStep; readonly personal: InteractionPersonalData }> {
+  const params: Record<string, unknown> = {};
+  const personal: Record<string, unknown> = {};
+  if (held.address !== undefined) {
+    params['password'] = {
+      min_length: await readPasswordMinLength(deps.passwords.updates, realm.id),
+      max_length: PASSWORD_MAX_LENGTH,
+      ...(refusal?.reasons === undefined ? {} : { reasons: [...refusal.reasons] }),
+    };
+    personal['identifier'] = held.address;
+  }
+  if (held.ceremony !== undefined && held.userHandle !== undefined) {
+    const name = held.address ?? accountNameOf(held.userHandle);
+    const started = await deps.provider.startRegistration({
+      transactionId: transactionOf(realm.id, held.ceremony),
+      purpose: 'sign-in',
+      rp: { id: resolveRpId(realm), name: relyingPartyNameOf(fastify, realm) },
+      origins: passkeyCeremonyOrigins(realm, []),
+      user: { handle: held.userHandle, name, displayName: name },
+    });
+    params['options'] = {
+      challenge: started.challenge,
+      rp: started.rp,
+      pubKeyCredParams: started.pubKeyCredParams.map((param) => ({ ...param })),
+      timeout: started.timeout,
+      authenticatorSelection: { residentKey: 'required', userVerification: 'required' },
+      attestation: 'none',
+    };
+    personal['user'] = { ...started.user };
+  }
+  return {
+    step: {
+      name: ACCOUNT_SETUP_STEP,
+      params,
+      alternatives: [],
+      ...(refusal === undefined ? {} : { error: refusal.error }),
+    },
+    personal,
+  };
+}
+
+/** The account's passkey user handle: the one its passkeys hold, or a new one. */
+async function userHandleOf(
+  fastify: FastifyInstance,
+  realmId: string,
+  userId: string
+): Promise<string> {
+  const passkeys = await fastify.repositories.userCredentials.findAllByUserIdAndType(
+    userId,
+    WEBAUTHN_PROVIDER_TYPE
+  );
+  for (const passkey of passkeys) {
+    if (passkey.realmId !== realmId) continue;
+    const data = webauthnCredentialDataSchema.safeParse(passkey.credentialData);
+    if (data.success) return data.data.user_handle;
+  }
+  return generateWebAuthnUserHandle();
+}
+
+/**
+ * Open a set-up link (step 1 of the module): an interaction at the
+ * `account_setup` step, bound to this browser, expiring no later than the
+ * link, or `refused` for every link that may not set anything up, alike. The
+ * token is read and never spent here, and never logged.
+ */
+export async function startAccountSetup(
+  fastify: FastifyInstance,
+  request: FastifyRequest,
+  reply: FastifyReply,
+  token: unknown,
+  dependencies: AccountSetupDependencies
+): Promise<AccountSetupStart> {
+  const refused = (reason: StartRefusal): AccountSetupStart => {
+    request.log.info({ accountSetupRefused: reason }, 'a set-up link opened nothing');
+    return { kind: 'refused' };
+  };
+  if (typeof token !== 'string') return refused('malformed');
+  const realmId = requestRealm(request).id;
+  const users = fastify.repositories.users;
+  const link = await users.findRedeemableSetupLink(realmId, token, Date.now());
+  if (link === undefined) return refused('not_redeemable');
+  const user = await users.findById(realmId, link.userId);
+  if (user === undefined || !user.enabled || user.isServiceAccount) return refused('account');
+  const credentials = (
+    await fastify.repositories.userCredentials.findAllByUserId(link.userId)
+  ).filter((credential) => credential.realmId === realmId);
+  // A link of an account that holds a password resets it: not this step's.
+  // A mailed link adds nothing to an account that holds any credential: a
+  // mailbox alone does no more than a self-service reset could (ADR-019
+  // Decision 7, ADR-017 Decision 8). The redemption checks both again.
+  if (
+    credentials.some((credential) => credential.providerType === PASSWORD_PROVIDER_TYPE) ||
+    (link.delivery === 'mail' && credentials.length > 0)
+  ) {
+    return refused('credential');
+  }
+
+  // A password signs in with the link's address, unless another account of
+  // the realm already signs in with it: then only a passkey is offered.
+  let address = link.address ?? undefined;
+  if (address !== undefined) {
+    const holder = await fastify.repositories.userCredentials.findByRealmProviderSub(
+      realmId,
+      PASSWORD_PROVIDER_TYPE,
+      address
+    );
+    if (holder !== undefined) {
+      request.log.info(
+        { accountSetupPassword: 'address_taken' },
+        'a set-up link offers no password: another account signs in with its address'
+      );
+      address = undefined;
+    }
+  }
+  const passkeys = fastify.passkeySignIn === true;
+  if (address === undefined && !passkeys) return refused('nothing_offered');
+
+  const held: AccountSetupRequest = {
+    linkId: link.id,
+    userId: link.userId,
+    delivery: link.delivery,
+    ...(address === undefined ? {} : { address }),
+    ...(passkeys
+      ? {
+          ceremony: randomBytes(32).toString('base64url'),
+          userHandle: await userHandleOf(fastify, realmId, link.userId),
+        }
+      : {}),
+  };
+  const deps = withDefaults(fastify, dependencies);
+  const realm = await currentRealm(fastify, realmId);
+  const { step, personal } = await setupStep(fastify, deps, realm, held);
+  const started = await startAccountSetupInteraction(request, reply, {
+    request: held,
+    step,
+    personal,
+    expiresAt: link.expiresAt,
+  });
+  return { kind: 'started', id: started.id };
+}
+
+/** The dependencies with the Redis-backed provider when none is given. */
+function withDefaults(
+  fastify: FastifyInstance,
+  dependencies: AccountSetupDependencies
+): Required<AccountSetupDependencies> {
+  return {
+    passwords: dependencies.passwords,
+    provider: dependencies.provider ?? accountSetupProvider(fastify),
+  };
+}
+
+/** A browser's JSON registration response, or `undefined` when it is not JSON. */
+function parseResponse(text: string): unknown {
+  try {
+    return JSON.parse(text) as unknown;
+  } catch {
+    return undefined;
+  }
+}
+
+/** The answer of an `account_setup` step, as the step grammar read it. */
+export interface AccountSetupAnswer {
+  readonly new_password?: string;
+  readonly webauthn_response?: string;
+  readonly nickname?: string;
+}
+
+/**
+ * Decide an answer to the `account_setup` step (step 2 of the module): one of
+ * the password and the passkey the step offers, checked, then stored with
+ * the link spent, its address's proof and its events, in one transaction.
+ * `answered` learns how the set-up ended, for where the browser goes.
+ *
+ * - A password the policy or the breach list refuses: the step again, with
+ *   `password_rejected` and the reasons. A registration the provider
+ *   refuses, a credential id the realm already holds, or a passkey created
+ *   under another RP ID than the realm's: the step again, with
+ *   `invalid_credentials` and a new ceremony. Nothing is stored and the link
+ *   stays unspent.
+ * - A link spent or expired since the start, an account disabled, deleted
+ *   or given a credential since, or an address another account took
+ *   meanwhile: the interaction finishes as `refused`, and the transaction
+ *   rolls back.
+ * - Otherwise the interaction finishes as `set_up`.
+ *
+ * @throws InvalidAnswerError for an answer that sets nothing, sets both, or
+ *   sets what the step does not offer
+ */
+export async function decideAccountSetup(
+  fastify: FastifyInstance,
+  request: FastifyRequest,
+  state: Extract<InteractionState, { readonly purpose: 'account_setup' }>,
+  answer: AccountSetupAnswer,
+  answered: (result: Exclude<AccountSetupResult, { readonly kind: 'cancelled' }>) => void,
+  dependencies: AccountSetupDependencies
+): Promise<InteractionDecision> {
+  const held = state.request;
+  const password = answer.new_password;
+  const response = answer.webauthn_response;
+  if ((password === undefined) === (response === undefined)) {
+    throw new InvalidAnswerError('an account set-up sets a password or a passkey');
+  }
+  if (password !== undefined && held.address === undefined) {
+    throw new InvalidAnswerError('this account set-up offers no password');
+  }
+  if (response !== undefined && held.ceremony === undefined) {
+    throw new InvalidAnswerError('this account set-up offers no passkey');
+  }
+  const deps = withDefaults(fastify, dependencies);
+  const realm = await currentRealm(fastify, requestRealm(request).id);
+  const again = async (refusal: StepRefusal, reason: string): Promise<InteractionDecision> => {
+    request.log.info({ realmId: realm.id, reason }, 'an account set-up answer was refused');
+    const next = await setupStep(fastify, deps, realm, held, refusal);
+    return { kind: 'step', step: next.step, personal: next.personal };
+  };
+  const finish = async (
+    store: () => Promise<void>,
+    result: Exclude<AccountSetupResult, { readonly kind: 'cancelled' }>
+  ): Promise<InteractionDecision> => {
+    try {
+      await store();
+    } catch (error) {
+      const spent = spentReasonOf(error);
+      if (spent === undefined) throw error;
+      request.log.info({ realmId: realm.id }, spent);
+      answered({ kind: 'refused' });
+      return { kind: 'finished' };
+    }
+    answered(result);
+    return { kind: 'finished' };
+  };
+
+  if (password !== undefined && held.address !== undefined) {
+    const address = held.address;
+    const verdict = await checkNewPassword(deps.passwords, {
+      realmId: realm.id,
+      identifier: address,
+      password,
+    });
+    if (verdict.kind === 'rejected') {
+      return again({ error: 'password_rejected', reasons: verdict.reasons }, verdict.cause);
+    }
+    if (verdict.breachCheckFailed !== undefined) {
+      await emitUserEvent(
+        request,
+        'urn:qauth:event:user.password_breach_check_failed:v1-rc.0',
+        { step: ACCOUNT_SETUP_STEP, reason: verdict.breachCheckFailed },
+        { realmId: realm.id, userId: held.userId, actor: 'user' }
+      );
+    }
+    const passwordHash = await fastify.passwordHasher.hashPassword(verdict.password);
+    const mailed = held.delivery === 'mail';
+    try {
+      return await finish(
+        () =>
+          fastify.db.transaction(async (tx) => {
+            const credential = await fastify.repositories.userCredentials.create(
+              {
+                realmId: realm.id,
+                userId: held.userId,
+                providerType: PASSWORD_PROVIDER_TYPE,
+                externalSub: address,
+                credentialData: {
+                  ...buildPasswordCredentialData(passwordHash, mailed, verdict.normalization),
+                },
+              },
+              tx
+            );
+            await redeem(fastify, realm.id, held, credential.id, tx);
+            await recordAddress(fastify, held, address, mailed, tx);
+            await emitUserEvent(
+              request,
+              'urn:qauth:event:user.account_set_up:v1-rc.0',
+              { method: 'password', credentialId: credential.id, delivery: held.delivery },
+              { tx, realmId: realm.id, userId: held.userId, actor: 'user' }
+            );
+          }),
+        { kind: 'set_up', loginHint: address }
+      );
+    } catch (error) {
+      // Another account signs in with the address now: nothing was written,
+      // and the link stays as it is. The person is told the link no longer
+      // works, as for any other link that cannot set the account up.
+      if (error instanceof UniqueConstraintError) {
+        request.log.info({ realmId: realm.id }, 'another account took the set-up’s address');
+        answered({ kind: 'refused' });
+        return { kind: 'finished' };
+      }
+      throw error;
+    }
+  }
+
+  if (response === undefined || held.ceremony === undefined) {
+    throw new InvalidAnswerError('this account set-up offers no passkey');
+  }
+  let verified: WebAuthnEnrolment;
+  try {
+    verified = await deps.provider.finishRegistration({
+      transactionId: transactionOf(realm.id, held.ceremony),
+      response: parseResponse(response),
+      ...(answer.nickname === undefined ? {} : { nickname: answer.nickname }),
+    });
+  } catch (error) {
+    if (!(error instanceof WebAuthnRejection)) throw error;
+    return again({ error: 'invalid_credentials' }, error.reason);
+  }
+  try {
+    return await finish(
+      async () => {
+        await storePasskeyEnrolment(
+          {
+            db: fastify.db,
+            realms: fastify.repositories.realms,
+            userCredentials: fastify.repositories.userCredentials,
+          },
+          {
+            realmId: realm.id,
+            userId: held.userId,
+            enrolment: verified,
+            // In the passkey's transaction: the link is spent once, and its
+            // records commit with the passkey, or nothing does.
+            recorded: async (credential, tx) => {
+              await redeem(fastify, realm.id, held, credential.id, tx);
+              if (held.address !== undefined) {
+                await recordAddress(fastify, held, held.address, held.delivery === 'mail', tx);
+              }
+              const data = webauthnCredentialDataSchema.safeParse(credential.credentialData);
+              await emitUserEvent(
+                request,
+                'urn:qauth:event:user.credential_added:v1-rc.0',
+                {
+                  type: 'passkey',
+                  credentialId: credential.id,
+                  ...(data.success ? { authenticator: passkeyAuthenticatorOf(data.data) } : {}),
+                },
+                { tx, realmId: realm.id, userId: held.userId, actor: 'user' }
+              );
+              await emitUserEvent(
+                request,
+                'urn:qauth:event:user.account_set_up:v1-rc.0',
+                { method: 'passkey', credentialId: credential.id, delivery: held.delivery },
+                { tx, realmId: realm.id, userId: held.userId, actor: 'user' }
+              );
+            },
+          }
+        );
+      },
+      { kind: 'set_up' }
+    );
+  } catch (error) {
+    // The realm holds the credential id already, or its RP ID changed under
+    // the ceremony: nothing was written, and another ceremony may succeed.
+    if (error instanceof UniqueConstraintError) {
+      return again({ error: 'invalid_credentials' }, 'credential-exists');
+    }
+    if (error instanceof BadRequestError) {
+      return again({ error: 'invalid_credentials' }, 'rp-id-changed');
+    }
+    throw error;
+  }
+}
+
+/** The database transaction a set-up writes in. */
+type SetupTransaction = Parameters<Parameters<FastifyInstance['db']['transaction']>[0]>[0];
+
+/**
+ * Spend the link in the credential's transaction, once: the database refuses
+ * it unless the account may still be set up through it, and a link whose
+ * address or delivery is no longer what the start read sets nothing up.
+ *
+ * @throws AccountSetupSpentError when the link could not be spent
+ */
+async function redeem(
+  fastify: FastifyInstance,
+  realmId: string,
+  held: AccountSetupRequest,
+  credentialId: string,
+  tx: SetupTransaction
+): Promise<void> {
+  const redeemed = await fastify.repositories.users.redeemSetupLink(
+    realmId,
+    held.linkId,
+    held.userId,
+    Date.now(),
+    credentialId,
+    tx
+  );
+  if (
+    redeemed === undefined ||
+    redeemed.delivery !== held.delivery ||
+    (held.address !== undefined && redeemed.address !== held.address)
+  ) {
+    throw new AccountSetupSpentError();
+  }
+}
+
+/**
+ * The account's address as the email claim reads it (#229): the
+ * self-reported `email` attribute, verified when a mailed link proved it.
+ */
+async function recordAddress(
+  fastify: FastifyInstance,
+  held: AccountSetupRequest,
+  address: string,
+  verified: boolean,
+  tx: SetupTransaction
+): Promise<void> {
+  await fastify.repositories.userAttributes.upsertMany(
+    held.userId,
+    [
+      {
+        source: SELF_REPORTED_SOURCE,
+        attrKey: EMAIL_ATTR_KEY,
+        attrValue: address,
+        verified,
+        expiresAt: null,
+      },
+    ],
+    tx
+  );
+}
+
+/**
+ * Where a set-up that stored nothing goes (step 3 of the module): the realm's
+ * account page, which asks the browser to sign in. The link stays as it is:
+ * a cancelled set-up's works until it expires.
+ */
+export function accountSetupEndUrl(request: FastifyRequest): string {
+  return buildRealmUrl(requestRealm(request), '/ui/account');
+}

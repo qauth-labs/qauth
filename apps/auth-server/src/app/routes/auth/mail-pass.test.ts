@@ -11,6 +11,19 @@ vi.mock('../../helpers/interaction', () => ({
     return { id: 'I'.repeat(43), expiresAt: 0 };
   }),
 }));
+// The set-up of an account an admin created (#1388): its own tests read and
+// spend the link (`helpers/account-setup.test.ts`, the integration suite).
+const setup = vi.hoisted(() => ({
+  tokens: [] as unknown[],
+  result: { kind: 'refused' } as { kind: 'refused' } | { kind: 'started'; id: string },
+}));
+vi.mock('../../helpers/account-setup', () => ({
+  startAccountSetup: vi.fn(async (_fastify: unknown, _request: unknown, _reply: unknown, token) => {
+    setup.tokens.push(token);
+    return setup.result;
+  }),
+}));
+vi.mock('../../helpers/server-passwords', () => ({ serverPasswordPorts: () => ({}) }));
 
 import { supplyRequestRealm, testRealm } from '../../../testing/request-realm';
 import mailPassRoutes from './mail-pass';
@@ -43,6 +56,8 @@ describe('GET /auth/pass (a mailed pass link)', () => {
 
   beforeEach(async () => {
     started.calls.length = 0;
+    setup.tokens.length = 0;
+    setup.result = { kind: 'refused' };
     redis = passRedis();
     app = Fastify();
     app.setValidatorCompiler(validatorCompiler);
@@ -107,6 +122,40 @@ describe('GET /auth/pass (a mailed pass link)', () => {
     expect(res.headers['cache-control']).toBe('no-store');
     expect(res.body).toContain('This link is no longer valid');
     expect(res.body).not.toContain('short');
+    expect(started.calls).toEqual([]);
+  });
+
+  it('hands a pass the send caps do not hold to the set-up, which refuses it with the same page', async () => {
+    const token = 'u'.repeat(43);
+
+    const res = await app.inject({ method: 'GET', url: `/auth/pass?pass=${token}` });
+
+    expect(res.statusCode).toBe(400);
+    expect(res.body).toContain('This link is no longer valid');
+    expect(res.body).not.toContain(token);
+    expect(setup.tokens).toEqual([token]);
+    expect(started.calls).toEqual([]);
+  });
+
+  it('never asks the set-up about a pass the send caps hold', async () => {
+    const pass = await mint('reset');
+
+    await app.inject({ method: 'GET', url: `/auth/pass?pass=${pass}` });
+
+    expect(setup.tokens).toEqual([]);
+  });
+
+  it('redirects a set-up link that started an interaction with its id alone (#1388)', async () => {
+    const token = 's'.repeat(43);
+    setup.result = { kind: 'started', id: 'S'.repeat(43) };
+
+    const res = await app.inject({ method: 'GET', url: `/auth/pass?pass=${token}` });
+
+    expect(res.statusCode).toBe(303);
+    expect(res.headers.location).toBe(`/ui/interaction/${'S'.repeat(43)}`);
+    expect(res.headers['cache-control']).toBe('no-store');
+    expect(res.headers['referrer-policy']).toBe('no-referrer');
+    expect(res.body).not.toContain(token);
     expect(started.calls).toEqual([]);
   });
 });

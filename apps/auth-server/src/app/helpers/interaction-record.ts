@@ -520,6 +520,60 @@ const adminEnrolmentRecordSchema = z.strictObject({
 });
 
 /**
+ * What an `account_setup` interaction holds (#1388; ADR-019 Decision 7,
+ * ADR-020 §3): the set-up link the browser opened and the account it sets
+ * up, as the start read them. Never the token, nor its hash: the transaction
+ * that stores the credential redeems the link by its id, once.
+ *
+ * - `delivery`: how the link went out, which no write of it changes: a
+ *   mailed one proves its address, a copied one none.
+ * - `address`: the address the link held, which a password set up through
+ *   it signs in with. Absent for a link with none, or whose address another
+ *   account signs in with: the step then offers no password.
+ * - `ceremony`, `userHandle`: present while the step offers a passkey. The
+ *   ceremony is 32 random bytes, base64url, that key the WebAuthn
+ *   registration's state in Redis, never sent; the handle is the account's
+ *   WebAuthn user handle, so a new ceremony after a refused answer names the
+ *   same one.
+ */
+export const accountSetupRequestSchema = z
+  .strictObject({
+    linkId: z.uuid(),
+    userId: z.uuid(),
+    delivery: z.enum(['mail', 'copy']),
+    address: z.string().min(1).max(320).optional(),
+    ceremony: z
+      .string()
+      .regex(/^[A-Za-z0-9_-]{43}$/)
+      .optional(),
+    userHandle: z
+      .string()
+      .regex(/^[A-Za-z0-9_-]{1,86}$/)
+      .optional(),
+  })
+  .refine((held) => (held.ceremony === undefined) === (held.userHandle === undefined), {
+    message: 'a passkey ceremony holds both its key and its user handle',
+  })
+  .refine((held) => held.address !== undefined || held.ceremony !== undefined, {
+    message: 'a set-up offers a password or a passkey',
+  });
+
+export type AccountSetupRequest = z.infer<typeof accountSetupRequestSchema>;
+
+/**
+ * An interaction a set-up link started (#1388): the `account_setup` step
+ * alone, for no client, whose answer stores the account's password or
+ * passkey. Its transaction stays empty: nobody signs in. The record format is
+ * the same version: a server from before it reads an `account_setup` record
+ * as absent, as any record it cannot parse.
+ */
+const accountSetupRecordSchema = z.strictObject({
+  ...recordFields,
+  purpose: z.literal('account_setup'),
+  request: accountSetupRequestSchema,
+});
+
+/**
  * What an `approval` interaction holds (#617; ADR-019 Decision 7): the
  * approval its URL named, and the browser session that opened it, as the
  * start read them. Never the operation or its display: every read takes them
@@ -563,6 +617,7 @@ export const interactionRecordSchema = z.discriminatedUnion('purpose', [
   mailedPassRecordSchema,
   accountRecordSchema,
   adminEnrolmentRecordSchema,
+  accountSetupRecordSchema,
   approvalRecordSchema,
 ]);
 
@@ -589,6 +644,12 @@ export type AdminEnrolmentInteractionRecord = Extract<
   { purpose: 'admin_enrolment' }
 >;
 
+/** A record of an account set-up's interaction (#1388). */
+export type AccountSetupInteractionRecord = Extract<
+  InteractionRecord,
+  { purpose: 'account_setup' }
+>;
+
 /** A record of an approval's interaction (#617). */
 export type ApprovalInteractionRecord = Extract<InteractionRecord, { purpose: 'approval' }>;
 
@@ -602,12 +663,14 @@ type RequestHolder = {
     | MailedPassRequest
     | AccountRequest
     | AdminEnrolmentRequest
+    | AccountSetupRequest
     | ApprovalRequest;
 };
 
 /**
  * The client the record's request names, if any: a mailed pass's, an account
- * page's, an admin enrolment's and an approval's name none.
+ * page's, an admin enrolment's, an account set-up's and an approval's name
+ * none.
  */
 export function requestClientIdOf(record: RequestHolder): string | undefined {
   return 'client_id' in record.request ? record.request.client_id : undefined;
@@ -655,13 +718,15 @@ export function eventClientIdOf(record: RequestHolder): string | null {
  * The user an interaction's events name: the one its transaction proved or is
  * for, or, for a logout, the account of the session it ends (#675), for an
  * account page's interaction, the account of the session it started for
- * (#844), for an admin enrolment, the account it enrols (#621), and for an
- * approval, the account that opened it (#617).
+ * (#844), for an admin enrolment, the account it enrols (#621), for an
+ * account set-up, the account it sets up (#1388), and for an approval, the
+ * account that opened it (#617).
  */
 export function eventUserIdOf(record: InteractionRecord): string | null {
   const proved = record.transaction.userId;
   if (proved !== undefined) return proved;
   if (record.purpose === 'admin_enrolment') return record.request.userId;
+  if (record.purpose === 'account_setup') return record.request.userId;
   if (record.purpose === 'approval') return record.request.approverId;
   return record.purpose === 'logout' || record.purpose === 'account'
     ? (record.carriedSession?.userId ?? null)

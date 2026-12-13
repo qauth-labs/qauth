@@ -112,6 +112,17 @@ export interface AccountCeremony {
   readonly session?: { readonly userId: string; readonly sid: string };
   /** For `link`: the upstream provider's type, which the realm has on. */
   readonly provider?: string;
+  /**
+   * For `sign_in` after an account set-up's password (#1388): the address it
+   * signs in with. The sign-in starts at the identifier step with it as the
+   * prefill, before passkey-first, which would ask for a passkey first.
+   */
+  readonly loginHint?: string;
+  /**
+   * The flow secrets a finished interaction left, when this one follows it
+   * (#1388): the finished one's secret leaves the flow cookie.
+   */
+  readonly secrets?: readonly string[];
 }
 
 /** Starts the account page's interactions; built once, while the routes register. */
@@ -149,21 +160,23 @@ export function accountCeremonies(
    * The first step: passkey-first while passkey sign-in is on (#651), the
    * engine's round 0, which asks for a discoverable passkey before anything
    * else and offers the password, the identifier and the realm's providers
-   * beside it; otherwise the identifier step, the session's address as its
-   * prefill, with the providers beside it.
+   * beside it; otherwise, or with a `loginHint` (#1388), the identifier step,
+   * the hint or the session's address as its prefill, with the providers
+   * beside it.
    */
   const firstStep = async (
     request: FastifyRequest,
     reply: FastifyReply,
     realm: RealmRow,
     account: AccountRequest,
-    session: AccountCeremony['session']
+    session: AccountCeremony['session'],
+    loginHint?: string
   ): Promise<{
     readonly step: InteractionStep;
     readonly personal: InteractionPersonalData;
     readonly signInTransaction?: StartAccountInteractionInput['signInTransaction'];
   }> => {
-    if (fastify.passkeySignIn === true && account.intent !== 'link') {
+    if (fastify.passkeySignIn === true && account.intent !== 'link' && loginHint === undefined) {
       const engine = engines();
       // The round limits' environment is the realm's: the page is no client.
       const environment = await roundEnvironment(fastify, realm, ACCOUNT_PAGES_ENGINE_CLIENT_ID);
@@ -210,7 +223,8 @@ export function accountCeremonies(
     return {
       step: identifierStep(providers),
       personal: identifierPrefill(
-        session === undefined ? undefined : await addressOf(fastify, realm.id, session.userId)
+        loginHint ??
+          (session === undefined ? undefined : await addressOf(fastify, realm.id, session.userId))
       ),
     };
   };
@@ -223,10 +237,18 @@ export function accountCeremonies(
       if (ceremony.intent === 'link' && ceremony.provider === undefined) {
         throw new Error('an upstream link names its provider');
       }
-      const first = await firstStep(request, reply, realm, account, ceremony.session);
+      const first = await firstStep(
+        request,
+        reply,
+        realm,
+        account,
+        ceremony.session,
+        ceremony.intent === 'sign_in' ? ceremony.loginHint : undefined
+      );
       const started = await startAccountInteraction(request, reply, {
         request: account,
         ...first,
+        ...(ceremony.secrets === undefined ? {} : { secrets: ceremony.secrets }),
         ...(ceremony.session === undefined ? {} : { carriedSession: ceremony.session }),
         ...(ceremony.intent === 'link' && ceremony.provider !== undefined
           ? { upstreamLink: { state: 'requested', provider: ceremony.provider } }
