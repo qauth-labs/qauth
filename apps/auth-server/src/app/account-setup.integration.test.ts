@@ -699,7 +699,7 @@ describe('the set-up of an account an admin created (#1388, real containers)', (
   describe('a reset link: an account that holds a password', () => {
     const NEW = 'Another-Long-Passphrase-For-Ada-7!';
 
-    it('resets through a copied link once, ending what the old password opened, and signs in with the new one', async () => {
+    it('resets through a copied link once, ending what the old password opened, and hands over to a sign-in', async () => {
       const app = await boot();
       const address = 'ada@example.com';
       const userId = await withPassword(app, address);
@@ -753,10 +753,13 @@ describe('the set-up of an account an admin created (#1388, real containers)', (
       expect(await eventsOf(app, 'user.password_reset', userId)).toHaveLength(1);
       expect((await open(app, token)).body).toContain(INVALID_PAGE);
 
-      // The reset signed nobody in: the person signs in with the new password.
+      // The reset signed nobody in: the browser goes on to the account page's
+      // sign-in, the address its prefill. (This account holds a passkey,
+      // which the sign-in asks for after the password; the mailed reset
+      // below signs in with the new password alone.)
       expect(flow.jar.header() ?? '').not.toContain('__Host-qauth_session=');
-      const ended = await signInAfterSetUp(app, next, address, NEW);
-      expect(ended.startsWith('/ui/account'), ended).toBe(true);
+      expect((await read(app, next.id)).step).toBe(IDENTIFIER);
+      expect(await personalOf(app, next, IDENTIFIER)).toMatchObject({ login_hint: address });
 
       // The token is in no answer, event or log line.
       const logged = logLines.map((line) => {
@@ -777,7 +780,7 @@ describe('the set-up of an account an admin created (#1388, real containers)', (
       }
     }, 180_000);
 
-    it('keeps the address unproved through a copied reset, and proves it through a mailed one', async () => {
+    it('keeps the address unproved through a copied reset, and proves it through a mailed one, which signs in with the new password', async () => {
       const app = await boot();
       const unproved = await withPassword(app, 'copied@example.com', 'copy');
       flowOf(
@@ -791,16 +794,20 @@ describe('the set-up of an account an admin created (#1388, real containers)', (
       ]);
 
       const proved = await withPassword(app, 'mailed@example.com');
-      flowOf(
-        await answer(app, await start(app, await mailLink(app, proved)), NEW_PASSWORD, {
-          new_password: NEW,
-        }),
-        new CookieJar()
+      const mailed = await start(app, await mailLink(app, proved));
+      const next = flowOf(
+        await answer(app, mailed, NEW_PASSWORD, { new_password: NEW }),
+        mailed.jar
       );
       expect(await credentialsOf(app, proved)).toEqual([
         { provider_type: 'password', external_sub: 'mailed@example.com', email_verified: true },
       ]);
       expect(await usedAtOf(app, proved)).not.toBeNull();
+      // The person signs in with the new password, and only then is signed in.
+      expect(mailed.jar.header() ?? '').not.toContain('__Host-qauth_session=');
+      const ended = await signInAfterSetUp(app, next, 'mailed@example.com', NEW);
+      expect(ended.startsWith('/ui/account'), ended).toBe(true);
+      expect(next.jar.header() ?? '').toContain('__Host-qauth_session=');
     }, 180_000);
 
     it.each(['webauthn', 'totp'] as const)(
