@@ -284,8 +284,11 @@ client's `client_id` and its name, written `<client_id>/<role>` in a plan.
 Each entry is a role of the realm
 ([ADR-020](/reference/records/adr/020-ui-surfaces-and-acceptance-criteria/) §2 D): `role`,
 its name, and `description`. A **realm role** has no `client_id`; a **client
-role** names the `client_id` of a client of the realm, or of one the file's
-`clients` section creates. A realm role and a client role may share a name,
+role** names the `client_id` of a client of the realm the operator manages,
+or of one the file's `clients` section creates; a client no realm file names
+(a developer's, a self-registered or CIMD client, the system client, a
+service account's) holds no role, and a file that gives it one is refused
+(422). A realm role and a client role may share a name,
 and two clients' roles may too; within the realm roles, or within one
 client's roles, a name appears once. A name is 1 to 100 characters of
 letters, digits, `.`, `_`, `:` and `-`, starting with a letter or a digit. A

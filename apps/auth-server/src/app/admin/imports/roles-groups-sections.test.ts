@@ -29,6 +29,15 @@ const APP = {
   scopes: ['openid', 'profile'],
 };
 
+/** A client the operator manages, which a client role may name. */
+const DESK = {
+  client_id: 'desk',
+  name: 'Desk',
+  grant_types: ['authorization_code'],
+  redirect_uris: ['https://desk.example.com/callback'],
+  scopes: ['openid'],
+};
+
 function stateOf(edit: Partial<ImportState> = {}): ImportState {
   return {
     realmId: REALM,
@@ -36,7 +45,7 @@ function stateOf(edit: Partial<ImportState> = {}): ImportState {
     policiesVersion: 3,
     policies: {},
     setSecrets: [],
-    clients: [],
+    clients: parseRealmFile({ realm: 'acme', clients: [DESK] }).clients ?? [],
     unmanagedClients: new Map([['dev-app', 'a client a developer owns']]),
     roles: [],
     groups: [],
@@ -64,7 +73,7 @@ const summary = (plan: ImportPlan) =>
 
 const ADMIN: RealmFileRole = { role: 'admin', description: 'Runs the shop' };
 const VIEWER: RealmFileRole = { role: 'viewer' };
-const DEV_EDITOR: RealmFileRole = { role: 'editor', client_id: 'dev-app' };
+const DESK_EDITOR: RealmFileRole = { role: 'editor', client_id: 'desk' };
 const STAFF: RealmFileGroup = {
   group: 'Staff',
   default: false,
@@ -103,21 +112,21 @@ describe('the roles section (#1324)', () => {
 
   it('matches a client role by its client and its name, apart from a realm role of the name', () => {
     const plan = planOf(stateOf({ roles: [{ role: 'editor' }] }), {
-      roles: [{ role: 'editor' }, DEV_EDITOR],
+      roles: [{ role: 'editor' }, DESK_EDITOR],
     });
     expect(summary(plan)).toEqual([
-      ['roles', 'dev-app/editor', '', 'create', 'write', ['roles.write'], 'neutral'],
+      ['roles', 'desk/editor', '', 'create', 'write', ['roles.write'], 'neutral'],
     ]);
   });
 
-  it('lets a client role name any client of the realm, or one the file creates', () => {
+  it('lets a client role name a client of the realm the operator manages, or one the file creates', () => {
     const plan = planOf(stateOf(), {
       clients: [APP],
-      roles: [DEV_EDITOR, { role: 'reader', client_id: 'app' }],
+      roles: [DESK_EDITOR, { role: 'reader', client_id: 'app' }],
     });
     expect(plan.changes.filter((change) => change.section === 'roles').map((c) => c.key)).toEqual([
       'app/reader',
-      'dev-app/editor',
+      'desk/editor',
     ]);
   });
 
@@ -133,6 +142,21 @@ describe('the roles section (#1324)', () => {
         {
           pointer: '/roles/1/client_id',
           message: 'names no client of the realm, and the file creates none of this client_id',
+        },
+      ]);
+    }
+  });
+
+  it('refuses a client role of a client no realm file names, as roles.create does', () => {
+    try {
+      planOf(stateOf(), { roles: [{ role: 'editor', client_id: 'dev-app' }] });
+      expect.unreachable();
+    } catch (error) {
+      expect((error as ImportPlanError).issues).toEqual([
+        {
+          pointer: '/roles/0/client_id',
+          message:
+            'names a client a developer owns: a client role belongs to a client the operator manages, as a realm file names it',
         },
       ]);
     }
@@ -220,8 +244,8 @@ describe('the groups section (#1324)', () => {
     // A role the file creates is one.
     expect(
       planOf(stateOf(), {
-        roles: [DEV_EDITOR],
-        groups: [{ group: 'Staff', roles: [{ role: 'editor', client_id: 'dev-app' }] }],
+        roles: [DESK_EDITOR],
+        groups: [{ group: 'Staff', roles: [{ role: 'editor', client_id: 'desk' }] }],
       }).changes.map((change) => change.op)
     ).toEqual(['create', 'create']);
   });
@@ -242,13 +266,13 @@ describe("a realm's roles and groups exported", () => {
     const state = stateOf({
       roles: [
         realmFileRoleOf({ name: 'viewer', clientId: null, description: null }),
-        realmFileRoleOf({ name: 'editor', clientId: 'dev-app', description: 'Edits' }),
+        realmFileRoleOf({ name: 'editor', clientId: 'desk', description: 'Edits' }),
       ],
       groups: [
         realmFileGroupOf(
           { name: 'Staff', description: null, isDefault: true, attributes: { b: '2', a: '1' } },
           [
-            { name: 'editor', clientId: 'dev-app' },
+            { name: 'editor', clientId: 'desk' },
             { name: 'viewer', clientId: null },
           ]
         ),
@@ -256,7 +280,7 @@ describe("a realm's roles and groups exported", () => {
     });
     const file = exportRealmFile(state, [ROLES_SECTION, GROUPS_SECTION]);
     expect(file.roles).toEqual([
-      { role: 'editor', client_id: 'dev-app', description: 'Edits' },
+      { role: 'editor', client_id: 'desk', description: 'Edits' },
       { role: 'viewer' },
     ]);
     expect(file.groups).toEqual([
@@ -264,7 +288,7 @@ describe("a realm's roles and groups exported", () => {
         group: 'Staff',
         default: true,
         attributes: { a: '1', b: '2' },
-        roles: [{ role: 'editor', client_id: 'dev-app' }, { role: 'viewer' }],
+        roles: [{ role: 'editor', client_id: 'desk' }, { role: 'viewer' }],
       },
     ]);
     expect(planImport(state, file, { prune: true }).changes).toEqual([]);
@@ -295,7 +319,7 @@ interface FakeGroup {
 let ids = 0;
 const nextId = () => `018f2d6e-8a8b-7c3d-9e0f-${String(++ids).padStart(12, '0')}`;
 
-/** An in-memory realm of roles and groups, and the one client `dev-app`. */
+/** An in-memory realm of roles and groups, and the one client `desk`. */
 class FakeRealm {
   readonly roles = new Map<string, FakeRole>();
   readonly groups = new Map<string, FakeGroup>();
@@ -348,7 +372,7 @@ class FakeRealm {
         oauthClients: {
           findByClientId: async (realmId: string, clientId: string, tx: unknown) => {
             check(realmId, tx);
-            return clientId === 'dev-app' ? { id: 'dev-app-row', clientId } : undefined;
+            return clientId === 'desk' ? { id: 'desk-row', clientId } : undefined;
           },
         },
         roles: {
@@ -368,7 +392,7 @@ class FakeRealm {
             check(realmId, tx);
             const id = this.role(
               data.name,
-              data.oauthClientId === null ? null : 'dev-app',
+              data.oauthClientId === null ? null : 'desk',
               data.description
             );
             this.writes.push(`role.create ${data.name}`);
@@ -481,14 +505,14 @@ describe('applying roles and groups (#1324)', () => {
     const sections = {
       roles: [
         { role: 'viewer', description: 'Reads' },
-        { role: 'editor', client_id: 'dev-app' },
+        { role: 'editor', client_id: 'desk' },
       ],
       groups: [
         {
           group: 'Staff',
           default: true,
           attributes: { department: 'ops' },
-          roles: [{ role: 'editor', client_id: 'dev-app' }],
+          roles: [{ role: 'editor', client_id: 'desk' }],
         },
         { group: 'Everyone', default: true, roles: [{ role: 'viewer' }] },
       ],

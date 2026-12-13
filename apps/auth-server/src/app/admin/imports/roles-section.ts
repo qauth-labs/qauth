@@ -80,14 +80,17 @@ export function clientsDeletedBy(state: ImportState, file: RealmFile, prune: boo
 
 /**
  * The `client_id`s a client role may name once the import's clients are
- * applied: each client of the realm, managed or not, and each the file
- * creates, less those the import deletes.
+ * applied: each client of the realm the operator manages and each the file
+ * creates, less those the import deletes. A client no realm file names (a
+ * developer's, a self-registered or CIMD client, the system client, a
+ * service account's) holds no role, as `roles.create` refuses one: deleted
+ * outside the admin API, it would take its roles and their assignments
+ * with it unaudited.
  */
 export function roleClientsAfter(state: ImportState, file: RealmFile, prune: boolean): Set<string> {
   const deleted = clientsDeletedBy(state, file, prune);
   const clients = new Set<string>([
     ...state.clients.map((entry) => entry.client_id),
-    ...state.unmanagedClients.keys(),
     ...(file.clients ?? []).map((entry) => entry.client_id),
   ]);
   for (const clientId of deleted) clients.delete(clientId);
@@ -122,11 +125,14 @@ function diffRoleSection({ state, file, prune }: ImportSectionContext): ImportSe
   const issues: ImportPlanIssue[] = [];
   file.roles.forEach((entry, index) => {
     if (entry.client_id === undefined || clients.has(entry.client_id)) return;
+    const unmanaged = state.unmanagedClients.get(entry.client_id);
     issues.push({
       pointer: `/roles/${index}/client_id`,
       message: deletedClients.has(entry.client_id)
         ? 'names a client the import deletes, which takes its roles with it'
-        : 'names no client of the realm, and the file creates none of this client_id',
+        : unmanaged !== undefined
+          ? `names ${unmanaged}: a client role belongs to a client the operator manages, as a realm file names it`
+          : 'names no client of the realm, and the file creates none of this client_id',
     });
   });
   if (issues.length > 0) throw new ImportPlanError(issues);
