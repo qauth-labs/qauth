@@ -11,9 +11,9 @@
  * a throwaway one, made with `openssl` for this run and mounted as files.
  *
  * A second proxy runs the same rules with a copy of `site/` whose
- * `bot-challenge.conf` names a hosted bot challenge's script hosts (#643):
- * a well-formed list for one realm host, and one that tries to add a
- * directive for the other.
+ * `bot-challenge.conf` sets up a hosted bot challenge (#643, #1021): a
+ * challenge host the realm's interaction page frames, the provider's script
+ * hosts on that host alone, and values that try to add a directive.
  *
  * Needs Docker and `openssl`. Locally the suite skips without them; on CI it
  * fails instead, as the other container suites do.
@@ -51,18 +51,70 @@ const REFERENCE_CSP =
   "object-src 'none'; frame-ancestors 'none'";
 const IMMUTABLE = 'public, max-age=31536000, immutable';
 
-/** The script hosts the second proxy's `site/bot-challenge.conf` names for {@link REALM_HOST} (#643). */
-const CHALLENGE_HOSTS = 'https://challenges.example.net https://*.captcha.example.net:8443';
-/** The interaction page's policy on the second proxy, for {@link REALM_HOST}. */
-const HOSTED_CHALLENGE_CSP =
-  `default-src 'self'; base-uri 'self'; script-src 'self' ${CHALLENGE_HOSTS}; style-src 'self'; ` +
+/** The challenge host the second proxy's `site/bot-challenge.conf` sets up (#1021). */
+const CHALLENGE_HOST = 'challenge.example.net';
+const CHALLENGE_ORIGIN = `https://${CHALLENGE_HOST}`;
+/** Challenge hosts whose provider hosts or realm origins are dropped, or missing. */
+const BROKEN_CHALLENGE_HOSTS = [
+  'hosts-injected.example.net',
+  'parents-injected.example.net',
+  'no-parents.example.net',
+] as const;
+/** The provider's script hosts, named for {@link CHALLENGE_HOST} (#643). */
+const PROVIDER_HOSTS = 'https://challenges.example.net https://*.captcha.example.net:8443';
+/** The interaction page's policy on the second proxy, for {@link REALM_HOST}: one frame source. */
+const HOSTED_INTERACTION_CSP =
+  "default-src 'self'; base-uri 'self'; script-src 'self'; style-src 'self'; " +
   "img-src 'self' data:; font-src 'self' data:; connect-src 'self'; form-action 'self'; " +
-  `object-src 'none'; frame-src 'self' ${CHALLENGE_HOSTS}; frame-ancestors 'none'`;
-/** The second proxy's `site/bot-challenge.conf`: a list for one host, an injection for the other. */
-const HOSTED_CHALLENGE_SITE = `map $host $qauth_bot_challenge_hosts {
-    ${REALM_HOSTS[0]}  "${CHALLENGE_HOSTS}";
-    ${REALM_HOSTS[1]}  "https://challenges.example.net; script-src *";
+  `object-src 'none'; frame-src ${CHALLENGE_ORIGIN}; frame-ancestors 'none'`;
+/** The challenge document's policy, on {@link CHALLENGE_HOST}: the provider's hosts, framed by the realm. */
+const CHALLENGE_CSP =
+  `default-src 'none'; base-uri 'none'; script-src 'self' ${PROVIDER_HOSTS}; ` +
+  `style-src 'self' ${PROVIDER_HOSTS}; img-src 'self' data:; connect-src ${PROVIDER_HOSTS}; ` +
+  `frame-src ${PROVIDER_HOSTS}; form-action 'none'; object-src 'none'; ` +
+  `frame-ancestors https://${REALM_HOSTS[0]}`;
+/** The policy of the ceremony app's static files on the challenge host. */
+const CHALLENGE_ASSET_CSP =
+  "default-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
+/** The hosted challenge's frame document, as the ceremony app serves it. */
+const CHALLENGE_FRAME = '/ui/challenge/';
+/**
+ * The second proxy's `site/bot-challenge.conf`: a challenge host for one realm host and an
+ * injection for the other; the provider's hosts and the realm origins for the challenge host, and
+ * an injection or a gap for each other challenge host. The realm host's line in the provider
+ * hosts' map is a #643 site's, which named them per realm host: it must reach no realm page.
+ */
+const HOSTED_CHALLENGE_SITE = `map $host $qauth_bot_challenge_frame {
+    ${REALM_HOSTS[0]}  "${CHALLENGE_ORIGIN}";
+    ${REALM_HOSTS[1]}  "${CHALLENGE_ORIGIN}; script-src *";
     default  "";
+}
+
+map $host $qauth_bot_challenge_hosts {
+    ${REALM_HOSTS[0]}  "${PROVIDER_HOSTS}";
+    ${CHALLENGE_HOST}  "${PROVIDER_HOSTS}";
+    ${BROKEN_CHALLENGE_HOSTS[0]}  "https://challenges.example.net; script-src *";
+    ${BROKEN_CHALLENGE_HOSTS[1]}  "${PROVIDER_HOSTS}";
+    ${BROKEN_CHALLENGE_HOSTS[2]}  "${PROVIDER_HOSTS}";
+    default  "";
+}
+
+map $host $qauth_bot_challenge_parents {
+    ${CHALLENGE_HOST}  "https://${REALM_HOSTS[0]}";
+    ${BROKEN_CHALLENGE_HOSTS[0]}  "https://${REALM_HOSTS[0]}";
+    ${BROKEN_CHALLENGE_HOSTS[1]}  "https://${REALM_HOSTS[0]}; script-src *";
+    default  "";
+}
+
+server {
+    listen 443 ssl;
+    http2 on;
+    server_name ${CHALLENGE_HOST} ${BROKEN_CHALLENGE_HOSTS.join(' ')};
+
+    ssl_certificate     /etc/nginx/certs/fullchain.pem;
+    ssl_certificate_key /etc/nginx/certs/privkey.pem;
+
+    include /etc/nginx/qauth/challenge.conf;
 }
 `;
 /** An interaction page, as the authorization endpoint sends a browser to it. */
@@ -136,7 +188,7 @@ interface Echo {
 
 interface Stack {
   port: number;
-  /** The second proxy's port: the same rules, a site that names bot challenge script hosts. */
+  /** The second proxy's port: the same rules, a site that sets up a hosted bot challenge. */
   hostedChallengePort: number;
   ca: string;
   containers: { proxy: string; authServer: string; ceremonyApp: string };
@@ -166,7 +218,7 @@ function send(
   const port = options.port ?? stack.port;
   const host = options.host ?? REALM_HOST;
   const hostname = host.replace(/:\d+$/, '').toLowerCase();
-  const knownHost = (REALM_HOSTS as readonly string[]).includes(hostname);
+  const knownHost = [...REALM_HOSTS, CHALLENGE_HOST].includes(hostname);
   const marker = randomUUID();
   return new Promise((resolve, reject) => {
     const req = httpsRequest(
@@ -178,7 +230,7 @@ function send(
         // SNI names the host, as a browser would; an IP address gets none.
         ...(isIP(hostname) === 0 ? { servername: hostname } : {}),
         ca,
-        // The throwaway certificate names the realm hosts only.
+        // The throwaway certificate names the realm hosts and the challenge host only.
         ...(knownHost ? {} : { checkServerIdentity: () => undefined }),
         agent: false,
         headers: { host, 'x-test-marker': marker, ...options.headers },
@@ -336,7 +388,7 @@ beforeAll(async () => {
     '-subj',
     `/CN=${REALM_HOST}`,
     '-addext',
-    `subjectAltName=${REALM_HOSTS.map((host) => `DNS:${host}`).join(',')}`,
+    `subjectAltName=${[...REALM_HOSTS, CHALLENGE_HOST].map((host) => `DNS:${host}`).join(',')}`,
     '-keyout',
     join(certs, 'privkey.pem'),
     '-out',
@@ -379,7 +431,7 @@ beforeAll(async () => {
     return { container, port: Number(published.split('\n')[0].split(':').pop()) };
   };
 
-  // The second proxy's site: the shipped one, with bot challenge script hosts.
+  // The second proxy's site: the shipped one, with a hosted bot challenge.
   const hostedSite = join(workDir, 'site');
   await cp(join(PROXY_ROOT, 'site'), hostedSite, { recursive: true });
   await writeFile(join(hostedSite, 'bot-challenge.conf'), HOSTED_CHALLENGE_SITE);
@@ -707,7 +759,7 @@ describe('the reference proxy (#482)', () => {
     });
   });
 
-  describe('the bot challenge script hosts (#643)', () => {
+  describe('a hosted bot challenge (#643, #1021)', () => {
     /** The CSP of `response`, by directive. */
     function directivesOf(response: ProxyResponse): Map<string, string[]> {
       const [policy] = headerValues(response, 'content-security-policy');
@@ -719,7 +771,10 @@ describe('the reference proxy (#482)', () => {
       );
     }
 
-    it('keeps the strict CSP on the interaction page while no host is named', async () => {
+    /** The provider's script hosts, one by one. */
+    const providerHosts = PROVIDER_HOSTS.split(' ');
+
+    it('keeps the strict CSP on the interaction page while nothing is set up', async () => {
       if (!prerequisites) return;
       const response = await send(INTERACTION_PAGE);
 
@@ -740,19 +795,29 @@ describe('the reference proxy (#482)', () => {
       expect(response.headers['set-cookie']).toBeUndefined();
     });
 
-    it('adds the named hosts to the script and frame sources of the interaction page only', async () => {
+    it('gives the interaction page the challenge host as its one frame source, and no script host', async () => {
       if (!prerequisites || stack === undefined) return;
       const port = stack.hostedChallengePort;
       const page = await send(INTERACTION_PAGE, { port });
 
       expect(echoOf(page)).toMatchObject({ upstream: 'ceremony-app', url: INTERACTION_PAGE });
-      expect(headerValues(page, 'content-security-policy')).toEqual([HOSTED_CHALLENGE_CSP]);
+      expect(headerValues(page, 'content-security-policy')).toEqual([HOSTED_INTERACTION_CSP]);
+      expect(directivesOf(page).get('script-src')).toEqual(["'self'"]);
       expect(directivesOf(page).get('frame-ancestors')).toEqual(["'none'"]);
       expect(headerValues(page, 'cache-control')).toEqual(['no-store']);
 
-      for (const path of ['/ui/login', '/ui/assets/index-BxY2abcd.js', '/ui/interactions/x']) {
-        const other = await send(path, { port });
-        expect(headerValues(other, 'content-security-policy'), path).toEqual([REFERENCE_CSP]);
+      // No realm answer names a provider host: not the sign-in and sign-up page, nor a password
+      // reset, consent or the logout confirmation, which share its path, nor any other page.
+      for (const path of [
+        INTERACTION_PAGE,
+        '/ui/login',
+        '/ui/assets/index-BxY2abcd.js',
+        '/ui/interactions/x',
+      ]) {
+        const answer = await send(path, { port });
+        const [policy] = headerValues(answer, 'content-security-policy');
+        for (const host of providerHosts) expect(policy, path).not.toContain(host);
+        if (path !== INTERACTION_PAGE) expect(policy, path).toBe(REFERENCE_CSP);
       }
       const server = await send('/oauth/authorize', { port });
       expect(headerValues(server, 'content-security-policy')).toEqual([
@@ -760,7 +825,7 @@ describe('the reference proxy (#482)', () => {
       ]);
     });
 
-    it('drops a host list that would add a directive, leaving the strict CSP', async () => {
+    it('drops a challenge origin that would add a directive, leaving the strict CSP', async () => {
       if (!prerequisites || stack === undefined) return;
       const page = await send(INTERACTION_PAGE, {
         port: stack.hostedChallengePort,
@@ -768,6 +833,100 @@ describe('the reference proxy (#482)', () => {
       });
 
       expect(headerValues(page, 'content-security-policy')).toEqual([REFERENCE_CSP]);
+    });
+
+    it('refuses the challenge document on a realm host, before the ceremony app', async () => {
+      if (!prerequisites || stack === undefined) return;
+      for (const port of [stack.port, stack.hostedChallengePort]) {
+        for (const path of [CHALLENGE_FRAME, `${CHALLENGE_FRAME}x`]) {
+          const response = await send(path, { port, headers: { 'sec-fetch-dest': 'iframe' } });
+          expect(response.status, `${port} ${path}`).toBe(404);
+          await expectReachedNeitherStub(response);
+        }
+      }
+    });
+
+    it('serves the challenge document on the challenge host, with the provider’s hosts in its CSP alone', async () => {
+      if (!prerequisites || stack === undefined) return;
+      const response = await send(CHALLENGE_FRAME, {
+        port: stack.hostedChallengePort,
+        host: CHALLENGE_HOST,
+        headers: {
+          cookie: QAUTH_COOKIES,
+          'sec-fetch-dest': 'iframe',
+          'x-stub-set-cookie': 'theme=dark; Path=/',
+        },
+      });
+
+      const echo = echoOf(response);
+      expect(echo).toMatchObject({ upstream: 'ceremony-app', url: CHALLENGE_FRAME });
+      expect(echo.headers.host).toBe(CHALLENGE_HOST);
+      expect(echo.headers.cookie).toBeUndefined();
+      expect(response.headers['set-cookie']).toBeUndefined();
+      expect(headerValues(response, 'content-security-policy')).toEqual([CHALLENGE_CSP]);
+      expect(headerValues(response, 'referrer-policy')).toEqual(['strict-origin']);
+      expect(headerValues(response, 'cache-control')).toEqual(['no-store']);
+    });
+
+    it('serves the ceremony app’s static files on the challenge host, for the frame’s script', async () => {
+      if (!prerequisites || stack === undefined) return;
+      const response = await send('/ui/assets/challenge-frame-Fr4m3abc.js', {
+        port: stack.hostedChallengePort,
+        host: CHALLENGE_HOST,
+      });
+
+      expect(echoOf(response)).toMatchObject({
+        upstream: 'ceremony-app',
+        url: '/ui/assets/challenge-frame-Fr4m3abc.js',
+      });
+      expect(headerValues(response, 'content-security-policy')).toEqual([CHALLENGE_ASSET_CSP]);
+      expect(headerValues(response, 'referrer-policy')).toEqual(['no-referrer']);
+      expect(headerValues(response, 'cache-control')).toEqual([IMMUTABLE]);
+    });
+
+    it('answers nothing else on the challenge host', async () => {
+      if (!prerequisites || stack === undefined) return;
+      for (const path of [
+        '/',
+        '/health',
+        '/oauth/authorize',
+        '/.well-known/openid-configuration',
+        '/ui/login',
+        INTERACTION_PAGE,
+        '/ui/challenge',
+        '/ui/challenge/x',
+        '/UI/challenge/',
+        '/ui%2Fchallenge/',
+        '/ui/assets/..%2Fchallenge/',
+      ]) {
+        const response = await send(path, {
+          port: stack.hostedChallengePort,
+          host: CHALLENGE_HOST,
+        });
+        expect(response.status, path).toBe(404);
+        await expectReachedNeitherStub(response);
+      }
+    });
+
+    it('refuses the challenge document when its provider hosts or realm origins are dropped or missing', async () => {
+      if (!prerequisites || stack === undefined) return;
+      for (const host of BROKEN_CHALLENGE_HOSTS) {
+        const response = await send(CHALLENGE_FRAME, {
+          port: stack.hostedChallengePort,
+          host,
+          headers: { 'sec-fetch-dest': 'iframe' },
+        });
+        expect(response.status, host).toBe(404);
+        await expectReachedNeitherStub(response);
+      }
+    });
+
+    it('serves no challenge host while nothing is set up', async () => {
+      if (!prerequisites) return;
+      const response = await send(CHALLENGE_FRAME, { host: CHALLENGE_HOST });
+
+      expect(response.status).toBe(421);
+      await expectReachedNeitherStub(response);
     });
   });
 
