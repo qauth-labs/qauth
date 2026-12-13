@@ -52,6 +52,14 @@ const UPDATE = 'realms.policies.update';
 const MARKUP_NOTE =
   '<script>alert(1)</script> <b>urgent</b> **now** [docs](javascript:alert(1)) &amp;';
 
+/**
+ * Wait past the second a grant was just stamped in. A grant's and an
+ * account's times are stored to the second, rounded (`EPOCH_MS_NOW`), so one
+ * made in the same second as a request may read as made before it or after
+ * it; the two-admin rule's rule 2 compares them.
+ */
+const pastTheSecond = () => new Promise((resolve) => setTimeout(resolve, 1100));
+
 let infra: E2eInfrastructure | undefined;
 let jwt: PemKeyPair | undefined;
 let dockerUp = false;
@@ -337,6 +345,7 @@ describe('the approval list and the security operation list (#1321, real contain
 
     // An admin granted its role after the request was filed is no approver
     // of it: no grant made before the request let it approve.
+    await pastTheSecond();
     const late = await realmAdmin(realmId);
     for (const query of ['', 'status=pending']) {
       expect((await list(realmId, late, query)).items, query).toEqual([]);
@@ -366,7 +375,9 @@ describe('the approval list and the security operation list (#1321, real contain
     // Made just now: created and granted a role in the 7 days before a
     // request filed now. Granted none before the one filed earlier, it is no
     // approver of that one and does not see it.
+    await pastTheSecond();
     const fresh = await realmAdmin(realmId);
+    await pastTheSecond();
     const freshFiled = await file(realmId, requester, { password: { minScore: 0 } });
     expect(freshFiled.statusCode, freshFiled.body).toBe(201);
     const listed = await list(realmId, fresh);
