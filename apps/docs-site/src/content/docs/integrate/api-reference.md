@@ -424,19 +424,21 @@ the reference ceremony app shows as "Reset your password", one address field (#6
 registration at the `identifier` step. Until the hosted registration is built, a
 registration's interaction can be read but not answered.
 
-The same path opens an account's set-up link: the link an admin mails with
-`users.create` or `users.links.send`, or copies with `users.links.copy`, for an
-account created with no credential (ADR-019 Decision 7, #1388). A `pass` the
-send caps do not hold is read as a set-up token. One that may still set its
-account up starts an interaction at the `account_setup` step in this browser
-and answers `303` to its ceremony page, which names the interaction id and
+The same path opens an account's set-up or reset link: the link an admin mails
+with `users.create` or `users.links.send`, or copies with `users.links.copy`
+(ADR-019 Decision 7, #1388). A `pass` the send caps do not hold is read as a
+link token. One that may still set its account up starts an interaction at the
+`account_setup` step in this browser; one of an account that holds a password
+starts a reset, at the `new_password` step with the purpose `reset`. Either
+answers `303` to its ceremony page, which names the interaction id and
 nothing else. Opening it spends nothing either: storing the account's first
-password or passkey spends it, once.
+password or passkey, or its new password, spends it, once.
 
 **Query**: `pass` — the mailed pass, or the set-up token. A missing, malformed,
 unknown, used or expired pass or token, one of another realm, and a set-up
-token whose account is disabled, holds a password, or (for a mailed link)
-holds any credential, get one `400` HTML page and no interaction. Every answer
+token whose account is disabled, a mailed set-up token whose account holds a
+credential, and a mailed reset token whose account holds a passkey or an
+authenticator app, get one `400` HTML page and no interaction. Every answer
 carries `Cache-Control: no-store` and `Referrer-Policy: no-referrer`, and the
 request log censors the `pass` value.
 

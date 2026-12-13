@@ -341,15 +341,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   registration; a passkey through the WebAuthn provider. A mailed link proves
   the address (the password's `email_verified` and the `email` attribute), so
   no code is mailed; a copied one proves none itself, and keeps a proof the
-  address already has. A used, expired, replaced, damaged or other realm's
-  link, and one whose account is disabled, an admin's or holds a password (or,
-  mailed, any credential), gets the one page of a link no longer valid. The set-up signs nobody in: the browser goes on to the account
+  address already has. The link of an account that holds a password resets
+  it on the same page path: the `new_password` step with the purpose
+  `reset`, its password written through the sign-in engine's own reset,
+  which spends the link in its transaction and ends what the old password
+  opened (sessions, refresh tokens, sign-ins in progress, unexchanged codes),
+  tells the account and records `user.password_reset`. A copied reset link
+  works whatever the account holds; a mailed one only while it holds no
+  passkey and no authenticator app (ADR-017 Decision 8). A used, expired,
+  replaced, damaged or other realm's link, one whose account is disabled or
+  an admin's, a mailed set-up link of an account that holds a credential and
+  a mailed reset link of an account that holds a passkey or an authenticator
+  app get the one page of a link no longer valid. The set-up signs nobody in: the browser goes on to the account
   page's sign-in. The token, the link and the address are in no event, log,
   redirect or answer. Setting up records `user.account_set_up` (and a
   passkey `user.credential_added`); `interaction.created` names the new
   `account_setup` purpose. The ceremony app shows the step, the password
   without JavaScript; the flow graph is `core.account-setup`. Migration 0101
-  adds two `SECURITY DEFINER` functions the `web` role runs
+  adds three `SECURITY DEFINER` functions the `web` role runs
   ([Upgrades](https://docs.qauth.dev/operate/upgrades/#opening-a-set-up-link-needs-migration-0101s-grants)).
 
 ### Changed

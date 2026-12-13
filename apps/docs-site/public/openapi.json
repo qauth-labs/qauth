@@ -4762,7 +4762,7 @@
         "tags": [
           "UI"
         ],
-        "description": "Landing page of a mailed pass link (the send-ceiling and password-disabled notices) and of an account's set-up link (an account an admin created without a credential). Starts an interaction that holds the pass or the link and redirects (303) to its ceremony page; opening it spends neither. A malformed, unknown, used or expired pass or link gets an HTML page and no interaction.",
+        "description": "Landing page of a mailed pass link (the send-ceiling and password-disabled notices) and of an account's set-up or reset link (a link an admin mailed or copied). Starts an interaction that holds the pass or the link and redirects (303) to its ceremony page; opening it spends neither. A malformed, unknown, used or expired pass or link, and a mailed reset link of an account that holds a passkey or an authenticator app, gets an HTML page and no interaction.",
         "parameters": [
           {
             "schema": {

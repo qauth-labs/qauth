@@ -2699,10 +2699,11 @@ fails the same way, since it now shows the account's recovery codes.
 ### Opening a set-up link needs migration 0101's grants
 
 The set-up link an admin's invitation mails, and the links an admin sends or
-copies, now open a page where the person sets a password or a passkey
+copies, now open a page where the person sets a password or a passkey, or,
+for an account that holds a password, chooses a new one
 ([#1388](https://github.com/qauth-labs/qauth/issues/1388),
 [Accounts](/operate/accounts/#manage-accounts-through-the-admin-api)).
-Migration 0101 adds two `SECURITY DEFINER` functions through which the `web`
+Migration 0101 adds three `SECURITY DEFINER` functions through which the `web`
 role reads whether a link may still be used and spends it, once; no role but
 `admin` holds a grant on `user_invitations`. The migration rewrites no row.
 
@@ -2714,6 +2715,7 @@ applies the grants by hand applies, before the new version starts:
 ```sql
 GRANT EXECUTE ON FUNCTION "user_invitations_find_redeemable"(uuid, bytea, bigint) TO <web_role>;
 GRANT EXECUTE ON FUNCTION "user_invitations_redeem"(uuid, uuid, uuid, bigint, uuid) TO <web_role>;
+GRANT EXECUTE ON FUNCTION "user_invitations_redeem_reset"(uuid, uuid, uuid, bigint, uuid) TO <web_role>;
 ```
 
 Nothing checks the grants at boot. Without them a set-up link fails with
