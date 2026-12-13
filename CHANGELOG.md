@@ -237,6 +237,36 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `realms.read`) lists the server's security operations with what each does
   and its effects: the ids a realm's mandatory two-admin set names. Both are
   experimental, as the whole admin API is.
+- **Users in the admin API: list, read, invite, edit, disable and enable**
+  ([#1322], the API half of [#681], ADR-020 §3, ADR-017 Decision 8,
+  ADR-002). Under `/admin/v1-rc.0/realms/{realmId}/users`: `users.list`
+  pages a realm's accounts newest first by cursor, searched by name,
+  password address, invitation address or id, and filtered by attribute,
+  switch, role, credential type, creation and last sign-in; `users.get`
+  reads one with its `ETag`. An account shows its credentials (never a
+  hash, a key or a secret), its invitation (never its link) and, read alone,
+  its attributes. Both need the new `users.read`. `users.create` creates an
+  account by invitation with `users.write`: no admin sets a password, the
+  account has no credential, and with an `email` one set-up mail goes to
+  that address alone after the commit, its link good once for 72 hours and
+  kept in the database only as a hash, in no answer, event, audit row or
+  log line. No account is matched, merged or looked up by an address. The
+  page the link opens is [#1388]'s: until then it opens the page of a link
+  no longer valid. `users.update` changes the first and last name (a JSON
+  Merge Patch, `users.write`). `users.disable` (`users.write`) disables the
+  account and, in the same transaction, ends its browser sessions, revokes
+  its refresh tokens and spends its codes, as `db:disable-user` does;
+  `users.enable` is a security operation with the effect `credential-path`
+  (`users.security`, an approval that shows the account and its credentials
+  masked). The changes need `If-Match`, and refuse a service account's
+  account and, for a switch, an account that holds an admin grant (`409`).
+  Copying a set-up link and changing an address are [#1323]'s. Migration
+  0098 adds `user_invitations`, four `SECURITY DEFINER` functions and an
+  index of `users` that locks its writes while it builds
+  ([Upgrades](https://docs.qauth.dev/operate/upgrades/#managing-accounts-needs-migration-0098s-grants-and-locks-users-writes)).
+  The `admin` nodes now load the mail transport; one whose roles are split
+  from `api` cannot open a realm's mail secret and refuses an invitation
+  with an address (`409`).
 
 ### Changed
 
@@ -7584,6 +7614,9 @@ It adds migrations 0068 and 0069.
 [#1249]: https://github.com/qauth-labs/qauth/issues/1249
 [#1251]: https://github.com/qauth-labs/qauth/issues/1251
 [#1321]: https://github.com/qauth-labs/qauth/issues/1321
+[#1322]: https://github.com/qauth-labs/qauth/issues/1322
+[#1323]: https://github.com/qauth-labs/qauth/issues/1323
+[#1388]: https://github.com/qauth-labs/qauth/issues/1388
 
 ### Deprecated
 

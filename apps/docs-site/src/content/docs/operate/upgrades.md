@@ -2575,6 +2575,54 @@ carries the same value. During a rolling upgrade a node of the previous
 release still records `admin` for them. A session ended before the upgrade
 keeps `admin`.
 
+### Managing accounts needs migration 0098's grants, and locks `users` writes
+
+The admin API now lists, reads, invites, edits, disables and enables a
+realm's accounts
+([#1322](https://github.com/qauth-labs/qauth/issues/1322),
+[Accounts](/operate/accounts/#manage-accounts-through-the-admin-api)).
+Migration 0098 adds the `user_invitations` table, which keeps an invitation's
+address and the hash of its set-up token, never the token; the four
+`SECURITY DEFINER` functions those operations write `users` through; and an
+index of `users` by realm, creation time and id, which the list pages by. The
+`admin` role keeps `SELECT` alone on `users`. It now reads `user_invitations`,
+`user_attributes`, `user_roles` and `roles`, and of `user_credentials` only
+the columns that hold no secret: never `credential_data`.
+
+The migration rewrites no row, but it builds the index from the whole `users`
+table, and the runner holds that lock until the migration run commits: reads
+go on, but no account is created, signed in to (its last sign-in time is
+written) or changed until then. We have not measured the pause; to estimate
+it, count the table first:
+
+```sql
+SELECT count(*) FROM users;
+```
+
+With many rows, run the migration at a quiet hour.
+
+A deployment whose migration runner grants the roles' database users
+([above](#each-role-can-connect-as-a-database-user-of-its-own)), or whose
+roles connect as the one user that owns the tables, needs nothing. One that
+applies the grants by hand applies, before the new version starts:
+
+```sql
+GRANT SELECT ON roles, user_attributes, user_invitations, user_roles TO <admin_role>;
+GRANT SELECT (id, user_id, realm_id, provider_type, external_sub, is_primary, disabled_at, created_at)
+  ON user_credentials TO <admin_role>;
+GRANT EXECUTE ON FUNCTION "users_invite"(uuid, varchar, varchar, varchar, bytea, bigint, bigint) TO <admin_role>;
+GRANT EXECUTE ON FUNCTION "users_update_profile"(uuid, uuid, varchar, varchar, bigint) TO <admin_role>;
+GRANT EXECUTE ON FUNCTION "users_lock_for_change"(uuid, uuid) TO <admin_role>;
+GRANT EXECUTE ON FUNCTION "users_set_enabled"(uuid, uuid, boolean) TO <admin_role>;
+```
+
+Nothing checks the grants at boot. Without them the account operations fail
+with `500` and log `permission denied`, and change nothing; no other route
+needs them. The `admin` nodes now also load the mail transport, to send an
+invitation. An `admin` node whose roles are split from `api` cannot open a
+realm's mail secret, since the `admin` role decrypts no stored secret, and
+refuses an invitation with an address with `409`.
+
 ### CIMD clients are read by draft `-03`
 
 QAuth now reads a client's metadata document by draft `-03` of the Client ID
