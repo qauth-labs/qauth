@@ -2623,6 +2623,45 @@ invitation. An `admin` node whose roles are split from `api` cannot open a
 realm's mail secret, since the `admin` role decrypts no stored secret, and
 refuses an invitation with an address with `409`.
 
+### Roles and groups need migration 0099's grants, and lock `oauth_clients` briefly
+
+The admin API now manages a realm's roles and flat groups, and the realm file
+holds them ([#1324](https://github.com/qauth-labs/qauth/issues/1324),
+[Admin API](/reference/admin-api/#roles-and-groups)). Migration 0099 adds the
+`groups`, `group_members` and `group_roles` tables, a `version` column on
+`roles`, and two triggers: one refuses a role given to an account of another
+realm, and one adds every account created to its realm's default groups. A
+role's name is now unique within its realm (a realm role) or its client (a
+client role), and a client role is deleted with its client, where its client
+used to be set to `NULL`.
+
+The migration adds a unique constraint on `oauth_clients (id, realm_id)`, which
+builds an index from the whole table, under a lock that also holds back reads
+of `oauth_clients` until the migration run commits: a token or authorization
+request that reads a client waits until then. We have not measured the pause;
+to estimate it, count the table first:
+
+```sql
+SELECT count(*) FROM oauth_clients;
+```
+
+With many rows, run the migration at a quiet hour. A realm with two roles of one
+name, which the new unique indexes refuse, fails the migration and changes
+nothing: rename one first.
+
+A deployment whose migration runner grants the roles' database users
+([above](#each-role-can-connect-as-a-database-user-of-its-own)), or whose roles
+connect as the one user that owns the tables, needs nothing. One that applies
+the grants by hand applies, before the new version starts:
+
+```sql
+GRANT SELECT, INSERT, UPDATE, DELETE ON roles, groups TO <admin_role>;
+GRANT SELECT, INSERT, DELETE ON user_roles, group_members, group_roles TO <admin_role>;
+```
+
+Nothing checks the grants at boot. Without them the role and group operations
+fail with `500` and log `permission denied`, and change nothing.
+
 ### CIMD clients are read by draft `-03`
 
 QAuth now reads a client's metadata document by draft `-03` of the Client ID

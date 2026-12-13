@@ -7,8 +7,8 @@ lastVerified: '2026-12-13'
 ---
 
 The admin API manages the deployment's realms and each realm: its hosts, its policies, its
-clients and resource servers, its accounts, its AuthMethod plugins, and the approvals of its
-security operations
+clients and resource servers, its accounts, its roles and groups, its AuthMethod plugins, and the
+approvals of its security operations
 ([ADR-019](/reference/records/adr/019-deployment-topology-and-trust-boundaries/), Decision 7). It
 is served on the admin listener only, never on the public one. Every operation needs a DPoP-bound
 admin access token, and a Bearer token is refused. The [API conventions](/reference/api-conventions/)
@@ -276,6 +276,56 @@ runs, and what each answer means.
 Reading needs `users.read`; creating, editing and disabling need `users.write`; enabling and
 verifying need `users.security` and an approval. No admin sets a password, and no account is
 matched, merged or looked up by an address. [Accounts](/operate/accounts/) explains each one.
+
+## Roles and groups
+
+| Operation                                                                  | `operationId`           | What it does                                                    |
+| -------------------------------------------------------------------------- | ----------------------- | --------------------------------------------------------------- |
+| `GET /admin/v1-rc.0/realms/{realmId}/roles`                                | `roles.list`            | List the roles of a realm, realm roles and client roles.        |
+| `POST /admin/v1-rc.0/realms/{realmId}/roles`                               | `roles.create`          | Create a realm role, or a client role with `client_id`.         |
+| `GET /admin/v1-rc.0/realms/{realmId}/roles/{roleId}`                       | `roles.get`             | Read a role.                                                    |
+| `PATCH /admin/v1-rc.0/realms/{realmId}/roles/{roleId}`                     | `roles.update`          | Rename a role or change its description.                        |
+| `DELETE /admin/v1-rc.0/realms/{realmId}/roles/{roleId}`                    | `roles.delete`          | Delete a role and every assignment of it.                       |
+| `GET /admin/v1-rc.0/realms/{realmId}/users/{userId}/roles`                 | `users.roles.list`      | Read an account's groups and every role it holds.               |
+| `PUT /admin/v1-rc.0/realms/{realmId}/users/{userId}/roles/{roleId}`        | `users.roles.assign`    | Give an account a role.                                         |
+| `DELETE /admin/v1-rc.0/realms/{realmId}/users/{userId}/roles/{roleId}`     | `users.roles.remove`    | Take a role from an account.                                    |
+| `GET /admin/v1-rc.0/realms/{realmId}/groups`                               | `groups.list`           | List the groups of a realm.                                     |
+| `POST /admin/v1-rc.0/realms/{realmId}/groups`                              | `groups.create`         | Create a group.                                                 |
+| `GET /admin/v1-rc.0/realms/{realmId}/groups/{groupId}`                     | `groups.get`            | Read a group and the roles it carries.                          |
+| `PATCH /admin/v1-rc.0/realms/{realmId}/groups/{groupId}`                   | `groups.update`         | Change a group's name, description, attributes or default flag. |
+| `DELETE /admin/v1-rc.0/realms/{realmId}/groups/{groupId}`                  | `groups.delete`         | Delete a group and its memberships.                             |
+| `PUT /admin/v1-rc.0/realms/{realmId}/groups/{groupId}/roles/{roleId}`      | `groups.roles.assign`   | Make a group carry a role.                                      |
+| `DELETE /admin/v1-rc.0/realms/{realmId}/groups/{groupId}/roles/{roleId}`   | `groups.roles.remove`   | Make a group stop carrying a role.                              |
+| `GET /admin/v1-rc.0/realms/{realmId}/groups/{groupId}/members`             | `groups.members.list`   | List a group's accounts.                                        |
+| `PUT /admin/v1-rc.0/realms/{realmId}/groups/{groupId}/members/{userId}`    | `groups.members.add`    | Add an account to a group.                                      |
+| `DELETE /admin/v1-rc.0/realms/{realmId}/groups/{groupId}/members/{userId}` | `groups.members.remove` | Take an account out of a group.                                 |
+
+A role is a **realm role** or a **client role**, which names the `client_id` of
+a client of the realm; deleting the client deletes its roles. A realm role's
+name is unique among the realm roles, a client role's among its client's roles
+(409). A group is flat: it holds attributes (at most 20 names, each with one
+string), the roles it carries, and whether it is a **default group**, which
+every account created in the realm joins as it is created, by any path. No role
+holds another role and no group holds another group
+([ADR-020](/reference/records/adr/020-ui-surfaces-and-acceptance-criteria/) §2 D).
+
+Reading needs `roles.read` or `groups.read`. Creating a role needs `roles.write`
+(`qauth:admin:write`): a role no account holds asserts nothing. Every other
+change is a security operation with the effect `token-content`, which needs
+`qauth:admin:security` and an approval: renaming or deleting a role
+(`roles.security`), giving or taking a role (`roles.security`), and creating,
+changing or deleting a group, its roles or its accounts (`groups.security`). A
+role and a group take `If-Match` with their `ETag`; an assignment or a
+membership takes the version of the state it changes, or `*`, and a `PUT` or
+`DELETE` that finds it done already answers `changed: false`. A client role is
+given only within its own realm, so a role of another realm's client is 404.
+
+`users.roles.list` answers the account's groups and every role it holds,
+directly or through a group, once each: the read a mapper builds role and group
+claims from ([#703](https://github.com/qauth-labs/qauth/issues/703)). No role
+or group reaches a token without one. A realm's roles and groups are also the
+`roles` and `groups` sections of its [realm file](/reference/realm-file/),
+which never names who holds a role or belongs to a group.
 
 ## Admins, admin roles and service accounts
 

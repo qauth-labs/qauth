@@ -267,6 +267,31 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   The `admin` nodes now load the mail transport; one whose roles are split
   from `api` cannot open a realm's mail secret and refuses an invitation
   with an address (`409`).
+- **Roles and groups in the admin API and the realm file** ([#1324], the
+  API half of [#683], ADR-020 §2 D, ADR-019 Decision 7). Under
+  `/admin/v1-rc.0/realms/{realmId}`: `roles.*` creates, reads, lists,
+  renames and deletes realm roles and client roles (a client role names a
+  client of the realm and is deleted with it); `groups.*` does the same for
+  flat groups, each with up to 20 attributes, the roles it carries and a
+  default flag; `groups.roles.assign`/`remove` and
+  `groups.members.add`/`remove` change a group's roles and accounts;
+  `users.roles.assign`/`remove` give and take an account's roles; and
+  `users.roles.list` and `groups.members.list` read them. Creating a role is
+  a write (`roles.write`, `qauth:admin:write`); every other change is a
+  security operation with the effect `token-content` (`roles.security`,
+  `groups.security`, an approval), and deleting a role or a group deletes
+  its assignments and memberships, recorded in the admin audit log. No role
+  or group nests another. Every account created in a realm joins its default
+  groups, by any path. `users.roles.list` answers an account's groups and
+  every role it holds, directly or through a group: the read the mapper
+  engine ([#703]) will build claims from; no token carries a role or a group
+  yet. The realm file gets `roles` (natural key `role`, a client role as
+  `<client_id>/<role>`) and `groups` (natural key `group`) sections, which
+  the import plans and applies and the export writes; no file names an
+  account. `db:seed-oauth-clients` refuses a file with either section.
+  Migration 0099 adds the tables, two triggers and a constraint whose build
+  holds back reads of `oauth_clients` until the run commits
+  ([Upgrades](https://docs.qauth.dev/operate/upgrades/#roles-and-groups-need-migration-0099s-grants-and-lock-oauth_clients-briefly)).
 
 ### Changed
 
@@ -7494,6 +7519,7 @@ It adds migrations 0068 and 0069.
 [#670]: https://github.com/qauth-labs/qauth/issues/670
 [#671]: https://github.com/qauth-labs/qauth/issues/671
 [#682]: https://github.com/qauth-labs/qauth/issues/682
+[#683]: https://github.com/qauth-labs/qauth/issues/683
 [#672]: https://github.com/qauth-labs/qauth/issues/672
 [#675]: https://github.com/qauth-labs/qauth/issues/675
 [#681]: https://github.com/qauth-labs/qauth/issues/681
@@ -7501,6 +7527,7 @@ It adds migrations 0068 and 0069.
 [#694]: https://github.com/qauth-labs/qauth/issues/694
 [#695]: https://github.com/qauth-labs/qauth/issues/695
 [#700]: https://github.com/qauth-labs/qauth/issues/700
+[#703]: https://github.com/qauth-labs/qauth/issues/703
 [#708]: https://github.com/qauth-labs/qauth/issues/708
 [#709]: https://github.com/qauth-labs/qauth/issues/709
 [#714]: https://github.com/qauth-labs/qauth/issues/714
@@ -7615,6 +7642,7 @@ It adds migrations 0068 and 0069.
 [#1251]: https://github.com/qauth-labs/qauth/issues/1251
 [#1321]: https://github.com/qauth-labs/qauth/issues/1321
 [#1322]: https://github.com/qauth-labs/qauth/issues/1322
+[#1324]: https://github.com/qauth-labs/qauth/issues/1324
 [#1323]: https://github.com/qauth-labs/qauth/issues/1323
 [#1388]: https://github.com/qauth-labs/qauth/issues/1388
 
