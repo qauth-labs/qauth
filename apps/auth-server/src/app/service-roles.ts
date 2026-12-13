@@ -137,7 +137,9 @@ export const SERVICE_ROLE_DEFINITIONS: Readonly<Record<ServiceRole, ServiceRoleD
     summary: 'the admin API and key operations, on the internal listener',
     // The client operations (#632) hash a new client's secret. The webhook
     // operations (#537) check a subscription's URL through the egress client.
-    plugins: ['jwt', 'password', 'egress'],
+    // An account an admin creates (#1322) is mailed its invitation through
+    // the realm's mail transport.
+    plugins: ['jwt', 'password', 'egress', 'email'],
     // The plugin operations (#600) read and write `realmAuthMethodPlugins`.
     // An operator's verification of an account (#1052) reads its
     // credentials and records `user.verified` in `events`. The client
@@ -152,7 +154,9 @@ export const SERVICE_ROLE_DEFINITIONS: Readonly<Record<ServiceRole, ServiceRoleD
     // `webhookSubscriptions`. The event API (#539) reads `events` through
     // the functions of migration 0084, not by SELECT on the table. The
     // operator-realm split (#694) enrols the new operator realm's first
-    // admin through `adminEnrolments` (migration 0088's function).
+    // admin through `adminEnrolments` (migration 0088's function). The
+    // account operations (#1322) read an account's `userAttributes`, and a
+    // disablement spends its `authorizationCodes`.
     repositories: [
       'users',
       'adminEnrolments',
@@ -169,6 +173,8 @@ export const SERVICE_ROLE_DEFINITIONS: Readonly<Record<ServiceRole, ServiceRoleD
       'serviceAccounts',
       'sessions',
       'webhookSubscriptions',
+      'authorizationCodes',
+      'userAttributes',
     ],
   },
   signer: {

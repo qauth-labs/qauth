@@ -16,6 +16,8 @@
     "plugins.write",
     "plugins.security",
     "secrets.seal",
+    "users.read",
+    "users.write",
     "users.security",
     "users.delete",
     "admins.read",
@@ -183,6 +185,34 @@
       }
     },
     "secrets.seal": {
+      "type": "object",
+      "required": [
+        "class"
+      ],
+      "properties": {
+        "class": {
+          "type": "string",
+          "enum": [
+            "write"
+          ]
+        }
+      }
+    },
+    "users.read": {
+      "type": "object",
+      "required": [
+        "class"
+      ],
+      "properties": {
+        "class": {
+          "type": "string",
+          "enum": [
+            "read"
+          ]
+        }
+      }
+    },
+    "users.write": {
       "type": "object",
       "required": [
         "class"

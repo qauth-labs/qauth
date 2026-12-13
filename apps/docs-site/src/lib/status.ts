@@ -361,6 +361,14 @@ export const FEATURE_STATUS: FeatureStatus[] = [
     flag: { name: 'ADMIN_API_ENABLED', default: 'off' },
   },
   {
+    id: 'admin-user-accounts',
+    feature: 'User accounts in the admin API',
+    state: 'partial',
+    summary:
+      "Admins list, search and read a realm's accounts, create one by invitation, edit its names, and disable and enable it through the admin API (#1322, ADR-020 §3). The list is realm-scoped, newest first and paged by cursor, filtered by attribute, switch, role, credential type, creation and last sign-in; an account shows its credentials without a secret and its invitation without its link. No admin sets a password: an invited account has no credential, and one set-up link goes to its contact address alone, its token kept only as a hash and in no answer, event or log. Disabling ends the account's sessions, refresh tokens and codes in the same transaction; enabling it is a security operation that needs `users.security` and an approval. A service account's account, and an admin's switch, are refused. Open: the page the set-up link opens (#1388), copying a link and changing an address (#1323), and the admin console's screens (#681).",
+    flag: { name: 'ADMIN_API_ENABLED', default: 'off' },
+  },
+  {
     id: 'node-sdk',
     feature: 'Node SDK',
     state: 'partial',

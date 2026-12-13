@@ -262,12 +262,20 @@ runs, and what each answer means.
 
 ## Accounts
 
-| Operation                                                          | `operationId`  | What it does                       |
-| ------------------------------------------------------------------ | -------------- | ---------------------------------- |
-| `POST /admin/v1-rc.0/realms/{realmId}/users/{userId}/verification` | `users.verify` | Verify an account as the operator. |
-| `DELETE /admin/v1-rc.0/realms/{realmId}/users/{userId}`            | `users.delete` | Delete an account.                 |
+| Operation                                                          | `operationId`   | What it does                                                       |
+| ------------------------------------------------------------------ | --------------- | ------------------------------------------------------------------ |
+| `GET /admin/v1-rc.0/realms/{realmId}/users`                        | `users.list`    | List the accounts of a realm, searched and filtered.               |
+| `POST /admin/v1-rc.0/realms/{realmId}/users`                       | `users.create`  | Create an account by invitation, with no password.                 |
+| `GET /admin/v1-rc.0/realms/{realmId}/users/{userId}`               | `users.get`     | Read an account, its credentials, invitation and attributes.       |
+| `PATCH /admin/v1-rc.0/realms/{realmId}/users/{userId}`             | `users.update`  | Change an account's first and last name.                           |
+| `POST /admin/v1-rc.0/realms/{realmId}/users/{userId}/disable`      | `users.disable` | Disable an account, ending its sessions, refresh tokens and codes. |
+| `POST /admin/v1-rc.0/realms/{realmId}/users/{userId}/enable`       | `users.enable`  | Enable a disabled account. A security operation, with an approval. |
+| `POST /admin/v1-rc.0/realms/{realmId}/users/{userId}/verification` | `users.verify`  | Verify an account as the operator.                                 |
+| `DELETE /admin/v1-rc.0/realms/{realmId}/users/{userId}`            | `users.delete`  | Delete an account.                                                 |
 
-[Accounts](/operate/accounts/) explains both.
+Reading needs `users.read`; creating, editing and disabling need `users.write`; enabling and
+verifying need `users.security` and an approval. No admin sets a password, and no account is
+matched, merged or looked up by an address. [Accounts](/operate/accounts/) explains each one.
 
 ## Admins, admin roles and service accounts
 

@@ -152,9 +152,13 @@ describe('what each role loads (the boot-time list)', () => {
       // first-party profile revokes.
       'oauthClients',
       'refreshTokens',
+      // A disabled account's codes are spent (#1322), as a suspended client's are.
+      'authorizationCodes',
       // An operator's verification of an account (#1052) reads its
       // credentials and records `user.verified`.
       'userCredentials',
+      // The read of an account shows its attributes (#1322).
+      'userAttributes',
       'events',
       // An admin's deletion of an account ends its sessions first (#681).
       'sessions',
@@ -178,7 +182,8 @@ describe('what each role loads (the boot-time list)', () => {
     // The token guard verifies with the JWT plugin, which reads `fastify.dpop`;
     // a client the admin API registers gets its secret hashed (#632); a
     // webhook subscription's URL is checked through the egress client (#537).
-    expect([...pluginsFor(['admin'])]).toEqual(['dpop', 'jwt', 'password', 'egress']);
+    // The mail sender mails an invited account its set-up link (#1322).
+    expect([...pluginsFor(['admin'])]).toEqual(['dpop', 'jwt', 'password', 'email', 'egress']);
   });
 
   it('gives delivery the event store, the SSF streams, the back-channel logout clients and the webhook destinations, and no identity data', () => {

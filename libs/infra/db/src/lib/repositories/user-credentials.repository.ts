@@ -4,10 +4,11 @@ import {
   NotFoundError,
   UniqueConstraintError,
 } from '@qauth-labs/shared-errors';
-import { and, eq, isNotNull, isNull, sql } from 'drizzle-orm';
+import { and, asc, eq, inArray, isNotNull, isNull, sql } from 'drizzle-orm';
 
 import type {
   CredentialProofRow,
+  CredentialSummaryRow,
   NewUserCredential,
   UserCredential,
   UserCredentialsRepository,
@@ -18,6 +19,9 @@ import { userCredentials } from '../schema/identity';
 
 /** The `provider_type` of a password credential (`PASSWORD_PROVIDER_TYPE` of `@qauth-labs/server-federation`). */
 const PASSWORD_PROVIDER_TYPE = 'password';
+
+/** The textual form of a PostgreSQL `uuid`: an id of another shape names no account. */
+const UUID_SHAPE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /**
  * The `provider_type` of a TOTP credential (#653; `TOTP_PROVIDER_TYPE` of
@@ -265,6 +269,38 @@ export function createUserCredentialsRepository(defaultDb: DbClient): UserCreden
         disabledAt: row.disabled_at === null ? null : Number(row.disabled_at),
         identifier: row.identifier,
         proofData: row.proof_data ?? {},
+      }));
+    },
+
+    /**
+     * The credentials of the realm's accounts as the admin API's user list
+     * shows them (#1322): the columns the admin role may read
+     * (`COLUMN_GRANTS`), never `credential_data`, and a password's address
+     * alone of the identifiers.
+     */
+    async listSummariesByUserIds(
+      realmId: string,
+      userIds: readonly string[],
+      tx?: DbClient
+    ): Promise<CredentialSummaryRow[]> {
+      const shaped = userIds.filter((id) => UUID_SHAPE.test(id));
+      if (shaped.length === 0) return [];
+      const rows = await (tx ?? defaultDb)
+        .select({
+          id: userCredentials.id,
+          userId: userCredentials.userId,
+          providerType: userCredentials.providerType,
+          externalSub: userCredentials.externalSub,
+          isPrimary: userCredentials.isPrimary,
+          disabledAt: userCredentials.disabledAt,
+          createdAt: userCredentials.createdAt,
+        })
+        .from(userCredentials)
+        .where(and(eq(userCredentials.realmId, realmId), inArray(userCredentials.userId, shaped)))
+        .orderBy(asc(userCredentials.userId), asc(userCredentials.id));
+      return rows.map(({ externalSub, ...row }) => ({
+        ...row,
+        identifier: row.providerType === PASSWORD_PROVIDER_TYPE ? externalSub : null,
       }));
     },
 

@@ -1,12 +1,17 @@
-import { and, eq, sql } from 'drizzle-orm';
+import { and, asc, eq, sql } from 'drizzle-orm';
 
 import type {
+  AccountAttributeRow,
   UpsertUserAttributeInput,
   UserAttributeRow,
   UserAttributesRepository,
 } from '../../types';
 import { DbClient } from '../db';
+import { users } from '../schema/core';
 import { userAttributes } from '../schema/identity';
+
+/** The textual form of a PostgreSQL `uuid`: an id of another shape names no account. */
+const UUID_SHAPE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /**
  * Factory for the `user_attributes` repository (ADR-002, #228).
@@ -17,6 +22,31 @@ import { userAttributes } from '../schema/identity';
  */
 export function createUserAttributesRepository(defaultDb: DbClient): UserAttributesRepository {
   return {
+    /**
+     * Every attribute of the realm's account, by key and then source (#1322):
+     * the join on `users` keeps another realm's account out, as
+     * `user_attributes` holds no realm of its own.
+     */
+    async listForAccount(
+      realmId: string,
+      userId: string,
+      tx?: DbClient
+    ): Promise<AccountAttributeRow[]> {
+      if (!UUID_SHAPE.test(userId)) return [];
+      return (tx ?? defaultDb)
+        .select({
+          key: userAttributes.attrKey,
+          value: userAttributes.attrValue,
+          source: userAttributes.source,
+          verified: userAttributes.verified,
+          expiresAt: userAttributes.expiresAt,
+        })
+        .from(userAttributes)
+        .innerJoin(users, eq(users.id, userAttributes.userId))
+        .where(and(eq(userAttributes.userId, userId), eq(users.realmId, realmId)))
+        .orderBy(asc(userAttributes.attrKey), asc(userAttributes.source));
+    },
+
     /**
      * Upsert one row per attribute for a user in a single multi-row statement
      * (`ON CONFLICT (user_id, source, attr_key) DO UPDATE`). Array-shaped to

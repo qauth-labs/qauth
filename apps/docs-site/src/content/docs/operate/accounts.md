@@ -1,15 +1,17 @@
 ---
 title: Accounts
-description: How to disable a user account and enable it again, what disabling ends at once and for good, what suspending a client or disabling a realm ends, how an operator verifies an account that cannot confirm its address, and how an admin deletes an account.
+description: How an admin lists, invites, edits, disables and enables accounts through the admin API, how to disable a user account and enable it again with the operator tool, what disabling ends at once and for good, what suspending a client or disabling a realm ends, how an operator verifies an account that cannot confirm its address, and how an admin deletes an account.
 sidebar:
   order: 13
-lastVerified: '2026-12-05'
+lastVerified: '2026-12-13'
 ---
 
 An operator disables an account to stop whoever holds it, for example after
-the account was taken over. The admin API has no operation for that yet, so
-this page uses the operator tool, which talks to the database directly. An
-operator also verifies an account that cannot confirm its address
+the account was taken over: through the admin API
+([Manage accounts through the admin API](#manage-accounts-through-the-admin-api)),
+or with the operator tool, which talks to the database directly, where no
+admin API is set up. An admin also lists, invites and edits accounts through
+the admin API. An operator also verifies an account that cannot confirm its address
 ([Verify an account](#verify-an-account)): through the admin API, or on the
 server host where no admin API is set up. An admin deletes an account through
 the admin API ([Delete an account](#delete-an-account)).
@@ -25,8 +27,8 @@ already holds stops working at its next use:
 - its access tokens: introspection reports them inactive, `/oauth/userinfo`
   answers `401`, and the developer API and token exchange refuse them.
 
-The tool ([Disable or enable an account](#disable-or-enable-an-account))
-also ends what the account holds at once, in the transaction that disables
+The tool ([Disable or enable an account](#disable-or-enable-an-account)) and
+the admin API's `users.disable` also end what the account holds at once, in the transaction that disables
 it, rather than at its next use:
 
 - every live browser session of the account ends. Each is recorded as a
@@ -37,7 +39,7 @@ it, rather than at its next use:
 - every live refresh token of the account is revoked, as `account_disabled`;
 - every authorization code of the account not yet redeemed is spent.
 
-The tool does not reach the access tokens already issued. Each stays valid
+Neither reaches the access tokens already issued. Each stays valid
 until it expires (15 minutes by default) unless it is revoked by value, at
 `/oauth/revoke` or as the token presented to `/auth/logout`, or by a replay of
 the grant it came from. QAuth's own endpoints refuse one all the same, as
@@ -243,6 +245,100 @@ everything the account holds is refused at its next use. But it ends nothing
 at once, no event is written and no signal is sent: a receiver acting on
 signals does not hear of it, and the account's refresh tokens stay unrevoked
 rows until they expire. Use the tool.
+
+## Manage accounts through the admin API
+
+The admin API serves a realm's accounts under
+`/admin/v1-rc.0/realms/<realm id>/users` ([Admin API](/reference/admin-api/#accounts)).
+Every call reads and writes the realm it names: an account of another realm
+answers `404`, as an unknown one does.
+
+**List and read** (`users.list`, `users.get`; `users.read`, which every
+built-in role holds). The list is newest first, a page at a time: read on with
+the page's `nextCursor`. `q` searches the first and last name, the address a
+password signs in with, the address an invitation went to, and the account id;
+`enabled`, `attribute` (with `attributeValue`), `role`, `credentialType`,
+`createdAfter`/`createdBefore` and `lastSignInAfter`/`lastSignInBefore`
+narrow it. The search finds accounts for an admin: QAuth never matches,
+merges or looks up an account by an address, and two accounts may hold one.
+An account shows its credentials (each one's type, whether it is the primary
+identity or disabled, and a password's address, never a hash, a key or a
+secret), its invitation (never its link) and, read alone, its attributes. Its
+`ETag` is the version a change names in `If-Match`; a sign-in does not move
+it.
+
+**Invite** (`users.create`; `users.write`). No admin sets a password: the
+account is created with no credential.
+
+```http
+POST /admin/v1-rc.0/realms/<realm id>/users
+Content-Type: application/json
+
+{ "firstName": "Grace", "lastName": "Hopper", "email": "grace@example.com" }
+```
+
+With an `email`, one invitation mail goes to that address, and to no other,
+once the account is created. Its set-up link works once and for 72 hours. The
+link is in no answer, event, audit row or log line, and the database keeps
+only a hash of it. Leave `email` out for an account with no address, such as
+one that will sign in with a passkey alone: no mail is sent. A realm that
+cannot send mail refuses an `email` with `409`, and so does an `admin` node
+whose roles are split from `api`: the `admin` role may not decrypt a stored
+secret, so it cannot open the realm's SMTP password or Resend key. Sending the link to the
+account's own address is not a security operation; copying a link, or
+changing the address, is, and is not served yet. The page the set-up link
+opens is not served yet either: until it is, the link opens the page of a
+link that is no longer valid, and the person cannot set the account up.
+
+**Edit** (`users.update`; `users.write`). A JSON Merge Patch of the first and
+last name, with `Content-Type: application/merge-patch+json` and the
+account's `ETag` in `If-Match`: a member sets the name, `null` clears it.
+
+**Disable** (`users.disable`; `users.write`). It only takes away, so it needs
+no approval. Send it with the account's `ETag` in `If-Match` and no body. In
+one transaction it disables the account and ends what it holds, as the tool
+does ([What disabling does](#what-disabling-does)), and records
+`user.disabled` and a `user.session_revoked` per ended session, with the
+admin as the actor.
+
+**Enable** (`users.enable`; `users.security`). Enabling gives the account's
+credentials back their power to sign in, so it is a security operation, with
+an approval ([security operations](/reference/security-operations/)). File
+it with the account in `params`; the approver sees the account, that it is
+disabled, and each credential with its identifier masked:
+
+```http
+POST /admin/v1-rc.0/realms/<realm id>/approvals
+Content-Type: application/json
+
+{ "operation": "users.enable", "params": { "userId": "<user id>" },
+  "reason": "The person proved the account is theirs again." }
+```
+
+Once it is approved, send the enable with the account's `ETag` and the
+approval:
+
+```http
+POST /admin/v1-rc.0/realms/<realm id>/users/<user id>/enable
+If-Match: "<etag>"
+QAuth-Approval: <approval id>
+```
+
+What was issued before the account was disabled stays refused
+([Enabling an account again](#enabling-an-account-again)). It records
+`user.enabled`.
+
+A change of an account answers `428` without `If-Match` and `412` when the
+account changed since you read it. A service account's account is refused
+with `409`, for every change: it is managed through its own path
+([Service accounts](/operate/service-accounts/)). An account that holds an
+admin grant is refused with `409` by a disable or an enable: an admin is
+switched through the admin operations, under the two-admin rule. Disabling an
+account already disabled, or enabling one already enabled, changes nothing
+and answers it as it is.
+
+During a rolling upgrade, a node of the previous release has none of these
+operations: replace the `admin` nodes before you use them.
 
 ## Clients and realms
 

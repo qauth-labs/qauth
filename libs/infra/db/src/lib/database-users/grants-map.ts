@@ -47,7 +47,8 @@ import { DATABASE_ROLES, type DatabaseRole } from './roles';
  *   its grants' `last_security_change_at` through the function of migration
  *   0074 alone, which `web`, `api` and `admin` execute (#521).
  * - `audit_logs`: read-only since #458, and nothing reads it at run time, so
- *   no role holds anything on it; `roles` and `user_roles` are unused.
+ *   no role holds anything on it. `roles` and `user_roles` are written by
+ *   nothing yet; the admin API reads them for its user list (#1322).
  * - No role holds `TRUNCATE`, `REFERENCES` or `TRIGGER`, owns a table, or can
  *   create one: only the migration runner's user, the owner, changes the
  *   schema.
@@ -201,7 +202,9 @@ export const TABLE_GRANTS: TableGrants = Object.freeze({
   // `admin` issues none: it revokes every token of a client whose
   // first-party profile an admin removed (#632), an `UPDATE … RETURNING`.
   refresh_tokens: { web: SIU, api: SIUD, admin: SU },
-  roles: {},
+  // A realm's roles (#683, #1324): the admin API's user list filters by the
+  // role an account holds (#1322). Nothing writes them yet.
+  roles: { admin: S },
   // The service accounts of the admin API (#522): the token endpoint, on
   // `api`, reads a client's service account for every `client_credentials`
   // request, and the admin API, on `admin`, reads a caller's on every call.
@@ -227,13 +230,22 @@ export const TABLE_GRANTS: TableGrants = Object.freeze({
   // The SSF streams (#410): managed on `api`, read by the delivery route.
   ssf_stream_subjects: { api: SID },
   ssf_streams: { api: SIUD, delivery: S },
-  user_attributes: { web: SIU, api: SIU },
-  // `admin` reads nothing of it: what `users.verify` shows of an account's
-  // credentials comes through `user_credential_proofs` (#1052). A removal
+  // The admin API reads a realm's attributes for its user list's attribute
+  // filter and its read of one account (#1322); it writes none.
+  user_attributes: { web: SIU, api: SIU, admin: S },
+  // `admin` holds no table grant on it: what `users.verify` shows of an
+  // account's credentials comes through `user_credential_proofs` (#1052), and
+  // its user list and read of an account (#1322) read the columns
+  // COLUMN_GRANTS below names, never `credential_data`. A removal
   // deletes the row: a passkey's or an authenticator app's on the hosted
   // account page, on `web` (#844), and in the account API, on `api`
   // (#1108), and an upstream account's unlink on `api` (#670).
   user_credentials: { web: SIUD, api: SIUD },
+  // The invitations of the accounts an admin created (#1322): written by the
+  // admin API through `users_invite` (migration 0098) alone, with the account
+  // it invites; read by its user list and read of an account. A row holds a
+  // set-up token's hash, never the token.
+  user_invitations: { admin: S },
   // Each account's recovery codes (#649): the sign-in engine, on `web`,
   // reads an account's codes, takes one (an `UPDATE … WHERE used_at IS NULL`)
   // and replaces a set (a `DELETE` and an `INSERT` in one transaction) when
@@ -252,18 +264,22 @@ export const TABLE_GRANTS: TableGrants = Object.freeze({
   // stays with `INSERT` for the `RETURNING` of the write. Nothing updates a
   // row.
   user_required_actions: { web: SID, api: SID, admin: SI },
-  user_roles: {},
+  // Which account holds which role (#1324): the admin API's user list filters
+  // by it (#1322). Nothing writes it yet.
+  user_roles: { admin: S },
   // Each user's session epoch (#642): the owner's password reset, on `web`,
   // advances it (an upsert: `INSERT … ON CONFLICT DO UPDATE`), and the
   // browser-session lookup and the sign-in engine, on `web`, read it. Nothing
   // deletes a row but the user's or the realm's cascade.
   user_session_epochs: { web: SIU },
   // `api` creates accounts; `web` and `api` record sign-ins; `admin` finds
-  // the account behind an admin token, and records an operator's
-  // verification of one only through `users_record_operator_verification`
-  // (`users.verify`, #1052). No role deletes one through a table grant:
-  // `admin` locks and deletes an account only through the functions of
-  // migration 0080 (`users.delete`, #681).
+  // the account behind an admin token, lists and reads a realm's accounts
+  // (#1322), and records an operator's verification of one only through
+  // `users_record_operator_verification` (`users.verify`, #1052). No role
+  // deletes one through a table grant: `admin` locks and deletes an account
+  // only through the functions of migration 0080 (`users.delete`, #681), and
+  // creates, renames, disables and enables one only through those of
+  // migration 0098 (#1322).
   users: { web: SIU, api: SIU, admin: S },
   // The webhook subscriptions (#537): `admin` creates, changes, rotates and
   // deletes them; the signer role's job ends a rotation's overlap, which
@@ -283,6 +299,9 @@ export const TABLE_GRANTS: TableGrants = Object.freeze({
  * back-channel logout metadata (`EVENT_DELIVERY_COLUMNS`), and each realm's
  * event retention
  * (`EVENT_RETENTION_REALM_COLUMNS`).
+ *
+ * The columns `admin` reads of an account's credentials for the admin API's
+ * user list and read (#1322): never `credential_data`.
  *
  * The columns `signer` reads to sign an upstream provider's client
  * assertions (#1073): whose client they speak for, the switch, and what
@@ -330,6 +349,23 @@ export const COLUMN_GRANTS: ColumnGrants = Object.freeze({
   },
   realm_upstream_providers: { signer: ['realm_id', 'type', 'enabled', 'config'] },
   ssf_stream_subjects: { delivery: ['stream_id', 'event_subject_type', 'event_subject_id'] },
+  // What the admin API's user list and read of an account show and filter of
+  // its credentials (#1322): each one's type, whether it is the primary
+  // identity or disabled, when it was made, and the identifier it answers to
+  // (`external_sub`; the API shows a password's alone). Never
+  // `credential_data`, which holds the hashes and secrets.
+  user_credentials: {
+    admin: [
+      'id',
+      'user_id',
+      'realm_id',
+      'provider_type',
+      'external_sub',
+      'is_primary',
+      'disabled_at',
+      'created_at',
+    ],
+  },
   // Where the webhook route sends (#538), never a subscription's secret
   // reference: the signer alone resolves it.
   webhook_subscriptions: {
@@ -396,6 +432,15 @@ export const FUNCTION_GRANTS: FunctionGrants = Object.freeze({
   // DELETE on `users`.
   '"users_lock_for_deletion"(uuid, uuid)': ['admin'],
   '"users_delete_account"(uuid, uuid)': ['admin'],
+  // The admin API's account operations (migration 0098, #1322): an account
+  // created with its invitation, the account locked for a change, its names
+  // changed, and the account disabled or enabled. The writes refuse a service
+  // account's account; the switch refuses an admin's too. `admin` holds no
+  // INSERT or UPDATE on `users`.
+  '"users_invite"(uuid, varchar, varchar, varchar, bytea, bigint, bigint)': ['admin'],
+  '"users_update_profile"(uuid, uuid, varchar, varchar, bigint)': ['admin'],
+  '"users_lock_for_change"(uuid, uuid)': ['admin'],
+  '"users_set_enabled"(uuid, uuid, boolean)': ['admin'],
   // The administration of admins through the admin API (migration 0096,
   // #1320): an admin account with its one-time enrolment, a new enrolment for
   // one, the removal of one of its credentials, a grant written and one

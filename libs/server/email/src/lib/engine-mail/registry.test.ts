@@ -49,6 +49,7 @@ const EVERY_MAIL: readonly EngineMail[] = [
   { template: 'second_factor_failed' },
   { template: 'upstream_linked', providerName: 'Example Corp' },
   { template: 'upstream_unlinked', providerName: 'Example Corp' },
+  { template: 'invitation', setupToken: PASS, expiresInSeconds: 86_400 },
 ];
 
 /** The attached QAuth logo's reference: a part of the message, not a link out of it. */
@@ -101,6 +102,40 @@ describe('the engine mail registry (#637)', () => {
     }
   });
 
+  it('puts the invitation’s set-up link on the realm’s auth server, never under /ui/ (#1322)', async () => {
+    const { subject, html, text } = await renderEngineMail(
+      { template: 'invitation', setupToken: PASS, expiresInSeconds: 604_800 },
+      { baseUrl: BASE_URL, brand: DEFAULT_MAIL_BRAND }
+    );
+    const links = linksOf(html, text);
+    expect(links.length).toBeGreaterThan(0);
+    for (const link of links) {
+      expect(link).toBe(`${BASE_URL}${MAIL_PASS_PATH}?pass=${PASS}`);
+    }
+    expect(subject).not.toContain(PASS);
+    expect(text).toContain('7 days');
+    expect(
+      engineMailCarriesCode({ template: 'invitation', setupToken: PASS, expiresInSeconds: 60 })
+    ).toBe(false);
+    expect(isSwitchedOffByRealm('invitation', new Set(ENGINE_MAIL_NAMES))).toBe(false);
+  });
+
+  it('refuses an invitation whose token is out of shape or whose link outlives 7 days', async () => {
+    const context = { baseUrl: BASE_URL, brand: DEFAULT_MAIL_BRAND };
+    await expect(
+      renderEngineMail(
+        { template: 'invitation', setupToken: 'short', expiresInSeconds: 60 },
+        context
+      )
+    ).rejects.toBeInstanceOf(EngineMailError);
+    await expect(
+      renderEngineMail(
+        { template: 'invitation', setupToken: PASS, expiresInSeconds: 604_801 },
+        context
+      )
+    ).rejects.toBeInstanceOf(EngineMailError);
+  });
+
   it('loads the logo from the realm origin, with the name as its text alternative', async () => {
     const { html, images } = await renderEngineMail(
       { template: 'password_disabled', pass: PASS, passExpiresInSeconds: 86_400 },
@@ -150,6 +185,20 @@ describe('the engine mail registry (#637)', () => {
         brand: DEFAULT_MAIL_BRAND,
       });
       expect(linksOf(html, text), mail.template).toEqual([]);
+    }
+  });
+
+  // The mock transport logs a mail's first 100 characters of text outside
+  // tests (`providers/mock.provider.ts`): a development log line never holds
+  // a link that works (#1322).
+  it('keeps the pass out of the first 100 characters of the text', async () => {
+    for (const mail of EVERY_MAIL.filter((m) => ENGINE_MAIL_TEMPLATES[m.template].carriesPass)) {
+      const { text } = await renderEngineMail(mail, {
+        baseUrl: BASE_URL,
+        brand: DEFAULT_MAIL_BRAND,
+      });
+      expect(text.slice(0, 100), mail.template).not.toContain(PASS.slice(0, 8));
+      expect(text, mail.template).toContain(PASS);
     }
   });
 

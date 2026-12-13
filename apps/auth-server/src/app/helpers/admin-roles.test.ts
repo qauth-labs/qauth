@@ -61,6 +61,7 @@ describe('built-in roles (#507)', () => {
       'realms.export',
       'realms.import.plan',
       'plugins.read',
+      'users.read',
       'admins.read',
       'adminRoles.read',
       'serviceAccounts.read',
@@ -82,6 +83,8 @@ describe('built-in roles (#507)', () => {
       'realms.policies.write',
       'plugins.read',
       'secrets.seal',
+      'users.read',
+      'users.write',
       'admins.read',
       'adminRoles.read',
       'serviceAccounts.read',
@@ -268,6 +271,7 @@ describe('effectivePermissions (#507)', () => {
       'realms.write',
       'realms.policies.write',
       'secrets.seal',
+      'users.write',
       'clients.write',
     ]);
   });
