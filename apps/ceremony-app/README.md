@@ -67,7 +67,9 @@ step's CSRF value to the Interaction API (`POST /interaction/v1-rc.0/{id}/locale
 `interactions.locale.set`). The auth server keeps it on the interaction and answers `303` back to
 the page, which the next step read shows in it, as every later step of the same interaction. A new
 interaction starts from `Accept-Language` again. With one locale installed, as in 1.0, no picker
-and no form is drawn. An error page has no interaction to keep a choice on, and no picker.
+and no form is drawn. An error page has no interaction to keep a choice on, and no picker; nor has
+the page of a new set of recovery codes, which shows them once, so reloading it in another
+language would lose them.
 
 ## Request rules
 

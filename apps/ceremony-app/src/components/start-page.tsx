@@ -2,6 +2,7 @@ import type { Interaction } from '@qauth-labs/shared-interaction-client';
 import { useTranslator } from '@qauth-labs/ui/i18n';
 
 import type { PageBrand } from '../brand';
+import { RECOVERY_CODES_STEP } from '../screens/recovery/steps';
 import { screenFor } from '../screens/registry';
 import { CeremonyError } from './ceremony-error';
 import { CeremonyShell, stepShortName } from './ceremony-shell';
@@ -31,7 +32,9 @@ export interface StartPageProps {
  * (the contract: "a page shows its error page for a step it does not know").
  * Above the screen, the notice of a recovery code the answer before took
  * (#650), when the read carries it; below it, in the shell, the language
- * picker, which keeps a choice on this interaction (#1365).
+ * picker, which keeps a choice on this interaction (#1365). The page of a new
+ * set of recovery codes has none: its script takes the codes, which are shown
+ * once, so the page a choice reloads would have lost them.
  */
 export function StartPage({
   interactionId,
@@ -59,7 +62,9 @@ export function StartPage({
     <CeremonyShell
       brand={brand}
       step={interaction.step}
-      language={{ interactionId, csrf: interaction.csrf, current: locale, locales }}
+      {...(interaction.step === RECOVERY_CODES_STEP
+        ? {}
+        : { language: { interactionId, csrf: interaction.csrf, current: locale, locales } })}
     >
       <StepNotice interaction={interaction} />
       <Screen

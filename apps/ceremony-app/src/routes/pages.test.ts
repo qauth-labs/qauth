@@ -13,10 +13,16 @@ import {
 } from '../testing/render';
 
 // The tests register a screen of their own for the password step
-// (`testing/screens.tsx`), so the page's tests hold whatever a screen draws.
+// (`testing/screens.tsx`), so the page's tests hold whatever a screen draws;
+// the page of a new set of recovery codes draws the same screen, so the
+// shell around it can be checked (#1365).
 vi.mock('../screens/registry', async () => {
-  const { TEST_SCREENS } = await import('../testing/screens');
-  return { SCREENS: TEST_SCREENS, screenFor: (step: string) => TEST_SCREENS.get(step) };
+  const { TEST_SCREEN_STEP, TEST_SCREENS } = await import('../testing/screens');
+  return {
+    SCREENS: TEST_SCREENS,
+    screenFor: (step: string) =>
+      TEST_SCREENS.get(step === 'urn:qauth:ia:recovery_codes:v1-rc.0' ? TEST_SCREEN_STEP : step),
+  };
 });
 
 // Vitest builds no asset: the pages get the URLs the build gives the scripts,
@@ -704,6 +710,24 @@ describe('the page’s language', () => {
     expect(body).toMatch(/<button [^>]*value="en"[^>]*lang="en"/);
     expect(body).toMatch(/<button [^>]*value="en-XA"[^>]*lang="en-XA"[^>]*aria-current="true"/);
     expect(body.match(/name="locale"/g)).toHaveLength(2);
+  });
+
+  it('draws no picker on the page of a new set of recovery codes, which shows them once (#1365)', async () => {
+    const app = createTestApp(
+      () =>
+        json(200, {
+          ...STEP,
+          step: 'urn:qauth:ia:recovery_codes:v1-rc.0',
+          params: { 'urn:qauth:ia:recovery_codes:v1-rc.0': { shown: false } },
+        }),
+      PSEUDO
+    );
+    const html = await (await app.fetch(START_PAGE)).text();
+    // The step's screen is drawn, in its shell, without the picker.
+    expect(html).toContain('data-step="recovery_codes"');
+    expect(html).toContain(`/interaction/v1-rc.0/${INTERACTION_ID}/answer`);
+    expect(html).not.toContain('/locale"');
+    expect(html).not.toContain('name="locale"');
   });
 
   it('draws no picker and no form for it while one locale is installed (#1365)', async () => {

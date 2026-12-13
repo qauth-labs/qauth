@@ -370,17 +370,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   chooses; a malformed tag gets `400`, a wrong or missing CSRF value `403`, a
   finished or expired interaction `410`, and none of them writes anything.
   Both are additions to `v1-rc.0`. The choice holds for every later step of
-  the interaction and for the interaction that continues the same
-  authorization request (the consent after a sign-in, a user switch), and
-  ends with it: a new interaction starts from `Accept-Language` again, and it
-  is no setting of the account. The ceremony page takes it first, when it has
+  the interaction and for the interaction that continues the same sign-in
+  once it finishes (its consent), and ends with it: a new interaction, and the
+  sign-in a user switch starts again, start from `Accept-Language`, and it is
+  no setting of the account. The new page with a new set of recovery codes,
+  shown once, draws no picker, so a language choice cannot lose the codes. The ceremony page takes it first, when it has
   that language installed, then `Accept-Language` and English
   (`resolveLocale`'s new `chosen`); an address still chooses nothing.
   `LanguagePicker` of `@qauth-labs/ui/i18n` becomes a form with a button per
   installed locale that posts to the new operation, with no script, and the
   ceremony app draws it under every step's page; with one locale installed,
   as in 1.0, there is no picker and no form. The interaction record's new
-  optional `locale` joins record version 2, so no migration runs.
+  optional `locale` joins record version 2, so no migration runs; during a
+  rolling upgrade, a node from before this release reads an interaction that
+  holds a choice as ended, as it does a record with the other optional
+  fields that joined version 2.
 
 ### Changed
 
