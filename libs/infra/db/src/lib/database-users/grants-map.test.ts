@@ -300,10 +300,35 @@ describe('the grants map (#498)', () => {
       'user_credentials',
       'user_recovery_codes',
       'oauth_consents',
-      'user_attributes',
       'session_refresh_families',
     ]) {
       expect(privilegesOf('admin', table), table).toEqual([]);
+    }
+    // Its attributes it reads for the user list (#1322), and writes none.
+    expect(privilegesOf('admin', 'user_attributes')).toEqual(['SELECT']);
+  });
+
+  it('gives admin the account functions of 0098 and reads alone of what its user list shows (#1322)', () => {
+    for (const signature of [
+      '"users_invite"(uuid, varchar, varchar, varchar, bytea, bigint, bigint)',
+      '"users_update_profile"(uuid, uuid, varchar, varchar, bigint)',
+      '"users_set_enabled"(uuid, uuid, boolean)',
+    ]) {
+      expect(FUNCTION_GRANTS[signature], signature).toEqual(['admin']);
+    }
+    expect(privilegesOf('admin', 'users')).toEqual(['SELECT']);
+    for (const table of ['user_attributes', 'user_invitations', 'roles', 'user_roles']) {
+      expect(privilegesOf('admin', table), table).toEqual(['SELECT']);
+    }
+    // Of the credentials, columns alone, never the hashes and secrets.
+    expect(privilegesOf('admin', 'user_credentials')).toEqual([]);
+    expect(COLUMN_GRANTS['user_credentials']?.admin).not.toContain('credential_data');
+    // No role writes an invitation through a table grant.
+    for (const role of DATABASE_ROLES) {
+      expect(
+        privilegesOf(role, 'user_invitations').filter((privilege) => privilege !== 'SELECT'),
+        role
+      ).toEqual([]);
     }
   });
 

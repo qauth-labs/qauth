@@ -687,6 +687,13 @@
       "when": 1797115656952,
       "tag": "0097_sessions_account_disabled_indexes",
       "breakpoints": true
+    },
+    {
+      "idx": 98,
+      "version": "7",
+      "when": 1797144480942,
+      "tag": "0098_user_invitations",
+      "breakpoints": true
     }
   ]
 }

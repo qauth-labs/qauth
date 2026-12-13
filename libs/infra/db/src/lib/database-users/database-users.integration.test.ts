@@ -28,6 +28,8 @@ import { createAdminAuditLogRepository } from '../repositories/admin-audit-log.r
 import { type IntegrationDb, setupIntegrationDb } from '../repositories/integration-setup';
 import { createRealmKeysRepository } from '../repositories/realm-keys.repository';
 import { createRealmsRepository } from '../repositories/realms.repository';
+import { createUserAttributesRepository } from '../repositories/user-attributes.repository';
+import { createUserCredentialsRepository } from '../repositories/user-credentials.repository';
 import { createUsersRepository } from '../repositories/users.repository';
 import { applyDatabaseUserGrants, checkDatabaseUserGrants, DatabaseUserGrantsError } from './apply';
 import { DATABASE_ROLES, type DatabaseRole, type DatabaseUserAssignment } from './roles';
@@ -694,6 +696,99 @@ describe('the roles’ database users (real Postgres, #498)', () => {
           roleUser(role).query('SELECT * FROM admin_approval_for_approver($1::uuid, $2::uuid)', [
             realm.id,
             given.id,
+          ])
+        ),
+        role
+      ).toBe(DENIED);
+    }
+  });
+
+  it("lets admin list, read, invite, rename and switch accounts through its reads and 0098's functions alone (#1322)", async () => {
+    if (!ctx) throw new Error('no ctx');
+    const ownerDb = ctx.database.db;
+    const realmId = await seedRealm();
+    const person = await createUsersRepository(ownerDb).create(
+      { realmId },
+      {
+        providerType: 'password',
+        externalSub: `${randomUUID()}@example.com`,
+        credentialData: { password_hash: '$argon2id$hash', email_verified: true },
+      }
+    );
+
+    // The admin API's repositories, on its own user.
+    const adminDb = drizzle(roleUser('admin')) as unknown as Database;
+    const users = createUsersRepository(adminDb);
+    const invited = await adminDb.transaction((tx) =>
+      users.invite(
+        realmId,
+        {
+          firstName: 'Ada',
+          lastName: null,
+          createdAt: Date.now(),
+          invitation: {
+            address: 'ada@example.com',
+            tokenHash: createHash('sha256').update(randomBytes(32)).digest(),
+            expiresAt: Date.now() + 86_400_000,
+          },
+        },
+        tx
+      )
+    );
+    // Every filter's subquery runs on the grants it holds.
+    const page = await users.pageForAdmin(
+      realmId,
+      { limit: 10 },
+      {
+        search: 'example.com',
+        enabled: true,
+        attribute: { key: 'department', value: 'x' },
+        roleId: randomUUID(),
+        credentialType: 'password',
+        createdAfter: 0,
+        lastSignInBefore: Date.now(),
+      }
+    );
+    expect(page).toEqual([]);
+    expect(
+      (await users.pageForAdmin(realmId, { limit: 10 }, { search: 'example.com' }))
+        .map((row) => row.id)
+        .sort()
+    ).toEqual([person.id, invited.id].sort());
+    expect(await users.findInvitations(realmId, [invited.id])).toHaveLength(1);
+    expect(
+      await createUserCredentialsRepository(adminDb).listSummariesByUserIds(realmId, [person.id])
+    ).toHaveLength(1);
+    expect(
+      await createUserAttributesRepository(adminDb).listForAccount(realmId, person.id)
+    ).toEqual([]);
+    expect(
+      await adminDb.transaction((tx) =>
+        users.updateProfile(realmId, person.id, { firstName: 'P', lastName: null }, tx)
+      )
+    ).toBe(true);
+    expect(await adminDb.transaction((tx) => users.setEnabled(realmId, person.id, false, tx))).toBe(
+      true
+    );
+
+    // Never a credential's data, nor a write of its own to an account or an invitation.
+    for (const statement of [
+      'SELECT credential_data FROM user_credentials',
+      `INSERT INTO users (realm_id) VALUES ('${realmId}')`,
+      `UPDATE users SET enabled = true WHERE id = '${person.id}'`,
+      `UPDATE user_invitations SET used_at = created_at WHERE user_id = '${invited.id}'`,
+      `DELETE FROM user_invitations WHERE user_id = '${invited.id}'`,
+      `INSERT INTO user_attributes (user_id, source, attr_key, attr_value) VALUES ('${person.id}', 's', 'k', 'v')`,
+    ]) {
+      expect(await sqlState(roleUser('admin').query(statement)), statement).toBe(DENIED);
+    }
+    // And no other role runs the functions.
+    for (const role of DATABASE_ROLES.filter((role) => role !== 'admin')) {
+      expect(
+        await sqlState(
+          roleUser(role).query('SELECT * FROM users_set_enabled($1::uuid, $2::uuid, true)', [
+            realmId,
+            person.id,
           ])
         ),
         role

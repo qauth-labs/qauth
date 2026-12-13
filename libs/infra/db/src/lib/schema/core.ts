@@ -493,6 +493,10 @@ export const users = pgTable(
     // before it creates indexes.
     unique('users_id_realm_id_unique').on(t.id, t.realmId),
     index('idx_users_realm_id').on(t.realmId),
+    // The admin API's user list (#1322) pages a realm's accounts newest
+    // first by `created_at` and then `id`: read backwards, this index serves
+    // each page from its cursor, where `idx_users_realm_id` sorts the realm.
+    index('idx_users_realm_created_at').on(t.realmId, t.createdAt, t.id),
     index('idx_users_enabled')
       .on(t.enabled)
       .where(sql`${t.enabled} = true`),
