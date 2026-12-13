@@ -1295,3 +1295,80 @@ test.describe('the passkey screens', () => {
     expect(violations, describeViolations(violations)).toEqual([]);
   });
 });
+
+// The account set-up (#1388): the stub's set-up refuses a password shorter than 15 characters,
+// and a saved password or passkey goes on to the sign-in's address step (`ceremony-app/start`).
+const SETUP = TARGETS.find((target) => target.id === 'ceremony-app/setup');
+const SETUP_REFUSED = TARGETS.find((target) => target.id === 'ceremony-app/setup/refused');
+const SETUP_PASSKEY = TARGETS.find((target) => target.id === 'ceremony-app/setup/passkey-only');
+const SIGN_IN_START = TARGETS.find((target) => target.id === 'ceremony-app/start');
+
+test.describe('the account set-up screen', () => {
+  test.skip(
+    [SETUP, SETUP_REFUSED, SETUP_PASSKEY, SIGN_IN_START].includes(undefined),
+    'the ceremony app is not among the apps checked'
+  );
+  const setup = SETUP as NonNullable<typeof SETUP>;
+  const refused = SETUP_REFUSED as NonNullable<typeof SETUP_REFUSED>;
+  const passkeyOnly = SETUP_PASSKEY as NonNullable<typeof SETUP_PASSKEY>;
+  const signIn = SIGN_IN_START as NonNullable<typeof SIGN_IN_START>;
+
+  test('refuse a short password with why, then set one and go on to sign in, without JavaScript', async ({
+    browser,
+  }) => {
+    const context = await browser.newContext({ javaScriptEnabled: false });
+    try {
+      const page = await context.newPage();
+      await page.goto(setup.url);
+      await expect(page.getByRole('heading', { level: 1 })).toHaveText('Set up your account');
+      // No passkey without JavaScript: the page says so and points to the password.
+      await expect(page.getByText('This browser cannot create passkeys here')).toBeVisible();
+      const field = page.getByLabel('New password', { exact: true });
+      await expect(field).toHaveAttribute('autocomplete', 'new-password');
+      await field.fill('short');
+      await page.getByRole('button', { name: 'Set password' }).click();
+      await expect(page).toHaveURL(refused.url);
+      await expect(page.getByText('It is shorter than 15 characters.')).toBeVisible();
+      await expect(field).toHaveAttribute('aria-invalid', 'true');
+      await field.fill('a long enough pass phrase');
+      await page.getByRole('button', { name: 'Set password' }).click();
+      await expect(page).toHaveURL(signIn.url);
+    } finally {
+      await context.close();
+    }
+  });
+
+  test('name the account for a password manager, and set a password as JSON', async ({ page }) => {
+    const policy = await watchPolicy(page);
+    const answers = answersOf(page);
+    await page.goto(setup.url, { waitUntil: 'networkidle' });
+    await expect(page.locator('input[autocomplete="username"]')).toHaveValue('alice@example.com');
+    await page.getByLabel('New password', { exact: true }).fill('a long enough pass phrase');
+    await page.getByRole('button', { name: 'Set password' }).click();
+    await expect(page).toHaveURL(signIn.url);
+    expect(answers).toEqual([
+      {
+        type: 'urn:qauth:ia:account_setup:v1-rc.0',
+        csrf: expect.any(String),
+        new_password: 'a long enough pass phrase',
+      },
+    ]);
+    const violations = await policy.read();
+    expect(violations, describeViolations(violations)).toEqual([]);
+  });
+
+  test('set a passkey alone, with no exclude list in the personal data', async ({ page }) => {
+    const policy = await watchPolicy(page);
+    await authenticator(page);
+    const answers = answersOf(page);
+    await page.goto(byName(passkeyOnly.url), { waitUntil: 'networkidle' });
+    await expect(page.getByLabel('New password', { exact: true })).toHaveCount(0);
+    await page.getByRole('button', { name: 'Create a passkey' }).click();
+    await expect(page).toHaveURL(byName(signIn.url));
+    expect(answers.map((answer) => answer['type'])).toEqual(['urn:qauth:ia:account_setup:v1-rc.0']);
+    expect(answers[0]).toHaveProperty('webauthn_response');
+    expect(answers[0]).not.toHaveProperty('new_password');
+    const violations = await policy.read();
+    expect(violations, describeViolations(violations)).toEqual([]);
+  });
+});

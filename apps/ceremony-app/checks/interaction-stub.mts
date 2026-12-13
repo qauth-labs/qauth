@@ -111,6 +111,10 @@
  *   same step after a refused code; `TOTP_SETUP_ID`, the required set-up of
  *   an authenticator app, with "Not you?" beside it, and
  *   `TOTP_SETUP_REFUSED_ID`, the same step after a refused first code.
+ * - The account set-up (#1388): `SETUP_ID`, the page a set-up link opens,
+ *   offering a passkey and a password; `SETUP_REFUSED_ID`, the same after a
+ *   refused password; `SETUP_PASSKEY_ID`, a set-up that offers a passkey
+ *   only (a link with no address).
  *
  * Any other id has ended (`410`), as the API answers it, among them
  * `REGISTRATION_CLOSED_ID`: a registration that started while sign-up was
@@ -389,6 +393,15 @@ export const TOTP_SETUP_ID = 'dG90cC1zZXR1cC1yZXF1aXJlZC1pbnRlcmFjdGlvbjM';
 /** The same step after a refused first code. */
 export const TOTP_SETUP_REFUSED_ID = 'dG90cC1zZXR1cC1yZWZ1c2VkLWludGVyYWN0aW9uLTM';
 
+/** The set-up of an account an admin created, offering a passkey and a password (#1388). */
+export const SETUP_ID = 'YWNjb3VudC1zZXR1cC1ib3RoLWludGVyYWN0aW9uLTM';
+
+/** The same step after a refused password. */
+export const SETUP_REFUSED_ID = 'YWNjb3VudC1zZXR1cC1yZWZ1c2VkLWludGVyYWN0LTM';
+
+/** A set-up that offers a passkey only: its link held no address. */
+export const SETUP_PASSKEY_ID = 'YWNjb3VudC1zZXR1cC1wYXNza2V5LWludGVyYWN0LTM';
+
 /** An interaction at the password step with "Forgot password?" beside it (#645). */
 export const PASSWORD_RESET_OFFERED_ID = 'cGFzc3dvcmQtc3RlcC1yZXNldC1vZmZlcmVkLW9mMzI';
 
@@ -530,6 +543,7 @@ const WEBAUTHN_GET = step('webauthn_get');
 const WEBAUTHN_CREATE = step('webauthn_create');
 const TOTP = step('totp');
 const TOTP_SETUP = step('totp_setup');
+const ACCOUNT_SETUP = step('account_setup');
 
 /**
  * The RP ID of every passkey the stub asks for: a browser at
@@ -863,6 +877,36 @@ function challengeRead(
   return stepRead('captcha', 'enabled', [], { params: { [CAPTCHA]: params }, ...extra });
 }
 
+/**
+ * An account set-up's read (#1388): a password with the policy's bounds,
+ * unless `passkeyOnly`, and a passkey ceremony; the refused password's
+ * reasons when given.
+ */
+function setupRead(
+  passkeyOnly: boolean,
+  reasons?: readonly string[],
+  extra: Record<string, unknown> = {}
+): StepRead {
+  return stepRead('account_setup', 'enabled', [], {
+    params: {
+      [ACCOUNT_SETUP]: {
+        ...(passkeyOnly
+          ? {}
+          : {
+              password: {
+                min_length: MIN_LENGTH,
+                max_length: MAX_LENGTH,
+                ...(reasons === undefined ? {} : { reasons }),
+              },
+            }),
+        options: CREATION_OPTIONS,
+      },
+    },
+    ...(reasons === undefined ? {} : { error: 'password_rejected', trace_id: TRACE_ID }),
+    ...extra,
+  });
+}
+
 const INTERACTIONS: ReadonlyMap<string, StepRead> = new Map([
   [INTERACTION_ID, stepRead('identifier', 'enabled')],
   [DARK_MODE_OFF_ID, stepRead('identifier', 'disabled')],
@@ -992,6 +1036,9 @@ const INTERACTIONS: ReadonlyMap<string, StepRead> = new Map([
   [TOTP_REFUSED_ID, totpRead({ error: 'invalid_credentials', trace_id: TRACE_ID })],
   [TOTP_SETUP_ID, totpSetupRead()],
   [TOTP_SETUP_REFUSED_ID, totpSetupRead({ error: 'invalid_credentials', trace_id: TRACE_ID })],
+  [SETUP_ID, setupRead(false)],
+  [SETUP_REFUSED_ID, setupRead(false, ['too_short'])],
+  [SETUP_PASSKEY_ID, setupRead(true)],
   [RESET_NEW_PASSWORD_TOO_SHORT_ID, newPasswordRead('reset', ['too_short'])],
   [RESET_NEW_PASSWORD_BLOCKLISTED_ID, newPasswordRead('reset', ['blocklisted'])],
   [UPDATE_CODE_ID, resetCodeRead(['identifier'])],
@@ -1125,6 +1172,18 @@ const PERSONAL: ReadonlyMap<string, Record<string, unknown>> = new Map<
   ...[TOTP_SETUP_ID, TOTP_SETUP_REFUSED_ID].map(
     (id) => [id, { identifier: TOTP_ACCOUNT, secret: TOTP_SECRET, otpauth_uri: TOTP_URI }] as const
   ),
+  // The account set-up (#1388): the address its password signs in with, and the passkey's user.
+  ...[SETUP_ID, SETUP_REFUSED_ID].map(
+    (id) =>
+      [
+        id,
+        { identifier: ACCOUNT, user: { id: USER_HANDLE, name: ACCOUNT, displayName: ACCOUNT } },
+      ] as const
+  ),
+  [
+    SETUP_PASSKEY_ID,
+    { user: { id: USER_HANDLE, name: 'New account', displayName: 'New account' } },
+  ],
   ...[
     PASSWORD_RESET_OFFERED_ID,
     RESET_CODE_ID,
@@ -1311,6 +1370,35 @@ function passkeyOutcome(id: string, read: StepRead, answer: Record<string, unkno
   return { kind: 'go', location: AFTER_PASSKEY.get(id) ?? CLIENT_CALLBACK };
 }
 
+/**
+ * What an account set-up's answer leads to (#1388): exactly one of a password
+ * and a passkey the step offers; a password the policy refuses shows the
+ * step again with why, a wrong passkey the same page; a saved one goes on to
+ * the sign-in, at the address step.
+ */
+function setupOutcome(id: string, read: StepRead, answer: Record<string, unknown>): Outcome {
+  const password = answer['new_password'];
+  const response = answer['webauthn_response'];
+  if ((password === undefined) === (response === undefined))
+    return { kind: 'problem', status: 400 };
+  if (password !== undefined) {
+    if (typeof password !== 'string' || id === SETUP_PASSKEY_ID) {
+      return { kind: 'problem', status: 400 };
+    }
+    const length = [...password].length;
+    const refused =
+      length < MIN_LENGTH ||
+      length > MAX_LENGTH ||
+      password === BLOCKLISTED_PASSWORD ||
+      password === WEAK_PASSWORD;
+    return { kind: 'go', location: page(refused ? SETUP_REFUSED_ID : INTERACTION_ID) };
+  }
+  if (!passkeyRight({ ...read, step: ACCOUNT_SETUP }, answer)) {
+    return { kind: 'go', location: page(id) };
+  }
+  return { kind: 'go', location: page(INTERACTION_ID) };
+}
+
 /** What the stub does with `answer` to the interaction `id`, at `read`. */
 function outcomeOf(
   id: string,
@@ -1393,6 +1481,7 @@ function outcomeOf(
     );
   }
   if (type === WEBAUTHN_GET || type === WEBAUTHN_CREATE) return passkeyOutcome(id, read, answer);
+  if (type === ACCOUNT_SETUP) return setupOutcome(id, read, answer);
   if (type === TOTP && read.alternatives.includes(IDENTIFIER)) {
     // A sign-in's code (#654): a used code is refused as a wrong one is.
     if (answer['otp'] === THROTTLED_TOTP_CODE) {

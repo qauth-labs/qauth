@@ -11,6 +11,7 @@ import { pageScripts } from '../screens/page-scripts';
 import { RECOVERY_CODES_STEP } from '../screens/recovery/steps';
 import { screenFor } from '../screens/registry';
 import { isResetStep } from '../screens/reset/steps';
+import { ACCOUNT_SETUP_STEP } from '../screens/setup/steps';
 import { isRegistrationStep } from '../screens/sign-up/steps';
 import { loadStartPage, requestTranslator } from '../server/pages';
 
@@ -41,11 +42,13 @@ export const Route = createFileRoute('/interaction/$interactionId')({
                     ? translator().t('ceremony.logout.title')
                     : loaderData.interaction.step === RECOVERY_CODES_STEP
                       ? translator().t('ceremony.recovery-codes.title')
-                      : isRegistrationStep(loaderData.interaction)
-                        ? translator().t('ceremony.sign-up.title')
-                        : isResetStep(loaderData.interaction)
-                          ? translator().t('ceremony.reset.title')
-                          : translator().t('ceremony.title'),
+                      : loaderData.interaction.step === ACCOUNT_SETUP_STEP
+                        ? translator().t('ceremony.setup.title')
+                        : isRegistrationStep(loaderData.interaction)
+                          ? translator().t('ceremony.sign-up.title')
+                          : isResetStep(loaderData.interaction)
+                            ? translator().t('ceremony.reset.title')
+                            : translator().t('ceremony.title'),
       },
     ],
     // The realm's colours (`server/brand-stylesheet.ts`). Its rules lead with

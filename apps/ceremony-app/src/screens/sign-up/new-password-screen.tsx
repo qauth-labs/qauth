@@ -151,11 +151,14 @@ function updateLead(t: Translator['t'], params: NewPasswordParams): string {
   }
 }
 
-/** One reason of the engine's, in words; a reason this app does not know is not listed. */
-function reasonText(
+/**
+ * One reason of the engine's, in words; a reason this app does not know is
+ * not listed. The account set-up's password (#1388) says its reasons alike.
+ */
+export function reasonText(
   t: Translator['t'],
   reason: RefusalReason,
-  params: NewPasswordParams
+  params: Pick<NewPasswordParams, 'min_length' | 'max_length'>
 ): string | null {
   switch (reason) {
     case 'too_short':

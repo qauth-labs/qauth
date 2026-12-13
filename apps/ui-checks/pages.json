@@ -409,6 +409,25 @@
           ]
         },
         {
+          "id": "setup",
+          "path": "/ui/interaction/YWNjb3VudC1zZXR1cC1ib3RoLWludGVyYWN0aW9uLTM",
+          "states": [
+            {
+              "name": "refused",
+              "path": "/ui/interaction/YWNjb3VudC1zZXR1cC1yZWZ1c2VkLWludGVyYWN0LTM"
+            },
+            {
+              "name": "passkey-only",
+              "path": "/ui/interaction/YWNjb3VudC1zZXR1cC1wYXNza2V5LWludGVyYWN0LTM"
+            },
+            {
+              "name": "pseudo-locale",
+              "path": "/ui/interaction/YWNjb3VudC1zZXR1cC1ib3RoLWludGVyYWN0aW9uLTM",
+              "locale": "en-XA"
+            }
+          ]
+        },
+        {
           "id": "unknown-step",
           "path": "/ui/interaction/dW5rbm93bi1zdGVwLWludGVyYWN0aW9uLWlkLW9mLTM"
         },

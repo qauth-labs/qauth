@@ -1,3 +1,4 @@
+import type { StepName } from '@qauth-labs/shared-interaction-client';
 import { Alert, Button, FormField, Input, Text } from '@qauth-labs/ui';
 import { type Translator, useTranslator } from '@qauth-labs/ui/i18n';
 import type { ReactNode } from 'react';
@@ -27,8 +28,12 @@ import { assertionParams, creationParams } from './steps';
  * the step's CSRF value and a hidden `webauthn_response` the script fills.
  */
 
-/** Where a person goes when the passkey does not work: what the page offers besides it. */
-export type PasskeyWay = 'another-way' | 'address' | 'not-now' | 'cancel';
+/**
+ * Where a person goes when the passkey does not work: what the page offers
+ * besides it. An account set-up (#1388) offers its password (`password`), or,
+ * with none, the link again later (`setup`).
+ */
+export type PasskeyWay = 'another-way' | 'address' | 'not-now' | 'cancel' | 'password' | 'setup';
 
 /** What the passkey does: sign in with one, or create one. */
 type PasskeyKind = 'get' | 'create';
@@ -75,6 +80,10 @@ function nextText(t: Translator['t'], way: PasskeyWay): string {
       return t('ceremony.passkey.next.address');
     case 'not-now':
       return t('ceremony.passkey.next.not-now');
+    case 'password':
+      return t('ceremony.passkey.next.password');
+    case 'setup':
+      return t('ceremony.passkey.next.setup');
     default:
       return t('ceremony.passkey.next.cancel');
   }
@@ -89,6 +98,10 @@ function unsupportedText(t: Translator['t'], way: PasskeyWay): string {
       return t('ceremony.passkey.unsupported.address');
     case 'not-now':
       return t('ceremony.passkey.unsupported.not-now');
+    case 'password':
+      return t('ceremony.passkey.unsupported.password');
+    case 'setup':
+      return t('ceremony.passkey.unsupported.setup');
     default:
       return t('ceremony.passkey.unsupported.cancel');
   }
@@ -216,7 +229,8 @@ export function PasskeyGetControl({
  * hidden until the script shows them, and the note in their place. The
  * button stays disabled until the script has the personal data. A name left
  * empty is not sent; the passkey then has none until the account page names
- * it.
+ * it. `creation` names another step that creates one, and its options: the
+ * account set-up's (#1388).
  */
 export function PasskeyCreateControl({
   interactionId,
@@ -225,25 +239,28 @@ export function PasskeyCreateControl({
   submit,
   nickname,
   children,
+  creation,
 }: ScreenProps & {
   readonly way: PasskeyWay;
   readonly submit: string;
   readonly nickname: boolean;
   readonly children?: ReactNode;
+  readonly creation?: { readonly step: StepName; readonly options: unknown };
 }) {
   const { t } = useTranslator();
-  const params = creationParams(interaction);
-  if (params === undefined) return null;
+  const step = creation?.step ?? WEBAUTHN_CREATE_STEP;
+  const options = creation === undefined ? creationParams(interaction)?.options : creation.options;
+  if (options === undefined) return null;
   return (
     <div className="flex flex-col gap-3">
       <div className="flex flex-col gap-6" data-passkey-control="" hidden>
         <StepForm
           interactionId={interactionId}
-          interaction={{ step: WEBAUTHN_CREATE_STEP, csrf: interaction.csrf }}
+          interaction={{ step, csrf: interaction.csrf }}
           className="flex flex-col gap-4"
           data-answer=""
           data-passkey="create"
-          data-options={JSON.stringify(params.options)}
+          data-options={JSON.stringify(options)}
         >
           <input type="hidden" name="webauthn_response" defaultValue="" />
           {nickname ? (
