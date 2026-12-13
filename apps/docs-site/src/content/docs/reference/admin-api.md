@@ -166,11 +166,13 @@ says why:
 | `requester_passkey` | every passkey it could approve with is registered to the requester's account too.                                                                            |
 | `shared_passkey`    | none of its passkeys may approve the request, and at least one only because it gave the request an approval already or is registered to an account that did. |
 | `no_passkey`        | the deployment's approval factor holds no passkey of its account.                                                                                            |
+| `no_factor`         | the deployment has no approval factor (until the passkey factor ships), so its approval page takes no approval.                                              |
 
 The two-admin rule decides `mayApprove` as the approval page does before it asks for the passkey
 ([Security operations](/reference/security-operations/#two-admin-approval)). The passkey checks
-read the credentials the deployment's approval factor holds for the caller, so a server without a
-factor (until the passkey factor ships) does not judge them. A page may hold fewer items than
+read the credentials the deployment's approval factor holds for the caller. A server without a
+factor (until the passkey factor ships) takes no approval on its approval page, so an admin the
+rule would let approve gets `no_factor` there, and `view=waiting` lists nothing. A page may hold fewer items than
 `limit` and still name a `nextCursor`: one page reads at most 1,000 approvals, and the next goes
 on from where it stopped.
 

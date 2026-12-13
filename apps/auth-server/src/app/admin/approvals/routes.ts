@@ -216,6 +216,7 @@ const CALLER_REFUSALS = [
   'requester_passkey',
   'shared_passkey',
   'no_passkey',
+  'no_factor',
 ] as const;
 
 type CallerRefusal = (typeof CALLER_REFUSALS)[number];
@@ -251,6 +252,8 @@ function callerRefusalOf(
       return 'shared_passkey';
     case 'no-credential':
       return 'no_passkey';
+    case 'no-factor':
+      return 'no_factor';
   }
 }
 
@@ -276,7 +279,7 @@ const approvalListItemSchema = approvalSchema
         }),
         refusal: z.enum(CALLER_REFUSALS).nullable().meta({
           description:
-            "Why the caller may not approve it; `null` when it may. `own_request`: the caller filed it. `already_approved`: the caller gave it an approval. `not_pending`: it waits for no approval any more. `recent_change`: in the 7 days before the request the caller's account was created, was granted a role, or had its credentials, identifier or contact address changed. `requester_passkey`: every passkey the caller could approve with is registered to the requester's account. `shared_passkey`: none of the caller's passkeys may give it an approval, and at least one only because it gave the request an approval already or is registered to an account that did. `no_passkey`: the deployment's approval factor holds no passkey of the caller's.",
+            "Why the caller may not approve it; `null` when it may. `own_request`: the caller filed it. `already_approved`: the caller gave it an approval. `not_pending`: it waits for no approval any more. `recent_change`: in the 7 days before the request the caller's account was created, was granted a role, or had its credentials, identifier or contact address changed. `requester_passkey`: every passkey the caller could approve with is registered to the requester's account. `shared_passkey`: none of the caller's passkeys may give it an approval, and at least one only because it gave the request an approval already or is registered to an account that did. `no_passkey`: the deployment's approval factor holds no passkey of the caller's. `no_factor`: the deployment has no approval factor, so its approval page takes no approval.",
         }),
       })
       .meta({ description: 'Where the caller stands towards the request.' }),

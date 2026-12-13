@@ -443,8 +443,9 @@ describe('approverJudge (#1321)', () => {
   const judged = (factor: ApprovalFactor | null, fastify = server().fastify) =>
     approverJudge(fastify, { approver: approverAccount, targetRealm: TARGET, factor });
 
-  it('judges rules 1 to 3 alone without a factor', async () => {
-    expect(await judged(null).refusal(approval(), NOW)).toBeNull();
+  it('refuses every approver without a factor, after rules 1 to 3', async () => {
+    // No approval page takes an approval without a factor.
+    expect(await judged(null).refusal(approval(), NOW)).toBe('no-factor');
     // No grant made before a request made long ago.
     expect(await judged(null).refusal(approval({ createdAt: OLD - DAY }), NOW)).toBe(
       'no-approval-right'

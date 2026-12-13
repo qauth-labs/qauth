@@ -321,11 +321,12 @@ async function bestCredential(
 
 /**
  * Why {@link approverJudge} refuses an approver: the two-admin rule's
- * refusal, or `no-credential` when the deployment's factor holds no
- * credential of the approver's to approve with, so its approval page could
- * not take an approval.
+ * refusal; `no-factor` when the deployment has no approval factor, whose
+ * approval page then takes no approval at all (until the passkey factor
+ * ships, #623); or `no-credential` when its factor holds no credential of the
+ * approver's to approve with.
  */
-export type JudgedRefusal = ApproverRefusal | 'no-credential';
+export type JudgedRefusal = ApproverRefusal | 'no-factor' | 'no-credential';
 
 /** One approver, judged against approval after approval ({@link approverJudge}). */
 export interface ApproverJudge {
@@ -333,8 +334,9 @@ export interface ApproverJudge {
    * Why the two-admin rule refuses the approver an approval of `approval` at
    * `now`, or `null` when it may give one, as {@link approverRefusalOf}
    * answers; rule 4 with the credential it could give it with
-   * ({@link bestCredential}) when the deployment has a factor, and
-   * `no-credential` when that factor holds none of the approver's.
+   * ({@link bestCredential}) when the deployment has a factor,
+   * `no-credential` when that factor holds none of the approver's, and
+   * `no-factor` when it has none.
    */
   refusal(approval: ApprovalUnderRule, now: number): Promise<JudgedRefusal | null>;
 }
@@ -346,8 +348,8 @@ export interface ApproverJudge {
  * and its grants once per operation, and rule 4 against every credential the
  * deployment's factor holds for the account, read once; an approver the
  * factor holds none for is refused as `no-credential`. Without a factor
- * (until the passkey factor ships, #623), rule 4 is not judged: no approval
- * page takes an approval then.
+ * (until the passkey factor ships, #623) no approval page takes an approval,
+ * so an approver rules 1 to 3 let through is refused as `no-factor`.
  */
 export function approverJudge(
   fastify: FastifyInstance,
@@ -376,7 +378,9 @@ export function approverJudge(
     async refusal(approval, now) {
       const record = await loaded(approval.operationId);
       if (factor === null || record === undefined) {
-        return refusalOfLoaded(record, approval, targetRealm, null, now);
+        const refusal = refusalOfLoaded(record, approval, targetRealm, null, now);
+        // Rules 1 to 3 first: an approver they refuse is refused for that.
+        return refusal === null && factor === null ? 'no-factor' : refusal;
       }
       credentialIds ??= factor.credentialsOf({
         realmId: approver.realmId,

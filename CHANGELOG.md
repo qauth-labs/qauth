@@ -228,7 +228,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `caller.refusal`: its own request, an approval it gave already, a request
   that waits for none, or the two-admin rule's reason (a change of the
   account in the 7 days before the request, a passkey registered to the
-  requester or shared with an earlier approver, or no passkey at all),
+  requester or shared with an earlier approver, no passkey at all, or no
+  approval factor on the server, whose approval page then takes none),
   judged by the same checks the approval page makes. The approval factor
   now names the credentials an account could approve with, for that
   passkey check. `securityOperations.list`
