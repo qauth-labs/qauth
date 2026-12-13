@@ -66,6 +66,8 @@ function stateOf(edit: Partial<ImportState> = {}): ImportState {
       ['system', 'the system client, which the system_client section describes'],
       ['dev-app', 'a client a developer owns'],
     ]),
+    roles: [],
+    groups: [],
     reservedClientId: (clientId) =>
       clientId === 'portal-system'
         ? 'the system client, which the system_client section describes'

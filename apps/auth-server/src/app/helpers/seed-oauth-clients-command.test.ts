@@ -73,6 +73,31 @@ describe('parseSeedFile', () => {
     expect(file.clients?.[0]).toMatchObject(CLIENT);
   });
 
+  it("refuses a file with a realm's roles or groups, which only the admin API imports (#1324)", () => {
+    expect(
+      issuesOf({
+        realm: 'master',
+        clients: [CLIENT],
+        roles: [{ role: 'viewer' }],
+        groups: [{ group: 'Staff' }],
+      })
+    ).toEqual({
+      exitCode: 1,
+      issues: [
+        {
+          pointer: '/roles',
+          message:
+            'the seed does not apply the roles section: leave it out, and import the realm file through the admin API instead. Nothing was written.',
+        },
+        {
+          pointer: '/groups',
+          message:
+            'the seed does not apply the groups section: leave it out, and import the realm file through the admin API instead. Nothing was written.',
+        },
+      ],
+    });
+  });
+
   it('takes the realm file beside the manifest: policies and a client environment', () => {
     expect(
       issuesOf({ realm: 'master', clients: [{ ...CLIENT, environment: 'staging' }] })

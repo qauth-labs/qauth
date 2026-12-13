@@ -1,4 +1,9 @@
-import type { RealmFile, RealmFileClient } from '@qauth-labs/realm-file';
+import type {
+  RealmFile,
+  RealmFileClient,
+  RealmFileGroup,
+  RealmFileRole,
+} from '@qauth-labs/realm-file';
 import { realmFileSection } from '@qauth-labs/realm-file';
 import type { SecurityEffect } from '@qauth-labs/shared-validation';
 import type { z } from 'zod';
@@ -66,6 +71,13 @@ export interface ImportState {
    * system client's or a CIMD `client_id`, which no operator client takes.
    */
   readonly reservedClientId: (clientId: string) => string | undefined;
+  /**
+   * The realm's roles (#1324), each as a file lists it: realm roles first,
+   * then client roles by `client_id`, each by name. No account that holds one.
+   */
+  readonly roles: readonly RealmFileRole[];
+  /** The realm's groups (#1324), each as a file lists it, by name. No member of one. */
+  readonly groups: readonly RealmFileGroup[];
 }
 
 /**

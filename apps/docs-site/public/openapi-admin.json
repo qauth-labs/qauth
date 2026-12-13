@@ -12218,7 +12218,10 @@
           "realms.policies.write",
           "realms.policies.security",
           "clients.write",
-          "clients.security"
+          "clients.security",
+          "roles.write",
+          "roles.security",
+          "groups.security"
         ],
         "x-qauth-effects": [
           "credential-path",
@@ -19444,10 +19447,10 @@
         "properties": {
           "section": {
             "type": "string",
-            "description": "The section of the realm file: policies or clients."
+            "description": "The section of the realm file: policies, clients, roles or groups."
           },
           "key": {
-            "description": "The item's natural key, such as a client's client_id; null for the policies, whose fields are matched by their path.",
+            "description": "The item's natural key, such as a client's client_id, a role's name (a client role's as <client_id>/<name>) or a group's name; null for the policies, whose fields are matched by their path.",
             "type": [
               "string",
               "null"

@@ -62,6 +62,8 @@ const state = (): ImportState => ({
     }),
   ],
   unmanagedClients: new Map(),
+  roles: [],
+  groups: [],
   reservedClientId: () => undefined,
 });
 

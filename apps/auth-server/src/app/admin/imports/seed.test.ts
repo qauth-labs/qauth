@@ -61,6 +61,8 @@ function stateOf(
     setSecrets: [],
     clients: [...managed],
     unmanagedClients: new Map(Object.entries(unmanaged)),
+    roles: [],
+    groups: [],
     reservedClientId: (clientId) =>
       clientId === 'system'
         ? 'the system client, which the system_client section describes'

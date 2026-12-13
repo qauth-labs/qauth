@@ -39,6 +39,8 @@ function stateOf(clients: readonly Record<string, unknown>[] = [APP]): ImportSta
     setSecrets: [],
     clients: clients.map((entry) => realmFileClientSchema.parse(entry)),
     unmanagedClients: new Map(),
+    roles: [],
+    groups: [],
     reservedClientId: () => undefined,
   };
 }
@@ -69,6 +71,9 @@ describe('realms.imports.apply (#531)', () => {
         'realms.policies.security',
         'clients.write',
         'clients.security',
+        'roles.write',
+        'roles.security',
+        'groups.security',
       ],
     });
     expect(operation?.effects).toContain('import');

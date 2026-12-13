@@ -17,9 +17,18 @@ import {
 } from './client-fields';
 import { clientUpdateDrafts } from './clients-section';
 import { ImportApplyError, PlanChangedError } from './errors';
+import {
+  GROUP_CHANGE_MEMBERS,
+  type GroupChangeMember,
+  groupRoleKeys,
+  groupUpdateDrafts,
+  type StoredGroup,
+  storedGroupOf,
+} from './groups-section';
 import { type ImportChange, type ImportPlan, maskUrlCredentials } from './plan';
+import { type StoredRole, storedRoleKey, storedRoleOf } from './roles-section';
 import type { ImportChangeDraft } from './section';
-import { normalizedClientOf } from './state';
+import { normalizedClientOf, realmFileGroupOf, realmFileRoleOf } from './state';
 
 /**
  * APPLYING AN IMPORT PLAN (ADR-019 Decision 11, issue #531): the writes a
@@ -45,9 +54,17 @@ import { normalizedClientOf } from './state';
  *   stored, logged or audited: only its Argon2id hash is stored. Every
  *   written client is read back as a realm file would list it, and must be
  *   what the plan says, so a second import of the same file plans nothing.
+ * - **Then roles, then groups** (#1324), in the plan's order. Each role or
+ *   group the plan changes or deletes is locked and read again, and must
+ *   still hold what the plan replaces. A role is created for its client,
+ *   which the clients step may just have created; a group carries roles by
+ *   their key, which the roles step may just have created. Deleting a role
+ *   or a group deletes its assignments and memberships with it.
  * - **Events.** Each client created, changed or deleted gets the event the
  *   client operations of the admin API record, in the transaction; removing
- *   a client's first-party profile revokes its refresh tokens, as there.
+ *   a client's first-party profile revokes its refresh tokens, as there. A
+ *   role or group change has no event of its own: the import's admin audit
+ *   row names it, as it names every change.
  *
  * A failure anywhere throws, and the caller's transaction rolls back every
  * earlier write: {@link PlanChangedError} when the realm moved since the plan
@@ -120,7 +137,10 @@ export type ImportClientEvent =
 
 /** What {@link applyPlan} writes with. */
 export interface ApplyPlanDependencies {
-  readonly repositories: Pick<FastifyInstance['repositories'], 'oauthClients' | 'refreshTokens'>;
+  readonly repositories: Pick<
+    FastifyInstance['repositories'],
+    'oauthClients' | 'refreshTokens' | 'roles' | 'groups'
+  >;
   readonly policyStore: Pick<FastifyInstance['policyStore'], 'update'>;
   /** The stored hash of a client secret: Argon2id, as the server verifies it. */
   hashSecret(secret: string): Promise<string>;
@@ -332,6 +352,62 @@ function comparableChanges(
 
 const newSecret = (): string => randomBytes(32).toString('hex');
 
+/** The changes of `section`, by their item's key, each item's in the plan's order. */
+function changesByKey(plan: ImportPlan, section: string): Map<string, ImportChange[]> {
+  const byKey = new Map<string, ImportChange[]>();
+  for (const change of plan.changes) {
+    if (change.section !== section) continue;
+    if (change.key === null) throw new ImportApplyError(`A ${section} change names no item`);
+    byKey.set(change.key, [...(byKey.get(change.key) ?? []), change]);
+  }
+  return byKey;
+}
+
+/** A role row as the plan compares it. */
+type RoleRow = Awaited<
+  ReturnType<ApplyPlanDependencies['repositories']['roles']['listByRealm']>
+>[number];
+
+/** A group row as the plan compares it. */
+type GroupRow = Awaited<
+  ReturnType<ApplyPlanDependencies['repositories']['groups']['listByRealm']>
+>[number];
+
+const storedRoleOfRow = (row: RoleRow): StoredRole => storedRoleOf(realmFileRoleOf(row));
+
+/** A stored role of the plan's `after`, as a create gives it. */
+function plannedRole(key: string, value: unknown): StoredRole {
+  if (
+    !isRecord(value) ||
+    typeof value['role'] !== 'string' ||
+    !(value['client_id'] === null || typeof value['client_id'] === 'string') ||
+    !(value['description'] === null || typeof value['description'] === 'string')
+  ) {
+    throw new ImportApplyError(`The plan creates the role ${key} with no role to store`);
+  }
+  const role = value as unknown as StoredRole;
+  if (storedRoleKey(role) !== key) {
+    throw new ImportApplyError(`The plan creates the role ${key} under another key`);
+  }
+  return role;
+}
+
+/** A stored group of the plan's `after`, as a create gives it. */
+function plannedGroup(key: string, value: unknown): StoredGroup {
+  if (
+    !isRecord(value) ||
+    value['group'] !== key ||
+    !(value['description'] === null || typeof value['description'] === 'string') ||
+    typeof value['default'] !== 'boolean' ||
+    !isRecord(value['attributes']) ||
+    !Object.values(value['attributes']).every((text) => typeof text === 'string') ||
+    !Array.isArray(value['roles'])
+  ) {
+    throw new ImportApplyError(`The plan creates the group ${key} with no group to store`);
+  }
+  return value as unknown as StoredGroup;
+}
+
 /** Applies one plan: the steps of {@link applyPlan}, each with what it needs. */
 class PlanApplication {
   readonly secrets: CreatedClientSecret[] = [];
@@ -377,6 +453,232 @@ class PlanApplication {
       if (whole[0]?.op === 'create') await this.create(clientId, whole[0]);
       else if (whole[0]?.op === 'delete') await this.delete(clientId, whole[0]);
       else await this.update(clientId, changes);
+    }
+  }
+
+  async roles(): Promise<void> {
+    const byKey = changesByKey(this.plan, 'roles');
+    if (byKey.size === 0) return;
+    const rows = await this.deps.repositories.roles.listByRealm(this.realmId, this.tx);
+    const stored = new Map(rows.map((row) => [storedRoleKey(storedRoleOfRow(row)), row] as const));
+    for (const [key, changes] of byKey) {
+      const whole = changes.filter((change) => change.op !== 'update');
+      if (whole.length > 0 && changes.length > 1) {
+        throw new ImportApplyError(
+          `The plan creates or deletes the role ${key} and changes it too`
+        );
+      }
+      if (whole[0]?.op === 'create') {
+        await this.createRole(key, whole[0]);
+        continue;
+      }
+      const row = await this.lockedRole(key, stored.get(key));
+      const current = storedRoleOfRow(row);
+      if (whole[0]?.op === 'delete') {
+        if (!isDeepStrictEqual(maskUrlCredentials(current), whole[0].before)) {
+          throw new PlanChangedError(`the role ${key} changed`);
+        }
+        if (
+          !(await this.deps.repositories.roles.delete(this.realmId, row.id, row.version, this.tx))
+        ) {
+          throw new PlanChangedError(`the role ${key} changed`);
+        }
+        continue;
+      }
+      let description = current.description;
+      for (const change of changes) {
+        if (change.path !== 'description') {
+          throw new ImportApplyError(
+            `The plan changes the role ${key}'s ${change.path}, no role field`
+          );
+        }
+        if (maskUrlCredentials(current.description) !== change.before) {
+          throw new PlanChangedError(`the role ${key}'s description changed`);
+        }
+        if (!(change.after === null || typeof change.after === 'string')) {
+          throw new ImportApplyError(
+            `The plan gives the role ${key} a description that is no text`
+          );
+        }
+        assertNoCredentials(change.after, `The change of the role ${key}'s description`);
+        description = change.after;
+      }
+      const updated = await this.deps.repositories.roles.update(
+        this.realmId,
+        row.id,
+        { name: row.name, description },
+        row.version,
+        this.tx
+      );
+      if (updated === undefined || updated === 'name_taken') {
+        throw new PlanChangedError(`the role ${key} changed`);
+      }
+    }
+  }
+
+  /** The role `key` the realm held when the step began, locked for the transaction. */
+  private async lockedRole(key: string, row: RoleRow | undefined): Promise<RoleRow> {
+    const locked =
+      row === undefined
+        ? undefined
+        : await this.deps.repositories.roles.findByIdForUpdate(this.realmId, row.id, this.tx);
+    if (locked === undefined) throw new PlanChangedError(`the role ${key} is gone`);
+    return locked;
+  }
+
+  private async createRole(key: string, change: ImportChange): Promise<void> {
+    const role = plannedRole(key, change.after);
+    assertNoCredentials(role, `The role ${key}`);
+    let oauthClientId: string | null = null;
+    if (role.client_id !== null) {
+      const client = await this.deps.repositories.oauthClients.findByClientId(
+        this.realmId,
+        role.client_id,
+        this.tx
+      );
+      if (client === undefined) throw new PlanChangedError(`the client ${role.client_id} is gone`);
+      oauthClientId = client.id;
+    }
+    const row = await this.deps.repositories.roles.create(
+      this.realmId,
+      { name: role.role, description: role.description, oauthClientId },
+      this.tx
+    );
+    if (row === undefined) throw new PlanChangedError(`a role ${key} was created meanwhile`);
+  }
+
+  async groups(): Promise<void> {
+    const byKey = changesByKey(this.plan, 'groups');
+    if (byKey.size === 0) return;
+    // Read after the roles step: a group carries the roles the realm holds now.
+    const roleRows = await this.deps.repositories.roles.listByRealm(this.realmId, this.tx);
+    const roles = new Map(
+      roleRows.map((row) => [storedRoleKey(storedRoleOfRow(row)), row] as const)
+    );
+    const rows = await this.deps.repositories.groups.listByRealm(this.realmId, this.tx);
+    const stored = new Map(rows.map((row) => [row.name, row] as const));
+    for (const [key, changes] of byKey) {
+      const whole = changes.filter((change) => change.op !== 'update');
+      if (whole.length > 0 && changes.length > 1) {
+        throw new ImportApplyError(
+          `The plan creates or deletes the group ${key} and changes it too`
+        );
+      }
+      if (whole[0]?.op === 'create') {
+        await this.createGroup(key, whole[0], roles);
+        continue;
+      }
+      const row = stored.get(key);
+      const locked =
+        row === undefined
+          ? undefined
+          : await this.deps.repositories.groups.findByIdForUpdate(this.realmId, row.id, this.tx);
+      if (locked === undefined) throw new PlanChangedError(`the group ${key} is gone`);
+      const carried = await this.deps.repositories.groups.rolesOf(this.realmId, locked.id, this.tx);
+      const current = storedGroupOf(realmFileGroupOf(locked, carried));
+      if (whole[0]?.op === 'delete') {
+        if (!isDeepStrictEqual(maskUrlCredentials(current), whole[0].before)) {
+          throw new PlanChangedError(`the group ${key} changed`);
+        }
+        const deleted = await this.deps.repositories.groups.delete(
+          this.realmId,
+          locked.id,
+          locked.version,
+          this.tx
+        );
+        if (!deleted) throw new PlanChangedError(`the group ${key} changed`);
+        continue;
+      }
+      await this.updateGroup(key, locked, current, carried, changes, roles);
+    }
+  }
+
+  private async createGroup(
+    key: string,
+    change: ImportChange,
+    roles: ReadonlyMap<string, RoleRow>
+  ): Promise<void> {
+    const group = plannedGroup(key, change.after);
+    assertNoCredentials(group, `The group ${key}`);
+    const row = await this.deps.repositories.groups.create(
+      this.realmId,
+      {
+        name: group.group,
+        description: group.description,
+        attributes: group.attributes,
+        isDefault: group.default,
+      },
+      this.tx
+    );
+    if (row === undefined) throw new PlanChangedError(`a group ${key} was created meanwhile`);
+    for (const roleKey of groupRoleKeys(group.roles)) {
+      const role = roles.get(roleKey);
+      if (role === undefined) throw new PlanChangedError(`the role ${roleKey} is gone`);
+      await this.deps.repositories.groups.addRole(this.realmId, row.id, role.id, this.tx);
+    }
+  }
+
+  private async updateGroup(
+    key: string,
+    locked: GroupRow,
+    current: StoredGroup,
+    carried: readonly RoleRow[],
+    changes: readonly ImportChange[],
+    roles: ReadonlyMap<string, RoleRow>
+  ): Promise<void> {
+    const next: Record<string, unknown> = { ...current };
+    for (const change of changes) {
+      if (!(GROUP_CHANGE_MEMBERS as readonly string[]).includes(change.path)) {
+        throw new ImportApplyError(
+          `The plan changes the group ${key}'s ${change.path}, no group field`
+        );
+      }
+      const member = change.path as GroupChangeMember;
+      if (!isDeepStrictEqual(maskUrlCredentials(current[member]), change.before)) {
+        throw new PlanChangedError(`the group ${key}'s ${member} changed`);
+      }
+      assertNoCredentials(change.after, `The change of the group ${key}'s ${member}`);
+      next[member] = structuredClone(change.after);
+    }
+    const after = plannedGroup(key, next);
+    // Made again from the locked group, the changes must be the plan's, each
+    // as the plan classified it.
+    const replanned = groupUpdateDrafts(key, current, after);
+    if (!isDeepStrictEqual(comparableChanges(replanned), comparableChanges(changes))) {
+      throw new PlanChangedError(`the group ${key} changed`);
+    }
+    const settingsChanged = changes.some((change) => change.path !== 'roles');
+    if (settingsChanged) {
+      const updated = await this.deps.repositories.groups.update(
+        this.realmId,
+        locked.id,
+        {
+          name: locked.name,
+          description: after.description,
+          attributes: after.attributes,
+          isDefault: after.default,
+        },
+        locked.version,
+        this.tx
+      );
+      if (updated === undefined || updated === 'name_taken') {
+        throw new PlanChangedError(`the group ${key} changed`);
+      }
+    }
+    if (!changes.some((change) => change.path === 'roles')) return;
+    const had = new Map(
+      carried.map((role) => [storedRoleKey(storedRoleOfRow(role)), role] as const)
+    );
+    const wanted = new Set(groupRoleKeys(after.roles));
+    for (const [roleKey, role] of had) {
+      if (wanted.has(roleKey)) continue;
+      await this.deps.repositories.groups.removeRole(this.realmId, locked.id, role.id, this.tx);
+    }
+    for (const roleKey of wanted) {
+      if (had.has(roleKey)) continue;
+      const role = roles.get(roleKey);
+      if (role === undefined) throw new PlanChangedError(`the role ${roleKey} is gone`);
+      await this.deps.repositories.groups.addRole(this.realmId, locked.id, role.id, this.tx);
     }
   }
 
@@ -577,8 +879,8 @@ class PlanApplication {
 
 /**
  * Apply `plan` in `tx`, as `actor`: the realm's policies, then its clients,
- * each against the value the plan replaces, and nothing when any of it no
- * longer holds or fails.
+ * then its roles and its groups, each against the value the plan replaces,
+ * and nothing when any of it no longer holds or fails.
  *
  * @throws PlanChangedError when the realm moved since the plan was made
  * @throws ImportApplyError when the plan cannot be applied as it stands
@@ -592,5 +894,7 @@ export async function applyPlan(
   const application = new PlanApplication(tx, plan, actor, dependencies);
   await application.policies();
   await application.clients();
+  await application.roles();
+  await application.groups();
   return { createdClientSecrets: application.secrets };
 }
