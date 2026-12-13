@@ -315,7 +315,13 @@ function answerChange(request: FastifyRequest, reply: FastifyReply, change: Acco
     },
     annotations: {},
   } as AdminChange);
-  reply.header('etag', accountEntityTag(change.after.state)).header('cache-control', 'no-store');
+  reply.header('cache-control', 'no-store');
+  // A disablement's time is stamped again when its transaction commits
+  // (0044's deferred trigger), so the state read in the handler is not the
+  // stored one: no ETag, and the caller reads the account for its version.
+  if (!(change.before.state.enabled && !change.after.state.enabled)) {
+    reply.header('etag', accountEntityTag(change.after.state));
+  }
   return change.after.user;
 }
 
@@ -500,7 +506,7 @@ export function accountRoutes(fastify: FastifyInstance): void {
         ...common,
         summary: 'Disable an account',
         description:
-          "Disables the account: it signs in no more and obtains no token. Every browser session it holds ends, each client a session signed in to with a back-channel logout URI is queued a logout token, its refresh tokens are revoked and its unredeemed codes spent, all in the same transaction; what it was issued before stays refused after it is enabled again. A write, which only takes away, needing users.write and no approval. If-Match names the ETag of the account (428 without it, 412 when it moved). A service account's account, and an account that holds an admin grant, are refused (409). An account already disabled is answered as it is. It takes no body, or an empty object.",
+          "Disables the account: it signs in no more and obtains no token. Every browser session it holds ends, each client a session signed in to with a back-channel logout URI is queued a logout token, its refresh tokens are revoked and its unredeemed codes spent, all in the same transaction; what it was issued before stays refused after it is enabled again. A write, which only takes away, needing users.write and no approval. If-Match names the ETag of the account (428 without it, 412 when it moved). A service account's account, and an account that holds an admin grant, are refused (409). An account already disabled is answered as it is, with its ETag; a disablement is answered without one, since the database stamps its time when the transaction commits, so read the account for its version. It takes no body, or an empty object.",
         'x-qauth-errors': [400, 401, 403, 404, 409, 412, 428],
         params: accountParams,
         headers: ifMatchHeadersSchema,

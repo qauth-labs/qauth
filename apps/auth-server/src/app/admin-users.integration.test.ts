@@ -541,6 +541,9 @@ describe('the admin API account operations (#1322, real containers)', () => {
     const disabled = await disable(realm.id, userId, editor);
     expect(disabled.statusCode, disabled.body).toBe(200);
     expect(disabled.json()).toMatchObject({ id: userId, enabled: false });
+    // The commit stamps the disablement's time again, so the answer names no
+    // version; the version read after it is the stored one.
+    expect(disabled.headers['etag']).toBeUndefined();
 
     // What it held ended in the same transaction.
     const { rows: sessions } = await app().dbPool.query<{ revoked_reason: string | null }>(
