@@ -17,9 +17,10 @@
  * - `administrator`: it holds an admin grant that is not revoked. Disabling
  *   or enabling an admin is the administration's own matter, under the
  *   two-admin rule (#521), which a switch of the account would bypass.
- * - `mail_unavailable`: the realm cannot send mail, so the invitation would
- *   reach nobody. Set the realm's mail transport, or create the account
- *   without an address.
+ * - `mail_unavailable`: the realm cannot send mail from this server, so the
+ *   invitation would reach nobody: it has no transport, or this server
+ *   cannot open its secret (an `admin` node split from the `api` role). Set
+ *   the realm's mail transport, or create the account without an address.
  */
 export type AccountAdministrationRefusal = 'service_account' | 'administrator' | 'mail_unavailable';
 
@@ -29,7 +30,7 @@ const MESSAGES: Readonly<Record<AccountAdministrationRefusal, string>> = Object.
   administrator:
     'The account holds an admin grant: an admin is disabled or enabled through the admin operations, under the two-admin rule.',
   mail_unavailable:
-    'The realm cannot send mail, so the invitation would reach no one: set its mail transport first, or create the account without an address.',
+    'The realm cannot send mail from this server, so the invitation would reach no one: set its mail transport first, or create the account without an address.',
 });
 
 /**

@@ -423,8 +423,8 @@ export function adminTransaction(request: FastifyRequest): AdminTransaction {
  * Nothing that leaves the process is made here: an effect outside the
  * database that another party sees goes through a record the transaction
  * writes (an outbox), or is started here as a background task after the
- * commit, as `users.create` starts its invitation mail (#1322; ADR-019
- * Decision 7 allows a mail "after the commit itself").
+ * commit, as `users.create` starts its invitation mail (#1322): the security
+ * operations page's rule allows such an effect "after the commit itself".
  *
  * @throws {Error} outside the handler of an admin route
  */

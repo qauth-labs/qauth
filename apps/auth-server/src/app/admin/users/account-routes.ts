@@ -64,10 +64,11 @@ import {
  * on `users`.
  *
  * `users.create` mails the set-up link once its transaction has committed,
- * from this process: ADR-019 Decision 7 lets a mail go "after the commit
- * itself". The link's token is drawn here, its hash alone stored, and the
- * token goes only into that mail: never into the answer, an event, the audit
- * row or a log line.
+ * from this process, as the security operations page's rule has an effect
+ * outside the database made "after the commit itself": an account that
+ * rolls back is mailed nothing. The link's token is drawn here, its hash
+ * alone stored, and the token goes only into that mail: never into the
+ * answer, an event, the audit row or a log line.
  */
 
 const USERS_PATH = '/admin/v1-rc.0/realms/:realmId/users';
@@ -215,6 +216,30 @@ function filterOf(query: z.infer<typeof listQuery>): UserFilter {
 async function mockTransportSends(): Promise<boolean> {
   const { env } = await import('../../../config/env');
   return env.NODE_ENV !== 'production';
+}
+
+/**
+ * Whether this process can mail the realm's invitation now. A transport it
+ * cannot open counts as none: a read of the realm's policies that failed, or
+ * a mail secret the signer does not open for this process's role. The
+ * `admin` role decrypts no stored secret (#984), so an `admin` node whose
+ * roles are split from `api` cannot open a realm's SMTP password or Resend
+ * key, and refuses an invitation with an address rather than create an
+ * account whose one mail cannot go (d-1213-13). Logged without a value.
+ */
+export async function realmCanMail(request: FastifyRequest, realmId: string): Promise<boolean> {
+  if (!request.server.hasDecorator('emailService')) return false;
+  try {
+    return await request.server.emailService.canSend(realmId, {
+      mockSends: await mockTransportSends(),
+    });
+  } catch (error) {
+    request.log.warn(
+      { realmId, error: error instanceof Error ? error.name : typeof error },
+      'The realm mail transport could not be opened for an invitation; it is refused'
+    );
+    return false;
+  }
 }
 
 /**
@@ -377,7 +402,7 @@ export function accountRoutes(fastify: FastifyInstance): void {
         ...common,
         summary: 'Create an account by invitation',
         description:
-          'Creates an account with no password and no credential: an admin never sets one. With an email, one set-up link is mailed to that address and to no other, valid for 72 hours and good once; it is in no answer, event or log. Without one, no mail is sent. No account is matched, merged or looked up by the address, so two accounts may hold one. 409 when the realm cannot send mail and an email is given. It needs users.write.',
+          'Creates an account with no password and no credential: an admin never sets one. With an email, one set-up link is mailed to that address and to no other, valid for 72 hours and good once; it is in no answer, event or log. Without one, no mail is sent. No account is matched, merged or looked up by the address, so two accounts may hold one. 409 when an email is given and the realm cannot send mail from this server: it has no transport, or this server cannot open its secret, as an admin server whose roles are split from the api role cannot. It needs users.write.',
         'x-qauth-errors': [400, 401, 403, 404, 409],
         params: realmParams,
         body: createBody,
@@ -389,13 +414,8 @@ export function accountRoutes(fastify: FastifyInstance): void {
       const tx = adminTransaction(request);
       const { firstName, lastName, email } = request.body;
       const address = email === undefined ? null : normalizeEmail(email);
-      if (address !== null) {
-        const canSend =
-          request.server.hasDecorator('emailService') &&
-          (await request.server.emailService.canSend(realm.id, {
-            mockSends: await mockTransportSends(),
-          }));
-        if (!canSend) throw new AccountAdministrationConflictError('mail_unavailable');
+      if (address !== null && !(await realmCanMail(request, realm.id))) {
+        throw new AccountAdministrationConflictError('mail_unavailable');
       }
       const { account, setupToken } = await inviteAccount(request, {
         realmId: realm.id,

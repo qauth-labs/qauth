@@ -6562,7 +6562,7 @@
       "post": {
         "operationId": "users.create",
         "summary": "Create an account by invitation",
-        "description": "Creates an account with no password and no credential: an admin never sets one. With an email, one set-up link is mailed to that address and to no other, valid for 72 hours and good once; it is in no answer, event or log. Without one, no mail is sent. No account is matched, merged or looked up by the address, so two accounts may hold one. 409 when the realm cannot send mail and an email is given. It needs users.write.",
+        "description": "Creates an account with no password and no credential: an admin never sets one. With an email, one set-up link is mailed to that address and to no other, valid for 72 hours and good once; it is in no answer, event or log. Without one, no mail is sent. No account is matched, merged or looked up by the address, so two accounts may hold one. 409 when an email is given and the realm cannot send mail from this server: it has no transport, or this server cannot open its secret, as an admin server whose roles are split from the api role cannot. It needs users.write.",
         "requestBody": {
           "required": true,
           "content": {
