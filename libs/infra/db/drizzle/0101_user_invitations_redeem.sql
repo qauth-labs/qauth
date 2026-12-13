@@ -9,8 +9,11 @@
 --
 -- user_invitations_find_redeemable: the link a token's SHA-256 names in the
 -- realm while it may be redeemed at `p_now`: unused, made at or before it,
--- expiring after it. Never the hash. It changes nothing: opening a link
--- spends nothing, so a mail scanner that opens it first leaves it working.
+-- expiring after it, of a person's enabled account that holds no admin grant
+-- not revoked (the account conditions of the redemption, so a link the
+-- redemption would refuse opens nothing). Never the hash. It changes
+-- nothing: opening a link spends nothing, so a mail scanner that opens it
+-- first leaves it working.
 --
 -- user_invitations_redeem: mark the link `p_link_id` of `p_user_id` used at
 -- `p_now`, once, when it may still be redeemed and the account may still be
@@ -54,6 +57,18 @@ AS $$
      AND i."used_at" IS NULL
      AND i."created_at" <= p_now
      AND i."expires_at" > p_now
+     AND EXISTS (
+       SELECT 1 FROM public."users" u
+        WHERE u."id" = i."user_id"
+          AND u."realm_id" = i."realm_id"
+          AND u."enabled"
+          AND NOT u."is_service_account"
+          AND NOT EXISTS (SELECT 1 FROM public."service_accounts" s WHERE s."user_id" = u."id")
+          AND NOT EXISTS (
+            SELECT 1 FROM public."admin_grants" g
+             WHERE g."user_id" = u."id" AND g."revoked_at" IS NULL
+          )
+     )
 $$;--> statement-breakpoint
 REVOKE ALL ON FUNCTION "user_invitations_find_redeemable"(uuid, bytea, bigint) FROM PUBLIC;--> statement-breakpoint
 CREATE FUNCTION "user_invitations_redeem"(

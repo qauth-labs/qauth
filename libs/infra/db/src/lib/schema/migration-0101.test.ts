@@ -103,13 +103,20 @@ describe('migration 0101 (the redemption of a set-up link)', () => {
   it('reads a link of the realm while it may be redeemed, never its hash, and changes nothing', () => {
     const find = functionNamed('user_invitations_find_redeemable');
     expect(find).toContain('STABLE');
-    expect(find).not.toMatch(/SELECT[^;]*i\."token_hash"[^;]*FROM/);
+    // The columns it answers: the select list of its outer query.
+    const body = find.slice(find.indexOf('AS $$'));
+    expect(body.slice(body.indexOf('SELECT'), body.indexOf('FROM'))).not.toContain('token_hash');
     for (const condition of [
       'i."token_hash" = p_token_hash',
       'i."realm_id" = p_realm_id',
       'i."used_at" IS NULL',
       'i."created_at" <= p_now',
       'i."expires_at" > p_now',
+      // The redemption's account conditions: a link it would refuse opens nothing.
+      'AND u."enabled"',
+      'NOT u."is_service_account"',
+      'NOT EXISTS (SELECT 1 FROM public."service_accounts" s WHERE s."user_id" = u."id")',
+      'g."user_id" = u."id" AND g."revoked_at" IS NULL',
     ]) {
       expect(find, condition).toContain(condition);
     }

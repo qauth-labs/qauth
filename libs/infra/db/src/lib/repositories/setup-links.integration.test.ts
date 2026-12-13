@@ -11,7 +11,7 @@
 import { createHash, randomBytes } from 'node:crypto';
 
 import { requireDockerOrSkip } from '@qauth-labs/shared-testing';
-import { eq } from 'drizzle-orm';
+import { eq, sql } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import { realms, userCredentials, userInvitations, users } from '../schema';
@@ -251,6 +251,24 @@ describe('set-up links (real Postgres, #1388)', () => {
         credential(tx, realmId, userId, 'password')
       )
     ).toEqual({ id: copiedLink.id, address: 'ada@example.com', delivery: 'copy' });
+  });
+
+  it('finds nothing while the account is disabled or holds an admin grant not revoked', async () => {
+    const realmId = await realm('acme');
+    const { userId, token } = await invited(realmId);
+    const find = () => repository.findRedeemableSetupLink(realmId, token, Date.now());
+    await db().update(users).set({ enabled: false }).where(eq(users.id, userId));
+    expect(await find()).toBe(undefined);
+    await db().update(users).set({ enabled: true }).where(eq(users.id, userId));
+    expect(await find()).toMatchObject({ userId });
+    await db().execute(
+      sql`INSERT INTO admin_grants (user_id, built_in_role, target_realm_id) VALUES (${userId}, 'security-admin', ${realmId})`
+    );
+    expect(await find()).toBe(undefined);
+    await db().execute(
+      sql`UPDATE admin_grants SET revoked_at = created_at WHERE user_id = ${userId}`
+    );
+    expect(await find()).toMatchObject({ userId });
   });
 
   it('refuses a disabled account, another account’s or another realm’s link', async () => {
