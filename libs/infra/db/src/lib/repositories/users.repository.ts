@@ -1,10 +1,26 @@
 import { NotFoundError } from '@qauth-labs/shared-errors';
-import { and, eq, InferInsertModel, InferSelectModel, sql } from 'drizzle-orm';
+import {
+  and,
+  desc,
+  eq,
+  exists,
+  gte,
+  inArray,
+  InferInsertModel,
+  InferSelectModel,
+  lt,
+  or,
+  type SQL,
+  sql,
+} from 'drizzle-orm';
 import { z } from 'zod';
 
-import type { RealmScopedRepository, UserCredential } from '../../types';
+import type { KeysetPage, RealmScopedRepository, UserCredential } from '../../types';
 import { DbClient } from '../db';
 import { users } from '../schema/core';
+import { userAttributes, userCredentials } from '../schema/identity';
+import { userRoles } from '../schema/roles';
+import { userInvitations } from '../schema/user-invitations';
 import { insertUserCredential } from './user-credentials.repository';
 
 export type User = InferSelectModel<typeof users>;
@@ -55,6 +71,127 @@ function isUserIdShape(id: string): boolean {
 /** The row `id` names in `realmId`: a user of another realm matches nothing (#489). */
 function userOfRealm(realmId: string, id: string) {
   return and(eq(users.realmId, realmId), eq(users.id, id));
+}
+
+/** `text` as a `LIKE` pattern that matches it literally, anywhere. */
+function containsPattern(text: string): string {
+  return `%${text.replace(/[\\%_]/g, (character) => `\\${character}`)}%`;
+}
+
+/**
+ * What the admin API's user list keeps of a realm's accounts (#1322). Each
+ * member set narrows the list; none set keeps every account. Times are epoch
+ * milliseconds; an `…After` bound holds the time itself, a `…Before` bound
+ * does not.
+ */
+export interface AdminUserFilter {
+  /**
+   * Keep the accounts whose first or last name, password identifier or
+   * invitation address holds this text, compared case-insensitively and
+   * literally (`%`, `_` and a backslash match themselves), and the account
+   * whose id it is. A filter for an admin to find an account: nothing the
+   * server decides is matched or merged by it.
+   */
+  readonly search?: string;
+  readonly enabled?: boolean;
+  /** Keep the accounts holding an attribute of this key, and value when given, from any source. */
+  readonly attribute?: { readonly key: string; readonly value?: string };
+  /** Keep the accounts holding this role (`user_roles`). */
+  readonly roleId?: string;
+  /** Keep the accounts holding a credential of this `provider_type`, disabled or not. */
+  readonly credentialType?: string;
+  readonly createdAfter?: number;
+  readonly createdBefore?: number;
+  /** Bounds on the last sign-in: an account that never signed in is outside both. */
+  readonly lastSignInAfter?: number;
+  readonly lastSignInBefore?: number;
+}
+
+/**
+ * An account's invitation as the admin API shows it (#1322): never its
+ * token's hash.
+ */
+export interface UserInvitationRow {
+  readonly userId: string;
+  readonly address: string;
+  readonly createdAt: number;
+  readonly expiresAt: number;
+  readonly usedAt: number | null;
+}
+
+/** An account an admin invites ({@link UsersRepository.invite}). */
+export interface NewInvitedUser {
+  readonly firstName: string | null;
+  readonly lastName: string | null;
+  /** Epoch ms: the account's `created_at` and `updated_at`, and the invitation's. */
+  readonly createdAt: number;
+  /** The invitation, when the account has a contact address; `null` for none. */
+  readonly invitation: {
+    /** Normalized: lower case, trimmed. */
+    readonly address: string;
+    /** SHA-256 over the set-up token's bytes: never the token. */
+    readonly tokenHash: Buffer;
+    readonly expiresAt: number;
+  } | null;
+}
+
+/** The conditions of {@link AdminUserFilter} on `users`, realm-scoped. */
+function adminUserConditions(realmId: string, filter: AdminUserFilter): SQL | undefined {
+  const conditions: (SQL | undefined)[] = [eq(users.realmId, realmId)];
+  const search = filter.search;
+  if (search !== undefined && search !== '') {
+    const pattern = containsPattern(search);
+    conditions.push(
+      or(
+        isUserIdShape(search) ? eq(users.id, search) : undefined,
+        sql`${users.firstName} ILIKE ${pattern} ESCAPE '\\'`,
+        sql`${users.lastName} ILIKE ${pattern} ESCAPE '\\'`,
+        exists(
+          sql`select 1 from ${userCredentials} where ${userCredentials.userId} = ${users.id} and ${userCredentials.realmId} = ${realmId} and ${userCredentials.providerType} = 'password' and ${userCredentials.externalSub} ILIKE ${pattern} ESCAPE '\\'`
+        ),
+        exists(
+          sql`select 1 from ${userInvitations} where ${userInvitations.userId} = ${users.id} and ${userInvitations.realmId} = ${realmId} and ${userInvitations.address} ILIKE ${pattern} ESCAPE '\\'`
+        )
+      )
+    );
+  }
+  if (filter.enabled !== undefined) conditions.push(eq(users.enabled, filter.enabled));
+  if (filter.attribute !== undefined) {
+    const { key, value } = filter.attribute;
+    conditions.push(
+      exists(
+        sql`select 1 from ${userAttributes} where ${userAttributes.userId} = ${users.id} and ${userAttributes.attrKey} = ${key}${
+          value === undefined ? sql`` : sql` and ${userAttributes.attrValue} = ${value}`
+        }`
+      )
+    );
+  }
+  if (filter.roleId !== undefined) {
+    // A role id that is not a UUID names no role, and PostgreSQL would refuse it.
+    if (!isUserIdShape(filter.roleId)) return sql`false`;
+    conditions.push(
+      exists(
+        sql`select 1 from ${userRoles} where ${userRoles.userId} = ${users.id} and ${userRoles.roleId} = ${filter.roleId}`
+      )
+    );
+  }
+  if (filter.credentialType !== undefined) {
+    conditions.push(
+      exists(
+        sql`select 1 from ${userCredentials} where ${userCredentials.userId} = ${users.id} and ${userCredentials.realmId} = ${realmId} and ${userCredentials.providerType} = ${filter.credentialType}`
+      )
+    );
+  }
+  if (filter.createdAfter !== undefined) conditions.push(gte(users.createdAt, filter.createdAfter));
+  if (filter.createdBefore !== undefined)
+    conditions.push(lt(users.createdAt, filter.createdBefore));
+  if (filter.lastSignInAfter !== undefined) {
+    conditions.push(gte(users.lastLoginAt, filter.lastSignInAfter));
+  }
+  if (filter.lastSignInBefore !== undefined) {
+    conditions.push(lt(users.lastLoginAt, filter.lastSignInBefore));
+  }
+  return and(...conditions);
 }
 
 /**
@@ -146,6 +283,63 @@ export interface UsersRepository extends Omit<
    * @returns whether it deleted the account
    */
   deleteAccount(realmId: string, id: string, tx: DbClient): Promise<boolean>;
+  /**
+   * A page of the realm's accounts for the admin API's list (#1322), newest
+   * first by `created_at` and then `id`, kept by `filter`. Never another
+   * realm's account.
+   */
+  pageForAdmin(
+    realmId: string,
+    page: KeysetPage,
+    filter?: AdminUserFilter,
+    tx?: DbClient
+  ): Promise<User[]>;
+  /**
+   * The invitations of the realm's accounts `ids` (#1322), in no set order;
+   * an account an admin did not invite with an address has none.
+   */
+  findInvitations(
+    realmId: string,
+    ids: readonly string[],
+    tx?: DbClient
+  ): Promise<UserInvitationRow[]>;
+  /**
+   * Create an account of the realm by invitation (`users.create`, #1322):
+   * no password and no credential, its names, and its invitation when it has
+   * a contact address, through `users_invite` (migration 0098). The admin
+   * role holds no `INSERT` on `users`. Nothing looks for an account with the
+   * same address: two accounts may hold one.
+   */
+  invite(
+    realmId: string,
+    data: NewInvitedUser,
+    tx: DbClient
+  ): Promise<{ readonly id: string; readonly createdAt: number }>;
+  /**
+   * Change the names of the account `id` of the realm (`users.update`,
+   * #1322), through `users_update_profile` (migration 0098). A service
+   * account's account is left as it is.
+   *
+   * @returns whether it changed the account
+   */
+  updateProfile(
+    realmId: string,
+    id: string,
+    profile: { readonly firstName: string | null; readonly lastName: string | null },
+    tx: DbClient
+  ): Promise<boolean>;
+  /**
+   * Disable or enable the account `id` of the realm (`users.disable`,
+   * `users.enable`, #1322), through `users_set_enabled` (migration 0098).
+   * An account already in that state, a service account's account and one
+   * that holds an admin grant not revoked are left as they are. Disabling
+   * moves `not_valid_before` through the triggers of migration 0044; ending
+   * the account's sessions and tokens is the caller's, in the same
+   * transaction.
+   *
+   * @returns whether it changed the account
+   */
+  setEnabled(realmId: string, id: string, enabled: boolean, tx: DbClient): Promise<boolean>;
 }
 
 /** The verification {@link UsersRepository.recordOperatorVerification} wrote. */
@@ -333,6 +527,95 @@ export function createUsersRepository(defaultDb: DbClient): UsersRepository {
       if (!isUserIdShape(id)) return false;
       const { rows } = await tx.execute<{ id: string }>(
         sql`select "id" from "users_delete_account"(${realmId}::uuid, ${id}::uuid)`
+      );
+      return rows.length > 0;
+    },
+
+    async pageForAdmin(
+      realmId: string,
+      page: KeysetPage,
+      filter: AdminUserFilter = {},
+      tx?: DbClient
+    ): Promise<User[]> {
+      const invoker = tx ?? defaultDb;
+      const after = page.after;
+      return invoker
+        .select()
+        .from(users)
+        .where(
+          and(
+            adminUserConditions(realmId, filter),
+            after === undefined
+              ? undefined
+              : or(
+                  lt(users.createdAt, after.at),
+                  and(eq(users.createdAt, after.at), lt(users.id, after.id))
+                )
+          )
+        )
+        .orderBy(desc(users.createdAt), desc(users.id))
+        .limit(page.limit);
+    },
+
+    async findInvitations(
+      realmId: string,
+      ids: readonly string[],
+      tx?: DbClient
+    ): Promise<UserInvitationRow[]> {
+      const shaped = ids.filter(isUserIdShape);
+      if (shaped.length === 0) return [];
+      const invoker = tx ?? defaultDb;
+      return invoker
+        .select({
+          userId: userInvitations.userId,
+          address: userInvitations.address,
+          createdAt: userInvitations.createdAt,
+          expiresAt: userInvitations.expiresAt,
+          usedAt: userInvitations.usedAt,
+        })
+        .from(userInvitations)
+        .where(and(eq(userInvitations.realmId, realmId), inArray(userInvitations.userId, shaped)));
+    },
+
+    async invite(
+      realmId: string,
+      data: NewInvitedUser,
+      tx: DbClient
+    ): Promise<{ readonly id: string; readonly createdAt: number }> {
+      const invitation = data.invitation;
+      const { rows } = await tx.execute<{
+        account_id: string;
+        // node-postgres reads a bigint as a string.
+        account_created_at: string | number;
+      }>(
+        sql`select * from "users_invite"(${realmId}::uuid, ${data.firstName}::varchar, ${data.lastName}::varchar, ${invitation?.address ?? null}::varchar, ${invitation?.tokenHash ?? null}::bytea, ${data.createdAt}::bigint, ${invitation?.expiresAt ?? null}::bigint)`
+      );
+      const [row] = rows;
+      return { id: row.account_id, createdAt: Number(row.account_created_at) };
+    },
+
+    async updateProfile(
+      realmId: string,
+      id: string,
+      profile: { readonly firstName: string | null; readonly lastName: string | null },
+      tx: DbClient
+    ): Promise<boolean> {
+      if (!isUserIdShape(id)) return false;
+      const { rows } = await tx.execute<{ account_id: string }>(
+        sql`select "account_id" from "users_update_profile"(${realmId}::uuid, ${id}::uuid, ${profile.firstName}::varchar, ${profile.lastName}::varchar, ${Date.now()}::bigint)`
+      );
+      return rows.length > 0;
+    },
+
+    async setEnabled(
+      realmId: string,
+      id: string,
+      enabled: boolean,
+      tx: DbClient
+    ): Promise<boolean> {
+      if (!isUserIdShape(id)) return false;
+      const { rows } = await tx.execute<{ account_id: string }>(
+        sql`select "account_id" from "users_set_enabled"(${realmId}::uuid, ${id}::uuid, ${enabled}::boolean)`
       );
       return rows.length > 0;
     },

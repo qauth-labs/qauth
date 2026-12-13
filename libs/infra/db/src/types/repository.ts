@@ -328,6 +328,19 @@ export interface UserCredentialsRepository {
   findProofsByUserId(realmId: string, userId: string, tx?: DbClient): Promise<CredentialProofRow[]>;
 
   /**
+   * The credentials of the realm's accounts `userIds`, each as the admin
+   * API's user list and read show it (#1322), by user and then id: the
+   * columns the admin role may read, never `credential_data`.
+   * `identifier` is a password's address alone, `null` for any other type.
+   * Ids that are not UUIDs, and accounts of another realm, hold none.
+   */
+  listSummariesByUserIds(
+    realmId: string,
+    userIds: readonly string[],
+    tx?: DbClient
+  ): Promise<CredentialSummaryRow[]>;
+
+  /**
    * Remove one passkey or authenticator app of an admin account of the realm
    * (#1320), through `admin_credentials_remove` (migration 0096): only while
    * the account is a person's and holds an admin grant not revoked, so the
@@ -470,9 +483,39 @@ export interface UserCredentialsRepository {
 }
 
 /**
+ * One credential of an account as the admin API's user list shows it
+ * ({@link UserCredentialsRepository.listSummariesByUserIds}, #1322).
+ */
+export interface CredentialSummaryRow {
+  readonly id: string;
+  readonly userId: string;
+  readonly providerType: string;
+  readonly isPrimary: boolean;
+  readonly disabledAt: number | null;
+  readonly createdAt: number;
+  /** A password's address; `null` for any other type. */
+  readonly identifier: string | null;
+}
+
+/** One attribute of an account as the admin API reads it (#1322). */
+export interface AccountAttributeRow {
+  readonly key: string;
+  readonly value: string;
+  readonly source: string;
+  readonly verified: boolean;
+  readonly expiresAt: number | null;
+}
+
+/**
  * Repository for `user_attributes` (claims as data; ADR-002 §Decision.3).
  */
 export interface UserAttributesRepository {
+  /**
+   * Every attribute of the realm's account `userId`, by key, then source
+   * (#1322): what the admin API's read of an account shows. An account of
+   * another realm, and an id that is not a UUID, hold none.
+   */
+  listForAccount(realmId: string, userId: string, tx?: DbClient): Promise<AccountAttributeRow[]>;
   upsertMany(
     userId: string,
     attrs: readonly UpsertUserAttributeInput[],
