@@ -2,6 +2,7 @@ import type { z } from 'zod';
 
 import type { AnyGrammarStep, StepUrnOf } from '../grammar';
 import {
+  accountSetup,
   adminEnrolment,
   emailCode,
   newPassword,
@@ -62,6 +63,7 @@ export const STEP_LIST = Object.freeze([
   deviceConfirm,
   logoutConfirm,
   adminEnrolment,
+  accountSetup,
   approval,
 ] as const);
 

@@ -47,8 +47,10 @@ export {
 export {
   factorStrength,
   FIRST_FACTOR_STRENGTH,
+  holdsFactorBeyondPassword,
   provenFactorStrength,
   provesMfa,
+  resetOwesFactorBeyondPassword,
   secondFactorRequired,
   strongestBoundFactor,
   UPSTREAM_STRENGTH,
@@ -82,6 +84,13 @@ export {
   RECOVERY_CODE_LADDER_POLICY,
   TOTP_LADDER_POLICY,
 } from './lib/ladder';
+export {
+  checkNewPassword,
+  checkPasswordPolicy,
+  type NewPasswordPorts,
+  type NewPasswordVerdict,
+  readPasswordMinLength,
+} from './lib/new-password';
 export {
   type AccountDirectory,
   type AccountRegistration,

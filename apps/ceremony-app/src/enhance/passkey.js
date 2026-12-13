@@ -58,7 +58,10 @@
       ...o,
       challenge: bytes(o.challenge),
       user: { ...personal.user, id: bytes(personal.user.id) },
-      excludeCredentials: personal.excludeCredentials.map((c) => ({ ...c, id: bytes(c.id) })),
+      excludeCredentials: (personal.excludeCredentials || []).map((c) => ({
+        ...c,
+        id: bytes(c.id),
+      })),
     };
   };
   const send = (form, credential) => {

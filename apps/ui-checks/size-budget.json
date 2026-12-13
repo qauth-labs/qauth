@@ -160,6 +160,22 @@
       "scriptBytes": 2120,
       "requests": 9
     },
+    "ceremony-app/setup": { "transferBytes": 128000, "scriptBytes": 5000, "requests": 10 },
+    "ceremony-app/setup/passkey-only": {
+      "transferBytes": 128000,
+      "scriptBytes": 5000,
+      "requests": 10
+    },
+    "ceremony-app/setup/pseudo-locale": {
+      "transferBytes": 163840,
+      "scriptBytes": 5000,
+      "requests": 11
+    },
+    "ceremony-app/setup/refused": {
+      "transferBytes": 128000,
+      "scriptBytes": 5000,
+      "requests": 10
+    },
     "ceremony-app/sign-out": { "transferBytes": 128000, "scriptBytes": 1560, "requests": 8 },
     "ceremony-app/sign-out/pseudo-locale": {
       "transferBytes": 163840,

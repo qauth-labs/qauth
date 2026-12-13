@@ -43,6 +43,7 @@ const INTERACTION_ONLY_STEPS = [
   'device_confirm',
   'logout_confirm',
   'admin_enrolment',
+  'account_setup',
   'approval',
 ];
 
@@ -121,6 +122,7 @@ describe('the steps', () => {
       device_confirm: [],
       logout_confirm: [],
       admin_enrolment: [],
+      account_setup: [],
       approval: [],
     });
   });

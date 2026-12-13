@@ -72,6 +72,7 @@ export type StepName =
   | 'urn:qauth:ia:device_confirm:v1-rc.0'
   | 'urn:qauth:ia:logout_confirm:v1-rc.0'
   | 'urn:qauth:ia:admin_enrolment:v1-rc.0'
+  | 'urn:qauth:ia:account_setup:v1-rc.0'
   | 'urn:qauth:ia:approval:v1-rc.0'
   | (string & {});
 
@@ -118,6 +119,7 @@ export interface StepParams {
   'urn:qauth:ia:device_confirm:v1-rc.0'?: DeviceConfirmParams;
   'urn:qauth:ia:logout_confirm:v1-rc.0'?: LogoutConfirmParams;
   'urn:qauth:ia:admin_enrolment:v1-rc.0'?: AdminEnrolmentParams;
+  'urn:qauth:ia:account_setup:v1-rc.0'?: AccountSetupParams;
   'urn:qauth:ia:approval:v1-rc.0'?: ApprovalParams;
 }
 
@@ -146,6 +148,7 @@ export type AnswerRequest =
   | DeviceConfirmAnswer
   | LogoutConfirmAnswer
   | AdminEnrolmentAnswer
+  | AccountSetupAnswer
   | ApprovalAnswer;
 
 /** What a JSON answer leads to. A form post gets the same as a `303 See Other` instead (#616), or, for a final redirect that leaves the realm origin, a page of the realm origin that leads on to it (#619). */
@@ -203,6 +206,7 @@ export interface StepPersonalData {
   'urn:qauth:ia:device_confirm:v1-rc.0'?: DeviceConfirmPersonalData;
   'urn:qauth:ia:logout_confirm:v1-rc.0'?: LogoutConfirmPersonalData;
   'urn:qauth:ia:admin_enrolment:v1-rc.0'?: AdminEnrolmentPersonalData;
+  'urn:qauth:ia:account_setup:v1-rc.0'?: AccountSetupPersonalData;
   'urn:qauth:ia:approval:v1-rc.0'?: ApprovalPersonalData;
 }
 
@@ -915,6 +919,70 @@ export interface AdminEnrolmentAnswer {
 
 export interface AdminEnrolmentPersonalData {
   user: {
+    /** The user handle: an opaque id, at most 64 bytes. */
+    id: string;
+    /** The account name the authenticator shows. */
+    name: string;
+    /** The display name the authenticator shows. */
+    displayName: string;
+  };
+}
+
+export interface AccountSetupParams {
+  /** Present when the account may set a password: the policy’s bounds and, after a refused answer, why it was refused. */
+  password?: {
+    /** The shortest password the policy accepts, in code points. */
+    min_length: number;
+    /** The longest password the policy accepts. */
+    max_length: number;
+    /** After a refused password: why the policy refused it. */
+    reasons?: Array<'too_short' | 'too_long' | 'blocklisted' | 'too_weak'>;
+  };
+  options?: {
+    /** The challenge, at least 32 random bytes. */
+    challenge: string;
+    rp: {
+      /** The relying party ID: the realm’s host. */
+      id: string;
+      /** The realm’s display name. */
+      name: string;
+    };
+    /** The COSE algorithms the server accepts, preferred first. */
+    pubKeyCredParams: Array<{
+      type: 'public-key';
+      /** EdDSA, ES256 or RS256. */
+      alg: -8 | -7 | -257;
+    }>;
+    /** How long the ceremony may take, in milliseconds. */
+    timeout?: number;
+    authenticatorSelection: {
+      /** A passkey is discoverable. */
+      residentKey: 'required';
+      userVerification: 'required';
+    };
+    /** QAuth asks for no attestation and claims nothing about the key store. */
+    attestation: 'none';
+  };
+}
+
+/** An answer to `urn:qauth:ia:account_setup:v1-rc.0`. */
+export interface AccountSetupAnswer {
+  /** The step this request answers. */
+  type: 'urn:qauth:ia:account_setup:v1-rc.0';
+  csrf: Csrf;
+  /** The new password. Sent alone, when the step offers `password`. */
+  new_password?: string;
+  /** The registration response, `PublicKeyCredential.toJSON()` (WebAuthn Level 3), as a JSON string. It is a string on both transports, so a form post carries it in one field (ADR-017 Decision 3). */
+  webauthn_response?: string;
+  /** The name the person gives the new passkey, so they can tell it apart on their account page, such as "Work laptop". Read only beside `webauthn_response`; without it the passkey has no name until the person gives it one. At most 64 characters. */
+  nickname?: string;
+}
+
+/** With `password`: the address the password signs in with. With `options`: the user entity the passkey is created for. */
+export interface AccountSetupPersonalData {
+  /** The identifier of the account this transaction is for. Before a first factor succeeds it is the identifier exactly as the person gave it, after the one normalisation every input gets, whether or not an account holds it, so it tells nothing about which accounts exist; the form the account holds appears only after authentication. Personal data: only the personal-data read returns it. */
+  identifier?: string;
+  user?: {
     /** The user handle: an opaque id, at most 64 bytes. */
     id: string;
     /** The account name the authenticator shows. */

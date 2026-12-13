@@ -604,7 +604,7 @@ states:
       DONE:
         target: recordingSignIn
         say: 'lastLoginAt is written'
-        source: libs/infra/db/src/lib/repositories/users.repository.ts:284
+        source: libs/infra/db/src/lib/repositories/users.repository.ts:330
       FAIL.gone:
         target: not_found.account_gone
         say: 'the user was deleted after its row was read'
@@ -1047,7 +1047,7 @@ states:
       The user's row was deleted, by an admin or the account's own closing, after the password checked out and before
       lastLoginAt was written, and the error handler answers the 404 NotFoundError declares. The session created
       before stays, though the browser never receives its cookie.
-    source: libs/infra/db/src/lib/repositories/users.repository.ts:294
+    source: libs/infra/db/src/lib/repositories/users.repository.ts:340
     response:
       status: 404
       body:

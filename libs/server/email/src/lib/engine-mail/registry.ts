@@ -151,9 +151,8 @@ export type EngineMail =
       readonly template: 'invitation';
       /**
        * The set-up token: 32 CSPRNG bytes, base64url, as a pass is. Its link
-       * opens `/auth/pass`, as every mailed pass does; the step that redeems
-       * it there is #1388's, and until it lands the link opens the page of a
-       * link no longer valid.
+       * opens `/auth/pass`, as every mailed pass does, where the
+       * `account_setup` step redeems it (#1388).
        */
       readonly setupToken: string;
       /** At most 7 days, the invitation's bound (migration 0098). */

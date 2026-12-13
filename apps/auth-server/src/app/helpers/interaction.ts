@@ -35,6 +35,7 @@ import { AlreadyShownError, InvalidAnswerError } from './interaction-errors';
 import { InteractionExpiredError } from './interaction-expired';
 import {
   type AccountRequest,
+  type AccountSetupRequest,
   type AdminEnrolmentRequest,
   type AnswerableInteractionRecord,
   type ApprovalRequest,
@@ -269,6 +270,10 @@ export type InteractionState =
       readonly request: AdminEnrolmentRequest;
     })
   | (InteractionStateFields & {
+      readonly purpose: 'account_setup';
+      readonly request: AccountSetupRequest;
+    })
+  | (InteractionStateFields & {
       readonly purpose: 'approval';
       readonly request: ApprovalRequest;
     });
@@ -412,6 +417,13 @@ export type InteractionFinished =
     }
   | {
       readonly kind: 'finished';
+      readonly purpose: 'account_setup';
+      readonly request: AccountSetupRequest;
+      readonly transaction: InteractionTransaction;
+      readonly continuation: InteractionContinuation;
+    }
+  | {
+      readonly kind: 'finished';
       readonly purpose: 'approval';
       readonly request: ApprovalRequest;
       readonly transaction: InteractionTransaction;
@@ -451,6 +463,11 @@ export type InteractionCancelResult =
       readonly kind: 'cancelled';
       readonly purpose: 'admin_enrolment';
       readonly request: AdminEnrolmentRequest;
+    }
+  | {
+      readonly kind: 'cancelled';
+      readonly purpose: 'account_setup';
+      readonly request: AccountSetupRequest;
     }
   | { readonly kind: 'cancelled'; readonly purpose: 'approval'; readonly request: ApprovalRequest };
 
@@ -771,6 +788,7 @@ type InteractionTarget =
   | { readonly purpose: 'mailed_pass'; readonly request: MailedPassRequest }
   | { readonly purpose: 'account'; readonly request: AccountRequest }
   | { readonly purpose: 'admin_enrolment'; readonly request: AdminEnrolmentRequest }
+  | { readonly purpose: 'account_setup'; readonly request: AccountSetupRequest }
   | { readonly purpose: 'approval'; readonly request: ApprovalRequest };
 
 /** The input of {@link createInteraction}. */
@@ -951,6 +969,12 @@ export interface StartAccountInteractionInput {
   readonly carriedSession?: CarriedSession;
   /** The upstream link a `link` interaction asks for (#670): `requested`. */
   readonly upstreamLink?: UpstreamLink;
+  /**
+   * The flow secrets the browser keeps: those a finished interaction left
+   * when the account interaction follows it (#1388), else the request's flow
+   * cookie's.
+   */
+  readonly secrets?: readonly string[];
 }
 
 /**
@@ -968,11 +992,11 @@ export async function startAccountInteraction(
   reply: FastifyReply,
   input: StartAccountInteractionInput
 ): Promise<StartedInteraction> {
-  const { request: account, ...rest } = input;
+  const { request: account, secrets, ...rest } = input;
   return createInteraction(request, reply, {
     ...rest,
     target: { purpose: 'account', request: account },
-    secrets: readFlowSecrets(request),
+    secrets: secrets ?? readFlowSecrets(request),
   });
 }
 
@@ -1009,6 +1033,45 @@ export async function startAdminEnrolmentInteraction(
     step: input.step,
     personal: input.personal,
     target: { purpose: 'admin_enrolment', request: input.request },
+    secrets: readFlowSecrets(request),
+    expiresAt: Math.min(input.expiresAt, Date.now() + lifetimeMs()),
+  });
+}
+
+/** The input of {@link startAccountSetupInteraction}. */
+export interface StartAccountSetupInteractionInput {
+  /** The link the token named, the account, and the passkey ceremony's keys. */
+  readonly request: AccountSetupRequest;
+  /** The `account_setup` step, with what it offers. */
+  readonly step: InteractionStep;
+  /** The step's personal data: the address, and the passkey's user entity. */
+  readonly personal: InteractionPersonalData;
+  /**
+   * The absolute expiry: the link's, when it comes before `INTERACTION_TTL`
+   * from now, so the interaction never outlives its token.
+   */
+  readonly expiresAt: number;
+}
+
+/**
+ * Start an account set-up (#1388; ADR-019 Decision 7, ADR-020 §3): an
+ * interaction of purpose `account_setup` at its one step, in the request's
+ * realm, bound to this browser as {@link startInteraction} binds one. It
+ * names no client, and its transaction stays empty: nobody signs in. It
+ * expires at `expiresAt` at the latest, and sooner while nobody has answered
+ * it.
+ *
+ * @throws {InvalidRequestError} as {@link startInteraction}
+ */
+export async function startAccountSetupInteraction(
+  request: FastifyRequest,
+  reply: FastifyReply,
+  input: StartAccountSetupInteractionInput
+): Promise<StartedInteraction> {
+  return createInteraction(request, reply, {
+    step: input.step,
+    personal: input.personal,
+    target: { purpose: 'account_setup', request: input.request },
     secrets: readFlowSecrets(request),
     expiresAt: Math.min(input.expiresAt, Date.now() + lifetimeMs()),
   });
@@ -1516,6 +1579,9 @@ function stateOf(taken: AnswerableInteractionRecord): InteractionState {
   if (taken.purpose === 'admin_enrolment') {
     return { ...fields, purpose: 'admin_enrolment', request: taken.request };
   }
+  if (taken.purpose === 'account_setup') {
+    return { ...fields, purpose: 'account_setup', request: taken.request };
+  }
   if (taken.purpose === 'approval') {
     return { ...fields, purpose: 'approval', request: taken.request };
   }
@@ -1558,6 +1624,15 @@ function finishedOf(
     return {
       kind: 'finished',
       purpose: 'admin_enrolment',
+      request: taken.request,
+      transaction,
+      continuation,
+    };
+  }
+  if (taken.purpose === 'account_setup') {
+    return {
+      kind: 'finished',
+      purpose: 'account_setup',
       request: taken.request,
       transaction,
       continuation,
@@ -1690,6 +1765,11 @@ async function settleAnswer(
     // answer finishes it or shows its step again. An engine bug otherwise,
     // thrown before anything is written, so the turn is given back.
     throw new Error('an admin enrolment signs nobody in');
+  }
+  if (taken.purpose === 'account_setup') {
+    // An account set-up stores a password or a passkey and signs nobody in
+    // (#1388): its answer finishes it or shows its step again.
+    throw new Error('an account set-up signs nobody in');
   }
   if (taken.purpose === 'approval') {
     // An approval gives or declines an approval and signs nobody in (#617):
@@ -1917,6 +1997,9 @@ export async function cancelInteraction(
   }
   if (taken.purpose === 'admin_enrolment') {
     return { kind: 'cancelled', purpose: 'admin_enrolment', request: taken.request };
+  }
+  if (taken.purpose === 'account_setup') {
+    return { kind: 'cancelled', purpose: 'account_setup', request: taken.request };
   }
   if (taken.purpose === 'approval') {
     return { kind: 'cancelled', purpose: 'approval', request: taken.request };

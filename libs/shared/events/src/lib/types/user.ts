@@ -525,7 +525,7 @@ export const userCredentialAdded = defineEventType({
   version: 1,
   rc: 0,
   description:
-    'A passkey or an authenticator app (TOTP) was bound to a person’s account, in a step of the hosted pages the person answered: after a sign-in that offered or asked for it, in a recovery that replaced a lost passkey, from the hosted account page after a fresh sign-in, or, for an admin account the break-glass CLI created, at its one-time enrolment (#621), recorded with `admin.enrolment_completed`. A passkey an account was registered with is recorded by the registration (`user.registered`). One bound after a sign-in that proved only the password is new for the realm’s `accounts.newFactorWindowDays` (#1064).',
+    'A passkey or an authenticator app (TOTP) was bound to a person’s account, in a step of the hosted pages the person answered: after a sign-in that offered or asked for it, in a recovery that replaced a lost passkey, from the hosted account page after a fresh sign-in, for an admin account the break-glass CLI created, at its one-time enrolment (#621), recorded with `admin.enrolment_completed`, or, for an account an admin created, at its set-up through its set-up link (#1388), recorded with `user.account_set_up`. A passkey an account was registered with is recorded by the registration (`user.registered`). One bound after a sign-in that proved only the password is new for the realm’s `accounts.newFactorWindowDays` (#1064).',
   category: 'user',
   severity: 'info',
   since: FIRST_RELEASE,
@@ -675,6 +675,39 @@ export const userSetupLinkIssued = defineEventType({
     'Neither CAEP 1.0 nor RISC 1.0 defines an event for a one-time link that sets up or resets an account’s sign-in, and none is agreed with receivers yet.',
 });
 
+/** How an account was set up (#1388): its first password, or a passkey. */
+export const ACCOUNT_SETUP_METHODS = ['password', 'passkey'] as const;
+
+/**
+ * An account an admin created with no credential was set up through its
+ * one-time set-up link (#1388; ADR-019 Decision 7, ADR-020 §3), recorded in
+ * the transaction that stored the credential and spent the link.
+ */
+export const userAccountSetUp = defineEventType({
+  name: 'user.account_set_up',
+  version: 1,
+  rc: 0,
+  description:
+    'A person set up an account an admin created with no credential, through its one-time set-up link (`users.create`, `users.links.send`, `users.links.copy`): they chose its password or registered its passkey, and the link was spent. A link that went to the account’s contact address by mail proved the address; a copied one proved none. The person was not signed in: they sign in with what they set up. The link, its token and the address are in no event.',
+  category: 'user',
+  severity: 'info',
+  since: 'v0.2.12',
+  subject: 'user',
+  data: z.strictObject({
+    method: extensibleEnum(ACCOUNT_SETUP_METHODS).describe(
+      '`password`: a password, which signs in with the address the link held. `passkey`: a passkey, which `user.credential_added` records too. The set may grow in a minor release.'
+    ),
+    credentialId: recordId('The id of the account credential that was stored.'),
+    delivery: extensibleEnum(SETUP_LINK_DELIVERIES).describe(
+      'How the link went out: `mail`, to the account’s contact address, which it proved; `copy`, returned once to the admin who asked, which proved no address. The set may grow in a minor release.'
+    ),
+  }),
+  security: true,
+  ssf: 'none',
+  ssfNote:
+    'A passkey set up this way is sent as CAEP 1.0 `credential-change` by `user.credential_added`. No SSF event is agreed with receivers for the first password of an account an admin created.',
+});
+
 export const userWalletUnlinked = defineEventType({
   name: 'user.wallet_unlinked',
   version: 1,
@@ -810,6 +843,7 @@ export const USER_EVENT_TYPES = [
   userRecoveryCodesRemoved,
   userIdentifierChanged,
   userSetupLinkIssued,
+  userAccountSetUp,
   userWalletUnlinked,
   userAgentOwnershipRefused,
   userVerified,

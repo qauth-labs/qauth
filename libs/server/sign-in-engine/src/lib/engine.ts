@@ -20,9 +20,6 @@ import {
 } from '@qauth-labs/server-step-grammar';
 import {
   PASSWORD_MAX_LENGTH,
-  PASSWORD_MIN_LENGTH_FLOOR,
-  PASSWORD_NORMALIZATION_NFC,
-  PASSWORD_REJECTION_REASONS,
   type PasswordNormalization,
   type PasswordRejectionReason,
 } from '@qauth-labs/shared-validation';
@@ -47,9 +44,11 @@ import {
 import {
   factorStrength,
   FIRST_FACTOR_STRENGTH,
+  holdsFactorBeyondPassword,
   isNewFactor,
   provenFactorStrength,
   provesMfa,
+  resetOwesFactorBeyondPassword,
   secondFactorRequired,
   settledAccount,
   strongestBoundFactor,
@@ -64,6 +63,7 @@ import {
   type SignInHooks,
 } from './hooks';
 import { readIdentifier } from './identifier';
+import { checkNewPassword, readPasswordMinLength } from './new-password';
 import {
   type AccountDirectory,
   type AccountRegistrations,
@@ -120,7 +120,7 @@ import type {
 } from './steps/handler';
 import { createIdentifierStep } from './steps/identifier';
 import { createPasskeyStep } from './steps/passkey';
-import { checkBreachList, createPasswordStep } from './steps/password';
+import { createPasswordStep } from './steps/password';
 import { createTotpStep, holdsTotp, holdsUsableTotp } from './steps/totp';
 import { fromStore, SignInStoreUnavailableError } from './store';
 import {
@@ -1843,7 +1843,7 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
     };
     /** Whether the account has a factor beyond its password: a second factor or a passkey, disabled or not. */
     const boundBeyondPassword = (current: SignInAccount): boolean =>
-      current.factors.some((factor) => factor.type !== 'password');
+      holdsFactorBeyondPassword(current);
     /**
      * The account as the rules that guard it against its password read it
      * (#1064; ADR-017 Decision 8, amended 2026-11-12): its factors that are
@@ -2478,17 +2478,9 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
       ) => Promise<RoundResult | null>,
       cause?: NewPasswordUpdateCause
     ): Promise<RoundResult | null> => {
-      const minLength = await fromStore('passwordUpdates', async () => {
-        const value = await updates.minLength(realmId);
-        if (
-          !Number.isInteger(value) ||
-          value < PASSWORD_MIN_LENGTH_FLOOR ||
-          value > PASSWORD_MAX_LENGTH
-        ) {
-          throw new Error('not a minimum password length');
-        }
-        return value;
-      });
+      const minLength = await fromStore('passwordUpdates', () =>
+        readPasswordMinLength(updates, realmId)
+      );
       const params: StepParams<'new_password'> = Object.freeze({
         purpose,
         min_length: minLength,
@@ -2519,35 +2511,14 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
       if (read === null) return invalidAnswer('new_password');
       turn.pending = null;
       const chosen = (read.answer as StepAnswer<'new_password'>).new_password;
-      const checked = await fromStore('passwordUpdates', async () => {
-        const result = await updates.check({ realmId, identifier, password: chosen });
-        if (result?.kind === 'rejected') {
-          const known = PASSWORD_REJECTION_REASONS as readonly unknown[];
-          if (
-            !Array.isArray(result.reasons) ||
-            result.reasons.length === 0 ||
-            !result.reasons.every((reason) => known.includes(reason)) ||
-            new Set(result.reasons).size !== result.reasons.length
-          ) {
-            throw new Error('not a password policy refusal');
-          }
-          return result;
-        }
-        if (
-          result?.kind !== 'accepted' ||
-          typeof result.password !== 'string' ||
-          result.normalization !== PASSWORD_NORMALIZATION_NFC
-        ) {
-          throw new Error('not a password policy check');
-        }
-        return result;
-      });
-      if (checked.kind === 'rejected') return refuse(checked.reasons, 'password_rejected');
-      // The new password must itself pass the breach list: a listed one is
-      // the blocklist's refusal (NIST SP 800-63B-4 §3.1.1.2 counts breach
-      // corpora among the values a verifier blocks).
-      const breach = await checkBreachList(deps.breachCheck, realmId, checked.password);
-      if (breach.kind === 'listed') return refuse(['blocklisted'], 'password_breached');
+      // The one check of a new password (`new-password.ts`): the policy,
+      // then the breach list.
+      const checked = await checkNewPassword(
+        { updates, breachCheck: deps.breachCheck },
+        { realmId, identifier, password: chosen },
+        (check) => fromStore('passwordUpdates', check)
+      );
+      if (checked.kind === 'rejected') return refuse(checked.reasons, checked.cause);
       const written = await write(checked.password, checked.normalization);
       if (written !== null) return written;
       state.transaction = {
@@ -2558,7 +2529,9 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
         ],
       };
       await audit('passed', 'new_password');
-      if (breach.kind === 'failed') await unchecked('new_password', breach.failure);
+      if (checked.breachCheckFailed !== undefined) {
+        await unchecked('new_password', checked.breachCheckFailed);
+      }
       return null;
     };
 
@@ -3067,7 +3040,10 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
       // recovery code stands in either: its binding may have shown the set
       // to whoever bound it.
       const guarded = settled(account);
-      if (boundBeyondPassword(guarded) && !provedSettledBeyondPassword(account)) {
+      if (
+        resetOwesFactorBeyondPassword(account, clock.now()) &&
+        !provedSettledBeyondPassword(account)
+      ) {
         const verifiedSteps = new Set(state.transaction.verified.map((step) => step.step));
         const needed: Offerable[] = [...handlers.secondFactors, ...handlers.firstFactors].filter(
           (handler) =>

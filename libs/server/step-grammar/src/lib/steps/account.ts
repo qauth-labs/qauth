@@ -277,3 +277,48 @@ export const adminEnrolment = defineStep({
   errors: ['invalid_credentials'],
   amr: [],
 });
+
+/**
+ * The set-up of an account an admin created with no credential (#1388;
+ * ADR-019 Decision 7, ADR-020 §3): a password, a passkey or either, as the
+ * link and the server allow. Only the Interaction API serves it.
+ */
+export const accountSetup = defineStep({
+  name: 'account_setup',
+  transports: ['interaction'],
+  params: object({
+    password: object(
+      {
+        min_length: integer(8, 256, 'The shortest password the policy accepts, in code points.'),
+        max_length: integer(8, 256, 'The longest password the policy accepts.'),
+        reasons: distinctArray(
+          closedEnum(['too_short', 'too_long', 'blocklisted', 'too_weak'], 'One reason.'),
+          1,
+          4,
+          'After a refused password: why the policy refused it.'
+        ).optional(),
+      },
+      'Present when the account may set a password: the policy’s bounds and, after a refused answer, why it was refused.'
+    ).optional(),
+    options: passkeyCreationOptions.optional(),
+  }),
+  personal: object(
+    { identifier: accountIdentifier.optional(), user: passkeyUserEntity.optional() },
+    'With `password`: the address the password signs in with. With `options`: the user entity the passkey is created for.'
+  ),
+  answer: object({
+    // UTF-16 code units, as for `password` (ADR-017 Decision 8).
+    new_password: passwordSchema
+      .min(1)
+      .meta({ description: 'The new password. Sent alone, when the step offers `password`.' })
+      .optional(),
+    webauthn_response: webauthnResponse(16384, 'attestation').optional(),
+    nickname: displayText(
+      'account',
+      64,
+      'The name the person gives the new passkey, so they can tell it apart on their account page, such as "Work laptop". Read only beside `webauthn_response`; without it the passkey has no name until the person gives it one. At most 64 characters.'
+    ).optional(),
+  }),
+  errors: ['password_rejected', 'invalid_credentials'],
+  amr: [],
+});

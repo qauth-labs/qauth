@@ -4,15 +4,18 @@ import type { FastifyInstance, FastifyReply } from 'fastify';
 import { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 
+import { startAccountSetup } from '../../helpers/account-setup';
 import { html, render } from '../../helpers/html';
 import { startMailedPassInteraction } from '../../helpers/interaction';
 import type { InteractionStep } from '../../helpers/interaction-record';
 import { requestRealm } from '../../helpers/request-realm';
+import { serverPasswordPorts } from '../../helpers/server-passwords';
 import { uiStylesheetLink } from '../../helpers/ui-assets';
 
 /**
- * The landing of a mailed pass link: `GET /auth/pass?pass=…` (#637, ADR-017
- * Decision 5).
+ * The landing of a mailed pass link and of an account's set-up link:
+ * `GET /auth/pass?pass=…` (#637, #1388; ADR-017 Decision 5, ADR-019
+ * Decision 7).
  *
  * The send-ceiling and password-disabled notices carry a link with a
  * single-use 256-bit pass, bound to the address it was mailed to and valid
@@ -29,8 +32,18 @@ import { uiStylesheetLink } from '../../helpers/ui-assets';
  * opening it twice starts two interactions that hold the same pass, of which
  * one start can use it. The mailed code is still required.
  *
- * A pass that is malformed, unknown, used, expired or another realm's gets
- * one page, and no interaction. The pass never leaves this answer another
+ * A pass the send caps do not hold may be the token of a set-up or reset
+ * link an admin mailed or copied (#1322, #1323): it starts an interaction of
+ * purpose `account_setup`, at the step that sets the account's first
+ * password or passkey, or, for an account that holds a password, at the
+ * `new_password` step of a reset, and redirects the same way
+ * (`helpers/account-setup.ts`). Opening it spends nothing either: storing
+ * the credential or the new password spends it.
+ *
+ * A pass or token that is malformed, unknown, used, expired or another
+ * realm's, a link whose account may no longer be set up or reset through it,
+ * and a mailed reset link of an account that holds a passkey or an
+ * authenticator app, gets one page, and no interaction. The pass never leaves this answer another
  * way: `Referrer-Policy: no-referrer`, `Cache-Control: no-store`, and the
  * request log censors the `pass` query value (`LOG_REDACTED_QUERY_PARAMETERS`).
  *
@@ -79,13 +92,15 @@ function sendInvalidPassPage(reply: FastifyReply): FastifyReply {
 
 export default async function (fastify: FastifyInstance) {
   const caps = createRedisSendCaps(fastify.redis);
+  // The set-up's step shows the realm's password policy (#1388).
+  const setup = { passwords: serverPasswordPorts(fastify) };
 
   fastify.withTypeProvider<ZodTypeProvider>().get(
     '/pass',
     {
       schema: {
         description:
-          'Landing page of a mailed pass link (the send-ceiling and password-disabled notices). Starts an interaction that holds the pass and redirects (303) to its ceremony page; opening it does not spend the pass. A malformed, unknown, used or expired pass gets an HTML page and no interaction.',
+          "Landing page of a mailed pass link (the send-ceiling and password-disabled notices) and of an account's set-up or reset link (a link an admin mailed or copied). Starts an interaction that holds the pass or the link and redirects (303) to its ceremony page; opening it spends neither. A malformed, unknown, used or expired pass or link, and a mailed reset link of an account that holds a passkey or an authenticator app, gets an HTML page and no interaction.",
         tags: ['UI'],
         'x-qauth-stability': 'stable',
         'x-qauth-errors': [400],
@@ -101,7 +116,13 @@ export default async function (fastify: FastifyInstance) {
       const { pass } = request.query as { pass?: string };
       const binding =
         pass === undefined ? undefined : await caps.peekPass(requestRealm(request).id, pass);
-      if (binding === undefined) return sendInvalidPassPage(reply);
+      if (binding === undefined) {
+        const started = await startAccountSetup(fastify, request, reply, pass, setup);
+        if (started.kind === 'refused') return sendInvalidPassPage(reply);
+        reply.header('Cache-Control', 'no-store');
+        reply.header('Referrer-Policy', 'no-referrer');
+        return reply.redirect(ceremonyPagePath(started.id), 303);
+      }
 
       const started = await startMailedPassInteraction(request, reply, {
         request: { flow: binding.flow, passHash: binding.passHash },

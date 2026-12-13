@@ -11,6 +11,7 @@ import { CONSENT_STEP } from './consent/steps';
 import { LOGOUT_CONFIRM_STEP } from './logout/steps';
 import { RECOVERY_CODE_STEP, RECOVERY_CODES_STEP } from './recovery/steps';
 import { TOTP_STEP, WEBAUTHN_GET_STEP } from './reset/steps';
+import { ACCOUNT_SETUP_STEP } from './setup/steps';
 import { IDENTIFIER_STEP, PASSWORD_RESET_STEP, PASSWORD_STEP } from './sign-in/steps';
 import {
   CAPTCHA_STEP,
@@ -29,7 +30,8 @@ import { TOTP_SETUP_STEP } from './totp/steps';
  * code" (#650): its account, and a throttled answer's wait; and the password
  * reset's own (#645): "Forgot password" and the factor page, whose answers
  * show a throttled answer's wait; and the TOTP screens (#654): the account
- * they name, the set-up's key as text, and a throttled answer's wait.
+ * they name, the set-up's key as text, and a throttled answer's wait; and
+ * the account set-up's (#1388): the address its password is for.
  *
  * Never the `recovery_codes` step's: the sign-in script reads the personal
  * data, which there takes the set's codes. Its page loads its own script.
@@ -46,6 +48,7 @@ const SIGN_IN_SCRIPT_STEPS: ReadonlySet<string> = new Set([
   WEBAUTHN_GET_STEP,
   TOTP_STEP,
   TOTP_SETUP_STEP,
+  ACCOUNT_SETUP_STEP,
 ]);
 
 /** A script the page names in its head: a file of the realm origin, deferred. */
@@ -55,11 +58,15 @@ export interface PageScript {
 }
 
 /**
- * The steps whose pages hold a passkey control (#652): their own, and any
- * page whose read offers `webauthn_get` beside its step, which "Try another
- * way" lists.
+ * The steps whose pages hold a passkey control (#652): their own, the
+ * account set-up's (#1388), and any page whose read offers `webauthn_get`
+ * beside its step, which "Try another way" lists.
  */
-const PASSKEY_STEPS: ReadonlySet<string> = new Set([WEBAUTHN_GET_STEP, WEBAUTHN_CREATE_STEP]);
+const PASSKEY_STEPS: ReadonlySet<string> = new Set([
+  WEBAUTHN_GET_STEP,
+  WEBAUTHN_CREATE_STEP,
+  ACCOUNT_SETUP_STEP,
+]);
 
 /**
  * The scripts the page of `step` names in its head, beside the theme's, which

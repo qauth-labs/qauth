@@ -214,6 +214,79 @@ describe('createRepositoryAccountResets', () => {
     expect(writes).toEqual([]);
   });
 
+  describe('a reset through a link (resetThroughLink)', () => {
+    const LINK_RESET = {
+      realmId: REALM,
+      userId: USER,
+      identifier: ADDRESS,
+      password: RESET.password,
+      normalization: 'nfc' as const,
+    };
+
+    it('spends the link in the reset’s transaction, after the password, for no client', async () => {
+      const { resets, policy, committed } = build();
+      const redeem = vi.fn(async (credentialId: string, tx: string) => {
+        expect({ credentialId, tx }).toEqual({ credentialId: 'credential-1', tx: 'tx-1' });
+      });
+
+      await expect(
+        resets.resetThroughLink({ ...LINK_RESET, addressProved: true, redeem })
+      ).resolves.toEqual({ kind: 'reset', epoch: 3 });
+
+      expect(redeem).toHaveBeenCalledTimes(1);
+      expect(committed().map((entry) => entry.what)).toEqual([
+        'password',
+        'attribute',
+        'required_action',
+        'refresh_families',
+        'authorization_codes',
+        'epoch',
+        'event',
+      ]);
+      expect(policy.committed).toHaveBeenCalledWith(expect.objectContaining({ clientId: null }));
+    });
+
+    it('keeps the address’s proof as it was when the link proved no mailbox', async () => {
+      const { resets, committed } = build();
+
+      await resets.resetThroughLink({
+        ...LINK_RESET,
+        addressProved: false,
+        redeem: async () => undefined,
+      });
+
+      const writes = committed();
+      expect(writes.map((entry) => entry.what)).not.toContain('attribute');
+      expect(writes[0]?.data).toMatchObject({ passwordData: { email_verified: false } });
+    });
+
+    it('rolls the whole reset back when the link cannot be spent', async () => {
+      const { resets, writes, policy } = build();
+
+      await expect(
+        resets.resetThroughLink({
+          ...LINK_RESET,
+          addressProved: true,
+          redeem: async () => {
+            throw new Error('spent');
+          },
+        })
+      ).rejects.toThrow('spent');
+      expect(writes).toEqual([]);
+      expect(policy.committed).not.toHaveBeenCalled();
+    });
+
+    it('spends nothing for another user’s password', async () => {
+      const { resets } = build({ owner: OTHER_USER });
+      const redeem = vi.fn(async () => undefined);
+
+      await expect(
+        resets.resetThroughLink({ ...LINK_RESET, addressProved: true, redeem })
+      ).resolves.toEqual({ kind: 'refused', reason: 'subject_mismatch' });
+      expect(redeem).not.toHaveBeenCalled();
+    });
+  });
+
   it('asks the policy whether the client may reset', async () => {
     const { resets, policy } = build();
     policy.allowed.mockResolvedValueOnce(false);

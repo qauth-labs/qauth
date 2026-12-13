@@ -527,6 +527,38 @@
     "message": "Save password",
     "description": "The button under the new password field: it saves the new password."
   },
+  "ceremony.setup.title": {
+    "message": "Set up your account",
+    "description": "The title of the browser tab on the page where a person sets up an account an administrator created for them, by choosing how they will sign in."
+  },
+  "ceremony.setup.heading": {
+    "message": "Set up your account",
+    "description": "The heading of that page."
+  },
+  "ceremony.setup.lead.both": {
+    "message": "Choose how you will sign in: create a passkey on this device, or set a password.",
+    "description": "Under the heading, when the page offers both a passkey and a password."
+  },
+  "ceremony.setup.lead.password": {
+    "message": "Set a password to sign in to your new account.",
+    "description": "Under the heading, when the page offers only a password."
+  },
+  "ceremony.setup.lead.passkey": {
+    "message": "Create a passkey on this device to sign in to your new account.",
+    "description": "Under the heading, when the page offers only a passkey."
+  },
+  "ceremony.setup.passkey.submit": {
+    "message": "Create a passkey",
+    "description": "The button that creates the new account's passkey: the browser then asks the person to confirm it with their fingerprint, face, screen lock or security key."
+  },
+  "ceremony.setup.password.submit": {
+    "message": "Set password",
+    "description": "The button under the password field: it saves the new account's password. The person then signs in with it."
+  },
+  "ceremony.setup.cancel": {
+    "message": "Cancel",
+    "description": "A button that leaves the page without saving anything. The link the person was sent keeps working until it expires."
+  },
   "ceremony.factor.heading.passkey": {
     "message": "Use your passkey",
     "description": "The heading of the page that asks for the account's passkey before its password is set again."
@@ -627,6 +659,14 @@
     "message": "Try again. If it keeps failing, cancel the sign-in and try again later.",
     "description": "Under the title of a cancelled, timed-out or failed passkey, on a page that offers no other way to go on."
   },
+  "ceremony.passkey.next.password": {
+    "message": "Try again, or set a password instead.",
+    "description": "Under the title of a cancelled, timed-out or failed passkey, on the page that sets up a new account and also offers a password."
+  },
+  "ceremony.passkey.next.setup": {
+    "message": "Try again. If it keeps failing, open the link again later or on another device.",
+    "description": "Under the title of a cancelled, timed-out or failed passkey, on the page that sets up a new account with a passkey only. The link is the one in the email or message the person was sent."
+  },
   "ceremony.passkey.unsupported.another-way": {
     "message": "This browser cannot use passkeys here, or JavaScript is off. Try another way.",
     "description": "Under the title \"Passkeys are not available here\", on a page that offers other ways to sign in."
@@ -642,6 +682,14 @@
   "ceremony.passkey.unsupported.cancel": {
     "message": "This browser cannot use passkeys here, or JavaScript is off. Turn JavaScript on or open this page in another browser, or cancel the sign-in.",
     "description": "Under the title \"Passkeys are not available here\", on a page that offers no other way to go on."
+  },
+  "ceremony.passkey.unsupported.password": {
+    "message": "This browser cannot create passkeys here, or JavaScript is off. Set a password instead.",
+    "description": "Under the title \"Passkeys are not available here\", on the page that sets up a new account and also offers a password."
+  },
+  "ceremony.passkey.unsupported.setup": {
+    "message": "This browser cannot create passkeys here, or JavaScript is off. Turn JavaScript on or open the link in another browser.",
+    "description": "Under the title \"Passkeys are not available here\", on the page that sets up a new account with a passkey only. The link is the one in the email or message the person was sent."
   },
   "ceremony.passkey.offer.heading": {
     "message": "Sign in faster next time",

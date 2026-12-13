@@ -2719,6 +2719,31 @@ any more.
 - **An admin's act-chain token** for the account API carries the new audience;
   there is nothing to change.
 
+### Opening a set-up link needs migration 0101's grants
+
+The set-up link an admin's invitation mails, and the links an admin sends or
+copies, now open a page where the person sets a password or a passkey, or,
+for an account that holds a password, chooses a new one
+([#1388](https://github.com/qauth-labs/qauth/issues/1388),
+[Accounts](/operate/accounts/#manage-accounts-through-the-admin-api)).
+Migration 0101 adds three `SECURITY DEFINER` functions through which the `web`
+role reads whether a link may still be used and spends it, once; no role but
+`admin` holds a grant on `user_invitations`. The migration rewrites no row.
+
+A deployment whose migration runner grants the roles' database users
+([above](#each-role-can-connect-as-a-database-user-of-its-own)), or whose
+roles connect as the one user that owns the tables, needs nothing. One that
+applies the grants by hand applies, before the new version starts:
+
+```sql
+GRANT EXECUTE ON FUNCTION "user_invitations_find_redeemable"(uuid, bytea, bigint) TO <web_role>;
+GRANT EXECUTE ON FUNCTION "user_invitations_redeem"(uuid, uuid, uuid, bigint, uuid) TO <web_role>;
+GRANT EXECUTE ON FUNCTION "user_invitations_redeem_reset"(uuid, uuid, uuid, bigint, uuid) TO <web_role>;
+```
+
+Nothing checks the grants at boot. Without them a set-up link fails with
+`500` and logs `permission denied`, and spends nothing.
+
 ### CIMD clients are read by draft `-03`
 
 QAuth now reads a client's metadata document by draft `-03` of the Client ID

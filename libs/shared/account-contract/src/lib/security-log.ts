@@ -195,6 +195,8 @@ export const NOT_IN_SECURITY_LOG: Readonly<Record<string, string>> = {
     'An operator’s attestation of the account, recorded in the admin events; it changes no credential.',
   'user.deleted':
     'An admin’s deletion of the account, recorded in the admin events; the account and its log are gone.',
+  'user.account_set_up':
+    'The first set-up of an account an admin created, before it ever signed in: a passkey set up so is the `credential_added` entry (`user.credential_added`), and a first password, like a registration’s, has none.',
   'user.agent_ownership_refused':
     'A refused agent registration changes nothing on the account; the answer to the request says so.',
   'authorization.completed': 'An app’s authorization request; the sign-in behind it is the entry.',

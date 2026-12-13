@@ -2,7 +2,6 @@ import { AsyncLocalStorage } from 'node:async_hooks';
 
 import {
   type AccountRegistrations,
-  type AccountResets,
   createArgon2PasswordVerifier,
   createCaptchaStep,
   createCheckedSignInEngine,
@@ -10,10 +9,10 @@ import {
   createRepositoryAccountRegistrations,
   createRepositoryAccountResets,
   createRepositoryAddressVerifier,
-  createRepositoryPasswordUpdates,
   type EmailCodeSender,
   NO_SECOND_FACTOR_POLICY,
   REGISTRATION_NOT_ALLOWED,
+  type RepositoryAccountResets,
   type RepositoryRecoveryCodes,
   RESET_NOT_ALLOWED,
   type RoundContext,
@@ -46,6 +45,7 @@ import { resetAllowed, signInNotBefore } from './password-reset';
 import { registrationAllowed } from './registration';
 import { requestRealm } from './request-realm';
 import { createServerRoundLimiter } from './round-limits';
+import { createServerPasswordUpdates } from './server-passwords';
 import { upstreamProviderDirectory } from './upstream-providers';
 import { emitUserEvent, type EventTransaction } from './user-events';
 
@@ -85,6 +85,13 @@ export interface InteractionEngines {
    * (#670) tells the owner through it.
    */
   readonly mailer: EngineMailer;
+  /**
+   * The engines' reset write, for a reset a link an admin mailed or copied
+   * opens (#1388, `account-setup.ts`): the same transaction, event and work
+   * after the commit as a reset round's. Run it inside {@link forRequest},
+   * as a round is: its event reads the request there.
+   */
+  readonly linkResets: Pick<RepositoryAccountResets<EventTransaction>, 'resetThroughLink'>;
 }
 
 /**
@@ -263,36 +270,8 @@ export function createInteractionEngines(
     hostedPages: env.INTERACTION_UI_ENABLED === true,
     passkeys: fastify.passkeySignIn === true,
   });
-  const passwordUpdates = createRepositoryPasswordUpdates(
-    {
-      userCredentials: fastify.repositories.userCredentials,
-      users: fastify.repositories.users,
-      userRequiredActions: fastify.repositories.userRequiredActions,
-    },
-    (work) => fastify.db.transaction(work),
-    {
-      minLength: async (realmId) =>
-        accountPoliciesOf(fastify, await realmOf(realmId)).passwordMinLength,
-      // The one password policy (#634), as registration checks it: NFC, the
-      // minimum length, the blocklist with the address and the service and
-      // realm names as context words, and the score floor.
-      check: async ({ realmId, identifier, password }) => {
-        const realm = await realmOf(realmId);
-        const policies = accountPoliciesOf(fastify, realm);
-        const checked = fastify.passwordValidators
-          .forPolicy({ minLength: policies.passwordMinLength, minScore: policies.passwordMinScore })
-          .check(password, {
-            email: identifier,
-            serviceName: policies.serviceName,
-            realmName: realm.name,
-          });
-        return checked.valid
-          ? { kind: 'accepted', password: checked.password, normalization: checked.normalization }
-          : { kind: 'rejected', reasons: checked.reasons };
-      },
-      hash: (password) => fastify.passwordHasher.hashPassword(password),
-    }
-  );
+  // The one password policy (#634), as registration checks it.
+  const passwordUpdates = createServerPasswordUpdates(fastify);
   /**
    * Record a new account's `user.registered` event: it commits with the
    * account (ADR-019 Decision 8).
@@ -353,7 +332,7 @@ export function createInteractionEngines(
         registered: (input, tx) => recordRegistered(input, tx, 'password'),
       }
     );
-  const resets: AccountResets = createRepositoryAccountResets<EventTransaction>(
+  const resets = createRepositoryAccountResets<EventTransaction>(
     {
       userCredentials: fastify.repositories.userCredentials,
       users: fastify.repositories.users,
@@ -382,7 +361,9 @@ export function createInteractionEngines(
             tx,
             realmId,
             userId,
-            clientId: clientId.length <= EVENT_CLIENT_ID_MAX_LENGTH ? clientId : null,
+            // A reset through a link (#1388) ran for no client.
+            clientId:
+              clientId !== null && clientId.length <= EVENT_CLIENT_ID_MAX_LENGTH ? clientId : null,
             actor: 'user',
           }
         );
@@ -493,6 +474,7 @@ export function createInteractionEngines(
     forRequest: (request, rounds) => roundRequests.run(request, rounds),
     recoveryCodes,
     mailer,
+    linkResets: resets,
   };
 }
 

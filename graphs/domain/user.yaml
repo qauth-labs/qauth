@@ -43,7 +43,7 @@ entities:
 actions:
   User.findById:
     # internal: invoked by core.sign-in-page and core.sign-in-token, with no route and no actor policy
-    source: libs/infra/db/src/lib/repositories/users.repository.ts:207
+    source: libs/infra/db/src/lib/repositories/users.repository.ts:253
     body:
       type: object
       required: [realmId, id]
@@ -58,7 +58,7 @@ actions:
 
   User.updateLastLogin:
     # internal: invoked by core.sign-in-page and core.sign-in-token, with no route and no actor policy
-    source: libs/infra/db/src/lib/repositories/users.repository.ts:277
+    source: libs/infra/db/src/lib/repositories/users.repository.ts:323
     body:
       type: object
       required: [realmId, id]
@@ -71,6 +71,6 @@ actions:
         note: >-
           the id is not a UUID, or names no row in the realm, as for a user deleted after the sign-in read it; the
           sign-in flows answer it with the 404 NotFoundError declares
-        source: libs/infra/db/src/lib/repositories/users.repository.ts:294
+        source: libs/infra/db/src/lib/repositories/users.repository.ts:340
     sideEffects:
       - 'the User gets lastLoginAt = now and updatedAt = now'

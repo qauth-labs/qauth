@@ -10,6 +10,7 @@ import type {
   AccountResetOutcome,
   AccountResets,
 } from '@qauth-labs/server-sign-in-engine';
+import type { PasswordNormalization } from '@qauth-labs/shared-validation';
 
 /**
  * The repositories a reset writes through, by shape, so this library takes
@@ -82,7 +83,8 @@ export type AccountResetTransaction<Tx> = <T>(work: (tx: Tx) => Promise<T>) => P
 /** A reset that committed: whose, and the session epoch it advanced to. */
 export interface CommittedReset {
   readonly realmId: string;
-  readonly clientId: string;
+  /** The client the reset ran for; `null` for a reset an admin's link opened, which has none. */
+  readonly clientId: string | null;
   readonly userId: string;
   /** The normalised address: the password credential's `external_sub`. */
   readonly identifier: string;
@@ -117,6 +119,48 @@ export interface AccountResetPolicy<Tx> {
   committed(reset: CommittedReset): Promise<void>;
 }
 
+/**
+ * A reset a one-time link an admin mailed or copied opens (#1388; ADR-019
+ * Decision 7): the account's password replaced as a reset replaces it, with
+ * the link spent in the same transaction. Whether the account may be reset
+ * through the link (a mailed one: no factor beyond the password that is not
+ * new) is the caller's to read first.
+ */
+export interface LinkReset<Tx> {
+  readonly realmId: string;
+  readonly userId: string;
+  /** The normalised address the password signs in with: its `external_sub`. */
+  readonly identifier: string;
+  /** The new password, in the stored form the password policy's check returned. */
+  readonly password: string;
+  readonly normalization: PasswordNormalization;
+  /**
+   * Whether the link proved the address: one mailed to it did. A copied link
+   * proves nothing, so the reset keeps whatever proof the address had and
+   * marks nothing verified.
+   */
+  readonly addressProved: boolean;
+  /**
+   * Spend the link, in the reset's transaction, once the password is
+   * written: `credentialId` is the password credential it replaced. A throw
+   * rolls the whole reset back, so a link that could not be spent changes
+   * nothing.
+   */
+  readonly redeem: (credentialId: string, tx: Tx) => Promise<void>;
+}
+
+/** The engine's resets, and the reset an admin's link opens, over one write. */
+export interface RepositoryAccountResets<Tx> extends AccountResets {
+  /**
+   * Replace the password through a link (#1388): the same write as the
+   * engine's reset (`reset`), the link spent in its transaction, the same
+   * work after the commit. `subject_mismatch` when the address's password is
+   * not the account's, `account_disabled` for a disabled account; nothing is
+   * written then.
+   */
+  resetThroughLink(input: LinkReset<Tx>): Promise<AccountResetOutcome>;
+}
+
 /** Why a refresh family ends at a reset: the reason its rows record. */
 export const RESET_REFRESH_REVOCATION_REASON = 'password_reset';
 
@@ -138,6 +182,9 @@ export const RESET_REFRESH_REVOCATION_REASON = 'password_reset';
  *   second factor keeps its own;
  * - marks the self-reported `email` attribute verified: the code proved the
  *   mailbox;
+ * - for a reset through a link (`resetThroughLink`, #1388), spends the link.
+ *   A copied link proved no mailbox, so the address keeps the proof it had:
+ *   `email_verified` as it was, and the attribute untouched;
  * - removes the `update_password` required action;
  * - revokes every refresh family of the user;
  * - invalidates every authorization code of the user not yet exchanged: a
@@ -156,48 +203,62 @@ export function createRepositoryAccountResets<Tx>(
   stores: AccountResetRepositories<Tx>,
   transaction: AccountResetTransaction<Tx>,
   policy: AccountResetPolicy<Tx>
-): AccountResets {
+): RepositoryAccountResets<Tx> {
   const now = () => (policy.now === undefined ? Date.now() : policy.now());
-  const resets: AccountResets = {
-    allowed: (input) => policy.allowed(input),
-    async reset({
-      realmId,
-      clientId,
-      userId,
-      identifier,
-      password,
-      normalization,
-    }: AccountReset): Promise<AccountResetOutcome> {
-      const passwordHash = await policy.hash(password);
-      const outcome = await transaction(
-        async (tx): Promise<{ refused: AccountResetOutcome } | { committed: CommittedReset }> => {
-          const credential = await stores.userCredentials.findByRealmProviderSub(
-            realmId,
-            PASSWORD_PROVIDER_TYPE,
-            identifier,
-            tx
-          );
-          if (credential === undefined || credential.userId !== userId) {
-            return { refused: { kind: 'refused', reason: 'subject_mismatch' } };
-          }
-          const user = await stores.users.findById(realmId, userId, tx);
-          if (user === undefined) {
-            return { refused: { kind: 'refused', reason: 'subject_mismatch' } };
-          }
-          if (!user.enabled) return { refused: { kind: 'refused', reason: 'account_disabled' } };
-          if (!passwordCredentialDataSchema.safeParse(credential.credentialData).success) {
-            // Never the data itself: it holds the old hash.
-            throw new Error('malformed credential_data on the password credential to reset');
-          }
-          const updated = await stores.userCredentials.updatePassword(
-            realmId,
-            credential.id,
-            { ...buildPasswordCredentialData(passwordHash, true, normalization) },
-            tx
-          );
-          if (updated === undefined) {
-            throw new Error('the password credential to reset is gone');
-          }
+  /**
+   * The one write of a reset: the steps listed above, and `within` (a link's
+   * redemption) after the password and before the epoch, all in one
+   * transaction. `addressProved` false keeps the address's proof as it was.
+   */
+  const write = async (input: {
+    readonly realmId: string;
+    readonly clientId: string | null;
+    readonly userId: string;
+    readonly identifier: string;
+    readonly password: string;
+    readonly normalization: PasswordNormalization;
+    readonly addressProved: boolean;
+    readonly within?: (credentialId: string, tx: Tx) => Promise<void>;
+  }): Promise<AccountResetOutcome> => {
+    const { realmId, clientId, userId, identifier } = input;
+    const passwordHash = await policy.hash(input.password);
+    const outcome = await transaction(
+      async (tx): Promise<{ refused: AccountResetOutcome } | { committed: CommittedReset }> => {
+        const credential = await stores.userCredentials.findByRealmProviderSub(
+          realmId,
+          PASSWORD_PROVIDER_TYPE,
+          identifier,
+          tx
+        );
+        if (credential === undefined || credential.userId !== userId) {
+          return { refused: { kind: 'refused', reason: 'subject_mismatch' } };
+        }
+        const user = await stores.users.findById(realmId, userId, tx);
+        if (user === undefined) {
+          return { refused: { kind: 'refused', reason: 'subject_mismatch' } };
+        }
+        if (!user.enabled) return { refused: { kind: 'refused', reason: 'account_disabled' } };
+        const data = passwordCredentialDataSchema.safeParse(credential.credentialData);
+        if (!data.success) {
+          // Never the data itself: it holds the old hash.
+          throw new Error('malformed credential_data on the password credential to reset');
+        }
+        const updated = await stores.userCredentials.updatePassword(
+          realmId,
+          credential.id,
+          {
+            ...buildPasswordCredentialData(
+              passwordHash,
+              input.addressProved || data.data.email_verified,
+              input.normalization
+            ),
+          },
+          tx
+        );
+        if (updated === undefined) {
+          throw new Error('the password credential to reset is gone');
+        }
+        if (input.addressProved) {
           await stores.userAttributes.setVerified(
             userId,
             SELF_REPORTED_SOURCE,
@@ -205,29 +266,55 @@ export function createRepositoryAccountResets<Tx>(
             true,
             tx
           );
-          await stores.userRequiredActions.remove(realmId, userId, 'update_password', tx);
-          await stores.refreshTokens.revokeAllForUser(userId, RESET_REFRESH_REVOCATION_REASON, tx);
-          await stores.authorizationCodes.invalidateForUser(userId, tx);
-          const { epoch, advancedAt } = await stores.userSessionEpochs.advance(
-            { realmId, userId, at: now() },
-            tx
-          );
-          const committed: CommittedReset = Object.freeze({
-            realmId,
-            clientId,
-            userId,
-            identifier,
-            epoch,
-            advancedAt,
-          });
-          await policy.recorded(committed, tx);
-          return { committed };
         }
-      );
-      if ('refused' in outcome) return outcome.refused;
-      await policy.committed(outcome.committed);
-      return { kind: 'reset', epoch: outcome.committed.epoch };
-    },
+        if (input.within !== undefined) await input.within(credential.id, tx);
+        await stores.userRequiredActions.remove(realmId, userId, 'update_password', tx);
+        await stores.refreshTokens.revokeAllForUser(userId, RESET_REFRESH_REVOCATION_REASON, tx);
+        await stores.authorizationCodes.invalidateForUser(userId, tx);
+        const { epoch, advancedAt } = await stores.userSessionEpochs.advance(
+          { realmId, userId, at: now() },
+          tx
+        );
+        const committed: CommittedReset = Object.freeze({
+          realmId,
+          clientId,
+          userId,
+          identifier,
+          epoch,
+          advancedAt,
+        });
+        await policy.recorded(committed, tx);
+        return { committed };
+      }
+    );
+    if ('refused' in outcome) return outcome.refused;
+    await policy.committed(outcome.committed);
+    return { kind: 'reset', epoch: outcome.committed.epoch };
+  };
+  const resets: RepositoryAccountResets<Tx> = {
+    allowed: (input) => policy.allowed(input),
+    // The engine's reset: an email code proved the mailbox.
+    reset: ({ realmId, clientId, userId, identifier, password, normalization }: AccountReset) =>
+      write({
+        realmId,
+        clientId,
+        userId,
+        identifier,
+        password,
+        normalization,
+        addressProved: true,
+      }),
+    resetThroughLink: (input) =>
+      write({
+        realmId: input.realmId,
+        clientId: null,
+        userId: input.userId,
+        identifier: input.identifier,
+        password: input.password,
+        normalization: input.normalization,
+        addressProved: input.addressProved,
+        within: input.redeem,
+      }),
   };
   return Object.freeze(resets);
 }

@@ -286,9 +286,39 @@ only a hash of it. Leave `email` out for an account with no address, such as
 one that will sign in with a passkey alone: no mail is sent. A realm that
 cannot send mail refuses an `email` with `409`, and so does an `admin` node
 whose roles are split from `api`: the `admin` role may not decrypt a stored
-secret, so it cannot open the realm's SMTP password or Resend key. The page the
-set-up link opens is not served yet: until it is, the link opens the page of a
-link that is no longer valid, and the person cannot set the account up.
+secret, so it cannot open the realm's SMTP password or Resend key.
+
+The set-up link is `<issuer>/auth/pass?pass=<token>`, on the realm's own host.
+It opens the hosted page that sets the account up: a password, whose sign-in
+address is the one the link went to, and a passkey while passkey sign-in is on
+(`WEBAUTHN_ENABLED`). Opening the link spends nothing, so a mail gateway that
+opens it first leaves it working; storing the password or the passkey spends
+it, once. A mailed link proves the address, so no code is mailed. The person
+is not signed in by the set-up: the page goes on to the account page's
+sign-in, where they sign in with what they set up. A link that was used,
+expired, replaced or damaged, or whose account was disabled or holds an admin
+role, opens one page that says the link is no longer valid; so does a mailed
+set-up link of an account that holds a passkey already. A link copied with `users.links.copy` opens the same page, but proves
+no address itself: unless a mailbox proved the address before, where the
+realm requires a verified account, the first sign-in with its password asks
+for a code sent to the address. The step is the Interaction API's
+`account_setup` ([reference](/reference/interaction-api/)); setting the
+account up records `user.account_set_up`.
+
+The link of an account that holds a password resets it, on the same path: the
+page asks for a new password (the `new_password` step with the purpose
+`reset`), checked by the same policy and breach list. Saving it replaces the
+password as a self-service reset does: every session and refresh token of the
+account ends, so does every sign-in in progress, the account is told at its
+address, and `user.password_reset` is recorded; the link is spent in the same
+transaction. A passkey or an authenticator app the account holds stays. A
+copied reset link works whatever the account holds, since whoever an admin
+handed it to chooses how the account signs in, and proves no address. A
+mailed reset link works only while the account holds no passkey and no
+authenticator app (ADR-017 Decision 8: a mailbox never stands in for them);
+otherwise it opens the page of a link no longer valid and is not spent.
+Copy a link for such an account instead. The person is not signed in by the
+reset either: they sign in with the new password next.
 
 **Edit** (`users.update`; `users.write`). A JSON Merge Patch of the first and
 last name, with `Content-Type: application/merge-patch+json` and the

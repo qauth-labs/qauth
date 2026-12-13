@@ -408,7 +408,7 @@ states:
       DONE:
         target: clearingFailures
         say: 'lastLoginAt is written'
-        source: libs/infra/db/src/lib/repositories/users.repository.ts:284
+        source: libs/infra/db/src/lib/repositories/users.repository.ts:330
       FAIL.gone:
         target: not_found.account_gone
         effect: [waitFloor]
@@ -651,7 +651,7 @@ states:
       lastLoginAt was written. The catch block records user.sign_in_failed with the reason internal_error and waits
       out the floor, as for a store error, and the error handler answers the 404 NotFoundError declares. The refresh
       token stored before stays, though the caller never receives it.
-    source: libs/infra/db/src/lib/repositories/users.repository.ts:294
+    source: libs/infra/db/src/lib/repositories/users.repository.ts:340
     response:
       status: 404
       body:

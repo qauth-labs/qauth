@@ -12,6 +12,8 @@ import { RecoveryCodesScreen } from './recovery/recovery-codes-screen';
 import { RECOVERY_CODE_STEP, RECOVERY_CODES_STEP } from './recovery/steps';
 import { ForgotPasswordScreen } from './reset/forgot-password-screen';
 import { TOTP_STEP, WEBAUTHN_GET_STEP } from './reset/steps';
+import { AccountSetupScreen } from './setup/account-setup-screen';
+import { ACCOUNT_SETUP_STEP } from './setup/steps';
 import { IdentifierScreen } from './sign-in/identifier-screen';
 import { PasswordScreen } from './sign-in/password-screen';
 import { IDENTIFIER_STEP, PASSWORD_RESET_STEP, PASSWORD_STEP } from './sign-in/steps';
@@ -71,7 +73,8 @@ export type CeremonyScreen = ComponentType<ScreenProps>;
  * recovery code, and the reset's factor page) and `webauthn_create` (a
  * registration's passkey-first offer, and the enrolment, offered or
  * required). The TOTP screens (#654): `totp` (a sign-in's code, and the
- * reset's factor page) and `totp_setup`.
+ * reset's factor page) and `totp_setup`. The set-up of an account an admin
+ * created (#1388): `account_setup`, a password or a passkey.
  */
 export const SCREENS: ReadonlyMap<string, CeremonyScreen> = new Map<string, CeremonyScreen>([
   [IDENTIFIER_STEP, IdentifierScreen],
@@ -88,6 +91,7 @@ export const SCREENS: ReadonlyMap<string, CeremonyScreen> = new Map<string, Cere
   [WEBAUTHN_GET_STEP, PasskeyGetScreen],
   [TOTP_STEP, TotpScreen],
   [TOTP_SETUP_STEP, TotpSetupScreen],
+  [ACCOUNT_SETUP_STEP, AccountSetupScreen],
 ]);
 
 /**
@@ -95,13 +99,15 @@ export const SCREENS: ReadonlyMap<string, CeremonyScreen> = new Map<string, Cere
  * read without them is one the page cannot show, so it shows the error page.
  * The consent says what the person would allow from them, and never guesses;
  * the code how many digits it has and why it was sent, the new password the
- * length rule, and the bot challenge its puzzle.
+ * length rule, the bot challenge its puzzle, and the account set-up what it
+ * offers.
  */
 const NEEDS_PARAMS: ReadonlySet<string> = new Set([
   CONSENT_STEP,
   EMAIL_CODE_STEP,
   NEW_PASSWORD_STEP,
   CAPTCHA_STEP,
+  ACCOUNT_SETUP_STEP,
 ]);
 
 /**

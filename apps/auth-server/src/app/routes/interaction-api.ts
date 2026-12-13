@@ -24,12 +24,21 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 
 import { env } from '../../config/env';
 import {
+  accountCeremonies,
   accountRoundOf,
   cancelAccountInteraction,
   engineClientIdOf,
   finishAccountInteraction,
 } from '../helpers/account-interaction';
 import { accountPoliciesOf } from '../helpers/account-policies';
+import {
+  ACCOUNT_SETUP_STEP,
+  type AccountSetupAnswer,
+  type AccountSetupDependencies,
+  accountSetupEndUrl,
+  type AccountSetupResult,
+  decideAccountSetup,
+} from '../helpers/account-setup';
 import {
   ADMIN_ENROLMENT_STEP,
   adminEnrolmentEndUrl,
@@ -52,6 +61,7 @@ import {
   finishConsent,
   switchedSignInStep,
 } from '../helpers/authorization-interaction';
+import { createBackgroundTasks } from '../helpers/background-tasks';
 import {
   cancelLogout,
   finishLogout,
@@ -94,6 +104,7 @@ import { realmRateLimitKey, resolveRealmRateLimitMax } from '../helpers/realm-ra
 import { buildRealmUrl } from '../helpers/realm-url';
 import { requestRealm } from '../helpers/request-realm';
 import { roundEnvironment } from '../helpers/round-limits';
+import { serverPasswordPorts } from '../helpers/server-passwords';
 import { finishHeldUpstreamLink } from '../helpers/upstream-links';
 import {
   type UpstreamProviderCatalog,
@@ -241,13 +252,17 @@ export function parseAnswerForm(text: string): Record<string, string> {
 }
 
 /** The answers that carry a passkey's attestation: 64 KiB bodies (ADR-017 Decision 7). */
-const ATTESTATION_STEP_URNS: readonly unknown[] = [WEBAUTHN_CREATE_STEP_URN, ADMIN_ENROLMENT_STEP];
+const ATTESTATION_STEP_URNS: readonly unknown[] = [
+  WEBAUTHN_CREATE_STEP_URN,
+  ADMIN_ENROLMENT_STEP,
+  ACCOUNT_SETUP_STEP,
+];
 
 /**
- * The bound of a body: 64 KiB for an answer to `webauthn_create` or to
- * `admin_enrolment` (#621), whose passkey registration carries the same
- * attestation, 16 KiB for anything else (ADR-017 Decision 7). The parser
- * already refused anything over 64 KiB.
+ * The bound of a body: 64 KiB for an answer to `webauthn_create`, to
+ * `admin_enrolment` (#621) or to `account_setup` (#1388), whose passkey
+ * registration carries the same attestation, 16 KiB for anything else
+ * (ADR-017 Decision 7). The parser already refused anything over 64 KiB.
  *
  * @throws ContentTooLargeError over the bound
  */
@@ -582,8 +597,13 @@ async function decideAnswer(
     readonly adminEnrolment: (result: Exclude<AdminEnrolmentResult, 'cancelled'>) => void;
     /** How an approval's answer ended it (#617), for the page it ends on. */
     readonly approval: (result: Exclude<ApprovalResult, 'cancelled'>) => void;
+    /** How an account set-up's answer ended it (#1388), for where the browser goes. */
+    readonly accountSetup: (
+      result: Exclude<AccountSetupResult, { readonly kind: 'cancelled' }>
+    ) => void;
   },
-  catalog: UpstreamProviderCatalog
+  catalog: UpstreamProviderCatalog,
+  setup: AccountSetupDependencies
 ): Promise<InteractionDecision> {
   if (state.purpose === 'admin_enrolment') {
     // The enrolment of an admin account (#621) runs no engine round: its one
@@ -591,6 +611,20 @@ async function decideAnswer(
     const read = readAnswer(state.step, answer);
     const { webauthn_response: response } = read.answer as { webauthn_response: string };
     return decideAdminEnrolment(request.server, request, state, response, answered.adminEnrolment);
+  }
+  if (state.purpose === 'account_setup') {
+    // The set-up of an account an admin created (#1388) runs no engine
+    // round: its one step stores the account's first password or passkey,
+    // through the engine's own password check, and nobody signs in.
+    const read = readAnswer(state.step, answer);
+    return decideAccountSetup(
+      request.server,
+      request,
+      state,
+      read.answer as AccountSetupAnswer,
+      answered.accountSetup,
+      setup
+    );
   }
   if (state.purpose === 'approval') {
     // An admin's approval of a security operation (#617) runs no engine
@@ -726,6 +760,15 @@ async function decideAnswer(
 export default async function (fastify: FastifyInstance) {
   const engines = createInteractionEngines(fastify);
   const catalog = upstreamProviderCatalog(fastify);
+  // The sign-in an account set-up hands over to (#1388), as the account
+  // page starts it. Its engines' mail registers a hook, so its tasks are
+  // made here.
+  const ceremonies = accountCeremonies(fastify, createBackgroundTasks(fastify));
+  // A reset through a link (#1388) writes through the engines' reset.
+  const setup: AccountSetupDependencies = {
+    passwords: serverPasswordPorts(fastify),
+    resets: engines.linkResets,
+  };
 
   // The module's own body parsers: JSON and a plain form post, nothing else
   // (another media type is 415). Each keeps the body's size for the bound of
@@ -936,6 +979,7 @@ export default async function (fastify: FastifyInstance) {
       let noticed: StepNotice | undefined;
       let adminEnrolment: Exclude<AdminEnrolmentResult, 'cancelled'> | undefined;
       let approval: Exclude<ApprovalResult, 'cancelled'> | undefined;
+      let accountSetup: Exclude<AccountSetupResult, { readonly kind: 'cancelled' }> | undefined;
       let signedInMethod: SignedInMethod = 'password';
       let target: InteractionAnswerTarget = {
         id: interactionIdOf(request),
@@ -991,8 +1035,12 @@ export default async function (fastify: FastifyInstance) {
               approval: (ended) => {
                 approval = ended;
               },
+              accountSetup: (ended) => {
+                accountSetup = ended;
+              },
             },
-            catalog
+            catalog,
+            setup
           )
         )
       );
@@ -1021,6 +1069,29 @@ export default async function (fastify: FastifyInstance) {
             }
             return respond(request, reply, parsed.encoding, {
               location: adminEnrolmentEndUrl(fastify, request, adminEnrolment),
+            });
+          }
+          if (result.purpose === 'account_setup') {
+            // The set-up ended (#1388). A stored credential goes on to a
+            // sign-in to the account page with it, in this browser: the
+            // set-up signed nobody in (ADR-017 Decisions 5 and 10). A link
+            // that could no longer be used goes to the account page.
+            if (accountSetup === undefined)
+              throw new Error('an account set-up finished without a result');
+            if (accountSetup.kind === 'refused') {
+              return respond(request, reply, parsed.encoding, {
+                location: accountSetupEndUrl(request),
+              });
+            }
+            return respond(request, reply, parsed.encoding, {
+              location: await ceremonies.start(request, reply, {
+                intent: 'sign_in',
+                returnTo: '/ui/account',
+                secrets: result.continuation.secrets,
+                ...(accountSetup.loginHint === undefined
+                  ? {}
+                  : { loginHint: accountSetup.loginHint }),
+              }),
             });
           }
           if (result.purpose === 'approval') {
@@ -1150,7 +1221,10 @@ export default async function (fastify: FastifyInstance) {
                 : result.purpose === 'approval'
                   ? // Nothing was decided: the approval stays pending until it expires (#617).
                     approvalEndUrl(fastify, request, 'cancelled')
-                  : await cancelAuthorization(fastify, request, result.request),
+                  : result.purpose === 'account_setup'
+                    ? // Nothing was stored, and the set-up link works until it expires (#1388).
+                      accountSetupEndUrl(request)
+                    : await cancelAuthorization(fastify, request, result.request),
       });
     }
   );
