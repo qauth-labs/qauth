@@ -143,7 +143,8 @@ test.describe('the fixture password flow, with JavaScript off', () => {
       const message = await failureOf(noJs.run(FLOW, fixture.origin));
       expect(message).toContain(
         'posts to /ui/collect, which is no operation of the Interaction API a form answers ' +
-          '(/interaction/v1-rc.0/{interactionId}/answer, /interaction/v1-rc.0/{interactionId}/cancel)'
+          '(/interaction/v1-rc.0/{interactionId}/answer, /interaction/v1-rc.0/{interactionId}/cancel, ' +
+          '/interaction/v1-rc.0/{interactionId}/locale)'
       );
       expect(fixture.answers).toEqual([]);
     });

@@ -79,6 +79,11 @@
             {
               "name": "all-paths",
               "path": "/ui/interaction/c2lnbi1pbi1wYXRocy1pbnRlcmFjdGlvbi1vZi0zMmI"
+            },
+            {
+              "name": "language-chosen",
+              "path": "/ui/interaction/bGFuZ3VhZ2UtY2hvaWNlLWludGVyYWN0aW9uLTMyYi0",
+              "locale": "en-XA"
             }
           ]
         },

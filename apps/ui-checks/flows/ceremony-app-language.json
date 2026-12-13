@@ -1,0 +1,31 @@
+{
+  "page": "ceremony-app/start",
+  "description": "The language picker with JavaScript off (#1365), with two locales installed (English and the test locale): choosing a language posts it with the step's CSRF value to the Interaction API, which keeps it on the interaction and sends the browser back to the page, now in that language, whatever the browser's Accept-Language says. The next step of the same interaction is shown in it too, and another interaction starts from Accept-Language again. English is chosen first, so the flow starts from the same page however often it runs.",
+  "steps": [
+    { "goto": "/ui/interaction/bGFuZ3VhZ2UtY2hvaWNlLWludGVyYWN0aW9uLTMyYi0" },
+    { "submit": "English" },
+    {
+      "expect": {
+        "url": "/ui/interaction/bGFuZ3VhZ2UtY2hvaWNlLWludGVyYWN0aW9uLTMyYi0",
+        "heading": "Sign in"
+      }
+    },
+    { "submit": "English (Pseudo-Accents)" },
+    {
+      "expect": {
+        "url": "/ui/interaction/bGFuZ3VhZ2UtY2hvaWNlLWludGVyYWN0aW9uLTMyYi0",
+        "heading": "[Šîĝñ îñ öñé]"
+      }
+    },
+    { "fill": { "label": "[Éɱáîļ áððŕéšš öñé]", "value": "alice@example.com" } },
+    { "submit": "[Çöñţîñûé öñé]" },
+    {
+      "expect": {
+        "url": "/ui/interaction/bGFuZ3VhZ2UtY2hvaWNlLXBhc3N3b3JkLTMyLWJ5dGU",
+        "heading": "[Éñţéŕ ýöûŕ þáššŵöŕð öñé ţŵö]"
+      }
+    },
+    { "goto": "/ui/interaction/cGFzc3dvcmQtc3RlcC1pbnRlcmFjdGlvbi1vZi0zMmI" },
+    { "expect": { "heading": "Enter your password" } }
+  ]
+}

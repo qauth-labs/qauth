@@ -13,6 +13,9 @@
  * - `PASSWORD_ID`, at the password step, with "Not you?" (the identifier
  *   step) beside it, and `PASSWORD_REFUSED_ID`, the same step after a wrong
  *   password (`invalid_credentials`);
+ * - `LANGUAGE_ID`, at the identifier step of the interaction whose language
+ *   the picker's flow chooses (#1365), whose address leads to
+ *   `LANGUAGE_PASSWORD_ID`, its password step;
  * - `AGAIN_ID`, at the identifier step of a sign-in the app asked for again
  *   over a browser that is signed in (`add_account` beside it);
  * - `PATHS_ID`, at the identifier step with the paths the screen may show
@@ -189,6 +192,14 @@
  *   than 64 characters is refused (`400`).
  * - "Cancel sign-in" (`/cancel`) sends the browser to the client with
  *   `access_denied`, as the API does.
+ * - The language picker (`/locale`, #1365): with the CSRF value, a language
+ *   tag in the contract's form is kept for the interaction, and a form post
+ *   gets `303` back to its page (JSON, the read as it now is); the step
+ *   reads return it as `chosenLocale`. `LANGUAGE_ID` and
+ *   `LANGUAGE_PASSWORD_ID` are one interaction at two steps, as the auth
+ *   server keeps one across its steps: a choice on either holds for both.
+ *   Another CSRF value is refused (`403`), and another tag (`400`), and
+ *   nothing is kept.
  * - The new password: shorter than 15 characters is refused as `too_short`,
  *   longer than 64 as `too_long`, `password1234567890` as `blocklisted` and
  *   `aaaaaaaaaaaaaaaa` as `too_weak`; any other goes to the client. A
@@ -255,6 +266,14 @@ export const UNKNOWN_STEP_ID = 'dW5rbm93bi1zdGVwLWludGVyYWN0aW9uLWlkLW9mLTM';
 
 /** An interaction at the password step. */
 export const PASSWORD_ID = 'cGFzc3dvcmQtc3RlcC1pbnRlcmFjdGlvbi1vZi0zMmI';
+
+/**
+ * The interaction whose language the picker's flow chooses (#1365), at its
+ * identifier step, and the same interaction at its password step, where the
+ * address leads: the choice made on one holds for both.
+ */
+export const LANGUAGE_ID = 'bGFuZ3VhZ2UtY2hvaWNlLWludGVyYWN0aW9uLTMyYi0';
+export const LANGUAGE_PASSWORD_ID = 'bGFuZ3VhZ2UtY2hvaWNlLXBhc3N3b3JkLTMyLWJ5dGU';
 
 /** An interaction at the password step after a wrong password. */
 export const PASSWORD_REFUSED_ID = 'cGFzc3dvcmQtcmVmdXNlZC1pbnRlcmFjdGlvbi0zMmI';
@@ -912,6 +931,8 @@ const INTERACTIONS: ReadonlyMap<string, StepRead> = new Map([
   [DARK_MODE_OFF_ID, stepRead('identifier', 'disabled')],
   [UNKNOWN_STEP_ID, stepRead('not_a_step', 'enabled')],
   [PASSWORD_ID, stepRead('password', 'enabled', ['identifier'])],
+  [LANGUAGE_ID, stepRead('identifier', 'enabled')],
+  [LANGUAGE_PASSWORD_ID, stepRead('password', 'enabled', ['identifier'])],
   [
     PASSWORD_REFUSED_ID,
     stepRead('password', 'enabled', ['identifier'], {
@@ -1070,16 +1091,31 @@ const SHOWN_ONCE: ReadonlySet<string> = new Set([
   RECOVERY_CODES_ONCE_NO_JS_ID,
 ]);
 
-/** What a stub keeps from one request to the next: the codes a sign-in used, the sets read. */
+/**
+ * What a stub keeps from one request to the next: the codes a sign-in used, the sets read, the
+ * language chosen for each interaction (#1365).
+ */
 interface StubState {
   readonly usedCodes: Set<string>;
   readonly taken: Set<string>;
+  readonly chosen: Map<string, string>;
 }
 
-/** The read of `id` as it stands: a set shown once says `shown` once a read took it. */
+/** The interaction an id's read is a step of: the language flow's two ids are one (#1365). */
+function interactionOf(id: string): string {
+  return id === LANGUAGE_PASSWORD_ID ? LANGUAGE_ID : id;
+}
+
+/**
+ * The read of `id` as it stands: a set shown once says `shown` once a read took it, and a read
+ * names the language chosen for its interaction (`chosenLocale`, #1365).
+ */
 function readOf(id: string, state: StubState): StepRead | undefined {
-  const read = INTERACTIONS.get(id);
-  return read !== undefined && SHOWN_ONCE.has(id) && state.taken.has(id) ? codesRead(true) : read;
+  const known = INTERACTIONS.get(id);
+  const read =
+    known !== undefined && SHOWN_ONCE.has(id) && state.taken.has(id) ? codesRead(true) : known;
+  const chosen = state.chosen.get(interactionOf(id));
+  return read === undefined || chosen === undefined ? read : { ...read, chosenLocale: chosen };
 }
 
 /**
@@ -1436,6 +1472,8 @@ function outcomeOf(
         location: page(hint === ACCOUNT ? SIGN_UP_CODE_HELD_ID : SIGN_UP_CODE_ID),
       };
     }
+    // The language flow's interaction goes on to its own password step (#1365).
+    if (id === LANGUAGE_ID) return { kind: 'go', location: page(LANGUAGE_PASSWORD_ID) };
     return { kind: 'go', location: page(PASSWORD_ID) };
   }
   if (type === EMAIL_CODE) {
@@ -1660,6 +1698,45 @@ async function cancel(request: IncomingMessage, response: ServerResponse): Promi
   response.end(leavePage(CLIENT_DENIED));
 }
 
+/** A language tag in the form the contract's `LocaleRequest.locale` takes. */
+const LOCALE_TAG = /^[a-z]{2,3}(?:-[A-Za-z0-9]{1,8})*$/;
+
+/**
+ * The language picker's post (#1365): with the CSRF value and a tag in the contract's form, the
+ * language is kept for the interaction, and a form post goes back to the page; JSON gets the
+ * read as it now is. Anything else is refused and keeps nothing.
+ */
+async function chooseLocale(
+  request: IncomingMessage,
+  response: ServerResponse,
+  id: string,
+  state: StubState
+): Promise<void> {
+  const text = await bodyOf(request);
+  const json = (request.headers['content-type'] ?? '').startsWith('application/json');
+  let fields: Record<string, unknown>;
+  try {
+    fields = json
+      ? (JSON.parse(text) as Record<string, unknown>)
+      : Object.fromEntries(new URLSearchParams(text));
+  } catch {
+    return problem(response, 400, 'bad_request');
+  }
+  const locale = fields?.['locale'];
+  if (typeof locale !== 'string' || locale.length > 35 || !LOCALE_TAG.test(locale)) {
+    return problem(response, 400, 'bad_request');
+  }
+  if (fields['csrf'] !== CSRF) return problem(response, 403, PROBLEM_CODES[403] ?? 'error');
+  state.chosen.set(interactionOf(id), locale);
+  if (json) {
+    response.writeHead(200, { 'content-type': 'application/json', 'cache-control': 'no-store' });
+    response.end(JSON.stringify({ result: 'step', interaction: readOf(id, state) }));
+    return;
+  }
+  response.writeHead(303, { location: page(id), 'cache-control': 'no-store' });
+  response.end();
+}
+
 /** The page that leads on to `href`, another origin's: a refresh and a link, no script. */
 function leavePage(href: string): string {
   const url = href.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
@@ -1672,7 +1749,7 @@ function leavePage(href: string): string {
 
 /** The stub's server, not yet listening. */
 export function createInteractionStub(): Server {
-  const state: StubState = { usedCodes: new Set(), taken: new Set() };
+  const state: StubState = { usedCodes: new Set(), taken: new Set(), chosen: new Map() };
   return createServer((request, response) => {
     const url = request.url ?? '';
     const [id = '', operation] = url.startsWith(PREFIX) ? url.slice(PREFIX.length).split('/') : [];
@@ -1734,6 +1811,13 @@ export function createInteractionStub(): Server {
       if (request.method === 'POST' && operation === 'cancel') {
         // "Cancel sign-in": the client gets access_denied, through the page that leads on to it.
         cancel(request, response).catch(() => {
+          response.destroy();
+        });
+        return;
+      }
+      if (request.method === 'POST' && operation === 'locale') {
+        // The language picker (#1365): the choice is kept, and the page shown again in it.
+        chooseLocale(request, response, id, state).catch(() => {
           response.destroy();
         });
         return;
