@@ -8,13 +8,13 @@ import {
 import { afterEach, describe, expect, it } from 'vitest';
 import { z } from 'zod';
 
+import { API_FAMILY_PREFIXES } from '../api-conventions/families';
 import {
   familyDocument,
   familyDocumentPath,
   familyTokenSecurity,
   type OpenApiDocument,
 } from '../api-conventions/family-documents';
-import { API_FAMILY_PREFIXES } from '../api-conventions/families';
 import { openapiOptions } from '../openapi-options';
 import familyDocumentRoutes from './family-documents';
 
