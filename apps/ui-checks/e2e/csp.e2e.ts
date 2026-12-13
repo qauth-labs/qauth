@@ -332,7 +332,12 @@ test.describe('a hosted bot challenge', () => {
     [CHALLENGE, ...SECRET_PAGES].includes(undefined),
     'the ceremony app is not among the apps checked'
   );
-  const origin = new URL((CHALLENGE as NonNullable<typeof CHALLENGE>).url).origin;
+  // Read once the suite runs: where the ceremony app is not checked, `CHALLENGE` is undefined
+  // and the skip above keeps this hook from running.
+  let origin = '';
+  test.beforeAll(() => {
+    origin = new URL((CHALLENGE as NonNullable<typeof CHALLENGE>).url).origin;
+  });
 
   test('names the provider hosts in the challenge document’s policy alone', async ({ page }) => {
     await standInProviders(page);
