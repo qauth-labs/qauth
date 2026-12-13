@@ -22,7 +22,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
   CEREMONY_POLICY,
   ceremonyHeaderProblems,
-  CHALLENGE_HOST,
+  CHALLENGE_ORIGIN,
   HASHED_ASSET,
   IMMUTABLE,
   INTERACTION,
@@ -38,14 +38,29 @@ const PROXY_ROOT = join(import.meta.dirname, '..', 'deploy', 'reference', 'proxy
 /** The hashed file the fake app's pages link. */
 const ASSET = '/ui/assets/app-AbCd1234.css';
 
-/** A hosted bot challenge's script host, as `site/bot-challenge.conf` names one. */
-const CHALLENGE = 'https://challenges.example.com';
+/** A hosted bot challenge's challenge host, as `site/bot-challenge.conf` names one (#1021). */
+const CHALLENGE = 'https://challenge.example.net';
 
 /** The interaction page's policy with {@link CHALLENGE} named, as `nginx.conf` builds it. */
 const CHALLENGE_POLICY = CEREMONY_POLICY.replace(
+  'frame-ancestors',
+  `frame-src ${CHALLENGE}; frame-ancestors`
+);
+
+/**
+ * The interaction page's policy as #643 built it: the provider's script hosts in its script and
+ * frame sources, where a password is typed. No longer allowed (#1021).
+ */
+const SCRIPT_HOSTS_POLICY = CEREMONY_POLICY.replace(
   "script-src 'self'",
-  `script-src 'self' ${CHALLENGE}`
-).replace('frame-ancestors', `frame-src 'self' ${CHALLENGE}; frame-ancestors`);
+  "script-src 'self' https://challenges.example.com"
+).replace('frame-ancestors', "frame-src 'self' https://challenges.example.com; frame-ancestors");
+
+/** The challenge host as a frame source, with `'self'` beside it: more than the one origin. */
+const WIDE_FRAME_POLICY = CEREMONY_POLICY.replace(
+  'frame-ancestors',
+  `frame-src 'self' ${CHALLENGE}; frame-ancestors`
+);
 
 /** The ways the fake proxy breaks a rule, by the host a request names. */
 type Fault =
@@ -55,8 +70,10 @@ type Fault =
   | 'passes-the-app-policy'
   | 'adds-a-second-policy'
   | 'repeats-a-directive'
-  | 'names-a-challenge-host'
-  | 'challenge-hosts-everywhere'
+  | 'frames-the-challenge-host'
+  | 'frames-the-challenge-host-everywhere'
+  | 'runs-the-provider-script'
+  | 'frames-more-than-the-challenge-host'
   | 'forgets-the-interaction-page'
   | 'passes-the-app-cache-control'
   | 'passes-the-app-referrer-policy'
@@ -186,10 +203,14 @@ function proxy(fault: Fault, target: string, headers: IncomingHttpHeaders): Answ
     const policy =
       fault === 'repeats-a-directive'
         ? `script-src *; ${CEREMONY_POLICY}`
-        : fault === 'challenge-hosts-everywhere' ||
-            (fault === 'names-a-challenge-host' && interactionPage)
+        : fault === 'frames-the-challenge-host-everywhere' ||
+            (fault === 'frames-the-challenge-host' && interactionPage)
           ? CHALLENGE_POLICY
-          : CEREMONY_POLICY;
+          : fault === 'runs-the-provider-script' && interactionPage
+            ? SCRIPT_HOSTS_POLICY
+            : fault === 'frames-more-than-the-challenge-host' && interactionPage
+              ? WIDE_FRAME_POLICY
+              : CEREMONY_POLICY;
     set.push('content-security-policy', policy);
   }
   if (fault !== 'passes-the-app-referrer-policy') set.push('referrer-policy', 'no-referrer');
@@ -268,8 +289,8 @@ describe('check-proxy', () => {
     expect(results).toHaveLength(TOTAL);
   });
 
-  it('passes an interaction page whose policy names a bot challenge host', async () => {
-    expect(await failing('names-a-challenge-host')).toEqual([]);
+  it('passes an interaction page whose policy frames a bot challenge’s challenge host', async () => {
+    expect(await failing('frames-the-challenge-host')).toEqual([]);
   });
 
   it.each<[Fault, string[]]>([
@@ -303,9 +324,9 @@ describe('check-proxy', () => {
       'repeats-a-directive',
       [...HEADER_CHECKS, `ceremony headers on GET ${ASSET}`, ...PAGE_VARIANTS],
     ],
-    // Only the interaction page may name a bot challenge's hosts.
+    // Only the interaction page may frame the challenge host.
     [
-      'challenge-hosts-everywhere',
+      'frames-the-challenge-host-everywhere',
       [
         `ceremony headers on GET ${PAGE}`,
         'ceremony headers on a /ui/ path no page has',
@@ -313,6 +334,9 @@ describe('check-proxy', () => {
         ...PAGE_VARIANTS,
       ],
     ],
+    // A provider's script never runs where a password is typed (#1021).
+    ['runs-the-provider-script', [`ceremony headers on GET ${INTERACTION}`]],
+    ['frames-more-than-the-challenge-host', [`ceremony headers on GET ${INTERACTION}`]],
     [
       'forgets-the-interaction-page',
       [
@@ -414,14 +438,14 @@ describe('the policy and the asset pattern', () => {
     // matches at the end of the input alone, as `\z` does.
     const pattern = /"~\^111(\/ui\/assets\/[^"]+)\\z"/.exec(nginx)?.[1];
     expect(`^${pattern}$`).toBe(HASHED_ASSET.source.replaceAll('\\/', '/'));
-    expect(nginx).toContain(CHALLENGE_HOST.source.replaceAll('\\/', '/').slice(1, -1));
+    expect(nginx).toContain(CHALLENGE_ORIGIN.source.replaceAll('\\/', '/').slice(1, -1));
   });
 
-  it('allow the interaction policy nginx builds with a bot challenge host, there alone', () => {
+  it('allow the interaction policy nginx builds with a challenge host, there alone', () => {
     const nginx = readFileSync(join(PROXY_ROOT, 'nginx.conf'), 'utf8');
-    const built = /default\s+"([^"]+\$qauth_bot_challenge_sources[^"]+)";/
+    const built = /default\s+"([^"]+\$qauth_bot_challenge_frame_source[^"]+)";/
       .exec(nginx)?.[1]
-      ?.replaceAll('$qauth_bot_challenge_sources', CHALLENGE);
+      ?.replaceAll('$qauth_bot_challenge_frame_source', CHALLENGE);
     const answer = {
       status: 410,
       rawHeaders: [
@@ -438,8 +462,43 @@ describe('the policy and the asset pattern', () => {
     expect(built).toBe(CHALLENGE_POLICY);
     expect(ceremonyHeaderProblems(answer, INTERACTION)).toEqual([]);
     expect(ceremonyHeaderProblems(answer, PAGE)).toEqual([
-      expect.stringContaining(`script-src 'self' ${CHALLENGE}`),
+      expect.stringContaining('an extra frame-src'),
     ]);
+  });
+
+  it('refuse any other frame source, or a script source, on the interaction page', () => {
+    const answer = (policy: string) => ({
+      status: 410,
+      rawHeaders: [
+        'Content-Security-Policy',
+        policy,
+        'Referrer-Policy',
+        'no-referrer',
+        'Cache-Control',
+        'no-store',
+      ],
+      body: '',
+    });
+    for (const policy of [
+      SCRIPT_HOSTS_POLICY,
+      WIDE_FRAME_POLICY,
+      CEREMONY_POLICY.replace(
+        'frame-ancestors',
+        'frame-src https://*.example.net; frame-ancestors'
+      ),
+      CEREMONY_POLICY.replace(
+        'frame-ancestors',
+        `frame-src ${CHALLENGE} https://b.example.net; frame-ancestors`
+      ),
+      CEREMONY_POLICY.replace(
+        'frame-ancestors',
+        'frame-src http://challenge.example.net; frame-ancestors'
+      ),
+      CEREMONY_POLICY.replace('frame-ancestors', `frame-src ${CHALLENGE}/ui/; frame-ancestors`),
+      `${CHALLENGE_POLICY}; frame-src *`,
+    ]) {
+      expect(ceremonyHeaderProblems(answer(policy), INTERACTION), policy).toHaveLength(1);
+    }
   });
 });
 
