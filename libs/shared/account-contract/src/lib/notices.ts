@@ -59,6 +59,11 @@ export const NOTICES = {
     description: 'The sign-in address or the contact address changed; sent to the old address.',
     mandatory: true,
   },
+  setup_link_issued: {
+    description:
+      'An admin issued a one-time link that sets up or resets how the account signs in: the mail is the link when it goes to the contact address, and a notice without it when the admin copied the link to pass on.',
+    mandatory: true,
+  },
   account_linked: {
     description: 'An upstream account was linked, so the account can sign in through it.',
     mandatory: true,
