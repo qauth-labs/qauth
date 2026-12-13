@@ -201,6 +201,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the same for everyone. The identifier step's published answer schema
   accepts the switch answer, which carries no `login_hint`.
 
+- **QAuth logs the TLS key exchange each realm's SMTP relay negotiates**
+  ([#1210], ADR-005). Since [#1188] an SMTP connection offers the hybrid
+  post-quantum X25519MLKEM768 first, but the mail library opened and
+  upgraded its connections itself, so the group the relay chose went
+  unrecorded and the TLS key exchange guide sent operators to
+  `openssl s_client`. Each mail now goes out over the mail library's own
+  SMTP client, whose socket QAuth reads once the session is set up, over
+  TLS from the start (port 465) and after STARTTLS (587) alike. The group of
+  a realm's first mail is logged, again when the relay's answer changes, and
+  again on the first mail after the realm's policies change; a classical one
+  is a warning that names the realm. The certificate check, the group list,
+  the STARTTLS requirement and the address checks are unchanged.
+
 ### Changed
 
 - **A passkey enrolment can name its new passkey** ([#652]). The
@@ -7532,6 +7545,7 @@ It adds migrations 0068 and 0069.
 [#1201]: https://github.com/qauth-labs/qauth/issues/1201
 [#1202]: https://github.com/qauth-labs/qauth/issues/1202
 [#1203]: https://github.com/qauth-labs/qauth/issues/1203
+[#1210]: https://github.com/qauth-labs/qauth/issues/1210
 [#1224]: https://github.com/qauth-labs/qauth/issues/1224
 [#1225]: https://github.com/qauth-labs/qauth/pull/1225
 [#1226]: https://github.com/qauth-labs/qauth/pull/1226
