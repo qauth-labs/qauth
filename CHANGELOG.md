@@ -288,7 +288,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `users.linkedAccounts.delete` remove a passkey, the authenticator app,
   the recovery codes and an upstream or wallet link, and, as a disablement
   does, spend the account's codes, revoke its refresh tokens and end every
-  session. An address change and a removal stop every sign-in in progress. Each change tells the account at its contact address and
+  session. An address change and a removal then stop every sign-in in
+  progress, best effort: a stop that cannot be written is logged. Each change tells the account at its contact address and
   records its event with the admin as the actor: `user.setup_link_issued`,
   `user.identifier_changed`, `user.credential_removed`,
   `user.recovery_codes_removed`, `user.upstream_unlinked` and

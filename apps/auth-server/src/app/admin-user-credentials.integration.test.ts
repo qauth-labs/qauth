@@ -738,6 +738,9 @@ describe('the admin API operations on a user’s credentials (#1323, real contai
     await issueRecoveryCodes(realm.id, userId);
     const upstreamId = await bindUpstream(realm.id, userId);
     const editor = await adminWith('editor', WRITE_SCOPES);
+    // A role that holds users.security, on a token without the security
+    // scope: the scope alone refuses it, before any approval is asked for.
+    const securityAdmin = await adminWith('security-admin', WRITE_SCOPES);
     const base = accountPath(realm.id, userId);
     const { etag } = await read(realm.id, userId, editor);
     const credentialsBefore = await credentialRows(userId);
@@ -753,6 +756,10 @@ describe('the admin API operations on a user’s credentials (#1323, real contai
       const refused = await send(method, path, editor.token, body, { 'if-match': etag });
       expect(refused.statusCode, `${method} ${path}`).toBe(403);
       expect(refused.json()).toMatchObject({ code: 'forbidden' });
+      const scoped = await send(method, path, securityAdmin.token, body, { 'if-match': etag });
+      expect(scoped.statusCode, `${method} ${path}`).toBe(403);
+      expect(scoped.headers['www-authenticate']).toContain('error="insufficient_scope"');
+      expect(scoped.headers['www-authenticate']).toContain('qauth:admin:security');
     }
 
     // Nothing changed, and nothing was mailed for it.
@@ -899,6 +906,12 @@ describe('the admin API operations on a user’s credentials (#1323, real contai
     const passwordId = (await credentialRows(userId)).find((c) => c.provider_type === 'password')
       ?.id as string;
 
+    // Each removal ends the session it finds, whichever route serves it.
+    const expectEnded = async (id: string) =>
+      expect(await sessionsOf(userId)).toContainEqual(
+        expect.objectContaining({ id, revoked_at: expect.anything() })
+      );
+
     // users.get shows the recovery codes, never a code.
     const { account } = await read(realm.id, userId, securityAdmin);
     expect(account.recoveryCodes).toEqual({ issuedAt: expect.any(String), unused: 10 });
@@ -930,24 +943,28 @@ describe('the admin API operations on a user’s credentials (#1323, real contai
     });
 
     // The authenticator app.
+    const totpSession = await session(realm.id, userId);
     const totp = await runApproved(realm.id, userId, securityAdmin, {
       operation: 'users.totp.delete',
       method: 'DELETE',
       path: `${base}/totp`,
     });
     expect(totp.statusCode, totp.body).toBe(200);
+    await expectEnded(totpSession);
     expect(await mailMatching(({ mail }) => mail.template === 'totp_removed')).toMatchObject({
       to: email,
       mail: { by: 'admin' },
     });
 
-    // The recovery codes.
+    // The recovery codes, which a route of their own removes.
+    const codesSession = await session(realm.id, userId);
     const codes = await runApproved(realm.id, userId, securityAdmin, {
       operation: 'users.recoveryCodes.delete',
       method: 'DELETE',
       path: `${base}/recovery-codes`,
     });
     expect(codes.statusCode, codes.body).toBe(200);
+    await expectEnded(codesSession);
     expect(
       await mailMatching(
         ({ mail }) =>
@@ -956,6 +973,7 @@ describe('the admin API operations on a user’s credentials (#1323, real contai
     ).toMatchObject({ to: email });
 
     // The upstream identity, named by the provider's type when no provider is configured.
+    const upstreamSession = await session(realm.id, userId);
     const upstream = await runApproved(realm.id, userId, securityAdmin, {
       operation: 'users.linkedAccounts.delete',
       method: 'DELETE',
@@ -963,12 +981,14 @@ describe('the admin API operations on a user’s credentials (#1323, real contai
       params: { credentialId: upstreamId },
     });
     expect(upstream.statusCode, upstream.body).toBe(200);
+    await expectEnded(upstreamSession);
     expect(await mailMatching(({ mail }) => mail.template === 'upstream_unlinked')).toMatchObject({
       to: email,
       mail: { by: 'admin', providerName: expect.any(String) },
     });
 
     // The wallet binding.
+    const walletSession = await session(realm.id, userId);
     const wallet = await runApproved(realm.id, userId, securityAdmin, {
       operation: 'users.linkedAccounts.delete',
       method: 'DELETE',
@@ -976,6 +996,7 @@ describe('the admin API operations on a user’s credentials (#1323, real contai
       params: { credentialId: walletId },
     });
     expect(wallet.statusCode, wallet.body).toBe(200);
+    await expectEnded(walletSession);
     expect(
       await mailMatching(
         ({ mail }) => mail.template === 'admin_account_change' && mail.change === 'wallet_unlinked'

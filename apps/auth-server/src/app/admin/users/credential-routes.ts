@@ -251,7 +251,14 @@ function mailAfterCommit(
   const server = request.server;
   afterAdminCommit(request, () => {
     tasks.run(async () => {
-      if (!(await realmCanMail(request, realm.id))) return;
+      if (!(await realmCanMail(request, realm.id))) {
+        // The change stands; the operator sees that the person was not told.
+        request.log.warn(
+          { realmId: realm.id },
+          `${failure}: the realm cannot send mail from this server`
+        );
+        return;
+      }
       const result = await server.emailService.sendEngineMail(
         realm.id,
         address,

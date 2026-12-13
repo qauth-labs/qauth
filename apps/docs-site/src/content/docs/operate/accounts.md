@@ -366,7 +366,9 @@ or a wallet binding. Unlike the person's own removal, it does not refuse the
 account's last way in: the person sets the account up again through a link.
 As a disablement does, it spends the account's unredeemed codes, revokes its
 refresh tokens and ends every session, each with a `user.session_revoked`;
-every sign-in in progress stops, and the account is told. An access token
+every sign-in in progress stops at its next round once the change committed
+(a stop that cannot be written is logged, and a sign-in under way may then
+finish), and the account is told. A notice the realm cannot mail is logged. An access token
 already issued works until it expires. No admin operation links an account to
 an upstream or wallet account.
 
