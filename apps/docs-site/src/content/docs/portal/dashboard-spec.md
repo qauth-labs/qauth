@@ -563,18 +563,15 @@ operator to change this."
 > **Since 0.2.0 (#458) nothing writes `audit_logs`.** The auth server records events in the event
 > store, and the upgrade copied the audit rows there. The feed reads the event store, whose reads
 > always take a realm and filter by subject and client. The repository methods below read the
-> table as it stood; it is read-only until a later release drops it.
+> table as it stood in 0.2, and its columns and indexes are cited from the migrations that made
+> it: QAuth 1.0 drops the table and its repository
+> ([#1224](https://github.com/qauth-labs/qauth/issues/1224)).
 
 **Shipped foundation.** The audit-logs repository has four read methods.
-`findByRealmId` (`libs/infra/db/src/lib/repositories/audit-logs.repository.ts:112`),
-`findByRealmAndUserId` (`libs/infra/db/src/lib/repositories/audit-logs.repository.ts:155`) and
-`findByRealmAndActorClientId`
-(`libs/infra/db/src/lib/repositories/audit-logs.repository.ts:218`) are realm-guarded — each adds a
+`findByRealmId`, `findByRealmAndUserId` and `findByRealmAndActorClientId` are realm-guarded — each adds a
 realm predicate over an `innerJoin`. **`findByUserId` is not.** Its conditions are
-`[eq(auditLogs.userId, userId)]` alone, with no realm predicate and no join
-(`libs/infra/db/src/lib/repositories/audit-logs.repository.ts:81`); the guarded sibling
-`findByRealmAndUserId` is the one that adds `eq(users.realmId, realmId)`
-(`libs/infra/db/src/lib/repositories/audit-logs.repository.ts:164`).
+`[eq(auditLogs.userId, userId)]` alone, with no realm predicate and no join; the guarded sibling
+`findByRealmAndUserId` is the one that adds `eq(users.realmId, realmId)`.
 
 That distinction matters for what follows. It is tempting to describe these four as a ready-made,
 uniformly-safe base and reach for whichever one is closest — and one of them is not tenant-scoped at
@@ -584,9 +581,8 @@ actor predicate. What is missing is an HTTP surface **and** a new developer-scop
 method. Nothing here proposes a new data _layer_, but it does propose a fifth finder, and that
 finder must carry its ownership predicate itself rather than inheriting a guarantee from a sibling.
 
-Pagination in the existing options object is **offset-based**: `limit` and `offset`
-(`libs/infra/db/src/lib/repositories/audit-logs.repository.ts:18`, the `FindAuditLogsOptions`
-interface).
+Pagination in the existing options object, the `FindAuditLogsOptions` interface, is
+**offset-based**: `limit` and `offset`.
 
 ### Proposed — `GET /api/audit`
 
@@ -641,8 +637,8 @@ when the client set is empty.
   page 1 and skips others. Deep offsets also degrade. A feed whose second page silently repeats
   its first is the kind of wrong nobody reports.
 - **Why `(created_at, id)` is a valid total order.** `created_at` is epoch milliseconds
-  (`libs/infra/db/src/lib/schema/audit.ts:62`) and can tie. `id` defaults to `uuidv7()`
-  (`libs/infra/db/src/lib/schema/audit.ts:23`), which is time-ordered, so the pair breaks ties in a
+  (`libs/infra/db/drizzle/0000_young_vermin.sql:23`) and can tie. `id` defaults to `uuidv7()`
+  (`libs/infra/db/drizzle/0000_young_vermin.sql:14`), which is time-ordered, so the pair breaks ties in a
   direction consistent with insertion order.
 - **Why opaque.** The encoding must stay free to change — adding a field to it later must not break
   callers who stored one. Opacity is not a security control here; ownership is enforced server-side
@@ -713,13 +709,13 @@ Returning a cursor on a full-but-final page produces a "Load more" button that l
 
 All optional, all `AND`-combined.
 
-| Parameter    | Type                                                | Notes                                                                               |
-| ------------ | --------------------------------------------------- | ----------------------------------------------------------------------------------- |
-| `clientId`   | UUID                                                | `oauth_clients.id`, matching every other per-client path in this API                |
-| `event`      | string, exact match                                 | e.g. `oauth.token.exchange.failure`                                                 |
-| `eventType`  | `auth\|token\|client\|security\|user\|realm\|agent` | The shipped enum (`libs/infra/db/src/lib/repositories/audit-logs.repository.ts:13`) |
-| `success`    | boolean                                             |                                                                                     |
-| `from`, `to` | integer, epoch milliseconds                         | Matches the column's own units                                                      |
+| Parameter    | Type                                                | Notes                                                                |
+| ------------ | --------------------------------------------------- | -------------------------------------------------------------------- |
+| `clientId`   | UUID                                                | `oauth_clients.id`, matching every other per-client path in this API |
+| `event`      | string, exact match                                 | e.g. `oauth.token.exchange.failure`                                  |
+| `eventType`  | `auth\|token\|client\|security\|user\|realm\|agent` | The shipped enum (`libs/infra/db/drizzle/0000_young_vermin.sql:7`)   |
+| `success`    | boolean                                             |                                                                      |
+| `from`, `to` | integer, epoch milliseconds                         | Matches the column's own units                                       |
 
 **Decision — `clientId` is the row UUID, not the public `client_id` string.** Every other
 per-client path in this API takes the UUID — `clientIdParamsSchema` is `z.object({ id: z.uuid() })`
@@ -730,7 +726,7 @@ consistency with the existing surface is the tiebreaker. The response carries bo
 has to guess.
 
 **Decision — time bounds are epoch milliseconds, not ISO-8601.** `created_at` is a `bigint` in
-milliseconds (`libs/infra/db/src/lib/schema/audit.ts:62`). Accepting ISO strings would put a parse
+milliseconds (`libs/infra/db/drizzle/0000_young_vermin.sql:23`). Accepting ISO strings would put a parse
 and a time-zone assumption between the caller and the column, and a boundary that is silently off
 by an offset is the worst kind of filter bug.
 
@@ -758,21 +754,21 @@ Returned per row:
 | `success`         | `success`             |                                                                                                                                                                                     |
 | `createdAt`       | `created_at`          | Epoch milliseconds                                                                                                                                                                  |
 | `client`          | via `oauth_client_id` | A nested `{ id, clientId, name }` — the owning client's UUID, its public `client_id` string, and its name. The feed is cross-client, so a row has to say which client it belongs to |
-| `scopeMode`       | `scope_mode`          | `libs/infra/db/src/lib/schema/audit.ts:60`                                                                                                                                          |
-| `actorClientId`   | `actor_client_id`     | A public client identifier only, never a secret (`libs/infra/db/src/lib/schema/audit.ts:44`)                                                                                        |
-| `delegationChain` | `delegation_chain`    | Ordered public `client_id`s; contains no token, secret or subject material (`libs/infra/db/src/lib/schema/audit.ts:51`)                                                             |
+| `scopeMode`       | `scope_mode`          | `libs/infra/db/drizzle/0006_open_wolfsbane.sql:4`                                                                                                                                   |
+| `actorClientId`   | `actor_client_id`     | A public client identifier only, never a secret (`libs/infra/db/drizzle/0006_open_wolfsbane.sql:2`)                                                                                 |
+| `delegationChain` | `delegation_chain`    | Ordered public `client_id`s; contains no token, secret or subject material (`libs/infra/db/drizzle/0006_open_wolfsbane.sql:3`)                                                      |
 
 Withheld, always, with no query parameter that can turn any of them on:
 
-- **`ip_address`** (`libs/infra/db/src/lib/schema/audit.ts:36`) and **`user_agent`**
-  (`libs/infra/db/src/lib/schema/audit.ts:37`). End-user device and network data. A developer is not
+- **`ip_address`** (`libs/infra/db/drizzle/0000_young_vermin.sql:20`) and **`user_agent`**
+  (`libs/infra/db/drizzle/0000_young_vermin.sql:21`). End-user device and network data. A developer is not
   an operator; the portal is self-service with no operator vetting.
-- **`user_id`** (`libs/infra/db/src/lib/schema/audit.ts:29`) — **omitted entirely, not
+- **`user_id`** (`libs/infra/db/drizzle/0000_young_vermin.sql:15`) — **omitted entirely, not
   pseudonymised.** Omission is the strictly smaller surface, no surface in this specification groups
   or joins by user, and a pseudonym is a stable correlator that would exist purely because it was
   available. If a future feature genuinely needs per-user grouping, adding a pseudonym then is
   additive; removing one that has shipped is a breaking change. Choose the reversible direction.
-- **`metadata`** (`libs/infra/db/src/lib/schema/audit.ts:61`) — withheld wholesale. It is free-form
+- **`metadata`** (`libs/infra/db/drizzle/0000_young_vermin.sql:22`) — withheld wholesale. It is free-form
   `jsonb` written by many call sites with no shared schema (for example
   `apps/auth-server/src/app/routes/clients/index.ts:476`), so its contents cannot be
   redaction-reviewed once and trusted afterwards: a future call site could add end-user data to it
@@ -787,12 +783,12 @@ scope rather than emitting them because they were available.
 The argument for withholding `metadata` — an open namespace that a future call site can extend
 without anyone revisiting this endpoint — applies verbatim to `event`, and the first draft of this
 specification returned `event` unrestricted. It is a `varchar(100)`
-(`libs/infra/db/src/lib/schema/audit.ts:33`) with no enum and no allowlist anywhere in the tree.
+(`libs/infra/db/drizzle/0000_young_vermin.sql:17`) with no enum and no allowlist anywhere in the tree.
 
 The leak is not hypothetical, and it is worth being precise about where it is and is not.
 `delegation_chain`, `actor_client_id` and `scope_mode` are **not** the vector — those columns carry
 public client identifiers and a coarse mode label, and nothing else
-(`libs/infra/db/src/lib/schema/audit.ts:44`, `:51`). The vector is **an open event namespace plus a
+(`libs/infra/db/drizzle/0006_open_wolfsbane.sql:2`, `:3`). The vector is **an open event namespace plus a
 millisecond timestamp.** Client-attributed rows already describe end-user authentication behaviour:
 `oauth.stepup.required` is written with `oauthClientId: client.id` at **six** sites — five in the
 authorize route (`apps/auth-server/src/app/routes/oauth/authorize.ts:354`,
@@ -937,7 +933,7 @@ structural causes and their code anchors.
    for example `apps/auth-server/src/app/routes/oauth/authorize.ts:189` and
    `apps/auth-server/src/app/routes/oauth/token.ts:195`. They have no client to be scoped to.
 3. **Rows belonging to a deleted client.** The FK is `set null` on delete
-   (`libs/infra/db/src/lib/schema/audit.ts:30`), so deleting a client detaches its entire audit
+   (`libs/infra/db/drizzle/0000_young_vermin.sql:169`), so deleting a client detaches its entire audit
    history from the ownership predicate.
 4. **Every row belonging to a dynamically registered or CIMD client**, because those clients carry
    `developerId: null` (`apps/auth-server/src/app/routes/oauth/register.ts:177`,
@@ -970,8 +966,8 @@ promise it does not keep, which is the failure mode this whole page is trying to
 
 The ownership predicate plus the keyset order needs a composite index. The shipped indexes are
 `idx_audit_logs_oauth_client_id` on the FK alone
-(`libs/infra/db/src/lib/schema/audit.ts:66`) and `idx_audit_logs_created_at` on the timestamp alone
-(`libs/infra/db/src/lib/schema/audit.ts:69`); neither supports "this client's rows, newest first"
+(`libs/infra/db/drizzle/0000_young_vermin.sql:186`) and `idx_audit_logs_created_at` on the timestamp alone
+(`libs/infra/db/drizzle/0000_young_vermin.sql:189`); neither supports "this client's rows, newest first"
 without a sort. **Add exactly one index — `idx_audit_logs_client_created_at` on
 `(oauth_client_id, created_at DESC)` — in a migration that lands before the endpoint**; see
 [ordering](#implementation-order-and-dependencies).
@@ -997,18 +993,17 @@ the two existing partial indexes for the metrics tiles. Neither works, and the r
 keeping so it is not re-invented:
 
 - **`idx_audit_logs_failed`** is `(event, created_at) WHERE success = false`
-  (`libs/infra/db/src/lib/schema/audit.ts:71`). A partial index is only usable when the query's
+  (`libs/infra/db/drizzle/0000_young_vermin.sql:191`). A partial index is only usable when the query's
   predicate **implies** the index predicate, and Postgres cannot infer `success = false` from
   `event = 'oauth.token.exchange.failure'` — the naming convention is a project convention, not a
   constraint the planner knows about. The fix is in the query, below.
 - **`idx_audit_logs_actor_client_id`** is `(actor_client_id, created_at) WHERE actor_client_id IS
-  NOT NULL` (`libs/infra/db/src/lib/schema/audit.ts:77`). The "agent actions" count constrains the
+  NOT NULL` (`libs/infra/db/drizzle/0006_open_wolfsbane.sql:5`). The "agent actions" count constrains the
   leading column only with `IS NOT NULL`, which is the index's own partial predicate — so there is
   no range to seek to and the scan degenerates to reading the whole partial index. It also carries
   no ownership column, so every row it returns still needs checking. It is the right index for
   "this specific agent's activity, newest first", which is the query
-  `findByRealmAndActorClientId` was built for
-  (`libs/infra/db/src/lib/repositories/audit-logs.repository.ts:218`) — not for this tile.
+  `findByRealmAndActorClientId` was built for — not for this tile.
 
 ### Proposed — `GET /api/audit/metrics`
 
@@ -1067,7 +1062,7 @@ client and its actor. So under an ownership predicate on `oauth_client_id`, this
 where someone else's agent acted upon the developer's client; no such row exists, because nothing
 writes an `actor_client_id` that differs from the row's `oauth_client_id`. Delegation depth is
 recorded in `delegation_chain`, not by splitting the two columns
-(`libs/infra/db/src/lib/schema/audit.ts:54`).
+(`libs/infra/db/drizzle/0006_open_wolfsbane.sql:3`).
 
 **Decision — "Token failures" is labelled "attributed to your clients" in its helper text.** It
 undercounts: failures recorded before the client is resolved carry no `oauth_client_id` (see

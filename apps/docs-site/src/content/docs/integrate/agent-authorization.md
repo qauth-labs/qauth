@@ -505,8 +505,9 @@ The granted scopes (including every `agent:*` scope) are the event's
 `data.scopes`; `scopeMode` is the rollup over them.
 
 Before 0.2.0 these attributes were columns of the `audit_logs` table
-(`actor_client_id`, `delegation_chain`, `scope_mode`). The table is read-only
-since then; the upgrade copied its rows into the event store.
+(`actor_client_id`, `delegation_chain`, `scope_mode`). Nothing has written the
+table since then, the upgrade to 0.2 copied its rows into the event store, and
+QAuth 1.0 drops it.
 
 ---
 

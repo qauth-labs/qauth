@@ -24,7 +24,7 @@ Standards-aligned security for QAuth: authentication, authorization, rate limiti
 | **Rate limiting** | Per-route and global via `@fastify/rate-limit`; Redis store; env-driven limits                             |
 | **Errors**        | Generic messages for auth failures (no user enumeration); domain errors from `@qauth-labs/shared-errors`   |
 | **Secrets**       | Keys in env/secrets manager; never in images or logs; see ADR-001 for JWT keys                             |
-| **Audit**         | Log auth/token events to `audit_logs` (success/failure, IP, userAgent, metadata)                           |
+| **Audit**         | Record auth/token events in the event store with `emitUserEvent` (ids, never secrets)                      |
 | **Dependencies**  | Run `pnpm audit` (or npm audit); fix or document exceptions; track CVEs                                    |
 
 ## OWASP API Security Top 10:2023 — Checklist
@@ -98,7 +98,7 @@ Standards-aligned security for QAuth: authentication, authorization, rate limiti
 ## Audit Logging
 
 - **Events**: Log auth and token events (e.g. `user.login.failure`, `user.login.success`, token exchange, refresh, logout). Include success/failure, IP, userAgent, and minimal metadata (no secrets).
-- **Storage**: Use `audit_logs` (or equivalent); realm-scoped where applicable. Retain per compliance requirements.
+- **Storage**: The event store (`emitUserEvent`, ADR-019 Decision 8), realm-scoped; event retention deletes user events after the realm's retention.
 - **Integrity**: Prefer append-only; restrict write access to the app; use for forensics and abuse detection.
 
 ## Checklist for Security-Sensitive Changes

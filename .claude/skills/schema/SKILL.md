@@ -137,7 +137,6 @@ Schema lives in `libs/infra/db/src/lib/schema/`:
 | `email_verification_tokens`   | `tokens.ts`                | Token hash + `credential_id` (NOT NULL → `user_credentials.id`; `user_id` dropped in #230)                     |
 | `authorization_codes`         | `tokens.ts`                | OAuth codes: PKCE (S256) challenge, nonce, `resource`, `session_expires_at`, `session_id` (the ID token `sid`) |
 | `refresh_tokens`              | `tokens.ts`                | Refresh tokens: `family_id`, `family_created_at`, `family_session_expires_at` (RFC 9700 family), `resource`    |
-| `audit_logs`                  | `audit.ts`                 | Read-only since #458 (rows copied into `events` by 0031); nothing may write it — `emitUserEvent` instead       |
 | `events`                      | `events.ts`                | Event store: outbox + log (ADR-019 D8); write via `emitUserEvent(request, type, data, { tx })` in auth-server  |
 | `admin_audit_log`             | `admin-audit.ts`           | Admin operations, append-only (triggers), one hash chain per target realm; write via `appendAdminAudit(tx, …)` |
 | `admin_audit_log_checkpoints` | `admin-audit.ts`           | `seq` + `row_hash` of the last row each `admin_audit_log_prune()` removed; the chain verifies from there       |

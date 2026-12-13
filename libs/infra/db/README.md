@@ -269,8 +269,6 @@ Each factory takes a `defaultDb: DbClient`. Methods below take an optional
   - `listByDeveloper(developerId, tx?)`: lists a developer's own clients, scoped strictly by `developer_id` and ordered newest-first. Dynamically registered (RFC 7591 / DCR) clients carry a null `developer_id` and are excluded.
   - `upsertCimdClient(data, tx?)`: idempotent `INSERT ... ON CONFLICT` for Client ID Metadata Document (CIMD) clients keyed by `(realm_id, client_id)`. On conflict it refreshes only the document-derived fields (name, description, redirect URIs, grant/response types, auth method, key set, metadata), can only narrow `enabled`, never names `suspended`, writes `provisioned_by_operator = false` (a CIMD client is never operator-provisioned) and bumps `updatedAt`; identity columns and the secret sentinel are left untouched, so concurrent authorize requests for the same metadata-document `client_id` collapse onto a single row instead of racing a find-then-create.
 - **`createApiKeysRepository(db)`**: Static developer API-key CRUD (ADR-008 §6)
-- **`createAuditLogsRepository(db)`**: Audit-log operations
-  - `create()`, `findByUserId()`, `findByRealmId()`, `findByRealmAndUserId()`, plus realm-isolated filters
 - **`createAdminAuditLogRepository(db, options?)`**: The append-only admin audit log (ADR-019 Decision 7, #448). It takes the root database, not a `DbClient`, because verification opens its own transaction.
   - `appendAdminAudit(tx, entry)` needs the caller's transaction (a `DbTransaction`, not the root database), so the row commits or rolls back with the change it records. It takes the target realm's chain lock (`pg_advisory_xact_lock`), masks the diff with `maskSecrets(change, annotations)` and appends the next row of the realm's chain. `options.afterAppend(tx, record)` runs right after the insert, in the same transaction; it is the hook for the event outbox writer.
   - `verifyAdminAuditChain(realmId)` checks the chain from the oldest retained row, anchored on the newest checkpoint after a prune, and returns the first row that breaks it (`sequence_mismatch`, `prev_hash_mismatch` or `row_hash_mismatch`).
@@ -370,36 +368,6 @@ try {
 }
 ```
 
-#### Audit Log Realm Filtering
-
-`audit_logs` is read-only since #458: the auth server records events in the
-[event store](#event-store), and migration 0031 copied every audit row there.
-The table and its repository stay until a contract migration drops them after
-one release; until then its rows can still be read, filtered by realm:
-
-```typescript
-import { createDatabase } from '@qauth-labs/infra-db';
-import { createAuditLogsRepository } from '@qauth-labs/infra-db';
-
-const { db } = createDatabase({ connectionString: 'postgresql://…' });
-const auditLogsRepo = createAuditLogsRepository(db);
-
-// Get all audit logs for a realm (security: ensures realm isolation)
-const realmLogs = await auditLogsRepo.findByRealmId('realm-123', {
-  limit: 50,
-  eventType: 'auth',
-  success: true,
-});
-
-// Get audit logs for a specific user within a realm
-const userLogs = await auditLogsRepo.findByRealmAndUserId('realm-123', 'user-456', {
-  limit: 20,
-  descending: true,
-});
-```
-
-**Security Note**: Realm filtering ensures that users can only access audit logs from their own realm, preventing cross-realm data leakage.
-
 #### Event Store
 
 The `events` table (migration 0029) is both the transactional outbox and the
@@ -426,6 +394,8 @@ as the time, the realm of the row's user, else its client, else the one its
 metadata names, else the operator realm. `data` holds only the members the
 type declares, and a required member an old row could not supply gets a fixed
 value (`unknown`, `false`, `[]`, `0` or the nil UUID). The copy is idempotent.
+QAuth 1.0 drops `audit_logs` with migration 0102 (#1224), the 1.0 exception to
+the non-destructive migration rule.
 
 ```typescript
 import { createEventsRepository, eventStreamStart } from '@qauth-labs/infra-db';
@@ -715,8 +685,8 @@ table, which role may `SELECT`, `INSERT`, `UPDATE` or `DELETE` it, the columns
 `delivery` reads of tables it may not read whole, and the definer functions
 each role may execute. Its unit test holds the rules that must not drift:
 every table of the schema is in it, `realm_keys` is the signer's alone, only
-the signer writes `realm_public_keys`, no role writes `audit_logs`, and each
-role holds what the grant builders below give it.
+the signer writes `realm_public_keys`, and each role holds what the grant
+builders below give it.
 
 ```bash
 # As the owner of the tables (the migration runner's user), name each role's user
@@ -844,7 +814,6 @@ libs/infra/db/
 │   │   │   ├── authorization-codes.repository.ts
 │   │   │   ├── email-verification-tokens.repository.ts
 │   │   │   ├── api-keys.repository.ts
-│   │   │   ├── audit-logs.repository.ts
 │   │   │   ├── realm-keys.repository.ts  # realm_keys / realm_public_keys (signer only)
 │   │   │   ├── sessions.repository.ts    # sessions (realm-bound lookups)
 │   │   │   └── integration-setup.ts
@@ -854,7 +823,6 @@ libs/infra/db/
 │   │   │   ├── tokens.ts       # email_verification_tokens, authorization_codes, refresh_tokens
 │   │   │   ├── consents.ts     # oauth_consents
 │   │   │   ├── sessions.ts     # sessions, session_clients (ADR-019 Decision 3)
-│   │   │   ├── audit.ts        # audit_logs (read-only since #458)
 │   │   │   ├── admin-audit.ts  # admin_audit_log, admin_audit_log_checkpoints (ADR-019 Decision 7)
 │   │   │   ├── roles.ts        # roles, user_roles (currently unused)
 │   │   │   ├── keys.ts         # realm_keys, realm_public_keys (ADR-019 Decision 9)
@@ -924,7 +892,6 @@ libs/infra/db/
 
 - **sessions**: Browser sessions (ADR-019 Decision 3, #468): one row per account signed in on one browser, in one realm. The `id` (`uuidv7()`) is the session's `sid`. Holds the authentication (`auth_time`, `amr`, `assurance_level`), the address and user agent at creation, `last_seen_at`, the absolute end `expires_at`, and `revoked_at` with `revoked_reason` (set together). `(user_id, realm_id)` references `users (id, realm_id)`, so a session never names a user of another realm. Not stored here: the cookie, the CSRF values and the consent scopes. The auth server writes it through the session service (#469) at every browser sign-in and reads it whenever it resolves the session cookie (#488)
 - **session_clients**: The clients a session has served, keyed by `(session_id, oauth_client_id)`, for back-channel logout. Written in the transaction that mints an authorization code, under a share lock on the live session (`recordClient`, #549); read by session, by user or by client within a realm, for live sessions only. Revoking the session deletes its rows and returns them; deleting the session or the client deletes them too
-- **audit_logs**: The audit log of the releases before the event store; read-only since #458, its rows copied into `events`
 - **api_keys**: Environment-gated static developer API keys (ADR-008 §6)
 - **roles**: Role-based access control (currently unused)
 - **user_roles**: User-role assignments

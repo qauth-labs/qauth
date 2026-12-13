@@ -39,15 +39,6 @@ Enum "realm_host_kind" {
   "endpoint" [note: "An extra name for server-to-server callers; API routes only"]
 }
 
-Enum "audit_event_type" {
-  "auth" [note: "Authentication events (login, logout, register)"]
-  "token" [note: "Token events (issued, refreshed, revoked)"]
-  "client" [note: "Client events (created, updated, deleted)"]
-  "security" [note: "Security events (failed login, suspicious activity)"]
-  "user" [note: "User management events"]
-  "realm" [note: "Realm management events"]
-}
-
 Enum "admin_actor_kind" {
   "human_admin" [note: "An admin account, signed in with a passkey"]
   "service_account" [note: "An operator-realm service account (client_credentials)"]
@@ -291,30 +282,6 @@ Table "refresh_tokens" {
     user_id [name: "idx_refresh_tokens_user_id"]
     oauth_client_id [name: "idx_refresh_tokens_oauth_client_id"]
     (user_id, expires_at) [name: "idx_refresh_tokens_user_active", note: "Partial index: WHERE revoked = false"]
-  }
-}
-
-Table "audit_logs" {
-  "id" uuid [pk, default: `uuidv7()`]
-  "user_id" uuid [ref: > users.id, note: "Nullable for system events"]
-  "oauth_client_id" uuid [ref: > oauth_clients.id, note: "Nullable for system events"]
-  "event" varchar(100) [not null, note: "e.g., 'user.login', 'user.register', 'token.issued'"]
-  "event_type" "audit_event_type" [not null]
-  "success" boolean [not null, default: true]
-  "ip_address" varchar(45) [note: "IPv6 compatible"]
-  "user_agent" text
-  "metadata" jsonb [note: "Additional event data"]
-  "created_at" bigint [not null, default: `EXTRACT(EPOCH FROM NOW())::bigint * 1000`]
-
-  Indexes {
-    user_id [name: "idx_audit_logs_user_id"]
-    oauth_client_id [name: "idx_audit_logs_oauth_client_id"]
-    event_type [name: "idx_audit_logs_event_type"]
-    event [name: "idx_audit_logs_event"]
-    created_at [name: "idx_audit_logs_created_at"]
-    (user_id, event, created_at) [name: "idx_audit_logs_user_event"]
-    (event, created_at) [name: "idx_audit_logs_failed", note: "Partial index: WHERE success = false"]
-    ip_address [name: "idx_audit_logs_ip_address"]
   }
 }
 
@@ -565,7 +532,6 @@ Table "user_roles" {
 // - Multiple authorization codes
 // - Multiple refresh tokens
 // - Multiple sessions
-// - Multiple audit logs
 // - Multiple OAuth clients (as developer)
 // - Multiple roles (via user_roles)
 
@@ -575,4 +541,3 @@ Table "user_roles" {
 // - Multiple refresh tokens (via oauth_client_id)
 // - Multiple sessions served (via session_clients)
 // - Multiple roles (client-specific, via oauth_client_id)
-// - Multiple audit logs (via oauth_client_id)

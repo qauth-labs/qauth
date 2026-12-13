@@ -92,7 +92,8 @@ apart.
 > (`token.issued`, `token.request_failed`) in the event store, never through the
 > logger. An alert built on an `oauth.token.exchange.success` log line will never
 > fire — read the event store for those instead. Since 0.2.0 nothing writes the
-> `audit_logs` table; it stays read-only until a later release drops it.
+> `audit_logs` table, and QAuth 1.0 drops it
+> ([Upgrades](/operate/upgrades/#export-audit_logs-first-if-you-need-its-history)).
 
 Each emitted line carries:
 
@@ -103,7 +104,7 @@ Each emitted line carries:
   the raw address, to avoid account enumeration. Passwords/tokens are never
   logged.
 
-These structured logs complement the durable `audit_logs` database trail.
+These structured logs complement the durable record in the event store.
 
 ## Failed-Login Tracking & Lockout
 

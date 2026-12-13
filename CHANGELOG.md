@@ -476,6 +476,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   table. It locks `sessions` while it builds them
   ([Upgrades](https://docs.qauth.dev/operate/upgrades/#migration-0097-locks-sessions-while-it-builds-two-indexes)).
 
+### Removed
+
+- **The `audit_logs` table** ([#1224], ADR-018 §5, ADR-019 Decision 8).
+  **Breaking.** Migration 0102 drops it, with its rows, its indexes and its
+  column type `audit_event_type`: the 1.0 exception to the non-destructive
+  migration rule, listed in `libs/infra/db/drizzle/policy-exceptions.json`.
+  Nothing has written the table since 0.2 ([#458]); migration 0031 copied its
+  rows into the event store, where event retention ([#536]) deletes them after
+  a realm's user event retention. `@qauth-labs/infra-db` no longer exports
+  `auditLogs`, `auditLogsRelations`, `auditEventTypeEnum` or
+  `createAuditLogsRepository` and its types, and the db plugin builds no
+  `auditLogs` repository.
+  **Action for operators**: if you need history older than your realms' user
+  event retention, or the rows migration 0031 could not map to an event type,
+  export the table before you upgrade, for example with
+  `pg_dump --table=audit_logs`
+  ([Upgrades](https://docs.qauth.dev/operate/upgrades/#export-audit_logs-first-if-you-need-its-history)).
+  A view of your own over the table stops the migration until you drop it,
+  and a node of 0.1, which still writes the table, fails those writes once the
+  migration has run.
+
 ### Fixed
 
 - **An `id_token_hint` ends the browser's session at logout again, with

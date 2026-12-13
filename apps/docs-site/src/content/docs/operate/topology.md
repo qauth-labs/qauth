@@ -246,7 +246,6 @@ What the grants give, from the map in
 | `realm_keys`             | `signer` alone reads and writes it.                                                                           |
 | `realm_public_keys`      | Every role reads it; only `signer` writes it.                                                                 |
 | `events`                 | `web`, `api` and `admin` only insert, and read their own rows through functions; `delivery` reads and prunes. |
-| `audit_logs`             | No role: it has no writer since #458.                                                                         |
 | `admin_grants`           | `web`, `api` and `admin` read it; no role writes it.                                                          |
 | `service_accounts`       | `web`, `api` and `admin` read it; no role writes it: the host's `service-accounts` command does.              |
 | The outbox and its queue | `delivery`, with only the columns of `realms`, `oauth_clients` and the stream subjects it reads.              |

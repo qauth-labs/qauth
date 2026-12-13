@@ -172,7 +172,8 @@ deletes them like any other user event, so for history older than the
 retention `audit_logs` is the only copy. QAuth 1.0 drops the table
 ([#1224](https://github.com/qauth-labs/qauth/issues/1224)). An operator who
 needs that history exports the table before upgrading to 1.0, for example with
-`pg_dump --table=audit_logs`.
+`pg_dump --table=audit_logs`
+([Upgrades](/operate/upgrades/#export-audit_logs-first-if-you-need-its-history)).
 
 ## See also
 

@@ -1,9 +1,9 @@
 ---
 title: Upgrades
-description: How to upgrade QAuth — back up the database, run the new version's migration runner, start the new version — the upgrade from 0.1 to 0.2 with its hosts, keys, sessions and roles, and the history of migration 0011, the destructive ADR-002 identity migration.
+description: How to upgrade QAuth — back up the database, run the new version's migration runner, start the new version — the upgrade from 0.1 to 0.2 with its hosts, keys, sessions and roles, the upgrade to 1.0, which drops the old audit table, and the history of migration 0011, the destructive ADR-002 identity migration.
 sidebar:
   order: 7
-lastVerified: '2026-12-10'
+lastVerified: '2026-12-13'
 ---
 
 Every upgrade takes the same three steps: back up the database, run the new
@@ -120,9 +120,10 @@ server logs a warning with the number of newer migrations and starts.
 
 ### Release notes that need more than these steps
 
-Read the release's `CHANGELOG.md` entry before you upgrade. Two upgrades need
-more: the upgrade from 0.1 to 0.2, in the next section, and migration 0011 in
-QAuth's history, at the end of this page.
+Read the release's `CHANGELOG.md` entry before you upgrade. Three upgrades
+need more: the upgrade from 0.1 to 0.2, in the next section, the upgrade from
+0.2 to 1.0 after it, and migration 0011 in QAuth's history, at the end of this
+page.
 
 ## Upgrading from 0.1 to 0.2
 
@@ -2866,6 +2867,51 @@ deployment with more than 20 does not see every `kid` in the log. Nothing needs
 doing for the upgrade. To clear a warning, rotate the key, which makes a
 3072-bit one, or configure or import a key of at least 3072 bits; the
 `token_signing` keys rotate on their own.
+
+## Upgrading from 0.2 to 1.0
+
+1.0 is a major release, the one kind of release in which
+[ADR-018 §5](/reference/records/adr/018-1-0-scope-and-stability/#5-the-stability-contract)
+lets a migration drop a table. It drops one: the audit table that nothing has
+written since 0.2.
+
+### Export `audit_logs` first if you need its history
+
+Migration 0102 drops the `audit_logs` table, with its rows
+([#1224](https://github.com/qauth-labs/qauth/issues/1224)). Since 0.2 the auth
+server records what a person or a client did in the event store, and migration
+0031 copied the table's rows there. That copy does not keep everything:
+
+- Event retention deletes a realm's user events, the copied rows among them,
+  after the realm's user event retention, 90 days by default
+  ([Observability → Event retention](/operate/observability/#event-retention)).
+  For anything older, `audit_logs` is the only copy.
+- Migration 0031 copied no row whose event name it could not map to an event
+  type. Those rows are only in `audit_logs`.
+
+If you need that history, export the table before you run the 1.0 migration
+runner. The backup of [step 1](#1-back-up-the-database) holds it too, but a
+backup comes back whole or not at all; an export of the table alone is one you
+can read later:
+
+```bash
+# Adjust host, container and credentials to your deployment.
+docker exec qauth-postgres pg_dump -U qauth -d qauth --table=audit_logs -f /tmp/audit_logs.sql
+docker cp qauth-postgres:/tmp/audit_logs.sql ./audit_logs.sql
+```
+
+Keep it where you keep your database backups: its rows hold IP addresses, user
+agents and, on refused sign-ins, the email address typed.
+
+The migration drops the table without `CASCADE`. A view or another object of
+your own that depends on `audit_logs` stops it, and nothing changes: the error
+names the object. Drop that object, once you have exported what you need, and
+run the migration runner again.
+
+During a rolling upgrade, nodes of 0.2 keep working on the migrated database:
+none reads or writes the table. A node of 0.1 still writes it, and every
+request that does fails once the migration has run, so stop the nodes of 0.1
+before you run the migration runner.
 
 ## Upgrading within 1.x
 
