@@ -61,6 +61,17 @@ describe('the approval operations (#512)', () => {
         permissions: ['approvals.read'],
       });
       expect(registry.get('approvals.cancel')?.class).toBe('security');
+      // The two lists (#1321): reads, never filed for an approval.
+      expect(registry.get('approvals.list')).toMatchObject({
+        class: 'read',
+        effects: [],
+        permissions: ['approvals.read'],
+      });
+      expect(registry.get('securityOperations.list')).toMatchObject({
+        class: 'read',
+        effects: [],
+        permissions: ['realms.read'],
+      });
     }
   });
 

@@ -24,6 +24,13 @@ import { approvalStanding, approvalVersion, callerAccount } from './standing';
  * - `approvals.get` reads one, with `approvals.read`. Only its requester, an
  *   account that approved it and one that may still approve it read it;
  *   anyone else gets 404.
+ * - `approvals.list` lists the ones the caller may read, with
+ *   `approvals.read` (#1321): its own requests, those awaiting its approval,
+ *   by status, each with whether the caller may approve it and, if not, why.
+ * - `securityOperations.list` lists the security operations of the registry
+ *   (#1321), whose ids a realm's mandatory two-admin set
+ *   (`admin.twoAdminMandatoryOperations`) names, with `realms.read`, which
+ *   reads that set.
  *
  * Approving happens through the factor (`approvals.approve`, `./engine.ts`),
  * on the approval page, never through an admin route.
@@ -39,6 +46,8 @@ export const APPROVAL_OPERATION_IDS = Object.freeze({
   create: 'approvals.create',
   get: 'approvals.get',
   cancel: 'approvals.cancel',
+  list: 'approvals.list',
+  listSecurityOperations: 'securityOperations.list',
 } as const);
 
 /** Marks the `classify` functions the engine made, across module copies. */
@@ -175,6 +184,22 @@ export function approvalOperationDefinitions(
       permissions: ['approvals.read'],
       description:
         'Read an approval request: its requester, an approver of it, or an admin who may approve it.',
+    },
+    {
+      id: APPROVAL_OPERATION_IDS.list,
+      class: 'read',
+      effects: [],
+      permissions: ['approvals.read'],
+      description:
+        'List the approval requests the caller may read, newest first: its own requests, those awaiting its approval, by status, each with whether the caller may approve it and, if not, why.',
+    },
+    {
+      id: APPROVAL_OPERATION_IDS.listSecurityOperations,
+      class: 'read',
+      effects: [],
+      permissions: ['realms.read'],
+      description:
+        "List the server's security operations, with their effects: the operation ids a realm's mandatory two-admin set (admin.twoAdminMandatoryOperations) names.",
     },
     {
       id: APPROVAL_OPERATION_IDS.cancel,
