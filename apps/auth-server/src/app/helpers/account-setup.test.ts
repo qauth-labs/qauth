@@ -126,7 +126,10 @@ function fakeServer(link: LinkShape = {}, passkeySignIn = true) {
       findByRealmProviderSub: vi.fn(async () => undefined as Record<string, unknown> | undefined),
       create: vi.fn(async (input: Record<string, unknown>) => ({ id: CREDENTIAL_ID, ...input })),
     },
-    userAttributes: { upsertMany: vi.fn(async () => []) },
+    userAttributes: {
+      upsertMany: vi.fn(async () => []),
+      findVerifiedByUserIdAndKey: vi.fn(async () => [] as Record<string, unknown>[]),
+    },
     events: { emit: vi.fn(async () => 'event-id') },
     adminGrants: { recordSecurityChange: vi.fn(async () => 0) },
   };
@@ -362,6 +365,52 @@ describe('opening a set-up link (startAccountSetup)', () => {
     expect(started).toEqual({ kind: 'refused' });
   });
 
+  it('names a passkey by its handle, and offers no password, for an address a sign-in cannot take', async () => {
+    const long = `${'a'.repeat(250)}@example.com`;
+    const { fastify, request } = fakeServer({ address: long });
+    const provider = fakeProvider();
+
+    await startAccountSetup(fastify, request, reply, TOKEN, {
+      passwords: fakePasswords(),
+      provider: provider as never,
+    });
+
+    const input = startAccountSetupInteraction.mock.calls[0]?.[2] as {
+      request: Record<string, unknown>;
+      step: { params: Record<string, unknown> };
+      personal: Record<string, unknown>;
+    };
+    expect(Object.keys(input.step.params)).toEqual(['options']);
+    expect(input.request['address']).toBeUndefined();
+    expect(input.personal['identifier']).toBeUndefined();
+    const { user } = (provider.startRegistration.mock.calls[0] as unknown[])[0] as {
+      user: { name: string; displayName: string };
+    };
+    expect(user.name).not.toContain('@');
+    expect(user.name.length).toBeLessThanOrEqual(64);
+    expect(user.displayName).toBe(user.name);
+  });
+
+  it('names a passkey by the first 64 units of an address the grammar cannot show whole', async () => {
+    const address = `${'b'.repeat(70)}@example.com`;
+    const { fastify, request } = fakeServer({ address });
+    const provider = fakeProvider();
+
+    await startAccountSetup(fastify, request, reply, TOKEN, {
+      passwords: fakePasswords(),
+      provider: provider as never,
+    });
+
+    const input = startAccountSetupInteraction.mock.calls[0]?.[2] as {
+      personal: Record<string, unknown>;
+    };
+    expect(input.personal['identifier']).toBe(address);
+    const { user } = (provider.startRegistration.mock.calls[0] as unknown[])[0] as {
+      user: { name: string };
+    };
+    expect(user.name).toBe(address.slice(0, 64));
+  });
+
   it('lets a copied link add to an account that holds a passkey and no password', async () => {
     const { fastify, request, repositories } = fakeServer({ delivery: 'copy' });
     repositories.userCredentials.findAllByUserId.mockResolvedValue([
@@ -451,6 +500,40 @@ describe('answering the set-up step (decideAccountSetup)', () => {
       [expect.objectContaining({ verified: false })],
       TX
     );
+  });
+
+  it('keeps the proof an address already has through a copied link', async () => {
+    const server = fakeServer({ delivery: 'copy' });
+    server.repositories.userAttributes.findVerifiedByUserIdAndKey.mockResolvedValue([
+      { source: 'self_reported', attrKey: 'email', attrValue: ADDRESS, expiresAt: null },
+    ]);
+
+    await decide(server, { new_password: GOOD_PASSWORD }, { delivery: 'copy' });
+
+    const [created] = server.repositories.userCredentials.create.mock.calls[0] as [
+      Record<string, unknown>,
+    ];
+    expect(created).toMatchObject({ credentialData: { email_verified: true } });
+    expect(server.repositories.userAttributes.upsertMany).toHaveBeenCalledWith(
+      USER_ID,
+      [expect.objectContaining({ attrValue: ADDRESS, verified: true })],
+      TX
+    );
+  });
+
+  it("does not take another address's proof, or another source's, through a copied link", async () => {
+    const server = fakeServer({ delivery: 'copy' });
+    server.repositories.userAttributes.findVerifiedByUserIdAndKey.mockResolvedValue([
+      { source: 'self_reported', attrKey: 'email', attrValue: 'old@example.com', expiresAt: null },
+      { source: 'upstream:idp', attrKey: 'email', attrValue: ADDRESS, expiresAt: null },
+    ]);
+
+    await decide(server, { new_password: GOOD_PASSWORD }, { delivery: 'copy' });
+
+    const [created] = server.repositories.userCredentials.create.mock.calls[0] as [
+      Record<string, unknown>,
+    ];
+    expect(created).toMatchObject({ credentialData: { email_verified: false } });
   });
 
   it('shows the step again with the reasons of a refused password, storing nothing', async () => {

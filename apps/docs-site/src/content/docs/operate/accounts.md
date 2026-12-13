@@ -296,9 +296,11 @@ opens it first leaves it working; storing the password or the passkey spends
 it, once. A mailed link proves the address, so no code is mailed. The person
 is not signed in by the set-up: the page goes on to the account page's
 sign-in, where they sign in with what they set up. A link that was used,
-expired, replaced or damaged, or whose account was disabled or has a password
-already, opens one page that says the link is no longer valid. A link copied
-with `users.links.copy` opens the same page, but proves no address: where the
+expired, replaced or damaged, or whose account was disabled, holds an admin
+role or has a password already, opens one page that says the link is no
+longer valid; so does a mailed link of an account that holds a passkey
+already. A link copied with `users.links.copy` opens the same page, but proves
+no address itself: unless a mailbox proved the address before, where the
 realm requires a verified account, the first sign-in with its password asks
 for a code sent to the address. The step is the Interaction API's
 `account_setup` ([reference](/reference/interaction-api/)); setting the

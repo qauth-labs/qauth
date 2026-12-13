@@ -136,7 +136,7 @@ const DISPLAY_TEXT = new RegExp(DISPLAY_TEXT_PATTERN, 'u');
  * grammar counts them, never cut inside a surrogate pair. A value that is
  * left blank, or that the grammar still refuses, gives `fallback`.
  */
-function displayName(value: string, fallback: string): string {
+export function displayName(value: string, fallback: string): string {
   let cleaned = value
     .replace(/[<>\p{C}]/gu, '')
     .replace(HANGUL_FILLERS, '')

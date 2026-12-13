@@ -340,10 +340,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   one password policy and breach list, shared with the reset and the
   registration; a passkey through the WebAuthn provider. A mailed link proves
   the address (the password's `email_verified` and the `email` attribute), so
-  no code is mailed; a copied one proves none. A used, expired, replaced,
-  damaged or other realm's link, and one whose account is disabled or holds a
-  password (or, mailed, any credential), gets the one page of a link no longer
-  valid. The set-up signs nobody in: the browser goes on to the account
+  no code is mailed; a copied one proves none itself, and keeps a proof the
+  address already has. A used, expired, replaced, damaged or other realm's
+  link, and one whose account is disabled, an admin's or holds a password (or,
+  mailed, any credential), gets the one page of a link no longer valid. The set-up signs nobody in: the browser goes on to the account
   page's sign-in. The token, the link and the address are in no event, log,
   redirect or answer. Setting up records `user.account_set_up` (and a
   passkey `user.credential_added`); `interaction.created` names the new

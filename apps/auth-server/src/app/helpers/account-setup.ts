@@ -49,6 +49,7 @@ import { storePasskeyEnrolment } from './passkey-enrolment';
 import {
   accountNameOf,
   createRedisWebAuthnChallenges,
+  displayName,
   relyingPartyNameOf,
 } from './passkey-sign-in';
 import { buildRealmUrl } from './realm-url';
@@ -86,7 +87,8 @@ import { passkeyCeremonyOrigins } from './webauthn-relying-party';
  *    redeems the link once, and only while the account may still be set up
  *    through it (`user_invitations_redeem`, migration 0101). A mailed link
  *    proved the address: the password's `email_verified` and the `email`
- *    attribute are true, and no code is mailed. A copied one proved none.
+ *    attribute are true, and no code is mailed. A copied one proves none
+ *    itself, and keeps a proof the address already has.
  * 3. A stored credential finishes the interaction, and the browser goes on to
  *    a sign-in to the account page ({@link AccountSetupResult} `set_up`),
  *    where the person signs in with what they set up: the set-up itself
@@ -110,6 +112,13 @@ export type AccountSetupResult =
 
 /** Why a start was refused: logged, never answered. */
 type StartRefusal = 'malformed' | 'not_redeemable' | 'account' | 'credential' | 'nothing_offered';
+
+/**
+ * The longest address the sign-in's identifier step takes: the step
+ * grammar's account identifier (`accountIdentifier`, 254 UTF-16 units),
+ * which is also the most the set-up step's personal data holds.
+ */
+const SIGN_IN_IDENTIFIER_MAX_LENGTH = 254;
 
 /** What {@link startAccountSetup} did. */
 export type AccountSetupStart =
@@ -206,7 +215,9 @@ async function setupStep(
     personal['identifier'] = held.address;
   }
   if (held.ceremony !== undefined && held.userHandle !== undefined) {
-    const name = held.address ?? accountNameOf(held.userHandle);
+    // The user entity names the account by its address when the grammar's
+    // display text holds it, and by its handle otherwise.
+    const name = displayName(held.address ?? '', accountNameOf(held.userHandle));
     const started = await deps.provider.startRegistration({
       transactionId: transactionOf(realm.id, held.ceremony),
       purpose: 'sign-in',
@@ -304,6 +315,14 @@ export async function startAccountSetup(
       request.log.info(
         { accountSetupPassword: 'address_taken' },
         'a set-up link offers no password: another account signs in with its address'
+      );
+      address = undefined;
+    } else if (address.length > SIGN_IN_IDENTIFIER_MAX_LENGTH) {
+      // The sign-in's identifier step takes no longer address, so a password
+      // that signs in with this one could never be used.
+      request.log.info(
+        { accountSetupPassword: 'address_too_long' },
+        'a set-up link offers no password: its address is longer than a sign-in takes'
       );
       address = undefined;
     }
@@ -446,11 +465,11 @@ export async function decideAccountSetup(
       );
     }
     const passwordHash = await fastify.passwordHasher.hashPassword(verdict.password);
-    const mailed = held.delivery === 'mail';
     try {
       return await finish(
         () =>
           fastify.db.transaction(async (tx) => {
+            const proved = await addressProvedBy(fastify, held, address, tx);
             const credential = await fastify.repositories.userCredentials.create(
               {
                 realmId: realm.id,
@@ -458,13 +477,13 @@ export async function decideAccountSetup(
                 providerType: PASSWORD_PROVIDER_TYPE,
                 externalSub: address,
                 credentialData: {
-                  ...buildPasswordCredentialData(passwordHash, mailed, verdict.normalization),
+                  ...buildPasswordCredentialData(passwordHash, proved, verdict.normalization),
                 },
               },
               tx
             );
             await redeem(fastify, realm.id, held, credential.id, tx);
-            await recordAddress(fastify, held, address, mailed, tx);
+            await recordAddress(fastify, held, address, proved, tx);
             await emitUserEvent(
               request,
               'urn:qauth:event:user.account_set_up:v1-rc.0',
@@ -519,7 +538,8 @@ export async function decideAccountSetup(
             recorded: async (credential, tx) => {
               await redeem(fastify, realm.id, held, credential.id, tx);
               if (held.address !== undefined) {
-                await recordAddress(fastify, held, held.address, held.delivery === 'mail', tx);
+                const proved = await addressProvedBy(fastify, held, held.address, tx);
+                await recordAddress(fastify, held, held.address, proved, tx);
               }
               const data = webauthnCredentialDataSchema.safeParse(credential.credentialData);
               await emitUserEvent(
@@ -592,8 +612,39 @@ async function redeem(
 }
 
 /**
+ * Whether the address is proved once the set-up stores its credential: by
+ * this link when it was mailed there, or by a mailbox before, which left the
+ * self-reported `email` attribute verified at this very address (a mailed
+ * link of the account's earlier set-up, or the address's own verification).
+ * A copied link proves nothing itself, but never takes back a proof the
+ * address already has. Only the address's own proof counts, never an
+ * operator's verification of the account.
+ */
+async function addressProvedBy(
+  fastify: FastifyInstance,
+  held: AccountSetupRequest,
+  address: string,
+  tx: SetupTransaction
+): Promise<boolean> {
+  if (held.delivery === 'mail') return true;
+  const now = Date.now();
+  const rows = await fastify.repositories.userAttributes.findVerifiedByUserIdAndKey(
+    held.userId,
+    EMAIL_ATTR_KEY,
+    tx
+  );
+  return rows.some(
+    (row) =>
+      row.source === SELF_REPORTED_SOURCE &&
+      row.attrValue === address &&
+      (row.expiresAt === null || row.expiresAt > now)
+  );
+}
+
+/**
  * The account's address as the email claim reads it (#229): the
- * self-reported `email` attribute, verified when a mailed link proved it.
+ * self-reported `email` attribute, verified when the address is proved
+ * ({@link addressProvedBy}).
  */
 async function recordAddress(
   fastify: FastifyInstance,
