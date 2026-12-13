@@ -1,10 +1,22 @@
+import type { AdminApprovalForApprover } from '@qauth-labs/fastify-plugin-db';
 import type { FastifyInstance } from 'fastify';
 
 import { accountCredentialRefusal } from '../../helpers/account-validity';
 import type { RealmRow } from '../../helpers/request-realm';
 import { isServiceAccountUser } from '../../helpers/service-accounts';
+import type { ApprovalFactor } from './factor';
 import type { ApprovalAccount } from './standing';
-import { approverRecord, approverRefusal, grantGivesApprove } from './two-admin';
+import {
+  type ApprovalRequestRecord,
+  type ApproverRecord,
+  approverRecord,
+  type ApproverRefusal,
+  approverRefusal,
+  grantGivesApprove,
+  loadApprover,
+  type LoadedApprover,
+  sharedWithAnEarlierApprover,
+} from './two-admin';
 
 /**
  * WHO COULD GIVE A SECOND APPROVAL OF A REQUEST ON A REALM, COUNTED
@@ -183,4 +195,168 @@ export async function eligibleApproverCount(
   input: EligibleApproversInput
 ): Promise<number> {
   return (await eligibleApprovers(fastify, input)).visible;
+}
+
+/** A transaction of the repositories, or none. */
+type Transaction = EligibleApproversInput['tx'] | undefined;
+
+/** What the two-admin rule reads of one approval: the request it is for, and the approvals it holds. */
+export type ApprovalUnderRule = Pick<
+  AdminApprovalForApprover,
+  | 'realmId'
+  | 'requesterKind'
+  | 'requesterRealmId'
+  | 'requesterId'
+  | 'createdAt'
+  | 'operationId'
+  | 'approvals'
+>;
+
+/** The request `approval` is for, as the two-admin rule reads it. */
+export function approvalRequestOf(approval: ApprovalUnderRule): ApprovalRequestRecord {
+  return {
+    realmId: approval.realmId,
+    requester: {
+      realmId: approval.requesterRealmId,
+      accountId: approval.requesterId,
+      kind: approval.requesterKind,
+    },
+    createdAt: approval.createdAt,
+  };
+}
+
+/** Rules 1 to 4 on an approver as `loadApprover` read it, with `credential` for rule 4. */
+function refusalOfLoaded(
+  loaded: LoadedApprover | undefined,
+  approval: ApprovalUnderRule,
+  targetRealm: Pick<RealmRow, 'id'>,
+  credential: ApproverRecord['credential'],
+  now: number
+): ApproverRefusal | null {
+  if (loaded === undefined) return 'no-approval-right';
+  return approverRefusal(
+    { ...loaded.record, credential },
+    approvalRequestOf(approval),
+    targetRealm,
+    now
+  );
+}
+
+/**
+ * Why the two-admin rule refuses `approver` an approval of `approval` at
+ * `now`, an approval of an account other than its requester, or `null` when
+ * it may give one: rules 1 to 3, and rule 4 once `credential` is known
+ * (`./two-admin.ts`). The approval engine asks it before an approver's factor
+ * is challenged; {@link approverJudge} asks the same of many approvals.
+ */
+export async function approverRefusalOf(
+  fastify: FastifyInstance,
+  input: {
+    readonly approval: ApprovalUnderRule;
+    readonly approver: ApprovalAccount;
+    /** The realm the approval acts on. */
+    readonly targetRealm: Pick<RealmRow, 'id' | 'isOperator'>;
+    readonly credential: ApproverRecord['credential'];
+    readonly now: number;
+    readonly tx?: Transaction;
+  }
+): Promise<ApproverRefusal | null> {
+  const loaded = await loadApprover(fastify, input.approver, input.targetRealm, {
+    ...(input.tx === undefined ? {} : { tx: input.tx }),
+    operationId: input.approval.operationId,
+  });
+  return refusalOfLoaded(loaded, input.approval, input.targetRealm, input.credential, input.now);
+}
+
+/**
+ * Rule 4 for an approver that holds `credentialIds`, before it picks one: the
+ * credential it could approve `approval` with, judged as
+ * {@link ApproverRecord}'s `credential`. The first that is neither registered
+ * to the requester's account nor shared with an earlier approver
+ * (`sharedWithAnEarlierApprover`); failing that, one only shared, which rule
+ * 4 refuses as `approver-credential`; failing that, one registered to the
+ * requester (`requester-credential`). `null`, rule 4 not judged, when the
+ * approver holds none the factor knows: the approval page asks again.
+ */
+async function bestCredential(
+  factor: ApprovalFactor,
+  credentialIds: readonly string[],
+  approval: ApprovalUnderRule
+): Promise<ApproverRecord['credential']> {
+  const requester = { realmId: approval.requesterRealmId, accountId: approval.requesterId };
+  let best: NonNullable<ApproverRecord['credential']> | null = null;
+  for (const credentialId of credentialIds) {
+    const judged = {
+      registeredToRequester: await factor.isRegisteredTo(credentialId, requester),
+      sharedWithAnEarlierApprover: await sharedWithAnEarlierApprover(
+        factor,
+        credentialId,
+        approval.approvals
+      ),
+    };
+    if (!judged.registeredToRequester && !judged.sharedWithAnEarlierApprover) return judged;
+    if (best === null || (best.registeredToRequester && !judged.registeredToRequester)) {
+      best = judged;
+    }
+  }
+  return best;
+}
+
+/** One approver, judged against approval after approval ({@link approverJudge}). */
+export interface ApproverJudge {
+  /**
+   * Why the two-admin rule refuses the approver an approval of `approval` at
+   * `now`, or `null` when it may give one, as {@link approverRefusalOf}
+   * answers; rule 4 with the credential it could give it with
+   * ({@link bestCredential}) when the deployment has a factor.
+   */
+  refusal(approval: ApprovalUnderRule, now: number): Promise<ApproverRefusal | null>;
+}
+
+/**
+ * The two-admin rule for one approver across many approvals of
+ * `targetRealm`, as the approval list asks it (`approvals.list`, #1321):
+ * rules 1 to 3 as {@link approverRefusalOf} judges them, reading the account
+ * and its grants once per operation, and rule 4 against every credential the
+ * deployment's factor holds for the account, read once. Without a factor
+ * (until the passkey factor ships, #623), rule 4 is not judged: no approval
+ * page takes an approval then.
+ */
+export function approverJudge(
+  fastify: FastifyInstance,
+  input: {
+    readonly approver: ApprovalAccount;
+    readonly targetRealm: Pick<RealmRow, 'id' | 'isOperator'>;
+    readonly factor: ApprovalFactor | null;
+    readonly tx?: Transaction;
+  }
+): ApproverJudge {
+  const { approver, targetRealm, factor } = input;
+  const loads = new Map<string, Promise<LoadedApprover | undefined>>();
+  const loaded = (operationId: string) => {
+    let load = loads.get(operationId);
+    if (load === undefined) {
+      load = loadApprover(fastify, approver, targetRealm, {
+        ...(input.tx === undefined ? {} : { tx: input.tx }),
+        operationId,
+      });
+      loads.set(operationId, load);
+    }
+    return load;
+  };
+  let credentialIds: Promise<readonly string[]> | undefined;
+  return {
+    async refusal(approval, now) {
+      const record = await loaded(approval.operationId);
+      let credential: ApproverRecord['credential'] = null;
+      if (factor !== null && record !== undefined) {
+        credentialIds ??= factor.credentialsOf({
+          realmId: approver.realmId,
+          accountId: approver.accountId,
+        });
+        credential = await bestCredential(factor, await credentialIds, approval);
+      }
+      return refusalOfLoaded(record, approval, targetRealm, credential, now);
+    },
+  };
 }

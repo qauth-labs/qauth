@@ -108,6 +108,9 @@ describe('the test approval factor (#512)', () => {
     expect(await factor.isRegisteredTo(shared, alice)).toBe(true);
     expect(await factor.isRegisteredTo(shared, bob)).toBe(true);
     expect(await factor.isRegisteredTo(credentialOf(bob), alice)).toBe(false);
+    // What each could answer with (#1321): its own, and one registered to it too.
+    expect(await factor.credentialsOf(alice)).toEqual([credentialOf(alice)]);
+    expect(await factor.credentialsOf(bob)).toEqual([credentialOf(bob), shared]);
   });
 
   it('derives each challenge afresh, and refuses a forged signature', async () => {
