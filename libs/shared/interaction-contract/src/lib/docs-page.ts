@@ -21,7 +21,7 @@ import { STEPS } from './steps';
  */
 
 /** The date the page's prose was last checked; change it with the prose. */
-export const INTERACTION_PAGE_LAST_VERIFIED = '2026-11-13';
+export const INTERACTION_PAGE_LAST_VERIFIED = '2026-12-13';
 
 /** The shared test vectors of the built-in proof of work, by their path in the repository. */
 export const PROOF_OF_WORK_VECTORS_PATH = 'test-vectors/interaction/proof-of-work.json';
@@ -128,6 +128,8 @@ An answer is ${code('application/json')} or a plain HTML form post (${code('appl
 A form post gets the same as a ${code('303 See Other')}, but for a final redirect that leaves the realm origin, such as to the client's ${code('redirect_uri')} or to an upstream provider: that gets ${code('200')} with a page of the realm origin (${code('text/html')}) that leads on to it by itself, with a ${code('<meta http-equiv="refresh">')} and a plain link, and carries no script (#619). Chromium and WebKit apply ${code('form-action')} to the redirects after a form post, so a page whose policy allows only ${code("'self'")} could not follow a ${code('303')} there. Anything the API refuses is an **error**: a problem document (below).
 
 An answer naming ${code('identifier')} ("Not you?") or ${code('add_account')} ("Use another account") where the current step offers it as an alternative is the account switch (#619): it is checked as any answer is, the flow cookie and the CSRF value included, then it ends the interaction and gets the final redirect to the ceremony page of a new interaction for the same authorization request. A switch the step does not offer is ${code('invalid_answer')}. Where the screen shows no account, an ${code('identifier')} answer is the ordinary one, with its ${code('login_hint')}, and switches nothing: to the identifier step itself, and beside the passkey a passkey-first round asks for before anyone gave an identifier (#651). The two steps' descriptions say which sessions each ends.
+
+A page may let the person choose the language of its pages (#1365): ${code('interactions.locale.set')} takes the chosen BCP 47 tag with the CSRF value, as a form post or as JSON, and every later step read returns it as ${code('chosenLocale')}. It answers no step: the step, its CSRF value and the interaction's expiry stay as they were. A page shows itself in the chosen language when it has a locale that serves it, before the browser's ${code('Accept-Language')}, and the choice ends with the interaction, or with the interactions that continue the same authorization request, such as the consent after a sign-in. No address chooses a language: a page reads no query parameter or cookie for it, so a crafted link cannot choose the language of someone else's sign-in page.
 
 A ${code('notice')} is carried once: by the result of the JSON answer, or, after a form post, by the next step read; every later read carries none. It names no account, and before a factor succeeded it is the same for every identifier (ADR-017 Decision 4). An upstream provider's callback that refuses while the interaction is live, and a refused upstream link, come back the same way, as the ${code('upstream')} and ${code('upstream_link')} steps' ${code('error')} (#1081, #1106): the auth server shows no page of its own for them. A step read with an ${code('error')} carries the ${code('trace_id')} of the request that refused the step, which may be that callback rather than an answer, so a page shows it as it shows a problem document's.`,
     `## Steps

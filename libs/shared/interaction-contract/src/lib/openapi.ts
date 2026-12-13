@@ -14,6 +14,7 @@ import {
   EXAMPLE_UNVERIFIED_CLIENT,
   interactionIdSchema,
   interactionSchema,
+  localeRequestSchema,
   nextStepResultSchema,
   personalDataSchema,
   problemSchema,
@@ -598,6 +599,52 @@ function paths() {
         },
       },
     },
+    [`${base}/locale`]: {
+      post: {
+        operationId: 'interactions.locale.set',
+        summary: 'Choose the language of the interaction’s pages',
+        description: `Keep the language the person chose for the pages of this interaction (#1365), with the CSRF value of the step read: every step read returns it as \`chosenLocale\` from then on, and a page shows itself in it when it has a locale that serves it. It answers no step: the current step, its CSRF value and the interaction’s expiry stay as they were, so the step’s own form still answers it, and a choice made again replaces the last one. ${FORM_ENCODING_NOTE} A \`locale\` that is not a tag in the form of the \`uiLocales\` items gets 400 \`bad_request\`, and a finished or expired interaction 410 \`interaction_expired\`, as an answer does; nothing is written then. While another answer to the step is being processed, nothing is written either, and the result is the step as it now is.`,
+        tags: ['Interaction'],
+        'x-qauth-stability': 'stable',
+        ...requirements(true, true),
+        parameters: [interactionIdParameter],
+        requestBody: {
+          required: true,
+          content: {
+            'application/json': {
+              schema: ref('LocaleRequest'),
+              example: { csrf: EXAMPLE_CSRF, locale: 'de' },
+            },
+            'application/x-www-form-urlencoded': { schema: ref('LocaleRequest') },
+          },
+        },
+        responses: {
+          '200': {
+            description:
+              'For a JSON request: the current step, as a step read now returns it, with the choice as `chosenLocale`.',
+            headers: NO_STORE,
+            content: {
+              'application/json': {
+                schema: ref('NextStepResult'),
+                example: {
+                  result: 'step',
+                  interaction: {
+                    ...exampleInteraction(stepNamed('identifier'), { withError: false }),
+                    chosenLocale: 'de',
+                  },
+                },
+              },
+            },
+          },
+          '303': {
+            description:
+              'For a form post: the interaction’s ceremony page on the realm origin, where the step is read again, now in the chosen language.',
+            headers: { ...NO_STORE, Location: { $ref: '#/components/headers/Location' } },
+          },
+          ...problemResponses([400, 403, 410, 413, 415, 421, 429, 500, 503]),
+        },
+      },
+    },
   };
 }
 
@@ -686,6 +733,7 @@ export function buildInteractionOpenApi(): OpenApiDocument {
         ['NextStepResult', nextStepResultSchema],
         ['RedirectResult', redirectResultSchema],
         ['CancelRequest', cancelRequestSchema],
+        ['LocaleRequest', localeRequestSchema],
         ['PersonalData', personalDataSchema],
         [
           'StepPersonalData',

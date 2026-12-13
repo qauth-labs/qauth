@@ -34,6 +34,8 @@ export interface Interaction {
   brand: Brand;
   /** The `ui_locales` of the authorization request, validated, in order. */
   uiLocales?: string[];
+  /** The language the person chose on a page of this interaction (`interactions.locale.set`, #1365): one BCP 47 tag. A page shows itself in it when it has a locale that serves the tag, before the languages of the browser’s `Accept-Language`, and falls back as it would without it when it has none. The choice lives and ends with the interaction, and with the interactions that continue the same authorization request: the consent after a sign-in, a user switch. It is no setting of the account, and a new interaction starts without it. Absent until the person chooses, so a page that does not know the member reads the same step as before. `uiLocales` keeps its meaning: what the client asked for. */
+  chosenLocale?: string;
   /** When the interaction expires. */
   expiresAt: string;
   /** Where an answer that finishes the authorization leads: the origin of the client’s `redirect_uri` (`https://app.example.com`), or a native app’s scheme (`com.example.app:`), as a CSP source. A page that answers this interaction with a form need not allow it in `form-action`: a JSON answer’s page navigates there itself, and a form answer whose redirect leaves the realm origin gets a page of the realm origin that leads on there (#619), since Chromium and WebKit apply `form-action` to the redirects after a form post, so a policy that allows only `'self'` works. A page may still allow it. Present on an authorization’s interaction; absent when every answer stays on the realm origin. */
@@ -172,6 +174,13 @@ export interface RedirectResult {
 /** Cancel the interaction. The client gets `access_denied` with its `state` and `iss`; a logout ends with the person still signed in. */
 export interface CancelRequest {
   csrf: Csrf;
+}
+
+/** Choose the language of the interaction’s pages (#1365): the step read returns it as `chosenLocale` from then on. */
+export interface LocaleRequest {
+  csrf: Csrf;
+  /** The language chosen: one BCP 47 tag, in the form `uiLocales` items have. A page offers the languages it can show itself in; the server checks the form of the tag and nothing else, so a tag no page can show changes nothing a page shows. */
+  locale: string;
 }
 
 /** The personal data of the current step: only the browser that holds the flow cookie reads it. */
@@ -1162,6 +1171,25 @@ export interface Operations {
       503: Problem;
     };
   };
+  'interactions.locale.set': {
+    method: 'POST';
+    path: '/interaction/v1-rc.0/{interactionId}/locale';
+    pathParams: { interactionId: InteractionId };
+    requestBody: LocaleRequest;
+    responses: {
+      200: NextStepResult;
+      303: undefined;
+      400: Problem;
+      403: Problem;
+      410: Problem;
+      413: Problem;
+      415: Problem;
+      421: Problem;
+      429: Problem;
+      500: Problem;
+      503: Problem;
+    };
+  };
 }
 
 /** What each operation needs, from the document's `x-qauth-flow-cookie` and `x-qauth-csrf`. */
@@ -1217,6 +1245,14 @@ export const OPERATIONS = {
   'interactions.cancel': {
     method: 'POST',
     path: '/interaction/v1-rc.0/{interactionId}/cancel',
+    pathPatterns: { interactionId: '^[A-Za-z0-9_-]{43}$' },
+    flowCookie: true,
+    csrf: true,
+    statuses: [200, 303, 400, 403, 410, 413, 415, 421, 429, 500, 503],
+  },
+  'interactions.locale.set': {
+    method: 'POST',
+    path: '/interaction/v1-rc.0/{interactionId}/locale',
     pathPatterns: { interactionId: '^[A-Za-z0-9_-]{43}$' },
     flowCookie: true,
     csrf: true,
@@ -1311,6 +1347,19 @@ export function createInteractionClient(options: InteractionClientOptions = {}) 
       callOperation<Operations['interactions.cancel']>(
         options,
         OPERATIONS['interactions.cancel'],
+        pathParams,
+        body,
+        init
+      ),
+    /** Choose the language of the interaction’s pages: `interactions.locale.set`. */
+    interactionsLocaleSet: (
+      pathParams: Operations['interactions.locale.set']['pathParams'],
+      body: Operations['interactions.locale.set']['requestBody'],
+      init?: CallInit
+    ) =>
+      callOperation<Operations['interactions.locale.set']>(
+        options,
+        OPERATIONS['interactions.locale.set'],
         pathParams,
         body,
         init

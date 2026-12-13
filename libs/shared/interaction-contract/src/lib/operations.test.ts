@@ -53,7 +53,7 @@ const variantsOf = (schema: JsonSchema): JsonSchema[] => {
 };
 
 describe('the Interaction API operations', () => {
-  it('are the four of #590, read, read personal data, answer, cancel, the download of #650 and the QR code of #654', () => {
+  it('are the four of #590, read, read personal data, answer, cancel, the download of #650, the QR code and key of #654 and the language choice of #1365', () => {
     expect(operations.map(({ operation }) => operation['operationId'])).toEqual([
       'interactions.get',
       'interactions.personal.get',
@@ -62,6 +62,7 @@ describe('the Interaction API operations', () => {
       'interactions.totpKey.get',
       'interactions.answer',
       'interactions.cancel',
+      'interactions.locale.set',
     ]);
   });
 
@@ -119,6 +120,7 @@ describe('the Interaction API operations', () => {
       'interactions.totpKey.get': ['required', 'none'],
       'interactions.answer': ['required', 'required'],
       'interactions.cancel': ['required', 'required'],
+      'interactions.locale.set': ['required', 'required'],
     });
   });
 
@@ -334,6 +336,53 @@ describe('the client display data and the problem body', () => {
     expect(interaction({ ...consentRead, client: unverified })).toBe(false);
     expect(interaction(consentRead)).toBe(false);
     expect(interaction({ ...base, client: unverified }), describeErrors(interaction)).toBe(true);
+  });
+
+  it('take a language choice as one tag in the form of uiLocales, and return it as chosenLocale (#1365)', () => {
+    const choice = validator.schema('LocaleRequest');
+    const csrf = 'cGVyLXN0ZXAtY3NyZi12YWx1ZS1vZi0zMi1ieXRlcyE';
+    for (const locale of ['de', 'en-XA', 'de-CH-1996', 'zh-Hant-TW']) {
+      expect(choice({ csrf, locale }), `${locale}\n${describeErrors(choice)}`).toBe(true);
+    }
+    for (const locale of [
+      '',
+      'd',
+      'DE',
+      'de_DE',
+      'de-',
+      'de-CH;q=1',
+      'x-private',
+      `de-${'a1b2c3d4-'.repeat(4)}a`,
+    ]) {
+      expect(choice({ csrf, locale }), locale).toBe(false);
+    }
+    expect(choice({ locale: 'de' })).toBe(false);
+    expect(choice({ csrf, locale: 'de', lang: 'fr' })).toBe(false);
+    expect(choice({ csrf, locale: ['de'] })).toBe(false);
+    const uiLocale = (
+      (schemas['Interaction']?.['properties'] as Record<string, JsonSchema>)['uiLocales']?.[
+        'items'
+      ] as JsonSchema
+    )['pattern'];
+    const properties = (name: string) =>
+      schemas[name]?.['properties'] as Record<string, JsonSchema>;
+    expect(properties('LocaleRequest')['locale']?.['pattern']).toBe(uiLocale);
+    expect(properties('Interaction')['chosenLocale']?.['pattern']).toBe(uiLocale);
+    expect(schemas['Interaction']?.['required']).not.toContain('chosenLocale');
+
+    const interaction = validator.schema('Interaction');
+    const password = 'urn:qauth:ia:password:v1-rc.0';
+    const read = {
+      step: password,
+      alternatives: [],
+      params: { [password]: {} },
+      csrf,
+      brand: { font: 'system', darkMode: 'enabled' },
+      expiresAt: '2026-10-26T10:00:00Z',
+    };
+    expect(interaction({ ...read, chosenLocale: 'de' }), describeErrors(interaction)).toBe(true);
+    expect(interaction({ ...read, chosenLocale: 'de,fr' })).toBe(false);
+    expect(interaction({ ...read, chosenLocale: ['de'] })).toBe(false);
   });
 
   it('refuse a problem document that carries prose', () => {
