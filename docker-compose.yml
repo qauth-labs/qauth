@@ -607,11 +607,11 @@ services:
       # proxy has the proxy's address and shares one step-read limit, which
       # one client can spend for all.
       CEREMONY_TRUST_PROXY: ${CEREMONY_TRUST_PROXY:-${QAUTH_NETWORK_PREFIX:-172.30.80}.20}
-      # A hosted bot challenge (#1021): the origin of the challenge host its
-      # frame is served from, never a realm host (the proxy's
-      # site/bot-challenge.conf names the same). Blank is unset, and a hosted
-      # challenge then shows its error state.
-      CEREMONY_CHALLENGE_ORIGIN:
+      # A hosted bot challenge (#1021): the origin of the challenge host the
+      # captcha step's page frames the provider from, a host of its own and
+      # never a realm host; the proxy's site/bot-challenge.conf names the same.
+      # Unset by default, and a hosted challenge then shows its error state.
+      CEREMONY_CHALLENGE_ORIGIN: ${CEREMONY_CHALLENGE_ORIGIN:-}
     # Bounded memory, and back up after a crash or an out-of-memory kill.
     mem_limit: 256m
     restart: unless-stopped

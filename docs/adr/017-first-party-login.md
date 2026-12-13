@@ -295,6 +295,12 @@
 > browser session behind the code is live. The refresh grant keeps it only while the profile
 > resolves and that session is live, and the session's end caps it whatever `sso_max_lifespan`
 > says. Decision 9 is edited in place.
+>
+> **Amended 2026-12-13** with #1021, the maintainer's decision of that day: a hosted provider's
+> script runs in a frame on a challenge host of its own, never on a hosted page. The 2026-10-19
+> amendment let it run on the sign-up and sign-in pages, and the proxy could not keep it there: a
+> password reset, consent and the logout confirmation share their path. Decision 7 is edited in
+> place; ADR-019 Decision 5 carries the page rules.
 
 ## Context
 
@@ -1160,13 +1166,14 @@ values):
     comes back as `captcha_token`.
   - An operator may add their own hosted provider. QAuth checks its token through a new SSRF-safe
     POST helper built like `ssrfSafeGet` (`https` only, no redirects, DNS pinning, time and size
-    caps) to one operator-configured host. On the hosted pages, its script may run only on the
-    sign-up and sign-in pages, from script hosts the operator names; that list is empty by default
-    (ADR-019 Decision 5). On every other hosted page, a required challenge is the built-in proof of
-    work.
-  - By choosing a hosted provider, the operator accepts that its script runs on the sign-up and
-    sign-in pages, where passwords are typed. Like the ceremony app, that script then sees what the
-    user types there and can act as the user on the realm origin.
+    caps) to one operator-configured host. It answers the step on the sign-up and sign-in pages; on
+    every other hosted page, a required challenge is the built-in proof of work. Its script never
+    runs on a hosted page: the `captcha` step's page frames it from a challenge host of the
+    operator's, a host other than every realm host, and only that frame's document allows the
+    script hosts the operator names. Both are unset by default (ADR-019 Decision 5).
+  - By choosing a hosted provider, the operator trusts its answer: a token the provider confirms
+    passes the step. Its script sees nothing typed on a hosted page and cannot act as the user on
+    the realm origin.
   - A required challenge needs JavaScript on the hosted pages, whichever provider answers it. A user
     without JavaScript cannot complete a step that requires one there; the challenge is not skipped
     for them.

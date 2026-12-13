@@ -323,6 +323,32 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Security
 
+- **A hosted bot challenge's script runs on a challenge host of its own,
+  never where a secret is typed** ([#1021], ADR-019 Decision 5, ADR-017
+  Decision 7). Since [#643] the reference proxy added a hosted provider's
+  script hosts to `script-src` and `frame-src` of every `/ui/interaction/*`
+  page, which a password reset, consent, the logout confirmation and a
+  forced update share with sign-in and sign-up. The ceremony app now frames
+  the `captcha` step's challenge from the origin its new
+  `CEREMONY_CHALLENGE_ORIGIN` names: `/ui/challenge/`, a document of its
+  own that loads Turnstile's or hCaptcha's script, renders the widget and
+  hands the token to the page with `postMessage`. The page takes it from
+  that frame and origin alone, and the frame is sandboxed without top
+  navigation or forms. The reference app thereby runs a hosted Turnstile or
+  hCaptcha challenge; until now it showed the step's error state, as it
+  still does for another provider or without a challenge host. The
+  reference proxy's new `qauth/challenge.conf` serves the challenge host:
+  the frame document, whose CSP alone names the provider's hosts and lets
+  only the named realm origins frame it, with `Referrer-Policy:
+  strict-origin`, and the app's assets; every other path is `404`, and a
+  realm host refuses `/ui/challenge/`. The interaction page's CSP gains the
+  challenge host as its one `frame-src`, and no script source.
+  `site/bot-challenge.conf` now holds three maps (the challenge host's
+  origin per realm host; the provider's hosts and the realm origins per
+  challenge host) and an example server block for the challenge host.
+  **Replace the file:** nginx refuses to start with a copy from 0.2, which
+  named the script hosts per realm host. `scripts/check-proxy.mjs` now fails
+  an interaction page whose policy names a script host.
 - **The docs site moves to Astro 7.4.14 and Starlight 0.42.11, and the
   workspace to Vite 8.4.1** ([#797]). Astro 7.4.14 fixes three medium
   advisories that the advisory database does not carry yet:
@@ -7450,6 +7476,7 @@ It adds migrations 0068 and 0069.
 [#984]: https://github.com/qauth-labs/qauth/issues/984
 [#1009]: https://github.com/qauth-labs/qauth/issues/1009
 [#1012]: https://github.com/qauth-labs/qauth/issues/1012
+[#1021]: https://github.com/qauth-labs/qauth/issues/1021
 [#1031]: https://github.com/qauth-labs/qauth/issues/1031
 [#1044]: https://github.com/qauth-labs/qauth/issues/1044
 [#1051]: https://github.com/qauth-labs/qauth/issues/1051

@@ -159,6 +159,6 @@ A sign-in UI that replaces the reference ceremony app and follows this contract 
 
 - **A typed client.** Generate one from [openapi.json](${CONTRACT_SITE_PATH}openapi.json) with any OpenAPI 3.1 client generator, and generate it again when the path's release candidate changes. QAuth's own client, ${code('libs/shared/interaction-client')}, is generated the same way, for the reference ceremony app. It is not published as a package, and neither is its proof-of-work solver: the SDKs QAuth publishes are those of [ADR-018](/reference/records/adr/018-1-0-scope-and-stability/#6-sdks-and-the-rust-core) §6, and what this API promises is its document and its step schemas, not a client library.
 - **A solver for the built-in proof of work.** The [${code('captcha')}](#captcha) step states its rule, which is all a solver needs. Check a solver against ${code(PROOF_OF_WORK_VECTORS_PATH)}, the shared test vectors QAuth's own check and solver run.
-- **A hosted provider's script**, when the operator named a hosted provider for the bot challenge: the provider's own, loaded from the script hosts the operator listed (ADR-019 Decision 5).`,
+- **A frame for a hosted provider**, when the operator named a hosted provider for the bot challenge: its script runs in a frame on a challenge host of the operator's, never on a realm host, and the frame hands the page its token, as the reference app's ${code('/ui/challenge/')} does. No realm page runs a third-party script (ADR-019 Decision 5).`,
   ].join('\n\n')}\n`;
 }
