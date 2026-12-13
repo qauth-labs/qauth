@@ -63,8 +63,11 @@ FormatJS's `intl-messageformat` formats the messages on the server, with no clie
 ```tsx
 import { I18nProvider, resolveLocale, textDirection, useTranslator } from '@qauth-labs/ui/i18n';
 
-// On the server, per request: Accept-Language, then the realm's default, then English.
-const locale = resolveLocale({ acceptLanguage: request.headers.get('accept-language') });
+// On the server, per request: the person's choice, Accept-Language, the realm's default, English.
+const locale = resolveLocale({
+  chosen: interaction.chosenLocale,
+  acceptLanguage: request.headers.get('accept-language'),
+});
 
 <html lang={locale} dir={textDirection(locale)}>
   <I18nProvider locale={locale} overrides={realmStrings}>
@@ -83,7 +86,10 @@ function Page() {
 - `formatDate` and `formatNumber` use `Intl` in the page's locale.
 - `resolveMessages(locale, overrides)` puts a realm's per-locale overrides over the catalog, as
   plain text: tags stripped, unknown keys ignored, 500 characters at most.
-- `LanguagePicker` renders a link per installed locale, and nothing while one is installed.
+- `LanguagePicker` renders a form with a submit button per installed locale, which posts the
+  locale and the hidden fields it is given to an operation that keeps the choice (the ceremony
+  app's posts to the Interaction API's `interactions.locale.set`), and nothing while one locale is
+  installed.
 - `en-XA`, the test locale, is English accented and 30% longer; an app installs it for its
   checks only (`installedLocales({ pseudo: true })`).
 - Outside an `I18nProvider`, components show English, so an app that has not moved to the

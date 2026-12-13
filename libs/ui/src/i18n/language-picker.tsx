@@ -1,4 +1,4 @@
-import { Link } from '../primitives/link';
+import { Button } from '../primitives/button';
 import { useTranslator } from './context';
 import { installedLocales } from './locales';
 
@@ -16,61 +16,81 @@ export function languageName(locale: string): string {
   }
 }
 
+/** The form field that carries the chosen locale, as the Interaction API's language choice reads it. */
+export const LANGUAGE_PICKER_FIELD = 'locale';
+
 export interface LanguagePickerProps {
-  /** The page's locale: its link is marked as the current one. */
+  /** The page's locale: its button is marked as the current one. */
   current: string;
   /**
-   * The address of this page in another locale. How a link carries the choice is not decided
-   * yet: a page's locale comes from `Accept-Language` and the realm's default alone, never from a
-   * cookie or a query parameter (`resolveLocale`), and a link must not let a crafted address
-   * choose the language of someone else's sign-in page. No app renders the picker while 1.0
-   * installs English alone.
+   * Where the form posts the choice: an operation that keeps it for what the person is doing, such
+   * as the Interaction API's `interactions.locale.set` for one interaction (#1365), and answers
+   * with the page again. The page then takes its language from what that operation kept, never
+   * from its own address.
    */
-  hrefFor: (locale: string) => string;
+  action: string;
+  /**
+   * The hidden fields the post carries beside the choice, such as the interaction's CSRF value:
+   * `{ csrf: value }`.
+   */
+  fields: Readonly<Record<string, string>>;
   /** The locales to offer, in this order. Default {@link installedLocales}. */
   locales?: readonly string[];
-  /** The name of the list's navigation landmark. Default "Language", from the catalog. */
+  /** The form's name. Default "Language", from the catalog. */
   label?: string;
 }
 
 /**
- * The language picker (ADR-020 fork F): a link to the page in each installed locale, each named
- * in its own language and marked with its `lang` and `hreflang`. It renders nothing while one
- * locale is installed, as in a deployment that ships English only, and only links: no script,
- * no form, no cookie.
+ * The language picker (ADR-020 fork F): a form with one submit button per installed locale, each
+ * named in its own language and marked with its `lang`. A button posts its locale as
+ * {@link LANGUAGE_PICKER_FIELD}, with `fields`, to `action` as a plain form post, so the picker
+ * works with JavaScript off. It renders nothing while one locale is installed, as in a deployment
+ * that ships English only: no form, no button. No script, no cookie, no query parameter.
  *
- * **Role:** a `navigation` named by `label`, holding a list of `link`s; the current locale's has
+ * **Role:** a `form` named by `label`, holding a list of `button`s; the current locale's has
  * `aria-current="true"`.
  *
- * **Keyboard:** Tab reaches each link; Enter follows it.
+ * **Keyboard:** Tab reaches each button; Enter or Space posts its locale.
  *
- * **States:** default; focus (the focus ring of base.css); none (one locale).
+ * **States:** default; focus (the focus ring of base.css); current (`aria-current`, bold); none
+ * (one locale).
  */
 export function LanguagePicker({
   current,
-  hrefFor,
+  action,
+  fields,
   locales = installedLocales(),
   label,
 }: LanguagePickerProps) {
   const { t } = useTranslator();
   if (locales.length < 2) return null;
   return (
-    <nav aria-label={label ?? t('ui.language-picker.label')}>
+    <form
+      method="post"
+      action={action}
+      encType="application/x-www-form-urlencoded"
+      aria-label={label ?? t('ui.language-picker.label')}
+    >
+      {Object.entries(fields).map(([name, value]) => (
+        <input key={name} type="hidden" name={name} value={value} />
+      ))}
       <ul className="flex flex-wrap gap-x-5 gap-y-1">
         {locales.map((locale) => (
           <li key={locale}>
-            <Link
-              href={hrefFor(locale)}
-              hrefLang={locale}
+            <Button
+              type="submit"
+              variant="link"
+              name={LANGUAGE_PICKER_FIELD}
+              value={locale}
               lang={locale}
               aria-current={locale === current ? 'true' : undefined}
-              className="inline-flex min-h-10 items-center text-sm aria-[current=true]:font-semibold"
+              className="min-h-10 text-sm font-normal underline aria-[current=true]:font-semibold"
             >
               {languageName(locale)}
-            </Link>
+            </Button>
           </li>
         ))}
       </ul>
-    </nav>
+    </form>
   );
 }

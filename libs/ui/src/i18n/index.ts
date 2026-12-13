@@ -20,7 +20,12 @@ export {
   SOURCE_LOCALE,
 } from './catalog';
 export { I18nProvider, type I18nProviderProps, useTranslator } from './context';
-export { languageName, LanguagePicker, type LanguagePickerProps } from './language-picker';
+export {
+  LANGUAGE_PICKER_FIELD,
+  languageName,
+  LanguagePicker,
+  type LanguagePickerProps,
+} from './language-picker';
 export {
   catalogOf,
   installedLocales,
