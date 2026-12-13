@@ -52,7 +52,7 @@ import {
 } from '../templates/engine/upstream-account';
 import { renderEmail, renderEmailText } from '../templates/render';
 import { type MailBrand, mailImagesOf } from './brand';
-import { isMailBaseUrl, isMailPass, mailPassUrl, mailSetupUrl } from './links';
+import { isMailBaseUrl, isMailPass, mailPassUrl } from './links';
 
 /**
  * THE ENGINE'S MAIL TEMPLATES (PRO-14, #637; ADR-017 Decisions 5 and 7,
@@ -136,7 +136,12 @@ export type EngineMail =
     }
   | {
       readonly template: 'invitation';
-      /** The set-up token: 32 CSPRNG bytes, base64url, as a pass is. */
+      /**
+       * The set-up token: 32 CSPRNG bytes, base64url, as a pass is. Its link
+       * opens `/auth/pass`, as every mailed pass does; the step that redeems
+       * it there is #1388's, and until it lands the link opens the page of a
+       * link no longer valid.
+       */
       readonly setupToken: string;
       /** At most 7 days, the invitation's bound (migration 0098). */
       readonly expiresInSeconds: number;
@@ -433,7 +438,7 @@ export const ENGINE_MAIL_TEMPLATES: {
       return createElement(InvitationEmail, {
         brand,
         baseUrl,
-        setupUrl: mailSetupUrl(baseUrl, mail.setupToken),
+        setupUrl: mailPassUrl(baseUrl, mail.setupToken),
         expiresIn: checkLifetime(
           mail.expiresInSeconds,
           SETUP_MAX_EXPIRES_IN_SECONDS,

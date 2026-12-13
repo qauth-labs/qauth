@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 
 import { QAUTH_MAIL_LOGO_IMAGE } from '../templates/qauth-logo';
 import { DEFAULT_MAIL_BRAND, type MailBrand, resolveMailBrand } from './brand';
-import { MAIL_PASS_PATH, MAIL_SETUP_PATH } from './links';
+import { MAIL_PASS_PATH } from './links';
 import {
   ENGINE_MAIL_NAMES,
   ENGINE_MAIL_TEMPLATES,
@@ -110,7 +110,7 @@ describe('the engine mail registry (#637)', () => {
     const links = linksOf(html, text);
     expect(links.length).toBeGreaterThan(0);
     for (const link of links) {
-      expect(link).toBe(`${BASE_URL}${MAIL_SETUP_PATH}?token=${PASS}`);
+      expect(link).toBe(`${BASE_URL}${MAIL_PASS_PATH}?pass=${PASS}`);
     }
     expect(subject).not.toContain(PASS);
     expect(text).toContain('7 days');

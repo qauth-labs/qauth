@@ -15,19 +15,6 @@ export const MAIL_PASS_PATH = '/auth/pass';
 /** The query parameter that carries the pass. Censored in every logged URL. */
 export const MAIL_PASS_PARAMETER = 'pass';
 
-/**
- * The auth-server path an invitation's set-up link opens (#1322): the hosted
- * step that redeems an invitation, of the account flows.
- */
-export const MAIL_SETUP_PATH = '/auth/setup';
-
-/**
- * The query parameter that carries an invitation's set-up token. `token`,
- * which the request log already censors in every logged URL
- * (`LOG_REDACTED_QUERY_PARAMETERS`).
- */
-export const MAIL_SETUP_PARAMETER = 'token';
-
 /** A pass: 32 CSPRNG bytes, base64url without padding (43 characters, 256 bits). */
 export const MAIL_PASS_PATTERN = /^[A-Za-z0-9_-]{43}$/;
 
@@ -84,16 +71,4 @@ export function mailLink(baseUrl: string, path: string): string {
 export function mailPassUrl(baseUrl: string, pass: string): string {
   if (!isMailPass(pass)) throw new Error('a mailed pass is 43 base64url characters');
   return mailLink(baseUrl, `${MAIL_PASS_PATH}?${MAIL_PASS_PARAMETER}=${pass}`);
-}
-
-/**
- * The link an invitation opens: `<issuer>/auth/setup?token=<token>` (#1322).
- * The token has a pass's shape (32 CSPRNG bytes, base64url), so it needs no
- * escaping.
- *
- * @throws Error when `token` does not have that shape, or as {@link mailLink}
- */
-export function mailSetupUrl(baseUrl: string, token: string): string {
-  if (!isMailPass(token)) throw new Error('a set-up token is 43 base64url characters');
-  return mailLink(baseUrl, `${MAIL_SETUP_PATH}?${MAIL_SETUP_PARAMETER}=${token}`);
 }
