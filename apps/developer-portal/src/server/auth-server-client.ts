@@ -166,13 +166,38 @@ export interface ClientWithSecret extends OAuthClient {
 }
 
 /**
+ * Who a consent's client is, as the auth server's client display rules say
+ * from its own records (ADR-019 Decision 6, #915): the rules the consent
+ * screen names a client by. What the server verified comes first: `kind`,
+ * and for a `cimd` or `admin_registered` client its `verifiedDomain` in ASCII
+ * form. `declaredName` is only what the client declared about itself, already
+ * stripped and capped: a page shows it labelled as declared, never as the
+ * app's identity.
+ */
+export interface ConsentClient {
+  kind: 'cimd' | 'admin_registered' | 'federation' | 'unverified';
+  verifiedDomain?: {
+    host: string;
+    /** The part of `host` a page highlights. */
+    registrableDomain: string;
+    /** Under a shared-hosting suffix, where anyone can publish: a page flags it. */
+    sharedHosting: boolean;
+  };
+  declaredName?: string;
+  /** Registered itself recently: a page shows a notice. */
+  newClient: boolean;
+}
+
+/**
  * One active consent of the developer as a user (issue #366), from
- * `GET /developer/v1-rc.0/consents`, mapped onto the portal's names.
+ * `GET /developer/v1-rc.0/consents`, mapped onto the portal's names. The
+ * client is named by `client` alone: the raw `client_name` the API also
+ * carries is not mapped, so no page can show it as the app's identity (#915).
  */
 export interface Consent {
   id: string;
   clientId: string;
-  clientName: string;
+  client: ConsentClient;
   scopes: string[];
   /** Epoch milliseconds. */
   grantedAt: number;
@@ -541,7 +566,15 @@ interface WireConsent {
   client_name: string;
   scopes: string[];
   grantedAt: string;
+  /** Absent from an auth-server that predates it (#915). */
+  client?: ConsentClient;
 }
+
+/**
+ * The client of a consent the answer does not describe: nothing about it is
+ * verified, and no name is shown rather than an unchecked one.
+ */
+const UNKNOWN_CONSENT_CLIENT: ConsentClient = { kind: 'unverified', newClient: false };
 
 /** One page of a developer API list. */
 interface WirePage<Item> {
@@ -610,7 +643,7 @@ function fromWireConsent(wire: WireConsent): Consent {
   return {
     id: wire.id,
     clientId: wire.client_id,
-    clientName: wire.client_name,
+    client: wire.client ?? UNKNOWN_CONSENT_CLIENT,
     scopes: wire.scopes,
     grantedAt: epochMs(wire.grantedAt),
   };

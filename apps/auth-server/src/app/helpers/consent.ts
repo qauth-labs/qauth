@@ -5,7 +5,7 @@ import {
 } from '@qauth-labs/shared-validation';
 
 import { env } from '../../config/env';
-import { isAgentClient } from './client-resolution';
+import { isAgentClient } from './client-kind';
 import { isDangerousScope, isReservedAdminScope } from './step-up';
 
 /**

@@ -34,6 +34,20 @@ function activeConsentsOf(realmId: string, userId: string) {
 }
 
 /**
+ * The columns of a consent's client the consent lists read: its `client_id`
+ * and declared name, and what the auth server's client display rules read
+ * (#915) to say who the client is from its own records.
+ */
+const CONSENT_CLIENT_COLUMNS = {
+  clientClientId: oauthClients.clientId,
+  clientName: oauthClients.name,
+  clientMetadata: oauthClients.metadata,
+  clientDynamicRegisteredAt: oauthClients.dynamicRegisteredAt,
+  clientProvisionedByOperator: oauthClients.provisionedByOperator,
+  clientVerifiedDomain: oauthClients.verifiedDomain,
+};
+
+/**
  * Factory for the oauth_consents repository.
  *
  * Consent rows are write-once from the user's perspective: a grant creates a
@@ -99,21 +113,13 @@ export function createOAuthConsentsRepository(defaultDb: DbClient): OAuthConsent
     async listActiveForUserWithClient(realmId: string, userId: string, tx?: DbClient) {
       const invoker = tx ?? defaultDb;
       const rows = await invoker
-        .select({
-          consent: oauthConsents,
-          clientClientId: oauthClients.clientId,
-          clientName: oauthClients.name,
-        })
+        .select({ consent: oauthConsents, ...CONSENT_CLIENT_COLUMNS })
         .from(oauthConsents)
         .innerJoin(oauthClients, eq(oauthConsents.oauthClientId, oauthClients.id))
         .where(activeConsentsOf(realmId, userId))
         .orderBy(desc(oauthConsents.grantedAt));
 
-      return rows.map((r) => ({
-        ...r.consent,
-        clientClientId: r.clientClientId,
-        clientName: r.clientName,
-      }));
+      return rows.map(({ consent, ...client }) => ({ ...consent, ...client }));
     },
 
     /**
@@ -134,11 +140,7 @@ export function createOAuthConsentsRepository(defaultDb: DbClient): OAuthConsent
       const invoker = tx ?? defaultDb;
       const after = page.after;
       const rows = await invoker
-        .select({
-          consent: oauthConsents,
-          clientClientId: oauthClients.clientId,
-          clientName: oauthClients.name,
-        })
+        .select({ consent: oauthConsents, ...CONSENT_CLIENT_COLUMNS })
         .from(oauthConsents)
         .innerJoin(oauthClients, eq(oauthConsents.oauthClientId, oauthClients.id))
         .where(
@@ -150,11 +152,7 @@ export function createOAuthConsentsRepository(defaultDb: DbClient): OAuthConsent
         .orderBy(desc(oauthConsents.id))
         .limit(page.limit);
 
-      return rows.map((r) => ({
-        ...r.consent,
-        clientClientId: r.clientClientId,
-        clientName: r.clientName,
-      }));
+      return rows.map(({ consent, ...client }) => ({ ...consent, ...client }));
     },
 
     async upsertGrant(

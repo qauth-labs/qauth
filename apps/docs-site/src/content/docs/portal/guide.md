@@ -246,6 +246,12 @@ authenticate again.
 developer has granted access to and lets them revoke a grant. Revoking forces a fresh consent
 prompt the next time that app hits `/oauth/authorize`.
 
+Each app is named the way the consent screen names it (#915): first what the auth server verified
+(the host of a CIMD client's client id URL, or the domain an operator set, with its registrable
+domain in bold), else "Unverified app", and only then the name the app declared about itself, in a
+line labelled as declared (`apps/developer-portal/src/components/consent-client.tsx`). The data is
+the developer API's `client` member; the page computes none of it.
+
 It reaches the auth-server the same way every other authenticated page does: through TanStack
 Start server functions (`apps/developer-portal/src/server/actions/consents.server.ts`), which read
 the developer's access token from the signed, HttpOnly `__Host-qauth_portal_session` cookie and

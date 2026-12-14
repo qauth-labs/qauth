@@ -542,6 +542,17 @@ describe('the account and developer APIs under versioned prefixes (#524, real co
             client_name: consent['clientName'],
             scopes: consent['scopes'],
             grantedAt: new Date(consent['grantedAt'] as number).toISOString(),
+            // The developer API names the client by the display rules (#915):
+            // a developer's own client is unverified, its name only declared.
+            ...(family === 'developer'
+              ? {
+                  client: {
+                    kind: 'unverified',
+                    declaredName: consent['clientName'],
+                    newClient: false,
+                  },
+                }
+              : {}),
           })),
           nextCursor: null,
         });
@@ -1234,10 +1245,12 @@ describe('the account and developer APIs under versioned prefixes (#524, real co
 
         await consentTo(userId, id);
         const consents = (await portal['listConsents'](token)) as PortalResult<{
-          consents: Array<{ id: string; clientName: string }>;
+          consents: Array<{ id: string; client: { kind: string; declaredName?: string } }>;
         }>;
         expect(consents.data?.consents).toEqual([
-          expect.objectContaining({ clientName: 'Portal App 2' }),
+          expect.objectContaining({
+            client: { kind: 'unverified', declaredName: 'Portal App 2', newClient: false },
+          }),
         ]);
         expect((await portal['revokeConsent'](token, consents.data?.consents[0]?.id)).ok).toBe(
           true

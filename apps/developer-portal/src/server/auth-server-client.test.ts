@@ -775,7 +775,17 @@ describe('authServerClient.regenerateClientSecret', () => {
 });
 
 describe('authServerClient consents (#524)', () => {
-  it('lists the developer API consents and maps them', async () => {
+  it('lists the developer API consents and maps them, naming each client by its display data (#915)', async () => {
+    const client = {
+      kind: 'cimd',
+      verifiedDomain: {
+        host: 'agent.example.com',
+        registrableDomain: 'example.com',
+        sharedHosting: false,
+      },
+      declaredName: 'Agent',
+      newClient: false,
+    };
     mockFetches({
       status: 200,
       body: {
@@ -783,7 +793,43 @@ describe('authServerClient consents (#524)', () => {
           {
             id: 'c-1',
             client_id: 'https://agent.example.com/client.json',
-            client_name: 'Agent',
+            client_name: '‮Agent',
+            scopes: ['openid'],
+            grantedAt: '2025-06-15T15:06:40.000Z',
+            client,
+          },
+        ],
+        nextCursor: null,
+      },
+    });
+    const result = await authServerClient.listConsents('at');
+    // The raw `client_name` is not mapped: a page can only name the client by `client`.
+    expect(result).toEqual({
+      ok: true,
+      data: {
+        consents: [
+          {
+            id: 'c-1',
+            clientId: 'https://agent.example.com/client.json',
+            client,
+            scopes: ['openid'],
+            grantedAt: 1_750_000_000_000,
+          },
+        ],
+      },
+    });
+    expect(fetchCall()[0]).toBe('http://auth-server:3001/developer/v1-rc.0/consents?limit=200');
+  });
+
+  it('describes a client the answer does not describe as unverified, with no name', async () => {
+    mockFetches({
+      status: 200,
+      body: {
+        items: [
+          {
+            id: 'c-1',
+            client_id: 'app-1',
+            client_name: 'notes.example.com',
             scopes: ['openid'],
             grantedAt: '2025-06-15T15:06:40.000Z',
           },
@@ -792,21 +838,10 @@ describe('authServerClient consents (#524)', () => {
       },
     });
     const result = await authServerClient.listConsents('at');
-    expect(result).toEqual({
-      ok: true,
-      data: {
-        consents: [
-          {
-            id: 'c-1',
-            clientId: 'https://agent.example.com/client.json',
-            clientName: 'Agent',
-            scopes: ['openid'],
-            grantedAt: 1_750_000_000_000,
-          },
-        ],
-      },
+    expect(result.ok && result.data.consents[0]?.client).toEqual({
+      kind: 'unverified',
+      newClient: false,
     });
-    expect(fetchCall()[0]).toBe('http://auth-server:3001/developer/v1-rc.0/consents?limit=200');
   });
 
   it('revokes one at its developer API path', async () => {

@@ -535,6 +535,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   A hint of a key set that has not expired still needs its post-quantum
   signatures to verify, as in 0.2.11.
 
+- **The developer portal's `/consents` names each app by what the server
+  verified** ([#915], ADR-019 Decision 6). The page led each grant with the
+  name the app declared about itself, so a lookalike of a verified domain, or
+  a name a bidirectional control reorders, read as the app's identity. It now
+  draws each app as the consent screen does ([#593]): the verified host with
+  its registrable domain in bold, or "Unverified app", then the declared name
+  in its own labelled line. `GET /developer/v1-rc.0/consents` gains the
+  `client` member it draws from: `kind`, `verifiedDomain`, the stripped and
+  capped `declaredName`, and `newClient`. `client_name` stays; the account
+  API's consents are unchanged.
+
 ### Security
 
 - **A hosted bot challenge's script runs on a challenge host of its own,
@@ -7675,6 +7686,7 @@ It adds migrations 0068 and 0069.
 [#908]: https://github.com/qauth-labs/qauth/issues/908
 [#913]: https://github.com/qauth-labs/qauth/issues/913
 [#914]: https://github.com/qauth-labs/qauth/issues/914
+[#915]: https://github.com/qauth-labs/qauth/issues/915
 [#929]: https://github.com/qauth-labs/qauth/issues/929
 [#916]: https://github.com/qauth-labs/qauth/issues/916
 [#472]: https://github.com/qauth-labs/qauth/issues/472
