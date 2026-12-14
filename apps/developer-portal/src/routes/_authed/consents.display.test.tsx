@@ -96,9 +96,7 @@ describe('the /consents page names each app by the display rules (#915)', () => 
     expect(declared?.textContent).toBe(
       'Name declared by the app: \\u{2067}notes.example.com\\u{2069}'
     );
-    expect(declared?.querySelector('bdi')?.textContent).toBe(
-      '\\u{2067}notes.example.com\\u{2069}'
-    );
+    expect(declared?.querySelector('bdi')?.textContent).toBe('\\u{2067}notes.example.com\\u{2069}');
     expect(textOutsideDeclaredLine(card)).not.toContain('notes.example.com');
     expect(card.textContent ?? '').not.toMatch(BIDI_CONTROLS);
     expect(card.querySelector('[data-new-client]')).not.toBeNull();

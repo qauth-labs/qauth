@@ -166,7 +166,9 @@ describe('toDeveloperConsent (#915)', () => {
 
   it('never carries a redirect, a logo or federation data', () => {
     const { client } = represent(
-      row({ clientMetadata: { registrationType: 'cimd', logo_uri: 'https://cdn.example.net/l.png' } })
+      row({
+        clientMetadata: { registrationType: 'cimd', logo_uri: 'https://cdn.example.net/l.png' },
+      })
     );
 
     expect(Object.keys(client).sort()).toEqual([
