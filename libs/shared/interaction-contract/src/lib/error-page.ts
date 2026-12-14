@@ -59,7 +59,7 @@ export const ERROR_PAGE_PARAMETERS = {
   accounts:
     'With `logout_finished`, at most: `all`, with `signed_out=true`, when the person chose, at the confirm step, to sign out of every account on the browser, and every one of them was signed out; `one`, with `signed_out=false`, when they chose to sign out of the account the step showed, it was signed out, and another account stays signed in on the browser.',
   reason:
-    'With `authorization_refused`: `client` when the `client_id` names no client this realm lets use the authorization endpoint (unknown, a Client ID Metadata Document that was refused, disabled or suspended, or not registered for the code flow; the page does not say which), `request` when the `redirect_uri` is not one the client registered, or not one its environment permits, or the request is not one the endpoint takes: a required parameter, `client_id` and `redirect_uri` included, missing, repeated or malformed, or a parameter over its bound (#1374).',
+    'With `authorization_refused`: `client` when the `client_id` names no client this realm lets use the authorization endpoint (unknown, a Client ID Metadata Document that was refused, disabled or suspended, or not registered for the code flow; the page does not say which), `request` when the `redirect_uri` is not one the client registered, or not one its environment permits, or when `client_id` or `redirect_uri` is missing, repeated, malformed or over its bound (#1374). A request the endpoint refuses for another parameter comes here only when its client or its `redirect_uri` is refused, with that reason (#1374).',
   enrolled:
     'With `admin_enrolment_finished`: `true` when the account’s first passkey was stored, `false` when the person cancelled.',
   signed_in:
