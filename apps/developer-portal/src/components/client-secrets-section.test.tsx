@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, type Mock, vi } from 'vitest';
 
 import type { ClientSecret, OAuthClient } from '../server/auth-server-client';
 
@@ -23,7 +23,7 @@ import { ClientSecretsSection } from './client-secrets-section';
 
 let container: HTMLDivElement;
 let root: Root;
-let onUnauthenticated: ReturnType<typeof vi.fn>;
+let onUnauthenticated: Mock<() => void>;
 
 const OLD: ClientSecret = {
   id: 'secret-1',
@@ -62,7 +62,7 @@ beforeEach(() => {
   document.body.appendChild(container);
   root = createRoot(container);
   vi.clearAllMocks();
-  onUnauthenticated = vi.fn();
+  onUnauthenticated = vi.fn<() => void>();
 });
 
 afterEach(() => {
@@ -156,6 +156,18 @@ describe('ClientSecretsSection (#606)', () => {
     });
     expect(text()).toContain('shown-once');
     expect(text()).toContain('app-123');
+  });
+
+  it('refuses a label with an invisible formatting character before it calls the server', async () => {
+    held(OLD);
+    await render();
+
+    typeLabel('prod\u202Eved');
+    await click(button('Add a secret'));
+
+    expect(addClientSecretFn).not.toHaveBeenCalled();
+    expect(text()).toContain('invisible formatting characters');
+    expect(button('Add a secret')).toBeDefined();
   });
 
   it('names the limit when the server refuses a third secret', async () => {

@@ -127,11 +127,14 @@ describe('normalizeAddClientSecretInput', () => {
     });
   });
 
-  it('refuses a label longer than 64 characters or holding a control character', () => {
+  it('refuses a label longer than 64 characters, or holding a control or an invisible formatting character', () => {
     expect(() => normalizeAddClientSecretInput({ clientId: 'c', label: 'x'.repeat(65) })).toThrow(
       SecretInputError
     );
     expect(() => normalizeAddClientSecretInput({ clientId: 'c', label: 'a\u0007b' })).toThrow(
+      SecretInputError
+    );
+    expect(() => normalizeAddClientSecretInput({ clientId: 'c', label: 'prod\u202Eved' })).toThrow(
       SecretInputError
     );
   });

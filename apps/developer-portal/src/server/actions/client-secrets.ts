@@ -2,6 +2,10 @@ import { createServerFn } from '@tanstack/react-start';
 
 import type { AddClientSecretInput } from '../auth-server-client';
 import {
+  CLIENT_SECRET_LABEL_MAX as LABEL_MAX,
+  CLIENT_SECRET_LABEL_REFUSED as LABEL_REFUSED,
+} from '../client-secret-label';
+import {
   addClientSecretHandler,
   listClientSecretsHandler,
   retireClientSecretHandler,
@@ -14,13 +18,6 @@ import {
  * server-side and never leaves the server. The value of a new secret is
  * returned to the browser once and is never persisted here.
  */
-
-/** The auth server's cap on a secret's label (1..64, no control characters). */
-const LABEL_MAX = 64;
-
-/** Control characters, which a label may not hold. */
-// eslint-disable-next-line no-control-regex
-const CONTROL = /\p{Cc}/u;
 
 export class SecretInputError extends Error {}
 
@@ -61,8 +58,10 @@ export function normalizeAddClientSecretInput(data: unknown): {
   if (trimmed.length > LABEL_MAX) {
     throw new SecretInputError(`The label must be at most ${LABEL_MAX} characters.`);
   }
-  if (CONTROL.test(trimmed)) {
-    throw new SecretInputError('The label may not hold control characters.');
+  if (LABEL_REFUSED.test(trimmed)) {
+    throw new SecretInputError(
+      'The label may not hold control or invisible formatting characters.'
+    );
   }
   return { clientId, input: { label: trimmed } };
 }

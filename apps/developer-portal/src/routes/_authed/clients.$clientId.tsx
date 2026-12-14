@@ -5,8 +5,8 @@ import { useEffect, useState } from 'react';
 
 import { ApiKeysSection } from '../../components/api-keys-section';
 import { clientErrorMessage } from '../../components/client-error';
-import { ClientSecretsSection } from '../../components/client-secrets-section';
 import { ClientForm, type ClientFormValues } from '../../components/client-form';
+import { ClientSecretsSection } from '../../components/client-secrets-section';
 import { deleteClientFn, getClientFn, updateClientFn } from '../../server/actions/clients';
 import type { OAuthClient } from '../../server/auth-server-client';
 

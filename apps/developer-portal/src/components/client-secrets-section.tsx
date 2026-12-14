@@ -13,13 +13,14 @@ import type {
   ClientSecretWithValue,
   OAuthClient,
 } from '../server/auth-server-client';
+import {
+  CLIENT_SECRET_LABEL_MAX as LABEL_MAX,
+  CLIENT_SECRET_LABEL_REFUSED as LABEL_REFUSED,
+} from '../server/client-secret-label';
 import { clientErrorMessage } from './client-error';
 
 /** How many secrets a client holds at most: the old one and the new one. */
 const SECRETS_MAX = 2;
-
-/** The auth server's cap on a secret's label. */
-const LABEL_MAX = 64;
 
 interface ClientSecretsSectionProps {
   /** The confidential client whose secrets are managed. */
@@ -104,6 +105,11 @@ export function ClientSecretsSection({ client, onUnauthenticated }: ClientSecret
     const trimmed = label.trim();
     if (trimmed.length > LABEL_MAX) {
       setAddError(`The label must be at most ${LABEL_MAX} characters.`);
+      return;
+    }
+    // The server function refuses these too; checked here, the form says why.
+    if (LABEL_REFUSED.test(trimmed)) {
+      setAddError('The label may not hold control or invisible formatting characters.');
       return;
     }
     setAdding(true);
