@@ -179,6 +179,18 @@
     "message": "Go back to the app and start again from there. If it happens again, tell the app’s developer and give them the trace ID below.",
     "description": "What to do, on the same page. The trace ID is printed under this text."
   },
+  "ceremony.error.too-many-requests.title": {
+    "message": "Too many attempts",
+    "description": "Heading of the error page for a sign-in request refused because this browser's network sent too many of them in a short time. The person is not sent back to the app."
+  },
+  "ceremony.error.too-many-requests.description": {
+    "message": "Too many sign-in requests came from your network in a short time, so this one was not carried out.",
+    "description": "What happened, on the same page. Name no limit and no cause an attacker could use."
+  },
+  "ceremony.error.too-many-requests.action": {
+    "message": "Wait a few minutes, then go back to the app and start again from there.",
+    "description": "What to do, on the same page. Reloading this page does not retry the request, so do not suggest it."
+  },
   "ceremony.error.client.title": {
     "message": "This app cannot sign you in here",
     "description": "Heading of the error page for a sign-in request from an app this service does not know, or one its operator turned off. The page must not say which of the two it is."

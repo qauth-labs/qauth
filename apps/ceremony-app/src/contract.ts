@@ -103,12 +103,13 @@ export function isTraceId(value: unknown): value is string {
 
 /**
  * The error page's codes (`ERROR_PAGE_CODES`) that `/ui/error` has a page of
- * its own for (#708). Any other code shows the general page, as the contract
+ * its own for (#708, #1374). Any other code shows the general page, as the contract
  * allows.
  */
 export const ERROR_PAGE_CODE = {
   interactionExpired: 'interaction_expired',
   authorizationRefused: 'authorization_refused',
+  tooManyRequests: 'too_many_requests',
   logoutRefused: 'logout_refused',
   logoutFinished: 'logout_finished',
 } as const;
