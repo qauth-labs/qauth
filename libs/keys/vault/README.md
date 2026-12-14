@@ -291,6 +291,7 @@ package has no runtime dependency outside QAuth's own libraries: it speaks to Va
   transport against a local TLS server.
 - `pnpm exec nx run keys-vault:test-integration` runs the contract against a Vault dev server in a
   container, with the policy above applied as written, plus a wrong context, a key that is not
-  derived, a Transit key rotation and the re-wrap of a stored key to the new version, token
+  derived, a Transit key rotation followed by the KEK rotation of #545 (`createKekRewrap`, as
+  `auth-server:keys:rewrap` runs it) moving every stored key to the new version, token
   renewal, a call after the AppRole token's maximum TTL and a revoked token. It needs Docker; CI's integration
   job runs it when the package is affected.
