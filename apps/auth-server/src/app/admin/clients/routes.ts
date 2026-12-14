@@ -126,6 +126,9 @@ const SUSPENDED_CLIENT_REVOKE_REASON = 'client_suspended';
 
 const CLIENTS_PATH = '/admin/v1-rc.0/realms/:realmId/clients';
 const CLIENT_PATH = `${CLIENTS_PATH}/:clientId`;
+/** A client's secrets (#606), and one of them. */
+const CLIENT_SECRETS_PATH = `${CLIENT_PATH}/secrets`;
+const CLIENT_SECRET_PATH = `${CLIENT_SECRETS_PATH}/:secretId`;
 
 /** The cursors of the admin client list carry this name. */
 const CLIENT_LIST = 'admin.clients';
@@ -1026,7 +1029,6 @@ export const clientRoutes: FastifyPluginAsync = async (fastify) => {
       return after;
     }
   );
-  const secretsPath = `${CLIENT_PATH}/secrets`;
   const secretParams = clientParams.extend({ secretId: z.uuid() });
   /** The client of the request's realm and path, as the secrets service takes it. */
   const secretHolder = (realmId: string, row: OAuthClientRecord) => ({
@@ -1036,7 +1038,7 @@ export const clientRoutes: FastifyPluginAsync = async (fastify) => {
   });
 
   typed.get(
-    secretsPath,
+    CLIENT_SECRETS_PATH,
     {
       config: { operation: operations.secretsList.id },
       schema: {
@@ -1078,7 +1080,7 @@ export const clientRoutes: FastifyPluginAsync = async (fastify) => {
   );
 
   typed.post(
-    secretsPath,
+    CLIENT_SECRETS_PATH,
     {
       config: { operation: operations.secretsCreate.id },
       schema: {
@@ -1132,7 +1134,7 @@ export const clientRoutes: FastifyPluginAsync = async (fastify) => {
   );
 
   typed.delete(
-    `${secretsPath}/:secretId`,
+    CLIENT_SECRET_PATH,
     {
       config: { operation: operations.secretsDelete.id },
       schema: {
