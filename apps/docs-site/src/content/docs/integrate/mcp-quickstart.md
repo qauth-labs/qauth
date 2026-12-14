@@ -418,15 +418,23 @@ The no-passthrough guarantee rests on **audience binding** (RFC 8707):
 A token minted for resource A therefore cannot be replayed against resource B,
 even if both trust the same QAuth instance.
 
-`resource-guard` also refuses a sender-constrained token, one bound to a key by
-`cnf`, such as the DPoP-bound tokens QAuth issues with `DPOP_ENABLED=true`. It
-answers `401 invalid_token`, because this version verifies no DPoP proof, and it
-does not accept the `DPoP` authorization scheme. A client that calls it uses an
-unbound token: it sends no `DPoP` proof to the token endpoint. The tokens of a
-client marked `dpop_bound_access_tokens`, a token exchanged from a DPoP-bound
-subject token, and an access token issued for a `cnf`-bound ID-JAG are always
-bound, so they cannot be used with `resource-guard` until it verifies DPoP
-proofs.
+By default (`dpop: 'off'`) `resource-guard` also refuses a sender-constrained
+token, one bound to a key by `cnf`, such as the DPoP-bound tokens QAuth issues
+with `DPOP_ENABLED=true`, and the `DPoP` authorization scheme. Set `dpop:
+'accept'` to take DPoP-bound tokens beside bearer ones, or `dpop: 'required'` to
+take only them (#667): the client sends `Authorization: DPoP <token>` and a
+fresh proof of its key in the `DPoP` header, and the guard verifies the proof
+and refuses a bound token sent as `Bearer`. The tokens of a client marked
+`dpop_bound_access_tokens`, a token exchanged from a DPoP-bound subject token,
+and an access token issued for a `cnf`-bound ID-JAG are always bound, so a
+resource that takes them needs `dpop` on. A certificate-bound token is refused
+in every mode.
+
+A delegated token, one an agent obtained by token exchange on someone's
+behalf, names its actors in `act`. The guard hands them to the route as
+`tokenClaims.actors`, the current actor first; it refuses a chain deeper than
+`maxActDepth` (4 by default, the most QAuth mints), and every delegated token
+when `allowDelegation` is `false`.
 
 ---
 
