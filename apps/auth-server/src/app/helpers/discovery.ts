@@ -142,6 +142,14 @@ export interface DiscoveryMetadataInput {
    */
   registrationOffered?: boolean;
   /**
+   * Whether the account chooser is served (#657): the Interaction API's
+   * `select_account` step, while INTERACTION_UI_ENABLED is on. The OpenID
+   * Provider metadata's `prompt_values_supported` lists `select_account`
+   * only then; the server-rendered pages accept it but show no chooser, only
+   * the sign-in. Defaults to false.
+   */
+  accountChooserServed?: boolean;
+  /**
    * What the members of each experimental item hold. Defaults to
    * {@link EXPERIMENTAL_MEMBER_VALUES}; a test passes the values of an
    * item it makes up.
@@ -207,7 +215,8 @@ export function experimentalDiscoveryMembers(
 /**
  * The `prompt` values `/oauth/authorize` accepts whatever the realm allows
  * (OpenID Connect Core 1.0 §3.1.2.1): `create` joins them while the realm
- * offers sign-up ({@link buildOpenIdConfiguration}, #640).
+ * offers sign-up (#640), and `select_account` while the account chooser is
+ * served (#657; {@link buildOpenIdConfiguration}).
  */
 export const BASE_PROMPT_VALUES_SUPPORTED: readonly string[] = Object.freeze([
   'none',
@@ -427,10 +436,12 @@ export function buildOpenIdConfiguration(input: DiscoveryMetadataInput): Record<
     // OpenID Connect Prompt Create 1.0 §4.2 (#640): the `prompt` values the
     // authorization endpoint accepts. `create` only while the realm offers
     // sign-up: a request with it is refused otherwise, as an unsupported
-    // value is (§4.1).
+    // value is (§4.1). `select_account` (OpenID Connect Core 1.0 §3.1.2.1)
+    // only while the account chooser is served (#657).
     prompt_values_supported: [
       ...BASE_PROMPT_VALUES_SUPPORTED,
       ...(input.registrationOffered === true ? ['create'] : []),
+      ...(input.accountChooserServed === true ? ['select_account'] : []),
     ],
     // OIDC Core §5.1 — `sub` is always emitted. `nonce` is echoed in the ID
     // token when the client supplies it (OIDC Core §3.1.3.6). `name` is emitted

@@ -127,11 +127,13 @@ export const loginHintParamSchema = z
 /**
  * The `prompt` values `/oauth/authorize` accepts (OpenID Connect Core 1.0
  * §3.1.2.1; `create` from Initiating User Registration via OpenID Connect
- * 1.0, #640). Discovery's `prompt_values_supported` lists them, `create` only
- * while the realm allows sign-up, and `select_account` once the account
- * chooser ships (#657): until then a request with it signs in, at the
- * identifier step or the sign-in page, whatever accounts the browser holds
- * (#548).
+ * 1.0, #640), one per request: no value combines with another, so `none`
+ * never combines with one that shows a page (§3.1.2.1). Discovery's
+ * `prompt_values_supported` lists them, `create` only while the realm allows
+ * sign-up, and `select_account` only while the Interaction API serves the
+ * account chooser (#657). The server-rendered pages accept `select_account`
+ * all the same, and lead it to the sign-in page, whatever accounts the
+ * browser holds (#548).
  */
 export const PROMPT_VALUES = ['none', 'login', 'consent', 'create', 'select_account'] as const;
 
