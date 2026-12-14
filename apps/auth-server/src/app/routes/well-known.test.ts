@@ -369,14 +369,23 @@ describe('prompt_values_supported follows whether the realm offers sign-up (#640
   }
 
   it('lists create while the realm allows sign-up and the Interaction API serves it', async () => {
-    expect(await promptValues(true, true)).toEqual(['none', 'login', 'consent', 'create']);
+    // And `select_account`, which the Interaction API's account chooser serves (#657).
+    expect(await promptValues(true, true)).toEqual([
+      'none',
+      'login',
+      'consent',
+      'create',
+      'select_account',
+    ]);
   });
 
   it('leaves create out while the realm does not allow sign-up', async () => {
-    expect(await promptValues(false, true)).toEqual(['none', 'login', 'consent']);
+    expect(await promptValues(false, true)).toEqual(['none', 'login', 'consent', 'select_account']);
   });
 
-  it('leaves create out while the Interaction API is off, whatever the realm allows', async () => {
+  it('leaves create and select_account out while the Interaction API is off, whatever the realm allows', async () => {
+    // The server-rendered pages lead `select_account` to the sign-in page: no
+    // account chooser is served (#657).
     expect(await promptValues(true, false)).toEqual(['none', 'login', 'consent']);
   });
 

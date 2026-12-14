@@ -495,16 +495,33 @@ describe('buildOpenIdConfiguration', () => {
     ).not.toHaveProperty('prompt_values_supported');
   });
 
-  it('lists every prompt value the authorization endpoint accepts, and no other, but select_account until its chooser ships', () => {
-    // The endpoint accepts `select_account` (#548) and leads it to the
-    // sign-in until the account chooser is served; discovery lists it then
-    // (#657).
+  it('lists every prompt value the authorization endpoint accepts, and no other, while the account chooser is served (#657)', () => {
     const accepted = authorizeQuerySchema.shape.prompt.unwrap().options;
     expect(
-      buildOpenIdConfiguration({ issuer: ISSUER, registrationOffered: true })[
+      buildOpenIdConfiguration({
+        issuer: ISSUER,
+        registrationOffered: true,
+        accountChooserServed: true,
+      })['prompt_values_supported']
+    ).toEqual(accepted);
+  });
+
+  it('lists select_account only while the account chooser is served (OpenID Connect Core 1.0 §3.1.2.1, #657)', () => {
+    // The server-rendered pages accept it, but lead it to the sign-in page:
+    // no chooser is claimed then.
+    expect(buildOpenIdConfiguration({ issuer: ISSUER })['prompt_values_supported']).not.toContain(
+      'select_account'
+    );
+    expect(
+      buildOpenIdConfiguration({ issuer: ISSUER, accountChooserServed: false })[
         'prompt_values_supported'
       ]
-    ).toEqual(accepted.filter((value) => value !== 'select_account'));
+    ).not.toContain('select_account');
+    expect(
+      buildOpenIdConfiguration({ issuer: ISSUER, accountChooserServed: true })[
+        'prompt_values_supported'
+      ]
+    ).toEqual(['none', 'login', 'consent', 'select_account']);
   });
 
   it('lists backchannel_logout_supported and backchannel_logout_session_supported only once delivery is there (Back-Channel Logout 1.0 §2.1, #624)', () => {
