@@ -502,7 +502,10 @@ states:
       (#1081) is the refusal of the write, which a transport tells no person who has proved no factor.
     response:
       kind: refused
-      body: { reason: transaction_ended, transaction: null, cause: 'account_disabled or subject_mismatch' }
+      body:
+        reason: transaction_ended
+        transaction: null
+        cause: 'account_disabled or subject_mismatch'
 
   answerRefused:
     type: final
