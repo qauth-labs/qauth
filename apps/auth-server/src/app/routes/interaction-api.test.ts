@@ -2821,6 +2821,30 @@ describe('the account chooser (prompt=select_account, #657)', () => {
       }
     });
 
+    it('lists the accounts as the browser holds them at each read: one signed out since is gone, and with none left the read is refused', async () => {
+      const { browser, id, sids } = await atChooser([ALICE, BOB]);
+      const [alice] = await listOf(browser, id);
+      const signOut = (sid: string | undefined) =>
+        sessions.service.revoke({
+          realmId: REALM.id,
+          sid: sid ?? '',
+          reason: 'sign_out',
+          actor: { type: 'system' },
+        });
+
+      await signOut(sids[1]);
+      // The same reference for the account left, and the one signed out is gone.
+      expect(await listOf(browser, id)).toEqual([{ ...alice, current: true }]);
+
+      await signOut(sids[0]);
+      const response = await personalOf(browser, id);
+      expect(response.statusCode).toBe(410);
+      expect(response.body).not.toContain(ALICE.identifier);
+      expect(response.body).not.toContain(BOB.identifier);
+      // The read writes no cookie.
+      expect(response.headers['set-cookie']).toBeUndefined();
+    });
+
     it('shows each interaction its own references', async () => {
       const first = await atChooser([ALICE]);
       const again = new Browser();

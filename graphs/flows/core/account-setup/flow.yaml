@@ -662,7 +662,7 @@ states:
     description: >-
       As every answer (#616), once the origin, the flow cookie and the CSRF value pass: one answer of the step is
       decided, and any other waits or is refused. The body is at most 64 KiB, as webauthn_create's.
-    source: apps/auth-server/src/app/helpers/interaction.ts:1558
+    source: apps/auth-server/src/app/helpers/interaction.ts:1579
     invoke: { external: interactionStore }
     on:
       DONE:
@@ -1021,7 +1021,7 @@ states:
       The record is deleted and its secret leaves the flow cookie; interaction.answered is recorded. The interaction
       signs nobody in: its transaction is empty, no session is opened and no code is minted. A stored credential or a
       reset password goes on to a sign-in; a set-up or reset whose link could no longer be used ends as refused.
-    source: apps/auth-server/src/app/helpers/interaction.ts:1833
+    source: apps/auth-server/src/app/helpers/interaction.ts:1854
     invoke: { external: interactionStore }
     on:
       DONE:
@@ -1039,7 +1039,7 @@ states:
         say: >-
           the interaction's deadline passed while the answer was decided, or the expiry sweep took the record first:
           what the transaction committed stands, the credential included
-        source: apps/auth-server/src/app/helpers/interaction.ts:1836
+        source: apps/auth-server/src/app/helpers/interaction.ts:1857
       FAIL.server:
         target: server_error.interaction_store_at_finish
         say: 'the interaction store fails'
@@ -1072,7 +1072,7 @@ states:
     description: >-
       POST /interaction/v1-rc.0/{id}/cancel: the record is deleted, its secret leaves the flow cookie, and
       interaction.cancelled is recorded. Nothing is stored and the link stays unspent: it works until it expires.
-    source: apps/auth-server/src/app/helpers/interaction.ts:2190
+    source: apps/auth-server/src/app/helpers/interaction.ts:2211
     invoke: { external: interactionStore }
     on:
       DONE:
@@ -1344,7 +1344,7 @@ states:
     description: >-
       The browser is told the interaction expired, though the credential's transaction may have committed: the account
       then holds the credential and the link is spent, and the link is refused from then on.
-    source: apps/auth-server/src/app/helpers/interaction.ts:1786
+    source: apps/auth-server/src/app/helpers/interaction.ts:1807
     response:
       status: 410
       headers:

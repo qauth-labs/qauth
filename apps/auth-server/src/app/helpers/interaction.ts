@@ -31,6 +31,7 @@ import {
   endDisplacedSessions,
   forgetBrowserSessions,
   listBrowserAccounts,
+  readBrowserAccounts,
   selectBrowserAccount,
 } from './browser-session';
 import {
@@ -1468,6 +1469,7 @@ async function shownPersonalData(
   request: FastifyRequest,
   record: InteractionRecord
 ): Promise<InteractionPersonalData> {
+  if (record.step.name === SELECT_ACCOUNT_STEP) return chooserPersonalData(request, record);
   if (record.step.name !== TOTP_SETUP_STEP) return record.personal;
   const sealed = record.signInTransaction?.totpEnrolment?.sealed;
   const userId = record.signInTransaction?.subject;
@@ -1482,6 +1484,25 @@ async function shownPersonalData(
     sealed,
   });
   return { ...record.personal, secret: display.secret, otpauth_uri: display.otpauthUri };
+}
+
+/**
+ * The account chooser's list (#657) as the browser holds its accounts now,
+ * not as the step was shown: an account signed out since, from this browser
+ * or by its sessions ending elsewhere, is no longer listed, so a page read
+ * again after a sign-out on a shared browser names nobody who left it. The
+ * references are the same as the step's, under the interaction's key. With no
+ * account left, the read gets the answer an ended interaction gets.
+ */
+async function chooserPersonalData(
+  request: FastifyRequest,
+  record: InteractionRecord
+): Promise<InteractionPersonalData> {
+  const { server } = request;
+  const accounts = await readBrowserAccounts(server, request);
+  const choices = await accountChoicesOf(server, accounts.sessions, accounts.active?.sid ?? null);
+  if (choices.length === 0) refuse(request, 'session_ended');
+  return accountChooserPersonal(record.csrfKey, choices);
 }
 
 /** The `amr` list with `added` appended, each value once. */
