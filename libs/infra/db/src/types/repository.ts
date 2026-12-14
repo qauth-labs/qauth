@@ -1161,6 +1161,20 @@ export type OAuthConsent = InferSelectModel<typeof oauthConsents>;
 export type NewOAuthConsent = InferInsertModel<typeof oauthConsents>;
 
 /**
+ * The columns of a consent's client that the consent lists join in: its
+ * `client_id` and declared name, and what the auth server's client display
+ * rules read to say who the client is from its own records (#915).
+ */
+export interface ConsentClientColumns {
+  clientClientId: string;
+  clientName: string;
+  clientMetadata: Record<string, unknown> | null;
+  clientDynamicRegisteredAt: number | null;
+  clientProvisionedByOperator: boolean;
+  clientVerifiedDomain: string | null;
+}
+
+/**
  * OAuth consents repository interface.
  *
  * Consents are scoped to (userId, oauthClientId). A single active
@@ -1203,14 +1217,7 @@ export interface OAuthConsentsRepository {
     realmId: string,
     userId: string,
     tx?: DbClient
-  ): Promise<
-    Array<
-      OAuthConsent & {
-        clientClientId: string;
-        clientName: string;
-      }
-    >
-  >;
+  ): Promise<Array<OAuthConsent & ConsentClientColumns>>;
   /**
    * One page of {@link listActiveForUserWithClient}'s rows, by `id` alone,
    * descending: by when each consent was first given, since a re-grant
@@ -1221,14 +1228,7 @@ export interface OAuthConsentsRepository {
     userId: string,
     page: KeysetPage,
     tx?: DbClient
-  ): Promise<
-    Array<
-      OAuthConsent & {
-        clientClientId: string;
-        clientName: string;
-      }
-    >
-  >;
+  ): Promise<Array<OAuthConsent & ConsentClientColumns>>;
   /**
    * Grant/update consent for (user, client).
    *
