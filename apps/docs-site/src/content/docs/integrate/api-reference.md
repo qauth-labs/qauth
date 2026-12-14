@@ -1128,6 +1128,13 @@ The caller's own active consents, as a user, by when each was first given, newes
 to the same client keeps its place, so a page never skips one). It serves the developer portal until the
 account console takes them over.
 
+`client` says who the client is by the same display rules as the consent screen (ADR-019 Decision 6,
+#915): `kind`, then for a `cimd` or `admin_registered` client the `verifiedDomain` the server checked,
+then `declaredName`, the name the client gave itself with control and bidirectional characters
+removed and capped at 64 characters, and `newClient` for a recently self-registered client. Name a
+client by `client`, and show `declaredName` only labelled as declared, never in place of the
+verified domain. `client_name` is the raw declared name, kept for existing callers.
+
 **`200 OK`**
 
 ```json
@@ -1138,7 +1145,17 @@ account console takes them over.
       "client_id": "https://agent.example.com/client.json",
       "client_name": "My Agent",
       "scopes": ["openid"],
-      "grantedAt": "2026-10-31T09:30:00.000Z"
+      "grantedAt": "2026-10-31T09:30:00.000Z",
+      "client": {
+        "kind": "cimd",
+        "verifiedDomain": {
+          "host": "agent.example.com",
+          "registrableDomain": "example.com",
+          "sharedHosting": false
+        },
+        "declaredName": "My Agent",
+        "newClient": false
+      }
     }
   ],
   "nextCursor": null

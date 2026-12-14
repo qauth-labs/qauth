@@ -542,6 +542,17 @@ describe('the account and developer APIs under versioned prefixes (#524, real co
             client_name: consent['clientName'],
             scopes: consent['scopes'],
             grantedAt: new Date(consent['grantedAt'] as number).toISOString(),
+            // The developer API names the client by the display rules (#915):
+            // a developer's own client is unverified, its name only declared.
+            ...(family === 'developer'
+              ? {
+                  client: {
+                    kind: 'unverified',
+                    declaredName: consent['clientName'],
+                    newClient: false,
+                  },
+                }
+              : {}),
           })),
           nextCursor: null,
         });
