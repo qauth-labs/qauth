@@ -4127,7 +4127,7 @@
             }
           },
           "303": {
-            "description": "For a form post: the next page on the realm origin. `Location` is the ceremony app’s page for the next step, or a final redirect that stays on the realm origin. A final redirect that leaves the realm origin gets `200` with a page instead (#619). A form post never gets the JSON result.",
+            "description": "For a form post: the next page on the realm origin. `Location` is the ceremony app’s page for the next step, or a final redirect that stays on the realm origin. A final redirect that leaves the realm origin gets `200` with a page instead (#619). A form post never gets the JSON result. A form post that the server refuses with `429` or `503`, which a JSON answer gets as a problem document, gets `303` back to the ceremony page instead, once the flow cookie and the CSRF value prove it (#1369): the next step read carries the refusal once, as the `notice` `throttled` with `retryAfter` or `unavailable`, and the step and its CSRF value stay as they were.",
             "headers": {
               "Cache-Control": {
                 "$ref": "#/components/headers/CacheControl"
@@ -5126,9 +5126,17 @@
               "code_burned",
               "subject_mismatch",
               "expired",
-              "recovery_code_used"
+              "recovery_code_used",
+              "throttled",
+              "unavailable"
             ],
-            "description": "Something the page tells the person once, above the current step. Why the sign-in is back at its first step (#1081): the sign-in engine ended its transaction, and the current step is the first of a new one in the same interaction. `code_burned`: an emailed code was answered wrong too often, and no new code was sent. `subject_mismatch`: an answer named another account than the one the sign-in had, by another identifier or by a passkey of another account. `expired`: the sign-in outlived its age, or what it held could no longer be used. Or what the answer before the current step did (#650): `recovery_code_used`: that answer was a recovery code the engine took, which now no longer works; a mail tells the account so, and the current step may be the set-up of a new second factor. It names no account, and before a factor succeeded it is the same for every identifier, known or unknown (ADR-017 Decision 4). Carried once: by the result of the JSON answer it is about or, after a form post, by the next step read; every later read carries none. An answer that completes the sign-in leaves no step to carry it. Absent otherwise. A page that does not know the value shows the step without it."
+            "description": "Something the page tells the person once, above the current step. Why the sign-in is back at its first step (#1081): the sign-in engine ended its transaction, and the current step is the first of a new one in the same interaction. `code_burned`: an emailed code was answered wrong too often, and no new code was sent. `subject_mismatch`: an answer named another account than the one the sign-in had, by another identifier or by a passkey of another account. `expired`: the sign-in outlived its age, or what it held could no longer be used. Or what the answer before the current step did (#650): `recovery_code_used`: that answer was a recovery code the engine took, which now no longer works; a mail tells the account so, and the current step may be the set-up of a new second factor. Or why the server refused a form post to the current step, which is the same step as before, with the same CSRF value (#1369): `throttled`: too many attempts, and the person may answer again after `retryAfter` seconds; `unavailable`: a store the answer needs could not answer, and the person may try again later. A JSON answer gets that refusal as its `429` or `503` problem document instead, and no read carries it. It names no account, and before a factor succeeded it is the same for every identifier, known or unknown (ADR-017 Decision 4). Carried once: by the result of the JSON answer it is about or, after a form post, by the next step read; every later read carries none. An answer that completes the sign-in leaves no step to carry it. Absent otherwise. A page that does not know the value shows the step without it."
+          },
+          "retryAfter": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 86400,
+            "description": "With the `notice` `throttled` (#1369): how many seconds the refused form post’s `Retry-After` named, counted from that answer, after which the person may answer again. A page shows the wait in its own words, such as “in 30 seconds”. A wait longer than a day is carried as a day. Absent with any other `notice`, and without one."
           },
           "alternatives": {
             "type": "array",

@@ -554,7 +554,10 @@ function paths() {
               },
             },
           },
-          '303': SEE_OTHER,
+          '303': {
+            ...SEE_OTHER,
+            description: `${SEE_OTHER.description} A form post that the server refuses with \`429\` or \`503\`, which a JSON answer gets as a problem document, gets \`303\` back to the ceremony page instead, once the flow cookie and the CSRF value prove it (#1369): the next step read carries the refusal once, as the \`notice\` \`throttled\` with \`retryAfter\` or \`unavailable\`, and the step and its CSRF value stay as they were.`,
+          },
           ...problemResponses([400, 403, 410, 413, 415, 421, 429, 500, 503]),
         },
       },

@@ -301,15 +301,36 @@ export const RESTART_NOTICES = ['code_burned', 'subject_mismatch', 'expired'] as
 export type RestartNotice = (typeof RESTART_NOTICES)[number];
 
 /**
- * Every notice a step read may carry once: why a sign-in is back at its first
- * step ({@link RESTART_NOTICES}, #1081), or that the answer before it took a
- * recovery code (`recovery_code_used`, #650): the step after the code says
- * the code is used up, and that a new second factor may follow. Published as
- * an extensible enum, so the set may grow within the major version.
+ * Why the server refused a form post to the current step (#1369): too many
+ * attempts (`throttled`, with the wait in `retryAfter`), or a store the
+ * answer needs could not answer (`unavailable`). A form post that the answer
+ * route refuses with `429` or `503` gets `303` back to the ceremony page, and
+ * the next step read carries one of these once, so a page without JavaScript
+ * shows the refusal instead of a problem document.
  */
-export const STEP_NOTICES = [...RESTART_NOTICES, 'recovery_code_used'] as const;
+export const REFUSAL_NOTICES = ['throttled', 'unavailable'] as const;
+
+export type RefusalNotice = (typeof REFUSAL_NOTICES)[number];
+
+/**
+ * Every notice a step read may carry once: why a sign-in is back at its first
+ * step ({@link RESTART_NOTICES}, #1081), that the answer before it took a
+ * recovery code (`recovery_code_used`, #650): the step after the code says
+ * the code is used up, and that a new second factor may follow; or why a form
+ * post to the current step was refused ({@link REFUSAL_NOTICES}, #1369).
+ * Published as an extensible enum, so the set may grow within the major
+ * version.
+ */
+export const STEP_NOTICES = [...RESTART_NOTICES, 'recovery_code_used', ...REFUSAL_NOTICES] as const;
 
 export type StepNotice = (typeof STEP_NOTICES)[number];
+
+/**
+ * The longest wait a step read's `retryAfter` names, in seconds: a day, the
+ * longest window of the limits that throttle an answer (the send ceiling's,
+ * ADR-017 Decision 7). A longer `Retry-After` is carried as this.
+ */
+export const RETRY_AFTER_MAX_SECONDS = 86_400;
 
 export const interactionSchema = object(
   {
@@ -329,8 +350,15 @@ export const interactionSchema = object(
       STEP_NOTICES,
       '^[a-z][a-z0-9_]{0,63}$',
       64,
-      'Something the page tells the person once, above the current step. Why the sign-in is back at its first step (#1081): the sign-in engine ended its transaction, and the current step is the first of a new one in the same interaction. `code_burned`: an emailed code was answered wrong too often, and no new code was sent. `subject_mismatch`: an answer named another account than the one the sign-in had, by another identifier or by a passkey of another account. `expired`: the sign-in outlived its age, or what it held could no longer be used. Or what the answer before the current step did (#650): `recovery_code_used`: that answer was a recovery code the engine took, which now no longer works; a mail tells the account so, and the current step may be the set-up of a new second factor. It names no account, and before a factor succeeded it is the same for every identifier, known or unknown (ADR-017 Decision 4). Carried once: by the result of the JSON answer it is about or, after a form post, by the next step read; every later read carries none. An answer that completes the sign-in leaves no step to carry it. Absent otherwise. A page that does not know the value shows the step without it.'
+      'Something the page tells the person once, above the current step. Why the sign-in is back at its first step (#1081): the sign-in engine ended its transaction, and the current step is the first of a new one in the same interaction. `code_burned`: an emailed code was answered wrong too often, and no new code was sent. `subject_mismatch`: an answer named another account than the one the sign-in had, by another identifier or by a passkey of another account. `expired`: the sign-in outlived its age, or what it held could no longer be used. Or what the answer before the current step did (#650): `recovery_code_used`: that answer was a recovery code the engine took, which now no longer works; a mail tells the account so, and the current step may be the set-up of a new second factor. Or why the server refused a form post to the current step, which is the same step as before, with the same CSRF value (#1369): `throttled`: too many attempts, and the person may answer again after `retryAfter` seconds; `unavailable`: a store the answer needs could not answer, and the person may try again later. A JSON answer gets that refusal as its `429` or `503` problem document instead, and no read carries it. It names no account, and before a factor succeeded it is the same for every identifier, known or unknown (ADR-017 Decision 4). Carried once: by the result of the JSON answer it is about or, after a form post, by the next step read; every later read carries none. An answer that completes the sign-in leaves no step to carry it. Absent otherwise. A page that does not know the value shows the step without it.'
     ),
+    retryAfter: {
+      type: 'integer',
+      minimum: 1,
+      maximum: RETRY_AFTER_MAX_SECONDS,
+      description:
+        'With the `notice` `throttled` (#1369): how many seconds the refused form post’s `Retry-After` named, counted from that answer, after which the person may answer again. A page shows the wait in its own words, such as “in 30 seconds”. A wait longer than a day is carried as a day. Absent with any other `notice`, and without one.',
+    },
     alternatives: {
       type: 'array',
       description:
