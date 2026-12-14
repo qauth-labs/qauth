@@ -745,7 +745,9 @@ async function locateAnswerable(
  * binding the request was checked against: burn first, then bind. `null` when
  * the request lost a race: another request holds the turn, or the
  * interaction moved on or ended (a turn taken for a later state is given
- * back).
+ * back). A store that fails after the turn was taken gets the turn back
+ * before the error goes on (#1369): otherwise the interaction would hold no
+ * turn once the store answers again, and every later answer would be stale.
  */
 async function takeBound<Record extends InteractionRecord>(
   request: FastifyRequest,
@@ -756,7 +758,17 @@ async function takeBound<Record extends InteractionRecord>(
   const { realmId, ref, flowBinding } = bound.record;
   const turn = await takeInteractionTurn(redis, request.log, realmId, bound.idHash);
   if (turn === null) return null;
-  const current = await readInteractionRecord(redis, request.log, realmId, bound.idHash);
+  let current: InteractionRecord | null;
+  try {
+    current = await readInteractionRecord(redis, request.log, realmId, bound.idHash);
+  } catch (error) {
+    // The turn taken goes back as it was, unless another is there already;
+    // the located record's deadline bounds it.
+    await bestEffort(request, 'give the turn back', () =>
+      returnInteractionTurn(redis, bound.record, bound.idHash, turn)
+    );
+    throw error;
+  }
   // The same reference is the same interaction, whose purpose never changes.
   if (current === null || current.ref !== ref || current.purpose !== bound.record.purpose) {
     return null;

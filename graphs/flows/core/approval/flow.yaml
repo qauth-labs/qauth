@@ -381,7 +381,7 @@ states:
       An interaction record of purpose approval, holding the approval's id and realm, the approver's account and the
       session's id and issue time, never the operation or the note; it expires with the approval, or sooner. A new
       secret in the __Host-qauth_flow cookie binds it to this browser; interaction.created is recorded.
-    source: apps/auth-server/src/app/helpers/interaction.ts:1069
+    source: apps/auth-server/src/app/helpers/interaction.ts:1081
     invoke: { external: interactionStore }
     on:
       DONE:
@@ -523,7 +523,7 @@ states:
     description: >-
       As every answer (#616), once the origin, the flow cookie and the CSRF value pass: one answer of the step is
       decided, and any other waits or is refused. The body is at most 64 KiB. A failure after this gives the turn back.
-    source: apps/auth-server/src/app/helpers/interaction.ts:1318
+    source: apps/auth-server/src/app/helpers/interaction.ts:1330
     invoke: { external: interactionStore }
     on:
       DONE:
@@ -803,7 +803,7 @@ states:
         say: >-
           the interaction's deadline passed while the answer was decided, or the expiry sweep took the record first: what
           the transaction committed stands, the approval included
-        source: apps/auth-server/src/app/helpers/interaction.ts:1553
+        source: apps/auth-server/src/app/helpers/interaction.ts:1565
       FAIL.server:
         target: server_error.interaction_store_at_finish
         say: 'the interaction store fails'

@@ -149,7 +149,10 @@ import {
   browserSessionsCookie,
   createBrowserSessionFixture,
 } from '../../testing/browser-sessions';
-import { createMemoryInteractionRedis } from '../../testing/interaction-redis';
+import {
+  createMemoryInteractionRedis,
+  type MemoryInteractionRedis,
+} from '../../testing/interaction-redis';
 import { leavePageTarget } from '../../testing/leave-page';
 import { testPolicyStore } from '../../testing/realm-policies';
 import { supplyRequestRealm, testRealm } from '../../testing/request-realm';
@@ -949,6 +952,35 @@ describe('a form post the server refuses with 429 or 503 (#1369)', () => {
     expect(response.statusCode).toBe(429);
     expect(response.json()).toMatchObject({ code: 'too_many_requests' });
     expect(await browser.read(id)).not.toHaveProperty('notice');
+  });
+
+  it('gives the turn back when the store fails after the refusal took it', async () => {
+    const browser = new Browser();
+    const id = await browser.start();
+    const { csrf } = await browser.read(id);
+    const redis = app.redis as unknown as MemoryInteractionRedis;
+    const get = vi.mocked(redis.get);
+    engine.advance.mockImplementationOnce(async () => {
+      // A store failed, and it fails once more just after the refusal takes
+      // the turn, as it reads the record again.
+      redis.beforeNextGetdel(
+        () => true,
+        async () => {
+          get.mockRejectedValueOnce(new Error('the store is down'));
+        }
+      );
+      return { kind: 'refused', reason: 'unavailable', transaction: PASSWORD_ROUND.transaction };
+    });
+    const refused = await browser.send(id, 'answer', identifierForm(csrf));
+    // Nothing was kept: the problem document, as before.
+    expect(refused.statusCode, refused.body).toBe(503);
+
+    // The interaction still has its turn: the same answer goes on.
+    engine.advance.mockResolvedValueOnce(PASSWORD_ROUND);
+    const retried = await browser.send(id, 'answer', identifierForm(csrf));
+    expect(retried.statusCode, retried.body).toBe(303);
+    expect(engine.advance).toHaveBeenCalledTimes(2);
+    expect(await browser.read(id)).toMatchObject({ step: PASSWORD });
   });
 
   it('answers any other refusal of a form post as it did', async () => {
