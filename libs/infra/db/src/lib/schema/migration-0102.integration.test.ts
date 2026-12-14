@@ -171,6 +171,32 @@ describe('migration 0102 — client secrets (seed-then-migrate)', () => {
     expect(await secretsOf(publicClient)).toEqual([]);
   });
 
+  it("never stamps a new client's secret after the clock, so a secret added next sorts newer", async () => {
+    await migrate();
+    const realmId = await seedRealm();
+    const ahead = Date.now() + 60_000;
+    const {
+      rows: [client],
+    } = await db().query<{ id: string }>(
+      `INSERT INTO oauth_clients
+         (realm_id, client_id, client_secret_hash, name, redirect_uris, token_endpoint_auth_method, created_at)
+       VALUES ($1, 'ahead', 'hash-a', 'App', '["https://app.example.com/cb"]', 'client_secret_basic', $2)
+       RETURNING id`,
+      [realmId, ahead]
+    );
+    const after = Date.now();
+
+    const [secret] = await secretsOf(client.id);
+    expect(Number(secret.created_at)).toBeLessThanOrEqual(after);
+    await db().query(
+      `INSERT INTO oauth_client_secrets (realm_id, client_id, slot, secret_hash, label)
+       VALUES ($1, $2, 2, 'hash-b', 'Second')`,
+      [realmId, client.id]
+    );
+    const [first, second] = await secretsOf(client.id);
+    expect(Number(second.created_at)).toBeGreaterThanOrEqual(Number(first.created_at));
+  });
+
   it("replaces a client's secrets when the previous release rotates its secret in one step", async () => {
     await migrate();
     const realmId = await seedRealm();

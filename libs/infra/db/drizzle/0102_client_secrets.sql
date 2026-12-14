@@ -68,7 +68,10 @@ BEGIN
     DELETE FROM public."oauth_client_secrets" WHERE "client_id" = NEW."id";
     created := floor(EXTRACT(EPOCH FROM clock_timestamp()) * 1000)::bigint;
   ELSE
-    created := NEW."created_at";
+    -- The client's time, never after the clock: created_at defaults to the
+    -- second rounded to the nearest, up to half a second ahead, and a secret
+    -- added in that half second would otherwise sort as the older one.
+    created := LEAST(NEW."created_at", floor(EXTRACT(EPOCH FROM clock_timestamp()) * 1000)::bigint);
   END IF;
   IF NEW."token_endpoint_auth_method" IN ('client_secret_basic', 'client_secret_post') THEN
     INSERT INTO public."oauth_client_secrets"
