@@ -261,6 +261,8 @@ file's `$id` is its URL. The envelope's own schema accepts an event of any type.
 | [`urn:qauth:event:client.updated:v1-rc.0`](#clientupdated-v1-rc0)                                       | user     | info     | v0.2.0  |
 | [`urn:qauth:event:client.deleted:v1-rc.0`](#clientdeleted-v1-rc0)                                       | user     | info     | v0.2.0  |
 | [`urn:qauth:event:client.secret_rotated:v1-rc.0`](#clientsecret_rotated-v1-rc0)                         | user     | info     | v0.2.0  |
+| [`urn:qauth:event:client.secret_added:v1-rc.0`](#clientsecret_added-v1-rc0)                             | user     | info     | v0.3.0  |
+| [`urn:qauth:event:client.secret_retired:v1-rc.0`](#clientsecret_retired-v1-rc0)                         | user     | info     | v0.3.0  |
 | [`urn:qauth:event:client.suspended:v1-rc.0`](#clientsuspended-v1-rc0)                                   | admin    | warning  | v0.2.0  |
 | [`urn:qauth:event:client.suspension_lifted:v1-rc.0`](#clientsuspension_lifted-v1-rc0)                   | admin    | info     | v0.2.0  |
 | [`urn:qauth:event:client.first_party_changed:v1-rc.0`](#clientfirst_party_changed-v1-rc0)               | admin    | warning  | v0.2.0  |
@@ -1028,6 +1030,34 @@ A developer replaced a client's secret. The old secret stopped working.
 - Security type · SSF: `https://schemas.openid.net/secevent/caep/event-type/credential-change` ([SSF events](/reference/ssf-events/))
 
 `data` has no members: the envelope carries the event.
+
+### client.secret_added v1-rc.0
+
+A developer or an admin added a secret to a client (#606). A client holds at most two: both authenticate it until one is retired, so the secret rotates with no downtime.
+
+- Identifier: `urn:qauth:event:client.secret_added:v1-rc.0`
+- Category: `user` · Severity: `info` · Since: v0.3.0
+- Subject: `client`, when known
+- Schema: [client.secret_added.v1-rc.0.json](/schemas/events/client.secret_added.v1-rc.0.json)
+- Security type · SSF: `https://schemas.openid.net/secevent/caep/event-type/credential-change` ([SSF events](/reference/ssf-events/))
+
+| Member     | Type | Required | Meaning                                                                                |
+| ---------- | ---- | -------- | -------------------------------------------------------------------------------------- |
+| `secretId` | UUID | yes      | The secret's id, as the developer and admin APIs list it. Never its value or its hash. |
+
+### client.secret_retired v1-rc.0
+
+A developer or an admin retired one of a client's secrets (#606). It stopped working; the client's other secret still authenticates it.
+
+- Identifier: `urn:qauth:event:client.secret_retired:v1-rc.0`
+- Category: `user` · Severity: `info` · Since: v0.3.0
+- Subject: `client`, when known
+- Schema: [client.secret_retired.v1-rc.0.json](/schemas/events/client.secret_retired.v1-rc.0.json)
+- Security type · SSF: `https://schemas.openid.net/secevent/caep/event-type/credential-change` ([SSF events](/reference/ssf-events/))
+
+| Member     | Type | Required | Meaning                                                                                |
+| ---------- | ---- | -------- | -------------------------------------------------------------------------------------- |
+| `secretId` | UUID | yes      | The secret's id, as the developer and admin APIs list it. Never its value or its hash. |
 
 ### client.suspended v1-rc.0
 
