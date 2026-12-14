@@ -27,7 +27,10 @@
 #   update is due. "Not you? Sign out" leaves the account and starts the sign-in again; it skips nothing. The code that
 #   proves the mailbox first, on an account whose only factor is its password, is flows/core/account-verification's.
 # - throttled, lockedOut and unavailable are refusals of a round: the page that sent the answer stays, with the
-#   message the script shows. Without JavaScript the browser shows the auth server's problem document instead.
+#   message the script shows. Without JavaScript the form post comes back to the same step with a 303 (#1369), and
+#   the page shows the same message above it, drawn from the step read's one-time notice
+#   (apps/ceremony-app/src/components/step-notice.tsx); the address typed on the identifier step is not filled in
+#   again, since the read holds no personal data.
 # - Not drawn: the language picker under each page (#1365), which the ceremony app draws only while it has more than
 #   one locale installed, so no state or variable of this flow says when it shows. It answers no step: its form posts
 #   the chosen language with the step's CSRF value to the Interaction API (interactions.locale.set), which keeps it on
