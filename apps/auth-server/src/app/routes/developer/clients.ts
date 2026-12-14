@@ -388,7 +388,7 @@ export function registerDeveloperClientRoutes(fastify: FastifyInstance): void {
       schema: {
         operationId: 'developer.clients.regenerateSecret',
         description:
-          "Deprecated: add and retire secrets under `/clients/{clientId}/secrets` instead; this keeps working for one release. Issue a new `client_secret` for one of the token's developer's confidential clients, as a second secret beside the one it has: both work until one is retired. With `retireOlder: true`, the client's other secrets are retired with it, so only the new one works. A client that holds two secrets already is 409 unless `retireOlder` is true. This answer carries the new secret once. A client that takes no secret is 400. A client of another developer is 404.",
+          "Deprecated: add and retire secrets under `/clients/{clientId}/secrets` instead; this keeps working for one release. Issue a new `client_secret` for one of the token's developer's confidential clients and retire its other secrets with it, so only the new one works, as this route always did. With `retireOlder: false`, the new secret is added beside the one the client has instead, and both work until one is retired; a client that holds two secrets already is then 409. This answer carries the new secret once. A client that takes no secret is 400. A client of another developer is 404.",
         tags: TAGS,
         security: familyTokenSecurity(),
         'x-qauth-stability': 'stable',
@@ -409,7 +409,7 @@ export function registerDeveloperClientRoutes(fastify: FastifyInstance): void {
         request,
         developerId,
         request.params.clientId,
-        { retireOlder: request.body?.retireOlder === true }
+        { retireOlder: request.body?.retireOlder !== false }
       );
       const representation = toDeveloperClient(client, await resolveClientPolicy(fastify, client));
       reply

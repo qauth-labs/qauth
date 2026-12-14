@@ -413,14 +413,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- **`regenerate-secret` adds a secret instead of replacing it** ([#606]).
+- **`regenerate-secret` can keep the old secret** ([#606]).
   `POST /developer/v1-rc.0/clients/{clientId}/regenerate-secret` and the
-  deprecated `POST /api/clients/:id/regenerate-secret` add a second secret
-  and leave the old one working, so an app moves to the new one before the
-  old one stops; a body of `{"retireOlder": true}` retires the client's other
-  secrets in the same transaction, as the routes did in one step before. A
-  client that holds two secrets is refused (409) unless the body asks. The
-  developer API's route is deprecated (`Deprecation: @1797206400`): use
+  deprecated `POST /api/clients/:id/regenerate-secret` still replace the
+  secret in one step: the new one is added and the client's others are
+  retired in the same transaction. A body of `{"retireOlder": false}` adds the
+  new secret beside the old one instead, which keeps working; a client that
+  holds two secrets is then refused (409). The developer API's route is
+  deprecated (`Deprecation: @1797206400`): use
   `POST /developer/v1-rc.0/clients/{clientId}/secrets` and `DELETE` on the
   old secret. It records `client.secret_added` and `client.secret_retired`
   instead of `client.secret_rotated`.

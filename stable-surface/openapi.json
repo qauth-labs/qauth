@@ -6020,7 +6020,7 @@
         "tags": [
           "Clients"
         ],
-        "description": "Issue a new client_secret for one of the developer's OAuth clients, as a second secret beside the one it has: both work until one is retired (#606). With `retireOlder: true`, the client's other secrets are retired with it, so only the new one works, as this route always did. A client that holds two secrets already is 409 unless `retireOlder` is true. The new plaintext secret is returned in THIS response only. Returns 404 if the client does not exist or is owned by another developer; 400 for a client that takes no secret. (Phase 2.2, issue #90.)",
+        "description": "Issue a new client_secret for one of the developer's OAuth clients and retire its other secrets with it, so only the new one works, as this route always did. With `retireOlder: false`, the new secret is added beside the one the client has instead, and both work until one is retired (#606); a client that holds two secrets already is then 409. The new plaintext secret is returned in THIS response only. Returns 404 if the client does not exist or is owned by another developer; 400 for a client that takes no secret. (Phase 2.2, issue #90.)",
         "requestBody": {
           "required": false,
           "content": {
@@ -6031,7 +6031,7 @@
                     "type": "object",
                     "properties": {
                       "retireOlder": {
-                        "description": "`true` retires the client's other secrets with the regeneration, so only the new one works, as a regeneration always did. Left out, the new secret is added beside the client's secret, and a client that holds two already is 409.",
+                        "description": "Left out or `true`, the client's other secrets are retired with the regeneration, so only the new one works, as a regeneration always did. `false` adds the new secret beside the client's secret, and a client that holds two already is 409.",
                         "type": "boolean"
                       }
                     },
@@ -8440,7 +8440,7 @@
         "tags": [
           "Developer API"
         ],
-        "description": "Deprecated: add and retire secrets under `/clients/{clientId}/secrets` instead; this keeps working for one release. Issue a new `client_secret` for one of the token's developer's confidential clients, as a second secret beside the one it has: both work until one is retired. With `retireOlder: true`, the client's other secrets are retired with it, so only the new one works. A client that holds two secrets already is 409 unless `retireOlder` is true. This answer carries the new secret once. A client that takes no secret is 400. A client of another developer is 404.",
+        "description": "Deprecated: add and retire secrets under `/clients/{clientId}/secrets` instead; this keeps working for one release. Issue a new `client_secret` for one of the token's developer's confidential clients and retire its other secrets with it, so only the new one works, as this route always did. With `retireOlder: false`, the new secret is added beside the one the client has instead, and both work until one is retired; a client that holds two secrets already is then 409. This answer carries the new secret once. A client that takes no secret is 400. A client of another developer is 404.",
         "requestBody": {
           "required": false,
           "content": {
@@ -8451,7 +8451,7 @@
                     "type": "object",
                     "properties": {
                       "retireOlder": {
-                        "description": "`true` retires the client's other secrets with the regeneration, so only the new one works, as a regeneration always did. Left out, the new secret is added beside the client's secret, and a client that holds two already is 409.",
+                        "description": "Left out or `true`, the client's other secrets are retired with the regeneration, so only the new one works, as a regeneration always did. `false` adds the new secret beside the client's secret, and a client that holds two already is 409.",
                         "type": "boolean"
                       }
                     },
@@ -9501,8 +9501,8 @@
                         "type": "string",
                         "minLength": 1,
                         "maxLength": 64,
-                        "pattern": "^\\P{Cc}*$",
-                        "description": "A name for the secret, such as the deployment that uses it: 1 to 64 characters, no control character. Defaults to `Secret` and the day it is added (UTC), as `Secret 2026-12-14`."
+                        "pattern": "^[^\\p{Cc}\\p{Cf}]*$",
+                        "description": "A name for the secret, such as the deployment that uses it: 1 to 64 characters, no control or invisible formatting character (Unicode Cc and Cf, such as a bidirectional override). Defaults to `Secret` and the day it is added (UTC), as `Secret 2026-12-14`."
                       }
                     },
                     "additionalProperties": false

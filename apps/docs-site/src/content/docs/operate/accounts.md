@@ -113,8 +113,8 @@ account that was taken over:
    ```
 
    Once the owner has signed in again, they replace the secret, the old one
-   retired at once (`POST /developer/v1-rc.0/clients/{clientId}/regenerate-secret`
-   with `{"retireOlder": true}`), and revoke the keys
+   retired at once (`POST /developer/v1-rc.0/clients/{clientId}/regenerate-secret`,
+   whose default retires the old one), and revoke the keys
    (`DELETE /api/clients/:clientId/api-keys/:keyId`) through the developer
    API, or delete a client they did not create. Then lift the suspension of
    the clients they keep, with `--lift`.

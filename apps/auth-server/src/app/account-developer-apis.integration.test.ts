@@ -466,7 +466,7 @@ describe('the account and developer APIs under versioned prefixes (#524, real co
       ).toBe(404);
     });
 
-    it('POST /developer/v1-rc.0/clients/{clientId}/regenerate-secret adds a new secret, deprecated (#606)', async () => {
+    it('POST /developer/v1-rc.0/clients/{clientId}/regenerate-secret replaces the secret, deprecated (#606)', async () => {
       const dev = await developer();
       const created = await oldClient(dev.token);
 
@@ -481,13 +481,13 @@ describe('the account and developer APIs under versioned prefixes (#524, real co
       expect(response.json().client_secret).not.toBe(created['clientSecret']);
       expect(response.headers['cache-control']).toBe('no-store');
       expect(response.headers['deprecation']).toBe('@1797206400');
-      // The client holds both secrets now: the old one is retired only on request.
+      // The old secret is retired with it, as the route always did.
       const secrets = await call(
         'GET',
         `${DEVELOPER}/clients/${String(created['id'])}/secrets`,
         dev.token
       );
-      expect(secrets.json().items).toHaveLength(2);
+      expect(secrets.json().items).toHaveLength(1);
     });
 
     it('lists, mints and revokes API keys where /api/clients/:clientId/api-keys did', async () => {

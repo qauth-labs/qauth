@@ -116,8 +116,8 @@ export async function retireDeveloperClientSecret(
 
 /**
  * The legacy regeneration, kept for one release (#606): add a new secret to a
- * client the developer owns; with `retireOlder`, retire its other secrets with
- * it. Records `client.secret_added`, and `client.secret_retired` for each
+ * client the developer owns; with `retireOlder` (the routes' default), retire
+ * its other secrets with it. Records `client.secret_added`, and `client.secret_retired` for each
  * retired. The value is returned once.
  *
  * @throws BadRequestError for a client that takes no secret

@@ -896,8 +896,8 @@ The developer API's own `POST /developer/v1-rc.0/clients/{clientId}/regenerate-s
 deprecated since #606: a client holds two secrets, and its owner adds one with
 `POST /developer/v1-rc.0/clients/{clientId}/secrets`, moves every deployment to it, then retires the
 old one with `DELETE /developer/v1-rc.0/clients/{clientId}/secrets/{secretId}`. It keeps working for
-one release: it adds a second secret, and retires the client's others only when the body says
-`"retireOlder": true`. It carries `Deprecation: @1797206400` (2026-12-14) and the same `Link`.
+one release: it adds a new secret and retires the client's others, as it always did, unless the
+body says `"retireOlder": false`. It carries `Deprecation: @1797206400` (2026-12-14) and the same `Link`.
 
 ## Enforcement
 

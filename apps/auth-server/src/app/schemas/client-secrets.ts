@@ -13,9 +13,9 @@ export const clientSecretLabelSchema = z
   .string()
   .min(1)
   .max(64)
-  .regex(/^\P{Cc}*$/u, 'A label holds no control character')
+  .regex(/^[^\p{Cc}\p{Cf}]*$/u, 'A label holds no control or invisible formatting character')
   .describe(
-    'A name for the secret, such as the deployment that uses it: 1 to 64 characters, no control character. Defaults to `Secret` and the day it is added (UTC), as `Secret 2026-12-14`.'
+    'A name for the secret, such as the deployment that uses it: 1 to 64 characters, no control or invisible formatting character (Unicode Cc and Cf, such as a bidirectional override). Defaults to `Secret` and the day it is added (UTC), as `Secret 2026-12-14`.'
   );
 
 /** One of a client's secrets: masked, as every list and every retirement answers it. */
@@ -44,6 +44,6 @@ export const regenerateClientSecretRequestSchema = z.strictObject({
     .boolean()
     .optional()
     .describe(
-      "`true` retires the client's other secrets with the regeneration, so only the new one works, as a regeneration always did. Left out, the new secret is added beside the client's secret, and a client that holds two already is 409."
+      "Left out or `true`, the client's other secrets are retired with the regeneration, so only the new one works, as a regeneration always did. `false` adds the new secret beside the client's secret, and a client that holds two already is 409."
     ),
 });

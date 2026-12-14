@@ -324,7 +324,7 @@ export default async function (fastify: FastifyInstance) {
       preHandler: requireManagementWrite,
       schema: {
         description:
-          "Issue a new client_secret for one of the developer's OAuth clients, as a second secret beside the one it has: both work until one is retired (#606). With `retireOlder: true`, the client's other secrets are retired with it, so only the new one works, as this route always did. A client that holds two secrets already is 409 unless `retireOlder` is true. The new plaintext secret is returned in THIS response only. Returns 404 if the client does not exist or is owned by another developer; 400 for a client that takes no secret. (Phase 2.2, issue #90.)",
+          "Issue a new client_secret for one of the developer's OAuth clients and retire its other secrets with it, so only the new one works, as this route always did. With `retireOlder: false`, the new secret is added beside the one the client has instead, and both work until one is retired (#606); a client that holds two secrets already is then 409. The new plaintext secret is returned in THIS response only. Returns 404 if the client does not exist or is owned by another developer; 400 for a client that takes no secret. (Phase 2.2, issue #90.)",
         tags: ['Clients'],
         'x-qauth-stability': 'stable',
         deprecated: true,
@@ -354,7 +354,7 @@ export default async function (fastify: FastifyInstance) {
         request,
         developerId,
         id,
-        { retireOlder: request.body?.retireOlder === true }
+        { retireOlder: request.body?.retireOlder !== false }
       );
       const policy = await resolveClientPolicy(fastify, client);
 

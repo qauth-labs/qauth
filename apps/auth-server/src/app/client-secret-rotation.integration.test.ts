@@ -418,19 +418,19 @@ describe('client secret rotation with two active secrets (#606, real containers)
     expect(logged.length).toBeGreaterThan(0);
   });
 
-  it('keeps the old secret through the deprecated regenerate-secret unless the caller retires it', async () => {
+  it('retires the old secret through the deprecated regenerate-secret unless the caller keeps it', async () => {
     const owner = await developer();
     const client = await machine(owner);
     const regenerate = `${DEVELOPER}/clients/${client.id}/regenerate-secret`;
 
-    const kept = await call('POST', regenerate, owner.token);
+    const kept = await call('POST', regenerate, owner.token, { retireOlder: false });
     expect(kept.statusCode, kept.body).toBe(200);
     expect(kept.headers['deprecation']).toBe('@1797206400');
     const keptValue = kept.json<{ client_secret: string }>().client_secret;
     await expectAccepted(client, client.secret);
     await expectAccepted(client, keptValue);
 
-    const replaced = await call('POST', regenerate, owner.token, { retireOlder: true });
+    const replaced = await call('POST', regenerate, owner.token);
     expect(replaced.statusCode, replaced.body).toBe(200);
     const replacedValue = replaced.json<{ client_secret: string }>().client_secret;
     await expectInvalidClient(client, client.secret);

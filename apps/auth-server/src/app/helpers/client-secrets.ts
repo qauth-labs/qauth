@@ -166,9 +166,9 @@ export async function retireClientSecret(
 /**
  * The regeneration of the legacy `regenerate-secret` routes, kept for one
  * release (#606): add `secret` as a second secret, under the client's row
- * lock, which the caller holds in `tx`. With `retireOlder`, every other secret
- * of the client is retired with it, so only the new one works, as a
- * regeneration always did; the oldest goes first when the client holds two,
+ * lock, which the caller holds in `tx`. With `retireOlder`, which the routes
+ * default to, every other secret of the client is retired with it, so only the
+ * new one works, as a regeneration always did; the oldest goes first when the client holds two,
  * to free a slot.
  *
  * @throws BadRequestError for a client that takes no secret

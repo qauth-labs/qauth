@@ -1059,7 +1059,7 @@ describe('POST /api/clients/:id/regenerate-secret — #90, #606', () => {
     secretHash: 'argon2id$old',
     label: 'Secret 2026-10-01',
     createdAt: 1_000,
-    lastUsedAt: 2_000,
+    lastUsedAt: 2_000 as number | null,
   };
   const OTHER_SECRET = { ...OLD_SECRET, id: '0190a000-0000-7000-8000-0000000000a2', slot: 2 };
 
@@ -1099,12 +1099,12 @@ describe('POST /api/clients/:id/regenerate-secret — #90, #606', () => {
     return store;
   }
 
-  it('adds a second secret, stores only its hash, and returns the plaintext once', async () => {
+  it('with retireOlder false, adds a second secret, stores only its hash, and returns the plaintext once', async () => {
     const { fastify, ctx } = makeFastify();
     await clientsRoute(fastify);
     const store = ownClient(fastify, [OLD_SECRET]);
 
-    const request = authedRequest({ params: { id: CLIENT_ROW_ID } });
+    const request = authedRequest({ params: { id: CLIENT_ROW_ID }, body: { retireOlder: false } });
     const { reply, state } = createReply();
     const body = (await route(ctx, 'POST /:id/regenerate-secret').handler(
       request,
@@ -1127,19 +1127,18 @@ describe('POST /api/clients/:id/regenerate-secret — #90, #606', () => {
     expect(JSON.stringify(body)).not.toContain('argon2id$');
   });
 
-  it('retires the older secret with it when the body asks', async () => {
-    const { fastify, ctx } = makeFastify();
-    await clientsRoute(fastify);
-    const store = ownClient(fastify, [OLD_SECRET]);
+  it('retires the older secret with it by default, as the route always did', async () => {
+    for (const body of [undefined, {}, { retireOlder: true }]) {
+      const { fastify, ctx } = makeFastify();
+      await clientsRoute(fastify);
+      const store = ownClient(fastify, [OLD_SECRET]);
 
-    const request = authedRequest({
-      params: { id: CLIENT_ROW_ID },
-      body: { retireOlder: true },
-    });
-    await route(ctx, 'POST /:id/regenerate-secret').handler(request, createReply().reply);
+      const request = authedRequest({ params: { id: CLIENT_ROW_ID }, body });
+      await route(ctx, 'POST /:id/regenerate-secret').handler(request, createReply().reply);
 
-    expect(store.retire).toHaveBeenCalledTimes(1);
-    expect(store.retire).toHaveBeenCalledWith('realm-1', CLIENT_ROW_ID, OLD_SECRET.id, TX);
+      expect(store.retire).toHaveBeenCalledTimes(1);
+      expect(store.retire).toHaveBeenCalledWith('realm-1', CLIENT_ROW_ID, OLD_SECRET.id, TX);
+    }
   });
 
   it('retires both older secrets of a client that holds two, the oldest first', async () => {
@@ -1159,12 +1158,12 @@ describe('POST /api/clients/:id/regenerate-secret — #90, #606', () => {
     expect(store.add).toHaveBeenCalledTimes(1);
   });
 
-  it('refuses a client that holds two secrets with 409 before hashing, unless the older ones are retired', async () => {
+  it('with retireOlder false, refuses a client that holds two secrets with 409 before hashing', async () => {
     const { fastify, ctx } = makeFastify();
     await clientsRoute(fastify);
     const store = ownClient(fastify, [OTHER_SECRET, OLD_SECRET]);
 
-    const request = authedRequest({ params: { id: CLIENT_ROW_ID } });
+    const request = authedRequest({ params: { id: CLIENT_ROW_ID }, body: { retireOlder: false } });
     await expect(
       route(ctx, 'POST /:id/regenerate-secret').handler(request, createReply().reply)
     ).rejects.toMatchObject({ statusCode: 409, name: 'ClientSecretLimitError' });

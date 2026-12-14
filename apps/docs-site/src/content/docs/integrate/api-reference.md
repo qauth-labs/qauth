@@ -1102,12 +1102,13 @@ Delete a client. **`204 No Content`**. Errors: `400`, `401`, `403`, `404`.
 
 ### `POST /developer/v1-rc.0/clients/{clientId}/regenerate-secret`
 
-**Deprecated** (`Deprecation: @1797206400`; use the secrets below). Add a new `client_secret` to a
-confidential client, beside the one it holds, which keeps working. With a body of
-`{ "retireOlder": true }` the client's other secrets are retired in the same transaction, so only the
-new one works, as this route did before #606. **`200 OK`**: the client and `client_secret`, in this
-answer only. Errors: `400` (a public client has no secret), `401`, `403`, `404`, `409` (the client
-holds two secrets, and the body does not retire them), `429`.
+**Deprecated** (`Deprecation: @1797206400`; use the secrets below). Replace a confidential client's
+`client_secret`: the new one is added and the client's other secrets are retired in the same
+transaction, so only the new one works, as this route always did. With a body of
+`{ "retireOlder": false }` the new secret is added beside the one the client holds, which keeps
+working (#606). **`200 OK`**: the client and `client_secret`, in this answer only. Errors: `400` (a
+public client has no secret), `401`, `403`, `404`, `409` (the client holds two secrets, and the body
+keeps them), `429`.
 
 ### `GET /developer/v1-rc.0/clients/{clientId}/secrets`
 
@@ -1669,14 +1670,14 @@ short access-token lifetimes bound this window.
 
 ### `POST /api/clients/{id}/regenerate-secret`
 
-Issue a new `clientSecret` beside the client's current one, which keeps
-working until it is retired (#606); a body of `{ "retireOlder": true }` retires
-the client's other secrets at once, as this route did before.
+Issue a new `clientSecret` and retire the client's other secrets at once, as
+this route always did; a body of `{ "retireOlder": false }` keeps the current
+one working beside it until it is retired (#606).
 **The new plaintext secret is returned in this response only.**
 
 **`200 OK`** (`Cache-Control: no-store`) — the client (safe fields) plus a
 `clientSecret` string. Errors: `400` (public client — no secret to rotate),
-`401`, `404`, `409` (two secrets held, none retired), `429` (rate limited —
+`401`, `404`, `409` (two secrets held, the body keeps them), `429` (rate limited —
 argon2id, same per-IP budget as create).
 
 Clients may also be obtained outside this API: via **CIMD**, the mechanism
