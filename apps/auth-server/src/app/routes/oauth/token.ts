@@ -40,7 +40,6 @@ import { adminIssuance } from '../../helpers/admin-issuance';
 import { isAdminScope } from '../../helpers/admin-scopes';
 import { actDepth, MAX_DELEGATION_DEPTH } from '../../helpers/agent-audit';
 import {
-  authenticateClientRequest,
   enforceAgentScopeCap,
   listsAdminAudienceWithoutPrivateKey,
   type OAuthClientLike,
@@ -50,6 +49,7 @@ import {
   unlistedReservedAudiences,
   validateScopes,
 } from '../../helpers/client-auth';
+import { authenticateClientRequest } from '../../helpers/client-authentication';
 import { clientNameClaim } from '../../helpers/client-display';
 import { isAgentClient, isCimdClient } from '../../helpers/client-resolution';
 import { clientCredentialRefusal, tokenClientRefusal } from '../../helpers/client-validity';

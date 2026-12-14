@@ -28,6 +28,8 @@ import {
 import type { FastifyInstance } from 'fastify';
 import { describe, expect, it, vi } from 'vitest';
 
+import { clientSecretsStub } from '../../../testing/client-secrets';
+
 vi.mock('../../helpers/user-events', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../helpers/user-events')>();
   const { checkedEmitUserEvent } = await import('../../../testing/user-events');
@@ -139,6 +141,7 @@ function createRegisterStub() {
         findById: vi.fn().mockResolvedValue(REALM),
         update: vi.fn().mockResolvedValue({ ...REALM }),
       },
+      oauthClientSecrets: clientSecretsStub(),
       oauthClients: {
         create: vi.fn(async (row: any) => {
           const persisted = { ...row, id: `client-row-${createdClients.length + 1}` };
@@ -249,6 +252,7 @@ function createTokenStub(persistedClient: {
       },
     }),
     repositories: {
+      oauthClientSecrets: clientSecretsStub(),
       oauthClients: { findByClientId: vi.fn().mockResolvedValue(client) },
       authorizationCodes: { findByCodeIncludingUsed: vi.fn(), markUsed: vi.fn() },
       users: { findById: vi.fn().mockResolvedValue(user) },

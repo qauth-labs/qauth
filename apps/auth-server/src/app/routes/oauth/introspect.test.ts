@@ -18,6 +18,7 @@ import {
   clientAssertionKey,
   clientJwks,
 } from '../../../testing/client-assertion';
+import { clientSecretsStub } from '../../../testing/client-secrets';
 import { supplyRequestRealm, testRealm } from '../../../testing/request-realm';
 import { MIN_RESPONSE_TIME_MS, REDIS_KEYS } from '../../constants';
 import { realmIssuer } from '../../helpers/realm-url';
@@ -83,6 +84,7 @@ function createFastifyStub() {
       },
     }),
     repositories: {
+      oauthClientSecrets: clientSecretsStub(),
       oauthClients: {
         findByClientId: vi.fn(),
       },
@@ -1525,6 +1527,7 @@ describe('POST /oauth/introspect route', () => {
     app.setSerializerCompiler(serializerCompiler);
 
     app.decorate('repositories', {
+      oauthClientSecrets: clientSecretsStub(),
       oauthClients: { findByClientId: vi.fn() },
     } as any);
     app.decorate('passwordHasher', { verifyPassword: vi.fn() } as any);

@@ -16,6 +16,7 @@ import Fastify from 'fastify';
 import { serializerCompiler, validatorCompiler } from 'fastify-type-provider-zod';
 import { describe, expect, it, vi } from 'vitest';
 
+import { clientSecretsStub } from '../testing/client-secrets';
 import { supplyRequestRealm, testRealm } from '../testing/request-realm';
 import { REDIS_KEYS } from './constants/redis-keys';
 import {
@@ -331,6 +332,7 @@ async function buildApp(
   const redis = createRedisDouble();
   app.decorate('redis', redis as never);
   app.decorate('repositories', {
+    oauthClientSecrets: clientSecretsStub(),
     oauthClients: {
       findByClientId: vi.fn(async (_realmId: string, clientId: string) => ({
         id: clientId,

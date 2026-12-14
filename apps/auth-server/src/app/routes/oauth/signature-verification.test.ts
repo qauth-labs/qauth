@@ -37,6 +37,8 @@ import Fastify, { type FastifyInstance } from 'fastify';
 import { serializerCompiler, validatorCompiler, ZodTypeProvider } from 'fastify-type-provider-zod';
 import { describe, expect, it, vi } from 'vitest';
 
+import { clientSecretsStub } from '../../../testing/client-secrets';
+
 vi.mock('../../helpers/user-events', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../helpers/user-events')>();
   const { checkedEmitUserEvent } = await import('../../../testing/user-events');
@@ -126,6 +128,7 @@ async function buildApp(realmId?: string): Promise<TestServer> {
 
   // Minimal repository + redis stubs the two routes touch.
   app.decorate('repositories', {
+    oauthClientSecrets: clientSecretsStub(),
     oauthClients: {
       findByClientId: vi.fn().mockResolvedValue(CONFIDENTIAL_CLIENT),
     },
