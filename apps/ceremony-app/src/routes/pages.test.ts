@@ -13,10 +13,16 @@ import {
 } from '../testing/render';
 
 // The tests register a screen of their own for the password step
-// (`testing/screens.tsx`), so the page's tests hold whatever a screen draws.
+// (`testing/screens.tsx`), so the page's tests hold whatever a screen draws;
+// the page of a new set of recovery codes draws the same screen, so the
+// shell around it can be checked (#1365).
 vi.mock('../screens/registry', async () => {
-  const { TEST_SCREENS } = await import('../testing/screens');
-  return { SCREENS: TEST_SCREENS, screenFor: (step: string) => TEST_SCREENS.get(step) };
+  const { TEST_SCREEN_STEP, TEST_SCREENS } = await import('../testing/screens');
+  return {
+    SCREENS: TEST_SCREENS,
+    screenFor: (step: string) =>
+      TEST_SCREENS.get(step === 'urn:qauth:ia:recovery_codes:v1-rc.0' ? TEST_SCREEN_STEP : step),
+  };
 });
 
 // Vitest builds no asset: the pages get the URLs the build gives the scripts,
@@ -642,6 +648,105 @@ describe('the page’s language', () => {
     );
   });
 
+  it('shows the language the person chose for the interaction, whatever Accept-Language says (#1365)', async () => {
+    const app = createTestApp(() => json(200, { ...STEP, chosenLocale: PSEUDO_LOCALE }), PSEUDO);
+    const pseudo = translatorFor(PSEUDO_LOCALE);
+    for (const acceptLanguage of [undefined, 'en', 'de-DE, en;q=0.5']) {
+      const html = await (
+        await app.fetch(START_PAGE, {
+          headers: acceptLanguage === undefined ? {} : { 'accept-language': acceptLanguage },
+        })
+      ).text();
+      expect(
+        html.startsWith('<!DOCTYPE html><html lang="en-XA" dir="ltr" data-theme-switch="">'),
+        acceptLanguage
+      ).toBe(true);
+      expect(html).toContain(`<title>${pseudo.t('ceremony.title')}</title>`);
+      expect(html).toContain(pseudo.t('ceremony.shell.dark-mode'));
+      expect(html).not.toContain('Dark mode');
+    }
+  });
+
+  it('shows the choice of English over an Accept-Language of the test locale (#1365)', async () => {
+    const app = createTestApp(() => json(200, { ...STEP, chosenLocale: 'en' }), PSEUDO);
+    const html = await (
+      await app.fetch(START_PAGE, { headers: { 'accept-language': PSEUDO_LOCALE } })
+    ).text();
+    expect(html.startsWith('<!DOCTYPE html><html lang="en" dir="ltr" data-theme-switch="">')).toBe(
+      true
+    );
+    expect(html).toContain('<title>Sign in</title>');
+  });
+
+  it('falls back as before for a choice the app has no locale for (#1365)', async () => {
+    for (const chosenLocale of ['ja', 'zh-Hant-TW']) {
+      const app = createTestApp(() => json(200, { ...STEP, chosenLocale }), PSEUDO);
+      const fromHeader = await (
+        await app.fetch(START_PAGE, { headers: { 'accept-language': PSEUDO_LOCALE } })
+      ).text();
+      expect(fromHeader, chosenLocale).toContain('<html lang="en-XA" dir="ltr"');
+      const english = await (await app.fetch(START_PAGE)).text();
+      expect(english, chosenLocale).toContain('<html lang="en" dir="ltr"');
+    }
+    // The test locale chosen, where the app has not installed it: English.
+    const app = createTestApp(() => json(200, { ...STEP, chosenLocale: PSEUDO_LOCALE }));
+    const html = await (await app.fetch(START_PAGE)).text();
+    expect(html).toContain('<html lang="en" dir="ltr"');
+  });
+
+  it('draws the picker as a form that posts each installed language with the step’s CSRF value (#1365)', async () => {
+    const app = createTestApp(() => json(200, { ...STEP, chosenLocale: PSEUDO_LOCALE }), PSEUDO);
+    const html = await (await app.fetch(START_PAGE)).text();
+    const forms = [...html.matchAll(/<form [^>]*>/g)].map(([tag]) => tag);
+    const picker = forms.find((tag) => tag.includes(`/${INTERACTION_ID}/locale"`));
+    expect(picker).toBeDefined();
+    expect(picker).toContain('method="post"');
+    expect(picker).toContain('encType="application/x-www-form-urlencoded"');
+    expect(picker).toContain(`action="/interaction/v1-rc.0/${INTERACTION_ID}/locale"`);
+    const pickerHtml = html.slice(html.indexOf(picker as string));
+    const body = pickerHtml.slice(0, pickerHtml.indexOf('</form>'));
+    expect(body).toContain('<input type="hidden" name="csrf" value="csrf-value"/>');
+    expect(body.match(/<button [^>]*type="submit"/g)).toHaveLength(2);
+    expect(body).toMatch(/<button [^>]*value="en"[^>]*lang="en"/);
+    expect(body).toMatch(/<button [^>]*value="en-XA"[^>]*lang="en-XA"[^>]*aria-current="true"/);
+    expect(body.match(/name="locale"/g)).toHaveLength(2);
+  });
+
+  it('draws no picker on the page of a new set of recovery codes, which shows them once (#1365)', async () => {
+    const app = createTestApp(
+      () =>
+        json(200, {
+          ...STEP,
+          step: 'urn:qauth:ia:recovery_codes:v1-rc.0',
+          params: { 'urn:qauth:ia:recovery_codes:v1-rc.0': { shown: false } },
+        }),
+      PSEUDO
+    );
+    const html = await (await app.fetch(START_PAGE)).text();
+    // The step's screen is drawn, in its shell, without the picker.
+    expect(html).toContain('data-step="recovery_codes"');
+    expect(html).toContain(`/interaction/v1-rc.0/${INTERACTION_ID}/answer`);
+    expect(html).not.toContain('/locale"');
+    expect(html).not.toContain('name="locale"');
+  });
+
+  it('draws no picker and no form for it while one locale is installed (#1365)', async () => {
+    const app = createTestApp(() => json(200, { ...STEP, chosenLocale: 'en' }));
+    const html = await (await app.fetch(START_PAGE)).text();
+    expect(html).not.toContain('/locale"');
+    expect(html).not.toContain('name="locale"');
+    expect(html.match(/<form /g)).toHaveLength(1);
+  });
+
+  it('draws no picker on an error page, which has no interaction to keep a choice on (#1365)', async () => {
+    const app = createTestApp(() => json(410, {}), PSEUDO);
+    for (const path of [START_PAGE, '/ui/error', '/ui/somewhere/else']) {
+      const html = await (await app.fetch(path)).text();
+      expect(html, path).not.toContain('/locale"');
+      expect(html, path).not.toContain('name="locale"');
+    }
+  });
+
   it('takes no cookie and no query parameter into account', async () => {
     const app = createTestApp(() => json(200, STEP), PSEUDO);
     const plain = await (await app.fetch(START_PAGE)).text();
@@ -651,6 +756,9 @@ describe('the page’s language', () => {
       })
     ).text();
     expect(chosen).toBe(plain);
+    for (const query of ['?lang=en-XA', '?locale=en-XA', '?ui_locales=en-XA']) {
+      expect(await (await app.fetch(`${START_PAGE}${query}`)).text(), query).toBe(plain);
+    }
     expect(plain.startsWith('<!DOCTYPE html><html lang="en" dir="ltr" data-theme-switch="">')).toBe(
       true
     );

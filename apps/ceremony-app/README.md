@@ -54,14 +54,22 @@ brand block (`src/brand.ts`) when the page has one and from the app's defaults o
 - the contract's `system` font, the platform's interface font. The brand's page background and
   the other fonts of the contract's list are not applied yet.
 
-No language picker is drawn yet: a page's language comes from `Accept-Language` alone, and how a
-picker carries a person's choice from page to page without a cookie or a query parameter is not
-decided.
-
-Each page is shown in the request's language: the first language of its `Accept-Language` the app
-has installed, else English (`@qauth-labs/ui/i18n`). No cookie and no query parameter chooses it.
-The document's `lang` and `dir` name it, and every text comes from the catalog,
+Each page is shown in the language the person chose for the interaction, when the app has it
+installed: the step read returns that choice as `chosenLocale` (#1365). Else, and on a page
+without an interaction, it is the request's language: the first language of its `Accept-Language`
+the app has installed, else English (`@qauth-labs/ui/i18n`). No cookie and no query parameter
+chooses it. The document's `lang` and `dir` name it, and every text comes from the catalog,
 `libs/ui/locales/en.json`. 1.0 installs English alone.
+
+Once the app has more than one locale installed, a step's page draws the language picker below the
+realm's links: a form with a button per installed language, which posts the chosen one with the
+step's CSRF value to the Interaction API (`POST /interaction/v1-rc.0/{id}/locale`,
+`interactions.locale.set`). The auth server keeps it on the interaction and answers `303` back to
+the page, which the next step read shows in it, as every later step of the same interaction. A new
+interaction starts from `Accept-Language` again. With one locale installed, as in 1.0, no picker
+and no form is drawn. An error page has no interaction to keep a choice on, and no picker; nor has
+the page of a new set of recovery codes, which shows them once, so reloading it in another
+language would lose them.
 
 ## Request rules
 

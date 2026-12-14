@@ -14,6 +14,7 @@ import {
 import { BadRequestError } from '@qauth-labs/shared-errors';
 import {
   ceremonyPagePath,
+  isLocaleTag,
   QR_CODE_LABEL,
   RECOVERY_CODES_CONTENT_DISPOSITION,
   recoveryCodesFile,
@@ -81,6 +82,7 @@ import {
   readRecoveryCodes,
   readTotpSetupKey,
   refuseForbidden,
+  setInteractionLocale,
   type ShownOnceRead,
   switchInteractionUser,
 } from '../helpers/interaction';
@@ -119,7 +121,7 @@ import {
 import { emitUserEvent } from '../helpers/user-events';
 
 /**
- * THE INTERACTION API (#616, ADR-019 Decision 6): the seven operations of
+ * THE INTERACTION API (#616, ADR-019 Decision 6): the eight operations of
  * `/interaction/v1-rc.0` (`libs/shared/interaction-contract`), which the
  * ceremony app's pages call and a plain HTML form posts to.
  *
@@ -132,6 +134,7 @@ import { emitUserEvent } from '../helpers/user-events';
  * | `GET  …/{id}/totp-key`       | not another origin, the flow cookie          |
  * | `POST …/{id}/answer`         | the realm origin, the flow cookie, the CSRF value |
  * | `POST …/{id}/cancel`         | the realm origin, the flow cookie, the CSRF value |
+ * | `POST …/{id}/locale`         | the realm origin, the flow cookie, the CSRF value |
  *
  * An answer is checked in this order, and nothing of the sign-in engine runs
  * before all of it passes: the body's media type, its 64 KiB cap and its form
@@ -193,6 +196,13 @@ import { emitUserEvent } from '../helpers/user-events';
  * JavaScript links to for manual entry: the page shows both, and the
  * ceremony app's server never reads the secret. Another step gets
  * `410 already_shown`.
+ *
+ * The language choice (#1365, `…/locale`) is checked as a cancel is, the
+ * language tag's form included, and then keeps the tag on the interaction
+ * without answering its step (`setInteractionLocale`): every step read
+ * returns it as `chosenLocale`, and the ceremony page shows itself in it. A
+ * form post gets `303` back to the ceremony page; JSON gets the step as it
+ * now is.
  *
  * Every response is `Cache-Control: no-store`, sends no CORS header (the
  * routes are on the `browser` surface, which the CORS plugin never answers)
@@ -318,6 +328,8 @@ function stepRead(view: InteractionView) {
     // The request that refused the step (#1106), with its `error`: the page
     // shows it, so an operator can find that request in the log.
     ...(view.traceId === undefined ? {} : { trace_id: view.traceId }),
+    // The language the person chose on a page of this interaction (#1365).
+    ...(view.chosenLocale === undefined ? {} : { chosenLocale: view.chosenLocale }),
     brand: DEFAULT_BRAND,
     expiresAt: new Date(view.deadline).toISOString(),
   };
@@ -363,6 +375,33 @@ export function carriesCredential(body: unknown): boolean {
 
 /** The suffix of an answer's rate-limit key when it carries a credential. */
 const CREDENTIAL_BUCKET = ':credential';
+
+/** The members a language choice carries (#1365): its CSRF value and the tag, nothing else. */
+const LOCALE_CHOICE_MEMBERS: readonly string[] = ['csrf', 'locale'];
+
+/**
+ * A language choice's members (#1365): the CSRF value, which is checked
+ * later, and the tag, which must have the form the contract carries.
+ *
+ * @throws BadRequestError for another member, or a `locale` that is not a
+ *   language tag in that form
+ */
+export function localeChoiceOf(fields: unknown): {
+  readonly csrf: unknown;
+  readonly locale: string;
+} {
+  if (
+    typeof fields !== 'object' ||
+    fields === null ||
+    Array.isArray(fields) ||
+    Object.keys(fields).some((name) => !LOCALE_CHOICE_MEMBERS.includes(name))
+  ) {
+    throw new BadRequestError('A language choice carries its CSRF value and the language.');
+  }
+  const locale = memberOf(fields, 'locale');
+  if (!isLocaleTag(locale)) throw new BadRequestError('The language is not a language tag.');
+  return { csrf: memberOf(fields, 'csrf'), locale };
+}
 
 /** A member of a body read as an object; `undefined` for any other body. */
 function memberOf(body: unknown, name: string): unknown {
@@ -1226,6 +1265,31 @@ export default async function (fastify: FastifyInstance) {
                       accountSetupEndUrl(request)
                     : await cancelAuthorization(fastify, request, result.request),
       });
+    }
+  );
+
+  fastify.post(
+    '/interaction/v1-rc.0/:interactionId/locale',
+    {
+      bodyLimit: WEBAUTHN_CREATE_BODY_LIMIT,
+      schema: {
+        description: `Choose the language of the interaction's pages (#1365) with the CSRF value of the step read: every later step read returns it as \`chosenLocale\`. It answers no step. Needs the realm origin and the flow cookie. A form post gets 303 to the ceremony page. ${contract}`,
+        tags: ['Interaction'],
+        'x-qauth-stability': 'stable',
+        'x-qauth-errors': [400, 403, 410, 413, 415, 429],
+      },
+      config: { surface: 'browser', rateLimit: answerRateLimit },
+    },
+    async (request, reply) => {
+      await requireRealmOrigin(request, 'required');
+      const { fields, parsed } = answerBodyOf(request);
+      checkAnswerBodySize(fields, parsed.bytes);
+      const choice = localeChoiceOf(fields);
+      const result = await setInteractionLocale(request, interactionIdOf(request), choice);
+      // Another answer holds the turn: nothing was written, and the page
+      // reads the step as it now is, where the person can choose again.
+      if (result.kind === 'stale') return respondStale(request, reply, parsed.encoding);
+      return respond(request, reply, parsed.encoding, { view: result.view });
     }
   );
 }

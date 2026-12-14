@@ -360,6 +360,31 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   without JavaScript; the flow graph is `core.account-setup`. Migration 0101
   adds three `SECURITY DEFINER` functions the `web` role runs
   ([Upgrades](https://docs.qauth.dev/operate/upgrades/#opening-a-set-up-link-needs-migration-0101s-grants)).
+- **A language chosen for one interaction** ([#1365], ADR-019 Decisions 5
+  and 6, ADR-020 fork F). The Interaction API gains
+  `POST /interaction/v1-rc.0/{id}/locale` (`interactions.locale.set`), which
+  keeps one BCP 47 tag on the interaction with the step's CSRF value, from a
+  form post (`303` back to the ceremony page) or JSON, and answers no step:
+  the step, its CSRF value and the expiry stay as they were. Every step read
+  returns it in the new optional member `chosenLocale`, absent until a person
+  chooses; a malformed tag gets `400`, a wrong or missing CSRF value `403`, a
+  finished or expired interaction `410`, and none of them writes anything.
+  Both are additions to `v1-rc.0`. The choice holds for every later step of
+  the interaction and for the interaction that continues the same sign-in
+  once it finishes (its consent), and ends with it: a new interaction, and the
+  sign-in a user switch starts again, start from `Accept-Language`, and it is
+  no setting of the account. The new page with a new set of recovery codes,
+  shown once, draws no picker, so a language choice cannot lose the codes. The ceremony page takes it first, when it has
+  that language installed, then `Accept-Language` and English
+  (`resolveLocale`'s new `chosen`); an address still chooses nothing.
+  `LanguagePicker` of `@qauth-labs/ui/i18n` becomes a form with a button per
+  installed locale that posts to the new operation, with no script, and the
+  ceremony app draws it under every step's page; with one locale installed,
+  as in 1.0, there is no picker and no form. The interaction record's new
+  optional `locale` joins record version 2, so no migration runs; during a
+  rolling upgrade, a node from before this release reads an interaction that
+  holds a choice as ended, as it does a record with the other optional
+  fields that joined version 2.
 
 ### Changed
 
@@ -7729,6 +7754,7 @@ It adds migrations 0068 and 0069.
 [#1324]: https://github.com/qauth-labs/qauth/issues/1324
 [#1323]: https://github.com/qauth-labs/qauth/issues/1323
 [#1388]: https://github.com/qauth-labs/qauth/issues/1388
+[#1365]: https://github.com/qauth-labs/qauth/issues/1365
 
 ### Deprecated
 

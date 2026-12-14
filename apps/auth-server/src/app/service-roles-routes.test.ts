@@ -149,6 +149,8 @@ const ROUTES_ADDED_SINCE: readonly string[] = [
   // The TOTP set-up's QR code and key (#654).
   'GET /interaction/v1-rc.0/:interactionId/qr-code',
   'GET /interaction/v1-rc.0/:interactionId/totp-key',
+  // The language a person chose on a ceremony page (#1365).
+  'POST /interaction/v1-rc.0/:interactionId/locale',
   // RP-initiated logout: the end-session endpoint and its status page (#675).
   'GET /oauth/end-session',
   'POST /oauth/end-session',

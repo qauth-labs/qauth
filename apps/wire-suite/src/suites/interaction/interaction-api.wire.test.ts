@@ -27,15 +27,23 @@ function unknownInteractionId(): string {
 
 function interactionUrl(
   id: string,
-  operation: '' | '/personal' | '/recovery-codes' | '/qr-code' | '/totp-key' | '/answer' | '/cancel'
+  operation:
+    | ''
+    | '/personal'
+    | '/recovery-codes'
+    | '/qr-code'
+    | '/totp-key'
+    | '/answer'
+    | '/cancel'
+    | '/locale'
 ): string {
   return serverPath(baseUrl, `/interaction/v1-rc.0/${id}${operation}`);
 }
 
-/** POST an answer or a cancel with the given headers and form body. */
+/** POST an answer, a cancel or a language choice with the given headers and form body. */
 function post(
   id: string,
-  operation: '/answer' | '/cancel',
+  operation: '/answer' | '/cancel' | '/locale',
   headers: Record<string, string>,
   body: string
 ): Promise<Response> {
@@ -213,6 +221,44 @@ describe('[POST /interaction/v1-rc.0/{interactionId}/cancel] the cancel', () => 
       '/cancel',
       { 'sec-fetch-site': 'same-origin' },
       'csrf=x'
+    );
+    await expectBareProblem(response, 410, 'interaction_expired');
+  });
+});
+
+describe('[POST /interaction/v1-rc.0/{interactionId}/locale] the language choice', () => {
+  it('refuses Sec-Fetch-Site: cross-site with 403 forbidden', async () => {
+    const response = await post(
+      unknownInteractionId(),
+      '/locale',
+      { 'sec-fetch-site': 'cross-site' },
+      'csrf=x&locale=de'
+    );
+    await expectBareProblem(response, 403, 'forbidden');
+  });
+
+  it('refuses a tag that is not a language tag, or another member, with 400 bad_request', async () => {
+    for (const body of [
+      'csrf=x&locale=de_DE',
+      'csrf=x&locale=de%2Cfr',
+      'csrf=x&locale=de&lang=fr',
+    ]) {
+      const response = await post(
+        unknownInteractionId(),
+        '/locale',
+        { 'sec-fetch-site': 'same-origin' },
+        body
+      );
+      await expectBareProblem(response, 400, 'bad_request');
+    }
+  });
+
+  it('answers a same-origin choice without the flow cookie with 410 interaction_expired', async () => {
+    const response = await post(
+      unknownInteractionId(),
+      '/locale',
+      { 'sec-fetch-site': 'same-origin' },
+      'csrf=x&locale=de'
     );
     await expectBareProblem(response, 410, 'interaction_expired');
   });

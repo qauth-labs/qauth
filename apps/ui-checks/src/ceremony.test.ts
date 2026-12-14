@@ -330,20 +330,23 @@ describe('the CSRF member', () => {
 describe('the operations a form may post to', () => {
   const ID = 'aW50ZXJhY3Rpb24taWQtb2YtMzItcmFuZG9tLWJ5dGU';
 
-  it("are the contract's answer and cancel, each id an interaction id", () => {
+  it("are the contract's answer, cancel and language choice (#1365), each id an interaction id", () => {
     const { actions } = loadFormContract();
     expect(actions.map((action) => action.path)).toEqual([
       '/interaction/v1-rc.0/{interactionId}/answer',
       '/interaction/v1-rc.0/{interactionId}/cancel',
+      '/interaction/v1-rc.0/{interactionId}/locale',
     ]);
     const posts = (path: string) => actions.some((action) => new RegExp(action.pattern).test(path));
     expect(posts(`/interaction/v1-rc.0/${ID}/answer`)).toBe(true);
     expect(posts(`/interaction/v1-rc.0/${ID}/cancel`)).toBe(true);
+    expect(posts(`/interaction/v1-rc.0/${ID}/locale`)).toBe(true);
     for (const path of [
       `/interaction/v1-rc.0/${ID}`,
       `/interaction/v1-rc.0/${ID}/personal`,
       '/interaction/v1-rc.0/x/answer',
       `/interaction/v1-rc.0/${ID}/answer?x=1`,
+      `/interaction/v1-rc.0/${ID}/locale?locale=de`,
       `/interactionXv1-rc.0/${ID}/answer`,
       `/ui/interaction/v1-rc.0/${ID}/answer`,
     ]) {

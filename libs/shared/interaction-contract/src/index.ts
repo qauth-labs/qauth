@@ -1,5 +1,8 @@
 export {
+  isLocaleTag,
   isTraceId,
+  LOCALE_TAG_MAX_LENGTH,
+  LOCALE_TAG_PATTERN,
   RESTART_NOTICES,
   type RestartNotice,
   STEP_NOTICES,

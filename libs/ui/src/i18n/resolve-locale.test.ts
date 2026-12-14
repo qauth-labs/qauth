@@ -76,6 +76,37 @@ describe('resolveLocale', () => {
     ).toBe(PSEUDO_LOCALE);
   });
 
+  it('takes the language the person chose first, when an installed locale serves it (#1365)', () => {
+    const installed = ['en', 'de', 'fr'];
+    expect(
+      resolveLocale({ chosen: 'fr', acceptLanguage: 'de', realmDefault: 'de', installed })
+    ).toBe('fr');
+    expect(resolveLocale({ chosen: 'fr-CA', acceptLanguage: 'de', installed })).toBe('fr');
+    expect(resolveLocale({ chosen: 'en', acceptLanguage: 'de, fr;q=0.5', installed })).toBe('en');
+    expect(
+      resolveLocale({
+        chosen: PSEUDO_LOCALE,
+        acceptLanguage: 'de',
+        installed: installedLocales({ pseudo: true }),
+      })
+    ).toBe(PSEUDO_LOCALE);
+  });
+
+  it('falls back as without a choice when no installed locale serves it (#1365)', () => {
+    const installed = ['en', 'de'];
+    expect(resolveLocale({ chosen: 'ja', acceptLanguage: 'de', installed })).toBe('de');
+    expect(
+      resolveLocale({ chosen: 'ja', acceptLanguage: 'ko', realmDefault: 'de', installed })
+    ).toBe('de');
+    expect(resolveLocale({ chosen: 'ja', installed })).toBe('en');
+    expect(resolveLocale({ chosen: 'zh-Hant-TW', acceptLanguage: 'de', installed })).toBe('de');
+    // The lookup cuts subtags off a choice too: English serves the test locale's tag.
+    expect(resolveLocale({ chosen: PSEUDO_LOCALE, acceptLanguage: 'de', installed })).toBe('en');
+    for (const chosen of ['', ' ', null, undefined]) {
+      expect(resolveLocale({ chosen, acceptLanguage: 'de', installed }), String(chosen)).toBe('de');
+    }
+  });
+
   it('returns an installed locale even when English is not one', () => {
     expect(resolveLocale({ acceptLanguage: 'ja', installed: ['de'] })).toBe('de');
     expect(resolveLocale({ installed: [] })).toBe('en');

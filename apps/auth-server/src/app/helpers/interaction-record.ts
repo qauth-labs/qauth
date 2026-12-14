@@ -3,6 +3,8 @@ import { createHash, randomBytes } from 'node:crypto';
 import { takeValue } from '@qauth-labs/fastify-plugin-cache';
 import { signInTransactionSchema } from '@qauth-labs/fastify-plugin-sign-in-engine';
 import {
+  LOCALE_TAG_MAX_LENGTH,
+  LOCALE_TAG_PATTERN,
   STEP_NOTICES,
   stepByUrn,
   type StepNotice,
@@ -82,7 +84,8 @@ const INTERACTION_ID_PATTERN = /^[A-Za-z0-9_-]{43}$/;
  * from before it reads a record that holds it as absent, as any record it
  * cannot parse. The optional `client` (#629) joined version 2 the same way,
  * and so did an authorization record's optional `upstreamLink` (#670), and
- * the optional `restartNotice` (#1081), and the optional `traceId` (#1106).
+ * the optional `restartNotice` (#1081), and the optional `traceId` (#1106),
+ * and the optional `locale` (#1365).
  */
 export const INTERACTION_RECORD_VERSION = 2;
 
@@ -386,6 +389,14 @@ const recordFields = {
    * next state drops it, and writes its own.
    */
   traceId: z.string().max(TRACE_ID_MAX_LENGTH).regex(new RegExp(TRACE_ID_PATTERN)).optional(),
+  /**
+   * The language the person chose for the interaction's pages (#1365), as
+   * the Interaction API's language choice took it: one BCP 47 tag in the
+   * form the contract carries. The step read returns it as `chosenLocale`.
+   * It answers no step, so writing it keeps the revision; the interaction
+   * that continues the same request takes it over.
+   */
+  locale: z.string().max(LOCALE_TAG_MAX_LENGTH).regex(new RegExp(LOCALE_TAG_PATTERN)).optional(),
   revision: z.int().min(0).max(1_000_000),
   createdAt: z.int().positive(),
   expiresAt: z.int().positive(),
@@ -867,10 +878,14 @@ export async function insertInteraction(
  * the one that is there (`XX`): a record the expiry sweep or a cancel removed
  * meanwhile is not brought back. `false` when it was gone.
  *
- * The next state is answered (revision 1 or later), so the record, its turn
- * and its expiry-index member move to the absolute expiry
- * ({@link interactionDeadline}): the first processed answer lifts the short
- * deadline of an unanswered interaction. The member is moved only if it is
+ * The record, its turn and its expiry-index member move to the deadline
+ * {@link interactionDeadline} derives from the state's revision: an answered
+ * state (revision 1 or later) has the absolute expiry, so the first processed
+ * answer lifts the short deadline of an unanswered interaction. A write that
+ * answers nothing keeps the revision, and with it the deadline it had: the
+ * language a person chose (#1365) at revision 0 keeps the short one. Never
+ * derive the deadline here from anything but the revision, or such a write
+ * would extend an interaction nobody answered. The member is moved only if it is
  * there (`ZADD XX`), so one the sweep claimed is not listed again.
  *
  * A state that keeps a restart notice (#1081) gives its one read a turn of

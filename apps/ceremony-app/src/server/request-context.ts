@@ -6,7 +6,7 @@ import type { StepReadLimit } from './step-read-limit';
 /**
  * What the server knows of the request it is answering, for the code that
  * TanStack Start runs on its behalf (route loaders and the render callback):
- * the request's trace id, its locale, its host and the browser's address,
+ * the request's trace id, its locale and the locales installed, its host and the browser's address,
  * the log, the step-read limit, and the HTTP status and headers a loader
  * chose for the page.
  *
@@ -18,12 +18,18 @@ export interface RequestContext {
   /** The id this request is logged under, and the one an error page shows. */
   readonly traceId: string;
   /**
-   * The locale the page is shown in: the first language of the request's
-   * `Accept-Language` the app has installed, else English
-   * (`resolveLocale` of `@qauth-labs/ui/i18n`). No cookie and no query
-   * parameter chooses it.
+   * The locale the page is shown in (`resolveLocale` of `@qauth-labs/ui/i18n`):
+   * the first language of the request's `Accept-Language` the app has
+   * installed, else English. The start page's loader sets it again once the
+   * step read names the language the person chose for the interaction
+   * (`chosenLocale`, #1365), which comes first when the app has it installed.
+   * No cookie and no query parameter chooses it.
    */
-  readonly locale: string;
+  locale: string;
+  /** The request's `Accept-Language` header, for the start page's loader to resolve the locale again. */
+  readonly acceptLanguage: string | null;
+  /** The locales the app has installed: those `locale` is one of, and the language picker offers. */
+  readonly locales: readonly string[];
   /**
    * The page's host (`realm.example`, with its port when it has one), as srvx
    * reports it: the `Host` header, or a trusted proxy's `X-Forwarded-Host`.

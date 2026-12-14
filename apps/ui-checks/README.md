@@ -111,8 +111,8 @@ its own (the `noJs` fixture of [`src/no-js.ts`](./src/no-js.ts)), and fails it w
   origin (a redirect, a refresh), or shows no visible `<h1>` (a page a script draws, or one it
   hides until a script shows it, shows nothing);
 - a form has no `action`, or posts anywhere but an operation of the Interaction API that takes a
-  form post, on the page's origin: `/interaction/v1-rc.0/{interactionId}/answer` or `…/cancel`
-  today, with an interaction id and no query. It has no `method` or one other than `post` (a
+  form post, on the page's origin: `/interaction/v1-rc.0/{interactionId}/answer`, `…/cancel` or
+  `…/locale` (the language picker's, #1365) today, with an interaction id and no query. It has no `method` or one other than `post` (a
   CSRF value never goes in a URL), or an `enctype` other than `application/x-www-form-urlencoded`;
   a submit button's `formaction`, `formmethod` and `formenctype` are held to the same;
 - a form does not carry exactly one hidden, enabled input named as the Interaction API's CSRF
@@ -157,8 +157,8 @@ last answer redirects to, is not checked. What a flow posts is answered by the s
 API of the app's check server: the ceremony app's (`apps/ceremony-app/checks/interaction-stub.mts`)
 answers the sign-in screens' posts (#619), the consent's (#630), the sign-up screens' (#644),
 the recovery-code screens' (#650), the password reset's and forced update's (#645), the
-passkey screens' (#652) and the TOTP screens' (#654), and a screen that adds a form adds the
-answer its flow posts. A passkey
+passkey screens' (#652), the TOTP screens' (#654) and the language picker's (#1365), and a screen
+that adds a form adds the answer its flow posts. A passkey
 needs JavaScript, so its ceremonies are checked in the `csp` suite instead: the stub's passkeys
 are for the RP ID `localhost` (an IP address is never one), those tests open the app's front as
 `http://localhost:4430`, and Chromium's virtual authenticator stands in for the device. A flow that ends at the client expects its heading only: `url` names a path on the app's

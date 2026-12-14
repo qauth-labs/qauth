@@ -3,7 +3,7 @@ title: Add a language
 description: Copy the English message catalog, translate it, register the locale and run the checks — how the pages of libs/ui, the ceremony app and the consoles get a second language.
 sidebar:
   order: 10
-lastVerified: '2026-12-10'
+lastVerified: '2026-12-13'
 ---
 
 QAuth 1.0 ships in English only, with the translation machinery in place
@@ -22,15 +22,20 @@ beside it, in four steps:
 
 The server picks it for each request, with no cookie and no query parameter:
 
-1. the first language of the browser's `Accept-Language` that the app has installed, matched by
-   cutting subtags off the end (`de-CH` finds `de`);
-2. else the realm's default language, when the app passes one and has it installed;
-3. else English.
+1. the language the person chose with the language picker on a page of the same interaction,
+   when the app has it installed (a ceremony page only);
+2. else the first language of the browser's `Accept-Language` that the app has installed, matched
+   by cutting subtags off the end (`de-CH` finds `de`);
+3. else the realm's default language, when the app passes one and has it installed;
+4. else English.
 
 The page's `<html>` names it in `lang`, and in `dir` its direction, from the script the language
 is written in (`rtl` for Arabic or Hebrew). A key a catalog leaves out shows its English message.
 `LanguagePicker` of `@qauth-labs/ui/i18n` renders nothing while one locale is installed, so no
-page shows a language choice in 1.0.
+page shows a language choice in 1.0. Once a second locale is installed, the ceremony pages show
+it: a form with a button per language, which keeps the person's choice on the interaction
+(`interactions.locale.set` of the Interaction API). That choice comes before `Accept-Language` on
+every later page of the same interaction, and ends with it.
 
 A realm may override a message per language with its brand settings. `resolveMessages(locale,
 overrides)` applies those overrides over the catalog as plain text: it strips HTML tags, ignores a

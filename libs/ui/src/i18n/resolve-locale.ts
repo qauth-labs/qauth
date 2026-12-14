@@ -59,6 +59,12 @@ export function lookupLocale(tag: string, installed: readonly string[]): string 
 }
 
 export interface LocaleRequest {
+  /**
+   * The language the person chose for what they are doing, such as the `chosenLocale` an
+   * interaction's step read returns (#1365): one language tag, which the server keeps for that one
+   * interaction. Never a cookie or a query parameter: a crafted address chooses nothing.
+   */
+  readonly chosen?: string | null;
   /** The request's `Accept-Language` header, as it came. */
   readonly acceptLanguage?: string | null;
   /** The realm's default locale, when the page knows the realm and the realm has one. */
@@ -69,12 +75,19 @@ export interface LocaleRequest {
 
 /**
  * The locale of a page, chosen on the server from what the request says, with no cookie and no
- * query parameter: the first language of `Accept-Language` that an installed locale serves, then
- * the realm's default when it is installed, then English. It is always one of `installed` (or
- * English, when the list is empty), so the page can be rendered in it and its `lang` names it.
+ * query parameter: the language the person chose when an installed locale serves it, then the
+ * first language of `Accept-Language` that an installed locale serves, then the realm's default
+ * when it is installed, then English. A choice no installed locale serves changes nothing. It is
+ * always one of `installed` (or English, when the list is empty), so the page can be rendered in
+ * it and its `lang` names it.
  */
 export function resolveLocale(request: LocaleRequest = {}): string {
   const installed = request.installed ?? installedLocales();
+  const chosen = request.chosen?.trim();
+  if (chosen) {
+    const locale = lookupLocale(chosen, installed);
+    if (locale !== undefined) return locale;
+  }
   for (const tag of parseAcceptLanguage(request.acceptLanguage)) {
     const locale = lookupLocale(tag, installed);
     if (locale !== undefined) return locale;

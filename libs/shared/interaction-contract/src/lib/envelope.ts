@@ -36,12 +36,35 @@ export const csrfSchema = RANDOM_256(
   'The CSRF value of the step read it came with: valid for one answer to that step view, bound to the interaction, and never put in a URL. The ceremony app embeds it; it cannot mint one.'
 );
 
+/**
+ * The form of a BCP 47 language tag the contract carries: a lower-case
+ * primary language subtag of two or three letters, then subtags of one to
+ * eight letters or digits, each after a `-`.
+ */
+export const LOCALE_TAG_PATTERN = '^[a-z]{2,3}(?:-[A-Za-z0-9]{1,8})*$';
+
+/** The longest language tag the contract carries. */
+export const LOCALE_TAG_MAX_LENGTH = 35;
+
+/**
+ * Whether `value` is a language tag in the form the contract carries
+ * ({@link LOCALE_TAG_PATTERN}, at most {@link LOCALE_TAG_MAX_LENGTH}
+ * characters): what `uiLocales` holds and what a language choice may name.
+ */
+export function isLocaleTag(value: unknown): value is string {
+  return (
+    typeof value === 'string' &&
+    value.length <= LOCALE_TAG_MAX_LENGTH &&
+    new RegExp(LOCALE_TAG_PATTERN).test(value)
+  );
+}
+
 /** BCP 47 language tag, as `ui_locales` (OpenID Connect Core 1.0 §3.1.2.1) carries one. */
 const localeTag: JsonSchema = {
   type: 'string',
   minLength: 2,
-  maxLength: 35,
-  pattern: '^[a-z]{2,3}(?:-[A-Za-z0-9]{1,8})*$',
+  maxLength: LOCALE_TAG_MAX_LENGTH,
+  pattern: LOCALE_TAG_PATTERN,
   description: 'A BCP 47 language tag.',
 };
 
@@ -328,6 +351,11 @@ export const interactionSchema = object(
       maxItems: 8,
       items: localeTag,
     },
+    chosenLocale: {
+      ...localeTag,
+      description:
+        'The language the person chose on a page of this interaction (`interactions.locale.set`, #1365): one BCP 47 tag. A page shows itself in it when it has a locale that serves the tag, before the languages of the browser’s `Accept-Language`, and falls back as it would without it when it has none. The choice lives and ends with the interaction, and with the interaction that continues the same sign-in once it finishes, such as its consent. It is no setting of the account: a new interaction starts without it, and so does the sign-in a user switch starts again. Absent until the person chooses, so a page that does not know the member reads the same step as before. `uiLocales` keeps its meaning: what the client asked for.',
+    },
     expiresAt: dateTime('When the interaction expires.'),
     formAction: {
       type: 'string',
@@ -413,6 +441,19 @@ export const cancelRequestSchema = closedObject(
   { csrf: { $ref: '#/components/schemas/Csrf' } },
   ['csrf'],
   'Cancel the interaction. The client gets `access_denied` with its `state` and `iss`; a logout ends with the person still signed in.'
+);
+
+export const localeRequestSchema = closedObject(
+  {
+    csrf: { $ref: '#/components/schemas/Csrf' },
+    locale: {
+      ...localeTag,
+      description:
+        'The language chosen: one BCP 47 tag, in the form `uiLocales` items have. A page offers the languages it can show itself in; the server checks the form of the tag and nothing else, so a tag no page can show changes nothing a page shows.',
+    },
+  },
+  ['csrf', 'locale'],
+  'Choose the language of the interaction’s pages (#1365): the step read returns it as `chosenLocale` from then on.'
 );
 
 export const problemSchema = openObject(

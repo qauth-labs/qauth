@@ -298,10 +298,12 @@ describe('the route manifest (#495)', () => {
 });
 
 describe('what the check can see (#495)', () => {
+  // It parses every source file of the app, which takes more than the default
+  // 5 s under CI's coverage run, as the other whole-app scans do.
   it('finds every repository read of the app in a form it follows', () => {
     const opaque = sourceFiles(APP_DIR).flatMap((file) => opaqueRepositoryReads(file));
     expect(opaque).toEqual([]);
-  });
+  }, 60_000);
 
   it.each([
     ['an index', 'fastify.repositories[name].findById(id);', 'indexes repositories'],

@@ -33,7 +33,7 @@
   },
   "ui.language-picker.label": {
     "message": "Language",
-    "description": "The name screen readers give the list of languages a page can be shown in."
+    "description": "The name screen readers give the form whose buttons show the page in another language."
   },
   "ui.secret-reveal.client-id": {
     "message": "Client ID",

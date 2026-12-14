@@ -90,6 +90,8 @@ function StartRoute() {
       interactionId={data.interactionId}
       interaction={data.interaction}
       brand={data.brand}
+      locale={data.locale}
+      locales={data.locales}
       traceId={data.traceId}
       {...(data.challengeFrame === undefined ? {} : { challengeFrame: data.challengeFrame })}
     />

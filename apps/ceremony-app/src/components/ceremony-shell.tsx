@@ -1,8 +1,9 @@
 import { Button, Link, PageShell, Text } from '@qauth-labs/ui';
-import { type Translator, useTranslator } from '@qauth-labs/ui/i18n';
+import { LanguagePicker, type Translator, useTranslator } from '@qauth-labs/ui/i18n';
 import type { ReactNode } from 'react';
 
 import { DEFAULT_PAGE_BRAND, type PageBrand, type PageLinkKind } from '../brand';
+import { CSRF_MEMBER, localePath } from '../contract';
 
 /** `urn:qauth:ia:<name>:v1-rc.<M>`: a step name of the contract this app was built on. */
 const STEP_URN = /^urn:qauth:ia:([a-z][a-z0-9_]{0,62}):v1-rc\.0$/;
@@ -17,7 +18,24 @@ export interface CeremonyShellProps {
   readonly brand?: PageBrand;
   /** The current step's name, for a page of a step read: `data-step` on the page. */
   readonly step?: string;
+  /**
+   * The language picker of a page of a step read (#1365): the interaction it
+   * keeps the choice for, the step's CSRF value, the page's locale and the
+   * locales the app has installed. None on a page without an interaction, such
+   * as an error page: a choice there has nothing to be kept on.
+   */
+  readonly language?: ShellLanguage;
   readonly children: ReactNode;
+}
+
+/** What the page shell's language picker posts, and what it offers. */
+export interface ShellLanguage {
+  readonly interactionId: string;
+  readonly csrf: string;
+  /** The page's locale. */
+  readonly current: string;
+  /** The locales the app has installed: one alone draws no picker. */
+  readonly locales: readonly string[];
 }
 
 /**
@@ -30,18 +48,26 @@ export interface CeremonyShellProps {
  * (`enhance/theme.js`) shows it; without JavaScript the page follows the
  * system's colour scheme. A realm that turned dark mode off gets no switch.
  *
- * The language picker is not drawn yet: a page's language comes from the
- * browser's `Accept-Language` alone, and how a picker would carry a choice
- * from page to page is not decided (#618).
+ * A page of a step read draws the language picker there too, once the app has
+ * more than one locale installed (#1365, ADR-020 fork F): a form whose buttons
+ * post the chosen language with the step's CSRF value to the Interaction API
+ * (`interactions.locale.set`), which keeps it on the interaction and sends the
+ * browser back to the page. No script, no cookie, no query parameter: the
+ * page's language comes from the step read, never from its address.
  */
-export function CeremonyShell({ brand = DEFAULT_PAGE_BRAND, step, children }: CeremonyShellProps) {
+export function CeremonyShell({
+  brand = DEFAULT_PAGE_BRAND,
+  step,
+  language,
+  children,
+}: CeremonyShellProps) {
   const { t } = useTranslator();
   return (
     <PageShell
       header={
         brand.logo !== undefined || brand.name !== undefined ? <BrandMark brand={brand} /> : null
       }
-      footer={<ShellFooter brand={brand} t={t} />}
+      footer={<ShellFooter brand={brand} language={language} t={t} />}
       data-step={step === undefined ? undefined : stepShortName(step)}
     >
       {children}
@@ -116,7 +142,15 @@ function linkText(t: Translator['t'], kind: PageLinkKind): string {
   }
 }
 
-function ShellFooter({ brand, t }: { brand: PageBrand; t: Translator['t'] }) {
+function ShellFooter({
+  brand,
+  language,
+  t,
+}: {
+  brand: PageBrand;
+  language: ShellLanguage | undefined;
+  t: Translator['t'];
+}) {
   return (
     <div className="flex flex-col items-start gap-3">
       {brand.footer === undefined ? null : (
@@ -136,6 +170,14 @@ function ShellFooter({ brand, t }: { brand: PageBrand; t: Translator['t'] }) {
             ))}
           </ul>
         </nav>
+      )}
+      {language === undefined ? null : (
+        <LanguagePicker
+          current={language.current}
+          locales={language.locales}
+          action={localePath(language.interactionId)}
+          fields={{ [CSRF_MEMBER]: language.csrf }}
+        />
       )}
       {brand.darkMode ? (
         <Button

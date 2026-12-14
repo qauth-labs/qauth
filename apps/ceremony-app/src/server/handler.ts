@@ -124,7 +124,9 @@ const plain = (status: number, body: string, headers: Record<string, string> = {
  * fresh trace id, which an error page shows and the log lines carry, the
  * locale its pages are shown in (the first language of its `Accept-Language`
  * the app has installed, else English; the step read carries no realm default
- * locale yet, so none is consulted), its host and the browser's address, and
+ * locale yet, so none is consulted; the start page's loader puts the language
+ * the person chose for the interaction first, #1365), its host and the
+ * browser's address, and
  * the handler's step-read limit, which the start page's loader consults.
  */
 export function createCeremonyHandler(
@@ -137,15 +139,15 @@ export function createCeremonyHandler(
 
   return (request) => {
     const traceId = newTraceId();
-    const locale = resolveLocale({
-      acceptLanguage: request.headers.get('accept-language'),
-      installed: locales,
-    });
+    const acceptLanguage = request.headers.get('accept-language');
+    const locale = resolveLocale({ acceptLanguage, installed: locales });
     const { pathname, host } = new URL(request.url);
     const client = clientAddress(request);
     const context = {
       traceId,
       locale,
+      acceptLanguage,
+      locales,
       host,
       log,
       stepReadLimit,

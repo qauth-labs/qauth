@@ -18,6 +18,10 @@
 #   sign-in completes only with an assertion.
 # - The recovery code typed in the sign-in's first offer (offeringRecoveryCode, codeRefused) is drawn by
 #   flows/core/passkey's screens (the passkey-first page, its "Try another way") and flows/core/recovery-code's.
+# - Not drawn: the language picker under each page (#1365), which the ceremony app draws only while it has more than
+#   one locale installed, so no state or variable of this flow says when it shows. It answers no step: its form posts
+#   the chosen language with the step's CSRF value to the Interaction API (interactions.locale.set), which keeps it on
+#   the interaction, and the same step is shown again in that language. It moves this flow to no other state.
 schema: delurio-graph/0
 kind: ui
 id: core.passkey-sign-up

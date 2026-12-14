@@ -50,7 +50,7 @@ describe('the form check', () => {
       ).toEqual([
         `form 1 (action "${path}") posts to ${path}, which is no operation of the Interaction ` +
           'API a form answers (/interaction/v1-rc.0/{interactionId}/answer, ' +
-          '/interaction/v1-rc.0/{interactionId}/cancel)',
+          '/interaction/v1-rc.0/{interactionId}/cancel, /interaction/v1-rc.0/{interactionId}/locale)',
       ]);
     }
   });

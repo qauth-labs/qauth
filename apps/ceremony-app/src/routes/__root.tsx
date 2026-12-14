@@ -45,6 +45,22 @@ export const Route = createRootRoute({
 const isObject = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null;
 
+/**
+ * The locale a page's step read chose (`StepPageData.locale`): the person's
+ * choice for the interaction first (#1365). Else none, and the page takes the
+ * request's.
+ */
+function useStepLocale(): string | undefined {
+  const matches: readonly { loaderData?: unknown }[] = useMatches();
+  for (const match of matches) {
+    const data = match.loaderData;
+    if (isObject(data) && data['kind'] === 'step' && typeof data['locale'] === 'string') {
+      return data['locale'];
+    }
+  }
+  return undefined;
+}
+
 /** The brand a page's step read gave (`StepPageData.brand`), or the app's defaults. */
 function usePageBrand(): PageBrand {
   const matches: readonly { loaderData?: unknown }[] = useMatches();
@@ -63,7 +79,8 @@ function usePageBrand(): PageBrand {
  * `<Scripts />`, so no framework script and no inline script; every page names
  * the dark mode switch's file from `/ui/assets/` in its head, and a page that
  * needs more script names its own the same way. It is written in the
- * request's locale, which its `lang` and `dir` name.
+ * request's locale, or on a step page in the one its step read chose, which
+ * its `lang` and `dir` name.
  *
  * Dark mode follows the system and can be switched by hand
  * (`data-theme-switch`, which `enhance/theme.js` reads); a realm that turned
@@ -71,7 +88,8 @@ function usePageBrand(): PageBrand {
  * system prefers (ADR-020 §5 criterion 10).
  */
 function RootDocument() {
-  const { locale } = Route.useLoaderData();
+  const root = Route.useLoaderData();
+  const locale = useStepLocale() ?? root.locale;
   const brand = usePageBrand();
   return (
     <html
