@@ -1142,16 +1142,22 @@ export const clientRoutes: FastifyPluginAsync = async (fastify) => {
         ...common,
         summary: "Retire a client's secret",
         description:
-          "Retires one of the client's secrets (#606): it stops authenticating the client at once, and is gone; the client's other secret still authenticates it. A write: it only takes a credential away. The client's only secret is 409: add another first. A secret of another client is 404. It takes no body, or an empty object.",
-        'x-qauth-errors': [400, 401, 403, 404, 409],
+          "Retires one of the client's secrets (#606): from then on it no longer authenticates the client, and is gone; the client's other secret still authenticates it. A write, which only takes a credential away, needing clients.write and no approval; for a client that holds an admin scope (qauth:admin:*), a security operation, needing clients.security and an approval. If-Match names the client's ETag (428 without it, 412 when it moved). The client's only secret is 409: add another first. A secret of another client is 404. It takes no body, or an empty object.",
+        'x-qauth-errors': [400, 401, 403, 404, 409, 412, 428],
         params: secretParams,
+        headers: ifMatchHeadersSchema,
         body: emptyBody('AdminClientSecretDeleteRequest'),
         response: { 204: z.null().meta({ description: 'The secret is retired.' }) },
       },
     },
     async (request, reply) => {
       const realmId = requestAdminCaller(request).targetRealm.id;
-      const row = await lockedClient(request, realmId, request.params.clientId);
+      const { row } = await classifiedClient(
+        request,
+        operations.secretsDelete.id,
+        realmId,
+        request.params.clientId
+      );
       const retired = await retireClientSecret(
         request.server,
         secretHolder(realmId, row),

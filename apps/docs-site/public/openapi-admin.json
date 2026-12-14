@@ -9863,7 +9863,7 @@
       "delete": {
         "operationId": "clients.secrets.delete",
         "summary": "Retire a client's secret",
-        "description": "Retires one of the client's secrets (#606): it stops authenticating the client at once, and is gone; the client's other secret still authenticates it. A write: it only takes a credential away. The client's only secret is 409: add another first. A secret of another client is 404. It takes no body, or an empty object.",
+        "description": "Retires one of the client's secrets (#606): from then on it no longer authenticates the client, and is gone; the client's other secret still authenticates it. A write, which only takes a credential away, needing clients.write and no approval; for a client that holds an admin scope (qauth:admin:*), a security operation, needing clients.security and an approval. If-Match names the client's ETag (428 without it, 412 when it moved). The client's only secret is 409: add another first. A secret of another client is 404. It takes no body, or an empty object.",
         "requestBody": {
           "required": false,
           "content": {
@@ -9904,6 +9904,15 @@
             "in": "path",
             "name": "secretId",
             "required": true
+          },
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "header",
+            "name": "if-match",
+            "required": true,
+            "description": "The ETag of the representation this update replaces (RFC 9110 §13.1.1)."
           }
         ],
         "security": [
@@ -9911,8 +9920,15 @@
             "dpopAuth": []
           }
         ],
-        "x-qauth-class": "write",
-        "x-qauth-permission": "clients.write",
+        "x-qauth-class": "security",
+        "x-qauth-permission": [
+          "clients.write",
+          "clients.security"
+        ],
+        "x-qauth-effects": [
+          "administration"
+        ],
+        "x-qauth-two-admin": "recommended",
         "x-qauth-stability": "experimental",
         "responses": {
           "204": {
@@ -9968,8 +9984,28 @@
               }
             }
           },
+          "412": {
+            "description": "Precondition Failed",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
           "421": {
             "description": "Misdirected Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "428": {
+            "description": "Precondition Required",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -20316,8 +20352,8 @@
                 "type": "string",
                 "minLength": 1,
                 "maxLength": 64,
-                "pattern": "^\\P{Cc}*$",
-                "description": "A name for the secret, such as the deployment that uses it: 1 to 64 characters, no control character. Defaults to `Secret` and the day it is added (UTC), as `Secret 2026-12-14`."
+                "pattern": "^[^\\p{Cc}\\p{Cf}]*$",
+                "description": "A name for the secret, such as the deployment that uses it: 1 to 64 characters, no control or invisible formatting character (Unicode Cc and Cf, such as a bidirectional override). Defaults to `Secret` and the day it is added (UTC), as `Secret 2026-12-14`."
               }
             },
             "additionalProperties": false

@@ -787,8 +787,28 @@ describe('the admin client operations (#632, real containers)', () => {
     );
     expect(suspended.statusCode).toBe(403);
     expect(await storedRow(console.id)).toMatchObject({ name: 'Stored client', suspended: false });
+
+    // Retiring one of its secrets too (#606): a deployment still on it would
+    // obtain no admin token. It holds two, so only the class refuses it.
+    await app().dbPool.query(
+      `INSERT INTO oauth_client_secrets (realm_id, client_id, slot, secret_hash, label)
+       VALUES ($1, $2, 2, $3, 'Second')`,
+      [realm.id, console.id, `${SECRET_HASH}-second`]
+    );
+    const secretsPath = `${clientPath(realm.id, console.id)}/secrets`;
+    const held = (await send('GET', secretsPath, editor.token)).json<{
+      items: Array<{ id: string }>;
+    }>().items;
+    expect(held).toHaveLength(2);
+    const retired = await send('DELETE', `${secretsPath}/${held[1]?.id}`, editor.token, undefined, {
+      'if-match': etag,
+    });
+    expect(retired.statusCode, retired.body).toBe(403);
+    expect(
+      (await send('GET', secretsPath, editor.token)).json<{ items: unknown[] }>().items
+    ).toHaveLength(2);
   });
-  it("lists a client's secrets, adds one once approved and retires one as a write, never answering a hash (#606)", async () => {
+  it("lists a client's secrets, adds one once approved and retires one as a write against the client's version, never answering a hash (#606)", async () => {
     const realm = await defaultRealm();
     const client = await storedClient(realm.id);
     const viewer = await adminWith('viewer', 'qauth:admin:read');
@@ -843,12 +863,21 @@ describe('the admin client operations (#632, real containers)', () => {
     expect(relisted.body).not.toContain(secret.clientSecret);
     expect(carriesSecretHash(relisted)).toBe(false);
 
-    // Retiring one only takes a credential away: a write, refused to a reader.
-    const byViewer = await send('DELETE', `${secretsPath}/${first.id}`, viewer.token);
+    // Retiring one only takes a credential away: a write, refused to a
+    // reader, against the client's version, which an added secret leaves.
+    const byViewer = await send('DELETE', `${secretsPath}/${first.id}`, viewer.token, undefined, {
+      'if-match': etag,
+    });
     expect(byViewer.statusCode, byViewer.body).toBe(403);
-    const retired = await send('DELETE', `${secretsPath}/${first.id}`, editor.token);
+    const unversioned = await send('DELETE', `${secretsPath}/${first.id}`, editor.token);
+    expect(unversioned.statusCode, unversioned.body).toBe(428);
+    const retired = await send('DELETE', `${secretsPath}/${first.id}`, editor.token, undefined, {
+      'if-match': etag,
+    });
     expect(retired.statusCode, retired.body).toBe(204);
-    const last = await send('DELETE', `${secretsPath}/${secret.id}`, editor.token);
+    const last = await send('DELETE', `${secretsPath}/${secret.id}`, editor.token, undefined, {
+      'if-match': etag,
+    });
     expect(last.statusCode, last.body).toBe(409);
     expect(last.json()).toMatchObject({ code: 'conflict' });
 
@@ -870,7 +899,9 @@ describe('the admin client operations (#632, real containers)', () => {
     const answers = [
       await send('GET', elsewherePath, securityAdmin.token),
       await send('POST', elsewherePath, securityAdmin.token, body, { 'if-match': '*' }),
-      await send('DELETE', `${elsewherePath}/${first.id}`, securityAdmin.token),
+      await send('DELETE', `${elsewherePath}/${first.id}`, securityAdmin.token, undefined, {
+        'if-match': '*',
+      }),
     ];
     expect(answers.map((answer) => answer.statusCode)).toEqual([404, 404, 404]);
   });

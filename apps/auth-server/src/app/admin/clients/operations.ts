@@ -81,7 +81,8 @@ import {
  *   operation with the effect `token-content` on every request
  *   (`admin-operations-reserved.ts`), filed against the client's version.
  *   `clients.secrets.delete` retires one: it only takes a credential away, a
- *   write (`clients.write`). A client holds one or two.
+ *   write (`clients.write`), unless the client holds an admin scope, against
+ *   the client's version as a suspension is. A client holds one or two.
  * - Every change of a client that holds an admin scope (`qauth:admin:*`) is
  *   a security change with the effect `administration`: a narrowing of the
  *   admin console's client by a write could leave no token able to undo it.
@@ -622,6 +623,17 @@ async function loadClientSecretCreateState(
 }
 
 /**
+ * `clients.secrets.delete`'s `loadState`: the client whose secret is retired,
+ * which its classification reads (`classifyClientSecretDelete`).
+ */
+async function loadClientSecretDeleteState(
+  request: FastifyRequest,
+  input: ClassifyInput
+): Promise<AdminClient> {
+  return clientOfRequest(request, input, CLIENT_OPERATION_IDS.secretsDelete);
+}
+
+/**
  * The classification of a suspension: a write, which only takes tokens
  * away, unless the client holds an admin scope (`holdsAdminScope`).
  * Suspending that one stops every new admin token, the ones that could lift
@@ -631,6 +643,17 @@ export function classifyClientDisable(state: AdminClient): Classification {
   return holdsAdminScope(state)
     ? { class: 'security', effects: ['administration'], permissions: ['clients.security'] }
     : { class: 'write', effects: [], permissions: ['clients.write'] };
+}
+
+/**
+ * The classification of a secret's retirement, as a suspension's: a write,
+ * which only takes a credential away, unless the client holds an admin scope.
+ * Retiring the secret such a client's deployments still use can leave no
+ * admin token able to undo it: a security change with the effect
+ * `administration`.
+ */
+export function classifyClientSecretDelete(state: AdminClient): Classification {
+  return classifyClientDisable(state);
 }
 
 /** The version of a client state, as `stateVersion` gives it. */
@@ -776,6 +799,31 @@ function renderClientDisable(input: RenderInput): RenderedOperation {
   };
 }
 
+/** What an approver is shown of a secret retired from a client that obtains admin tokens. */
+function renderClientSecretDelete(input: RenderInput): RenderedOperation {
+  const state = input.state as AdminClient | undefined;
+  if (state === undefined) {
+    throw new Error('A retirement is shown against the client it was filed against');
+  }
+  const { secretId } = (input.params ?? {}) as { secretId?: unknown };
+  return {
+    title: 'Retire a secret of a client that obtains admin tokens',
+    fields: [
+      ...clientLines(state),
+      listLine(
+        'admin scopes',
+        state.scopes.filter((scope) => scope.startsWith('qauth:admin:'))
+      ),
+      { label: 'secret', value: typeof secretId === 'string' ? secretId : String(secretId) },
+      {
+        label: 'effect',
+        value:
+          "The secret no longer authenticates the client; a deployment that still uses it obtains no admin token until it has the client's other secret.",
+      },
+    ],
+  };
+}
+
 /** What an approver is shown of a secret added to a client: the client and the secret's label. */
 function renderClientSecretCreate(input: RenderInput): RenderedOperation {
   const state = input.state as AdminClient | undefined;
@@ -903,10 +951,15 @@ export const CLIENT_OPERATION_DEFINITIONS: readonly AdminOperationDefinition[] =
   } as AdminOperationDefinition,
   {
     id: CLIENT_OPERATION_IDS.secretsDelete,
-    class: 'write',
-    effects: [],
-    permissions: ['clients.write'],
+    class: 'security',
+    effects: ['administration'],
+    permissions: ['clients.write', 'clients.security'],
     description:
-      "Retire one of a client's secrets: it stops authenticating the client at once; the client's only secret is refused.",
-  },
+      "Retire one of a client's secrets, against the version of the client it names: from then on it no longer authenticates the client; the client's only secret is refused; a write, unless the client holds an admin scope.",
+    loadState: loadClientSecretDeleteState,
+    stateVersion: clientStateVersion,
+    classify: (_request: ClassifyInput, state: unknown) =>
+      classifyClientSecretDelete(state as AdminClient),
+    render: renderClientSecretDelete,
+  } as AdminOperationDefinition,
 ]);

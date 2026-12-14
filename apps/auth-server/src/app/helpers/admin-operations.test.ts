@@ -4,7 +4,7 @@ import { SECURITY_EFFECTS, type SecurityEffect } from '@qauth-labs/shared-valida
 import { describe, expect, it } from 'vitest';
 
 import { classifyClientPatch } from '../admin/clients/fields';
-import { classifyClientDisable } from '../admin/clients/operations';
+import { classifyClientDisable, classifyClientSecretDelete } from '../admin/clients/operations';
 import type { AdminClient } from '../admin/clients/representation';
 import { classifyPolicyPatch, type RealmPolicyState } from '../admin/realms/operations';
 import {
@@ -772,6 +772,7 @@ describe('the server registry and reserved table (#508)', () => {
       'realms.policies.update',
       'clients.update',
       'clients.disable',
+      'clients.secrets.delete',
       'realms.imports.apply',
     ]);
     // M2: answering `write` for every request no longer takes the entry.
@@ -1206,6 +1207,7 @@ const DECLARED_PERMISSIONS: Readonly<Record<string, readonly string[]>> = {
   // clients.read: a client update answers the client it changes (#632).
   'clients.update': ['clients.write', 'clients.security', 'clients.read'],
   'clients.disable': ['clients.write', 'clients.security'],
+  'clients.secrets.delete': ['clients.write', 'clients.security'],
 };
 
 /** A correct classify for each request-dependent reserved entry, as its issue would write it. */
@@ -1219,6 +1221,8 @@ const CORRECT_CLASSIFY: Record<string, AdminOperationDefinition['classify']> = {
   // The shipped classify (#632): administration for a client that obtains
   // admin tokens.
   'clients.disable': (_request, state) => classifyClientDisable(state as AdminClient),
+  // The shipped classify (#606): a retirement is classified as a suspension.
+  'clients.secrets.delete': (_request, state) => classifyClientSecretDelete(state as AdminClient),
   // An import is a security operation as soon as its file differs from the
   // realm in anything but the display name.
   'realms.imports.apply': (request, state) => {

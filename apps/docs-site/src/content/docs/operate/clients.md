@@ -164,10 +164,13 @@ optional `label` (1 to 64 characters, no control characters; `Secret` and the
 day when left out), and answers its value once, as `clientSecret`, with
 `Cache-Control: no-store`. Whoever holds the value obtains the client's
 tokens, so adding one is a security operation: it needs an approval and names
-the client's `ETag` in `If-Match`. A third secret answers `409`; so does a
-client that takes no secret, with `400`. `clients.secrets.delete` retires one:
-it only takes a credential away, so it is a write and needs no approval. From
-then on the secret answers `invalid_client`, as any wrong secret does. A
+the client's `ETag` in `If-Match`. A third secret answers `409`, and a client
+that takes no secret `400`. `clients.secrets.delete` retires one, naming the
+client's `ETag` in `If-Match` too: it only takes a credential away, so it is a
+write and needs no approval, unless the client holds an admin scope
+(`qauth:admin:*`), when it is a security operation with the effect
+`administration`, as a suspension of that client is. From then on the secret
+answers `invalid_client`, as any wrong secret does. A
 client's only secret is not retired (`409`): add another first.
 
 The developer API offers the same three operations for a developer's own

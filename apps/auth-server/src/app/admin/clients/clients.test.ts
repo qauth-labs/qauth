@@ -24,6 +24,7 @@ import {
 import {
   assertShownInFull,
   classifyClientDisable,
+  classifyClientSecretDelete,
   CLIENT_OPERATION_IDS,
   type ClientCheckContext,
   clientSettingsProblems,
@@ -388,6 +389,19 @@ describe('the classification of a client update (#632)', () => {
       permissions: ['clients.write'],
     });
     expect(classifyClientDisable(client({ scopes: ['qauth:admin:read'] }))).toEqual({
+      class: 'security',
+      effects: ['administration'],
+      permissions: ['clients.security'],
+    });
+  });
+
+  it("retires a client's secret as a write, unless the client holds an admin scope", () => {
+    expect(classifyClientSecretDelete(client())).toEqual({
+      class: 'write',
+      effects: [],
+      permissions: ['clients.write'],
+    });
+    expect(classifyClientSecretDelete(client({ scopes: ['qauth:admin:write'] }))).toEqual({
       class: 'security',
       effects: ['administration'],
       permissions: ['clients.security'],
@@ -870,7 +884,12 @@ describe('the client operations in the registry (#632)', () => {
       ['clients.disable', 'security', ['administration'], ['clients.write', 'clients.security']],
       ['clients.secrets.list', 'read', [], ['clients.read']],
       ['clients.secrets.create', 'security', ['token-content'], ['clients.security']],
-      ['clients.secrets.delete', 'write', [], ['clients.write']],
+      [
+        'clients.secrets.delete',
+        'security',
+        ['administration'],
+        ['clients.write', 'clients.security'],
+      ],
     ]);
     for (const [permission, cls] of [
       ['clients.read', 'read'],
@@ -881,7 +900,7 @@ describe('the client operations in the registry (#632)', () => {
     }
   });
 
-  it('reserves the security operations, and only the update and the suspension classify', () => {
+  it("reserves the security operations, and only the update, the suspension and a secret's retirement classify", () => {
     for (const id of ['clients.create', 'clients.update', 'clients.delete']) {
       expect(
         RESERVED_OPERATIONS.find((entry) => entry.id === id),
@@ -894,7 +913,7 @@ describe('the client operations in the registry (#632)', () => {
     const classifying = Object.values(CLIENT_OPERATION_IDS).filter(
       (id) => operation(id).classify !== undefined
     );
-    expect(classifying).toEqual(['clients.update', 'clients.disable']);
+    expect(classifying).toEqual(['clients.update', 'clients.disable', 'clients.secrets.delete']);
   });
 
   it('names the admin as the cause of a new client’s event', () => {
