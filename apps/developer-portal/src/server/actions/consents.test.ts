@@ -44,7 +44,7 @@ const expiredSession = { accessToken: 'old', refreshToken: 'rt', expiresAt: Date
 const CONSENT = {
   id: '11111111-1111-4111-8111-111111111111',
   clientId: 'app-client-id',
-  clientName: 'Some App',
+  client: { kind: 'unverified' as const, declaredName: 'Some App', newClient: false },
   scopes: ['openid'],
   grantedAt: 1_700_000_000_000,
 };

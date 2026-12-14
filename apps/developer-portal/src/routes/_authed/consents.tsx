@@ -3,6 +3,7 @@ import { createFileRoute, useRouter } from '@tanstack/react-router';
 import { useEffect, useState } from 'react';
 
 import { clientErrorMessage } from '../../components/client-error';
+import { ConsentClientBlock } from '../../components/consent-client';
 import { listConsentsFn, revokeConsentFn } from '../../server/actions/consents';
 import type { Consent } from '../../server/auth-server-client';
 
@@ -22,6 +23,10 @@ import type { Consent } from '../../server/auth-server-client';
  * intended user. It now goes through server functions like every other portal
  * feature, so the access token stays on the server. Do not reintroduce a
  * browser-side `fetch()` here; `consents.test.tsx` fails if you do.
+ *
+ * Each app is named the way the consent screen named it (#915): by what the
+ * auth server verified, with the name the app declared about itself only in
+ * its own labelled line (`ConsentClientBlock`), never as the app's identity.
  */
 export const Route = createFileRoute('/_authed/consents')({
   component: ConsentsPage,
@@ -129,7 +134,7 @@ function ConsentsPage() {
               <Card>
                 <CardContent className="flex items-center justify-between gap-4 py-4">
                   <div className="min-w-0">
-                    <div className="text-foreground font-medium">{consent.clientName}</div>
+                    <ConsentClientBlock client={consent.client} />
                     <div className="text-muted-foreground mt-1 truncate text-sm">
                       <code>{consent.clientId}</code> · granted{' '}
                       {new Date(consent.grantedAt).toLocaleString()}

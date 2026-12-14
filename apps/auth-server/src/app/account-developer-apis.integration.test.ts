@@ -1245,10 +1245,12 @@ describe('the account and developer APIs under versioned prefixes (#524, real co
 
         await consentTo(userId, id);
         const consents = (await portal['listConsents'](token)) as PortalResult<{
-          consents: Array<{ id: string; clientName: string }>;
+          consents: Array<{ id: string; client: { kind: string; declaredName?: string } }>;
         }>;
         expect(consents.data?.consents).toEqual([
-          expect.objectContaining({ clientName: 'Portal App 2' }),
+          expect.objectContaining({
+            client: { kind: 'unverified', declaredName: 'Portal App 2', newClient: false },
+          }),
         ]);
         expect((await portal['revokeConsent'](token, consents.data?.consents[0]?.id)).ok).toBe(
           true
