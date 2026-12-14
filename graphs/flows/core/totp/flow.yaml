@@ -654,7 +654,9 @@ states:
       flows/core/recovery-code); then rule 9 completes with ["pwd","otp","mfa"] after a password.
     response:
       kind: continue
-      body: { next: 'flows/core/recovery-code, from checkingSet' }
+      body:
+        next: 'flows/core/recovery-code, from checkingSet'
+        verified: 'the transaction verified totp; the amr carries otp and mfa, and auth_time moves'
 
   goesOn:
     type: final
@@ -672,7 +674,11 @@ states:
       once, unless the account holds one the person confirmed.
     response:
       kind: continue
-      body: { next: 'flows/core/recovery-code, from checkingSet' }
+      body:
+        next: 'flows/core/recovery-code, from checkingSet'
+        verified: >-
+          the transaction verified totp_setup and totp; the amr carries otp and mfa, and auth_time moves; a TOTP
+          bound new is among the transaction's new credentials
 
   totpUnavailable:
     type: final

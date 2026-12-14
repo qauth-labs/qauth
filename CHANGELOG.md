@@ -388,6 +388,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **`graphs:check` enforces all five structural rules** ([#560], ADR-021).
+  `@delurio/cli` moves from 0.11.0 to 0.24.0, which also fails, under
+  `--strict`, a transition no situation takes (`transition-never-taken`), a
+  step with no success or no failure path (`effect-needs-failure`) and two
+  exits that answer alike (`duplicate-exit-response`). The flow graphs move
+  with it: the inline verification's two ends of a transaction say the `cause`
+  the engine returns since [#1081], a TOTP proved and one just bound say which
+  steps the transaction verified, and the registration's dispatch after a
+  refused send says why no walk takes it (`neverTaken`). Three anchors that
+  refactors left past their file's end point at their code again. delurio
+  holds every `binding.yaml` to its binding schema since 0.12.0; the four
+  bindings are [#565]'s drafts of the HTTP replay, so their findings are read
+  from `graphs/bindings-baseline.sarif` until [#565] rewrites them.
 - **The account API moves to `v1-rc.1`** ([#1323], ADR-018 §5). **Breaking.**
   The security log gains the kind `setup_link_issued`: an admin issued a
   one-time link that sets up or resets how the account signs in, so an account
@@ -7563,6 +7576,7 @@ It adds migrations 0068 and 0069.
 [#556]: https://github.com/qauth-labs/qauth/issues/556
 [#557]: https://github.com/qauth-labs/qauth/issues/557
 [#560]: https://github.com/qauth-labs/qauth/issues/560
+[#565]: https://github.com/qauth-labs/qauth/issues/565
 [#567]: https://github.com/qauth-labs/qauth/issues/567
 [#568]: https://github.com/qauth-labs/qauth/issues/568
 [#571]: https://github.com/qauth-labs/qauth/issues/571

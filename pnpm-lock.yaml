@@ -29,8 +29,8 @@ catalogs:
       specifier: ^21.3.0
       version: 21.3.0
     '@delurio/cli':
-      specifier: 0.11.0
-      version: 0.11.0
+      specifier: 0.24.0
+      version: 0.24.0
     '@fastify/cors':
       specifier: ^11.4.3
       version: 11.4.3
@@ -383,7 +383,7 @@ importers:
         version: 21.3.0
       '@delurio/cli':
         specifier: 'catalog:'
-        version: 0.11.0
+        version: 0.24.0
       '@nx/esbuild':
         specifier: 'catalog:'
         version: 24.1.1(@babel/traverse@7.29.7(supports-color@8.1.1))(@swc-node/register@1.12.1(@swc/core@1.16.30(@swc/helpers@0.5.24))(@swc/types@0.1.28)(supports-color@8.1.1)(typescript@6.0.3))(@swc/core@1.16.30(@swc/helpers@0.5.24))(esbuild@0.28.2)(nx@24.1.1(@swc-node/register@1.12.1(@swc/core@1.16.30(@swc/helpers@0.5.24))(@swc/types@0.1.28)(supports-color@8.1.1)(typescript@6.0.3))(@swc/core@1.16.30(@swc/helpers@0.5.24))(typescript@6.0.3))(supports-color@8.1.1)(typescript@6.0.3)
@@ -3735,48 +3735,48 @@ packages:
     resolution: {integrity: sha512-kzyuwOAQnXJNLS9PSyrk0CWk35nWJW/zl/6KvnTBMFK65gm7U1/Z5BqjxeapjZCIhQcM/DsrEmcbRwDyXyXK4A==}
     engines: {node: '>=14'}
 
-  '@delurio/cli-darwin-arm64@0.11.0':
-    resolution: {integrity: sha512-ychs1/hDLwbmKEpryewM3lRG6I9pAhocGnoTr8QaIlGs1O8lNAjskls5/GVpEr/BoJ6TtsYyRutm7afoDMdYTQ==}
+  '@delurio/cli-darwin-arm64@0.24.0':
+    resolution: {integrity: sha512-4b4vef00agNOW9HP02Uy1TKzSBCuQY4WxnsFbBP5geHf8MGNKDNhAJEv1s40WZoAarkFB4TjDrk9CHemLmclYw==}
     engines: {node: '>=26'}
     cpu: [arm64]
     os: [darwin]
 
-  '@delurio/cli-linux-arm64-gnu@0.11.0':
-    resolution: {integrity: sha512-Wcjm2/NPnh2/2hyN5qu9Q2DICNGfzPg/NJdOz/Xyz+TNtkrMNruwbsmIj//wOw3pv35EvelUZq7kSWd7eikwSw==}
+  '@delurio/cli-linux-arm64-gnu@0.24.0':
+    resolution: {integrity: sha512-DBHxLngIoeIWYdvTkqnXbZj6NPk31/fdHFUVjtJJpNpCe5gu169NOI+L2+zz3LwfuJXmmaJ5LoO6kywC2+ztVw==}
     engines: {node: '>=26'}
     cpu: [arm64]
     os: [linux]
     libc: [glibc]
 
-  '@delurio/cli-linux-arm64-musl@0.11.0':
-    resolution: {integrity: sha512-MTg0cdmYCfZJf64jCjQJ5OKDCRdwZBS7fDJScUNwBvDyELmUs6auPizY2Xl1oU64rfyhcyr/Tf4qO+D/ImDavQ==}
+  '@delurio/cli-linux-arm64-musl@0.24.0':
+    resolution: {integrity: sha512-XAEF3hGBnSE1iLYk0oN3RwzA718G7RnEByLmUMbx8DCpzqRyAYnllUN3rFYQumPI5xWzGC7OV3tyTf/7qg3vGw==}
     engines: {node: '>=26'}
     cpu: [arm64]
     os: [linux]
     libc: [musl]
 
-  '@delurio/cli-linux-x64-gnu@0.11.0':
-    resolution: {integrity: sha512-G7X+5VfT35SBsEjWb+4r8lx56Oltd6iAMbCWXb6iMwRuWnvUFG9FJeu3oSzToju9d+CsMdXbsYbhvRAIXo2eFQ==}
+  '@delurio/cli-linux-x64-gnu@0.24.0':
+    resolution: {integrity: sha512-lDLmARfAjVYCFl9CBvmHA3qnEzXVG6goTjk5dxm+KIHXRdvGo51aiaRbOHCaA9utJHRr17qHg2BMXrePgnhq9A==}
     engines: {node: '>=26'}
     cpu: [x64]
     os: [linux]
     libc: [glibc]
 
-  '@delurio/cli-linux-x64-musl@0.11.0':
-    resolution: {integrity: sha512-n2B3SIggAeJiXYV4CBjmA9hD+PYK6Dl1wnX/SjEteXwKVHf3fmYCwee+n4o2t/YIZJqZC6SPJ15j9vEGJv1Rfg==}
+  '@delurio/cli-linux-x64-musl@0.24.0':
+    resolution: {integrity: sha512-njLX0aO9BbOUx560R6gDs4Lq8HN3W8xzfQXYy4mE6pG0YweL4BTjjD0Rr4lkGrtzOmA56jADyMvUT31QXufWEg==}
     engines: {node: '>=26'}
     cpu: [x64]
     os: [linux]
     libc: [musl]
 
-  '@delurio/cli-win32-x64-msvc@0.11.0':
-    resolution: {integrity: sha512-FyPeMXizi2ik9CTKsoBxQsvkchZ8cdyscIVu+MlzwFfuEIXLJ6IBm5l/TJjQSlpevnWi8zqX0aoV1r4GcApqEw==}
+  '@delurio/cli-win32-x64-msvc@0.24.0':
+    resolution: {integrity: sha512-E86C6mu5+AA7f6l9M3fy+8dOONPdydGBYhoHwSUeAIOwCPpdCdhdv7+q/5oS8zU0ASeTuY7roLP6noqF5vuW1g==}
     engines: {node: '>=26'}
     cpu: [x64]
     os: [win32]
 
-  '@delurio/cli@0.11.0':
-    resolution: {integrity: sha512-rhk2CqMWnWqd8EGPjOHZWW616zr30qgE+wrNGUuKQi8EIUoXk8mIzN4+8ZJVw5XTTjkp+132VQ3rdz3g0uEJOg==}
+  '@delurio/cli@0.24.0':
+    resolution: {integrity: sha512-o7GR8jwromYmzmDU+ggRoB2wIPr8lEzR0LeXp4vo3fDs+oNjYw/JMzEtOpGtmZVRLw/+Tb73JJimD1lvPRDSXA==}
     engines: {node: '>=26'}
     hasBin: true
 
@@ -12725,34 +12725,34 @@ snapshots:
 
   '@ctrl/tinycolor@4.2.0': {}
 
-  '@delurio/cli-darwin-arm64@0.11.0':
+  '@delurio/cli-darwin-arm64@0.24.0':
     optional: true
 
-  '@delurio/cli-linux-arm64-gnu@0.11.0':
+  '@delurio/cli-linux-arm64-gnu@0.24.0':
     optional: true
 
-  '@delurio/cli-linux-arm64-musl@0.11.0':
+  '@delurio/cli-linux-arm64-musl@0.24.0':
     optional: true
 
-  '@delurio/cli-linux-x64-gnu@0.11.0':
+  '@delurio/cli-linux-x64-gnu@0.24.0':
     optional: true
 
-  '@delurio/cli-linux-x64-musl@0.11.0':
+  '@delurio/cli-linux-x64-musl@0.24.0':
     optional: true
 
-  '@delurio/cli-win32-x64-msvc@0.11.0':
+  '@delurio/cli-win32-x64-msvc@0.24.0':
     optional: true
 
-  '@delurio/cli@0.11.0':
+  '@delurio/cli@0.24.0':
     dependencies:
       elkjs: 0.12.1
     optionalDependencies:
-      '@delurio/cli-darwin-arm64': 0.11.0
-      '@delurio/cli-linux-arm64-gnu': 0.11.0
-      '@delurio/cli-linux-arm64-musl': 0.11.0
-      '@delurio/cli-linux-x64-gnu': 0.11.0
-      '@delurio/cli-linux-x64-musl': 0.11.0
-      '@delurio/cli-win32-x64-msvc': 0.11.0
+      '@delurio/cli-darwin-arm64': 0.24.0
+      '@delurio/cli-linux-arm64-gnu': 0.24.0
+      '@delurio/cli-linux-arm64-musl': 0.24.0
+      '@delurio/cli-linux-x64-gnu': 0.24.0
+      '@delurio/cli-linux-x64-musl': 0.24.0
+      '@delurio/cli-win32-x64-msvc': 0.24.0
 
   '@drizzle-team/brocli@0.10.2': {}
 
