@@ -14,6 +14,7 @@ import {
   hintedAccountUnavailable,
 } from '../../helpers/authorization-account';
 import { actionRefusal } from '../../helpers/authorization-actions';
+import { authorizeErrorHandler } from '../../helpers/authorization-edge-refusal';
 import { sendAuthorizationError } from '../../helpers/authorization-error';
 import {
   authorizationInteractionStart,
@@ -190,6 +191,13 @@ export default async function (fastify: FastifyInstance) {
       keyGenerator: realmRateLimitKey,
     },
   };
+  // The refusals Fastify answers before the handler runs, a request the
+  // schema refuses and one over the rate limit, go to the realm's error page
+  // when it names one and they cannot go back to the client (#1374); every
+  // other error goes on to the server's error handler, as before. Set on
+  // these two routes alone: the server's handler, which every OAuth endpoint
+  // shares, is not changed (ADR-019 Decision 7).
+  const errorHandler = authorizeErrorHandler(fastify);
 
   const handler = async (request: FastifyRequest, reply: FastifyReply) => {
     // OIDC Core §3.1.2.1: read the validated params from the body on POST and
@@ -564,6 +572,7 @@ export default async function (fastify: FastifyInstance) {
         querystring: authorizeQuerySchema,
       },
       config,
+      errorHandler,
     },
     handler
   );
@@ -583,6 +592,7 @@ export default async function (fastify: FastifyInstance) {
         body: authorizeQuerySchema,
       },
       config,
+      errorHandler,
       // The authorize endpoint is unauthenticated and its body is a handful of
       // short form fields, all individually bounded by `authorizeQuerySchema`.
       // Fastify's 1 MB default has no purpose here and would let a caller push

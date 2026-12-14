@@ -48,6 +48,7 @@
  */
 import { generateKeyPairSync } from 'node:crypto';
 
+import { REALM_POLICY_SCHEMA_VERSION } from '@qauth-labs/fastify-plugin-realm-policy';
 import { NotFoundError, UniqueConstraintError } from '@qauth-labs/shared-errors';
 import Fastify, { type FastifyInstance, type InjectOptions } from 'fastify';
 import {
@@ -89,6 +90,15 @@ const FORM: Record<string, string> = { 'content-type': 'application/x-www-form-u
  * names no realm.
  */
 const REALM_HOST = 'localhost';
+
+/**
+ * A second realm, on its own host, whose stored policies name its ceremony
+ * app's error page (`ceremonyApp.errorPage`, #708, #1374): the one realm here
+ * whose authorization endpoint sends a refusal there.
+ */
+const ERROR_PAGE_REALM_HOST = 'pages.example.com';
+const ERROR_PAGE = '/ui/error';
+
 const realmLookup: RealmHostLookup = async (host) =>
   host === REALM_HOST
     ? ({
@@ -100,7 +110,20 @@ const realmLookup: RealmHostLookup = async (host) =>
         },
         host: { host: REALM_HOST, kind: 'primary' },
       } as RealmHostMatch)
-    : undefined;
+    : host === ERROR_PAGE_REALM_HOST
+      ? ({
+          realm: {
+            id: '0190e3c4-0000-7000-8000-000000000002',
+            name: 'pages',
+            enabled: true,
+            issuer: `https://${ERROR_PAGE_REALM_HOST}`,
+            policies: { ceremonyApp: { errorPage: ERROR_PAGE } },
+            policiesVersion: 1,
+            policySchemaVersion: REALM_POLICY_SCHEMA_VERSION,
+          },
+          host: { host: ERROR_PAGE_REALM_HOST, kind: 'primary' },
+        } as unknown as RealmHostMatch)
+      : undefined;
 
 /**
  * The environment the assembled app boots under.
@@ -509,6 +532,53 @@ describe('assembled app — global error handler reachability (#365)', () => {
       if (format === 'oauth') expectOAuthError(res, label);
       else expectProblem(res, label);
     }
+  });
+});
+
+/**
+ * The authorization endpoint's own error handler (#1374) in the assembled
+ * app: in a realm that names its error page, a request the authorization
+ * endpoint's schema refuses goes to that page, and the same refusals at the
+ * token, introspection and revocation endpoints keep the RFC 6749 body they
+ * get in a realm with no page, byte for byte (ADR-019 Decision 7). The
+ * server's error handler, which they share, is not changed.
+ */
+describe("assembled app — the authorization endpoint's error page leaves the other OAuth endpoints alone (#1374)", () => {
+  it("sends an authorization request with no client_id to the realm's error page", async () => {
+    const res = await server.inject({
+      method: 'GET',
+      url: '/oauth/authorize?response_type=code',
+      headers: { host: ERROR_PAGE_REALM_HOST },
+    });
+
+    expect(res.statusCode).toBe(303);
+    const location = new URL(String(res.headers['location']));
+    expect(location.origin + location.pathname).toBe(
+      `https://${ERROR_PAGE_REALM_HOST}${ERROR_PAGE}`
+    );
+    expect(location.searchParams.get('code')).toBe('authorization_refused');
+    expect(location.searchParams.get('reason')).toBe('request');
+    expect(location.searchParams.get('trace_id')).toBe(res.headers['x-request-id']);
+  });
+
+  it.each([
+    ['POST /oauth/token', '/oauth/token', 'x=1'],
+    ['POST /oauth/token', '/oauth/token', 'grant_type=authorization_code'],
+    ['POST /oauth/introspect', '/oauth/introspect', 'x=1'],
+    ['POST /oauth/revoke', '/oauth/revoke', 'x=1'],
+  ])('answers %s (%s) as in a realm with no error page', async (_label, url, payload) => {
+    const refuse = (host: string) =>
+      server.inject({ method: 'POST', url, headers: { ...FORM, host }, payload });
+
+    const withPage = await refuse(ERROR_PAGE_REALM_HOST);
+    const withoutPage = await refuse(REALM_HOST);
+
+    expect(withPage.statusCode).toBe(400);
+    expect(withPage.headers['location']).toBeUndefined();
+    expect(expectOAuthError(withPage)).toBe('invalid_request');
+    expect(withPage.statusCode).toBe(withoutPage.statusCode);
+    expect(withPage.headers['content-type']).toBe(withoutPage.headers['content-type']);
+    expect(withPage.body).toBe(withoutPage.body);
   });
 });
 
