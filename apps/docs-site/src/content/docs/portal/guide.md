@@ -3,7 +3,7 @@ title: Portal guide
 description: The developer portal's session model, required environment variables, and every flow it implements, each traced to its route and server action.
 sidebar:
   order: 1
-lastVerified: '2026-11-01'
+lastVerified: '2026-12-14'
 ---
 
 `apps/developer-portal` (Nx project `developer-portal`) is a TanStack Start + React 19
@@ -141,13 +141,13 @@ All of `/clients` sits under the `_authed` layout.
   routing to the new client's detail page.
 - **Detail** (`/clients/$clientId`,
   `apps/developer-portal/src/routes/_authed/clients.$clientId.tsx`) loads one client via
-  `getClientFn` and is also where edit, delete, secret regeneration, and API-key management all
-  live.
+  `getClientFn` and is also where edit, delete, the client's secrets (its Credentials), and API-key
+  management all live.
 - **Edit** is the same detail page in an editing state, submitting to `updateClientFn`
-  (`apps/developer-portal/src/routes/_authed/clients.$clientId.tsx:79`, the `handleSave`
+  (`apps/developer-portal/src/routes/_authed/clients.$clientId.tsx:71`, the `handleSave`
   function).
 - **Delete** is a confirmation modal calling `deleteClientFn`
-  (`apps/developer-portal/src/routes/_authed/clients.$clientId.tsx:109`, the `handleDelete`
+  (`apps/developer-portal/src/routes/_authed/clients.$clientId.tsx:101`, the `handleDelete`
   function); the modal's own copy says the deletion "cannot be undone."
 
 Every client-management server function (`apps/developer-portal/src/server/actions/clients.server.ts`)
@@ -157,12 +157,12 @@ result if it's missing or expired, and
 otherwise proxy the call to the auth-server with `Authorization: Bearer <token>`. The access
 token is attached server-side on every request; the browser never sees it.
 
-### The one-time secret reveal and regeneration
+### The one-time secret reveal and the Credentials section
 
 A confidential client's secret is shown exactly once — at creation
 (`apps/developer-portal/src/routes/_authed/clients.new.tsx:86`, the `SecretReveal` render) or
-after a regeneration (`apps/developer-portal/src/routes/_authed/clients.$clientId.tsx:354`) —
-through the shared
+when a secret is added in the client's Credentials section
+(`apps/developer-portal/src/components/client-secrets-section.tsx:302`) — through the shared
 `SecretReveal` component of the design system (`libs/ui/src/interactive/secret-reveal.tsx`). Its
 own doc comment states the mechanism plainly:
 
@@ -171,41 +171,44 @@ own doc comment states the mechanism plainly:
 > any store: when the parent removes this component, the value is gone.
 > — `libs/ui/src/interactive/secret-reveal.tsx:22`
 
-There is no "view secret again" affordance anywhere in the client-detail page: once the reveal
-modal closes, the detail view only ever shows "Hidden. Secrets are shown only once, at creation
-or regeneration." (`apps/developer-portal/src/routes/_authed/clients.$clientId.tsx:229`). A public
-client (`tokenEndpointAuthMethod === 'none'`) has no secret to show at all
-(`apps/developer-portal/src/routes/_authed/clients.$clientId.tsx:227`).
-**Regenerating** a secret (behind a confirmation modal warning that existing integrations break
-immediately) invalidates the old one and re-triggers the same one-time reveal.
+A confidential client holds one or two secrets, and either authenticates it (#606). The
+Credentials section (`ClientSecretsSection`,
+`apps/developer-portal/src/routes/_authed/clients.$clientId.tsx:208`) lists them with their
+label, when each was added and when it last authenticated the client, and offers **Add a secret**
+(while fewer than two are held) and **Retire** (while two are). Rotating a secret is therefore:
+add a second one, move the app to it, wait until the old one's last use stops moving, then retire
+the old one. A retired secret answers `invalid_client` from then on; the only secret is never
+retired. There is no "view secret again" affordance anywhere: the list carries no value, and the
+detail view says the secrets are "Managed under Credentials below. A value is shown only once,
+when it is created." (`apps/developer-portal/src/routes/_authed/clients.$clientId.tsx:199`). A
+public client (`tokenEndpointAuthMethod === 'none'`) has no secret and no Credentials section
+(`apps/developer-portal/src/routes/_authed/clients.$clientId.tsx:197`).
 
 The absence of a "view again" button is a UI convenience, not the guarantee. "Never retrievable"
 is enforced two levels below it, and neither is client-side:
 
 - **At the type level**, the portal's own client for the developer API's clients distinguishes the
-  two shapes.
+  shapes.
   `OAuthClient` (`apps/developer-portal/src/server/auth-server-client.ts:82`) — what every list
   and get call returns — has no `clientSecret` field at all; the comment above it says why:
   "deliberately absent here — it only exists on {@link ClientWithSecret}"
   (`apps/developer-portal/src/server/auth-server-client.ts:79`). `ClientWithSecret`
-  (`apps/developer-portal/src/server/auth-server-client.ts:164`) is a distinct type, returned
-  **only** by the create and regenerate calls
-  (`apps/developer-portal/src/server/auth-server-client.ts:159`). There is no portal API call
-  that can ask for a client and get a secret back outside those two responses — the type the
-  other calls return cannot carry one.
+  (`apps/developer-portal/src/server/auth-server-client.ts:163`) is a distinct type, returned
+  **only** by the create call, and `ClientSecretWithValue`
+  (`apps/developer-portal/src/server/auth-server-client.ts:185`) only by the add of a secret.
+  There is no portal API call that can ask for a client or its secrets and get a value back
+  outside those two responses — the types the other calls return cannot carry one.
 - **On the auth-server**, where the actual guarantee is enforced: a client create (`POST` on the
-  developer API's clients, or the deprecated `/api/clients`) generates
-  the secret, hashes it with Argon2id, and keeps the plaintext only in a local variable
-  (`generateClientSecret`, `apps/auth-server/src/app/helpers/developer-clients.ts:279`). Only
-  `clientSecretHash` is passed to the repository's `create` call
-  (`apps/auth-server/src/app/helpers/developer-clients.ts:425`); the plaintext is spread into the
-  HTTP response once (`apps/auth-server/src/app/routes/developer/clients.ts:243`, and
-  `apps/auth-server/src/app/routes/clients/index.ts:216` on the deprecated path) and then goes out
-  of scope. Regeneration is the same shape: only the new `hash` is persisted
-  (`apps/auth-server/src/app/helpers/developer-clients.ts:648`), and the plaintext is returned once
-  (`apps/auth-server/src/app/routes/developer/clients.ts:404`). No code path — in the portal or the
-  auth-server — reads a plaintext secret back out of storage, because no plaintext secret is
-  ever stored.
+  developer API's clients, or the deprecated `/api/clients`) and the add of a secret generate
+  the secret, hash it with Argon2id, and keep the plaintext only in a local variable
+  (`generateClientSecret`, `apps/auth-server/src/app/helpers/client-secrets.ts:89`). Only the hash
+  is passed to the repository (`apps/auth-server/src/app/helpers/developer-clients.ts:409` for a
+  client, `apps/auth-server/src/app/helpers/client-secrets.ts:128` for a secret); the plaintext is
+  spread into the HTTP response once (`apps/auth-server/src/app/routes/developer/clients.ts:257`
+  and `apps/auth-server/src/app/routes/developer/client-secrets.ts:142`, and
+  `apps/auth-server/src/app/routes/clients/index.ts:224` on the deprecated path) and then goes
+  out of scope. No code path — in the portal or the auth-server — reads a plaintext secret back
+  out of storage, because no plaintext secret is ever stored.
 
 So a portal contributor who "improves" `SecretReveal` to add a persistence layer would not
 weaken this guarantee — they'd just be caching a value the auth-server never lets them fetch
@@ -223,7 +226,7 @@ the tree today: `apps/developer-portal/src/components/api-keys-section.tsx`.
 
 The management UI is **not** a standalone page — it is a section embedded in the client-detail
 page, rendered under the client's own fields
-(`apps/developer-portal/src/routes/_authed/clients.$clientId.tsx:250`). Its own doc comment
+(`apps/developer-portal/src/routes/_authed/clients.$clientId.tsx:216`). Its own doc comment
 describes the gate:
 
 > Environment gating: the create form renders ONLY when `client.staticApiKeysAllowed` is true (a

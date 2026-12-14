@@ -3,7 +3,7 @@ title: Accounts
 description: How an admin lists, invites, edits, disables and enables accounts through the admin API, how to disable a user account and enable it again with the operator tool, what disabling ends at once and for good, what suspending a client or disabling a realm ends, how an operator verifies an account that cannot confirm its address, and how an admin deletes an account.
 sidebar:
   order: 13
-lastVerified: '2026-12-13'
+lastVerified: '2026-12-14'
 ---
 
 An operator disables an account to stop whoever holds it, for example after
@@ -112,8 +112,9 @@ account that was taken over:
      pnpm nx run infra-db:db:suspend-oauth-client -- --realm=<realm name> --client-id=<client_id>
    ```
 
-   Once the owner has signed in again, they rotate the secret
-   (`POST /api/clients/:id/regenerate-secret`) and revoke the keys
+   Once the owner has signed in again, they replace the secret, the old one
+   retired at once (`POST /developer/v1-rc.0/clients/{clientId}/regenerate-secret`
+   with `{"retireOlder": true}`), and revoke the keys
    (`DELETE /api/clients/:clientId/api-keys/:keyId`) through the developer
    API, or delete a client they did not create. Then lift the suspension of
    the clients they keep, with `--lift`.

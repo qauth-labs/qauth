@@ -3,7 +3,7 @@ title: Clients
 description: How an admin lists, registers, changes, suspends and deletes any client of a realm through the admin API, and which changes need an approval.
 sidebar:
   order: 15
-lastVerified: '2026-12-08'
+lastVerified: '2026-12-14'
 ---
 
 The admin API manages every client of a realm, whoever owns it: a
@@ -12,16 +12,19 @@ developer API still lists and changes a developer's own clients only. Every
 route below is experimental and lives on the admin listener
 ([Service roles](/operate/service-roles/)).
 
-| Route                                                        | Operation         | Needs                              |
-| ------------------------------------------------------------ | ----------------- | ---------------------------------- |
-| `GET /admin/v1-rc.0/realms/<realm id>/clients`               | `clients.list`    | `clients.read`                     |
-| `GET /admin/v1-rc.0/realms/<realm id>/clients/<id>`          | `clients.get`     | `clients.read`                     |
-| `POST /admin/v1-rc.0/realms/<realm id>/clients`              | `clients.create`  | `clients.security` and an approval |
-| `PATCH /admin/v1-rc.0/realms/<realm id>/clients/<id>`        | `clients.update`  | by field, as the table below says  |
-| `POST /admin/v1-rc.0/realms/<realm id>/clients/<id>/preview` | `clients.preview` | `clients.read`                     |
-| `DELETE /admin/v1-rc.0/realms/<realm id>/clients/<id>`       | `clients.delete`  | `clients.security` and an approval |
-| `POST /admin/v1-rc.0/realms/<realm id>/clients/<id>/disable` | `clients.disable` | `clients.write`, or as below       |
-| `POST /admin/v1-rc.0/realms/<realm id>/clients/<id>/enable`  | `clients.enable`  | `clients.security` and an approval |
+| Route                                                                      | Operation                | Needs                              |
+| -------------------------------------------------------------------------- | ------------------------ | ---------------------------------- |
+| `GET /admin/v1-rc.0/realms/<realm id>/clients`                             | `clients.list`           | `clients.read`                     |
+| `GET /admin/v1-rc.0/realms/<realm id>/clients/<id>`                        | `clients.get`            | `clients.read`                     |
+| `POST /admin/v1-rc.0/realms/<realm id>/clients`                            | `clients.create`         | `clients.security` and an approval |
+| `PATCH /admin/v1-rc.0/realms/<realm id>/clients/<id>`                      | `clients.update`         | by field, as the table below says  |
+| `POST /admin/v1-rc.0/realms/<realm id>/clients/<id>/preview`               | `clients.preview`        | `clients.read`                     |
+| `DELETE /admin/v1-rc.0/realms/<realm id>/clients/<id>`                     | `clients.delete`         | `clients.security` and an approval |
+| `POST /admin/v1-rc.0/realms/<realm id>/clients/<id>/disable`               | `clients.disable`        | `clients.write`, or as below       |
+| `POST /admin/v1-rc.0/realms/<realm id>/clients/<id>/enable`                | `clients.enable`         | `clients.security` and an approval |
+| `GET /admin/v1-rc.0/realms/<realm id>/clients/<id>/secrets`                | `clients.secrets.list`   | `clients.read`                     |
+| `POST /admin/v1-rc.0/realms/<realm id>/clients/<id>/secrets`               | `clients.secrets.create` | `clients.security` and an approval |
+| `DELETE /admin/v1-rc.0/realms/<realm id>/clients/<id>/secrets/<secret id>` | `clients.secrets.delete` | `clients.write`                    |
 
 `<id>` is the client's `id`, a UUID, not its `client_id`. A client of another
 realm answers `404`, as one that does not exist. No answer carries the
@@ -146,6 +149,33 @@ carries once, as `clientSecret`. The body takes the same fields as a patch;
 of every registration path apply, the first-party rules and the lifetimes
 too.
 
+## Rotate a secret
+
+A client that authenticates with `client_secret_basic` or
+`client_secret_post` holds one or two secrets, and either authenticates it, so
+its secret changes with no downtime (#606): add a second secret, move every
+deployment of the app to it, watch the old one's last use stop, then retire
+the old one.
+
+`clients.secrets.list` answers each secret with its `id`, its label, when it
+was added and when it last authenticated the client (to the minute), newest
+first, never its value or its hash. `clients.secrets.create` adds one, with an
+optional `label` (1 to 64 characters, no control characters; `Secret` and the
+day when left out), and answers its value once, as `clientSecret`, with
+`Cache-Control: no-store`. Whoever holds the value obtains the client's
+tokens, so adding one is a security operation: it needs an approval and names
+the client's `ETag` in `If-Match`. A third secret answers `409`; so does a
+client that takes no secret, with `400`. `clients.secrets.delete` retires one:
+it only takes a credential away, so it is a write and needs no approval. From
+then on the secret answers `invalid_client`, as any wrong secret does. A
+client's only secret is not retired (`409`): add another first.
+
+The developer API offers the same three operations for a developer's own
+clients (`/developer/v1-rc.0/clients/{clientId}/secrets`), with no approval,
+and the developer portal shows them as the client's Credentials. Each change
+records `client.secret_added` or `client.secret_retired`, with the secret's
+`id`, in the change's own transaction.
+
 ## Suspend, enable and delete
 
 `clients.disable` suspends the client: it obtains no token, and its owner
@@ -181,5 +211,6 @@ such a client in the manifest, or the next run may undo an admin's change.
 Each change records the client's events with the admin as their actor:
 `client.created` (registration `admin_api`), `client.updated`,
 `client.deleted`, `client.suspended`, `client.suspension_lifted`,
-`client.first_party_changed` and `client.verified_domain_changed`
+`client.first_party_changed`, `client.verified_domain_changed`,
+`client.secret_added` and `client.secret_retired`
 ([Events](/reference/events/)).

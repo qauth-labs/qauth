@@ -330,6 +330,13 @@ export const FEATURE_STATUS: FeatureStatus[] = [
       'Environment-gated developer API keys (backend + portal UI), governed by the same environment-aware authorization policy rather than a standalone flag.',
   },
   {
+    id: 'client-secret-rotation',
+    feature: 'Client secret rotation',
+    state: 'shipped',
+    summary:
+      "A confidential client holds one or two secrets, and either authenticates it, so a secret is rotated with no downtime (#606): add a second, move the app to it, see the old one's last use stop, retire it. Each secret is listed with its label, creation and last use, never its value or hash; a new value is shown once. A third secret, and the retirement of the only one, are refused. The developer API and the portal's Credentials section manage a developer's own clients; the admin API manages every client of a realm, where adding a secret is a security operation that runs once approved. The developer API's `regenerate-secret` adds a secret too, and retires the older ones only when asked; it is deprecated.",
+  },
+  {
     id: 'provider-plugins',
     feature: 'First-party provider plugins',
     state: 'shipped',

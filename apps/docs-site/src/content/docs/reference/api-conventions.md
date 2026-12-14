@@ -3,7 +3,7 @@ title: API conventions
 description: The rules every route of the admin, account and developer APIs follows — paths, names, errors, paging, concurrency, OpenAPI extensions and versioning.
 sidebar:
   order: 3
-lastVerified: '2026-12-13'
+lastVerified: '2026-12-14'
 ---
 
 QAuth has three API families: admin, account and developer
@@ -504,7 +504,7 @@ two-admin rule refuses, write a `denied` row of `approvals.approve`.
   node accept the audience before #524 minted it.
 - Each deprecated `/api/clients` and `/api/consents` route needs the developer scope of the
   operation it aliases, as that operation does (#933): `qauth:developer:read` to list or read,
-  `qauth:developer:write` to create, change, delete, regenerate a secret, mint or revoke an API key,
+  `qauth:developer:write` to create, change, delete, regenerate, add or retire a secret, mint or revoke an API key,
   or revoke a consent. So does `POST /oauth/register` to attribute the client it registers to the
   developer whose token it carries: `qauth:developer:write`, or 403 `access_denied`. `/auth/logout`,
   which only ends access, needs none.
@@ -519,10 +519,10 @@ two-admin rule refuses, write a `denied` row of `approvals.approve`.
 
 ### Served routes
 
-| Family    | Routes                                                                                                                                |
-| --------- | ------------------------------------------------------------------------------------------------------------------------------------- |
-| account   | `GET /account/v1-rc.1/consents`, `DELETE /account/v1-rc.1/consents/{consentId}`                                                       |
-| developer | `/developer/v1-rc.0/clients` (list, create, read, update, delete, `regenerate-secret`), its `api-keys`, `/developer/v1-rc.0/consents` |
+| Family    | Routes                                                                                                                                              |
+| --------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| account   | `GET /account/v1-rc.1/consents`, `DELETE /account/v1-rc.1/consents/{consentId}`                                                                     |
+| developer | `/developer/v1-rc.0/clients` (list, create, read, update, delete, `regenerate-secret`), its `secrets` and `api-keys`, `/developer/v1-rc.0/consents` |
 
 They replace `/api/clients`, `/api/consents` and the cookie-authenticated `/consents`, which stay as
 deprecated aliases ([Deprecations](#deprecations)) and share their domain logic, so ownership, the

@@ -9,6 +9,30 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Client secret rotation with two active secrets** ([#606], ADR-020 §3,
+  ADR-012). A confidential client holds one or two secrets, and the token,
+  introspection and revocation endpoints accept either, checking each stored
+  hash in argon2id's constant time, the newest first. The secret that matched
+  gets its last use recorded, at most once a minute. The developer API adds
+  `GET`, `POST` and `DELETE` under `/clients/{clientId}/secrets`
+  (`clients.secrets.read`, `clients.secrets.write`), and the admin API
+  `clients.secrets.list`, `clients.secrets.create` and
+  `clients.secrets.delete` on the same service. Adding a secret in the admin
+  API is a security operation (`token-content`), run once approved: it takes
+  the reserved `clients.secret.rotate` entry under its new name. A list shows
+  each secret's id, label, creation and last use, never its value or hash;
+  the value is in the answer that adds it, once. A third secret, and the
+  retirement of a client's only one, are refused (409); a client of another
+  developer or realm is 404. Events `client.secret_added` and
+  `client.secret_retired` (data: the secret's id) are written in the
+  change's transaction. The developer portal's client page gets a
+  Credentials section with both secrets, their last use, add, retire and a
+  one-time reveal, in place of its Regenerate button. Migration 0102 adds
+  `oauth_client_secrets`, copies each client's secret into it, and keeps
+  `oauth_clients.client_secret_hash` in step with a trigger while nodes of the
+  previous release run; the column goes in a later release. The flow graph
+  `developer.client-secret-rotation` draws it.
+
 - **The ceremony app's sign-in screens: identifier first, then the
   password** ([#619], ADR-020 §3, ADR-017 Decision 4). The identifier step
   asks for the email address in one field (`autocomplete="username
@@ -389,6 +413,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **`regenerate-secret` adds a secret instead of replacing it** ([#606]).
+  `POST /developer/v1-rc.0/clients/{clientId}/regenerate-secret` and the
+  deprecated `POST /api/clients/:id/regenerate-secret` add a second secret
+  and leave the old one working, so an app moves to the new one before the
+  old one stops; a body of `{"retireOlder": true}` retires the client's other
+  secrets in the same transaction, as the routes did in one step before. A
+  client that holds two secrets is refused (409) unless the body asks. The
+  developer API's route is deprecated (`Deprecation: @1797206400`): use
+  `POST /developer/v1-rc.0/clients/{clientId}/secrets` and `DELETE` on the
+  old secret. It records `client.secret_added` and `client.secret_retired`
+  instead of `client.secret_rotated`.
 - **`graphs:check` enforces all five structural rules** ([#560], ADR-021).
   `@delurio/cli` moves from 0.11.0 to 0.24.0, which also fails, under
   `--strict`, a transition no situation takes (`transition-never-taken`), a
@@ -7649,6 +7684,7 @@ It adds migrations 0068 and 0069.
 [#600]: https://github.com/qauth-labs/qauth/issues/600
 [#601]: https://github.com/qauth-labs/qauth/issues/601
 [#602]: https://github.com/qauth-labs/qauth/issues/602
+[#606]: https://github.com/qauth-labs/qauth/issues/606
 [#614]: https://github.com/qauth-labs/qauth/issues/614
 [#615]: https://github.com/qauth-labs/qauth/issues/615
 [#616]: https://github.com/qauth-labs/qauth/issues/616
