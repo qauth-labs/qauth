@@ -4127,7 +4127,7 @@
             }
           },
           "303": {
-            "description": "For a form post: the next page on the realm origin. `Location` is the ceremony app’s page for the next step, or a final redirect that stays on the realm origin. A final redirect that leaves the realm origin gets `200` with a page instead (#619). A form post never gets the JSON result. A form post that the server refuses with `429` or `503`, which a JSON answer gets as a problem document, gets `303` back to the ceremony page instead, once the flow cookie and the CSRF value prove it (#1369): the next step read carries the refusal once, as the `notice` `throttled` with `retryAfter` or `unavailable`, and the step and its CSRF value stay as they were.",
+            "description": "For a form post: the next page on the realm origin. `Location` is the ceremony app’s page for the next step, or a final redirect that stays on the realm origin. A final redirect that leaves the realm origin gets `200` with a page instead (#619). A form post never gets the JSON result. A form post that the server refuses with `429` or `503`, which a JSON answer gets as a problem document, gets `303` back to the ceremony page instead (#1369), once it comes from the realm origin and the flow cookie and the CSRF value prove it: the next step read carries the refusal once, as the `notice` `throttled` with `retryAfter` or `unavailable`, and the step and its CSRF value stay as they were. A refused form post that proves less, or whose refusal the server cannot keep because the interaction store itself failed, gets the problem document.",
             "headers": {
               "Cache-Control": {
                 "$ref": "#/components/headers/CacheControl"

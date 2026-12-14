@@ -519,7 +519,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   that the Interaction API's answer route refuses with `429` (its rate limit
   or the sign-in engine's throttle) or `503` (a store the engine needs) now
   gets `303` back to the ceremony page instead of the problem document, once
-  the flow cookie and the step's CSRF value prove it. The refusal is kept on
+  it comes from the realm origin and the flow cookie and the step's CSRF
+  value prove it, and while the interaction store can keep the refusal. The
+  refusal is kept on
   the interaction, and the next step read carries it once: the `notice` gains
   `throttled` and `unavailable`, and the read gains the optional `retryAfter`,
   the wait in seconds the refused answer's `Retry-After` named (at most a
@@ -531,7 +533,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   and an unknown address get the same page. Without JavaScript the address
   typed on the first step is not filled in again: the step read carries no
   personal data. The interaction record's new optional `noticeRetryAfter`
-  joins record version 2, so no migration runs.
+  joins record version 2, so no migration runs; during a rolling upgrade, a
+  node from before this release reads an interaction that holds a refusal as
+  ended until its next step, as it does a record with the other optional
+  fields that joined version 2.
 
 ### Fixed
 
