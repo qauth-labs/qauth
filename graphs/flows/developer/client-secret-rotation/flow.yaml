@@ -1,0 +1,293 @@
+# Rotating a client secret with no downtime (#606, ADR-020 §3 and Appendix, ADR-012): a confidential client holds
+# one or two secrets, either of which authenticates it; its developer adds a second, moves the app to it, sees the
+# old one's last use stop, and retires the old one.
+#
+# - Written with the operations, so every state cites the code (`source:`): the developer API's routes
+#   (apps/auth-server/src/app/routes/developer/client-secrets.ts), the developer's service
+#   (apps/auth-server/src/app/helpers/developer-client-secrets.ts), the service both APIs call
+#   (apps/auth-server/src/app/helpers/client-secrets.ts), the repository
+#   (libs/infra/db/src/lib/repositories/oauth-client-secrets.repository.ts) and client authentication
+#   (apps/auth-server/src/app/helpers/client-authentication.ts).
+# - The two secrets are the client's two slots. A secret added while one slot is free takes it, with a new value: a
+#   secret retired once never comes back.
+# - Exits are HTTP answers of the developer API and of the token endpoint, named `<error>.<cause>`
+#   (graphs/README.md, "Protocol exits").
+schema: delurio-graph/0
+kind: flow
+id: developer.client-secret-rotation
+status: captured
+title: Rotate a client secret with two active secrets
+summary: >-
+  A developer's confidential client holds one or two secrets, and the token endpoint accepts either, comparing the
+  presented one with each stored hash in argon2id's constant time, the newest first. Only the secret that matched
+  gets its last use recorded, so the developer sees which one the app still uses. A third secret is refused, and so
+  is the retirement of the only one: a client always holds a secret. A client of another developer, or of another
+  realm, is not found.
+
+scope:
+  shows: "a client's secrets added, used and retired, by its developer and by the app that authenticates with them"
+  world: open # what is not drawn is not ruled out; only `outOfView` and `assertions` are binding
+  outOfView:
+    - "the developer API's token guard and family scope check, which run before every state drawn here: a token
+      without qauth:developer:write is refused every add and retire with 403 insufficient_scope, one without
+      qauth:developer:read every list"
+    - "the admin API's clients.secrets.list, clients.secrets.create and clients.secrets.delete, which call the same
+      service behind the admin pipeline; there the add is a security operation that runs only once approved"
+    - "the token endpoint's grant rules after client authentication, and a client that is disabled, suspended or
+      authenticates with a signed key instead of a secret"
+    - "the deprecated regenerate-secret route, which adds a secret as the add does and, when its body asks
+      (retireOlder), retires the client's other secrets in the same transaction"
+    - 'the client.secret_added and client.secret_retired events, written in the transaction of the change they
+      record: a failed event write rolls the change back'
+
+context:
+  caller:
+    values: [owner, otherDeveloper, otherRealm]
+    initial: any
+    say:
+      owner: "the client's own developer, with a token of the client's realm"
+      otherDeveloper: 'another developer of the same realm'
+      otherRealm: "the client's developer, on a host of another realm, where the client does not exist"
+  presented:
+    values: [first, second, retired]
+    initial: any
+    say:
+      first: 'the value the first slot holds when the app presents it'
+      second: 'the value the second slot holds when the app presents it'
+      retired: 'a value no slot holds: a retired secret, or a wrong one'
+  slotOne: { values: [false, true], initial: true }
+  slotTwo: { values: [false, true], initial: false }
+  answer:
+    values: [none, token, invalidClient]
+    initial: none
+    say:
+      none: 'no token request answered yet'
+      token: 'the last token request was answered with a token'
+      invalidClient: 'the last token request was refused with invalid_client'
+
+guards:
+  notTheOwners: "caller != 'owner'"
+  bothHeld: 'slotOne and slotTwo'
+  slotOneFree: 'not slotOne'
+  onlySlotOne: 'slotOne and not slotTwo'
+  onlySlotTwo: 'slotTwo and not slotOne'
+  firstMatches: "presented == 'first' and slotOne"
+  secondMatches: "presented == 'second' and slotTwo"
+
+effects:
+  fillSlotOne: { set: { slotOne: true } }
+  fillSlotTwo: { set: { slotTwo: true } }
+  emptySlotOne: { set: { slotOne: false } }
+  emptySlotTwo: { set: { slotTwo: false } }
+  answerToken: { set: { answer: token } }
+  answerInvalidClient: { set: { answer: invalidClient } }
+  clearAnswer: { set: { answer: none } }
+
+# The main story: the developer adds a second secret, the app authenticates with it, and the first is retired.
+main:
+  given:
+    caller: owner
+    presented: second
+  events: [ADD, AUTHENTICATE, RETIRE_FIRST, AUTHENTICATE]
+
+initial: clientState
+states:
+  clientState:
+    title: The client, with the secrets it holds
+    description: 'The client holds a secret in its first slot; the second slot is free.'
+    source: libs/infra/db/src/lib/repositories/oauth-client-secrets.repository.ts:99
+    on:
+      ADD:
+        target: resolvingAdd
+        effect: [clearAnswer]
+        say: 'the developer sends POST /developer/v1-rc.0/clients/{clientId}/secrets'
+      RETIRE_FIRST:
+        target: resolvingRetireFirst
+        effect: [clearAnswer]
+        say: 'the developer sends DELETE /developer/v1-rc.0/clients/{clientId}/secrets/{secretId} for the first slot'
+      RETIRE_SECOND:
+        target: resolvingRetireSecond
+        effect: [clearAnswer]
+        say: 'the developer sends DELETE /developer/v1-rc.0/clients/{clientId}/secrets/{secretId} for the second slot'
+      LIST:
+        target: resolvingList
+        effect: [clearAnswer]
+        say: 'the developer sends GET /developer/v1-rc.0/clients/{clientId}/secrets'
+      AUTHENTICATE:
+        target: authenticating
+        say: 'the app sends a token request with its client_id and a secret'
+
+  resolvingList:
+    title: Find the developer's client and list its secrets
+    description: >-
+      Each secret is shown with its id, label, creation and last use, newest first, a page at a time; never its
+      value or its hash.
+    source: apps/auth-server/src/app/routes/developer/client-secrets.ts:84
+    always:
+      - guard: notTheOwners
+        target: not_found.client
+        say: "the client is not one of the developer's in this realm"
+        source: apps/auth-server/src/app/helpers/developer-clients.ts:107
+      - target: clientState
+        say: 'the secrets are listed'
+
+  resolvingAdd:
+    title: Find the developer's client and add a secret
+    description: >-
+      The client is found and counted before the new value is hashed, then locked, and the secret takes a free slot
+      in one transaction with its event. The answer carries the value once, with no-store.
+    source: apps/auth-server/src/app/helpers/developer-client-secrets.ts:66
+    always:
+      - guard: notTheOwners
+        target: not_found.client
+        say: "the client is not one of the developer's in this realm"
+        source: apps/auth-server/src/app/helpers/developer-clients.ts:107
+      - guard: bothHeld
+        target: conflict.two_secrets
+        say: 'the client holds two secrets already'
+        source: apps/auth-server/src/app/helpers/client-secrets.ts:107
+      - guard: slotOneFree
+        target: clientState
+        effect: [fillSlotOne]
+        say: 'the new secret takes the first slot, and its value is answered once'
+        source: libs/infra/db/src/lib/repositories/oauth-client-secrets.repository.ts:99
+      - target: clientState
+        effect: [fillSlotTwo]
+        say: 'the new secret takes the second slot, and its value is answered once'
+        source: libs/infra/db/src/lib/repositories/oauth-client-secrets.repository.ts:99
+
+  resolvingRetireFirst:
+    title: Find the developer's client and retire the first slot's secret
+    description: "Under the client's lock: the row is deleted, and its event recorded, in one transaction."
+    source: apps/auth-server/src/app/helpers/developer-client-secrets.ts:98
+    always:
+      - guard: notTheOwners
+        target: not_found.client
+        say: "the client is not one of the developer's in this realm"
+        source: apps/auth-server/src/app/helpers/developer-clients.ts:107
+      - guard: slotOneFree
+        target: not_found.secret
+        say: "the client holds no such secret: it was retired already, or is another client's"
+        source: apps/auth-server/src/app/helpers/client-secrets.ts:161
+      - guard: onlySlotOne
+        target: conflict.last_secret
+        say: "the secret is the client's only one"
+        source: apps/auth-server/src/app/helpers/client-secrets.ts:162
+      - target: clientState
+        effect: [emptySlotOne]
+        say: 'the secret is retired: it no longer authenticates the client'
+        source: libs/infra/db/src/lib/repositories/oauth-client-secrets.repository.ts:127
+
+  resolvingRetireSecond:
+    title: Find the developer's client and retire the second slot's secret
+    description: "As the first slot's."
+    source: apps/auth-server/src/app/helpers/developer-client-secrets.ts:98
+    always:
+      - guard: notTheOwners
+        target: not_found.client
+        say: "the client is not one of the developer's in this realm"
+        source: apps/auth-server/src/app/helpers/developer-clients.ts:107
+      - guard: 'not slotTwo'
+        target: not_found.secret
+        say: "the client holds no such secret: it was retired already, or is another client's"
+        source: apps/auth-server/src/app/helpers/client-secrets.ts:161
+      - guard: onlySlotTwo
+        target: conflict.last_secret
+        say: "the secret is the client's only one"
+        source: apps/auth-server/src/app/helpers/client-secrets.ts:162
+      - target: clientState
+        effect: [emptySlotTwo]
+        say: 'the secret is retired: it no longer authenticates the client'
+        source: libs/infra/db/src/lib/repositories/oauth-client-secrets.repository.ts:127
+
+  authenticating:
+    title: Compare the presented secret with each of the client's
+    description: >-
+      Each stored hash is checked with argon2id's constant-time comparison, the newest first, until one matches.
+      Only the secret that matched gets its last use recorded, at most once a minute; a failed record is logged and
+      does not refuse the request.
+    source: apps/auth-server/src/app/helpers/client-authentication.ts:85
+    always:
+      - guard: firstMatches
+        target: clientState
+        effect: [answerToken]
+        say: "the first slot's secret matches: its last use is recorded, and the request goes on"
+        source: apps/auth-server/src/app/helpers/client-authentication.ts:96
+      - guard: secondMatches
+        target: clientState
+        effect: [answerToken]
+        say: "the second slot's secret matches: its last use is recorded, and the request goes on"
+        source: apps/auth-server/src/app/helpers/client-authentication.ts:96
+      - target: invalid_client.secret_mismatch
+        effect: [answerInvalidClient]
+        say: 'no secret the client holds matches'
+        source: apps/auth-server/src/app/helpers/client-authentication.ts:94
+
+  # The answers.
+
+  not_found.client:
+    type: final
+    title: Answer a client the developer does not own, in this realm, as not found
+    source: apps/auth-server/src/app/helpers/developer-clients.ts:107
+    response:
+      status: 404
+      body:
+        type: https://docs.qauth.dev/reference/problem-types/#not-found
+        status: 404
+        code: not_found
+
+  not_found.secret:
+    type: final
+    title: Answer a secret the client does not hold as not found
+    source: apps/auth-server/src/app/helpers/client-secrets.ts:161
+    response:
+      status: 404
+      body:
+        type: https://docs.qauth.dev/reference/problem-types/#not-found
+        status: 404
+        code: not_found
+
+  conflict.two_secrets:
+    type: final
+    title: Refuse a third secret
+    source: apps/auth-server/src/app/helpers/client-secrets.ts:108
+    response:
+      status: 409
+      body:
+        type: https://docs.qauth.dev/reference/problem-types/#conflict
+        status: 409
+        code: conflict
+
+  conflict.last_secret:
+    type: final
+    title: Refuse to retire the client's only secret
+    source: apps/auth-server/src/app/helpers/client-secrets.ts:162
+    response:
+      status: 409
+      body:
+        type: https://docs.qauth.dev/reference/problem-types/#conflict
+        status: 409
+        code: conflict
+
+  invalid_client.secret_mismatch:
+    type: final
+    title: Refuse a secret the client does not hold
+    source: apps/auth-server/src/app/helpers/client-authentication.ts:94
+    response:
+      status: 401
+      body:
+        error: invalid_client
+
+assertions:
+  - id: a-client-always-holds-a-secret
+    never: 'not slotOne and not slotTwo'
+    say: 'The only secret of a client is never retired'
+    source: libs/infra/db/src/lib/repositories/oauth-client-secrets.repository.ts:136
+  - id: a-retired-secret-never-authenticates
+    never: "answer == 'token' and presented == 'retired'"
+    say: 'A value no slot holds, such as a retired secret, never obtains a token'
+    source: apps/auth-server/src/app/helpers/client-authentication.ts:94
+  - id: only-a-held-secret-authenticates
+    never: "answer == 'token' and ((presented == 'first' and not slotOne) or (presented == 'second' and not slotTwo))"
+    say: 'A secret authenticates the client only while its slot holds it'
+    source: apps/auth-server/src/app/helpers/client-authentication.ts:87
