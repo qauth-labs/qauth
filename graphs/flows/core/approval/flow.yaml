@@ -474,7 +474,7 @@ states:
         - guard: "approver == 'stranger'"
           target: interaction_expired.not_a_reader
           say: "the account may no longer read the approval: its admin grant is gone, or the others' approvals filled its part"
-          source: apps/auth-server/src/app/admin/approvals/engine.ts:717
+          source: apps/auth-server/src/app/admin/approvals/engine.ts:684
         - guard: "approval == 'unknown' or approval == 'decided'"
           target: interaction_expired.approval_gone
           say: 'the approval is gone, or no longer pending, or expired'
@@ -1172,7 +1172,7 @@ states:
   interaction_expired.not_a_reader:
     type: final
     title: Show nothing of an approval the account may no longer read
-    source: apps/auth-server/src/app/admin/approvals/engine.ts:717
+    source: apps/auth-server/src/app/admin/approvals/engine.ts:684
     response:
       status: 410
       headers:

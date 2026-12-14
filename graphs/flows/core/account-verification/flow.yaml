@@ -488,18 +488,24 @@ states:
     title: Burn the code and end the transaction
     description: >-
       Five wrong answers in one transaction are its budget for codes. The transport discards the transaction; the
-      Interaction API starts the sign-in again, and the email-code ladder counts on across transactions.
+      Interaction API starts the sign-in again, and the email-code ladder counts on across transactions. The cause
+      (#1081) lets the transport tell the person the code was burned.
     response:
       kind: refused
-      body: { reason: transaction_ended, transaction: null }
+      body: { reason: transaction_ended, transaction: null, cause: code_burned }
 
   ended:
     type: final
     title: End the transaction for an account that changed
-    description: The account was disabled or changed between the round's read and the write; nothing was written.
+    description: >-
+      The account was disabled or changed between the round's read and the write; nothing was written. The cause
+      (#1081) is the refusal of the write, which a transport tells no person who has proved no factor.
     response:
       kind: refused
-      body: { reason: transaction_ended, transaction: null }
+      body:
+        reason: transaction_ended
+        transaction: null
+        cause: 'account_disabled or subject_mismatch'
 
   answerRefused:
     type: final

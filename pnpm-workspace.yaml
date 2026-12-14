@@ -16,6 +16,19 @@ verifyDepsBeforeRun: warn
 # listing its exact version under minimumReleaseAgeExclude with why and when it
 # matures; remove each once it matures.
 minimumReleaseAge: 10080
+minimumReleaseAgeExclude:
+  # The owner's own package and its six prebuilt platform packages,
+  # provenance-signed (delurio-labs/delurio's release workflow at tag v0.24.0).
+  # 0.24.0 is the release that fails the last three structural rules of #560
+  # (`transition-never-taken`, `effect-needs-failure`, `duplicate-exit-response`).
+  # Published 2026-12-14T06:30:51Z: remove after 2026-12-21T06:31Z.
+  - '@delurio/cli@0.24.0'
+  - '@delurio/cli-darwin-arm64@0.24.0'
+  - '@delurio/cli-linux-arm64-gnu@0.24.0'
+  - '@delurio/cli-linux-arm64-musl@0.24.0'
+  - '@delurio/cli-linux-x64-gnu@0.24.0'
+  - '@delurio/cli-linux-x64-musl@0.24.0'
+  - '@delurio/cli-win32-x64-msvc@0.24.0'
 # Advisories accepted rather than fixed (#795). CI's dependency audit runs
 # `pnpm audit --audit-level high` on every pull request, on main and once a day,
 # and fails on any high or critical advisory on any path, development tooling
@@ -601,12 +614,16 @@ catalog:
   # `source:` anchor against this repository (`source-unresolved`); 0.11.0 is
   # the same checker in Rust, with the same findings, and installs as one prebuilt
   # binary per platform (an optional `@delurio/cli-<platform>` package, no install
-  # script). 0.11.0 is the newest release that does not hold `binding.yaml` to
-  # delurio's binding schema (0.12.0 does): the four bindings under graphs/flows
-  # are #565's drafts of the HTTP replay, and #565 moves them and the pin on.
+  # script). 0.12.0 holds every `binding.yaml` to delurio's binding schema, and
+  # 0.23.0 lets a binding replay a flow with no screen over HTTP (#565). 0.24.0
+  # fails the last three structural rules of #560: a transition no situation
+  # takes (`transition-never-taken`, unless the transition says why with
+  # `neverTaken`), a step with no success or no failure path
+  # (`effect-needs-failure`), and two exits that answer the caller alike
+  # (`duplicate-exit-response`).
   # Provenance-signed; no advisory names it, its six platform packages or elkjs
-  # 0.12.1, its one other dependency (checked 2026-12-10).
-  '@delurio/cli': '0.11.0'
+  # 0.12.1, its one other dependency (checked 2026-12-14).
+  '@delurio/cli': '0.24.0'
   drizzle-kit: '^0.31.11'
   esbuild: '^0.28.2'
   # Runs only `@nx/dependency-checks` on package.json files now (the

@@ -580,7 +580,7 @@ states:
   renaming:
     title: Rename the passkey under the user's row lock
     description: The name is tidied as an enrolment tidies it; an empty one removes it. The write and user.passkey_renamed commit together.
-    source: apps/auth-server/src/app/helpers/account-credentials.ts:320
+    source: apps/auth-server/src/app/helpers/account-credentials.ts:186
     invoke: { external: accountStore }
     on:
       DONE:

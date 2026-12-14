@@ -389,6 +389,10 @@ states:
       - guard: addressTaken
         target: reservingStart
         say: 'the transaction holds the address but no code yet: a cap refused the first one'
+        neverTaken: >-
+          Only the round after a refused send takes it. The round that took the address and found a send cap full
+          ends at the exit sendCapped, with the address kept and no code; every start of this flow is a transaction
+          that names no address yet, so no walk begins in the round after.
       - guard: "answer == 'address'"
         target: reservingStart
         effect: [takeAddress]

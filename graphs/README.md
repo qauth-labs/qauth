@@ -62,9 +62,11 @@ images install every development dependency, this one included.
 pnpm nx run graphs:check
 ```
 
-runs `delurio check graphs --strict` from the repository root: every directory under `graphs/` that
-holds a `flow.yaml` or a `nav.yaml` is loaded and checked, and every `flow.yaml`, `ui.yaml`,
-`nav.yaml` and `catalog/*.json` is checked against its kind's JSON Schema (the `schema` rule). The
+runs `delurio check graphs --strict --baseline graphs/bindings-baseline.sarif` from the repository
+root: every directory under `graphs/` that holds a `flow.yaml` or a `nav.yaml` is loaded and
+checked, and every `flow.yaml`, `ui.yaml`, `nav.yaml`, `binding.yaml` and `catalog/*.json` is
+checked against its kind's JSON Schema (the `schema` rule; the baseline holds the bindings'
+findings, see [Bindings](#bindings)). The
 `kind: domain` files of `domain/` are read as one domain, `qauth`, merged key by key, and checked
 against the domain schema; a plain value or a list, such as an entity's `examples`, is given in one
 file only. It needs no server, no database and no network. It does read the code the graphs cite:
@@ -79,8 +81,9 @@ clean, `1` when a graph cannot be loaded (such as a YAML error, a YAML anchor or
 state, an unknown name in an expression, an `always` list that does not cover every context, a
 nested state, or a graph written for a newer format), and `2` for a finding under `--strict` (such
 as a key the schema does not know, a state that is not an exit and not named in camelCase, a state
-no situation reaches, a state that is not an exit and has no way out, an invoked action or a failure
-code the domain does not have, an anchor that does not resolve, a broken assertion or a main story
+no situation reaches, a transition no situation takes, a state that is not an exit and has no way
+out, a step with no failure path, two exits that answer alike, an invoked action or a failure code
+the domain does not have, an anchor that does not resolve, a broken assertion or a main story
 that cannot be walked).
 
 To read a flow as a page, with its diagram, every way it ends and its guarantees:
@@ -224,14 +227,26 @@ invalid_token.missing_token:
 Every flow graph is complete:
 
 - every state is reachable from a starting situation (delurio's rule `state-unreachable`);
-- every transition is taken in some reachable situation;
+- every transition is taken in some reachable situation (`transition-never-taken`);
 - every state that is not final has a way out (`state-no-way-out`);
-- every effect has a failure path (above);
-- no two exits give the same response for the same cause (above).
+- every effect has a failure path (above; `effect-needs-failure`);
+- no two exits give the same response for the same cause (above; `duplicate-exit-response`).
 
-delurio fails the first and the third under `--strict` since its 0.9.0, so `graphs:check` enforces
-them. The other three are delurio-labs/delurio#2. Until a pinned delurio version enforces a rule, it
-is a review item (ADR-021 Decision 2), and every flow graph under `flows/` meets all five.
+delurio fails each of them under `--strict`, the first and third since its 0.9.0 and the other three
+since its 0.24.0, so `graphs:check` enforces all five.
+
+A transition the code takes but no walk of the graph reaches is marked `neverTaken: <why>`, and
+`check` then fails if a walk takes it after all. That marker is for a limit of the model, never for
+a branch the code does not have: the registration's dispatch after a refused send
+(`flows/core/sign-up`) is taken only in the round after the exit `sendCapped`, and every start of
+that flow names no address yet. A branch the code keeps only as a defence is drawn reachable with a
+`havoc` (below), not marked.
+
+The fifth rule reads a library flow's exits too. Two camelCase exits are two answers only where the
+data they return differs, so each exit's `response` names the field that tells them apart: the
+inline verification's `burned` and `ended` both end the transaction, with the `cause` its end was
+audited under (`flows/core/account-verification`); a TOTP proved and one just bound differ in the
+steps the transaction verified (`flows/core/totp`).
 
 A value the code reads again may have changed since it was last read, and the graph says so with a
 `havoc` on the transition that reads it again; otherwise the branch the code takes when it changed
@@ -240,6 +255,14 @@ ceremony page fetches the operation (`readAgain` in `flows/core/approval`), and 
 reads the account again on the round that takes the answer (`answerRegistration` in
 `flows/core/passkey`). A branch kept only as a defence is drawn the same way, never left
 unreachable.
+
+### Bindings
+
+The four `binding.yaml` files under `flows/` are #565's drafts of delurio's HTTP replay. delurio
+holds a binding to its binding schema since 0.12.0, and the drafts were written before that schema
+had a form for a flow with no screen (0.23.0), so they do not meet it. `graphs:check` reads their
+schema findings from `bindings-baseline.sarif` and fails every other finding; #565 rewrites the
+bindings and deletes the file.
 
 ## Writing a graph
 
