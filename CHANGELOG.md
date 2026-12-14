@@ -246,7 +246,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `select_account` while the Interaction API is on. The server-rendered
   pages still lead `prompt=select_account` to the sign-in page. The ceremony
   app's chooser screen is [#658]: until it ships, the bundled ceremony app
-  shows its error page for this step.
+  shows its error page for this step. The flow graph `core.select-account`
+  draws it.
 
 - **QAuth logs the TLS key exchange each realm's SMTP relay negotiates**
   ([#1210], ADR-005). Since [#1188] an SMTP connection offers the hybrid

@@ -48,12 +48,12 @@ operations:
   POST /ui/account/linked-accounts/link: { flow: [account-page] }
   POST /ui/account/linked-accounts/{linkedAccountId}/unlink: { flow: [account-page-changes] }
   GET /interaction/v1-rc.0/{interactionId}:
-    { flow: [consent, logout, upstream-link, approval, recovery-code] }
+    { flow: [consent, logout, upstream-link, approval, recovery-code, select-account] }
   GET /interaction/v1-rc.0/{interactionId}/personal:
-    { flow: [consent, logout, approval, recovery-code] }
+    { flow: [consent, logout, approval, recovery-code, select-account] }
   GET /interaction/v1-rc.0/{interactionId}/recovery-codes: { flow: [recovery-code] }
   POST /interaction/v1-rc.0/{interactionId}/answer:
-    { flow: [consent, logout, upstream-link, approval, recovery-code] }
+    { flow: [consent, logout, upstream-link, approval, recovery-code, select-account] }
   POST /interaction/v1-rc.0/{interactionId}/cancel:
     { flow: [authorization, logout, approval, recovery-code] }
   POST /admin/v1-rc.0/realms/{realmId}/plugins/{plugin}/enable: { flow: [plugin-enable] }
