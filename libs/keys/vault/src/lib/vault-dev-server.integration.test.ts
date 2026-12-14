@@ -3,17 +3,33 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-import { isKeyCustodyError, type KeyCustodyErrorCode } from '@qauth-labs/server-keys';
+import {
+  type ApprovedOperation,
+  isKeyCustodyError,
+  KEK_ROTATE_OPERATION,
+  type KekRotateOperation,
+  kekRotationOperation,
+  type KeyCustodyErrorCode,
+  newOperationNonce,
+  operationDigest,
+} from '@qauth-labs/server-keys';
 import {
   createInProcessSigner,
+  createKekRewrap,
   encodeKeyAad,
   generateKeyMaterial,
   type KekProvider,
+  type KekRewrapStore,
+  type KekRotationRecord,
   KEY_AAD_VERSION,
   type KeyAad,
+  type KeyIdentity,
+  loadKekProvider,
+  openKeyMaterial,
   runKekProviderContract,
   sealKeyMaterial,
   type SignerKeyStore,
+  type WrappedSignerKey,
 } from '@qauth-labs/server-keys/custody';
 import { requireDockerOrSkip } from '@qauth-labs/shared-testing';
 import { afterAll, beforeAll, describe, expect, it, type TestContext } from 'vitest';
@@ -130,6 +146,106 @@ function provider(env: Record<string, string>): KekProvider {
     },
     warn: () => undefined,
   }) as KekProvider;
+}
+
+/**
+ * The provider the signer loads for `KEK_PROVIDER=vault`: `loadKekProvider`
+ * imports this package by name and calls its `createKekProvider`, as the
+ * signer's wiring and `auth-server:keys:rewrap` do.
+ */
+async function loadedProvider(env: Record<string, string>): Promise<KekProvider> {
+  return loadKekProvider(
+    {
+      env: {
+        KEK_PROVIDER: 'vault',
+        KEK_VAULT_ADDR: vault.address,
+        KEK_VAULT_CA_CERT_FILE: vault.caFile,
+        ...env,
+      },
+      warn: () => undefined,
+    },
+    async (specifier) => {
+      expect(specifier).toBe('@qauth-labs/keys-vault');
+      return import('../index');
+    }
+  );
+}
+
+/** A `realm_keys` row as the KEK rotation reads it. */
+interface StoredKey extends WrappedSignerKey {
+  readonly id: string;
+}
+
+/**
+ * The KEK rotation's store over `rows`, kept in memory. A write happens only
+ * while the row still holds the wrap it was read with, as the realm keys
+ * repository's conditional update does. The Postgres side of the rotation is
+ * #545's own integration suite; this one proves the Vault side.
+ */
+function rewrapStore(rows: StoredKey[]): KekRewrapStore<null> {
+  return {
+    async transaction<T>(work: (tx: null) => Promise<T>): Promise<T> {
+      return work(null);
+    },
+    async countByKekRef() {
+      const counts = new Map<string, number>();
+      for (const row of rows) counts.set(row.kekRef, (counts.get(row.kekRef) ?? 0) + 1);
+      return [...counts].map(([kekRef, count]) => ({ kekRef, rows: count }));
+    },
+    async listByKekRef(kekRef, afterId, limit) {
+      return rows
+        .filter((row) => row.kekRef === kekRef && (afterId === null || row.id > afterId))
+        .sort((a, b) => (a.id < b.id ? -1 : 1))
+        .slice(0, limit)
+        .map(({ id, realmId, kid }) => ({ id, realmId, kid }));
+    },
+    async getWrappedKey(realmId, kid) {
+      const row = rows.find((each) => each.realmId === realmId && each.kid === kid);
+      return row === undefined ? undefined : { ...row };
+    },
+    async replaceWrappedDek(realmId, kid, change) {
+      const index = rows.findIndex(
+        (row) =>
+          row.realmId === realmId &&
+          row.kid === kid &&
+          row.kekRef === change.fromKekRef &&
+          row.wrappedDek.equals(change.fromWrappedDek)
+      );
+      if (index === -1) return false;
+      rows[index] = { ...rows[index], wrappedDek: change.wrappedDek, kekRef: change.kekRef };
+      return true;
+    },
+  };
+}
+
+/** Seal `material` under `kek` for key `identity`, as the key factory stores it. */
+async function storedKey(
+  kek: KekProvider,
+  id: number,
+  identity: KeyIdentity,
+  material: Buffer
+): Promise<StoredKey> {
+  return {
+    id: String(id).padStart(6, '0'),
+    ...identity,
+    status: 'active',
+    ...(await sealKeyMaterial(kek, material, identity)),
+  };
+}
+
+const OPERATOR = { kind: 'break_glass', operatingSystemUser: 'qauth-ops' } as const;
+
+/** The host command's own approval of a `kek.rotate`, recording each digest it is consumed for. */
+function rotationApproval(consumed: Buffer[]): ApprovedOperation<KekRotateOperation, null> {
+  return {
+    id: randomUUID(),
+    operation: KEK_ROTATE_OPERATION,
+    requester: OPERATOR,
+    nonce: newOperationNonce(),
+    async consume(digest) {
+      consumed.push(Buffer.from(digest));
+    },
+  };
 }
 
 async function expectCode(promise: Promise<unknown>, code: KeyCustodyErrorCode): Promise<Error> {
@@ -303,6 +419,145 @@ describe('vault against a Vault dev server', () => {
         kek.unwrap(rewrapped.wrapped, AAD, 'vault:transit/keys/rotating-kek#v9'),
         'KEK_UNKNOWN_REF'
       );
+    }
+  );
+
+  live(
+    'after a Transit key rotation, the KEK rotation of #545 re-wraps every stored key to the new version',
+    async () => {
+      await createKey('rewrap-kek');
+      const v1 = 'vault:transit/keys/rewrap-kek#v1';
+      const v2 = 'vault:transit/keys/rewrap-kek#v2';
+      const env = {
+        KEK_VAULT_TRANSIT_KEY: 'rewrap-kek',
+        KEK_VAULT_TOKEN_FILE: (await signerToken('rewrap-kek')).file,
+      };
+      const kek = await loadedProvider(env);
+
+      // Keys of two realms, of signing and of data at rest, sealed under version 1.
+      const realms = [randomUUID(), randomUUID()];
+      const materials = new Map<string, Buffer>();
+      const rows: StoredKey[] = [];
+      for (let index = 0; index < 12; index += 1) {
+        const signing = index % 3 !== 0;
+        const identity: KeyIdentity = {
+          realmId: realms[index % 2],
+          purpose: signing ? 'token_signing' : 'data_at_rest',
+          scopeId: null,
+          kid: `kid-${index}`,
+          algorithm: signing ? 'EdDSA' : 'A256GCM',
+        };
+        const material = randomBytes(32);
+        materials.set(identity.kid, material);
+        rows.push(await storedKey(kek, index, identity, material));
+      }
+      expect(rows.every((row) => row.kekRef === v1)).toBe(true);
+      const before = rows.map((row) => ({ ...row }));
+
+      await admin('POST', 'transit/keys/rewrap-kek/rotate');
+
+      // The same provider now wraps under version 2 and still opens version 1:
+      // in Vault both versions live in one key, so no KEK_PREVIOUS is needed.
+      const store = rewrapStore(rows);
+      const rewrap = createKekRewrap({ store, kekProvider: kek });
+      expect(await rewrap.census()).toEqual([
+        { kekRef: v1, rows: 12, current: false, opens: true },
+      ]);
+
+      const consumed: Buffer[] = [];
+      const audits: KekRotationRecord[] = [];
+      const approval = rotationApproval(consumed);
+      const report = await rewrap.rewrapAll({
+        from: v1,
+        to: v2,
+        approval,
+        onAudit: async (record) => {
+          audits.push(record);
+        },
+        pageSize: 5,
+      });
+
+      expect(report).toMatchObject({
+        operation: KEK_ROTATE_OPERATION,
+        from: v1,
+        to: v2,
+        rows: 12,
+        rewrapped: 12,
+        moved: 0,
+        failures: [],
+        complete: true,
+      });
+      expect(report.kekRefs).toEqual([{ kekRef: v2, rows: 12, current: true, opens: true }]);
+      expect(consumed).toEqual([
+        operationDigest(
+          kekRotationOperation({ from: v1, to: v2, requester: OPERATOR, nonce: approval.nonce })
+        ),
+      ]);
+      expect(audits).toMatchObject([{ approvalId: approval.id, from: v1, to: v2, rows: 12 }]);
+      for (const [index, row] of rows.entries()) {
+        // Only the wrapped data key changed.
+        expect(row.kekRef).toBe(v2);
+        expect(row.ciphertext).toEqual(before[index].ciphertext);
+        expect(row.iv).toEqual(before[index].iv);
+        expect(row.aadVersion).toBe(before[index].aadVersion);
+        expect(row.wrappedDek.equals(before[index].wrappedDek)).toBe(false);
+      }
+
+      // Once Vault decrypts version 2 alone, a restarted signer opens every
+      // re-wrapped key, and a wrap left on version 1 no longer opens.
+      await admin('POST', 'transit/keys/rewrap-kek/config', { min_decryption_version: 2 });
+      const restarted = await loadedProvider(env);
+      for (const row of rows) {
+        const material = await openKeyMaterial(restarted, row, row);
+        expect(material.equals(materials.get(row.kid) as Buffer)).toBe(true);
+        material.fill(0);
+      }
+      await expectCode(openKeyMaterial(restarted, before[0], before[0]), 'KEK_UNKNOWN_REF');
+      expect(await createKekRewrap({ store, kekProvider: restarted }).census()).toEqual([
+        { kekRef: v2, rows: 12, current: true, opens: true },
+      ]);
+    },
+    60_000
+  );
+
+  live(
+    'refuses the KEK rotation, with its approval unused, once Vault no longer decrypts the old version',
+    async () => {
+      await createKey('trimmed-kek');
+      const v1 = 'vault:transit/keys/trimmed-kek#v1';
+      const v2 = 'vault:transit/keys/trimmed-kek#v2';
+      const kek = await loadedProvider({
+        KEK_VAULT_TRANSIT_KEY: 'trimmed-kek',
+        KEK_VAULT_TOKEN_FILE: (await signerToken('trimmed-kek')).file,
+      });
+      const identity: KeyIdentity = {
+        realmId: AAD.realmId,
+        purpose: AAD.purpose,
+        scopeId: AAD.scopeId,
+        kid: AAD.kid,
+        algorithm: AAD.algorithm,
+      };
+      const rows = [await storedKey(kek, 0, identity, randomBytes(32))];
+      const before = { ...rows[0] };
+
+      await admin('POST', 'transit/keys/trimmed-kek/rotate');
+      await admin('POST', 'transit/keys/trimmed-kek/config', { min_decryption_version: 2 });
+
+      const consumed: Buffer[] = [];
+      const audits: KekRotationRecord[] = [];
+      await expect(
+        createKekRewrap({ store: rewrapStore(rows), kekProvider: kek }).rewrapAll({
+          from: v1,
+          to: v2,
+          approval: rotationApproval(consumed),
+          onAudit: async (record) => {
+            audits.push(record);
+          },
+        })
+      ).rejects.toMatchObject({ reason: 'FROM_KEK_NOT_HELD' });
+      expect(consumed).toEqual([]);
+      expect(audits).toEqual([]);
+      expect(rows).toEqual([before]);
     }
   );
 
