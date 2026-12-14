@@ -185,8 +185,8 @@ import { emitUserEvent } from '../helpers/user-events';
  * page's `form-action 'self'` would block the `303`. The page needs no
  * JavaScript either way. A form post refused with `429` or `503` (the
  * answer's rate limit, the engine's throttle or a store it needs) gets `303`
- * back to the ceremony page too, once the flow cookie and the CSRF value
- * prove it (#1369): its refusal is kept for the next step read, which shows
+ * back to the ceremony page too, once the realm origin, the flow cookie and
+ * the CSRF value prove it (#1369): its refusal is kept for the next step read, which shows
  * it once as the notice `throttled`, with the wait as `retryAfter`, or
  * `unavailable`, so a page without JavaScript shows it on the step. Any other
  * form post, and every JSON answer, gets the problem document. Both targets are built from the interaction record and the
@@ -545,11 +545,14 @@ export function formAnswerRefusalOf(
 /**
  * The answer route's error handler (#1369). A form post refused with `429`
  * or `503` ({@link formAnswerRefusalOf}) keeps its refusal for the next step
- * read (`noteAnswerRefusal`), once the flow cookie and the CSRF value prove
- * it, and gets `303` back to the ceremony page, which then shows the refusal
- * on the step: a page without JavaScript would otherwise show the browser a
- * problem document. Every other error, and a refusal that could not be kept,
- * goes on to the app's error handler as it is.
+ * read (`noteAnswerRefusal`), once it proves what an answer proves: the
+ * realm origin, checked first as the route checks it (#616), then the flow
+ * cookie and the CSRF value. It then gets `303` back to the ceremony page,
+ * which shows the refusal on the step: a page without JavaScript would
+ * otherwise show the browser a problem document. The answer's rate limit
+ * refuses before the route's own origin check runs, so this handler makes
+ * it. Every other error, and a refusal that could not be kept, goes on to
+ * the app's error handler as it is.
  */
 async function answerErrorHandler(
   error: FastifyError,
@@ -558,6 +561,8 @@ async function answerErrorHandler(
 ) {
   const refusal = formAnswerRefusalOf(request, reply, error);
   if (refusal === undefined) throw error;
+  // Another origin's post keeps nothing, and is refused as it was.
+  if (!comesFromRealmOrigin(request.headers, requestRealm(request), 'required')) throw error;
   let kept = false;
   try {
     kept = await noteAnswerRefusal(request, interactionIdOf(request), {

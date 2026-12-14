@@ -2119,6 +2119,25 @@ describe('the rate limits (#616)', () => {
     expect(stranger.headers['retry-after']).toBeDefined();
     expect(stranger.json()).toMatchObject({ code: 'too_many_requests' });
     expect((await read(id)).json()).not.toHaveProperty('notice');
+
+    // Nor does a post of another origin that carries the person's cookie, as
+    // a same-site page's would: the limit refuses before the route checks the
+    // origin, so the refusal is kept only once the origin is the realm's.
+    for (const headers of [
+      { 'sec-fetch-site': 'same-site' },
+      { origin: 'https://evil.example' },
+      {},
+    ]) {
+      const foreign = await browser.send(
+        id,
+        'answer',
+        `type=${encodeURIComponent(PASSWORD)}&csrf=${csrf}&password=guess`,
+        headers
+      );
+      expect(foreign.statusCode, JSON.stringify(headers)).toBe(429);
+      expect(foreign.json()).toMatchObject({ code: 'too_many_requests' });
+      expect((await read(id)).json()).not.toHaveProperty('notice');
+    }
   });
 
   /** A step read from `remoteAddress`, as the ceremony app's server or any caller makes it. */

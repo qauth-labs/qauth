@@ -104,6 +104,9 @@ import { emitUserEvent } from './user-events';
  * | {@link setInteractionLocale}       | the id, the flow cookie, the CSRF value|
  * | {@link noteAnswerRefusal}          | the id, the flow cookie, the CSRF value|
  *
+ * (The answer route checks the realm origin before it calls
+ * {@link noteAnswerRefusal} too.)
+ *
  * (The answer and cancel routes check the same origin first, #616; the answer
  * route makes the switch, #619, with the same checks in the same order, #964.
  * A form post the answer route refused with `429` or `503` leaves its refusal
