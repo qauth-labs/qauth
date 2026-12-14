@@ -98,7 +98,12 @@ import { ContentTooLargeError, InvalidAnswerError } from '../helpers/interaction
 import { InteractionExpiredError } from '../helpers/interaction-expired';
 import { restartNoticeOf } from '../helpers/interaction-outcomes';
 import type { InteractionStep } from '../helpers/interaction-record';
-import { eventClientIdOf, interactionIdHash, isInteractionId } from '../helpers/interaction-record';
+import {
+  eventClientIdOf,
+  interactionIdHash,
+  isInteractionId,
+  SELECT_ACCOUNT_STEP,
+} from '../helpers/interaction-record';
 import { switchSignalOf } from '../helpers/interaction-switch';
 import { leavingUrlOf, sendLeavePage } from '../helpers/leave-page';
 import { ladderEndUserIp } from '../helpers/password-attempts';
@@ -163,6 +168,11 @@ import { emitUserEvent } from '../helpers/user-events';
  * nothing goes to the client. An answer to the `approval` step (#617) runs no
  * round either: `decideApproval` gives or declines the approval the
  * interaction is for, and the interaction ends on the page that says which.
+ * Nor does an answer to the account chooser, `select_account` (#657): the
+ * account it names is resolved against the browser's session cookie
+ * (`answerInteraction`), and the interaction finishes for that account's
+ * session, with no sign-in and no password; the request is then decided for
+ * it, as after any other finish.
  *
  * An answer whose `type` is a switch signal (#619, `interaction-switch.ts`),
  * `add_account`, or `identifier` while the current step offers it as the
@@ -660,6 +670,33 @@ function decideLogout(
 }
 
 /**
+ * Decide an answer to the account chooser (#657): read it by the step
+ * grammar, whose answer holds the reference of the account chosen and
+ * nothing else. No engine round runs, and nobody signs in: the interaction
+ * resolves the reference against the browser's session cookie once the turn
+ * is taken (`answerInteraction`), and finishes for that account's session,
+ * or shows the chooser again. When the browser holds no account any more,
+ * the next step is the request's sign-in, as `/oauth/authorize` starts it.
+ */
+function decideAccountChoice(
+  request: FastifyRequest,
+  state: InteractionState,
+  answer: { readonly fields: unknown; readonly encoding: AnswerEncoding },
+  chose: () => void
+): InteractionDecision {
+  // Only an authorization request's interaction shows the chooser: anything
+  // else is a record no server writes.
+  if (state.purpose !== 'authorization') throw new InteractionExpiredError();
+  const read = readAnswer(state.step, answer);
+  chose();
+  return {
+    kind: 'choose_account',
+    account: (read.answer as { account: string }).account,
+    signInStep: () => switchedSignInStep(request.server, request, state.request),
+  };
+}
+
+/**
  * Decide an answer: read it against the step it answers, run one round of
  * the engine, and turn its result into the interaction's next state. Runs
  * once the turn is taken: a refusal thrown here gives the turn back, so the
@@ -720,6 +757,8 @@ async function decideAnswer(
     readonly accountSetup: (
       result: Exclude<AccountSetupResult, { readonly kind: 'cancelled' }>
     ) => void;
+    /** The answer chose an account at the account chooser (#657): nobody signs in. */
+    readonly accountChoice: () => void;
   },
   catalog: UpstreamProviderCatalog,
   setup: AccountSetupDependencies
@@ -760,6 +799,9 @@ async function decideAnswer(
   }
   if (state.purpose === 'logout') return decideLogout(state, answer, answered.logout);
   if (state.step.name === CONSENT_STEP) return decideConsent(state, answer, answered.consent);
+  if (state.step.name === SELECT_ACCOUNT_STEP) {
+    return decideAccountChoice(request, state, answer, answered.accountChoice);
+  }
   const read = readAnswer(state.step, answer);
   // The sign-in to the account an upstream identity joins (#670): the
   // person proves the account with its own factors, afresh.
@@ -1100,6 +1142,7 @@ export default async function (fastify: FastifyInstance) {
       let adminEnrolment: Exclude<AdminEnrolmentResult, 'cancelled'> | undefined;
       let approval: Exclude<ApprovalResult, 'cancelled'> | undefined;
       let accountSetup: Exclude<AccountSetupResult, { readonly kind: 'cancelled' }> | undefined;
+      let accountChosen = false;
       let signedInMethod: SignedInMethod = 'password';
       let target: InteractionAnswerTarget = {
         id: interactionIdOf(request),
@@ -1157,6 +1200,9 @@ export default async function (fastify: FastifyInstance) {
               },
               accountSetup: (ended) => {
                 accountSetup = ended;
+              },
+              accountChoice: () => {
+                accountChosen = true;
               },
             },
             catalog,
@@ -1247,6 +1293,15 @@ export default async function (fastify: FastifyInstance) {
             // interaction.
             return respond(request, reply, parsed.encoding, {
               location: await finishConsent(fastify, request, reply, { ...result, ...consent }),
+            });
+          }
+          if (accountChosen) {
+            // The account chooser finished the interaction (#657): nobody
+            // signed in, and the interaction holds no upstream identity. The
+            // request is decided for the session chosen: the code, or its
+            // next interaction (a consent, or a sign-in `max_age` asks for).
+            return respond(request, reply, parsed.encoding, {
+              location: await finishAuthorization(fastify, request, reply, result),
             });
           }
           const { userId, registered } = result.transaction;

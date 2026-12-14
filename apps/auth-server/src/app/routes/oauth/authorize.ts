@@ -7,6 +7,7 @@ import { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { env } from '../../../config/env';
 import { API_FAMILY_AUDIENCES } from '../../api-conventions/families';
 import { AUTHORIZE_BODY_LIMIT_BYTES } from '../../constants';
+import { accountChoicesOf, accountChooserStep } from '../../helpers/account-chooser';
 import { accountPoliciesOf } from '../../helpers/account-policies';
 import {
   type AuthorizationAccount,
@@ -29,7 +30,7 @@ import {
   decideAuthorization,
 } from '../../helpers/authorization-request';
 import { createBackgroundTasks } from '../../helpers/background-tasks';
-import { resolveBrowserSession } from '../../helpers/browser-session';
+import { type BrowserAccounts, resolveBrowserSession } from '../../helpers/browser-session';
 import { sendAuthorizationRefusal } from '../../helpers/ceremony-error-page';
 import { unlistedReservedAudiences } from '../../helpers/client-auth';
 import { startInteraction } from '../../helpers/interaction';
@@ -259,7 +260,9 @@ export default async function (fastify: FastifyInstance) {
       if (decided.kind === 'error') {
         return sendAuthorizationError(reply, target.client, query.redirect_uri, decided.params);
       }
-      if (decided.kind === 'chooser') return startChooser(request, reply, target, query);
+      if (decided.kind === 'chooser') {
+        return startChooser(request, reply, target, query, decided.accounts);
+      }
       account = decided;
       browserSession = decided.session;
     }
@@ -317,22 +320,41 @@ export default async function (fastify: FastifyInstance) {
   };
 
   /**
-   * The account chooser (#548, `prompt=select_account`): the person signs in
-   * to the account they choose, whichever accounts the browser holds, and no
-   * code is issued without it. The chooser screen is the ceremony app's
-   * (#657); until it ships, the choice is the sign-in itself: an interaction
-   * at its first step, carrying no session in, so "Not you?" there ends none,
-   * or the sign-in page, its return trip without the prompt and the intent
-   * in the pending authorization.
+   * The account chooser (#548, #657, `prompt=select_account`): the person
+   * chooses one of the browser's accounts, or signs in to another, and no
+   * code is issued without it. With INTERACTION_UI_ENABLED on, an interaction
+   * at the `select_account` step, which lists every account the browser
+   * holds a live session for, one or several, by display data and an opaque
+   * reference; its personal data, so only the flow cookie's holder reads the
+   * list. "Use another account" is the step's `identifier` alternative, the
+   * switch to the request's sign-in, which ends no session. The interaction
+   * carries no session in: the choice is the person's, made in it. A browser
+   * with no account the chooser can show starts at the sign-in, which is the
+   * choice then; so does the server-rendered sign-in page, its return trip
+   * without the prompt and the intent in the pending authorization.
    */
-  const startChooser = (
+  const startChooser = async (
     request: FastifyRequest,
     reply: FastifyReply,
     target: AuthorizationTarget,
-    query: AuthorizeQuery
+    query: AuthorizeQuery,
+    accounts: BrowserAccounts
   ) => {
     if (env.INTERACTION_UI_ENABLED) {
-      return startCeremony(request, reply, target, query, { kind: 'sign_in' }, null);
+      const choices = await accountChoicesOf(
+        fastify,
+        accounts.sessions,
+        accounts.active?.sid ?? null
+      );
+      if (choices.length === 0) {
+        return startCeremony(request, reply, target, query, { kind: 'sign_in' }, null);
+      }
+      const started = await startInteraction(request, reply, {
+        request: withoutUpstreamRoute(query),
+        step: accountChooserStep(),
+        accountChoices: choices,
+      });
+      return reply.redirect(ceremonyPagePath(started.id), 302);
     }
     return redirectToLoginWithPendingAuthorization(fastify, reply, pageReturnUrl(request, query), {
       intent: 'select_account',

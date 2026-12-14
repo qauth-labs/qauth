@@ -33,7 +33,11 @@ const CSRF_KEY_BYTES = 32;
 /** What separates the parts of the HMAC input: never in a step name or a number. */
 const SEPARATOR = '\u0000';
 
-/** The HMAC input's label, so the key derives nothing but CSRF values. */
+/**
+ * The HMAC input's label, so a CSRF value is never another value the key
+ * derives: the account chooser's references (#657, `account-chooser.ts`) have
+ * a label of their own.
+ */
 const LABEL = 'urn:qauth:interaction:csrf:v1-rc.0';
 
 /** Exactly what a CSRF value is: 32 bytes, base64url. */

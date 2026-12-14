@@ -12,7 +12,7 @@ import {
   UNUSABLE_ID_TOKEN_HINT,
 } from './account-decision';
 import type { AuthorizationTarget } from './authorization-request';
-import { listBrowserAccounts, selectBrowserAccount } from './browser-session';
+import { type BrowserAccounts, listBrowserAccounts, selectBrowserAccount } from './browser-session';
 import { tokenRealm } from './realm-url';
 import { readSessionSideRecord } from './session-side-record';
 import { emitUserEvent } from './user-events';
@@ -60,8 +60,12 @@ export type AuthorizationAccount =
        */
       readonly hinted: boolean;
     }
-  /** Show the account chooser: the person signs in to the account they choose. */
-  | { readonly kind: 'chooser' }
+  /**
+   * Show the account chooser (#657): the person chooses one of `accounts`,
+   * the browser's accounts as its session cookie lists them, or signs in to
+   * another one.
+   */
+  | { readonly kind: 'chooser'; readonly accounts: BrowserAccounts }
   /** Answer the request with this error on its `redirect_uri`. */
   | { readonly kind: 'error'; readonly params: AuthorizationAccountErrorParams };
 
@@ -214,7 +218,7 @@ export async function authorizationAccount(
 
   switch (decision.kind) {
     case 'chooser':
-      return { kind: 'chooser' };
+      return { kind: 'chooser', accounts };
     case 'login':
       return { kind: 'decide', session: decision.session?.session ?? null, hinted };
     case 'error':
