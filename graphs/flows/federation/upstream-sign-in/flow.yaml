@@ -222,13 +222,13 @@ states:
         say: >-
           the person picks a provider: the upstream alternative of the first sign-in step (Interaction API), or a
           provider link of /ui/login, which sends the browser back to the authorization request with qauth_upstream
-        source: apps/auth-server/src/app/routes/interaction-api.ts:625
+        source: apps/auth-server/src/app/routes/interaction-api.ts:635
       ROUTE:
         target: resolvingProvider
         say: >-
           an authorization request that needs a sign-in names a provider with qauth_upstream; a hidden provider is
           reached this way only
-        source: apps/auth-server/src/app/routes/oauth/authorize.ts:169
+        source: apps/auth-server/src/app/routes/oauth/authorize.ts:170
 
   resolvingProvider:
     title: Find the provider among the realm's

@@ -381,7 +381,7 @@ states:
     description: >-
       The creation options, which hold no personal data; the user entity is in the personal data. The step has no
       alternative: it cannot be declined, and there is no password to fall back on.
-    source: apps/auth-server/src/app/routes/interaction-api.ts:895
+    source: apps/auth-server/src/app/routes/interaction-api.ts:937
     response:
       status: 200
       headers:
@@ -411,7 +411,7 @@ states:
   showingPersonal:
     title: Return the step's user entity
     description: Only to the browser whose flow cookie binds the interaction, and never from another origin.
-    source: apps/auth-server/src/app/routes/interaction-api.ts:914
+    source: apps/auth-server/src/app/routes/interaction-api.ts:956
     response:
       status: 200
       headers:
@@ -435,7 +435,7 @@ states:
     description: >-
       As every answer (#616), once the origin, the flow cookie and the CSRF value pass: one answer of the step is
       decided, and any other waits or is refused. The body is at most 64 KiB, as webauthn_create's.
-    source: apps/auth-server/src/app/helpers/interaction.ts:1330
+    source: apps/auth-server/src/app/helpers/interaction.ts:1371
     invoke: { external: interactionStore }
     on:
       DONE:
@@ -453,7 +453,7 @@ states:
     description: >-
       The step's answer is the registration response alone. A refusal gives the turn back; the step and its CSRF value
       stay.
-    source: apps/auth-server/src/app/routes/interaction-api.ts:650
+    source: apps/auth-server/src/app/routes/interaction-api.ts:660
     always:
       - guard: malformedAnswer
         target: invalid_answer.grammar
@@ -520,7 +520,7 @@ states:
     description: >-
       The record is deleted and its secret leaves the flow cookie; interaction.answered is recorded. The interaction
       signs nobody in: its transaction is empty, no session is opened and no code is minted.
-    source: apps/auth-server/src/app/routes/interaction-api.ts:985
+    source: apps/auth-server/src/app/routes/interaction-api.ts:1027
     invoke: { external: interactionStore }
     on:
       DONE:
@@ -544,7 +544,7 @@ states:
         say: >-
           the interaction's deadline passed while the answer was decided, or the expiry sweep took the record first:
           what the transaction committed stands, the passkey included
-        source: apps/auth-server/src/app/helpers/interaction.ts:1468
+        source: apps/auth-server/src/app/helpers/interaction.ts:1509
       FAIL.server:
         target: server_error.interaction_store_at_finish
         say: 'the interaction store fails'
@@ -554,7 +554,7 @@ states:
     description: >-
       The same account and user handle, a new challenge, invalid_credentials on the step; the turn is given back and
       the enrolment stays unspent.
-    source: apps/auth-server/src/app/routes/interaction-api.ts:442
+    source: apps/auth-server/src/app/routes/interaction-api.ts:452
     response:
       status: 303
       headers:
@@ -597,7 +597,7 @@ states:
       POST /interaction/v1-rc.0/{id}/cancel: the record is deleted, its secret leaves the flow cookie, and
       interaction.cancelled is recorded. Nothing is stored and the enrolment stays unspent: the URL works until it
       expires.
-    source: apps/auth-server/src/app/routes/interaction-api.ts:1113
+    source: apps/auth-server/src/app/routes/interaction-api.ts:1156
     invoke: { external: interactionStore }
     on:
       DONE:

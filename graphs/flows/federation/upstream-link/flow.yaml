@@ -194,7 +194,7 @@ states:
         guard: "entry == 'qauthLink'"
         target: checkingLinkRequest
         say: 'an authorization request names the provider with qauth_link'
-        source: apps/auth-server/src/app/routes/oauth/authorize.ts:174
+        source: apps/auth-server/src/app/routes/oauth/authorize.ts:175
 
   checkingLinkRequest:
     title: Decide whether the request may link an account
@@ -202,17 +202,17 @@ states:
       Only an operator-flagged first-party client (ADR-017 Decision 2), as the account console is, with the interaction
       UI on, where the sign-in to the account runs in the same interaction, and a provider the realm has on, hidden or
       not. Otherwise the parameter is ignored and the request goes on as one without it.
-    source: apps/auth-server/src/app/routes/oauth/authorize.ts:238
+    source: apps/auth-server/src/app/routes/oauth/authorize.ts:239
     always:
       - guard: linkNotAllowed
         target: link_ignored.authorization_request
         say: 'qauth_link is ignored'
-        source: apps/auth-server/src/app/routes/oauth/authorize.ts:243
+        source: apps/auth-server/src/app/routes/oauth/authorize.ts:244
       - target: startingProvider
         say: >-
           the request is decided as one with no session, whatever session the browser holds: its interaction starts
           with a link requested for the provider
-        source: apps/auth-server/src/app/routes/oauth/authorize.ts:204
+        source: apps/auth-server/src/app/routes/oauth/authorize.ts:205
 
   startingProvider:
     title: Start the provider for the requested link
@@ -315,7 +315,7 @@ states:
     description: >-
       The Interaction API checks the origin, the flow cookie and the step's CSRF value on every answer; another
       browser holds no flow cookie of the interaction.
-    source: apps/auth-server/src/app/helpers/interaction.ts:590
+    source: apps/auth-server/src/app/helpers/interaction.ts:615
     always:
       - guard: answeredElsewhere
         target: interaction_expired.other_browser
@@ -391,7 +391,7 @@ states:
       realm, picked beside the first step (#1080), whose start and callback are federation.upstream-sign-in's. A
       session the browser already holds is not asked for and counts for nothing.
     by: human
-    source: apps/auth-server/src/app/routes/interaction-api.ts:662
+    source: apps/auth-server/src/app/routes/interaction-api.ts:672
     on:
       SIGNED_IN:
         guard: "signInWay == 'ownFactors'"
@@ -428,7 +428,7 @@ states:
 
   checkingSignIn:
     title: Link only after a sign-in that succeeded in the interaction's own browser
-    source: apps/auth-server/src/app/routes/interaction-api.ts:1023
+    source: apps/auth-server/src/app/routes/interaction-api.ts:1065
     always:
       - guard: answeredElsewhere
         target: interaction_expired.other_browser
@@ -439,7 +439,7 @@ states:
       - target: linking
         effect: [signIn]
         say: 'the sign-in finished: the account it proved is the one the identity joins'
-        source: apps/auth-server/src/app/routes/interaction-api.ts:1044
+        source: apps/auth-server/src/app/routes/interaction-api.ts:1086
 
   linking:
     title: Link the identity under the account's row lock
@@ -461,7 +461,7 @@ states:
 
   decidingLink:
     title: Go on as the link's transaction answered
-    source: apps/auth-server/src/app/routes/interaction-api.ts:1051
+    source: apps/auth-server/src/app/routes/interaction-api.ts:1093
     always:
       - guard: "linkCheck == 'takenMeanwhile'"
         target: link_refused.already_linked
@@ -560,7 +560,7 @@ states:
       for an account page's link. The same at the Interaction API's last answer, at the provider's callback whose
       proof finished the sign-in (#1080), and at the account page's finish.
     redirect: never
-    source: apps/auth-server/src/app/routes/interaction-api.ts:1056
+    source: apps/auth-server/src/app/routes/interaction-api.ts:1098
     response:
       status: 303
       headers:
