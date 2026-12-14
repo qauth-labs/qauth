@@ -24,7 +24,8 @@ export const VECTOR_SCHEMA_ID = 'qauth-vectors/1-rc.0';
  * members that a reader of the file at `1-rc.0` does not know, so that reader
  * refuses the file whole instead of reading the new cases by the old rules:
  * `pqc/parallel-hybrid-jws`, whose `v1-rc.1` cases carry the hash-based
- * signature.
+ * signature, and `dpop/proof`, whose requests may carry the `jkt` an access
+ * token is bound to (#667).
  */
 export const VECTOR_SCHEMA_ID_1_RC_1 = 'qauth-vectors/1-rc.1';
 
