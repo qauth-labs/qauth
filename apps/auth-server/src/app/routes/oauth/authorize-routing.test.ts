@@ -701,6 +701,29 @@ describe("/oauth/authorize — the realm's error page for a refusal answered bef
     );
   });
 
+  describe('a realm whose policies cannot be read', () => {
+    /** The realm's policies fail to read from here on, as a stored document no upgrade reaches. */
+    function unreadablePolicies(): void {
+      const store = (server as unknown as { policyStore: { ofRealm: () => unknown } }).policyStore;
+      vi.spyOn(store, 'ofRealm').mockImplementation(() => {
+        throw new Error('the stored policies are not valid');
+      });
+    }
+
+    it('keeps the RFC 6749 body of a request the schema refuses, never a 500 in its place', async () => {
+      server = await buildServer({ errorHandler: true, errorPage: ERROR_PAGE });
+      unreadablePolicies();
+
+      const response = await server.inject({
+        method: 'GET',
+        url: `/oauth/authorize?${queryWithout(['client_id'])}`,
+      });
+
+      expectOAuthBody(response, 400, 'invalid_request');
+      expect(findByClientId()).not.toHaveBeenCalled();
+    });
+  });
+
   describe('the rate limit', () => {
     const limits = env as unknown as Record<string, number>;
     const saved = {
@@ -732,6 +755,20 @@ describe("/oauth/authorize — the realm's error page for a refusal answered bef
       ]);
       expect(response.headers['retry-after']).toBeUndefined();
       expect(findByClientId()).toHaveBeenCalledOnce();
+    });
+
+    it('keeps the RFC 6749 body and Retry-After when the realm’s policies cannot be read', async () => {
+      server = await buildServer({ errorHandler: true, errorPage: ERROR_PAGE, rateLimit: true });
+
+      await server.inject({ method: 'GET', url: `/oauth/authorize?${QUERY}` });
+      const store = (server as unknown as { policyStore: { ofRealm: () => unknown } }).policyStore;
+      vi.spyOn(store, 'ofRealm').mockImplementation(() => {
+        throw new Error('the stored policies are not valid');
+      });
+      const response = await server.inject({ method: 'GET', url: `/oauth/authorize?${QUERY}` });
+
+      expectOAuthBody(response, 429, 'temporarily_unavailable');
+      expect(response.headers['retry-after']).toBeDefined();
     });
 
     it('answers it with the RFC 6749 body and Retry-After, as before, in a realm that names no error page', async () => {

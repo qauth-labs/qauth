@@ -10,6 +10,7 @@ import {
   refusalReasonOf,
   sendToCeremonyErrorPage,
 } from './ceremony-error-page';
+import type { RealmRow } from './request-realm';
 
 /**
  * THE AUTHORIZATION ENDPOINT'S EDGE REFUSALS (#1374; ADR-019 Decision 7,
@@ -107,6 +108,28 @@ async function schemaRefusalReason(
 }
 
 /**
+ * The realm's error page, or `null` when it names none or its policies cannot
+ * be read. A refusal answered before the route is still a refusal when the
+ * page cannot be found: it keeps the answer it had, never a `500` in its
+ * place.
+ */
+function errorPageOf(
+  fastify: FastifyInstance,
+  request: FastifyRequest,
+  realm: RealmRow
+): string | null {
+  try {
+    return ceremonyErrorPageOf(fastify, realm);
+  } catch (lookup) {
+    request.log.warn(
+      { err: lookup, url: redactLoggedUrl(request.url) },
+      "The realm's error page could not be read for an authorization request refused before the route"
+    );
+    return null;
+  }
+}
+
+/**
  * The authorization endpoint's error handler (#1374): an edge refusal goes
  * to the realm's error page when the realm names one and the refusal cannot
  * go back to the client; anything else is thrown on to the server's error
@@ -123,7 +146,7 @@ export function authorizeErrorHandler(fastify: FastifyInstance) {
     // A request the realm resolver refused carries no realm, and is no
     // refusal of this endpoint.
     if (edge === undefined || request.realm === null || request.realm === undefined) throw error;
-    const page = ceremonyErrorPageOf(fastify, request.realm);
+    const page = errorPageOf(fastify, request, request.realm);
     if (page === null) throw error;
 
     if (edge === 'rate_limited') {

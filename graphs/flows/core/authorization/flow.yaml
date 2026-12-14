@@ -383,7 +383,7 @@ states:
       - guard: rateLimited and errorPageNamed
         target: too_many_requests.error_page
         say: 'the address has used up its requests, and the realm names its error page'
-        source: apps/auth-server/src/app/helpers/authorization-edge-refusal.ts:135
+        source: apps/auth-server/src/app/helpers/authorization-edge-refusal.ts:158
       - guard: rateLimited
         target: too_many_requests.authorize_limit
         say: 'the address has used up its requests'
@@ -403,11 +403,11 @@ states:
       - guard: targetInvalid and errorPageNamed
         target: authorization_refused.error_page_schema
         say: 'client_id or redirect_uri does not pass the schema, and the realm names its error page'
-        source: apps/auth-server/src/app/helpers/authorization-edge-refusal.ts:87
+        source: apps/auth-server/src/app/helpers/authorization-edge-refusal.ts:88
       - guard: '(inputInvalid or inputInvalidClientRefused or inputInvalidRedirectRefused) and errorPageNamed'
         target: checkingRefusedTarget
         say: 'another parameter does not pass the schema, and the realm names its error page'
-        source: apps/auth-server/src/app/helpers/authorization-edge-refusal.ts:89
+        source: apps/auth-server/src/app/helpers/authorization-edge-refusal.ts:90
       - guard: 'inputInvalid or targetInvalid or inputInvalidClientRefused or inputInvalidRedirectRefused'
         target: invalid_request.schema
         say: 'the parameters do not match the schema'
@@ -426,19 +426,19 @@ states:
       to the error page; a client and redirect URI that check out could take the error back, so the request keeps the
       400 the schema gave it, as does one whose check cannot run now (a CIMD document that cannot be fetched, a store
       that does not answer).
-    source: apps/auth-server/src/app/helpers/authorization-edge-refusal.ts:80
+    source: apps/auth-server/src/app/helpers/authorization-edge-refusal.ts:81
     always:
       - guard: inputInvalidClientRefused
         target: authorization_refused.error_page_client
         say: 'the client is one the realm does not let use the endpoint'
-        source: apps/auth-server/src/app/helpers/authorization-edge-refusal.ts:141
+        source: apps/auth-server/src/app/helpers/authorization-edge-refusal.ts:164
       - guard: inputInvalidRedirectRefused
         target: authorization_refused.error_page_request
         say: "the redirect URI is not the client's, or no environment permits it"
-        source: apps/auth-server/src/app/helpers/authorization-edge-refusal.ts:141
+        source: apps/auth-server/src/app/helpers/authorization-edge-refusal.ts:164
       - target: invalid_request.schema
         say: 'the client and its redirect URI check out: the error could go back to the client'
-        source: apps/auth-server/src/app/helpers/authorization-edge-refusal.ts:139
+        source: apps/auth-server/src/app/helpers/authorization-edge-refusal.ts:162
 
   resolvingClient:
     title: Find the client
@@ -1989,7 +1989,7 @@ states:
       the answer could go back to. No client is looked up and nothing is recorded, as for the 400. The page says the
       request is not valid and names nothing in it.
     redirect: never
-    source: apps/auth-server/src/app/helpers/authorization-edge-refusal.ts:141
+    source: apps/auth-server/src/app/helpers/authorization-edge-refusal.ts:164
     response:
       status: 303
       headers:
@@ -2050,7 +2050,7 @@ states:
       client. The page says there were too many attempts, to wait and to start again from the app. The redirect carries
       no Retry-After, which on a 3xx would ask the browser to wait before it shows the page (RFC 9110 §10.2.3).
     redirect: never
-    source: apps/auth-server/src/app/helpers/authorization-edge-refusal.ts:135
+    source: apps/auth-server/src/app/helpers/authorization-edge-refusal.ts:158
     response:
       status: 303
       headers:
