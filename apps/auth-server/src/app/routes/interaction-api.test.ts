@@ -2123,11 +2123,12 @@ describe('the rate limits (#616)', () => {
     // Nor does a post of another origin that carries the person's cookie, as
     // a same-site page's would: the limit refuses before the route checks the
     // origin, so the refusal is kept only once the origin is the realm's.
-    for (const headers of [
+    const foreignHeaders: Record<string, string>[] = [
       { 'sec-fetch-site': 'same-site' },
       { origin: 'https://evil.example' },
       {},
-    ]) {
+    ];
+    for (const headers of foreignHeaders) {
       const foreign = await browser.send(
         id,
         'answer',
