@@ -151,6 +151,8 @@ describe('what each role loads (the boot-time list)', () => {
       // The client operations (#632), and the refresh tokens a removed
       // first-party profile revokes.
       'oauthClients',
+      // A client's secrets, which the client operations add and retire (#606).
+      'oauthClientSecrets',
       'refreshTokens',
       // A disabled account's codes are spent (#1322), as a suspended client's are.
       'authorizationCodes',

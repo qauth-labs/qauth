@@ -82,6 +82,9 @@ interface TestContext {
 // `oauth_clients.developer_id` is a UUID column and a user token's `sub` is a
 // UUID `users.id`, so the developer subjects in these tests must be UUIDs.
 const DEV_A = '0190a000-0000-7000-8000-00000000000a';
+
+/** The transaction `db.transaction` hands its work. */
+const TX = { transaction: 'tx' };
 const DEV_B = '0190a000-0000-7000-8000-00000000000b';
 
 /**
@@ -140,6 +143,8 @@ function makeFastify() {
     addHook: vi.fn(),
     withTypeProvider: () => chain,
     requireJwt: vi.fn(),
+    // A transaction runs its work with a marker for the transaction (#606).
+    db: { transaction: vi.fn(async (work: (tx: unknown) => unknown) => work(TX)) },
     passwordHasher: {
       hashPassword: vi.fn(async (secret: string) => `argon2id$hash-of-${secret.slice(0, 8)}`),
     },
@@ -148,9 +153,16 @@ function makeFastify() {
         listByDeveloper: vi.fn(),
         countByDeveloper: vi.fn(async () => 0),
         findById: vi.fn(),
+        findByIdForUpdate: vi.fn(),
         create: vi.fn(),
         update: vi.fn(),
         delete: vi.fn(),
+      },
+      // A client's secrets (#606): none until a test gives the client some.
+      oauthClientSecrets: {
+        listByClient: vi.fn(async () => []),
+        add: vi.fn(),
+        retire: vi.fn(),
       },
       realms: {
         // The allowlist is read from the realm row, not the request's (#487).
@@ -1037,22 +1049,63 @@ describe('DELETE /api/clients/:id — #89', () => {
   });
 });
 
-describe('POST /api/clients/:id/regenerate-secret — #90', () => {
-  it('issues a new secret, stores only the hash, and returns the plaintext once', async () => {
+describe('POST /api/clients/:id/regenerate-secret — #90, #606', () => {
+  const CLIENT_ROW_ID = '0190a000-0000-7000-8000-000000000001';
+  const OLD_SECRET = {
+    id: '0190a000-0000-7000-8000-0000000000a1',
+    realmId: 'realm-1',
+    clientId: CLIENT_ROW_ID,
+    slot: 1,
+    secretHash: 'argon2id$old',
+    label: 'Secret 2026-10-01',
+    createdAt: 1_000,
+    lastUsedAt: 2_000,
+  };
+  const OTHER_SECRET = { ...OLD_SECRET, id: '0190a000-0000-7000-8000-0000000000a2', slot: 2 };
+
+  /** The developer's confidential client, holding `secrets`, newest first. */
+  function ownClient(fastify: FastifyInstance, secrets: readonly (typeof OLD_SECRET)[]) {
+    const row = makeClientRow({
+      developerId: DEV_A,
+      tokenEndpointAuthMethod: 'client_secret_post',
+    });
+    (fastify.repositories.oauthClients.findById as unknown as Mock).mockResolvedValue(row);
+    (fastify.repositories.oauthClients.findByIdForUpdate as unknown as Mock).mockResolvedValue(row);
+    const held = [...secrets];
+    const store = fastify.repositories.oauthClientSecrets;
+    (store.listByClient as unknown as Mock).mockImplementation(async () => [...held]);
+    (store.add as unknown as Mock).mockImplementation(
+      async (data: { secretHash: string; label: string }) => {
+        const added = {
+          ...OLD_SECRET,
+          id: '0190a000-0000-7000-8000-0000000000b1',
+          slot: held.length + 1,
+          secretHash: data.secretHash,
+          label: data.label,
+          createdAt: 3_000,
+          lastUsedAt: null,
+        };
+        held.unshift(added);
+        return added;
+      }
+    );
+    (store.retire as unknown as Mock).mockImplementation(
+      async (_realmId: string, _clientId: string, secretId: string) => {
+        const index = held.findIndex((secret) => secret.id === secretId);
+        const [retired] = held.splice(index, 1);
+        return { outcome: 'retired', secret: retired };
+      }
+    );
+    return store;
+  }
+
+  it('adds a second secret, stores only its hash, and returns the plaintext once', async () => {
     const { fastify, ctx } = makeFastify();
     await clientsRoute(fastify);
+    const store = ownClient(fastify, [OLD_SECRET]);
 
-    (fastify.repositories.oauthClients.findById as unknown as Mock).mockResolvedValue(
-      makeClientRow({ developerId: DEV_A, tokenEndpointAuthMethod: 'client_secret_post' })
-    );
-    (fastify.repositories.oauthClients.update as unknown as Mock).mockImplementation(
-      async (_realmId: string, _id: string, data: Record<string, unknown>) =>
-        makeClientRow({ developerId: DEV_A, ...data })
-    );
-
-    const request = authedRequest({ params: { id: '0190a000-0000-7000-8000-000000000001' } });
+    const request = authedRequest({ params: { id: CLIENT_ROW_ID } });
     const { reply, state } = createReply();
-
     const body = (await route(ctx, 'POST /:id/regenerate-secret').handler(
       request,
       reply
@@ -1060,19 +1113,63 @@ describe('POST /api/clients/:id/regenerate-secret — #90', () => {
 
     expect(typeof body.clientSecret).toBe('string');
     expect((body.clientSecret as string).length).toBe(64);
-
-    expect(fastify.repositories.oauthClients.update).toHaveBeenCalledWith(
-      'realm-1',
-      '0190a000-0000-7000-8000-000000000001',
-      expect.any(Object)
-    );
-    const updateArg = (fastify.repositories.oauthClients.update as unknown as Mock).mock
-      .calls[0][2];
-    expect(updateArg.clientSecretHash).toContain('argon2id$');
+    const added = (store.add as unknown as Mock).mock.calls[0];
+    expect(added[0]).toMatchObject({ realmId: 'realm-1', clientId: CLIENT_ROW_ID });
+    expect(added[0].secretHash).toContain('argon2id$');
     // Only the hash is persisted, never the plaintext.
-    expect(updateArg.clientSecretHash).not.toBe(body.clientSecret);
+    expect(added[0].secretHash).not.toBe(body.clientSecret);
+    expect(added[1]).toBe(TX);
+    // The old secret keeps working: nothing is retired, and the column is
+    // the repository's to keep in step, not a client update's.
+    expect(store.retire).not.toHaveBeenCalled();
+    expect(fastify.repositories.oauthClients.update).not.toHaveBeenCalled();
     expect(state.headers['cache-control']).toBe('no-store');
-    expect(JSON.stringify(body)).not.toContain('clientSecretHash');
+    expect(JSON.stringify(body)).not.toContain('argon2id$');
+  });
+
+  it('retires the older secret with it when the body asks', async () => {
+    const { fastify, ctx } = makeFastify();
+    await clientsRoute(fastify);
+    const store = ownClient(fastify, [OLD_SECRET]);
+
+    const request = authedRequest({
+      params: { id: CLIENT_ROW_ID },
+      body: { retireOlder: true },
+    });
+    await route(ctx, 'POST /:id/regenerate-secret').handler(request, createReply().reply);
+
+    expect(store.retire).toHaveBeenCalledTimes(1);
+    expect(store.retire).toHaveBeenCalledWith('realm-1', CLIENT_ROW_ID, OLD_SECRET.id, TX);
+  });
+
+  it('retires both older secrets of a client that holds two, the oldest first', async () => {
+    const { fastify, ctx } = makeFastify();
+    await clientsRoute(fastify);
+    // Newest first: OTHER_SECRET is the newer of the two.
+    const store = ownClient(fastify, [OTHER_SECRET, OLD_SECRET]);
+
+    const request = authedRequest({
+      params: { id: CLIENT_ROW_ID },
+      body: { retireOlder: true },
+    });
+    await route(ctx, 'POST /:id/regenerate-secret').handler(request, createReply().reply);
+
+    const retired = (store.retire as unknown as Mock).mock.calls.map((call) => call[2]);
+    expect(retired).toEqual([OLD_SECRET.id, OTHER_SECRET.id]);
+    expect(store.add).toHaveBeenCalledTimes(1);
+  });
+
+  it('refuses a client that holds two secrets with 409 before hashing, unless the older ones are retired', async () => {
+    const { fastify, ctx } = makeFastify();
+    await clientsRoute(fastify);
+    const store = ownClient(fastify, [OTHER_SECRET, OLD_SECRET]);
+
+    const request = authedRequest({ params: { id: CLIENT_ROW_ID } });
+    await expect(
+      route(ctx, 'POST /:id/regenerate-secret').handler(request, createReply().reply)
+    ).rejects.toMatchObject({ statusCode: 409, name: 'ClientSecretLimitError' });
+    expect(fastify.passwordHasher.hashPassword).not.toHaveBeenCalled();
+    expect(store.add).not.toHaveBeenCalled();
   });
 
   it('rejects regeneration for a public client (no secret to rotate)', async () => {
@@ -1083,13 +1180,14 @@ describe('POST /api/clients/:id/regenerate-secret — #90', () => {
       makeClientRow({ developerId: DEV_A, tokenEndpointAuthMethod: 'none' })
     );
 
-    const request = authedRequest({ params: { id: '0190a000-0000-7000-8000-000000000001' } });
+    const request = authedRequest({ params: { id: CLIENT_ROW_ID } });
     const { reply } = createReply();
 
     await expect(route(ctx, 'POST /:id/regenerate-secret').handler(request, reply)).rejects.toThrow(
       BadRequestError
     );
-    expect(fastify.repositories.oauthClients.update).not.toHaveBeenCalled();
+    expect(fastify.passwordHasher.hashPassword).not.toHaveBeenCalled();
+    expect(fastify.repositories.oauthClientSecrets.add).not.toHaveBeenCalled();
   });
 
   it("returns 404 for another developer's client", async () => {
@@ -1100,13 +1198,60 @@ describe('POST /api/clients/:id/regenerate-secret — #90', () => {
       makeClientRow({ developerId: DEV_B, tokenEndpointAuthMethod: 'client_secret_post' })
     );
 
-    const request = authedRequest({ params: { id: '0190a000-0000-7000-8000-000000000001' } });
+    const request = authedRequest({ params: { id: CLIENT_ROW_ID } });
     const { reply } = createReply();
 
     await expect(route(ctx, 'POST /:id/regenerate-secret').handler(request, reply)).rejects.toThrow(
       NotFoundError
     );
-    expect(fastify.repositories.oauthClients.update).not.toHaveBeenCalled();
+    expect(fastify.repositories.oauthClientSecrets.add).not.toHaveBeenCalled();
+  });
+
+  it('records client.secret_added, and client.secret_retired for each retired, in the transaction', async () => {
+    const { fastify, ctx } = makeFastify();
+    await clientsRoute(fastify);
+    ownClient(fastify, [OLD_SECRET]);
+
+    const request = authedRequest({
+      params: { id: CLIENT_ROW_ID },
+      body: { retireOlder: true },
+    });
+    await route(ctx, 'POST /:id/regenerate-secret').handler(request, createReply().reply);
+
+    const options = {
+      tx: TX,
+      realmId: 'realm-1',
+      userId: DEV_A,
+      subject: { type: 'client', id: 'app-123' },
+      clientId: 'app-123',
+      actor: 'user',
+    };
+    expect(emitUserEventMock).toHaveBeenNthCalledWith(
+      1,
+      request,
+      'urn:qauth:event:client.secret_added:v1-rc.0',
+      { secretId: '0190a000-0000-7000-8000-0000000000b1' },
+      options
+    );
+    expect(emitUserEventMock).toHaveBeenNthCalledWith(
+      2,
+      request,
+      'urn:qauth:event:client.secret_retired:v1-rc.0',
+      { secretId: OLD_SECRET.id },
+      options
+    );
+  });
+
+  it('fails, and so adds nothing, when the event write throws: the event commits with the secret', async () => {
+    const { fastify, ctx } = makeFastify();
+    await clientsRoute(fastify);
+    ownClient(fastify, [OLD_SECRET]);
+    emitUserEventMock.mockRejectedValueOnce(new Error('event store down'));
+
+    const request = authedRequest({ params: { id: CLIENT_ROW_ID } });
+    await expect(
+      route(ctx, 'POST /:id/regenerate-secret').handler(request, createReply().reply)
+    ).rejects.toThrow('event store down');
   });
 });
 
@@ -1632,31 +1777,18 @@ describe('client-management events', () => {
     expect(fastify.log.warn).not.toHaveBeenCalled();
   });
 
-  it('records client.deleted and client.secret_rotated against the client', async () => {
+  it('records client.deleted against the client', async () => {
     const { fastify, ctx } = makeFastify();
     await clientsRoute(fastify);
     (fastify.repositories.oauthClients.findById as unknown as Mock).mockResolvedValue(
       makeClientRow({ developerId: DEV_A, tokenEndpointAuthMethod: 'client_secret_post' })
     );
-    (fastify.repositories.oauthClients.update as unknown as Mock).mockImplementation(
-      async (_realmId: string, _id: string, data: Record<string, unknown>) =>
-        makeClientRow({ developerId: DEV_A, ...data })
-    );
 
-    const rotate = authedRequest({ params: { id: CLIENT_ROW_ID } });
-    await route(ctx, 'POST /:id/regenerate-secret').handler(rotate, createReply().reply);
     const remove = authedRequest({ params: { id: CLIENT_ROW_ID } });
     await route(ctx, 'DELETE /:id').handler(remove, createReply().reply);
 
     expect(emitUserEventMock).toHaveBeenNthCalledWith(
       1,
-      rotate,
-      'urn:qauth:event:client.secret_rotated:v1-rc.0',
-      {},
-      clientEventOptions('app-123')
-    );
-    expect(emitUserEventMock).toHaveBeenNthCalledWith(
-      2,
       remove,
       'urn:qauth:event:client.deleted:v1-rc.0',
       {},
@@ -1690,32 +1822,6 @@ describe('client-management events are best-effort (one-time secret must survive
     expect(state.statusCode).toBe(201);
     expect(typeof body.clientSecret).toBe('string');
     // The failure was swallowed and logged, not propagated.
-    expect(fastify.log.warn).toHaveBeenCalled();
-  });
-
-  it('still returns the rotated secret when the event write throws', async () => {
-    const { fastify, ctx } = makeFastify();
-    await clientsRoute(fastify);
-
-    (fastify.repositories.oauthClients.findById as unknown as Mock).mockResolvedValue(
-      makeClientRow({ developerId: DEV_A, tokenEndpointAuthMethod: 'client_secret_post' })
-    );
-    (fastify.repositories.oauthClients.update as unknown as Mock).mockImplementation(
-      async (_realmId: string, _id: string, data: Record<string, unknown>) =>
-        makeClientRow({ developerId: DEV_A, ...data })
-    );
-    emitUserEventMock.mockRejectedValueOnce(new Error('event store down'));
-
-    const request = authedRequest({ params: { id: '0190a000-0000-7000-8000-000000000001' } });
-    const { reply } = createReply();
-
-    const body = (await route(ctx, 'POST /:id/regenerate-secret').handler(
-      request,
-      reply
-    )) as Record<string, unknown>;
-
-    expect(typeof body.clientSecret).toBe('string');
-    expect((body.clientSecret as string).length).toBe(64);
     expect(fastify.log.warn).toHaveBeenCalled();
   });
 });

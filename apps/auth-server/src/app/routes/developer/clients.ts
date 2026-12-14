@@ -14,11 +14,16 @@ import {
   requireMergePatch,
 } from '../../api-conventions/conditional-requests';
 import { readPage } from '../../api-conventions/cursor';
+import {
+  deprecationOnSend,
+  DEVELOPER_REGENERATE_SECRET_DEPRECATED_AT,
+} from '../../api-conventions/deprecation';
 import { API_FAMILY_PREFIXES } from '../../api-conventions/families';
 import { familyTokenSecurity } from '../../api-conventions/family-documents';
 import { pageQuerySchema, pageSchema } from '../../api-conventions/paging';
 import { rfc3339, rfc3339OrNull } from '../../api-conventions/time';
 import { UnprocessableContentError } from '../../helpers/api-request-errors';
+import { regenerateDeveloperClientSecret } from '../../helpers/developer-client-secrets';
 import {
   applyClientChange,
   type ClientSettingsChange,
@@ -27,7 +32,6 @@ import {
   NEW_CLIENT_DEFAULTS,
   type OAuthClientRow,
   recordClientUpdated,
-  regenerateDeveloperClientSecret,
   requireDeveloperId,
   resolveClientPolicy,
   resolveOwnedClient,
@@ -37,6 +41,7 @@ import type { EnvironmentPolicy } from '../../helpers/environment-policy';
 import { familyOperation } from '../../helpers/family-token';
 import { realmRateLimitKey } from '../../helpers/realm-rate-limit';
 import { requestRealm } from '../../helpers/request-realm';
+import { regenerateClientSecretRequestSchema } from '../../schemas/client-secrets';
 import {
   createdDeveloperClientSchema,
   createDeveloperClientRequestSchema,
@@ -55,7 +60,7 @@ import {
  *   GET    /clients/{clientId}                    — read one, with its ETag
  *   PATCH  /clients/{clientId}                    — merge patch, If-Match required
  *   DELETE /clients/{clientId}                    — delete
- *   POST   /clients/{clientId}/regenerate-secret  — issue a new secret
+ *   POST   /clients/{clientId}/regenerate-secret  — add a secret (deprecated, #606)
  *
  * `{clientId}` is the client's `id`, the UUID of its row, not its OAuth
  * `client_id`.
@@ -378,16 +383,20 @@ export function registerDeveloperClientRoutes(fastify: FastifyInstance): void {
     '/clients/:clientId/regenerate-secret',
     {
       preValidation: writeClients.guard,
+      // Deprecated (#606): every answer says so (RFC 9745).
+      onSend: deprecationOnSend(DEVELOPER_REGENERATE_SECRET_DEPRECATED_AT),
       schema: {
         operationId: 'developer.clients.regenerateSecret',
         description:
-          "Issue a new `client_secret` for one of the token's developer's confidential clients. The previous secret stops working at once; this answer carries the new one once. A public client has no secret (400). A client of another developer is 404.",
+          "Deprecated: add and retire secrets under `/clients/{clientId}/secrets` instead; this keeps working for one release. Issue a new `client_secret` for one of the token's developer's confidential clients, as a second secret beside the one it has: both work until one is retired. With `retireOlder: true`, the client's other secrets are retired with it, so only the new one works. A client that holds two secrets already is 409 unless `retireOlder` is true. This answer carries the new secret once. A client that takes no secret is 400. A client of another developer is 404.",
         tags: TAGS,
         security: familyTokenSecurity(),
         'x-qauth-stability': 'stable',
+        deprecated: true,
         ...writeClients.schema,
-        'x-qauth-errors': [400, 401, 403, 404],
+        'x-qauth-errors': [400, 401, 403, 404, 409],
         params: clientParamsSchema,
+        body: regenerateClientSecretRequestSchema.nullish(),
         response: { 200: regeneratedDeveloperClientSchema },
       },
       // Regeneration runs an argon2id hash, as create does.
@@ -395,13 +404,14 @@ export function registerDeveloperClientRoutes(fastify: FastifyInstance): void {
     },
     async (request, reply) => {
       const developerId = requireDeveloperId(request);
-      const { client, policy, clientSecret } = await regenerateDeveloperClientSecret(
+      const { client, clientSecret } = await regenerateDeveloperClientSecret(
         fastify,
         request,
         developerId,
-        request.params.clientId
+        request.params.clientId,
+        { retireOlder: request.body?.retireOlder === true }
       );
-      const representation = toDeveloperClient(client, policy);
+      const representation = toDeveloperClient(client, await resolveClientPolicy(fastify, client));
       reply
         .header('Cache-Control', 'no-store')
         .header('Pragma', 'no-cache')

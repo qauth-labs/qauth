@@ -4,6 +4,7 @@ import { z } from 'zod';
 
 import { env } from '../../../config/env';
 import { sendDeprecationHeaders } from '../../api-conventions/deprecation';
+import { regenerateDeveloperClientSecret } from '../../helpers/developer-client-secrets';
 import {
   applyClientChange,
   createDeveloperClient,
@@ -11,7 +12,6 @@ import {
   isDeveloperSubject,
   type OAuthClientRow,
   recordClientUpdated,
-  regenerateDeveloperClientSecret,
   requireDeveloperId,
   resolveClientPolicy,
   resolveOwnedClient,
@@ -21,6 +21,7 @@ import { type EnvironmentPolicy } from '../../helpers/environment-policy';
 import { createRequireManagementJwt } from '../../helpers/management-token';
 import { realmRateLimitKey } from '../../helpers/realm-rate-limit';
 import { requestRealm } from '../../helpers/request-realm';
+import { regenerateClientSecretRequestSchema } from '../../schemas/client-secrets';
 import {
   clientSchema,
   type CreateClientRequest,
@@ -72,7 +73,7 @@ import { registerApiKeyRoutes } from './api-keys';
  *   GET    /api/clients/:id                   — get one owned client (#87)
  *   PATCH  /api/clients/:id                   — update mutable fields (#88)
  *   DELETE /api/clients/:id                   — delete a client (#89)
- *   POST   /api/clients/:id/regenerate-secret — issue a new secret (#90)
+ *   POST   /api/clients/:id/regenerate-secret — add a secret (#90, #606)
  */
 
 // The route manifest mounts this module under `/api/clients` regardless of
@@ -323,13 +324,14 @@ export default async function (fastify: FastifyInstance) {
       preHandler: requireManagementWrite,
       schema: {
         description:
-          "Issue a new client_secret for one of the developer's OAuth clients. The previous secret is invalidated immediately and the new plaintext secret is returned in THIS response only. Returns 404 if the client does not exist or is owned by another developer; 400 for a public client that has no secret. (Phase 2.2, issue #90.)",
+          "Issue a new client_secret for one of the developer's OAuth clients, as a second secret beside the one it has: both work until one is retired (#606). With `retireOlder: true`, the client's other secrets are retired with it, so only the new one works, as this route always did. A client that holds two secrets already is 409 unless `retireOlder` is true. The new plaintext secret is returned in THIS response only. Returns 404 if the client does not exist or is owned by another developer; 400 for a client that takes no secret. (Phase 2.2, issue #90.)",
         tags: ['Clients'],
         'x-qauth-stability': 'stable',
         deprecated: true,
-        'x-qauth-errors': [400, 401, 403, 404],
+        'x-qauth-errors': [400, 401, 403, 404, 409],
         security: [{ bearerAuth: [] }],
         params: clientIdParamsSchema,
+        body: regenerateClientSecretRequestSchema.nullish(),
         response: { 200: regenerateSecretResponseSchema },
       },
       config: {
@@ -347,12 +349,14 @@ export default async function (fastify: FastifyInstance) {
       const developerId = requireDeveloperId(request);
       const { id } = request.params as { id: string };
 
-      const { client, policy, clientSecret } = await regenerateDeveloperClientSecret(
+      const { client, clientSecret } = await regenerateDeveloperClientSecret(
         fastify,
         request,
         developerId,
-        id
+        id,
+        { retireOlder: request.body?.retireOlder === true }
       );
+      const policy = await resolveClientPolicy(fastify, client);
 
       // Response carries the plaintext secret once — MUST NOT be cached.
       reply.header('Cache-Control', 'no-store').header('Pragma', 'no-cache');

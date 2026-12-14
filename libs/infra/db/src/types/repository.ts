@@ -1414,6 +1414,16 @@ export interface OAuthClientSecretsRepository {
   /** The client's secrets, newest first, hashes included: for authentication and the service. */
   listByClient(realmId: string, clientId: string, tx?: DbClient): Promise<OAuthClientSecret[]>;
   /**
+   * One page of {@link listByClient}'s rows, by `created_at` and then `id`,
+   * both descending: the lists of the developer and admin APIs.
+   */
+  pageByClient(
+    realmId: string,
+    clientId: string,
+    page: KeysetPage,
+    tx?: DbClient
+  ): Promise<OAuthClientSecret[]>;
+  /**
    * Add a secret in the client's free slot and make the client's
    * `client_secret_hash` its hash. Undefined when the client holds two
    * secrets already (a concurrent add included: the slot's unique constraint

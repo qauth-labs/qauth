@@ -160,6 +160,8 @@ export const SERVICE_ROLE_DEFINITIONS: Readonly<Record<ServiceRole, ServiceRoleD
     // operations (#1324) read and write `roles` and `groups`. The operations
     // on a user's credentials (#1323) read and delete `userRecoveryCodes`,
     // and name a linked account's provider from `realmUpstreamProviders`.
+    // The client secret operations (#606) read, add and retire
+    // `oauthClientSecrets`.
     repositories: [
       'users',
       'adminEnrolments',
@@ -182,6 +184,7 @@ export const SERVICE_ROLE_DEFINITIONS: Readonly<Record<ServiceRole, ServiceRoleD
       'groups',
       'userRecoveryCodes',
       'realmUpstreamProviders',
+      'oauthClientSecrets',
     ],
   },
   signer: {

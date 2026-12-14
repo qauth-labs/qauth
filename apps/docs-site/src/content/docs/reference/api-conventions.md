@@ -740,9 +740,10 @@ protocol endpoint.
 | `x-qauth-stability`  | `stable`, `experimental`           | Where the operation stands under ADR-018 §5. Required on every operation of the server, not only the families.                                                                                                                                                                                                                                                                               |
 
 On the developer and account APIs the scope an operation needs is its family's scope of its
-`x-qauth-class`, `read` or `write` (#933): `clients.read`, `clients.apiKeys.read` and
-`consents.read` need `qauth:developer:read`; `clients.write`, `clients.apiKeys.write` and
-`consents.write` need `qauth:developer:write`; the account API's `profile.read` needs
+`x-qauth-class`, `read` or `write` (#933): `clients.read`, `clients.apiKeys.read`,
+`clients.secrets.read` and `consents.read` need `qauth:developer:read`; `clients.write`,
+`clients.apiKeys.write`, `clients.secrets.write` and `consents.write` need
+`qauth:developer:write`; the account API's `profile.read` needs
 `qauth:account:read` and its `password.write` `qauth:account:write`. A token without the scope gets
 403 `forbidden` with an `insufficient_scope` challenge that names it.
 
@@ -890,6 +891,13 @@ response, errors included (`api-conventions/deprecation.ts`). No sunset date is 
 nothing is promised, and the release-candidate cleanup removes these paths once their callers have
 moved. The developer portal calls only the replacements; the cookie-authenticated `/consents`
 serves the hosted UI until the account console (v0.4) takes its place.
+
+The developer API's own `POST /developer/v1-rc.0/clients/{clientId}/regenerate-secret` is
+deprecated since #606: a client holds two secrets, and its owner adds one with
+`POST /developer/v1-rc.0/clients/{clientId}/secrets`, moves every deployment to it, then retires the
+old one with `DELETE /developer/v1-rc.0/clients/{clientId}/secrets/{secretId}`. It keeps working for
+one release: it adds a second secret, and retires the client's others only when the body says
+`"retireOlder": true`. It carries `Deprecation: @1797206400` (2026-12-14) and the same `Link`.
 
 ## Enforcement
 

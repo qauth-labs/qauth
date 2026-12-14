@@ -714,11 +714,14 @@ export const RESERVED_OPERATIONS: readonly ReservedOperation[] = Object.freeze([
       },
     ]
   ),
+  // Renamed from `clients.secret.rotate` by #606, which registers it: a
+  // client holds two secrets, so a rotation is an add, then a retirement
+  // (`clients.secrets.delete`, a write: it only takes a credential away).
   reserve(
-    'clients.secret.rotate',
+    'clients.secrets.create',
     ['token-content'],
-    `${ADR_019}, #518`,
-    "Rotate a client's secret, returned once to the admin who rotates it."
+    `${ADR_019}, #518, #606`,
+    'Add a secret to a client, returned once to the admin who adds it: it authenticates the client beside the one it holds.'
   ),
   reserve(
     'clients.registrationToken.rotate',

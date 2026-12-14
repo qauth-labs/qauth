@@ -1340,7 +1340,7 @@ describe('the reserved security cases (#508)', () => {
       'groups.members.remove',
       'users.roles.assign',
       'users.roles.remove',
-      'clients.secret.rotate',
+      'clients.secrets.create',
       'clients.registrationToken.rotate',
     ]) {
       expect(effectsOf(id), id).toEqual(['token-content']);

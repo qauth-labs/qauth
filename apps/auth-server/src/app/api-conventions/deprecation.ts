@@ -1,4 +1,4 @@
-import type { FastifyInstance } from 'fastify';
+import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 
 /**
  * Deprecated operations (#506, #524): the API conventions page's
@@ -44,11 +44,26 @@ export function sendDeprecationHeaders(
   fastify: FastifyInstance,
   deprecatedAt: string = LEGACY_ACCOUNT_DEVELOPER_PATHS_DEPRECATED_AT
 ): void {
+  fastify.addHook('onSend', deprecationOnSend(deprecatedAt));
+}
+
+/**
+ * When the developer API's `regenerate-secret` was deprecated (#606): a client
+ * holds two secrets now, added and retired one at a time under
+ * `/clients/{clientId}/secrets`. It keeps working for one release.
+ */
+export const DEVELOPER_REGENERATE_SECRET_DEPRECATED_AT = '2026-12-14T00:00:00Z';
+
+/**
+ * The `onSend` hook that sends the `Deprecation` header and its `Link`: for
+ * one deprecated route among others that are not, as its route's `onSend`.
+ */
+export function deprecationOnSend(deprecatedAt: string) {
   const deprecation = deprecationFieldValue(deprecatedAt);
   const link = `<${DEPRECATIONS_PAGE_URL}>; rel="deprecation"; type="text/html"`;
-  fastify.addHook('onSend', async (_request, reply, payload) => {
+  return async (_request: FastifyRequest, reply: FastifyReply, payload: unknown) => {
     reply.header('deprecation', deprecation);
     reply.header('link', link);
     return payload;
-  });
+  };
 }

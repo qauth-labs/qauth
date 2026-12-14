@@ -24,10 +24,18 @@ import {
   type OperationClassification,
   operationSchemaExtensions,
 } from '../../helpers/admin-operations';
+import {
+  addClientSecret,
+  type ClientSecretRow,
+  generateClientSecret,
+  retireClientSecret,
+  toClientSecretRepresentation,
+} from '../../helpers/client-secrets';
 import { ENVIRONMENTS } from '../../helpers/environment-policy';
 import { AGENT_MODES } from '../../helpers/scope-modes';
 import { emitUserEvent } from '../../helpers/user-events';
 import { requestClassification } from '../../plugins/admin-operations';
+import { addClientSecretRequestSchema, clientSecretSchema } from '../../schemas/client-secrets';
 import { eligibleApproverCount } from '../approvals/eligibility';
 import { callerAccount } from '../approvals/standing';
 import { requestApprovalRequirement } from '../approvals/two-admin';
@@ -271,6 +279,15 @@ const registeredClientSchema = adminClientSchema
   .meta({ id: 'AdminRegisteredClient' });
 
 const clientPageSchema = pageSchema(adminClientSchema).meta({ id: 'AdminClientPage' });
+
+/** The answer of `clients.secrets.create`: the secret and, this once, its value. */
+const adminAddedClientSecretSchema = clientSecretSchema
+  .extend({
+    clientSecret: z
+      .string()
+      .meta({ description: 'The new secret. In this answer once, and never again.' }),
+  })
+  .meta({ id: 'AdminAddedClientSecret' });
 
 /** The `ETag` of a client. */
 const etagOf = (client: AdminClient): string => `"${adminClientVersion(client)}"`;
@@ -1007,6 +1024,150 @@ export const clientRoutes: FastifyPluginAsync = async (fastify) => {
       } as AdminChange);
       reply.header('etag', etagOf(after)).header('cache-control', 'no-store');
       return after;
+    }
+  );
+  const secretsPath = `${CLIENT_PATH}/secrets`;
+  const secretParams = clientParams.extend({ secretId: z.uuid() });
+  /** The client of the request's realm and path, as the secrets service takes it. */
+  const secretHolder = (realmId: string, row: OAuthClientRecord) => ({
+    id: row.id,
+    realmId,
+    tokenEndpointAuthMethod: row.tokenEndpointAuthMethod,
+  });
+
+  typed.get(
+    secretsPath,
+    {
+      config: { operation: operations.secretsList.id },
+      schema: {
+        ...operationSchemaExtensions(operations.secretsList),
+        ...common,
+        summary: "List a client's secrets",
+        description:
+          "The client's secrets, newest first, one page at a time: each one's id, label, when it was added and when it last authenticated the client (#606). A client holds one or two; one that takes no secret has none. Never a secret's value or its hash.",
+        'x-qauth-errors': [400, 401, 403, 404],
+        params: clientParams,
+        querystring: pageQuerySchema,
+        response: { 200: pageSchema(clientSecretSchema) },
+      },
+    },
+    async (request, reply) => {
+      const realmId = requestAdminCaller(request).targetRealm.id;
+      const tx = adminTransaction(request);
+      const client = await readClientState(request.server, realmId, request.params.clientId, tx);
+      const page = await readPage(
+        {
+          // Bound to the client: a cursor of another client's list is refused.
+          list: `${CLIENT_LIST}.${client.id}.secrets`,
+          limit: request.query.limit,
+          cursor: request.query.cursor,
+          position: (row: ClientSecretRow) => ({ at: row.createdAt, id: row.id }),
+          item: toClientSecretRepresentation,
+        },
+        (keyset) =>
+          request.server.repositories.oauthClientSecrets.pageByClient(
+            realmId,
+            client.id,
+            keyset,
+            tx
+          )
+      );
+      reply.header('cache-control', 'no-store');
+      return page;
+    }
+  );
+
+  typed.post(
+    secretsPath,
+    {
+      config: { operation: operations.secretsCreate.id },
+      schema: {
+        ...operationSchemaExtensions(operations.secretsCreate),
+        ...common,
+        summary: 'Add a secret to a client',
+        description:
+          "Adds a secret to a client that authenticates with one (#606): it authenticates the client beside the one it holds, until one is retired, so the client's deployments move to it with no downtime. The secret is in this answer once, as clientSecret, and never again. A security operation: whoever holds the secret obtains the client's tokens, so it needs clients.security and an approval, filed against the client as it stands; If-Match names its ETag (428 without it, 412 when it moved). A client that holds two secrets already is 409: retire one first. A client that takes no secret is 400.",
+        'x-qauth-errors': [400, 401, 403, 404, 409, 412, 428],
+        params: clientParams,
+        headers: ifMatchHeadersSchema,
+        body: addClientSecretRequestSchema
+          .nullable()
+          .optional()
+          .meta({ id: 'AdminClientSecretCreateRequest' }),
+        response: { 201: adminAddedClientSecretSchema },
+      },
+    },
+    async (request, reply) => {
+      const realmId = requestAdminCaller(request).targetRealm.id;
+      // Hashed before the client's row is locked.
+      const generated = await generateClientSecret(request.server);
+      const { row, state } = await classifiedClient(
+        request,
+        operations.secretsCreate.id,
+        realmId,
+        request.params.clientId
+      );
+      const added = await addClientSecret(
+        request.server,
+        secretHolder(realmId, row),
+        generated,
+        request.body?.label,
+        adminTransaction(request)
+      );
+      await emitUserEvent(
+        request,
+        'urn:qauth:event:client.secret_added:v1-rc.0',
+        { secretId: added.id },
+        clientEventOptions(request, realmId, state)
+      );
+      const secret = toClientSecretRepresentation(added);
+      recordAdminChange(request, {
+        change: { before: null, after: { ...secret } },
+        annotations: {},
+      } as AdminChange);
+      // The value is carried once: MUST NOT be cached.
+      reply.code(201).header('cache-control', 'no-store').header('pragma', 'no-cache');
+      return { ...secret, clientSecret: generated.plaintext };
+    }
+  );
+
+  typed.delete(
+    `${secretsPath}/:secretId`,
+    {
+      config: { operation: operations.secretsDelete.id },
+      schema: {
+        ...operationSchemaExtensions(operations.secretsDelete),
+        ...common,
+        summary: "Retire a client's secret",
+        description:
+          "Retires one of the client's secrets (#606): it stops authenticating the client at once, and is gone; the client's other secret still authenticates it. A write: it only takes a credential away. The client's only secret is 409: add another first. A secret of another client is 404. It takes no body, or an empty object.",
+        'x-qauth-errors': [400, 401, 403, 404, 409],
+        params: secretParams,
+        body: emptyBody('AdminClientSecretDeleteRequest'),
+        response: { 204: z.null().meta({ description: 'The secret is retired.' }) },
+      },
+    },
+    async (request, reply) => {
+      const realmId = requestAdminCaller(request).targetRealm.id;
+      const row = await lockedClient(request, realmId, request.params.clientId);
+      const retired = await retireClientSecret(
+        request.server,
+        secretHolder(realmId, row),
+        request.params.secretId,
+        adminTransaction(request)
+      );
+      await emitUserEvent(
+        request,
+        'urn:qauth:event:client.secret_retired:v1-rc.0',
+        { secretId: retired.id },
+        clientEventOptions(request, realmId, adminClientOf(row))
+      );
+      recordAdminChange(request, {
+        change: { before: { ...toClientSecretRepresentation(retired) }, after: null },
+        annotations: {},
+      } as AdminChange);
+      reply.code(204);
+      return undefined;
     }
   );
 };

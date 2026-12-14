@@ -868,6 +868,9 @@ describe('the client operations in the registry (#632)', () => {
       ['clients.delete', 'security', ['token-content'], ['clients.security']],
       ['clients.enable', 'security', ['token-content'], ['clients.security']],
       ['clients.disable', 'security', ['administration'], ['clients.write', 'clients.security']],
+      ['clients.secrets.list', 'read', [], ['clients.read']],
+      ['clients.secrets.create', 'security', ['token-content'], ['clients.security']],
+      ['clients.secrets.delete', 'write', [], ['clients.write']],
     ]);
     for (const [permission, cls] of [
       ['clients.read', 'read'],
@@ -1105,6 +1108,8 @@ describe('the client routes in the admin OpenAPI document (#632)', () => {
         '/admin/v1-rc.0/realms/{realmId}/clients/{clientId}/preview',
         '/admin/v1-rc.0/realms/{realmId}/clients/{clientId}/enable',
         '/admin/v1-rc.0/realms/{realmId}/clients/{clientId}/disable',
+        '/admin/v1-rc.0/realms/{realmId}/clients/{clientId}/secrets',
+        '/admin/v1-rc.0/realms/{realmId}/clients/{clientId}/secrets/{secretId}',
       ]);
       const one = document.paths['/admin/v1-rc.0/realms/{realmId}/clients/{clientId}'];
       expect(one['patch']).toMatchObject({
@@ -1116,7 +1121,7 @@ describe('the client routes in the admin OpenAPI document (#632)', () => {
       expect(JSON.stringify(document)).not.toMatch(/secretHash|secret_hash/i);
       const report = checkApiConventions(document, { operations: OPERATION_REGISTRY });
       expect(report.violations).toEqual([]);
-      expect(report.checkedOperations).toBe(8);
+      expect(report.checkedOperations).toBe(11);
     } finally {
       await app.close();
     }

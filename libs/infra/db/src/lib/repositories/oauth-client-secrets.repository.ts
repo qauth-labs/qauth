@@ -4,6 +4,7 @@ import { and, desc, eq, isNull, lt, or } from 'drizzle-orm';
 import type {
   ClientSecretRetirement,
   DbTransaction,
+  KeysetPage,
   NewOAuthClientSecret,
   OAuthClientSecret,
   OAuthClientSecretsRepository,
@@ -65,6 +66,35 @@ export function createOAuthClientSecretsRepository(
 
   return {
     listByClient,
+
+    async pageByClient(
+      realmId: string,
+      clientId: string,
+      page: KeysetPage,
+      tx?: DbClient
+    ): Promise<OAuthClientSecret[]> {
+      const invoker = tx ?? defaultDb;
+      const after = page.after;
+      return invoker
+        .select()
+        .from(oauthClientSecrets)
+        .where(
+          and(
+            secretsOf(realmId, clientId),
+            after === undefined
+              ? undefined
+              : or(
+                  lt(oauthClientSecrets.createdAt, after.at),
+                  and(
+                    eq(oauthClientSecrets.createdAt, after.at),
+                    lt(oauthClientSecrets.id, after.id)
+                  )
+                )
+          )
+        )
+        .orderBy(desc(oauthClientSecrets.createdAt), desc(oauthClientSecrets.id))
+        .limit(page.limit);
+    },
 
     async add(data: NewOAuthClientSecret, tx: DbTransaction) {
       const held = await listByClient(data.realmId, data.clientId, tx);

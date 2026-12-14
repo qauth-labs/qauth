@@ -68,6 +68,7 @@ import {
   ApprovalUnavailableError,
 } from '../helpers/approval-required';
 import { CimdClientRefusedError } from '../helpers/cimd-errors';
+import { ClientSecretLimitError, LastClientSecretError } from '../helpers/client-secret-rules';
 import {
   AlreadyShownError,
   ContentTooLargeError,
@@ -353,6 +354,18 @@ export const APP_ERROR_CLASSES: readonly ErrorClassEntry[] = [
   // An admin deletion of a service account's client (#522).
   {
     errorClass: ClientOfServiceAccountError,
+    code: 'conflict',
+    oauthError: 'invalid_request',
+  },
+  // A third secret added to a client, or a client's only secret retired
+  // (#606): a client holds one or two.
+  {
+    errorClass: ClientSecretLimitError,
+    code: 'conflict',
+    oauthError: 'invalid_request',
+  },
+  {
+    errorClass: LastClientSecretError,
     code: 'conflict',
     oauthError: 'invalid_request',
   },

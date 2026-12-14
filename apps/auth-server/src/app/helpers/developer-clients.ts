@@ -1,7 +1,6 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 
 import {
-  BadRequestError,
   InvalidClientMetadataError,
   InvalidRedirectUriError,
   JWTInvalidError,
@@ -13,6 +12,7 @@ import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 
 import { env } from '../../config/env';
+import { generateClientSecret } from './client-secrets';
 import { assertDeveloperClientLimit } from './developer-client-limit';
 import { validateRedirectUri } from './dynamic-client-registration';
 import { type EnvironmentPolicy, resolveEnvironmentPolicy } from './environment-policy';
@@ -272,26 +272,13 @@ function assertScopesAllowed(requested: string[], realmAllowedScopes: string[]):
 }
 
 /**
- * Generate a fresh 32-byte (256-bit) client secret and its argon2id hash.
- * Returns both so the plaintext can be surfaced exactly once in the response
- * while only the hash is ever persisted. The plaintext is never logged.
- */
-async function generateClientSecret(
-  fastify: FastifyInstance
-): Promise<{ plaintext: string; hash: string }> {
-  const plaintext = randomBytes(32).toString('hex');
-  const hash = await fastify.passwordHasher.hashPassword(plaintext);
-  return { plaintext, hash };
-}
-
-/**
  * Record a client-management event best-effort: a failed write MUST NOT
  * propagate.
  *
- * This matters most on the secret-bearing paths (create / regenerate): the
- * client row (or rotated secret hash) is already committed, so throwing here
- * would 500 *after* the only copy of the plaintext secret was generated,
- * leaving the developer with a client they can never authenticate. We log the
+ * This matters most on the secret-bearing path (create): the client row and
+ * its secret hash are already committed, so throwing here would 500 *after*
+ * the only copy of the plaintext secret was generated, leaving the developer
+ * with a client they can never authenticate. We log the
  * failure and continue so the one-time secret still reaches the response.
  *
  * The developer acts, as the user of the management token; the client is the
@@ -626,47 +613,4 @@ export async function deleteDeveloperClient(
     {},
     { developerId, client: existing }
   );
-}
-
-/**
- * Issue a new secret for a confidential client the caller owns, and record
- * `client.secret_rotated`. The previous secret stops working at once.
- *
- * @throws BadRequestError for a public client (auth method `none`), which
- *   holds no usable secret: regenerating would mint a credential the client
- *   cannot present
- */
-export async function regenerateDeveloperClientSecret(
-  fastify: FastifyInstance,
-  request: FastifyRequest,
-  developerId: string,
-  id: string
-): Promise<{ client: OAuthClientRow; policy: EnvironmentPolicy; clientSecret: string }> {
-  const existing = await resolveOwnedClient(fastify, request, developerId, id);
-
-  if (existing.tokenEndpointAuthMethod === 'none') {
-    throw new BadRequestError(
-      'Cannot regenerate a secret for a public client (token_endpoint_auth_method is "none")'
-    );
-  }
-
-  const { plaintext, hash } = await generateClientSecret(fastify);
-
-  const updated = await fastify.repositories.oauthClients.update(existing.realmId, id, {
-    clientSecretHash: hash,
-  });
-
-  // Best-effort: the new secret hash is already committed and the old one
-  // invalidated, so a failing event write must not 500 and lose the one-time
-  // plaintext (the client would be locked out of its own secret).
-  await emitClientEventBestEffort(
-    fastify,
-    request,
-    'urn:qauth:event:client.secret_rotated:v1-rc.0',
-    {},
-    { developerId, client: updated }
-  );
-
-  const policy = await resolveClientPolicy(fastify, updated);
-  return { client: updated, policy, clientSecret: plaintext };
 }
