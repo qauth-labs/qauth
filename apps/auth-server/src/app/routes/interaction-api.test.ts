@@ -149,7 +149,10 @@ import {
   browserSessionsCookie,
   createBrowserSessionFixture,
 } from '../../testing/browser-sessions';
-import { createMemoryInteractionRedis } from '../../testing/interaction-redis';
+import {
+  createMemoryInteractionRedis,
+  type MemoryInteractionRedis,
+} from '../../testing/interaction-redis';
 import { leavePageTarget } from '../../testing/leave-page';
 import { testPolicyStore } from '../../testing/realm-policies';
 import { supplyRequestRealm, testRealm } from '../../testing/request-realm';
@@ -851,6 +854,141 @@ describe('the answer, through the engine (#616)', () => {
     });
     expect(response.json()).not.toHaveProperty('interaction.notice');
     expect(await browser.read(id)).not.toHaveProperty('notice');
+  });
+});
+
+describe('a form post the server refuses with 429 or 503 (#1369)', () => {
+  /** A form post answering the identifier step with `csrf`. */
+  const identifierForm = (csrf: string) =>
+    `type=${encodeURIComponent(IDENTIFIER)}&csrf=${csrf}&login_hint=alice%40example.com`;
+
+  /** The engine refuses the next round for `reason`, with a wait for `throttled`. */
+  function refuseNextRound(reason: 'throttled' | 'unavailable', retryAfterSeconds = 42) {
+    engine.advance.mockResolvedValueOnce({
+      kind: 'refused',
+      reason,
+      ...(reason === 'throttled' ? { retryAfterSeconds } : {}),
+      transaction: PASSWORD_ROUND.transaction,
+    });
+  }
+
+  it('goes back to the ceremony page, whose next read shows the wait once, at the same step and CSRF value', async () => {
+    refuseNextRound('throttled');
+    const browser = new Browser();
+    const id = await browser.start();
+    const { csrf } = await browser.read(id);
+    const response = await browser.send(id, 'answer', identifierForm(csrf));
+
+    expect(response.statusCode, response.body).toBe(303);
+    expect(response.headers.location).toBe(`${ORIGIN}${CEREMONY_PAGE_PREFIX}${id}`);
+    expect(response.headers['retry-after']).toBeUndefined();
+    expect(response.headers['cache-control']).toBe('no-store');
+    expect(response.body).toBe('');
+    const read = await app.inject({ method: 'GET', url: `${INTERACTION_API_PREFIX}/${id}` });
+    expect(read.json()).toMatchObject({
+      step: IDENTIFIER,
+      csrf,
+      notice: 'throttled',
+      retryAfter: 42,
+    });
+    // The read is the contract's Interaction.
+    const validate = componentValidator(INTERACTION_OPENAPI).schema('Interaction');
+    expect(validate(read.json()), describeErrors(validate)).toBe(true);
+    // Shown once.
+    const again = await browser.read(id);
+    expect(again).not.toHaveProperty('notice');
+    expect(again).not.toHaveProperty('retryAfter');
+    expect(eventTypes()).not.toContain('urn:qauth:event:request.csrf_rejected:v1-rc.0');
+  });
+
+  it('says the service could not answer, with no wait', async () => {
+    refuseNextRound('unavailable');
+    const browser = new Browser();
+    const id = await browser.start();
+    const { csrf } = await browser.read(id);
+    const response = await browser.send(id, 'answer', identifierForm(csrf));
+
+    expect(response.statusCode, response.body).toBe(303);
+    expect(response.headers.location).toBe(`${ORIGIN}${CEREMONY_PAGE_PREFIX}${id}`);
+    expect(response.headers['retry-after']).toBeUndefined();
+    const read = await browser.read(id);
+    expect(read).toMatchObject({ step: IDENTIFIER, csrf, notice: 'unavailable' });
+    expect(read).not.toHaveProperty('retryAfter');
+  });
+
+  it('carries a wait longer than a day as a day', async () => {
+    refuseNextRound('throttled', 200_000);
+    const browser = new Browser();
+    const id = await browser.start();
+    await browser.send(id, 'answer', identifierForm((await browser.read(id)).csrf));
+    expect(await browser.read(id)).toMatchObject({ notice: 'throttled', retryAfter: 86_400 });
+  });
+
+  it('lets the same step be answered again with its CSRF value, and the next state drops the notice', async () => {
+    refuseNextRound('throttled');
+    const browser = new Browser();
+    const id = await browser.start();
+    const { csrf } = await browser.read(id);
+    await browser.send(id, 'answer', identifierForm(csrf));
+
+    engine.advance.mockResolvedValueOnce(PASSWORD_ROUND);
+    const retried = await browser.send(id, 'answer', identifierForm(csrf));
+    expect(retried.statusCode, retried.body).toBe(303);
+    const read = await browser.read(id);
+    expect(read).toMatchObject({ step: PASSWORD });
+    expect(read).not.toHaveProperty('notice');
+    expect(read).not.toHaveProperty('retryAfter');
+  });
+
+  it('keeps the problem document for a JSON answer, and no read carries the refusal', async () => {
+    refuseNextRound('throttled');
+    const browser = new Browser();
+    const id = await browser.start();
+    const response = await browser.send(id, 'answer', {
+      type: IDENTIFIER,
+      csrf: (await browser.read(id)).csrf,
+      login_hint: 'alice@example.com',
+    });
+    expect(response.statusCode).toBe(429);
+    expect(response.json()).toMatchObject({ code: 'too_many_requests' });
+    expect(await browser.read(id)).not.toHaveProperty('notice');
+  });
+
+  it('gives the turn back when the store fails after the refusal took it', async () => {
+    const browser = new Browser();
+    const id = await browser.start();
+    const { csrf } = await browser.read(id);
+    const redis = app.redis as unknown as MemoryInteractionRedis;
+    const get = vi.mocked(redis.get);
+    engine.advance.mockImplementationOnce(async () => {
+      // A store failed, and it fails once more just after the refusal takes
+      // the turn, as it reads the record again.
+      redis.beforeNextGetdel(
+        () => true,
+        async () => {
+          get.mockRejectedValueOnce(new Error('the store is down'));
+        }
+      );
+      return { kind: 'refused', reason: 'unavailable', transaction: PASSWORD_ROUND.transaction };
+    });
+    const refused = await browser.send(id, 'answer', identifierForm(csrf));
+    // Nothing was kept: the problem document, as before.
+    expect(refused.statusCode, refused.body).toBe(503);
+
+    // The interaction still has its turn: the same answer goes on.
+    engine.advance.mockResolvedValueOnce(PASSWORD_ROUND);
+    const retried = await browser.send(id, 'answer', identifierForm(csrf));
+    expect(retried.statusCode, retried.body).toBe(303);
+    expect(engine.advance).toHaveBeenCalledTimes(2);
+    expect(await browser.read(id)).toMatchObject({ step: PASSWORD });
+  });
+
+  it('answers any other refusal of a form post as it did', async () => {
+    const browser = new Browser();
+    const id = await browser.start();
+    const response = await browser.send(id, 'answer', identifierForm('x'));
+    expect(response.statusCode).toBe(403);
+    expect(response.json()).toMatchObject({ code: 'forbidden' });
   });
 });
 
@@ -1965,6 +2103,74 @@ describe('the rate limits (#616)', () => {
     expect(sixth.statusCode).toBe(429);
     expect((await browser.send(id, 'answer', identifier)).statusCode).toBe(403);
     expect(engine.advance).not.toHaveBeenCalled();
+  });
+
+  it('sends a form post past the sign-in form budget back to its page, whose read shows the wait (#1369)', async () => {
+    const browser = new Browser();
+    const id = await browser.start();
+    engine.advance.mockResolvedValue(PASSWORD_ROUND);
+    // The identifier, which carries no credential, leads to the password step.
+    const identifier = await browser.send(
+      id,
+      'answer',
+      `type=${encodeURIComponent(IDENTIFIER)}&csrf=${(await browser.read(id)).csrf}&login_hint=alice%40example.com`
+    );
+    expect(identifier.statusCode, identifier.body).toBe(303);
+    // Five answers that carry a credential pass the limit, each a new state.
+    for (let n = 0; n < 5; n += 1) {
+      const { csrf } = await browser.read(id);
+      const answered = await browser.send(
+        id,
+        'answer',
+        `type=${encodeURIComponent(PASSWORD)}&csrf=${csrf}&password=guess`
+      );
+      expect(answered.statusCode, answered.body).toBe(303);
+    }
+    const { csrf } = await browser.read(id);
+    const sixth = await browser.send(
+      id,
+      'answer',
+      `type=${encodeURIComponent(PASSWORD)}&csrf=${csrf}&password=guess`
+    );
+    expect(sixth.statusCode, sixth.body).toBe(303);
+    expect(sixth.headers.location).toBe(`${ORIGIN}${CEREMONY_PAGE_PREFIX}${id}`);
+    expect(engine.advance).toHaveBeenCalledTimes(6);
+    const shown = (await read(id)).json() as { notice?: string; retryAfter?: number };
+    expect(shown).toMatchObject({ step: PASSWORD, csrf, notice: 'throttled' });
+    expect(shown.retryAfter).toBeGreaterThanOrEqual(1);
+    expect(shown.retryAfter).toBeLessThanOrEqual(900);
+
+    // A post the flow cookie does not prove keeps nothing: the problem
+    // document, as before, and nothing on the person's page.
+    const stranger = await new Browser().send(
+      id,
+      'answer',
+      `type=${encodeURIComponent(PASSWORD)}&csrf=${csrf}&password=guess`
+    );
+    expect(stranger.statusCode).toBe(429);
+    expect(stranger.headers['retry-after']).toBeDefined();
+    expect(stranger.json()).toMatchObject({ code: 'too_many_requests' });
+    expect((await read(id)).json()).not.toHaveProperty('notice');
+
+    // Nor does a post of another origin that carries the person's cookie, as
+    // a same-site page's would: the limit refuses before the route checks the
+    // origin, so the refusal is kept only once the origin is the realm's.
+    const foreignHeaders: Record<string, string>[] = [
+      { 'sec-fetch-site': 'same-site' },
+      { origin: 'https://evil.example' },
+      {},
+    ];
+    for (const headers of foreignHeaders) {
+      const foreign = await browser.send(
+        id,
+        'answer',
+        `type=${encodeURIComponent(PASSWORD)}&csrf=${csrf}&password=guess`,
+        headers
+      );
+      expect(foreign.statusCode, JSON.stringify(headers)).toBe(429);
+      expect(foreign.json()).toMatchObject({ code: 'too_many_requests' });
+      expect((await read(id)).json()).not.toHaveProperty('notice');
+    }
   });
 
   /** A step read from `remoteAddress`, as the ceremony app's server or any caller makes it. */

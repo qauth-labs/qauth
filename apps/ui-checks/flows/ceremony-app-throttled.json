@@ -1,0 +1,25 @@
+{
+  "page": "ceremony-app/start",
+  "description": "A throttled sign-in with JavaScript off (#1369): the identifier step at the contract's example interaction, where the stub Interaction API throttles the address. The form post comes back to the sign-in page with a 303, as the auth server answers one, and the page shows the wait the step read names above the step, ready to answer again. The address is not filled in again: the step read carries no personal data.",
+  "steps": [
+    { "goto": "/ui/interaction/aW50ZXJhY3Rpb24taWQtb2YtMzItcmFuZG9tLWJ5dGU" },
+    { "expect": { "heading": "Sign in" } },
+    { "fill": { "label": "Email address", "value": "throttled@example.com" } },
+    { "submit": "Continue" },
+    {
+      "expect": {
+        "url": "/ui/interaction/dGhyb3R0bGVkLWlkZW50aWZpZXItaW50ZXJhY3Rpb24",
+        "heading": "Sign in",
+        "text": "You can try again in 30 seconds."
+      }
+    },
+    { "fill": { "label": "Email address", "value": "alice@example.com" } },
+    { "submit": "Continue" },
+    {
+      "expect": {
+        "url": "/ui/interaction/cGFzc3dvcmQtc3RlcC1pbnRlcmFjdGlvbi1vZi0zMmI",
+        "heading": "Enter your password"
+      }
+    }
+  ]
+}

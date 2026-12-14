@@ -9,6 +9,7 @@ import type { ClientDisplay } from '@qauth-labs/shared-interaction-client';
 import {
   ceremonyPagePath,
   isTraceId,
+  type RefusalNotice,
   type StepNotice,
 } from '@qauth-labs/shared-interaction-contract';
 import type { FastifyReply, FastifyRequest } from 'fastify';
@@ -101,9 +102,16 @@ import { emitUserEvent } from './user-events';
  * | {@link cancelInteraction}          | the id, the flow cookie, the CSRF value|
  * | {@link switchInteractionUser}      | the id, the flow cookie, the CSRF value|
  * | {@link setInteractionLocale}       | the id, the flow cookie, the CSRF value|
+ * | {@link noteAnswerRefusal}          | the id, the flow cookie, the CSRF value|
+ *
+ * (The answer route checks the realm origin before it calls
+ * {@link noteAnswerRefusal} too.)
  *
  * (The answer and cancel routes check the same origin first, #616; the answer
- * route makes the switch, #619, with the same checks in the same order, #964.)
+ * route makes the switch, #619, with the same checks in the same order, #964.
+ * A form post the answer route refused with `429` or `503` leaves its refusal
+ * for the next step read only when the flow cookie and the CSRF value pass,
+ * and is refused as it was otherwise, #1369.)
  * The CSRF
  * value (`interaction-csrf.ts`) is checked after the flow cookie: a value
  * that is not the current step view's is refused with a generic `403`
@@ -201,12 +209,19 @@ export interface InteractionView {
   readonly upstreamLink?: { readonly provider: string; readonly name: string };
   /**
    * The step's notice, for the one read that shows it: why the sign-in went
-   * back to its first step (#1081), or that the answer took a recovery code
-   * (#650). The step read that took it ({@link readInteractionStep} with
-   * `takeNotice`), or the result of the JSON answer it is about. Absent from
-   * every other view.
+   * back to its first step (#1081), that the answer took a recovery code
+   * (#650), or why the server refused a form post to the step (#1369). The
+   * step read that took it ({@link readInteractionStep} with `takeNotice`),
+   * or the result of the JSON answer it is about. Absent from every other
+   * view.
    */
   readonly notice?: StepNotice;
+  /**
+   * With the notice `throttled` (#1369): the wait, in seconds, that the
+   * refused form post's `Retry-After` named. The step read shows it as
+   * `retryAfter`.
+   */
+  readonly retryAfter?: number;
   /**
    * The id the server logged the request under that refused the current
    * step (#1106), while the step holds an `error`: the step read shows it
@@ -730,7 +745,9 @@ async function locateAnswerable(
  * binding the request was checked against: burn first, then bind. `null` when
  * the request lost a race: another request holds the turn, or the
  * interaction moved on or ended (a turn taken for a later state is given
- * back).
+ * back). A store that fails after the turn was taken gets the turn back
+ * before the error goes on (#1369): otherwise the interaction would hold no
+ * turn once the store answers again, and every later answer would be stale.
  */
 async function takeBound<Record extends InteractionRecord>(
   request: FastifyRequest,
@@ -741,7 +758,17 @@ async function takeBound<Record extends InteractionRecord>(
   const { realmId, ref, flowBinding } = bound.record;
   const turn = await takeInteractionTurn(redis, request.log, realmId, bound.idHash);
   if (turn === null) return null;
-  const current = await readInteractionRecord(redis, request.log, realmId, bound.idHash);
+  let current: InteractionRecord | null;
+  try {
+    current = await readInteractionRecord(redis, request.log, realmId, bound.idHash);
+  } catch (error) {
+    // The turn taken goes back as it was, unless another is there already;
+    // the located record's deadline bounds it.
+    await bestEffort(request, 'give the turn back', () =>
+      returnInteractionTurn(redis, bound.record, bound.idHash, turn)
+    );
+    throw error;
+  }
   // The same reference is the same interaction, whose purpose never changes.
   if (current === null || current.ref !== ref || current.purpose !== bound.record.purpose) {
     return null;
@@ -1225,10 +1252,13 @@ export async function readInteractionStep(
   const { record, idHash } = await locate(request, id);
   const view = viewOf(record);
   if (options.takeNotice !== true) return view;
-  // The notice a form post left (#1081, #650) is shown by one read only:
-  // this one takes it, whoever reads.
+  // The notice a form post left (#1081, #650, #1369) is shown by one read
+  // only: this one takes it, whoever reads.
   const notice = await takeRestartNotice(request.server.redis, request.log, record, idHash);
-  return notice === undefined ? view : { ...view, notice };
+  if (notice === undefined) return view;
+  return notice === 'throttled' && record.noticeRetryAfter !== undefined
+    ? { ...view, notice, retryAfter: record.noticeRetryAfter }
+    : { ...view, notice };
 }
 
 /**
@@ -1369,7 +1399,7 @@ async function shownOnceCodes(
     await returnInteractionTurn(redis, current, idHash, current.revision);
     throw new AlreadyShownError();
   }
-  const { restartNotice: _taken, ...kept } = current;
+  const { restartNotice: _taken, noticeRetryAfter: _wait, ...kept } = current;
   let written: boolean;
   try {
     written = await writeInteractionState(redis, idHash, {
@@ -1898,13 +1928,21 @@ async function settleAnswer(
 }
 
 /**
- * `taken` without the restart notice (#1081) and the trace id (#1106) of its
- * state: a next state keeps neither, and writes its own.
+ * `taken` without the restart notice (#1081), its wait (#1369) and the trace
+ * id (#1106) of its state: a next state keeps none of them, and writes its
+ * own.
  */
 function withoutStateNotes(taken: AnswerableInteractionRecord): AnswerableInteractionRecord {
-  if (taken.restartNotice === undefined && taken.traceId === undefined) return taken;
+  if (
+    taken.restartNotice === undefined &&
+    taken.noticeRetryAfter === undefined &&
+    taken.traceId === undefined
+  ) {
+    return taken;
+  }
   const rest = { ...taken };
   delete rest.restartNotice;
+  delete rest.noticeRetryAfter;
   delete rest.traceId;
   return rest;
 }
@@ -2087,7 +2125,7 @@ export async function setInteractionLocale(
   }
   const taken = await takeBound(request, bound);
   if (taken === null) return { kind: 'stale' };
-  const { restartNotice: _shown, ...kept } = taken;
+  const { restartNotice: _shown, noticeRetryAfter: _wait, ...kept } = taken;
   const next: InteractionRecord = { ...kept, locale: choice.locale };
   let written: boolean;
   try {
@@ -2099,6 +2137,77 @@ export async function setInteractionLocale(
   }
   if (!written) refuse(request, 'expired');
   return { kind: 'set', view: viewOf(next) };
+}
+
+/**
+ * Why the server refused a form post to the current step (#1369), as the
+ * next step read says it: too many attempts, with the wait in seconds, or a
+ * store the answer needs that could not answer.
+ */
+export type AnswerRefusal =
+  | { readonly notice: Extract<RefusalNotice, 'throttled'>; readonly retryAfter: number }
+  | { readonly notice: Extract<RefusalNotice, 'unavailable'> };
+
+/**
+ * Keep the refusal of a form post for the next step read (#1369). The answer
+ * route refused the post with `429` or `503` and answers it with `303` back
+ * to the ceremony page, whose step read shows the refusal once, as it shows a
+ * restart notice (#1081): a page without JavaScript then shows the wait, or
+ * that the service could not answer, on the step instead of a problem
+ * document.
+ *
+ * It answers nothing. As a language choice does ({@link setInteractionLocale}),
+ * it takes the interaction's turn, writes the same state at the same revision
+ * with the refusal as its notice, and gives the turn back in the same write:
+ * the step, its CSRF value and the interaction's deadline stay as they were,
+ * and the step's own form answers it again once the wait is over.
+ *
+ * Only the browser that owns the interaction, answering the step it shows,
+ * leaves a refusal: the flow cookie must bind the interaction and the CSRF
+ * value must be the current step view's. Anything else keeps nothing, and is
+ * neither refused nor audited here: the caller answers the refusal as it is,
+ * a problem document, as it answered every refusal before. So a request that
+ * holds only the interaction id cannot put a refusal on another person's page.
+ *
+ * @returns whether the refusal was kept: `false` for an id that names no live
+ *   interaction, a flow cookie that does not bind it, an interaction a mailed
+ *   pass opened, which nothing answers, another CSRF value, and a turn another
+ *   request holds
+ * @throws what the store throws; the turn taken is given back first
+ */
+export async function noteAnswerRefusal(
+  request: FastifyRequest,
+  id: unknown,
+  answer: { readonly csrf: unknown; readonly refusal: AnswerRefusal }
+): Promise<boolean> {
+  let bound: Bound;
+  let taken: InteractionRecord | null;
+  try {
+    bound = await locateBound(request, id);
+    if (bound.record.purpose === 'mailed_pass') return false;
+    if (!matchesInteractionCsrf(bound.record, answer.csrf)) return false;
+    taken = await takeBound(request, bound);
+  } catch (error) {
+    // No live interaction this browser owns: nothing to keep.
+    if (error instanceof InteractionExpiredError) return false;
+    throw error;
+  }
+  if (taken === null) return false;
+  const { restartNotice: _shown, noticeRetryAfter: _wait, ...kept } = taken;
+  const next: InteractionRecord = {
+    ...kept,
+    restartNotice: answer.refusal.notice,
+    ...(answer.refusal.notice === 'throttled'
+      ? { noticeRetryAfter: answer.refusal.retryAfter }
+      : {}),
+  };
+  try {
+    return await writeInteractionState(request.server.redis, bound.idHash, next);
+  } catch (error) {
+    // Nothing was written: the turn goes back, or no answer could take it.
+    await giveTurnBack(request, taken, bound.idHash);
+    throw error;
+  }
 }
 
 /** Who a user switch leaves, and the sessions of theirs the interaction holds. */

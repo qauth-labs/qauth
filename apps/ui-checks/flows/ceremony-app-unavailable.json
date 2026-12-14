@@ -1,0 +1,17 @@
+{
+  "page": "ceremony-app/start",
+  "description": "A sign-in the service cannot answer, with JavaScript off (#1369): the identifier step at the contract's example interaction, where the stub Interaction API answers the address with a 503. The form post comes back to the sign-in page with a 303, as the auth server answers one, and the page says the service is not available, above the step, ready to answer again.",
+  "steps": [
+    { "goto": "/ui/interaction/aW50ZXJhY3Rpb24taWQtb2YtMzItcmFuZG9tLWJ5dGU" },
+    { "expect": { "heading": "Sign in" } },
+    { "fill": { "label": "Email address", "value": "unavailable@example.com" } },
+    { "submit": "Continue" },
+    {
+      "expect": {
+        "url": "/ui/interaction/dW5hdmFpbGFibGUtaWRlbnRpZmllci1zdGVwLW9mMzI",
+        "heading": "Sign in",
+        "text": "Sign-in is not available right now"
+      }
+    }
+  ]
+}

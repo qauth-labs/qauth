@@ -1,6 +1,7 @@
 import type { Interaction } from '@qauth-labs/shared-interaction-client';
 import { Alert } from '@qauth-labs/ui';
-import { useTranslator } from '@qauth-labs/ui/i18n';
+import { type Translator, useTranslator } from '@qauth-labs/ui/i18n';
+import type { ReactElement } from 'react';
 
 import { SIGN_IN_SCRIPT_URL } from '../enhance/scripts';
 import { pageScripts } from '../screens/page-scripts';
@@ -9,6 +10,57 @@ import { IDENTIFIER_STEP, PASSWORD_STEP } from '../screens/sign-in/steps';
 
 /** The notice of a step after an answer that took a recovery code (#650). */
 const RECOVERY_CODE_USED = 'recovery_code_used';
+
+/**
+ * `seconds` in the words of the page's `locale`, as the sign-in script words
+ * a throttled answer's wait (#619): in seconds up to a minute and a half, in
+ * whole minutes, rounded up, beyond it ("in 30 seconds", "in 15 minutes").
+ */
+export function waitInWords(locale: string, seconds: number): string {
+  const inMinutes = seconds > 90;
+  return new Intl.RelativeTimeFormat(locale, { numeric: 'auto' }).format(
+    inMinutes ? Math.ceil(seconds / 60) : seconds,
+    inMinutes ? 'minute' : 'second'
+  );
+}
+
+/**
+ * Why the server refused the form post that sent the person back to this
+ * step (#1369), when the read says so: the same alerts the sign-in script
+ * shows after a JSON answer (`AnswerAlerts`), drawn by the server, so a page
+ * without JavaScript shows them too. `throttled` names the wait the read
+ * carries, in the page's language, or "in a little while" without one;
+ * `unavailable` says the service could not answer. Each names no account,
+ * and the same answer gets the same alert for every identifier (ADR-017
+ * Decision 4). `undefined` for any other notice.
+ */
+function refusalAlert(
+  interaction: Interaction,
+  { t, rich, locale }: Translator
+): ReactElement | undefined {
+  if (interaction.notice === 'unavailable') {
+    return (
+      <Alert variant="error" title={t('ceremony.sign-in.unavailable.title')}>
+        <span>{t('ceremony.sign-in.unavailable.description')}</span>
+      </Alert>
+    );
+  }
+  if (interaction.notice !== 'throttled') return undefined;
+  const seconds = interaction.retryAfter;
+  const wait =
+    typeof seconds === 'number' && Number.isInteger(seconds) && seconds > 0
+      ? waitInWords(locale, seconds)
+      : undefined;
+  return (
+    <Alert variant="warning" title={t('ceremony.sign-in.throttled.title')}>
+      <span>
+        {rich('ceremony.sign-in.throttled.wait', {
+          wait: (chunks) => <span>{wait ?? chunks}</span>,
+        })}
+      </span>
+    </Alert>
+  );
+}
 
 /**
  * The steps before any recovery code: a code never leads to them, so their
@@ -32,9 +84,16 @@ const BEFORE_A_CODE: ReadonlySet<string> = new Set([
  * script, past the steps before a code, holds the notice hidden
  * (`data-notice`) for the script to show. Every other page shows nothing
  * when the read carries no notice.
+ *
+ * After a form post the server refused with `429` or `503`, the read's
+ * notice says why instead (#1369, `refusalAlert`), above whichever step
+ * the form answered.
  */
 export function StepNotice({ interaction }: { readonly interaction: Interaction }) {
-  const { t } = useTranslator();
+  const translator = useTranslator();
+  const refusal = refusalAlert(interaction, translator);
+  if (refusal !== undefined) return refusal;
+  const { t } = translator;
   const text = t('ceremony.notice.recovery-code-used');
   if (interaction.notice === RECOVERY_CODE_USED) return <Alert variant="info">{text}</Alert>;
   const held =

@@ -23,8 +23,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   read, and sends the two credential forms as JSON once: a throttled answer
   then shows the wait its `Retry-After` names and an unavailable service its
   own message, both keeping what was typed, and a sign-in that started again
-  shows why; without JavaScript a throttled or unavailable answer is still
-  the auth server's problem document. "Create account", "Forgot password?",
+  shows why; without JavaScript a throttled or unavailable answer comes back
+  to the same step, which shows the wait or the outage (see Changed).
+  "Create account", "Forgot password?",
   "Use another account" and "Try another way" (each offered method's own
   form, strongest first; never the password beside the identifier step) show
   only while the step read offers them, and a sign-in the app asked for again
@@ -513,6 +514,29 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   (every five minutes) and the purge no longer read the whole `sessions`
   table. It locks `sessions` while it builds them
   ([Upgrades](https://docs.qauth.dev/operate/upgrades/#migration-0097-locks-sessions-while-it-builds-two-indexes)).
+- **A throttled or unavailable sign-in answer shows on the page without
+  JavaScript** ([#1369], ADR-017 Decision 4, ADR-019 Decision 6). A form post
+  that the Interaction API's answer route refuses with `429` (its rate limit
+  or the sign-in engine's throttle) or `503` (a store the engine needs) now
+  gets `303` back to the ceremony page instead of the problem document, once
+  it comes from the realm origin and the flow cookie and the step's CSRF
+  value prove it, and while the interaction store can keep the refusal. The
+  refusal is kept on
+  the interaction, and the next step read carries it once: the `notice` gains
+  `throttled` and `unavailable`, and the read gains the optional `retryAfter`,
+  the wait in seconds the refused answer's `Retry-After` named (at most a
+  day). The step, its CSRF value and the expiry stay as they were. Both are
+  additions to `v1-rc.0`. The ceremony app shows the same message its sign-in
+  script shows after a JSON answer, above whichever step the form answered,
+  with the wait in the page's language. A JSON answer, and a form post the
+  cookie and CSRF value do not prove, still get the problem document. A known
+  and an unknown address get the same page. Without JavaScript the address
+  typed on the first step is not filled in again: the step read carries no
+  personal data. The interaction record's new optional `noticeRetryAfter`
+  joins record version 2, so no migration runs; during a rolling upgrade, a
+  node from before this release reads an interaction that holds a refusal as
+  ended until its next step, as it does a record with the other optional
+  fields that joined version 2.
 
 ### Fixed
 
@@ -7781,6 +7805,7 @@ It adds migrations 0068 and 0069.
 [#1323]: https://github.com/qauth-labs/qauth/issues/1323
 [#1388]: https://github.com/qauth-labs/qauth/issues/1388
 [#1365]: https://github.com/qauth-labs/qauth/issues/1365
+[#1369]: https://github.com/qauth-labs/qauth/issues/1369
 
 ### Deprecated
 

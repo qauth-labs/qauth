@@ -222,8 +222,10 @@ the password page names, and sends the two credential forms as JSON once: a thro
 both keeping what was typed. A JSON answer that starts the sign-in again returns its notice
 (#1081) instead of leaving it in the next read, so the identifier page holds each notice hidden and
 the script shows the one the answer named after the reload. Without JavaScript the forms post as plain HTML forms, the page does
-not say who is signing in, and a throttled or unavailable answer is the auth server's problem
-document.
+not say who is signing in, and a throttled or unavailable answer comes back to the same step with
+`303` ([#1369]): the step read carries the refusal once as its notice, and the page shows the same
+message above the step, the wait in its own language. The address typed on the first step is not
+filled in again, since the step read carries no personal data (ADR-019).
 
 ### Sign-up and verification ([#644])
 
@@ -494,3 +496,4 @@ which a tag rule cannot tell from the static one.
 [#708]: https://github.com/qauth-labs/qauth/issues/708
 [#844]: https://github.com/qauth-labs/qauth/issues/844
 [#1021]: https://github.com/qauth-labs/qauth/issues/1021
+[#1369]: https://github.com/qauth-labs/qauth/issues/1369

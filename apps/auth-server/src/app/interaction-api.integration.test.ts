@@ -41,7 +41,9 @@ import { leavePageTarget } from '../testing/leave-page';
  * on the page of the realm origin that leads on to the client (#619); and no
  * request field moves the redirect. A known and an unknown address read the
  * same after the identifier answer and after a wrong password (#619, ADR-017
- * Decision 4). It also proves #982's: a
+ * Decision 4), and after a password form post the sign-in form budget
+ * throttles, which comes back to the ceremony page with the wait (#1369). It
+ * also proves #982's: a
  * caller whose address is not in CEREMONY_APP_PEERS spends one address budget
  * on step reads, random ids included, and a listed peer's reads each keep the
  * budget of their interaction.
@@ -541,6 +543,62 @@ describe('the Interaction API (#616, real containers)', () => {
       });
       expect(unknown).toEqual(known);
       expect(known.signedIn).toBe(false);
+    });
+
+    /**
+     * Drive the real server for `address` on a sign-in form budget of one
+     * answer with a credential (#1369): the identifier, a wrong password, then
+     * a second password the budget throttles before the engine runs, each a
+     * form post. Answers what the throttled post got and the screen after it,
+     * the wait apart.
+     */
+    async function throttledWalk(address: string) {
+      await boot({ LOGIN_RATE_LIMIT: '1' });
+      const browser = new Browser(port);
+      const id = await browser.start();
+      await browser.post(id, {
+        type: IDENTIFIER,
+        csrf: (await browser.read(id)).csrf,
+        login_hint: address,
+      });
+      const wrong = { type: PASSWORD, password: 'not the password of anyone' };
+      await browser.post(id, { ...wrong, csrf: (await browser.read(id)).csrf });
+      const throttled = await browser.post(id, { ...wrong, csrf: (await browser.read(id)).csrf });
+      const screen = await screenOf(id);
+      const wait = screen['retryAfter'];
+      delete screen['retryAfter'];
+      return {
+        answer: {
+          status: throttled.status,
+          location: String(throttled.headers.location).replace(id, '<id>'),
+          retryAfter: throttled.headers['retry-after'],
+        },
+        screen,
+        wait,
+        again: await screenOf(id),
+      };
+    }
+
+    it('after a throttled password form post: its page, which shows the wait once (#1369)', async () => {
+      const known = await throttledWalk(EMAIL);
+      const unknown = await throttledWalk(UNKNOWN);
+
+      // The post came back to the ceremony page, not a problem document,
+      // and its next read says why, at the same step as before.
+      expect(known.answer).toEqual({
+        status: 303,
+        location: `${ORIGIN}${CEREMONY_PAGE_PREFIX}<id>`,
+        retryAfter: undefined,
+      });
+      expect(known.screen).toMatchObject({
+        step: PASSWORD,
+        error: 'invalid_credentials',
+        notice: 'throttled',
+      });
+      expect(Number.isInteger(known.wait) && (known.wait as number) >= 1).toBe(true);
+      expect(Number.isInteger(unknown.wait) && (unknown.wait as number) >= 1).toBe(true);
+      expect(known.again).not.toHaveProperty('notice');
+      expect(unknown).toEqual({ ...known, wait: unknown.wait });
     });
   });
 

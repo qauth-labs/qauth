@@ -5,6 +5,7 @@ import { signInTransactionSchema } from '@qauth-labs/fastify-plugin-sign-in-engi
 import {
   LOCALE_TAG_MAX_LENGTH,
   LOCALE_TAG_PATTERN,
+  RETRY_AFTER_MAX_SECONDS,
   STEP_NOTICES,
   stepByUrn,
   type StepNotice,
@@ -85,7 +86,8 @@ const INTERACTION_ID_PATTERN = /^[A-Za-z0-9_-]{43}$/;
  * cannot parse. The optional `client` (#629) joined version 2 the same way,
  * and so did an authorization record's optional `upstreamLink` (#670), and
  * the optional `restartNotice` (#1081), and the optional `traceId` (#1106),
- * and the optional `locale` (#1365).
+ * and the optional `locale` (#1365), and the optional `noticeRetryAfter`
+ * (#1369).
  */
 export const INTERACTION_RECORD_VERSION = 2;
 
@@ -376,11 +378,18 @@ const recordFields = {
   /**
    * The notice of this revision's step, kept for the next step read after a
    * form post: why the sign-in went back to its first step (#1081), or that
-   * the answer took a recovery code (#650). That read shows it once, by
-   * taking its turn ({@link takeRestartNotice}). A JSON answer's result
+   * the answer took a recovery code (#650), or why the server refused a form
+   * post to this step (#1369, `noteAnswerRefusal`). That read shows it once,
+   * by taking its turn ({@link takeRestartNotice}). A JSON answer's result
    * shows it itself, and the record keeps none. The next state drops it.
    */
   restartNotice: z.enum(STEP_NOTICES).optional(),
+  /**
+   * With the notice `throttled` (#1369): the wait the refused form post's
+   * `Retry-After` named, in seconds, which the read that shows the notice
+   * returns as `retryAfter`. Dropped with the notice.
+   */
+  noticeRetryAfter: z.int().min(1).max(RETRY_AFTER_MAX_SECONDS).optional(),
   /**
    * The id the server logged the request under that wrote the current step
    * with an `error` (#1106; ADR-019 Decision 7): an answer the engine

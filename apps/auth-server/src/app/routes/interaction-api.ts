@@ -18,10 +18,11 @@ import {
   QR_CODE_LABEL,
   RECOVERY_CODES_CONTENT_DISPOSITION,
   recoveryCodesFile,
+  RETRY_AFTER_MAX_SECONDS,
   type StepNotice,
   totpKeyFile,
 } from '@qauth-labs/shared-interaction-contract';
-import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
+import type { FastifyError, FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 
 import { env } from '../../config/env';
 import {
@@ -71,12 +72,14 @@ import {
 } from '../helpers/end-session';
 import {
   answerInteraction,
+  type AnswerRefusal,
   cancelInteraction,
   continueAtStep,
   type InteractionAnswerTarget,
   type InteractionDecision,
   type InteractionState,
   type InteractionView,
+  noteAnswerRefusal,
   readInteractionPersonalData,
   readInteractionStep,
   readRecoveryCodes,
@@ -180,7 +183,13 @@ import { emitUserEvent } from '../helpers/user-events';
  * a final redirect that leaves the realm origin gets a page of the realm
  * origin that leads on there (`leave-page.ts`, #619), since the ceremony
  * page's `form-action 'self'` would block the `303`. The page needs no
- * JavaScript either way. Both targets are built from the interaction record and the
+ * JavaScript either way. A form post refused with `429` or `503` (the
+ * answer's rate limit, the engine's throttle or a store it needs) gets `303`
+ * back to the ceremony page too, once the realm origin, the flow cookie and
+ * the CSRF value prove it (#1369): its refusal is kept for the next step read, which shows
+ * it once as the notice `throttled`, with the wait as `retryAfter`, or
+ * `unavailable`, so a page without JavaScript shows it on the step. Any other
+ * form post, and every JSON answer, gets the problem document. Both targets are built from the interaction record and the
  * realm row, never from the request (`helpers/interaction-redirect.ts`), once
  * the authorization request it holds is checked again
  * (`helpers/authorization-interaction.ts`, #628).
@@ -322,9 +331,10 @@ function stepRead(view: InteractionView) {
     // Where a form answer that finishes sends the browser: the page allows it
     // in `form-action` (helpers/form-action.ts).
     ...(view.formAction === undefined ? {} : { formAction: view.formAction }),
-    // Why the sign-in is back at its first step (#1081), on the one read
-    // that shows it.
+    // Why the sign-in is back at its first step (#1081), or why a form post
+    // was refused (#1369), on the one read that shows it.
     ...(view.notice === undefined ? {} : { notice: view.notice }),
+    ...(view.retryAfter === undefined ? {} : { retryAfter: view.retryAfter }),
     // The request that refused the step (#1106), with its `error`: the page
     // shows it, so an operator can find that request in the log.
     ...(view.traceId === undefined ? {} : { trace_id: view.traceId }),
@@ -500,6 +510,76 @@ function respond(
 /** The absolute URL of the interaction's ceremony page, on the realm's issuer. */
 function ceremonyPageUrl(request: FastifyRequest): string {
   return buildRealmUrl(requestRealm(request), ceremonyPagePath(interactionIdOf(request)));
+}
+
+/**
+ * What a refused form post's next step read says (#1369): `throttled` for a
+ * `429`, with the wait its `Retry-After` names in whole seconds, at least one
+ * and at most {@link RETRY_AFTER_MAX_SECONDS}; `unavailable` for a `503`.
+ * `undefined` for any other status, for a `429` without a wait in seconds,
+ * and for a request that is not a form post this module's parser read: a
+ * JSON answer, or a request refused before its body was read.
+ */
+export function formAnswerRefusalOf(
+  request: FastifyRequest,
+  reply: FastifyReply,
+  error: FastifyError | Error
+): AnswerRefusal | undefined {
+  if (parsedBodies.get(request)?.encoding !== 'form') return undefined;
+  const status = (error as { statusCode?: unknown }).statusCode;
+  if (status === 503) return { notice: 'unavailable' };
+  if (status !== 429) return undefined;
+  const header = reply.getHeader('retry-after');
+  const raw = Array.isArray(header) ? header[0] : header;
+  // The answer's rate limit and the engine send whole seconds; anything
+  // else (an HTTP date, nothing) carries no wait the read could name.
+  const seconds =
+    typeof raw === 'number' ? raw : /^\d{1,10}$/.test(String(raw)) ? Number(raw) : NaN;
+  if (!Number.isFinite(seconds)) return undefined;
+  return {
+    notice: 'throttled',
+    retryAfter: Math.min(RETRY_AFTER_MAX_SECONDS, Math.max(1, Math.ceil(seconds))),
+  };
+}
+
+/**
+ * The answer route's error handler (#1369). A form post refused with `429`
+ * or `503` ({@link formAnswerRefusalOf}) keeps its refusal for the next step
+ * read (`noteAnswerRefusal`), once it proves what an answer proves: the
+ * realm origin, checked first as the route checks it (#616), then the flow
+ * cookie and the CSRF value. It then gets `303` back to the ceremony page,
+ * which shows the refusal on the step: a page without JavaScript would
+ * otherwise show the browser a problem document. The answer's rate limit
+ * refuses before the route's own origin check runs, so this handler makes
+ * it. Every other error, and a refusal that could not be kept, goes on to
+ * the app's error handler as it is.
+ */
+async function answerErrorHandler(
+  error: FastifyError,
+  request: FastifyRequest,
+  reply: FastifyReply
+) {
+  const refusal = formAnswerRefusalOf(request, reply, error);
+  if (refusal === undefined) throw error;
+  // Another origin's post keeps nothing, and is refused as it was.
+  if (!comesFromRealmOrigin(request.headers, requestRealm(request), 'required')) throw error;
+  let kept = false;
+  try {
+    kept = await noteAnswerRefusal(request, interactionIdOf(request), {
+      csrf: memberOf(request.body, 'csrf'),
+      refusal,
+    });
+  } catch (noteError) {
+    request.log.warn({ err: noteError }, 'the refusal of a form answer was not kept');
+  }
+  if (!kept) throw error;
+  request.log.warn(
+    { err: error, statusCode: error.statusCode, answerRefused: refusal.notice },
+    'form answer refused: the next step read shows it'
+  );
+  // The `303` asks for no wait of its own: the page it leads to names it.
+  reply.removeHeader('retry-after');
+  return reply.redirect(ceremonyPageUrl(request), 303);
 }
 
 /**
@@ -1004,6 +1084,7 @@ export default async function (fastify: FastifyInstance) {
         'x-qauth-errors': [400, 403, 410, 413, 415, 429, 503],
       },
       config: { surface: 'browser', rateLimit: answerRateLimit },
+      errorHandler: answerErrorHandler,
     },
     async (request, reply) => {
       const receivedAt = Date.now();

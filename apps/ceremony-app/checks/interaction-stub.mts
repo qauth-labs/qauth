@@ -137,7 +137,13 @@
  *
  * - The identifier: `throttled@example.com` is throttled (`429`, with
  *   `Retry-After: 30`), `unavailable@example.com` finds the service down
- *   (`503`), and any other address goes on to the password step.
+ *   (`503`), and any other address goes on to the password step. A JSON
+ *   answer gets the refusal as a problem document; a form post at an
+ *   identifier step that offers no alternatives, as the example
+ *   interaction's, gets `303` to that step with the refusal
+ *   as its notice (`THROTTLED_ID`, `UNAVAILABLE_ID`), as the auth server
+ *   answers one (#1369). Every other refused form post, which no flow
+ *   sends, gets the problem document.
  * - The password: `correct horse battery staple` signs in, which sends the
  *   browser to the client (`CLIENT_CALLBACK`); `listed horse battery
  *   staple`, a password on the breach list, leads to the forced update's
@@ -277,6 +283,14 @@ export const LANGUAGE_PASSWORD_ID = 'bGFuZ3VhZ2UtY2hvaWNlLXBhc3N3b3JkLTMyLWJ5dGU
 
 /** An interaction at the password step after a wrong password. */
 export const PASSWORD_REFUSED_ID = 'cGFzc3dvcmQtcmVmdXNlZC1pbnRlcmFjdGlvbi0zMmI';
+
+/**
+ * The example interaction's identifier step after a form post the server
+ * refused (#1369): too many attempts, with a wait of 30 seconds, and a
+ * service that could not answer. The read carries the refusal as its notice.
+ */
+export const THROTTLED_ID = 'dGhyb3R0bGVkLWlkZW50aWZpZXItaW50ZXJhY3Rpb24';
+export const UNAVAILABLE_ID = 'dW5hdmFpbGFibGUtaWRlbnRpZmllci1zdGVwLW9mMzI';
 
 /** An interaction at the identifier step of a sign-in asked for again. */
 export const AGAIN_ID = 'c2lnbi1pbi1hZ2Fpbi1pbnRlcmFjdGlvbi1vZi0zMmI';
@@ -928,6 +942,8 @@ function setupRead(
 
 const INTERACTIONS: ReadonlyMap<string, StepRead> = new Map([
   [INTERACTION_ID, stepRead('identifier', 'enabled')],
+  [THROTTLED_ID, stepRead('identifier', 'enabled', [], { notice: 'throttled', retryAfter: 30 })],
+  [UNAVAILABLE_ID, stepRead('identifier', 'enabled', [], { notice: 'unavailable' })],
   [DARK_MODE_OFF_ID, stepRead('identifier', 'disabled')],
   [UNKNOWN_STEP_ID, stepRead('not_a_step', 'enabled')],
   [PASSWORD_ID, stepRead('password', 'enabled', ['identifier'])],
@@ -1660,6 +1676,13 @@ async function answer(
     return problem(response, 400, 'invalid_answer');
   }
   const outcome = outcomeOf(id, read, fields ?? {}, state);
+  const refusedPage =
+    json || outcome.kind !== 'problem' ? undefined : refusedFormPage(read, outcome);
+  if (refusedPage !== undefined) {
+    response.writeHead(303, { location: page(refusedPage) });
+    response.end();
+    return;
+  }
   if (outcome.kind === 'problem') {
     return problem(
       response,
@@ -1684,6 +1707,22 @@ async function answer(
   }
   response.writeHead(303, { location: outcome.location });
   response.end();
+}
+
+/**
+ * Where a form post that the stub refused with `429` or `503` goes back to
+ * (#1369), at an identifier step that offers no alternatives, as the example
+ * interaction's: that step, whose read carries the refusal as its notice.
+ * `undefined` for any other step or refusal.
+ */
+function refusedFormPage(
+  read: StepRead,
+  outcome: Extract<Outcome, { kind: 'problem' }>
+): string | undefined {
+  if (read.step !== IDENTIFIER || read.alternatives.length > 0) return undefined;
+  if (outcome.status === 429) return THROTTLED_ID;
+  if (outcome.status === 503) return UNAVAILABLE_ID;
+  return undefined;
 }
 
 /** The cancel of an interaction: its CSRF value, then the client with `access_denied`. */
