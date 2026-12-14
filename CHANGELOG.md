@@ -462,6 +462,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **`@qauth-labs/resource-guard` checks the `act` chain in every mode**
+  ([#667]). A token whose chain is deeper than `maxActDepth` (4 by default),
+  or has a link that is not an object naming its actor in `sub`, is refused
+  with `401 invalid_token`, with `dpop: 'off'` too and by the standalone
+  `JwtValidator` and `IntrospectionValidator`, where 0.2 accepted it; QAuth
+  mints neither. In introspection mode, an answer that names another chain
+  than the token carries is refused. `ValidatedToken` gains a required
+  `actors` list, so code that builds one itself adds `actors: []`, and
+  `BearerErrorCode` gains `invalid_dpop_proof` and `use_dpop_nonce`.
 - **`regenerate-secret` can keep the old secret** ([#606]).
   `POST /developer/v1-rc.0/clients/{clientId}/regenerate-secret` and the
   deprecated `POST /api/clients/:id/regenerate-secret` still replace the

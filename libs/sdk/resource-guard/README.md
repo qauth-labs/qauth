@@ -702,7 +702,11 @@ A proof is accepted once: the guard records its key and `jti` for three
 minutes and one second, the longest it could pass the `iat` check here or at
 an instance whose clock is a minute behind, and refuses it again. The default
 store is in this process's memory and holds up to 100,000 proofs; while it is
-full of live ones it refuses new proofs rather than forget one. A resource
+full of live ones it refuses new proofs rather than forget one. That is room
+for about 550 DPoP requests a second, sustained: size it for the traffic with
+`new MemoryDpopReplayStore({ maxEntries })` (requests a second × 181), and keep
+a rate limit in front of the resource, since one client that floods it with
+valid proofs fills the store for everyone. A resource
 served by several instances shares one store, or a proof replayed at another
 instance passes there. Give the guard a `DpopReplayStore`, whose `record` must
 check and write in one step; with Redis, `SET … NX PX` does:
@@ -730,7 +734,9 @@ A store that fails, or takes more than 250 ms, refuses the proof
 With `dpopNonces`, every proof must carry a nonce the resource handed out
 (RFC 9449 §9). A proof without one, or with a stale one, is answered `401`
 `use_dpop_nonce` with the nonce in a `DPoP-Nonce` header, and the client's
-retry carries it. `createDpopNonceSource` derives each minute's nonce from a
+retry carries it. A nonce source that fails, takes more than 250 ms, or hands
+out a value that is not a nonce refuses the proof
+(`nonce-source-unavailable`). `createDpopNonceSource` derives each minute's nonce from a
 secret of at least 32 bytes, so every instance with the same secret accepts the
 others' nonces and nothing is stored:
 
@@ -765,8 +771,11 @@ by default, the most QAuth mints; any delegated token when `allowDelegation`
 is `false`, for a resource that acts only for the client that holds the
 token; and a link that is not an object naming its actor in `sub`, rather than
 skip it and name the wrong actor as current. QAuth's introspection answer
-carries no `act`, so in introspection mode the chain is read from the token;
-with `introspectionLocalCheck: false`, from the answer alone.
+carries no `act`, so in introspection mode the chain is read from the token,
+and an answer that names one must name the same; with `introspectionLocalCheck:
+false`, or while the key set cannot be fetched, from the token too when it is
+a JWS the authorization server answered active for, and from the answer alone
+when it is not.
 
 `readActChain(act)` reads a chain without refusing anything, by the rule of
 QAuth's audit log and the shared `agent/act-chain` vectors.
@@ -843,7 +852,11 @@ try {
   security-event endpoint's answer (see [Retired keys](#retired-keys-and-the-deny-list)).
 - `guard.denyKid(kid)` / `guard.isKidDenied(kid)` / `guard.deniedKids()` — the deny-list.
 - `new DpopProofVerifier({ algorithms, replayStore, nonces }).verify(…)` — the
-  proof check alone, for a host that wires the validators itself.
+  proof check alone, for a host that wires the validators itself. At a
+  resource, pass `accessToken` with `expectedThumbprint`, the token's
+  `cnf.jkt` (the verifier refuses one without the other), and build `url`
+  with `dpopRequestUrl(origin, target)` from the resource's own origin, never
+  the `Host` header.
 
 ## Security model
 

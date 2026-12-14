@@ -89,11 +89,12 @@ export interface ValidatedToken {
 
 /**
  * One actor of a delegated token's `act` chain (RFC 8693 §4.1, ADR-014 §3).
- * QAuth names the actor's `client_id` in `sub`, and its own issuer
- * identifier in `iss`: the pair identifies the actor.
+ * In a token-exchange token QAuth names the actor's `client_id` in `sub`, and
+ * no `iss`: the actor is a client of the token's own issuer. An admin
+ * act-chain token names the acting user in `sub`, with its issuer in `iss`.
  */
 export interface TokenActor {
-  /** The actor's identifier at its issuer: a `client_id` in QAuth's tokens. */
+  /** The actor's identifier at its issuer: a `client_id` in a token-exchange token. */
   sub: string;
   /** The issuer of `sub`, when the link names one. */
   iss?: string;
