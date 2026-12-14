@@ -39,8 +39,8 @@ export function TotpScreen(props: ScreenProps) {
  *   code and a code the TOTP accepted already (#653), so the message says
  *   what helps in both: enter the code the app shows now, and wait for the
  *   next one after a code that was just used. A throttled answer shows its
- *   wait where the script sent it (`AnswerAlerts`), and the auth server's
- *   problem document without it.
+ *   wait where the script sent it (`AnswerAlerts`), and above the step
+ *   after a form post without it (`StepNotice`, #1369).
  */
 function TotpSignInScreen({ interactionId, interaction }: ScreenProps) {
   const { t, rich } = useTranslator();

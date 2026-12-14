@@ -66,8 +66,9 @@ export const THEME_SCRIPT_URL: string = themeScript;
  *   was typed; anything else (the next step, an ended interaction, a stale
  *   view) reloads the page, which reads the step as it now is.
  * Without it every form still posts as a plain HTML form, and the auth server
- * answers with a `303`. A throttled or unavailable answer is then the auth
- * server's problem document, with no page of the app's own.
+ * answers with a `303`. A throttled or unavailable answer gets one too
+ * (#1369): the page it leads to shows the same message above the step, from
+ * the step read's notice (`StepNotice`), and the form comes back empty.
  */
 export const SIGN_IN_SCRIPT_URL: string = signInScript;
 

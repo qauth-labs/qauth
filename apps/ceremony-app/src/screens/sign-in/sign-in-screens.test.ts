@@ -153,6 +153,44 @@ describe('the identifier screen', () => {
   });
 });
 
+describe('a form post the server refused (#1369)', () => {
+  /** The markup of `html` before its first `<form>`: what is drawn above the step's screen. */
+  const aboveTheForms = (html: string) => html.slice(0, html.indexOf('<form'));
+
+  it('shows the wait the read names above the step, in the page’s words', async () => {
+    const html = await page(read('identifier', { notice: 'throttled', retryAfter: 30 }));
+    expect(html).toContain('>Sign in</h1>');
+    const above = aboveTheForms(html);
+    expect(above).toMatch(/<div role="alert"(?![^>]*hidden)[^>]*>/);
+    expect(above).toContain('Too many attempts');
+    expect(above).toContain('You can try again <span>in 30 seconds</span>.');
+    // The form is the step's own, ready to answer again once the wait is over.
+    expect(formsAnswering(html, 'identifier')).toHaveLength(1);
+  });
+
+  it('names a longer wait in whole minutes, and none it does not know', async () => {
+    const minutes = await page(read('password', { notice: 'throttled', retryAfter: 900 }));
+    expect(minutes).toContain('You can try again <span>in 15 minutes</span>.');
+    const unknown = await page(read('password', { notice: 'throttled' }));
+    expect(unknown).toContain('You can try again <span>in a little while</span>.');
+  });
+
+  it('says the service could not answer', async () => {
+    const html = await page(read('password', { notice: 'unavailable' }));
+    const above = aboveTheForms(html);
+    expect(above).toContain('Sign-in is not available right now');
+    expect(above).toContain('Try again in a few minutes.');
+    expect(above).not.toContain('Too many attempts');
+    expect(formsAnswering(html, 'password')).toHaveLength(1);
+  });
+
+  it('shows neither without the notice', async () => {
+    const html = await page(read('password'));
+    expect(aboveTheForms(html)).not.toContain('Too many attempts');
+    expect(aboveTheForms(html)).not.toContain('Sign-in is not available right now');
+  });
+});
+
 describe('the password screen', () => {
   const PASSWORD = read('password', { alternatives: [urn('identifier')] });
 

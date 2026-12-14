@@ -29,7 +29,8 @@ import { RecoveryCodeForm } from './recovery-code-form';
  * - A refused code comes back as `invalid_credentials`, the same for a wrong
  *   code, a used one or one of another set, with the trace id; nothing says
  *   how many codes are left. A throttled answer shows its wait when the
- *   script sent it, and the auth server's problem document without it.
+ *   script sent it, and above the step after a form post without it
+ *   (`StepNotice`, #1369).
  * - The form works without JavaScript: a plain form post, as every screen's.
  */
 export function RecoveryCodeScreen({ interactionId, interaction }: ScreenProps) {
