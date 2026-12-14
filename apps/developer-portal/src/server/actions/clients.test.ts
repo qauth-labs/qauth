@@ -15,7 +15,6 @@ vi.mock('../auth-server-client', () => ({
     createClient: vi.fn(),
     updateClient: vi.fn(),
     deleteClient: vi.fn(),
-    regenerateClientSecret: vi.fn(),
   },
 }));
 
@@ -42,7 +41,6 @@ import {
   deleteClientHandler,
   getClientHandler,
   listClientsHandler,
-  regenerateSecretHandler,
   updateClientHandler,
 } from './clients.server';
 
@@ -181,20 +179,6 @@ describe('deleteClientHandler', () => {
   });
 });
 
-describe('regenerateSecretHandler', () => {
-  it('sets no-store on the new-secret response', async () => {
-    vi.mocked(readSessionCookie).mockReturnValue(validSession);
-    vi.mocked(authServerClient.regenerateClientSecret).mockResolvedValue({
-      ok: true,
-      data: { clientId: 'c', clientSecret: 'new' } as never,
-    });
-
-    const result = await regenerateSecretHandler({ data: { id: 'row-1' } });
-    expect(result.ok).toBe(true);
-    expect(mockSetResponseHeader).toHaveBeenCalledWith('Cache-Control', 'no-store');
-  });
-});
-
 describe('GET handlers set no-store', () => {
   it('listClientsHandler marks the list non-cacheable', async () => {
     vi.mocked(readSessionCookie).mockReturnValue(validSession);
@@ -218,14 +202,6 @@ describe('expired-session short-circuit applies to mutations too', () => {
     expect(result.ok).toBe(false);
     if (!result.ok) expect(result.error.code).toBe('UNAUTHENTICATED');
     expect(authServerClient.updateClient).not.toHaveBeenCalled();
-  });
-
-  it('regenerateSecretHandler returns UNAUTHENTICATED without a network call', async () => {
-    vi.mocked(readSessionCookie).mockReturnValue(expiredSession);
-    const result = await regenerateSecretHandler({ data: { id: 'row-1' } });
-    expect(result.ok).toBe(false);
-    if (!result.ok) expect(result.error.code).toBe('UNAUTHENTICATED');
-    expect(authServerClient.regenerateClientSecret).not.toHaveBeenCalled();
   });
 });
 

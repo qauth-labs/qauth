@@ -755,22 +755,71 @@ describe('authServerClient.deleteClient', () => {
   });
 });
 
-describe('authServerClient.regenerateClientSecret', () => {
-  it('returns the new one-time secret on 200', async () => {
-    mockFetches({ status: 200, body: { ...sampleClient, client_secret: 'b'.repeat(64) } });
-    const result = await authServerClient.regenerateClientSecret('at', 'row-1');
-    expect(result.ok).toBe(true);
-    if (result.ok) expect(result.data.clientSecret).toBe('b'.repeat(64));
+describe('authServerClient client secrets (#606)', () => {
+  const wireSecret = {
+    id: 'secret-1',
+    label: 'Secret 2026-12-14',
+    createdAt: '2026-12-14T09:00:00.000Z',
+    lastUsedAt: null,
+  };
+
+  it('lists the secrets, one page at a time, and maps each', async () => {
+    mockFetches({ status: 200, body: { items: [wireSecret], nextCursor: null } });
+    const result = await authServerClient.listClientSecrets('at', 'row-1');
+    expect(result).toEqual({
+      ok: true,
+      data: {
+        secrets: [
+          {
+            id: 'secret-1',
+            label: 'Secret 2026-12-14',
+            createdAt: Date.parse('2026-12-14T09:00:00.000Z'),
+            lastUsedAt: null,
+          },
+        ],
+      },
+    });
     expect(fetchCall()[0]).toBe(
-      'http://auth-server:3001/developer/v1-rc.0/clients/row-1/regenerate-secret'
+      'http://auth-server:3001/developer/v1-rc.0/clients/row-1/secrets?limit=200'
     );
   });
 
-  it('maps a public-client 400 to VALIDATION_ERROR', async () => {
-    mockProblem(400, 'bad_request');
-    const result = await authServerClient.regenerateClientSecret('at', 'row-1');
+  it('adds one with its label and carries the one-time value', async () => {
+    mockFetches({ status: 201, body: { ...wireSecret, client_secret: 'b'.repeat(64) } });
+    const result = await authServerClient.addClientSecret('at', 'row-1', { label: 'Rotation' });
+    expect(result.ok && result.data.clientSecret).toBe('b'.repeat(64));
+    expect(result.ok && result.data.id).toBe('secret-1');
+    expect(fetchCall()[0]).toBe('http://auth-server:3001/developer/v1-rc.0/clients/row-1/secrets');
+    expect(fetchCall()[1].method).toBe('POST');
+    expect(JSON.parse(fetchCall()[1].body as string)).toEqual({ label: 'Rotation' });
+  });
+
+  it('adds one with no label as an empty object, which the server names', async () => {
+    mockFetches({ status: 201, body: { ...wireSecret, client_secret: 'b'.repeat(64) } });
+    await authServerClient.addClientSecret('at', 'row-1', {});
+    expect(JSON.parse(fetchCall()[1].body as string)).toEqual({});
+  });
+
+  it('refuses an answer that carries no value: the developer would hold a secret they never saw', async () => {
+    mockFetches({ status: 201, body: wireSecret });
+    const result = await authServerClient.addClientSecret('at', 'row-1', {});
     expect(result.ok).toBe(false);
-    if (!result.ok) expect(result.error.code).toBe('VALIDATION_ERROR');
+  });
+
+  it('maps the third secret, a 409, to CONFLICT', async () => {
+    mockProblem(409, 'conflict');
+    const result = await authServerClient.addClientSecret('at', 'row-1', {});
+    expect(!result.ok && result.error.code).toBe('CONFLICT');
+  });
+
+  it('retires one at its path', async () => {
+    mockFetches({ status: 204, body: null });
+    const result = await authServerClient.retireClientSecret('at', 'row-1', 'secret/1');
+    expect(result.ok).toBe(true);
+    expect(fetchCall()[0]).toBe(
+      'http://auth-server:3001/developer/v1-rc.0/clients/row-1/secrets/secret%2F1'
+    );
+    expect(fetchCall()[1].method).toBe('DELETE');
   });
 });
 

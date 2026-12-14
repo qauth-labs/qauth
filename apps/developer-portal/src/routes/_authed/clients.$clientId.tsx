@@ -1,19 +1,14 @@
 import { Button, Card, CardContent, CardHeader, CardTitle, CopyField } from '@qauth-labs/ui';
-import { Dialog, SecretReveal } from '@qauth-labs/ui/interactive';
+import { Dialog } from '@qauth-labs/ui/interactive';
 import { createFileRoute, Link, useRouter } from '@tanstack/react-router';
-import { useEffect, useRef, useState } from 'react';
-import { flushSync } from 'react-dom';
+import { useEffect, useState } from 'react';
 
 import { ApiKeysSection } from '../../components/api-keys-section';
 import { clientErrorMessage } from '../../components/client-error';
+import { ClientSecretsSection } from '../../components/client-secrets-section';
 import { ClientForm, type ClientFormValues } from '../../components/client-form';
-import {
-  deleteClientFn,
-  getClientFn,
-  regenerateSecretFn,
-  updateClientFn,
-} from '../../server/actions/clients';
-import type { ClientWithSecret, OAuthClient } from '../../server/auth-server-client';
+import { deleteClientFn, getClientFn, updateClientFn } from '../../server/actions/clients';
+import type { OAuthClient } from '../../server/auth-server-client';
 
 export const Route = createFileRoute('/_authed/clients/$clientId')({
   component: ClientDetailsPage,
@@ -33,11 +28,12 @@ function Field({ label, children }: { label: string; children: React.ReactNode }
   );
 }
 
-/** The client as the page keeps it: never with a secret, which only the reveal modal holds. */
-function withoutSecret(client: ClientWithSecret): OAuthClient {
-  const copy: ClientWithSecret = { ...client };
-  delete copy.clientSecret;
-  return copy;
+/** Whether a client authenticates with a secret, and so has a Credentials section (#606). */
+function takesSecret(client: OAuthClient): boolean {
+  return (
+    client.tokenEndpointAuthMethod === 'client_secret_basic' ||
+    client.tokenEndpointAuthMethod === 'client_secret_post'
+  );
 }
 
 function ClientDetailsPage() {
@@ -51,11 +47,7 @@ function ClientDetailsPage() {
 
   // Dialog state.
   const [confirmDelete, setConfirmDelete] = useState(false);
-  const [confirmRegenerate, setConfirmRegenerate] = useState(false);
   const [actionError, setActionError] = useState<string | undefined>(undefined);
-  // One-time secret from a regenerate; never persisted beyond this modal.
-  const [regenerated, setRegenerated] = useState<ClientWithSecret | null>(null);
-  const regenerateButton = useRef<HTMLButtonElement>(null);
 
   async function refresh() {
     const result = await getClientFn({ data: { id: clientId } });
@@ -114,28 +106,6 @@ function ClientDetailsPage() {
     if (result.ok) {
       setConfirmDelete(false);
       await router.navigate({ to: '/clients' });
-      return;
-    }
-    if (result.error.code === 'UNAUTHENTICATED') {
-      await router.navigate({ to: '/login' });
-      return;
-    }
-    setActionError(clientErrorMessage(result.error));
-  }
-
-  async function handleRegenerate() {
-    setBusy(true);
-    setActionError(undefined);
-    const result = await regenerateSecretFn({ data: { id: clientId } });
-    setBusy(false);
-    if (result.ok) {
-      setConfirmRegenerate(false);
-      setRegenerated(result.data);
-      // A new secret is a change of the client: its `updatedAt`, and so its
-      // `ETag`, moved. The page takes the version the answer names, or the
-      // next save would name the old one and be refused as stale (412). The
-      // secret itself stays in the reveal modal only.
-      setLoad({ status: 'ready', client: withoutSecret(result.data) });
       return;
     }
     if (result.error.code === 'UNAUTHENTICATED') {
@@ -222,30 +192,26 @@ function ClientDetailsPage() {
                       : 'Disabled'}
                 </Field>
                 <Field label="Client secret">
-                  <div className="flex items-center justify-between gap-4">
-                    <span className="text-muted-foreground text-sm">
-                      {load.client.tokenEndpointAuthMethod === 'none'
-                        ? 'Public client — no secret.'
-                        : 'Hidden. Secrets are shown only once, at creation or regeneration.'}
-                    </span>
-                    {load.client.tokenEndpointAuthMethod !== 'none' ? (
-                      <Button
-                        ref={regenerateButton}
-                        type="button"
-                        variant="outline"
-                        onClick={() => {
-                          setActionError(undefined);
-                          setConfirmRegenerate(true);
-                        }}
-                      >
-                        Regenerate
-                      </Button>
-                    ) : null}
-                  </div>
+                  <span className="text-muted-foreground text-sm">
+                    {load.client.tokenEndpointAuthMethod === 'none'
+                      ? 'Public client — no secret.'
+                      : takesSecret(load.client)
+                        ? 'Managed under Credentials below. A value is shown only once, when it is created.'
+                        : 'None. This client authenticates with a signed key, not a secret.'}
+                  </span>
                 </Field>
               </dl>
             </CardContent>
           </Card>
+
+          {takesSecret(load.client) ? (
+            <ClientSecretsSection
+              client={load.client}
+              onUnauthenticated={() => {
+                void router.navigate({ to: '/login' });
+              }}
+            />
+          ) : null}
 
           <ApiKeysSection
             client={load.client}
@@ -314,55 +280,6 @@ function ClientDetailsPage() {
             </p>
           ) : null}
         </Dialog>
-      ) : null}
-
-      {confirmRegenerate ? (
-        <Dialog
-          variant="alertdialog"
-          title="Regenerate client secret?"
-          dismissible={!busy}
-          onClose={() => setConfirmRegenerate(false)}
-          footer={
-            <>
-              <Button
-                type="button"
-                variant="outline"
-                disabled={busy}
-                onClick={() => setConfirmRegenerate(false)}
-              >
-                Cancel
-              </Button>
-              <Button type="button" disabled={busy} onClick={() => void handleRegenerate()}>
-                {busy ? 'Regenerating…' : 'Regenerate secret'}
-              </Button>
-            </>
-          }
-        >
-          <p>
-            The current secret is invalidated immediately. Existing integrations using the old
-            secret will stop working until you update them with the new one.
-          </p>
-          {actionError ? (
-            <p role="alert" className="text-destructive text-sm">
-              {actionError}
-            </p>
-          ) : null}
-        </Dialog>
-      ) : null}
-
-      {regenerated ? (
-        <SecretReveal
-          title="New client secret"
-          clientId={regenerated.clientId}
-          clientSecret={regenerated.clientSecret}
-          onDone={() => {
-            // The reveal opened as the confirmation closed, so the element it would hand focus
-            // back to is gone: close it now and put focus back on Regenerate, where it started.
-            flushSync(() => setRegenerated(null));
-            regenerateButton.current?.focus();
-            void refresh();
-          }}
-        />
       ) : null}
     </main>
   );

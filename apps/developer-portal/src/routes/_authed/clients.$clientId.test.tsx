@@ -7,7 +7,6 @@ vi.mock('../../server/actions/clients', () => ({
   getClientFn: vi.fn(() => pending),
   updateClientFn: vi.fn(),
   deleteClientFn: vi.fn(),
-  regenerateSecretFn: vi.fn(),
 }));
 
 // The detail page now renders ApiKeysSection, which imports the API-key server
@@ -17,6 +16,13 @@ vi.mock('../../server/actions/api-keys', () => ({
   listApiKeysFn: vi.fn(() => pending),
   createApiKeyFn: vi.fn(),
   revokeApiKeyFn: vi.fn(),
+}));
+
+// And ClientSecretsSection, for a confidential client (#606).
+vi.mock('../../server/actions/client-secrets', () => ({
+  listClientSecretsFn: vi.fn(() => pending),
+  addClientSecretFn: vi.fn(),
+  retireClientSecretFn: vi.fn(),
 }));
 
 vi.mock('@tanstack/react-router', async (importOriginal) => {

@@ -94,19 +94,3 @@ export async function deleteClientHandler({
   if (!token) return UNAUTHENTICATED;
   return authServerClient.deleteClient(token, data.id);
 }
-
-// ---------------------------------------------------------------------------
-// Regenerate secret
-// ---------------------------------------------------------------------------
-
-export async function regenerateSecretHandler({
-  data,
-}: {
-  data: { id: string };
-}): Promise<Result<ClientWithSecret>> {
-  const token = readAccessToken();
-  if (!token) return UNAUTHENTICATED;
-  const result = await authServerClient.regenerateClientSecret(token, data.id);
-  if (result.ok) setResponseHeader('Cache-Control', 'no-store');
-  return result;
-}
