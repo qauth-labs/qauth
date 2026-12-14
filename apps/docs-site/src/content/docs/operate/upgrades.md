@@ -2810,8 +2810,11 @@ sees:
   `id_token_hint` issued to the client names, among the browser's accounts.
   `prompt=none` with several accounts signed in and no hint is answered
   `account_selection_required`, and a hint that names no signed-in account
-  `login_required`. `prompt=select_account` is accepted and leads to the
-  sign-in page; discovery does not list it.
+  `login_required`. `prompt=select_account` is accepted. With the
+  Interaction API on, it shows the account chooser
+  ([#657](https://github.com/qauth-labs/qauth/issues/657)) and discovery
+  lists it; with the server-rendered pages, it leads to the sign-in page
+  and discovery does not list it.
 - **A sign-out ends only the sessions it names.** RP-initiated logout with a
   valid `id_token_hint` ends the one session the hint names by its `sid`; the
   account's sessions in other browsers stay signed in. The hosted account
