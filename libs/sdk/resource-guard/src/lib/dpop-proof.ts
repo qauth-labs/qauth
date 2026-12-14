@@ -88,8 +88,35 @@ const KEY_TYPES: Readonly<Record<DpopAlgorithm, { kty: string; crv?: string }>> 
  */
 export const DPOP_IAT_WINDOW_SECONDS = 60;
 
-/** How long the replay store may take before the proof is refused, in milliseconds. */
-const REPLAY_STORE_TIMEOUT_MS = 250;
+/**
+ * How long the replay store, or the nonce source, may take before the proof
+ * is refused, in milliseconds.
+ */
+const STORE_TIMEOUT_MS = 250;
+
+/** A nonce's syntax: `1*NQCHAR` (RFC 6749 Appendix A). */
+const NONCE_SYNTAX = /^[\x21\x23-\x5B\x5D-\x7E]+$/;
+
+/**
+ * What `call` answers, given up after {@link STORE_TIMEOUT_MS}. The call
+ * itself is left to finish or fail on its own; a late failure is ignored.
+ */
+async function answerInTime<T>(call: () => T | Promise<T>): Promise<T> {
+  const answer = Promise.resolve().then(call);
+  answer.catch(() => undefined);
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<never>((_resolve, reject) => {
+    timer = setTimeout(
+      () => reject(new Error('the DPoP replay store or nonce source did not answer in time')),
+      STORE_TIMEOUT_MS
+    );
+  });
+  try {
+    return await Promise.race([answer, timeout]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
 
 /**
  * How long a proof is remembered. It passes while a clock is within the
@@ -174,7 +201,11 @@ export interface DpopProofCheck {
   readonly url: string;
   /** The access token presented with the proof: `ath` must be its hash (§4.3 step 12). */
   readonly accessToken?: string;
-  /** The thumbprint the access token is bound to (`cnf.jkt`): the proof's key must have it. */
+  /**
+   * The thumbprint the access token is bound to (`cnf.jkt`): the proof's key
+   * must have it. Required with `accessToken`: anyone who holds the token can
+   * compute `ath`, so the key is what binds the proof to the token.
+   */
   readonly expectedThumbprint?: string;
 }
 
@@ -421,13 +452,19 @@ export class DpopProofVerifier {
    *
    * @throws {DpopProofError} when a check fails: `invalid_dpop_proof`, or
    *   `use_dpop_nonce` with a fresh nonce.
-   * @throws {TypeError} when `url` is not an absolute http(s) URL, which is the
-   *   caller's error, not the proof's.
+   * @throws {TypeError} when `url` is not an absolute http(s) URL, or
+   *   `accessToken` comes without `expectedThumbprint`: the caller's error,
+   *   not the proof's.
    */
   async verify(check: DpopProofCheck): Promise<VerifiedDpopProof> {
     const expectedUrl = normalizeHtu(check.url);
     if (expectedUrl === undefined) {
       throw new TypeError('the URL to check a DPoP proof against must be an absolute http(s) URL');
+    }
+    if (check.accessToken !== undefined && check.expectedThumbprint === undefined) {
+      throw new TypeError(
+        'a DPoP proof presented with an access token needs the thumbprint the token is bound to'
+      );
     }
     const plainPath = hasPlainPath(check.url);
     const proof = singleProof(check.proof);
@@ -516,11 +553,27 @@ export class DpopProofVerifier {
     const nonces = this.nonces;
     if (nonces !== undefined) {
       const nonce = claims['nonce'];
-      if (nonce === undefined) {
-        throw new DpopProofError('nonce-required', await nonces.current());
+      let accepted = false;
+      if (typeof nonce === 'string') {
+        try {
+          accepted = (await answerInTime(() => nonces.accepts(nonce))) === true;
+        } catch {
+          refuse('nonce-source-unavailable');
+        }
       }
-      if (typeof nonce !== 'string' || !(await nonces.accepts(nonce))) {
-        throw new DpopProofError('nonce-invalid', await nonces.current());
+      if (!accepted) {
+        let fresh: unknown;
+        try {
+          fresh = await answerInTime(() => nonces.current());
+        } catch {
+          refuse('nonce-source-unavailable');
+        }
+        // It goes into a response header: only the nonce syntax (RFC 6749
+        // NQCHAR, as RFC 9449 §8.1 has it) is handed out.
+        if (typeof fresh !== 'string' || !NONCE_SYNTAX.test(fresh)) {
+          refuse('nonce-source-unavailable');
+        }
+        throw new DpopProofError(nonce === undefined ? 'nonce-required' : 'nonce-invalid', fresh);
       }
     }
 
@@ -529,7 +582,8 @@ export class DpopProofVerifier {
     // chooses neither the stored key nor its length.
     let firstUse: boolean;
     try {
-      firstUse = await this.recordOnce(await sha256(`${thumbprint}.${jti}`));
+      const key = await sha256(`${thumbprint}.${jti}`);
+      firstUse = await answerInTime(() => this.replayStore.record(key, REPLAY_TTL_MS));
     } catch {
       refuse('replay-store-unavailable');
     }
@@ -537,26 +591,5 @@ export class DpopProofVerifier {
     if (firstUse !== true) refuse('replayed');
 
     return { thumbprint, algorithm: alg, jti, issuedAt: iat };
-  }
-
-  /**
-   * Record the proof, given up after 250 ms. The call itself is left to
-   * finish or fail on its own; a late failure is ignored.
-   */
-  private async recordOnce(key: string): Promise<boolean> {
-    const call = Promise.resolve().then(() => this.replayStore.record(key, REPLAY_TTL_MS));
-    call.catch(() => undefined);
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const timeout = new Promise<never>((_resolve, reject) => {
-      timer = setTimeout(
-        () => reject(new Error('the DPoP replay store did not answer in time')),
-        REPLAY_STORE_TIMEOUT_MS
-      );
-    });
-    try {
-      return await Promise.race([call, timeout]);
-    } finally {
-      clearTimeout(timer);
-    }
   }
 }

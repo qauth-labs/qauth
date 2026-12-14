@@ -25,6 +25,7 @@ The framework-agnostic core (`src/index.ts`). It never imports Fastify.
 - `DpopProofError`
 - `DpopProofVerifier`
 - `DpopProofVerifierOptions` (type)
+- `dpopRequestUrl`
 - `DpopRejectionReason` (type)
 - `DpopReplayStore` (type)
 - `extractBearerToken`

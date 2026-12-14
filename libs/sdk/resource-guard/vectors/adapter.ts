@@ -12,7 +12,14 @@
  */
 import { createHash } from 'node:crypto';
 
-import { exportJWK, generateKeyPair, SignJWT } from 'jose';
+import {
+  calculateJwkThumbprint,
+  decodeProtectedHeader,
+  exportJWK,
+  generateKeyPair,
+  type JWK,
+  SignJWT,
+} from 'jose';
 import { vi } from 'vitest';
 
 import {
@@ -460,13 +467,17 @@ async function dpopProof(input: JsonObject): Promise<JsonObject> {
   const results: JsonObject[] = [];
   try {
     for (const request of input['requests'] as JsonObject[]) {
+      const proof = request['dpop'] as string[];
+      const accessToken = request['access_token'] as string | undefined;
       try {
         const verified = await verifier.verify({
-          proof: request['dpop'] as string[],
+          proof,
           method: request['method'] as string,
           url: request['url'] as string,
-          accessToken: request['access_token'] as string | undefined,
-          expectedThumbprint: request['jkt'] as string | undefined,
+          accessToken,
+          expectedThumbprint:
+            (request['jkt'] as string | undefined) ??
+            (accessToken === undefined ? undefined : await ownThumbprint(proof)),
         });
         results.push({ valid: true, jkt: verified.thumbprint });
       } catch (error) {
@@ -478,6 +489,22 @@ async function dpopProof(input: JsonObject): Promise<JsonObject> {
     vi.useRealTimers();
   }
   return { results };
+}
+
+/**
+ * The thumbprint of a proof's own key. The guard's verifier takes an access
+ * token only with the thumbprint it is bound to; a case that names a token and
+ * no binding checks `ath` alone, so the proof's own key stands in, and the key
+ * check passes as it does for the server's verifier, which skips it. A proof
+ * whose key cannot be read is refused before that check, whatever stands in.
+ */
+async function ownThumbprint(proof: readonly string[]): Promise<string> {
+  try {
+    const header = decodeProtectedHeader(proof[0] as string);
+    return await calculateJwkThumbprint(header.jwk as JWK, 'sha256');
+  } catch {
+    return 'no-key';
+  }
 }
 
 /** A guard with its own throwaway signing key, to present tokens with a given `act`. */

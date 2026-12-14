@@ -68,6 +68,7 @@ export {
   type DpopProofCheck,
   DpopProofVerifier,
   type DpopProofVerifierOptions,
+  dpopRequestUrl,
   type VerifiedDpopProof,
 } from './lib/dpop-proof.js';
 export {

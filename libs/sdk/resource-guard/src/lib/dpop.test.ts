@@ -199,6 +199,7 @@ describe('DpopProofVerifier', () => {
         method: 'GET',
         url: URL_,
         accessToken: 'the-token',
+        expectedThumbprint: keyA.jkt,
       })
     );
     expect((error as DpopProofError).reason).toBe('ath');
@@ -243,6 +244,37 @@ describe('DpopProofVerifier', () => {
         verifier.verify({ proof: await proof(), method: 'GET', url: URL_ })
       );
       expect((error as DpopProofError).reason).toBe('replay-store-unavailable');
+    }
+  });
+
+  it('refuses an access token without the thumbprint it is bound to', async () => {
+    const token = await accessToken({ cnf: { jkt: keyA.jkt } });
+    const verifier = new DpopProofVerifier({ replayStore: new MemoryDpopReplayStore() });
+    await expect(
+      verifier.verify({
+        proof: await proof({ token }),
+        method: 'GET',
+        url: URL_,
+        accessToken: token,
+      })
+    ).rejects.toBeInstanceOf(TypeError);
+  });
+
+  it('refuses the proof when the nonce source fails, is slow or hands out no nonce', async () => {
+    const sources = [
+      { current: () => 'n-1', accepts: async () => Promise.reject(new Error('down')) },
+      { current: () => 'n-1', accepts: () => new Promise<boolean>(() => undefined) },
+      { current: async () => Promise.reject(new Error('down')), accepts: () => false },
+      { current: () => 'two\r\nlines', accepts: () => false },
+      { current: () => '', accepts: () => false },
+    ];
+    for (const nonces of sources) {
+      const verifier = new DpopProofVerifier({ replayStore: new MemoryDpopReplayStore(), nonces });
+      const error = await refusal(
+        verifier.verify({ proof: await proof({ nonce: 'n-0' }), method: 'GET', url: URL_ })
+      );
+      expect((error as DpopProofError).reason).toBe('nonce-source-unavailable');
+      expect((error as DpopProofError).nonce).toBeUndefined();
     }
   });
 

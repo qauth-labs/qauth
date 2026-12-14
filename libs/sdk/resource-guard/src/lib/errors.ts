@@ -188,6 +188,9 @@ export class InsufficientScopeError extends ResourceGuardError {
  *   the window (§11.1).
  * - `replay-store-unavailable` — the replay store failed, was full, or did
  *   not answer within 250 ms, so a replay cannot be ruled out.
+ * - `nonce-source-unavailable` — the guard requires a nonce, and its nonce
+ *   source failed, did not answer within 250 ms, or handed out a value that
+ *   is not a nonce.
  */
 export type DpopRejectionReason =
   | 'missing-proof'
@@ -208,7 +211,8 @@ export type DpopRejectionReason =
   | 'nonce-required'
   | 'nonce-invalid'
   | 'replayed'
-  | 'replay-store-unavailable';
+  | 'replay-store-unavailable'
+  | 'nonce-source-unavailable';
 
 /** The reasons answered with `use_dpop_nonce`. */
 const NONCE_REASONS: ReadonlySet<DpopRejectionReason> = new Set([
