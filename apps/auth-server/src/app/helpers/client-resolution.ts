@@ -18,6 +18,7 @@ import {
 } from './cimd';
 import { CimdClientRefusedError } from './cimd-errors';
 import { cimdPolicyOf } from './cimd-policy';
+import { isCimdClient } from './client-kind';
 import { registeredResourcesOf } from './protected-resources';
 import type { RealmRow } from './request-realm';
 import type { AgentMode } from './scope-modes';
@@ -156,28 +157,11 @@ export interface ResolvedClient {
   metadata: Record<string, unknown> | null;
 }
 
-/** True iff the resolved client originated from a CIMD metadata document. */
-export function isCimdClient(client: { metadata: Record<string, unknown> | null }): boolean {
-  return client.metadata?.registrationType === 'cimd';
-}
-
-/**
- * True iff the client is classified as an autonomous AI agent (ADR-007 §2).
- * A thin, intention-revealing accessor for the `is_agent` column so later
- * agent-native gating reads `isAgentClient(client)` rather than poking the
- * raw field. Nothing gates on it yet.
- *
- * Fail-closed by design: returns true ONLY for a strict `isAgent === true`,
- * so a missing / null / undefined field (e.g. a partially-shaped object that
- * omits the flag) reads as NOT an agent rather than throwing. This is the safe default for a
- * classification gate. It does NOT make `is_agent` trustworthy — the value is
- * self-asserted client input (see the schema column note); downstream gating
- * must still verify rather than trust, and the escalation risk is a client
- * *omitting* the flag, which this accessor treats as non-agent.
- */
-export function isAgentClient(client: { isAgent?: boolean } | null | undefined): boolean {
-  return client?.isAgent === true;
-}
+// The two pure client predicates live in a leaf module, so a caller that
+// needs only them (the client display rules) does not statically reach the
+// CIMD fetch and its egress client, nor the repositories this file reads
+// (#495's route manifest follows imports).
+export { isAgentClient, isCimdClient } from './client-kind';
 
 /**
  * Build a non-verifiable sentinel for the NOT-NULL `client_secret_hash`

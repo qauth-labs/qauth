@@ -9,7 +9,7 @@ import {
 } from '@qauth-labs/shared-validation';
 import { parse as parseHost } from 'tldts';
 
-import { isCimdClient } from './client-resolution';
+import { isCimdClient } from './client-kind';
 import { isDynamicClientWithinBadgeWindow } from './consent';
 
 /**
