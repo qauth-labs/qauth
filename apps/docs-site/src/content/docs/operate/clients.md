@@ -24,7 +24,7 @@ route below is experimental and lives on the admin listener
 | `POST /admin/v1-rc.0/realms/<realm id>/clients/<id>/enable`                | `clients.enable`         | `clients.security` and an approval |
 | `GET /admin/v1-rc.0/realms/<realm id>/clients/<id>/secrets`                | `clients.secrets.list`   | `clients.read`                     |
 | `POST /admin/v1-rc.0/realms/<realm id>/clients/<id>/secrets`               | `clients.secrets.create` | `clients.security` and an approval |
-| `DELETE /admin/v1-rc.0/realms/<realm id>/clients/<id>/secrets/<secret id>` | `clients.secrets.delete` | `clients.write`                    |
+| `DELETE /admin/v1-rc.0/realms/<realm id>/clients/<id>/secrets/<secret id>` | `clients.secrets.delete` | `clients.write`, or as below       |
 
 `<id>` is the client's `id`, a UUID, not its `client_id`. A client of another
 realm answers `404`, as one that does not exist. No answer carries the
@@ -156,6 +156,12 @@ A client that authenticates with `client_secret_basic` or
 its secret changes with no downtime (#606): add a second secret, move every
 deployment of the app to it, watch the old one's last use stop, then retire
 the old one.
+
+During the upgrade to the release that brings this, finish the upgrade before
+you move a deployment to a second secret. A node of the previous release
+accepts only the client's first secret, and the last use this table records
+does not show requests that such a node authenticated. A deployment already
+moved goes back to the first secret, which every node accepts.
 
 `clients.secrets.list` answers each secret with its `id`, its label, when it
 was added and when it last authenticated the client (to the minute), newest

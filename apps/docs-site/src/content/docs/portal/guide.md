@@ -177,7 +177,9 @@ Credentials section (`ClientSecretsSection`,
 label, when each was added and when it last authenticated the client, and offers **Add a secret**
 (while fewer than two are held) and **Retire** (while two are). Rotating a secret is therefore:
 add a second one, move the app to it, wait until the old one's last use stops moving, then retire
-the old one. A retired secret answers `invalid_client` from then on; the only secret is never
+the old one. While the auth servers are being upgraded to the release that brings this, a server
+of the previous release accepts only the first secret: an app moves to the second once the upgrade
+is done. A retired secret answers `invalid_client` from then on; the only secret is never
 retired. There is no "view secret again" affordance anywhere: the list carries no value, and the
 detail view says the secrets are "Managed under Credentials below. A value is shown only once,
 when it is created." (`apps/developer-portal/src/routes/_authed/clients.$clientId.tsx:199`). A

@@ -168,11 +168,11 @@ states:
       - guard: slotOneFree
         target: not_found.secret
         say: "the client holds no such secret: it was retired already, or is another client's"
-        source: apps/auth-server/src/app/helpers/client-secrets.ts:161
+        source: apps/auth-server/src/app/helpers/client-secrets.ts:162
       - guard: onlySlotOne
         target: conflict.last_secret
         say: "the secret is the client's only one"
-        source: apps/auth-server/src/app/helpers/client-secrets.ts:162
+        source: apps/auth-server/src/app/helpers/client-secrets.ts:163
       - target: clientState
         effect: [emptySlotOne]
         say: 'the secret is retired: it no longer authenticates the client'
@@ -190,11 +190,11 @@ states:
       - guard: 'not slotTwo'
         target: not_found.secret
         say: "the client holds no such secret: it was retired already, or is another client's"
-        source: apps/auth-server/src/app/helpers/client-secrets.ts:161
+        source: apps/auth-server/src/app/helpers/client-secrets.ts:162
       - guard: onlySlotTwo
         target: conflict.last_secret
         say: "the secret is the client's only one"
-        source: apps/auth-server/src/app/helpers/client-secrets.ts:162
+        source: apps/auth-server/src/app/helpers/client-secrets.ts:163
       - target: clientState
         effect: [emptySlotTwo]
         say: 'the secret is retired: it no longer authenticates the client'
@@ -239,7 +239,7 @@ states:
   not_found.secret:
     type: final
     title: Answer a secret the client does not hold as not found
-    source: apps/auth-server/src/app/helpers/client-secrets.ts:161
+    source: apps/auth-server/src/app/helpers/client-secrets.ts:162
     response:
       status: 404
       body:
@@ -261,7 +261,7 @@ states:
   conflict.last_secret:
     type: final
     title: Refuse to retire the client's only secret
-    source: apps/auth-server/src/app/helpers/client-secrets.ts:162
+    source: apps/auth-server/src/app/helpers/client-secrets.ts:163
     response:
       status: 409
       body:

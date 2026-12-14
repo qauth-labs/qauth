@@ -111,8 +111,9 @@ export async function assertMayAddClientSecret(
 
 /**
  * Add `secret` to `client`, under the client's row lock, which the caller
- * holds in `tx`. The client's `client_secret_hash` becomes its hash, for the
- * nodes of the previous release.
+ * holds in `tx`. The client's `client_secret_hash`, which the nodes of the
+ * previous release read, keeps the secret the client held: it becomes the new
+ * hash only for a client that held none.
  *
  * @throws BadRequestError for a client that takes no secret
  * @throws ClientSecretLimitError when the client holds two secrets already
