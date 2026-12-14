@@ -35,8 +35,8 @@ scope:
       service behind the admin pipeline; there the add is a security operation that runs only once approved"
     - "the token endpoint's grant rules after client authentication, and a client that is disabled, suspended or
       authenticates with a signed key instead of a secret"
-    - "the deprecated regenerate-secret route, which adds a secret as the add does and, when its body asks
-      (retireOlder), retires the client's other secrets in the same transaction"
+    - "the deprecated regenerate-secret route, which adds a secret as the add does and retires the client's
+      other secrets in the same transaction, unless its body keeps them (retireOlder false)"
     - 'the client.secret_added and client.secret_retired events, written in the transaction of the change they
       record: a failed event write rolls the change back'
 
@@ -127,7 +127,7 @@ states:
       - guard: notTheOwners
         target: not_found.client
         say: "the client is not one of the developer's in this realm"
-        source: apps/auth-server/src/app/helpers/developer-clients.ts:107
+        source: apps/auth-server/src/app/helpers/developer-clients.ts:115
       - target: clientState
         say: 'the secrets are listed'
 
@@ -141,7 +141,7 @@ states:
       - guard: notTheOwners
         target: not_found.client
         say: "the client is not one of the developer's in this realm"
-        source: apps/auth-server/src/app/helpers/developer-clients.ts:107
+        source: apps/auth-server/src/app/helpers/developer-clients.ts:115
       - guard: bothHeld
         target: conflict.two_secrets
         say: 'the client holds two secrets already'
@@ -164,7 +164,7 @@ states:
       - guard: notTheOwners
         target: not_found.client
         say: "the client is not one of the developer's in this realm"
-        source: apps/auth-server/src/app/helpers/developer-clients.ts:107
+        source: apps/auth-server/src/app/helpers/developer-clients.ts:115
       - guard: slotOneFree
         target: not_found.secret
         say: "the client holds no such secret: it was retired already, or is another client's"
@@ -176,7 +176,7 @@ states:
       - target: clientState
         effect: [emptySlotOne]
         say: 'the secret is retired: it no longer authenticates the client'
-        source: libs/infra/db/src/lib/repositories/oauth-client-secrets.repository.ts:127
+        source: libs/infra/db/src/lib/repositories/oauth-client-secrets.repository.ts:133
 
   resolvingRetireSecond:
     title: Find the developer's client and retire the second slot's secret
@@ -186,7 +186,7 @@ states:
       - guard: notTheOwners
         target: not_found.client
         say: "the client is not one of the developer's in this realm"
-        source: apps/auth-server/src/app/helpers/developer-clients.ts:107
+        source: apps/auth-server/src/app/helpers/developer-clients.ts:115
       - guard: 'not slotTwo'
         target: not_found.secret
         say: "the client holds no such secret: it was retired already, or is another client's"
@@ -198,7 +198,7 @@ states:
       - target: clientState
         effect: [emptySlotTwo]
         say: 'the secret is retired: it no longer authenticates the client'
-        source: libs/infra/db/src/lib/repositories/oauth-client-secrets.repository.ts:127
+        source: libs/infra/db/src/lib/repositories/oauth-client-secrets.repository.ts:133
 
   authenticating:
     title: Compare the presented secret with each of the client's
@@ -228,7 +228,7 @@ states:
   not_found.client:
     type: final
     title: Answer a client the developer does not own, in this realm, as not found
-    source: apps/auth-server/src/app/helpers/developer-clients.ts:107
+    source: apps/auth-server/src/app/helpers/developer-clients.ts:115
     response:
       status: 404
       body:
@@ -282,7 +282,7 @@ assertions:
   - id: a-client-always-holds-a-secret
     never: 'not slotOne and not slotTwo'
     say: 'The only secret of a client is never retired'
-    source: libs/infra/db/src/lib/repositories/oauth-client-secrets.repository.ts:136
+    source: libs/infra/db/src/lib/repositories/oauth-client-secrets.repository.ts:142
   - id: a-retired-secret-never-authenticates
     never: "answer == 'token' and presented == 'retired'"
     say: 'A value no slot holds, such as a retired secret, never obtains a token'
