@@ -277,6 +277,12 @@ async function buildApp(
     readonly transaction?: { readonly userId: string; readonly sid: string };
     /** The realm's ceremony app error page (`ceremonyApp.errorPage`, #1106); none by default. */
     readonly errorPage?: string;
+    /**
+     * Start the account chooser instead (#657), as `/oauth/authorize` starts it
+     * for `prompt=select_account`: the accounts the browser's session cookie
+     * lists, at the `select_account` step.
+     */
+    readonly chooser?: boolean;
   } = {}
 ): Promise<FastifyInstance> {
   const instance = Fastify({ logger: false });
@@ -340,6 +346,20 @@ async function buildApp(
           step: { name: LOGOUT_CONFIRM_STEP, params: {}, alternatives: [] },
           personal: { accounts: [{ identifier: 'alice@example.com', current: true }] },
           carriedSession: { userId: USER_ID, sid: LOGOUT_SID },
+        });
+      }
+      if (options.chooser === true) {
+        const { listBrowserAccounts } = await import('../helpers/browser-session');
+        const { accountChoicesOf, accountChooserStep } = await import('../helpers/account-chooser');
+        const accounts = await listBrowserAccounts(instance, request, reply);
+        return startInteraction(request, reply, {
+          request: { ...AUTHORIZE_REQUEST, prompt: 'select_account' },
+          step: accountChooserStep(),
+          accountChoices: await accountChoicesOf(
+            instance,
+            accounts.sessions,
+            accounts.active?.sid ?? null
+          ),
         });
       }
       return startInteraction(request, reply, {
@@ -2663,6 +2683,324 @@ describe('the user switch (#619)', () => {
       expect(response.json()).toMatchObject({ result: 'redirect' });
       expect(liveSession(sid)).toBe(true);
       expect(sessions.service.revoke).not.toHaveBeenCalled();
+    });
+  });
+});
+
+describe('the account chooser (prompt=select_account, #657)', () => {
+  const SELECT_ACCOUNT = stepUrn('select_account');
+  const ALICE = { userId: USER_ID, identifier: 'alice@example.com' };
+  const BOB = { userId: '77777777-7777-4777-8777-777777777777', identifier: 'bob@work.example' };
+
+  beforeEach(async () => {
+    await app.close();
+    app = await buildApp({ chooser: true });
+  });
+
+  interface ChosenAccount {
+    readonly account: string;
+    readonly identifier: string;
+    readonly current: boolean;
+  }
+
+  /**
+   * A browser signed in to `accounts`, the first the one it acts as, at the
+   * chooser: the interaction, its CSRF value and the sessions, in order.
+   */
+  async function atChooser(
+    accounts: readonly { readonly userId: string; readonly identifier: string }[]
+  ): Promise<{ browser: Browser; id: string; csrf: string; sids: string[] }> {
+    const sids: string[] = [];
+    for (const account of accounts) {
+      const { session } = await sessions.signIn({
+        realmId: REALM.id,
+        userId: account.userId,
+        side: { identifier: account.identifier },
+      });
+      sids.push(session.sid);
+    }
+    const browser = new Browser();
+    const cookie = await browserSessionsCookie(app, REALM.id, sids);
+    const eq = cookie.indexOf('=');
+    browser.cookies.set(cookie.slice(0, eq), cookie.slice(eq + 1));
+    const id = await browser.start();
+    const { csrf, step } = await browser.read(id);
+    expect(step).toBe(SELECT_ACCOUNT);
+    return { browser, id, csrf, sids };
+  }
+
+  /** The personal-data read: the list, with the flow cookie. */
+  async function personalOf(browser: Browser, id: string): Promise<LightMyRequestResponse> {
+    return app.inject({
+      method: 'GET',
+      url: `${INTERACTION_API_PREFIX}/${id}/personal`,
+      headers: { ...browser.cookie, 'sec-fetch-site': 'same-origin' },
+    });
+  }
+
+  async function listOf(browser: Browser, id: string): Promise<ChosenAccount[]> {
+    const response = await personalOf(browser, id);
+    expect(response.statusCode, response.body).toBe(200);
+    const body = response.json() as {
+      step: string;
+      data: Record<string, { accounts: ChosenAccount[] }>;
+    };
+    expect(body.step).toBe(SELECT_ACCOUNT);
+    return body.data[SELECT_ACCOUNT]?.accounts ?? [];
+  }
+
+  /** The browser's session cookie as the server reads it. */
+  async function sessionCookieOf(browser: Browser) {
+    return readSessionCookie(app, REALM.id, browser.cookies.get(SESSION_COOKIE_NAME));
+  }
+
+  describe('the step and its list', () => {
+    it('shows the chooser for one account, offering "Use another account"', async () => {
+      const { browser, id } = await atChooser([ALICE]);
+
+      const step = await app.inject({ method: 'GET', url: `${INTERACTION_API_PREFIX}/${id}` });
+      expect(step.json()).toMatchObject({
+        step: SELECT_ACCOUNT,
+        params: {},
+        alternatives: [IDENTIFIER],
+      });
+      expect(await listOf(browser, id)).toEqual([
+        {
+          account: expect.stringMatching(/^[A-Za-z0-9_-]{43}$/),
+          identifier: ALICE.identifier,
+          current: true,
+        },
+      ]);
+    });
+
+    it('shows every account for several, the one the browser acts as first', async () => {
+      const { browser, id } = await atChooser([BOB, ALICE]);
+
+      const list = await listOf(browser, id);
+
+      expect(list.map(({ identifier, current }) => ({ identifier, current }))).toEqual([
+        { identifier: BOB.identifier, current: true },
+        { identifier: ALICE.identifier, current: false },
+      ]);
+      expect(new Set(list.map((entry) => entry.account)).size).toBe(2);
+    });
+
+    it('holds display data and opaque references only: no session id, token or cookie', async () => {
+      const { browser, id, sids } = await atChooser([ALICE, BOB]);
+
+      const response = await personalOf(browser, id);
+
+      for (const sid of sids) expect(response.body).not.toContain(sid);
+      for (const value of browser.cookies.values()) expect(response.body).not.toContain(value);
+      for (const entry of await listOf(browser, id)) {
+        expect(Object.keys(entry).sort()).toEqual(['account', 'current', 'identifier']);
+      }
+      // The step read, which the id alone opens, shows none of it.
+      const step = await app.inject({ method: 'GET', url: `${INTERACTION_API_PREFIX}/${id}` });
+      expect(step.body).not.toContain(ALICE.identifier);
+      expect(step.body).not.toContain(BOB.identifier);
+    });
+
+    it('needs the flow cookie: another browser, even one with the same session cookie, reads no list', async () => {
+      const { browser, id } = await atChooser([ALICE, BOB]);
+      const sessionOnly = new Browser();
+      sessionOnly.cookies.set(
+        SESSION_COOKIE_NAME,
+        String(browser.cookies.get(SESSION_COOKIE_NAME))
+      );
+
+      for (const headers of [{}, sessionOnly.cookie]) {
+        const response = await app.inject({
+          method: 'GET',
+          url: `${INTERACTION_API_PREFIX}/${id}/personal`,
+          headers: { ...headers, 'sec-fetch-site': 'same-origin' },
+        });
+        expect(response.statusCode).not.toBe(200);
+        expect(response.body).not.toContain(ALICE.identifier);
+        expect(response.body).not.toContain(BOB.identifier);
+      }
+    });
+
+    it('shows each interaction its own references', async () => {
+      const first = await atChooser([ALICE]);
+      const again = new Browser();
+      for (const [name, value] of first.browser.cookies) {
+        if (name === SESSION_COOKIE_NAME) again.cookies.set(name, value);
+      }
+      const second = await again.start();
+
+      const [one] = await listOf(first.browser, first.id);
+      const [other] = await listOf(again, second);
+      expect(other?.identifier).toBe(one?.identifier);
+      expect(other?.account).not.toBe(one?.account);
+    });
+  });
+
+  describe('a choice', () => {
+    it('finishes for the chosen account, with no password and nobody signed in, and the browser acts as it', async () => {
+      const { browser, id, csrf, sids } = await atChooser([ALICE, BOB]);
+      const bob = (await listOf(browser, id))[1];
+
+      const response = await browser.send(id, 'answer', {
+        type: SELECT_ACCOUNT,
+        csrf,
+        account: bob?.account,
+      });
+
+      expect(response.statusCode, response.body).toBe(200);
+      expect(response.json()).toMatchObject({ result: 'redirect' });
+      expect(new URL(response.json().location).searchParams.get('code')).toBe('c0de');
+      expect(engine.advance).not.toHaveBeenCalled();
+      expect(finishAuthorization).toHaveBeenCalledOnce();
+      expect(finishAuthorization.mock.calls[0]?.[3]).toMatchObject({
+        request: { client_id: AUTHORIZE_REQUEST.client_id, prompt: 'select_account' },
+        transaction: { userId: BOB.userId, sid: sids[1], amr: [] },
+      });
+      // Nobody signed in: no sign-in event, no last-login, no new session.
+      expect(eventTypes()).not.toContain('urn:qauth:event:user.signed_in:v1-rc.0');
+      expect(updateLastLogin).not.toHaveBeenCalled();
+      expect(sessions.service.create).not.toHaveBeenCalled();
+      expect(sessions.service.sessions.has(sids[0] ?? '')).toBe(true);
+      // The browser acts as the account chosen, and keeps the other.
+      expect(await sessionCookieOf(browser)).toMatchObject({
+        sessionIds: expect.arrayContaining(sids),
+        activeSessionId: sids[1],
+      });
+      expect(browser.cookies.has(FLOW_COOKIE)).toBe(false);
+      const old = await app.inject({ method: 'GET', url: `${INTERACTION_API_PREFIX}/${id}` });
+      expect(old.statusCode).toBe(410);
+    });
+
+    it('takes a form post with no JavaScript, as the page posts it', async () => {
+      const { browser, id, csrf, sids } = await atChooser([ALICE]);
+      const [alice] = await listOf(browser, id);
+
+      const response = await browser.send(
+        id,
+        'answer',
+        `type=${encodeURIComponent(SELECT_ACCOUNT)}&csrf=${csrf}&account=${alice?.account}`
+      );
+
+      const location = new URL(leavePageTarget(response));
+      expect(location.searchParams.get('code')).toBe('c0de');
+      expect(finishAuthorization.mock.calls[0]?.[3]).toMatchObject({
+        transaction: { userId: ALICE.userId, sid: sids[0], amr: [] },
+      });
+    });
+
+    it('refuses a choice without the CSRF value, and nothing is chosen', async () => {
+      const { browser, id } = await atChooser([ALICE]);
+      const [alice] = await listOf(browser, id);
+
+      const response = await browser.send(id, 'answer', {
+        type: SELECT_ACCOUNT,
+        csrf: 'A'.repeat(43),
+        account: alice?.account,
+      });
+
+      expect(response.statusCode).toBe(403);
+      expect(finishAuthorization).not.toHaveBeenCalled();
+    });
+
+    it('shows the chooser again with account_unavailable for a reference it never listed, or a session id', async () => {
+      const { browser, id, sids } = await atChooser([ALICE, BOB]);
+      const before = await listOf(browser, id);
+
+      for (const account of [randomBytes(32).toString('base64url'), sids[1]]) {
+        const { csrf } = await browser.read(id);
+        const response = await browser.send(id, 'answer', { type: SELECT_ACCOUNT, csrf, account });
+        expect(response.statusCode, response.body).toBe(200);
+        expect(response.json()).toMatchObject({
+          result: 'step',
+          interaction: { step: SELECT_ACCOUNT, error: 'account_unavailable' },
+        });
+        // The same accounts, by the same references.
+        expect(await listOf(browser, id)).toEqual(before);
+      }
+      expect(finishAuthorization).not.toHaveBeenCalled();
+    });
+
+    it('refuses an answer the step grammar does not read, and nothing is chosen', async () => {
+      const { browser, id, csrf } = await atChooser([ALICE]);
+
+      const response = await browser.send(id, 'answer', {
+        type: SELECT_ACCOUNT,
+        csrf,
+        account: 'not a reference',
+      });
+
+      expect(response.statusCode).toBe(400);
+      expect(finishAuthorization).not.toHaveBeenCalled();
+    });
+
+    it('shows the chooser again without an account signed out since it was listed', async () => {
+      const { browser, id, csrf, sids } = await atChooser([ALICE, BOB]);
+      const [, bob] = await listOf(browser, id);
+      await sessions.service.revoke({
+        realmId: REALM.id,
+        sid: sids[1] ?? '',
+        reason: 'sign_out',
+        actor: { type: 'system' },
+      });
+
+      const response = await browser.send(id, 'answer', {
+        type: SELECT_ACCOUNT,
+        csrf,
+        account: bob?.account,
+      });
+
+      expect(response.json()).toMatchObject({
+        result: 'step',
+        interaction: { step: SELECT_ACCOUNT, error: 'account_unavailable' },
+      });
+      expect((await listOf(browser, id)).map((entry) => entry.identifier)).toEqual([
+        ALICE.identifier,
+      ]);
+      expect(finishAuthorization).not.toHaveBeenCalled();
+    });
+
+    it('goes on to the sign-in when the account chosen was the last one, signed out since', async () => {
+      const { browser, id, csrf, sids } = await atChooser([ALICE]);
+      const [alice] = await listOf(browser, id);
+      await sessions.service.revoke({
+        realmId: REALM.id,
+        sid: sids[0] ?? '',
+        reason: 'sign_out',
+        actor: { type: 'system' },
+      });
+
+      const response = await browser.send(id, 'answer', {
+        type: SELECT_ACCOUNT,
+        csrf,
+        account: alice?.account,
+      });
+
+      expect(response.json()).toMatchObject({ result: 'step', interaction: { step: IDENTIFIER } });
+      expect(switchedSignInStep).toHaveBeenCalledOnce();
+      const personal = await personalOf(browser, id);
+      expect(personal.json()).toEqual({ step: IDENTIFIER, data: { [IDENTIFIER]: {} } });
+      expect(finishAuthorization).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('"Use another account"', () => {
+    it('reaches the identifier step in a new interaction, and ends no session', async () => {
+      const { browser, id, csrf, sids } = await atChooser([ALICE, BOB]);
+
+      const response = await browser.send(
+        id,
+        'answer',
+        `type=${encodeURIComponent(IDENTIFIER)}&csrf=${csrf}`
+      );
+
+      expect(response.statusCode, response.body).toBe(303);
+      const location = String(response.headers.location);
+      expect(location.startsWith(`${ORIGIN}${CEREMONY_PAGE_PREFIX}`)).toBe(true);
+      const next = location.slice(`${ORIGIN}${CEREMONY_PAGE_PREFIX}`.length);
+      const read = await app.inject({ method: 'GET', url: `${INTERACTION_API_PREFIX}/${next}` });
+      expect(read.json()).toMatchObject({ step: IDENTIFIER });
+      for (const sid of sids) expect(sessions.service.sessions.has(sid)).toBe(true);
+      expect(finishAuthorization).not.toHaveBeenCalled();
     });
   });
 });

@@ -2010,7 +2010,35 @@ describeModes('GET /oauth/authorize — several accounts on one browser (#548)',
     });
   });
 
-  it('sends prompt=select_account to sign in, with one account, and issues no silent code', async () => {
+  /**
+   * With interactions, the account chooser (#657): an interaction at the
+   * `select_account` step that lists `choices`, carries no session in and
+   * holds the request with its prompt. Without, the sign-in page.
+   */
+  function expectChooser(
+    state: { readonly redirected?: string },
+    choices: readonly { sid: string; identifier: string; current: boolean }[]
+  ): void {
+    if (!env.INTERACTION_UI_ENABLED) {
+      expectSignIn(state);
+      return;
+    }
+    expect(state.redirected).toBe(ceremonyPagePath(INTERACTION_ID));
+    const input = takeStartedInteraction();
+    expect(input.step).toEqual({
+      name: stepUrn('select_account'),
+      params: {},
+      alternatives: [stepUrn('identifier')],
+    });
+    expect(input.accountChoices).toEqual(choices);
+    // The choice is the person's, made in the interaction: no session is
+    // carried in, and nobody is signed in to it yet.
+    expect(input).not.toHaveProperty('carriedSession');
+    expect(input).not.toHaveProperty('transaction');
+    expect(input.request).toMatchObject({ prompt: 'select_account' });
+  }
+
+  it('shows the chooser for prompt=select_account with one account, and issues no silent code', async () => {
     const { fastify, state, call } = await authorizeWithAccounts([ALICE], {
       prompt: 'select_account',
       login_hint: ALICE.identifier,
@@ -2019,13 +2047,8 @@ describeModes('GET /oauth/authorize — several accounts on one browser (#548)',
     await call();
 
     expect(fastify.repositories.authorizationCodes.create).not.toHaveBeenCalled();
-    expectSignIn(state);
-    if (env.INTERACTION_UI_ENABLED) {
-      // The chooser carries no session in: "Not you?" there ends none.
-      expect(startedInteraction()).not.toHaveProperty('carriedSession');
-      expect(startedInteraction().request).toMatchObject({ prompt: 'select_account' });
-      return;
-    }
+    expectChooser(state, [{ sid: ALICE.sid, identifier: ALICE.identifier, current: true }]);
+    if (env.INTERACTION_UI_ENABLED) return;
     // The return trip replays the request without the prompt, or the sign-in
     // would be asked for again; the intent stays with it.
     const [, pending] = (fastify.sessionUtils.setSession as unknown as Mock).mock.calls[0];
@@ -2033,6 +2056,35 @@ describeModes('GET /oauth/authorize — several accounts on one browser (#548)',
     expect(pending.authorizeUrl).not.toContain('prompt=');
     expect(pending.authorizeUrl).not.toContain('login_hint=');
     expect(pending.authorizeUrl).toContain('state=xyz');
+  });
+
+  it('lists every account for prompt=select_account, the one the browser acts as first, and changes no cookie', async () => {
+    const { fastify, state, call } = await authorizeWithAccounts([ALICE, BOB], {
+      prompt: 'select_account',
+    });
+
+    await call();
+
+    expect(fastify.repositories.authorizationCodes.create).not.toHaveBeenCalled();
+    expectChooser(state, [
+      { sid: ALICE.sid, identifier: ALICE.identifier, current: true },
+      { sid: BOB.sid, identifier: BOB.identifier, current: false },
+    ]);
+    // The browser acts as it did until the person chooses.
+    expect(state.headers['Set-Cookie']).toBeUndefined();
+  });
+
+  it('starts prompt=select_account at the sign-in when the browser holds no account', async () => {
+    const { fastify, state, call } = await authorizeWithAccounts([], { prompt: 'select_account' });
+
+    await call();
+
+    expect(fastify.repositories.authorizationCodes.create).not.toHaveBeenCalled();
+    expectSignIn(state);
+    if (env.INTERACTION_UI_ENABLED) {
+      expect(startedInteraction()).not.toHaveProperty('accountChoices');
+      expect(startedInteraction().request).toMatchObject({ prompt: 'select_account' });
+    }
   });
 
   it('goes on with the active account without a prompt, and with the one a hint names, which becomes active', async () => {
