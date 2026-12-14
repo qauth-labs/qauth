@@ -215,7 +215,7 @@ The OAuth consent decision (#629). The interaction’s `client` names the client
 
 `urn:qauth:ia:select_account:v1-rc.0` — Asks which signed-in account to continue with.
 
-The account chooser for `prompt=select_account`, when the browser holds sessions for several accounts of the realm (ADR-019 Decision 3, ADR-020 §3). The list is personal data. "Use another account" answers the `identifier` step, offered beside this one: that starts a new interaction for the same authorization request, and the result is a redirect to its page (#592). It ends no session: the accounts the list shows stay signed in (#964). Needs JavaScript, to read the list.
+The account chooser for `prompt=select_account`: the accounts of the realm the browser holds a session for, one or several (ADR-019 Decision 3, ADR-020 §3). A browser with none starts at the `identifier` step instead. The list is personal data, each account by what it shows and a reference that holds no session id or token. An answer names one reference; the server checks it against the browser’s sessions as they are then, so an account signed out since gets `account_unavailable` and the chooser again. A choice finishes the interaction for that account’s session, with no password asked: the authorization request goes on for that account, and the browser acts as it from then on. "Use another account" answers the `identifier` step, offered beside this one: that starts a new interaction for the same authorization request, and the result is a redirect to its page (#592). It ends no session: the accounts the list shows stay signed in (#964). Needs JavaScript, to read the list.
 
 - Params: —
 - Schema: [steps/select_account.json](/interaction/v1-rc.0/steps/select_account.json)
