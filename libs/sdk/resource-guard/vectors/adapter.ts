@@ -12,13 +12,19 @@
  */
 import { createHash } from 'node:crypto';
 
+import { exportJWK, generateKeyPair, SignJWT } from 'jose';
 import { vi } from 'vitest';
 
 import {
+  DEFAULT_MAX_ACT_DEPTH,
+  DpopProofError,
+  DpopProofVerifier,
   InsufficientScopeError,
   InvalidTokenError,
+  MemoryDpopReplayStore,
   MissingTokenError,
   parseScopes,
+  readActChain,
   ResourceGuard,
   type ResourceGuardConfig,
   ResourceGuardConfigError,
@@ -431,8 +437,129 @@ async function scopeCheck(input: JsonObject): Promise<JsonObject> {
   }
 }
 
+/**
+ * dpop/proof: the guard's proof verifier, with the case's clock, the vector
+ * allowlist (ES256 and EdDSA), a fresh replay store, and the case's nonces.
+ * A request's `jkt` is the thumbprint its access token is bound to, which the
+ * guard checks the proof's key against (#667).
+ */
+async function dpopProof(input: JsonObject): Promise<JsonObject> {
+  const nonce = input['nonce'] as { accepted: string[] } | undefined;
+  const verifier = new DpopProofVerifier({
+    algorithms: ['ES256', 'EdDSA'],
+    replayStore: new MemoryDpopReplayStore(),
+    nonces:
+      nonce === undefined
+        ? undefined
+        : {
+            current: () => nonce.accepted[0] as string,
+            accepts: (value) => nonce.accepted.includes(value),
+          },
+  });
+  vi.setSystemTime((input['now'] as number) * 1000);
+  const results: JsonObject[] = [];
+  try {
+    for (const request of input['requests'] as JsonObject[]) {
+      try {
+        const verified = await verifier.verify({
+          proof: request['dpop'] as string[],
+          method: request['method'] as string,
+          url: request['url'] as string,
+          accessToken: request['access_token'] as string | undefined,
+          expectedThumbprint: request['jkt'] as string | undefined,
+        });
+        results.push({ valid: true, jkt: verified.thumbprint });
+      } catch (error) {
+        if (!(error instanceof DpopProofError)) throw error;
+        results.push({ valid: false, error: error.bearerError });
+      }
+    }
+  } finally {
+    vi.useRealTimers();
+  }
+  return { results };
+}
+
+/** A guard with its own throwaway signing key, to present tokens with a given `act`. */
+interface ActChainGuard {
+  readonly guard: ResourceGuard;
+  sign(act: unknown): Promise<string>;
+}
+
+let actChainGuard: Promise<ActChainGuard> | undefined;
+
+/** The one guard the act-chain cases share, with the guard's default delegation policy. */
+function actChainGuardOnce(): Promise<ActChainGuard> {
+  actChainGuard ??= (async () => {
+    const pair = await generateKeyPair('EdDSA', { extractable: true });
+    const jwk = {
+      ...(await exportJWK(pair.publicKey)),
+      alg: 'EdDSA',
+      kid: 'throwaway-test-act-chain-1',
+    };
+    const resource = 'https://rs.vectors.invalid';
+    const guard = new ResourceGuard({
+      resource,
+      authorizationServer: UNUSED_ISSUER,
+      jwksUri: 'https://jwks.vectors.invalid/jwks.json',
+      fetch: async () => ({
+        ok: true,
+        status: 200,
+        json: async () => ({ keys: [jwk] }),
+        text: async () => JSON.stringify({ keys: [jwk] }),
+      }),
+    });
+    const sign = (act: unknown) =>
+      new SignJWT(act === undefined ? {} : { act })
+        .setProtectedHeader({ alg: 'EdDSA', kid: jwk.kid, typ: 'at+jwt' })
+        .setSubject('user-1')
+        .setIssuer(UNUSED_ISSUER)
+        .setAudience(resource)
+        .setIssuedAt()
+        .setExpirationTime('300s')
+        .sign(pair.privateKey);
+    return { guard, sign };
+  })();
+  return actChainGuard;
+}
+
+/**
+ * agent/act-chain: `readActChain` reads the chain and its depth by the
+ * family's rule. The guard enforces the cap on every token it validates
+ * (`maxActDepth`, 4 by default), and refuses a link that names no actor
+ * rather than skip it; so for a chain whose every link names one, a token
+ * carrying it is presented to the guard too, which must accept it with that
+ * chain exactly when the case says it is within the cap.
+ */
+async function actChain(input: JsonObject): Promise<JsonObject> {
+  const act = input['act'];
+  const { actors, depth } = readActChain(act);
+  const withinCap = depth <= DEFAULT_MAX_ACT_DEPTH;
+  const readsWhole = readActChain(act, Number.POSITIVE_INFINITY).actors.length === depth;
+  if (readsWhole) {
+    const { guard, sign } = await actChainGuardOnce();
+    let accepted: boolean;
+    try {
+      const token = await guard.authenticate(`Bearer ${await sign(act)}`);
+      if (JSON.stringify(token.actors) !== JSON.stringify(actors)) {
+        throw new Error('the guard listed another chain than readActChain');
+      }
+      accepted = true;
+    } catch (error) {
+      if (!(error instanceof InvalidTokenError) || !error.reason.includes('deeper')) throw error;
+      accepted = false;
+    }
+    if (accepted !== withinCap) {
+      throw new Error(`the guard ${accepted ? 'accepted' : 'refused'} a chain of depth ${depth}`);
+    }
+  }
+  return { chain: actors.map((actor) => actor.sub), depth, within_cap: withinCap };
+}
+
 /** One function per family claimed in `claims.json`, and no other. */
 export const adapters: Readonly<Record<string, (input: JsonObject) => Promise<JsonObject>>> = {
+  'agent/act-chain': actChain,
+  'dpop/proof': dpopProof,
   'jwt/access-token': accessToken,
   'pqc/parallel-hybrid-jws': parallelHybridJws,
   'resource/bearer-challenge': bearerChallenge,

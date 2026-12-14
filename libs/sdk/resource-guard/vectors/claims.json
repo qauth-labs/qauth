@@ -4,6 +4,8 @@
   "language": "typescript",
   "adapter": "adapter.ts",
   "families": [
+    "agent/act-chain",
+    "dpop/proof",
     "jwt/access-token",
     "pqc/parallel-hybrid-jws",
     "resource/bearer-challenge",
@@ -11,5 +13,5 @@
     "resource/metadata",
     "resource/scope-check"
   ],
-  "notes": "A resource server builds no PKCE challenge, so pkce/s256 is the client SDK's (#598). The guard does not read the act chain or verify DPoP proofs yet; it claims agent/act-chain and dpop/proof when it does (#667). pqc/parallel-hybrid-jws runs through the guard's `pqc` option, with the detached signatures delivered over introspection (#741) and, with no credentials, by the reference endpoint (#1234), the hash-based signature of the carrier's v1-rc.1 included (#1249), verified once with node:crypto and once with @noble/post-quantum."
+  "notes": "A resource server builds no PKCE challenge, so pkce/s256 is the client SDK's (#598). dpop/proof runs through the guard's own proof verifier, the request's jkt as the key the access token is bound to, and agent/act-chain through readActChain and, for a chain whose every link names an actor, a token the guard validates with its default maxActDepth (#667). pqc/parallel-hybrid-jws runs through the guard's `pqc` option, with the detached signatures delivered over introspection (#741) and, with no credentials, by the reference endpoint (#1234), the hash-based signature of the carrier's v1-rc.1 included (#1249), verified once with node:crypto and once with @noble/post-quantum."
 }
