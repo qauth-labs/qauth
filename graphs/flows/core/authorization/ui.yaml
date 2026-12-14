@@ -1,0 +1,131 @@
+# The pages an authorization request ends on before any sign-in began, in a realm that names its ceremony app's error
+# page (errorPage: named; #708, #1374; ADR-020 §3): the reference ceremony app's error page
+# (apps/ceremony-app/src/routes/error.tsx), which the auth server sends the browser to with a 303 when the request's
+# answer cannot go back to the client.
+#
+# - Each is the one page of ADR-020 §3: a heading, one sentence, one next action and the trace id the auth server
+#   logged the request under. The page reads its words from the query's code and reason alone, and builds no link,
+#   form or redirect from either.
+# - A refused client, a refused redirect URI or a request the schema refuses, and one over the rate limit, read as
+#   three pages: the app cannot sign the person in here, the request is not valid, or there were too many attempts.
+#   None says which check refused it.
+# - Not drawn: the button that copies the trace id, which needs JavaScript and is not on the page until the script
+#   shows it; the RFC 6749 body a realm with no error page gets (errorPage: none), which is no page; and every other
+#   page of this flow, the server-rendered sign-in and consent pages and the ceremony pages, which their own flows
+#   draw (core.sign-in-page, core.consent-page).
+# - Not drawn: the language picker under each page (#1365), which the ceremony app draws only while it has more than
+#   one locale installed, so no state or variable of this flow says when it shows.
+schema: delurio-graph/0
+kind: ui
+id: core.authorization
+flow: core.authorization
+status: proposed
+title: The pages a refused authorization request ends on
+catalog: catalog/en.json
+locales: [en]
+samples:
+  traceId: 7f3a9c1e-2b4d-4e6f-8a0b-1c2d3e4f5a6b
+task: { key: Authorization.task }
+changes: { key: Authorization.changes }
+
+nodes:
+  # The error page, one page for every ending below.
+  endPage:
+    type: page
+    component: Page
+    in:
+      - authorization_refused.error_page_client
+      - authorization_refused.error_page_request
+      - authorization_refused.error_page_schema
+      - too_many_requests.error_page
+    script: optional
+    frame: never
+    source: apps/ceremony-app/src/routes/error.tsx
+  clientHeading:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: Authorization.client.title }
+    in: [authorization_refused.error_page_client]
+    source: apps/ceremony-app/src/components/ceremony-error.tsx
+  clientDescription:
+    type: text
+    component: Text
+    text: { key: Authorization.client.description }
+    in: [authorization_refused.error_page_client]
+    source: apps/ceremony-app/src/components/ceremony-error.tsx
+  clientAction:
+    type: text
+    component: Text
+    text: { key: Authorization.client.action }
+    in: [authorization_refused.error_page_client]
+    source: apps/ceremony-app/src/components/ceremony-error.tsx
+  invalidRequestHeading:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: Authorization.invalidRequest.title }
+    in: [authorization_refused.error_page_request, authorization_refused.error_page_schema]
+    source: apps/ceremony-app/src/components/ceremony-error.tsx
+  invalidRequestDescription:
+    type: text
+    component: Text
+    text: { key: Authorization.invalidRequest.description }
+    in: [authorization_refused.error_page_request, authorization_refused.error_page_schema]
+    source: apps/ceremony-app/src/components/ceremony-error.tsx
+  invalidRequestAction:
+    type: text
+    component: Text
+    text: { key: Authorization.invalidRequest.action }
+    in: [authorization_refused.error_page_request, authorization_refused.error_page_schema]
+    source: apps/ceremony-app/src/components/ceremony-error.tsx
+  tooManyRequestsHeading:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: Authorization.tooManyRequests.title }
+    in: [too_many_requests.error_page]
+    source: apps/ceremony-app/src/components/ceremony-error.tsx
+  tooManyRequestsDescription:
+    type: text
+    component: Text
+    text: { key: Authorization.tooManyRequests.description }
+    in: [too_many_requests.error_page]
+    source: apps/ceremony-app/src/components/ceremony-error.tsx
+  tooManyRequestsAction:
+    type: text
+    component: Text
+    text: { key: Authorization.tooManyRequests.action }
+    in: [too_many_requests.error_page]
+    source: apps/ceremony-app/src/components/ceremony-error.tsx
+  traceLine:
+    type: text
+    component: Text
+    text: { key: Authorization.traceId, params: { traceId: traceId } }
+    in:
+      - authorization_refused.error_page_client
+      - authorization_refused.error_page_request
+      - authorization_refused.error_page_schema
+      - too_many_requests.error_page
+    source: libs/ui/src/primitives/error-page.tsx
+
+rules:
+  - id: one-page-design
+    rule: >-
+      Every page a refused authorization request ends on is the one error page of ADR-020 §3: a heading, one sentence,
+      one next action and the trace id, which equals the id the auth server logged the request under.
+  - id: nothing-navigational-from-the-query
+    rule: >-
+      The error page builds no link, form or redirect from its query (ADR-019 Decision 5). A refused request gets a
+      page and never a redirect to the app, whose redirect URI is what may be under suspicion (RFC 6749 §4.1.2.1).
+  - id: nothing-an-attacker-can-use
+    rule: >-
+      No page says why a request was refused beyond the app, "not valid" or "too many attempts": no internal error
+      text, no client id, no URI, no limit.
+  - id: no-reload-to-retry
+    rule: >-
+      The too-many-attempts page does not offer to reload: it is not the request, so a reload retries nothing. It
+      sends the person back to the app, to start again after a few minutes.
+  - id: works-without-javascript
+    rule: >-
+      Every page is plain HTML; the page's one script only copies the trace id (ADR-020 §5 criterion 5).

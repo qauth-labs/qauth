@@ -1,0 +1,14 @@
+{
+  "Authorization.task": "Sign in to an app",
+  "Authorization.changes": "Nothing: a refused authorization request signs no one in and sends nothing to the app.",
+  "Authorization.client.title": "This app cannot sign you in here",
+  "Authorization.client.description": "The app that sent you here is not set up to sign in with this service, or it has been turned off.",
+  "Authorization.client.action": "Go back to the app. If it happens again, tell the app’s developer and give them the trace ID below.",
+  "Authorization.invalidRequest.title": "This sign-in request is not valid",
+  "Authorization.invalidRequest.description": "The app that sent you here asked for something this service cannot do, so you were not signed in and were not sent back to it.",
+  "Authorization.invalidRequest.action": "Go back to the app and start again from there. If it happens again, tell the app’s developer and give them the trace ID below.",
+  "Authorization.tooManyRequests.title": "Too many attempts",
+  "Authorization.tooManyRequests.description": "Too many sign-in requests came from your network in a short time, so this one was not carried out.",
+  "Authorization.tooManyRequests.action": "Wait a few minutes, then go back to the app and start again from there.",
+  "Authorization.traceId": "Trace ID: {traceId}"
+}
