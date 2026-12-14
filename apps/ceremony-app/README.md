@@ -446,7 +446,7 @@ ADR-020 §3): no page offers a choice. Both pages load the sign-in script, and w
   hides the link once the script shows the key. The secret is in no URL. A refused first code keeps the same key; a valid one binds it, and a first enrolment
   goes on to its recovery codes.
 
-### Error and info pages ([#708])
+### Error and info pages ([#708], [#1374])
 
 Every error and info page is `CeremonyError` (`src/components/ceremony-error.tsx`): `libs/ui`'s
 `ErrorPage` in the page shell, a heading, one sentence, one next action and the trace id, with a
@@ -460,6 +460,7 @@ logs. `/ui/error` reads its page from the query alone, as text:
 | `code=interaction_expired`                  | This sign-in has ended: go back to the app and start again |
 | `code=authorization_refused&reason=client`  | This app cannot sign you in here                           |
 | `code=authorization_refused&reason=request` | This sign-in request is not valid                          |
+| `code=too_many_requests`                    | Too many attempts: wait, then start again from the app     |
 | `code=logout_refused`                       | This sign-out request is not valid; nothing was signed out |
 | `code=logout_finished&signed_out=true`      | You are signed out; with `host`, the app's host as text    |
 | `…&signed_out=true&accounts=all`            | You are signed out of all accounts                         |
@@ -497,3 +498,4 @@ which a tag rule cannot tell from the static one.
 [#844]: https://github.com/qauth-labs/qauth/issues/844
 [#1021]: https://github.com/qauth-labs/qauth/issues/1021
 [#1369]: https://github.com/qauth-labs/qauth/issues/1369
+[#1374]: https://github.com/qauth-labs/qauth/issues/1374

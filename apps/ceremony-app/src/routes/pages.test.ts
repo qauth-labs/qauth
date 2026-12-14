@@ -481,6 +481,8 @@ describe('the error page’s codes (#708)', () => {
     ['code=authorization_refused&reason=request', 'invalid-request'],
     ['code=authorization_refused', 'invalid-request'],
     ['code=authorization_refused&reason=other', 'invalid-request'],
+    ['code=too_many_requests', 'too-many-requests'],
+    ['code=too_many_requests&reason=client', 'too-many-requests'],
     ['code=logout_refused', 'logout-refused'],
     ['code=logout_finished&signed_out=true', 'signed-out'],
     ['code=logout_finished&signed_out=true&accounts=all', 'signed-out-all'],

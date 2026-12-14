@@ -7,16 +7,17 @@ import { CEREMONY_PAGE_PREFIX } from './identifiers';
  * Some endings leave no interaction for a ceremony page to read: the
  * callback of an upstream provider whose interaction expired, moved on or
  * belongs to another browser, an authorization request refused before any
- * sign-in began whose answer cannot go back to the client (#708), the pages
- * an RP-initiated logout ends on, the end of an admin enrolment (#621) and
- * the end of an approval (#617).
+ * sign-in began whose answer cannot go back to the client (#708, #1374), one
+ * the authorization endpoint's rate limit refused (#1374), the pages an
+ * RP-initiated logout ends on, the end of an admin enrolment (#621) and the
+ * end of an approval (#617).
  * A realm may name a page of its ceremony app for them, its
  * `ceremonyApp.errorPage` policy: a path on the realm origin under `/ui/`,
  * which the ceremony app serves as it serves `/ui/interaction/{id}`. With it
  * set, the auth server answers `303 See Other` to that path with the query
  * below, and renders no page of its own; without it, the auth server renders
- * its own page, as before, and answers a refused authorization request with
- * the OAuth error body in JSON, as before.
+ * its own page, as before, and answers a refused or rate-limited
+ * authorization request with the OAuth error body in JSON, as before.
  *
  * Every refusal that leaves an interaction live goes back to that
  * interaction's ceremony page instead, as its step's `error`.
@@ -28,6 +29,8 @@ export const ERROR_PAGE_CODES = {
     'An upstream provider sent the browser back for a sign-in with no interaction left to continue: it expired or ended, it moved on, or the browser is not the one that started it. Nothing was signed in, and nothing went to the client.',
   authorization_refused:
     'An authorization request was refused before any sign-in began, and its answer cannot go back to the client (RFC 6749 §4.1.2.1): `reason` says whether the client or the request is at fault. Nothing was signed in, and nothing went to the client.',
+  too_many_requests:
+    'An authorization request was refused because the browser’s address sent more of them than the authorization endpoint takes in its window (#1374). Nothing was signed in, and nothing went to the client: the person goes back to the app and starts again a few minutes later.',
   logout_refused:
     'An app’s sign-out request was refused: it named a return URI the app did not register, a client that is not the ID token hint’s audience, or a client that may not be used. Nothing was signed out.',
   logout_finished:
@@ -56,7 +59,7 @@ export const ERROR_PAGE_PARAMETERS = {
   accounts:
     'With `logout_finished`, at most: `all`, with `signed_out=true`, when the person chose, at the confirm step, to sign out of every account on the browser, and every one of them was signed out; `one`, with `signed_out=false`, when they chose to sign out of the account the step showed, it was signed out, and another account stays signed in on the browser.',
   reason:
-    'With `authorization_refused`: `client` when the `client_id` names no client this realm lets use the authorization endpoint (unknown, a Client ID Metadata Document that was refused, disabled or suspended, or not registered for the code flow; the page does not say which), `request` when the `redirect_uri` is not one the client registered, or not one its environment permits.',
+    'With `authorization_refused`: `client` when the `client_id` names no client this realm lets use the authorization endpoint (unknown, a Client ID Metadata Document that was refused, disabled or suspended, or not registered for the code flow; the page does not say which), `request` when the `redirect_uri` is not one the client registered, or not one its environment permits, or when `client_id` or `redirect_uri` is missing, repeated, malformed or over its bound (#1374). A request the endpoint refuses for another parameter comes here only when its client or its `redirect_uri` is refused, with that reason (#1374).',
   enrolled:
     'With `admin_enrolment_finished`: `true` when the account’s first passkey was stored, `false` when the person cancelled.',
   signed_in:
@@ -81,7 +84,7 @@ export const ERROR_PAGE_RULES: readonly string[] = [
 export function errorPageDescription(): string {
   const code = (value: string) => `\`${value}\``;
   return [
-    `Some endings leave no interaction for a ceremony page to read: an upstream provider's callback for an interaction that expired, moved on or belongs to another browser, an authorization request refused before any sign-in began whose answer cannot go back to the client (#708), the pages an RP-initiated logout ends on (#1106), the end of an admin enrolment, refused, finished or cancelled (#621), and the end of an approval, refused, given, declined or cancelled (#617). A realm may name its ceremony app's error page for them, in its ${code('ceremonyApp.errorPage')} policy. With it set, the auth server answers ${code('303 See Other')} to that path with the query below and renders no page; without it, it renders its own page, save for a refused authorization request, which it answers with the OAuth error body in JSON. A refusal that leaves the interaction live goes back to the interaction's ceremony page instead, as its step's ${code('error')} with the refusing request's ${code('trace_id')}.`,
+    `Some endings leave no interaction for a ceremony page to read: an upstream provider's callback for an interaction that expired, moved on or belongs to another browser, an authorization request refused before any sign-in began whose answer cannot go back to the client (#708, #1374) or refused by the authorization endpoint's rate limit (#1374), the pages an RP-initiated logout ends on (#1106), the end of an admin enrolment, refused, finished or cancelled (#621), and the end of an approval, refused, given, declined or cancelled (#617). A realm may name its ceremony app's error page for them, in its ${code('ceremonyApp.errorPage')} policy. With it set, the auth server answers ${code('303 See Other')} to that path with the query below and renders no page; without it, it renders its own page, save for a refused or rate-limited authorization request, which it answers with the OAuth error body in JSON. A refusal that leaves the interaction live goes back to the interaction's ceremony page instead, as its step's ${code('error')} with the refusing request's ${code('trace_id')}.`,
     [
       '| Code | Meaning |',
       '| ---- | ------- |',

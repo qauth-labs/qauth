@@ -454,6 +454,10 @@
               "path": "/ui/error?code=authorization_refused&trace_id=7f3a9c1e-2b4d-4e6f-8a0b-1c2d3e4f5a6b&reason=request"
             },
             {
+              "name": "too-many-requests",
+              "path": "/ui/error?code=too_many_requests&trace_id=7f3a9c1e-2b4d-4e6f-8a0b-1c2d3e4f5a6b"
+            },
+            {
               "name": "logout-refused",
               "path": "/ui/error?code=logout_refused&trace_id=7f3a9c1e-2b4d-4e6f-8a0b-1c2d3e4f5a6b"
             },

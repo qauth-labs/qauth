@@ -462,6 +462,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   stays on the realm origin keeps the `303`, and a JSON answer is unchanged.
   A page built on the Interaction API that posts forms needs no change.
 
+- **The authorization endpoint's schema and rate-limit refusals go to the
+  realm's error page too** ([#1374], ADR-019 Decision 7, ADR-020 §3).
+  Fastify answers them before the route runs, so #708's page never saw them:
+  with `ceremonyApp.errorPage` set, a request over the authorize rate limit
+  now gets a `303` to that page with the new code `too_many_requests` (and no
+  `Retry-After`) in place of the `429`, and the ceremony app shows "Too many
+  attempts" for it. A request the schema refuses gets a `303` with
+  `code=authorization_refused&reason=request` when its `client_id` or
+  `redirect_uri` is what the schema refuses; when both pass, the endpoint
+  checks the client and the redirect URI as for any request and sends a
+  refusal there as #708 does. A request whose client and redirect URI check
+  out keeps its `400`, since its error could go back to the client. A realm
+  with no error page, and the token, introspection and revocation endpoints,
+  answer as before.
+
 - **An authorization request refused before any sign-in, whose answer
   cannot go back to the client, goes to the realm's error page when it names
   one** ([#708], RFC 6749 §4.1.2.1). A `client_id` that names no client this
@@ -7805,6 +7820,7 @@ It adds migrations 0068 and 0069.
 [#1323]: https://github.com/qauth-labs/qauth/issues/1323
 [#1388]: https://github.com/qauth-labs/qauth/issues/1388
 [#1365]: https://github.com/qauth-labs/qauth/issues/1365
+[#1374]: https://github.com/qauth-labs/qauth/issues/1374
 [#1369]: https://github.com/qauth-labs/qauth/issues/1369
 
 ### Deprecated

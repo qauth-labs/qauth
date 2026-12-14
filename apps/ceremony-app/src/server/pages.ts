@@ -230,7 +230,7 @@ function shownHost(value: string | null): string | undefined {
 }
 
 /**
- * Which page `/ui/error` shows for its query (#708): the code, and for a
+ * Which page `/ui/error` shows for its query (#708, #1374): the code, and for a
  * finished sign-out whether the browser is signed out and of how many
  * accounts. Every other code, and a code whose facts are missing or not
  * ones the contract gives, shows the general page.
@@ -241,6 +241,8 @@ function errorPageKind(query: URLSearchParams): CeremonyErrorKind {
       return 'ended';
     case ERROR_PAGE_CODE.authorizationRefused:
       return query.get(ERROR_PAGE_PARAMETER.reason) === 'client' ? 'client' : 'invalid-request';
+    case ERROR_PAGE_CODE.tooManyRequests:
+      return 'too-many-requests';
     case ERROR_PAGE_CODE.logoutRefused:
       return 'logout-refused';
     case ERROR_PAGE_CODE.logoutFinished: {

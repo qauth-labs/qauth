@@ -1,8 +1,10 @@
+import rateLimit from '@fastify/rate-limit';
 import Fastify, { type FastifyInstance } from 'fastify';
 import { serializerCompiler, validatorCompiler } from 'fastify-type-provider-zod';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { createBrowserSessionFixture } from '../../../testing/browser-sessions';
+import { testPolicyStore } from '../../../testing/realm-policies';
 import { supplyRequestRealm, testRealm } from '../../../testing/request-realm';
 import { emitUserEvent } from '../../helpers/user-events';
 
@@ -56,6 +58,7 @@ beforeEach(() => {
   emitUserEventMock.mockClear();
 });
 
+import { env } from '../../../config/env';
 import errorHandler from '../../plugins/error-handler';
 import authorizeRoute from './authorize';
 
@@ -92,16 +95,35 @@ const QUERY = new URLSearchParams({
 let server: FastifyInstance | undefined;
 let sessions: ReturnType<typeof createBrowserSessionFixture>;
 
+/** The id every request of this harness is logged under: the error page's `trace_id`. */
+const TRACE_ID = 'req-1374';
+
 async function buildServer(
-  options: { readonly errorHandler?: boolean } = {}
+  options: {
+    readonly errorHandler?: boolean;
+    /** The realm's `ceremonyApp.errorPage` (#708, #1374): none by default. */
+    readonly errorPage?: string | null;
+    /** Register the rate limiter, so the route's own limit applies (#1374). */
+    readonly rateLimit?: boolean;
+  } = {}
 ): Promise<FastifyInstance> {
   sessions = createBrowserSessionFixture();
   // Same router configuration as apps/auth-server/src/main.ts.
-  const fastify = Fastify({ logger: false, routerOptions: { ignoreTrailingSlash: true } });
+  const fastify = Fastify({
+    logger: false,
+    routerOptions: { ignoreTrailingSlash: true },
+    genReqId: () => TRACE_ID,
+  });
   fastify.setValidatorCompiler(validatorCompiler);
   fastify.setSerializerCompiler(serializerCompiler);
   // The server's error handler, for the error body a refused request gets.
   if (options.errorHandler === true) await fastify.register(errorHandler);
+  // Before the route: the limiter adds its hook to each route as it is added.
+  if (options.rateLimit === true) await fastify.register(rateLimit, { global: false });
+  fastify.decorate(
+    'policyStore',
+    testPolicyStore({}, { ceremonyApp: { errorPage: options.errorPage ?? null } }) as never
+  );
 
   const findActive = vi.fn();
   fastify.decorate('repositories', {
@@ -493,5 +515,279 @@ describe('GET /oauth/authorize — login_hint (#628)', () => {
     });
 
     expect(response.statusCode).toBe(302);
+  });
+});
+
+/**
+ * The refusals Fastify answers before the handler runs, a request the schema
+ * refuses and one over the rate limit, with the realm's error page (#1374):
+ * the page when the refusal cannot go back to the client, the answer of
+ * before otherwise, and always without a page.
+ */
+describe("/oauth/authorize — the realm's error page for a refusal answered before the handler (#1374)", () => {
+  const ERROR_PAGE = '/ui/error';
+
+  /** `QUERY` without `names`, and with `extra` added. */
+  function queryWithout(names: readonly string[], extra = ''): string {
+    const query = new URLSearchParams(QUERY);
+    for (const name of names) query.delete(name);
+    return `${query.toString()}${extra}`;
+  }
+
+  function findByClientId(): ReturnType<typeof vi.fn> {
+    return (
+      server as unknown as {
+        repositories: { oauthClients: { findByClientId: ReturnType<typeof vi.fn> } };
+      }
+    ).repositories.oauthClients.findByClientId;
+  }
+
+  /** The `authorization.failed` events the request recorded, by their data. */
+  function failures(): unknown[] {
+    return emitUserEventMock.mock.calls
+      .filter(([, type]) => type === 'urn:qauth:event:authorization.failed:v1-rc.0')
+      .map(([, , data]) => data);
+  }
+
+  /** The error page's query a response sent the browser to, on the realm's own origin. */
+  function errorPageQuery(response: Awaited<ReturnType<FastifyInstance['inject']>>) {
+    expect(response.statusCode).toBe(303);
+    expect(response.headers['cache-control']).toBe('no-store');
+    const location = new URL(String(response.headers.location));
+    expect(location.origin).toBe(new URL(REALM.issuer as string).origin);
+    expect(location.pathname).toBe(ERROR_PAGE);
+    return [...location.searchParams];
+  }
+
+  /** The RFC 6749 body the server's error handler answers, as before #1374. */
+  function expectOAuthBody(
+    response: Awaited<ReturnType<FastifyInstance['inject']>>,
+    status: number,
+    error: string
+  ): void {
+    expect(response.statusCode).toBe(status);
+    expect(response.headers.location).toBeUndefined();
+    expect(response.headers['content-type']).toMatch(/^application\/json/);
+    expect(response.json()).toMatchObject({ error });
+  }
+
+  describe('a request the schema refuses', () => {
+    it.each([
+      ['no client_id', queryWithout(['client_id'])],
+      ['no redirect_uri', queryWithout(['redirect_uri'])],
+      [
+        'no client_id, no redirect_uri and no code_challenge',
+        queryWithout(['client_id', 'redirect_uri', 'code_challenge']),
+      ],
+      ['a repeated client_id', `${QUERY}&client_id=other`],
+      ['a client_id over its bound', queryWithout(['client_id'], `&client_id=${'c'.repeat(3000)}`)],
+      ['a redirect_uri that is not a URL', queryWithout(['redirect_uri'], '&redirect_uri=cb')],
+    ])(
+      "sends %s to the page as the request's fault, looking no client up",
+      async (_label, query) => {
+        server = await buildServer({ errorHandler: true, errorPage: ERROR_PAGE });
+
+        const response = await server.inject({ method: 'GET', url: `/oauth/authorize?${query}` });
+
+        expect(errorPageQuery(response)).toEqual([
+          ['code', 'authorization_refused'],
+          ['trace_id', TRACE_ID],
+          ['reason', 'request'],
+        ]);
+        expect(findByClientId()).not.toHaveBeenCalled();
+      }
+    );
+
+    it('sends no code_challenge from a client_id that names no client to the page as its fault', async () => {
+      server = await buildServer({ errorHandler: true, errorPage: ERROR_PAGE });
+      findByClientId().mockResolvedValue(undefined);
+
+      const response = await server.inject({
+        method: 'GET',
+        url: `/oauth/authorize?${queryWithout(['code_challenge'])}`,
+      });
+
+      expect(errorPageQuery(response)).toEqual([
+        ['code', 'authorization_refused'],
+        ['trace_id', TRACE_ID],
+        ['reason', 'client'],
+      ]);
+      // Refused by the route's own check, which records it as it does (#708).
+      expect(failures()).toEqual([{ error: 'invalid_request', reason: 'unknown_client' }]);
+    });
+
+    it("sends no code_challenge with a redirect_uri the client did not register to the page as the request's fault", async () => {
+      server = await buildServer({ errorHandler: true, errorPage: ERROR_PAGE });
+
+      const response = await server.inject({
+        method: 'GET',
+        url: `/oauth/authorize?${queryWithout(['code_challenge', 'redirect_uri'], '&redirect_uri=https%3A%2F%2Fevil.example%2Fcb')}`,
+      });
+
+      expect(errorPageQuery(response)).toEqual([
+        ['code', 'authorization_refused'],
+        ['trace_id', TRACE_ID],
+        ['reason', 'request'],
+      ]);
+      expect(String(response.headers.location)).not.toContain('evil.example');
+      expect(failures()).toEqual([
+        { error: 'invalid_request', reason: 'redirect_uri_not_registered' },
+      ]);
+    });
+
+    it.each([
+      ['no code_challenge', queryWithout(['code_challenge'])],
+      ['an unknown response_type', queryWithout(['response_type'], '&response_type=token')],
+      ['a prompt it does not take', `${QUERY}&prompt=bogus`],
+      ['a state over its bound', queryWithout(['state'], `&state=${'s'.repeat(5000)}`)],
+    ])(
+      'keeps the answer of before for %s from a client and redirect URI that check out: it could go back to the client',
+      async (_label, query) => {
+        server = await buildServer({ errorHandler: true, errorPage: ERROR_PAGE });
+
+        const response = await server.inject({ method: 'GET', url: `/oauth/authorize?${query}` });
+
+        expectOAuthBody(response, 400, 'invalid_request');
+        expect(findByClientId()).toHaveBeenCalledOnce();
+        expect(failures()).toEqual([]);
+      }
+    );
+
+    it('keeps the answer of before when the client cannot be looked up now', async () => {
+      server = await buildServer({ errorHandler: true, errorPage: ERROR_PAGE });
+      findByClientId().mockRejectedValue(new Error('store unavailable'));
+
+      const response = await server.inject({
+        method: 'GET',
+        url: `/oauth/authorize?${queryWithout(['code_challenge'])}`,
+      });
+
+      expectOAuthBody(response, 400, 'invalid_request');
+    });
+
+    it('sends a POST form with no client_id to the page as well', async () => {
+      server = await buildServer({ errorHandler: true, errorPage: ERROR_PAGE });
+      const body = Object.fromEntries(new URLSearchParams(queryWithout(['client_id'])));
+
+      const response = await server.inject({
+        method: 'POST',
+        url: '/oauth/authorize',
+        // This harness registers no form parser; the route reads a JSON body the same way.
+        headers: { 'content-type': 'application/json' },
+        payload: body,
+      });
+
+      expect(errorPageQuery(response)).toEqual([
+        ['code', 'authorization_refused'],
+        ['trace_id', TRACE_ID],
+        ['reason', 'request'],
+      ]);
+    });
+
+    it.each([
+      ['no client_id', queryWithout(['client_id'])],
+      ['no code_challenge', queryWithout(['code_challenge'])],
+      ['a repeated client_id', `${QUERY}&client_id=other`],
+    ])(
+      'answers %s with the RFC 6749 body, as before, in a realm that names no error page',
+      async (_label, query) => {
+        server = await buildServer({ errorHandler: true });
+
+        const response = await server.inject({ method: 'GET', url: `/oauth/authorize?${query}` });
+
+        expectOAuthBody(response, 400, 'invalid_request');
+        expect(findByClientId()).not.toHaveBeenCalled();
+      }
+    );
+  });
+
+  describe('a realm whose policies cannot be read', () => {
+    /** The realm's policies fail to read from here on, as a stored document no upgrade reaches. */
+    function unreadablePolicies(): void {
+      const store = (server as unknown as { policyStore: { ofRealm: () => unknown } }).policyStore;
+      vi.spyOn(store, 'ofRealm').mockImplementation(() => {
+        throw new Error('the stored policies are not valid');
+      });
+    }
+
+    it('keeps the RFC 6749 body of a request the schema refuses, never a 500 in its place', async () => {
+      server = await buildServer({ errorHandler: true, errorPage: ERROR_PAGE });
+      unreadablePolicies();
+
+      const response = await server.inject({
+        method: 'GET',
+        url: `/oauth/authorize?${queryWithout(['client_id'])}`,
+      });
+
+      expectOAuthBody(response, 400, 'invalid_request');
+      expect(findByClientId()).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('the rate limit', () => {
+    const limits = env as unknown as Record<string, number>;
+    const saved = {
+      strict: limits['AUTHORIZE_RATE_LIMIT'],
+      lenient: limits['AUTHORIZE_RATE_LIMIT_LENIENT'],
+    };
+
+    beforeEach(() => {
+      // One request a window, whichever tier the realm's environment picks.
+      limits['AUTHORIZE_RATE_LIMIT'] = 1;
+      limits['AUTHORIZE_RATE_LIMIT_LENIENT'] = 1;
+    });
+    afterEach(() => {
+      limits['AUTHORIZE_RATE_LIMIT'] = saved.strict as number;
+      limits['AUTHORIZE_RATE_LIMIT_LENIENT'] = saved.lenient as number;
+    });
+
+    it('sends a request over the limit to the page, with no Retry-After on the redirect', async () => {
+      server = await buildServer({ errorHandler: true, errorPage: ERROR_PAGE, rateLimit: true });
+
+      const first = await server.inject({ method: 'GET', url: `/oauth/authorize?${QUERY}` });
+      expect(first.statusCode).toBe(302);
+
+      const response = await server.inject({ method: 'GET', url: `/oauth/authorize?${QUERY}` });
+
+      expect(errorPageQuery(response)).toEqual([
+        ['code', 'too_many_requests'],
+        ['trace_id', TRACE_ID],
+      ]);
+      expect(response.headers['retry-after']).toBeUndefined();
+      expect(findByClientId()).toHaveBeenCalledOnce();
+    });
+
+    it('keeps the RFC 6749 body and Retry-After when the realm’s policies cannot be read', async () => {
+      server = await buildServer({ errorHandler: true, errorPage: ERROR_PAGE, rateLimit: true });
+
+      await server.inject({ method: 'GET', url: `/oauth/authorize?${QUERY}` });
+      const store = (server as unknown as { policyStore: { ofRealm: () => unknown } }).policyStore;
+      vi.spyOn(store, 'ofRealm').mockImplementation(() => {
+        throw new Error('the stored policies are not valid');
+      });
+      const response = await server.inject({ method: 'GET', url: `/oauth/authorize?${QUERY}` });
+
+      expectOAuthBody(response, 429, 'temporarily_unavailable');
+      expect(response.headers['retry-after']).toBeDefined();
+    });
+
+    it('answers it with the RFC 6749 body and Retry-After, as before, in a realm that names no error page', async () => {
+      server = await buildServer({ errorHandler: true, rateLimit: true });
+
+      await server.inject({ method: 'GET', url: `/oauth/authorize?${QUERY}` });
+      const response = await server.inject({ method: 'GET', url: `/oauth/authorize?${QUERY}` });
+
+      expectOAuthBody(response, 429, 'temporarily_unavailable');
+      expect(response.headers['retry-after']).toBeDefined();
+    });
+  });
+
+  it('leaves every other error to the server error handler, page or not', async () => {
+    server = await buildServer({ errorHandler: true, errorPage: ERROR_PAGE });
+    findByClientId().mockRejectedValue(new Error('store unavailable'));
+
+    const response = await server.inject({ method: 'GET', url: `/oauth/authorize?${QUERY}` });
+
+    expectOAuthBody(response, 500, 'server_error');
   });
 });

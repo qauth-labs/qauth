@@ -129,11 +129,20 @@ export type CheckedAuthorizationRequest =
       readonly params: AuthorizationErrorParams;
     };
 
+/** What {@link checkAuthorizationClient} established: the client may be answered at its redirect URI. */
+export type AuthorizationClientTarget = Omit<AuthorizationTarget, 'dpopJkt'>;
+
 /**
- * The checks of an authorization request that need no user, in the
- * endpoint's order: client resolution, the redirect URI, the environment
- * policy, the grant and response type, then `dpop_jkt`. Each refusal is
- * audited (`authorization.failed`).
+ * The first checks of an authorization request, the ones that read only its
+ * `client_id` and `redirect_uri`, in the endpoint's order: client
+ * resolution, the redirect URI, the environment policy, then the grant and
+ * response type. Each refusal is audited (`authorization.failed`). Once they
+ * pass, an error may go back to the client at its redirect URI (RFC 6749
+ * §4.1.2.1); before, it may not.
+ *
+ * Run by {@link checkAuthorizationRequest}, and by the endpoint's own error
+ * handler for a request its schema refused whose `client_id` and
+ * `redirect_uri` the schema took (#1374): those two values are all it reads.
  *
  * @throws InvalidRequestError for a `client_id` that names no client, a
  *   `redirect_uri` the client did not register, or one no environment permits
@@ -147,12 +156,12 @@ export type CheckedAuthorizationRequest =
  * page says of it (`withRefusalReason`, #708): the authorization endpoint
  * sends the browser there when the realm names one.
  */
-export async function checkAuthorizationRequest(
+export async function checkAuthorizationClient(
   fastify: FastifyInstance,
   request: FastifyRequest,
-  query: AuthorizeQuery
-): Promise<CheckedAuthorizationRequest> {
-  const redirectUri = query.redirect_uri;
+  parameters: Pick<AuthorizeQuery, 'client_id' | 'redirect_uri'>
+): Promise<AuthorizationClientTarget> {
+  const redirectUri = parameters.redirect_uri;
   const realm = requestRealm(request);
   // Resolved once, up front, so no branch can reach a redirect with a
   // differently-shaped issuer.
@@ -163,7 +172,7 @@ export async function checkAuthorizationRequest(
   // idempotently materialised as a row) → unknown. A resolved CIMD
   // client is a real persisted row, so the existing auth-code /
   // refresh-token foreign keys work unchanged. See client-resolution.ts.
-  const { client, reason, failure } = await resolveClient(fastify, realm, query.client_id);
+  const { client, reason, failure } = await resolveClient(fastify, realm, parameters.client_id);
 
   if (!client) {
     // No client resolved: the `client_id` the request named is not one,
@@ -264,6 +273,29 @@ export async function checkAuthorizationRequest(
     );
     throw withRefusalReason(unauthorized, 'client');
   }
+
+  return { realm, iss, client, policy, clientEvent };
+}
+
+/**
+ * The checks of an authorization request that need no user, in the
+ * endpoint's order: those of {@link checkAuthorizationClient}, then
+ * `dpop_jkt`, then whether the `resource` values take one access-token
+ * algorithm (#1177). Each refusal is audited (`authorization.failed`).
+ *
+ * @throws every refusal {@link checkAuthorizationClient} throws, marked as it
+ *   marks them
+ */
+export async function checkAuthorizationRequest(
+  fastify: FastifyInstance,
+  request: FastifyRequest,
+  query: AuthorizeQuery
+): Promise<CheckedAuthorizationRequest> {
+  const { realm, iss, client, policy, clientEvent } = await checkAuthorizationClient(
+    fastify,
+    request,
+    query
+  );
 
   // RFC 9449 §10 (#480): `dpop_jkt` binds the code to a DPoP key, whose
   // proof the token request must then carry. Read only while DPoP is on. A

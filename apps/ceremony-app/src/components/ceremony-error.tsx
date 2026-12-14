@@ -6,10 +6,10 @@ import { CeremonyShell } from './ceremony-shell';
 
 /**
  * The error and info pages of the ceremony app, each with its own text. The
- * last six are the endings the realm's error page (`/ui/error`) shows by the
- * code and the facts the auth server sends (#708): a refused authorization
- * request (`invalid-request`, `client`), a refused sign-out, and how a
- * sign-out ended.
+ * last seven are the endings the realm's error page (`/ui/error`) shows by
+ * the code and the facts the auth server sends (#708, #1374): a refused
+ * authorization request (`invalid-request`, `client`), one over the rate
+ * limit (`too-many-requests`), a refused sign-out, and how a sign-out ended.
  */
 export type CeremonyErrorKind =
   | 'qauth-cookie'
@@ -21,6 +21,7 @@ export type CeremonyErrorKind =
   | 'nothing-to-continue'
   | 'invalid-request'
   | 'client'
+  | 'too-many-requests'
   | 'logout-refused'
   | 'signed-out'
   | 'signed-out-all'
@@ -112,6 +113,15 @@ export function errorText(t: Translator['t'], kind: CeremonyErrorKind, host?: st
         title: t('ceremony.error.client.title'),
         description: t('ceremony.error.client.description'),
         action: t('ceremony.error.client.action'),
+      };
+    // An authorization request over the endpoint's rate limit (#1374): this
+    // page is not the request, so reloading it retries nothing; the person
+    // starts again from the app once the window has passed.
+    case 'too-many-requests':
+      return {
+        title: t('ceremony.error.too-many-requests.title'),
+        description: t('ceremony.error.too-many-requests.description'),
+        action: t('ceremony.error.too-many-requests.action'),
       };
     case 'logout-refused':
       return {
