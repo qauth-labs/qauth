@@ -431,11 +431,18 @@ describe('the inline verification of an account (#638, real containers)', () => 
     expect(await addressVerified()).toBe(false);
 
     // Inside the wait the right code is refused, neither compared nor counted.
+    // The form post goes back to the step's page, whose read names the wait
+    // once (#1369).
     const waited = await second.answer(b.id, EMAIL_CODE, { otp: b.code });
-    expect(waited.status, waited.body).toBe(429);
-    expect(waited.headers['retry-after']).toBe('1');
+    expect(waited.status, waited.body).toBe(303);
+    expect(String(waited.headers['location']).endsWith(`/ui/interaction/${b.id}`)).toBe(true);
+    expect(waited.headers['retry-after']).toBeUndefined();
     expect(await addressVerified()).toBe(false);
-    expect((await second.read(b.id)).step).toBe(EMAIL_CODE);
+    expect(await second.read(b.id)).toMatchObject({
+      step: EMAIL_CODE,
+      notice: 'throttled',
+      retryAfter: 1,
+    });
 
     // Outside the wait the right code is accepted.
     now += 2_000;

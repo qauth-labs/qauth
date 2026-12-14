@@ -45,7 +45,8 @@ import type { InteractionEngines } from './helpers/interaction-engines';
  *   user.
  * - The wrong codes are counted on the account, across transactions and IPs;
  *   a right password never clears the count; from 5 failures the bot
- *   challenge comes first and an attempt inside the wait gets `429`.
+ *   challenge comes first and an attempt inside the wait is refused: a form
+ *   post goes back to the step, whose read names the wait once (#1369).
  * - At 100 wrong codes in a row the user is mailed and the security log
  *   records it, once a day.
  *
@@ -621,9 +622,17 @@ describe('the recovery codes on the hosted pages (#649, real containers)', () =>
 
     // Inside the wait the right code is refused, neither checked nor counted:
     // no address is exempt.
+    // The form post goes back to the step's page, whose read names the wait
+    // once (#1369).
     const waited = await answer(c, RECOVERY_CODE, { recovery_code: right });
-    expect(waited.statusCode, waited.body).toBe(429);
-    expect(waited.headers['retry-after']).toBe('1');
+    expect(waited.statusCode, waited.body).toBe(303);
+    expect(String(waited.headers.location).endsWith(`/ui/interaction/${c.id}`)).toBe(true);
+    expect(waited.headers['retry-after']).toBeUndefined();
+    expect(await read(c.id)).toMatchObject({
+      step: RECOVERY_CODE,
+      notice: 'throttled',
+      retryAfter: 1,
+    });
     expect(await failures(userId)).toBe('5');
     expect(await eventsOf(USED_EVENT, userId)).toEqual([]);
 

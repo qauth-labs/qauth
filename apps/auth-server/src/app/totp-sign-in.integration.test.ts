@@ -54,7 +54,8 @@ import { encodeQrCode, renderQrCodeSvg } from './helpers/qr-code';
  *   first, and a binding that finds the account unclaimed is refused.
  * - Wrong codes are counted on the account across transactions, clients and
  *   IPs, verified no more often than the ladder allows (an early attempt is
- *   `429`, neither checked nor counted), and a right password never clears
+ *   refused, neither checked nor counted: a form post goes back to the step,
+ *   whose read names the wait once, #1369), and a right password never clears
  *   the count; the "wrong second factor" notice goes once a day.
  * - At 100 wrong codes in a row the TOTP is disabled only while the hosted
  *   pages are on and the account keeps an unused recovery code; the
@@ -578,9 +579,13 @@ describe('TOTP as a second factor on the hosted pages (#653, real containers)', 
     // counted: no address is exempt, and the step it names stays unused.
     const at = now;
     const right = codeAt(secret, at);
+    // The form post goes back to the step's page, whose read names the wait
+    // once (#1369).
     const waited = await answer(c, TOTP, { otp: right });
-    expect(waited.statusCode, waited.body).toBe(429);
-    expect(waited.headers['retry-after']).toBe('1');
+    expect(waited.statusCode, waited.body).toBe(303);
+    expect(String(waited.headers.location).endsWith(`/ui/interaction/${c.id}`)).toBe(true);
+    expect(waited.headers['retry-after']).toBeUndefined();
+    expect(await read(c.id)).toMatchObject({ step: TOTP, notice: 'throttled', retryAfter: 1 });
     expect(await failures(userId)).toBe('5');
     expect((await totpRow(userId))?.credential_data['last_step']).toBe(lastStep);
 
