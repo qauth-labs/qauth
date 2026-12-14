@@ -1206,7 +1206,10 @@ export const apiKeys = pgTable(
  * that does not know this table, the previous release during a rolling
  * upgrade included: a client inserted with a secret method gets its secret
  * here, and a column changed to a hash this table does not hold replaces the
- * client's secrets with it, as the column's one-step rotation did. This
+ * client's secrets with it, as the column's one-step rotation did. A client
+ * whose method alone comes to take a secret, holding none here, gets the
+ * column's: one that left a secret method before the migration keeps
+ * authenticating with the secret it kept. This
  * release keeps the column equal to one of the client's secrets: the one it
  * held before a second was added, until that one is retired, and then the
  * one left. A node of the previous release thus accepts the secret the app

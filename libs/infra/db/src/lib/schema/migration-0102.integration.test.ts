@@ -197,6 +197,40 @@ describe('migration 0102 — client secrets (seed-then-migrate)', () => {
     expect(Number(second.created_at)).toBeGreaterThanOrEqual(Number(first.created_at));
   });
 
+  it('gives a client whose method comes to take a secret the one it kept, and leaves held secrets', async () => {
+    await migrate();
+    const realmId = await seedRealm();
+    // Left a secret method before the migration, which skipped it: its column
+    // keeps the secret it authenticated with.
+    const client = await seedClient(realmId, 'back', 'hash-kept', 'private_key_jwt');
+    expect(await secretsOf(client)).toEqual([]);
+
+    await db().query(
+      `UPDATE oauth_clients SET token_endpoint_auth_method = 'client_secret_post' WHERE id = $1`,
+      [client]
+    );
+    expect(await secretsOf(client)).toEqual([
+      expect.objectContaining({ slot: 1, secret_hash: 'hash-kept' }),
+    ]);
+
+    // A client that holds secrets keeps them through a method change.
+    await db().query(
+      `INSERT INTO oauth_client_secrets (realm_id, client_id, slot, secret_hash, label)
+       VALUES ($1, $2, 2, 'hash-b', 'Second')`,
+      [realmId, client]
+    );
+    for (const method of ['none', 'client_secret_basic']) {
+      await db().query(`UPDATE oauth_clients SET token_endpoint_auth_method = $2 WHERE id = $1`, [
+        client,
+        method,
+      ]);
+      expect((await secretsOf(client)).map((secret) => secret.secret_hash)).toEqual([
+        'hash-kept',
+        'hash-b',
+      ]);
+    }
+  });
+
   it("replaces a client's secrets when the previous release rotates its secret in one step", async () => {
     await migrate();
     const realmId = await seedRealm();

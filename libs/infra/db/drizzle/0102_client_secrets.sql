@@ -41,7 +41,10 @@ SELECT "realm_id",
 -- hash they hold is this release keeping the column equal to one of the
 -- client's secrets (the one held before a second was added, until it is
 -- retired), so a node of the previous release authenticates the client with
--- it, and changes nothing here.
+-- it, and changes nothing here. A change of the method alone to one that
+-- takes a secret gives a client that holds none here the column's hash: one
+-- that left a secret method before this migration, which the backfill
+-- skipped, authenticates with the secret it kept, as it did.
 --
 -- SECURITY DEFINER, as the table's owner, so a role that writes
 -- oauth_clients needs no grant on oauth_client_secrets for this.
@@ -55,17 +58,22 @@ DECLARE
 BEGIN
   IF TG_OP = 'UPDATE' THEN
     IF NEW."client_secret_hash" IS NOT DISTINCT FROM OLD."client_secret_hash" THEN
-      RETURN NULL;
-    END IF;
-    IF EXISTS (
+      IF NEW."token_endpoint_auth_method" IS NOT DISTINCT FROM OLD."token_endpoint_auth_method"
+         OR EXISTS (
+           SELECT 1 FROM public."oauth_client_secrets" s WHERE s."client_id" = NEW."id"
+         ) THEN
+        RETURN NULL;
+      END IF;
+    ELSIF EXISTS (
       SELECT 1
         FROM public."oauth_client_secrets" s
        WHERE s."client_id" = NEW."id"
          AND s."secret_hash" = NEW."client_secret_hash"
     ) THEN
       RETURN NULL;
+    ELSE
+      DELETE FROM public."oauth_client_secrets" WHERE "client_id" = NEW."id";
     END IF;
-    DELETE FROM public."oauth_client_secrets" WHERE "client_id" = NEW."id";
     created := floor(EXTRACT(EPOCH FROM clock_timestamp()) * 1000)::bigint;
   ELSE
     -- The client's time, never after the clock: created_at defaults to the
@@ -91,6 +99,6 @@ $$;
 --> statement-breakpoint
 REVOKE ALL ON FUNCTION "oauth_clients_secret_sync"() FROM PUBLIC;--> statement-breakpoint
 CREATE TRIGGER "oauth_clients_secret_sync"
-  AFTER INSERT OR UPDATE OF "client_secret_hash" ON "oauth_clients"
+  AFTER INSERT OR UPDATE OF "client_secret_hash", "token_endpoint_auth_method" ON "oauth_clients"
   FOR EACH ROW
   EXECUTE FUNCTION "oauth_clients_secret_sync"();
