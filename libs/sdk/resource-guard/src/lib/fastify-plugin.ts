@@ -167,6 +167,12 @@ const plugin: FastifyPluginAsync<ResourceGuardPluginOptions> = async (
   // deep inside a route handler) can be mapped with the exported
   // `sendBearerChallenge` helper.
   const requireBearer: preHandlerHookHandler = async (request, reply) => {
+    // A token THIS guard already validated in this request is not checked
+    // again, as in `requireScopes`: its DPoP proof is single-use, so a second
+    // check would refuse it as replayed.
+    if (request.tokenClaims && claimsValidatedBy.get(request) === guard) {
+      return;
+    }
     try {
       request.tokenClaims = await guard.authenticate(
         request.headers.authorization,

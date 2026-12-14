@@ -15,6 +15,8 @@
  * a token minted for another resource cannot be replayed here.
  */
 
+import { decodeJwt } from 'jose';
+
 import type {
   AuthenticateRequest,
   DpopMode,
@@ -86,6 +88,30 @@ interface AdmittedToken {
   readonly claims: TokenClaims;
   readonly jkt: string | undefined;
   readonly actors: TokenActor[];
+}
+
+/** What the guard's own check of a verified token admitted, and the `act` it read. */
+interface OwnAdmission {
+  readonly jkt: string | undefined;
+  readonly actors: TokenActor[];
+  readonly act: unknown;
+}
+
+/** The `act` claim of a token that is a compact JWS, unverified; `undefined` for any other token. */
+function actCarriedBy(token: string): unknown {
+  try {
+    return decodeJwt(token)['act'];
+  } catch {
+    return undefined;
+  }
+}
+
+/** Whether two lists name the same actors, in the same order. */
+function sameActors(a: readonly TokenActor[], b: readonly TokenActor[]): boolean {
+  return (
+    a.length === b.length &&
+    a.every((actor, i) => actor.sub === b[i]?.sub && actor.iss === b[i]?.iss)
+  );
 }
 
 /**
@@ -302,6 +328,55 @@ export class ResourceGuard {
     return this.admit(claims, scheme, claims.raw['token_type']);
   }
 
+  /**
+   * {@link admitAnswer} where the answer is all the guard has: with
+   * `introspectionLocalCheck: false`, or when the JWKS could not be fetched.
+   * QAuth's answer names no actors, so a token that is a JWS has its chain
+   * read from the token itself, and checked as the local check would: the
+   * authorization server answered active for exactly this token, having
+   * verified its signature, so the chain is the one it issued. Without this,
+   * a delegated token would pass as not delegated, past `allowDelegation`
+   * and `maxActDepth`. An answer that names a chain must name the same one.
+   */
+  private admitAnswerAlone(
+    token: string,
+    claims: TokenClaims,
+    scheme: Scheme
+  ): { jkt: string | undefined; actors: TokenActor[] } {
+    const answer = this.admitAnswer(claims, scheme);
+    const carried = actCarriedBy(token);
+    if (carried === undefined) {
+      return answer;
+    }
+    const actors = checkedActors(carried, this.delegation);
+    if (claims.raw['act'] !== undefined && !sameActors(answer.actors, actors)) {
+      throw new InvalidTokenError(ACT_MISMATCH_REASON);
+    }
+    return { jkt: answer.jkt, actors };
+  }
+
+  /**
+   * {@link admitAnswer} for a token the guard verified itself: the answer must
+   * bind it to the key the token names, and name the same actors when it
+   * names any. A chain only the answer names is taken from it.
+   *
+   * @throws {InvalidTokenError} when the answer is refused or disagrees.
+   */
+  private admitAgreeingAnswer(
+    claims: TokenClaims,
+    scheme: Scheme,
+    own: OwnAdmission
+  ): { jkt: string | undefined; actors: TokenActor[] } {
+    const answer = this.admitAnswer(claims, scheme);
+    if (answer.jkt !== own.jkt) {
+      throw new InvalidTokenError(BINDING_MISMATCH_REASON);
+    }
+    if (claims.raw['act'] !== undefined && !sameActors(answer.actors, own.actors)) {
+      throw new InvalidTokenError(ACT_MISMATCH_REASON);
+    }
+    return { jkt: answer.jkt, actors: own.act === undefined ? answer.actors : own.actors };
+  }
+
   private buildValidator(config: ResourceGuardConfig): TokenValidator {
     const pqcMode = configuredPqcMode(config.pqc);
     if (this.validationMode === 'introspection') {
@@ -338,11 +413,12 @@ export class ResourceGuard {
               '`introspectionLocalCheck: false` leaves unread'
           );
         }
-        // The answer alone says what binds the token and who its actors are.
+        // The answer says what binds the token; its actors are read from the
+        // token when it is a JWS.
         return {
           validate: async (token, _request, scheme) => {
             const claims = await introspection.claims(token);
-            return { claims, ...this.admitAnswer(claims, scheme) };
+            return { claims, ...this.admitAnswerAlone(token, claims, scheme) };
           },
         };
       }
@@ -363,24 +439,10 @@ export class ResourceGuard {
       const introspectAdmitted = async (
         token: string,
         scheme: Scheme,
-        local: { jkt: string | undefined; actors: TokenActor[]; act: unknown }
+        own: OwnAdmission
       ): Promise<AdmittedToken> => {
         const claims = await introspection.claims(token);
-        const answer = this.admitAnswer(claims, scheme);
-        if (answer.jkt !== local.jkt) {
-          throw new InvalidTokenError(BINDING_MISMATCH_REASON);
-        }
-        if (
-          claims.raw['act'] !== undefined &&
-          JSON.stringify(answer.actors) !== JSON.stringify(local.actors)
-        ) {
-          throw new InvalidTokenError(ACT_MISMATCH_REASON);
-        }
-        return {
-          claims,
-          jkt: answer.jkt,
-          actors: local.act === undefined ? answer.actors : local.actors,
-        };
+        return { claims, ...this.admitAgreeingAnswer(claims, scheme, own) };
       };
       return {
         validate: async (token, _request, scheme) => {
@@ -395,7 +457,7 @@ export class ResourceGuard {
               throw error;
             }
             const claims = await introspection.claims(token);
-            return { claims, ...this.admitAnswer(claims, scheme) };
+            return { claims, ...this.admitAnswerAlone(token, claims, scheme) };
           }
           const own = { ...this.admit(verified.token, scheme), act: verified.token.raw['act'] };
           // A plain ML-DSA token (#1241) is post-quantum-signed itself: no
@@ -468,13 +530,19 @@ export class ResourceGuard {
     const fetchSignatures = async (
       token: string,
       digest: string,
-      hashBased: boolean
+      hashBased: boolean,
+      scheme: Scheme,
+      own: OwnAdmission
     ): Promise<SignatureAnswer> => {
       let introspected: Readonly<Record<string, unknown>> | undefined;
       if (introspection !== undefined) {
         // A token introspection reports inactive is refused here, without
-        // asking the reference endpoint.
-        introspected = (await introspection.claims(token)).raw;
+        // asking the reference endpoint; so is one whose answer binds it
+        // otherwise than the token does, as before #667 an answer that
+        // reported any binding was.
+        const claims = await introspection.claims(token);
+        this.admitAgreeingAnswer(claims, scheme, own);
+        introspected = claims.raw;
         if (carriesSignatures(introspected, hashBased)) {
           return { transport: introspected, lasting: true };
         }
@@ -491,6 +559,7 @@ export class ResourceGuard {
         // Binding and chain first, as before #667 the binding was: a token
         // they refuse fetches no signature.
         const admitted = { claims: verified.token, ...this.admit(verified.token, scheme) };
+        const own = { jkt: admitted.jkt, actors: admitted.actors, act: verified.token.raw['act'] };
         // A plain ML-DSA token (#1241) verified with its ML-DSA key: no
         // detached signature applies to it, and it meets every mode.
         if (verified.plainMlDsa) {
@@ -506,7 +575,8 @@ export class ResourceGuard {
             field === undefined
               ? undefined
               : { pqc_signature: signatureOfPqcSignatureField(field) },
-          fetch: (digest) => fetchSignatures(token, digest, assertion.hbs !== undefined),
+          fetch: (digest) =>
+            fetchSignatures(token, digest, assertion.hbs !== undefined, scheme, own),
         });
         return { ...admitted, claims: { ...verified.token, pqcVerified: true } };
       },

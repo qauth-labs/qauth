@@ -631,10 +631,15 @@ describe('ResourceGuard dpop: server-provided nonce', () => {
 describe('ResourceGuard dpop: introspection mode', () => {
   function introspectingGuard(
     answer: (token: string) => Record<string, unknown>,
-    calls: { n: number }
+    calls: { n: number },
+    config: Partial<ResourceGuardConfig> & { jwksDown?: boolean } = {}
   ) {
+    const { jwksDown, ...rest } = config;
     const fetch = (async (input: string | URL, init?: { body?: string }) => {
       if (String(input).endsWith('/jwks.json')) {
+        if (jwksDown === true) {
+          return { ok: false, status: 503, json: async () => ({}), text: async () => '' };
+        }
         return jwksFetch()(input);
       }
       calls.n += 1;
@@ -652,6 +657,7 @@ describe('ResourceGuard dpop: introspection mode', () => {
       validationMode: 'introspection',
       introspectionClient: { clientId: 'rs', clientSecret: 'secret' },
       fetch,
+      ...rest,
     });
   }
 
@@ -709,6 +715,51 @@ describe('ResourceGuard dpop: introspection mode', () => {
     const token = await accessToken({ act: { sub: 'agent-1', iss: ISSUER } });
     const validated = await guard.authenticate(`Bearer ${token}`);
     expect(validated.actors).toEqual([{ sub: 'agent-1', iss: ISSUER }]);
+  });
+
+  it('reads the chain from the token where the answer alone decides', async () => {
+    const answer = () => ({ active: true, aud: RESOURCE, token_type: 'Bearer' });
+    const deep = { sub: 'a', act: { sub: 'b', act: { sub: 'c' } } };
+    // With `introspectionLocalCheck: false`, and through a JWKS outage.
+    for (const path of [
+      { introspectionLocalCheck: false, pqc: 'off' as const },
+      { jwksDown: true, pqc: 'off' as const },
+    ]) {
+      const calls = { n: 0 };
+      const open = introspectingGuard(answer, calls, path);
+      const token = await accessToken({ act: deep });
+      expect((await open.authenticate(`Bearer ${token}`)).actors.map((a) => a.sub)).toEqual([
+        'a',
+        'b',
+        'c',
+      ]);
+      for (const policy of [{ allowDelegation: false }, { maxActDepth: 2 }]) {
+        const closed = introspectingGuard(answer, calls, { ...path, ...policy });
+        await expect(closed.authenticate(`Bearer ${token}`)).rejects.toBeInstanceOf(
+          InvalidTokenError
+        );
+      }
+      const otherChain = introspectingGuard(
+        () => ({ ...answer(), act: { sub: 'someone-else' } }),
+        calls,
+        path
+      );
+      const error = await refusal(otherChain.authenticate(`Bearer ${token}`));
+      expect((error as InvalidTokenError).reason).toBe(
+        'introspection reports another delegation chain than the token carries'
+      );
+    }
+  });
+
+  it('takes the chain from the answer for a token that is not a JWS', async () => {
+    const calls = { n: 0 };
+    const guard = introspectingGuard(
+      () => ({ active: true, aud: RESOURCE, act: { sub: 'agent-1' } }),
+      calls,
+      { introspectionLocalCheck: false, pqc: 'off' }
+    );
+    const validated = await guard.authenticate('Bearer opaque-token-value');
+    expect(validated.actors).toEqual([{ sub: 'agent-1' }]);
   });
 });
 

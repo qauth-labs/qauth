@@ -113,6 +113,18 @@ async function buildApp(
   instance.post('/notes', { preHandler: instance.requireScopes('mcp:read') }, async () => ({
     ok: true,
   }));
+  // One guard checks twice in one request, as a host may chain them.
+  instance.get(
+    '/twice',
+    {
+      preHandler: [
+        instance.requireScopes('mcp:read'),
+        instance.requireBearer,
+        instance.requireBearer,
+      ],
+    },
+    async (request) => ({ jkt: request.tokenClaims?.cnf?.jkt })
+  );
   await instance.ready();
   return instance;
 }
@@ -128,6 +140,18 @@ describe('resource-guard Fastify plugin — DPoP', () => {
     });
     expect(res.statusCode).toBe(200);
     expect(res.json()).toEqual({ sub: 'user-1', jkt });
+  });
+
+  it('checks a proof once when one guard checks the request twice', async () => {
+    app = await buildApp({ dpop: 'required' });
+    const token = await boundToken();
+    const res = await app.inject({
+      method: 'GET',
+      url: '/twice',
+      headers: { authorization: `DPoP ${token}`, dpop: await proof(token, { path: '/twice' }) },
+    });
+    expect(res.statusCode).toBe(200);
+    expect(res.json()).toEqual({ jkt });
   });
 
   it('checks htm against the route method', async () => {
