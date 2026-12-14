@@ -2814,7 +2814,10 @@ sees:
   Interaction API on, it shows the account chooser
   ([#657](https://github.com/qauth-labs/qauth/issues/657)) and discovery
   lists it; with the server-rendered pages, it leads to the sign-in page
-  and discovery does not list it.
+  and discovery does not list it. The bundled ceremony app shows the
+  chooser once its screen ships
+  ([#658](https://github.com/qauth-labs/qauth/issues/658)); until then it
+  shows its error page at that step.
 - **A sign-out ends only the sessions it names.** RP-initiated logout with a
   valid `id_token_hint` ends the one session the hint names by its `sid`; the
   account's sessions in other browsers stay signed in. The hosted account

@@ -203,8 +203,10 @@ whose session the request goes on with and no password is asked, or chooses
 straight to the sign-in. Discovery's `prompt_values_supported` lists
 `select_account` while the chooser is served. With the server-rendered pages,
 `prompt=select_account` leads to the sign-in page: the account the person
-signs in to there is the one the request goes on with. The ceremony app's
-chooser screen is still to come (#658).
+signs in to there is the one the request goes on with. The bundled ceremony
+app's chooser screen is still to come (#658): until it ships, the bundled
+app shows its error page at the chooser, and only a ceremony app of your own,
+built on the Interaction API, can show it.
 
 #### Scopes of a registered resource
 
