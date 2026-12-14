@@ -336,10 +336,9 @@ describe('registration through prompt=create (#640, real containers)', () => {
             await server().inject({ method: 'GET', url: '/.well-known/openid-configuration' })
           ).json() as Record<string, unknown>
         )['prompt_values_supported'];
-      // `select_account` too: the Interaction API serves the account chooser (#657).
-      expect(await values()).toEqual(['none', 'login', 'consent', 'create', 'select_account']);
+      expect(await values()).toEqual(['none', 'login', 'consent', 'create']);
       await realmAllowsSignUp(false);
-      expect(await values()).toEqual(['none', 'login', 'consent', 'select_account']);
+      expect(await values()).toEqual(['none', 'login', 'consent']);
     });
   });
 

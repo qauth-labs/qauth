@@ -27,7 +27,8 @@ import { SESSION_COOKIE, sessionCookieParts } from '../testing/session-cookie-va
 
 /**
  * THE ACCOUNT CHOOSER (#657, ADR-019 Decision 3, ADR-020 §3), end to end
- * against real Postgres and Redis, with INTERACTION_UI_ENABLED on.
+ * against real Postgres and Redis, with INTERACTION_UI_ENABLED and
+ * ACCOUNT_CHOOSER_ENABLED on.
  *
  * - `prompt=select_account` shows the chooser, the `select_account` step, for
  *   a browser signed in to one account and to several, and issues no code
@@ -80,6 +81,7 @@ describe('prompt=select_account shows the account chooser (#657, real containers
     booted = await bootAuthServer({
       ...baseEnvironment(infra, await generateJwtPem()),
       INTERACTION_UI_ENABLED: 'true',
+      ACCOUNT_CHOOSER_ENABLED: 'true',
     });
   }, 240_000);
 

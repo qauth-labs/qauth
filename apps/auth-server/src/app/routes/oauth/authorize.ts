@@ -331,7 +331,10 @@ export default async function (fastify: FastifyInstance) {
    * carries no session in: the choice is the person's, made in it. A browser
    * with no account the chooser can show starts at the sign-in, which is the
    * choice then; so does the server-rendered sign-in page, its return trip
-   * without the prompt and the intent in the pending authorization.
+   * without the prompt and the intent in the pending authorization. With
+   * ACCOUNT_CHOOSER_ENABLED off (the default), the interaction starts at the
+   * sign-in as before the chooser: the bundled ceremony app has no screen for
+   * the step yet (#658).
    */
   const startChooser = async (
     request: FastifyRequest,
@@ -341,6 +344,9 @@ export default async function (fastify: FastifyInstance) {
     accounts: BrowserAccounts
   ) => {
     if (env.INTERACTION_UI_ENABLED) {
+      if (!env.ACCOUNT_CHOOSER_ENABLED) {
+        return startCeremony(request, reply, target, query, { kind: 'sign_in' }, null);
+      }
       const choices = await accountChoicesOf(
         fastify,
         accounts.sessions,

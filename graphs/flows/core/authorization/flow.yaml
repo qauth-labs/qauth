@@ -53,9 +53,10 @@ scope:
     - 'the steps of a sign-in before its last answer: core.sign-in (the engine) and the Interaction API (#616), whose
       answers lead to another step until the one that finishes the interaction'
     - 'the server-rendered pages: /ui/login and /ui/resume (core.sign-in-page) and /ui/consent (core.consent-page)'
-    - 'prompt=select_account with INTERACTION_UI_ENABLED on: the account chooser (core.select-account, #657), whose
-      choice finishes its interaction for the session chosen; the request is then decided again for that session,
-      as one with no prompt, as after any other finish'
+    - 'prompt=select_account with INTERACTION_UI_ENABLED and ACCOUNT_CHOOSER_ENABLED on: the account chooser
+      (core.select-account, #657), whose choice finishes its interaction for the session chosen; the request is then
+      decided again for that session, as one with no prompt, as after any other finish. With ACCOUNT_CHOOSER_ENABLED
+      off, its default, the prompt starts the sign-in'
     - 'the consent step past its start (core.consent, #629): its reads, its answer, the request checked again, and the
       code for exactly the scope set the step showed, or the error the client gets. core.consent also draws two
       refusals of the start this graph does not: a redirect URI the client display cannot describe (400, never
@@ -597,7 +598,7 @@ states:
         source: apps/auth-server/src/app/helpers/session-cookie.ts:337
       - target: startingRegistration
         say: 'the registration is allowed'
-        source: apps/auth-server/src/app/routes/oauth/authorize.ts:381
+        source: apps/auth-server/src/app/routes/oauth/authorize.ts:387
 
   startingRegistration:
     title: Start a registration interaction
@@ -605,14 +606,14 @@ states:
       As a sign-in interaction, at the identifier step alone, the request held without prompt=create's routing to an
       upstream provider (qauth_upstream): the engine's rounds are core.sign-up's. The request's login_hint fills in
       the address. A browser already signed in registers all the same; its session is carried, not ended.
-    source: apps/auth-server/src/app/routes/oauth/authorize.ts:383
+    source: apps/auth-server/src/app/routes/oauth/authorize.ts:389
     invoke: { external: interactionStore }
     on:
       DONE:
         target: atRegistrationCeremony
         effect: [openInteraction]
         say: 'the interaction is stored'
-        source: apps/auth-server/src/app/routes/oauth/authorize.ts:387
+        source: apps/auth-server/src/app/routes/oauth/authorize.ts:393
       FAIL.tooLarge:
         target: invalid_request.authorization_too_large
         say: 'the request is over 16 KiB, or the record over 32 KiB'
@@ -631,7 +632,7 @@ states:
       and the code the endpoint mints carries no auth_time, no amr and no session. prompt=create is not carried past
       that finish. For an address an account holds, core.sign-up hands over to the sign-in, whose finish is a
       sign-in's.
-    source: apps/auth-server/src/app/routes/oauth/authorize.ts:387
+    source: apps/auth-server/src/app/routes/oauth/authorize.ts:393
     response:
       status: '302 from /oauth/authorize; 303 or 200 from the Interaction API when an interaction finished'
       headers:
@@ -1489,7 +1490,7 @@ states:
     title: Tell the client prompt=create needs the openid scope
     redirect: error
     code: invalid_request
-    source: apps/auth-server/src/app/routes/oauth/authorize.ts:374
+    source: apps/auth-server/src/app/routes/oauth/authorize.ts:380
     response:
       status: 302
       headers:
@@ -1517,7 +1518,7 @@ states:
     title: Tell the client the realm offers no sign-up
     redirect: error
     code: invalid_request
-    source: apps/auth-server/src/app/routes/oauth/authorize.ts:374
+    source: apps/auth-server/src/app/routes/oauth/authorize.ts:380
     response:
       status: 302
       headers:
@@ -1545,7 +1546,7 @@ states:
     title: Tell the client it may not register accounts
     redirect: error
     code: unauthorized_client
-    source: apps/auth-server/src/app/routes/oauth/authorize.ts:374
+    source: apps/auth-server/src/app/routes/oauth/authorize.ts:380
     response:
       status: 302
       headers:
@@ -1573,7 +1574,7 @@ states:
     title: Tell the client prompt=create takes no max_age
     redirect: error
     code: invalid_request
-    source: apps/auth-server/src/app/routes/oauth/authorize.ts:374
+    source: apps/auth-server/src/app/routes/oauth/authorize.ts:380
     response:
       status: 302
       headers:

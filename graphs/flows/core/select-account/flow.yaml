@@ -6,7 +6,8 @@
 #   (apps/auth-server/src/app/helpers/account-chooser.ts), the Interaction API's answer route
 #   (apps/auth-server/src/app/routes/interaction-api.ts) and the interaction core that resolves a choice
 #   (apps/auth-server/src/app/helpers/interaction.ts).
-# - The walk runs from GET /oauth/authorize with prompt=select_account, while INTERACTION_UI_ENABLED is on, through
+# - The walk runs from GET /oauth/authorize with prompt=select_account, while INTERACTION_UI_ENABLED and
+#   ACCOUNT_CHOOSER_ENABLED are on, through
 #   the select_account step's reads to its answer: a choice, or "Use another account". What the request does once
 #   its account is chosen is core.authorization's; the sign-in either way starts is core.sign-in's.
 # - Exits are the responses the browser gets, named <outcome>.<cause> or <error>.<cause> (graphs/README.md,
@@ -32,8 +33,9 @@ summary: >-
 
 scope:
   shows: >-
-    GET /oauth/authorize with prompt=select_account while the Interaction API is on, from the account decision to the
-    select_account interaction; its step and personal-data reads; and its answer, a choice or the identifier switch
+    GET /oauth/authorize with prompt=select_account while the Interaction API and ACCOUNT_CHOOSER_ENABLED are on, from
+    the account decision to the select_account interaction; its step and personal-data reads; and its answer, a choice
+    or the identifier switch
   world: open # what is not drawn is not ruled out; only `outOfView` and `assertions` are binding
   outOfView:
     - "the authorization endpoint's request checks, before the account is decided (core.authorization): a request
@@ -41,6 +43,9 @@ scope:
     - 'the server-rendered pages: while INTERACTION_UI_ENABLED is off, prompt=select_account leads to the sign-in page
       with the intent select_account in the pending authorization, and the account signed in there is the one the
       request goes on with (core.sign-in-page)'
+    - "the switch: while ACCOUNT_CHOOSER_ENABLED is off, its default, prompt=select_account starts the request's
+      sign-in (core.sign-in) and discovery does not list select_account; the bundled ceremony app has no screen for
+      the step until its chooser ships (#658), which removes the switch"
     - 'the checks an answer passes before its turn is taken, unchanged from #616: the same origin (403,
       request.csrf_rejected), the media type (415), the body bound (413), the flow cookie that binds the interaction
       (410 interaction_expired), the CSRF value of the current step view (403), and the turn'
@@ -132,15 +137,15 @@ states:
       The accounts the browser's session cookie lists, ended ones dropped, are read without a use, labelled by their
       sign-in identifier or their sub, and ordered with the one the browser acts as first. Nothing is chosen, and the
       browser acts as it did.
-    source: apps/auth-server/src/app/routes/oauth/authorize.ts:336
+    source: apps/auth-server/src/app/routes/oauth/authorize.ts:339
     always:
       - guard: noAccount
         target: sign_in_started.no_account
         say: 'the browser holds no account to choose: the sign-in is the choice'
-        source: apps/auth-server/src/app/routes/oauth/authorize.ts:350
+        source: apps/auth-server/src/app/routes/oauth/authorize.ts:356
       - target: atChooser
         say: 'the chooser is started, with the list as the step personal data'
-        source: apps/auth-server/src/app/routes/oauth/authorize.ts:354
+        source: apps/auth-server/src/app/routes/oauth/authorize.ts:360
 
   atChooser:
     title: Send the browser to the ceremony page of the chooser
@@ -310,7 +315,7 @@ states:
   sign_in_started.no_account:
     type: final
     title: Start the request's sign-in for a browser with no account
-    source: apps/auth-server/src/app/routes/oauth/authorize.ts:350
+    source: apps/auth-server/src/app/routes/oauth/authorize.ts:356
     redirect: never
     response:
       status: 302
@@ -415,4 +420,4 @@ assertions:
   - id: no-browser-without-an-account-gets-a-list
     never: "listShown and (accounts == 'none' or goneSince)"
     say: 'A browser with no account, from the start or signed out since, is shown no list'
-    source: apps/auth-server/src/app/routes/oauth/authorize.ts:350
+    source: apps/auth-server/src/app/routes/oauth/authorize.ts:356
