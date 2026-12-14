@@ -115,12 +115,12 @@ context:
         the query (GET) or the form (POST) does not pass authorizeQuerySchema, and client_id or redirect_uri is among
         what it refuses: missing, repeated, malformed or over its bound (#1374)
       invalidInputUnknownClient: >-
-        it does not pass authorizeQuerySchema for another parameter, and the client_id the schema took names no client
-        the realm lets use the endpoint: unknown, a refused CIMD document, disabled, suspended, or not registered for
-        the code flow (#1374)
+        it does not pass authorizeQuerySchema for another parameter, and the route's checks, in their order, refuse its
+        client first: the client_id the schema took names no client of the realm or a CIMD document that is refused,
+        or the client, whose redirect_uri passes, is disabled, suspended or not registered for the code flow (#1374)
       invalidInputRefusedRedirect: >-
-        it does not pass authorizeQuerySchema for another parameter, the client is one the realm lets use the endpoint,
-        and the redirect_uri the schema took is not the client's or no environment permits it (#1374)
+        it does not pass authorizeQuerySchema for another parameter, its client is found, and the redirect_uri the
+        schema took is not the client's or no environment permits it, whatever the client's state (#1374)
       invalidInput: >-
         the query (GET) or the form (POST) does not pass authorizeQuerySchema: a missing or malformed code_challenge,
         a code_challenge_method other than S256, a response_type other than code, a state or nonce over 2048
