@@ -10,13 +10,22 @@
  *   expired, bad signature, wrong issuer, or wrong audience).
  * - `InsufficientScopeError` → 403, `error="insufficient_scope"` with the
  *   set of scopes that would satisfy the request (step-up challenge).
+ * - `DpopProofError`         → 401, `error="invalid_dpop_proof"` or
+ *   `error="use_dpop_nonce"` under the `DPoP` scheme (RFC 9449 §7.1, §9).
  *
  * The classes are intentionally self-contained (no dependency on the QAuth
  * AS error model) so the SDK stays portable for external MCP-server authors.
  */
 
-/** Discriminant for the Bearer challenge an error should produce. */
-export type BearerErrorCode = 'invalid_token' | 'insufficient_scope';
+/**
+ * The `error` parameter of the challenge an error produces: the RFC 6750 §3.1
+ * codes, and the two RFC 9449 adds for the `DPoP` scheme (§7.1, §9, #667).
+ */
+export type BearerErrorCode =
+  | 'invalid_token'
+  | 'insufficient_scope'
+  | 'invalid_dpop_proof'
+  | 'use_dpop_nonce';
 
 /** Base class for all guard rejections that should surface a Bearer challenge. */
 export abstract class ResourceGuardError extends Error {
@@ -27,9 +36,18 @@ export abstract class ResourceGuardError extends Error {
    * `undefined` for a credential-absent challenge (no `error` per §3.1).
    */
   abstract readonly bearerError?: BearerErrorCode;
+  /**
+   * The authorization scheme the request presented its token under, whose
+   * challenge carries this error's code: `DPoP` for a token sent under the
+   * `DPoP` scheme (RFC 9449 §7.1, #667), `Bearer` otherwise. A
+   * {@link MissingTokenError} has `Bearer`: its challenge lists every scheme
+   * the guard accepts.
+   */
+  readonly scheme: 'Bearer' | 'DPoP';
 
-  protected constructor(message: string) {
+  protected constructor(message: string, scheme: 'Bearer' | 'DPoP' = 'Bearer') {
     super(message);
+    this.scheme = scheme;
     this.name = new.target.name;
     Object.setPrototypeOf(this, new.target.prototype);
     if (Error.captureStackTrace) {
@@ -88,8 +106,15 @@ export class InvalidTokenError extends ResourceGuardError {
    */
   readonly jwksUnavailable: boolean;
 
-  constructor(reason: string, options: { jwksUnavailable?: boolean } = {}) {
-    super(`Invalid bearer token: ${reason}`);
+  /**
+   * @param options.scheme `DPoP` when the token was presented under the `DPoP`
+   *   scheme, so the challenge is a `DPoP` one (RFC 9449 §7.1).
+   */
+  constructor(
+    reason: string,
+    options: { jwksUnavailable?: boolean; scheme?: 'Bearer' | 'DPoP' } = {}
+  ) {
+    super(`Invalid bearer token: ${reason}`, options.scheme);
     this.reason = reason;
     this.jwksUnavailable = options.jwksUnavailable === true;
   }
@@ -108,10 +133,119 @@ export class InsufficientScopeError extends ResourceGuardError {
   /** Subset of {@link requiredScopes} the token did not satisfy. */
   readonly missingScopes: string[];
 
-  constructor(requiredScopes: string[], missingScopes: string[]) {
-    super(`Insufficient scope; missing: ${missingScopes.join(' ')}`);
+  /**
+   * @param options.scheme `DPoP` for a DPoP-bound token, presented under the
+   *   `DPoP` scheme, so the step-up challenge is a `DPoP` one (RFC 9449 §7.1).
+   */
+  constructor(
+    requiredScopes: string[],
+    missingScopes: string[],
+    options: { scheme?: 'Bearer' | 'DPoP' } = {}
+  ) {
+    super(`Insufficient scope; missing: ${missingScopes.join(' ')}`, options.scheme);
     this.requiredScopes = requiredScopes;
     this.missingScopes = missingScopes;
+  }
+}
+
+/**
+ * Why a DPoP proof was refused (RFC 9449 §4.3, #667). The reason is for the
+ * host: logs, metrics and tests. The response carries the error code alone
+ * ({@link DpopProofError.bearerError}), since telling a caller which check
+ * failed would help it tune a forged proof.
+ *
+ * - `missing-proof` — the request has no `DPoP` header, or an empty one.
+ * - `multiple-proofs` — more than one `DPoP` header (§4.3 step 1), including
+ *   two values a proxy or Node joined with a comma.
+ * - `malformed` — not one compact JWS, too long, a header or payload that is
+ *   not a JSON object, or a `crit` or `b64` header (§4.3 step 2).
+ * - `typ` — the `typ` header is not exactly `dpop+jwt` (§4.3 step 4).
+ * - `alg` — `none`, a MAC algorithm, an unknown name, or an algorithm the
+ *   guard does not allow (§4.3 step 5).
+ * - `jwk` — no `jwk` header, or one that is not a public key of the type `alg`
+ *   needs: a member missing or not in canonical base64url, or an RSA key under
+ *   2048 or over 4096 bits.
+ * - `private-key` — the `jwk` header carries private key members, or is a
+ *   symmetric key (§4.3 step 7).
+ * - `signature` — the signature does not verify under the `jwk` (§4.3 step 6).
+ * - `claims-not-allowed` — the proof carries `sub`, `cnf` or `events`, the
+ *   claims of the other JWT types a DPoP key signs (ADR-014 §4).
+ * - `jti` — `jti` is missing, empty or longer than 256 characters (§4.2).
+ * - `htm` — `htm` is missing or is not the request's method (§4.3 step 8).
+ * - `htu` — `htu` is missing or is not the request's URL, ignoring query and
+ *   fragment (§4.3 step 9); or the request's own target has a dot segment or
+ *   a backslash, or is not in origin form, so it cannot be compared.
+ * - `iat` — `iat` is missing, not a number, or more than 60 seconds from the
+ *   guard's clock (§4.3 step 11, §11.1).
+ * - `ath` — an access token was presented and `ath` is missing or is not its
+ *   hash (§4.3 step 12).
+ * - `key-mismatch` — the key is not the one the access token is bound to
+ *   (`cnf.jkt`, §4.3 step 12, §6).
+ * - `nonce-required` — the guard requires a server-provided nonce and the
+ *   proof has none (§9, §11.3).
+ * - `nonce-invalid` — the proof's nonce is not one the guard accepts (§9).
+ * - `replayed` — the proof's `jti` was already used by the same key within
+ *   the window (§11.1).
+ * - `replay-store-unavailable` — the replay store failed, was full, or did
+ *   not answer within 250 ms, so a replay cannot be ruled out.
+ */
+export type DpopRejectionReason =
+  | 'missing-proof'
+  | 'multiple-proofs'
+  | 'malformed'
+  | 'typ'
+  | 'alg'
+  | 'jwk'
+  | 'private-key'
+  | 'signature'
+  | 'claims-not-allowed'
+  | 'jti'
+  | 'htm'
+  | 'htu'
+  | 'iat'
+  | 'ath'
+  | 'key-mismatch'
+  | 'nonce-required'
+  | 'nonce-invalid'
+  | 'replayed'
+  | 'replay-store-unavailable';
+
+/** The reasons answered with `use_dpop_nonce`. */
+const NONCE_REASONS: ReadonlySet<DpopRejectionReason> = new Set([
+  'nonce-required',
+  'nonce-invalid',
+]);
+
+/**
+ * The request's DPoP proof was refused (RFC 9449 §4.3, #667): 401 with a
+ * `DPoP` challenge whose `error` is `invalid_dpop_proof`, or `use_dpop_nonce`
+ * when the proof lacks the nonce the guard requires (§9). With
+ * `use_dpop_nonce`, {@link nonce} holds the value for the response's
+ * `DPoP-Nonce` header, which the client puts in the proof of its retry.
+ *
+ * The message is fixed text, sent as the challenge's `error_description`: it
+ * names no value from the request, never the proof or the token, and not
+ * which check failed ({@link reason} does, for the host).
+ */
+export class DpopProofError extends ResourceGuardError {
+  readonly statusCode = 401 as const;
+  readonly bearerError: 'invalid_dpop_proof' | 'use_dpop_nonce';
+  /** Why the proof was refused, for the host's logs; never sent to the client. */
+  readonly reason: DpopRejectionReason;
+  /** A fresh nonce for the `DPoP-Nonce` header; set only with `use_dpop_nonce`. */
+  readonly nonce: string | undefined;
+
+  constructor(reason: DpopRejectionReason, nonce?: string) {
+    const code = NONCE_REASONS.has(reason) ? 'use_dpop_nonce' : 'invalid_dpop_proof';
+    super(
+      code === 'use_dpop_nonce'
+        ? 'Resource server requires nonce in DPoP proof'
+        : 'Invalid DPoP proof',
+      'DPoP'
+    );
+    this.bearerError = code;
+    this.reason = reason;
+    this.nonce = code === 'use_dpop_nonce' ? nonce : undefined;
   }
 }
 
