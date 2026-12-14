@@ -268,11 +268,12 @@ describe('client secret rotation with two active secrets (#606, real containers)
     expect(third.json()).toMatchObject({ code: 'conflict' });
     expect(await storedSecrets(client)).toHaveLength(2);
 
-    // The deprecated route is held to the same two.
+    // The deprecated route, asked to keep the others, is held to the same two.
     const regenerated = await call(
       'POST',
       `${DEVELOPER}/clients/${client.id}/regenerate-secret`,
-      owner.token
+      owner.token,
+      { retireOlder: false }
     );
     expect(regenerated.statusCode, regenerated.body).toBe(409);
     expect(await storedSecrets(client)).toHaveLength(2);
