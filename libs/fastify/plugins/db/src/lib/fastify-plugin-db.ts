@@ -25,6 +25,7 @@ import {
   createEventRetentionRepository,
   createEventsRepository,
   createGroupsRepository,
+  createOAuthClientSecretsRepository,
   createOAuthClientsRepository,
   createOAuthConsentsRepository,
   createOid4vpRequestStatesRepository,
@@ -55,6 +56,7 @@ import {
   type EventRetentionRepository,
   type EventsRepository,
   type GroupsRepository,
+  OAuthClientSecretsRepository,
   OAuthClientsRepository,
   type OAuthConsentsRepository,
   type Oid4vpRequestStatesRepository,
@@ -93,6 +95,12 @@ declare module 'fastify' {
       realms: RealmsRepository;
       emailVerificationTokens: EmailVerificationTokensRepository;
       oauthClients: OAuthClientsRepository;
+      /**
+       * A client's secrets (#606): at most two, so one rotates with an
+       * overlap. Client authentication reads them; the developer and admin
+       * APIs add and retire them.
+       */
+      oauthClientSecrets: OAuthClientSecretsRepository;
       oauthConsents: OAuthConsentsRepository;
       refreshTokens: RefreshTokensRepository;
       authorizationCodes: AuthorizationCodesRepository;
@@ -291,6 +299,7 @@ const ALL_REPOSITORIES: Readonly<Record<RepositoryName, true>> = {
   realms: true,
   emailVerificationTokens: true,
   oauthClients: true,
+  oauthClientSecrets: true,
   oauthConsents: true,
   refreshTokens: true,
   authorizationCodes: true,
@@ -406,6 +415,7 @@ export const databasePlugin = fp<DatabasePluginOptions>(
       realms: () => createRealmsRepository(database.db, { seeds: options.realmPolicySeeds }),
       emailVerificationTokens: () => createEmailVerificationTokensRepository(database.db),
       oauthClients: () => createOAuthClientsRepository(database.db),
+      oauthClientSecrets: () => createOAuthClientSecretsRepository(database.db),
       oauthConsents: () => createOAuthConsentsRepository(database.db),
       refreshTokens: () => createRefreshTokensRepository(database.db),
       authorizationCodes: () => createAuthorizationCodesRepository(database.db),

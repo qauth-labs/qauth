@@ -12,10 +12,12 @@ import {
   bigint,
   boolean,
   check,
+  foreignKey,
   index,
   integer,
   jsonb,
   pgTable,
+  smallint,
   text,
   unique,
   uniqueIndex,
@@ -1183,6 +1185,71 @@ export const apiKeys = pgTable(
   ]
 );
 
+/**
+ * A client's secrets (#606, ADR-020 §3): at most two active at once, so a
+ * secret is rotated with an overlap. A new secret is added beside the one in
+ * use, the client's deployments move to it, and the old one is retired.
+ *
+ * SECRET HANDLING (as `oauth_clients.client_secret_hash`): only the argon2id
+ * hash is stored; the plaintext is answered once, when the secret is added,
+ * and never logged. A retired secret's row is deleted, its hash with it.
+ *
+ * - `slot` is 1 or 2, unique per client: the database holds no third secret
+ *   of a client, whatever writes it.
+ * - `label` names the secret for its owner; `last_used_at` is when it last
+ *   authenticated the client, written at most once a minute, so its owner
+ *   sees whether a deployment still uses it before retiring it.
+ *
+ * EXPAND, THEN CONTRACT (ADR-018 §5). `oauth_clients.client_secret_hash`
+ * stays until a later release. The trigger `oauth_clients_secret_sync`
+ * (migration 0102) keeps this table in step with every writer of that column
+ * that does not know this table, the previous release during a rolling
+ * upgrade included: a client inserted with a secret method gets its secret
+ * here, and a column changed to a hash this table does not hold replaces the
+ * client's secrets with it, as the column's one-step rotation did. This
+ * release keeps the column equal to the newest active secret, so a node of
+ * the previous release still authenticates the client with it.
+ */
+export const oauthClientSecrets = pgTable(
+  'oauth_client_secrets',
+  {
+    id: uuid('id')
+      .primaryKey()
+      .default(sql`uuidv7()`),
+    realmId: uuid('realm_id')
+      .notNull()
+      .references(() => realms.id, { onDelete: 'cascade' }),
+    /** The client's row (`oauth_clients.id`), of the same realm. */
+    clientId: uuid('client_id').notNull(),
+    /** 1 or 2: a client holds at most two secrets. */
+    slot: smallint('slot').notNull(),
+    /** argon2id hash of the secret. Never returned, never logged. */
+    secretHash: text('secret_hash').notNull(),
+    /** The owner's name for the secret, such as "Production 2026-12". */
+    label: varchar('label', { length: 64 }).notNull(),
+    createdAt: bigint('created_at', { mode: 'number' }).notNull().default(EPOCH_MS_NOW),
+    /** When the secret last authenticated the client, to the minute; null when never. */
+    lastUsedAt: bigint('last_used_at', { mode: 'number' }),
+  },
+  (t) => [
+    // The client is of the secret's realm, and deleting it deletes its
+    // secrets. A constraint rather than an index on the target because
+    // drizzle-kit adds foreign keys before it creates indexes.
+    foreignKey({
+      columns: [t.clientId, t.realmId],
+      foreignColumns: [oauthClients.id, oauthClients.realmId],
+      name: 'oauth_client_secrets_client_realm_fk',
+    }).onDelete('cascade'),
+    // At most two secrets a client, and the lookup of a client's secrets.
+    unique('oauth_client_secrets_client_slot_unique').on(t.clientId, t.slot),
+    check('oauth_client_secrets_slot', sql`${t.slot} IN (1, 2)`),
+    check(
+      'oauth_client_secrets_label',
+      sql`char_length(${t.label}) BETWEEN 1 AND 64 AND ${t.label} !~ '[[:cntrl:]]'`
+    ),
+  ]
+);
+
 export const realmsRelations = relations(realms, ({ many }) => ({
   hosts: many(realmHosts),
   users: many(users),
@@ -1203,6 +1270,15 @@ export const oauthClientsRelations = relations(oauthClients, ({ one, many }) => 
   realm: one(realms, { fields: [oauthClients.realmId], references: [realms.id] }),
   developer: one(users, { fields: [oauthClients.developerId], references: [users.id] }),
   apiKeys: many(apiKeys),
+  secrets: many(oauthClientSecrets),
+}));
+
+export const oauthClientSecretsRelations = relations(oauthClientSecrets, ({ one }) => ({
+  realm: one(realms, { fields: [oauthClientSecrets.realmId], references: [realms.id] }),
+  client: one(oauthClients, {
+    fields: [oauthClientSecrets.clientId],
+    references: [oauthClients.id],
+  }),
 }));
 
 export const apiKeysRelations = relations(apiKeys, ({ one }) => ({

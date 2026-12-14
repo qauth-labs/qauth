@@ -18,7 +18,7 @@ import type {
 import type { EventPosition } from '../lib/events/position';
 import type { adminAuditLog } from '../lib/schema/admin-audit';
 import type { oauthConsents } from '../lib/schema/consents';
-import type { apiKeys, oauthClients } from '../lib/schema/core';
+import type { apiKeys, oauthClients, oauthClientSecrets } from '../lib/schema/core';
 import type {
   AdminActorKind,
   AdminAuditOutcome,
@@ -207,6 +207,9 @@ export interface RealmClientFilter {
  * Static developer API key types (ADR-008 §6, issue #97).
  */
 export type ApiKey = InferSelectModel<typeof apiKeys>;
+
+/** A client's secret (#606): its argon2id hash, label and times. */
+export type OAuthClientSecret = InferSelectModel<typeof oauthClientSecrets>;
 export type NewApiKey = InferInsertModel<typeof apiKeys>;
 
 /**
@@ -1375,6 +1378,66 @@ export interface ApiKeysRepository {
    * throws on a missing row.
    */
   touchLastUsed(id: string, tx?: DbClient): Promise<void>;
+}
+
+/** What adding a client secret stores (#606): the hash, never the plaintext. */
+export interface NewOAuthClientSecret {
+  realmId: string;
+  /** The client's row id, `oauth_clients.id`. */
+  clientId: string;
+  /** argon2id hash of the new secret. */
+  secretHash: string;
+  label: string;
+}
+
+/** What {@link OAuthClientSecretsRepository.retire} did. */
+export type ClientSecretRetirement =
+  | { readonly outcome: 'retired'; readonly secret: OAuthClientSecret }
+  | { readonly outcome: 'not_found' }
+  | { readonly outcome: 'last' };
+
+/**
+ * A client's secrets (#606, ADR-020 §3): at most two, each with its label,
+ * creation time and last use. Storage only: who may add or retire one, and
+ * when, is the auth server's (`helpers/client-secrets.ts`).
+ *
+ * `add` and `retire` also keep `oauth_clients.client_secret_hash` equal to
+ * the newest secret, in the same transaction, for the nodes of the previous
+ * release during a rolling upgrade; the trigger `oauth_clients_secret_sync`
+ * (migration 0102) leaves the table as it is for such a write. They take the
+ * caller's transaction, in which the caller holds the client's row lock.
+ *
+ * Every read is scoped by the realm and the client's row: a secret of another
+ * client or realm is not found.
+ */
+export interface OAuthClientSecretsRepository {
+  /** The client's secrets, newest first, hashes included: for authentication and the service. */
+  listByClient(realmId: string, clientId: string, tx?: DbClient): Promise<OAuthClientSecret[]>;
+  /**
+   * Add a secret in the client's free slot and make the client's
+   * `client_secret_hash` its hash. Undefined when the client holds two
+   * secrets already (a concurrent add included: the slot's unique constraint
+   * refuses it).
+   */
+  add(data: NewOAuthClientSecret, tx: DbTransaction): Promise<OAuthClientSecret | undefined>;
+  /**
+   * Retire one of the client's secrets: its row, and its hash, are deleted,
+   * and the client's `client_secret_hash` becomes the newest secret left.
+   * Refuses (`last`) to retire the client's only secret: a client that
+   * authenticates with a secret keeps one.
+   */
+  retire(
+    realmId: string,
+    clientId: string,
+    secretId: string,
+    tx: DbTransaction
+  ): Promise<ClientSecretRetirement>;
+  /**
+   * Record that the secret authenticated its client at `now` (epoch ms). Writes
+   * only when its last use is unknown or a minute old or more, so a busy
+   * client does not write on every request. Never throws on a missing row.
+   */
+  touchLastUsed(id: string, now: number, tx?: DbClient): Promise<void>;
 }
 
 /**

@@ -178,6 +178,13 @@ export const TABLE_GRANTS: TableGrants = Object.freeze({
   group_members: { admin: SID },
   group_roles: { admin: SID },
   groups: { admin: SIUD },
+  // A client's secrets (#606): `api` reads them to authenticate a client and
+  // records each one's last use, and with `admin` adds and retires them (the
+  // developer and admin APIs). `web` authenticates no client; a client it
+  // stores from a CIMD document gets its secret here, if any, through the
+  // trigger `oauth_clients_secret_sync` (migration 0102), as the table's
+  // owner.
+  oauth_client_secrets: { api: SIUD, admin: SIUD },
   // `web` stores CIMD clients as it fetches their documents; `api` also
   // registers, updates and deletes clients, and so does `admin` for any
   // client of a realm it administers (#632). `delivery` reads columns only.
