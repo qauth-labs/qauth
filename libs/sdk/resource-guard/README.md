@@ -21,8 +21,14 @@ Drop it into an MCP server and you get spec-correct OAuth in minutes:
   is filtered out of both advertisement surfaces — it concerns refresh-token
   issuance at the AS, not access to this resource
 - Bearer-token validation in two modes — local **JWT** verification against the
-  QAuth JWKS, or **RFC 7662** introspection. Sender-constrained (DPoP-bound or
-  certificate-bound) tokens are refused; see [Security model](#security-model)
+  QAuth JWKS, or **RFC 7662** introspection
+- **DPoP-bound tokens (RFC 9449)** when `dpop` is on: the proof is verified
+  under the token's key, a replayed one refused, and a bound token sent as
+  `Bearer` refused (see [DPoP-bound tokens](#dpop-bound-tokens)). Off by
+  default, which refuses every sender-constrained token
+- **The `act` chain** of a delegated token, as an ordered list of actors, with
+  a depth cap and a switch to refuse delegation (see
+  [Delegated tokens](#delegated-tokens-the-act-chain))
 - **No token passthrough**: tokens not audience-bound to this resource
   (**RFC 8707**) are rejected, and the inbound token is never forwarded upstream
 - **Step-up** `403 insufficient_scope` scope challenges for incremental consent
@@ -272,7 +278,7 @@ SHA-256 hash, so the cache holds no bearer token:
 - An **active** answer is kept for 60 seconds, and never past the `exp` the
   AS reported. An active answer without a numeric `exp` is not kept.
 - An **inactive** answer, and a refusal drawn from an active one (another
-  audience, a DPoP-bound token), are kept for 60 seconds. A kept refusal can
+  audience, or a DPoP-bound token with `dpop: 'off'`), are kept for 60 seconds. A kept refusal can
   only refuse for longer; it never accepts.
 - A **failed call** is never kept: an AS that cannot be reached, a `429`, a
   `5xx` or a malformed answer fails the request with `IntrospectionError`, and
@@ -627,6 +633,144 @@ await app.register(resourceGuardPlugin, {
   under the JWKS key, so whoever serves a wrong one, by any source, only makes
   the guard refuse.
 
+## DPoP-bound tokens
+
+QAuth binds an access token to the client's key when the client sends a DPoP
+proof to the token endpoint (RFC 9449; with `DPOP_ENABLED=true`, always for a
+client marked `dpop_bound_access_tokens`). The token carries the key's
+thumbprint in `cnf.jkt`, and the client presents it as `Authorization: DPoP
+<token>`, with a fresh proof of the key in the `DPoP` header of every request.
+A copy of the token is useless without the key.
+
+The `dpop` option says what the guard does with them:
+
+| `dpop`          | Bearer token, `Bearer` scheme | DPoP-bound token, `DPoP` scheme with a valid proof | DPoP-bound token, `Bearer` scheme |
+| --------------- | ----------------------------- | -------------------------------------------------- | --------------------------------- |
+| `off` (default) | accepted                      | refused (the scheme is not accepted)               | refused                           |
+| `accept`        | accepted                      | accepted                                           | refused (RFC 9449 §7.2)           |
+| `required`      | refused                       | accepted                                           | refused                           |
+
+No mode accepts a bound token without a proof the guard verified, and every
+mode refuses a certificate-bound token (`cnf["x5t#S256"]`, RFC 8705): the
+guard sees no client certificate.
+
+```ts
+await app.register(resourceGuardPlugin, {
+  resource: 'https://memory.mcp.example.com',
+  authorizationServer: 'https://auth.example.com',
+  requiredScopes: ['mcp:read'],
+  dpop: 'accept',
+});
+
+app.get('/notes', { preHandler: app.requireBearer }, async (request) => {
+  request.tokenClaims?.cnf; // { jkt } for a DPoP-bound token, absent for a bearer one
+});
+```
+
+For a token under the `DPoP` scheme, the guard checks the proof as RFC 9449
+§4.3 says, in this order: one `DPoP` header holding one compact JWS; `typ` is
+`dpop+jwt`; `alg` is an asymmetric algorithm on the allowlist
+(`dpopAlgorithms`, by default ES256, ES384, ES512, EdDSA, Ed25519 and PS256 to
+PS512); the `jwk` header is a public key of that type, and the signature
+verifies under it; no `sub`, `cnf` or `events` claim; `jti`; `htm` is the
+request's method; `htu` is the resource's own origin, from `resource`, and the
+request's path, query and fragment ignored, never the `Host` header; `iat` is
+within 60 seconds of the guard's clock; `ath` is the hash of the access token;
+the key's thumbprint is the token's `cnf.jkt`; the nonce, when the guard
+requires one; and last, the replay store. The token itself is checked first,
+as any other: signature, `iss`, `aud`, `exp`, `typ`, and in introspection mode
+the answer's `cnf`, which must name the same key as the token.
+
+The Fastify plugin hands the guard the request's `DPoP` header, method and
+`request.url`. Behind a proxy that rewrites the path, the URL the client sent
+is not the one the guard sees, and every proof is refused for its `htu`: serve
+the resource at the path its `resource` names. With the core, pass them
+yourself (see [Framework-agnostic core](#framework-agnostic-core)).
+
+A refused proof is answered `401` with `WWW-Authenticate: DPoP
+error="invalid_dpop_proof"`; the response never says which check failed, and
+`DpopProofError.reason` tells the host. With `dpop: 'accept'` every challenge
+names both schemes, the error on the one the request used; with `required`,
+the `DPoP` one alone. The `DPoP` challenge lists the accepted algorithms in
+`algs`, and the metadata document in `dpop_signing_alg_values_supported`,
+with `dpop_bound_access_tokens_required: true` in `required` mode (RFC 9728
+§2).
+
+### Replayed proofs
+
+A proof is accepted once: the guard records its key and `jti` for three
+minutes and one second, the longest it could pass the `iat` check here or at
+an instance whose clock is a minute behind, and refuses it again. The default
+store is in this process's memory and holds up to 100,000 proofs; while it is
+full of live ones it refuses new proofs rather than forget one. A resource
+served by several instances shares one store, or a proof replayed at another
+instance passes there. Give the guard a `DpopReplayStore`, whose `record` must
+check and write in one step; with Redis, `SET … NX PX` does:
+
+```ts
+import type { DpopReplayStore } from '@qauth-labs/resource-guard';
+import { Redis } from 'ioredis';
+
+const redis = new Redis(process.env.REDIS_URL!);
+
+const dpopReplayStore: DpopReplayStore = {
+  // `key` is a SHA-256 hash, never the raw jti. `true` means first use.
+  record: async (key, ttlMs) =>
+    (await redis.set(`dpop-jti:${key}`, '1', 'PX', ttlMs, 'NX')) === 'OK',
+};
+
+await app.register(resourceGuardPlugin, { /* … */ dpop: 'required', dpopReplayStore });
+```
+
+A store that fails, or takes more than 250 ms, refuses the proof
+(`replay-store-unavailable`): a replay can no longer be ruled out.
+
+### Server-provided nonces
+
+With `dpopNonces`, every proof must carry a nonce the resource handed out
+(RFC 9449 §9). A proof without one, or with a stale one, is answered `401`
+`use_dpop_nonce` with the nonce in a `DPoP-Nonce` header, and the client's
+retry carries it. `createDpopNonceSource` derives each minute's nonce from a
+secret of at least 32 bytes, so every instance with the same secret accepts the
+others' nonces and nothing is stored:
+
+```ts
+import { createDpopNonceSource } from '@qauth-labs/resource-guard';
+
+const dpopNonces = createDpopNonceSource({
+  secret: Buffer.from(process.env.DPOP_NONCE_SECRET!, 'base64url'),
+});
+```
+
+A nonce is accepted in its own minute and the next.
+
+## Delegated tokens: the `act` chain
+
+A token an agent obtained by token exchange on someone's behalf (RFC 8693)
+names the agent in `act`, and each actor before it in a nested `act`. The
+guard hands them over as `tokenClaims.actors`, the current actor first:
+
+```ts
+// act: { sub: 'agent-b', iss: 'https://auth.example.com', act: { sub: 'agent-a' } }
+request.tokenClaims?.actors;
+// [{ sub: 'agent-b', iss: 'https://auth.example.com' }, { sub: 'agent-a' }]
+```
+
+`sub` is the actor's `client_id` in QAuth's tokens; decide on the current
+actor, `actors[0]`, and keep the rest for the audit trail (RFC 8693 §4.1). An
+empty list means the token is not delegated.
+
+The guard refuses (`401 invalid_token`) a chain deeper than `maxActDepth`, 4
+by default, the most QAuth mints; any delegated token when `allowDelegation`
+is `false`, for a resource that acts only for the client that holds the
+token; and a link that is not an object naming its actor in `sub`, rather than
+skip it and name the wrong actor as current. QAuth's introspection answer
+carries no `act`, so in introspection mode the chain is read from the token;
+with `introspectionLocalCheck: false`, from the answer alone.
+
+`readActChain(act)` reads a chain without refusing anything, by the rule of
+QAuth's audit log and the shared `agent/act-chain` vectors.
+
 ## Configuration
 
 | Option                                      | Type                                                               | Default                                        | Notes                                                                                            |
@@ -649,6 +793,12 @@ await app.register(resourceGuardPlugin, {
 | `introspectionLocalCheck`                   | `boolean`                                                          | `true`                                         | Verify locally before introspecting; `false` only for opaque tokens                              |
 | `introspectionCacheTtlMs`                   | `number`                                                           | `60000`                                        | How long an introspection answer is kept; at most 60 seconds, never past `exp`; `0` keeps none   |
 | `allowedAlgorithms`                         | `string[]`                                                         | `['EdDSA', 'ES384']`                           | Pinned to defend against alg-confusion; add `RS256` or an ML-DSA set for a resource that has one |
+| `dpop`                                      | `'off' \| 'accept' \| 'required'`                                  | `'off'`                                        | DPoP-bound tokens (see above)                                                                    |
+| `dpopAlgorithms`                            | `string[]`                                                         | all but `RS256`, `RS384`, `RS512`              | Algorithms a proof may use; refused while `dpop` is `'off'`                                      |
+| `dpopReplayStore`                           | `DpopReplayStore`                                                  | in memory, 100,000 proofs                      | Share one across instances (Redis); refused while `dpop` is `'off'`                              |
+| `dpopNonces`                                | `DpopNonceSource`                                                  | —                                              | Require a nonce of the resource's own; refused while `dpop` is `'off'`                           |
+| `maxActDepth`                               | `number`                                                           | `4`                                            | Deepest delegation chain accepted, in actors                                                     |
+| `allowDelegation`                           | `boolean`                                                          | `true`                                         | `false` refuses every token with `act`                                                           |
 | `metadataCacheControl`                      | `string`                                                           | `public, max-age=3600`                         | `Cache-Control` for the PRM document                                                             |
 | `securityEventsPath`                        | `string`                                                           | —                                              | Fastify: serve the security-event endpoint (`POST`) at this path                                 |
 | `fetch`                                     | `FetchLike`                                                        | global `fetch`                                 | Injectable (tests / SSRF-guarded client)                                                         |
@@ -656,7 +806,7 @@ await app.register(resourceGuardPlugin, {
 ## Framework-agnostic core
 
 ```ts
-import { ResourceGuard, ResourceGuardError } from '@qauth-labs/resource-guard';
+import { DpopProofError, ResourceGuard, ResourceGuardError } from '@qauth-labs/resource-guard';
 
 const guard = new ResourceGuard({
   resource: 'https://memory.mcp.example.com',
@@ -667,12 +817,20 @@ const guard = new ResourceGuard({
 try {
   const claims = await guard.authenticate(req.headers.authorization, ['mcp:write'], {
     pqcSignature: req.headers['pqc-signature'],
+    // Read with `dpop` on, for a token under the DPoP scheme. `url` is the
+    // request target as the request line gave it: path and query.
+    dpop: req.headers['dpop'],
+    method: req.method,
+    url: req.url,
   });
-  // claims.sub, claims.scopes, claims.audience, …
+  // claims.sub, claims.scopes, claims.audience, claims.cnf, claims.actors, …
 } catch (err) {
   if (err instanceof ResourceGuardError) {
     res.statusCode = err.statusCode; // 401 | 403
     res.setHeader('WWW-Authenticate', guard.challengeHeader(err));
+    if (err instanceof DpopProofError && err.nonce !== undefined) {
+      res.setHeader('DPoP-Nonce', err.nonce);
+    }
     res.end();
   }
 }
@@ -684,6 +842,8 @@ try {
 - `guard.handleSecurityEventPush({ body, contentType, authorization })` — the
   security-event endpoint's answer (see [Retired keys](#retired-keys-and-the-deny-list)).
 - `guard.denyKid(kid)` / `guard.isKidDenied(kid)` / `guard.deniedKids()` — the deny-list.
+- `new DpopProofVerifier({ algorithms, replayStore, nonces }).verify(…)` — the
+  proof check alone, for a host that wires the validators itself.
 
 ## Security model
 
@@ -695,22 +855,27 @@ try {
 - **Algorithm pinning.** JWT mode accepts `EdDSA` and `ES384` only by default,
   closing algorithm-confusion attacks: the JWKS key a token's `kid` and `alg`
   name must be of that algorithm's key type (`OKP` Ed25519 or `EC` P-384).
-- **Sender-constrained tokens are refused.** A token bound to a key, DPoP-bound
-  (`cnf.jkt`, RFC 9449) or certificate-bound (`cnf["x5t#S256"]`, RFC 8705), is
-  refused with `401 invalid_token` in both modes, because this version verifies
-  no proof of possession. JWT mode refuses any token that carries `cnf`;
-  introspection mode refuses a response that carries `cnf` or whose
-  `token_type` is present and is not `Bearer` (compared ignoring case), so a
-  bound type another authorization server names differently is refused too. Accepting such a token as a plain bearer would let anyone who copied
-  it use it (RFC 9449 §7.2). The `DPoP` authorization scheme is not accepted
-  either: it gets the same bare `Bearer` challenge as a request without a token
-  (RFC 6750 §3.1), and the thrown `MissingTokenError` names the scheme. A
-  client that calls a resource server on this SDK must use unbound tokens: it
-  sends no `DPoP` proof to the token endpoint. With QAuth, three kinds of token
-  are always bound, so they cannot be used here until this SDK verifies DPoP
-  proofs: the tokens of a client marked `dpop_bound_access_tokens`, a token
-  exchanged from a DPoP-bound subject token, and an access token issued for a
-  `cnf`-bound ID-JAG. DPoP proof support is planned.
+- **Sender-constrained tokens need their proof.** With `dpop: 'off'`, the
+  default, a token bound to a key, DPoP-bound (`cnf.jkt`, RFC 9449) or
+  certificate-bound (`cnf["x5t#S256"]`, RFC 8705), is refused with `401
+  invalid_token` in both modes: JWT mode refuses any token that carries `cnf`,
+  and introspection mode a response that carries `cnf` or whose `token_type`
+  is present and is not `Bearer` (compared ignoring case). The `DPoP`
+  authorization scheme then gets the same bare `Bearer` challenge as a request
+  without a token (RFC 6750 §3.1). With `dpop: 'accept'` or `'required'`, a
+  DPoP-bound token is accepted only under the `DPoP` scheme with a proof the
+  guard verified under its `cnf.jkt`; sent as `Bearer`, it is refused, since
+  accepting it as a plain bearer token would let anyone who copied it use it
+  (RFC 9449 §7.2). Only a `cnf` whose one member is a SHA-256 `jkt` is read; any
+  other `cnf`, and a `token_type` other than `Bearer` or `DPoP`, is refused in
+  every mode.
+- **Proofs are single-use and never logged.** A proof is recorded before the
+  request is let through, in a store that refuses rather than forgets when
+  full. The guard logs no token and no proof, and a refusal's
+  `error_description` is fixed text that names no check.
+- **Delegation is bounded.** A delegated token's chain is read whole or
+  refused: deeper than `maxActDepth`, a link that names no actor, or any `act`
+  with `allowDelegation: false`.
 - **Exact scope matching.** Scopes are compared exactly and case-sensitively
   (RFC 6749 §3.3) — no prefix or wildcard semantics. QAuth's scope vocabulary
   declares no scope hierarchy (no scope implies another), so the MCP 2026-07-28
@@ -744,6 +909,7 @@ npx tsx examples/memory-mcp/server.ts
 
 RFC 9728 (Protected Resource Metadata) · RFC 8707 (Resource Indicators) ·
 RFC 7662 (Token Introspection) · RFC 6750 §3 (Bearer challenges) ·
+RFC 9449 (DPoP) · RFC 8693 §4.1 (the `act` claim) ·
 RFC 8414 (AS Metadata) · RFC 9964 (ML-DSA for JOSE) · MCP Authorization 2026-07-28.
 
 ## Testing
@@ -755,7 +921,7 @@ pnpm nx build resource-guard
 
 `nx test resource-guard` first runs the shared test vectors this package claims in
 `vectors/claims.json`: the RFC 9068 access token checks, Bearer challenges, RFC 9728 metadata,
-scope checks and the parallel hybrid JWS, every case of both carrier versions, the hash-based
+scope checks, the DPoP proof checks, the `act` chain and the parallel hybrid JWS, every case of both carrier versions, the hash-based
 signature verified with `node:crypto` and again with `@noble/post-quantum`, through
 `vectors/adapter.ts`
 ([test-vectors/SDKS.md](../../../test-vectors/SDKS.md)).

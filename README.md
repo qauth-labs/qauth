@@ -81,7 +81,7 @@ the open work.
 - The MCP authorization profile, revision 2026-07-28: protected-resource
   metadata (RFC 9728), audience binding and step-up challenges.
   [`@qauth-labs/resource-guard`](./libs/sdk/resource-guard/README.md) handles
-  the resource-server side.
+  the resource-server side, DPoP-bound tokens and the `act` chain included.
 - An agent client type. An agent acts for a user through token exchange
   (RFC 8693), and the `act` claim names it.
 - Scope modes (read-only, admin, exec), step-up before dangerous operations,
