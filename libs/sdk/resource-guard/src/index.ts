@@ -22,6 +22,8 @@ export { extractBearerToken, ResourceGuard } from './lib/core.js';
 // Errors (for `instanceof` checks and custom error handling).
 export {
   type BearerErrorCode,
+  DpopProofError,
+  type DpopRejectionReason,
   InsufficientScopeError,
   IntrospectionError,
   InvalidTokenError,
@@ -54,7 +56,30 @@ export {
   type ProtectedResourceMetadata,
 } from './lib/metadata.js';
 
-// Challenge construction (RFC 6750 §3.1).
+// DPoP-bound tokens (RFC 9449, #667): the proof verifier, its replay store
+// and its server-provided nonces.
+export {
+  createDpopNonceSource,
+  type DpopNonceSource,
+  type DpopNonceSourceOptions,
+} from './lib/dpop-nonce.js';
+export {
+  DEFAULT_DPOP_ALGORITHMS,
+  type DpopProofCheck,
+  DpopProofVerifier,
+  type DpopProofVerifierOptions,
+  type VerifiedDpopProof,
+} from './lib/dpop-proof.js';
+export {
+  type DpopReplayStore,
+  MemoryDpopReplayStore,
+  type MemoryDpopReplayStoreOptions,
+} from './lib/dpop-replay-store.js';
+
+// The delegation chain of a token (RFC 8693 §4.1 `act`, #667).
+export { type ActChain, DEFAULT_MAX_ACT_DEPTH, readActChain } from './lib/act-chain.js';
+
+// Challenge construction (RFC 6750 §3.1, RFC 9449 §7.1).
 export { buildWwwAuthenticate, type ChallengeParams } from './lib/challenge.js';
 
 // Scope helpers.
@@ -70,12 +95,14 @@ export { JwtValidator, type JwtValidatorOptions } from './lib/jwt-validator.js';
 // Public config & result types.
 export type {
   AuthenticateRequest,
+  DpopMode,
   FetchLike,
   IntrospectionClientCredentials,
   PqcMode,
   ResourceGuardConfig,
   ResourceGuardLogger,
   SecurityEventsConfig,
+  TokenActor,
   ValidatedToken,
   ValidationMode,
 } from './types.js';

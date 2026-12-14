@@ -9,11 +9,24 @@ public API always changes this file in the same pull request. A name marked
 
 The framework-agnostic core (`src/index.ts`). It never imports Fastify.
 
+- `ActChain` (type)
 - `AuthenticateRequest` (type)
 - `BearerErrorCode` (type)
 - `buildProtectedResourceMetadata`
 - `buildWwwAuthenticate`
 - `ChallengeParams` (type)
+- `createDpopNonceSource`
+- `DEFAULT_DPOP_ALGORITHMS`
+- `DEFAULT_MAX_ACT_DEPTH`
+- `DpopMode` (type)
+- `DpopNonceSource` (type)
+- `DpopNonceSourceOptions` (type)
+- `DpopProofCheck` (type)
+- `DpopProofError`
+- `DpopProofVerifier`
+- `DpopProofVerifierOptions` (type)
+- `DpopRejectionReason` (type)
+- `DpopReplayStore` (type)
 - `extractBearerToken`
 - `FetchLike` (type)
 - `hasRequiredScopes`
@@ -23,12 +36,14 @@ The framework-agnostic core (`src/index.ts`). It never imports Fastify.
 - `IntrospectionValidator`
 - `IntrospectionValidatorOptions` (type)
 - `InvalidTokenError`
-- `JwtValidator`
-- `JwtValidatorOptions` (type)
 - `JWKS_CACHE_MAX_AGE_MS`
 - `JWKS_UNKNOWN_KID_COOLDOWN_MS`
+- `JwtValidator`
+- `JwtValidatorOptions` (type)
 - `KEY_EMERGENCY_RETIRED_EVENT`
 - `KidDenylist`
+- `MemoryDpopReplayStore`
+- `MemoryDpopReplayStoreOptions` (type)
 - `metadataPathForResource`
 - `metadataUrlForResource`
 - `missingScopes`
@@ -37,6 +52,7 @@ The framework-agnostic core (`src/index.ts`). It never imports Fastify.
 - `PqcMode` (type)
 - `PRM_WELL_KNOWN_PREFIX`
 - `ProtectedResourceMetadata` (type)
+- `readActChain`
 - `ReceivedSecurityEvent` (type)
 - `ResourceGuard`
 - `ResourceGuardConfig` (type)
@@ -49,8 +65,10 @@ The framework-agnostic core (`src/index.ts`). It never imports Fastify.
 - `SecurityEventPushRequest` (type)
 - `SecurityEventPushResponse` (type)
 - `SecurityEventsConfig` (type)
+- `TokenActor` (type)
 - `ValidatedToken` (type)
 - `ValidationMode` (type)
+- `VerifiedDpopProof` (type)
 
 ## `@qauth-labs/resource-guard/fastify`
 

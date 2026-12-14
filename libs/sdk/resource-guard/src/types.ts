@@ -10,7 +10,12 @@
  * - RFC 8707 — Resource Indicators (audience binding; no token passthrough)
  * - RFC 7662 — OAuth 2.0 Token Introspection
  * - RFC 6750 §3 — Bearer token `WWW-Authenticate` challenges
+ * - RFC 9449 — DPoP-bound access tokens and their proofs (`dpop`, #667)
+ * - RFC 8693 §4.1 — the `act` chain of a delegated token (#667)
  */
+
+import type { DpopNonceSource } from './lib/dpop-nonce.js';
+import type { DpopReplayStore } from './lib/dpop-replay-store.js';
 
 /**
  * Token-validation strategy.
@@ -62,7 +67,56 @@ export interface ValidatedToken {
    * {@link JwtValidator} or {@link IntrospectionValidator} used on its own.
    */
   pqcVerified: boolean;
+  /**
+   * The key the token is bound to, for a DPoP-bound token (RFC 9449 §6): its
+   * `cnf.jkt`, the SHA-256 thumbprint of the client's key. Set only when the
+   * guard verified the request's DPoP proof under that key (`dpop: 'accept'`
+   * or `'required'`, #667); absent for a bearer token.
+   */
+  cnf?: { jkt: string };
+  /**
+   * The actors of a delegated token (RFC 8693 §4.1 `act`, #667), the current
+   * actor first, each earlier one after it: the agent that presents the token
+   * on behalf of `sub`, then the actor it was delegated from, and so on.
+   * Empty for a token that is not delegated. The guard refuses a chain deeper
+   * than `maxActDepth`, any chain when `allowDelegation` is `false`, and a
+   * link that names no actor, so the list is the whole chain. RFC 8693 §4.1
+   * has a resource decide on the current actor alone (`actors[0]`); the rest
+   * is for audit.
+   */
+  actors: TokenActor[];
 }
+
+/**
+ * One actor of a delegated token's `act` chain (RFC 8693 §4.1, ADR-014 §3).
+ * QAuth names the actor's `client_id` in `sub`, and its own issuer
+ * identifier in `iss`: the pair identifies the actor.
+ */
+export interface TokenActor {
+  /** The actor's identifier at its issuer: a `client_id` in QAuth's tokens. */
+  sub: string;
+  /** The issuer of `sub`, when the link names one. */
+  iss?: string;
+}
+
+/**
+ * Whether the guard accepts DPoP-bound access tokens (RFC 9449, #667).
+ *
+ * - `off` — as in 0.2.0: only plain bearer tokens under the `Bearer` scheme.
+ *   A sender-constrained token (one with `cnf`) and the `DPoP` scheme are
+ *   refused.
+ * - `accept` — both. A DPoP-bound token must come under the `DPoP` scheme,
+ *   with a `DPoP` proof the guard verifies under the token's `cnf.jkt`; sent
+ *   under `Bearer`, it is refused (RFC 9449 §7.2). A plain bearer token
+ *   passes under `Bearer`.
+ * - `required` — only DPoP-bound tokens, under the `DPoP` scheme, with a
+ *   verified proof. A request under the `Bearer` scheme is refused.
+ *
+ * No mode accepts a bound token without a verified proof, and every mode
+ * refuses a certificate-bound token (`cnf["x5t#S256"]`, RFC 8705): the guard
+ * sees no client certificate.
+ */
+export type DpopMode = 'off' | 'accept' | 'required';
 
 /**
  * Whether the guard checks the post-quantum half of a hybrid token (#741).
@@ -119,6 +173,26 @@ export interface AuthenticateRequest {
    * no access token.
    */
   pqcSignature?: string | readonly string[] | null;
+  /**
+   * The request's `DPoP` field, the proof of possession of a DPoP-bound token
+   * (RFC 9449 §4, #667): a string, or the list of its field lines (Fastify:
+   * `request.headers.dpop`). Read for a token presented under the `DPoP`
+   * scheme, with `dpop: 'accept'` or `'required'`.
+   */
+  dpop?: string | readonly string[] | null;
+  /**
+   * The request's method, as received (`GET`, `POST`), for the proof's `htm`.
+   * Needed with {@link dpop}.
+   */
+  method?: string;
+  /**
+   * The request target as the request line gave it, in origin form: the path
+   * and query, such as `/notes?limit=5` (Node's and Fastify's
+   * `request.url`). The guard checks the proof's `htu` against the resource's
+   * own origin, from `resource`, and this path; never against the request's
+   * `Host`. Needed with {@link dpop}.
+   */
+  url?: string;
 }
 
 /**
@@ -376,6 +450,57 @@ export interface ResourceGuardConfig {
    * Set it to `true` once the AS you point at is known to stamp `typ`.
    */
   requireAccessTokenTyp?: boolean;
+
+  /**
+   * Whether the guard accepts DPoP-bound access tokens (RFC 9449, #667): see
+   * {@link DpopMode}. Defaults to `'off'`. With `'accept'` or `'required'`,
+   * `authenticate` needs the request's `DPoP` field, method and target
+   * ({@link AuthenticateRequest}); the Fastify plugin passes them.
+   */
+  dpop?: DpopMode;
+
+  /**
+   * The algorithms a DPoP proof may be signed with: a non-empty subset of
+   * `ES256`, `ES384`, `ES512`, `EdDSA`, `Ed25519`, `PS256`, `PS384`,
+   * `PS512`, `RS256`, `RS384` and `RS512`. Defaults to all of them but the
+   * three `RS` ones, as QAuth's server does. Advertised as `algs` in the
+   * `DPoP` challenge and as `dpop_signing_alg_values_supported` in the
+   * resource's metadata. Refused while {@link dpop} is `'off'`.
+   */
+  dpopAlgorithms?: string[];
+
+  /**
+   * Where accepted proofs are remembered, so a replayed one is refused (RFC
+   * 9449 §11.1). Defaults to a bounded store in this process's memory, which
+   * covers one instance: a resource served by several instances shares one
+   * store, such as Redis (see the README). Refused while {@link dpop} is
+   * `'off'`.
+   */
+  dpopReplayStore?: DpopReplayStore;
+
+  /**
+   * Server-provided nonces (RFC 9449 §9). When set, every proof must carry a
+   * nonce from this source; one without, or with a stale one, is answered 401
+   * `use_dpop_nonce` with a fresh nonce in the `DPoP-Nonce` header, and the
+   * client's retry carries it. See `createDpopNonceSource`. Refused while
+   * {@link dpop} is `'off'`.
+   */
+  dpopNonces?: DpopNonceSource;
+
+  /**
+   * The deepest delegation chain accepted, in actors (RFC 8693 §4.1 `act`,
+   * #667): a whole number from 1. Defaults to 4, the most QAuth's server
+   * mints. A token whose chain is deeper is refused (`invalid_token`).
+   */
+  maxActDepth?: number;
+
+  /**
+   * Whether a delegated token (one with `act`) is accepted at all. Defaults
+   * to `true`. A resource that must act only for tokens issued to the caller
+   * itself sets `false`, and every token with `act` is refused
+   * (`invalid_token`).
+   */
+  allowDelegation?: boolean;
 
   /**
    * Injectable `fetch`. Defaults to the global `fetch`. Override for tests or

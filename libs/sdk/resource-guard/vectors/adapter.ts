@@ -49,7 +49,7 @@ function refusalOf(guard: ResourceGuard, error: unknown): JsonObject {
 
 /** A validated token holding exactly `scopes`, for the scope checks. */
 function tokenWithScopes(scopes: string[]): ValidatedToken {
-  return { scopes, audience: [], raw: {}, pqcVerified: false };
+  return { scopes, audience: [], raw: {}, pqcVerified: false, actors: [] };
 }
 
 /** jwt/access-token: RFC 9068 §4 checks, through `ResourceGuard.authenticate`. */
