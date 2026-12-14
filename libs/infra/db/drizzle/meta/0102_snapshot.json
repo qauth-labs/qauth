@@ -1901,7 +1901,7 @@
           "type": "bigint",
           "primaryKey": false,
           "notNull": true,
-          "default": "(EXTRACT(EPOCH FROM NOW())::bigint * 1000)"
+          "default": "(floor(EXTRACT(EPOCH FROM clock_timestamp()) * 1000)::bigint)"
         },
         "last_used_at": {
           "name": "last_used_at",
@@ -1947,7 +1947,7 @@
         },
         "oauth_client_secrets_label": {
           "name": "oauth_client_secrets_label",
-          "value": "char_length(\"oauth_client_secrets\".\"label\") BETWEEN 1 AND 64 AND \"oauth_client_secrets\".\"label\" !~ '[[:cntrl:]]'"
+          "value": "char_length(\"oauth_client_secrets\".\"label\") BETWEEN 1 AND 64 AND \"oauth_client_secrets\".\"label\" !~ '[[:cntrl:]\\u00AD\\u061C\\u200B-\\u200F\\u202A-\\u202E\\u2060-\\u2064\\u2066-\\u206F\\uFEFF]'"
         }
       },
       "isRLSEnabled": false

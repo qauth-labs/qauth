@@ -1402,8 +1402,10 @@ export type ClientSecretRetirement =
  * when, is the auth server's (`helpers/client-secrets.ts`).
  *
  * `add` and `retire` also keep `oauth_clients.client_secret_hash` equal to
- * the newest secret, in the same transaction, for the nodes of the previous
- * release during a rolling upgrade; the trigger `oauth_clients_secret_sync`
+ * one of the client's secrets, in the same transaction, for the nodes of the
+ * previous release during a rolling upgrade: `add` leaves it on the secret
+ * the client already held, and `retire` moves it off the retired one to the
+ * secret left. The trigger `oauth_clients_secret_sync`
  * (migration 0102) leaves the table as it is for such a write. They take the
  * caller's transaction, in which the caller holds the client's row lock.
  *

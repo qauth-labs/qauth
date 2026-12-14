@@ -24,7 +24,7 @@ function secretsOf(realmId: string, clientId: string) {
 }
 
 /**
- * Make the client's `client_secret_hash` the hash of its newest secret, for
+ * Make the client's `client_secret_hash` the hash of one of its secrets, for
  * the nodes of the previous release, which read only the column (#606). The
  * trigger `oauth_clients_secret_sync` finds the hash among the client's
  * secrets and leaves them as they are. `updated_at` is not touched: a secret
@@ -120,7 +120,13 @@ export function createOAuthClientSecretsRepository(
         if (isUniqueConstraintError(error)) return undefined;
         throw error;
       }
-      await pointColumnAt(tx, data.realmId, data.clientId, data.secretHash);
+      // The column keeps the secret the client already held: it is the one the
+      // app still uses while it moves to the new one, and a node of the
+      // previous release accepts only the column's. A client that held none
+      // gets the new one there.
+      if (held.length === 0) {
+        await pointColumnAt(tx, data.realmId, data.clientId, data.secretHash);
+      }
       return secret;
     },
 
@@ -134,8 +140,9 @@ export function createOAuthClientSecretsRepository(
       if (!held.some((secret) => secret.id === secretId)) return { outcome: 'not_found' };
       const left = held.filter((secret) => secret.id !== secretId);
       if (left.length === 0) return { outcome: 'last' };
-      // Point the column at a secret that stays first: the trigger then finds
-      // it among the client's secrets, and the retired hash is in no row.
+      // Point the column at a secret that stays, first: the trigger then finds
+      // it among the client's secrets, and the retired hash is in no row and
+      // in no column, for a node of either release.
       await pointColumnAt(tx, realmId, clientId, left[0].secretHash);
       const [retired] = await tx
         .delete(oauthClientSecrets)

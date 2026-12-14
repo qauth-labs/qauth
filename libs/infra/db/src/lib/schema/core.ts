@@ -1207,8 +1207,10 @@ export const apiKeys = pgTable(
  * upgrade included: a client inserted with a secret method gets its secret
  * here, and a column changed to a hash this table does not hold replaces the
  * client's secrets with it, as the column's one-step rotation did. This
- * release keeps the column equal to the newest active secret, so a node of
- * the previous release still authenticates the client with it.
+ * release keeps the column equal to one of the client's secrets: the one it
+ * held before a second was added, until that one is retired, and then the
+ * one left. A node of the previous release thus accepts the secret the app
+ * still uses during a rotation, and never a retired one.
  */
 export const oauthClientSecrets = pgTable(
   'oauth_client_secrets',
@@ -1227,7 +1229,12 @@ export const oauthClientSecrets = pgTable(
     secretHash: text('secret_hash').notNull(),
     /** The owner's name for the secret, such as "Production 2026-12". */
     label: varchar('label', { length: 64 }).notNull(),
-    createdAt: bigint('created_at', { mode: 'number' }).notNull().default(EPOCH_MS_NOW),
+    // To the millisecond, of the statement's own clock, as the trigger stamps a
+    // secret: two secrets added in one transaction, or by nodes of either
+    // release, keep their order (newest first).
+    createdAt: bigint('created_at', { mode: 'number' })
+      .notNull()
+      .default(sql`(floor(EXTRACT(EPOCH FROM clock_timestamp()) * 1000)::bigint)`),
     /** When the secret last authenticated the client, to the minute; null when never. */
     lastUsedAt: bigint('last_used_at', { mode: 'number' }),
   },
@@ -1245,7 +1252,7 @@ export const oauthClientSecrets = pgTable(
     check('oauth_client_secrets_slot', sql`${t.slot} IN (1, 2)`),
     check(
       'oauth_client_secrets_label',
-      sql`char_length(${t.label}) BETWEEN 1 AND 64 AND ${t.label} !~ '[[:cntrl:]]'`
+      sql`char_length(${t.label}) BETWEEN 1 AND 64 AND ${t.label} !~ '[[:cntrl:]\\u00AD\\u061C\\u200B-\\u200F\\u202A-\\u202E\\u2060-\\u2064\\u2066-\\u206F\\uFEFF]'`
     ),
   ]
 );

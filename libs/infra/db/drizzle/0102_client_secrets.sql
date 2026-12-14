@@ -5,11 +5,11 @@ CREATE TABLE "oauth_client_secrets" (
 	"slot" smallint NOT NULL,
 	"secret_hash" text NOT NULL,
 	"label" varchar(64) NOT NULL,
-	"created_at" bigint DEFAULT (EXTRACT(EPOCH FROM NOW())::bigint * 1000) NOT NULL,
+	"created_at" bigint DEFAULT (floor(EXTRACT(EPOCH FROM clock_timestamp()) * 1000)::bigint) NOT NULL,
 	"last_used_at" bigint,
 	CONSTRAINT "oauth_client_secrets_client_slot_unique" UNIQUE("client_id","slot"),
 	CONSTRAINT "oauth_client_secrets_slot" CHECK ("oauth_client_secrets"."slot" IN (1, 2)),
-	CONSTRAINT "oauth_client_secrets_label" CHECK (char_length("oauth_client_secrets"."label") BETWEEN 1 AND 64 AND "oauth_client_secrets"."label" !~ '[[:cntrl:]]')
+	CONSTRAINT "oauth_client_secrets_label" CHECK (char_length("oauth_client_secrets"."label") BETWEEN 1 AND 64 AND "oauth_client_secrets"."label" !~ '[[:cntrl:]\u00AD\u061C\u200B-\u200F\u202A-\u202E\u2060-\u2064\u2066-\u206F\uFEFF]')
 );
 --> statement-breakpoint
 ALTER TABLE "oauth_client_secrets" ADD CONSTRAINT "oauth_client_secrets_realm_id_realms_id_fk" FOREIGN KEY ("realm_id") REFERENCES "public"."realms"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
@@ -38,8 +38,9 @@ SELECT "realm_id",
 -- A change of the column to a hash the client's secrets do not hold is the
 -- one-step rotation the column always meant: the client's secrets are
 -- replaced by it, or removed when its method takes no secret. A change to a
--- hash they hold is this release keeping the column equal to the newest
--- secret, so a node of the previous release authenticates the client with
+-- hash they hold is this release keeping the column equal to one of the
+-- client's secrets (the one held before a second was added, until it is
+-- retired), so a node of the previous release authenticates the client with
 -- it, and changes nothing here.
 --
 -- SECURITY DEFINER, as the table's owner, so a role that writes

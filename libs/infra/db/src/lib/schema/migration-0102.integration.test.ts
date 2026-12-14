@@ -274,12 +274,12 @@ describe('migration 0102 — client secrets (seed-then-migrate)', () => {
     expect(await secretsOf(client)).toEqual([]);
   });
 
-  it('refuses a blank label and one with a control character', async () => {
+  it('refuses a blank label, and one with a control or an invisible formatting character', async () => {
     await migrate();
     const realmId = await seedRealm();
     const client = await seedClient(realmId, 'app', 'hash-a', 'client_secret_basic');
 
-    for (const label of ['', 'line\nbreak']) {
+    for (const label of ['', 'line\nbreak', 'prod\u202Eved', 'zero\u200Bwidth', 'bom\uFEFF']) {
       await expect(
         db().query(
           `INSERT INTO oauth_client_secrets (realm_id, client_id, slot, secret_hash, label)
