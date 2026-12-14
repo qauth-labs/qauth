@@ -1562,6 +1562,15 @@ QAuth returns standard OAuth error codes (RFC 6749 §5.2):
 > sends the browser there instead, with a `303` to that page on its own origin,
 > for every one of these but the `503`: `code=authorization_refused` with
 > `reason=client` or `reason=request` and the request's `trace_id` (#708).
+> It does the same for two refusals answered before the route runs
+> ([#1374](https://github.com/qauth-labs/qauth/issues/1374)): a request over
+> the endpoint's rate limit, which otherwise gets `temporarily_unavailable`
+> (HTTP `429`), goes there with `code=too_many_requests`; and a request the
+> endpoint's schema refuses, which otherwise gets `invalid_request` (HTTP
+> `400`), goes there with `reason=request` when its `client_id` or
+> `redirect_uri` is what the schema refuses, or with the reason the client
+> and redirect URI checks give when they refuse it. A request the schema
+> refuses whose client and redirect URI check out keeps its `400`.
 >
 > **Clients no operator provisioned.** RFC 9700 §4.11.2 lets an
 > authorization server redirect automatically only to a redirect URI it trusts.

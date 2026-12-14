@@ -408,11 +408,23 @@ none of its own:
 | An upstream provider's callback with no interaction left                                                          | `code=interaction_expired`, `trace_id`                                 |
 | An authorization request refused for its client (unknown, disabled, not registered for the code flow, ...)        | `code=authorization_refused`, `trace_id`, `reason=client`              |
 | An authorization request refused for its `redirect_uri` (not registered, or not permitted for the environment)    | `code=authorization_refused`, `trace_id`, `reason=request`             |
+| An authorization request the endpoint's schema refuses, whose answer cannot go back to the client                 | `code=authorization_refused`, `trace_id`, `reason=request` or `client` |
+| An authorization request over the endpoint's rate limit (`AUTHORIZE_RATE_LIMIT`)                                  | `code=too_many_requests`, `trace_id`                                   |
 | A refused sign-out request (a return URI the app did not register, a client that is not the hint's audience, ...) | `code=logout_refused`, `trace_id`                                      |
 | A sign-out with no app to send the browser back to, or an app the operator did not set up                         | `code=logout_finished`, `trace_id`, `signed_out=true`, `host`          |
 | A sign-out of every account on the browser, with no app to send the browser back to                               | `code=logout_finished`, `trace_id`, `signed_out=true`, `accounts=all`  |
 | A sign-out of one of the browser's accounts while another stays, with no app to send the browser back to          | `code=logout_finished`, `trace_id`, `signed_out=false`, `accounts=one` |
 | The sign-out status page, `/oauth/end-session/status`                                                             | `code=logout_finished`, `trace_id`, `signed_out=true\|false`           |
+
+A request the authorization endpoint's schema refuses (a parameter missing,
+repeated, malformed or over its bound) goes to the page with `reason=request`
+when its `client_id` or `redirect_uri` is what the schema refuses. When both
+pass, the endpoint checks the client and the redirect URI as for any request:
+one it refuses goes to the page as the first two rows say, and a request whose
+client and redirect URI check out keeps its `400` in JSON, since its error
+could go back to the client (RFC 6749 §4.1.2.1). A request over the rate limit
+goes to the page with no `Retry-After`, which on a redirect would ask the
+browser to wait before it shows the page.
 
 `host` is the app's host, for an app the operator did not set up whose return
 URI is a web URL: text for the page to show, never a link. Anyone can write the
