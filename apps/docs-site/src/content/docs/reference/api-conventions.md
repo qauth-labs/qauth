@@ -741,9 +741,9 @@ protocol endpoint.
 
 On the developer and account APIs the scope an operation needs is its family's scope of its
 `x-qauth-class`, `read` or `write` (#933): `clients.read`, `clients.apiKeys.read`,
-`clients.secrets.read` and `consents.read` need `qauth:developer:read`; `clients.write`,
-`clients.apiKeys.write`, `clients.secrets.write` and `consents.write` need
-`qauth:developer:write`; the account API's `profile.read` needs
+`clients.secrets.read`, `clients.sessions.read` and `consents.read` need `qauth:developer:read`;
+`clients.write`, `clients.apiKeys.write`, `clients.secrets.write`, `clients.sessions.write` and
+`consents.write` need `qauth:developer:write`; the account API's `profile.read` needs
 `qauth:account:read` and its `password.write` `qauth:account:write`. A token without the scope gets
 403 `forbidden` with an `insufficient_scope` challenge that names it.
 

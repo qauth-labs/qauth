@@ -1136,6 +1136,41 @@ Retire a secret: from then on it answers `invalid_client` at the token, introspe
 endpoints. **`204 No Content`**. Errors: `400`, `401`, `403`, `404` (no such secret of this client),
 `409` (the client's only secret: add another first).
 
+### `GET /developer/v1-rc.0/clients/{clientId}/refresh-families`
+
+A client's live refresh families, newest first (#625): each with its `familyId`, its `user`
+(`{ "id", "displayName" }`: the user's id and their profile's display name, or `null`), `scopes`,
+`createdAt`, `lastUsedAt` (the client's last refresh; `null` before the first) and `expiresAt`.
+Never a token's value or hash, nor an address. **Query**: `limit`, `cursor`. **`200 OK`**
+(`Cache-Control: no-store`): `{ "items": [...], "nextCursor": ... }`. Errors: `400`, `401`, `403`, `404`.
+
+### `DELETE /developer/v1-rc.0/clients/{clientId}/refresh-families/{familyId}`
+
+Revoke one refresh family: every token of it answers `invalid_grant` from then on. **`204 No
+Content`**. Errors: `400`, `401`, `403`, `404` (no such live family of this client).
+
+### `GET /developer/v1-rc.0/clients/{clientId}/sessions`
+
+The browser sessions that signed a user in to the client, the most recently active first: each with
+its `sessionId`, its `user`, `signedInAt`, `firstSeenAt` (when the session first served this client)
+and `expiresAt`. Never where it was used from, nor the other clients it served. **Query**: `limit`,
+`cursor`. **`200 OK`** (`Cache-Control: no-store`): `{ "items": [...], "nextCursor": ... }`. Errors:
+`400`, `401`, `403`, `404`.
+
+### `DELETE /developer/v1-rc.0/clients/{clientId}/sessions/{sessionId}`
+
+End the client's part of one session: the session no longer serves the client, the client's refresh
+families of that sign-in are revoked, and a client with a `backchannel_logout_uri` is sent a logout
+token. The user stays signed in to other clients. **`204 No Content`**. Errors: `400`, `401`, `403`,
+`404` (the session no longer serves this client).
+
+### `POST /developer/v1-rc.0/clients/{clientId}/sessions/revoke-all`
+
+Revoke all of the client's access: `{ "confirm": "<the client's client_id>" }`. Every refresh token
+of the client is revoked and its part of every session ends, so every user must sign in to it again.
+**`200 OK`**: `{ "revokedRefreshTokens": n, "endedSessions": n }`. Errors: `400` (the confirmation
+is not the client's `client_id`: nothing was revoked), `401`, `403`, `404`.
+
 ### `GET /developer/v1-rc.0/clients/{clientId}/api-keys`
 
 A client's static API keys, newest first, masked (`prefix`, `last4`), revoked ones included

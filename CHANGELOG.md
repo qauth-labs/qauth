@@ -29,6 +29,34 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   family, and `examples/ci-realm-import` is a CI job that applies a realm file
   and waits for the approval.
 
+- **A client's sessions and refresh families, listed and revoked** ([#625],
+  ADR-020 §3, ADR-019 Decisions 3 and 7). The developer API adds `GET`
+  under `/clients/{clientId}/refresh-families` and `/clients/{clientId}/sessions`
+  (`clients.sessions.read`), `DELETE` of one family and of one session, and
+  `POST /clients/{clientId}/sessions/revoke-all` (`clients.sessions.write`),
+  whose body's `confirm` must be the client's `client_id`. The admin API adds
+  `clients.refreshFamilies.list`, `clients.refreshFamilies.delete`,
+  `clients.sessions.list`, `clients.sessions.delete` and
+  `clients.sessions.revokeAll` on the same service, which checks the realm
+  and the owner; the revocation of all is a security operation
+  (`bulk-revocation`), run once approved, and takes its reserved entry. A
+  family is listed with its id, user, scopes, creation, last refresh and
+  expiry; a session with its user, sign-in, first use by the client and end;
+  a user as an opaque id and the profile's display name, never an address, a
+  token or a hash. A revoked family's refresh token answers `invalid_grant`.
+  Ending a session ends only the client's part of it: the client's registry
+  entry, its unused codes and its refresh families of that sign-in, with the
+  client's back-channel logout (`user.client_session_ended`, reason `admin`
+  or `client_owner`); the user stays signed in to other clients. Revoking all
+  spends the client's codes, revokes its refresh tokens and ends its part of
+  every session. Each revocation records the new event
+  `client.access_revoked` (what was revoked, and how many). The admin
+  database role may read `session_refresh_families`. The developer portal's
+  client page gets a Sessions section, which asks before each revocation and
+  needs the client ID typed before the revocation of all, and the portal's
+  signed-in pages join the UI checks. The flow graph
+  `developer.client-sessions` draws it.
+
 - **Client secret rotation with two active secrets** ([#606], ADR-020 §3,
   ADR-012). A confidential client holds one or two secrets, and the token,
   introspection and revocation endpoints accept either, checking each stored
@@ -7809,6 +7837,7 @@ It adds migrations 0068 and 0069.
 [#621]: https://github.com/qauth-labs/qauth/issues/621
 [#622]: https://github.com/qauth-labs/qauth/issues/622
 [#624]: https://github.com/qauth-labs/qauth/issues/624
+[#625]: https://github.com/qauth-labs/qauth/issues/625
 [#626]: https://github.com/qauth-labs/qauth/issues/626
 [#627]: https://github.com/qauth-labs/qauth/issues/627
 [#628]: https://github.com/qauth-labs/qauth/issues/628
