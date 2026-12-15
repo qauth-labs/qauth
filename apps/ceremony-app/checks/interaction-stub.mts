@@ -118,6 +118,15 @@
  *   offering a passkey and a password; `SETUP_REFUSED_ID`, the same after a
  *   refused password; `SETUP_PASSKEY_ID`, a set-up that offers a passkey
  *   only (a link with no address).
+ * - The approval (#622): `APPROVAL_ID`, another admin's request with a note,
+ *   the second of two approvals; `APPROVAL_OWN_ID`, the reader's own request,
+ *   the first of two, with no note; `APPROVAL_REFUSED_ID`, the same as the
+ *   first after a refused passkey; `APPROVAL_EXPIRED_ID`, a request whose
+ *   time ran out as its page loaded. Each read expires five minutes after it
+ *   is made, the expired one a second before.
+ * - The admin enrolment (#622): `ADMIN_ENROLMENT_ID`, the step a right
+ *   enrolment token starts, and `ADMIN_ENROLMENT_REFUSED_ID`, the same after
+ *   a refused passkey.
  *
  * Any other id has ended (`410`), as the API answers it, among them
  * `REGISTRATION_CLOSED_ID`: a registration that started while sign-up was
@@ -197,7 +206,23 @@
  *   and is refused (`400`) where the passkey is required; a name longer
  *   than 64 characters is refused (`400`).
  * - "Cancel sign-in" (`/cancel`) sends the browser to the client with
- *   `access_denied`, as the API does.
+ *   `access_denied`, as the API does; the cancel of an approval or an admin
+ *   enrolment leads to the realm's error page as the auth server names how
+ *   it ended (`approval_finished` with `result=cancelled`,
+ *   `admin_enrolment_finished` with `enrolled=false`).
+ * - An approval (#622): `deny` declines, and a right passkey with `approve`
+ *   approves; each leads to the error page's `approval_finished` with its
+ *   result. A wrong passkey leads to `APPROVAL_REFUSED_ID`; `approve`
+ *   without a response, `deny` with one and any other decision are refused
+ *   (`400`).
+ * - The admin enrolment (#622): `POST /auth/admin-enrolment` (the auth
+ *   server's start, which the front sends here) takes a form post from the
+ *   front's origin alone (`403` otherwise): the token
+ *   `ADMIN_ENROLMENT_TOKEN` leads to `ADMIN_ENROLMENT_ID`, any other to the
+ *   error page's `admin_enrolment_refused`. At the step a right passkey
+ *   leads to `admin_enrolment_finished` with `enrolled=true`, a wrong one to
+ *   `ADMIN_ENROLMENT_REFUSED_ID`; an answer with no response or with a
+ *   member the step does not take is refused (`400`).
  * - The language picker (`/locale`, #1365): with the CSRF value, a language
  *   tag in the contract's form is kept for the interaction, and a form post
  *   gets `303` back to its page (JSON, the read as it now is); the step
@@ -251,8 +276,11 @@
  * (`TOTP_SECRET`) and `otpauth://` URI; the set-up's QR read (`/qr-code`)
  * answers the image the auth server draws for that URI
  * (`totp-qr-code.svg`), and its key read (`/totp-key`) the key as plain
- * text; any other step's reads answer `410 already_shown`. Every personal
- * read, download, QR read and key read answers `Cache-Control: no-store`.
+ * text; any other step's reads answer `410 already_shown`. An approval's
+ * personal read answers its operation, the requester's note, whose request it
+ * is and how many approvals it has; the admin enrolment's, the new passkey's
+ * user. Every personal read, download, QR read and key read answers
+ * `Cache-Control: no-store`.
  *
  * Node built-ins only, run with Node's type stripping. Run as a program, it
  * listens on `PORT` (default 4431) and `HOST` (default 127.0.0.1).
@@ -435,6 +463,25 @@ export const SETUP_REFUSED_ID = 'YWNjb3VudC1zZXR1cC1yZWZ1c2VkLWludGVyYWN0LTM';
 /** A set-up that offers a passkey only: its link held no address. */
 export const SETUP_PASSKEY_ID = 'YWNjb3VudC1zZXR1cC1wYXNza2V5LWludGVyYWN0LTM';
 
+/**
+ * The approval (#622): another admin's request with a note, the reader's own, the first after a
+ * refused passkey, and one that expired as its page loaded.
+ */
+export const APPROVAL_ID = 'YXBwcm92YWwtb2YtYW5vdGhlci1hZG1pbnMtcmVxdWV';
+export const APPROVAL_OWN_ID = 'YXBwcm92YWwtb2YteW91ci1vd24tcmVxdWVzdC1pbnR';
+export const APPROVAL_REFUSED_ID = 'YXBwcm92YWwtcmVmdXNlZC1wYXNza2V5LWludGVyYWN';
+export const APPROVAL_EXPIRED_ID = 'YXBwcm92YWwtZXhwaXJlZC1yZXF1ZXN0LWludGVyYWN';
+
+/** The admin enrolment's step (#622), and the same after a refused passkey. */
+export const ADMIN_ENROLMENT_ID = 'YWRtaW4tZW5yb2xtZW50LXN0ZXAtaW50ZXJhY3Rpb24';
+export const ADMIN_ENROLMENT_REFUSED_ID = 'YWRtaW4tZW5yb2xtZW50LXJlZnVzZWQtaW50ZXJhY3R';
+
+/** The enrolment token the stub's start takes, as the break-glass CLI prints one in its link. */
+export const ADMIN_ENROLMENT_TOKEN = 'YWRtaW4tZW5yb2xtZW50LXRva2VuLW9mLTMyLXJhbmR';
+
+/** Where the ceremony app's enrolment page posts its token: the auth server's start. */
+export const ADMIN_ENROLMENT_START = '/auth/admin-enrolment';
+
 /** An interaction at the password step with "Forgot password?" beside it (#645). */
 export const PASSWORD_RESET_OFFERED_ID = 'cGFzc3dvcmQtc3RlcC1yZXNldC1vZmZlcmVkLW9mMzI';
 
@@ -577,6 +624,8 @@ const WEBAUTHN_CREATE = step('webauthn_create');
 const TOTP = step('totp');
 const TOTP_SETUP = step('totp_setup');
 const ACCOUNT_SETUP = step('account_setup');
+const APPROVAL = step('approval');
+const ADMIN_ENROLMENT = step('admin_enrolment');
 
 /**
  * The RP ID of every passkey the stub asks for: a browser at
@@ -1076,6 +1125,35 @@ const INTERACTIONS: ReadonlyMap<string, StepRead> = new Map([
   [SETUP_ID, setupRead(false)],
   [SETUP_REFUSED_ID, setupRead(false, ['too_short'])],
   [SETUP_PASSKEY_ID, setupRead(true)],
+  ...[APPROVAL_ID, APPROVAL_OWN_ID, APPROVAL_EXPIRED_ID].map(
+    (id) =>
+      [
+        id,
+        stepRead('approval', 'enabled', [], { params: { [APPROVAL]: ASSERTION_PARAMS } }),
+      ] as const
+  ),
+  [
+    APPROVAL_REFUSED_ID,
+    stepRead('approval', 'enabled', [], {
+      params: { [APPROVAL]: ASSERTION_PARAMS },
+      error: 'invalid_credentials',
+      trace_id: TRACE_ID,
+    }),
+  ],
+  [
+    ADMIN_ENROLMENT_ID,
+    stepRead('admin_enrolment', 'enabled', [], {
+      params: { [ADMIN_ENROLMENT]: { options: CREATION_OPTIONS } },
+    }),
+  ],
+  [
+    ADMIN_ENROLMENT_REFUSED_ID,
+    stepRead('admin_enrolment', 'enabled', [], {
+      params: { [ADMIN_ENROLMENT]: { options: CREATION_OPTIONS } },
+      error: 'invalid_credentials',
+      trace_id: TRACE_ID,
+    }),
+  ],
   [RESET_NEW_PASSWORD_TOO_SHORT_ID, newPasswordRead('reset', ['too_short'])],
   [RESET_NEW_PASSWORD_BLOCKLISTED_ID, newPasswordRead('reset', ['blocklisted'])],
   [UPDATE_CODE_ID, resetCodeRead(['identifier'])],
@@ -1123,13 +1201,30 @@ function interactionOf(id: string): string {
 }
 
 /**
- * The read of `id` as it stands: a set shown once says `shown` once a read took it, and a read
+ * How long each approval has left when its read is made (#622): an approval's interaction ends
+ * with the approval, at most five minutes after its link was opened.
+ */
+const APPROVAL_TIME_LEFT: ReadonlyMap<string, number> = new Map([
+  [APPROVAL_ID, 300_000],
+  [APPROVAL_OWN_ID, 300_000],
+  [APPROVAL_REFUSED_ID, 300_000],
+  [APPROVAL_EXPIRED_ID, -1_000],
+]);
+
+/**
+ * The read of `id` as it stands: a set shown once says `shown` once a read took it, an approval's
+ * expires five minutes from now (`APPROVAL_TIME_LEFT`), and a read
  * names the language chosen for its interaction (`chosenLocale`, #1365).
  */
 function readOf(id: string, state: StubState): StepRead | undefined {
   const known = INTERACTIONS.get(id);
+  const left = APPROVAL_TIME_LEFT.get(id);
   const read =
-    known !== undefined && SHOWN_ONCE.has(id) && state.taken.has(id) ? codesRead(true) : known;
+    known !== undefined && SHOWN_ONCE.has(id) && state.taken.has(id)
+      ? codesRead(true)
+      : known !== undefined && left !== undefined
+        ? { ...known, expiresAt: new Date(Date.now() + left).toISOString() }
+        : known;
   const chosen = state.chosen.get(interactionOf(id));
   return read === undefined || chosen === undefined ? read : { ...read, chosenLocale: chosen };
 }
@@ -1145,6 +1240,20 @@ function takeCodes(id: string, state: StubState): readonly string[] | undefined 
   state.taken.add(id);
   return RECOVERY_CODES;
 }
+
+/**
+ * The operation the stub's approvals approve (#622), as its renderer shows a key rotation: a
+ * value it acts on, a value it changes beside the one it replaces, and one it empties.
+ */
+const KEY_ROTATION = {
+  id: 'keys.rotate',
+  headline: 'Rotate the signing key signing-1',
+  fields: [
+    { label: 'Key', value: 'signing-1' },
+    { label: 'Retire the old key after', value: '7 days', before: '30 days' },
+    { label: 'Comment', value: '', before: 'Yearly rotation' },
+  ],
+};
 
 /** The personal data of each interaction's step, by id; an empty object for the rest. */
 const PERSONAL: ReadonlyMap<string, Record<string, unknown>> = new Map<
@@ -1236,6 +1345,35 @@ const PERSONAL: ReadonlyMap<string, Record<string, unknown>> = new Map<
     SETUP_PASSKEY_ID,
     { user: { id: USER_HANDLE, name: 'New account', displayName: 'New account' } },
   ],
+  // The approval (#622): the operation as its renderer showed it, and the requester's note.
+  ...[APPROVAL_ID, APPROVAL_REFUSED_ID, APPROVAL_EXPIRED_ID].map(
+    (id) =>
+      [
+        id,
+        {
+          operation: KEY_ROTATION,
+          note: {
+            type: 'quote',
+            source: 'requester',
+            text: 'Rotating after the <b>incident</b> review. Approve before 18:00, please.',
+          },
+          ownRequest: false,
+          approvalsRequired: 2,
+          approvalsGiven: 1,
+        },
+      ] as const
+  ),
+  [
+    APPROVAL_OWN_ID,
+    { operation: KEY_ROTATION, ownRequest: true, approvalsRequired: 2, approvalsGiven: 0 },
+  ],
+  ...[ADMIN_ENROLMENT_ID, ADMIN_ENROLMENT_REFUSED_ID].map(
+    (id) =>
+      [
+        id,
+        { user: { id: USER_HANDLE, name: 'admin@example.com', displayName: 'admin@example.com' } },
+      ] as const
+  ),
   ...[
     PASSWORD_RESET_OFFERED_ID,
     RESET_CODE_ID,
@@ -1451,6 +1589,54 @@ function setupOutcome(id: string, read: StepRead, answer: Record<string, unknown
   return { kind: 'go', location: page(INTERACTION_ID) };
 }
 
+/** The realm's error page as the auth server names how an approval ended (#622). */
+const approvalEnd = (result: 'approved' | 'denied' | 'cancelled') =>
+  `/ui/error?code=approval_finished&trace_id=stub-api-trace&result=${result}`;
+
+/** The realm's error page as the auth server names how an admin enrolment ended (#622). */
+const enrolmentEnd = (enrolled: boolean) =>
+  `/ui/error?code=admin_enrolment_finished&trace_id=stub-api-trace&enrolled=${enrolled}`;
+
+/** The realm's error page for an enrolment token that started nothing (#622). */
+const ENROLMENT_REFUSED_PAGE = '/ui/error?code=admin_enrolment_refused&trace_id=stub-api-trace';
+
+/**
+ * What an approval's answer leads to (#622): `deny` with no response declines; `approve` with a
+ * right passkey approves, a wrong one shows the step refused; anything else is refused.
+ */
+function approvalOutcome(read: StepRead, answer: Record<string, unknown>): Outcome {
+  const decision = answer['decision'];
+  const response = answer['webauthn_response'];
+  if (decision === 'deny' && response === undefined) {
+    return { kind: 'go', location: approvalEnd('denied') };
+  }
+  if (decision !== 'approve' || response === undefined) return { kind: 'problem', status: 400 };
+  if (!passkeyRight({ ...read, step: WEBAUTHN_GET }, answer)) {
+    return { kind: 'go', location: page(APPROVAL_REFUSED_ID) };
+  }
+  return { kind: 'go', location: approvalEnd('approved') };
+}
+
+/** The members an admin enrolment's answer takes (#622): the step's answer is closed. */
+const ENROLMENT_MEMBERS: ReadonlySet<string> = new Set(['type', 'csrf', 'webauthn_response']);
+
+/**
+ * What an admin enrolment's answer leads to (#622): a right new passkey enrols, a wrong one shows
+ * the step refused; an answer without one, or with a member the step does not take, is refused.
+ */
+function enrolmentOutcome(read: StepRead, answer: Record<string, unknown>): Outcome {
+  if (
+    answer['webauthn_response'] === undefined ||
+    Object.keys(answer).some((member) => !ENROLMENT_MEMBERS.has(member))
+  ) {
+    return { kind: 'problem', status: 400 };
+  }
+  if (!passkeyRight({ ...read, step: WEBAUTHN_CREATE }, answer)) {
+    return { kind: 'go', location: page(ADMIN_ENROLMENT_REFUSED_ID) };
+  }
+  return { kind: 'go', location: enrolmentEnd(true) };
+}
+
 /** What the stub does with `answer` to the interaction `id`, at `read`. */
 function outcomeOf(
   id: string,
@@ -1536,6 +1722,8 @@ function outcomeOf(
   }
   if (type === WEBAUTHN_GET || type === WEBAUTHN_CREATE) return passkeyOutcome(id, read, answer);
   if (type === ACCOUNT_SETUP) return setupOutcome(id, read, answer);
+  if (type === APPROVAL) return approvalOutcome(read, answer);
+  if (type === ADMIN_ENROLMENT) return enrolmentOutcome(read, answer);
   if (type === TOTP && read.alternatives.includes(IDENTIFIER)) {
     // A sign-in's code (#654): a used code is refused as a wrong one is.
     if (answer['otp'] === THROTTLED_TOTP_CODE) {
@@ -1725,10 +1913,29 @@ function refusedFormPage(
   return undefined;
 }
 
-/** The cancel of an interaction: its CSRF value, then the client with `access_denied`. */
-async function cancel(request: IncomingMessage, response: ServerResponse): Promise<void> {
+/** Where the cancel of a step that ends on the realm's error page leads (#622). */
+const CANCELLED_PAGES: ReadonlyMap<string, string> = new Map([
+  [APPROVAL, approvalEnd('cancelled')],
+  [ADMIN_ENROLMENT, enrolmentEnd(false)],
+]);
+
+/**
+ * The cancel of an interaction: its CSRF value, then the client with `access_denied`; or, for an
+ * approval or an admin enrolment, the error page that says nothing was decided or stored.
+ */
+async function cancel(
+  request: IncomingMessage,
+  response: ServerResponse,
+  read: StepRead
+): Promise<void> {
   const fields = new URLSearchParams(await bodyOf(request));
   if (fields.get('csrf') !== CSRF) return problem(response, 403, PROBLEM_CODES[403] ?? 'error');
+  const ended = CANCELLED_PAGES.get(read.step);
+  if (ended !== undefined) {
+    response.writeHead(303, { location: ended, 'cache-control': 'no-store' });
+    response.end();
+    return;
+  }
   response.writeHead(200, {
     'content-type': 'text/html; charset=utf-8',
     'cache-control': 'no-store',
@@ -1776,6 +1983,39 @@ async function chooseLocale(
   response.end();
 }
 
+/**
+ * Whether a post comes from the origin the browser asked, as the auth server's realm-origin rule
+ * decides it for a start (`required`): `Sec-Fetch-Site` alone when the browser sent it, since a
+ * page whose referrer policy is `no-referrer` (the ceremony pages') posts `Origin: null`; else an
+ * `Origin` of that host.
+ */
+function sameOrigin(request: IncomingMessage): boolean {
+  const site = request.headers['sec-fetch-site'];
+  if (site !== undefined) return site === 'same-origin';
+  const origin = request.headers['origin'];
+  const from = typeof origin === 'string' && URL.canParse(origin) ? new URL(origin).host : null;
+  return from !== null && from === request.headers['host'];
+}
+
+/**
+ * The admin enrolment's start (#622), as the auth server answers `POST /auth/admin-enrolment`: a
+ * form post from the origin the browser asked (`403` otherwise, `sameOrigin`); the token
+ * `ADMIN_ENROLMENT_TOKEN` goes to its step, any other to the refused page, alike whatever is wrong.
+ */
+async function startEnrolment(request: IncomingMessage, response: ServerResponse): Promise<void> {
+  if (!sameOrigin(request)) return problem(response, 403, PROBLEM_CODES[403] ?? 'error');
+  if (!(request.headers['content-type'] ?? '').startsWith('application/x-www-form-urlencoded')) {
+    return problem(response, 415, 'unsupported_media_type');
+  }
+  const token = new URLSearchParams(await bodyOf(request)).get('token');
+  response.writeHead(303, {
+    location: token === ADMIN_ENROLMENT_TOKEN ? page(ADMIN_ENROLMENT_ID) : ENROLMENT_REFUSED_PAGE,
+    'cache-control': 'no-store',
+    'referrer-policy': 'no-referrer',
+  });
+  response.end();
+}
+
 /** The page that leads on to `href`, another origin's: a refresh and a link, no script. */
 function leavePage(href: string): string {
   const url = href.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;');
@@ -1791,6 +2031,12 @@ export function createInteractionStub(): Server {
   const state: StubState = { usedCodes: new Set(), taken: new Set(), chosen: new Map() };
   return createServer((request, response) => {
     const url = request.url ?? '';
+    if (request.method === 'POST' && url === ADMIN_ENROLMENT_START) {
+      startEnrolment(request, response).catch(() => {
+        response.destroy();
+      });
+      return;
+    }
     const [id = '', operation] = url.startsWith(PREFIX) ? url.slice(PREFIX.length).split('/') : [];
     const interaction = readOf(id, state);
     if (interaction !== undefined) {
@@ -1849,7 +2095,7 @@ export function createInteractionStub(): Server {
       }
       if (request.method === 'POST' && operation === 'cancel') {
         // "Cancel sign-in": the client gets access_denied, through the page that leads on to it.
-        cancel(request, response).catch(() => {
+        cancel(request, response, interaction).catch(() => {
           response.destroy();
         });
         return;
