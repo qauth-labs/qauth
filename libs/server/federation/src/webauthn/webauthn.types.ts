@@ -61,13 +61,23 @@ export function knownTransports(values: readonly string[] | undefined): WebAuthn
  * - `second-factor` — the credential follows another factor, such as a
  *   password. User verification is preferred, not required; user presence still
  *   is.
+ * - `approval` — the passkey approves one security operation (ADR-014 §14,
+ *   ADR-019 Decision 7, #623): an authentication only, never a registration,
+ *   by one of the approver's own credentials, with user verification
+ *   REQUIRED, and a challenge the caller derives from the operation.
  */
-export type WebAuthnPurpose = 'sign-in' | 'second-factor';
+export type WebAuthnPurpose = 'sign-in' | 'second-factor' | 'approval';
 
 export const WEBAUTHN_PURPOSES: readonly WebAuthnPurpose[] = Object.freeze([
   'sign-in',
   'second-factor',
+  'approval',
 ]);
+
+/** Whether a ceremony of `purpose` requires user verification: every one but a second factor. */
+export function requiresUserVerification(purpose: WebAuthnPurpose): boolean {
+  return purpose !== 'second-factor';
+}
 
 /** The two ceremonies (WebAuthn Level 3 §7.1 and §7.2). */
 export type WebAuthnCeremony = 'registration' | 'authentication';

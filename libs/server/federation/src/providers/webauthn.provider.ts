@@ -13,6 +13,7 @@ import {
   type CredentialDescriptorJSON,
   registrationResponseSchema,
   type RequestOptionsJSON,
+  requiresUserVerification,
   WEBAUTHN_ALGORITHMS,
   type WebAuthnPurpose,
   type WebAuthnTransport,
@@ -91,6 +92,9 @@ export const WEBAUTHN_CEREMONY_TIMEOUT_MS = 5 * 60 * 1000;
 
 /** Challenge size in bytes. WebAuthn Level 3 §13.4.3 asks for at least 16. */
 export const WEBAUTHN_CHALLENGE_BYTES = 32;
+
+/** The fewest bytes a derived challenge may have (WebAuthn Level 3 §13.4.3). */
+const MIN_CHALLENGE_BYTES = 16;
 
 /** Longest `user.name` and `user.displayName` sent to an authenticator. */
 const USER_NAME_MAX_LENGTH = 256;
@@ -172,6 +176,21 @@ export interface StartAuthenticationInput {
    * account, so `second-factor` requires at least one.
    */
   readonly allowCredentials?: readonly StoredCredentialHint[];
+  /**
+   * Derive the challenge from the provider's fresh random bytes, for a
+   * ceremony whose challenge must bind something of the caller's: an
+   * approval's operation (ADR-014 §14), where the bytes are the server's
+   * nonce. Required for, and only for, the `approval` purpose. It must give
+   * at least 16 bytes (WebAuthn Level 3 §13.4.3); the random bytes keep the
+   * challenge unpredictable.
+   */
+  readonly deriveChallenge?: (nonce: Buffer) => Buffer;
+  /**
+   * Epoch milliseconds after which no answer is taken, when that comes
+   * before the ceremony timeout: an approval's expiry. A time already past
+   * starts nothing.
+   */
+  readonly notAfter?: number;
 }
 
 /**
@@ -264,16 +283,33 @@ export function createWebAuthnProvider(deps: WebAuthnProviderDependencies): WebA
 
   async function beginCeremony(
     transactionId: string,
-    state: Omit<WebAuthnCeremonyState, 'challenge' | 'expiresAt'>
-  ): Promise<string> {
+    state: Omit<WebAuthnCeremonyState, 'challenge' | 'expiresAt'>,
+    options: {
+      readonly deriveChallenge?: (nonce: Buffer) => Buffer;
+      readonly notAfter?: number;
+    } = {}
+  ): Promise<{ readonly challenge: string; readonly timeoutMs: number }> {
     assertTransactionId(transactionId);
-    const challenge = Buffer.from(randomBytes(WEBAUTHN_CHALLENGE_BYTES)).toString('base64url');
+    const started = now();
+    const expiresAt = Math.min(
+      started + WEBAUTHN_CEREMONY_TIMEOUT_MS,
+      options.notAfter ?? Number.POSITIVE_INFINITY
+    );
+    if (!Number.isSafeInteger(expiresAt) || expiresAt <= started) {
+      throw new Error('A WebAuthn ceremony cannot start after the time its answer is due');
+    }
+    const nonce = Buffer.from(randomBytes(WEBAUTHN_CHALLENGE_BYTES));
+    const bytes = options.deriveChallenge === undefined ? nonce : options.deriveChallenge(nonce);
+    if (!Buffer.isBuffer(bytes) || bytes.length < MIN_CHALLENGE_BYTES) {
+      throw new Error(`A derived WebAuthn challenge needs at least ${MIN_CHALLENGE_BYTES} bytes`);
+    }
+    const challenge = bytes.toString('base64url');
     await deps.challenges.begin(
       transactionId,
-      { ...state, challenge, expiresAt: now() + WEBAUTHN_CEREMONY_TIMEOUT_MS },
-      WEBAUTHN_CEREMONY_TIMEOUT_MS
+      { ...state, challenge, expiresAt },
+      expiresAt - started
     );
-    return challenge;
+    return { challenge, timeoutMs: expiresAt - started };
   }
 
   /** Take the transaction's ceremony state; refuse a missing, expired or wrong one. */
@@ -296,12 +332,15 @@ export function createWebAuthnProvider(deps: WebAuthnProviderDependencies): WebA
     type: WEBAUTHN_PROVIDER_TYPE,
 
     async startRegistration(input: StartRegistrationInput): Promise<CreationOptionsJSON> {
+      if (input.purpose === 'approval') {
+        throw new Error('An approval is a WebAuthn authentication, never a registration');
+      }
       const rpId = input.rp.id;
       const origins = ceremonyOrigins(input.origins, rpId);
       const handle = userHandleSchema.parse(input.user.handle);
       const signIn = input.purpose === 'sign-in';
 
-      const challenge = await beginCeremony(input.transactionId, {
+      const { challenge } = await beginCeremony(input.transactionId, {
         ceremony: 'registration',
         purpose: input.purpose,
         rpId,
@@ -345,7 +384,7 @@ export function createWebAuthnProvider(deps: WebAuthnProviderDependencies): WebA
         expectedChallenge: state.challenge,
         expectedOrigins: state.origins,
         expectedRpId: state.rpId,
-        requireUserVerification: state.purpose === 'sign-in',
+        requireUserVerification: requiresUserVerification(state.purpose),
       });
 
       const registeredAt = now();
@@ -376,26 +415,40 @@ export function createWebAuthnProvider(deps: WebAuthnProviderDependencies): WebA
     async startAuthentication(input: StartAuthenticationInput): Promise<RequestOptionsJSON> {
       const origins = ceremonyOrigins(input.origins, input.rpId);
       const allow = descriptors(input.allowCredentials);
-      if (input.purpose === 'second-factor' && allow.length === 0) {
+      if (input.purpose !== 'sign-in' && allow.length === 0) {
         throw new Error(
-          "A second-factor WebAuthn ceremony needs the account's credentials in allowCredentials"
+          `A ${input.purpose} WebAuthn ceremony needs the account's credentials in allowCredentials`
         );
       }
+      // An approval's challenge binds the operation it approves, and only an
+      // approval's may be derived (ADR-014 §14).
+      if ((input.purpose === 'approval') !== (input.deriveChallenge !== undefined)) {
+        throw new Error('A WebAuthn approval, and only an approval, derives its challenge');
+      }
 
-      const challenge = await beginCeremony(input.transactionId, {
-        ceremony: 'authentication',
-        purpose: input.purpose,
-        rpId: input.rpId,
-        origins,
-        allowCredentialIds: allow.map((credential) => credential.id),
-      });
+      const { challenge, timeoutMs } = await beginCeremony(
+        input.transactionId,
+        {
+          ceremony: 'authentication',
+          purpose: input.purpose,
+          rpId: input.rpId,
+          origins,
+          allowCredentialIds: allow.map((credential) => credential.id),
+        },
+        {
+          ...(input.deriveChallenge === undefined
+            ? {}
+            : { deriveChallenge: input.deriveChallenge }),
+          ...(input.notAfter === undefined ? {} : { notAfter: input.notAfter }),
+        }
+      );
 
       return {
         challenge,
         rpId: input.rpId,
-        timeout: WEBAUTHN_CEREMONY_TIMEOUT_MS,
+        timeout: timeoutMs,
         allowCredentials: allow,
-        userVerification: input.purpose === 'sign-in' ? 'required' : 'preferred',
+        userVerification: requiresUserVerification(input.purpose) ? 'required' : 'preferred',
       };
     },
 
@@ -437,7 +490,7 @@ export function createWebAuthnProvider(deps: WebAuthnProviderDependencies): WebA
         expectedChallenge: state.challenge,
         expectedOrigins: state.origins,
         expectedRpId: state.rpId,
-        requireUserVerification: state.purpose === 'sign-in',
+        requireUserVerification: requiresUserVerification(state.purpose),
         credential: { id: credential.externalSub, publicKey: stored.data.public_key },
       });
 
