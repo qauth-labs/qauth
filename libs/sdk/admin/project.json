@@ -1,0 +1,84 @@
+{
+  "name": "admin",
+  "$schema": "../../../node_modules/nx/schemas/project-schema.json",
+  "sourceRoot": "libs/sdk/admin/src",
+  "projectType": "library",
+  "tags": ["scope:sdk", "type:sdk"],
+  "targets": {
+    "typecheck": {
+      "inputs": [
+        "default",
+        "^default",
+        {
+          "externalDependencies": ["@typescript/native-preview"]
+        },
+        "{workspaceRoot}/apps/docs-site/public/openapi-admin.json"
+      ],
+      "options": {
+        "command": "tsgo -p tsconfig.lib.json --noEmit && tsgo -p tsconfig.spec.json --noEmit"
+      },
+      "metadata": {
+        "description": "Both configs: the sources, and the tests, the generator, the vector adapter and the CI example. The published admin document is an input, so CI compiles the generated client whenever the document changes."
+      }
+    },
+    "test": {
+      "dependsOn": [
+        {
+          "projects": ["shared-test-vectors"],
+          "target": "sdk-vectors"
+        }
+      ],
+      "inputs": [
+        "default",
+        "^default",
+        {
+          "json": "{workspaceRoot}/tsconfig.json",
+          "fields": ["compilerOptions"]
+        },
+        {
+          "externalDependencies": ["vitest", "oxfmt"]
+        },
+        {
+          "env": "CI"
+        },
+        {
+          "dependentTasksOutputFiles": "**/*.js",
+          "transitive": true
+        },
+        "{workspaceRoot}/apps/docs-site/public/openapi-admin.json",
+        "{workspaceRoot}/.oxfmtrc.json"
+      ],
+      "metadata": {
+        "description": "vitest run, after shared-test-vectors:sdk-vectors, which runs the shared vector families this SDK claims in vectors/claims.json through vectors/adapter.ts (#597). Overrides the @nx/vitest-inferred `inputs`, which cover only this project's files; the first six entries are the inferred defaults re-declared, because setting `inputs` replaces them. The drift test (codegen/render-client.test.ts, #669) regenerates the client from the published admin document and formats it with the repository's Oxfmt configuration (hence `oxfmt` and `.oxfmtrc.json`), then compares it with the committed client: CI fails while they differ."
+      }
+    },
+    "generate": {
+      "executor": "nx:run-commands",
+      "options": {
+        "command": "tsx codegen/generate.ts",
+        "cwd": "libs/sdk/admin"
+      },
+      "metadata": {
+        "description": "Generate src/generated/admin-api.ts from the published admin document (apps/docs-site/public/openapi-admin.json, which auth-server:openapi-export writes). The tests fail while the committed client differs from what this writes."
+      }
+    },
+    "build-npm": {
+      "executor": "nx:run-commands",
+      "cache": true,
+      "inputs": [
+        "default",
+        "{workspaceRoot}/LICENSE",
+        {
+          "externalDependencies": ["@typescript/native-preview"]
+        }
+      ],
+      "outputs": ["{projectRoot}/dist"],
+      "options": {
+        "cwd": "{projectRoot}",
+        "commands": ["rm -rf dist", "tsgo -p tsconfig.npm.json"],
+        "parallel": false
+      }
+    }
+  },
+  "// targets": "to see all targets run: nx show project admin --web"
+}

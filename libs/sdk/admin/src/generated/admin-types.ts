@@ -1,0 +1,1939 @@
+/**
+ * The types of the QAuth Admin API v1-rc.0, generated from
+ * `apps/docs-site/public/openapi-admin.json` by
+ * `pnpm exec nx run admin:generate`. Do not edit it by hand: the tests fail
+ * while it differs from what the generator writes.
+ */
+
+export interface AdminRealmRoleCreateRequestInput {
+  name: string;
+  description?: string;
+  /** The client_id of a client of the realm the operator manages, for a client role; left out for a realm role. A client the realm does not hold, or one no realm file names (a developer’s, a self-registered or CIMD client, the system client, a service account’s), is 422. */
+  client_id?: string;
+}
+
+export interface AdminRealmRolePatchInput {
+  name?: string;
+  description?: string | null;
+}
+
+export interface AdminGroupCreateRequestInput {
+  name: string;
+  description?: string;
+  attributes?: {
+    [key: string]: string;
+  };
+  default?: boolean;
+}
+
+export interface AdminGroupPatchInput {
+  name?: string;
+  description?: string | null;
+  attributes?: {
+    [key: string]: string;
+  } | null;
+  default?: boolean;
+}
+
+/** A built-in role by name, or a custom role of the realm by id. */
+export type AdminRoleReferenceInput =
+  | {
+      builtIn: 'viewer' | 'editor' | 'security-admin' | 'account-closer';
+    }
+  | {
+      customRoleId: string;
+    };
+
+export interface AdminAccountCreateRequestInput {
+  role: AdminRoleReferenceInput;
+  /** The realm the grant covers: the realm of the path when absent. An account of the operator realm may hold a grant on another realm; an account of any other realm, on its own realm only. A custom role is granted on its own realm only. */
+  targetRealmId?: string;
+  /** Grant the role on every realm, in place of targetRealmId: for an account of the operator realm, with a built-in role. */
+  everyRealm?: true;
+  /** Minutes until the enrolment link expires, 1 to 1440. Default: 60. */
+  expiresInMinutes?: number;
+}
+
+export interface AdminGrantCreateRequestInput {
+  role: AdminRoleReferenceInput;
+  /** The realm the grant covers: the realm of the path when absent. An account of the operator realm may hold a grant on another realm; an account of any other realm, on its own realm only. A custom role is granted on its own realm only. */
+  targetRealmId?: string;
+  /** Grant the role on every realm, in place of targetRealmId: for an account of the operator realm, with a built-in role. */
+  everyRealm?: true;
+}
+
+export interface AdminCredentialsUpdateRequestInput {
+  /** The ids of the credentials to remove. */
+  remove?: string[];
+  /** Issue a new one-time enrolment link, which replaces any earlier one, used or not: its person enrols a new passkey through it. */
+  enrolment?: {
+    /** Minutes until the enrolment link expires, 1 to 1440. Default: 60. */
+    expiresInMinutes?: number;
+  };
+}
+
+export interface AdminRoleCreateRequestInput {
+  /** Lower-case ASCII letters and digits in words joined by single hyphens, starting with a letter; never a built-in role name. */
+  name: string;
+  /** Permission ids of the catalog; an unknown or retired one is refused. */
+  permissions: string[];
+}
+
+export interface AdminRolePatchInput {
+  /** Replaces the permissions whole. */
+  permissions?: string[];
+  /** true disables the role, so its grants give nothing; false enables it again. */
+  disabled?: boolean;
+}
+
+export interface AdminServiceAccountCreateRequestInput {
+  /** Unique in the operator realm: lower-case ASCII letters and digits in words joined by single hyphens, starting with a letter. */
+  name: string;
+  /** The OAuth client_id its client is registered under, unused in the realm. */
+  client_id: string;
+  /** Its public keys. A key with a private member is refused. */
+  jwks?: {
+    keys: Array<{
+      [key: string]: unknown;
+    }>;
+  };
+  /** An https URL its public keys are fetched from, in place of jwks. */
+  jwksUri?: string;
+}
+
+/** A promotion (ADR-019 Decision 11): the realm file of the realm's paired sandbox, as realms.export answers it, stands for the file. No secret is read from the sandbox, so none is copied. */
+export interface AdminRealmImportSourceInput {
+  /** sandbox: promote the configuration of the realm's paired sandbox realm (ADR-019 Decision 11). */
+  type: 'sandbox';
+  /** The sandbox realm: the paired sandbox of the realm the import targets, as realms.get shows it in sandbox. Any other realm, and a realm with no sandbox, is refused (422). The caller needs realms.export on it (403 otherwise). */
+  realmId: string;
+  /** The environment-bound values of the sandbox to promote, by the path the plan's withheld list gives each, such as /policies/posture/maxEnvironmentLaxity or /clients/web/redirect_uris/http:~1~1localhost~1callback. Every other one is withheld, and the live realm keeps its own value. A path that is not one of them is refused (422). Left out: none is promoted. */
+  select?: string[];
+}
+
+/** Exactly one of file and source: the realm file, or the sandbox to promote. */
+export interface AdminRealmImportRequestInput {
+  /** dry-run: answer the plan and apply nothing. An import is applied at /imports/apply, with the digest of the plan this answers. */
+  mode: 'dry-run';
+  /** Whether an item the realm has and the file leaves out is deleted. Left out: false, and nothing is deleted. */
+  prune?: boolean;
+  /** The realm file, as JSON: format urn:qauth:realm-file:v1-rc.0, whose JSON Schema is https://docs.qauth.dev/schemas/realm-file-v1-rc.0.json. A file the format refuses is answered 422, naming each member at fault. */
+  file?: {
+    [key: string]: unknown;
+  };
+  source?: AdminRealmImportSourceInput;
+}
+
+/** Exactly one of file and source: the realm file, or the sandbox to promote. */
+export interface AdminRealmImportApplyRequestInput {
+  /** apply: apply the plan of the file whose digest planDigest names. */
+  mode: 'apply';
+  /** Whether an item the realm has and the file leaves out is deleted. Left out: false, and nothing is deleted. */
+  prune?: boolean;
+  /** The digest of the plan the dry run answered for the same file or source and prune flag (AdminImportPlan's digest). The import applies only that plan: when the plan of the file, or of the sandbox, against the realm as it stands has another digest, it answers 409 plan_changed and applies nothing. */
+  planDigest: string;
+  /** The realm file, as JSON: format urn:qauth:realm-file:v1-rc.0, whose JSON Schema is https://docs.qauth.dev/schemas/realm-file-v1-rc.0.json. A file the format refuses is answered 422, naming each member at fault. */
+  file?: {
+    [key: string]: unknown;
+  };
+  source?: AdminRealmImportSourceInput;
+}
+
+export interface AdminPluginKeyImportRequestInput {
+  /** The provider's id of the key, kept as its kid, such as the Key ID Apple shows for a Sign in with Apple key. */
+  kid: string;
+  /** The private key, unencrypted PKCS#8 or SEC 1 PEM (the contents of the .p8 file Apple issues), sealed by secrets.seal for plugins.keys.import, the member /privateKey and the params { plugin }. */
+  privateKey: {
+    /** The value, encrypted by secrets.seal for this member of this operation in the realm. */
+    sealed: string;
+  };
+}
+
+export interface AdminPluginKeyActivationRequestInput {
+  /** The plugin's next key, which signs its client assertions from now on. */
+  kid: string;
+}
+
+export interface AdminRealmCreateRequestInput {
+  /** The realm's name, unique across the deployment's realms. */
+  name: string;
+  /** The realm’s issuer: an https URL (plain http on localhost only) with no user name, password, trailing slash, query or fragment. Its host becomes the realm’s issuer host, which is permanent and unique across every realm, never an IP literal or a wildcard. */
+  issuer: string;
+}
+
+export interface AdminSandboxRealmCreateRequestInput {
+  /** The realm's name, unique across the deployment's realms. */
+  name: string;
+  /** The realm’s issuer: an https URL (plain http on localhost only) with no user name, password, trailing slash, query or fragment. Its host becomes the realm’s issuer host, which is permanent and unique across every realm, never an IP literal or a wildcard. */
+  issuer: string;
+}
+
+export interface AdminOperatorRealmSplitRequestInput {
+  /** The realm's name, unique across the deployment's realms. */
+  name: string;
+  /** The realm’s issuer: an https URL (plain http on localhost only) with no user name, password, trailing slash, query or fragment. Its host becomes the realm’s issuer host, which is permanent and unique across every realm, never an IP literal or a wildcard. */
+  issuer: string;
+  /** Minutes until the first admin's enrolment URL expires, 1 to 1440. Default: 60. */
+  enrolmentExpiresInMinutes?: number;
+}
+
+export interface AdminRealmHostAddRequestInput {
+  /** A host name or an IP literal, with no user name, path or wildcard. It is stored in lower case, an IDN as its A-label, and without a port: a port, when given, is dropped. */
+  host: string;
+}
+
+export interface AdminResourceServerCreateRequestInput {
+  resource: string;
+  scopes: Array<{
+    scope: string;
+    text: {
+      [key: string]: string;
+    };
+    sensitive?: boolean;
+  }>;
+  clients: 'any_client' | string[];
+  /** RS256: the resource’s access tokens are signed with the realm’s active RS256 token_signing key, for a resource server that verifies RSA signatures only. ML-DSA-44, ML-DSA-65 or ML-DSA-87: a plain ML-DSA JWS with no classical signature, signed with the realm’s active ml_dsa_token_signing key of the set, for a resource server that verifies ML-DSA. Refused (422) while the realm holds no active key of the algorithm. null: the realm’s own algorithm. */
+  accessTokenSigningAlg?: 'RS256' | 'ML-DSA-44' | 'ML-DSA-65' | 'ML-DSA-87' | null;
+}
+
+export interface AdminResourceServerPatchInput {
+  resource?: string | null;
+  scopes?: Array<{
+    scope: string;
+    text: {
+      [key: string]: string;
+    };
+    sensitive?: boolean;
+  }> | null;
+  clients?: 'any_client' | string[] | null;
+  /** RS256: the resource’s access tokens are signed with the realm’s active RS256 token_signing key, for a resource server that verifies RSA signatures only. ML-DSA-44, ML-DSA-65 or ML-DSA-87: a plain ML-DSA JWS with no classical signature, signed with the realm’s active ml_dsa_token_signing key of the set, for a resource server that verifies ML-DSA. Refused (422) while the realm holds no active key of the algorithm. null: the realm’s own algorithm. */
+  accessTokenSigningAlg?: 'RS256' | 'ML-DSA-44' | 'ML-DSA-65' | 'ML-DSA-87' | null;
+}
+
+/** No body, or an empty object. */
+export type AdminResourceServerDeleteRequestInput = Record<string, never> | null;
+
+export interface AdminUserCreateRequestInput {
+  firstName?: string;
+  lastName?: string;
+  /** The account's contact address. The set-up link is mailed to it, and to no other address; it is stored lower case. No account is matched or merged by it. Absent for an account with no address, such as one that will sign in with a passkey alone: no mail is sent. */
+  email?: string;
+}
+
+/** A JSON Merge Patch (RFC 7396) of the fixed profile attributes: a member sets the name, null clears it, and an absent member keeps it. */
+export interface AdminUserPatchInput {
+  firstName?: string | null;
+  lastName?: string | null;
+}
+
+export type AdminUserLinkCopyRequestInput = {
+  /** How long the link works, in minutes: 5 to 1440, 60 when absent. */
+  expiresInMinutes?: number;
+} | null;
+
+export interface AdminUserIdentifierUpdateRequestInput {
+  /** The new address: for an account with a password, the address it signs in with; for an account with none, its contact address. */
+  email: string;
+}
+
+export type AdminAccountVerificationRequestInput = Record<string, never>;
+
+/** No body, or an empty object. */
+export type AdminAccountDeletionRequestInput = Record<string, never> | null;
+
+export interface AdminWebhookSubscriptionCreateRequestInput {
+  /** The destination every delivery is POSTed to: an absolute https URL with no user name, password or fragment, whose host resolves only to public addresses unless the deployment egress allowlist opens it for the realm. */
+  url: string;
+  description?: string | null;
+  /** all, every type of the categories, or the event types sent, each by its identifier (urn:qauth:event:<name>:<version>), each registered and of a listed category. webhook.test is never listed: webhooks.test sends it. */
+  eventTypes?: 'all' | string[];
+  /** The event categories sent: user, the events of what people and clients do, and admin, the changes admins make, each diff masked. */
+  categories: Array<'user' | 'admin'>;
+  enabled?: boolean;
+}
+
+export interface AdminWebhookSubscriptionPatchInput {
+  url?: string | null;
+  description?: string | null;
+  eventTypes?: 'all' | string[] | null;
+  categories?: Array<'user' | 'admin'> | null;
+  enabled?: boolean | null;
+}
+
+export type AdminWebhookSecretRotationRequestInput = {
+  /** How long the old secret keeps signing beside the new one, in seconds: 86400 (24 hours) when left out, at most 604800 (7 days); 0 stops it now, as after a leak. A signer node reads a subscription’s keys again within a minute, so the change reaches every delivery within that minute. */
+  overlapSeconds?: number;
+} | null;
+
+/** No body, or an empty object. */
+export type AdminWebhookSubscriptionDeleteRequestInput = Record<string, never> | null;
+
+/** No body, or an empty object. */
+export type AdminWebhookTestRequestInput = Record<string, never> | null;
+
+/** No body, or an empty object. */
+export type AdminWebhookRedeliverRequestInput = Record<string, never> | null;
+
+export interface AdminRealmPolicyPatchInput {
+  tokens?: {
+    /** How long an access token for a staging or production client is valid, in seconds, at most 86400 (a day). null gives it its default; the merged value is checked against the policy schema (422). */
+    accessTokenLifespanSeconds?: unknown;
+    /** How long an access token for a development client is valid, in seconds, at most 86400 (a day); no staging or production client receives it. null gives it its default; the merged value is checked against the policy schema (422). */
+    developmentAccessTokenLifespanSeconds?: unknown;
+    /** How long a refresh token is valid, in seconds, at most 7776000 (90 days), from its issue; a browser-based client's rotated token (a public client with an `https` redirect URI) never outlives the one it replaces, so its family ends with its first (RFC 10017). null gives it its default; the merged value is checked against the policy schema (422). */
+    refreshTokenLifespanSeconds?: unknown;
+    /** How long an access token for the admin API is valid, in seconds, at most 900, so a token whose audience is the admin API never lives longer, whatever the other lifetimes say (ADR-019 Decision 7: admin tokens are short-lived). null gives it its default; the merged value is checked against the policy schema (422). */
+    adminAccessTokenLifespanSeconds?: unknown;
+  };
+  accounts?: {
+    /** Whether the legacy login routes (`POST /auth/login`, `POST /ui/login`) refuse an unverified account's right password with the answer a wrong password gets; the Interaction API verifies such an account inline with an emailed code, whatever this says. null gives it its default; the merged value is checked against the policy schema (422). */
+    requireVerifiedAccount?: unknown;
+    /** Whether a person may create a new account through the hosted sign-in, from an unknown upstream identity (#639) or with `prompt=create` (#640, for a client whose `hosted_flows` name `register`), or through the legacy `POST /auth/register` (since 0.2.1; it answers 403 while this is off). null gives it its default; the merged value is checked against the policy schema (422). */
+    allowSignUp?: unknown;
+    /** How many days, 0 to 30, a passkey or authenticator app bound after a sign-in that proved only the password stays new: the password alone may remove it, and it does not count as the account's strongest factor for a reset or a change; 0 means no window. null gives it its default; the merged value is checked against the policy schema (422). */
+    newFactorWindowDays?: unknown;
+  };
+  password?: {
+    /** The fewest characters (Unicode code points, after NFC normalisation) a new password may have, from 8 to 64; below 15 is a recorded deviation from NIST SP 800-63B-4 while a password can be the only factor. null gives it its default; the merged value is checked against the policy schema (422). */
+    minLength?: unknown;
+    /** The lowest zxcvbn strength score, from 0 to 4, a new password may have. null gives it its default; the merged value is checked against the policy schema (422). */
+    minScore?: unknown;
+    /** Which breach list new and presented passwords are checked against: off (the default), a list the operator supplies, or a k-anonymity range lookup through the egress client that sends only the first five hex characters of the password's SHA-1; a failed check never blocks a sign-in. null gives it its default; the merged value is checked against the policy schema (422). */
+    breachListSource?: unknown;
+  };
+  bruteForce?: {
+    /** Whether repeated failed sign-ins for one identifier lock it out for a while; when off, failures are only logged. null gives it its default; the merged value is checked against the policy schema (422). */
+    enabled?: unknown;
+    /** How many failed sign-ins within the window lock an identifier out. null gives it its default; the merged value is checked against the policy schema (422). */
+    maxAttempts?: unknown;
+    /** The window, in seconds, over which failed sign-ins are counted, at most 86400 (a day). null gives it its default; the merged value is checked against the policy schema (422). */
+    windowSeconds?: unknown;
+    /** How long, in seconds, a locked-out identifier is refused before any password check, at most 86400 (a day). null gives it its default; the merged value is checked against the policy schema (422). */
+    lockoutSeconds?: unknown;
+  };
+  botChallenge?: {
+    /** Whether every `prompt=create` registration passes the bot challenge before its address is asked for, whatever the client; it then needs JavaScript, a client that cannot serve the challenge cannot register, and the legacy `POST /auth/register` ignores it. null gives it its default; the merged value is checked against the policy schema (422). */
+    requiredAtSignUp?: unknown;
+    /** How many leading zero bits the built-in proof of work asks for; each one doubles the work of the page that solves it, and 18 takes a browser a second or two. null gives it its default; the merged value is checked against the policy schema (422). */
+    difficulty?: unknown;
+  };
+  passkeys?: {
+    /** Whether the hosted sign-in offers to add a passkey after a password sign-in, to a verified account whose only factor is that password, while passkeys are on (`WEBAUTHN_ENABLED`); a passkey added from the account page is not affected. null gives it its default; the merged value is checked against the policy schema (422). */
+    offerAfterSignIn?: unknown;
+  };
+  ceremonyApp?: {
+    /** The path on the realm origin, under `/ui/`, of the ceremony app’s page for the endings that leave no interaction to show (a provider callback whose sign-in has ended, the logout’s own pages), or null to keep the auth server’s own pages. null gives it its default; the merged value is checked against the policy schema (422). */
+    errorPage?: unknown;
+  };
+  registration?: {
+    /** The scopes a dynamically registered client may hold; a scope outside the list is dropped from the registration, and no scope of the reserved qauth: namespace can be listed. null gives it its default; the merged value is checked against the policy schema (422). */
+    dynamicRegistrationAllowedScopes?: unknown;
+    cimd?: {
+      /** Whether an HTTPS URL is accepted as a client_id, its metadata fetched from that URL (Client ID Metadata Documents). null gives it its default; the merged value is checked against the policy schema (422). */
+      enabled?: unknown;
+      /** Which hosts a metadata-document client_id may have: any HTTPS host, or only the trusted domains. null gives it its default; the merged value is checked against the policy schema (422). */
+      trustPolicy?: unknown;
+      /** The hosts the allowlist policy accepts, stored in lower case; an entry `*.example.com` accepts every subdomain of `example.com` but not `example.com` itself. null gives it its default; the merged value is checked against the policy schema (422). */
+      trustedDomains?: unknown;
+    };
+  };
+  mail?: {
+    /** Which transport sends the realm mail: mock (logs only), resend or smtp. null gives it its default; the merged value is checked against the policy schema (422). */
+    provider?: unknown;
+    /** The address the realm mail is sent from. null gives it its default; the merged value is checked against the policy schema (422). */
+    fromAddress?: unknown;
+    /** The sender name the realm mail shows. null gives it its default; the merged value is checked against the policy schema (422). */
+    fromName?: unknown;
+    smtp?: {
+      /** The SMTP server the smtp transport connects to. null gives it its default; the merged value is checked against the policy schema (422). */
+      host?: unknown;
+      /** The port of the SMTP server. null gives it its default; the merged value is checked against the policy schema (422). */
+      port?: unknown;
+      /** Whether the SMTP connection uses TLS from its start. null gives it its default; the merged value is checked against the policy schema (422). */
+      secure?: unknown;
+      /** The user name the smtp transport signs in with. null gives it its default; the merged value is checked against the policy schema (422). */
+      user?: unknown;
+      /** The password the smtp transport signs in with. A value sealed with secrets.seal for realms.policies.update and this member sets it, null clears it, leaving it out keeps it. */
+      password?: {
+        /** The value, encrypted by secrets.seal for this member of this operation in the realm. */
+        sealed: string;
+      } | null;
+      /** Whether mail.smtp.password is set, as the representation shows it; it sets and clears nothing. */
+      passwordSet?: boolean;
+    };
+    resend?: {
+      /** The API key the resend transport sends with. A value sealed with secrets.seal for realms.policies.update and this member sets it, null clears it, leaving it out keeps it. */
+      apiKey?: {
+        /** The value, encrypted by secrets.seal for this member of this operation in the realm. */
+        sealed: string;
+      } | null;
+      /** Whether mail.resend.apiKey is set, as the representation shows it; it sets and clears nothing. */
+      apiKeySet?: boolean;
+    };
+    /** How long a verification link is valid, in seconds, at least one hour. null gives it its default; the merged value is checked against the policy schema (422). */
+    verificationTokenExpirySeconds?: unknown;
+    /** Whether sending a new verification link makes the earlier ones invalid, so only the latest works. null gives it its default; the merged value is checked against the policy schema (422). */
+    invalidateExistingTokensOnResend?: unknown;
+  };
+  posture?: {
+    /** The laxest environment profile a client of the realm may get; a client set to a laxer one gets this one. null gives it its default; the merged value is checked against the policy schema (422). */
+    maxEnvironmentLaxity?: unknown;
+  };
+  admin?: {
+    /** The admin operations that need a second admin approval in this realm, by operation id. null gives it its default; the merged value is checked against the policy schema (422). */
+    twoAdminMandatoryOperations?: unknown;
+    /** The CI issuers whose workload tokens the operator realm exchanges for a service account admin token, with the audience, subject and service account of each. null gives it its default; the merged value is checked against the policy schema (422). */
+    workloadIssuers?: unknown;
+  };
+}
+
+/** No body, or an empty object. */
+export type AdminRealmDisableRequestInput = Record<string, never> | null;
+
+/** No body, or an empty object. */
+export type AdminRealmEnableRequestInput = Record<string, never> | null;
+
+/** No body, or an empty object. */
+export type AdminRealmDeleteRequestInput = Record<string, never> | null;
+
+/** No body, or an empty object. */
+export type AdminRealmHostRemoveRequestInput = Record<string, never> | null;
+
+/** No body, or an empty object. */
+export type AdminUserDisableRequestInput = Record<string, never> | null;
+
+/** No body, or an empty object. */
+export type AdminUserEnableRequestInput = Record<string, never> | null;
+
+/** No body, or an empty object. */
+export type AdminUserLinkSendRequestInput = Record<string, never> | null;
+
+/** No body, or an empty object. */
+export type AdminUserPasskeyDeleteRequestInput = Record<string, never> | null;
+
+/** No body, or an empty object. */
+export type AdminUserTotpDeleteRequestInput = Record<string, never> | null;
+
+/** No body, or an empty object. */
+export type AdminUserLinkedAccountDeleteRequestInput = Record<string, never> | null;
+
+/** No body, or an empty object. */
+export type AdminUserRecoveryCodesDeleteRequestInput = Record<string, never> | null;
+
+export interface AdminClientPatchInput {
+  name?: string | null;
+  description?: string | null;
+  redirectUris?: string[] | null;
+  postLogoutRedirectUris?: string[] | null;
+  backchannelLogoutUri?: string | null;
+  backchannelLogoutSessionRequired?: boolean | null;
+  scopes?: string[] | null;
+  clientCredentialsScopes?: string[] | null;
+  grantTypes?: Array<
+    | 'authorization_code'
+    | 'refresh_token'
+    | 'client_credentials'
+    | 'urn:ietf:params:oauth:grant-type:jwt-bearer'
+    | 'urn:ietf:params:oauth:grant-type:token-exchange'
+  > | null;
+  responseTypes?: Array<'code'> | null;
+  tokenEndpointAuthMethod?:
+    | 'client_secret_post'
+    | 'client_secret_basic'
+    | 'private_key_jwt'
+    | 'none'
+    | null;
+  jwks?: {
+    keys: Array<{
+      [key: string]: unknown;
+    }>;
+  } | null;
+  jwksUri?: string | null;
+  requirePkce?: boolean | null;
+  dpopBoundAccessTokens?: boolean | null;
+  environment?: 'development' | 'staging' | 'production' | null;
+  isAgent?: boolean | null;
+  maxAgentMode?: 'readonly' | 'admin' | 'exec' | null;
+  verifiedDomain?: string | null;
+  firstPartyProfile?: 'web_redirect' | 'native_backend' | null;
+  firstPartyPolicy?: {
+    flows?: Array<'login' | 'register' | 'reset'> | null;
+    emailCodeAfterPassword?: boolean | null;
+    pkceRequired?: boolean | null;
+  } | null;
+  firstPartyReason?: string | null;
+  accessTokenLifespanSeconds?: number | null;
+  refreshTokenLifespanSeconds?: number | null;
+  introspectionRateLimit?: number | null;
+  idTokenSignedResponseAlg?:
+    | 'RS256'
+    | 'ES384'
+    | 'EdDSA'
+    | 'ML-DSA-44'
+    | 'ML-DSA-65'
+    | 'ML-DSA-87'
+    | null;
+}
+
+export interface AdminClientCreateRequestInput {
+  name: string;
+  description?: string;
+  redirectUris?: string[];
+  postLogoutRedirectUris?: string[];
+  backchannelLogoutUri?: string;
+  backchannelLogoutSessionRequired?: boolean;
+  scopes?: string[];
+  clientCredentialsScopes?: string[];
+  grantTypes: Array<
+    | 'authorization_code'
+    | 'refresh_token'
+    | 'client_credentials'
+    | 'urn:ietf:params:oauth:grant-type:jwt-bearer'
+    | 'urn:ietf:params:oauth:grant-type:token-exchange'
+  >;
+  responseTypes?: Array<'code'>;
+  tokenEndpointAuthMethod:
+    | 'client_secret_post'
+    | 'client_secret_basic'
+    | 'private_key_jwt'
+    | 'none';
+  jwks?: {
+    keys: Array<{
+      [key: string]: unknown;
+    }>;
+  };
+  jwksUri?: string;
+  requirePkce?: boolean;
+  dpopBoundAccessTokens?: boolean;
+  environment?: 'development' | 'staging' | 'production';
+  isAgent?: boolean;
+  maxAgentMode?: 'readonly' | 'admin' | 'exec';
+  verifiedDomain?: string;
+  firstPartyProfile?: 'web_redirect' | 'native_backend';
+  firstPartyPolicy?: {
+    flows?: Array<'login' | 'register' | 'reset'>;
+    emailCodeAfterPassword?: boolean;
+    pkceRequired?: boolean;
+  };
+  firstPartyReason?: string;
+  accessTokenLifespanSeconds?: number;
+  refreshTokenLifespanSeconds?: number;
+  introspectionRateLimit?: number;
+  idTokenSignedResponseAlg?: 'RS256' | 'ES384' | 'EdDSA' | 'ML-DSA-44' | 'ML-DSA-65' | 'ML-DSA-87';
+}
+
+/** No body, or an empty object. */
+export type AdminClientDeleteRequestInput = Record<string, never> | null;
+
+/** No body, or an empty object. */
+export type AdminClientEnableRequestInput = Record<string, never> | null;
+
+/** No body, or an empty object. */
+export type AdminClientDisableRequestInput = Record<string, never> | null;
+
+export type AdminClientSecretCreateRequestInput = {
+  /** A name for the secret, such as the deployment that uses it: 1 to 64 characters, no control or invisible formatting character (Unicode Cc and Cf, such as a bidirectional override). Defaults to `Secret` and the day it is added (UTC), as `Secret 2026-12-14`. */
+  label?: string;
+} | null;
+
+/** No body, or an empty object. */
+export type AdminClientSecretDeleteRequestInput = Record<string, never> | null;
+
+/** No body, or an empty object. */
+export type AdminRealmRoleDeleteRequestInput = Record<string, never> | null;
+
+/** No body, or an empty object. */
+export type AdminAccountRoleAssignRequestInput = Record<string, never> | null;
+
+/** No body, or an empty object. */
+export type AdminAccountRoleRemoveRequestInput = Record<string, never> | null;
+
+/** No body, or an empty object. */
+export type AdminGroupDeleteRequestInput = Record<string, never> | null;
+
+/** No body, or an empty object. */
+export type AdminGroupRoleAssignRequestInput = Record<string, never> | null;
+
+/** No body, or an empty object. */
+export type AdminGroupRoleRemoveRequestInput = Record<string, never> | null;
+
+/** No body, or an empty object. */
+export type AdminGroupMemberAddRequestInput = Record<string, never> | null;
+
+/** No body, or an empty object. */
+export type AdminGroupMemberRemoveRequestInput = Record<string, never> | null;
+
+/** No body, or an empty object. */
+export type AdminAccountDeleteRequestInput = Record<string, never> | null;
+
+/** No body, or an empty object. */
+export type AdminGrantDeleteRequestInput = Record<string, never> | null;
+
+/** No body, or an empty object. */
+export type AdminRoleDeleteRequestInput = Record<string, never> | null;
+
+/** No body, or an empty object. */
+export type AdminServiceAccountDeleteRequestInput = Record<string, never> | null;
+
+/** No body, or an empty object. */
+export type AdminServiceAccountDisableRequestInput = Record<string, never> | null;
+
+/** No body, or an empty object. */
+export type AdminServiceAccountEnableRequestInput = Record<string, never> | null;
+
+/** RFC 9457 problem details. Branch on `code`, never on `title` or `detail`. `trace_id` is the id the server logged the request under. `errors` lists each field the request got wrong. `reasons` lists why a new password was refused (`weak_password`). `max_age` says how fresh the next sign-in must be (`insufficient_user_authentication`). */
+export interface Problem {
+  /** The problem type: `https://docs.qauth.dev/reference/problem-types/#` followed by the type's slug. */
+  type: string;
+  title: string;
+  status: number;
+  detail?: string;
+  instance?: string;
+  code:
+    | 'bad_request'
+    | 'validation_error'
+    | 'invalid_request'
+    | 'invalid_scope'
+    | 'invalid_grant'
+    | 'invalid_target'
+    | 'unauthorized_client'
+    | 'unsupported_grant_type'
+    | 'invalid_client_metadata'
+    | 'invalid_redirect_uri'
+    | 'invalid_cursor'
+    | 'invalid_verification_token'
+    | 'invalid_csrf_token'
+    | 'invalid_answer'
+    | 'invalid_current_password'
+    | 'invalid_code'
+    | 'unauthorized'
+    | 'access_token_expired'
+    | 'invalid_access_token'
+    | 'invalid_credentials'
+    | 'invalid_client'
+    | 'invalid_dpop_proof'
+    | 'insufficient_user_authentication'
+    | 'forbidden'
+    | 'approval_required'
+    | 'delegated_token_refused'
+    | 'disabled_by_realm'
+    | 'not_found'
+    | 'method_not_allowed'
+    | 'conflict'
+    | 'approval_unavailable'
+    | 'plan_changed'
+    | 'already_exists'
+    | 'email_already_verified'
+    | 'verification_token_used'
+    | 'last_credential'
+    | 'second_factor_required'
+    | 'verification_token_expired'
+    | 'cursor_expired'
+    | 'interaction_expired'
+    | 'already_shown'
+    | 'request_timeout'
+    | 'precondition_failed'
+    | 'content_too_large'
+    | 'uri_too_long'
+    | 'unsupported_media_type'
+    | 'misdirected_request'
+    | 'unprocessable_content'
+    | 'weak_password'
+    | 'sandbox_ceiling'
+    | 'precondition_required'
+    | 'too_many_requests'
+    | 'request_header_fields_too_large'
+    | 'internal_error'
+    | 'service_unavailable'
+    | (string & {});
+  trace_id: string;
+  errors?: Array<{
+    pointer: string;
+    message: string;
+  }>;
+  /** For `weak_password`: why the new password was refused, in the order checked. A later release may add reasons. */
+  reasons?: Array<
+    'too_short' | 'too_long' | 'blocklisted' | 'too_weak' | 'breached' | (string & {})
+  >;
+  /** For `insufficient_user_authentication`: the `max_age` of the challenge (RFC 9470 §3), in seconds. Send the person to the authorization endpoint with it, then repeat the call. */
+  max_age?: number;
+  [key: string]: unknown;
+}
+
+export interface AdminClientFirstPartyPolicy {
+  flows: Array<'login' | 'register' | 'reset'>;
+  emailCodeAfterPassword: boolean;
+  pkceRequired: boolean;
+}
+
+export interface AdminClient {
+  /** The id the admin API names the client by. */
+  id: string;
+  /** The OAuth client_id. For a client registered from a Client ID Metadata Document, the URL of that document. */
+  client_id: string;
+  name: string;
+  description: string | null;
+  /** The developer account that owns the client, or null: an operator registered it, an admin did, it registered itself, or its owner was deleted. Read-only. */
+  developerId: string | null;
+  /** Whether an operator provisioned the client (the seed manifest, the system client, the admin API): only such a client takes a verified domain, and its authorization errors are redirected. Read-only. */
+  provisionedByOperator: boolean;
+  /** Whether the client registered itself (RFC 7591). Read-only. */
+  dynamicallyRegistered: boolean;
+  /** The Client ID Metadata Document the client’s settings come from, or null. A client with one is read-only here: its document is where it is changed (ADR-012 Decision 3). Read-only. */
+  metadataDocument: string | null;
+  /** The owner’s switch. clients.enable turns it on for a client no developer owns. Read-only here. */
+  enabled: boolean;
+  /** Whether an operator suspended the client: it obtains no token until clients.enable lifts the suspension. Read-only here. */
+  suspended: boolean;
+  suspendedAt: string | null;
+  redirectUris: string[];
+  postLogoutRedirectUris: string[];
+  backchannelLogoutUri: string | null;
+  /** Who set the back-channel logout URI: client, its own registration or document; admin, an operator or an admin, whose URI the deployment egress allowlist may let reach a private address. Read-only. */
+  backchannelLogoutUriSource: 'client' | 'admin' | null;
+  backchannelLogoutSessionRequired: boolean;
+  scopes: string[];
+  /** The scopes the client_credentials grant may issue, out of scopes; null for any of them. */
+  clientCredentialsScopes: string[] | null;
+  grantTypes: Array<
+    | 'authorization_code'
+    | 'refresh_token'
+    | 'client_credentials'
+    | 'urn:ietf:params:oauth:grant-type:jwt-bearer'
+    | 'urn:ietf:params:oauth:grant-type:token-exchange'
+  >;
+  responseTypes: Array<'code'>;
+  tokenEndpointAuthMethod:
+    | 'client_secret_post'
+    | 'client_secret_basic'
+    | 'private_key_jwt'
+    | 'none';
+  /** The public keys of a private_key_jwt client, inline; public members only. */
+  jwks: {
+    keys: Array<{
+      [key: string]: unknown;
+    }>;
+  } | null;
+  jwksUri: string | null;
+  requirePkce: boolean;
+  /** Whether every access token of the client is bound to a DPoP key (RFC 9449). */
+  dpopBoundAccessTokens: boolean;
+  /** The environment the client declares (ADR-008); the realm’s ceiling may make it stricter. */
+  environment: 'development' | 'staging' | 'production';
+  isAgent: boolean;
+  maxAgentMode: 'readonly' | 'admin' | 'exec' | null;
+  /** The domain an operator verified for the client (ADR-019 Decision 6), which every screen that names the client shows first. */
+  verifiedDomain: string | null;
+  /** The first-party profile an operator set (ADR-017 Decision 2), or null when the client is not first party. */
+  firstPartyProfile: 'web_redirect' | 'native_backend' | null;
+  /** A native_backend client’s policy; null for any other. */
+  firstPartyPolicy: AdminClientFirstPartyPolicy | null;
+  /** The written reason for the first-party profile, exactly with one. */
+  firstPartyReason: string | null;
+  /** The client’s own access token lifetime, never longer than the realm’s; null for the realm’s. The token endpoint takes the shorter of the two. */
+  accessTokenLifespanSeconds: number | null;
+  /** The client’s own refresh token lifetime, never longer than the realm’s; null for the realm’s. */
+  refreshTokenLifespanSeconds: number | null;
+  /** The client’s own introspection budget: the most token introspection requests it may make per window of the deployment’s INTROSPECT_RATE_WINDOW, counted for the client whatever address it calls from; null for the deployment’s INTROSPECT_CLIENT_RATE_LIMIT. */
+  introspectionRateLimit: number | null;
+  /** OpenID Connect id_token_signed_response_alg: the algorithm the client’s ID tokens, and the logout tokens it is sent, are signed with, one the realm signs ID tokens with now; null for the realm’s own. An ML-DSA value gives a plain ML-DSA JWS (RFC 9964) with no classical signature. A token request the realm can no longer sign it for fails (server_error): no token of another algorithm is issued in its place. */
+  idTokenSignedResponseAlg:
+    | 'RS256'
+    | 'ES384'
+    | 'EdDSA'
+    | 'ML-DSA-44'
+    | 'ML-DSA-65'
+    | 'ML-DSA-87'
+    | null;
+  createdAt: string;
+  updatedAt: string;
+  /** When the client last obtained a token. Not part of the ETag. */
+  lastUsedAt: string | null;
+}
+
+export interface AdminChange {
+  /** The dotted path of the field, such as password.minScore. */
+  path: string;
+  /** The stored value; for a secret field, set or not set, never a value. */
+  before: unknown;
+  /** The value the save would store; for a secret field, set or not set, never a value. */
+  after: unknown;
+  /** Whether the change tightens, loosens or neither; a change whose direction is unknown counts as loosening. */
+  direction: 'tightening' | 'loosening' | 'neutral';
+  /** security when this change needs qauth:admin:security and an approval. */
+  class: 'write' | 'security';
+  /** The effects that make this change a security change; empty for a write. */
+  effects: Array<
+    | 'credential-path'
+    | 'token-content'
+    | 'issue-for-other'
+    | 'administration'
+    | 'import'
+    | 'federation-operator'
+    | 'key-custody'
+    | 'realm-lifecycle'
+    | 'authority-tree-power'
+    | 'posture-loosening'
+    | 'bulk-revocation'
+  >;
+  /** The admin permissions this change needs. */
+  permissions: string[];
+  /** The admin scopes this change needs. */
+  scopes: Array<'qauth:admin:read' | 'qauth:admin:write' | 'qauth:admin:security'>;
+  /** Whether the field is a secret, shown only as set or not set. */
+  secret: boolean;
+  /** Whether the value describes the environment the realm runs in, which a sandbox promotion leaves out unless it is selected (ADR-019 Decision 11). */
+  environmentBound: boolean;
+}
+
+export interface AdminChangePreview {
+  /** The ETag of the resource as the preview read it: the save names it in If-Match, and is refused with 412 once the resource has moved on. */
+  etag: string;
+  /** The strictest class of the save: security when any change is, or the save cannot be classified. */
+  class: 'write' | 'security';
+  /** Every effect of the save’s security changes. */
+  effects: Array<
+    | 'credential-path'
+    | 'token-content'
+    | 'issue-for-other'
+    | 'administration'
+    | 'import'
+    | 'federation-operator'
+    | 'key-custody'
+    | 'realm-lifecycle'
+    | 'authority-tree-power'
+    | 'posture-loosening'
+    | 'bulk-revocation'
+  >;
+  /** Every admin permission the save needs, reading what it answers included. */
+  permissions: string[];
+  /** Every admin scope the save needs. */
+  scopes: Array<'qauth:admin:read' | 'qauth:admin:write' | 'qauth:admin:security'>;
+  /** Whether the save runs only with an approval: exactly when it is a security save. */
+  approvalRequired: boolean;
+  /** Whether a second admin’s approval is recommended or mandatory for the save; null when it needs no approval. */
+  twoAdmin: 'recommended' | 'mandatory' | null;
+  /** How many admins other than the caller hold the right to approve the save on the realm: those a second admin’s approval could come from: every admin with a grant on the realm, and, for a caller of the operator realm, every admin with a grant on every realm, which no other realm sees. 0 when the caller is the only one; null when the save needs no approval. Today an approval takes the caller’s own step-up alone, and a second admin’s is recommended. */
+  eligibleApprovers: number | null;
+  /** Every field the save changes, in the order of the schema; empty when none. */
+  changes: AdminChange[];
+}
+
+export interface AdminImportChange {
+  /** The section of the realm file: policies, clients, roles or groups. */
+  section: string;
+  /** The item's natural key, such as a client's client_id, a role's name (a client role's as <client_id>/<name>) or a group's name; null for the policies, whose fields are matched by their path. */
+  key: string | null;
+  /** The dotted path of the field within the item, such as password.minScore or redirect_uris; empty when the change creates or deletes the whole item. */
+  path: string;
+  /** create for an item the realm lacks, update for a field of one it has, delete for an item it has and the file leaves out, which only a pruning import deletes. */
+  op: 'create' | 'update' | 'delete';
+  /** The value the realm holds, as stored; null for an item it lacks. A secret field shows set or not set, never a value. */
+  before: unknown;
+  /** The value the import would store; null for an item it deletes. A secret field shows set or not set, never a value. */
+  after: unknown;
+  /** Whether the change tightens, loosens or neither; a change whose direction is unknown counts as loosening. */
+  direction: 'tightening' | 'loosening' | 'neutral';
+  /** security when the single operation the change equals is a security operation (ADR-019 Decision 11). */
+  class: 'write' | 'security';
+  /** The effects that make the change a security change; empty for a write. */
+  effects: Array<
+    | 'credential-path'
+    | 'token-content'
+    | 'issue-for-other'
+    | 'administration'
+    | 'import'
+    | 'federation-operator'
+    | 'key-custody'
+    | 'realm-lifecycle'
+    | 'authority-tree-power'
+    | 'posture-loosening'
+    | 'bulk-revocation'
+  >;
+  /** The admin permissions the change needs. */
+  permissions: string[];
+  /** The admin scopes the change needs. */
+  scopes: Array<'qauth:admin:read' | 'qauth:admin:write' | 'qauth:admin:security'>;
+  /** Whether the field is a secret, shown only as set or not set. */
+  secret: boolean;
+  /** Whether the value describes the environment the realm runs in, which a sandbox promotion leaves out unless it is selected (ADR-019 Decision 11). */
+  environmentBound: boolean;
+  /** Whether the change leaves the realm needing a secret it does not hold: one secretsToSet names, or the client secret of a client that authenticates with one. */
+  needsSecret: boolean;
+  /** Whether the change promotes an environment-bound value of the sandbox that the admin selected (source.select): it is promoted although it describes the sandbox's environment. Always false outside a promotion. */
+  selected: boolean;
+}
+
+export interface AdminImportPlan {
+  /** The realm the import targets. */
+  realmId: string;
+  /** Where the configuration the plan imports comes from. */
+  source: {
+    /** file: the request's realm file. sandbox: a promotion, the realm file of the live realm's paired sandbox, as realms.export answers it (ADR-019 Decision 11). */
+    type: 'file' | 'sandbox';
+    /** The sandbox realm a promotion reads; null for a file. */
+    realmId: string | null;
+    /** The environment-bound values of the sandbox the admin selected to promote, by path, as the request's source.select names them; empty for a file. */
+    select: string[];
+  };
+  /** The realm's policies_version the plan was made against: the realm's ETag, without its quotes. */
+  baseVersion: number;
+  /** Whether items the realm has and the file leaves out are deleted. */
+  prune: boolean;
+  /** The SHA-256 digest, base64url, of the RFC 8785 form of the realm id, the base version, the prune flag and the changes as the plan shows them, a URL credential masked: the approval of the import binds to it, and the apply refuses a plan whose digest differs. */
+  digest: string;
+  /** The strictest class of the changes: security when any change is; write when none is, or when there is no change. */
+  class: 'write' | 'security';
+  /** Every effect of the security changes. */
+  effects: Array<
+    | 'credential-path'
+    | 'token-content'
+    | 'issue-for-other'
+    | 'administration'
+    | 'import'
+    | 'federation-operator'
+    | 'key-custody'
+    | 'realm-lifecycle'
+    | 'authority-tree-power'
+    | 'posture-loosening'
+    | 'bulk-revocation'
+  >;
+  /** Every admin permission the changes need; empty when there is no change. */
+  permissions: string[];
+  /** Every admin scope the changes need. */
+  scopes: Array<'qauth:admin:read' | 'qauth:admin:write' | 'qauth:admin:security'>;
+  /** Whether applying the plan needs an approval: exactly when it is security. */
+  approvalRequired: boolean;
+  /** The secret fields the file's choices need and the realm lacks, by path, such as mail.smtp.password: set on the realm itself, never by an import. */
+  secretsToSet: string[];
+  /** What the import does not stop on but says, such as a file written for a realm of another name. */
+  warnings: string[];
+  /** Every change, section by section in the order of the realm file, each section in its own order; empty when the file matches the realm. */
+  changes: AdminImportChange[];
+  /** The environment-bound values of the sandbox that differ from the live realm's and that the promotion holds back because they were not selected, each with its path and why: the live realm keeps its own value for each, and a pruning promotion deletes nothing a withheld path names. Empty for a file. */
+  withheld: Array<{
+    /** The promotion path of the value: a JSON Pointer into the realm file, a client named by its client_id and a redirect URI by itself, such as /policies/posture/maxEnvironmentLaxity, /clients/web/environment or /clients/web/redirect_uris/http:~1~1localhost~1callback. source.select names it to promote it. */
+    path: string;
+    /** Why the value describes the environment. */
+    reason: string;
+  }>;
+}
+
+export interface AdminResourceServerScope {
+  /** The scope value a client asks for. */
+  scope: string;
+  /** The consent text the consent step shows for the scope, by BCP 47 locale; en is always among them, and shown when no other locale matches. */
+  text: {
+    [key: string]: string;
+  };
+  /** Whether the realm flags the scope as sensitive: the consent step marks it. */
+  sensitive: boolean;
+}
+
+export interface AdminResourceServer {
+  /** The id the admin API names the resource server by. */
+  id: string;
+  /** The resource indicator (RFC 8707): an absolute URI, matched exactly against the resource of an authorization request. It never changes: a new indicator is a new resource server. */
+  resource: string;
+  /** The scopes the resource defines. Each is granted only when the authorization request names this resource, to a client the resource is open to, and with the user’s consent. */
+  scopes: AdminResourceServerScope[];
+  /** Who may ask for the scopes: any_client, every client of the realm (CIMD and dynamically registered ones included), or the client_ids listed. */
+  clients: 'any_client' | string[];
+  /** The algorithm the resource’s access tokens are signed with in place of the realm’s own: RS256, with the realm’s active RS256 token_signing key, for a resource server that verifies RSA signatures only; or ML-DSA-44, ML-DSA-65 or ML-DSA-87, a plain ML-DSA JWS (RFC 9964) with no classical signature, with the realm’s active ml_dsa_token_signing key of the set, for a resource server that verifies ML-DSA. null: the realm’s own algorithm, that of its classical key (EdDSA, or ES384 on a realm whose key is P-384). A token request that names this resource beside an audience of another algorithm is refused (invalid_target), and one for it while the realm holds no active key of the algorithm fails (server_error): no token of another algorithm is issued in its place. */
+  accessTokenSigningAlg: 'RS256' | 'ML-DSA-44' | 'ML-DSA-65' | 'ML-DSA-87' | null;
+  /** Raised by one with every change: the resource server’s ETag. */
+  version: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface AdminRealmRole {
+  /** The id the admin API names the role by. */
+  id: string;
+  /** The role’s name: unique among the realm roles of the realm, or among the roles of its client. A mapper (#703) carries it into a token as a claim value. */
+  name: string;
+  /** What the role is for, shown to admins; never in a token. */
+  description: string | null;
+  /** The client_id of a client role’s client, a client of the realm; null for a realm role. It never changes: deleting the client deletes its roles. */
+  client_id: string | null;
+  /** Raised by one with every change: its ETag. */
+  version: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface AdminRealmRoleReference {
+  id: string;
+  name: string;
+  /** The client_id of a client role’s client; null for a realm role. */
+  client_id: string | null;
+}
+
+export interface AdminGroup {
+  /** The id the admin API names the group by. */
+  id: string;
+  /** The group’s name, unique in the realm. */
+  name: string;
+  /** What the group is for, shown to admins; never in a token. */
+  description: string | null;
+  /** Each a name and one string, at most 20. A mapper (#703) may carry one into the tokens of the group’s members. */
+  attributes: {
+    [key: string]: string;
+  };
+  /** Whether every account created in the realm joins the group as it is created: by sign-up, an upstream or wallet sign-in, an admin’s invitation or an import. Accounts that exist already do not, nor does a service account’s, whose roles an operator grants it alone. */
+  default: boolean;
+  /** The roles the group carries, which every member holds: realm roles first, then client roles by client_id, each by name. */
+  roles: AdminRealmRoleReference[];
+  /** Raised by one with every change of the group: its name, description, attributes, default flag, and the roles it carries (a role it carries deleted too); not by a change of its members. Its ETag. */
+  version: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface AdminGroupMember {
+  /** The account’s id. */
+  userId: string;
+  /** When it joined the group. */
+  addedAt: string;
+}
+
+export interface AdminHeldRole {
+  id: string;
+  name: string;
+  /** The client_id of a client role’s client; null for a realm role. */
+  client_id: string | null;
+  /** Whether the account holds it directly. */
+  direct: boolean;
+  /** The ids of the account’s groups that carry it, in id order. */
+  groups: string[];
+}
+
+export interface AdminAccountAccess {
+  /** The groups the account belongs to, by name. */
+  groups: Array<{
+    id: string;
+    name: string;
+    attributes: {
+      [key: string]: string;
+    };
+  }>;
+  /** Every role the account holds, directly or through a group, once each: realm roles first, then client roles by client_id, each by name. What a mapper (#703) builds its claims from. */
+  roles: AdminHeldRole[];
+}
+
+export interface AdminUserCredential {
+  id: string;
+  /** Its provider type: password, webauthn (a passkey), totp, or an upstream or wallet type. The set may grow. */
+  type: string;
+  /** Whether it is the primary identity: the credential that created the account. */
+  primary: boolean;
+  disabled: boolean;
+  /** A password credential's address; null for any other type. */
+  identifier: string | null;
+  createdAt: string;
+}
+
+export interface AdminUserInvitation {
+  /** The contact address of an account with no password: the only address its set-up link goes to. null for an account whose contact address is its password's, or that has none. No account is matched or merged by it. */
+  address: string | null;
+  /** How the live link went out: mailed to the contact address (users.create, users.links.send, users.identifiers.update), or returned once to the admin who asked (users.links.copy). */
+  delivery: 'mail' | 'copy';
+  createdAt: string;
+  /** From then on, the link is refused. */
+  expiresAt: string;
+  /** When the link was used; null while it is not. */
+  usedAt: string | null;
+}
+
+export interface AdminUserRecoveryCodes {
+  issuedAt: string;
+  /** How many of its codes are unused. */
+  unused: number;
+}
+
+export interface AdminUser {
+  id: string;
+  /** Whether the account may sign in. A disabled account obtains nothing, and what it was issued before it was disabled stays refused after it is enabled again. */
+  enabled: boolean;
+  firstName: string | null;
+  lastName: string | null;
+  /** Whether it is a service account's account (#522): no admin edits or switches it. */
+  serviceAccount: boolean;
+  /** When an operator verified the account (users.verify); null when none has. */
+  operatorVerifiedAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+  lastSignInAt: string | null;
+  /** By id. */
+  credentials: AdminUserCredential[];
+  /** The account's one live set-up or reset link: the invitation of an account an admin created with a contact address (users.create), or a link an admin sent or copied since (users.links.send, users.links.copy); null for an account that has none. */
+  invitation: AdminUserInvitation | null;
+}
+
+export interface AdminUserAttribute {
+  key: string;
+  value: string;
+  /** What wrote it: an upstream provider, a wallet presentation, the account itself. */
+  source: string;
+  verified: boolean;
+  expiresAt: string | null;
+}
+
+export interface AdminUserDetail {
+  id: string;
+  /** Whether the account may sign in. A disabled account obtains nothing, and what it was issued before it was disabled stays refused after it is enabled again. */
+  enabled: boolean;
+  firstName: string | null;
+  lastName: string | null;
+  /** Whether it is a service account's account (#522): no admin edits or switches it. */
+  serviceAccount: boolean;
+  /** When an operator verified the account (users.verify); null when none has. */
+  operatorVerifiedAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+  lastSignInAt: string | null;
+  /** By id. */
+  credentials: AdminUserCredential[];
+  /** The account's one live set-up or reset link: the invitation of an account an admin created with a contact address (users.create), or a link an admin sent or copied since (users.links.send, users.links.copy); null for an account that has none. */
+  invitation: AdminUserInvitation | null;
+  /** The set of recovery codes the account holds; null for none. */
+  recoveryCodes: AdminUserRecoveryCodes | null;
+  /** By key, then source. */
+  attributes: AdminUserAttribute[];
+}
+
+export interface AdminWebhookSubscription {
+  /** The id the admin API names the subscription by. Each delivery's webhook-id header is the event's id, not this one. */
+  id: string;
+  /** The destination, an https URL with no user name or password, which every delivery is POSTed to. */
+  url: string;
+  /** What the subscription is for, as an admin wrote it; null when none was. */
+  description: string | null;
+  /** The event types sent, by their identifier (urn:qauth:event:…), or all: every type of the categories below. webhook.test is sent only by webhooks.test, whatever this says. */
+  eventTypes: 'all' | string[];
+  /** The event categories sent: user, the events of what people and clients do, and admin, the changes admins make, each diff masked. An event is sent when its category is listed and eventTypes admits its type. */
+  categories: Array<'user' | 'admin'>;
+  /** Whether events are sent. A disabled subscription receives nothing. */
+  enabled: boolean;
+  /** Why the subscription is disabled, as a snake_case code: disabled_by_admin, or consecutive_failures when the sender disabled it after WEBHOOK_DISABLE_AFTER_FAILURES events in a row (10 by default) failed for good, and recorded webhook.subscription_disabled. The set may grow. null while it is enabled. */
+  disabledReason: string | null;
+  /** While a rotation’s overlap runs, when the secret it replaced stops signing: until then each delivery carries a signature by each secret, so the receiver can switch without a gap. null when one secret signs. */
+  previousSecretExpiresAt: string | null;
+  /** The delivery failures the sender counted: only the destination’s own (a status other than 2xx, a refused address, a redirect, no answer in time, a network failure, an answer over 64 KiB), not the failures QAuth knows to be its own. */
+  failures: {
+    /** The events whose delivery failed for good, after every attempt, since the last one that was delivered. */
+    consecutive: number;
+    /** Every event whose delivery failed for good. */
+    total: number;
+    /** When the last delivery failed for good; null when none has. */
+    lastFailureAt: string | null;
+  };
+  /** The admin account that created the subscription; null once that account is deleted. */
+  createdBy: string | null;
+  /** Raised by one with every admin change, a rotation included, and when the sender disables it: the subscription’s ETag. */
+  version: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface AdminWebhookSubscriptionWithSecret {
+  /** The id the admin API names the subscription by. Each delivery's webhook-id header is the event's id, not this one. */
+  id: string;
+  /** The destination, an https URL with no user name or password, which every delivery is POSTed to. */
+  url: string;
+  /** What the subscription is for, as an admin wrote it; null when none was. */
+  description: string | null;
+  /** The event types sent, by their identifier (urn:qauth:event:…), or all: every type of the categories below. webhook.test is sent only by webhooks.test, whatever this says. */
+  eventTypes: 'all' | string[];
+  /** The event categories sent: user, the events of what people and clients do, and admin, the changes admins make, each diff masked. An event is sent when its category is listed and eventTypes admits its type. */
+  categories: Array<'user' | 'admin'>;
+  /** Whether events are sent. A disabled subscription receives nothing. */
+  enabled: boolean;
+  /** Why the subscription is disabled, as a snake_case code: disabled_by_admin, or consecutive_failures when the sender disabled it after WEBHOOK_DISABLE_AFTER_FAILURES events in a row (10 by default) failed for good, and recorded webhook.subscription_disabled. The set may grow. null while it is enabled. */
+  disabledReason: string | null;
+  /** While a rotation’s overlap runs, when the secret it replaced stops signing: until then each delivery carries a signature by each secret, so the receiver can switch without a gap. null when one secret signs. */
+  previousSecretExpiresAt: string | null;
+  /** The delivery failures the sender counted: only the destination’s own (a status other than 2xx, a refused address, a redirect, no answer in time, a network failure, an answer over 64 KiB), not the failures QAuth knows to be its own. */
+  failures: {
+    /** The events whose delivery failed for good, after every attempt, since the last one that was delivered. */
+    consecutive: number;
+    /** Every event whose delivery failed for good. */
+    total: number;
+    /** When the last delivery failed for good; null when none has. */
+    lastFailureAt: string | null;
+  };
+  /** The admin account that created the subscription; null once that account is deleted. */
+  createdBy: string | null;
+  /** Raised by one with every admin change, a rotation included, and when the sender disables it: the subscription’s ETag. */
+  version: number;
+  createdAt: string;
+  updatedAt: string;
+  /** The new signing secret in the Standard Webhooks form, whsec_ and the base64 of its 32 bytes: answered here once and never again. The receiver verifies each delivery’s webhook-signature with it. */
+  secret: string;
+}
+
+export interface AdminWebhookDeliveryAttempt {
+  /** The attempt’s number in its run: 1 for the first. A redelivery starts a new run at 1; the list keeps the order the attempts ran in. */
+  attempt: number;
+  /** delivered; retry, failed and tried again later; or failed, failed for good, after the last attempt or on a refusal no retry changes. */
+  result: 'delivered' | 'retry' | 'failed';
+  /** The HTTP status the destination answered; null when it did not answer. */
+  statusCode: number | null;
+  /** Why the attempt failed, as a snake_case word, such as http_status, destination_blocked (the destination’s address was refused when this attempt resolved it, and nothing was sent), redirect, destination_timeout or network; null when it was delivered. The set may grow. */
+  errorClass: string | null;
+  /** At most the first 256 characters of the destination’s answer, its control characters turned into spaces; never the whole answer. null when it answered nothing. */
+  responseExcerpt: string | null;
+  startedAt: string;
+  finishedAt: string;
+}
+
+export interface AdminWebhookDelivery {
+  /** The delivery: what a redelivery names. */
+  id: string;
+  /** The event sent: the webhook-id header of every attempt, and the body’s id. The event API reads it. */
+  eventId: string;
+  /** pending while attempts remain, delivered, or failed for good. Only a finished delivery is sent again. */
+  status: 'pending' | 'delivered' | 'failed';
+  /** The attempts of its current run, the one in progress included. */
+  attemptCount: number;
+  /** While it is pending, when its next attempt is due; null once it finished. */
+  nextAttemptAt: string | null;
+  /** When it was delivered or failed for good; null while it is pending. */
+  finishedAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+  /** Its latest 50 attempts, oldest first: each with its time, result, status code, error class and the start of the answer. */
+  attempts: AdminWebhookDeliveryAttempt[];
+}
+
+export interface AdminGrant {
+  id: string;
+  role:
+    | {
+        builtIn: string;
+      }
+    | {
+        customRoleId: string;
+        name: string | null;
+        /** A disabled role gives nothing while it is. */
+        disabled: boolean;
+      };
+  /** The realm it covers; null when it covers every realm. */
+  targetRealmId: string | null;
+  createdAt: string;
+}
+
+export interface AdminAccount {
+  id: string;
+  realmId: string;
+  kind: 'person' | 'service_account';
+  enabled: boolean;
+  createdAt: string;
+  /** Its credentials, by id and type; never their data. */
+  credentials: Array<{
+    id: string;
+    type: string;
+  }>;
+  /** Its grants not revoked, oldest first. */
+  grants: AdminGrant[];
+  /** From when it may approve another admin's request on the realm of the path: 7 days after the latest of its creation, any grant of it and any change of its credentials (the two-admin rule). null when it approves nothing there: a disabled account, a service account, or one no grant on that realm gives approvals.approve. An operator admin whose grants cover other realms approves on those from the same time. */
+  approvesFrom: string | null;
+}
+
+export interface AdminEnrolmentLink {
+  /** The enrolment link, at the realm’s issuer, its token in the fragment. Give it to the person it is for; no event, log or other answer carries it. */
+  url: string;
+  expiresAt: string;
+}
+
+export interface AdminAccountCreated {
+  admin: AdminAccount;
+  enrolment: AdminEnrolmentLink;
+}
+
+export interface AdminCredentialsUpdated {
+  admin: AdminAccount;
+  enrolment?: AdminEnrolmentLink;
+}
+
+export interface AdminRole {
+  id: string;
+  name: string;
+  permissions: string[];
+  disabled: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface AdminServiceAccount {
+  id: string;
+  name: string;
+  /** Its account, which admin grants are given to. */
+  userId: string;
+  /** The OAuth client_id of its client. */
+  client_id: string;
+  enabled: boolean;
+  createdAt: string;
+}
+
+export interface AdminAccountPage {
+  items: AdminAccount[];
+  nextCursor: string | null;
+}
+
+export interface AdminRolePage {
+  items: AdminRole[];
+  nextCursor: string | null;
+}
+
+export interface AdminServiceAccountPage {
+  items: AdminServiceAccount[];
+  nextCursor: string | null;
+}
+
+export interface AdminRegisteredClient {
+  /** The id the admin API names the client by. */
+  id: string;
+  /** The OAuth client_id. For a client registered from a Client ID Metadata Document, the URL of that document. */
+  client_id: string;
+  name: string;
+  description: string | null;
+  /** The developer account that owns the client, or null: an operator registered it, an admin did, it registered itself, or its owner was deleted. Read-only. */
+  developerId: string | null;
+  /** Whether an operator provisioned the client (the seed manifest, the system client, the admin API): only such a client takes a verified domain, and its authorization errors are redirected. Read-only. */
+  provisionedByOperator: boolean;
+  /** Whether the client registered itself (RFC 7591). Read-only. */
+  dynamicallyRegistered: boolean;
+  /** The Client ID Metadata Document the client’s settings come from, or null. A client with one is read-only here: its document is where it is changed (ADR-012 Decision 3). Read-only. */
+  metadataDocument: string | null;
+  /** The owner’s switch. clients.enable turns it on for a client no developer owns. Read-only here. */
+  enabled: boolean;
+  /** Whether an operator suspended the client: it obtains no token until clients.enable lifts the suspension. Read-only here. */
+  suspended: boolean;
+  suspendedAt: string | null;
+  redirectUris: string[];
+  postLogoutRedirectUris: string[];
+  backchannelLogoutUri: string | null;
+  /** Who set the back-channel logout URI: client, its own registration or document; admin, an operator or an admin, whose URI the deployment egress allowlist may let reach a private address. Read-only. */
+  backchannelLogoutUriSource: 'client' | 'admin' | null;
+  backchannelLogoutSessionRequired: boolean;
+  scopes: string[];
+  /** The scopes the client_credentials grant may issue, out of scopes; null for any of them. */
+  clientCredentialsScopes: string[] | null;
+  grantTypes: Array<
+    | 'authorization_code'
+    | 'refresh_token'
+    | 'client_credentials'
+    | 'urn:ietf:params:oauth:grant-type:jwt-bearer'
+    | 'urn:ietf:params:oauth:grant-type:token-exchange'
+  >;
+  responseTypes: Array<'code'>;
+  tokenEndpointAuthMethod:
+    | 'client_secret_post'
+    | 'client_secret_basic'
+    | 'private_key_jwt'
+    | 'none';
+  /** The public keys of a private_key_jwt client, inline; public members only. */
+  jwks: {
+    keys: Array<{
+      [key: string]: unknown;
+    }>;
+  } | null;
+  jwksUri: string | null;
+  requirePkce: boolean;
+  /** Whether every access token of the client is bound to a DPoP key (RFC 9449). */
+  dpopBoundAccessTokens: boolean;
+  /** The environment the client declares (ADR-008); the realm’s ceiling may make it stricter. */
+  environment: 'development' | 'staging' | 'production';
+  isAgent: boolean;
+  maxAgentMode: 'readonly' | 'admin' | 'exec' | null;
+  /** The domain an operator verified for the client (ADR-019 Decision 6), which every screen that names the client shows first. */
+  verifiedDomain: string | null;
+  /** The first-party profile an operator set (ADR-017 Decision 2), or null when the client is not first party. */
+  firstPartyProfile: 'web_redirect' | 'native_backend' | null;
+  /** A native_backend client’s policy; null for any other. */
+  firstPartyPolicy: AdminClientFirstPartyPolicy | null;
+  /** The written reason for the first-party profile, exactly with one. */
+  firstPartyReason: string | null;
+  /** The client’s own access token lifetime, never longer than the realm’s; null for the realm’s. The token endpoint takes the shorter of the two. */
+  accessTokenLifespanSeconds: number | null;
+  /** The client’s own refresh token lifetime, never longer than the realm’s; null for the realm’s. */
+  refreshTokenLifespanSeconds: number | null;
+  /** The client’s own introspection budget: the most token introspection requests it may make per window of the deployment’s INTROSPECT_RATE_WINDOW, counted for the client whatever address it calls from; null for the deployment’s INTROSPECT_CLIENT_RATE_LIMIT. */
+  introspectionRateLimit: number | null;
+  /** OpenID Connect id_token_signed_response_alg: the algorithm the client’s ID tokens, and the logout tokens it is sent, are signed with, one the realm signs ID tokens with now; null for the realm’s own. An ML-DSA value gives a plain ML-DSA JWS (RFC 9964) with no classical signature. A token request the realm can no longer sign it for fails (server_error): no token of another algorithm is issued in its place. */
+  idTokenSignedResponseAlg:
+    | 'RS256'
+    | 'ES384'
+    | 'EdDSA'
+    | 'ML-DSA-44'
+    | 'ML-DSA-65'
+    | 'ML-DSA-87'
+    | null;
+  createdAt: string;
+  updatedAt: string;
+  /** When the client last obtained a token. Not part of the ETag. */
+  lastUsedAt: string | null;
+  /** The client secret of a client that authenticates with one, answered here once and never again. Absent for private_key_jwt and none. */
+  clientSecret?: string;
+}
+
+export interface AdminClientPage {
+  items: AdminClient[];
+  nextCursor: string | null;
+}
+
+export interface AdminAddedClientSecret {
+  /** The secret's id, as its events name it. */
+  id: string;
+  label: string;
+  createdAt: string;
+  /** When the secret last authenticated its client, to the minute; `null` when it never has. Tells which secret a deployment still uses before one is retired. */
+  lastUsedAt: string | null;
+  /** The new secret. In this answer once, and never again. */
+  clientSecret: string;
+}
+
+/** One event of the realm, as its envelope, whose JSON Schema is https://docs.qauth.dev/schemas/events/envelope.json: id, type, time, realm, category, actor, subject, client, request and data. An admin event's data holds the diff of the change, every secret masked. */
+export type AdminEvent = {
+  [key: string]: unknown;
+};
+
+/** A page of the realm’s events, oldest first, and the cursor to read on from. nextCursor is never null: a page with no event still answers where to read on from. */
+export interface AdminEventPage {
+  items: AdminEvent[];
+  nextCursor: string;
+}
+
+/** The realm file, format urn:qauth:realm-file:v1-rc.0, whose JSON Schema is https://docs.qauth.dev/schemas/realm-file-v1-rc.0.json: the realm's policies, a secret field left out, the clients the operator manages, and the realm's roles and groups, in canonical order. */
+export type AdminRealmFile = {
+  [key: string]: unknown;
+};
+
+export interface AdminImportApplyResult {
+  /** The realm the import targets. */
+  realmId: string;
+  /** Where the configuration the plan imports comes from. */
+  source: {
+    /** file: the request's realm file. sandbox: a promotion, the realm file of the live realm's paired sandbox, as realms.export answers it (ADR-019 Decision 11). */
+    type: 'file' | 'sandbox';
+    /** The sandbox realm a promotion reads; null for a file. */
+    realmId: string | null;
+    /** The environment-bound values of the sandbox the admin selected to promote, by path, as the request's source.select names them; empty for a file. */
+    select: string[];
+  };
+  /** The realm's policies_version the plan was made against: the realm's ETag, without its quotes. */
+  baseVersion: number;
+  /** Whether items the realm has and the file leaves out are deleted. */
+  prune: boolean;
+  /** The SHA-256 digest, base64url, of the RFC 8785 form of the realm id, the base version, the prune flag and the changes as the plan shows them, a URL credential masked: the approval of the import binds to it, and the apply refuses a plan whose digest differs. */
+  digest: string;
+  /** The strictest class of the changes: security when any change is; write when none is, or when there is no change. */
+  class: 'write' | 'security';
+  /** Every effect of the security changes. */
+  effects: Array<
+    | 'credential-path'
+    | 'token-content'
+    | 'issue-for-other'
+    | 'administration'
+    | 'import'
+    | 'federation-operator'
+    | 'key-custody'
+    | 'realm-lifecycle'
+    | 'authority-tree-power'
+    | 'posture-loosening'
+    | 'bulk-revocation'
+  >;
+  /** Every admin permission the changes need; empty when there is no change. */
+  permissions: string[];
+  /** Every admin scope the changes need. */
+  scopes: Array<'qauth:admin:read' | 'qauth:admin:write' | 'qauth:admin:security'>;
+  /** Whether applying the plan needs an approval: exactly when it is security. */
+  approvalRequired: boolean;
+  /** The secret fields the file's choices need and the realm lacks, by path, such as mail.smtp.password: set on the realm itself, never by an import. */
+  secretsToSet: string[];
+  /** What the import does not stop on but says, such as a file written for a realm of another name. */
+  warnings: string[];
+  /** Every change, section by section in the order of the realm file, each section in its own order; empty when the file matches the realm. */
+  changes: AdminImportChange[];
+  /** The environment-bound values of the sandbox that differ from the live realm's and that the promotion holds back because they were not selected, each with its path and why: the live realm keeps its own value for each, and a pruning promotion deletes nothing a withheld path names. Empty for a file. */
+  withheld: Array<{
+    /** The promotion path of the value: a JSON Pointer into the realm file, a client named by its client_id and a redirect URI by itself, such as /policies/posture/maxEnvironmentLaxity, /clients/web/environment or /clients/web/redirect_uris/http:~1~1localhost~1callback. source.select names it to promote it. */
+    path: string;
+    /** Why the value describes the environment. */
+    reason: string;
+  }>;
+  /** The secret of each client the import created that authenticates with one (client_secret_basic, client_secret_post), in the order of the plan; empty when it created none. Never answered again: a lost secret is rotated. */
+  createdClientSecrets: Array<{
+    /** The client's id in the admin API. */
+    id: string;
+    /** The client's OAuth client_id. */
+    client_id: string;
+    /** The client secret, shown this once: only its hash is stored, and no log or audit row holds it. */
+    clientSecret: string;
+  }>;
+}
+
+export interface AdminPluginKey {
+  kid: string;
+  /** The key's JWS algorithm: the one the plugin's configuration asks for. */
+  algorithm: 'RS256' | 'ES256' | 'EdDSA';
+  /** active: it signs the plugin's client assertions now. next: it waits for plugins.keys.activate, and the active key signs until then. */
+  status: 'active' | 'next';
+}
+
+export interface AdminPluginKeyActivation {
+  /** The key that signs from now on. */
+  activatedKid: string;
+  /** The key that stopped signing, or null when the plugin had no active key. */
+  retiredKid: string | null;
+  activatedAt: string;
+}
+
+export interface AdminRealmHost {
+  /** The host, as stored: lower case, ASCII (an IDN in its A-label form), no port. */
+  host: string;
+  /** primary: the realm's issuer host, permanent from the realm's creation, and the default passkey RP ID. endpoint: a name a server-to-server caller addresses the realm by, which answers no browser route. */
+  kind: 'primary' | 'endpoint';
+}
+
+export interface AdminRealm {
+  id: string;
+  name: string;
+  enabled: boolean;
+  /** Whether this is the operator realm, whose admins may hold grants on other realms. */
+  operator: boolean;
+  createdAt: string;
+  updatedAt: string;
+  /** The realm's issuer, permanent once set (ADR-019 Decision 1): every token it issues names it. Null only for a realm created before realms had issuers, until its boot gives it one. */
+  issuer: string | null;
+  /** The hosts a request reaches the realm on: the issuer host first, then each endpoint host. Every host belongs to one realm. */
+  hosts: AdminRealmHost[];
+  /** The live realm this realm is the sandbox of (ADR-019 Decision 11), or null. Read-only. */
+  sandboxOf: string | null;
+  /** This realm's sandbox, or null. Read-only. */
+  sandbox: string | null;
+  /** The version of the realm policy schema `policies` follows (ADR-018 §5). */
+  policySchemaVersion: string;
+  /** The realm policies, every field set; a secret field shows only whether it is set, as <name>Set. */
+  policies: {
+    tokens: {
+      accessTokenLifespanSeconds: number;
+      developmentAccessTokenLifespanSeconds: number;
+      refreshTokenLifespanSeconds: number;
+      adminAccessTokenLifespanSeconds: number;
+    };
+    accounts: {
+      requireVerifiedAccount: boolean;
+      allowSignUp: boolean;
+      newFactorWindowDays: number;
+    };
+    password: {
+      minLength: number;
+      minScore: number;
+      breachListSource: 'off' | 'local' | 'k_anonymity';
+    };
+    bruteForce: {
+      enabled: boolean;
+      maxAttempts: number;
+      windowSeconds: number;
+      lockoutSeconds: number;
+    };
+    botChallenge: {
+      requiredAtSignUp: boolean;
+      difficulty: number;
+    };
+    passkeys: {
+      offerAfterSignIn: boolean;
+    };
+    ceremonyApp: {
+      errorPage: string | null;
+    };
+    registration: {
+      dynamicRegistrationAllowedScopes: string[];
+      cimd: {
+        enabled: boolean;
+        trustPolicy: 'accept-any-https' | 'allowlist';
+        trustedDomains: string[];
+      };
+    };
+    mail: {
+      provider: 'mock' | 'resend' | 'smtp';
+      fromAddress: string | null;
+      fromName: string;
+      smtp: {
+        host: string | null;
+        port: number | null;
+        secure: boolean;
+        user: string | null;
+        passwordSet: boolean;
+      };
+      resend: {
+        apiKeySet: boolean;
+      };
+      verificationTokenExpirySeconds: number;
+      invalidateExistingTokensOnResend: boolean;
+    };
+    posture: {
+      maxEnvironmentLaxity: 'development' | 'staging' | 'production';
+    };
+    admin: {
+      twoAdminMandatoryOperations: string[];
+      workloadIssuers: Array<{
+        issuer: string;
+        audience: string;
+        subject: string;
+        serviceAccount: string;
+      }>;
+    };
+  };
+}
+
+export interface AdminRealmSummary {
+  id: string;
+  name: string;
+  enabled: boolean;
+  /** Whether this is the operator realm. */
+  operator: boolean;
+  createdAt: string;
+  updatedAt: string;
+  /** The realm's issuer, permanent once set (ADR-019 Decision 1): every token it issues names it. Null only for a realm created before realms had issuers, until its boot gives it one. */
+  issuer: string | null;
+  /** The hosts a request reaches the realm on: the issuer host first, then each endpoint host. Every host belongs to one realm. */
+  hosts: AdminRealmHost[];
+  /** The live realm this realm is the sandbox of, or null. */
+  sandboxOf: string | null;
+}
+
+export interface AdminRealmPage {
+  items: AdminRealmSummary[];
+  nextCursor: string | null;
+}
+
+export interface AdminRealmCreated {
+  id: string;
+  name: string;
+  enabled: boolean;
+  /** Whether this is the operator realm, whose admins may hold grants on other realms. */
+  operator: boolean;
+  createdAt: string;
+  updatedAt: string;
+  /** The realm's issuer, permanent once set (ADR-019 Decision 1): every token it issues names it. Null only for a realm created before realms had issuers, until its boot gives it one. */
+  issuer: string | null;
+  /** The hosts a request reaches the realm on: the issuer host first, then each endpoint host. Every host belongs to one realm. */
+  hosts: AdminRealmHost[];
+  /** The live realm this realm is the sandbox of (ADR-019 Decision 11), or null. Read-only. */
+  sandboxOf: string | null;
+  /** This realm's sandbox, or null. Read-only. */
+  sandbox: string | null;
+  /** The version of the realm policy schema `policies` follows (ADR-018 §5). */
+  policySchemaVersion: string;
+  /** The realm policies, every field set; a secret field shows only whether it is set, as <name>Set. */
+  policies: {
+    tokens: {
+      accessTokenLifespanSeconds: number;
+      developmentAccessTokenLifespanSeconds: number;
+      refreshTokenLifespanSeconds: number;
+      adminAccessTokenLifespanSeconds: number;
+    };
+    accounts: {
+      requireVerifiedAccount: boolean;
+      allowSignUp: boolean;
+      newFactorWindowDays: number;
+    };
+    password: {
+      minLength: number;
+      minScore: number;
+      breachListSource: 'off' | 'local' | 'k_anonymity';
+    };
+    bruteForce: {
+      enabled: boolean;
+      maxAttempts: number;
+      windowSeconds: number;
+      lockoutSeconds: number;
+    };
+    botChallenge: {
+      requiredAtSignUp: boolean;
+      difficulty: number;
+    };
+    passkeys: {
+      offerAfterSignIn: boolean;
+    };
+    ceremonyApp: {
+      errorPage: string | null;
+    };
+    registration: {
+      dynamicRegistrationAllowedScopes: string[];
+      cimd: {
+        enabled: boolean;
+        trustPolicy: 'accept-any-https' | 'allowlist';
+        trustedDomains: string[];
+      };
+    };
+    mail: {
+      provider: 'mock' | 'resend' | 'smtp';
+      fromAddress: string | null;
+      fromName: string;
+      smtp: {
+        host: string | null;
+        port: number | null;
+        secure: boolean;
+        user: string | null;
+        passwordSet: boolean;
+      };
+      resend: {
+        apiKeySet: boolean;
+      };
+      verificationTokenExpirySeconds: number;
+      invalidateExistingTokensOnResend: boolean;
+    };
+    posture: {
+      maxEnvironmentLaxity: 'development' | 'staging' | 'production';
+    };
+    admin: {
+      twoAdminMandatoryOperations: string[];
+      workloadIssuers: Array<{
+        issuer: string;
+        audience: string;
+        subject: string;
+        serviceAccount: string;
+      }>;
+    };
+  };
+  /** What the operator does next, in English: the issuer host is permanent, and the operator points its DNS at this deployment and serves TLS for it, which QAuth does not do. */
+  notices: string[];
+}
+
+export interface AdminOperatorRealmSplit {
+  id: string;
+  name: string;
+  enabled: boolean;
+  /** Whether this is the operator realm, whose admins may hold grants on other realms. */
+  operator: boolean;
+  createdAt: string;
+  updatedAt: string;
+  /** The realm's issuer, permanent once set (ADR-019 Decision 1): every token it issues names it. Null only for a realm created before realms had issuers, until its boot gives it one. */
+  issuer: string | null;
+  /** The hosts a request reaches the realm on: the issuer host first, then each endpoint host. Every host belongs to one realm. */
+  hosts: AdminRealmHost[];
+  /** The live realm this realm is the sandbox of (ADR-019 Decision 11), or null. Read-only. */
+  sandboxOf: string | null;
+  /** This realm's sandbox, or null. Read-only. */
+  sandbox: string | null;
+  /** The version of the realm policy schema `policies` follows (ADR-018 §5). */
+  policySchemaVersion: string;
+  /** The realm policies, every field set; a secret field shows only whether it is set, as <name>Set. */
+  policies: {
+    tokens: {
+      accessTokenLifespanSeconds: number;
+      developmentAccessTokenLifespanSeconds: number;
+      refreshTokenLifespanSeconds: number;
+      adminAccessTokenLifespanSeconds: number;
+    };
+    accounts: {
+      requireVerifiedAccount: boolean;
+      allowSignUp: boolean;
+      newFactorWindowDays: number;
+    };
+    password: {
+      minLength: number;
+      minScore: number;
+      breachListSource: 'off' | 'local' | 'k_anonymity';
+    };
+    bruteForce: {
+      enabled: boolean;
+      maxAttempts: number;
+      windowSeconds: number;
+      lockoutSeconds: number;
+    };
+    botChallenge: {
+      requiredAtSignUp: boolean;
+      difficulty: number;
+    };
+    passkeys: {
+      offerAfterSignIn: boolean;
+    };
+    ceremonyApp: {
+      errorPage: string | null;
+    };
+    registration: {
+      dynamicRegistrationAllowedScopes: string[];
+      cimd: {
+        enabled: boolean;
+        trustPolicy: 'accept-any-https' | 'allowlist';
+        trustedDomains: string[];
+      };
+    };
+    mail: {
+      provider: 'mock' | 'resend' | 'smtp';
+      fromAddress: string | null;
+      fromName: string;
+      smtp: {
+        host: string | null;
+        port: number | null;
+        secure: boolean;
+        user: string | null;
+        passwordSet: boolean;
+      };
+      resend: {
+        apiKeySet: boolean;
+      };
+      verificationTokenExpirySeconds: number;
+      invalidateExistingTokensOnResend: boolean;
+    };
+    posture: {
+      maxEnvironmentLaxity: 'development' | 'staging' | 'production';
+    };
+    admin: {
+      twoAdminMandatoryOperations: string[];
+      workloadIssuers: Array<{
+        issuer: string;
+        audience: string;
+        subject: string;
+        serviceAccount: string;
+      }>;
+    };
+  };
+  /** The realm split from: no longer the operator realm, it keeps its host, issuer, accounts, clients and keys, and its admins administer it alone. */
+  formerOperatorRealm: {
+    id: string;
+    name: string;
+  };
+  /** The new operator realm's first admin: an account with no credential yet, with the security-admin role on every realm. */
+  enrolment: {
+    accountId: string;
+    grantId: string;
+    role: 'security-admin';
+    /** The one-time enrolment URL, on the new operator realm’s issuer, whose fragment holds the enrolment token: shown this once, and never stored. Opening it registers the account’s first passkey. */
+    url: string;
+    expiresAt: string;
+    /** The earliest time the account may approve a request: seven days after its grant (the two-admin rule, ADR-019 Decision 7). Registering its passkey is a security change, so it approves seven days after that registration, which is later. */
+    approvesFrom: string;
+  };
+  /** The grants on every realm the former operator realm's accounts held, revoked by the split: they no longer grant anything. */
+  revokedGrants: string[];
+  /** The former operator realm's enabled service accounts, left as they are: a service account lives in the operator realm, so each is refused from now on until it is created again in the new operator realm. */
+  stoppedServiceAccounts: Array<{
+    id: string;
+    name: string;
+  }>;
+  /** What the operator does next, in English: the issuer host is permanent and needs DNS and TLS, the enrolment URL is shown once, and the service accounts are created again. */
+  notices: string[];
+}
+
+export interface AdminRealmEndpointHost {
+  host: string;
+  kind: 'endpoint';
+  createdAt: string;
+}
+
+export interface AdminPairedRealm {
+  id: string;
+  name: string;
+  issuer: string | null;
+  enabled: boolean;
+}
+
+export interface AdminRealmSandboxPairing {
+  /** The live realm: the realm the path names, or the realm it is the sandbox of. */
+  live: AdminPairedRealm;
+  /** The live realm's sandbox realm, or null when it has none. */
+  sandbox: AdminPairedRealm | null;
+}
+
+export interface AdminResourceServerPage {
+  items: AdminResourceServer[];
+  nextCursor: string | null;
+}
+
+export interface AdminGroupPage {
+  items: AdminGroup[];
+  nextCursor: string | null;
+}
+
+export interface AdminGroupMemberPage {
+  items: AdminGroupMember[];
+  nextCursor: string | null;
+}
+
+export interface AdminGroupRoleResult {
+  groupId: string;
+  roleId: string;
+  /** Whether the group carries the role now. */
+  carried: boolean;
+  /** Whether the call changed it: false when the group already carried it (assign) or did not (remove). */
+  changed: boolean;
+}
+
+export interface AdminGroupMemberResult {
+  groupId: string;
+  userId: string;
+  /** Whether the account belongs to the group now. */
+  member: boolean;
+  /** Whether the call changed it: false when the account already belonged to it (add) or did not (remove). */
+  changed: boolean;
+}
+
+export interface AdminRealmRolePage {
+  items: AdminRealmRole[];
+  nextCursor: string | null;
+}
+
+export interface AdminAccountRoleResult {
+  userId: string;
+  roleId: string;
+  /** Whether the account holds the role directly now. */
+  held: boolean;
+  /** Whether the call changed it: false when the account already held it (assign) or did not (remove). */
+  changed: boolean;
+}
+
+export interface AdminUserPage {
+  items: AdminUser[];
+  nextCursor: string | null;
+}
+
+export interface AdminUserCopiedLink {
+  /** The one-time link, its only copy: no later read, event or log line holds it. */
+  url: string;
+  expiresAt: string;
+}
+
+export interface AdminUserLinkCopied {
+  user: AdminUser;
+  link: AdminUserCopiedLink;
+}
+
+export interface AdminAccountVerification {
+  userId: string;
+  /** When the operator verified the account. */
+  verifiedAt: string;
+  /** How it was verified: operator, an admin's approved users.verify; operator_cli, the verify-account command on the server host. The set may grow. */
+  method: 'operator' | 'operator_cli';
+  /** Who verified it: the admin account for operator, the operating-system user for operator_cli, or null when the host named none. */
+  verifiedBy: string | null;
+}
+
+export interface AdminWebhookTestQueued {
+  /** The test event's id, which its delivery carries as the webhook-id header and as the body's id. */
+  eventId: string;
+}
+
+export interface AdminWebhookSubscriptionPage {
+  items: AdminWebhookSubscription[];
+  nextCursor: string | null;
+}
+
+export interface AdminWebhookDeliveryPage {
+  items: AdminWebhookDelivery[];
+  nextCursor: string | null;
+}
+
+export interface AdminWebhookRedeliveryQueued {
+  /** The delivery, pending again. */
+  deliveryId: string;
+  /** Its event: the webhook-id of every attempt, the same as before. */
+  eventId: string;
+  /** When its first attempt is due. */
+  nextAttemptAt: string;
+}
