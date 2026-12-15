@@ -3,6 +3,7 @@
  * (#710), against a realm in memory that checks the system client's key,
  * PKCE and the code as QAuth does (`src/testing/fake-realm.ts`).
  */
+import { createMemorySessionStore, type SessionStore } from '@qauth-labs/node';
 import type { JWK } from 'jose';
 import { beforeEach, describe, expect, it } from 'vitest';
 
@@ -51,6 +52,7 @@ async function setup(
     readonly withoutMetadata?: readonly string[];
     readonly publicOrigin?: string;
     readonly fetch?: (input: string | URL | Request, init?: RequestInit) => Promise<Response>;
+    readonly store?: SessionStore;
   } = {}
 ): Promise<Setup> {
   const realm = await createFakeRealm({
@@ -74,6 +76,7 @@ async function setup(
     fetch: options.fetch ?? realm.fetch,
     log,
     clientAddress: () => '203.0.113.7',
+    ...(options.store === undefined ? {} : { store: options.store }),
   });
   const seen: Seen[] = [];
   return {
@@ -389,8 +392,24 @@ describe('the sign-out (#710)', () => {
     ).toBeDefined();
   });
 
-  it('clears the cookie and lands on the sign-in page when there is no session', async () => {
+  it("with no session, clears the cookie and still ends the realm's sign-in, with no hint", async () => {
     const s = await setup();
+    const out = await s.send('logout', `${PORTAL}${LOGOUT_PATH}`, {
+      method: 'POST',
+      headers: { origin: PORTAL, cookie: `${s.auth.cookieName}=${'x'.repeat(43)}` },
+    });
+    expect(out.status).toBe(303);
+    const location = new URL(out.headers.get('location') ?? '');
+    expect(`${location.origin}${location.pathname}`).toBe(`${ISSUER}/oauth/end-session`);
+    expect(location.searchParams.get('id_token_hint')).toBeNull();
+    expect(location.searchParams.get('client_id')).toBe('system');
+    expect(location.searchParams.get('post_logout_redirect_uri')).toBe(`${PORTAL}/login`);
+    expect(out.headers.getSetCookie().join()).toMatch(/Max-Age=0/);
+    expect(s.realm.revokedTokens()).toHaveLength(0);
+  });
+
+  it('with no session and no end-session endpoint, lands on the sign-in page', async () => {
+    const s = await setup({ withoutMetadata: ['end_session_endpoint'] });
     const out = await s.send('logout', `${PORTAL}${LOGOUT_PATH}`, {
       method: 'POST',
       headers: { origin: PORTAL },
@@ -398,6 +417,24 @@ describe('the sign-out (#710)', () => {
     expect(out.status).toBe(303);
     expect(out.headers.get('location')).toBe('/login');
     expect(out.headers.getSetCookie().join()).toMatch(/Max-Age=0/);
+  });
+
+  it('fails, rather than clearing the cookie, when the session store cannot be read', async () => {
+    const store = createMemorySessionStore();
+    const s = await setup({
+      store: {
+        ...store,
+        get: () => Promise.reject(new Error('the store is down')),
+      },
+    });
+    await expect(
+      s.auth.logout(
+        new Request(`${PORTAL}${LOGOUT_PATH}`, {
+          method: 'POST',
+          headers: { origin: PORTAL, cookie: `${s.auth.cookieName}=${'x'.repeat(43)}` },
+        })
+      )
+    ).rejects.toThrow('the store is down');
   });
 });
 

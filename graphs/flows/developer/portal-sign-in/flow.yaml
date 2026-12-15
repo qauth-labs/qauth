@@ -154,6 +154,8 @@ failures:
   checkingSignedIn:
     from: realmUserinfo
     refused: [invalid_token, insufficient_scope, server_error, network_error]
+  findingEndSessionWithoutSession:
+    { from: realmDiscovery, unavailable: [discovery_failed, network_error] }
   findingEndSession: { from: realmDiscovery, unavailable: [discovery_failed, network_error] }
   revokingTokens: { from: realmRevocation, refused: [revocation_failed, network_error] }
   droppingSession: { from: sessionStore, server: [server_error] }
@@ -435,7 +437,9 @@ states:
 
   checkingSignOut:
     title: Check the sign-out post
-    description: "It must come from the portal's own pages: another site cannot sign the developer out."
+    description: >-
+      It must come from the portal's own pages: another site cannot sign the developer out. A session store that
+      cannot be read fails the request, rather than clearing the cookie while the session stays live.
     source: apps/developer-portal/src/server/portal-auth.ts:286
     always:
       - guard: notSetUp
@@ -447,12 +451,29 @@ states:
         say: "the post is not from the portal's own pages"
         source: apps/developer-portal/src/server/portal-auth.ts:289
       - guard: noSession
-        target: signed_out.no_session
-        say: 'no session to end'
-        source: apps/developer-portal/src/server/portal-auth.ts:293
+        target: findingEndSessionWithoutSession
+        say: 'no session to end here'
+        source: apps/developer-portal/src/server/portal-auth.ts:295
       - target: findingEndSession
         say: "the post is from the portal's own pages, with a live session"
-        source: apps/developer-portal/src/server/portal-auth.ts:296
+        source: apps/developer-portal/src/server/portal-auth.ts:305
+
+  findingEndSessionWithoutSession:
+    title: "Find the realm's end-session endpoint for a sign-out with no session"
+    description: >-
+      No session here to end (it lapsed, or the portal restarted), but the realm's own sign-in may be live: the browser
+      goes to the realm's end_session_endpoint with the client and <portal>/login as post_logout_redirect_uri, and no
+      id_token_hint, so the realm asks it to confirm before it ends anything.
+    source: apps/developer-portal/src/server/portal-auth.ts:300
+    invoke: { external: realmDiscovery }
+    on:
+      DONE:
+        target: signed_out.no_session
+        say: 'the realm publishes an end-session endpoint'
+      FAIL.unavailable:
+        target: signed_out.no_session_no_end_session
+        say: 'the realm publishes none, or its discovery document cannot be read: the portal logs it'
+        source: apps/developer-portal/src/server/portal-auth.ts:302
 
   findingEndSession:
     title: "Find the realm's end-session endpoint"
@@ -483,7 +504,7 @@ states:
       FAIL.refused:
         target: droppingSession
         say: 'the revocation fails: the session ends all the same, and the portal logs that it could not revoke'
-        source: apps/developer-portal/src/server/portal-auth.ts:297
+        source: apps/developer-portal/src/server/portal-auth.ts:306
 
   droppingSession:
     title: Drop the session
@@ -496,11 +517,11 @@ states:
       FAIL.server:
         target: server_error.session_store_sign_out
         say: 'the store cannot drop it: the route throws, and the request fails'
-        source: apps/developer-portal/src/server/portal-auth.ts:296
+        source: apps/developer-portal/src/server/portal-auth.ts:305
 
   answeringSignOut:
     title: Send the browser on, signed out
-    source: apps/developer-portal/src/server/portal-auth.ts:301
+    source: apps/developer-portal/src/server/portal-auth.ts:310
     always:
       - guard: hasEndSession
         target: signed_out.end_session
@@ -740,7 +761,7 @@ states:
   signed_out.end_session:
     type: final
     title: "Send the signed-out browser to the realm's end-session endpoint"
-    source: apps/developer-portal/src/server/portal-auth.ts:301
+    source: apps/developer-portal/src/server/portal-auth.ts:310
     response:
       status: 303
       headers:
@@ -754,7 +775,7 @@ states:
     type: final
     title: Send the signed-out browser to the sign-in page
     description: 'The realm publishes no end-session endpoint: its own session is left as it is.'
-    source: apps/developer-portal/src/server/portal-auth.ts:301
+    source: apps/developer-portal/src/server/portal-auth.ts:310
     response:
       status: 303
       headers:
@@ -764,8 +785,22 @@ states:
 
   signed_out.no_session:
     type: final
+    title: "Send a sign-out with no session to end to the realm's end-session endpoint"
+    source: apps/developer-portal/src/server/portal-auth.ts:303
+    response:
+      status: 303
+      headers:
+        Location: >-
+          the realm's end_session_endpoint, with client_id=<PORTAL_CLIENT_ID, system by default> and
+          post_logout_redirect_uri=<portal>/login, and no id_token_hint
+        Set-Cookie: the session cookie cleared
+        Cache-Control: no-store
+
+  signed_out.no_session_no_end_session:
+    type: final
     title: Send a sign-out with no session to end to the sign-in page
-    source: apps/developer-portal/src/server/portal-auth.ts:294
+    description: 'The realm publishes no end-session endpoint, or cannot be asked: its own session is left as it is.'
+    source: apps/developer-portal/src/server/portal-auth.ts:303
     response:
       status: 303
       headers:
@@ -821,7 +856,7 @@ states:
     type: final
     title: Fail a sign-out whose session cannot be dropped
     description: 'The route throws; the server answers 500 Internal Server Error with no body and logs the error.'
-    source: apps/developer-portal/src/server/portal-auth.ts:296
+    source: apps/developer-portal/src/server/portal-auth.ts:305
     response:
       status: 500
       headers: {}
@@ -877,6 +912,8 @@ assertions:
     say: 'The sign-in page sends on to the dashboard only a browser with a live session'
     source: apps/developer-portal/src/routes/login.tsx:22
   - id: sign-out-only-from-the-portal
-    never: "state in ['signed_out.end_session', 'signed_out.no_end_session'] and origin == 'foreign'"
+    never: >-
+      state in ['signed_out.end_session', 'signed_out.no_end_session', 'signed_out.no_session',
+      'signed_out.no_session_no_end_session'] and origin == 'foreign'
     say: "A session ends only by a post from the portal's own pages"
     source: apps/developer-portal/src/server/portal-auth.ts:289

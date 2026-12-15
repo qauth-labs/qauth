@@ -289,9 +289,18 @@ export function createPortalAuth(options: PortalAuthOptions): PortalAuth {
       if (!isOwnOriginPost(request, settings.publicOrigin)) {
         return plain(403, 'A sign-out is posted from the portal itself.');
       }
-      const session = await sessions.get(request).catch(() => undefined);
+      // A store that cannot be read fails the request: clearing the cookie
+      // would leave the session, and its refresh token, live.
+      const session = await sessions.get(request);
       if (session === undefined) {
-        return seeOther(SIGNED_OUT_PATH, [sessions.clearCookie()]);
+        // No session here (it lapsed, or the portal restarted): the realm's
+        // sign-in still ends. With no ID token to hint, the realm asks the
+        // browser to confirm, then sends it back to the sign-in page.
+        const url = await client
+          .endSessionUrl({ postLogoutRedirectUri: signedOutUrl })
+          .catch(() => undefined);
+        if (url === undefined) log('warn', "a sign-out could not reach the realm's end-session");
+        return seeOther(url ?? SIGNED_OUT_PATH, [sessions.clearCookie()]);
       }
       const result = await sessions.logout(session, { postLogoutRedirectUri: signedOutUrl });
       if (!result.revoked) log('warn', 'a sign-out could not revoke its refresh token');
@@ -386,9 +395,7 @@ let configured: { readonly auth: PortalAuth | undefined } | undefined;
  */
 export function portalAuth(): PortalAuth | undefined {
   if (configured === undefined) {
-    const settings = readPortalSettings(rawPortalSettings(), (path) =>
-      readFileSync(path, 'utf8')
-    );
+    const settings = readPortalSettings(rawPortalSettings(), (path) => readFileSync(path, 'utf8'));
     configured = { auth: settings === undefined ? undefined : createPortalAuth({ settings }) };
   }
   return configured.auth;

@@ -51,9 +51,12 @@ stays in the portal server's session store, and the browser holds only a session
   taken (`apps/developer-portal/src/server/portal-auth.ts:289`); any other gets `403`. The
   server revokes the refresh token at `/oauth/revoke` with a client assertion, drops the session,
   clears the cookie, and sends the browser to the realm's end-session endpoint with the ID token
-  as `id_token_hint` (`apps/developer-portal/src/server/portal-auth.ts:296`). The realm ends its
+  as `id_token_hint` (`apps/developer-portal/src/server/portal-auth.ts:310`). The realm ends its
   own session there at once and sends the browser back to `/login`, so the next sign-in asks for
-  the password again.
+  the password again. A sign-out with no session left in the portal (it lapsed, or the portal
+  restarted) still sends the browser to the end-session endpoint, without a hint: the realm asks
+  it to confirm, then ends its sign-in. A session store that cannot be read fails the sign-out
+  rather than clearing the cookie.
 
 The session store is in memory. A restart signs every developer out, and a portal of more than
 one instance needs sticky sessions.
@@ -67,7 +70,7 @@ access token, and redirects to `/login` when it returns `null`
 
 With sign-in set up, the portal checks the system client's row before it listens
 (`apps/developer-portal/src/node-entry.ts:75`; `checkClientRow` at
-`apps/developer-portal/src/server/portal-auth.ts:322`). It reads the realm's discovery document,
+`apps/developer-portal/src/server/portal-auth.ts:331`). It reads the realm's discovery document,
 which must name a revocation and an end-session endpoint, and then revokes a random token with a
 client assertion. The realm answers `200` for a token it does not know, and `invalid_client` when
 the row does not take the portal's key: another key, another authentication method, or no such
