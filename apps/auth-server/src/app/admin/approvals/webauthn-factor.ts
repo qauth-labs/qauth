@@ -4,9 +4,9 @@ import { canonicalizeJson } from '@qauth-labs/fastify-plugin-db';
 import {
   createPasskeyProvider,
   WEBAUTHN_PROVIDER_TYPE,
+  type WebAuthnChallengeStore,
   webauthnCredentialDataAfterAssertion,
   webauthnCredentialDataSchema,
-  type WebAuthnChallengeStore,
   type WebAuthnProvider,
   type WebAuthnRawClaims,
   WebAuthnRejection,

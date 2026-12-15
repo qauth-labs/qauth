@@ -7,7 +7,7 @@ import type {
 import type { FastifyInstance } from 'fastify';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { softPasskey, type SoftPasskey } from '../../../testing/soft-passkey';
+import { type SoftPasskey, softPasskey } from '../../../testing/soft-passkey';
 import { ApprovalFactorError, type ApprovalForFactor, type Approver } from './factor';
 import {
   approvalTransactionOf,
@@ -132,7 +132,8 @@ function setup(holders: readonly (Approver & { realmRpId?: string })[] = [alice,
     challenge: { challenge: string },
     passkey: SoftPasskey,
     options: { userVerified?: boolean } = {}
-  ): unknown => JSON.parse(passkey.assert({ challenge: challenge.challenge, rpId: RP_ID }, options));
+  ): unknown =>
+    JSON.parse(passkey.assert({ challenge: challenge.challenge, rpId: RP_ID }, options));
   return {
     factor,
     rows,
