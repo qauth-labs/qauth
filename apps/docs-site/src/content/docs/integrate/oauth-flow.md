@@ -348,9 +348,12 @@ An [unclaimed account](/operate/accounts/#unclaimed-accounts) does not keep
 its address: an account its own password created, whose address nobody ever
 proved. The right code ends it, and the registration goes on as for a new
 address: once the new password passes, the old account is ended and the person
-gets a new account with a new `sub`, never linked to the old one. A client that signed the old account in gets a back-channel logout
-for its `sub`, if it registered a back-channel logout URI, and its tokens stop
-working ([#641](https://github.com/qauth-labs/qauth/issues/641)).
+gets a new account with a new `sub`, never linked to the old one. A client that
+signed the old account in gets a back-channel logout for its `sub`, if it
+registered a back-channel logout URI. Its refresh tokens stop working, and so
+does every check QAuth makes (introspection, userinfo); an access token a
+resource server validates locally stays valid until it expires
+([#641](https://github.com/qauth-labs/qauth/issues/641)).
 
 A registration is not a sign-in: QAuth starts no browser session, and the ID
 token carries no `auth_time` and no `amr`. A request for a dangerous scope asks

@@ -2681,9 +2681,13 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
      * it passes, the unclaimed account is ended, and the account is created
      * in one write, with the id the end named for it. Only then: a person
      * who leaves before the password loses nothing, and the address is never
-     * free for long. An account the end kept, or another that took the
-     * address meanwhile, ends the transaction (`registration_conflict`); an
-     * unclaimed account already gone (an earlier round of this transaction
+     * free for long. An account the end kept, or one that took the address
+     * between the last read and the write, ends the transaction
+     * (`registration_conflict`). A registration reads the address's holder
+     * again on every round: an unclaimed account that took the address after
+     * the proof is named and ended like any other, since this transaction
+     * proved the mailbox (ADR-017 Decision 8), and a claimed one sends the
+     * person to sign in. An unclaimed account already gone (an earlier round of this transaction
      * ended it, and the write after it failed) leaves the address free to
      * register. It completes with no `amr` and no `auth_time` (ADR-017
      * Decision 10).

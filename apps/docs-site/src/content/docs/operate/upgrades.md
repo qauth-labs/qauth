@@ -2981,7 +2981,8 @@ GRANT EXECUTE ON FUNCTION "users_end_unclaimed"(uuid, uuid, varchar) TO <web_rol
 ```
 
 Without them, a registration or a reset of an unclaimed account's address
-fails at its code with `500`, logs `permission denied`, and changes nothing.
+fails once its new password passes: the page says the service is unavailable,
+the log says `permission denied`, and nothing changes.
 
 ## Upgrading within 1.x
 
