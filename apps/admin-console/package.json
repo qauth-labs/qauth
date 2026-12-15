@@ -7,6 +7,8 @@
     "**/*.css"
   ],
   "dependencies": {
+    "@qauth-labs/admin": "workspace:*",
+    "@qauth-labs/node": "workspace:*",
     "@qauth-labs/ui": "workspace:*",
     "@tanstack/react-router": "catalog:",
     "@tanstack/react-start": "catalog:",
@@ -20,6 +22,7 @@
     "@types/react": "catalog:",
     "@types/react-dom": "catalog:",
     "@vitejs/plugin-react": "catalog:",
+    "jose": "catalog:",
     "parse5": "catalog:",
     "tailwindcss": "catalog:",
     "typescript": "catalog:",

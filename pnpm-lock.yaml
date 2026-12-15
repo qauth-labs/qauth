@@ -535,6 +535,12 @@ importers:
 
   apps/admin-console:
     dependencies:
+      '@qauth-labs/admin':
+        specifier: workspace:*
+        version: link:../../libs/sdk/admin
+      '@qauth-labs/node':
+        specifier: workspace:*
+        version: link:../../libs/sdk/node
       '@qauth-labs/ui':
         specifier: workspace:*
         version: link:../../libs/ui
@@ -569,6 +575,9 @@ importers:
       '@vitejs/plugin-react':
         specifier: 'catalog:'
         version: 6.3.1(vite@8.4.1(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.0))
+      jose:
+        specifier: 'catalog:'
+        version: 6.3.0
       parse5:
         specifier: 'catalog:'
         version: 8.1.1

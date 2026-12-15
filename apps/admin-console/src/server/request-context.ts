@@ -1,6 +1,8 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 
+import type { SignedInAdmin } from './console-auth';
 import type { Logger } from './log';
+import type { ConsoleSettings } from './settings';
 
 /**
  * What the server knows of the request it is answering, for the code that
@@ -29,6 +31,17 @@ export interface RequestContext {
   readonly nonce: string;
   /** Where the request's events are logged; each line names `traceId` itself. */
   readonly log: Logger;
+  /** The URL the request was made to, as the server received it. */
+  readonly url?: URL;
+  /**
+   * The admin the request's session cookie names, found on first ask and
+   * kept for the rest of the request; `undefined` when it names none. It
+   * holds the session's admin API client, which loaders call: never put it in
+   * what a loader answers, which the page carries to the browser.
+   */
+  readonly signedIn?: () => Promise<SignedInAdmin | undefined>;
+  /** The console's settings, when it signs admins in. */
+  readonly settings?: ConsoleSettings;
 }
 
 const storage = new AsyncLocalStorage<RequestContext>();

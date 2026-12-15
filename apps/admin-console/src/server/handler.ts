@@ -2,10 +2,20 @@ import { randomUUID } from 'node:crypto';
 
 import { installedLocales, resolveLocale } from '@qauth-labs/ui/i18n';
 
+import {
+  CALLBACK_PATH,
+  type ConsoleAuth,
+  LOGIN_PATH,
+  LOGOUT_PATH,
+  SIGNED_OUT_PATH,
+  type SignedInAdmin,
+} from './console-auth';
+import { isCsrfValue } from './csrf';
 import { errorResponse } from './error-document';
 import { newNonce, withHeaders, withSecurityHeaders } from './headers';
 import { consoleLogger, type Logger } from './log';
 import { runInRequest } from './request-context';
+import { createStepUp, type StepUp, stepUpInputOf } from './step-up';
 
 /** Where the client build's files are served: each one named by a hash of its content. */
 export const ASSET_PREFIX = '/assets/';
@@ -14,10 +24,20 @@ export const ASSET_PREFIX = '/assets/';
 export const HEALTH_PATH = '/health';
 
 /**
- * Where TanStack Start answers server functions. The console defines none yet,
- * so nothing there reaches Start.
+ * Where TanStack Start answers server functions. The console's server code
+ * runs in its route loaders, on the server, and in its own step-up route
+ * below, so nothing there reaches Start.
  */
 export const SERVER_FN_PREFIX = '/_serverFn';
+
+/**
+ * The step-up function's route (`step-up.ts`): a `POST` of JSON from the
+ * console's own pages, with the page's check value.
+ */
+export const STEP_UP_PATH = '/actions/step-up';
+
+/** The largest body the step-up function reads: an operation's request. */
+export const MAX_STEP_UP_BODY_BYTES = 64 * 1024;
 
 /** One stretch of a path decoded as Start decodes it: `decodeURI`, escape by escape if that fails. */
 function decodeStretch(stretch: string): string {
@@ -63,10 +83,10 @@ export function reachesServerFunctions(pathname: string): boolean {
 }
 
 /**
- * The largest request body the console accepts: 1 MiB. It reads none today
- * (its pages answer `GET` and `HEAD`). A body declared larger gets `413` and
- * the connection closes; one with no declared length is never read: a `POST`
- * gets `405`, and a `GET`'s body is discarded unread.
+ * The largest request body the console accepts: 1 MiB. It reads two: the
+ * sign-out form and the step-up function's JSON, which takes 64 KiB at most.
+ * A body declared larger gets `413` and the connection closes; a `POST`
+ * anywhere else gets `405`, and a `GET`'s body is discarded unread.
  */
 export const MAX_REQUEST_BODY_BYTES = 1024 * 1024;
 
@@ -90,6 +110,32 @@ export interface ConsoleHandlerOptions {
    * ships (`installedLocales()`), English alone in 1.0.
    */
   readonly locales?: readonly string[];
+  /**
+   * The console's sign-in and sessions (`console-auth.ts`). Without it, no
+   * request is signed in and the sign-in routes answer `404`: a test of the
+   * signed-out pages leaves it out.
+   */
+  readonly auth?: ConsoleAuth;
+  /** The step-up function; one of its own, in this process's memory, by default. */
+  readonly stepUp?: StepUp;
+}
+
+const json = (status: number, body: unknown) =>
+  new Response(JSON.stringify(body), {
+    status,
+    headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' },
+  });
+
+/**
+ * Whether `request` comes from the console's own pages: its `Origin` is the
+ * console's, or, from a browser that sends none, `Sec-Fetch-Site` says the
+ * same origin. A post with neither is refused: every browser the console
+ * supports sends one of them.
+ */
+function fromOwnPages(request: Request, origin: string): boolean {
+  const given = request.headers.get('origin');
+  if (given !== null) return given === origin;
+  return request.headers.get('sec-fetch-site') === 'same-origin';
 }
 
 const plain = (status: number, body: string, headers: Record<string, string> = {}) =>
@@ -108,26 +154,32 @@ const plain = (status: number, body: string, headers: Record<string, string> = {
  *
  * 1. A body declared larger than 1 MiB gets `413`, before anything reads it
  *    (srvx also stops a body that streams past the limit).
- * 2. Any method but `GET` and `HEAD` gets `405`: the console has no form and
- *    no server function yet.
+ * 2. A `POST` is taken at the sign-out route and the step-up function's
+ *    only; any other method but `GET` and `HEAD` gets `405`.
  * 3. `GET /health` answers `200` for the container's health check.
  * 4. A path under `/assets/` is a file of the client build, served
  *    `immutable` by `assets`; a missing one gets a `404` page with
  *    `no-store`, never a cached miss.
  * 5. A path under `/_serverFn` gets the `404` page, percent-encoded or not:
  *    Start's endpoint for server functions is left unreached.
- * 6. Everything else is a page: `render` answers it, `no-store`. A protected
- *    page redirects to the signed-out page while the request has no session
- *    (`src/session.ts`). A page that fails gets a `500` error page and a log
- *    line.
+ * 6. The sign-in routes (`console-auth.ts`): `GET /auth/login` and
+ *    `GET /auth/callback`, and `POST /auth/logout`, which must come from the
+ *    console's own pages (`Origin`) and carry the session's check value.
+ * 7. `POST /actions/step-up`, the step-up function (`step-up.ts`): JSON of
+ *    64 KiB at most, from the console's own pages, with the session's check
+ *    value; it answers JSON.
+ * 8. Everything else is a page: `render` answers it, `no-store`. A signed-in
+ *    page redirects to the signed-out page while the request has no session.
+ *    A page that fails gets a `500` error page and a log line.
  *
  * Every answer, whichever rule gave it, carries the security headers of
  * `headers.ts`, with a nonce made for it alone; a rule that throws gives the
  * `500` error page and a log line. Each request runs in its own
  * request context (`request-context.ts`) with that nonce, a fresh trace
- * id, which an error page shows and the log lines carry, and the locale its
- * pages are shown in: the first language of its `Accept-Language` the console
- * has installed, else English.
+ * id, which an error page shows and the log lines carry, the locale its
+ * pages are shown in (the first language of its `Accept-Language` the console
+ * has installed, else English), and the admin its session cookie names,
+ * found when a page first asks.
  */
 export function createConsoleHandler(
   options: ConsoleHandlerOptions
@@ -136,6 +188,8 @@ export function createConsoleHandler(
   const makeTraceId = options.newTraceId ?? randomUUID;
   const makeNonce = options.newNonce ?? newNonce;
   const locales = options.locales ?? installedLocales();
+  const { auth } = options;
+  const stepUp = options.stepUp ?? createStepUp();
 
   return (request) => {
     const traceId = makeTraceId();
@@ -144,10 +198,23 @@ export function createConsoleHandler(
       acceptLanguage: request.headers.get('accept-language'),
       installed: locales,
     });
-    return runInRequest({ traceId, locale, nonce, log }, async () => {
+    let signedIn: Promise<SignedInAdmin | undefined> | undefined;
+    const context = {
+      traceId,
+      locale,
+      nonce,
+      log,
+      url: new URL(request.url),
+      signedIn: () => {
+        signedIn ??= auth === undefined ? Promise.resolve(undefined) : auth.signedIn(request);
+        return signedIn;
+      },
+      ...(auth === undefined ? {} : { settings: auth.settings }),
+    };
+    return runInRequest(context, async () => {
       let response: Response;
       try {
-        response = await answer(request, traceId, locale);
+        response = await answer(request, traceId, locale, context.signedIn);
       } catch (error) {
         // A fault of a rule itself, not of a page: the request still gets the
         // error page, with the headers every answer carries.
@@ -161,7 +228,12 @@ export function createConsoleHandler(
     });
   };
 
-  async function answer(request: Request, traceId: string, locale: string): Promise<Response> {
+  async function answer(
+    request: Request,
+    traceId: string,
+    locale: string,
+    signedIn: () => Promise<SignedInAdmin | undefined>
+  ): Promise<Response> {
     const { pathname } = new URL(request.url);
 
     const declaredLength = Number(request.headers.get('content-length'));
@@ -171,8 +243,17 @@ export function createConsoleHandler(
       return plain(413, 'Request body too large.', { connection: 'close' });
     }
 
+    const posts = pathname === LOGOUT_PATH || pathname === STEP_UP_PATH;
+    if (request.method === 'POST' && posts) {
+      return pathname === LOGOUT_PATH
+        ? signOut(request, traceId, locale, signedIn)
+        : runStepUp(request, traceId, signedIn);
+    }
     if (request.method !== 'GET' && request.method !== 'HEAD') {
-      return plain(405, 'Method not allowed.', { allow: 'GET, HEAD', connection: 'close' });
+      return plain(405, 'Method not allowed.', {
+        allow: posts ? 'POST' : 'GET, HEAD',
+        connection: 'close',
+      });
     }
 
     if (pathname === HEALTH_PATH) return plain(200, 'ok');
@@ -183,6 +264,13 @@ export function createConsoleHandler(
 
     if (reachesServerFunctions(pathname)) {
       return errorResponse('not-found', 404, traceId, locale);
+    }
+
+    if (pathname === LOGIN_PATH || pathname === CALLBACK_PATH) {
+      if (auth === undefined || request.method !== 'GET') {
+        return errorResponse('not-found', 404, traceId, locale);
+      }
+      return pathname === LOGIN_PATH ? auth.login(request) : auth.callback(request);
     }
 
     let response: Response;
@@ -201,4 +289,91 @@ export function createConsoleHandler(
     }
     return withHeaders(response, { 'cache-control': 'no-store' });
   }
+
+  /** `POST /auth/logout`: from the console's own pages, with the session's check value. */
+  async function signOut(
+    request: Request,
+    traceId: string,
+    locale: string,
+    signedIn: () => Promise<SignedInAdmin | undefined>
+  ): Promise<Response> {
+    if (auth === undefined) return errorResponse('not-found', 404, traceId, locale);
+    if (!fromOwnPages(request, auth.settings.publicOrigin)) {
+      return plain(403, 'Forbidden.', { connection: 'close' });
+    }
+    const admin = await signedIn();
+    if (admin === undefined) {
+      return new Response(null, {
+        status: 303,
+        headers: { location: SIGNED_OUT_PATH, 'cache-control': 'no-store' },
+      });
+    }
+    const form = new URLSearchParams(await request.text());
+    if (!isCsrfValue(auth.settings.sessionSecret, admin.session.id, form.get('csrf'))) {
+      return plain(403, 'Forbidden.');
+    }
+    return auth.logout(admin);
+  }
+
+  /** `POST /actions/step-up`: the step-up function, for the console's own pages. */
+  async function runStepUp(
+    request: Request,
+    traceId: string,
+    signedIn: () => Promise<SignedInAdmin | undefined>
+  ): Promise<Response> {
+    if (auth === undefined) return json(404, { kind: 'refused', status: 404, code: 'not_found' });
+    if (!fromOwnPages(request, auth.settings.publicOrigin)) {
+      return json(403, { kind: 'refused', status: 403, code: 'forbidden' });
+    }
+    if (!/^application\/json(?:\s*;|$)/i.test(request.headers.get('content-type') ?? '')) {
+      return json(415, { kind: 'refused', status: 415, code: 'unsupported_media_type' });
+    }
+    if (Number(request.headers.get('content-length')) > MAX_STEP_UP_BODY_BYTES) {
+      return json(413, { kind: 'refused', status: 413, code: 'payload_too_large' });
+    }
+    const admin = await signedIn();
+    if (admin === undefined) return json(401, { kind: 'signedOut' });
+    const text = await request.text();
+    if (text.length > MAX_STEP_UP_BODY_BYTES) {
+      return json(413, { kind: 'refused', status: 413, code: 'payload_too_large' });
+    }
+    let body: unknown;
+    try {
+      body = JSON.parse(text);
+    } catch {
+      body = undefined;
+    }
+    const csrf =
+      typeof body === 'object' && body !== null
+        ? (body as Record<string, unknown>)['csrf']
+        : undefined;
+    if (!isCsrfValue(auth.settings.sessionSecret, admin.session.id, csrf)) {
+      return json(403, { kind: 'refused', status: 403, code: 'forbidden' });
+    }
+    const input = stepUpInputOf(body);
+    if (input === undefined)
+      return json(400, { kind: 'refused', status: 400, code: 'bad_request' });
+    // The page sends its own path: it sends no Referer (`Referrer-Policy: no-referrer`).
+    const returnTo = returnPathOf((body as Record<string, unknown>)['returnTo']);
+    const result = await stepUp.run(admin.admin, admin.session.id, input, returnTo);
+    if (result.kind === 'refused' && result.status >= 500) {
+      log('error', 'a security operation failed', {
+        traceId,
+        status: result.status,
+        code: result.code,
+        upstreamTraceId: result.traceId,
+      });
+    }
+    return json(200, result);
+  }
+}
+
+/**
+ * `value` when it is a path of the console (`/` and no second slash or
+ * backslash after it, nothing but printable ASCII), else `/`: where a new
+ * sign-in comes back to. The node SDK checks it again when the sign-in starts.
+ */
+export function returnPathOf(value: unknown): string {
+  if (typeof value !== 'string' || value.length > 512) return '/';
+  return /^\/(?![/\\])[\x21-\x7e]*$/.test(value) && !value.includes('\\') ? value : '/';
 }
