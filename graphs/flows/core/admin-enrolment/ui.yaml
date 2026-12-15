@@ -1,0 +1,283 @@
+# The admin enrolment screens (#622; ADR-019 Decision 7, ADR-020 §3 and §5, ADR-021 Decision 4): the page the one-time
+# URL opens, the admin_enrolment step of this flow and the pages an enrolment ends on, as the reference ceremony app
+# draws them (apps/ceremony-app/src/components/admin-enrolment-page.tsx, apps/ceremony-app/src/screens/admin-enrolment,
+# and the error page, apps/ceremony-app/src/routes/error.tsx). Written with the screens, before their visual baselines.
+#
+# - The first page, /ui/admin-enrolment, is the flow's idle state: it is the page whose button posts the token to the
+#   auth server (START). The token is in the URL's fragment, which no request carries, so the server render never sees
+#   it. The page's script (apps/ceremony-app/src/enhance/admin-enrolment.js) reads it, takes it out of the address bar
+#   and the history entry, puts it in the form's one hidden field and only then shows "Continue". Nothing starts on
+#   load, so a link scanner that runs scripts starts nothing: the person presses "Continue". The page needs JavaScript,
+#   so it has no `script`. Without it the page says so and shows no button ("This page needs JavaScript"), and the
+#   script hides that note as soon as it runs; a link with no token, or one that is not a token, shows the "incomplete"
+#   note instead of the button. The flow has no variable for either (the token it reads is the one the post carries),
+#   so the graph draws all three wherever the page is.
+# - The step page registers the account's first passkey. The account has no password and never gets one, so the step has
+#   no alternative and cannot be declined: "Register a passkey" and "Cancel" are the whole page. The 7-day note is on
+#   both pages, before anything is made: once the passkey is stored, the account cannot approve another admin's request
+#   for 7 days (two-admin rule 3, ADR-019 Decision 7). The passkey has no name here, as the step's answer takes none.
+#   "Register a passkey" runs the registration with the options the read holds and the user entity of the personal data
+#   (apps/ceremony-app/src/enhance/passkey.js); the screen never chooses the relying party. "Cancel" ends the
+#   interaction and stores nothing: the enrolment link works until it expires.
+# - The error line is drawn where the flow holds a refused registration (ceremony: refused), a credential id the realm
+#   already holds or a changed RP ID (storing: held, rpIdChanged): each is the step again with the same line and a new
+#   ceremony. The flow cannot tell that step from the first view, so the line shows in every situation where one of them
+#   holds.
+# - Not drawn, because none is a state or a variable of this flow: the ceremony button's states (waiting for the
+#   device, cancelled, timed out, failed, and the note that the browser cannot create passkeys here), which the passkey
+#   script shows and which each point at "Cancel" and the link again later or on another device (flows/core/passkey
+#   draws the same); and the language picker under the step page and the error page (#1365), which the ceremony app
+#   draws only while it has more than one locale installed. The picker answers no step: its form posts the chosen
+#   language with the step's CSRF value to the Interaction API (interactions.locale.set), which keeps it on the
+#   interaction, and the same step is shown again in that language. It moves this flow to no other state.
+# - Every page an enrolment ends on or is refused on, in a realm that names its ceremony app's error page
+#   (errorPage: named), is the one page of ADR-020 §3: a heading, one sentence, one next action and the trace id the
+#   auth server logged the request under. The page reads its words from the query's code and its facts alone
+#   (enrolled for a finished enrolment), and builds no link, form or redirect from any of them. A refused link is one
+#   page whatever the cause. Not drawn: the pages of a realm with no error page (errorPage: none), which are the auth
+#   server's (apps/auth-server/src/app/helpers/admin-enrolment.ts), and the button that copies the trace id, which needs
+#   JavaScript.
+schema: delurio-graph/0
+kind: ui
+id: core.admin-enrolment
+flow: core.admin-enrolment
+status: proposed
+title: The admin enrolment screens
+catalog: catalog/en.json
+locales: [en]
+samples:
+  traceId: 7f3a9c1e-2b4d-4e6f-8a0b-1c2d3e4f5a6b
+task: { key: AdminEnrolment.task }
+changes: { key: AdminEnrolment.changes }
+
+nodes:
+  # /ui/admin-enrolment, the page the enrolment URL opens.
+  startPage:
+    type: page
+    component: Page
+    in: [idle]
+    frame: never
+    source: apps/ceremony-app/src/components/admin-enrolment-page.tsx
+  startHeading:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: AdminEnrolment.start.heading }
+    in: [idle]
+    source: apps/ceremony-app/src/components/admin-enrolment-page.tsx
+  startLead:
+    type: text
+    component: Text
+    text: { key: AdminEnrolment.start.lead }
+    in: [idle]
+    source: apps/ceremony-app/src/components/admin-enrolment-page.tsx
+  startWaitNote:
+    type: alert
+    component: Alert
+    role: status
+    name: { key: AdminEnrolment.wait.title }
+    text: { key: AdminEnrolment.wait.description }
+    in: [idle]
+    source: apps/ceremony-app/src/components/admin-enrolment-page.tsx
+  # Shown where the script did not run; the script hides it.
+  noScriptNote:
+    type: alert
+    component: Alert
+    role: status
+    name: { key: AdminEnrolment.noScript.title }
+    text: { key: AdminEnrolment.noScript.description }
+    in: [idle]
+    source: apps/ceremony-app/src/components/admin-enrolment-page.tsx
+  # Shown by the script when the link holds no token, or one that is not a token.
+  missingNote:
+    type: alert
+    component: Alert
+    role: alert
+    name: { key: AdminEnrolment.missing.title }
+    text: { key: AdminEnrolment.missing.description }
+    in: [idle]
+    source: apps/ceremony-app/src/components/admin-enrolment-page.tsx
+  # Shown by the script once it has the token; the form posts the token as a plain HTML form.
+  continueButton:
+    type: action
+    component: Button
+    role: button
+    intent: confirm
+    name: { key: AdminEnrolment.continue }
+    text: { key: AdminEnrolment.continue }
+    emits: START
+    in: [idle]
+    source: apps/ceremony-app/src/components/admin-enrolment-page.tsx
+
+  # The step page.
+  stepPage:
+    type: page
+    component: Page
+    in: [showingStep, showingPersonal]
+    frame: never
+    source: apps/ceremony-app/src/screens/admin-enrolment/admin-enrolment-screen.tsx
+  stepHeading:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: AdminEnrolment.step.heading }
+    in: [showingStep, showingPersonal]
+    source: apps/ceremony-app/src/screens/admin-enrolment/admin-enrolment-screen.tsx
+  stepLead:
+    type: text
+    component: Text
+    text: { key: AdminEnrolment.step.lead }
+    in: [showingStep, showingPersonal]
+    source: apps/ceremony-app/src/screens/admin-enrolment/admin-enrolment-screen.tsx
+  stepWaitNote:
+    type: alert
+    component: Alert
+    role: status
+    name: { key: AdminEnrolment.wait.title }
+    text: { key: AdminEnrolment.wait.description }
+    in: [showingStep, showingPersonal]
+    source: apps/ceremony-app/src/screens/admin-enrolment/admin-enrolment-screen.tsx
+  registrationError:
+    type: alert
+    component: Alert
+    role: alert
+    text: { key: AdminEnrolment.error }
+    in: [showingStep, showingPersonal]
+    when: "ceremony == 'refused' or storing == 'held' or storing == 'rpIdChanged'"
+    source: apps/ceremony-app/src/screens/admin-enrolment/admin-enrolment-screen.tsx
+  # Shown by the passkey script once it finds WebAuthn; it takes the user entity of the personal read.
+  registerButton:
+    type: action
+    component: Button
+    role: button
+    intent: confirm
+    name: { key: AdminEnrolment.step.submit }
+    text: { key: AdminEnrolment.step.submit }
+    emits: ANSWER
+    in: [showingStep, showingPersonal]
+    source: apps/ceremony-app/src/screens/passkey/passkey-control.tsx
+  # A plain form: the interaction ends, nothing is stored, and the enrolment stays unspent.
+  cancelButton:
+    type: action
+    component: Button
+    role: button
+    intent: dismiss
+    name: { key: AdminEnrolment.step.cancel }
+    text: { key: AdminEnrolment.step.cancel }
+    emits: CANCEL
+    in: [showingStep, showingPersonal]
+    source: apps/ceremony-app/src/screens/admin-enrolment/admin-enrolment-screen.tsx
+
+  # The error page, one page for every ending below.
+  endPage:
+    type: page
+    component: Page
+    in:
+      - admin_enrolment_finished.enrolled
+      - status.error_page_enrolled
+      - admin_enrolment_finished.cancelled
+      - status.error_page_cancelled
+      - admin_enrolment_refused.at_start
+      - admin_enrolment_refused.spent
+      - status.error_page_refused
+    script: optional
+    frame: never
+    source: apps/ceremony-app/src/routes/error.tsx
+  enrolledHeading:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: AdminEnrolment.enrolled.title }
+    in: [admin_enrolment_finished.enrolled, status.error_page_enrolled]
+    source: apps/ceremony-app/src/components/ceremony-error.tsx
+  enrolledDescription:
+    type: text
+    component: Text
+    text: { key: AdminEnrolment.enrolled.description }
+    in: [admin_enrolment_finished.enrolled, status.error_page_enrolled]
+    source: apps/ceremony-app/src/components/ceremony-error.tsx
+  enrolledAction:
+    type: text
+    component: Text
+    text: { key: AdminEnrolment.enrolled.action }
+    in: [admin_enrolment_finished.enrolled, status.error_page_enrolled]
+    source: apps/ceremony-app/src/components/ceremony-error.tsx
+  cancelledHeading:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: AdminEnrolment.cancelled.title }
+    in: [admin_enrolment_finished.cancelled, status.error_page_cancelled]
+    source: apps/ceremony-app/src/components/ceremony-error.tsx
+  cancelledDescription:
+    type: text
+    component: Text
+    text: { key: AdminEnrolment.cancelled.description }
+    in: [admin_enrolment_finished.cancelled, status.error_page_cancelled]
+    source: apps/ceremony-app/src/components/ceremony-error.tsx
+  cancelledAction:
+    type: text
+    component: Text
+    text: { key: AdminEnrolment.cancelled.action }
+    in: [admin_enrolment_finished.cancelled, status.error_page_cancelled]
+    source: apps/ceremony-app/src/components/ceremony-error.tsx
+  refusedHeading:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: AdminEnrolment.refused.title }
+    in: [admin_enrolment_refused.at_start, admin_enrolment_refused.spent, status.error_page_refused]
+    source: apps/ceremony-app/src/components/ceremony-error.tsx
+  refusedDescription:
+    type: text
+    component: Text
+    text: { key: AdminEnrolment.refused.description }
+    in: [admin_enrolment_refused.at_start, admin_enrolment_refused.spent, status.error_page_refused]
+    source: apps/ceremony-app/src/components/ceremony-error.tsx
+  refusedAction:
+    type: text
+    component: Text
+    text: { key: AdminEnrolment.refused.action }
+    in: [admin_enrolment_refused.at_start, admin_enrolment_refused.spent, status.error_page_refused]
+    source: apps/ceremony-app/src/components/ceremony-error.tsx
+  traceLine:
+    type: text
+    component: Text
+    text: { key: AdminEnrolment.traceId, params: { traceId: traceId } }
+    in:
+      - admin_enrolment_finished.enrolled
+      - status.error_page_enrolled
+      - admin_enrolment_finished.cancelled
+      - status.error_page_cancelled
+      - admin_enrolment_refused.at_start
+      - admin_enrolment_refused.spent
+      - status.error_page_refused
+    source: libs/ui/src/primitives/error-page.tsx
+
+edges:
+  - { triggers: [continueButton, checkingOrigin] }
+  - { triggers: [registerButton, takingTurn] }
+  - { triggers: [cancelButton, takingCancel] }
+
+rules:
+  - id: nothing-starts-on-load
+    rule: >-
+      The enrolment page starts nothing by itself: the token is read from the URL's fragment, taken out of the address
+      bar and the history entry, and posted only when the person presses "Continue", so a link scanner that runs scripts
+      starts nothing (ADR-019 Decision 7).
+  - id: wait-before-anything-is-made
+    rule: >-
+      Both pages say, before the passkey is made, that the account cannot approve another admin's request for 7 days
+      once it is stored (the two-admin rule).
+  - id: no-password-no-other-way
+    rule: >-
+      The account has no password and never gets one: the step offers no other way to sign in and cannot be declined.
+      "Cancel" stores nothing, and the link works until it expires.
+  - id: one-refusal-page
+    rule: >-
+      A refused enrolment link is one page whatever the cause: unknown, damaged, used, expired or incomplete. It says
+      what may have happened, never which (ADR-020 §3).
+  - id: nothing-navigational-from-the-query
+    rule: >-
+      The error page builds no link, form or redirect from its query, and a value that is no result reads as the page
+      that claims nothing was stored, so a crafted URL cannot claim an enrolment (ADR-019 Decision 5).

@@ -6,9 +6,9 @@
 # - Written with the code, so every state cites it (`source:`): the start and the status page
 #   (apps/auth-server/src/app/routes/auth/admin-enrolment.ts), the rules (apps/auth-server/src/app/helpers/
 #   admin-enrolment.ts) and the Interaction API's answer and cancel (apps/auth-server/src/app/routes/interaction-api.ts).
-# - The ceremony app serves /ui/admin-enrolment, outside this repository: it reads the token from the fragment, which
-#   no request carries, and posts it as a form when the person presses its button. That page is out of view; this flow
-#   starts at its post.
+# - The ceremony app of this repository serves /ui/admin-enrolment: it reads the token from the fragment, which no
+#   request carries, and posts it as a form when the person presses its button. Its screens are the UI graph ui.yaml
+#   beside this file (#622); this flow starts at the page's post.
 # - The start only reads the token. One database transaction stores the passkey, spends the enrolment by its id, and
 #   records user.credential_added and admin.enrolment_completed; the first moves the admin grant's
 #   last_security_change_at, so the account cannot approve another admin's request for 7 days (two-admin rule 3).
@@ -33,8 +33,8 @@ scope:
     one enrolment URL, from the post of its token to the page the enrolment ends on, and the status page itself
   world: open # what is not drawn is not ruled out; only `outOfView` and `assertions` are binding
   outOfView:
-    - "the ceremony app's /ui/admin-enrolment page, which reads the fragment and posts the token, and its ceremony
-      page, which reads the step and runs navigator.credentials.create"
+    - "what the ceremony app's page scripts do in the browser (reading the fragment, navigator.credentials.create):
+      ui.yaml draws the pages' screens, not their scripts"
     - "the realm resolver, the rate limit (the authorization endpoint's budget, per client address and realm) and the
       body bound, which run before every state drawn here"
     - "the registration's own checks in the WebAuthn provider (flows/core/passkey): the challenge taken once, the RP ID

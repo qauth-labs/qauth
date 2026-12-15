@@ -1,0 +1,397 @@
+# The approval screens (#622; ADR-019 Decision 7, ADR-020 §3 and §5, ADR-021 Decision 4): the approval step of this
+# flow and the pages an approval ends on, as the reference ceremony app draws them
+# (apps/ceremony-app/src/screens/approval, apps/ceremony-app/src/enhance/approval.js and the error page,
+# apps/ceremony-app/src/routes/error.tsx). Written with the screens, before their visual baselines.
+#
+# - The page is one step, whose personal data the page's scripts read with the flow cookie. What the request is lives
+#   only there: the server render holds no operation, no requester and no note, and says so (showingStep: "The details
+#   of the change show here with JavaScript on"). The approval script then draws, once the personal read has come back
+#   (showingPersonal): the operation as its renderer showed it when the approval was filed (a headline, each line a
+#   label and a value, a value that replaces another with the old one beneath it, and the operation's name), whether
+#   the reader filed the request (ownRequest, which the flow holds as approver: requesterFirst or requesterDone), the
+#   requester's note apart from the operation as a quotation, and how many approvals the operation needs and holds.
+#   Every string is set as text, never as markup. The page reads no name of the requester: the server does not send one,
+#   so the page says only "You asked for this change" or "Another admin, or a service account, asked for this change".
+# - "Approve with a passkey" is drawn disabled and stays so until the operation is on the page, so no approval is given
+#   for an operation the page did not show (disabledIn: showingStep). It runs the passkey ceremony with the options the
+#   read holds (apps/ceremony-app/src/enhance/passkey.js) and posts decision=approve with the assertion; the screen
+#   never chooses the relying party. A refused assertion is the step again, with the error line and a new challenge.
+# - "Decline" is a plain form that posts decision=deny with the step's CSRF value: it works without JavaScript, and the
+#   approval is declined for good. "Decide later" is the interaction's cancel: nothing is decided, and the approval
+#   stays pending until it expires.
+# - The page needs JavaScript to be read (the operation is the page), so it has no `script`; "Decline" and "Decide
+#   later" are plain forms that work without it.
+# - The error line is drawn where the flow holds a refused assertion (giving: notVerified), which is the step after
+#   askingAfterRefusal; the flow cannot tell that step from the first view, so the line shows in every situation where
+#   the factor refused. The line says the same whatever the reason: a passkey that is wrong, spent or not verified, and
+#   one the two-admin rule's credential check refuses (those end the interaction instead, see the pages below).
+# - Not drawn, because none is a state or a variable of this flow: the ceremony button's states (waiting for the device,
+#   cancelled, timed out, failed, and the note that the browser cannot use passkeys here), which the passkey script
+#   shows and which each end by pointing at "Decline" (flows/core/passkey draws the same); the notice that the request
+#   has expired while the page was open, and the one that the change could not be shown, which the approval script
+#   shows (the interaction's expiry is out of view of this flow); the expiry line's countdown, which the script keeps
+#   current (the line is drawn with the time as the server render counted it); a value that is empty, which the page
+#   writes as "(empty)"; and the language picker under each page (#1365), which the ceremony app draws only while it has
+#   more than one locale installed. The picker answers no step: its form posts the chosen language with the step's CSRF
+#   value to the Interaction API (interactions.locale.set), which keeps it on the interaction, and the same step is
+#   shown again in that language. It moves this flow to no other state.
+# - Every page an approval ends on or is refused on, in a realm that names its ceremony app's error page
+#   (errorPage: named), is the one page of ADR-020 §3: a heading, one sentence, one next action and the trace id the
+#   auth server logged the request under. The page reads its words from the query's code and its facts alone (result
+#   for a finished approval, signed_in for a refused one), and builds no link, form or redirect from any of them. A
+#   refused link tells apart only a browser that is not signed in, which is told to sign in first. Not drawn: the pages
+#   of a realm with no error page (errorPage: none), which are the auth server's
+#   (apps/auth-server/src/app/helpers/approval-page.ts), and the button that copies the trace id, which needs JavaScript.
+schema: delurio-graph/0
+kind: ui
+id: core.approval
+flow: core.approval
+status: proposed
+title: The approval screens
+catalog: catalog/en.json
+locales: [en]
+samples:
+  realmId: 3b6f1c2e-5d4a-4f7b-9a1c-0e8d2b7a6c41
+  approvalId: c9a2e7d4-18b3-4a65-8f0d-52e1b6c3a790
+  id: keys.rotate
+  headline: Rotate the signing keys of the realm acme
+  label: Grace period
+  value: 7 days
+  before: 1 day
+  operation.fields:
+    - { label: Old keys kept for, value: 30 days, before: 14 days }
+    - { label: Grace period, value: 7 days, before: 1 day }
+  note: Scheduled rotation, ahead of the audit.
+  when: in 5 minutes
+  traceId: 7f3a9c1e-2b4d-4e6f-8a0b-1c2d3e4f5a6b
+task: { key: Approval.task }
+changes: { key: Approval.changes }
+
+nodes:
+  approvalPage:
+    type: page
+    component: Page
+    in: [showingStep, showingPersonal]
+    frame: never
+    source: apps/ceremony-app/src/screens/approval/approval-screen.tsx
+  heading:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: Approval.heading }
+    in: [showingStep, showingPersonal]
+    source: apps/ceremony-app/src/screens/approval/approval-screen.tsx
+  lead:
+    type: text
+    component: Text
+    text: { key: Approval.lead }
+    in: [showingStep, showingPersonal]
+    source: apps/ceremony-app/src/screens/approval/approval-screen.tsx
+  # Shown once the script has read whether the reader filed the request.
+  requesterOwn:
+    type: text
+    component: Text
+    text: { key: Approval.requester.own }
+    in: [showingPersonal]
+    when: "approver == 'requesterFirst' or approver == 'requesterDone'"
+    source: apps/ceremony-app/src/screens/approval/approval-screen.tsx
+  requesterOther:
+    type: text
+    component: Text
+    text: { key: Approval.requester.other }
+    in: [showingPersonal]
+    when: "approver == 'eligible' or approver == 'barred' or approver == 'stranger'"
+    source: apps/ceremony-app/src/screens/approval/approval-screen.tsx
+  assertionError:
+    type: alert
+    component: Alert
+    role: alert
+    text: { key: Approval.error }
+    in: [showingStep, showingPersonal]
+    when: "giving == 'notVerified'"
+    source: apps/ceremony-app/src/screens/approval/approval-screen.tsx
+  # In place of the operation, until the script has it; without JavaScript it stays.
+  pendingNote:
+    type: text
+    component: Text
+    text: { key: Approval.pending }
+    in: [showingStep]
+    source: apps/ceremony-app/src/screens/approval/approval-screen.tsx
+
+  # The operation, in the order the page draws it.
+  operationHeading:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: Approval.operation.heading }
+    in: [showingPersonal]
+    source: apps/ceremony-app/src/screens/approval/approval-screen.tsx
+  operationHeadline:
+    type: text
+    component: Text
+    text: { key: Approval.headline, params: { headline: headline } }
+    in: [showingPersonal]
+    source: apps/ceremony-app/src/screens/approval/approval-screen.tsx
+  fieldLabel:
+    type: text
+    component: Text
+    text: { key: Approval.field.label, params: { label: label } }
+    repeat: operation.fields
+    in: [showingPersonal]
+    source: apps/ceremony-app/src/enhance/approval.js
+  fieldValue:
+    type: text
+    component: Text
+    text: { key: Approval.field.value, params: { value: value } }
+    repeat: operation.fields
+    in: [showingPersonal]
+    source: apps/ceremony-app/src/enhance/approval.js
+  # Under a value the operation sets, on a line the operation says it replaces.
+  fieldBefore:
+    type: text
+    component: Text
+    text: { key: Approval.field.before, params: { value: before } }
+    repeat: operation.fields
+    in: [showingPersonal]
+    source: apps/ceremony-app/src/screens/approval/approval-screen.tsx
+  operationName:
+    type: text
+    component: Text
+    text: { key: Approval.operation.id, params: { id: id } }
+    in: [showingPersonal]
+    source: apps/ceremony-app/src/screens/approval/approval-screen.tsx
+  # The requester's own words, apart from the operation, drawn only when there is a note.
+  noteSource:
+    type: text
+    component: Text
+    text: { oneOf: [Approval.note.own, Approval.note.other] }
+    in: [showingPersonal]
+    source: apps/ceremony-app/src/screens/approval/approval-screen.tsx
+  noteText:
+    type: text
+    component: Text
+    text: { key: Approval.note.text, params: { note: note } }
+    in: [showingPersonal]
+    source: apps/ceremony-app/src/screens/approval/approval-screen.tsx
+  # By how many approvals the operation needs and holds: 1 and 0, 2 and 0, or 2 and 1.
+  approvalCount:
+    type: text
+    component: Text
+    text: { oneOf: [Approval.count.one, Approval.count.firstOfTwo, Approval.count.secondOfTwo] }
+    in: [showingPersonal]
+    source: apps/ceremony-app/src/screens/approval/approval-screen.tsx
+
+  expiresLine:
+    type: text
+    component: Text
+    text: { key: Approval.expires, params: { when: when } }
+    in: [showingStep, showingPersonal]
+    source: apps/ceremony-app/src/screens/approval/approval-screen.tsx
+  # Disabled until the operation is on the page; shown by the passkey script once it finds WebAuthn.
+  approveButton:
+    type: action
+    component: Button
+    role: button
+    intent: confirm
+    name: { key: Approval.approve }
+    text: { key: Approval.approve }
+    emits: ANSWER
+    in: [showingStep, showingPersonal]
+    disabledIn: [showingStep]
+    source: apps/ceremony-app/src/screens/approval/approval-screen.tsx
+  # A plain form: decision=deny, and no factor is needed to keep an operation from running.
+  declineButton:
+    type: action
+    component: Button
+    role: button
+    intent: dismiss
+    name: { key: Approval.decline }
+    text: { key: Approval.decline }
+    emits: ANSWER
+    in: [showingStep, showingPersonal]
+    source: apps/ceremony-app/src/screens/approval/approval-screen.tsx
+  declineHint:
+    type: text
+    component: Text
+    text: { key: Approval.decline.hint }
+    in: [showingStep, showingPersonal]
+    source: apps/ceremony-app/src/screens/approval/approval-screen.tsx
+  laterButton:
+    type: action
+    component: Button
+    role: button
+    intent: secondary
+    name: { key: Approval.later }
+    text: { key: Approval.later }
+    emits: CANCEL
+    in: [showingStep, showingPersonal]
+    source: apps/ceremony-app/src/screens/approval/approval-screen.tsx
+  laterHint:
+    type: text
+    component: Text
+    text: { key: Approval.later.hint }
+    in: [showingStep, showingPersonal]
+    source: apps/ceremony-app/src/screens/approval/approval-screen.tsx
+
+  # The error page, one page for every ending below.
+  endPage:
+    type: page
+    component: Page
+    in:
+      - approval_finished.approved
+      - status.error_page_approved
+      - approval_finished.denied
+      - status.error_page_denied
+      - approval_finished.cancelled
+      - status.error_page_cancelled
+      - approval_refused.at_start
+      - approval_refused.at_answer
+      - status.error_page_refused
+      - approval_refused.no_session
+      - status.error_page_refused_signed_out
+    script: optional
+    frame: never
+    source: apps/ceremony-app/src/routes/error.tsx
+  approvedHeading:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: Approval.approved.title }
+    in: [approval_finished.approved, status.error_page_approved]
+    source: apps/ceremony-app/src/components/ceremony-error.tsx
+  approvedDescription:
+    type: text
+    component: Text
+    text: { key: Approval.approved.description }
+    in: [approval_finished.approved, status.error_page_approved]
+    source: apps/ceremony-app/src/components/ceremony-error.tsx
+  approvedAction:
+    type: text
+    component: Text
+    text: { key: Approval.approved.action }
+    in: [approval_finished.approved, status.error_page_approved]
+    source: apps/ceremony-app/src/components/ceremony-error.tsx
+  declinedHeading:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: Approval.declined.title }
+    in: [approval_finished.denied, status.error_page_denied]
+    source: apps/ceremony-app/src/components/ceremony-error.tsx
+  declinedDescription:
+    type: text
+    component: Text
+    text: { key: Approval.declined.description }
+    in: [approval_finished.denied, status.error_page_denied]
+    source: apps/ceremony-app/src/components/ceremony-error.tsx
+  declinedAction:
+    type: text
+    component: Text
+    text: { key: Approval.declined.action }
+    in: [approval_finished.denied, status.error_page_denied]
+    source: apps/ceremony-app/src/components/ceremony-error.tsx
+  cancelledHeading:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: Approval.cancelled.title }
+    in: [approval_finished.cancelled, status.error_page_cancelled]
+    source: apps/ceremony-app/src/components/ceremony-error.tsx
+  cancelledDescription:
+    type: text
+    component: Text
+    text: { key: Approval.cancelled.description }
+    in: [approval_finished.cancelled, status.error_page_cancelled]
+    source: apps/ceremony-app/src/components/ceremony-error.tsx
+  cancelledAction:
+    type: text
+    component: Text
+    text: { key: Approval.cancelled.action }
+    in: [approval_finished.cancelled, status.error_page_cancelled]
+    source: apps/ceremony-app/src/components/ceremony-error.tsx
+  refusedHeading:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: Approval.refused.title }
+    in: [approval_refused.at_start, approval_refused.at_answer, status.error_page_refused]
+    source: apps/ceremony-app/src/components/ceremony-error.tsx
+  refusedDescription:
+    type: text
+    component: Text
+    text: { key: Approval.refused.description }
+    in: [approval_refused.at_start, approval_refused.at_answer, status.error_page_refused]
+    source: apps/ceremony-app/src/components/ceremony-error.tsx
+  refusedAction:
+    type: text
+    component: Text
+    text: { key: Approval.refused.action }
+    in: [approval_refused.at_start, approval_refused.at_answer, status.error_page_refused]
+    source: apps/ceremony-app/src/components/ceremony-error.tsx
+  signInHeading:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: Approval.signIn.title }
+    in: [approval_refused.no_session, status.error_page_refused_signed_out]
+    source: apps/ceremony-app/src/components/ceremony-error.tsx
+  signInDescription:
+    type: text
+    component: Text
+    text: { key: Approval.signIn.description }
+    in: [approval_refused.no_session, status.error_page_refused_signed_out]
+    source: apps/ceremony-app/src/components/ceremony-error.tsx
+  signInAction:
+    type: text
+    component: Text
+    text: { key: Approval.signIn.action }
+    in: [approval_refused.no_session, status.error_page_refused_signed_out]
+    source: apps/ceremony-app/src/components/ceremony-error.tsx
+  traceLine:
+    type: text
+    component: Text
+    text: { key: Approval.traceId, params: { traceId: traceId } }
+    in:
+      - approval_finished.approved
+      - status.error_page_approved
+      - approval_finished.denied
+      - status.error_page_denied
+      - approval_finished.cancelled
+      - status.error_page_cancelled
+      - approval_refused.at_start
+      - approval_refused.at_answer
+      - status.error_page_refused
+      - approval_refused.no_session
+      - status.error_page_refused_signed_out
+    source: libs/ui/src/primitives/error-page.tsx
+
+edges:
+  - { triggers: [approveButton, takingTurn] }
+  - { triggers: [declineButton, takingTurn] }
+  - { triggers: [laterButton, takingCancel] }
+
+rules:
+  - id: show-before-approve
+    rule: >-
+      "Approve with a passkey" is disabled until the operation is on the page, and a press before then approves nothing:
+      no approval is given for an operation the page did not show (ADR-019 Decision 7).
+  - id: operation-is-text
+    rule: >-
+      Every string of the operation, the requester's note and the operation's name is set as text, never as markup. The
+      note is drawn apart from the operation, as a quotation, with the words that it is not part of the change.
+  - id: no-requester-name
+    rule: >-
+      The page names no requester: the read holds none. It says only whether the reader filed the request or someone
+      else did, another admin or a service account.
+  - id: decline-and-later-are-always-there
+    rule: >-
+      "Decline" and "Decide later" are plain forms that work without JavaScript and while the operation is not shown. A
+      cancelled, timed-out or failed passkey says what to do next and points at "Decline".
+  - id: one-refusal-page
+    rule: >-
+      A refused approval link is one page whatever the reason: unknown, decided, expired or not the account's to
+      approve. Only a browser with no session is told to sign in first (ADR-020 §3), so no approval id can be probed.
+  - id: nothing-navigational-from-the-query
+    rule: >-
+      The error page builds no link, form or redirect from its query, and a result it does not know reads as the page
+      that claims nothing was decided, so a crafted URL cannot claim a decision (ADR-019 Decision 5).
