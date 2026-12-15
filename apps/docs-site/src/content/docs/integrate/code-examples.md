@@ -3,10 +3,15 @@ title: Code Examples
 description: Copy-paste-ready Node/TypeScript and browser clients for QAuth.
 sidebar:
   order: 5
-lastVerified: '2026-11-01'
+lastVerified: '2026-12-15'
 ---
 
-Copy-paste-ready client code for QAuth. All snippets target a local instance at
+Copy-paste-ready client code for QAuth over plain HTTP. For TypeScript, QAuth's
+[SDKs](/sdks/) do the same with every check built in: `@qauth-labs/node` for a server-side app,
+`@qauth-labs/resource-guard` for an API, `@qauth-labs/admin` for a CI job. The repository's
+[runnable examples](https://github.com/qauth-labs/qauth/tree/main/examples) use them.
+
+All snippets target a local instance at
 `http://localhost:3000` (your `JWT_ISSUER`); override with an env var for other
 environments. See the [API Reference](/integrate/api-reference/) for full endpoint
 contracts and the [OAuth 2.1 Flow](/integrate/oauth-flow/) for the protocol details.
@@ -148,6 +153,12 @@ CLIENT_ID=memory-mcp-demo CLIENT_SECRET=<from seed output> npx tsx machine.ts
 
 ## Browser / JavaScript — Authorization Code + PKCE
 
+> **Prefer a backend for frontend.** There is no QAuth SDK for tokens in the browser: a token there
+> is readable by any script that runs on the page. A browser app signs in through its own server,
+> which keeps the tokens and gives the browser a session cookie; the
+> [node guide](/sdks/node/) shows how. The snippet below is for a public client that must hold its
+> tokens in the page.
+
 A public SPA client (no secret) using the Web Crypto API for PKCE. Register the
 client first with `token_endpoint_auth_method: "none"` and your `redirect_uri`
 (see the [OAuth Flow, step 0](/integrate/oauth-flow/#0-prerequisites--a-client)).
@@ -267,3 +278,4 @@ handleCallback().then((tokens) => {
 - [OAuth 2.1 Flow](/integrate/oauth-flow/) — protocol walkthrough with `curl`.
 - [`memory-mcp` example](https://github.com/qauth-labs/qauth/blob/main/libs/sdk/resource-guard/examples/memory-mcp/server.ts) —
   a runnable resource server protected by `@qauth-labs/resource-guard`.
+- [SDKs](/sdks/) — the SDK guides, and [Raw HTTP](/sdks/raw-http/) for the rules in any language.
