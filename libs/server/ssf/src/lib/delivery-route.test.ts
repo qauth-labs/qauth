@@ -281,6 +281,8 @@ describe('the SETs of mapped event types (#540)', () => {
   const tokenFamilyRevoked = typeOf('token.family_revoked');
   const tokenRevoked = typeOf('token.revoked');
   const clientSecretRotated = typeOf('client.secret_rotated');
+  const clientSecretAdded = typeOf('client.secret_added');
+  const clientSecretRetired = typeOf('client.secret_retired');
   const apiKeyCreated = typeOf('api_key.created');
   const apiKeyRevoked = typeOf('api_key.revoked');
   const walletLinked = typeOf('wallet.linked');
@@ -377,6 +379,16 @@ describe('the SETs of mapped event types (#540)', () => {
     [clientSecretRotated.type]: event(clientSecretRotated.type, {
       subject: { type: 'client', id: 'receiver' },
       client: { id: 'receiver' },
+    }),
+    [clientSecretAdded.type]: event(clientSecretAdded.type, {
+      subject: { type: 'client', id: 'receiver' },
+      client: { id: 'receiver' },
+      data: { secretId: '0192a000-0000-7000-8000-0000000000c1' },
+    }),
+    [clientSecretRetired.type]: event(clientSecretRetired.type, {
+      subject: { type: 'client', id: 'receiver' },
+      client: { id: 'receiver' },
+      data: { secretId: '0192a000-0000-7000-8000-0000000000c1' },
     }),
     [apiKeyCreated.type]: event(apiKeyCreated.type, {
       subject: { type: 'api_key', id: '0192a000-0000-7000-8000-0000000000a1' },
@@ -850,6 +862,8 @@ describe('the SETs of mapped event types (#540)', () => {
     expect(listed.typeRules).toEqual({
       [tokenFamilyRevoked.type]: { clientId: 'receiver' },
       [clientSecretRotated.type]: { clientId: 'receiver' },
+      [clientSecretAdded.type]: { clientId: 'receiver' },
+      [clientSecretRetired.type]: { clientId: 'receiver' },
       [apiKeyCreated.type]: { subjectFrom: 'client', clientId: 'receiver' },
       [apiKeyRevoked.type]: { subjectFrom: 'client', clientId: 'receiver' },
       [keyEmergencyRetired.type]: { subjectFrom: 'none' },

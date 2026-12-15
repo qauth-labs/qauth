@@ -33,6 +33,8 @@ import {
 } from 'jose';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, type Mock, vi } from 'vitest';
 
+import { clientSecretsStub } from '../../../testing/client-secrets';
+
 vi.mock('../../helpers/user-events', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../helpers/user-events')>();
   const { checkedEmitUserEvent } = await import('../../../testing/user-events');
@@ -274,6 +276,7 @@ function createFastifyStub() {
       },
     }),
     repositories: {
+      oauthClientSecrets: clientSecretsStub(),
       oauthClients: {
         findByClientId: vi.fn(),
       },

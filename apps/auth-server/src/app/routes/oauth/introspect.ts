@@ -18,10 +18,8 @@ import { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { env } from '../../../config/env';
 import { MIN_RESPONSE_TIME_MS, REDIS_KEYS } from '../../constants';
 import { accessTokenIssuedAt, accountCredentialRefusal } from '../../helpers/account-validity';
-import {
-  authenticateClientRequest,
-  withoutClientAuthenticationReason,
-} from '../../helpers/client-auth';
+import { withoutClientAuthenticationReason } from '../../helpers/client-auth';
+import { authenticateClientRequest } from '../../helpers/client-authentication';
 import { tokenClientRefusal } from '../../helpers/client-validity';
 import { getPqcSignature } from '../../helpers/hybrid-token';
 import {

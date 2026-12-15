@@ -714,11 +714,15 @@ export const RESERVED_OPERATIONS: readonly ReservedOperation[] = Object.freeze([
       },
     ]
   ),
+  // Renamed from `clients.secret.rotate` by #606, which registers it: a
+  // client holds two secrets, so a rotation is an add, then a retirement
+  // (`clients.secrets.delete`, a write, which only takes a credential away,
+  // unless the client obtains admin tokens: reserved below).
   reserve(
-    'clients.secret.rotate',
+    'clients.secrets.create',
     ['token-content'],
-    `${ADR_019}, #518`,
-    "Rotate a client's secret, returned once to the admin who rotates it."
+    `${ADR_019}, #518, #606`,
+    'Add a secret to a client, returned once to the admin who adds it: it authenticates the client beside the one it holds.'
   ),
   reserve(
     'clients.registrationToken.rotate',
@@ -950,6 +954,25 @@ export const RESERVED_OPERATIONS: readonly ReservedOperation[] = Object.freeze([
       {
         name: 'suspends a client that obtains admin tokens',
         request: { method: 'POST', params: CLIENT, query: {}, body: {} },
+        state: ADMIN_CLIENT_STATE,
+        effects: ['administration'],
+      },
+    ]
+  ),
+  reserveRequestDependent(
+    'clients.secrets.delete',
+    ['administration'],
+    `${ADR_019}, #606`,
+    "Retire one of a client's secrets. Retiring the secret a client that obtains admin tokens still uses takes the admin API from whoever signs in through it.",
+    [
+      {
+        name: 'retires a secret of a client that obtains admin tokens',
+        request: {
+          method: 'DELETE',
+          params: { ...CLIENT, secretId: '00000000-0000-4000-8000-000000000003' },
+          query: {},
+          body: {},
+        },
         state: ADMIN_CLIENT_STATE,
         effects: ['administration'],
       },

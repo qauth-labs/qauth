@@ -132,6 +132,21 @@
       "issue": "#933"
     },
     {
+      "operation": "GET /developer/v1-rc.0/clients/{clientId}/secrets",
+      "reason": "Needs an access token with the developer API audience. Only an operator can give a client that audience, and the wire suite's seed provisions no such client. Its wire tests belong with #933, which enforces the developer and account API permissions.",
+      "issue": "#933"
+    },
+    {
+      "operation": "POST /developer/v1-rc.0/clients/{clientId}/secrets",
+      "reason": "Needs an access token with the developer API audience. Only an operator can give a client that audience, and the wire suite's seed provisions no such client. Its wire tests belong with #933, which enforces the developer and account API permissions.",
+      "issue": "#933"
+    },
+    {
+      "operation": "DELETE /developer/v1-rc.0/clients/{clientId}/secrets/{secretId}",
+      "reason": "Needs an access token with the developer API audience. Only an operator can give a client that audience, and the wire suite's seed provisions no such client. Its wire tests belong with #933, which enforces the developer and account API permissions.",
+      "issue": "#933"
+    },
+    {
       "operation": "GET /developer/v1-rc.0/clients/{clientId}/api-keys",
       "reason": "Needs an access token with the developer API audience. Only an operator can give a client that audience, and the wire suite's seed provisions no such client. Its wire tests belong with #933, which enforces the developer and account API permissions.",
       "issue": "#933"

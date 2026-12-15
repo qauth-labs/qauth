@@ -14,6 +14,7 @@ import {
   clientJwks,
   signClientAssertion,
 } from '../../../testing/client-assertion';
+import { clientSecretsStub } from '../../../testing/client-secrets';
 import { testRealm } from '../../../testing/request-realm';
 import { realmIssuer } from '../../helpers/realm-url';
 import { emitUserEvent } from '../../helpers/user-events';
@@ -85,6 +86,7 @@ function createFastifyStub() {
       },
     }),
     repositories: {
+      oauthClientSecrets: clientSecretsStub(),
       oauthClients: {
         findByClientId: vi.fn(),
       },

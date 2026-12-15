@@ -125,6 +125,61 @@ export const clientSecretRotated = defineEventType({
   ssfNote: OWN_CREDENTIALS_NOTE,
 });
 
+/** A client secret's id, as its events name it (#606). Never its value or hash. */
+const clientSecretId = z
+  .uuid()
+  .describe(
+    "The secret's id, as the developer and admin APIs list it. Never its value or its hash."
+  );
+
+export const clientSecretAdded = defineEventType({
+  name: 'client.secret_added',
+  version: 1,
+  rc: 0,
+  description:
+    'A developer or an admin added a secret to a client (#606). A client holds at most two: both authenticate it until one is retired, so the secret rotates with no downtime.',
+  category: 'user',
+  severity: 'info',
+  since: 'v0.3.0',
+  subject: 'client',
+  data: z.strictObject({ secretId: clientSecretId }),
+  security: true,
+  ssf: {
+    event: CAEP_CREDENTIAL_CHANGE,
+    clientOnly: true,
+    initiatingEntity: 'admin',
+    members: {
+      credential_type: { value: CLIENT_SECRET_CREDENTIAL },
+      change_type: { value: 'create' },
+    },
+  },
+  ssfNote: OWN_CREDENTIALS_NOTE,
+});
+
+export const clientSecretRetired = defineEventType({
+  name: 'client.secret_retired',
+  version: 1,
+  rc: 0,
+  description:
+    "A developer or an admin retired one of a client's secrets (#606). It stopped working; the client's other secret still authenticates it.",
+  category: 'user',
+  severity: 'info',
+  since: 'v0.3.0',
+  subject: 'client',
+  data: z.strictObject({ secretId: clientSecretId }),
+  security: true,
+  ssf: {
+    event: CAEP_CREDENTIAL_CHANGE,
+    clientOnly: true,
+    initiatingEntity: 'admin',
+    members: {
+      credential_type: { value: CLIENT_SECRET_CREDENTIAL },
+      change_type: { value: 'revoke' },
+    },
+  },
+  ssfNote: OWN_CREDENTIALS_NOTE,
+});
+
 export const clientSuspended = defineEventType({
   name: 'client.suspended',
   version: 1,
@@ -298,6 +353,8 @@ export const CLIENT_EVENT_TYPES = [
   clientUpdated,
   clientDeleted,
   clientSecretRotated,
+  clientSecretAdded,
+  clientSecretRetired,
   clientSuspended,
   clientSuspensionLifted,
   clientFirstPartyChanged,

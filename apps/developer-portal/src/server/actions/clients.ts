@@ -12,7 +12,6 @@ import {
   deleteClientHandler,
   getClientHandler,
   listClientsHandler,
-  regenerateSecretHandler,
   updateClientHandler,
 } from './clients.server';
 
@@ -247,20 +246,3 @@ export const deleteClientFn = createServerFn({ method: 'POST' })
     return { id: (data as { id: string }).id };
   })
   .handler(deleteClientHandler);
-
-// ---------------------------------------------------------------------------
-// Regenerate secret
-// ---------------------------------------------------------------------------
-
-export const regenerateSecretFn = createServerFn({ method: 'POST' })
-  .validator((data: unknown): { id: string } => {
-    if (
-      typeof data !== 'object' ||
-      data === null ||
-      typeof (data as { id?: unknown }).id !== 'string'
-    ) {
-      throw new Error('Invalid input: expected { id: string }');
-    }
-    return { id: (data as { id: string }).id };
-  })
-  .handler(regenerateSecretHandler);

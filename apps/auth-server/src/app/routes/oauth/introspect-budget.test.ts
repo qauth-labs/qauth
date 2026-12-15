@@ -10,6 +10,7 @@ import {
   clientJwks,
   signClientAssertion,
 } from '../../../testing/client-assertion';
+import { clientSecretsStub } from '../../../testing/client-secrets';
 import { supplyRequestRealm, testRealm } from '../../../testing/request-realm';
 import { realmIssuer } from '../../helpers/realm-url';
 
@@ -82,6 +83,7 @@ async function buildApp() {
   });
   const verifyPassword = vi.fn(async (_hash: string, secret: string) => secret === SECRET);
   app.decorate('repositories', {
+    oauthClientSecrets: clientSecretsStub(),
     oauthClients: { findByClientId },
     users: { findById: vi.fn() },
   } as any);

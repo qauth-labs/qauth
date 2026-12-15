@@ -3,6 +3,8 @@ import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { type CryptoKey, exportJWK, generateKeyPair, type JWK, SignJWT } from 'jose';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { clientSecretsStub } from '../../testing/client-secrets';
+
 // The deployment's CIMD tuning keys only: the switch and the trust policy are
 // the realm's (#534), read through `fastify.policyStore` from `CIMD` below.
 const { ENV, egressGet } = vi.hoisted(() => ({
@@ -29,7 +31,7 @@ import {
   CLIENT_ASSERTION_MAX_LIFETIME_SECONDS,
   type ClientAssertionCredentials,
 } from './client-assertion';
-import { authenticateClientRequest } from './client-auth';
+import { authenticateClientRequest } from './client-authentication';
 
 const ISSUER = 'https://auth.example.com';
 /** The realm the request was resolved to, whose issuer is the only audience (#490). */
@@ -100,6 +102,7 @@ function fastifyStub(client: ClientRow | null) {
     store,
     log: { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() },
     repositories: {
+      oauthClientSecrets: clientSecretsStub(),
       oauthClients: {
         findByClientId: vi.fn(async () => client),
         upsertCimdClient: vi.fn(),

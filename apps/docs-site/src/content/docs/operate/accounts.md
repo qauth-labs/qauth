@@ -3,7 +3,7 @@ title: Accounts
 description: How an admin lists, invites, edits, disables and enables accounts through the admin API, how to disable a user account and enable it again with the operator tool, what disabling ends at once and for good, what suspending a client or disabling a realm ends, how an operator verifies an account that cannot confirm its address, and how an admin deletes an account.
 sidebar:
   order: 13
-lastVerified: '2026-12-13'
+lastVerified: '2026-12-14'
 ---
 
 An operator disables an account to stop whoever holds it, for example after
@@ -64,8 +64,8 @@ added. Enabling the account gives that back with it. Before you enable an
 account that was taken over:
 
 1. Find what the account did since the takeover. Its events name it, such as
-   `wallet.linked`, `client.created`, `client.secret_rotated` and
-   `api_key.created` ([Events](/reference/events/)):
+   `wallet.linked`, `client.created`, `client.secret_rotated`,
+   `client.secret_added` and `api_key.created` ([Events](/reference/events/)):
 
    ```sql
    SELECT to_timestamp(time / 1000.0) AS at, type, subject_type, subject_id, client_id
@@ -91,14 +91,21 @@ account that was taken over:
    ```
 
 4. Suspend every client the account created since the takeover, and every
-   client whose secret it rotated or to which it added an API key. A client
-   lives on while its developer is disabled, and its secret and keys with it:
+   client whose secret it rotated, to which it added a secret beside the one
+   the owner holds, or to which it added an API key. A client lives on while
+   its developer is disabled, and its secrets and keys with it:
 
    ```sql
    SELECT c.client_id, to_timestamp(c.created_at / 1000.0) AS created
    FROM oauth_clients c
    WHERE c.developer_id = '<user id>'
    ORDER BY c.created_at;
+
+   SELECT c.client_id, s.label, to_timestamp(s.created_at / 1000.0) AS added
+   FROM oauth_client_secrets s
+   JOIN oauth_clients c ON c.id = s.client_id
+   WHERE c.developer_id = '<user id>'
+   ORDER BY s.created_at;
 
    SELECT c.client_id, k.name, to_timestamp(k.created_at / 1000.0) AS created
    FROM api_keys k
@@ -112,8 +119,10 @@ account that was taken over:
      pnpm nx run infra-db:db:suspend-oauth-client -- --realm=<realm name> --client-id=<client_id>
    ```
 
-   Once the owner has signed in again, they rotate the secret
-   (`POST /api/clients/:id/regenerate-secret`) and revoke the keys
+   Once the owner has signed in again, they replace the secret, every other
+   one retired at once, the one added since the takeover included
+   (`POST /developer/v1-rc.0/clients/{clientId}/regenerate-secret`, whose
+   default retires them), and revoke the keys
    (`DELETE /api/clients/:clientId/api-keys/:keyId`) through the developer
    API, or delete a client they did not create. Then lift the suspension of
    the clients they keep, with `--lift`.

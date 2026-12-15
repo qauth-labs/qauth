@@ -3,7 +3,7 @@ title: API conventions
 description: The rules every route of the admin, account and developer APIs follows — paths, names, errors, paging, concurrency, OpenAPI extensions and versioning.
 sidebar:
   order: 3
-lastVerified: '2026-12-13'
+lastVerified: '2026-12-14'
 ---
 
 QAuth has three API families: admin, account and developer
@@ -504,7 +504,7 @@ two-admin rule refuses, write a `denied` row of `approvals.approve`.
   node accept the audience before #524 minted it.
 - Each deprecated `/api/clients` and `/api/consents` route needs the developer scope of the
   operation it aliases, as that operation does (#933): `qauth:developer:read` to list or read,
-  `qauth:developer:write` to create, change, delete, regenerate a secret, mint or revoke an API key,
+  `qauth:developer:write` to create, change, delete, regenerate, add or retire a secret, mint or revoke an API key,
   or revoke a consent. So does `POST /oauth/register` to attribute the client it registers to the
   developer whose token it carries: `qauth:developer:write`, or 403 `access_denied`. `/auth/logout`,
   which only ends access, needs none.
@@ -519,10 +519,10 @@ two-admin rule refuses, write a `denied` row of `approvals.approve`.
 
 ### Served routes
 
-| Family    | Routes                                                                                                                                |
-| --------- | ------------------------------------------------------------------------------------------------------------------------------------- |
-| account   | `GET /account/v1-rc.1/consents`, `DELETE /account/v1-rc.1/consents/{consentId}`                                                       |
-| developer | `/developer/v1-rc.0/clients` (list, create, read, update, delete, `regenerate-secret`), its `api-keys`, `/developer/v1-rc.0/consents` |
+| Family    | Routes                                                                                                                                              |
+| --------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| account   | `GET /account/v1-rc.1/consents`, `DELETE /account/v1-rc.1/consents/{consentId}`                                                                     |
+| developer | `/developer/v1-rc.0/clients` (list, create, read, update, delete, `regenerate-secret`), its `secrets` and `api-keys`, `/developer/v1-rc.0/consents` |
 
 They replace `/api/clients`, `/api/consents` and the cookie-authenticated `/consents`, which stay as
 deprecated aliases ([Deprecations](#deprecations)) and share their domain logic, so ownership, the
@@ -740,9 +740,10 @@ protocol endpoint.
 | `x-qauth-stability`  | `stable`, `experimental`           | Where the operation stands under ADR-018 §5. Required on every operation of the server, not only the families.                                                                                                                                                                                                                                                                               |
 
 On the developer and account APIs the scope an operation needs is its family's scope of its
-`x-qauth-class`, `read` or `write` (#933): `clients.read`, `clients.apiKeys.read` and
-`consents.read` need `qauth:developer:read`; `clients.write`, `clients.apiKeys.write` and
-`consents.write` need `qauth:developer:write`; the account API's `profile.read` needs
+`x-qauth-class`, `read` or `write` (#933): `clients.read`, `clients.apiKeys.read`,
+`clients.secrets.read` and `consents.read` need `qauth:developer:read`; `clients.write`,
+`clients.apiKeys.write`, `clients.secrets.write` and `consents.write` need
+`qauth:developer:write`; the account API's `profile.read` needs
 `qauth:account:read` and its `password.write` `qauth:account:write`. A token without the scope gets
 403 `forbidden` with an `insufficient_scope` challenge that names it.
 
@@ -890,6 +891,13 @@ response, errors included (`api-conventions/deprecation.ts`). No sunset date is 
 nothing is promised, and the release-candidate cleanup removes these paths once their callers have
 moved. The developer portal calls only the replacements; the cookie-authenticated `/consents`
 serves the hosted UI until the account console (v0.4) takes its place.
+
+The developer API's own `POST /developer/v1-rc.0/clients/{clientId}/regenerate-secret` is
+deprecated since #606: a client holds two secrets, and its owner adds one with
+`POST /developer/v1-rc.0/clients/{clientId}/secrets`, moves every deployment to it, then retires the
+old one with `DELETE /developer/v1-rc.0/clients/{clientId}/secrets/{secretId}`. It keeps working for
+one release: it adds a new secret and retires the client's others, as it always did, unless the
+body says `"retireOlder": false`. It carries `Deprecation: @1797206400` (2026-12-14) and the same `Link`.
 
 ## Enforcement
 

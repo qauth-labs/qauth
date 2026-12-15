@@ -18,6 +18,7 @@ export * from './event-deliveries.repository';
 export * from './event-retention.repository';
 export * from './events.repository';
 export * from './groups.repository';
+export * from './oauth-client-secrets.repository';
 export * from './oauth-clients.repository';
 export * from './oauth-consents.repository';
 export * from './oid4vp-request-states.repository';

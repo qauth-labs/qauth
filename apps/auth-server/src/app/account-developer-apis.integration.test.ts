@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { join } from 'node:path';
@@ -465,7 +466,7 @@ describe('the account and developer APIs under versioned prefixes (#524, real co
       ).toBe(404);
     });
 
-    it('POST /developer/v1-rc.0/clients/{clientId}/regenerate-secret issues a new secret', async () => {
+    it('POST /developer/v1-rc.0/clients/{clientId}/regenerate-secret replaces the secret, deprecated (#606)', async () => {
       const dev = await developer();
       const created = await oldClient(dev.token);
 
@@ -479,6 +480,14 @@ describe('the account and developer APIs under versioned prefixes (#524, real co
       expect(response.json().client_secret).toMatch(/^[0-9a-f]{64}$/);
       expect(response.json().client_secret).not.toBe(created['clientSecret']);
       expect(response.headers['cache-control']).toBe('no-store');
+      expect(response.headers['deprecation']).toBe('@1797206400');
+      // The old secret is retired with it, as the route always did.
+      const secrets = await call(
+        'GET',
+        `${DEVELOPER}/clients/${String(created['id'])}/secrets`,
+        dev.token
+      );
+      expect(secrets.json().items).toHaveLength(1);
     });
 
     it('lists, mints and revokes API keys where /api/clients/:clientId/api-keys did', async () => {
@@ -664,11 +673,16 @@ describe('the account and developer APIs under versioned prefixes (#524, real co
       }
       // The 13 replacements, and the account API's linked accounts (#670),
       // sign-in methods and password change (#1107), passkeys (#1108),
-      // authenticator app and recovery codes (#1109) and sessions (#1110),
-      // which replace nothing and are as undeprecated.
-      expect(replacements).toHaveLength(29);
+      // authenticator app and recovery codes (#1109), sessions (#1110) and
+      // the developer API's client secrets (#606), which replace nothing and
+      // are as undeprecated. The developer API's own regenerate-secret is
+      // deprecated since #606: the client secrets replace it.
+      expect(replacements).toHaveLength(32);
+      const regenerate = `${DEVELOPER}/clients/{clientId}/regenerate-secret`;
       for (const { path, method, operation } of replacements) {
-        expect(operation.deprecated, `${method} ${path}`).toBeUndefined();
+        expect(operation.deprecated, `${method} ${path}`).toBe(
+          path === regenerate && method === 'post' ? true : undefined
+        );
       }
     });
   });
@@ -752,6 +766,8 @@ describe('the account and developer APIs under versioned prefixes (#524, real co
           payload: { client_name: 'Renamed' },
         }),
         call('POST', `${DEVELOPER}/clients/${clientId}/regenerate-secret`, readOnly),
+        call('POST', `${DEVELOPER}/clients/${clientId}/secrets`, readOnly, { payload: {} }),
+        call('DELETE', `${DEVELOPER}/clients/${clientId}/secrets/${randomUUID()}`, readOnly),
         call('POST', keys, readOnly, { payload: { name: 'another key' } }),
         call('DELETE', `${keys}/${String(key.json().id)}`, readOnly),
         call('DELETE', `${DEVELOPER}/consents/${consentId}`, readOnly),
@@ -771,9 +787,10 @@ describe('the account and developer APIs under versioned prefixes (#524, real co
         call('GET', `${DEVELOPER}/clients/${clientId}`, readOnly),
         call('GET', keys, readOnly),
         call('GET', `${DEVELOPER}/consents`, readOnly),
+        call('GET', `${DEVELOPER}/clients/${clientId}/secrets`, readOnly),
       ];
-      const [list, one, keyList, consents] = await Promise.all(reads);
-      for (const response of [list, one, keyList, consents]) {
+      const [list, one, keyList, consents, secrets] = await Promise.all(reads);
+      for (const response of [list, one, keyList, consents, secrets]) {
         expect(response?.statusCode, response?.body).toBe(200);
       }
       expect(one?.json()).toMatchObject({ client_name: created['name'] });
@@ -782,6 +799,7 @@ describe('the account and developer APIs under versioned prefixes (#524, real co
         null,
       ]);
       expect(consents?.json().items.map((item: { id: string }) => item.id)).toEqual([consentId]);
+      expect(secrets?.json().items).toHaveLength(1);
     });
 
     it('refuse a token without the read scope on a read, and one with no scope on both', async () => {
@@ -1088,6 +1106,8 @@ describe('the account and developer APIs under versioned prefixes (#524, real co
         await call('PATCH', `${DEVELOPER}/clients/${id}`, bob.token, patch),
         await call('DELETE', `${DEVELOPER}/clients/${id}`, bob.token),
         await call('POST', `${DEVELOPER}/clients/${id}/regenerate-secret`, bob.token),
+        await call('GET', `${DEVELOPER}/clients/${id}/secrets`, bob.token),
+        await call('POST', `${DEVELOPER}/clients/${id}/secrets`, bob.token, { payload: {} }),
         await call('GET', `${DEVELOPER}/clients/${id}/api-keys`, bob.token),
         await call('GET', `/api/clients/${id}`, bob.token),
         await call('DELETE', `/api/clients/${id}`, bob.token),
@@ -1223,10 +1243,17 @@ describe('the account and developer APIs under versioned prefixes (#524, real co
         const stale = await portal['updateClient'](token, id, { name: 'Lost' }, read.data?.etag);
         expect(stale.error).toMatchObject({ code: 'CONFLICT', status: 412 });
 
-        const regenerated = (await portal['regenerateClientSecret'](token, id)) as PortalResult<{
+        const added = (await portal['addClientSecret'](token, id, {})) as PortalResult<{
           clientSecret: string;
         }>;
-        expect(regenerated.data?.clientSecret).toMatch(/^[0-9a-f]{64}$/);
+        expect(added.data?.clientSecret).toMatch(/^[0-9a-f]{64}$/);
+        const secrets = (await portal['listClientSecrets'](token, id)) as PortalResult<{
+          secrets: Array<{ id: string }>;
+        }>;
+        expect(secrets.data?.secrets).toHaveLength(2);
+        expect(
+          (await portal['retireClientSecret'](token, id, secrets.data?.secrets[1]?.id)).ok
+        ).toBe(true);
 
         await allowApiKeys(id);
         const key = (await portal['createApiKey'](token, id, { name: 'ci' })) as PortalResult<{

@@ -3,7 +3,7 @@ title: API Reference
 description: Hand-written reference for every path in QAuth's committed OpenAPI spec.
 sidebar:
   order: 4
-lastVerified: '2026-11-14'
+lastVerified: '2026-12-14'
 ---
 
 Hand-written reference for QAuth's HTTP endpoints. The **authoritative, always-current**
@@ -1102,9 +1102,34 @@ Delete a client. **`204 No Content`**. Errors: `400`, `401`, `403`, `404`.
 
 ### `POST /developer/v1-rc.0/clients/{clientId}/regenerate-secret`
 
-Issue a new `client_secret` for a confidential client; the old one stops working at once.
-**`200 OK`**: the client and `client_secret`, in this answer only. Errors: `400` (a public client has
-no secret), `401`, `403`, `404`, `429`.
+**Deprecated** (`Deprecation: @1797206400`; use the secrets below). Replace a confidential client's
+`client_secret`: the new one is added and the client's other secrets are retired in the same
+transaction, so only the new one works, as this route always did. With a body of
+`{ "retireOlder": false }` the new secret is added beside the one the client holds, which keeps
+working (#606). **`200 OK`**: the client and `client_secret`, in this answer only. Errors: `400` (a
+public client has no secret), `401`, `403`, `404`, `409` (the client holds two secrets, and the body
+keeps them), `429`.
+
+### `GET /developer/v1-rc.0/clients/{clientId}/secrets`
+
+A confidential client's secrets, one or two, newest first (#606): each with its `id`, `label`,
+`createdAt` and `lastUsedAt` (when it last authenticated the client, to the minute; `null` when never).
+Never a value or a hash. **Query**: `limit`, `cursor`. **`200 OK`**: `{ "items": [...], "nextCursor": ... }`.
+Errors: `400`, `401`, `403`, `404`.
+
+### `POST /developer/v1-rc.0/clients/{clientId}/secrets`
+
+Add a secret: `{ "label": "Production, December" }`, or `{}` for `Secret` and the day. Either secret
+authenticates the client until one is retired, so the app moves to the new one with no downtime.
+**`201 Created`** (`Cache-Control: no-store`): the secret's fields and `client_secret`, in this
+answer only. Errors: `400` (a client that takes no secret), `401`, `403`, `404`, `409` (the client
+holds two secrets: retire one first), `429`.
+
+### `DELETE /developer/v1-rc.0/clients/{clientId}/secrets/{secretId}`
+
+Retire a secret: from then on it answers `invalid_client` at the token, introspection and revocation
+endpoints. **`204 No Content`**. Errors: `400`, `401`, `403`, `404` (no such secret of this client),
+`409` (the client's only secret: add another first).
 
 ### `GET /developer/v1-rc.0/clients/{clientId}/api-keys`
 
@@ -1645,12 +1670,15 @@ short access-token lifetimes bound this window.
 
 ### `POST /api/clients/{id}/regenerate-secret`
 
-Issue a new `clientSecret`. The previous secret is invalidated immediately;
-**the new plaintext secret is returned in this response only.**
+Issue a new `clientSecret` and retire the client's other secrets at once, as
+this route always did; a body of `{ "retireOlder": false }` keeps the current
+one working beside it until it is retired (#606).
+**The new plaintext secret is returned in this response only.**
 
 **`200 OK`** (`Cache-Control: no-store`) — the client (safe fields) plus a
 `clientSecret` string. Errors: `400` (public client — no secret to rotate),
-`401`, `404`, `429` (rate limited — argon2id, same per-IP budget as create).
+`401`, `404`, `409` (two secrets held, the body keeps them), `429` (rate limited —
+argon2id, same per-IP budget as create).
 
 Clients may also be obtained outside this API: via **CIMD**, the mechanism
 MCP Authorization 2026-07-28 says to prefer; via

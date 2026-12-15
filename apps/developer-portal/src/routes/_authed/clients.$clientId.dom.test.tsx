@@ -3,13 +3,12 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-import type { ClientWithSecret, OAuthClient } from '../../server/auth-server-client';
+import type { OAuthClient } from '../../server/auth-server-client';
 
 vi.mock('../../server/actions/clients', () => ({
   getClientFn: vi.fn(),
   updateClientFn: vi.fn(),
   deleteClientFn: vi.fn(),
-  regenerateSecretFn: vi.fn(),
 }));
 
 // The page renders ApiKeysSection; its server actions never answer here.
@@ -17,6 +16,12 @@ vi.mock('../../server/actions/api-keys', () => ({
   listApiKeysFn: vi.fn(() => new Promise(() => undefined)),
   createApiKeyFn: vi.fn(),
   revokeApiKeyFn: vi.fn(),
+}));
+
+vi.mock('../../server/actions/client-secrets', () => ({
+  listClientSecretsFn: vi.fn(),
+  addClientSecretFn: vi.fn(),
+  retireClientSecretFn: vi.fn(),
 }));
 
 vi.mock('@tanstack/react-router', async (importOriginal) => {
@@ -28,7 +33,8 @@ vi.mock('@tanstack/react-router', async (importOriginal) => {
   };
 });
 
-import { getClientFn, regenerateSecretFn, updateClientFn } from '../../server/actions/clients';
+import { addClientSecretFn, listClientSecretsFn } from '../../server/actions/client-secrets';
+import { getClientFn } from '../../server/actions/clients';
 import { Route } from './clients.$clientId';
 
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -54,7 +60,20 @@ const CLIENT: OAuthClient = {
   createdAt: 1_700_000_000_000,
   updatedAt: 1_700_000_000_000,
   lastUsedAt: null,
-  etag: '"before-regeneration"',
+  etag: '"v1"',
+};
+
+const OLD_SECRET = {
+  id: 'secret-1',
+  label: 'Secret 2026-10-01',
+  createdAt: 1_700_000_000_000,
+  lastUsedAt: 1_700_000_500_000,
+};
+const NEW_SECRET = {
+  id: 'secret-2',
+  label: 'December',
+  createdAt: 1_700_001_000_000,
+  lastUsedAt: null,
 };
 
 let container: HTMLDivElement;
@@ -62,8 +81,8 @@ let root: Root;
 
 beforeEach(() => {
   vi.mocked(getClientFn).mockReset();
-  vi.mocked(regenerateSecretFn).mockReset();
-  vi.mocked(updateClientFn).mockReset();
+  vi.mocked(listClientSecretsFn).mockReset();
+  vi.mocked(addClientSecretFn).mockReset();
   container = document.createElement('div');
   document.body.appendChild(container);
   root = createRoot(container);
@@ -88,71 +107,68 @@ async function click(label: string) {
   });
 }
 
-describe('ClientDetailsPage — regenerating the secret', () => {
-  it("saves the next edit against the version the regeneration answered with, and keeps the secret out of the page's state", async () => {
-    vi.mocked(getClientFn).mockResolvedValue({ ok: true, data: CLIENT } as never);
-    const regenerated: ClientWithSecret = {
-      ...CLIENT,
-      updatedAt: 1_700_000_100_000,
-      etag: '"after-regeneration"',
-      clientSecret: 'the-new-secret',
-    };
-    vi.mocked(regenerateSecretFn).mockResolvedValue({ ok: true, data: regenerated } as never);
-    vi.mocked(updateClientFn).mockResolvedValue({
+async function nextFrame() {
+  await act(async () => {
+    await new Promise((resolve) => requestAnimationFrame(() => resolve(undefined)));
+  });
+}
+
+async function renderPage(client: OAuthClient) {
+  vi.mocked(getClientFn).mockResolvedValue({ ok: true, data: client } as never);
+  await act(async () => {
+    root.render(<PageComponent />);
+  });
+  await act(async () => {
+    await Promise.resolve();
+  });
+}
+
+describe('ClientDetailsPage — credentials (#606)', () => {
+  it('shows a confidential client its secrets, with no regenerate button', async () => {
+    vi.mocked(listClientSecretsFn).mockResolvedValue({
       ok: true,
-      data: { ...CLIENT, etag: '"after-save"' },
+      data: { secrets: [OLD_SECRET] },
     } as never);
-    await act(async () => {
-      root.render(<PageComponent />);
-    });
+    await renderPage(CLIENT);
 
-    await click('Regenerate');
-    await click('Regenerate secret');
-    expect(regenerateSecretFn).toHaveBeenCalledOnce();
-    // Edit straight away, without a reload in between.
-    await click('Edit');
-    const form = container.querySelector('form') as HTMLFormElement;
-    await act(async () => {
-      form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
-    });
-
-    expect(updateClientFn).toHaveBeenCalledOnce();
-    const sent = vi.mocked(updateClientFn).mock.calls[0][0] as unknown as {
-      data: Record<string, unknown>;
-    };
-    expect(sent.data['ifMatch']).toBe('"after-regeneration"');
-    expect(JSON.stringify(sent)).not.toContain('the-new-secret');
+    expect(document.body.textContent).toContain('Credentials');
+    expect(document.body.textContent).toContain('Secret 2026-10-01');
+    expect(listClientSecretsFn).toHaveBeenCalledWith({ data: { clientId: 'row-1' } });
+    expect(() => button('Regenerate')).toThrow();
   });
 
-  it('returns focus to Regenerate when the new secret is put away', async () => {
-    vi.mocked(getClientFn).mockResolvedValue({ ok: true, data: CLIENT } as never);
-    vi.mocked(regenerateSecretFn).mockResolvedValue({
-      ok: true,
-      data: { ...CLIENT, etag: '"after-regeneration"', clientSecret: 'the-new-secret' },
-    } as never);
-    await act(async () => {
-      root.render(<PageComponent />);
-    });
+  it('shows no Credentials section for a public client', async () => {
+    await renderPage({ ...CLIENT, tokenEndpointAuthMethod: 'none' });
 
-    // The confirmation closes in the same render that opens the reveal, so the element the
-    // reveal would hand focus back to (inside the confirmation) is gone by then.
-    button('Regenerate').focus();
-    await click('Regenerate');
-    button('Regenerate secret').focus();
-    await click('Regenerate secret');
+    expect(document.body.textContent).toContain('Public client — no secret.');
+    expect(document.body.textContent).not.toContain('Credentials');
+    expect(listClientSecretsFn).not.toHaveBeenCalled();
+  });
+
+  it('reveals a new secret once, then puts focus on the list that now holds it', async () => {
+    vi.mocked(listClientSecretsFn)
+      .mockResolvedValueOnce({ ok: true, data: { secrets: [OLD_SECRET] } } as never)
+      .mockResolvedValue({ ok: true, data: { secrets: [NEW_SECRET, OLD_SECRET] } } as never);
+    vi.mocked(addClientSecretFn).mockResolvedValue({
+      ok: true,
+      data: { ...NEW_SECRET, clientSecret: 'the-new-secret' },
+    } as never);
+    await renderPage(CLIENT);
+
+    button('Add a secret').focus();
+    await click('Add a secret');
+    expect(addClientSecretFn).toHaveBeenCalledWith({ data: { clientId: 'row-1' } });
     expect(document.body.textContent).toContain('the-new-secret');
-    await act(async () => {
-      await new Promise((resolve) => requestAnimationFrame(() => resolve(undefined)));
-    });
+    await nextFrame();
     button("I've stored the secret").focus();
     await click("I've stored the secret");
-    // React Aria hands focus back on the next animation frame.
-    await act(async () => {
-      await new Promise((resolve) => requestAnimationFrame(() => resolve(undefined)));
-      await new Promise((resolve) => requestAnimationFrame(() => resolve(undefined)));
-    });
+    await nextFrame();
+    await nextFrame();
 
     expect(document.body.textContent).not.toContain('the-new-secret');
-    expect(document.activeElement).toBe(button('Regenerate'));
+    expect(document.body.textContent).toContain('December');
+    expect(document.activeElement).toBe(document.querySelector('ul[aria-label="Client secrets"]'));
+    // Two are held: the add form gives way to the note.
+    expect(document.body.textContent).toContain('Retire one before you add another.');
   });
 });

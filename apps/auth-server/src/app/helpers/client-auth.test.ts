@@ -7,6 +7,8 @@ import {
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { describe, expect, it, type Mock, vi } from 'vitest';
 
+import { clientSecretsStub } from '../../testing/client-secrets';
+
 // client-auth → client-resolution → cimd pulls in the env module; stub it so
 // the real env-schema parse (which needs DB/EMAIL vars) does not run in tests.
 // The CIMD switch and trust policy are the realm's (#534), not keys here.
@@ -22,8 +24,6 @@ vi.mock('../../config/env', () => ({
 import { testRealm } from '../../testing/request-realm';
 import { CLIENT_ASSERTION_TYPE_JWT_BEARER } from '../schemas/oauth';
 import {
-  authenticateClient,
-  authenticateClientRequest,
   classifyClientAuthentication,
   enforceAgentScopeCap,
   extractClientCredentials,
@@ -37,6 +37,7 @@ import {
   unlistedReservedAudiences,
   validateScopes,
 } from './client-auth';
+import { authenticateClient, authenticateClientRequest } from './client-authentication';
 
 function requestWith(authHeader: string | undefined): FastifyRequest {
   return {
@@ -143,6 +144,7 @@ describe('authenticateClient', () => {
   ): FastifyInstance {
     return {
       repositories: {
+        oauthClientSecrets: clientSecretsStub(),
         oauthClients: {
           findByClientId: vi.fn().mockResolvedValue(client),
         },
@@ -233,6 +235,7 @@ describe('authenticateClient', () => {
       const shed = vi.fn();
       const fastify = {
         repositories: {
+          oauthClientSecrets: clientSecretsStub(),
           oauthClients: { findByClientId: vi.fn().mockResolvedValue(client) },
         },
         passwordHasher: {
@@ -423,6 +426,7 @@ describe('authenticateClientRequest', () => {
   function stub(client: OAuthClientLike | null, passwordValid = true) {
     return {
       repositories: {
+        oauthClientSecrets: clientSecretsStub(),
         oauthClients: { findByClientId: vi.fn().mockResolvedValue(client) },
       },
       passwordHasher: { verifyPassword: vi.fn().mockResolvedValue(passwordValid) },

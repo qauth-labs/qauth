@@ -426,7 +426,15 @@ export const ROUTE_MANIFEST: readonly RouteModule[] = [
     prefix: '/api/clients',
     roles: ['api'],
     plugins: ['jwt', 'password'],
-    repositories: ['adminGrants', 'apiKeys', 'events', 'oauthClients', 'realms', 'users'],
+    repositories: [
+      'adminGrants',
+      'apiKeys',
+      'events',
+      'oauthClientSecrets',
+      'oauthClients',
+      'realms',
+      'users',
+    ],
     load: () => import('./routes/clients'),
   },
   {
@@ -470,6 +478,7 @@ export const ROUTE_MANIFEST: readonly RouteModule[] = [
       'apiKeys',
       'authorizationCodes',
       'events',
+      'oauthClientSecrets',
       'oauthClients',
       'oauthConsents',
       'realms',
@@ -533,6 +542,7 @@ export const ROUTE_MANIFEST: readonly RouteModule[] = [
     repositories: [
       'adminGrants',
       'events',
+      'oauthClientSecrets',
       'oauthClients',
       'protectedResources',
       'refreshTokens',
@@ -565,6 +575,7 @@ export const ROUTE_MANIFEST: readonly RouteModule[] = [
     repositories: [
       'adminGrants',
       'events',
+      'oauthClientSecrets',
       'oauthClients',
       'protectedResources',
       'refreshTokens',
@@ -581,6 +592,7 @@ export const ROUTE_MANIFEST: readonly RouteModule[] = [
       'adminGrants',
       'authorizationCodes',
       'events',
+      'oauthClientSecrets',
       'oauthClients',
       'oauthConsents',
       'protectedResources',
@@ -680,7 +692,7 @@ export const ROUTE_MANIFEST: readonly RouteModule[] = [
     module: 'ui/consent',
     prefix: '/ui',
     roles: ['web'],
-    plugins: ['dpop', 'egress', 'password', 'sessions'],
+    plugins: ['dpop', 'egress', 'sessions'],
     repositories: [
       'adminGrants',
       'authorizationCodes',

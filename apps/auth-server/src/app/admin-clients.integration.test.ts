@@ -787,5 +787,122 @@ describe('the admin client operations (#632, real containers)', () => {
     );
     expect(suspended.statusCode).toBe(403);
     expect(await storedRow(console.id)).toMatchObject({ name: 'Stored client', suspended: false });
+
+    // Retiring one of its secrets too (#606): a deployment still on it would
+    // obtain no admin token. It holds two, so only the class refuses it.
+    await app().dbPool.query(
+      `INSERT INTO oauth_client_secrets (realm_id, client_id, slot, secret_hash, label)
+       VALUES ($1, $2, 2, $3, 'Second')`,
+      [realm.id, console.id, `${SECRET_HASH}-second`]
+    );
+    const secretsPath = `${clientPath(realm.id, console.id)}/secrets`;
+    const held = (await send('GET', secretsPath, editor.token)).json<{
+      items: Array<{ id: string }>;
+    }>().items;
+    expect(held).toHaveLength(2);
+    const retired = await send('DELETE', `${secretsPath}/${held[1]?.id}`, editor.token, undefined, {
+      'if-match': etag,
+    });
+    expect(retired.statusCode, retired.body).toBe(403);
+    expect(
+      (await send('GET', secretsPath, editor.token)).json<{ items: unknown[] }>().items
+    ).toHaveLength(2);
+  });
+  it("lists a client's secrets, adds one once approved and retires one as a write against the client's version, never answering a hash (#606)", async () => {
+    const realm = await defaultRealm();
+    const client = await storedClient(realm.id);
+    const viewer = await adminWith('viewer', 'qauth:admin:read');
+    const editor = await adminWith('editor', 'qauth:admin:read qauth:admin:write');
+    const securityAdmin = await adminWith('security-admin');
+    const secretsPath = `${clientPath(realm.id, client.id)}/secrets`;
+
+    const listed = await send('GET', secretsPath, viewer.token);
+    expect(listed.statusCode, listed.body).toBe(200);
+    const items = listed.json<{ items: Array<{ id: string }>; nextCursor: string | null }>();
+    expect(items.items).toHaveLength(1);
+    expect(items.nextCursor).toBeNull();
+    expect(carriesSecretHash(listed)).toBe(false);
+    const first = items.items[0] as { id: string };
+
+    // Whoever holds a secret obtains the client's tokens: adding one is a
+    // security operation, filed and approved first.
+    const etag = await etagOf(realm.id, client.id, securityAdmin);
+    const body = { label: 'Rotation' };
+    const byEditor = await send('POST', secretsPath, editor.token, body, { 'if-match': etag });
+    expect(byEditor.statusCode, byEditor.body).toBe(403);
+    const unapproved = await send('POST', secretsPath, securityAdmin.token, body, {
+      'if-match': etag,
+    });
+    expect(unapproved.statusCode).toBe(403);
+    expect(unapproved.json()).toMatchObject({ code: 'approval_required' });
+    const approvalId = await fileAndApprove(
+      realm.id,
+      securityAdmin,
+      'clients.secrets.create',
+      { clientId: client.id },
+      body
+    );
+    const added = await send('POST', secretsPath, securityAdmin.token, body, {
+      'if-match': etag,
+      'qauth-approval': approvalId,
+    });
+    expect(added.statusCode, added.body).toBe(201);
+    const secret = added.json<{ id: string; label: string; clientSecret: string }>();
+    expect(secret).toMatchObject({
+      label: 'Rotation',
+      clientSecret: expect.stringMatching(/^[0-9a-f]{64}$/),
+    });
+    expect(added.headers['cache-control']).toBe('no-store');
+    expect(carriesSecretHash(added)).toBe(false);
+
+    const relisted = await send('GET', secretsPath, viewer.token);
+    expect(relisted.json<{ items: Array<{ id: string }> }>().items.map((item) => item.id)).toEqual([
+      secret.id,
+      first.id,
+    ]);
+    expect(relisted.body).not.toContain(secret.clientSecret);
+    expect(carriesSecretHash(relisted)).toBe(false);
+
+    // Retiring one only takes a credential away: a write, refused to a
+    // reader, against the client's version, which an added secret leaves.
+    const byViewer = await send('DELETE', `${secretsPath}/${first.id}`, viewer.token, undefined, {
+      'if-match': etag,
+    });
+    expect(byViewer.statusCode, byViewer.body).toBe(403);
+    const unversioned = await send('DELETE', `${secretsPath}/${first.id}`, editor.token);
+    expect(unversioned.statusCode, unversioned.body).toBe(428);
+    const retired = await send('DELETE', `${secretsPath}/${first.id}`, editor.token, undefined, {
+      'if-match': etag,
+    });
+    expect(retired.statusCode, retired.body).toBe(204);
+    const last = await send('DELETE', `${secretsPath}/${secret.id}`, editor.token, undefined, {
+      'if-match': etag,
+    });
+    expect(last.statusCode, last.body).toBe(409);
+    expect(last.json()).toMatchObject({ code: 'conflict' });
+
+    const events = await clientEvents(realm.id, client.clientId);
+    expect(events.map((event) => [event.type, event.data])).toEqual(
+      expect.arrayContaining([
+        ['urn:qauth:event:client.secret_added:v1-rc.0', { secretId: secret.id }],
+        ['urn:qauth:event:client.secret_retired:v1-rc.0', { secretId: first.id }],
+      ])
+    );
+    for (const event of events) {
+      expect(JSON.stringify(event)).not.toContain(secret.clientSecret);
+      expect(JSON.stringify(event)).not.toContain(SECRET_HASH);
+    }
+
+    // A client of another realm is not found, on every secrets route.
+    const elsewhere = await storedClient(await otherRealm());
+    const elsewherePath = `${clientPath(realm.id, elsewhere.id)}/secrets`;
+    const answers = [
+      await send('GET', elsewherePath, securityAdmin.token),
+      await send('POST', elsewherePath, securityAdmin.token, body, { 'if-match': '*' }),
+      await send('DELETE', `${elsewherePath}/${first.id}`, securityAdmin.token, undefined, {
+        'if-match': '*',
+      }),
+    ];
+    expect(answers.map((answer) => answer.statusCode)).toEqual([404, 404, 404]);
   });
 });

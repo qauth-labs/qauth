@@ -156,13 +156,43 @@ export interface CreateApiKeyInput {
 }
 
 /**
- * Returned only by a create and by `.../regenerate-secret`. The
- * `clientSecret` is shown once
- * and is unrecoverable afterwards — never persist it beyond the one-time
- * display modal.
+ * Returned only by a create. The `clientSecret` is shown once and is
+ * unrecoverable afterwards — never persist it beyond the one-time display
+ * modal.
  */
 export interface ClientWithSecret extends OAuthClient {
   clientSecret?: string;
+}
+
+/**
+ * One of a confidential client's secrets (#606): masked, as the developer API
+ * lists it. A client holds one or two, and either authenticates it, so a
+ * secret rotates with no downtime. Never the value or its hash.
+ */
+export interface ClientSecret {
+  id: string;
+  label: string;
+  createdAt: number;
+  /** When it last authenticated the client, to the minute; `null` when never. */
+  lastUsedAt: number | null;
+}
+
+/**
+ * Returned only by the add of a secret (`POST .../secrets`). The value is
+ * shown once and is unrecoverable afterwards — never persist it beyond the
+ * one-time display modal.
+ */
+export interface ClientSecretWithValue extends ClientSecret {
+  clientSecret: string;
+}
+
+export interface ClientSecretListData {
+  secrets: ClientSecret[];
+}
+
+export interface AddClientSecretInput {
+  /** Left out, the server names it `Secret` and the day (UTC). */
+  label?: string;
 }
 
 /**
@@ -559,6 +589,15 @@ interface WireApiKey {
   key?: string;
 }
 
+/** A client secret as the developer API represents it (#606). */
+interface WireClientSecret {
+  id: string;
+  label: string;
+  createdAt: string;
+  lastUsedAt: string | null;
+  client_secret?: string;
+}
+
 /** A consent as the developer API represents it. */
 interface WireConsent {
   id: string;
@@ -636,6 +675,15 @@ function fromWireApiKey(wire: WireApiKey): ApiKeyWithSecret | ApiKey {
     lastUsedAt: epochMsOrNull(wire.lastUsedAt),
     revokedAt: epochMsOrNull(wire.revokedAt),
     ...(wire.key === undefined ? {} : { key: wire.key }),
+  };
+}
+
+function fromWireClientSecret(wire: WireClientSecret): ClientSecret {
+  return {
+    id: wire.id,
+    label: wire.label,
+    createdAt: epochMs(wire.createdAt),
+    lastUsedAt: epochMsOrNull(wire.lastUsedAt),
   };
 }
 
@@ -868,15 +916,51 @@ export const authServerClient = {
     });
   },
 
-  async regenerateClientSecret(accessToken: string, id: string): Promise<Result<ClientWithSecret>> {
-    const result = await apiExchange<WireClient>(`${clientPath(id)}/regenerate-secret`, {
+  // ── Client secrets (#606): one or two per confidential client ───────────
+
+  async listClientSecrets(
+    accessToken: string,
+    clientId: string
+  ): Promise<Result<ClientSecretListData>> {
+    const result = await listAll<WireClientSecret>(`${clientPath(clientId)}/secrets`, accessToken);
+    return result.ok
+      ? { ok: true, data: { secrets: result.data.map(fromWireClientSecret) } }
+      : result;
+  },
+
+  async addClientSecret(
+    accessToken: string,
+    clientId: string,
+    input: AddClientSecretInput
+  ): Promise<Result<ClientSecretWithValue>> {
+    const result = await apiRequest<WireClientSecret>(`${clientPath(clientId)}/secrets`, {
       method: 'POST',
+      headers: { Authorization: `Bearer ${accessToken}` },
+      body: JSON.stringify(input.label === undefined ? {} : { label: input.label }),
+    });
+    if (!result.ok) return result;
+    if (typeof result.data.client_secret !== 'string') {
+      return {
+        ok: false,
+        error: { code: 'UNKNOWN', message: 'The answer carried no secret', status: 0 },
+      };
+    }
+    return {
+      ok: true,
+      data: { ...fromWireClientSecret(result.data), clientSecret: result.data.client_secret },
+    };
+  },
+
+  retireClientSecret(
+    accessToken: string,
+    clientId: string,
+    secretId: string
+  ): Promise<Result<null>> {
+    return apiRequestNoContent(`${clientPath(clientId)}/secrets/${encodeURIComponent(secretId)}`, {
+      method: 'DELETE',
       headers: { Authorization: `Bearer ${accessToken}` },
       skipContentType: true,
     });
-    return result.ok
-      ? { ok: true, data: fromWireClient(result.data.body, result.data.etag) }
-      : result;
   },
 
   // ── Static developer API keys (#97 backend, consumed by #98) ──────────────

@@ -4,10 +4,8 @@ import { ZodTypeProvider } from 'fastify-type-provider-zod';
 
 import { env } from '../../../config/env';
 import { MIN_RESPONSE_TIME_MS } from '../../constants';
-import {
-  authenticateClientRequest,
-  withoutClientAuthenticationReason,
-} from '../../helpers/client-auth';
+import { withoutClientAuthenticationReason } from '../../helpers/client-auth';
+import { authenticateClientRequest } from '../../helpers/client-authentication';
 import { realmRateLimitKey } from '../../helpers/realm-rate-limit';
 import { tokenRealm } from '../../helpers/realm-url';
 import { type RealmRow, requestRealm } from '../../helpers/request-realm';

@@ -15,6 +15,8 @@ import { InvalidGrantError } from '@qauth-labs/shared-errors';
 import type { FastifyInstance } from 'fastify';
 import { describe, expect, it, type Mock, vi } from 'vitest';
 
+import { clientSecretsStub } from '../../../testing/client-secrets';
+
 vi.mock('../../helpers/user-events', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../helpers/user-events')>();
   const { checkedEmitUserEvent } = await import('../../../testing/user-events');
@@ -99,6 +101,7 @@ function makeAuthCodeStub(opts: {
       },
     }),
     repositories: {
+      oauthClientSecrets: clientSecretsStub('argon2-hash'),
       oauthClients: {
         findByClientId: vi.fn().mockResolvedValue({
           id: 'client-uuid',
