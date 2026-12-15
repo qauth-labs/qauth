@@ -17,12 +17,23 @@
 #   challenge after the gate (#643; ADR-017 Decision 7), once a transaction: nothing is mailed before it is passed. A
 #   transport that does not serve the captcha step is refused, never sent to a browser in its place.
 # - The first answer is the same for every address: an 8-digit email_code with the purpose verify_account. Only the
-#   mail differs: a new address gets the code, an address an account holds gets the code and a notice that the account
-#   exists, and a disabled user's address gets nothing. A right code for a disabled user is answered as a wrong one,
-#   so nothing of that user changes.
+#   mail differs: a new address gets the code, an address an unclaimed account holds gets the same code, an address
+#   another account holds gets the code and a notice that the account exists, and a disabled user's address gets
+#   nothing. A right code for a disabled user is answered as a wrong one, so nothing of that user changes.
+# - An unclaimed account (ADR-017 Decision 8, PRO-17, #641) is an enabled account whose primary credential is the
+#   password naming the address, whose address was never proved and that no operator verified. Its first mailbox proof
+#   ends it, here, in one database transaction: every session of it is revoked (account_disabled), which queues a
+#   back-channel logout notice for its old sub to every app with a session and a logout URI; then the account is
+#   deleted with everything keyed to it (credentials of every kind, recovery codes, consents, refresh tokens, sessions,
+#   and the API keys and clients it owns as a developer), its audit rows keep the old user id, and the events
+#   client.deleted (one per owned client) and user.unclaimed_ended (the old account, the successor, flow register)
+#   commit with it. The registration goes on as for a new address, and the account is created under the successor id:
+#   a new sub, never linked to the old one. An account an administrator or an import made, and one a wallet, a passkey
+#   or an upstream provider created, is never unclaimed; nor is a service account, one with a live admin grant, or one
+#   owning a client bound to a service account: the end keeps those, and the person is helped to sign in.
 # - No account exists before the code and the password pass. It is created in one database transaction: the users
 #   row, the verified password credential with its NFC marker, the verified email attribute and the user.registered
-#   event. A registration signs nobody in: it completes with no amr and no auth_time (ADR-017 Decision 10).
+#   event (the users row takes the successor id when an unclaimed account was ended). A registration signs nobody in: it completes with no amr and no auth_time (ADR-017 Decision 10).
 # - The way back (#1079): on an authorization request's interaction, the address step offers the sign_in path marker
 #   while the transaction names no address. Answering it turns the transaction back into a sign-in at its first step,
 #   before the registration's gate is read, and nothing is mailed or written; after the address it is refused.
@@ -39,7 +50,9 @@ summary: >-
   same step for a new address and an existing one. A right code proves the mailbox. For an address no account holds,
   the engine then asks for a new password, checks it against the realm's password policy and breach list, and creates
   the account in one database transaction; the registration completes with no amr and no auth_time. For an address an
-  account holds, the person is helped to sign in to it instead.
+  account holds, the person is helped to sign in to it instead. An unclaimed account's address is mailed the code of a
+  new address, and the right code ends that account in one database transaction, then registers the address as a new
+  one, under a new sub.
 
 scope:
   shows: >-
@@ -63,8 +76,13 @@ scope:
       code has 8 digits and goes out before any factor, so it counts toward the send caps' per-address ceiling"
     - "the send caps' tiers (#637): which of them answers quietly (the step, the mail dropped) and which answers 429;
       the mail is dispatched after the answer is built, so sent, dropped and not sent look alike"
-    - 'an unclaimed account (an account created by an administrator or an import, whose owner never set a password):
-      until PRO-17 (#641) decides its path, the person is helped to sign in to it like any other account'
+    - 'an account that is never unclaimed (ADR-017 Decision 8, #641): one an administrator or an import made, whose
+      owner never set a password (a password set later is not its primary credential), and one a wallet, a passkey or
+      an upstream provider created; the person is helped to sign in to it like any other account'
+    - "the database function's own refusals to end an account, which keep it (the end answers kept): a service account,
+      an account with a live admin grant, and one owning a client bound to a service account"
+    - "the account page (/ui/account) and the binding of a passkey or a TOTP, which refuse an unclaimed account
+      (403, or refused as account_unclaimed): an unclaimed account is ended at its first mailbox proof here"
     - 'the sign-in that follows for an address an account holds, drawn by flows/core/sign-in from rule 7: its
       password, and at rule 8 the address verified when it was not, since this transaction proved the mailbox'
     - "the Interaction API's finish of a registration: it sets no session, and the authorization code it mints
@@ -134,12 +152,24 @@ context:
       down: 'no provider is registered, or the hosted provider cannot be reached or answers out of shape'
   # Who holds the address when the engine reads it.
   holder:
-    values: [nobody, enabled, disabled]
+    values: [nobody, enabled, unclaimed, disabled]
     initial: any
     say:
       nobody: 'no account of the realm holds the address'
-      enabled: 'an enabled account holds the address'
+      enabled: 'an enabled account holds the address, and it is not unclaimed'
+      unclaimed: >-
+        an enabled account holds the address that is unclaimed: its primary credential is the password naming the
+        address, the address was never proved and no operator verified it
       disabled: 'a disabled account holds the address'
+  # What ending the unclaimed account does, when its right code is taken: the lock reads it again in the transaction.
+  endOutcome:
+    values: [ended, kept]
+    initial: any
+    say:
+      ended: 'the account is still unclaimed and none the database keeps: it is deleted'
+      kept: >-
+        the account is no longer unclaimed (its address was proved meanwhile), or the database keeps it: a service
+        account, one with a live admin grant, or one owning a client bound to a service account
   # The realm's password policy and breach list on the new password.
   newPassword:
     values: [accepted, rejected, listed, checkFailed]
@@ -176,6 +206,12 @@ context:
   codeHeld: { values: [false, true], initial: false }
   # this round asked the capped sender to mail a code, dispatched after the answer
   mailQueued: { values: [false, true], initial: false }
+  # the unclaimed account was ended in one database transaction: its sessions revoked, with back-channel logout notices
+  # queued for its old sub; the account deleted with everything keyed to it; client.deleted and user.unclaimed_ended
+  # committed; the transaction names the successor id
+  unclaimedEnded: { values: [false, true], initial: false }
+  # after the end committed: the ended sessions' side records dropped, and the address's password failure counter cleared
+  endCleaned: { values: [false, true], initial: false }
   # what the queued mail says: the code alone, or the code and the notice that an account exists
   mailKind:
     values: [none, newAddress, accountExists]
@@ -207,7 +243,9 @@ guards:
   capped: "sendCaps == 'capped'"
   heldByNobody: "holder == 'nobody'"
   heldByEnabled: "holder == 'enabled'"
+  heldByUnclaimed: "holder == 'unclaimed'"
   heldByDisabled: "holder == 'disabled'"
+  endKept: "endOutcome == 'kept'"
   addressHeld: "holder != 'nobody'"
   newPasswordRejected: "newPassword == 'rejected'"
   newPasswordListed: "newPassword == 'listed'"
@@ -236,6 +274,8 @@ effects:
   queueAccountExistsMail: { set: { mailQueued: true, mailKind: accountExists } }
   compareCode: { set: { codeCompared: true } }
   proveMailbox: { set: { mailboxProved: true, codeHeld: false } }
+  endAccount: { set: { unclaimedEnded: true, holder: nobody } }
+  dropEndedRecords: { set: { endCleaned: true } }
   acceptPassword: { set: { passwordAccepted: true } }
   createAccount: { set: { accountCreated: true } }
   audit: { set: { audited: true } }
@@ -243,7 +283,7 @@ effects:
   waitFloor: { set: { floorWaited: true } }
   passChallenge: { set: { challenge: passed } }
   # what the operator, another transaction or the clock may have changed by the next round
-  moveOn: { havoc: [realmAllows, clientAllows, startCap, sendCaps, holder, newPassword, race] }
+  moveOn: { havoc: [realmAllows, clientAllows, startCap, sendCaps, holder, endOutcome, newPassword, race] }
 
 failures:
   readingGate: { from: accountRegistrations, store: [unavailable] }
@@ -251,6 +291,8 @@ failures:
   readingMailHolder: { from: accountDirectory, store: [unavailable] }
   issuingCode: { from: sendCaps, store: [unavailable] }
   readingAnswerHolder: { from: accountDirectory, store: [unavailable] }
+  endingUnclaimed: { from: unclaimedAccounts, store: [unavailable] }
+  droppingEndedRecords: { from: sessionService, store: [unavailable] }
   readingPasswordHolder: { from: accountDirectory, store: [unavailable] }
   checkingNewBreachList:
     from: breachList
@@ -370,6 +412,13 @@ states:
       The transaction says how far the registration got: a proved mailbox, a held code, an address, or nothing yet.
       The round's answer goes to the step it answers; an answer to another step is ignored, as every eager answer is.
     always:
+      - guard: "mailboxProved and unclaimedEnded and answer == 'newPassword'"
+        target: checkingNewPassword
+        say: 'the unclaimed account is ended, and the round brings a new password: no account holds the address'
+      - guard: "mailboxProved and unclaimedEnded"
+        target: offeringNewPassword
+        effect: [waitFloor]
+        say: 'the unclaimed account is ended: the new password is asked for, as for a new address'
       - guard: mailboxProved
         target: readingPasswordHolder
         say: 'the mailbox is proved: the address is read again before the password'
@@ -441,9 +490,9 @@ states:
     description: >-
       Eight digits from a CSPRNG and a salt of their own; the transaction keeps the salt and the keyed HMAC, never the
       code, and a new code keeps the count of wrong answers. The send caps of PRO-14 count the request before anything
-      is kept. The mail says what the holder read: the code for a new address, the code and an "account exists" notice
-      for an enabled account, and nothing at all for a disabled one, whose code is still held so that the step is the
-      same.
+      is kept. The mail says what the holder read: the code for a new address, and the same code for an unclaimed
+      account's address, the code and an "account exists" notice for any other enabled account, and nothing at all for
+      a disabled one, whose code is still held so that the step is the same.
     invoke: { external: sendCaps }
     on:
       DONE:
@@ -459,6 +508,10 @@ states:
           target: offeringCode
           effect: [holdCode, queueAccountExistsMail, waitFloor]
           say: 'an account holds the address: the code and the account-exists notice are queued'
+        - guard: heldByUnclaimed
+          target: offeringCode
+          effect: [holdCode, queueNewAddressMail, waitFloor]
+          say: 'an unclaimed account holds the address: the code of a new address is queued, not the account-exists notice'
         - guard: heldByNobody
           target: offeringCode
           effect: [holdCode, queueNewAddressMail, waitFloor]
@@ -493,8 +546,9 @@ states:
     title: Read the address's holder again, before the right code is taken
     description: >-
       A right code for a disabled user's address is answered exactly as a wrong one, and counted as one: the person
-      learns nothing, and nothing of the user changes. Any other holder, or none, lets the code be taken. A store error
-      refuses the round; the code stays live.
+      learns nothing, and nothing of the user changes. The right code of an unclaimed account's address ends that
+      account. Any other holder, or none, lets the code be taken. A store error refuses the round; the code stays
+      live.
     invoke: { external: accountDirectory }
     on:
       DONE:
@@ -502,6 +556,9 @@ states:
           target: codeRefused
           effect: [audit, waitFloor]
           say: "a disabled user's address: refused with invalid_credentials, counted, audited as account_disabled"
+        - guard: heldByUnclaimed
+          target: endingUnclaimed
+          say: 'the code is right for an unclaimed account: it is ended before the code is taken'
         - target: readingPasswordHolder
           effect: [proveMailbox, audit]
           say: 'the code is taken: consumed, email_code joins the verified steps with no amr, audited as passed'
@@ -509,6 +566,48 @@ states:
         target: unavailable
         effect: [waitFloor]
         say: 'the account directory fails; the code stays live'
+
+  endingUnclaimed:
+    title: End the unclaimed account in one database transaction (#641)
+    description: >-
+      The first mailbox proof of an unclaimed account (ADR-017 Decision 8, PRO-17). The database function locks the
+      account and reads it again. Still unclaimed and none it keeps, it revokes every session of it (reason
+      account_disabled), which queues a user.client_session_ended back-channel logout notice for its old sub to every
+      app with a session and a back-channel logout URI; then it deletes the account with everything keyed to it:
+      credentials of every kind, recovery codes, consents, refresh tokens, sessions, and the API keys and clients it
+      owns as a developer. The audit rows keep the old user id, and the events client.deleted (one per owned client)
+      and user.unclaimed_ended (the old account as subject, data.successor the new id, data.flow register) commit with
+      it. The transaction names the successor id. A store error writes nothing; the code stays live.
+    invoke: { external: unclaimedAccounts }
+    on:
+      DONE:
+        - guard: endKept
+          target: signInHelped
+          effect: [proveMailbox, audit]
+          say: 'the lock finds the account kept: nothing is written, the code is taken, and the person is helped to sign in as for an existing account'
+        - target: droppingEndedRecords
+          effect: [proveMailbox, endAccount, audit]
+          say: 'the account is ended: the code is taken, email_code joins the verified steps with no amr, audited as passed'
+      FAIL.store:
+        target: unavailable
+        effect: [waitFloor]
+        say: 'the database fails: nothing is written; the code stays live'
+
+  droppingEndedRecords:
+    title: Drop the ended sessions' side records and clear the address's failure counter
+    description: >-
+      After the end committed: the side records of the ended sessions are dropped, and the address's password failure
+      counter is cleared. A store error here is logged and changes nothing: the rows are already gone.
+    invoke: { external: sessionService }
+    on:
+      DONE:
+        target: offeringNewPassword
+        effect: [dropEndedRecords, waitFloor]
+        say: 'the records are dropped and the counter cleared: the registration goes on as for a new address, and the new password is asked for'
+      FAIL.store:
+        target: offeringNewPassword
+        effect: [waitFloor]
+        say: 'a store fails after the commit: logged; the registration goes on as for a new address'
 
   readingPasswordHolder:
     title: Read whether an account holds the address now
@@ -719,7 +818,8 @@ states:
     title: Ask for a new password
     description: >-
       The new_password step with the purpose register, the realm's minimum length and the longest password accepted;
-      the personal data is the transaction's address. No account exists yet.
+      the personal data is the transaction's address. No account exists yet: an unclaimed account that held the
+      address is ended already, and the account created from here takes a new sub.
     response:
       kind: step
       body:
@@ -777,6 +877,7 @@ states:
     description: >-
       The account exists, and the transaction ends with it, so nothing completes twice. A registration signs nobody
       in (ADR-017 Decision 10): the transport sets no session, and the code it mints carries no auth_time and no amr.
+      After the end of an unclaimed account the subject is the successor id, a new sub never linked to the old one.
     response:
       kind: complete
       body:
@@ -790,7 +891,8 @@ states:
     title: Help the person sign in to the account that holds the address
     description: >-
       The engine goes on with the sign-in's rule 7, drawn by flows/core/sign-in: the account's first factor, offered
-      in this same round. Its rule 8 verifies an address not verified yet, as the mailbox is already proved.
+      in this same round. Its rule 8 verifies an address not verified yet, as the mailbox is already proved. An
+      unclaimed account the end kept is helped like any other.
     response:
       kind: continue
       body:
@@ -900,8 +1002,8 @@ assertions:
     never: 'accountCreated and not passwordAccepted'
     say: "No account exists before its password passes the realm's policy and breach list"
   - id: an-account-only-for-a-free-address
-    never: "state == 'registered' and holder != 'nobody'"
-    say: 'An address an account holds is never registered again'
+    never: "state == 'registered' and holder != 'nobody' and not unclaimedEnded"
+    say: 'An address an account holds is never registered again, unless its unclaimed account was ended first'
   - id: no-factor-at-registration
     never: 'factorClaimed'
     say: 'A registration issues no amr value and no auth_time'
@@ -912,8 +1014,18 @@ assertions:
     never: "mailboxProved and answer == 'rightCode' and holder == 'disabled'"
     say: "A right code for a disabled user's address is answered as a wrong one, so nothing of that user changes"
   - id: the-mail-says-who-holds-the-address
-    never: "(mailKind == 'newAddress' and holder != 'nobody') or (mailKind == 'accountExists' and holder != 'enabled')"
-    say: 'A new address gets the code alone; an enabled account gets the code and the account-exists notice'
+    never: >-
+      (mailKind == 'newAddress' and holder not in ['nobody', 'unclaimed']) or (mailKind == 'accountExists' and holder
+      != 'enabled')
+    say: >-
+      A new address and an unclaimed account's address get the code alone; any other enabled account gets the code and
+      the account-exists notice
+  - id: an-account-is-ended-only-by-its-code
+    never: 'unclaimedEnded and not mailboxProved'
+    say: 'An unclaimed account is ended only by a right code for its address, never before'
+  - id: an-ended-account-is-not-signed-in-to
+    never: "unclaimedEnded and state == 'signInHelped'"
+    say: 'A person is never helped to sign in to an account that was ended'
   - id: the-start-is-counted-first
     never: 'codeHeld and not startCounted'
     say: 'No code is held before the registration start was counted'
