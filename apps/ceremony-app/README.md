@@ -19,6 +19,7 @@ alone; the browser posts every answer to the auth server itself.
 | ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `/ui/interaction/{id}` | The start page: the current step of the interaction, read with the id of its path and nothing else, shown by the screen registered for it. `return_to`, `redirect_uri`, `client_id` and every other parameter are ignored. A step with no screen gets the error page (`200`, and a log line naming the step); an ended interaction (`410`), a rate limit (`429`, the auth server's or the app's own, below) or an API failure gets an error page. |
 | `/ui/error`            | The error page a realm may name in `ceremonyApp.errorPage`: the page its `code` and facts name (below), and the `trace_id` the auth server sent, as text. Nothing in its query becomes a link, a form or a redirect.                                                                                                                                                                                                                              |
+| `/ui/admin-enrolment`  | The page the break-glass CLI's enrolment link opens ([#622]): its script takes the token from the fragment (`#token=…`) and out of the address bar, and posts it as a form to the auth server's `POST /auth/admin-enrolment` only when the person presses Continue. The page reads no interaction and shows nothing of its query; without JavaScript it says it needs it.                                                                         |
 | `/ui/challenge/`       | The hosted bot challenge's frame ([#1021]), served on the challenge host alone: an empty document whose script renders a hosted provider's widget and hands its token to the page that frames it (below). The same for every request, with no interaction in it.                                                                                                                                                                                  |
 
 Every error page is `libs/ui`'s `ErrorPage` with the request's trace id, which the log lines carry
@@ -446,6 +447,28 @@ ADR-020 §3): no page offers a choice. Both pages load the sign-in script, and w
   hides the link once the script shows the key. The secret is in no URL. A refused first code keeps the same key; a valid one binds it, and a first enrolment
   goes on to its recovery codes.
 
+### Approval and admin enrolment ([#622])
+
+The `approval` and `admin_enrolment` steps (`src/screens/approval/`, `src/screens/admin-enrolment/`),
+whose UI graphs are `graphs/flows/core/approval/ui.yaml` and
+`graphs/flows/core/admin-enrolment/ui.yaml`.
+
+- **Approval**: "Review this request". What it approves is personal data, so the server render
+  holds none of it; `src/enhance/approval.js` draws it from the personal read, every string as
+  text: the operation's headline, each line with the value it replaces under it, the operation's
+  name, whether the reader filed the request ("You asked for this change") or someone else did
+  ("Another admin, or a service account, asked for this change"; the read names no requester),
+  the requester's note as a quotation apart from the operation, and how many approvals it needs.
+  The expiry line comes from the read's `expiresAt`, which the script counts down; once it passes
+  the page says the request expired. "Approve with a passkey" (the passkey control, posting
+  `decision=approve` with the assertion) is drawn disabled and stays so until the operation is on
+  the page and while the request has not expired. "Decline" (`decision=deny`) and "Decide later"
+  (the interaction's cancel, which decides nothing) are plain forms that work without JavaScript.
+- **Admin enrolment**: `/ui/admin-enrolment` (above) starts it; the step's page explains that the
+  account has no password and signs in with this passkey, says first that it cannot approve
+  another admin's request for 7 days, and registers the passkey with the step's creation options
+  and no name. "Cancel" ends the interaction and leaves the link usable until it expires.
+
 ### Error and info pages ([#708], [#1374])
 
 Every error and info page is `CeremonyError` (`src/components/ceremony-error.tsx`): `libs/ui`'s
@@ -455,18 +478,26 @@ is still selected whole by one click. A page shows the trace id the Interaction 
 carried, the id the auth server logged the read under, or else its own request's, which the app
 logs. `/ui/error` reads its page from the query alone, as text:
 
-| Query                                       | Page                                                       |
-| ------------------------------------------- | ---------------------------------------------------------- |
-| `code=interaction_expired`                  | This sign-in has ended: go back to the app and start again |
-| `code=authorization_refused&reason=client`  | This app cannot sign you in here                           |
-| `code=authorization_refused&reason=request` | This sign-in request is not valid                          |
-| `code=too_many_requests`                    | Too many attempts: wait, then start again from the app     |
-| `code=logout_refused`                       | This sign-out request is not valid; nothing was signed out |
-| `code=logout_finished&signed_out=true`      | You are signed out; with `host`, the app's host as text    |
-| `…&signed_out=true&accounts=all`            | You are signed out of all accounts                         |
-| `…&signed_out=false&accounts=one`           | You are signed out of this account; the others are not     |
-| `code=logout_finished&signed_out=false`     | You are still signed in                                    |
-| any other code, or facts it does not know   | There is nothing to continue here                          |
+| Query                                          | Page                                                       |
+| ---------------------------------------------- | ---------------------------------------------------------- |
+| `code=interaction_expired`                     | This sign-in has ended: go back to the app and start again |
+| `code=authorization_refused&reason=client`     | This app cannot sign you in here                           |
+| `code=authorization_refused&reason=request`    | This sign-in request is not valid                          |
+| `code=too_many_requests`                       | Too many attempts: wait, then start again from the app     |
+| `code=logout_refused`                          | This sign-out request is not valid; nothing was signed out |
+| `code=logout_finished&signed_out=true`         | You are signed out; with `host`, the app's host as text    |
+| `…&signed_out=true&accounts=all`               | You are signed out of all accounts                         |
+| `…&signed_out=false&accounts=one`              | You are signed out of this account; the others are not     |
+| `code=logout_finished&signed_out=false`        | You are still signed in                                    |
+| `code=approval_finished&result=approved`       | Your approval is recorded                                  |
+| `code=approval_finished&result=denied`         | The request is declined                                    |
+| `code=approval_finished&result=cancelled`      | Nothing was decided; the request stays open                |
+| `code=approval_refused`                        | This approval link cannot be used                          |
+| `code=approval_refused&signed_in=false`        | Sign in to approve                                         |
+| `code=admin_enrolment_finished&enrolled=true`  | Your passkey is registered; approvals after 7 days         |
+| `code=admin_enrolment_finished&enrolled=false` | The enrolment was cancelled                                |
+| `code=admin_enrolment_refused`                 | This enrolment link cannot be used                         |
+| any other code, or facts it does not know      | There is nothing to continue here                          |
 
 ## Imports
 
@@ -481,6 +512,7 @@ which a tag rule cannot tell from the static one.
 
 [#567]: https://github.com/qauth-labs/qauth/issues/567
 [#619]: https://github.com/qauth-labs/qauth/issues/619
+[#622]: https://github.com/qauth-labs/qauth/issues/622
 [#630]: https://github.com/qauth-labs/qauth/issues/630
 [#635]: https://github.com/qauth-labs/qauth/issues/635
 [#638]: https://github.com/qauth-labs/qauth/issues/638

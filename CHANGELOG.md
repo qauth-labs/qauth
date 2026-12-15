@@ -139,6 +139,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   frame, an error's raw message, SQL, a client secret, a private key or a
   token. The error and unknown-step pages' size budget allows 1,440 bytes of
   script (the theme switch and the copy button).
+- **The ceremony app's approval and admin enrolment pages** ([#622], ADR-020
+  §3, ADR-019 Decision 7). The approval step shows the operation as its
+  renderer showed it when the approval was filed: its headline, each line
+  with the value it replaces, and the operation's name, all set as text from
+  the personal read. It says whether the reader filed the request or another
+  admin or a service account did, quotes the requester's note apart from the
+  operation, says how many approvals the operation needs, and counts down to
+  its expiry. "Approve with a passkey" stays disabled until the operation is
+  on the page and once the request has expired; "Decline" and "Decide later"
+  are plain forms that work without JavaScript. `/ui/admin-enrolment`, the
+  page the break-glass CLI's link opens, takes the token out of the fragment
+  and the address bar and posts it to the auth server's start only when the
+  person presses Continue; it and the step's page, which registers the
+  passkey, say first that the account cannot approve another admin's request
+  for 7 days. `/ui/error` gets a page for each way an approval or an
+  enrolment ends. The flows `core.approval` and `core.admin-enrolment` get
+  their UI graphs.
 - **The ceremony app's recovery-code screens** ([#650], ADR-020 §3, ADR-017
   Decision 8). "Use a recovery code" asks for one code in one field, with its
   format under it (four groups of four letters and digits; capitals, spaces
@@ -7790,6 +7807,7 @@ It adds migrations 0068 and 0069.
 [#618]: https://github.com/qauth-labs/qauth/issues/618
 [#619]: https://github.com/qauth-labs/qauth/issues/619
 [#621]: https://github.com/qauth-labs/qauth/issues/621
+[#622]: https://github.com/qauth-labs/qauth/issues/622
 [#624]: https://github.com/qauth-labs/qauth/issues/624
 [#626]: https://github.com/qauth-labs/qauth/issues/626
 [#627]: https://github.com/qauth-labs/qauth/issues/627

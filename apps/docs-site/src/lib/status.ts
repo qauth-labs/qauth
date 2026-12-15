@@ -300,6 +300,13 @@ export const FEATURE_STATUS: FeatureStatus[] = [
     flag: { name: 'INTERACTION_UI_ENABLED', default: 'off' },
   },
   {
+    id: 'ceremony-approval-and-admin-enrolment',
+    feature: 'Approval and admin enrolment pages of the ceremony app',
+    state: 'shipped',
+    summary:
+      'The reference ceremony app shows the approval step of a security operation (#622, ADR-019 Decision 7, ADR-020 §3): the operation as its renderer showed it when the approval was filed (a headline, each line with the value it replaces, the operation\'s name), whether the reader filed the request or another admin or a service account did, the requester\'s note as a quotation apart from the operation, how many approvals it needs and when it expires, counted down. The operation reaches the page only through the personal read and is set as text; "Approve with a passkey" stays disabled until it is shown and once the request has expired, while "Decline" and "Decide later" are plain forms that work without JavaScript. The admin enrolment link opens `/ui/admin-enrolment`, whose script takes the token from the fragment and out of the address bar and posts it to the auth server only when the person presses Continue; it and the step\'s page, which registers the passkey, say first that the account cannot approve another admin\'s request for 7 days. The error page says how an approval or an enrolment ended, or that its link cannot be used. An enrolment starts only while passkeys are on (`WEBAUTHN_ENABLED`).',
+  },
+  {
     id: 'passkey-sign-in',
     feature: 'Passkey sign-in',
     state: 'partial',
