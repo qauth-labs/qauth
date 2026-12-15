@@ -301,6 +301,21 @@
 > amendment let it run on the sign-up and sign-in pages, and the proxy could not keep it there: a
 > password reset, consent and the logout confirmation share their path. Decision 7 is edited in
 > place; ADR-019 Decision 5 carries the page rules.
+>
+> **Amended 2026-12-15** with #1176, the maintainer's choice of 2026-11-24: the tokens of an
+> upstream sign-in name the provider in a QAuth claim, `qauth_upstream`, and `amr` stays as it
+> was. Until then no claim said where a sign-in finished, so a relying party that routed its users
+> to a provider with `qauth_upstream=<type>` could not require that provider. The claim's value is
+> the type the request parameter takes: `oidc_<alias>` for a generic OpenID Connect provider, or
+> an AuthMethod plugin's type. It names the provider whose proof the sign-in completed with: a
+> sign-in routed to a provider, cancelled there and finished another way names none. The browser
+> session stores it (`sessions.upstream`, migration 0103), the code copies it at mint time and the
+> refresh family at the code exchange, as `amr` travels since #662
+> (`authorization_codes.upstream`, `refresh_tokens.upstream`). The ID token and the JWT access
+> token carry it, fixed across the refreshes of one family; every other sign-in, and a
+> registration or reset code, carries none. An upstream sign-in still adds no `amr` value, and
+> QAuth does not take the provider's own `amr`. Discovery lists `qauth_upstream` in
+> `claims_supported`. The `upstream` step's paragraph and Decisions 10 and 11 are edited in place.
 
 ## Context
 
@@ -660,7 +675,10 @@ it, once: the return from the callback is the next step's ceremony page, or the 
 the client, or, for a cancel or an error at the provider, a page with a way back to the first step,
 never a redirect to the client. An authorization request starts a provider directly with
 `qauth_upstream=<type>`, hidden providers included. An upstream sign-in adds no `amr` value and ranks
-with the password in the downgrade rule, below a passkey (Decision 4).
+with the password in the downgrade rule, below a passkey (Decision 4). Its tokens name the provider
+whose proof the sign-in completed with in the `qauth_upstream` claim, with the value the request
+parameter takes (amended 2026-12-15, #1176): a relying party requires a provider by routing to it
+and checking the claim (Decision 10).
 
 | Situation (every body carries `iss`)                                                                                                                         | HTTP                      | `error`                                      | Notes                                                                                                                        |
 | ------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------- | -------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
@@ -1502,6 +1520,13 @@ refresh_tokens.authorization_code_id uuid NULL → authorization_codes(id) ON DE
 - `amr` and `auth_time` appear in the ID token and the JWT access token for challenge-issued codes
   and for browser sign-ins alike, fixed across refreshes (browser sign-ins since #662, amended
   2026-11-06; this was F5).
+- A sign-in completed with an upstream provider's proof puts the provider's type in a
+  `qauth_upstream` claim on the ID token and the JWT access token, beside the `amr` of any other
+  step it took, fixed across refreshes as `amr` is (#1176, amended 2026-12-15). The browser
+  session, the code and the refresh family store it. Every other sign-in carries none, and a
+  sign-in routed to a provider but finished another way names none. OpenID Connect Core 1.0 §2
+  "ID Token" lets an ID token carry other claims, which a relying party that does not understand
+  them ignores.
 - A registration or reset code carries neither `amr` nor `auth_time`, and neither do the tokens it
   yields. RFC 9470 §6.1 "JWT Access Tokens" uses `auth_time` to tell a resource server when the user
   authenticated, and §3 "Authentication Requirements Challenge" measures `max_age` from that event.
@@ -1566,6 +1591,7 @@ HMACs.**
 | `end_session_endpoint`                                                                                                                                                                                                                                                                                                                            | F0, once the browser end-session route exists (OpenID Connect RP-Initiated Logout 1.0 §2.1 "OpenID Provider Discovery Metadata")                                                                  |
 | `backchannel_logout_supported`                                                                                                                                                                                                                                                                                                                    | F0, once back-channel logout ships (OpenID Connect Back-Channel Logout 1.0 §2.1 "Indicating OP Support for Back-Channel Logout")                                                                  |
 | `amr` and `auth_time` in `claims_supported`                                                                                                                                                                                                                                                                                                       | Since #662, whatever the switch (amended 2026-11-06)                                                                                                                                              |
+| `qauth_upstream` in `claims_supported`                                                                                                                                                                                                                                                                                                            | Since #1176, whatever the switch (amended 2026-12-15)                                                                                                                                             |
 | `prompt_values_supported` listing every supported prompt value, `create` included                                                                                                                                                                                                                                                                 | F1's release, when both endpoints honour it (F2a ships in the same train)                                                                                                                         |
 | `dpop_signing_alg_values_supported`                                                                                                                                                                                                                                                                                                               | `DPOP_ENABLED` (RFC 9449 §5.1 "Authorization Server Metadata"); its algorithms apply at the token endpoint and, from F3, at the authorization challenge endpoint, which refuses `DPoP` until then |
 | `attest_jwt_client_auth_dpop` in `token_endpoint_auth_methods_supported`; the attestation algorithm members                                                                                                                                                                                                                                       | F4 (attestation -11 §8 "Authorization Server and Resource Server Metadata")                                                                                                                       |

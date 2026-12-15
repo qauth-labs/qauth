@@ -454,6 +454,8 @@ export function buildOpenIdConfiguration(input: DiscoveryMetadataInput): Record<
     // (#662) say how and when the user signed in: on the ID token and the
     // JWT access token of a browser sign-in, never after a registration or
     // a reset, and `amr` only when the sign-in proved a method.
+    // `qauth_upstream` (#1176) names the upstream provider a sign-in went
+    // through, on the same tokens, and only for such a sign-in.
     claims_supported: [
       'sub',
       'iss',
@@ -462,6 +464,7 @@ export function buildOpenIdConfiguration(input: DiscoveryMetadataInput): Record<
       'iat',
       'auth_time',
       'amr',
+      'qauth_upstream',
       'nonce',
       'email',
       'email_verified',

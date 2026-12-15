@@ -338,6 +338,12 @@ export interface InteractionSignIn {
    * session records them.
    */
   readonly newCredentialIds?: readonly string[];
+  /**
+   * The type of the upstream provider whose proof signed the person in
+   * (#1176), which no `amr` value names: the session records it, and the
+   * tokens of every code minted under it name it in `qauth_upstream`.
+   */
+  readonly upstream?: string;
 }
 
 /** What the engine made of an answer. */
@@ -1945,7 +1951,8 @@ async function settleAnswer(
     throw new Error('an interaction has one subject; switch users with a new interaction');
   }
   // The session holds what this sign-in proved and when (#662): the methods
-  // and the time every code minted under it carries to the tokens.
+  // and the time every code minted under it carries to the tokens, and the
+  // upstream provider it went through (#1176).
   const session = await createBrowserSession(request.server, request, {
     realmId: taken.realmId,
     userId: signIn.userId,
@@ -1956,6 +1963,7 @@ async function settleAnswer(
     amr: signIn.amr,
     ...(signIn.recoveryCodeUsed === true ? { recoveryCodeUsed: true } : {}),
     ...(signIn.newCredentialIds === undefined ? {} : { newCredentialIds: signIn.newCredentialIds }),
+    ...(signIn.upstream === undefined ? {} : { upstream: signIn.upstream }),
   });
   settled.session = { realmId: session.realmId, sid: session.sid };
   // Signed now, with the realm's cookie key from the signer (#493): a signer

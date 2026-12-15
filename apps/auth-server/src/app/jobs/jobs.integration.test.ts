@@ -308,6 +308,7 @@ describe('job runner on a real Postgres', () => {
           consentBasis: 'user' as const,
           authTime: null,
           amr: null,
+          upstream: null,
           userId: user.id,
           oauthClientId: client.id,
           expiresAt,

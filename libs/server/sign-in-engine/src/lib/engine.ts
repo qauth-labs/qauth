@@ -779,6 +779,20 @@ function atFirstStep(transaction: SignInTransaction): boolean {
   return transaction.identifier === undefined && transaction.subject === undefined;
 }
 
+/**
+ * The type of the upstream provider whose proof `verified` holds (#1176): the
+ * one provider of the proved `upstream` step's params, which the proof lists
+ * alone. `undefined` when no provider's proof signed the person in, whatever
+ * provider the transaction last sent them to: a person who comes back from a
+ * provider without a proof and signs in another way went through none.
+ */
+function provedUpstream(verified: readonly OfferedStep[]): string | undefined {
+  const step = verified.find((candidate) => candidate.step === 'upstream');
+  if (step === undefined) return undefined;
+  const { providers } = step.params as StepParams<'upstream'>;
+  return providers.length === 1 ? providers[0]?.provider : undefined;
+}
+
 /** The params of an `upstream` step listing `providers`, or `null` outside the step's schema. */
 function upstreamParams(
   providers: readonly UpstreamProviderEntry[]
@@ -4569,6 +4583,10 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
     // transport records them on the session, which a removal while they are
     // new ends.
     const newCredentials = newCredentialsOf(account);
+    // The upstream provider whose proof signed the person in (#1176), which
+    // no `amr` value names: the transport records it on the session, and its
+    // tokens name it in `qauth_upstream`.
+    const upstream = provedUpstream(state.transaction.verified);
     return Object.freeze({
       kind: 'complete',
       transaction: null,
@@ -4579,6 +4597,7 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
         authTime,
         ...(tookCode ? { recoveryCode: true as const } : {}),
         ...(newCredentials.length === 0 ? {} : { newCredentials: Object.freeze(newCredentials) }),
+        ...(upstream === undefined ? {} : { upstream }),
       }),
     });
   }

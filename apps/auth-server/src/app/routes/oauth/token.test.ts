@@ -3263,6 +3263,96 @@ describe('POST /oauth/token route — authorization_code grant', () => {
     expect(idClaims['amr']).toBeUndefined();
   });
 
+  it('names the code’s upstream provider in qauth_upstream on the ID token, the access token and the family it starts, with no amr (#1176)', async () => {
+    const { fastify, ctx, authCode } = setupAuthCodeStub();
+    const authTimeMs = 1_700_000_000_000;
+    (
+      fastify.repositories.authorizationCodes.findByCodeIncludingUsed as unknown as Mock
+    ).mockResolvedValue({
+      ...authCode,
+      scopes: ['openid', 'read:foo'],
+      authTime: authTimeMs,
+      amr: null,
+      upstream: 'oidc_corp',
+    });
+    // A stored consent that covers the code, so the exchange starts a family.
+    (fastify.repositories.oauthConsents.findActive as unknown as Mock).mockResolvedValue({
+      id: 'consent-uuid-1',
+      userId: authCode.userId,
+      oauthClientId: authCode.oauthClientId,
+      scopes: ['openid', 'read:foo'],
+      resourceScopes: {},
+      revokedAt: null,
+    });
+    await tokenRoute(fastify);
+    const handler = ctx.handler;
+    if (!handler) throw new Error('Handler missing');
+
+    await handler(baseRequest(), createReply());
+
+    expect(fastify.jwtUtils.signIdToken).toHaveBeenCalledWith(
+      IN_REQUEST_REALM,
+      expect.objectContaining({ authTime: authTimeMs, upstream: 'oidc_corp' }),
+      {}
+    );
+    expect(fastify.jwtUtils.signAccessToken).toHaveBeenCalledWith(
+      IN_REQUEST_REALM,
+      expect.objectContaining({ authTime: authTimeMs, upstream: 'oidc_corp' })
+    );
+    const idClaims = (fastify.jwtUtils.signIdToken as unknown as Mock).mock.calls[0][1] as Record<
+      string,
+      unknown
+    >;
+    expect(idClaims['amr']).toBeUndefined();
+    const accessClaims = (fastify.jwtUtils.signAccessToken as unknown as Mock).mock
+      .calls[0][1] as Record<string, unknown>;
+    expect('amr' in accessClaims).toBe(false);
+    // The family keeps it for every rotation.
+    expect(fastify.repositories.refreshTokens.create).toHaveBeenCalledWith(
+      expect.objectContaining({ authTime: authTimeMs, amr: null, upstream: 'oidc_corp' }),
+      expect.anything()
+    );
+  });
+
+  it('names no upstream provider on any token of a code that holds none, or no sign-in (#1176)', async () => {
+    for (const recorded of [
+      { authTime: 1_700_000_000_000, amr: ['pwd'], upstream: null },
+      // A code from a registration or a reset: no sign-in, so nothing of one.
+      { authTime: null, amr: null, upstream: 'oidc_corp' },
+    ]) {
+      const { fastify, ctx, authCode } = setupAuthCodeStub();
+      (
+        fastify.repositories.authorizationCodes.findByCodeIncludingUsed as unknown as Mock
+      ).mockResolvedValue({ ...authCode, scopes: ['openid', 'read:foo'], ...recorded });
+      (fastify.repositories.oauthConsents.findActive as unknown as Mock).mockResolvedValue({
+        id: 'consent-uuid-1',
+        userId: authCode.userId,
+        oauthClientId: authCode.oauthClientId,
+        scopes: ['openid', 'read:foo'],
+        resourceScopes: {},
+        revokedAt: null,
+      });
+      await tokenRoute(fastify);
+      const handler = ctx.handler;
+      if (!handler) throw new Error('Handler missing');
+
+      await handler(baseRequest(), createReply());
+
+      const idClaims = (fastify.jwtUtils.signIdToken as unknown as Mock).mock.calls[0][1] as Record<
+        string,
+        unknown
+      >;
+      expect(idClaims['upstream']).toBeUndefined();
+      const accessClaims = (fastify.jwtUtils.signAccessToken as unknown as Mock).mock
+        .calls[0][1] as Record<string, unknown>;
+      expect('upstream' in accessClaims).toBe(false);
+      expect(fastify.repositories.refreshTokens.create).toHaveBeenCalledWith(
+        expect.objectContaining({ upstream: null }),
+        expect.anything()
+      );
+    }
+  });
+
   it('threads the code assurance level into the id_token as acr (#237)', async () => {
     const { fastify, ctx, authCode } = setupAuthCodeStub();
     (
@@ -5911,6 +6001,49 @@ describe('POST /oauth/token route — refresh_token grant', () => {
         expect.anything(),
         expect.objectContaining({ authTime: authTimeMs, amr: ['pwd'] })
       );
+    });
+
+    it('keeps the family’s upstream provider on the rotated token and its access token (#1176)', async () => {
+      const authTimeMs = Date.now() - 5 * MINUTE;
+      const setup = setupFamily(5 * MINUTE, {
+        authTime: authTimeMs,
+        amr: ['pop', 'mfa'],
+        upstream: 'oidc_corp',
+      });
+
+      await expect(refreshIn(setup, CAPPED_REALM)).resolves.toMatchObject({
+        refresh_token: 'new-refresh-token',
+      });
+      expect(setup.fastify.repositories.refreshTokens.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          authTime: authTimeMs,
+          amr: ['pop', 'mfa'],
+          upstream: 'oidc_corp',
+        }),
+        expect.anything()
+      );
+      expect(setup.fastify.jwtUtils.signAccessToken).toHaveBeenCalledWith(
+        expect.anything(),
+        expect.objectContaining({
+          authTime: authTimeMs,
+          amr: ['pop', 'mfa'],
+          upstream: 'oidc_corp',
+        })
+      );
+    });
+
+    it('names no upstream provider on the access token of a family that holds none (#1176)', async () => {
+      const setup = setupFamily(5 * MINUTE, { authTime: Date.now() - MINUTE, amr: ['pwd'] });
+
+      await refreshIn(setup, CAPPED_REALM);
+
+      expect(setup.fastify.repositories.refreshTokens.create).toHaveBeenCalledWith(
+        expect.objectContaining({ upstream: null }),
+        expect.anything()
+      );
+      const accessClaims = (setup.fastify.jwtUtils.signAccessToken as unknown as Mock).mock
+        .calls[0][1] as Record<string, unknown>;
+      expect('upstream' in accessClaims).toBe(false);
     });
 
     it('puts neither claim on the access token of a family that holds no sign-in (#662)', async () => {

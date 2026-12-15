@@ -258,6 +258,7 @@ describe('the account API’s sign-in methods and password change (#1107, real c
       consentBasis: 'user' as const,
       authTime: Date.now() - 1_000,
       amr: ['pwd'],
+      upstream: null,
       scopes: ['openid'],
       expiresAt: Date.now() + 600_000,
     });

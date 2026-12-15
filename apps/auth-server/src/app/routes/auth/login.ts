@@ -308,10 +308,11 @@ export default async function (fastify: FastifyInstance) {
           familySessionExpiresAt: null,
           // The user's own sign-in, not an administrative consent (#958).
           consentBasis: 'user',
-          // No `auth_time` or `amr` on this route's tokens: #662 puts them
-          // on the tokens of browser sign-ins.
+          // No `auth_time`, `amr` or `qauth_upstream` on this route's
+          // tokens: #662 and #1176 put them on the tokens of browser sign-ins.
           authTime: null,
           amr: null,
+          upstream: null,
           expiresAt: refreshExpiresAt,
           // No scope, not even the developer API's (#933): the system client's
           // row lists none, so a refresh could not carry them, and the portal

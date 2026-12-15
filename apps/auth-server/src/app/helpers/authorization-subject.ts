@@ -22,7 +22,8 @@ import type { RealmRow } from './request-realm';
  * session and no authentication time. A request is decided for it as for a
  * session that authenticated at no known time: a dangerous scope,
  * `prompt=login`, `max_age` or a client that forces a fresh login needs a
- * sign-in first, and its code carries no `auth_time`, no `amr` and no `acr`.
+ * sign-in first, and its code carries no `auth_time`, no `amr`, no `acr` and
+ * no `qauth_upstream`.
  * Its code names a logout-only session (#1144), which the mint writes: no
  * cookie names it, and the account's session endings send the client a
  * logout token with its `sid`.
@@ -81,14 +82,15 @@ export function subjectEnforcesDangerousStepUp(
 /** What a code binds of its subject's authentication. */
 type SubjectGrant = Pick<
   AuthorizationCodeGrant,
-  'authTime' | 'amr' | 'assuranceLevel' | 'sessionExpiresAt' | 'session'
+  'authTime' | 'amr' | 'upstream' | 'assuranceLevel' | 'sessionExpiresAt' | 'session'
 >;
 
 /**
  * What a code binds of its subject's authentication: the browser session's
- * `auth_time`, `amr`, assurance level, end and `sid`. For a registration or a
- * reset, none of the authentication (ADR-017 Decision 10: no `auth_time`, no
- * `amr`, no `acr`), and a logout-only session the mint writes (#1144), which
+ * `auth_time`, `amr`, upstream provider, assurance level, end and `sid`. For a
+ * registration or a reset, none of the authentication (ADR-017 Decision 10: no
+ * `auth_time`, no `amr`, no `acr`; #1176: no `qauth_upstream`), and a
+ * logout-only session the mint writes (#1144), which
  * ends when a browser session the realm started now would: its `sid` goes to
  * the ID token, and its end caps the refresh family.
  *
@@ -118,6 +120,7 @@ export function subjectGrant(
     return {
       authTime: null,
       amr: null,
+      upstream: null,
       assuranceLevel: null,
       sessionExpiresAt: expiresAt,
       session: {
@@ -140,6 +143,11 @@ export function subjectGrant(
     // method this server names (a wallet or upstream sign-in), and for one
     // created before sessions stored them: the tokens then carry no `amr`.
     amr: subject.amr.length > 0 ? [...subject.amr] : null,
+    // #1176: the upstream provider whose proof the session's sign-in took, for
+    // the same tokens' `qauth_upstream`, which no `amr` value says. None for
+    // every other sign-in: a second client served by the session gets the
+    // session's, and a new sign-in starts a new session with its own.
+    upstream: subject.upstream ?? null,
     // #237 (ADR-004/ADR-010): the authentication's eIDAS LoA, for the ID
     // token's `acr`. NULL on the password path (`'low'`, no claim).
     assuranceLevel: toStoredAssuranceLevel(subject.assuranceLevel),

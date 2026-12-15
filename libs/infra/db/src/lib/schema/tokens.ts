@@ -105,6 +105,19 @@ export const authorizationCodes = pgTable(
      */
     amr: jsonb('amr').$type<string[]>(),
     /**
+     * The type of the upstream identity provider whose proof the sign-in that
+     * backs this code took (#1176), such as `oidc_corp`, copied from the
+     * browser session at mint time. The code exchange puts it in the ID token
+     * and the JWT access token as `qauth_upstream`, and the refresh family it
+     * starts keeps it. An upstream sign-in adds no `amr` value, so this is the
+     * one place the code says it.
+     *
+     * NULL for every other sign-in, for a code from a registration or a
+     * reset, and for one minted before migration 0103. Only beside an
+     * `auth_time`.
+     */
+    upstream: text('upstream'),
+    /**
      * eIDAS Level of Assurance of the authentication that backs this code
      * (ADR-004, ADR-010, issue #237). `'substantial'` or `'high'`; NULL means no
      * assurance above `low` was established — which is every password login, and
@@ -270,6 +283,15 @@ export const authorizationCodes = pgTable(
       'authorization_codes_amr_valid',
       sql`${t.amr} IS NULL OR (${t.authTime} IS NOT NULL AND jsonb_typeof(${t.amr}) = 'array' AND ${t.amr} <> '[]'::jsonb)`
     ),
+    /**
+     * `upstream` is NULL or a provider's type, in the form the `upstream`
+     * step's schema gives it, and only beside an `auth_time`, as `amr` is
+     * (#1176).
+     */
+    check(
+      'authorization_codes_upstream_valid',
+      sql`${t.upstream} IS NULL OR (${t.authTime} IS NOT NULL AND ${t.upstream} ~ '^[a-z][a-z0-9_]{0,62}$')`
+    ),
   ]
 );
 
@@ -369,6 +391,17 @@ export const refreshTokens = pgTable(
      * insert type requires the key.
      */
     amr: jsonb('amr').$type<string[]>(),
+    /**
+     * The upstream provider of that sign-in (#1176): the authorization code's
+     * `upstream`, copied by every rotation, as `auth_time` is, for the access
+     * tokens' `qauth_upstream`. NULL when no provider's proof signed the user
+     * in, in the cases `auth_time` lists, for a family that predates migration
+     * 0103, and for a token the previous release rotated during a rolling
+     * upgrade, which does not copy it: the family's later tokens then carry no
+     * `qauth_upstream`. Only beside an `auth_time`. The repository's insert
+     * type requires the key.
+     */
+    upstream: text('upstream'),
     scopes: jsonb('scopes').notNull().default(JSONB_EMPTY_ARRAY).$type<string[]>(),
     /**
      * RFC 8707 resource indicator(s) carried from the originating
@@ -437,6 +470,11 @@ export const refreshTokens = pgTable(
     check(
       'refresh_tokens_amr_valid',
       sql`${t.amr} IS NULL OR (${t.authTime} IS NOT NULL AND jsonb_typeof(${t.amr}) = 'array' AND ${t.amr} <> '[]'::jsonb)`
+    ),
+    /** As `authorization_codes_upstream_valid`: NULL or a provider's type, only beside an `auth_time`. */
+    check(
+      'refresh_tokens_upstream_valid',
+      sql`${t.upstream} IS NULL OR (${t.authTime} IS NOT NULL AND ${t.upstream} ~ '^[a-z][a-z0-9_]{0,62}$')`
     ),
   ]
 );

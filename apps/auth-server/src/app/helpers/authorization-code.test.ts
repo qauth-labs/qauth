@@ -30,6 +30,7 @@ const GRANT: AuthorizationCodeGrant = {
   state: 'af0ifjsldkj',
   authTime: 1_700_000_000_000,
   amr: ['pwd'],
+  upstream: null,
   assuranceLevel: null,
   sessionExpiresAt: 1_700_086_400_000,
   dpopJkt: null,
@@ -175,6 +176,25 @@ describe('mintAuthorizationCode (ADR-017 Decision 10)', () => {
     const untimed = stub();
     await mintAuthorizationCode(untimed.fastify, { ...GRANT, authTime: null, amr: ['pwd'] });
     expect(untimed.create.mock.calls[0]?.[0]).toMatchObject({ authTime: null, amr: null });
+  });
+
+  it('writes the upstream provider of the sign-in, and none without an auth_time (#1176)', async () => {
+    const upstream = stub();
+    await mintAuthorizationCode(upstream.fastify, { ...GRANT, amr: null, upstream: 'oidc_corp' });
+    expect(upstream.create.mock.calls[0]?.[0]).toMatchObject({ amr: null, upstream: 'oidc_corp' });
+
+    const password = stub();
+    await mintAuthorizationCode(password.fastify, GRANT);
+    expect(password.create.mock.calls[0]?.[0]).toMatchObject({ upstream: null });
+
+    // The column's CHECK refuses a provider with no auth_time: never written.
+    const timeless = stub();
+    await mintAuthorizationCode(timeless.fastify, {
+      ...GRANT,
+      authTime: null,
+      upstream: 'oidc_corp',
+    });
+    expect(timeless.create.mock.calls[0]?.[0]).toMatchObject({ authTime: null, upstream: null });
   });
 
   it('opens its own READ COMMITTED transaction when the caller has none', async () => {

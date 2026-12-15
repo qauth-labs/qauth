@@ -65,6 +65,14 @@ export interface SessionRecord {
    * cache does not hold it. Absent on a record that names none.
    */
   newCredentialIds?: string[];
+  /**
+   * The type of the upstream identity provider whose proof the sign-in took
+   * (#1176), such as `oidc_corp`, which no `amr` value says: every code
+   * minted under the session names it in its tokens' `qauth_upstream`. NULL
+   * for every other sign-in; absent on a record built by hand, which reads as
+   * NULL.
+   */
+  upstream?: string | null;
   /** NULL when nothing above `low` was established. */
   assuranceLevel: SessionAssuranceLevel | null;
   /**
@@ -114,7 +122,9 @@ export interface StoredSession {
 /**
  * The part of a live session the cache holds. The address and the user agent
  * stay in Postgres, and so do the revocation columns: only a live session is
- * cached. So does the kind: only a browser session is cached (#1144).
+ * cached. So does the kind: only a browser session is cached (#1144). The
+ * upstream provider is always there, `null` for none (#1176), so an entry
+ * without it is one of another layout.
  */
 export type CachedSessionRecord = Omit<
   SessionRecord,
@@ -125,7 +135,8 @@ export type CachedSessionRecord = Omit<
   | 'recoveryCodeUsed'
   | 'newCredentialIds'
   | 'kind'
->;
+  | 'upstream'
+> & { upstream: string | null };
 
 /**
  * A cache entry: a live session as Postgres last showed it, its realm's
@@ -151,6 +162,12 @@ export interface BrowserSession {
   /** When the user authenticated, in epoch milliseconds. */
   authTime: number;
   amr: readonly string[];
+  /**
+   * The upstream provider whose proof the sign-in took (#1176), or `null`:
+   * every code minted under the session carries it to its tokens'
+   * `qauth_upstream`.
+   */
+  upstream: string | null;
   assuranceLevel: SessionAssuranceLevel | null;
   createdAt: number;
   /** The last stored use. May lag the last use by up to the write interval. */
@@ -186,6 +203,11 @@ export interface CreateSessionInput {
    * removing one while it is new ends the session. Defaults to none.
    */
   newCredentialIds?: readonly string[];
+  /**
+   * The type of the upstream provider whose proof the sign-in took (#1176).
+   * Defaults to none.
+   */
+  upstream?: string | null;
   assuranceLevel?: SessionAssuranceLevel | null;
   /** The client address of the sign-in request. */
   ipAddress?: string | null;

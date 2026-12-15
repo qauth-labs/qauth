@@ -643,6 +643,7 @@ describe('the admin client operations (#632, real containers)', () => {
       consentBasis: 'user' as const,
       authTime: null,
       amr: null,
+      upstream: null,
       expiresAt: Date.now() + 3_600_000,
     });
     const { rows: codes } = await app().dbPool.query<{ id: string }>(
@@ -700,6 +701,7 @@ describe('the admin client operations (#632, real containers)', () => {
       consentBasis: 'user' as const,
       authTime: null,
       amr: null,
+      upstream: null,
       expiresAt: Date.now() + 3_600_000,
     });
 

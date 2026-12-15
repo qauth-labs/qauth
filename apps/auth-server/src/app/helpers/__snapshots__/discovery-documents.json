@@ -192,6 +192,7 @@
       "iat",
       "auth_time",
       "amr",
+      "qauth_upstream",
       "nonce",
       "email",
       "email_verified",

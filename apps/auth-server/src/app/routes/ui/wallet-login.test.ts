@@ -747,6 +747,9 @@ describe('wallet login — completion', () => {
       // No RFC 8176 method this server names for a wallet presentation: its
       // tokens carry no `amr` (#662).
       amr: [],
+      // A wallet is no upstream provider: its tokens carry no
+      // `qauth_upstream` (#1176).
+      upstream: null,
       assuranceLevel: null,
       ipAddress: '127.0.0.1',
       userAgent: 'TestWallet/1.0',

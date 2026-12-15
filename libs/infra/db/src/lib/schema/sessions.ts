@@ -140,6 +140,16 @@ export const sessions = pgTable(
       .default(JSONB_EMPTY_ARRAY)
       .$type<string[]>(),
     /**
+     * The type of the upstream identity provider whose proof the session's
+     * sign-in took (#1176; ADR-017, the `upstream` step): `oidc_<alias>` for
+     * a generic OpenID Connect provider, or an AuthMethod plugin's type. An
+     * upstream sign-in adds no `amr` value, so this is where the session says
+     * it; every code minted under the session carries it to the ID token and
+     * the access tokens as `qauth_upstream`. NULL for every other sign-in, and
+     * for a row an older release wrote.
+     */
+    upstream: text('upstream'),
+    /**
      * The eIDAS level of assurance the authentication established:
      * `'substantial'` or `'high'`. NULL when nothing above `low` was
      * established, as on `authorization_codes.assurance_level`, so "no
@@ -202,6 +212,11 @@ export const sessions = pgTable(
     check(
       'sessions_new_credential_ids_is_array',
       sql`jsonb_typeof(${t.newCredentialIds}) = 'array'`
+    ),
+    /** An upstream provider's type, in the form the `upstream` step's schema gives it (#1176). */
+    check(
+      'sessions_upstream_form',
+      sql`${t.upstream} IS NULL OR ${t.upstream} ~ '^[a-z][a-z0-9_]{0,62}$'`
     ),
     check(
       'sessions_assurance_level_valid',

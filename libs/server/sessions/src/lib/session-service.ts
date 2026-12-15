@@ -241,6 +241,7 @@ function cachedRecordOf(session: SessionRecord): CachedSessionRecord {
     userId: session.userId,
     authTime: session.authTime,
     amr: [...session.amr],
+    upstream: session.upstream ?? null,
     assuranceLevel: session.assuranceLevel,
     expiresAt: session.expiresAt,
     createdAt: session.createdAt,
@@ -340,6 +341,7 @@ export function createSessionService(options: SessionServiceOptions): SessionSer
       userId: live.record.userId,
       authTime: live.record.authTime,
       amr: Object.freeze([...live.record.amr]),
+      upstream: live.record.upstream ?? null,
       assuranceLevel: live.record.assuranceLevel,
       createdAt: live.record.createdAt,
       lastSeenAt: live.record.lastSeenAt,
@@ -699,6 +701,7 @@ export function createSessionService(options: SessionServiceOptions): SessionSer
         ...(input.newCredentialIds !== undefined && input.newCredentialIds.length > 0
           ? { newCredentialIds: [...input.newCredentialIds] }
           : {}),
+        upstream: input.upstream ?? null,
         assuranceLevel: input.assuranceLevel ?? null,
         ipAddress: input.ipAddress ?? null,
         userAgent: input.userAgent ?? null,

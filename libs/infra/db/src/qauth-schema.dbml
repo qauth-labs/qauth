@@ -251,6 +251,7 @@ Table "authorization_codes" {
   "nonce" text [note: "OIDC nonce parameter — opaque, client-owned, no spec length limit (#316)"]
   "auth_time" bigint [note: "OIDC Core §2 auth_time (epoch ms) — when the end-user actually authenticated"]
   "amr" jsonb [note: "RFC 8176 methods of that authentication: NULL or a non-empty list, only beside auth_time (#662)"]
+  "upstream" text [note: "The upstream provider's type the sign-in went through, from the session: NULL or a provider type, only beside auth_time (#1176)"]
   "assurance_level" text [note: "eIDAS LoA of that authentication: 'substantial' | 'high' | NULL (no acr claim) — #237"]
   "scopes" jsonb [not null, default: `'[]'::jsonb`]
   "state" text [note: "CSRF protection state parameter — opaque, client-owned, no spec length limit (#316)"]
@@ -281,6 +282,7 @@ Table "refresh_tokens" {
   "previous_token_hash" text [note: "Hash of previous token if rotated"]
   "auth_time" bigint [note: "The family's sign-in time (epoch ms), from the code; every rotation copies it (#662)"]
   "amr" jsonb [note: "The family's RFC 8176 methods, from the code; NULL or a non-empty list, only beside auth_time (#662)"]
+  "upstream" text [note: "The family's upstream provider, from the code; every rotation copies it; only beside auth_time (#1176)"]
   "cnf_jkt" varchar(43) [note: "RFC 9449 §5: thumbprint of the DPoP key a public client's refresh token is bound to; kept across rotations (#480)"]
   "created_at" bigint [not null, default: `EXTRACT(EPOCH FROM NOW())::bigint * 1000`]
   "last_used_at" bigint
@@ -471,6 +473,7 @@ Table "sessions" {
   "user_id" uuid [not null, note: "(user_id, realm_id) references users (id, realm_id): sessions_user_realm_fk, ON DELETE CASCADE"]
   "auth_time" bigint [not null, note: "When the user authenticated (epoch ms); read by max_age and the auth_time claim"]
   "amr" jsonb [not null, default: `'[]'::jsonb`, note: "Authentication methods (RFC 8176); CHECK: JSON array"]
+  "upstream" text [note: "The upstream provider's type the sign-in went through; NULL for every other sign-in (#1176)"]
   "assurance_level" text [note: "'substantial' | 'high' | NULL"]
   "ip_address" varchar(45) [note: "At creation"]
   "user_agent" text [note: "At creation"]

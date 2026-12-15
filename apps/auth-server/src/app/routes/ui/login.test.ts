@@ -335,6 +335,8 @@ describe('UI /ui/login — CSRF defence', () => {
       // RFC 8176 §2 (#662): the password, the one method this page proves,
       // which every code minted under the session carries to its tokens.
       amr: ['pwd'],
+      // No upstream provider: the password is this page's own (#1176).
+      upstream: null,
       ipAddress: '127.0.0.1',
       userAgent: 'TestBrowser/1.0',
       issuedAt: expect.any(Number),

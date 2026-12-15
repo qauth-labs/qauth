@@ -42,16 +42,27 @@ export const ACCESS_TOKEN_TYP = 'at+jwt';
 export const ID_TOKEN_TYP = 'JWT';
 
 /**
+ * The claim that names the upstream identity provider a sign-in went through
+ * (#1176; ADR-017, the `upstream` step): the provider's type, the value the
+ * authorization request's routing parameter of the same name takes. A
+ * QAuth-defined claim, not registered with IANA.
+ */
+export const UPSTREAM_CLAIM = 'qauth_upstream';
+
+/**
  * The claims that say how and when the user signed in, shared by the ID token
  * (OIDC Core §2) and the access token (RFC 9068 §2.2.1) so the two cannot
- * drift: `auth_time` in epoch SECONDS, floored from the payload's epoch MS,
- * and `amr`, a copy of the RFC 8176 values. Each is left out when unknown, and
- * `amr` when empty: an empty list asserts no method, which QAuth never means
- * to say (#662).
+ * drift: `auth_time` in epoch SECONDS, floored from the payload's epoch MS;
+ * `amr`, a copy of the RFC 8176 values; and `qauth_upstream`, the upstream
+ * provider the sign-in went through (#1176), which no `amr` value names. Each
+ * is left out when unknown, `amr` when empty, since an empty list asserts no
+ * method, which QAuth never means to say (#662), and `qauth_upstream` when
+ * empty, which names no provider.
  */
 function authenticationClaims(payload: {
   readonly authTime?: number;
   readonly amr?: readonly string[];
+  readonly upstream?: string;
 }): Record<string, unknown> {
   const claims: Record<string, unknown> = {};
   if (payload.authTime !== undefined) {
@@ -59,6 +70,9 @@ function authenticationClaims(payload: {
   }
   if (payload.amr !== undefined && payload.amr.length > 0) {
     claims['amr'] = [...payload.amr];
+  }
+  if (typeof payload.upstream === 'string' && payload.upstream.length > 0) {
+    claims[UPSTREAM_CLAIM] = payload.upstream;
   }
   return claims;
 }
@@ -138,8 +152,9 @@ export function buildAccessTokenClaims(payload: SignAccessTokenPayload): {
     claims['cnf'] = { jkt: payload.cnf.jkt };
   }
   // RFC 9068 §2.2.1 (#662): how and when the user signed in, for a resource
-  // server that asks for a fresh sign-in. The same values on every token of
-  // one refresh family; absent when no sign-in backs the token.
+  // server that asks for a fresh sign-in, and the upstream provider it went
+  // through (#1176). The same values on every token of one refresh family;
+  // absent when no sign-in backs the token.
   Object.assign(claims, authenticationClaims(payload));
   // The browser session behind the token (#663): only the code exchange
   // passes it, for the account API's token alone, as the ID token's `sid`.
@@ -251,7 +266,8 @@ export function buildIdTokenClaims(payload: SignIdTokenPayload): {
   // authorization request used `max_age`; emitted whenever tracked (always for
   // the code flow) and omitted when unknown so nothing breaks for legacy codes.
   // OIDC Core §2 `amr` (#662): the RFC 8176 methods of that authentication,
-  // omitted when none is known.
+  // omitted when none is known. `qauth_upstream` (#1176): the upstream
+  // provider it went through, omitted for every other sign-in.
   Object.assign(claims, authenticationClaims(payload));
   // OIDC Core §2 `acr` (#237) — the assurance level of the authentication
   // event, already rendered into the deployment's vocabulary by the federation

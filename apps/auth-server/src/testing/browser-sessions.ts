@@ -43,6 +43,8 @@ export interface FakeSessionSeed {
   expiresAt?: number;
   /** The last stored use, epoch milliseconds; defaults to `authTime`. */
   lastSeenAt?: number;
+  /** The upstream provider the sign-in went through (#1176); defaults to none. */
+  upstream?: string | null;
 }
 
 /**
@@ -81,6 +83,7 @@ function browserSession(seed: FakeSessionSeed & { amr?: readonly string[] }): Br
     userId: seed.userId,
     authTime,
     amr: Object.freeze([...(seed.amr ?? [])]),
+    upstream: seed.upstream ?? null,
     assuranceLevel: seed.assuranceLevel ?? null,
     createdAt: authTime,
     lastSeenAt: seed.lastSeenAt ?? authTime,
@@ -100,6 +103,7 @@ function endedRecord(session: BrowserSession, reason: SessionRevokedReason): Ses
     // The fake keeps no recovery-code mark: the account API reads it from
     // the sessions row, not through the service (#663).
     recoveryCodeUsed: false,
+    upstream: session.upstream,
     assuranceLevel: session.assuranceLevel,
     ipAddress: null,
     userAgent: null,
@@ -168,6 +172,7 @@ export function createFakeSessionService(): FakeSessionService {
         authTime: input.authTime,
         assuranceLevel: input.assuranceLevel ?? null,
         amr: input.amr,
+        upstream: input.upstream ?? null,
       });
       sessions.set(session.sid, session);
       return session;

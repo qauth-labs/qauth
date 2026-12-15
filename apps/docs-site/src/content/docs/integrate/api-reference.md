@@ -586,8 +586,9 @@ The ID token is classical and carries no such member.
 
 `id_token` is a separate, client-audienced (`aud` = your `client_id`) EdDSA JWT
 asserting the sign-in event: `sub`, `nonce` (when sent), `auth_time` (when a
-sign-in backs the code), `amr` (when that sign-in recorded its methods), `sid`
-(the browser session, when one backs the code), `name` (only under the
+sign-in backs the code), `amr` (when that sign-in recorded its methods),
+`qauth_upstream` (the upstream provider whose proof that sign-in completed
+with, #1176), `sid` (the browser session, when one backs the code), `name` (only under the
 `profile` scope, and only when set on the user), and `email` /
 `email_verified` (only under the `email` scope, same trust-ordered resolution
 as the [UserInfo response](#userinfo-response-getpost-oauthuserinfo-200-ok)

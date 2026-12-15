@@ -119,6 +119,7 @@ describe('realm scoping of id lookups (real Postgres, #489)', () => {
       consentBasis: 'user',
       authTime: null,
       amr: null,
+      upstream: null,
       expiresAt: now + 60_000,
       scopes: ['read'],
     });

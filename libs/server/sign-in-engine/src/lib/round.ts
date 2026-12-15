@@ -263,6 +263,16 @@ export interface SignedIn {
    * account's strongest factor. Absent when there are none.
    */
   readonly newCredentials?: readonly string[];
+  /**
+   * The type of the upstream identity provider whose proof signed the person
+   * in (#1176; ADR-017, the `upstream` step), such as `oidc_corp`. An
+   * upstream sign-in adds no `amr` value, so this is the one place the
+   * transport learns it: it records it on the browser session, and the tokens
+   * minted under that session name it in `qauth_upstream`. Absent for every
+   * other sign-in, among them one the person was sent to a provider for and
+   * finished another way.
+   */
+  readonly upstream?: string;
   readonly registered?: undefined;
   readonly recovered?: undefined;
 }

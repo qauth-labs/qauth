@@ -610,20 +610,24 @@ function tokenTypeFor(ctx: { dpopThumbprint: string | undefined }): 'DPoP' | 'Be
 
 /**
  * How and when the user signed in, as a code or a refresh family records it
- * (#662): `{ authTime, amr }` to spread into the ID token's and the access
- * token's claims (OIDC Core §2, RFC 9068 §2.2.1), each left out when the
- * record holds none, and `amr` never without `authTime`. A code from a
- * registration or a reset, and a family it started, hold neither.
+ * (#662): `{ authTime, amr, upstream }` to spread into the ID token's and the
+ * access token's claims (OIDC Core §2, RFC 9068 §2.2.1), each left out when
+ * the record holds none, and `amr` and `upstream` never without `authTime`.
+ * `upstream` is the provider whose proof the sign-in took, the
+ * `qauth_upstream` claim (#1176). A code from a registration or a reset, and
+ * a family it started, hold none of them.
  */
 function recordedSignIn(recorded: {
   readonly authTime?: number | null;
   readonly amr?: readonly string[] | null;
-}): { authTime?: number; amr?: readonly string[] } {
-  const { authTime, amr } = recorded;
+  readonly upstream?: string | null;
+}): { authTime?: number; amr?: readonly string[]; upstream?: string } {
+  const { authTime, amr, upstream } = recorded;
   if (authTime === null || authTime === undefined) return {};
   return {
     authTime,
     ...(amr === null || amr === undefined || amr.length === 0 ? {} : { amr: [...amr] }),
+    ...(upstream === null || upstream === undefined || upstream.length === 0 ? {} : { upstream }),
   };
 }
 
@@ -1408,9 +1412,10 @@ async function handleAuthorizationCode(
           familySessionExpiresAt: authCode.sessionExpiresAt ?? null,
         }
       : undefined;
-  // The sign-in behind the code (#662): its time and methods, on the ID token
-  // and on every access token of the family this code starts, unchanged
-  // across refreshes (RFC 9068 §2.2.1). None for a registration or a reset.
+  // The sign-in behind the code (#662): its time and methods, and the
+  // upstream provider it went through (#1176), on the ID token and on every
+  // access token of the family this code starts, unchanged across refreshes
+  // (RFC 9068 §2.2.1). None for a registration or a reset.
   const signIn = recordedSignIn(authCode);
 
   // A QAuth API audience only when a `resource` named it (#509).
@@ -1509,10 +1514,13 @@ async function handleAuthorizationCode(
           // (session establishment), captured on the auth code at mint time. In
           // epoch MS here; signIdToken floors to seconds. Nullable on in-flight
           // codes minted before the column existed → omit the claim. And its
-          // `amr` (#662), absent for a session that stored no method. Written
-          // out, not spread, so `id-token-sid.test.ts` reads every member.
+          // `amr` (#662), absent for a session that stored no method, and the
+          // upstream provider as `qauth_upstream` (#1176), absent for every
+          // sign-in through none. Written out, not spread, so
+          // `id-token-sid.test.ts` reads every member.
           authTime: signIn.authTime,
           amr: signIn.amr,
+          upstream: signIn.upstream,
           // OIDC Core §2 `acr` (#237, ADR-004/ADR-010): the eIDAS Level of
           // Assurance of the authentication this code represents, rendered into
           // the deployment's `acr` vocabulary here rather than at mint time. A
@@ -1574,9 +1582,11 @@ async function handleAuthorizationCode(
           // An administrative family is linked to the code's session here,
           // by the repository, in this transaction (#958).
           consentBasis: refresh.consentBasis,
-          // The sign-in behind the code, which every rotation copies (#662).
+          // The sign-in behind the code, which every rotation copies (#662,
+          // #1176).
           authTime: signIn.authTime ?? null,
           amr: signIn.amr === undefined ? null : [...signIn.amr],
+          upstream: signIn.upstream ?? null,
           expiresAt: refresh.expiresAt,
           scopes: codeScopes,
           // RFC 8707: carry the resource set onto the refresh token so subsequent
@@ -2374,7 +2384,7 @@ async function handleRefreshToken(
       aud,
       ...dpopConfirmation(ctx),
       // The family's sign-in, as the code exchange put it on the first
-      // access token (#662).
+      // access token (#662), its upstream provider included (#1176).
       ...recordedSignIn(storedToken),
       expiresInOverride: accessTokenExpiresIn,
     },
@@ -2402,9 +2412,11 @@ async function handleRefreshToken(
         // administrative family's bounds (#958).
         consentBasis: storedToken.consentBasis,
         // The sign-in behind the family, unchanged (RFC 9068 §2.2.1, #662):
-        // a refresh never makes it look fresher.
+        // a refresh never makes it look fresher, nor drops or changes the
+        // provider it went through (#1176).
         authTime: storedToken.authTime ?? null,
         amr: storedToken.amr ?? null,
+        upstream: storedToken.upstream ?? null,
         previousTokenHash: presentedHash,
         expiresAt: newRefreshTokenExpiresAt,
         scopes: familyScopes,

@@ -615,7 +615,9 @@ export type RefreshToken = InferSelectModel<typeof refreshTokens>;
  * family's session end fails to compile rather than dropping the session's cap
  * (#552). So are `authTime` and `amr` (null when no sign-in backs the family,
  * or it proved no method), so a rotation cannot drop the sign-in its tokens
- * assert (#662). And `consentBasis`, which the column's lack of a default
+ * assert (#662), and `upstream` (null when no upstream provider's proof signed
+ * the user in), so a rotation cannot drop the provider they name (#1176). And
+ * `consentBasis`, which the column's lack of a default
  * makes required, so a rotation cannot turn an administrative family into a
  * user one and lift its bounds (#958).
  */
@@ -623,6 +625,7 @@ export type NewRefreshToken = InferInsertModel<typeof refreshTokens> & {
   familySessionExpiresAt: number | null;
   authTime: number | null;
   amr: string[] | null;
+  upstream: string | null;
 };
 
 /**
