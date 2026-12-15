@@ -151,6 +151,8 @@ describe('parseClientKey', () => {
       ['[]', /holds no JWK/],
       [JSON.stringify({ kty: 'oct', k: 'c2VjcmV0' }), /not an EC, OKP or RSA key/],
       [JSON.stringify(publicKey), /no private part/],
+      [JSON.stringify({ ...KEY, alg: undefined }), /no alg/],
+      [JSON.stringify({ ...KEY, alg: 'HS256' }), /no alg, or one a client assertion/],
     ] as const) {
       expect(() => parseClientKey(text)).toThrow(problem);
       try {

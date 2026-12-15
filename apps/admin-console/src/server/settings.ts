@@ -95,11 +95,25 @@ export type ClientKey = Readonly<Record<string, unknown>> & {
   readonly d: string;
 };
 
+/** The algorithms a client assertion is signed with (the node SDK's `private_key_jwt`). */
+export const CLIENT_KEY_ALGORITHMS: readonly string[] = [
+  'ES256',
+  'ES384',
+  'ES512',
+  'EdDSA',
+  'PS256',
+  'PS384',
+  'PS512',
+  'RS256',
+  'RS384',
+  'RS512',
+];
+
 /**
  * The console's client key, from the text of {@link CLIENT_KEY_FILE_VARIABLE}'s
- * file: one private JWK of an asymmetric key (EC, OKP or RSA). The node SDK
- * checks its algorithm when it first signs. An error names the problem, never
- * the key.
+ * file: one private JWK of an asymmetric key (EC, OKP or RSA) that names the
+ * algorithm the client assertion is signed with (`alg`, one of
+ * {@link CLIENT_KEY_ALGORITHMS}). An error names the problem, never the key.
  *
  * @throws Error naming the problem; `node-entry.ts` then stops before listening.
  */
@@ -123,6 +137,13 @@ export function parseClientKey(text: string): ClientKey {
   }
   if (typeof jwk['d'] !== 'string' || jwk['d'] === '') {
     throw new Error(`${CLIENT_KEY_FILE_VARIABLE} names a key with no private part.`);
+  }
+  // The client assertion is signed with the key's own `alg`: a key exported
+  // without one (as Node and jose write it) must have it added.
+  if (typeof jwk['alg'] !== 'string' || !CLIENT_KEY_ALGORITHMS.includes(jwk['alg'])) {
+    throw new Error(
+      `${CLIENT_KEY_FILE_VARIABLE} names a key with no alg, or one a client assertion is not signed with: add "alg", one of ${CLIENT_KEY_ALGORITHMS.join(', ')}.`
+    );
   }
   return jwk as ClientKey;
 }
