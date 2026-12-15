@@ -13,6 +13,7 @@ import {
   type Flow,
   flowProblems,
   formActionsOf,
+  formStartsOf,
   INTERACTION_CONTRACT_FILE,
   loadBudgets,
   loadFlows,
@@ -324,6 +325,32 @@ describe('the CSRF member', () => {
       pattern: '^x$',
     });
     expect(() => csrfFieldOf(contract({ a: ref, b: ref }))).toThrow();
+  });
+});
+
+describe('the starts a form may post to (#622)', () => {
+  it('are the admin enrolment’s, as its published step document names it', () => {
+    expect(loadFormContract().starts).toEqual([
+      { step: 'admin_enrolment', path: '/auth/admin-enrolment', member: 'token' },
+    ]);
+  });
+
+  it('throw when a step document no longer names its start', () => {
+    expect(() => formStartsOf({})).toThrow(/admin_enrolment step does not name its start/);
+    expect(() =>
+      formStartsOf({
+        admin_enrolment: {
+          description: 'posts it as a form with the one member `token` to `POST /auth/other`',
+        },
+      })
+    ).toThrow(/does not name its start/);
+    expect(
+      formStartsOf({
+        admin_enrolment: {
+          description: 'posts it with the one member `token` to `POST /auth/admin-enrolment`',
+        },
+      })
+    ).toHaveLength(1);
   });
 });
 

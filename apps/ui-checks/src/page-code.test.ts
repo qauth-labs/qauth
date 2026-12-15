@@ -156,6 +156,59 @@ describe('the form check', () => {
 
 const FORM = 'application/x-www-form-urlencoded';
 
+describe('a start’s form (#622)', () => {
+  const START = '/auth/admin-enrolment';
+  const token = { name: 'token', type: 'hidden', disabled: false };
+  const start = (overrides: Partial<FormFacts> = {}): FormFacts =>
+    form({
+      action: START,
+      resolvedAction: `${ORIGIN}${START}`,
+      enctype: FORM,
+      csrfInputs: [],
+      members: [token],
+      ...overrides,
+    });
+
+  it('passes the admin enrolment’s start: its one hidden token, no CSRF value', () => {
+    expect(formProblems([start()], ORIGIN, CSRF)).toEqual([]);
+  });
+
+  it('fails a start that sends more than its token, or the token in sight', () => {
+    const more = `form 1 (action "${START}") posts to ${START}, the admin_enrolment step's start, which takes one hidden member "token" and nothing else; it sends `;
+    expect(
+      formProblems(
+        [start({ members: [token, { name: 'next', type: 'hidden', disabled: false }] })],
+        ORIGIN,
+        CSRF
+      )
+    ).toEqual([`${more}"token" (hidden), "next" (hidden)`]);
+    expect(formProblems([start({ members: [{ ...token, type: 'text' }] })], ORIGIN, CSRF)).toEqual([
+      `${more}"token" (text)`,
+    ]);
+    expect(formProblems([start({ members: [] })], ORIGIN, CSRF)).toEqual([`${more}nothing`]);
+  });
+
+  it('judges a start with a query, or on another origin, as any other form', () => {
+    expect(
+      formProblems(
+        [start({ action: `${START}?x=1`, resolvedAction: `${ORIGIN}${START}?x=1` })],
+        ORIGIN,
+        CSRF
+      )[0]
+    ).toContain('which is no operation of the Interaction API a form answers');
+    expect(
+      formProblems([start({ resolvedAction: `https://attacker.example${START}` })], ORIGIN, CSRF)[0]
+    ).toContain('off http://127.0.0.1:4430');
+  });
+
+  it('still asks a start for a post, URL-encoded', () => {
+    expect(formProblems([start({ method: 'get' })], ORIGIN, CSRF)[0]).toContain('has method "get"');
+    expect(formProblems([start({ enctype: 'multipart/form-data' })], ORIGIN, CSRF)[0]).toContain(
+      'has enctype "multipart/form-data"'
+    );
+  });
+});
+
 describe('the origin check', () => {
   const requests = [
     { url: `${ORIGIN}/ui/interaction/${ID}`, pageNavigation: true },

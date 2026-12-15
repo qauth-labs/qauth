@@ -1,6 +1,10 @@
 import type { Interaction, StepParams } from '@qauth-labs/shared-interaction-client';
 import type { ComponentType } from 'react';
 
+import { AdminEnrolmentScreen } from './admin-enrolment/admin-enrolment-screen';
+import { ADMIN_ENROLMENT_STEP } from './admin-enrolment/steps';
+import { ApprovalScreen } from './approval/approval-screen';
+import { APPROVAL_STEP } from './approval/steps';
 import { ConsentScreen } from './consent/consent-screen';
 import { CONSENT_STEP } from './consent/steps';
 import { LogoutConfirmScreen } from './logout/logout-confirm-screen';
@@ -74,7 +78,10 @@ export type CeremonyScreen = ComponentType<ScreenProps>;
  * registration's passkey-first offer, and the enrolment, offered or
  * required). The TOTP screens (#654): `totp` (a sign-in's code, and the
  * reset's factor page) and `totp_setup`. The set-up of an account an admin
- * created (#1388): `account_setup`, a password or a passkey.
+ * created (#1388): `account_setup`, a password or a passkey. The approval of
+ * a security operation (#622): `approval`, approved with a passkey or
+ * declined; and the first passkey of an admin account the break-glass CLI
+ * created: `admin_enrolment`.
  */
 export const SCREENS: ReadonlyMap<string, CeremonyScreen> = new Map<string, CeremonyScreen>([
   [IDENTIFIER_STEP, IdentifierScreen],
@@ -92,6 +99,8 @@ export const SCREENS: ReadonlyMap<string, CeremonyScreen> = new Map<string, Cere
   [TOTP_STEP, TotpScreen],
   [TOTP_SETUP_STEP, TotpSetupScreen],
   [ACCOUNT_SETUP_STEP, AccountSetupScreen],
+  [APPROVAL_STEP, ApprovalScreen],
+  [ADMIN_ENROLMENT_STEP, AdminEnrolmentScreen],
 ]);
 
 /**
@@ -100,7 +109,7 @@ export const SCREENS: ReadonlyMap<string, CeremonyScreen> = new Map<string, Cere
  * The consent says what the person would allow from them, and never guesses;
  * the code how many digits it has and why it was sent, the new password the
  * length rule, the bot challenge its puzzle, and the account set-up what it
- * offers.
+ * offers; the approval and the admin enrolment their passkey's options.
  */
 const NEEDS_PARAMS: ReadonlySet<string> = new Set([
   CONSENT_STEP,
@@ -108,6 +117,8 @@ const NEEDS_PARAMS: ReadonlySet<string> = new Set([
   NEW_PASSWORD_STEP,
   CAPTCHA_STEP,
   ACCOUNT_SETUP_STEP,
+  APPROVAL_STEP,
+  ADMIN_ENROLMENT_STEP,
 ]);
 
 /**

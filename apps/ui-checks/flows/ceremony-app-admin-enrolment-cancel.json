@@ -1,0 +1,20 @@
+{
+  "page": "ceremony-app/admin-enrolment-step",
+  "description": "Cancel an admin enrolment with JavaScript off (#622): the step's page says the 7-day wait and that this browser cannot create a passkey without JavaScript; Cancel is the interaction's cancel, which stores nothing, and the stub Interaction API ends on the error page's cancelled state.",
+  "steps": [
+    { "goto": "/ui/interaction/YWRtaW4tZW5yb2xtZW50LXN0ZXAtaW50ZXJhY3Rpb24" },
+    {
+      "expect": {
+        "heading": "Register your admin passkey",
+        "text": "Approvals start after 7 days"
+      }
+    },
+    {
+      "expect": {
+        "text": "This browser cannot create passkeys here, or JavaScript is off. Turn JavaScript on or open the enrolment link in another browser."
+      }
+    },
+    { "submit": "Cancel" },
+    { "expect": { "heading": "The enrolment was cancelled" } }
+  ]
+}

@@ -9,9 +9,15 @@
 // Additionally, you should also exclude this file from your linter and/or formatter to prevent it from being checked or modified.
 
 import { Route as rootRouteImport } from './routes/__root'
+import { Route as AdminEnrolmentRouteImport } from './routes/admin-enrolment'
 import { Route as ErrorRouteImport } from './routes/error'
 import { Route as InteractionInteractionIdRouteImport } from './routes/interaction.$interactionId'
 
+const AdminEnrolmentRoute = AdminEnrolmentRouteImport.update({
+  id: '/admin-enrolment',
+  path: '/admin-enrolment',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ErrorRoute = ErrorRouteImport.update({
   id: '/error',
   path: '/error',
@@ -25,33 +31,44 @@ const InteractionInteractionIdRoute =
   } as any)
 
 export interface FileRoutesByFullPath {
+  '/admin-enrolment': typeof AdminEnrolmentRoute
   '/error': typeof ErrorRoute
   '/interaction/$interactionId': typeof InteractionInteractionIdRoute
 }
 export interface FileRoutesByTo {
+  '/admin-enrolment': typeof AdminEnrolmentRoute
   '/error': typeof ErrorRoute
   '/interaction/$interactionId': typeof InteractionInteractionIdRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
+  '/admin-enrolment': typeof AdminEnrolmentRoute
   '/error': typeof ErrorRoute
   '/interaction/$interactionId': typeof InteractionInteractionIdRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/error' | '/interaction/$interactionId'
+  fullPaths: '/admin-enrolment' | '/error' | '/interaction/$interactionId'
   fileRoutesByTo: FileRoutesByTo
-  to: '/error' | '/interaction/$interactionId'
-  id: '__root__' | '/error' | '/interaction/$interactionId'
+  to: '/admin-enrolment' | '/error' | '/interaction/$interactionId'
+  id: '__root__' | '/admin-enrolment' | '/error' | '/interaction/$interactionId'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
+  AdminEnrolmentRoute: typeof AdminEnrolmentRoute
   ErrorRoute: typeof ErrorRoute
   InteractionInteractionIdRoute: typeof InteractionInteractionIdRoute
 }
 
 declare module '@tanstack/react-router' {
   interface FileRoutesByPath {
+    '/admin-enrolment': {
+      id: '/admin-enrolment'
+      path: '/admin-enrolment'
+      fullPath: '/admin-enrolment'
+      preLoaderRoute: typeof AdminEnrolmentRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/error': {
       id: '/error'
       path: '/error'
@@ -70,6 +87,7 @@ declare module '@tanstack/react-router' {
 }
 
 const rootRouteChildren: RootRouteChildren = {
+  AdminEnrolmentRoute: AdminEnrolmentRoute,
   ErrorRoute: ErrorRoute,
   InteractionInteractionIdRoute: InteractionInteractionIdRoute,
 }

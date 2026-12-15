@@ -78,6 +78,9 @@ for (const id of ['ceremony-app/totp', 'ceremony-app/totp-setup']) {
 // end each way, as no device answers here.
 const PASSKEY_ACCOUNT = TARGETS.find((target) => target.id === 'ceremony-app/passkey/account');
 const PASSKEY_ENROL = TARGETS.find((target) => target.id === 'ceremony-app/passkey-enrol');
+// #622: the approval's passkey and the admin enrolment's, on their own pages.
+const APPROVAL = TARGETS.find((target) => target.id === 'ceremony-app/approval');
+const ENROLMENT_STEP = TARGETS.find((target) => target.id === 'ceremony-app/admin-enrolment-step');
 const PASSKEY_ENDINGS = [
   ['waiting', ''],
   ['cancelled', 'NotAllowedError'],
@@ -89,6 +92,8 @@ const PASSKEY_ENDINGS = [
 for (const [id, target, button] of [
   ['ceremony-app/passkey/account', PASSKEY_ACCOUNT, 'Use a passkey'],
   ['ceremony-app/passkey-enrol', PASSKEY_ENROL, 'Add a passkey'],
+  ['ceremony-app/approval', APPROVAL, 'Approve with a passkey'],
+  ['ceremony-app/admin-enrolment-step', ENROLMENT_STEP, 'Register a passkey'],
 ] as const) {
   for (const [state, error] of PASSKEY_ENDINGS) {
     test(`${id}, its ${state} state`, async ({ page }) => {
@@ -146,6 +151,20 @@ test('ceremony-app/challenge, a hosted provider in its frame', async ({ page }) 
           .frameLocator('iframe[data-challenge-frame]')
           .getByRole('button', { name: 'I am human' })
       ).toBeVisible();
+    },
+  });
+});
+
+// #622: the approval page's alert for an operation its script could not show, which only a failed
+// personal read opens.
+test('ceremony-app/approval, its alert when the operation cannot be shown', async ({ page }) => {
+  test.skip(APPROVAL === undefined, 'the ceremony app is not among the apps checked');
+  const target = APPROVAL as NonNullable<typeof APPROVAL>;
+  await page.route('**/personal', (route) => route.fulfill({ status: 410, body: '' }));
+  await checkPage(page, target.url, {
+    id: target.id,
+    prepare: async (loaded) => {
+      await expect(loaded.getByText('The change could not be shown')).toBeVisible();
     },
   });
 });

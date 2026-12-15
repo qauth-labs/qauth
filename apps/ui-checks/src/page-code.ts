@@ -8,7 +8,7 @@
  */
 import type { Page, Request } from '@playwright/test';
 
-import { FORM_ENCODING, type FormContract } from './ceremony.js';
+import { FORM_ENCODING, type FormContract, type FormStart } from './ceremony.js';
 
 // --- Forms --------------------------------------------------------------------------------------
 
@@ -33,6 +33,8 @@ export interface FormFacts {
   enctype: string | null;
   /** Every input of the form (its `form` owner, wherever it sits) named as the CSRF member. */
   csrfInputs: { type: string; value: string; disabled: boolean }[];
+  /** Every named control of the form, the members it may send: judged on a start's form. */
+  members?: { name: string; type: string; disabled: boolean }[];
   submitters: SubmitterFacts[];
 }
 
@@ -79,6 +81,13 @@ export function readForms({
           value: input.value,
           disabled: input.matches(':disabled'),
         })),
+      members: own
+        .filter((control) => control.name !== '')
+        .map((control) => ({
+          name: control.name,
+          type: control.type,
+          disabled: control.matches(':disabled'),
+        })),
       submitters: own
         .filter(
           (control) =>
@@ -106,7 +115,9 @@ export function readForms({
  * What keeps a form from answering its step without JavaScript: it must post, URL-encoded, to
  * an operation of the Interaction API that takes a form post (the step's answer or its cancel),
  * on the page's origin, with exactly one hidden CSRF input whose value has the contract's shape.
- * A CSRF value is never put in a URL, so a form that would send it with GET fails too.
+ * A CSRF value is never put in a URL, so a form that would send it with GET fails too. A form
+ * that posts to a start the contract names (`FormStart`, #622) sends its one hidden member and
+ * nothing else, and no CSRF value: it answers no step.
  */
 export function formProblems(
   forms: readonly FormFacts[],
@@ -117,6 +128,13 @@ export function formProblems(
   const pattern = new RegExp(csrf.pattern);
   const actions = contract.actions.map((action) => new RegExp(action.pattern));
   const operations = contract.actions.map((action) => action.path).join(', ');
+  /** The start a form posts to (`FormStart`), on the page's origin; undefined for any other. */
+  const startOf = (resolved: string | null): FormStart | undefined => {
+    if (resolved === null) return undefined;
+    const url = new URL(resolved);
+    if (url.origin !== origin || url.search !== '' || url.hash !== '') return undefined;
+    return contract.starts.find((start) => start.path === url.pathname);
+  };
   /** Why a form (or, `how`, a button) may not post to `resolved`; undefined when it may. */
   const target = (written: string, resolved: string | null, how = ''): string | undefined => {
     const url = resolved === null ? null : new URL(resolved);
@@ -132,9 +150,11 @@ export function formProblems(
   const problems: string[] = [];
   forms.forEach((form, index) => {
     const name = `form ${index + 1}${form.action ? ` (action "${form.action}")` : ''}`;
+    const start =
+      form.action === null || form.action.trim() === '' ? undefined : startOf(form.resolvedAction);
     if (form.action === null || form.action.trim() === '') {
       problems.push(`${name} has no action: without JavaScript it posts to the page itself`);
-    } else {
+    } else if (start === undefined) {
       const wrong = target(form.action, form.resolvedAction);
       if (wrong !== undefined) problems.push(`${name} ${wrong}`);
     }
@@ -151,11 +171,27 @@ export function formProblems(
         `${name} has enctype "${form.enctype}": the Interaction API takes ${FORM_ENCODING}`
       );
     }
-    const csrfInputs = form.csrfInputs.filter((input) => !input.disabled);
-    if (form.csrfInputs.length > csrfInputs.length) {
+    if (start !== undefined) {
+      // A start answers no step: its one hidden member and nothing else, no CSRF value.
+      const members = (form.members ?? []).filter((member) => !member.disabled);
+      if (
+        members.length !== 1 ||
+        members[0]?.name !== start.member ||
+        members[0]?.type !== 'hidden'
+      ) {
+        problems.push(
+          `${name} posts to ${start.path}, the ${start.step} step's start, which takes one hidden ` +
+            `member "${start.member}" and nothing else; it sends ` +
+            (members.map((member) => `"${member.name}" (${member.type})`).join(', ') || 'nothing')
+        );
+      }
+    }
+    const csrfInputs =
+      start === undefined ? form.csrfInputs.filter((input) => !input.disabled) : [];
+    if (start === undefined && form.csrfInputs.length > csrfInputs.length) {
       problems.push(`${name}: its "${csrf.name}" input is disabled, so the form does not send it`);
     }
-    if (csrfInputs.length === 0) {
+    if (start === undefined && csrfInputs.length === 0) {
       problems.push(
         `${name} carries no "${csrf.name}" input: the step's CSRF value, under the name the ` +
           'Interaction API gives it'

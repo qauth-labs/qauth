@@ -230,10 +230,12 @@ function shownHost(value: string | null): string | undefined {
 }
 
 /**
- * Which page `/ui/error` shows for its query (#708, #1374): the code, and for a
- * finished sign-out whether the browser is signed out and of how many
- * accounts. Every other code, and a code whose facts are missing or not
- * ones the contract gives, shows the general page.
+ * Which page `/ui/error` shows for its query (#708, #1374, #622): the code,
+ * and for a finished sign-out whether the browser is signed out and of how
+ * many accounts; for a finished approval how it ended, and for a refused one
+ * whether the browser was signed in; for a finished admin enrolment whether
+ * the passkey was stored. Every other code, and a code whose facts are
+ * missing or not ones the contract gives, shows the general page.
  */
 function errorPageKind(query: URLSearchParams): CeremonyErrorKind {
   switch (query.get(ERROR_PAGE_PARAMETER.code)) {
@@ -252,6 +254,28 @@ function errorPageKind(query: URLSearchParams): CeremonyErrorKind {
       if (signedOut !== 'true') return 'nothing-to-continue';
       return accounts === 'all' ? 'signed-out-all' : 'signed-out';
     }
+    case ERROR_PAGE_CODE.approvalFinished:
+      switch (query.get(ERROR_PAGE_PARAMETER.result)) {
+        case 'approved':
+          return 'approval-approved';
+        case 'denied':
+          return 'approval-denied';
+        case 'cancelled':
+          return 'approval-cancelled';
+        default:
+          return 'nothing-to-continue';
+      }
+    case ERROR_PAGE_CODE.approvalRefused:
+      return query.get(ERROR_PAGE_PARAMETER.signedIn) === 'false'
+        ? 'approval-sign-in'
+        : 'approval-refused';
+    case ERROR_PAGE_CODE.adminEnrolmentFinished: {
+      const enrolled = query.get(ERROR_PAGE_PARAMETER.enrolled);
+      if (enrolled === 'true') return 'admin-enrolled';
+      return enrolled === 'false' ? 'admin-enrolment-cancelled' : 'nothing-to-continue';
+    }
+    case ERROR_PAGE_CODE.adminEnrolmentRefused:
+      return 'admin-enrolment-refused';
     default:
       return 'nothing-to-continue';
   }

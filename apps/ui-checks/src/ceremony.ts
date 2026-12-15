@@ -35,6 +35,12 @@ export const INTERACTION_CONTRACT_FILE = join(
   'apps/docs-site/public/interaction/v1-rc.0/openapi.json'
 );
 
+/** The contract's published step documents, one JSON Schema per step, beside the OpenAPI file. */
+export const INTERACTION_STEPS_DIR = join(
+  WORKSPACE_ROOT,
+  'apps/docs-site/public/interaction/v1-rc.0/steps'
+);
+
 /** `<app>/<page>`: a registered page, whatever its states. */
 const pageId = z
   .string()
@@ -351,12 +357,36 @@ export interface FormAction {
   pattern: string;
 }
 
+/**
+ * A form a ceremony page may post that answers no step: the start of a step on the auth server,
+ * which the step's document in the contract names. There is no step yet, so it sends no CSRF
+ * value: the auth server checks that the post comes from the realm origin instead.
+ */
+export interface FormStart {
+  /** The step whose document names the start, by its short name: `admin_enrolment`. */
+  step: string;
+  /** The path the form posts to, whole: no query. */
+  path: string;
+  /** The one member the form sends, from a hidden input. */
+  member: string;
+}
+
+/**
+ * The starts a form may post to: the admin enrolment's (#621), which the page its link opens
+ * posts with the token (#622).
+ */
+export const FORM_STARTS: readonly FormStart[] = [
+  { step: 'admin_enrolment', path: '/auth/admin-enrolment', member: 'token' },
+];
+
 /** What the Interaction API's contract asks of a ceremony page's form. */
 export interface FormContract {
   /** The CSRF member each form carries. */
   csrf: CsrfField;
   /** Where a form may post: the operations that take a form post (ADR-019 Decision 6). */
   actions: FormAction[];
+  /** The starts a form may post to instead, with their one member and no CSRF value. */
+  starts: FormStart[];
 }
 
 /**
@@ -426,11 +456,52 @@ export function formActionsOf(contract: unknown): FormAction[] {
   return actions;
 }
 
-/** What the contract asks of a form: its CSRF member, and the operations it may post to. */
-export function formContractOf(contract: unknown): FormContract {
-  return { csrf: csrfFieldOf(contract), actions: formActionsOf(contract) };
+/**
+ * The starts of {@link FORM_STARTS} as the contract names them: each step document, by the step's
+ * short name, must say that a form posts the start's one member to `POST <path>`. Throws when one
+ * does not, so a start the contract moved or dropped fails the checks instead of being allowed.
+ */
+export function formStartsOf(stepDocuments: Readonly<Record<string, unknown>>): FormStart[] {
+  return FORM_STARTS.map((start) => {
+    const document = stepDocuments[start.step] as { description?: unknown } | undefined;
+    const description = typeof document?.description === 'string' ? document.description : '';
+    if (
+      !description.includes(`\`POST ${start.path}\``) ||
+      !description.includes(`the one member \`${start.member}\``)
+    ) {
+      throw new Error(
+        `the contract's ${start.step} step does not name its start: a form that posts the one ` +
+          `member \`${start.member}\` to \`POST ${start.path}\``
+      );
+    }
+    return start;
+  });
 }
 
-export function loadFormContract(file = INTERACTION_CONTRACT_FILE): FormContract {
-  return formContractOf(JSON.parse(readFileSync(file, 'utf8')));
+/**
+ * What the contract asks of a form: its CSRF member, the operations it may post to, and the
+ * starts the step documents name (none without them).
+ */
+export function formContractOf(
+  contract: unknown,
+  stepDocuments: Readonly<Record<string, unknown>> = {}
+): FormContract {
+  return {
+    csrf: csrfFieldOf(contract),
+    actions: formActionsOf(contract),
+    starts: Object.keys(stepDocuments).length === 0 ? [] : formStartsOf(stepDocuments),
+  };
+}
+
+export function loadFormContract(
+  file = INTERACTION_CONTRACT_FILE,
+  stepsDir = INTERACTION_STEPS_DIR
+): FormContract {
+  const steps = Object.fromEntries(
+    FORM_STARTS.map((start) => [
+      start.step,
+      JSON.parse(readFileSync(join(stepsDir, `${start.step}.json`), 'utf8')) as unknown,
+    ])
+  );
+  return formContractOf(JSON.parse(readFileSync(file, 'utf8')), steps);
 }

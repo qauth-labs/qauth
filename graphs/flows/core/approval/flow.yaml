@@ -6,9 +6,9 @@
 #   (apps/auth-server/src/app/routes/approvals.ts), the page's rules (apps/auth-server/src/app/helpers/approval-page.ts),
 #   the engine that decides who may do what (apps/auth-server/src/app/admin/approvals/engine.ts, standing.ts) and the
 #   Interaction API's answer and cancel (apps/auth-server/src/app/routes/interaction-api.ts).
-# - The ceremony app serves the page the browser lands on (/ui/interaction/<id>), outside this repository: it reads the
-#   step and the personal data, runs navigator.credentials.get, and posts the answer. That page is out of view; this flow
-#   shows what it reads and what it posts.
+# - The ceremony app of this repository serves the page the browser lands on (/ui/interaction/<id>): it reads the step
+#   and the personal data, runs navigator.credentials.get, and posts the answer. Its screens are the UI graph ui.yaml
+#   beside this file (#622); this flow shows what the page reads and what it posts.
 # - The start only reads and makes a challenge. Nothing is decided until an answer: the engine runs again at the answer
 #   (admin/approvals/engine.ts), under the account that is signed in then, and the factor verifies the assertion once.
 # - Who may decide (standing.ts): the requester gives at most their own first approval, never a second one. Any other
@@ -38,7 +38,8 @@ scope:
     one approval URL, from the open of the link to the page the approval ends on, and the status page itself
   world: open # what is not drawn is not ruled out; only `outOfView` and `assertions` are binding
   outOfView:
-    - "the ceremony app's page, which reads the step and the personal data and runs navigator.credentials.get"
+    - "what the ceremony app's page script does in the browser (navigator.credentials.get, the expiry's countdown):
+      ui.yaml draws the page's screens, not its script"
     - "the realm resolver, the rate limit (the authorization endpoint's budget, per client address and realm) and the
       realm's primary host, which run before every state drawn here"
     - "the Interaction API's own checks of an answer and a cancel (realm origin, flow cookie, CSRF value, body bound),

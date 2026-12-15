@@ -1372,3 +1372,226 @@ test.describe('the account set-up screen', () => {
     expect(violations, describeViolations(violations)).toEqual([]);
   });
 });
+
+// #622: the approval page and the admin enrolment, under the same enforced policy. The stub's
+// approval is another admin's key rotation with a note, the second of two approvals, expiring five
+// minutes after its read; a right passkey approves it, Decline declines it. The enrolment link's
+// token is the stub's `ADMIN_ENROLMENT_TOKEN`; the start takes it to the enrolment step, where a
+// new passkey enrols the account.
+const APPROVAL = TARGETS.find((target) => target.id === 'ceremony-app/approval');
+const APPROVAL_OWN = TARGETS.find((target) => target.id === 'ceremony-app/approval/own');
+const ENROLMENT_LINK = TARGETS.find((target) => target.id === 'ceremony-app/admin-enrolment');
+const ENROLMENT_INCOMPLETE = TARGETS.find(
+  (target) => target.id === 'ceremony-app/admin-enrolment/incomplete'
+);
+const APPROVAL_STEP = 'urn:qauth:ia:approval:v1-rc.0';
+
+test.describe('the approval page', () => {
+  test.skip(
+    [APPROVAL, APPROVAL_OWN].includes(undefined),
+    'the ceremony app is not among the apps checked'
+  );
+  const approval = APPROVAL as NonNullable<typeof APPROVAL>;
+  const own = APPROVAL_OWN as NonNullable<typeof APPROVAL_OWN>;
+
+  test('show the operation and the note as text, then approve it with a passkey', async ({
+    page,
+  }) => {
+    const policy = await watchPolicy(page);
+    await holdPasskey(await authenticator(page));
+    const answers = answersOf(page);
+    await page.goto(byName(approval.url), { waitUntil: 'networkidle' });
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Review this request');
+    await expect(
+      page.getByText('Another admin, or a service account, asked for this change.')
+    ).toBeVisible();
+    const operation = page.getByRole('region', { name: 'What you are asked to approve' });
+    await expect(operation.getByText('Rotate the signing key signing-1')).toBeVisible();
+    await expect(operation.locator('dl > div')).toHaveText([
+      'Keysigning-1',
+      'Retire the old key after7 daysBefore: 30 days',
+      'Comment(empty)Before: Yearly rotation',
+    ]);
+    await expect(operation.getByText('keys.rotate')).toBeVisible();
+    // The requester's words, apart from the operation and marked as theirs: markup is text.
+    await expect(operation.locator('figure')).toHaveCount(0);
+    const note = page.locator('figure');
+    await expect(
+      note.getByText('A note from the person who asked. It is not part of the change.')
+    ).toBeVisible();
+    await expect(note.getByText('Your note. It is not part of the change.')).toBeHidden();
+    await expect(note.locator('blockquote')).toHaveText(
+      'Rotating after the <b>incident</b> review. Approve before 18:00, please.'
+    );
+    await expect(note.locator('b')).toHaveCount(0);
+    await expect(
+      operation.getByText(
+        'It needs two approvals, from two different admins, and has one. Yours will be the second.'
+      )
+    ).toBeVisible();
+    await expect(page.getByText('This request expires in 5 minutes.')).toBeVisible();
+
+    await page.getByRole('button', { name: 'Approve with a passkey' }).click();
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Your approval is recorded');
+    expect(answers.map((answer) => [answer['type'], answer['decision']])).toEqual([
+      [APPROVAL_STEP, 'approve'],
+    ]);
+    const response = JSON.parse(String(answers[0]?.['webauthn_response'])) as {
+      response: Record<string, unknown>;
+    };
+    expect(Object.keys(response.response).sort()).toEqual([
+      'authenticatorData',
+      'clientDataJSON',
+      'signature',
+      'userHandle',
+    ]);
+    const violations = await policy.read();
+    expect(violations, describeViolations(violations)).toEqual([]);
+  });
+
+  test('say the request is the reader’s own, and decline it with JavaScript on', async ({
+    page,
+  }) => {
+    const policy = await watchPolicy(page);
+    const answers = answersOf(page);
+    await page.goto(own.url, { waitUntil: 'networkidle' });
+    await expect(
+      page.getByText('You asked for this change. Approving it confirms that the request is yours.')
+    ).toBeVisible();
+    await expect(
+      page.getByText('It needs two approvals, from two different admins. Yours will be the first.')
+    ).toBeVisible();
+    await expect(page.locator('figure')).toBeHidden();
+    await page.getByRole('button', { name: 'Decline' }).click();
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('The request is declined');
+    expect(answers).toEqual([{ type: APPROVAL_STEP, csrf: expect.any(String), decision: 'deny' }]);
+    const violations = await policy.read();
+    expect(violations, describeViolations(violations)).toEqual([]);
+  });
+
+  test('keep "Approve" disabled until the operation is shown', async ({ page }) => {
+    // The personal read is held back: the page shows no operation, and nothing can approve.
+    let release: () => void = () => undefined;
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    await page.route('**/personal', async (route) => {
+      await held;
+      await route.continue();
+    });
+    await page.goto(approval.url);
+    const approve = page.getByRole('button', { name: 'Approve with a passkey' });
+    await expect(approve).toBeVisible();
+    await expect(approve).toBeDisabled();
+    await expect(page.getByRole('region', { name: 'What you are asked to approve' })).toBeHidden();
+    release();
+    await expect(approve).toBeEnabled();
+  });
+
+  test('say a request whose read failed cannot be shown, and keep "Approve" disabled', async ({
+    page,
+  }) => {
+    await page.route('**/personal', (route) => route.fulfill({ status: 410, body: '' }));
+    await page.goto(approval.url, { waitUntil: 'networkidle' });
+    await expect(page.getByText('The change could not be shown')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Approve with a passkey' })).toBeDisabled();
+    await expect(page.getByRole('button', { name: 'Decline' })).toBeEnabled();
+  });
+
+  test('count the expiry down, then say the request expired and disable "Approve"', async ({
+    page,
+  }) => {
+    await page.clock.install();
+    await page.goto(approval.url, { waitUntil: 'networkidle' });
+    const approve = page.getByRole('button', { name: 'Approve with a passkey' });
+    await expect(approve).toBeEnabled();
+    await expect(page.getByText('This request expires in 5 minutes.')).toBeVisible();
+    await page.clock.fastForward('02:00');
+    await expect(page.getByText('This request expires in 3 minutes.')).toBeVisible();
+    await page.clock.fastForward('03:01');
+    await expect(page.getByText('This request has expired')).toBeVisible();
+    await expect(page.getByText(/This request expires/)).toBeHidden();
+    await expect(approve).toBeDisabled();
+  });
+});
+
+test.describe('the admin enrolment', () => {
+  test.skip(
+    [ENROLMENT_LINK, ENROLMENT_INCOMPLETE].includes(undefined),
+    'the ceremony app is not among the apps checked'
+  );
+  const link = ENROLMENT_LINK as NonNullable<typeof ENROLMENT_LINK>;
+  const incomplete = ENROLMENT_INCOMPLETE as NonNullable<typeof ENROLMENT_INCOMPLETE>;
+  // Read in each test, never while the file loads: without the ceremony app there is no link.
+  const tokenOf = () => new URL(link.url).hash.replace('#token=', '');
+
+  test('take the link’s token to the start on "Continue", then enrol a passkey', async ({
+    page,
+  }) => {
+    const token = tokenOf();
+    const policy = await watchPolicy(page);
+    await authenticator(page);
+    const answers = answersOf(page);
+    const starts: { body: string; referer: string | undefined }[] = [];
+    page.on('request', (request) => {
+      if (request.method() === 'POST' && request.url().endsWith('/auth/admin-enrolment')) {
+        starts.push({ body: request.postData() ?? '', referer: request.headers()['referer'] });
+      }
+    });
+    await page.goto(byName(link.url), { waitUntil: 'networkidle' });
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Set up your admin passkey');
+    await expect(page.getByText('Approvals start after 7 days')).toBeVisible();
+    // The token left the address bar, and nothing was posted before the person asked.
+    expect(page.url()).not.toContain(token);
+    expect(starts).toEqual([]);
+    await expect(page.getByText('This page needs JavaScript')).toBeHidden();
+
+    await page.getByRole('button', { name: 'Continue' }).click();
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Register your admin passkey');
+    expect(starts).toEqual([{ body: `token=${token}`, referer: undefined }]);
+    await expect(page.getByText('Approvals start after 7 days')).toBeVisible();
+    await expect(page.getByLabel(/Passkey name/)).toHaveCount(0);
+    await page.getByRole('button', { name: 'Register a passkey' }).click();
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Your passkey is registered');
+    await expect(
+      page.getByText('Your account can approve another admin’s request after 7 days.')
+    ).toBeVisible();
+    expect(answers.map((answer) => Object.keys(answer).sort())).toEqual([
+      ['csrf', 'type', 'webauthn_response'],
+    ]);
+    expect(answers[0]?.['type']).toBe('urn:qauth:ia:admin_enrolment:v1-rc.0');
+    const violations = await policy.read();
+    expect(violations, describeViolations(violations)).toEqual([]);
+  });
+
+  test('end a token the start refuses on the refused page', async ({ page }) => {
+    await page.goto(link.url.replace(tokenOf(), 'bm90LWEtdG9rZW4tdGhlLXN0dWItdGFrZXMtLS0tLS0t'));
+    await page.getByRole('button', { name: 'Continue' }).click();
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText(
+      'This enrolment link cannot be used'
+    );
+  });
+
+  test('say a link without its token is incomplete, and offer nothing to start', async ({
+    page,
+  }) => {
+    const policy = await watchPolicy(page);
+    await page.goto(incomplete.url, { waitUntil: 'networkidle' });
+    await expect(page.getByText('This link is incomplete')).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Continue' })).toBeHidden();
+    const violations = await policy.read();
+    expect(violations, describeViolations(violations)).toEqual([]);
+  });
+
+  test('say JavaScript is needed, and offer nothing to start, without it', async ({ browser }) => {
+    const context = await browser.newContext({ javaScriptEnabled: false });
+    try {
+      const page = await context.newPage();
+      await page.goto(link.url);
+      await expect(page.getByText('This page needs JavaScript')).toBeVisible();
+      await expect(page.getByRole('button', { name: 'Continue' })).toBeHidden();
+    } finally {
+      await context.close();
+    }
+  });
+});

@@ -31,9 +31,19 @@ import { assertionParams, creationParams } from './steps';
 /**
  * Where a person goes when the passkey does not work: what the page offers
  * besides it. An account set-up (#1388) offers its password (`password`), or,
- * with none, the link again later (`setup`).
+ * with none, the link again later (`setup`). An approval (#622) offers to
+ * decline it (`approval`); an admin enrolment, the link again later or on
+ * another device (`enrolment`).
  */
-export type PasskeyWay = 'another-way' | 'address' | 'not-now' | 'cancel' | 'password' | 'setup';
+export type PasskeyWay =
+  | 'another-way'
+  | 'address'
+  | 'not-now'
+  | 'cancel'
+  | 'password'
+  | 'setup'
+  | 'approval'
+  | 'enrolment';
 
 /** What the passkey does: sign in with one, or create one. */
 type PasskeyKind = 'get' | 'create';
@@ -84,6 +94,10 @@ function nextText(t: Translator['t'], way: PasskeyWay): string {
       return t('ceremony.passkey.next.password');
     case 'setup':
       return t('ceremony.passkey.next.setup');
+    case 'approval':
+      return t('ceremony.passkey.next.approval');
+    case 'enrolment':
+      return t('ceremony.passkey.next.enrolment');
     default:
       return t('ceremony.passkey.next.cancel');
   }
@@ -102,6 +116,10 @@ function unsupportedText(t: Translator['t'], way: PasskeyWay): string {
       return t('ceremony.passkey.unsupported.password');
     case 'setup':
       return t('ceremony.passkey.unsupported.setup');
+    case 'approval':
+      return t('ceremony.passkey.unsupported.approval');
+    case 'enrolment':
+      return t('ceremony.passkey.unsupported.enrolment');
     default:
       return t('ceremony.passkey.unsupported.cancel');
   }
@@ -165,30 +183,51 @@ function UnsupportedNote({ kind, way }: { readonly kind: PasskeyKind; readonly w
 }
 
 /**
+ * Another step that answers with a passkey assertion, in place of
+ * `webauthn_get` (#622): the approval's. `options` are its request options as
+ * the read holds them, `fields` the answer's other members, each a hidden
+ * input, `submit` the button's words. A `held` button is drawn disabled, and
+ * the page's own script enables it once the page shows what the passkey
+ * answers: an approval is never given for an operation the page did not show.
+ */
+export interface PasskeyAssertion {
+  readonly step: StepName;
+  readonly options: unknown;
+  readonly fields: Readonly<Record<string, string>>;
+  readonly submit: string;
+  readonly held: boolean;
+}
+
+/**
  * The `webauthn_get` form: "Use a passkey" and its states, with no wrapper of
  * its own, for "Try another way", which hides the whole item without the
- * script. Nothing when the read holds no params for the step.
+ * script. Nothing when the read holds no params for the step. `assertion`
+ * names another step that answers with an assertion, and its options.
  */
 export function PasskeyGetForm({
   interactionId,
   interaction,
   way,
-}: ScreenProps & { readonly way: PasskeyWay }) {
+  assertion,
+}: ScreenProps & { readonly way: PasskeyWay; readonly assertion?: PasskeyAssertion }) {
   const { t } = useTranslator();
-  const params = assertionParams(interaction);
-  if (params === undefined) return null;
+  const options = assertion === undefined ? assertionParams(interaction) : assertion.options;
+  if (options === undefined) return null;
   return (
     <StepForm
       interactionId={interactionId}
-      interaction={{ step: WEBAUTHN_GET_STEP, csrf: interaction.csrf }}
+      interaction={{ step: assertion?.step ?? WEBAUTHN_GET_STEP, csrf: interaction.csrf }}
       className="flex flex-col gap-3"
       data-answer=""
       data-passkey="get"
-      data-options={JSON.stringify(params)}
+      data-options={JSON.stringify(options)}
     >
+      {Object.entries(assertion?.fields ?? {}).map(([name, value]) => (
+        <input key={name} type="hidden" name={name} value={value} />
+      ))}
       <input type="hidden" name="webauthn_response" defaultValue="" />
-      <Button type="button" data-passkey-start="">
-        {t('ceremony.passkey.get.submit')}
+      <Button type="button" data-passkey-start="" disabled={assertion?.held === true}>
+        {assertion?.submit ?? t('ceremony.passkey.get.submit')}
       </Button>
       <PasskeyStates kind="get" way={way} />
       <AnswerAlerts />
@@ -210,8 +249,11 @@ export function PasskeyGetControl({
   readonly way: PasskeyWay;
   readonly note?: boolean;
   readonly children?: ReactNode;
+  readonly assertion?: PasskeyAssertion;
 }) {
-  if (assertionParams(props.interaction) === undefined) return null;
+  const options =
+    props.assertion === undefined ? assertionParams(props.interaction) : props.assertion.options;
+  if (options === undefined) return null;
   return (
     <div className="flex flex-col gap-3">
       <div className="flex flex-col gap-6" data-passkey-control="" hidden>
