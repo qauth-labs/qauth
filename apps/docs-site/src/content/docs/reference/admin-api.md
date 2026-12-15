@@ -272,6 +272,19 @@ It needs `events.read`, which every built-in role holds. Its `nextCursor` is nev
 exception to the list shape. [Reading events](/integrate/reading-events/) shows the loop a reader
 runs, and what each answer means.
 
+## Server info
+
+| Operation                                         | `operationId`    | What it does                                                                         |
+| ------------------------------------------------- | ---------------- | ------------------------------------------------------------------------------------ |
+| `GET /admin/v1-rc.0/realms/{realmId}/server-info` | `serverInfo.get` | Read the release, the deployment switches and the experimental features that are on. |
+
+It needs `serverInfo.read`, which every built-in role that reads holds, and only an admin of the
+operator realm may use it: the answer describes the whole deployment, and a realm-local admin
+manages only their own realm, so their call is refused (403). The answer is the same whichever
+realm the path names. It shows each `*_ENABLED` switch of the deployment, on or off, never a
+secret, as the node that served the call runs it. The admin console's server-info screen shows
+it.
+
 ## Accounts
 
 | Operation                                                                              | `operationId`                 | What it does                                                        |

@@ -90,6 +90,7 @@ import type {
   AdminRolePage,
   AdminRolePatchInput,
   AdminSandboxRealmCreateRequestInput,
+  AdminServerInfo,
   AdminServiceAccount,
   AdminServiceAccountCreateRequestInput,
   AdminServiceAccountDeleteRequestInput,
@@ -1563,6 +1564,12 @@ export interface AdminOperations {
     };
     data: AdminServiceAccount;
     security: true;
+  };
+  /** Read what describes the deployment */
+  'serverInfo.get': {
+    request: { path: { realmId: string } };
+    data: AdminServerInfo;
+    security: false;
   };
 }
 
@@ -3483,6 +3490,22 @@ export const OPERATIONS = {
     success: [200],
     empty: [],
   },
+  'serverInfo.get': {
+    method: 'GET',
+    path: '/admin/v1-rc.0/realms/{realmId}/server-info',
+    pathParameters: ['realmId'],
+    pathPatterns: {
+      realmId:
+        '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$',
+    },
+    query: [],
+    headers: [],
+    bodyMediaType: undefined,
+    security: false,
+    deprecated: false,
+    success: [200],
+    empty: [],
+  },
 } as const;
 
 /** The list operations whose pages are a stream's: their `nextCursor` is never `null`, so their pages have no last one. */
@@ -4299,6 +4322,13 @@ export function operationFunctions(call: OperationCaller) {
         request: AdminOperations['serviceAccounts.enable']['request'],
         init?: SecurityCallInit
       ) => call('serviceAccounts.enable', request, init),
+    },
+    serverInfo: {
+      /**
+       * Read what describes the deployment: `serverInfo.get`.
+       */
+      get: (request: AdminOperations['serverInfo.get']['request'], init?: CallInit) =>
+        call('serverInfo.get', request, init),
     },
   };
 }

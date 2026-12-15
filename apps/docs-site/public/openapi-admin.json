@@ -137,6 +137,7 @@
           "webhooks.read",
           "webhooks.security",
           "events.read",
+          "serverInfo.read",
           "approvals.read",
           "approvals.approve"
         ],
@@ -1609,6 +1610,7 @@
           "webhooks.read",
           "webhooks.security",
           "events.read",
+          "serverInfo.read",
           "approvals.read",
           "approvals.approve"
         ],
@@ -19099,6 +19101,115 @@
           }
         }
       }
+    },
+    "/admin/v1-rc.0/realms/{realmId}/server-info": {
+      "get": {
+        "operationId": "serverInfo.get",
+        "summary": "Read what describes the deployment",
+        "description": "Answers the QAuth release the deployment runs, its deployment switches (each on or off, read-only) and the experimental features it turns on, as the node that served the call runs them. The answer describes the whole deployment, so only an admin of the operator realm may read it: a realm-local admin is refused. It needs serverInfo.read.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "in": "path",
+            "name": "realmId",
+            "required": true
+          }
+        ],
+        "security": [
+          {
+            "dpopAuth": []
+          }
+        ],
+        "x-qauth-class": "read",
+        "x-qauth-permission": "serverInfo.read",
+        "x-qauth-stability": "experimental",
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminServerInfo"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "421": {
+            "description": "Misdirected Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too Many Requests",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
@@ -26916,6 +27027,93 @@
           "changed"
         ],
         "additionalProperties": false
+      },
+      "AdminDeploymentSwitch": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "The configuration key, such as `WEBAUTHN_ENABLED`."
+          },
+          "enabled": {
+            "type": "boolean",
+            "description": "Whether the node that served the call runs with it on."
+          },
+          "enabledByDefault": {
+            "type": "boolean",
+            "description": "Whether it is on when the deployment does not set it."
+          },
+          "description": {
+            "type": "string",
+            "description": "The configuration page's sentence for it."
+          }
+        },
+        "required": [
+          "name",
+          "enabled",
+          "enabledByDefault",
+          "description"
+        ],
+        "additionalProperties": false,
+        "description": "One deployment switch, read-only."
+      },
+      "AdminExperimentalFeature": {
+        "type": "object",
+        "properties": {
+          "feature": {
+            "type": "string",
+            "description": "The experimental item, such as `plugin-api`."
+          },
+          "title": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "docs": {
+            "type": "string",
+            "format": "uri",
+            "description": "Its section of the experimental-features page."
+          }
+        },
+        "required": [
+          "feature",
+          "title",
+          "description",
+          "docs"
+        ],
+        "additionalProperties": false,
+        "description": "One experimental feature the deployment turns on (ADR-018 §4)."
+      },
+      "AdminServerInfo": {
+        "type": "object",
+        "properties": {
+          "version": {
+            "type": "string",
+            "description": "The QAuth release the server was built from; `0.0.0-dev` for a build that is none."
+          },
+          "switches": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AdminDeploymentSwitch"
+            },
+            "description": "Every deployment switch, in the configuration registry’s order."
+          },
+          "experimental": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AdminExperimentalFeature"
+            },
+            "description": "The experimental features the deployment turns on, in the registry’s order."
+          }
+        },
+        "required": [
+          "version",
+          "switches",
+          "experimental"
+        ],
+        "additionalProperties": false,
+        "description": "What describes the whole deployment: its release, its deployment switches and its experimental features."
       },
       "AdminUserPage": {
         "type": "object",

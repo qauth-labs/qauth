@@ -57,6 +57,7 @@ describe('the admin permission catalog (#507)', () => {
       ['webhooks.read', 'read'],
       ['webhooks.security', 'security'],
       ['events.read', 'read'],
+      ['serverInfo.read', 'read'],
       ['approvals.read', 'read'],
       ['approvals.approve', 'security'],
     ]);
@@ -257,7 +258,7 @@ describe('definePermission', () => {
 });
 
 describe('the operator-realm permissions (#694)', () => {
-  it('are the realm lifecycle and service-account permissions, and no other', () => {
+  it('are the realm lifecycle, service-account and server-info permissions, and no other', () => {
     expect(
       PERMISSION_REGISTRY.active
         .filter((permission) => PERMISSION_REGISTRY.isOperatorRealmOnly(permission.id))
@@ -268,6 +269,8 @@ describe('the operator-realm permissions (#694)', () => {
       // Service accounts live in the operator realm only (#522, #1320).
       'serviceAccounts.read',
       'serviceAccounts.security',
+      // The server info describes the whole deployment (ADR-020 §3, #677).
+      'serverInfo.read',
     ]);
     expect(PERMISSION_REGISTRY.isOperatorRealmOnly('realms.read')).toBe(false);
     expect(PERMISSION_REGISTRY.isOperatorRealmOnly('no.such.permission')).toBe(false);

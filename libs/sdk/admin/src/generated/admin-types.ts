@@ -1897,6 +1897,38 @@ export interface AdminAccountRoleResult {
   changed: boolean;
 }
 
+/** One deployment switch, read-only. */
+export interface AdminDeploymentSwitch {
+  /** The configuration key, such as `WEBAUTHN_ENABLED`. */
+  name: string;
+  /** Whether the node that served the call runs with it on. */
+  enabled: boolean;
+  /** Whether it is on when the deployment does not set it. */
+  enabledByDefault: boolean;
+  /** The configuration page's sentence for it. */
+  description: string;
+}
+
+/** One experimental feature the deployment turns on (ADR-018 §4). */
+export interface AdminExperimentalFeature {
+  /** The experimental item, such as `plugin-api`. */
+  feature: string;
+  title: string;
+  description: string;
+  /** Its section of the experimental-features page. */
+  docs: string;
+}
+
+/** What describes the whole deployment: its release, its deployment switches and its experimental features. */
+export interface AdminServerInfo {
+  /** The QAuth release the server was built from; `0.0.0-dev` for a build that is none. */
+  version: string;
+  /** Every deployment switch, in the configuration registry’s order. */
+  switches: AdminDeploymentSwitch[];
+  /** The experimental features the deployment turns on, in the registry’s order. */
+  experimental: AdminExperimentalFeature[];
+}
+
 export interface AdminUserPage {
   items: AdminUser[];
   nextCursor: string | null;
