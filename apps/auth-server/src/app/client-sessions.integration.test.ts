@@ -132,6 +132,8 @@ function fixtures(app: () => FastifyInstance, stored: string[]) {
     return app().repositories.oauthClients.create({
       realmId: realm.id,
       clientId: `app-${randomUUID()}`,
+      // A public client: the column is required, and nothing reads it.
+      clientSecretHash: 'unused-public-client',
       name: 'Reports',
       redirectUris: ['https://reports.example.com/callback'],
       grantTypes: ['authorization_code', 'refresh_token'],
