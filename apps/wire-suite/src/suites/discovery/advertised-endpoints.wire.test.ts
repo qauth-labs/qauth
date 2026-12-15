@@ -28,6 +28,10 @@ const PROBES: Record<
   // parameter, gets the signed-out page; nothing ends.
   end_session_endpoint: { method: 'GET', contentType: /^text\/html/i },
   jwks_uri: { method: 'GET' },
+  // The reference endpoint of a token's post-quantum signatures (ADR-022 §2,
+  // #1232), advertised while hybrid signing is on, which is the default
+  // (#1195). Without a digest it refuses the request as a route does.
+  pqc_signature_endpoint: { method: 'GET' },
 };
 
 /** Registration takes JSON (RFC 7591 §3.1); an empty object registers nothing. */
