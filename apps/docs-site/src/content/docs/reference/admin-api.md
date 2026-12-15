@@ -11,7 +11,10 @@ clients and resource servers, its accounts, its roles and groups, its AuthMethod
 approvals of its security operations
 ([ADR-019](/reference/records/adr/019-deployment-topology-and-trust-boundaries/), Decision 7). It
 is served on the admin listener only, never on the public one. Every operation needs a DPoP-bound
-admin access token, and a Bearer token is refused. The [API conventions](/reference/api-conventions/)
+admin access token, and a Bearer token is refused. A person's admin token comes only from a
+sign-in with a passkey that verified the user (`amr` holds `pop`): a password sign-in gets no
+admin scope and no admin audience, and an account with no passkey is pointed to its one-time
+admin enrolment. Refreshing the token asks for no new passkey. The [API conventions](/reference/api-conventions/)
 say how a request is authorized, which operations need an approval, and how errors, lists and
 versions work.
 
@@ -166,13 +169,14 @@ says why:
 | `requester_passkey` | every passkey it could approve with is registered to the requester's account too.                                                                            |
 | `shared_passkey`    | none of its passkeys may approve the request, and at least one only because it gave the request an approval already or is registered to an account that did. |
 | `no_passkey`        | the deployment's approval factor holds no passkey of its account.                                                                                            |
-| `no_factor`         | the deployment has no approval factor (until the passkey factor ships), so its approval page takes no approval.                                              |
+| `no_factor`         | the deployment has no approval factor (passkeys are off, `WEBAUTHN_ENABLED`), so its approval page takes no approval.                                        |
 
 The two-admin rule decides `mayApprove` as the approval page does before it asks for the passkey
 ([Security operations](/reference/security-operations/#two-admin-approval)). The passkey checks
-read the credentials the deployment's approval factor holds for the caller. A server without a
-factor (until the passkey factor ships) takes no approval on its approval page, so an admin the
-rule would let approve gets `no_factor` there, and `view=waiting` lists nothing. A page may hold fewer items than
+read the credentials the deployment's approval factor holds for the caller: the passkeys of its
+account in its own realm. A server without a factor (passkeys off) takes no approval on its
+approval page, so an admin the rule would let approve gets `no_factor` there, and `view=waiting`
+lists nothing. A page may hold fewer items than
 `limit` and still name a `nextCursor`: one page reads at most 1,000 approvals, and the next goes
 on from where it stopped.
 
