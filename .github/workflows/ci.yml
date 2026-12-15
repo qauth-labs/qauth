@@ -854,11 +854,15 @@ jobs:
       # a minute, and every request of the suite comes from one address. Raised,
       # not disabled — the rate-limit suite spends the registration budget and
       # requires a 429. The limits are scripts/upgrade-test's.
+      #
+      # The signing setup is the default one (#1409): no key variable, so the
+      # first boot generates the realm's hybrid key set, and discovery
+      # advertises what a deployment's does. The upgrade test runs the same
+      # suite against a server on a single Ed25519 key
+      # (HYBRID_SIGNING_ENABLED=false), so both setups are held to it.
       - name: Start auth-server container
         run: |
           set -euo pipefail
-          jwt_private_key="$(openssl genpkey -algorithm ed25519)"
-          jwt_public_key="$(printf '%s' "$jwt_private_key" | openssl pkey -pubout)"
           docker run -d \
             --name "$CONTAINER" \
             --network host \
@@ -870,9 +874,6 @@ jobs:
             -e REDIS_URL='redis://localhost:6379/0' \
             -e REDIS_HOST=localhost \
             -e REDIS_PORT=6379 \
-            -e JWT_PRIVATE_KEY="$jwt_private_key" \
-            -e JWT_PUBLIC_KEY="$jwt_public_key" \
-            -e HYBRID_SIGNING_ENABLED=false \
             -e JWT_ISSUER="$QAUTH_BASE_URL" \
             -e KEK="$(openssl rand -base64 32)" \
             -e SESSION_COOKIE_SECRET="$(openssl rand -base64 48)" \
