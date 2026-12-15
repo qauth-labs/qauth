@@ -41,7 +41,7 @@ describe('the empty states’ SDK snippets', () => {
   });
 
   it('tell the reader that a BFF’s browser holds no token', () => {
-    expect(signInSnippet().code).toContain('never a token');
+    expect(signInSnippet().code).toContain('never an access or refresh token');
   });
 
   it('say that creating a client waits for a human approval', () => {

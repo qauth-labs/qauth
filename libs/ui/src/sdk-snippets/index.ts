@@ -68,7 +68,10 @@ function filled(values: SnippetValues) {
   };
 }
 
-/** A server-side app (a BFF) signs users in; the browser holds a session cookie, never a token. */
+/**
+ * A server-side app (a BFF) signs users in; the browser holds a session cookie,
+ * never an access or refresh token.
+ */
 export function signInSnippet(values: SnippetValues = {}): SdkSnippet {
   const v = filled(values);
   return {
@@ -77,12 +80,13 @@ export function signInSnippet(values: SnippetValues = {}): SdkSnippet {
     install: 'npm install @qauth-labs/node',
     guide: `${DOCS}/node/`,
     code: `import { createClient, createSessionManager } from '@qauth-labs/node';
-import { qauthLogin } from '@qauth-labs/node/fastify';
+import { qauthLogin, toWebRequest } from '@qauth-labs/node/fastify';
 
+const ORIGIN = 'https://app.example.com';
 const qauth = createClient({
   issuer: ${v.issuer},
   clientId: ${v.clientId},
-  redirectUri: 'https://app.example.com/callback',
+  redirectUri: \`\${ORIGIN}/callback\`,
   scopes: ['openid', 'email', 'offline_access'],
   clientAuthentication: {
     method: 'client_secret_basic',
@@ -91,11 +95,13 @@ const qauth = createClient({
 });
 const sessions = createSessionManager({ client: qauth });
 
-// GET /login and GET /callback. The browser gets a session cookie, never a token.
+// GET /login and GET /callback. The tokens stay in the session on the server:
+// the browser gets a session cookie, never an access or refresh token.
 await app.register(qauthLogin, {
   client: qauth,
   onLogin: async (result, request, reply) => {
-    const { cookie } = await sessions.create(result);
+    // The request lets it drop a session the browser held before this sign-in.
+    const { cookie } = await sessions.create(result, toWebRequest(request, ORIGIN));
     reply.header('set-cookie', cookie);
   },
 });
@@ -184,18 +190,19 @@ export function requireUpstreamSnippet(values: SnippetValues = {}): SdkSnippet {
     packageName: '@qauth-labs/node',
     install: 'npm install @qauth-labs/node',
     guide: 'https://docs.qauth.dev/integrate/oauth-flow/#routing-to-an-upstream-provider',
-    code: `import { qauthLogin } from '@qauth-labs/node/fastify';
+    code: `import { qauthLogin, toWebRequest } from '@qauth-labs/node/fastify';
 
 // QAuth's sign-in page offers the provider. To start there, the authorization
 // request carries qauth_upstream=<type>; the ID token's qauth_upstream claim says
 // where the sign-in finished, so an app that requires the provider checks it.
+// qauth, sessions and ORIGIN are set up as in @qauth-labs/node's sign-in snippet.
 await app.register(qauthLogin, {
   client: qauth,
   onLogin: async (result, request, reply) => {
     if (result.claims?.['qauth_upstream'] !== ${v.providerType}) {
       return reply.code(403).send({ error: 'sign in with your company account' });
     }
-    const { cookie } = await sessions.create(result);
+    const { cookie } = await sessions.create(result, toWebRequest(request, ORIGIN));
     reply.header('set-cookie', cookie);
   },
 });

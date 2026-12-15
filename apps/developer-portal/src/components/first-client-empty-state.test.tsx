@@ -36,6 +36,6 @@ describe('FirstClientEmptyState (DEV-01)', () => {
   });
 
   it('says the browser gets no token', () => {
-    expect(html).toContain('never a token');
+    expect(html).toContain('never an access or refresh token');
   });
 });

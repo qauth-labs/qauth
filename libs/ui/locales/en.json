@@ -1172,7 +1172,7 @@
     "description": "The button under the same line that opens the form for a new client."
   },
   "portal.clients.empty.next": {
-    "message": "Then use it from your code. A browser app signs in through its server, which keeps the tokens: the browser gets a session cookie, never a token.",
+    "message": "Then use it from your code. A browser app signs in through its server, which keeps the tokens: the browser gets a session cookie, never an access or refresh token.",
     "description": "The text above the code snippets of the same empty list: what to do once the client exists."
   },
   "portal.clients.empty.sign-in": {
@@ -1208,7 +1208,7 @@
     "description": "The heading of the admin console's client list while the realm has no client (ADM-16). Above the next step and the code to copy."
   },
   "admin.empty-state.clients.body": {
-    "message": "Create the realm's first client, by hand or from your automation with the admin SDK. Then sign users in with it from your server: the browser gets a session cookie, never a token.",
+    "message": "Create the realm's first client, by hand or from your automation with the admin SDK. Then sign users in with it from your server: the browser gets a session cookie, never an access or refresh token.",
     "description": "The text under the same heading: what to do next. \"Admin SDK\" is the @qauth-labs/admin package; keep the package names in the code as they are."
   },
   "admin.empty-state.providers.heading": {
