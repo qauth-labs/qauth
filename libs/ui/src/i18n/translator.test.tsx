@@ -140,6 +140,8 @@ describe('the test locale', () => {
       issuer: (chunks) => chunks,
       resource: (chunks) => chunks,
       terms: (chunks) => chunks,
+      value: (chunks) => chunks,
+      when: (chunks) => chunks,
       length: 8,
       minutes: 10,
       seconds: 60,
