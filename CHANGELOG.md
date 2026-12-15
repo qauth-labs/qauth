@@ -567,17 +567,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   in and confirm their address before anyone resets it: an unclaimed account
   is a password account whose address nobody ever proved and that no operator
   verified, and the right code of a registration or a password reset of its
-  address on the hosted pages now ends it. In one transaction the end revokes
-  every session of the account, which queues a back-channel logout for its
+  address on the hosted pages now ends it, once the new password that follows
+  passes, just before the new account is written. In one transaction the end
+  revokes every session of the account, which queues a back-channel logout for its
   `sub` to each app it signed in to, then deletes the account with its
   credentials of every kind, recovery codes, consents, refresh tokens,
   sessions, and the clients and API keys it owns as a developer, and records
   `client.deleted` for each client and the new `user.unclaimed_ended`, which
   names the ended account and the id of its successor (RISC `account-purged`
-  over SSF). The registration or the reset then goes on as the registration of
-  a new address, whatever the realm's sign-up switch says: a new password, and
-  a new account with a new `sub`, never linked to the old one. A reset now
-  mails the code to an unclaimed account's address, where it mailed nothing. An
+  over SSF). The registration or the reset goes on as the registration of a
+  new address, whatever the realm's sign-up switch says: a new password, and a
+  new account with a new `sub`, never linked to the old one. A person who
+  leaves before the password ends nothing. A reset now mails the code to an
+  unclaimed account's address, where it mailed nothing. An
   account an admin made, or a wallet, a passkey or an upstream provider
   created, is never unclaimed, and an operator's verification claims one. Until
   its address is proved, an unclaimed account gets `403` from `/ui/account`,

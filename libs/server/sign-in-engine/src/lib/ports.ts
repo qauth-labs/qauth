@@ -467,7 +467,7 @@ export type UnclaimedAccountOutcome =
  * from them either: the proof ends it, and the owner gets a new account with
  * a new `sub`, never linked to the old one. The engine ends it once the
  * owner's new password passes, just before it writes the new account
- * (amended 2026-12-16). Every method that throws refuses the round, with
+ * (amended 2026-12-15). Every method that throws refuses the round, with
  * nothing written.
  */
 export interface UnclaimedAccounts {

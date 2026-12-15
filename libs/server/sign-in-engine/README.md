@@ -342,7 +342,7 @@ lets the person switch (below).
   `new_password` next. The transaction names the account (`unclaimedProved`), and nothing is ended
   until the new password passes: then `unclaimedAccounts.end` (`flow: 'register'`) ends it, just
   before `registrations.create` writes the new account, so a person who leaves before the password
-  loses nothing (ADR-017 Decision 8, amended 2026-12-16). An account is unclaimed
+  loses nothing (ADR-017 Decision 8, amended 2026-12-15). An account is unclaimed
   (`SignInCandidate`'s `unclaimed`) when the password credential that names the address created
   it, and neither its address nor the account was verified; an account a wallet, a passkey or an
   upstream sign-in created never is. The end deletes the account and everything keyed to it, and

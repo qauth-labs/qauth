@@ -584,7 +584,8 @@ Decision 8; [#641](https://github.com/qauth-labs/qauth/issues/641)).
 The first proof of the address's mailbox on the hosted pages ends the account:
 the 8-digit code of a [registration](/integrate/oauth-flow/#registration-promptcreate)
 of the address, or of a [password reset](/integrate/oauth-flow/#password-reset).
-In one transaction, the end:
+The person who proved it then sets a password, and once it passes the account is
+ended, just before the new one is written. In one transaction, the end:
 
 - ends every session of the account, and queues one back-channel logout token
   per session to every client it signed in to that has a back-channel logout
@@ -598,11 +599,11 @@ In one transaction, the end:
   id of the new account. Shared Signals receivers get the end as RISC
   `account-purged` about the old account.
 
-The person who proved the mailbox then sets a password, and gets a new account
-with a new `sub`, never linked to the old one. The realm's sign-up switch does
-not apply: a reset goes on as a registration all the same. If the person
-leaves before the password, the old account is gone and no new one exists. The
-address is free for the next registration.
+The person who proved the mailbox gets a new account with a new `sub`, never
+linked to the old one. The realm's sign-up switch does not apply: a reset goes
+on as a registration all the same. If the person leaves before the password
+passes, nothing is ended: the old account stays as it was, and the next proof
+of the mailbox ends it.
 
 Some accounts are never ended this way, whatever their address's proof:
 
@@ -616,7 +617,10 @@ Until its address is proved, an unclaimed account cannot use its account
 page: `/ui/account` and every form on it answer `403`. No passkey and no
 authenticator app binds to it. The owner signs in and enters the code mailed
 to the address, which confirms the account and claims it, or verifies the
-address by its link.
+address by its link. A sign-in mails that code only while the realm requires
+verified accounts (`accounts.requireVerifiedAccount`, on by default); in a
+realm that does not, an operator [verifies](#verify-an-account) the accounts
+to keep.
 
 To list a realm's unclaimed accounts, and the clients each one owns:
 

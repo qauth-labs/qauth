@@ -196,7 +196,7 @@ export interface SignInTransaction {
   readonly newCredentials?: readonly string[];
   /**
    * The unclaimed account this transaction's mailbox proof ends (#641;
-   * ADR-017 Decision 8, amended 2026-12-16). Set only once the mailbox code
+   * ADR-017 Decision 8, amended 2026-12-15). Set only once the mailbox code
    * is taken, in a registration or a reset of an address; the transaction
    * then goes on as the registration of a new address, `new_password` next,
    * and names no subject until that account is created. The account is

@@ -172,7 +172,7 @@ export default async function (fastify: FastifyInstance) {
       reply,
       403,
       'Confirm your email address',
-      'Nobody has confirmed the email address of this account yet, so its account page is closed. Sign in again and enter the code sent to the address, or reset your password.'
+      'Nobody has confirmed the email address of this account yet, so its account page is closed. Sign in again and enter the code sent to the address; if no code comes, ask the service’s operator to verify your account.'
     );
   /** The overview on the realm's origin, with a notice. */
   const overviewUrl = (request: FastifyRequest, notice?: AccountNotice) =>

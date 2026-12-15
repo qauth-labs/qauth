@@ -347,8 +347,8 @@ consent screen follows as for a sign-in, and the client gets its code.
 An [unclaimed account](/operate/accounts/#unclaimed-accounts) does not keep
 its address: an account its own password created, whose address nobody ever
 proved. The right code ends it, and the registration goes on as for a new
-address. The person gets a new account with a new `sub`, never linked to the
-old one. A client that signed the old account in gets a back-channel logout
+address: once the new password passes, the old account is ended and the person
+gets a new account with a new `sub`, never linked to the old one. A client that signed the old account in gets a back-channel logout
 for its `sub`, if it registered a back-channel logout URI, and its tokens stop
 working ([#641](https://github.com/qauth-labs/qauth/issues/641)).
 

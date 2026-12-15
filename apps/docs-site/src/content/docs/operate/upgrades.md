@@ -2951,9 +2951,12 @@ back-channel logout for its `sub` to every app it signed in to.
 Before the upgrade, ask the owners of unverified accounts to sign in and
 confirm their address, developers first: an unclaimed developer account loses
 its clients and API keys at the first reset or registration of its address.
-A sign-in on the hosted pages mails the code that confirms it; an operator can
-also [verify](/operate/accounts/#verify-an-account) an account, which claims
-it. The query under [Unclaimed accounts](/operate/accounts/#unclaimed-accounts)
+While the realm requires verified accounts (`accounts.requireVerifiedAccount`,
+on by default), a sign-in on the hosted pages mails the code that confirms it.
+In a realm that does not, a sign-in confirms nothing, and a password reset
+replaces the account: there an operator
+[verifies](/operate/accounts/#verify-an-account) the accounts to keep, which
+claims them. The query under [Unclaimed accounts](/operate/accounts/#unclaimed-accounts)
 lists them, with the clients each one owns. Until its address is proved, an
 unclaimed account gets `403` from the account page, and binds no passkey or
 authenticator app.
