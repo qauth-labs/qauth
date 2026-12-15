@@ -277,6 +277,42 @@ Until the system client is provisioned, the portal's sign-in still works: the
 auth server creates a placeholder that holds no secret and no key, and so
 authenticates nowhere.
 
+#### The account console's client
+
+The account console (`apps/account-console`) signs people in as a client of
+the realm it serves: a `private_key_jwt` client with the console's public
+keys, the first-party profile `web_redirect`, the console's callback and
+signed-out page, and the account API's audience
+(`urn:qauth:aud:account:v1-rc.1`) and scopes (`openid`, `qauth:account:read`,
+`qauth:account:write`). Only an operator gives a client those. Set these on
+the migration runner, and every run provisions it once the migrations are
+applied:
+
+| Variable                          | Required            | Meaning                                                                                                                             |
+| --------------------------------- | ------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| `ACCOUNT_CONSOLE_CLIENT_JWKS_URI` | one of the two      | An `https` URL of the console's JWK Set. Setting it turns provisioning on.                                                          |
+| `ACCOUNT_CONSOLE_CLIENT_JWKS`     | one of the two      | The console's JWK Set inline, as JSON: public keys only. Setting it turns provisioning on.                                          |
+| `ACCOUNT_CONSOLE_URL`             | with a key variable | The console's origin: `https`, or `http` on a loopback address. The client gets `<origin>/auth/callback` and `<origin>/signed-out`. |
+| `ACCOUNT_CONSOLE_CLIENT_ID`       | no                  | The client's id, `account-console` by default. The same value as on the console.                                                    |
+| `ACCOUNT_CONSOLE_REALM`           | no                  | The realm the console serves, the one its issuer names: `DEFAULT_REALM_NAME` by default, so `master`.                               |
+
+- Without a key variable the runner leaves the console's client alone; the
+  console reads `ACCOUNT_CONSOLE_URL` too, so that alone turns nothing on. A
+  key variable without the URL, both key variables, or an invalid value is a
+  usage error (exit `2`) and the runner does nothing at all.
+- The runner writes the authentication method, the keys, the redirect and
+  post-logout redirect URIs, the `authorization_code` and `refresh_token`
+  grants, PKCE, the profile, the audience and the scopes, so a row changed by
+  hand comes back to what the console needs. It keeps the row's id, name and
+  an operator's suspension. A second run with the same values changes nothing.
+- A realm that does not exist yet is reported, and the runner still exits `0`.
+- A row named by `ACCOUNT_CONSOLE_CLIENT_ID` that a developer owns, an agent, a
+  dynamic or CIMD registration or a service account's can never be first
+  party: the runner names it, changes nothing and exits `7`.
+
+The seed manifest can write the same row as a `clients` entry instead, with
+these members and `first_party_profile: web_redirect`.
+
 #### The roles' database users
 
 A split deployment can give each service role a Postgres user of its own,
