@@ -88,6 +88,17 @@ const portalRedirectUriSchema = z.url().refine(
   }
 );
 
+/** A front-end's public keys, inline: public JWKs only, at least one. */
+export const operatorJwksSchema = z.object({ keys: z.array(publicJwkSchema).min(1).max(20) });
+
+/** Where a front-end publishes its public keys: an https URL. */
+export const operatorJwksUriSchema = z
+  .url()
+  .max(2048)
+  .refine((uri) => new URL(uri).protocol === 'https:', {
+    message: 'jwks_uri must be an https URL',
+  });
+
 /**
  * The system client as an operator configures it: the `system_client` section
  * of the seed manifest, and what the migration runner builds from its
@@ -97,14 +108,8 @@ export const systemClientSpecSchema = z
   .object({
     client_id: z.string().min(1).max(255).default(DEFAULT_SYSTEM_CLIENT_ID),
     redirect_uris: z.array(portalRedirectUriSchema).min(1).max(20),
-    jwks: z.object({ keys: z.array(publicJwkSchema).min(1).max(20) }).optional(),
-    jwks_uri: z
-      .url()
-      .max(2048)
-      .refine((uri) => new URL(uri).protocol === 'https:', {
-        message: 'jwks_uri must be an https URL',
-      })
-      .optional(),
+    jwks: operatorJwksSchema.optional(),
+    jwks_uri: operatorJwksUriSchema.optional(),
     first_party_reason: z.string().trim().min(1).max(1000).default(DEFAULT_SYSTEM_CLIENT_REASON),
   })
   .strict()
@@ -117,21 +122,25 @@ export const systemClientSpecSchema = z
 export type SystemClientSpec = z.output<typeof systemClientSpecSchema>;
 export type SystemClientSpecInput = z.input<typeof systemClientSpecSchema>;
 
-/** Why a row named by the system client's id cannot become the system client. */
-export type SystemClientRefusal =
+/**
+ * Why a row named by an operator-provisioned client's id (the system client,
+ * the account console's client) cannot become that client.
+ */
+export type OperatorClientRefusal =
   | 'developer_owned'
   | 'agent'
   | 'dynamic'
   | 'cimd'
   | 'service_account';
 
-export type SystemClientResult =
+/** What provisioning one operator-provisioned client did. */
+export type OperatorClientResult =
   | { readonly status: 'realm_not_found'; readonly realm: string }
   | {
       readonly status: 'refused';
       readonly realm: string;
       readonly clientId: string;
-      readonly reason: SystemClientRefusal;
+      readonly reason: OperatorClientRefusal;
     }
   | {
       readonly status: 'created' | 'updated' | 'unchanged';
@@ -142,18 +151,34 @@ export type SystemClientResult =
       readonly firstPartyChanged: boolean;
     };
 
+/** Why a row named by the system client's id cannot become the system client. */
+export type SystemClientRefusal = OperatorClientRefusal;
+export type SystemClientResult = OperatorClientResult;
+
 /** The isolation the operator transaction runs at (see its call). */
 const READ_COMMITTED = { isolationLevel: 'read committed' } as const;
 
 /** Any drizzle node-postgres database, whatever schema generic it was built with. */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-type OperatorDb = NodePgDatabase<any>;
+export type OperatorDb = NodePgDatabase<any>;
 
-/** The columns this provisioner owns, as the spec sets them. */
-function ownedColumns(spec: SystemClientSpec) {
+/**
+ * The columns every operator-provisioned `web_redirect` client has written on
+ * each run: a `private_key_jwt` client with the front-end's public keys, its
+ * callback, the redirect flow's grants with PKCE, and the profile with its
+ * reason.
+ */
+export function webRedirectColumns(spec: {
+  readonly jwks?: { readonly keys: readonly Record<string, unknown>[] } | undefined;
+  readonly jwks_uri?: string | undefined;
+  readonly redirect_uris: readonly string[];
+  readonly first_party_reason: string;
+}) {
   return {
     tokenEndpointAuthMethod: 'private_key_jwt' as const,
-    jwks: (spec.jwks ?? null) as { keys: Record<string, unknown>[] } | null,
+    jwks: (spec.jwks ? { keys: [...spec.jwks.keys] } : null) as {
+      keys: Record<string, unknown>[];
+    } | null,
     jwksUri: spec.jwks_uri ?? null,
     redirectUris: [...spec.redirect_uris],
     grantTypes: [...SYSTEM_CLIENT_GRANT_TYPES],
@@ -166,7 +191,20 @@ function ownedColumns(spec: SystemClientSpec) {
   };
 }
 
-type OwnedColumns = ReturnType<typeof ownedColumns>;
+/**
+ * The columns an operator-provisioned client owns: the {@link webRedirectColumns}
+ * and, for a client that names them, its audience, scopes and post-logout
+ * redirect URIs. Each run writes them all, and a row that holds them is left
+ * as it is.
+ */
+export type OperatorClientColumns = ReturnType<typeof webRedirectColumns> &
+  Partial<Pick<typeof oauthClients.$inferInsert, 'audience' | 'scopes' | 'postLogoutRedirectUris'>>;
+
+/** What a row the provisioner creates starts with, beside the columns it owns. */
+export interface OperatorClientCreation {
+  readonly name: string;
+  readonly audience: string[];
+}
 
 /** Why the row cannot carry a first-party profile, or `null` when it can. */
 function refusalOf(row: {
@@ -174,7 +212,7 @@ function refusalOf(row: {
   isAgent: boolean;
   dynamicRegisteredAt: number | null;
   metadata: Record<string, unknown> | null;
-}): SystemClientRefusal | null {
+}): OperatorClientRefusal | null {
   if (row.developerId !== null) return 'developer_owned';
   if (row.isAgent) return 'agent';
   return ownershipRefusalOf(row);
@@ -195,6 +233,30 @@ export async function provisionSystemClient(
   realm: string,
   spec: SystemClientSpec
 ): Promise<SystemClientResult> {
+  return provisionOperatorClient(db, realm, spec.client_id, webRedirectColumns(spec), {
+    name: 'System Client',
+    // As the auth server's getOrCreateSystemClient creates it (#524): the
+    // portal's token carries exactly the developer API's audience.
+    audience: [DEVELOPER_API_AUDIENCE],
+  });
+}
+
+/**
+ * Provision the client `clientId` of the realm named `realm` with the columns
+ * `owned`: create it with `creation` beside them, or rewrite the columns it
+ * owns, in one transaction that also records a change of its profile
+ * (`client.first_party_changed`). Idempotent: a row that already holds them is
+ * reported `unchanged` and nothing is written. A row that can never be first
+ * party is refused by name and left as it is. The system client's provisioner
+ * and the account console client's (#684) share it.
+ */
+export async function provisionOperatorClient(
+  db: OperatorDb,
+  realm: string,
+  clientId: string,
+  owned: OperatorClientColumns,
+  creation: OperatorClientCreation
+): Promise<OperatorClientResult> {
   // READ COMMITTED whatever the database's default: the token revocation
   // relies on its UPDATE taking a fresh snapshot after the client's token
   // lock is granted, so it sees every token committed while it waited.
@@ -213,11 +275,10 @@ export async function provisionSystemClient(
     const [existing] = await tx
       .select()
       .from(oauthClients)
-      .where(and(eq(oauthClients.realmId, realmRow.id), eq(oauthClients.clientId, spec.client_id)))
+      .where(and(eq(oauthClients.realmId, realmRow.id), eq(oauthClients.clientId, clientId)))
       .limit(1)
       .for('no key update');
 
-    const owned = ownedColumns(spec);
     const after: FirstPartyColumns = {
       profile: owned.firstPartyProfile,
       policy: owned.firstPartyPolicy,
@@ -227,7 +288,7 @@ export async function provisionSystemClient(
       recordFirstPartyChange(db as unknown as Database, tx as unknown as DbTransaction, {
         realmId: realmRow.id,
         id,
-        clientId: spec.client_id,
+        clientId: clientId,
         before,
         after,
       });
@@ -237,12 +298,10 @@ export async function provisionSystemClient(
         .insert(oauthClients)
         .values({
           realmId: realmRow.id,
-          clientId: spec.client_id,
+          clientId: clientId,
           clientSecretHash: unusableSecretHash(),
-          name: 'System Client',
-          // As the auth server's getOrCreateSystemClient creates it (#524):
-          // the portal's token carries exactly the developer API's audience.
-          audience: [DEVELOPER_API_AUDIENCE],
+          name: creation.name,
+          audience: [...creation.audience],
           developerId: null,
           isAgent: false,
           ...owned,
@@ -252,7 +311,7 @@ export async function provisionSystemClient(
       return {
         status: 'created' as const,
         realm,
-        clientId: spec.client_id,
+        clientId: clientId,
         id: created.id,
         firstPartyChanged: change.changed,
       };
@@ -260,10 +319,10 @@ export async function provisionSystemClient(
 
     const refusal = refusalOf(existing);
     if (refusal !== null) {
-      return { status: 'refused' as const, realm, clientId: spec.client_id, reason: refusal };
+      return { status: 'refused' as const, realm, clientId: clientId, reason: refusal };
     }
     // #522: a service account's client is the service-accounts command's,
-    // written whole; it never becomes the system client.
+    // written whole; it never becomes an operator-provisioned client.
     const [owner] = await tx
       .select({ id: serviceAccounts.id })
       .from(serviceAccounts)
@@ -273,7 +332,7 @@ export async function provisionSystemClient(
       return {
         status: 'refused' as const,
         realm,
-        clientId: spec.client_id,
+        clientId: clientId,
         reason: 'service_account' as const,
       };
     }
@@ -286,7 +345,7 @@ export async function provisionSystemClient(
     // The owned columns as the row holds them, compared with what the spec
     // sets: a run that would change nothing writes nothing.
     const current = Object.fromEntries(
-      Object.keys(owned).map((key) => [key, existing[key as keyof OwnedColumns]])
+      Object.keys(owned).map((key) => [key, existing[key as keyof OperatorClientColumns]])
     );
     if (
       canonicalJson(current) === canonicalJson(owned) &&
@@ -295,7 +354,7 @@ export async function provisionSystemClient(
       return {
         status: 'unchanged' as const,
         realm,
-        clientId: spec.client_id,
+        clientId: clientId,
         id: existing.id,
         firstPartyChanged: false,
       };
@@ -309,7 +368,7 @@ export async function provisionSystemClient(
     return {
       status: 'updated' as const,
       realm,
-      clientId: spec.client_id,
+      clientId: clientId,
       id: existing.id,
       firstPartyChanged: change.changed,
     };
@@ -326,6 +385,14 @@ export async function provisionSystemClientAt(
   realm: string,
   spec: SystemClientSpec
 ): Promise<SystemClientResult> {
+  return withOperatorDb(connectionString, (db) => provisionSystemClient(db, realm, spec));
+}
+
+/** Run `work` on a connection of its own to `connectionString`, closed afterwards. */
+export async function withOperatorDb<T>(
+  connectionString: string,
+  work: (db: OperatorDb) => Promise<T>
+): Promise<T> {
   const pool = new Pool({
     connectionString,
     max: 1,
@@ -333,7 +400,7 @@ export async function provisionSystemClientAt(
     application_name: 'qauth-migration-runner',
   });
   try {
-    return await provisionSystemClient(drizzle(pool), realm, spec);
+    return await work(drizzle(pool));
   } finally {
     await pool.end().catch(() => undefined);
   }
@@ -351,17 +418,22 @@ export const SYSTEM_CLIENT_ENV = Object.freeze({
 /** The realm the auth server boots when `DEFAULT_REALM_NAME` is unset. */
 export const DEFAULT_REALM_NAME = 'master';
 
+/** A set, non-blank environment value, or `undefined`. */
+export function operatorEnvValue(
+  env: Readonly<Record<string, string | undefined>>,
+  name: string
+): string | undefined {
+  const value = env[name]?.trim();
+  return value === undefined || value === '' ? undefined : value;
+}
+
 /** What the migration runner reads from its environment. */
 export type SystemClientEnvConfig =
   | { readonly configured: false }
   | { readonly configured: true; readonly realm: string; readonly spec: SystemClientSpec }
   | { readonly configured: 'invalid'; readonly problems: readonly string[] };
 
-/** A set, non-blank environment value, or `undefined`. */
-function envValue(env: Readonly<Record<string, string | undefined>>, name: string) {
-  const value = env[name]?.trim();
-  return value === undefined || value === '' ? undefined : value;
-}
+const envValue = operatorEnvValue;
 
 /**
  * Read the system client's configuration from the migration runner's
@@ -457,7 +529,8 @@ export function describeSystemClientResult(result: SystemClientResult): string {
   }
 }
 
-const REFUSAL_TEXT: Record<SystemClientRefusal, string> = {
+/** Each refusal in the words of an operator's terminal. */
+export const REFUSAL_TEXT: Readonly<Record<OperatorClientRefusal, string>> = {
   developer_owned: "a developer's client",
   agent: 'an agent',
   dynamic: 'a dynamically registered client',

@@ -133,6 +133,57 @@ describe('runRunner with a system client configuration (#631)', () => {
   });
 });
 
+describe('runRunner with an account console client configuration (#684)', () => {
+  const env = (extra: Record<string, string>) => ({
+    DATABASE_URL: 'postgresql://u:p@127.0.0.1:1/db',
+    ...extra,
+  });
+
+  it('exits 2 on a half-written configuration before reading anything, in both modes', async () => {
+    for (const args of [argv(), argv('--check')]) {
+      const halfWritten: Array<Record<string, string>> = [
+        { ACCOUNT_CONSOLE_CLIENT_JWKS_URI: 'https://account.example.com/jwks.json' },
+        {
+          ACCOUNT_CONSOLE_URL: 'http://account.example.com',
+          ACCOUNT_CONSOLE_CLIENT_JWKS_URI: 'https://account.example.com/jwks.json',
+        },
+      ];
+      for (const extra of halfWritten) {
+        const { out, err, io } = capture();
+        await expect(runRunner(args, env(extra), '/nonexistent/drizzle', io)).resolves.toBe(
+          RUNNER_EXIT.usage
+        );
+        expect(out).toEqual([]);
+        expect(err.at(-1)).toBe(
+          'Set ACCOUNT_CONSOLE_URL with exactly one of ACCOUNT_CONSOLE_CLIENT_JWKS_URI and ' +
+            'ACCOUNT_CONSOLE_CLIENT_JWKS, or neither key. Nothing was done.'
+        );
+        expect(err[0]).toMatch(/^Account console client: ACCOUNT_CONSOLE_/);
+      }
+    }
+  });
+
+  it('reads the console’s URL alone as the console’s own setting, and provisions nothing', async () => {
+    const { err, io } = capture();
+    await expect(
+      runRunner(
+        argv(),
+        env({ ACCOUNT_CONSOLE_URL: 'https://account.example.com' }),
+        '/nonexistent/drizzle',
+        io
+      )
+    ).resolves.toBe(RUNNER_EXIT.cannotRun);
+    expect(err).toHaveLength(1);
+    expect(err[0]).toMatch(/^Cannot run the migrations:/);
+  });
+
+  it('describes the variables and the new exit code in the usage', () => {
+    expect(RUNNER_USAGE).toContain('ACCOUNT_CONSOLE_CLIENT_JWKS_URI');
+    expect(RUNNER_USAGE).toContain('Exits 7 when the migrations are applied');
+    expect(RUNNER_EXIT.accountConsoleClientFailed).toBe(7);
+  });
+});
+
 describe('runRunner with database users for the roles (#498)', () => {
   const env = (extra: Record<string, string>) => ({
     DATABASE_URL: 'postgresql://u:p@127.0.0.1:1/db',

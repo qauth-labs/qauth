@@ -40,6 +40,15 @@ export const DEVELOPER_API_AUDIENCE = 'urn:qauth:aud:developer:v1-rc.0';
  */
 export const ADMIN_API_AUDIENCE = 'urn:qauth:aud:admin:v1-rc.0';
 
+/**
+ * The account API's audience (ADR-019 Decision 7, #588): the auth server's
+ * `API_FAMILY_AUDIENCES.account` and the account contract's
+ * `ACCOUNT_API_AUDIENCE`. It is here so the account console client's
+ * provisioner (`@qauth-labs/infra-db/system-client`, #684), which the
+ * migration runner bundles without the auth server, writes the same one.
+ */
+export const ACCOUNT_API_AUDIENCE = 'urn:qauth:aud:account:v1-rc.1';
+
 const RESERVED_AUDIENCE = /^\s*urn:qauth:aud:/i;
 
 /** Whether `value` is an audience in QAuth's reserved namespace, in any case. */
