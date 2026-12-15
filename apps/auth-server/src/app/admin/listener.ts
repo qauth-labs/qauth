@@ -351,9 +351,10 @@ export async function installAdminApi(
   if (source.hasDecorator('emailService')) {
     admin.decorate('emailService', source.emailService);
   }
-  // The approval page's factor (#617), `null` until the passkey factor
-  // (#623): the approval list judges rule 4 of the two-admin rule with the
-  // credentials it holds for the caller (#1321).
+  // The approval page's factor (#617): the passkey factor (#623), `null`
+  // while passkeys are off. The approval list judges rule 4 of the two-admin
+  // rule with the credentials it holds for the caller (#1321), read in the
+  // handler's transaction.
   admin.decorate(
     'approvalFactor',
     source.hasDecorator('approvalFactor') ? source.approvalFactor : null

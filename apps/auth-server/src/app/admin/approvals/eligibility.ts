@@ -4,7 +4,7 @@ import type { FastifyInstance } from 'fastify';
 import { accountCredentialRefusal } from '../../helpers/account-validity';
 import type { RealmRow } from '../../helpers/request-realm';
 import { isServiceAccountUser } from '../../helpers/service-accounts';
-import type { ApprovalFactor } from './factor';
+import type { ApprovalFactor, ApprovalFactorReadOptions } from './factor';
 import type { ApprovalAccount } from './standing';
 import {
   type ApprovalRequestRecord,
@@ -280,17 +280,20 @@ export async function approverRefusalOf(
 export async function credentialJudgement(
   factor: Pick<ApprovalFactor, 'isRegisteredTo'>,
   credentialId: string,
-  approval: Pick<ApprovalUnderRule, 'requesterRealmId' | 'requesterId' | 'approvals'>
+  approval: Pick<ApprovalUnderRule, 'requesterRealmId' | 'requesterId' | 'approvals'>,
+  read: ApprovalFactorReadOptions = {}
 ): Promise<NonNullable<ApproverRecord['credential']>> {
   return {
-    registeredToRequester: await factor.isRegisteredTo(credentialId, {
-      realmId: approval.requesterRealmId,
-      accountId: approval.requesterId,
-    }),
+    registeredToRequester: await factor.isRegisteredTo(
+      credentialId,
+      { realmId: approval.requesterRealmId, accountId: approval.requesterId },
+      read
+    ),
     sharedWithAnEarlierApprover: await sharedWithAnEarlierApprover(
       factor,
       credentialId,
-      approval.approvals
+      approval.approvals,
+      read
     ),
   };
 }
@@ -306,11 +309,12 @@ export async function credentialJudgement(
 async function bestCredential(
   factor: ApprovalFactor,
   credentialIds: readonly string[],
-  approval: ApprovalUnderRule
+  approval: ApprovalUnderRule,
+  read: ApprovalFactorReadOptions
 ): Promise<NonNullable<ApproverRecord['credential']> | null> {
   let best: NonNullable<ApproverRecord['credential']> | null = null;
   for (const credentialId of credentialIds) {
-    const judged = await credentialJudgement(factor, credentialId, approval);
+    const judged = await credentialJudgement(factor, credentialId, approval, read);
     if (!judged.registeredToRequester && !judged.sharedWithAnEarlierApprover) return judged;
     if (best === null || (best.registeredToRequester && !judged.registeredToRequester)) {
       best = judged;
@@ -322,9 +326,10 @@ async function bestCredential(
 /**
  * Why {@link approverJudge} refuses an approver: the two-admin rule's
  * refusal; `no-factor` when the deployment has no approval factor, whose
- * approval page then takes no approval at all (until the passkey factor
- * ships, #623); or `no-credential` when its factor holds no credential of the
- * approver's to approve with.
+ * approval page then takes no approval at all (passkeys are off,
+ * `WEBAUTHN_ENABLED`); or `no-credential` when its factor holds no
+ * credential of the approver's to approve with, such as an account with no
+ * passkey of its realm (#623).
  */
 export type JudgedRefusal = ApproverRefusal | 'no-factor' | 'no-credential';
 
@@ -348,8 +353,9 @@ export interface ApproverJudge {
  * and its grants once per operation, and rule 4 against every credential the
  * deployment's factor holds for the account, read once; an approver the
  * factor holds none for is refused as `no-credential`. Without a factor
- * (until the passkey factor ships, #623) no approval page takes an approval,
- * so an approver rules 1 to 3 let through is refused as `no-factor`.
+ * (passkeys off, `WEBAUTHN_ENABLED`) no approval page takes an approval, so
+ * an approver rules 1 to 3 let through is refused as `no-factor`. The
+ * factor reads in `tx` when it is given.
  */
 export function approverJudge(
   fastify: FastifyInstance,
@@ -361,6 +367,9 @@ export function approverJudge(
   }
 ): ApproverJudge {
   const { approver, targetRealm, factor } = input;
+  // The factor reads in the caller's transaction too: inside an admin
+  // handler, every repository call must pass it (#517).
+  const read: ApprovalFactorReadOptions = input.tx === undefined ? {} : { tx: input.tx };
   const loads = new Map<string, Promise<LoadedApprover | undefined>>();
   const loaded = (operationId: string) => {
     let load = loads.get(operationId);
@@ -382,11 +391,11 @@ export function approverJudge(
         // Rules 1 to 3 first: an approver they refuse is refused for that.
         return refusal === null && factor === null ? 'no-factor' : refusal;
       }
-      credentialIds ??= factor.credentialsOf({
-        realmId: approver.realmId,
-        accountId: approver.accountId,
-      });
-      const credential = await bestCredential(factor, await credentialIds, approval);
+      credentialIds ??= factor.credentialsOf(
+        { realmId: approver.realmId, accountId: approver.accountId },
+        read
+      );
+      const credential = await bestCredential(factor, await credentialIds, approval, read);
       const refusal = refusalOfLoaded(record, approval, targetRealm, credential, now);
       // Rules 1 to 3 first: an approver they refuse is refused for that.
       return refusal === null && credential === null ? 'no-credential' : refusal;

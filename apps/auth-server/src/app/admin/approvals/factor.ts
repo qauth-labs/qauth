@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 
 import { canonicalizeJson } from '@qauth-labs/fastify-plugin-db';
+import type { FastifyInstance } from 'fastify';
 
 /**
  * THE FACTOR THAT APPROVES (ADR-019 Decision 7, ADR-014 §14, issue #512).
@@ -10,11 +11,12 @@ import { canonicalizeJson } from '@qauth-labs/fastify-plugin-db';
  * answer to it, returning the id of the credential that gave it. The engine
  * stores that id with the approval and in the admin audit row.
  *
- * The passkey factor (WebAuthn, #623) is the only one a deployment will use.
- * Until it ships, only the test factor exists
- * (`apps/auth-server/src/testing/approval-factor.ts`), which is built only
- * in a test run and never under `NODE_ENV=production`, so no production
- * process can approve.
+ * The passkey factor (WebAuthn, #623, `webauthn-factor.ts`) is the only one
+ * a deployment uses: a server with passkeys on (`WEBAUTHN_ENABLED`) builds
+ * it, and one with passkeys off has no factor and approves nothing. The test
+ * factor (`apps/auth-server/src/testing/approval-factor.ts`) is built only in
+ * a test run, never under `NODE_ENV=production`, and is not part of the
+ * production image or build.
  *
  * Binding: a factor's challenge is derived from the approval's `op_hash`
  * ({@link approvalChallengeOf}), with the approval id, the approver and a
@@ -36,6 +38,24 @@ export interface ApprovalForFactor {
   readonly realmId: string;
   /** SHA-256 of the canonical request with the server's nonce. */
   readonly opHash: Buffer;
+  /**
+   * When the approval expires, epoch milliseconds: a factor takes no answer
+   * after it.
+   */
+  readonly expiresAt: number;
+}
+
+/**
+ * The transaction a factor's reads run in: inside an admin handler, the
+ * handler's, which every repository call there must pass (#517).
+ */
+export type ApprovalFactorTransaction = Parameters<
+  FastifyInstance['repositories']['userCredentials']['findAllByUserIdAndType']
+>[2];
+
+/** How a factor reads what an account holds. */
+export interface ApprovalFactorReadOptions {
+  readonly tx?: ApprovalFactorTransaction;
 }
 
 /** A challenge for the approver's credential to sign. */
@@ -72,7 +92,11 @@ export interface ApprovalFactor {
    * approval given with a credential the requester's account holds too, such
    * as one passkey registered to two accounts.
    */
-  isRegisteredTo(credentialId: string, account: Approver): Promise<boolean>;
+  isRegisteredTo(
+    credentialId: string,
+    account: Approver,
+    read?: ApprovalFactorReadOptions
+  ): Promise<boolean>;
   /**
    * The ids of the credentials `account` could answer this factor's
    * challenges with, as {@link verify} names them: the approval list
@@ -80,7 +104,7 @@ export interface ApprovalFactor {
    * before the account approves, and says so when each one is registered to
    * the requester's account, or gave the request an approval already.
    */
-  credentialsOf(account: Approver): Promise<readonly string[]>;
+  credentialsOf(account: Approver, read?: ApprovalFactorReadOptions): Promise<readonly string[]>;
 }
 
 /** An answer a factor refused. Its message is logged, never sent. */

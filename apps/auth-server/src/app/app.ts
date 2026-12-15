@@ -59,6 +59,7 @@ import type { FastifyInstance, RouteOptions } from 'fastify';
 import { env } from '../config/env';
 import { logExperimentalFeatures } from '../config/experimental-features';
 import type { ApprovalFactor } from './admin/approvals/factor';
+import { createWebAuthnApprovalFactor } from './admin/approvals/webauthn-factor';
 import { type AdminApiOptions, installAdminApi } from './admin/listener';
 import { publicRouteProblem } from './admin/route-placement';
 import { deriveCryptoCapabilities } from './crypto-capabilities';
@@ -85,6 +86,7 @@ import { createAppKeyDenylist, type KeyDenylistTiming } from './helpers/key-deny
 import { keyVariableSettings, kidlessTokenKeyIds } from './helpers/key-variables';
 import { SYSTEM_CLIENT_AUDIENCE } from './helpers/oauth-client';
 import { oid4vpResponseKeySecret } from './helpers/oid4vp-response-key';
+import { createRedisWebAuthnChallenges } from './helpers/passkey-sign-in';
 import { createServerPasswordAttempts } from './helpers/password-attempts';
 import { keepPqcSignature } from './helpers/pqc-signature-store';
 import type { RealmHostLookup } from './helpers/realm-host-cache';
@@ -329,10 +331,10 @@ export interface AppOptions {
   keyDenylistTiming?: KeyDenylistTiming;
   /**
    * TEST SUPPORT — the factor the approval page (#617) verifies an approver's
-   * answer with, while the passkey factor (#623) is not built: the test-only
-   * factor (`testing/approval-factor.ts`). Refused unless NODE_ENV is `test`;
-   * `main.ts` never sets it, so a production server has no factor and its
-   * approval page refuses every start.
+   * answer with, in place of the passkey factor (#623): the test-only factor
+   * (`testing/approval-factor.ts`), or a suite's delegate. Refused unless
+   * NODE_ENV is `test`; `main.ts` never sets it, so a production server
+   * approves only with a passkey, and only while passkeys are on.
    */
   approvalFactor?: ApprovalFactor;
 }
@@ -341,8 +343,9 @@ declare module 'fastify' {
   interface FastifyInstance {
     /**
      * The factor the approval page (#617) verifies an approver's answer
-     * with: `null` until the passkey factor (#623) is built, and in a test
-     * the factor the suite set (`AppOptions.approvalFactor`).
+     * with: the passkey factor (#623) while passkeys are on
+     * (`WEBAUTHN_ENABLED`), `null` while they are off, and in a test the
+     * factor the suite set (`AppOptions.approvalFactor`).
      */
     approvalFactor: ApprovalFactor | null;
     /**
@@ -1287,12 +1290,21 @@ export async function app(fastify: FastifyInstance, opts: AppOptions) {
   }
   fastify.decorate('signInMfaPolicy', mfaPolicyTestSupport ?? NO_SECOND_FACTOR_POLICY);
 
-  // The approval page's factor (#617): none until the passkey factor (#623),
-  // but for a suite that sets the test factor.
+  // The approval page's factor (#617): the passkey factor (#623) while
+  // passkeys are on, none while they are off, and the test factor of a suite
+  // that sets one. Its ceremonies wait in Redis, as a passkey sign-in's do.
   if (approvalFactorTestSupport !== undefined && env.NODE_ENV !== 'test') {
     throw new Error('the approvalFactor option is test support: refused unless NODE_ENV is test');
   }
-  fastify.decorate('approvalFactor', approvalFactorTestSupport ?? null);
+  fastify.decorate(
+    'approvalFactor',
+    approvalFactorTestSupport ??
+      (env.WEBAUTHN_ENABLED
+        ? createWebAuthnApprovalFactor(fastify, {
+            challenges: createRedisWebAuthnChallenges(fastify),
+          })
+        : null)
+  );
 
   if (plugins.has('federation')) {
     await registerFederation(fastify, defaultRealmBoot);

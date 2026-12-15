@@ -37,7 +37,8 @@ import { type ApproverRefusal, approverRefusal, loadApprover } from './two-admin
  * 3. An approver confirms on that page with the factor
  *    ({@link startApproval}, {@link completeApproval}), or declines
  *    ({@link denyApproval}). The Interaction API step of the approval page
- *    (#617) and the passkey factor (#623) call these.
+ *    (#617) calls these; the passkey factor (#623, `webauthn-factor.ts`)
+ *    makes the challenge and verifies the assertion.
  * 4. The client reads the approval, then repeats the original call with
  *    `QAuth-Approval: <approvalId>`.
  * 5. The pipeline checks the approval, and consumes it in the transaction of
@@ -117,9 +118,14 @@ export function openApprovalDisplay(approval: AdminApproval, now: number): Opera
 
 /** What a factor sees of `approval`. */
 export function approvalForFactor(
-  approval: Pick<AdminApproval, 'id' | 'realmId' | 'opHash'>
+  approval: Pick<AdminApproval, 'id' | 'realmId' | 'opHash' | 'expiresAt'>
 ): ApprovalForFactor {
-  return { id: approval.id, realmId: approval.realmId, opHash: approval.opHash };
+  return {
+    id: approval.id,
+    realmId: approval.realmId,
+    opHash: approval.opHash,
+    expiresAt: approval.expiresAt,
+  };
 }
 
 /** One approval, as the API shows it. */
@@ -407,6 +413,10 @@ async function approvalTheApproverMayDecide(
 const NOT_ELIGIBLE =
   'This account cannot approve this request yet: an approver held its approval right before the request, and was not created, granted a role or changed in the 7 days before it';
 
+/** What an approver the factor holds no credential of is told (#623). */
+const NO_CREDENTIAL =
+  'This account cannot approve: it holds no passkey of its realm to approve with';
+
 /** The realm an approval acts on, as the two-admin rule reads it. */
 async function approvalRealm(
   fastify: FastifyInstance,
@@ -468,9 +478,13 @@ async function auditRefusedApproval(
 /**
  * Begin an approval on the approval page: the challenge the approver's
  * factor answers, and the operation as the page shows it, as stored when the
- * approval was filed.
+ * approval was filed. This is the approval step's `createChallenge`; its
+ * `verifyAssertion` is {@link completeApproval}.
  *
  * @throws as {@link completeApproval} does, before the factor is asked
+ * @throws {ForbiddenError} when the factor holds no credential of the
+ *   approver's to answer with ({@link ApprovalFactorError}), such as an
+ *   account with no passkey of its realm
  */
 export async function startApproval(
   fastify: FastifyInstance,
@@ -485,7 +499,17 @@ export async function startApproval(
   const now = (options.now ?? Date.now)();
   const { approval, approver } = await approvalTheApproverMayDecide(fastify, decision, now);
   const display = storedDisplay(approval.display);
-  const challenge = await factor.createChallenge(approvalForFactor(approval), approver);
+  let challenge: ApprovalChallenge;
+  try {
+    challenge = await factor.createChallenge(approvalForFactor(approval), approver);
+  } catch (error) {
+    if (!(error instanceof ApprovalFactorError)) throw error;
+    fastify.log.info(
+      { err: error, approvalId: approval.id, factor: factor.name },
+      'An approval factor made no challenge for the approver'
+    );
+    throw new ForbiddenError(NO_CREDENTIAL);
+  }
   return { challenge, display, expiresAt: approval.expiresAt };
 }
 

@@ -11,8 +11,9 @@ import { createTestApprovalFactor } from './approval-factor';
  * for, once, and the factor is never built in production.
  */
 
-const approvalA = { id: 'approval-a', realmId: 'realm', opHash: randomBytes(32) };
-const approvalB = { id: 'approval-b', realmId: 'realm', opHash: randomBytes(32) };
+const expiresAt = Date.now() + 600_000;
+const approvalA = { id: 'approval-a', realmId: 'realm', opHash: randomBytes(32), expiresAt };
+const approvalB = { id: 'approval-b', realmId: 'realm', opHash: randomBytes(32), expiresAt };
 const alice = { realmId: 'realm', accountId: 'alice' };
 const bob = { realmId: 'realm', accountId: 'bob' };
 

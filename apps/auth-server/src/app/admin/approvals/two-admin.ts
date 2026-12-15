@@ -8,6 +8,7 @@ import { ADMIN_SCOPE_LIST } from '../../helpers/admin-scopes';
 import type { RealmRow } from '../../helpers/request-realm';
 import { REALM_LIFECYCLE_OPERATION_DEFINITIONS } from '../realms/lifecycle-operations';
 import { REALM_OPERATION_IDS } from '../realms/operations';
+import type { ApprovalFactorReadOptions } from './factor';
 import type { ApprovalAccount } from './standing';
 
 /**
@@ -363,7 +364,8 @@ export async function sharedWithAnEarlierApprover(
   factor: {
     isRegisteredTo(
       credentialId: string,
-      account: { readonly realmId: string; readonly accountId: string }
+      account: { readonly realmId: string; readonly accountId: string },
+      read?: ApprovalFactorReadOptions
     ): Promise<boolean>;
   },
   credentialId: string,
@@ -371,12 +373,13 @@ export async function sharedWithAnEarlierApprover(
     readonly approverRealmId: string;
     readonly approverId: string;
     readonly credentialId: string;
-  }[]
+  }[],
+  read: ApprovalFactorReadOptions = {}
 ): Promise<boolean> {
   for (const given of approvals) {
     if (given.credentialId === credentialId) return true;
     const account = { realmId: given.approverRealmId, accountId: given.approverId };
-    if (await factor.isRegisteredTo(credentialId, account)) return true;
+    if (await factor.isRegisteredTo(credentialId, account, read)) return true;
   }
   return false;
 }

@@ -72,8 +72,8 @@ import { uiStylesheetLink } from './ui-assets';
  *    server's status page (`GET /approvals/status`).
  *
  * The factor is the deployment's (`fastify.approvalFactor`): the passkey
- * factor (#623) once it is built. Until then a production server has none,
- * and refuses every start.
+ * factor (#623) while passkeys are on (`WEBAUTHN_ENABLED`). A server with
+ * passkeys off has none, and refuses every start.
  */
 
 /** The step's URN. */
@@ -125,7 +125,7 @@ function logRefusal(request: FastifyRequest, refusal: Refusal, at: 'start' | 'an
   } else if (refusal === 'no_factor') {
     request.log.warn(
       fields,
-      'an approval was refused: this server has no approval factor (the passkey factor, #623)'
+      'an approval was refused: this server has no approval factor (passkeys are off, WEBAUTHN_ENABLED)'
     );
   } else {
     request.log.info(fields, 'an approval page request was refused');
