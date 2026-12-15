@@ -31,7 +31,8 @@ import { ADMIN_SCOPE_LIST } from './helpers/admin-scopes';
  *
  * The suite boots the real app with the admin listener and the server's own
  * operation registry. Approvals are given by calling the approval engine
- * with the test factor, as the approval page will (#617, #623). Each test
+ * with the test factor, as the approval page does with the passkey factor
+ * (#617, #623). Each test
  * acts on a realm of its own, which gets its keys: a secret policy field is
  * sealed and stored with the realm's `data_at_rest` key.
  *

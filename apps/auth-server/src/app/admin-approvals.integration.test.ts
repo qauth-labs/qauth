@@ -31,9 +31,10 @@ import { ADMIN_SCOPE_LIST } from './helpers/admin-scopes';
  * The suite boots the real app with the admin listener beside it and puts a
  * fixture security operation behind the real pipeline: it rotates a "key" by
  * creating an account in its realm, the change it can be seen to make, and
- * can be held open or made to fail after its change. The approval page and
- * the passkey factor do not exist yet (#617, #623), so approvals are given by
- * calling the approval engine with the test factor, as the page will.
+ * can be held open or made to fail after its change. Approvals are given by
+ * calling the approval engine with the test factor, as the approval page
+ * does with the passkey factor (#617, #623; the page and the passkey are
+ * proved in `approval-page` and `approval-passkey.integration.test.ts`).
  *
  * Each test acts on realms of its own: the audit log refuses `TRUNCATE`, so
  * its rows stay, and are read per realm.

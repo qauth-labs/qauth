@@ -29,10 +29,9 @@ import { ADMIN_SCOPE_LIST } from './helpers/admin-scopes';
  * Redis, through the server's own admin routes.
  *
  * The realm's policy patch (`realms.policies.update`) is both the operation
- * the tests make mandatory and the one that changes the mandatory set. The
- * approval page and the passkey factor do not exist yet (#617, #623), so
- * approvals are given by calling the approval engine with the test factor,
- * as the page will. An admin that approves another's request is aged past
+ * the tests make mandatory and the one that changes the mandatory set.
+ * Approvals are given by calling the approval engine with the test factor,
+ * as the approval page does with the passkey factor (#617, #623). An admin that approves another's request is aged past
  * the rule's 7-day window first (`testing/two-admin.ts`).
  *
  * Each test acts on realms of its own: the audit log refuses `TRUNCATE`.
