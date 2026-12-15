@@ -57,6 +57,16 @@ services:
       SYSTEM_CLIENT_JWKS: ${SYSTEM_CLIENT_JWKS:-}
       SYSTEM_CLIENT_ID: ${SYSTEM_CLIENT_ID:-system}
       DEFAULT_REALM_NAME: ${DEFAULT_REALM_NAME:-master}
+      # The account console's client (#684): with the console's public keys
+      # set (one of the two), the runner provisions it after the migrations as
+      # a private_key_jwt client with the first-party profile web_redirect,
+      # the callback and signed-out page under ACCOUNT_CONSOLE_URL, and the
+      # account API's audience and scopes. Blank leaves it alone.
+      ACCOUNT_CONSOLE_CLIENT_JWKS_URI: ${ACCOUNT_CONSOLE_CLIENT_JWKS_URI:-}
+      ACCOUNT_CONSOLE_CLIENT_JWKS: ${ACCOUNT_CONSOLE_CLIENT_JWKS:-}
+      ACCOUNT_CONSOLE_URL: ${ACCOUNT_CONSOLE_URL:-}
+      ACCOUNT_CONSOLE_CLIENT_ID: ${ACCOUNT_CONSOLE_CLIENT_ID:-account-console}
+      ACCOUNT_CONSOLE_REALM: ${ACCOUNT_CONSOLE_REALM:-}
       # The service roles' database users (#498): with all five set, the
       # runner gives each exactly the grants of its roles after the
       # migrations. Blank, as here by default, grants nothing: every service
@@ -684,14 +694,15 @@ services:
         # `networks:` below).
         ipv4_address: ${QAUTH_NETWORK_PREFIX:-172.30.80}.20
 
-  # The account console (#573): the console of a signed-in person's own account. Sign-in
-  # is not set up yet, so every page but the signed-out one redirects to it.
-  # It holds no key; its only secret is its own session secret, and it
-  # refuses to start without one (32 characters or more, e.g.
-  # `openssl rand -base64 48` in `.env`).
+  # The account console (#573, #684): the console of a signed-in person's own
+  # account. It signs people in through their realm once its sign-in settings
+  # are given; without them every page but the signed-out one redirects to it.
+  # It refuses to start without its session secret (32 characters or more,
+  # e.g. `openssl rand -base64 48` in `.env`).
   account-console:
     # Started only with `docker compose --profile consoles up -d`: the
-    # console has no screens yet, and needs its session secret first.
+    # console needs its session secret first, and signs people in once its
+    # sign-in settings are given too (apps/account-console/README.md).
     profiles: ['consoles']
     build:
       context: .
@@ -702,6 +713,14 @@ services:
       PORT: 3000
       HOST: 0.0.0.0
       ACCOUNT_CONSOLE_SESSION_SECRET: ${ACCOUNT_CONSOLE_SESSION_SECRET:-}
+      # Sign-in (#684): the issuer, the key file and the URL, all three or
+      # none. With none the console starts with sign-in not set up. The key
+      # file is the console client's private JWK, mounted into the container
+      # as a secret. Bare form: omitted when unset.
+      ACCOUNT_CONSOLE_ISSUER:
+      ACCOUNT_CONSOLE_CLIENT_KEY_FILE:
+      ACCOUNT_CONSOLE_URL:
+      ACCOUNT_CONSOLE_CLIENT_ID:
       # The address of a reverse proxy in front of the console, whose
       # X-Forwarded-* headers it believes. Single addresses only. Unset trusts
       # no proxy. Bare form: omitted when unset (see the auth-server's map).
