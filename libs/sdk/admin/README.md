@@ -178,7 +178,7 @@ for await (const client of paginate(admin.clients.list, {
   path: { realmId },
   query: { limit: 200 },
 })) {
-  console.log(client.clientId);
+  console.log(client.client_id, client.name);
 }
 ```
 
