@@ -1,6 +1,6 @@
 import { Button, Card, CardContent, CardHeader, CardTitle, FormField, Input } from '@qauth-labs/ui';
 import { Dialog } from '@qauth-labs/ui/interactive';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 import {
   endClientSessionFn,
@@ -28,8 +28,19 @@ interface ClientSessionsSectionProps {
 
 type ListState<Item> =
   | { status: 'loading' }
-  | { status: 'ready'; items: Item[]; nextCursor: string | null; more: boolean }
+  | {
+      status: 'ready';
+      items: Item[];
+      nextCursor: string | null;
+      /** A next page is loading. */
+      more: boolean;
+      /** Why the last next page failed: the rows already shown stay. */
+      moreError?: string;
+    }
   | { status: 'error'; message: string };
+
+/** Which list a load is for. */
+type ListName = 'sessions' | 'families';
 
 type ApiError = Parameters<typeof clientErrorMessage>[0];
 
@@ -100,21 +111,39 @@ export function ClientSessionsSection({ client, onUnauthenticated }: ClientSessi
     return message(error);
   }
 
+  /**
+   * Each list's generation: a first page starts a new one, so an answer to a
+   * load of an older generation (a next page asked for before a reload or
+   * before the client changed) is dropped instead of mixed in.
+   */
+  const generation = useRef<Record<ListName, number>>({ sessions: 0, families: 0 });
+
+  /** The generation a load of `list` belongs to: a first page starts a new one. */
+  function startLoad(list: ListName, cursor: string | undefined): number {
+    if (cursor === undefined) generation.current[list] += 1;
+    return generation.current[list];
+  }
+
   async function loadSessions(cursor?: string) {
+    const mine = startLoad('sessions', cursor);
     const result = await listClientSessionsFn({
       data: { clientId: client.id, ...(cursor === undefined ? {} : { cursor }) },
     });
-    applyPage(result, cursor, setSessions);
+    if (generation.current.sessions === mine) applyPage(result, cursor, setSessions);
   }
 
   async function loadFamilies(cursor?: string) {
+    const mine = startLoad('families', cursor);
     const result = await listClientRefreshFamiliesFn({
       data: { clientId: client.id, ...(cursor === undefined ? {} : { cursor }) },
     });
-    applyPage(result, cursor, setFamilies);
+    if (generation.current.families === mine) applyPage(result, cursor, setFamilies);
   }
 
-  /** Put a page in its list: the first replaces it, a later one adds to it. */
+  /**
+   * Put a page in its list: the first replaces it, a later one adds to it. A
+   * next page that fails keeps the rows already shown, with the reason.
+   */
   function applyPage<Item>(
     result: Result<{ items: Item[]; nextCursor: string | null }>,
     cursor: string | undefined,
@@ -133,7 +162,12 @@ export function ClientSessionsSection({ client, onUnauthenticated }: ClientSessi
       return;
     }
     const message = refused(result.error, clientErrorMessage);
-    if (message !== undefined) set({ status: 'error', message });
+    if (message === undefined) return;
+    set((current) =>
+      cursor !== undefined && current.status === 'ready'
+        ? { ...current, more: false, moreError: message }
+        : { status: 'error', message }
+    );
   }
 
   function reload() {
@@ -186,6 +220,8 @@ export function ClientSessionsSection({ client, onUnauthenticated }: ClientSessi
       pending.kind === 'all' ? revokeAllErrorMessage : revokeErrorMessage
     );
     if (message !== undefined) setActionError(message);
+    // What ended meanwhile leaves the lists too.
+    if (pending.kind !== 'all' && result.error.code === 'NOT_FOUND') reload();
   }
 
   const confirmed = typed === client.clientId;
@@ -218,7 +254,9 @@ export function ClientSessionsSection({ client, onUnauthenticated }: ClientSessi
           noun="sessions"
           onMore={(cursor) => {
             setSessions((current) =>
-              current.status === 'ready' ? { ...current, more: true } : current
+              current.status === 'ready'
+                ? { ...current, more: true, moreError: undefined }
+                : current
             );
             void loadSessions(cursor);
           }}
@@ -248,7 +286,9 @@ export function ClientSessionsSection({ client, onUnauthenticated }: ClientSessi
           noun="refresh tokens"
           onMore={(cursor) => {
             setFamilies((current) =>
-              current.status === 'ready' ? { ...current, more: true } : current
+              current.status === 'ready'
+                ? { ...current, more: true, moreError: undefined }
+                : current
             );
             void loadFamilies(cursor);
           }}
@@ -429,6 +469,14 @@ function ListView<Item>({
           {state.more ? 'Loading…' : `Show more ${noun}`}
         </Button>
       ) : null}
+      {state.moreError === undefined ? null : (
+        <p
+          role="alert"
+          className="rounded-control bg-destructive-surface text-destructive mt-2 px-3 py-2 text-sm"
+        >
+          {state.moreError}
+        </p>
+      )}
     </>
   );
 }

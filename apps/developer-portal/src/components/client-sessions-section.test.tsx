@@ -231,9 +231,13 @@ describe('ClientSessionsSection (#625)', () => {
     await render();
 
     await click(button('End the session of Ada Lovelace'));
+    held([], []);
     await click(button('End session'));
 
     expect(text()).toContain('This is no longer active');
+    // What ended meanwhile leaves the list too.
+    expect(listClientSessionsFn).toHaveBeenCalledTimes(2);
+    expect(text()).toContain('No one is signed in to this client.');
   });
 
   it('revokes all access only once the client ID is typed, then says what ended', async () => {
@@ -296,6 +300,48 @@ describe('ClientSessionsSection (#625)', () => {
     expect(text()).toContain('Ada Lovelace');
     expect(text()).toContain('Unnamed user');
     expect(button('Show more refresh tokens')).toBeUndefined();
+  });
+
+  it('keeps the rows it shows when a next page fails, and says why', async () => {
+    held([ADA_FAMILY], [], { families: 'cursor-2' });
+    await render();
+
+    listClientRefreshFamiliesFn.mockResolvedValue({
+      ok: false,
+      error: { code: 'SERVER_ERROR', message: 'down', status: 502 },
+    });
+    await click(button('Show more refresh tokens'));
+
+    expect(text()).toContain('Ada Lovelace');
+    expect(document.querySelector('[role="alert"]')).not.toBeNull();
+    expect(button('Show more refresh tokens')?.disabled).toBe(false);
+  });
+
+  it('drops a next page that answers after the list was read again', async () => {
+    held([ADA_FAMILY], [], { families: 'cursor-2' });
+    revokeClientRefreshFamilyFn.mockResolvedValue({ ok: true, data: null });
+    await render();
+
+    let answer: (value: unknown) => void = () => undefined;
+    listClientRefreshFamiliesFn.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          answer = resolve;
+        })
+    );
+    await click(button('Show more refresh tokens'));
+    held([], []);
+    await click(button('Revoke the refresh token of Ada Lovelace'));
+    await click(button('Revoke token'));
+    expect(text()).toContain('This client holds no active refresh token.');
+
+    await act(async () => {
+      answer({ ok: true, data: { items: [NAMELESS_FAMILY], nextCursor: null } });
+    });
+    await settle();
+
+    expect(text()).not.toContain('Unnamed user');
+    expect(text()).toContain('This client holds no active refresh token.');
   });
 
   it('hands an expired session to the page', async () => {
