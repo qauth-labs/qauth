@@ -39,6 +39,7 @@
     "webhooks.read",
     "webhooks.security",
     "events.read",
+    "serverInfo.read",
     "approvals.read",
     "approvals.approve"
   ],
@@ -512,6 +513,20 @@
       }
     },
     "events.read": {
+      "type": "object",
+      "required": [
+        "class"
+      ],
+      "properties": {
+        "class": {
+          "type": "string",
+          "enum": [
+            "read"
+          ]
+        }
+      }
+    },
+    "serverInfo.read": {
       "type": "object",
       "required": [
         "class"

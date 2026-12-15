@@ -71,6 +71,7 @@ describe('built-in roles (#507)', () => {
       'groups.read',
       'webhooks.read',
       'events.read',
+      'serverInfo.read',
       'approvals.read',
     ]);
   });
@@ -98,6 +99,7 @@ describe('built-in roles (#507)', () => {
       'groups.read',
       'webhooks.read',
       'events.read',
+      'serverInfo.read',
       'approvals.read',
     ]);
   });
