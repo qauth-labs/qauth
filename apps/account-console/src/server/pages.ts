@@ -11,3 +11,11 @@ export function loadRoot(): { readonly traceId: string; readonly locale: string 
   const { traceId, locale } = currentRequest();
   return { traceId, locale };
 }
+
+/**
+ * The signed-out page's data, loaded on the server only: whether the console
+ * can sign anyone in, that is, whether its sign-in settings are given.
+ */
+export function loadSignedOut(): { readonly signInSetUp: boolean } {
+  return { signInSetUp: currentRequest().settings !== undefined };
+}

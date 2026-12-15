@@ -12,6 +12,11 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as SignedInRouteImport } from './routes/_signed-in'
 import { Route as SignedOutRouteImport } from './routes/signed-out'
 import { Route as SignedInIndexRouteImport } from './routes/_signed-in/index'
+import { Route as SignedInConnectedAppsRouteImport } from './routes/_signed-in/connected-apps'
+import { Route as SignedInProfileRouteImport } from './routes/_signed-in/profile'
+import { Route as SignedInSecurityRouteImport } from './routes/_signed-in/security'
+import { Route as SignedInSecurityLogRouteImport } from './routes/_signed-in/security-log'
+import { Route as SignedInSessionsRouteImport } from './routes/_signed-in/sessions'
 
 const SignedInRoute = SignedInRouteImport.update({
   id: '/_signed-in',
@@ -27,27 +32,90 @@ const SignedInIndexRoute = SignedInIndexRouteImport.update({
   path: '/',
   getParentRoute: () => SignedInRoute,
 } as any)
+const SignedInConnectedAppsRoute = SignedInConnectedAppsRouteImport.update({
+  id: '/connected-apps',
+  path: '/connected-apps',
+  getParentRoute: () => SignedInRoute,
+} as any)
+const SignedInProfileRoute = SignedInProfileRouteImport.update({
+  id: '/profile',
+  path: '/profile',
+  getParentRoute: () => SignedInRoute,
+} as any)
+const SignedInSecurityRoute = SignedInSecurityRouteImport.update({
+  id: '/security',
+  path: '/security',
+  getParentRoute: () => SignedInRoute,
+} as any)
+const SignedInSecurityLogRoute = SignedInSecurityLogRouteImport.update({
+  id: '/security-log',
+  path: '/security-log',
+  getParentRoute: () => SignedInRoute,
+} as any)
+const SignedInSessionsRoute = SignedInSessionsRouteImport.update({
+  id: '/sessions',
+  path: '/sessions',
+  getParentRoute: () => SignedInRoute,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof SignedInIndexRoute
   '/signed-out': typeof SignedOutRoute
+  '/connected-apps': typeof SignedInConnectedAppsRoute
+  '/profile': typeof SignedInProfileRoute
+  '/security': typeof SignedInSecurityRoute
+  '/security-log': typeof SignedInSecurityLogRoute
+  '/sessions': typeof SignedInSessionsRoute
 }
 export interface FileRoutesByTo {
   '/signed-out': typeof SignedOutRoute
+  '/connected-apps': typeof SignedInConnectedAppsRoute
+  '/profile': typeof SignedInProfileRoute
+  '/security': typeof SignedInSecurityRoute
+  '/security-log': typeof SignedInSecurityLogRoute
+  '/sessions': typeof SignedInSessionsRoute
   '/': typeof SignedInIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/_signed-in': typeof SignedInRouteWithChildren
   '/signed-out': typeof SignedOutRoute
+  '/_signed-in/connected-apps': typeof SignedInConnectedAppsRoute
+  '/_signed-in/profile': typeof SignedInProfileRoute
+  '/_signed-in/security': typeof SignedInSecurityRoute
+  '/_signed-in/security-log': typeof SignedInSecurityLogRoute
+  '/_signed-in/sessions': typeof SignedInSessionsRoute
   '/_signed-in/': typeof SignedInIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/' | '/signed-out'
+  fullPaths:
+    | '/'
+    | '/signed-out'
+    | '/connected-apps'
+    | '/profile'
+    | '/security'
+    | '/security-log'
+    | '/sessions'
   fileRoutesByTo: FileRoutesByTo
-  to: '/signed-out' | '/'
-  id: '__root__' | '/_signed-in' | '/signed-out' | '/_signed-in/'
+  to:
+    | '/signed-out'
+    | '/connected-apps'
+    | '/profile'
+    | '/security'
+    | '/security-log'
+    | '/sessions'
+    | '/'
+  id:
+    | '__root__'
+    | '/_signed-in'
+    | '/signed-out'
+    | '/_signed-in/connected-apps'
+    | '/_signed-in/profile'
+    | '/_signed-in/security'
+    | '/_signed-in/security-log'
+    | '/_signed-in/sessions'
+    | '/_signed-in/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -78,14 +146,59 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof SignedInIndexRouteImport
       parentRoute: typeof SignedInRoute
     }
+    '/_signed-in/connected-apps': {
+      id: '/_signed-in/connected-apps'
+      path: '/connected-apps'
+      fullPath: '/connected-apps'
+      preLoaderRoute: typeof SignedInConnectedAppsRouteImport
+      parentRoute: typeof SignedInRoute
+    }
+    '/_signed-in/profile': {
+      id: '/_signed-in/profile'
+      path: '/profile'
+      fullPath: '/profile'
+      preLoaderRoute: typeof SignedInProfileRouteImport
+      parentRoute: typeof SignedInRoute
+    }
+    '/_signed-in/security': {
+      id: '/_signed-in/security'
+      path: '/security'
+      fullPath: '/security'
+      preLoaderRoute: typeof SignedInSecurityRouteImport
+      parentRoute: typeof SignedInRoute
+    }
+    '/_signed-in/security-log': {
+      id: '/_signed-in/security-log'
+      path: '/security-log'
+      fullPath: '/security-log'
+      preLoaderRoute: typeof SignedInSecurityLogRouteImport
+      parentRoute: typeof SignedInRoute
+    }
+    '/_signed-in/sessions': {
+      id: '/_signed-in/sessions'
+      path: '/sessions'
+      fullPath: '/sessions'
+      preLoaderRoute: typeof SignedInSessionsRouteImport
+      parentRoute: typeof SignedInRoute
+    }
   }
 }
 
 interface SignedInRouteChildren {
+  SignedInConnectedAppsRoute: typeof SignedInConnectedAppsRoute
+  SignedInProfileRoute: typeof SignedInProfileRoute
+  SignedInSecurityRoute: typeof SignedInSecurityRoute
+  SignedInSecurityLogRoute: typeof SignedInSecurityLogRoute
+  SignedInSessionsRoute: typeof SignedInSessionsRoute
   SignedInIndexRoute: typeof SignedInIndexRoute
 }
 
 const SignedInRouteChildren: SignedInRouteChildren = {
+  SignedInConnectedAppsRoute: SignedInConnectedAppsRoute,
+  SignedInProfileRoute: SignedInProfileRoute,
+  SignedInSecurityRoute: SignedInSecurityRoute,
+  SignedInSecurityLogRoute: SignedInSecurityLogRoute,
+  SignedInSessionsRoute: SignedInSessionsRoute,
   SignedInIndexRoute: SignedInIndexRoute,
 }
 
