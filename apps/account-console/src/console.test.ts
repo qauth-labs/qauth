@@ -253,6 +253,14 @@ describe('the signed-in shell', () => {
     expect(html).not.toContain('data-section-state="error"');
   });
 
+  it('lets its forms lead on to the realm, whose answers they are redirected to', async () => {
+    const { browser } = await signedIn();
+    for (const path of ['/', '/sessions', '/signed-out']) {
+      const policy = (await browser.fetch(path)).headers.get('content-security-policy') ?? '';
+      expect(policy, path).toContain(`form-action 'self' ${TEST_ISSUER};`);
+    }
+  });
+
   it('runs only scripts the answer’s nonce allows, the theme script among them', async () => {
     const { browser } = await signedIn();
     for (const path of ['/', ...SECTION_PATHS, '/signed-out']) {
@@ -347,7 +355,34 @@ describe('signing out', () => {
       body: new URLSearchParams({ csrf }).toString(),
     });
     expect(noOrigin.status).toBe(403);
+    // A browser's own word on where the post came from decides: another
+    // site's form carries the console's Origin in vain.
+    const crossSite = await browser.fetch('/auth/logout', {
+      method: 'POST',
+      headers: {
+        origin: CONSOLE_ORIGIN,
+        'sec-fetch-site': 'cross-site',
+        'content-type': 'application/x-www-form-urlencoded',
+      },
+      body: new URLSearchParams({ csrf }).toString(),
+    });
+    expect(crossSite.status).toBe(403);
     expect((await browser.fetch('/')).status).toBe(200);
+  });
+
+  it('takes the form post a browser sends from the console’s page, whose Origin is null', async () => {
+    const { browser, csrf } = await signedIn();
+    const out = await browser.fetch('/auth/logout', {
+      method: 'POST',
+      headers: {
+        origin: 'null',
+        'sec-fetch-site': 'same-origin',
+        'content-type': 'application/x-www-form-urlencoded',
+      },
+      body: new URLSearchParams({ csrf }).toString(),
+    });
+    expect(out.status).toBe(303);
+    expect(out.headers.get('location')).toMatch(/^https:\/\/id\.example\/oauth\/end-session\?/);
   });
 });
 
@@ -488,6 +523,13 @@ describe('the fresh-authentication challenge (ACC-02)', () => {
     // A new session, and the one it replaced revoked at the realm.
     expect(browser.cookies.get('__Host-qauth-session')).not.toBe(oldSession);
     expect(realm.revokedTokens()).toContain(firstRefresh);
+    // The page it comes back to is the shell, signed in to the new session:
+    // its check value is the one the resume is posted with.
+    const page = await browser.fetch(`${returnTo.pathname}${returnTo.search}`);
+    expect(page.status).toBe(200);
+    const html = await page.text();
+    expect(html).toContain('<nav');
+    expect(html).toContain(`<input type="hidden" name="csrf" value="${csrfOf(browser)}"/>`);
 
     // Back on the page, the shell asks for the kept action: it runs once.
     const resumed = await post({ action: 'resume', id, returnTo: '/security?tab=password' });
@@ -502,12 +544,10 @@ describe('the fresh-authentication challenge (ACC-02)', () => {
     ]);
     expect((await post({ action: 'resume', id })).body).toEqual({ kind: 'closed' });
     expect(realm.changes()).toHaveLength(1);
-    // The page that came back carries the shell, which finishes the action.
-    expect(csrfOf(browser)).toBeTruthy();
   });
 
   it('keeps the action for its person alone, and never past its lifetime', async () => {
-    const { post, realm, newBrowser, csrfOf } = await staleSignIn();
+    const { post, realm, newBrowser } = await staleSignIn();
     const run = await post({ action: 'run', name: 'test.change', input: { note: 'mine' } });
     const url = new URL((run.body as { url: string }).url, CONSOLE_ORIGIN);
     const id =
@@ -517,7 +557,7 @@ describe('the fresh-authentication challenge (ACC-02)', () => {
     realm.signInAs(OTHER_SUBJECT);
     const other = newBrowser();
     await other.signIn();
-    expect(csrfOf(other)).toBeTruthy();
+    expect((await other.fetch('/')).status).toBe(200);
     expect((await post({ action: 'resume', id }, { browser: other })).body).toEqual({
       kind: 'closed',
     });
