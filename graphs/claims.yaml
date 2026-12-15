@@ -73,3 +73,9 @@ operations:
   POST /developer/v1-rc.0/clients/{clientId}/secrets: { flow: [client-secret-rotation] }
   DELETE /developer/v1-rc.0/clients/{clientId}/secrets/{secretId}:
     { flow: [client-secret-rotation] }
+  GET /developer/v1-rc.0/clients/{clientId}/refresh-families: { flow: [client-sessions] }
+  DELETE /developer/v1-rc.0/clients/{clientId}/refresh-families/{familyId}:
+    { flow: [client-sessions] }
+  GET /developer/v1-rc.0/clients/{clientId}/sessions: { flow: [client-sessions] }
+  DELETE /developer/v1-rc.0/clients/{clientId}/sessions/{sessionId}: { flow: [client-sessions] }
+  POST /developer/v1-rc.0/clients/{clientId}/sessions/revoke-all: { flow: [client-sessions] }
