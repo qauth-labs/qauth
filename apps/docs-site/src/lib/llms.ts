@@ -19,6 +19,7 @@ const REPO = 'https://github.com/qauth-labs/qauth';
 
 const LANES = [
   ['integrate', 'Integrate', 'add QAuth-issued tokens to an app, an API or an MCP server'],
+  ['sdks', 'SDKs', "QAuth's SDK packages, and which one to use"],
   ['operate', 'Operate', 'run and operate your own QAuth'],
   ['extend', 'Extend', 'work on QAuth itself'],
   ['portal', 'Portal & Dashboard', 'the developer portal'],

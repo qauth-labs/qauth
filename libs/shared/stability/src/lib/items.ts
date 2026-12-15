@@ -54,7 +54,7 @@ export const EXPERIMENTAL_ITEMS = [
     switchValue: null,
     requires: [],
     discoveryMembers: [],
-    docsPage: null,
+    docsPage: '/sdks/first-party/',
     spec: FIPA_SPEC,
     built: false,
     stable: false,
