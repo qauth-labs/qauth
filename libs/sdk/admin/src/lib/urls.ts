@@ -16,6 +16,13 @@ export function isSecureUrl(url: URL): boolean {
   );
 }
 
+/** `text` without its trailing slashes: a scan from the end, not a regex that backtracks on many. */
+export function withoutTrailingSlashes(text: string): string {
+  let end = text.length;
+  while (end > 0 && text.charCodeAt(end - 1) === 0x2f) end -= 1;
+  return text.slice(0, end);
+}
+
 /**
  * `value` as a base URL: `https` (or `http` on a loopback host), no user, no
  * query or fragment, without a trailing slash. A path is kept: the admin
@@ -25,6 +32,22 @@ export function isSecureUrl(url: URL): boolean {
  * @throws AdminConfigurationError for any other value
  */
 export function baseUrlOf(value: unknown, what: string): string {
+  return withoutTrailingSlashes(checkedUrl(value, what).href);
+}
+
+/**
+ * `value` as an issuer identifier: checked as a base URL is, and kept exactly
+ * as given, a trailing slash included. A client assertion's audience and the
+ * discovery document's `issuer` are compared with it as it is (RFC 8414 §3.3).
+ *
+ * @throws AdminConfigurationError for a value that is no such URL
+ */
+export function issuerOf(value: unknown, what: string): string {
+  checkedUrl(value, what);
+  return value as string;
+}
+
+function checkedUrl(value: unknown, what: string): URL {
   if (typeof value !== 'string' || value === '') {
     throw new AdminConfigurationError('invalid_config', `${what} is required`);
   }
@@ -49,7 +72,7 @@ export function baseUrlOf(value: unknown, what: string): string {
   if (url.search !== '' || url.hash !== '' || /[?#]/.test(value)) {
     throw new AdminConfigurationError('invalid_config', `${what} must have no query or fragment`);
   }
-  return url.href.replace(/\/+$/, '');
+  return url;
 }
 
 /** A path segment that would move the request elsewhere once the URL is resolved. */

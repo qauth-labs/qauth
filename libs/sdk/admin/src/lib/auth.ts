@@ -7,7 +7,7 @@ import {
   type TokenErrorCode,
 } from './errors.js';
 import { type HttpContext, type RequestBody, sendWithProof } from './http.js';
-import { baseUrlOf, isSecureUrl } from './urls.js';
+import { isSecureUrl, issuerOf, withoutTrailingSlashes } from './urls.js';
 
 /**
  * THE ADMIN TOKEN (#669, ADR-019 Decision 7): a short-lived access token for
@@ -301,7 +301,7 @@ async function tokenEndpointOf(
   issuer: string,
   signal: AbortSignal | undefined
 ): Promise<string> {
-  const url = `${issuer}/.well-known/openid-configuration`;
+  const url = `${withoutTrailingSlashes(issuer)}/.well-known/openid-configuration`;
   let response: Response;
   try {
     response = await context.fetch(url, {
@@ -412,7 +412,7 @@ async function heldTokenOf(response: Response, secrets: readonly string[]): Prom
 /** The admin token source of `auth`; throws an {@link AdminConfigurationError} for one that cannot work. */
 export function tokenSourceOf(auth: AdminAuth, context: HttpContext): TokenSource {
   const { form, renewable } = formSourceOf(auth);
-  const issuer = baseUrlOf(auth.issuer, 'auth.issuer');
+  const issuer = issuerOf(auth.issuer, 'auth.issuer');
   let endpoint: string | undefined;
   let held: HeldToken | undefined;
   let pending: Promise<HeldToken> | undefined;

@@ -1,4 +1,5 @@
 import {
+  base64url,
   calculateJwkThumbprint,
   CompactSign,
   compactVerify,
@@ -149,12 +150,6 @@ export interface DpopProofRequest {
   readonly nonce?: string;
 }
 
-const base64url = (bytes: ArrayBuffer) => {
-  let binary = '';
-  for (const byte of new Uint8Array(bytes)) binary += String.fromCharCode(byte);
-  return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
-};
-
 /**
  * A DPoP proof JWT for one request (RFC 9449 §4.2): `typ` `dpop+jwt`, the
  * key's algorithm and public JWK in the header; a fresh random `jti`, `htm`,
@@ -179,8 +174,10 @@ export async function dpopProof(key: DpopKey, request: DpopProofRequest): Promis
     iat: Math.floor(Date.now() / 1000),
   };
   if (request.accessToken !== undefined) {
-    claims['ath'] = base64url(
-      await crypto.subtle.digest('SHA-256', new TextEncoder().encode(request.accessToken))
+    claims['ath'] = base64url.encode(
+      new Uint8Array(
+        await crypto.subtle.digest('SHA-256', new TextEncoder().encode(request.accessToken))
+      )
     );
   }
   if (request.nonce !== undefined) claims['nonce'] = request.nonce;
