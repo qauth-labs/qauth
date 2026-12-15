@@ -114,7 +114,12 @@ that is not a JSON object is refused `400` before its check value is read. `src/
    `max-age=31536000, immutable`; a missing one is a `404` page with `no-store`.
 5. A path under `/_serverFn` gets the `404` page: Start's endpoint for server functions is never
    reached.
-6. `GET /auth/login` and `GET /auth/callback` (a `404` page with sign-in not set up).
+6. `GET /auth/login` and `GET /auth/callback` (a `404` page with sign-in not set up). A browser
+   address starts 20 sign-ins a minute at most (`src/server/sign-in-limit.ts`; an IPv6 address
+   counts by its /64), then gets `429` with `Retry-After`: each start keeps a pending login in a
+   store that holds 10 000, so a client that starts them without end cannot push the admins'
+   own out. The address is the TCP peer, or the `X-Forwarded-For` of a proxy named in
+   `ADMIN_CONSOLE_TRUST_PROXY`.
 7. Every page is `no-store`. A page that fails to render gets a `500` error page and a log line.
 
 Every answer carries these headers (`src/server/headers.ts`), whichever rule gave it:
@@ -133,17 +138,17 @@ A request must arrive within 30 s, its headers within 15 s.
 
 ## Settings
 
-| Variable                        | Default          | What it does                                                                                                                                                        |
-| ------------------------------- | ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `ADMIN_CONSOLE_SESSION_SECRET`  | required         | The console's own session secret, 32 characters or more (`openssl rand -base64 48`). It keys the check value of the console's posts.                                |
-| `ADMIN_CONSOLE_ISSUER`          | sign-in          | The issuer of the realm the console signs admins in to, exactly as its discovery document names it. `https`, or `http` on a loopback host.                          |
-| `ADMIN_CONSOLE_REALM_ID`        | sign-in          | That realm's id (a UUID).                                                                                                                                           |
-| `ADMIN_CONSOLE_CLIENT_KEY_FILE` | sign-in          | A file holding the console client's private JWK (EC, OKP or RSA), whose public half the client's registration holds. Mount it as a secret, readable by the console. |
-| `ADMIN_CONSOLE_URL`             | sign-in          | The console's public origin, with no path. The client's redirect URI is `<origin>/auth/callback`, and a post must come from this origin.                            |
-| `ADMIN_CONSOLE_ADMIN_API_URL`   | sign-in          | The admin API's base URL (the admin listener).                                                                                                                      |
-| `ADMIN_CONSOLE_CLIENT_ID`       | `admin-console`  | The console's client id at the realm.                                                                                                                               |
-| `ADMIN_CONSOLE_TRUST_PROXY`     | none             | The proxies whose `X-Forwarded-For`, `-Host` and `-Proto` srvx believes: single IP addresses, comma-separated. `true`, hop counts and ranges are refused.           |
-| `PORT`, `HOST`                  | `3000`, every IP | Where the server listens.                                                                                                                                           |
+| Variable                        | Default          | What it does                                                                                                                                                                                                                                                                    |
+| ------------------------------- | ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `ADMIN_CONSOLE_SESSION_SECRET`  | required         | The console's own session secret, 32 characters or more (`openssl rand -base64 48`). It keys the check value of the console's posts.                                                                                                                                            |
+| `ADMIN_CONSOLE_ISSUER`          | sign-in          | The issuer of the realm the console signs admins in to, exactly as its discovery document names it. `https`, or `http` on a loopback host.                                                                                                                                      |
+| `ADMIN_CONSOLE_REALM_ID`        | sign-in          | That realm's id (a UUID).                                                                                                                                                                                                                                                       |
+| `ADMIN_CONSOLE_CLIENT_KEY_FILE` | sign-in          | A file holding the console client's private JWK (EC, OKP or RSA) with the `alg` it signs with (`ES256`, `EdDSA`, `PS256`, …; a key Node or jose exports has none, so add it), whose public half the client's registration holds. Mount it as a secret, readable by the console. |
+| `ADMIN_CONSOLE_URL`             | sign-in          | The console's public origin, with no path. The client's redirect URI is `<origin>/auth/callback`, and a post must come from this origin.                                                                                                                                        |
+| `ADMIN_CONSOLE_ADMIN_API_URL`   | sign-in          | The admin API's base URL (the admin listener).                                                                                                                                                                                                                                  |
+| `ADMIN_CONSOLE_CLIENT_ID`       | `admin-console`  | The console's client id at the realm.                                                                                                                                                                                                                                           |
+| `ADMIN_CONSOLE_TRUST_PROXY`     | none             | The proxies whose `X-Forwarded-For`, `-Host` and `-Proto` srvx believes: single IP addresses, comma-separated. `true`, hop counts and ranges are refused.                                                                                                                       |
+| `PORT`, `HOST`                  | `3000`, every IP | Where the server listens.                                                                                                                                                                                                                                                       |
 
 The five sign-in settings are given together or not at all. With none of them the console starts
 with sign-in not set up: it signs nobody in, and its signed-out page says so. An invalid or
@@ -153,7 +158,8 @@ it holds a key other than the client key's file.
 
 The console's client is registered at the realm as a confidential client with
 `token_endpoint_auth_method` `private_key_jwt`, the public JWK, the redirect URI above, the grant
-types `authorization_code` and `refresh_token`, and the three admin scopes.
+types `authorization_code` and `refresh_token`, and the scopes the console asks for: `openid`
+(without it the realm issues no ID token, and the sign-in fails) and the three admin scopes.
 
 ## Run, build, check
 

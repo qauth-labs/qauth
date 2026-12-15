@@ -422,9 +422,9 @@ export const FEATURE_STATUS: FeatureStatus[] = [
   {
     id: 'admin-console',
     feature: 'Admin console',
-    state: 'planned',
+    state: 'partial',
     summary:
-      'The design-system admin console and the admin API operations its screens need. Open: the epic (#581).',
+      "The design-system admin console and the admin API operations its screens need. Admins sign in through the operator realm with a passkey; the console keeps their DPoP-bound tokens on its server and the browser holds a session id alone. The shell with its navigation and an operator admin's realm selector, the server info screen (`serverInfo.get`, operator-realm admins alone) and the step-up function that files a security operation's approval and retries it once approved ship (#677). Open: the epic's other screens (#581).",
   },
   {
     id: 'my-number-card',
