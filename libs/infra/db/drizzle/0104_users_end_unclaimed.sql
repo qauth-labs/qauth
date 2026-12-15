@@ -21,7 +21,9 @@
 -- the locked account), so the sessions the caller ends next are every session
 -- the deletion removes.
 --
--- users_end_unclaimed: the same conditions read again, then delete the API
+-- users_end_unclaimed: the same conditions read again, under the same lock
+-- (it calls users_lock_unclaimed, so no caller ends an account whose address
+-- was proved between its own read and the deletion), then delete the API
 -- keys and the clients the account owns as a developer in the realm (their
 -- `developer_id` would only be set null), and the account, whose cascades
 -- remove its credentials of every type, recovery codes, consents, attributes,
@@ -92,31 +94,10 @@ AS $$
 DECLARE
   v_ended uuid;
 BEGIN
-  IF NOT EXISTS (
-    SELECT 1
-      FROM public."users" u
-      JOIN public."user_credentials" c ON c."user_id" = u."id"
-     WHERE u."realm_id" = p_realm_id
-       AND u."id" = p_user_id
-       AND u."enabled"
-       AND u."operator_verified_at" IS NULL
-       AND NOT u."is_service_account"
-       AND c."realm_id" = p_realm_id
-       AND c."provider_type" = 'password'
-       AND c."external_sub" = p_identifier
-       AND c."is_primary"
-       AND c."credential_data" -> 'email_verified' IS DISTINCT FROM 'true'::jsonb
-       AND NOT EXISTS (SELECT 1 FROM public."service_accounts" s WHERE s."user_id" = u."id")
-       AND NOT EXISTS (
-         SELECT 1 FROM public."admin_grants" g
-          WHERE g."user_id" = u."id" AND g."revoked_at" IS NULL
-       )
-       AND NOT EXISTS (
-         SELECT 1 FROM public."oauth_clients" o
-          JOIN public."service_accounts" s ON s."client_id" = o."id"
-          WHERE o."developer_id" = u."id"
-       )
-  ) THEN
+  -- The conditions read again, under their lock, whoever calls it: an
+  -- account no longer unclaimed, or one a mailbox may not end, is kept.
+  PERFORM 1 FROM public."users_lock_unclaimed"(p_realm_id, p_user_id, p_identifier);
+  IF NOT FOUND THEN
     RETURN;
   END IF;
   DELETE FROM public."api_keys" k

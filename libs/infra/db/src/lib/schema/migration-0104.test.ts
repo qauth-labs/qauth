@@ -137,10 +137,13 @@ describe('migration 0104 (the end of an unclaimed account)', () => {
     expect(lock).toContain('FOR UPDATE OF u, c');
   });
 
-  it('reads the same conditions again before it deletes anything, and deletes in the realm alone', () => {
+  it('reads the same conditions again, under their lock, before it deletes anything, and deletes in the realm alone', () => {
     const end = functionNamed('users_end_unclaimed');
-    for (const condition of UNCLAIMED) expect(end, condition).toContain(condition);
-    const check = end.indexOf('IF NOT EXISTS');
+    const check = end.indexOf(
+      'PERFORM 1 FROM public."users_lock_unclaimed"(p_realm_id, p_user_id, p_identifier);'
+    );
+    expect(check).toBeGreaterThan(-1);
+    expect(end.indexOf('IF NOT FOUND THEN')).toBeGreaterThan(check);
     const deletes = [...end.matchAll(/DELETE FROM public\."([a-z_]+)"/g)];
     expect(deletes.map((match) => match[1])).toEqual(['api_keys', 'oauth_clients', 'users']);
     for (const match of deletes) expect(match.index).toBeGreaterThan(check);

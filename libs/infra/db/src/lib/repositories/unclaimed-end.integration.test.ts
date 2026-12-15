@@ -226,24 +226,31 @@ describe("the end of an unclaimed account's functions (real Postgres, #641)", ()
       { realmId },
       { providerType: 'wallet', externalSub: `did:jwk:${randomUUID()}`, credentialData: {} }
     );
-    await pool().query(
+    const walletPassword = await pool().query<{ is_primary: boolean }>(
       `INSERT INTO user_credentials (realm_id, user_id, provider_type, external_sub, credential_data)
-       VALUES ($1, $2, 'password', $3, '{"password_hash":"h","email_verified":false}'::jsonb)`,
+       VALUES ($1, $2, 'password', $3, '{"password_hash":"h","email_verified":false}'::jsonb)
+       RETURNING is_primary`,
       [realmId, wallet.id, address]
     );
+    expect(walletPassword.rows[0]?.is_primary).toBe(false);
     expect(await end(realmId, wallet.id, address)).toEqual([false, false]);
 
     // An admin's account: created with no credential, its password set later.
+    // Both `created_at` defaults count whole seconds: the account is a minute
+    // older, so its password is not the credential written with it.
     const invited = await pool().query<{ id: string }>(
-      `INSERT INTO users (realm_id) VALUES ($1) RETURNING id::text AS id`,
+      `INSERT INTO users (realm_id, created_at)
+       VALUES ($1, EXTRACT(EPOCH FROM NOW())::bigint * 1000 - 60000) RETURNING id::text AS id`,
       [realmId]
     );
     const invitedAddress = `${randomUUID()}@example.com`;
-    await pool().query(
+    const invitedPassword = await pool().query<{ is_primary: boolean }>(
       `INSERT INTO user_credentials (realm_id, user_id, provider_type, external_sub, credential_data)
-       VALUES ($1, $2, 'password', $3, '{"password_hash":"h","email_verified":false}'::jsonb)`,
+       VALUES ($1, $2, 'password', $3, '{"password_hash":"h","email_verified":false}'::jsonb)
+       RETURNING is_primary`,
       [realmId, invited.rows[0].id, invitedAddress]
     );
+    expect(invitedPassword.rows[0]?.is_primary).toBe(false);
     expect(await end(realmId, invited.rows[0].id, invitedAddress)).toEqual([false, false]);
     expect(await users.findById(realmId, wallet.id)).toBeDefined();
     expect(await users.findById(realmId, invited.rows[0].id)).toBeDefined();
