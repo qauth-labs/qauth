@@ -77,12 +77,14 @@ jobs:
       id-token: write
     # An approval lives 5 minutes; the job waits for it.
     timeout-minutes: 10
+    # Every step of this job can ask for a workload token: pin each action by
+    # its commit, and install without running the dependencies' scripts.
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 22
-      - run: npm ci && npm run build
+      - run: npm ci --ignore-scripts && npm run build
       - run: node dist/main.js realms/acme.json
         env:
           QAUTH_ISSUER: https://auth.example.com

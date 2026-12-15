@@ -396,6 +396,7 @@ export const FEATURE_STATUS: FeatureStatus[] = [
     state: 'shipped',
     summary:
       "`@qauth-labs/admin` is a typed client of the admin API (ADR-018 §6, ADR-019 Decision 7, #669), for scripts and CI jobs that act as a service account. Its operations, requests and answers are generated from the admin API's OpenAPI document, and CI fails while the committed client differs from it. It signs in by `private_key_jwt` or by exchanging a CI workload token (RFC 8693), binds every token to a DPoP key it holds and sends a fresh proof with each call, pages through lists, and throws typed errors with the trace id and no token or proof in them. A security operation held for a human answers `pendingApproval`, and `waitForApproval` waits until a human approves it, or rejects with a typed error at its timeout. It depends on `jose` alone, carries QAuth's version, and passes the shared client assertion and DPoP proof vectors. It needs a server whose admin API is on (`ADMIN_API_ENABLED`).",
+    flag: { name: 'ADMIN_API_ENABLED', default: 'off' },
   },
   {
     id: 'resource-guard-dpop',
