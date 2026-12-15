@@ -160,7 +160,15 @@ nodes:
     text: { key: Approval.operation.id, params: { id: id } }
     in: [showingPersonal]
     source: apps/ceremony-app/src/screens/approval/approval-screen.tsx
-  # The requester's own words, apart from the operation, drawn only when there is a note.
+  # By how many approvals the operation needs and holds: 1 and 0, 2 and 0, or 2 and 1.
+  approvalCount:
+    type: text
+    component: Text
+    text: { oneOf: [Approval.count.one, Approval.count.firstOfTwo, Approval.count.secondOfTwo] }
+    in: [showingPersonal]
+    source: apps/ceremony-app/src/screens/approval/approval-screen.tsx
+
+  # The requester's own words, after the operation's box and outside it, drawn only when there is a note.
   noteSource:
     type: text
     component: Text
@@ -171,13 +179,6 @@ nodes:
     type: text
     component: Text
     text: { key: Approval.note.text, params: { note: note } }
-    in: [showingPersonal]
-    source: apps/ceremony-app/src/screens/approval/approval-screen.tsx
-  # By how many approvals the operation needs and holds: 1 and 0, 2 and 0, or 2 and 1.
-  approvalCount:
-    type: text
-    component: Text
-    text: { oneOf: [Approval.count.one, Approval.count.firstOfTwo, Approval.count.secondOfTwo] }
     in: [showingPersonal]
     source: apps/ceremony-app/src/screens/approval/approval-screen.tsx
 
@@ -378,7 +379,8 @@ rules:
   - id: operation-is-text
     rule: >-
       Every string of the operation, the requester's note and the operation's name is set as text, never as markup. The
-      note is drawn apart from the operation, as a quotation, with the words that it is not part of the change.
+      note is drawn after the operation's box and outside it, as a quotation, with the words that it is not part of the
+      change.
   - id: no-requester-name
     rule: >-
       The page names no requester: the read holds none. It says only whether the reader filed the request or someone

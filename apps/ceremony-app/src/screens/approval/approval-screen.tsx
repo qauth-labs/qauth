@@ -148,21 +148,6 @@ export function ApprovalScreen({ interactionId, interaction }: ScreenProps) {
             id: () => <code className="font-mono wrap-anywhere" data-approval-id="" />,
           })}
         </Text>
-        <figure
-          className="border-border flex flex-col gap-1 border-s-4 ps-3"
-          data-approval-note=""
-          hidden
-        >
-          <figcaption className="text-muted-foreground text-sm">
-            <span data-approval-own="true" hidden>
-              {t('ceremony.approval.note.own')}
-            </span>
-            <span data-approval-own="false" hidden>
-              {t('ceremony.approval.note.other')}
-            </span>
-          </figcaption>
-          <blockquote className="text-body wrap-anywhere" dir="auto" data-approval-note-text="" />
-        </figure>
         {APPROVAL_COUNTS.map((count) => (
           <Text key={count} size="sm" data-approval-count={count} hidden>
             {count === '1-0'
@@ -173,6 +158,22 @@ export function ApprovalScreen({ interactionId, interaction }: ScreenProps) {
           </Text>
         ))}
       </section>
+      {/* The requester's own words: outside the operation's box, never read as part of it. */}
+      <figure
+        className="border-border flex flex-col gap-1 border-s-4 ps-3"
+        data-approval-note=""
+        hidden
+      >
+        <figcaption className="text-muted-foreground text-sm">
+          <span data-approval-own="true" hidden>
+            {t('ceremony.approval.note.own')}
+          </span>
+          <span data-approval-own="false" hidden>
+            {t('ceremony.approval.note.other')}
+          </span>
+        </figcaption>
+        <blockquote className="text-body wrap-anywhere" dir="auto" data-approval-note-text="" />
+      </figure>
       <Text size="sm" data-approval-expires-line="">
         {rich('ceremony.approval.expires', {
           when: () => (

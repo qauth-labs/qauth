@@ -1414,7 +1414,8 @@ test.describe('the approval page', () => {
     ]);
     await expect(operation.getByText('keys.rotate')).toBeVisible();
     // The requester's words, apart from the operation and marked as theirs: markup is text.
-    const note = operation.locator('figure');
+    await expect(operation.locator('figure')).toHaveCount(0);
+    const note = page.locator('figure');
     await expect(
       note.getByText('A note from the person who asked. It is not part of the change.')
     ).toBeVisible();

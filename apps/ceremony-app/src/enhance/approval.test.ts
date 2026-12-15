@@ -120,7 +120,8 @@ describe('the approval script (#622)', () => {
     await settle();
 
     expect(one('note').hidden).toBe(false);
-    expect(one('note').closest('[data-approval-fields]')).toBeNull();
+    // Apart from the operation: outside its box, so it is never read as one of its lines.
+    expect(one('note').closest('[data-approval-operation]')).toBeNull();
     const quote = one('note-text');
     expect(quote.localName).toBe('blockquote');
     expect(quote.textContent).toBe('Approve <script>x</script> now');
