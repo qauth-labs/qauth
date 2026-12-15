@@ -315,8 +315,12 @@ export function createSessionsRepository(
    * End one client's part of the realm's unrevoked sessions that `where`
    * selects (#625), at most `limit`, and leave the sessions live: lock the
    * session rows in id order, as {@link endSelected} does, so a code minted
-   * under `recordClient`'s share lock has committed its registry row first;
-   * then, each in a fresh snapshot, delete the client's registry rows, spend
+   * under `recordClient`'s share lock has committed its registry row first.
+   * The lock is `FOR NO KEY UPDATE`, since no session row changes: it waits
+   * for that share lock as `FOR UPDATE` would, but not for the key-share
+   * lock a code redemption's foreign-key check takes on the session when it
+   * links its new refresh family, which would otherwise deadlock with this
+   * end waiting for that redemption's code. Then, each in a fresh snapshot, delete the client's registry rows, spend
    * the client's unredeemed codes of those sessions, and write the client a
    * `user.client_session_ended` notice per session when it has a
    * `backchannel_logout_uri`. A session whose registry no longer holds the
@@ -344,7 +348,7 @@ export function createSessionsRepository(
       .where(and(eq(sessions.realmId, realmId), isNull(sessions.revokedAt), where))
       .orderBy(asc(sessions.id))
       .limit(limit)
-      .for('update', { of: sessions });
+      .for('no key update', { of: sessions });
     if (locked.length === 0) return { ended: [], last: null, selected: 0 };
     const ids = locked.map((session) => session.id);
     const removed = await t

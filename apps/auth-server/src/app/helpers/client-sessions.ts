@@ -110,14 +110,29 @@ function endReasonOf(caller: ClientSessionsCaller): ClientSessionEndReason {
  * The client the target names, when the caller may act on it: one of the
  * realm, and for a developer one they own. Any other is 404.
  *
+ * A revocation passes `lock`: the client's row is then locked
+ * `FOR NO KEY UPDATE` until `tx` ends, as the admin API's client operations
+ * lock it (`findByIdForAdminUpdate`), before any session, code or token. Two
+ * revocations of one client, from either API, so run one after the other
+ * instead of locking a session and a code in opposite orders, and the lock
+ * still lets a token insert's foreign-key check through.
+ *
  * @throws NotFoundError for a client the caller may not act on
  */
 async function targetClient(
   fastify: FastifyInstance,
   target: ClientSessionsTarget,
-  tx: DbTransaction | undefined
+  tx: DbTransaction | undefined,
+  lock = false
 ): Promise<TargetClient> {
-  const row = await fastify.repositories.oauthClients.findById(target.realmId, target.clientId, tx);
+  const row =
+    lock && tx !== undefined
+      ? await fastify.repositories.oauthClients.findByIdForAdminUpdate(
+          target.realmId,
+          target.clientId,
+          tx
+        )
+      : await fastify.repositories.oauthClients.findById(target.realmId, target.clientId, tx);
   if (
     row === undefined ||
     (target.caller.kind === 'developer' && row.developerId !== target.caller.developerId)
@@ -306,7 +321,7 @@ export async function revokeClientRefreshFamily(
   familyId: string
 ): Promise<void> {
   await inTransaction(fastify, target, async (tx) => {
-    const client = await targetClient(fastify, target, tx);
+    const client = await targetClient(fastify, target, tx, true);
     const revoked = await fastify.repositories.refreshTokens.revokeFamilyOfClient(
       client.realmId,
       client.id,
@@ -347,7 +362,7 @@ export async function endClientSession(
   sessionId: string
 ): Promise<void> {
   await inTransaction(fastify, target, async (tx) => {
-    const client = await targetClient(fastify, target, tx);
+    const client = await targetClient(fastify, target, tx, true);
     const ended = await fastify.repositories.sessions.endClientSession(
       client.realmId,
       sessionId,
@@ -406,7 +421,7 @@ export async function revokeAllClientAccess(
   confirmation?: string
 ): Promise<ClientAccessRevocationRepresentation> {
   return inTransaction(fastify, target, async (tx) => {
-    const client = await targetClient(fastify, target, tx);
+    const client = await targetClient(fastify, target, tx, true);
     if (
       target.caller.kind === 'developer' &&
       (confirmation === undefined || !confirmsClient(client, confirmation))
@@ -418,11 +433,6 @@ export async function revokeAllClientAccess(
     // Codes first, as clients.disable ends them: none redeemed meanwhile
     // opens a family the revocation misses.
     await fastify.repositories.authorizationCodes.invalidateForClient(client.id, tx);
-    const revokedRefreshTokens = await fastify.repositories.refreshTokens.revokeAllForClient(
-      client.id,
-      CLIENT_ACCESS_REVOKE_REASON,
-      tx
-    );
     const reason = endReasonOf(target.caller);
     let endedSessions = 0;
     let after: string | null = null;
@@ -438,6 +448,18 @@ export async function revokeAllClientAccess(
       if (batch.selected < END_ALL_BATCH || batch.last === null) break;
       after = batch.last;
     }
+    // The client's exclusive token lock last, once the batches have spent
+    // every code of the sessions: a redemption of a code minted meanwhile
+    // holds that code while it waits for the lock shared, so taking the lock
+    // before the batches would leave a batch waiting for that code, and the
+    // redemption for the lock. Taken last, it waits for every redemption and
+    // rotation in flight to commit, then revokes what they issued too. It is
+    // also held only as long as this revocation of the tokens.
+    const revokedRefreshTokens = await fastify.repositories.refreshTokens.revokeAllForClient(
+      client.id,
+      CLIENT_ACCESS_REVOKE_REASON,
+      tx
+    );
     await emitUserEvent(
       request,
       'urn:qauth:event:client.access_revoked:v1-rc.0',

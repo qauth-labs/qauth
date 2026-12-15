@@ -44,6 +44,9 @@ function harness(options: { developerId?: string | null; clientRealm?: string } 
       findById: vi.fn(async (realmId: string, id: string) =>
         realmId === client.realmId && id === client.id ? client : undefined
       ),
+      findByIdForAdminUpdate: vi.fn(async (realmId: string, id: string) =>
+        realmId === client.realmId && id === client.id ? client : undefined
+      ),
     },
     users: {
       findProfileNames: vi.fn(async (_realmId: string, ids: readonly string[]) =>
@@ -425,12 +428,22 @@ describe('what a revocation does', () => {
       [REALM, CLIENT, 'client_owner', { after: null, limit: 500 }, TX],
       [REALM, CLIENT, 'client_owner', { after: SESSION, limit: 500 }, TX],
     ]);
+    // The client's row first, then its codes, the session batches, and the
+    // client's token lock last, so no batch waits for a code whose
+    // redemption waits for that lock.
     const order = [
+      repositories.oauthClients.findByIdForAdminUpdate.mock.invocationCallOrder[0],
       repositories.authorizationCodes.invalidateForClient.mock.invocationCallOrder[0],
-      repositories.refreshTokens.revokeAllForClient.mock.invocationCallOrder[0],
       repositories.sessions.endClientSessions.mock.invocationCallOrder[0],
+      repositories.sessions.endClientSessions.mock.invocationCallOrder[1],
+      repositories.refreshTokens.revokeAllForClient.mock.invocationCallOrder[0],
     ];
     expect([...order].sort((a, b) => a - b)).toEqual(order);
+    expect(repositories.oauthClients.findByIdForAdminUpdate).toHaveBeenCalledWith(
+      REALM,
+      CLIENT,
+      TX
+    );
     expect(repositories.events.emit).toHaveBeenCalledWith(
       TX,
       expect.objectContaining({

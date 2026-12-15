@@ -708,6 +708,7 @@ describe("a client's sessions and refresh families (#625, real containers)", () 
     const foreign = await app().repositories.oauthClients.create({
       realmId: other.id,
       clientId: `foreign-${randomUUID()}`,
+      clientSecretHash: 'unused-public-client',
       name: 'Foreign',
       redirectUris: ['https://foreign.example.com/callback'],
       grantTypes: ['authorization_code', 'refresh_token'],

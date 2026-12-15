@@ -496,7 +496,7 @@ describe('createSessionsRepository', () => {
     function recording() {
       return createRecordingDb((text) => {
         const lower = text.toLowerCase();
-        if (lower.startsWith('select') && lower.includes('for update of "sessions"')) {
+        if (lower.startsWith('select') && lower.includes('for no key update of "sessions"')) {
           return [LIVE_ROW];
         }
         if (lower.startsWith('delete from "session_clients"')) {
@@ -537,6 +537,9 @@ describe('createSessionsRepository', () => {
       expect(lock.text.toLowerCase()).toContain('"sessions"."realm_id" = $');
       expect(lock.text.toLowerCase()).toContain('"sessions"."revoked_at" is null');
       expect(lock.values).toEqual(expect.arrayContaining([REALM_ID, SESSION_ID, LOGOUT_CLIENT]));
+      // No key update: a code redemption's foreign-key check on the session
+      // passes it, so that redemption and this end cannot wait on each other.
+      expect(lock.text.toLowerCase().trim()).toMatch(/for no key update of "sessions"$/);
       expect(remove.text.toLowerCase()).toContain('"session_clients"."oauth_client_id" = $');
       expect(remove.values).toContain(LOGOUT_CLIENT);
       expect(codes.text.toLowerCase()).toContain('"authorization_codes"."oauth_client_id" = $');
@@ -593,7 +596,7 @@ describe('createSessionsRepository', () => {
     it('notifies no client without a backchannel_logout_uri', async () => {
       const { db } = createRecordingDb((text) => {
         const lower = text.toLowerCase();
-        if (lower.startsWith('select') && lower.includes('for update of "sessions"')) {
+        if (lower.startsWith('select') && lower.includes('for no key update of "sessions"')) {
           return [LIVE_ROW];
         }
         if (lower.startsWith('delete from "session_clients"')) {

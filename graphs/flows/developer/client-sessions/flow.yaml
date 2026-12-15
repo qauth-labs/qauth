@@ -136,7 +136,7 @@ states:
       - guard: notTheOwners
         target: not_found.client
         say: "the client is not one of the developer's in this realm"
-        source: apps/auth-server/src/app/helpers/client-sessions.ts:125
+        source: apps/auth-server/src/app/helpers/client-sessions.ts:140
       - target: clientPage
         say: 'the families and sessions are listed'
 
@@ -196,11 +196,11 @@ states:
       - guard: notTheOwners
         target: not_found.client
         say: "the client is not one of the developer's in this realm"
-        source: apps/auth-server/src/app/helpers/client-sessions.ts:125
+        source: apps/auth-server/src/app/helpers/client-sessions.ts:140
       - guard: noLiveFamily
         target: not_found.family
         say: "the client holds no such live family: it was revoked already, or is another client's"
-        source: apps/auth-server/src/app/helpers/client-sessions.ts:317
+        source: apps/auth-server/src/app/helpers/client-sessions.ts:332
       - target: clientPage
         effect: [revokeFamily]
         say: 'the family is revoked: its refresh token no longer refreshes'
@@ -217,35 +217,36 @@ states:
       - guard: notTheOwners
         target: not_found.client
         say: "the client is not one of the developer's in this realm"
-        source: apps/auth-server/src/app/helpers/client-sessions.ts:125
+        source: apps/auth-server/src/app/helpers/client-sessions.ts:140
       - guard: notSignedIn
         target: not_found.session
         say: 'the session no longer signs a user in to this client'
-        source: apps/auth-server/src/app/helpers/client-sessions.ts:358
+        source: apps/auth-server/src/app/helpers/client-sessions.ts:373
       - target: clientPage
         effect: [endSession]
         say: "the client's part of the session ends, and the client is told"
-        source: libs/infra/db/src/lib/repositories/sessions.repository.ts:325
+        source: libs/infra/db/src/lib/repositories/sessions.repository.ts:329
 
   revokingAll:
     title: "Find the developer's client, check the typed client_id, and revoke all of its access"
     description: >-
-      The client's unused codes are spent first, then every refresh token of the client is revoked, then the client's
-      part of every session ends in batches, each with its back-channel logout, all in one transaction with one event.
+      Under the client's row lock, the client's unused codes are spent first, then the client's part of every session
+      ends in batches, each with its back-channel logout, then every refresh token of the client is revoked under its
+      token lock, all in one transaction with one event.
     source: apps/auth-server/src/app/routes/developer/client-sessions.ts:203
     always:
       - guard: notTheOwners
         target: not_found.client
         say: "the client is not one of the developer's in this realm"
-        source: apps/auth-server/src/app/helpers/client-sessions.ts:125
+        source: apps/auth-server/src/app/helpers/client-sessions.ts:140
       - guard: 'not typedTheClientId'
         target: bad_request.confirmation
         say: "what was typed is not the client's client_id: nothing is revoked"
-        source: apps/auth-server/src/app/helpers/client-sessions.ts:414
+        source: apps/auth-server/src/app/helpers/client-sessions.ts:429
       - target: clientPage
         effect: [revokeEverything]
         say: 'every family and session of the client is revoked: every user must sign in to it again'
-        source: apps/auth-server/src/app/helpers/client-sessions.ts:420
+        source: apps/auth-server/src/app/helpers/client-sessions.ts:435
 
   refreshing:
     title: "Find the presented refresh token's family"
@@ -266,7 +267,7 @@ states:
   not_found.client:
     type: final
     title: Answer a client the developer does not own, in this realm, as not found
-    source: apps/auth-server/src/app/helpers/client-sessions.ts:125
+    source: apps/auth-server/src/app/helpers/client-sessions.ts:140
     response:
       status: 404
       body:
@@ -277,7 +278,7 @@ states:
   not_found.family:
     type: final
     title: Answer a family the client does not hold live as not found
-    source: apps/auth-server/src/app/helpers/client-sessions.ts:317
+    source: apps/auth-server/src/app/helpers/client-sessions.ts:332
     response:
       status: 404
       body:
@@ -288,7 +289,7 @@ states:
   not_found.session:
     type: final
     title: Answer a session that does not sign a user in to the client as not found
-    source: apps/auth-server/src/app/helpers/client-sessions.ts:358
+    source: apps/auth-server/src/app/helpers/client-sessions.ts:373
     response:
       status: 404
       body:
@@ -299,7 +300,7 @@ states:
   bad_request.confirmation:
     type: final
     title: "Refuse a revocation of all whose confirmation is not the client's client_id"
-    source: apps/auth-server/src/app/helpers/client-sessions.ts:414
+    source: apps/auth-server/src/app/helpers/client-sessions.ts:429
     response:
       status: 400
       body:
@@ -324,11 +325,11 @@ assertions:
   - id: revoking-all-needs-the-client-id
     never: "revokedAll and typed != 'clientId'"
     say: "All of a client's access is never revoked unless the client's client_id was typed"
-    source: apps/auth-server/src/app/helpers/client-sessions.ts:414
+    source: apps/auth-server/src/app/helpers/client-sessions.ts:429
   - id: another-developer-revokes-nothing
     never: "caller != 'owner' and (revokedAll or not familyLive or not signedIn)"
     say: "Another developer's call never revokes a family or ends a session of the client"
-    source: apps/auth-server/src/app/helpers/client-sessions.ts:125
+    source: apps/auth-server/src/app/helpers/client-sessions.ts:140
   - id: a-revoked-family-never-refreshes
     never: "answer == 'token' and not familyLive"
     say: "A revoked family's refresh token never obtains tokens"
