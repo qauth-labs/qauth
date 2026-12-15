@@ -29,10 +29,14 @@ export const auditLogs = pgTable(
       .default(sql`uuidv7()`),
     /**
      * The subject of the action. For agent-attributable entries (ADR-007 §2
-     * #186) this is the end-user the agent acted *on behalf of*. Nullable +
-     * `set null` so a deleted user does not orphan the historical record.
+     * #186) this is the end-user the agent acted *on behalf of*. A plain id,
+     * not a foreign key, since migration 0104 (#641; ADR-017 Decision 8): a
+     * deleted user's rows keep the id they were written with, as `events`
+     * keeps its subject. Until then the key set it null when the user was
+     * deleted, which lost who an unclaimed account ended at a mailbox proof
+     * had been.
      */
-    userId: uuid('user_id').references(() => users.id, { onDelete: 'set null' }),
+    userId: uuid('user_id'),
     oauthClientId: uuid('oauth_client_id').references(() => oauthClients.id, {
       onDelete: 'set null',
     }),
