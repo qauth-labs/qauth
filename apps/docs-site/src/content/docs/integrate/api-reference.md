@@ -1139,19 +1139,21 @@ endpoints. **`204 No Content`**. Errors: `400`, `401`, `403`, `404` (no such sec
 ### `GET /developer/v1-rc.0/clients/{clientId}/refresh-families`
 
 A client's live refresh families, newest first (#625): each with its `familyId`, its `user`
-(`{ "id", "displayName" }`: the user's id and their profile's display name, or `null`), `scopes`,
+(`{ "id", "displayName" }`: the user's id and their profile's display name, `null` when they have
+none or have not shared their profile with the client, that is, their consent to it does not hold
+`profile`), `scopes`,
 `createdAt`, `lastUsedAt` (the client's last refresh; `null` before the first) and `expiresAt`.
 Never a token's value or hash, nor an address. **Query**: `limit`, `cursor`. **`200 OK`**
 (`Cache-Control: no-store`): `{ "items": [...], "nextCursor": ... }`. Errors: `400`, `401`, `403`, `404`.
 
 ### `DELETE /developer/v1-rc.0/clients/{clientId}/refresh-families/{familyId}`
 
-Revoke one refresh family: every token of it answers `invalid_grant` from then on. **`204 No
-Content`**. Errors: `400`, `401`, `403`, `404` (no such live family of this client).
+Revoke one refresh family: every token of it answers `invalid_grant` from then on; an access token
+already issued from it runs out within its lifetime. **`204 No Content`**. Errors: `400`, `401`, `403`, `404` (no such live family of this client).
 
 ### `GET /developer/v1-rc.0/clients/{clientId}/sessions`
 
-The browser sessions that signed a user in to the client, the most recently active first: each with
+The browser sessions that signed a user in to the client, newest first: each with
 its `sessionId`, its `user`, `signedInAt`, `firstSeenAt` (when the session first served this client)
 and `expiresAt`. Never where it was used from, nor the other clients it served. **Query**: `limit`,
 `cursor`. **`200 OK`** (`Cache-Control: no-store`): `{ "items": [...], "nextCursor": ... }`. Errors:

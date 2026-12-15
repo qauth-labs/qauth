@@ -43,7 +43,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   family is listed with its id, user, scopes, creation, last refresh and
   expiry; a session with its user, sign-in, first use by the client and end;
   a user as an opaque id and the profile's display name, never an address, a
-  token or a hash. A revoked family's refresh token answers `invalid_grant`.
+  token or a hash; a developer sees the name only of a user whose consent to
+  the client holds `profile`. A revoked family's refresh token answers
+  `invalid_grant`; access tokens already issued run out within their
+  lifetime.
   Ending a session ends only the client's part of it: the client's registry
   entry, its unused codes and its refresh families of that sign-in, with the
   client's back-channel logout (`user.client_session_ended`, reason `admin`

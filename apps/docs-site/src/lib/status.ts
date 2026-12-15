@@ -348,7 +348,7 @@ export const FEATURE_STATUS: FeatureStatus[] = [
     feature: "A client's sessions and refresh tokens",
     state: 'shipped',
     summary:
-      "A client's live refresh families and the browser sessions signed in to it are listed, each user by an opaque id and the profile's display name, never a token, a hash or an address (#625). One family is revoked, after which its refresh token answers `invalid_grant`; one session ends for that client only, which is told by back-channel logout while the user stays signed in to other clients; or all of them at once. The developer API and the portal's Sessions section manage a developer's own clients, where revoking all needs the client's `client_id` typed; the admin API manages every client of a realm, where revoking all is a security operation that runs once approved.",
+      "A client's live refresh families and the browser sessions signed in to it are listed, each user by an opaque id and the profile's display name, which a developer sees only when the user shared their profile with the client, never a token, a hash or an address (#625). One family is revoked, after which its refresh token answers `invalid_grant`; one session ends for that client only, which is told by back-channel logout while the user stays signed in to other clients; or all of them at once. The developer API and the portal's Sessions section manage a developer's own clients, where revoking all needs the client's `client_id` typed; the admin API manages every client of a realm, where revoking all is a security operation that runs once approved.",
   },
   {
     id: 'provider-plugins',

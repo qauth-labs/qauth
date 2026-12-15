@@ -202,7 +202,7 @@ first, one page at a time (`limit`, `cursor`): each family's `familyId`, its
 user, its scopes, when it was granted, when the client last refreshed it
 (`lastUsedAt`, `null` before its first refresh) and when it expires.
 `clients.sessions.list` answers the browser sessions that signed a user in to
-the client, the most recently active first, with when the user signed in, when
+the client, newest first, with when the user signed in, when
 the session first served the client and when it ends. Each answer names a user
 by their `id` and their profile's display name (`null` without one), never by
 address, and carries no token, no hash, no address the session was used from
@@ -216,7 +216,9 @@ are revoked, and a client with a `backchannel_logout_uri` is sent a logout
 token (`user.client_session_ended`, reason `admin`). The user stays signed in
 to every other client of the session. Both only take access away, so they are
 writes and need no approval. A family or session the client no longer holds
-answers `404`.
+live answers `404`. A revocation takes the refresh tokens away at once; an
+access token already issued runs out within its lifetime, as after a
+consent's revocation.
 
 `clients.sessions.revokeAll` does all of it at once: it spends the client's
 codes not yet redeemed, revokes every refresh token of the client and ends
@@ -228,7 +230,8 @@ the client's `ETag` in `If-Match`. It takes the reserved entry of that name.
 
 The developer API offers the same five operations for a developer's own
 clients (`/developer/v1-rc.0/clients/{clientId}/refresh-families` and
-`…/sessions`), with no approval: there the revocation of all needs the
+`…/sessions`), with no approval, and names a user there only when they shared
+their profile with the client (their consent holds `profile`): there the revocation of all needs the
 client's `client_id` typed in its body as `confirm`, and the developer portal
 shows them as the client's Sessions. Each revocation records
 `client.access_revoked`, with what it revoked and how many, in its own
