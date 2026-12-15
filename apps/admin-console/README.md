@@ -2,17 +2,17 @@
 
 The console of a realm's administrators: realms, clients, users, sign-in policy, events and,
 for a federation-operator deployment, the federation section (ADR-020 §1 and §3, ADR-019
-Decisions 5 and 7). This is its first version (#573): the app, its shell and the rules every
-request meets. It has no screens yet; they come with the admin API.
+Decisions 5 and 7). Its first version (#573) built the app, its shell and the rules every request
+meets; #677 signs admins in, keeps their session on the server, calls the admin API and shows the
+server info. The federation section is part of this app, not an app of its own.
 
-The console is a separate, replaceable client of public APIs. It holds no private key and no
-signing key, and its only secret is its own session secret. It is a client of the operator realm
-(the default realm in simple mode), with DPoP-bound tokens and a passkey step-up for security
-operations, and it will keep its session on its own server, the tokens staying with the server
-(ADR-019 Decision 3). Sign-in, that session store and the step-up come with the sessions area and
-the API families: until then no request has a session, and every protected page sends the
-browser to the signed-out page. The federation section is part of this app, not an app of its
-own.
+The console is a separate, replaceable client of public APIs. It holds no signing key and no key
+of a realm. It is a client of the operator realm (the default realm in simple mode) that
+authenticates with `private_key_jwt`, the only kind of client the admin audience goes to (#522),
+so it holds its own client key, in a file. Its tokens are DPoP-bound to a key of the session's
+and stay on its server with that key (ADR-019 Decision 3): the browser holds an opaque session
+id. Security operations take a passkey approval on the realm's approval page (ADR-019
+Decision 7).
 
 The app is a TanStack Start app that hydrates, on the developer portal's srvx entry
 (`src/node-entry.ts`). It sets its own headers, so each answer carries a script nonce of its own
@@ -20,10 +20,23 @@ The app is a TanStack Start app that hydrates, on the developer portal's srvx en
 
 ## Pages
 
-| Path          | What it shows                                                                                                                                   |
-| ------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
-| `/signed-out` | The signed-out page: sign-in is not set up yet, so nothing else opens.                                                                          |
-| `/`           | The start page for a signed-in person. With no session it redirects (`307`) to `/signed-out`, as every page under `src/routes/_signed-in` does. |
+| Path           | What it shows                                                                                                                                                                                                                                                  |
+| -------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `/signed-out`  | The signed-out page, with a button that starts the sign-in (`?failed=true`: after one that failed). With sign-in not set up (below) it says so and offers nothing.                                                                                             |
+| `/`            | The overview: the realm the pages act on (`?realm=<id>`, an operator admin's pick), and whether it is the operator realm.                                                                                                                                      |
+| `/server-info` | The server info (`serverInfo.get`): the version, the deployment switches (read-only), the experimental features that are on, and empty states for the plugins and the role health. An admin of another realm than the operator realm is told it is not theirs. |
+
+Every page under `src/routes/_signed-in` loads on the server alone (`src/server/console-data.ts`):
+the layout route reads the admin the session cookie names and their realm, and with no session, or
+one that ended, it redirects (`307`) to `/signed-out`. The browser keeps what the server loaded
+and the navigation's links load whole pages, so no loader runs in the browser and no token,
+key or API client leaves the server.
+
+The shell (`src/components/console-shell.tsx`) carries the navigation by section (the server info
+only for an operator-realm admin), the realm selector of an operator-realm admin, the slot of the
+Sandbox/Live switch (ADM-06; `environmentSwitch`), who is signed in and the sign-out form. Each
+control is a native link, button or select in a form: it works by keyboard alone and without
+JavaScript.
 
 A path no route matches gets the not-found page (`404`), and a page that fails gets the error page
 (`500`). Both are `libs/ui`'s `ErrorPage` with the request's trace id, which the log lines carry
@@ -33,20 +46,66 @@ error with no message into the page's state for the browser, and the cause goes 
 (`src/router.tsx`). Every page is `libs/ui`'s `AppShell`, desktop first; it still works on a 360 px phone (ADR-020
 §5, criterion 7).
 
+## Sign-in and sessions
+
+`src/server/console-auth.ts`, with `@qauth-labs/node`:
+
+- `GET /auth/login` sends the browser to the realm's `/oauth/authorize` (PKCE S256, `state`,
+  `nonce`, the scopes `openid qauth:admin:read qauth:admin:write qauth:admin:security`,
+  `resource=urn:qauth:aud:admin:v1-rc.0`). `?returnTo=<path>` is where the sign-in comes back to,
+  a path of the console only; `?fresh` asks the realm for a new sign-in (`max_age=0`), which a
+  security operation needs when the last one is older than five minutes. The realm asks for the
+  passkey.
+- `GET /auth/callback` redeems the code with a client assertion of the console's key and a DPoP
+  proof, checks the ID token, and keeps the session in the store: the tokens and the session's
+  DPoP key. The browser gets `__Host-qauth-session` (`HttpOnly`, `Secure`, `SameSite=Lax`; plain
+  `qauth-session` on a loopback `http` origin) holding the session's id. A sign-in that fails
+  lands on `/signed-out?failed=true`.
+- `POST /auth/logout`, from the console's own pages (`Origin`) with the session's check value
+  (`csrf`, an HMAC of the session id under the session secret), revokes the refresh token, drops
+  the session and sends the browser to the realm's end-session endpoint.
+
+A session lives eight hours; its access token is refreshed as it runs out. The store is this
+process's memory, so several instances of the console need sticky sessions.
+
+Every admin API call goes through `@qauth-labs/admin` with the session's token
+(`auth: { method: 'access_token' }`) and its DPoP key: the client refuses that method without a
+key, so no call leaves without a proof.
+
+## The step-up function
+
+`POST /actions/step-up` (`src/server/step-up.ts`) runs a security operation for the signed-in
+admin. It takes JSON of 64 KiB at most, from the console's own pages, with the check value:
+
+- `{ "action": "start", "operation": "<operation id>", "request": { "path": {…}, "body": … }, "reason"?: "…" }`
+  sends the operation. When the admin API answers `403 approval_required`, the admin SDK files the
+  approval of exactly that request, and the answer is `{ "kind": "approval" }` with the approval
+  page's URL (the ceremony app's, where the admin approves with a passkey), whether a second admin
+  is `recommended` or `mandatory`, and how many other admins could approve (0: the single-admin
+  warning).
+- `{ "action": "continue", "approvalId": "…" }` waits up to 20 s for the decision. Approved, it
+  sends the same request with `QAuth-Approval` and answers `done`; still pending, `approval`
+  again; declined, withdrawn, used or expired, `closed`. An approval another session filed reads
+  as unknown.
+
+It answers `signInAgain` with a `/auth/login?fresh` URL when the admin API wants a fresh sign-in,
+and `refused` with the API's code otherwise. `src/components/step-up.tsx` is the browser side:
+`useSecurityOperation` and the notice that shows the approval.
+
 ## Request rules
 
 `src/server/handler.ts`, in this order:
 
 1. A body declared larger than 1 MiB (`Content-Length`) gets `413`, and the connection closes.
-   The console reads no request body: one with no declared length is never read, so a `POST` gets
-   `405` and a `GET`'s body is discarded unread, within the request time limit below.
-2. Any method but `GET` and `HEAD` gets `405`.
+2. A `POST` is taken at `/auth/logout` and `/actions/step-up` alone; any other method but `GET`
+   and `HEAD` gets `405`.
 3. `GET /health` answers `200`, for the container's health check.
 4. `/assets/*` is the client build, each file named by a hash of its content and served
    `max-age=31536000, immutable`; a missing one is a `404` page with `no-store`.
-5. A path under `/_serverFn` gets the `404` page: the console has no server function yet, and
-   Start's endpoint for them is never reached.
-6. Every page is `no-store`. A page that fails to render gets a `500` error page and a log line.
+5. A path under `/_serverFn` gets the `404` page: Start's endpoint for server functions is never
+   reached.
+6. `GET /auth/login` and `GET /auth/callback` (a `404` page with sign-in not set up).
+7. Every page is `no-store`. A page that fails to render gets a `500` error page and a log line.
 
 Every answer carries these headers (`src/server/headers.ts`), whichever rule gave it:
 
@@ -64,39 +123,60 @@ A request must arrive within 30 s, its headers within 15 s.
 
 ## Settings
 
-| Variable                       | Default          | What it does                                                                                                                                                                           |
-| ------------------------------ | ---------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `ADMIN_CONSOLE_SESSION_SECRET` | required         | The console's own session secret, 32 characters or more (`openssl rand -base64 48`). It is to protect the session cookie; nothing reads it until the sessions area builds the session. |
-| `ADMIN_CONSOLE_TRUST_PROXY`    | none             | The proxies whose `X-Forwarded-For`, `-Host` and `-Proto` srvx believes: single IP addresses, comma-separated. `true`, hop counts and ranges are refused.                              |
-| `PORT`, `HOST`                 | `3000`, every IP | Where the server listens.                                                                                                                                                              |
+| Variable                        | Default          | What it does                                                                                                                                                        |
+| ------------------------------- | ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `ADMIN_CONSOLE_SESSION_SECRET`  | required         | The console's own session secret, 32 characters or more (`openssl rand -base64 48`). It keys the check value of the console's posts.                                |
+| `ADMIN_CONSOLE_ISSUER`          | sign-in          | The issuer of the realm the console signs admins in to, exactly as its discovery document names it. `https`, or `http` on a loopback host.                          |
+| `ADMIN_CONSOLE_REALM_ID`        | sign-in          | That realm's id (a UUID).                                                                                                                                           |
+| `ADMIN_CONSOLE_CLIENT_KEY_FILE` | sign-in          | A file holding the console client's private JWK (EC, OKP or RSA), whose public half the client's registration holds. Mount it as a secret, readable by the console. |
+| `ADMIN_CONSOLE_URL`             | sign-in          | The console's public origin, with no path. The client's redirect URI is `<origin>/auth/callback`, and a post must come from this origin.                            |
+| `ADMIN_CONSOLE_ADMIN_API_URL`   | sign-in          | The admin API's base URL (the admin listener).                                                                                                                      |
+| `ADMIN_CONSOLE_CLIENT_ID`       | `admin-console`  | The console's client id at the realm.                                                                                                                               |
+| `ADMIN_CONSOLE_TRUST_PROXY`     | none             | The proxies whose `X-Forwarded-For`, `-Host` and `-Proto` srvx believes: single IP addresses, comma-separated. `true`, hop counts and ranges are refused.           |
+| `PORT`, `HOST`                  | `3000`, every IP | Where the server listens.                                                                                                                                           |
 
-An invalid or missing setting stops the server before it listens. `src/environment.test.ts`
-reads every use of the environment in the app's code and fails if it finds another variable, or
-one whose name says it holds a key.
+The five sign-in settings are given together or not at all. With none of them the console starts
+with sign-in not set up: it signs nobody in, and its signed-out page says so. An invalid or
+missing setting stops the server before it listens. `src/environment.test.ts` reads every use of
+the environment in the app's code and fails if it finds another variable, or one whose name says
+it holds a key other than the client key's file.
+
+The console's client is registered at the realm as a confidential client with
+`token_endpoint_auth_method` `private_key_jwt`, the public JWK, the redirect URI above, the grant
+types `authorization_code` and `refresh_token`, and the three admin scopes.
 
 ## Run, build, check
 
 ```bash
 pnpm nx build admin-console        # dist/apps/admin-console: server/index.mjs and public/
 ADMIN_CONSOLE_SESSION_SECRET="$(openssl rand -base64 48)" pnpm nx start admin-console
-pnpm nx test admin-console           # the routes and their guard, rendered behind the request handler
+pnpm nx test admin-console           # the routes, sign-in, sessions and step-up, against a fake realm
 pnpm nx lint admin-console
 pnpm nx ui-checks admin-console    # axe, keyboard, phone, links and visual (apps/ui-checks)
 ```
 
 The unit tests render the app's own routes through the router's server renderer, behind the same
 request handler (`src/testing/render.ts`). A parser reads every page they render: each script
-carries the answer's nonce, and nothing is inline style or of another origin.
+carries the answer's nonce, and nothing is inline style or of another origin. The signed-in
+tests (`src/console.test.ts`) sign in to a fake operator realm (`src/testing/fake-operator-realm.ts`)
+through both SDKs as they ship: its token endpoint checks the client assertion and binds the
+tokens to the session's DPoP key, and its admin API refuses a call without the token and a proof
+of that key. They cover the sign-in, the pages, the tokens kept out of every page and cookie,
+sign-out and the step-up through to the retry. The realm signs the admin in at once: the passkey
+ceremony is the realm's and the ceremony app's, and their own suites test it.
 
-The browser checks build the app and serve it with `checks/serve.mts`, under its own headers.
+The browser checks build the app and serve it with `checks/serve.mts`: the console signed in to
+the fake realm, behind a front that sends that session's cookie.
 CI's `console-smoke` job builds the image and checks its answers.
 
 In `docker-compose.yml` the `admin-console` service sits behind the `consoles` profile, on port 3004:
 set `ADMIN_CONSOLE_SESSION_SECRET` in `.env`, then `docker compose --profile consoles up -d admin-console`.
+It starts with sign-in not set up until the sign-in settings are given too.
 Without a service name the command starts both consoles, and the other one needs its own secret.
 
 ## Imports
 
-The console imports `libs/ui` and no other workspace library: the Nx tag `type:console` allows
-`scope:ui` alone. It may use the interactive entry (`@qauth-labs/ui/interactive`), since its pages
-hydrate.
+The console imports `libs/ui` and the published SDKs, `@qauth-labs/node` (sign-in and sessions)
+and `@qauth-labs/admin` (the admin API), as any client of QAuth would: the Nx tag `type:console`
+allows `scope:ui` and `scope:sdk`, and no server library. It may use the interactive entry
+(`@qauth-labs/ui/interactive`), since its pages hydrate.
