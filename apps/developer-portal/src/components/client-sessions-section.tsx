@@ -39,6 +39,12 @@ type Pending =
   | { kind: 'family'; family: ClientRefreshFamily }
   | { kind: 'all' };
 
+/**
+ * A row of a list: the user and their times, and the action beside them while
+ * they fit, under them on a narrow screen or at a large text size.
+ */
+const ROW = 'flex flex-wrap items-start justify-between gap-x-4 gap-y-2 py-3';
+
 function formatTimestamp(value: number | null): string {
   if (value === null) return 'Not yet';
   return new Date(value).toLocaleString();
@@ -217,7 +223,7 @@ export function ClientSessionsSection({ client, onUnauthenticated }: ClientSessi
             void loadSessions(cursor);
           }}
           render={(session) => (
-            <li key={session.sessionId} className="flex items-start justify-between gap-4 py-3">
+            <li key={session.sessionId} className={ROW}>
               <UserLine user={session.user}>
                 Signed in {formatTimestamp(session.signedInAt)} · Here since{' '}
                 {formatTimestamp(session.firstSeenAt)} · Ends {formatTimestamp(session.expiresAt)}
@@ -247,7 +253,7 @@ export function ClientSessionsSection({ client, onUnauthenticated }: ClientSessi
             void loadFamilies(cursor);
           }}
           render={(family) => (
-            <li key={family.familyId} className="flex items-start justify-between gap-4 py-3">
+            <li key={family.familyId} className={ROW}>
               <UserLine user={family.user}>
                 Granted {formatTimestamp(family.createdAt)} · Last refreshed{' '}
                 {formatTimestamp(family.lastUsedAt)} · Expires {formatTimestamp(family.expiresAt)}
@@ -365,9 +371,9 @@ export function ClientSessionsSection({ client, onUnauthenticated }: ClientSessi
 /** A user's name and opaque id, and a line of times under them. */
 function UserLine({ user, children }: { user: ClientSessionUser; children: React.ReactNode }) {
   return (
-    <div className="min-w-0">
-      <p className="text-foreground truncate text-sm font-medium">{userName(user)}</p>
-      <p className="text-muted-foreground mt-0.5 truncate font-mono text-xs">{user.id}</p>
+    <div className="min-w-0 flex-1 basis-60">
+      <p className="text-foreground text-sm font-medium wrap-anywhere">{userName(user)}</p>
+      <p className="text-muted-foreground mt-0.5 font-mono text-xs wrap-anywhere">{user.id}</p>
       <p className="text-muted-foreground mt-0.5 text-xs">{children}</p>
     </div>
   );
