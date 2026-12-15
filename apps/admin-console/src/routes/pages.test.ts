@@ -15,7 +15,7 @@ vi.mock('../styles/stylesheet', () => ({ STYLESHEET_URL: '/assets/app-T3sTHa5h.c
 const en = translatorFor('en');
 
 describe('the signed-out page', () => {
-  it('says the admin is signed out, with nothing to navigate', async () => {
+  it('says sign-in is not set up when the console has no sign-in settings, with nothing to navigate', async () => {
     const response = await createTestApp().fetch('/signed-out');
     expect(response.status).toBe(200);
     expect(response.headers.get('content-type')).toMatch(/^text\/html; charset=utf-8$/i);
@@ -23,7 +23,9 @@ describe('the signed-out page', () => {
     const html = await response.text();
     expect(html.startsWith('<!DOCTYPE html><html lang="en" dir="ltr">')).toBe(true);
     expect(html).toContain('<title>Signed out · Admin console</title>');
-    expect(html).toContain(en.t('admin.signed-out.heading'));
+    expect(html).toContain(en.t('admin.signed-out.not-set-up.heading'));
+    expect(html).toContain('Sign-in is not set up yet');
+    expect(html).not.toContain('action="/auth/login"');
     expect(html).toContain('data-layout="desktop-first"');
     expect(html).toContain('<main id="main-content"');
     expect(html).not.toContain('<nav');
@@ -163,8 +165,8 @@ describe('the page’s language', () => {
       console: pseudo.t('admin.name'),
     });
     expect(html).toContain(`<title>${title}</title>`);
-    expect(html).toContain(pseudo.t('admin.signed-out.heading'));
-    expect(html).not.toContain(en.t('admin.signed-out.status'));
+    expect(html).toContain(pseudo.t('admin.signed-out.not-set-up.heading'));
+    expect(html).not.toContain(en.t('admin.signed-out.not-set-up.explanation'));
 
     const missing = await (await app.fetch('/somewhere/else', { headers })).text();
     expect(missing).toContain(`<title>${pseudo.t('admin.error.not-found.title')}</title>`);

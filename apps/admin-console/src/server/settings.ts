@@ -168,13 +168,20 @@ export interface RawConsoleSettings {
  * Check every setting the console's sign-in and admin API calls need, and
  * read the client key from its file with `readFile`.
  *
+ * With none of the sign-in settings given (the issuer, the realm id, the key
+ * file, the console's URL and the admin API's), sign-in is not set up: the
+ * answer is `undefined`, the console signs nobody in and its signed-out page
+ * says so. Some of them without the others is a mistake, and refused.
+ *
  * @throws Error naming the first problem, never a value of a secret.
  */
 export function readConsoleSettings(
   raw: RawConsoleSettings,
   readFile: (path: string) => string
-): ConsoleSettings {
+): ConsoleSettings | undefined {
   checkSessionSecret(raw.sessionSecret);
+  const signIn = [raw.issuer, raw.realmId, raw.clientKeyFile, raw.publicUrl, raw.adminApiUrl];
+  if (signIn.every((value) => (value?.trim() ?? '') === '')) return undefined;
   // Kept as written: the issuer is compared with the one discovery names.
   secureUrl(ISSUER_VARIABLE, raw.issuer);
   const publicUrl = secureUrl(PUBLIC_URL_VARIABLE, raw.publicUrl);

@@ -57,8 +57,11 @@ const RAW: RawConsoleSettings = {
   adminApiUrl: 'https://admin-api.example/',
 };
 
-const read = (changes: Partial<RawConsoleSettings> = {}, file = JSON.stringify(KEY)) =>
-  readConsoleSettings({ ...RAW, ...changes }, () => file);
+const read = (changes: Partial<RawConsoleSettings> = {}, file = JSON.stringify(KEY)) => {
+  const settings = readConsoleSettings({ ...RAW, ...changes }, () => file);
+  if (settings === undefined) throw new Error('sign-in is not set up');
+  return settings;
+};
 
 describe('readConsoleSettings', () => {
   it('reads every setting, the client key from its file', () => {
@@ -78,6 +81,31 @@ describe('readConsoleSettings', () => {
       adminApiUrl: 'https://admin-api.example',
     });
     expect(read({ clientId: 'console-2' }).clientId).toBe('console-2');
+  });
+
+  it('leaves sign-in not set up when none of its settings is given', () => {
+    const none = {
+      sessionSecret: RAW.sessionSecret,
+      issuer: undefined,
+      clientId: undefined,
+      clientKeyFile: undefined,
+      realmId: ' ',
+      publicUrl: '',
+      adminApiUrl: undefined,
+    };
+    expect(
+      readConsoleSettings(none, () => {
+        throw new Error('no file is read');
+      })
+    ).toBeUndefined();
+    // The session secret is checked first, sign-in or not.
+    expect(() => readConsoleSettings({ ...none, sessionSecret: undefined }, () => '')).toThrow(
+      /ADMIN_CONSOLE_SESSION_SECRET is not set/
+    );
+    // Some of them without the others is a mistake.
+    expect(() => readConsoleSettings({ ...none, issuer: RAW.issuer }, () => '')).toThrow(
+      /ADMIN_CONSOLE_URL is not set/
+    );
   });
 
   it('takes plain http on this machine alone', () => {
