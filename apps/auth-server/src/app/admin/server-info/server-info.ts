@@ -1,5 +1,5 @@
 import type { ConfigKey } from '@qauth-labs/server-config';
-import { experimentalDocsUrl,type ExperimentalItem } from '@qauth-labs/shared-stability';
+import { experimentalDocsUrl, type ExperimentalItem } from '@qauth-labs/shared-stability';
 
 /**
  * WHAT THE SERVER-INFO OPERATION ANSWERS (#677, ADR-020 §3): the release the
