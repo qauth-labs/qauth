@@ -2921,8 +2921,11 @@ one. Service accounts sign in with no person and keep their own rule.
 
 Before the upgrade, make sure each person who uses the admin API holds a
 passkey of their realm, and signs in to the admin console with it.
-Passkeys need `WEBAUTHN_ENABLED=true`; with passkeys off, no person gets an
-admin token. Tokens and refresh families issued before the upgrade keep
+Passkeys need `WEBAUTHN_ENABLED=true`; with passkeys off, no new sign-in
+gets an admin token, but a refresh family that a passkey sign-in started
+still refreshes with its admin scopes until it ends with its session or
+expires. To take the admin API from those, end the sessions or revoke the
+admin grants. Tokens and refresh families issued before the upgrade keep
 their scopes until they expire: a family a password sign-in started gets no
 admin scope at its next refresh.
 
