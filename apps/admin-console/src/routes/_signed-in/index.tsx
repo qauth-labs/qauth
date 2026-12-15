@@ -40,7 +40,13 @@ function OverviewPage() {
           <dt className="text-body font-medium">{t('admin.overview.realm-id')}</dt>
           <dd className="text-foreground font-mono break-all">{realm.id}</dd>
         </dl>
-        <Text>{realm.operator ? t('admin.overview.operator') : t('admin.overview.local')}</Text>
+        <Text>
+          {realm.operator
+            ? t('admin.overview.operator')
+            : view.operator
+              ? t('admin.overview.tenant')
+              : t('admin.overview.local')}
+        </Text>
       </section>
     </ConsoleShell>
   );

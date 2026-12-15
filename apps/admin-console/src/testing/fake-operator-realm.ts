@@ -119,8 +119,24 @@ export interface FakeOperatorRealm {
   ageSignIn(seconds: number): void;
   /** Every token the realm issued: access, refresh and ID tokens. */
   readonly issuedTokens: () => readonly string[];
-  /** Make the admin API answer every call `500`, with `detail` in its problem. */
-  failAdminApi(detail: string): void;
+  /**
+   * Make the admin API answer every call `500`, with `detail` in its problem;
+   * with `options`, only the call `route` names (`POST clients`), with another
+   * status and code, or no answer at all (`unreachable`).
+   */
+  failAdminApi(detail: string, options?: AdminFailureOptions): void;
+}
+
+/** How {@link FakeOperatorRealm.failAdminApi} fails a call. */
+export interface AdminFailureOptions {
+  /** The call to fail, as `<method> <path after the realm>`, such as `GET server-info`. Default: every call. */
+  readonly route?: string;
+  /** The problem's status. Default 500. */
+  readonly status?: number;
+  /** The problem's code. Default `internal_error`. */
+  readonly code?: string;
+  /** Answer nothing: the call fails as a network failure does. */
+  readonly unreachable?: boolean;
 }
 
 /** A private JWK and its public half, for the console's client. */
@@ -182,7 +198,7 @@ export async function createFakeOperatorRealm(
   const approvals = new Map<string, FakeApproval>();
   const createdClients: unknown[] = [];
   const issued: string[] = [];
-  let adminFailure: string | undefined;
+  let adminFailure: (AdminFailureOptions & { readonly detail: string }) | undefined;
   let signInAge = 0;
   let counter = 0;
 
@@ -357,19 +373,26 @@ export async function createFakeOperatorRealm(
     return callback.href;
   }
 
+  function failed(failure: AdminFailureOptions & { readonly detail: string }): Response {
+    // What fetch does when nothing answers.
+    if (failure.unreachable === true) throw new TypeError('fetch failed');
+    const status = failure.status ?? 500;
+    return new Response(
+      JSON.stringify({
+        type: 'about:blank',
+        title: status === 500 ? 'Internal Server Error' : 'Refused',
+        status,
+        code: failure.code ?? 'internal_error',
+        detail: failure.detail,
+      }),
+      { status, headers: { 'content-type': 'application/problem+json' } }
+    );
+  }
+
   /** The admin API's answer: every call DPoP-bound, then by path. */
   async function admin(request: Request, text: string): Promise<Response> {
-    if (adminFailure !== undefined) {
-      return new Response(
-        JSON.stringify({
-          type: 'about:blank',
-          title: 'Internal Server Error',
-          status: 500,
-          code: 'internal_error',
-          detail: adminFailure,
-        }),
-        { status: 500, headers: { 'content-type': 'application/problem+json' } }
-      );
+    if (adminFailure !== undefined && adminFailure.route === undefined) {
+      return failed(adminFailure);
     }
     const url = new URL(request.url);
     const [scheme, accessToken] = (request.headers.get('authorization') ?? '').split(' ');
@@ -392,6 +415,7 @@ export async function createFakeOperatorRealm(
       return problem(404, 'not_found', 'Not Found');
     }
     const route = `${request.method} ${rest.join('/')}`;
+    if (adminFailure !== undefined && adminFailure.route === route) return failed(adminFailure);
     if (route === 'GET ') {
       return json(
         200,
@@ -569,8 +593,8 @@ export async function createFakeOperatorRealm(
     approvals: () => [...approvals.values()].map(({ id, status }) => ({ id, status })),
     createdClients: () => [...createdClients],
     issuedTokens: () => [...issued],
-    failAdminApi(detail) {
-      adminFailure = detail;
+    failAdminApi(detail, options = {}) {
+      adminFailure = { ...options, detail };
     },
     ageSignIn(seconds) {
       signInAge = seconds;

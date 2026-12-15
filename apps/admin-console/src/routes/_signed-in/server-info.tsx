@@ -76,6 +76,9 @@ function ServerInfoBody({ info }: { readonly info: ServerInfoView }) {
   if (info.kind === 'operator-only') {
     return <Alert variant="info">{t('admin.server-info.operator-only')}</Alert>;
   }
+  if (info.kind === 'refused') {
+    return <Alert variant="info">{t('admin.server-info.refused')}</Alert>;
+  }
   if (info.kind === 'failed') {
     return (
       <Alert variant="error">

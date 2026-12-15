@@ -2,7 +2,9 @@ import {
   AdminApiError,
   type AdminClient,
   type AdminOperationId,
+  AdminResponseError,
   type AdminResult,
+  AdminTokenError,
   ApprovalError,
   type FiledApproval,
   type OperationRequest,
@@ -175,9 +177,19 @@ function viewOf(approval: FiledApproval): ApprovalView {
   };
 }
 
+/** The words of the admin SDK's own TypeErrors, for a request it refuses to send. */
+const REQUEST_ERRORS =
+  /is not an operation of the admin API|the (path|query) parameter .+ is|the header .+ is not a string|is no security operation|the approval is an approval id/;
+
 /** The answer to an error the admin SDK or the session threw, or `undefined` when it is no refusal of theirs. */
 function refusalOf(error: unknown, returnTo: string): StepUpResult | undefined {
-  if (error instanceof SessionError) return { kind: 'signedOut' };
+  // The session ended, or its token could not be had: as the pages read it.
+  if (error instanceof SessionError || error instanceof AdminTokenError) {
+    return { kind: 'signedOut' };
+  }
+  if (error instanceof AdminResponseError) {
+    return { kind: 'refused', status: 502, code: 'bad_response' };
+  }
   if (error instanceof ApprovalError) {
     const reason = error.reason === 'timeout' ? 'unknown' : error.reason;
     return { kind: 'closed', reason };
@@ -190,6 +202,8 @@ function refusalOf(error: unknown, returnTo: string): StepUpResult | undefined {
         url: `${LOGIN_PATH}?fresh&returnTo=${encodeURIComponent(returnTo)}`,
       };
     }
+    // Any other 401: the token is no longer good, as the pages read it.
+    if (status === 401) return { kind: 'signedOut' };
     return {
       kind: 'refused',
       status,
@@ -255,13 +269,16 @@ export function createStepUp(options: StepUpOptions = {}): StepUp {
         input.reason === undefined ? undefined : { reason: input.reason }
       )) as AdminResult<unknown> | PendingApproval<unknown>;
     } catch (error) {
-      // The SDK throws a TypeError for an id that is no operation of the
-      // admin API, before it sends anything.
-      if (
-        error instanceof TypeError &&
-        /is not an operation of the admin API/.test(error.message)
-      ) {
-        return { kind: 'refused', status: 400, code: 'unknown_operation' };
+      // The SDK throws a TypeError of its own for a request it cannot send,
+      // before it sends anything: an id that is no operation of the admin
+      // API, a path or query parameter it refuses, a header that is no
+      // string. A network failure is a TypeError too, with other words.
+      if (error instanceof TypeError && REQUEST_ERRORS.test(error.message)) {
+        return {
+          kind: 'refused',
+          status: 400,
+          code: /is not an operation/.test(error.message) ? 'unknown_operation' : 'bad_request',
+        };
       }
       throw error;
     }
