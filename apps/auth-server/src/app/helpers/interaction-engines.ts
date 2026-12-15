@@ -569,7 +569,8 @@ export function decisionOf(
       // browser session (`authenticated` with no next step). The session's
       // issue time is when the request came, before the account was read
       // (#748). It holds the engine's `amr` and `auth_time`, which the code
-      // carries to the tokens (#662).
+      // carries to the tokens (#662), and the upstream provider whose proof
+      // signed the person in, which no `amr` value names (#1176).
       return {
         kind: 'authenticated',
         signIn: {
@@ -589,6 +590,7 @@ export function decisionOf(
           result.signIn.newCredentials.length === 0
             ? {}
             : { newCredentialIds: [...result.signIn.newCredentials] }),
+          ...(result.signIn.upstream === undefined ? {} : { upstream: result.signIn.upstream }),
         },
       };
     case 'refused':

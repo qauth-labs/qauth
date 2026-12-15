@@ -60,6 +60,13 @@ export interface BrowserSignIn {
    */
   amr?: readonly string[];
   /**
+   * The type of the upstream identity provider whose proof signed the person
+   * in, such as `oidc_corp`: the engine's `upstream` (#1176). Every code
+   * minted under the session carries it, and its ID token and access tokens
+   * name it in `qauth_upstream`. Absent for every other sign-in.
+   */
+  upstream?: string;
+  /**
    * The sign-in took a recovery code in place of a lost factor (#663; ADR-017
    * Decision 8). The session row records it, and the account API's
    * fresh-authentication guard reads it through the access token's `sid` to
@@ -109,6 +116,8 @@ export async function createBrowserSession(
     ...(signIn.newCredentialIds !== undefined && signIn.newCredentialIds.length > 0
       ? { newCredentialIds: signIn.newCredentialIds }
       : {}),
+    // Only a sign-in through an upstream provider names one (#1176).
+    upstream: signIn.upstream ?? null,
     assuranceLevel: signIn.assuranceLevel ?? null,
     ipAddress: origin?.ip ?? null,
     userAgent: origin?.userAgent ?? null,

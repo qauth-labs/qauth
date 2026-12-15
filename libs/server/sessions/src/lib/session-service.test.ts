@@ -139,6 +139,7 @@ describe('create', () => {
         'recoveryCodeUsed',
         'revokedAt',
         'revokedReason',
+        'upstream',
         'userAgent',
         'userId',
       ].sort()
@@ -161,6 +162,22 @@ describe('create', () => {
     // A sign-in that names none leaves the column to its default.
     const plain = await serviceWith().create(signIn({ newCredentialIds: [] }));
     expect(store.row(plain.sid)).not.toHaveProperty('newCredentialIds');
+  });
+
+  it('stores the upstream provider of an upstream sign-in, and hands it out from the cache and from Postgres (#1176)', async () => {
+    const service = serviceWith();
+    const session = await service.create(signIn({ upstream: 'oidc_corp' }));
+
+    expect(session.upstream).toBe('oidc_corp');
+    expect(store.row(session.sid)?.upstream).toBe('oidc_corp');
+    expect(cache.entry(REALM_A, session.sid)?.record.upstream).toBe('oidc_corp');
+    expect((await service.get({ realmId: REALM_A, sid: session.sid }))?.upstream).toBe('oidc_corp');
+    cache.clear();
+    expect((await service.get({ realmId: REALM_A, sid: session.sid }))?.upstream).toBe('oidc_corp');
+    // Every other sign-in names none.
+    const plain = await service.create(signIn());
+    expect(plain.upstream).toBeNull();
+    expect(store.row(plain.sid)?.upstream).toBeNull();
   });
 
   it('ends a session of a realm with no lifetimes SESSION_COOKIE_TTL after creation, with no idle limit', async () => {

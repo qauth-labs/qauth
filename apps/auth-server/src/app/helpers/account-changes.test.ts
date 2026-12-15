@@ -62,6 +62,7 @@ function session(amr: readonly string[], ageMs = 60_000): BrowserSession {
     userId: USER_ID,
     authTime: NOW - ageMs,
     amr,
+    upstream: null,
     assuranceLevel: null,
     createdAt: NOW - ageMs,
     lastSeenAt: NOW,

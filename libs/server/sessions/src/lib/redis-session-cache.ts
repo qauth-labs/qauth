@@ -13,8 +13,13 @@ export interface SessionRedisClient {
   del(...keys: string[]): Promise<number>;
 }
 
-/** The layout version of a cache entry. A change of layout raises it. */
-const ENTRY_VERSION = 1;
+/**
+ * The layout version of a cache entry. A change of layout raises it: 2 added
+ * the session's upstream provider (#1176), so an entry of the previous
+ * release, which never holds it, is read as a miss and the session is read
+ * from Postgres, rather than served as a session that names no provider.
+ */
+const ENTRY_VERSION = 2;
 
 const lifetimeSeconds = z.number().nullable();
 
@@ -30,6 +35,10 @@ const entrySchema = z.object({
     userId: z.string(),
     authTime: z.number(),
     amr: z.array(z.string()),
+    upstream: z
+      .string()
+      .regex(/^[a-z][a-z0-9_]{0,62}$/)
+      .nullable(),
     assuranceLevel: z.enum(['substantial', 'high']).nullable(),
     expiresAt: z.number(),
     createdAt: z.number(),

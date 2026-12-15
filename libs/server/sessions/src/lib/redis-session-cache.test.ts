@@ -40,6 +40,7 @@ const ENTRY: CachedSession = {
     userId: '0199a000-0000-7000-8000-0000000000aa',
     authTime: 1_000,
     amr: ['pwd'],
+    upstream: null,
     assuranceLevel: null,
     expiresAt: 90_000,
     createdAt: 1_000,
@@ -105,14 +106,39 @@ describe('the Redis session cache', () => {
     expect(await cache.read(REALM, SID)).toEqual({ kind: 'revoked' });
   });
 
+  it('reads back the upstream provider of an upstream sign-in (#1176)', async () => {
+    const cache = createRedisSessionCache(redis.client);
+    const upstream: CachedSession = {
+      ...ENTRY,
+      record: { ...ENTRY.record, upstream: 'oidc_corp' },
+    };
+
+    await cache.write(upstream, 60_000);
+
+    expect(await cache.read(REALM, SID)).toEqual({ kind: 'entry', entry: upstream });
+  });
+
   it.each([
     ['not JSON', '{'],
-    ['another layout version', JSON.stringify({ ...ENTRY, v: 2 })],
+    ['another layout version', JSON.stringify({ ...ENTRY, v: 3 })],
+    // The previous release's layout, which holds no upstream provider (#1176).
+    [
+      'an entry of the previous layout',
+      JSON.stringify({ ...ENTRY, v: 1, record: { ...ENTRY.record, upstream: undefined } }),
+    ],
+    [
+      'an entry with no upstream member',
+      JSON.stringify({ ...ENTRY, v: 2, record: { ...ENTRY.record, upstream: undefined } }),
+    ],
+    [
+      'a malformed upstream provider',
+      JSON.stringify({ ...ENTRY, v: 2, record: { ...ENTRY.record, upstream: 'OIDC corp' } }),
+    ],
     ['no version', JSON.stringify(ENTRY)],
-    ['a wrong-shaped record', JSON.stringify({ ...ENTRY, v: 1, record: { id: SID } })],
+    ['a wrong-shaped record', JSON.stringify({ ...ENTRY, v: 2, record: { id: SID } })],
     [
       'an unknown assurance level',
-      JSON.stringify({ ...ENTRY, v: 1, record: { ...ENTRY.record, assuranceLevel: 'low' } }),
+      JSON.stringify({ ...ENTRY, v: 2, record: { ...ENTRY.record, assuranceLevel: 'low' } }),
     ],
   ])('reads %s as a miss', async (_name, raw) => {
     redis.values.set(sessionCacheKey(REALM, SID), { value: raw, px: 1 });

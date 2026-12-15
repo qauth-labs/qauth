@@ -67,6 +67,25 @@ describe('decisionOf: a registration (#640)', () => {
     });
   });
 
+  it('says which upstream provider signed the person in, which no amr value says (#1176)', () => {
+    const result: RoundResult = {
+      kind: 'complete',
+      transaction: null,
+      signIn: { subject: 'user-1', amr: ['pop', 'mfa'], authTime: 1, upstream: 'oidc_corp' },
+    };
+
+    expect(decisionOf(reply, result, RECEIVED_AT)).toEqual({
+      kind: 'authenticated',
+      signIn: {
+        userId: 'user-1',
+        amr: ['pop', 'mfa'],
+        authTime: 1,
+        issuedAt: RECEIVED_AT,
+        upstream: 'oidc_corp',
+      },
+    });
+  });
+
   it('says the session took a recovery code when the sign-in did, which no amr value says (#663)', () => {
     const result: RoundResult = {
       kind: 'complete',
