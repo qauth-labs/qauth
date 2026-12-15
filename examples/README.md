@@ -17,7 +17,7 @@ each SDK carries QAuth's version.
 
 ## Run them
 
-You need Docker with Compose 2.24 or later, Node 26 and pnpm, from the
+You need Docker with Compose 2.24.4 or later, Node 26 and pnpm, from the
 repository's root.
 
 1. Start QAuth with the examples' overlay (`compose.examples.yml`: the admin

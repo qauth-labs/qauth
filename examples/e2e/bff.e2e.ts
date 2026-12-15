@@ -32,7 +32,7 @@ const user = {
 /** A request of the browser to the BFF, without following a redirect. */
 async function toBff(
   path: string,
-  init: { method?: string; body?: unknown; origin?: string | null } = {}
+  init: { method?: string; body?: unknown; form?: true; origin?: string | null } = {}
 ): Promise<Response> {
   const cookie = browser.header();
   const origin = init.origin === undefined ? stack.bffUrl : init.origin;
@@ -43,8 +43,11 @@ async function toBff(
       ...(cookie === undefined ? {} : { cookie }),
       ...(init.method === undefined || origin === null ? {} : { origin }),
       ...(init.body === undefined ? {} : { 'content-type': 'application/json' }),
+      // The page's sign-out form: no inputs, sent as text/plain.
+      ...(init.form === undefined ? {} : { 'content-type': 'text/plain' }),
     },
     ...(init.body === undefined ? {} : { body: JSON.stringify(init.body) }),
+    ...(init.form === undefined ? {} : { body: '' }),
   });
   browser.storeAll(response.headers.getSetCookie());
   seen.push(
@@ -233,7 +236,7 @@ describe('the BFF', () => {
   });
 
   it('signs the browser out, at the BFF and at QAuth', async () => {
-    const logout = await toBff('/logout', { method: 'POST' });
+    const logout = await toBff('/logout', { method: 'POST', form: true });
     expect(logout.status).toBe(303);
     const endSession = new URL(logout.headers.get('location') ?? '');
     expect(endSession.origin).toBe(stack.issuer);

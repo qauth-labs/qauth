@@ -196,7 +196,7 @@ export async function buildBff(options: BffOptions): Promise<FastifyInstance> {
       .send(
         '<!doctype html><title>QAuth BFF example</title>' +
           '<p><a href="/login">Sign in</a> · <a href="/me">Who am I</a> · <a href="/api/notes">Notes</a></p>' +
-          '<form method="post" action="/logout"><button>Sign out</button></form>'
+          '<form method="post" action="/logout" enctype="text/plain"><button>Sign out</button></form>'
       )
   );
 

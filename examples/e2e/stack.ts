@@ -90,6 +90,16 @@ export function run(
 }
 
 /** A TCP port nothing listens on right now. */
+/** Whether `docker compose version --short` names Compose 2.24.4 or later. */
+export function composeIsRecentEnough(version: string): boolean {
+  const match = /^v?(\d+)\.(\d+)\.(\d+)/.exec(version.trim());
+  if (match === null) return false;
+  const [major, minor, patch] = match.slice(1).map(Number) as [number, number, number];
+  if (major !== 2) return major > 2;
+  if (minor !== 24) return minor > 24;
+  return patch >= 4;
+}
+
 export function freePort(): Promise<number> {
   return new Promise((resolve, reject) => {
     const server = createServer();
@@ -188,10 +198,12 @@ export class Stack {
    * what the examples sign in with.
    */
   static async start(): Promise<{ stack: Stack; info: StackInfo }> {
-    const docker = await run('docker', ['compose', 'version']);
-    if (docker.code !== 0) {
+    // 2.24.4 is the first Compose that applies the overlay's `!override` to the
+    // auth server's ports; an older one keeps the base file's public mapping too.
+    const docker = await run('docker', ['compose', 'version', '--short']);
+    if (docker.code !== 0 || !composeIsRecentEnough(docker.stdout)) {
       throw new Error(
-        `The examples' suite needs Docker with Compose 2.24 or later:\n${docker.stderr}`
+        `The examples' suite needs Docker with Compose 2.24.4 or later:\n${docker.stdout}${docker.stderr}`
       );
     }
 

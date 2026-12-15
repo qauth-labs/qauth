@@ -22,6 +22,20 @@ import { AdminError, createAdminClient } from '@qauth-labs/admin';
 
 import { checkRealmDrift, exportRealm } from './drift-check.js';
 
+/**
+ * The service account's private JWK. A file that is not JSON is refused with
+ * a fixed message: a parser's error quotes the text around the fault, which
+ * here is the key itself, and this job's output goes to a CI log.
+ */
+async function readPrivateKey(path: string): Promise<JsonWebKey> {
+  const text = await readFile(path, 'utf8');
+  try {
+    return JSON.parse(text) as JsonWebKey;
+  } catch {
+    throw new Error('QAUTH_PRIVATE_KEY_FILE does not hold a JSON Web Key');
+  }
+}
+
 const USAGE = 'usage: admin-ci (export | check) <realm file>';
 
 function setting(name: string): string {
@@ -42,7 +56,7 @@ async function main(argv: readonly string[]): Promise<number> {
       method: 'private_key_jwt',
       issuer: setting('QAUTH_ISSUER'),
       clientId: setting('QAUTH_CLIENT_ID'),
-      privateKey: JSON.parse(await readFile(setting('QAUTH_PRIVATE_KEY_FILE'), 'utf8')),
+      privateKey: await readPrivateKey(setting('QAUTH_PRIVATE_KEY_FILE')),
       // Ask for what the job needs and no more.
       scopes: ['qauth:admin:read'],
     },

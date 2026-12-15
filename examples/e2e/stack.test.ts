@@ -3,7 +3,7 @@ import { join } from 'node:path';
 
 import { describe, expect, it } from 'vitest';
 
-import { EXAMPLES_DIR, retarget, secretOf } from './stack.js';
+import { composeIsRecentEnough, EXAMPLES_DIR, retarget, secretOf } from './stack.js';
 
 describe('secretOf', () => {
   const report = [
@@ -47,5 +47,26 @@ describe('the examples’ seed manifest', () => {
     expect(bff?.['audience']).toEqual(['examples-bff', 'http://localhost:51000']);
     // Token exchange is for agent clients only.
     expect(bff?.['is_agent']).toBe(true);
+  });
+});
+
+describe('composeIsRecentEnough', () => {
+  it('takes Compose 2.24.4 and later, with or without the v', () => {
+    for (const version of [
+      '2.24.4',
+      'v2.24.4',
+      '2.24.10',
+      '2.25.0',
+      '2.40.3-desktop.1',
+      '3.0.0\n',
+    ]) {
+      expect(composeIsRecentEnough(version), version).toBe(true);
+    }
+  });
+
+  it('refuses an older Compose, and output it cannot read', () => {
+    for (const version of ['2.24.3', 'v2.23.9', '1.29.2', '', 'Docker Compose version']) {
+      expect(composeIsRecentEnough(version), version).toBe(false);
+    }
   });
 });

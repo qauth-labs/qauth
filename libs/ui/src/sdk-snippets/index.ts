@@ -150,7 +150,8 @@ const admin = createAdminClient({
     issuer: ${v.issuer},
     clientId: 'svc-clients', // a service account of the operator realm
     privateKey: JSON.parse(await readFile('svc-clients.jwk', 'utf8')),
-    scopes: ['qauth:admin:write', 'qauth:admin:security'],
+    // Read too: waiting for the approval reads it.
+    scopes: ['qauth:admin:read', 'qauth:admin:write', 'qauth:admin:security'],
   },
 });
 
