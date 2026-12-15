@@ -15,6 +15,7 @@ import {
   TEST_ADMIN_API_URL,
   TEST_ISSUER,
   TEST_SESSION_SECRET,
+  type TestBrowser,
 } from './testing/signed-in';
 
 /**
@@ -199,6 +200,22 @@ describe('a signed-in operator-realm admin whose role does not allow the server 
   });
 });
 
+describe('a signed-in operator-realm admin whose grants name another realm alone', () => {
+  it('gets the console, not an error, and reaches that realm by its id', async () => {
+    const { browser } = await createSignedInApp({ tenantGrantOnly: true });
+    await browser.signIn();
+    const home = await browser.fetch('/');
+    expect(home.status).toBe(200);
+    expect(await home.text()).toContain(OPERATOR_REALM_ID);
+    const picked = await (await browser.fetch(`/?realm=${TENANT_REALM_ID}`)).text();
+    expect(picked).toContain('Acme');
+    expect(picked).toContain(`<option value="${TENANT_REALM_ID}"`);
+    const info = await browser.fetch('/server-info');
+    expect(info.status).toBe(200);
+    expect(await info.text()).toContain(escaped(en.t('admin.server-info.refused')));
+  });
+});
+
 describe('a signed-in realm-local admin', () => {
   it('sees their own realm alone: no realm selector, no server info in the navigation', async () => {
     const { browser } = await createSignedInApp({ operator: false });
@@ -329,17 +346,25 @@ describe('the step-up function', () => {
   async function signedIn(options: Parameters<typeof createSignedInApp>[0] = {}) {
     const setup = await createSignedInApp(options);
     await setup.browser.signIn();
-    const id = setup.browser.cookies.get(SESSION_COOKIE) ?? '';
-    const csrf = csrfValue(TEST_SESSION_SECRET, id);
-    const post = async (body: Record<string, unknown>, headers: Record<string, string> = {}) => {
-      const response = await setup.browser.fetch('/actions/step-up', {
+    const csrfOf = (browser: TestBrowser) =>
+      csrfValue(TEST_SESSION_SECRET, browser.cookies.get(SESSION_COOKIE) ?? '');
+    const csrf = csrfOf(setup.browser);
+    /** A post from `browser`, with the check value of the session it holds now. */
+    const postAs = async (
+      browser: TestBrowser,
+      body: Record<string, unknown>,
+      headers: Record<string, string> = {}
+    ) => {
+      const response = await browser.fetch('/actions/step-up', {
         method: 'POST',
         headers: { origin: CONSOLE_ORIGIN, 'content-type': 'application/json', ...headers },
-        body: JSON.stringify({ csrf, returnTo: '/server-info', ...body }),
+        body: JSON.stringify({ csrf: csrfOf(browser), returnTo: '/server-info', ...body }),
       });
       return { status: response.status, body: (await response.json()) as Record<string, unknown> };
     };
-    return { ...setup, csrf, post };
+    const post = (body: Record<string, unknown>, headers: Record<string, string> = {}) =>
+      postAs(setup.browser, body, headers);
+    return { ...setup, csrf, post, postAs };
   }
 
   const createClient = (realmId = OPERATOR_REALM_ID) => ({
@@ -415,14 +440,45 @@ describe('the step-up function', () => {
     });
   });
 
-  it('reads another session’s approval as unknown', async () => {
-    const first = await signedIn();
-    const started = await first.post(createClient());
+  it('reads another admin’s approval as unknown', async () => {
+    const { post, postAs, realm, newBrowser } = await signedIn();
+    const started = await post(createClient());
     const approvalId = (started.body['approval'] as Record<string, unknown>)[
       'approvalId'
     ] as string;
-    const second = await signedIn();
-    expect((await second.post({ action: 'continue', approvalId })).body).toEqual({
+    realm.decide(approvalId, 'approved');
+    const other = newBrowser();
+    realm.signInAs('9f8e7d6c-5b4a-4c3d-8e2f-1a0b9c8d7e6f');
+    await other.signIn();
+    expect((await postAs(other, { action: 'continue', approvalId })).body).toEqual({
+      kind: 'closed',
+      reason: 'unknown',
+    });
+    expect(realm.createdClients()).toEqual([]);
+  });
+
+  it('keeps an approved request through the fresh sign-in its retry asks for', async () => {
+    const { post, browser, realm } = await signedIn();
+    const started = await post(createClient());
+    const approvalId = (started.body['approval'] as Record<string, unknown>)[
+      'approvalId'
+    ] as string;
+    realm.decide(approvalId, 'approved');
+    realm.ageSignIn(600);
+    expect((await post({ action: 'continue', approvalId })).body).toEqual({
+      kind: 'signInAgain',
+      url: '/auth/login?fresh&returnTo=%2Fserver-info',
+      approvalId,
+    });
+    expect(realm.createdClients()).toEqual([]);
+    // A new session of the same admin continues it, and it runs once.
+    await browser.signIn('/auth/login?fresh&returnTo=%2Fserver-info');
+    expect((await post({ action: 'continue', approvalId })).body).toMatchObject({
+      kind: 'done',
+      status: 201,
+    });
+    expect(realm.createdClients()).toHaveLength(1);
+    expect((await post({ action: 'continue', approvalId })).body).toEqual({
       kind: 'closed',
       reason: 'unknown',
     });
@@ -454,8 +510,40 @@ describe('the step-up function', () => {
     }
     expect((await post({ ...createClient(), operation: 'nothing.here' })).body).toMatchObject({
       kind: 'refused',
-      code: 'unknown_operation',
+      code: 'not_a_security_operation',
     });
+  });
+
+  it('runs security operations alone: it is no proxy to the rest of the admin API', async () => {
+    const { post, realm } = await signedIn();
+    const sent = realm.requests.length;
+    for (const operation of ['realms.get', 'serverInfo.get']) {
+      expect(
+        (
+          await post({
+            action: 'start',
+            operation,
+            request: { path: { realmId: OPERATOR_REALM_ID } },
+          })
+        ).body,
+        operation
+      ).toEqual({ kind: 'refused', status: 400, code: 'not_a_security_operation' });
+    }
+    expect(realm.requests.length).toBe(sent);
+  });
+
+  it('keeps a few requests of one admin waiting, and refuses more without dropping another’s', async () => {
+    const mine = await signedIn({ maxWaitingPerAdmin: 2 });
+    expect((await mine.post(createClient())).body['kind']).toBe('approval');
+    expect((await mine.post(createClient())).body['kind']).toBe('approval');
+    const filed = mine.realm.approvals().length;
+    expect((await mine.post(createClient())).body).toEqual({
+      kind: 'refused',
+      status: 429,
+      code: 'too_many_waiting',
+    });
+    // Nothing was filed for the refused start.
+    expect(mine.realm.approvals().length).toBe(filed);
   });
 
   it('refuses a request the admin SDK cannot build, and sends nothing', async () => {

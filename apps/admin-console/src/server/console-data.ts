@@ -45,6 +45,13 @@ export interface ConsoleView {
 /** The most realms the selector lists: one page of `realms.list`. */
 const REALM_LIST_LIMIT = 200;
 
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+
+/** Whether `error` is the admin API refusing a realm to this admin: 403, or 404 for one no grant covers. */
+function isRealmRefused(error: unknown): boolean {
+  return error instanceof AdminApiError && (error.status === 403 || error.status === 404);
+}
+
 function summaryOf(
   realm: Pick<AdminSchemas.AdminRealmSummary, 'id' | 'name' | 'issuer' | 'operator'>
 ): RealmSummary {
@@ -113,8 +120,22 @@ async function readConsoleView(): Promise<ConsoleView> {
   if (settings === undefined) throw redirect({ to: SIGNED_OUT_PATH });
   const { admin } = signedIn;
   try {
-    const own = (await admin.realms.get({ path: { realmId: settings.realmId } })).data;
-    const realm = summaryOf(own);
+    let realm: RealmSummary;
+    try {
+      realm = summaryOf((await admin.realms.get({ path: { realmId: settings.realmId } })).data);
+    } catch (error) {
+      if (!isRealmRefused(error)) throw error;
+      // The admin may not read the console's realm: a grant without
+      // realms.read on it (403), or an operator-realm admin whose grants name
+      // other realms alone (404, which no realm-local admin gets on their own
+      // realm). The settings say what the page shows of it.
+      realm = {
+        id: settings.realmId,
+        name: new URL(settings.issuer).host,
+        issuer: settings.issuer,
+        operator: error instanceof AdminApiError && error.status === 404,
+      };
+    }
     let realms: readonly RealmSummary[] = [realm];
     if (realm.operator) {
       try {
@@ -125,12 +146,23 @@ async function readConsoleView(): Promise<ConsoleView> {
         realms = page.data.items.map(summaryOf);
         if (!realms.some((entry) => entry.id === realm.id)) realms = [realm, ...realms];
       } catch (error) {
-        // A grant without realms.read on the operator realm: its own realm alone.
-        if (!(error instanceof AdminApiError) || error.status !== 403) throw error;
+        // A grant without realms.read on the operator realm, or none on it: its own realm alone.
+        if (!isRealmRefused(error)) throw error;
       }
     }
     const wanted = url?.searchParams.get('realm')?.toLowerCase();
-    const selected = realms.find((entry) => entry.id === wanted) ?? realm;
+    let selected = realms.find((entry) => entry.id === wanted);
+    if (selected === undefined && realm.operator && wanted !== undefined && UUID.test(wanted)) {
+      // A realm the list does not hold: past its first page, or the one an
+      // operator-realm admin's grants name when they cannot list realms.
+      try {
+        selected = summaryOf((await admin.realms.get({ path: { realmId: wanted } })).data);
+        realms = [...realms, selected];
+      } catch (error) {
+        if (!isRealmRefused(error)) throw error;
+      }
+    }
+    selected ??= realm;
     return {
       displayName: signedIn.displayName,
       csrf: signedIn.csrf,
@@ -172,8 +204,9 @@ export async function loadServerInfo(): Promise<ServerInfoView> {
   } catch (error) {
     if (isSignedOut(error)) throw redirect({ to: SIGNED_OUT_PATH });
     logged(error, 'the console could not read the server info');
-    // An operator-realm admin may still lack serverInfo.read, or the token qauth:admin:read.
-    if (error instanceof AdminApiError && error.status === 403) return { kind: 'refused' };
+    // An operator-realm admin may still lack serverInfo.read, the token
+    // qauth:admin:read, or any grant on the operator realm (404).
+    if (isRealmRefused(error)) return { kind: 'refused' };
     return {
       kind: 'failed',
       traceId: error instanceof AdminApiError ? (error.traceId ?? null) : null,

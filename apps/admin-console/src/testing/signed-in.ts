@@ -36,6 +36,8 @@ export interface SignedInApp {
   readonly browser: TestBrowser;
   /** Where the console keeps its sessions. */
   readonly store: SessionStore;
+  /** Another browser on the same console, with no cookie. */
+  newBrowser(): TestBrowser;
 }
 
 /**
@@ -45,15 +47,22 @@ export interface SignedInApp {
  */
 export async function createSignedInApp(
   options: Partial<
-    Pick<FakeOperatorRealmOptions, 'operator' | 'twoAdmin' | 'eligibleApprovers'>
-  > = {}
+    Pick<
+      FakeOperatorRealmOptions,
+      'operator' | 'tenantGrantOnly' | 'twoAdmin' | 'eligibleApprovers'
+    >
+  > & {
+    /** The most requests one admin keeps waiting for approvals. */
+    readonly maxWaitingPerAdmin?: number;
+  } = {}
 ): Promise<SignedInApp> {
   const { privateJwk, publicJwk } = await createClientKeyPair();
+  const { maxWaitingPerAdmin, ...realmOptions } = options;
   const realm = await createFakeOperatorRealm({
     issuer: TEST_ISSUER,
     adminApiUrl: TEST_ADMIN_API_URL,
     clientKey: publicJwk,
-    ...options,
+    ...realmOptions,
   });
   const settings = readConsoleSettings(
     {
@@ -71,41 +80,50 @@ export async function createSignedInApp(
   const store = createMemorySessionStore();
   const app = createTestApp({
     auth: (log) => createConsoleAuth({ settings, log, fetch: realm.fetch, store }),
-    stepUp: createStepUp({ waitMs: 200, pollMs: 20 }),
+    stepUp: createStepUp({
+      waitMs: 200,
+      pollMs: 20,
+      ...(maxWaitingPerAdmin === undefined ? {} : { maxWaitingPerAdmin }),
+    }),
   });
 
-  const cookies = new Map<string, string>();
-  const setCookies: string[] = [];
-  const browser: TestBrowser = {
-    cookies,
-    setCookies,
-    async fetch(path, init = {}) {
-      const headers = new Headers(init.headers);
-      if (cookies.size > 0) {
-        headers.set('cookie', [...cookies].map(([name, value]) => `${name}=${value}`).join('; '));
-      }
-      const response = await app.fetch(path, { ...init, headers });
-      for (const cookie of response.headers.getSetCookie()) {
-        setCookies.push(cookie);
-        const [pair = '', ...attributes] = cookie.split(';');
-        const at = pair.indexOf('=');
-        const name = pair.slice(0, at).trim();
-        const value = pair.slice(at + 1).trim();
-        const expired = attributes.some((attribute) => /^\s*max-age=0\s*$/i.test(attribute));
-        if (expired || value === '') cookies.delete(name);
-        else cookies.set(name, value);
-      }
-      return response;
-    },
-    async signIn(path = '/auth/login') {
-      const start = await browser.fetch(path);
-      const location = start.headers.get('location');
-      if (start.status !== 302 || location === null) {
-        throw new Error(`the sign-in did not start: ${start.status}`);
-      }
-      const callback = new URL(realm.authorize(location));
-      return browser.fetch(`${callback.pathname}${callback.search}`);
-    },
-  };
-  return { app, realm, browser, store };
+  function newBrowser(): TestBrowser {
+    const cookies = new Map<string, string>();
+    const setCookies: string[] = [];
+    const browser: TestBrowser = {
+      cookies,
+      setCookies,
+      async fetch(path, init = {}) {
+        const headers = new Headers(init.headers);
+        if (cookies.size > 0) {
+          headers.set('cookie', [...cookies].map(([name, value]) => `${name}=${value}`).join('; '));
+        }
+        const response = await app.fetch(path, { ...init, headers });
+        for (const cookie of response.headers.getSetCookie()) {
+          setCookies.push(cookie);
+          const [pair = '', ...attributes] = cookie.split(';');
+          const at = pair.indexOf('=');
+          const name = pair.slice(0, at).trim();
+          const value = pair.slice(at + 1).trim();
+          const expired = attributes.some((attribute) => /^\s*max-age=0\s*$/i.test(attribute));
+          if (expired || value === '') cookies.delete(name);
+          else cookies.set(name, value);
+        }
+        return response;
+      },
+      async signIn(path = '/auth/login') {
+        const start = await browser.fetch(path);
+        const location = start.headers.get('location');
+        if (start.status !== 302 || location === null) {
+          throw new Error(`the sign-in did not start: ${start.status}`);
+        }
+        const callback = new URL(realm.authorize(location));
+        return browser.fetch(`${callback.pathname}${callback.search}`);
+      },
+    };
+    return browser;
+  }
+
+  const browser = newBrowser();
+  return { app, realm, browser, store, newBrowser };
 }

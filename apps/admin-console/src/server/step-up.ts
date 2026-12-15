@@ -7,6 +7,7 @@ import {
   AdminTokenError,
   ApprovalError,
   type FiledApproval,
+  isSecurityOperation,
   type OperationRequest,
   type PendingApproval,
 } from '@qauth-labs/admin';
@@ -50,6 +51,9 @@ export const DECISION_POLL_MS = 2_000;
 
 /** The most requests the process keeps waiting for approvals, across sessions. */
 const MAX_WAITING = 1_000;
+
+/** The most requests one admin keeps waiting; past it, a start is refused, not another's dropped. */
+export const MAX_WAITING_PER_ADMIN = 20;
 
 /** The request of an operation, as the browser sends it: what the admin SDK's `call` takes. */
 export interface OperationRequestInput {
@@ -105,12 +109,18 @@ export type StepUpResult =
       readonly title?: string;
       readonly traceId?: string;
     }
-  | { readonly kind: 'signInAgain'; readonly url: string }
+  | {
+      readonly kind: 'signInAgain';
+      readonly url: string;
+      /** The approval the page continues after the new sign-in, when a retry asked for it. */
+      readonly approvalId?: string;
+    }
   | { readonly kind: 'signedOut' };
 
 /** A request waiting for its approval. */
 interface Waiting {
-  readonly sessionId: string;
+  /** The admin who filed it: theirs from any session of theirs, so it outlives a fresh sign-in. */
+  readonly owner: string;
   readonly operation: AdminOperationId;
   readonly request: OperationRequestInput;
   readonly realmId: string;
@@ -218,12 +228,12 @@ function refusalOf(error: unknown, returnTo: string): StepUpResult | undefined {
 /** The step-up function of one process: the requests waiting for approvals live in its memory. */
 export interface StepUp {
   /**
-   * Run `input` for the admin of `sessionId` with `admin`. `returnTo` is the
-   * console page a new sign-in comes back to.
+   * Run `input` with `admin` for the admin `owner` names (their subject).
+   * `returnTo` is the console page a new sign-in comes back to.
    */
   run(
     admin: AdminClient,
-    sessionId: string,
+    owner: string,
     input: StepUpInput,
     returnTo: string
   ): Promise<StepUpResult>;
@@ -235,13 +245,28 @@ export interface StepUpOptions {
   readonly waitMs?: number;
   /** How often it reads the approval meanwhile; {@link DECISION_POLL_MS} by default. */
   readonly pollMs?: number;
+  /** The most requests one admin keeps waiting; {@link MAX_WAITING_PER_ADMIN} by default. */
+  readonly maxWaitingPerAdmin?: number;
 }
 
 export function createStepUp(options: StepUpOptions = {}): StepUp {
   const now = options.now ?? Date.now;
   const waitMs = options.waitMs ?? DECISION_WAIT_MS;
   const pollMs = options.pollMs ?? DECISION_POLL_MS;
+  const maxPerAdmin = options.maxWaitingPerAdmin ?? MAX_WAITING_PER_ADMIN;
   const waiting = new Map<string, Waiting>();
+  // The approvals whose retry is on its way: a second continue meanwhile waits.
+  const retrying = new Set<string>();
+
+  /** How many live requests `owner` keeps waiting. */
+  function waitingOf(owner: string): number {
+    const at = now();
+    let count = 0;
+    for (const entry of waiting.values()) {
+      if (entry.owner === owner && entry.until > at) count += 1;
+    }
+    return count;
+  }
 
   function keep(approvalId: string, entry: Waiting): void {
     const at = now();
@@ -255,10 +280,18 @@ export function createStepUp(options: StepUpOptions = {}): StepUp {
 
   async function start(
     admin: AdminClient,
-    sessionId: string,
+    owner: string,
     input: Extract<StepUpInput, { action: 'start' }>
   ): Promise<StepUpResult> {
-    const operation = input.operation as AdminOperationId;
+    // The function steps a security operation up, nothing else: any other
+    // operation is no business of a proxy the page can post to.
+    if (!isSecurityOperation(input.operation)) {
+      return { kind: 'refused', status: 400, code: 'not_a_security_operation' };
+    }
+    if (waitingOf(owner) >= maxPerAdmin) {
+      return { kind: 'refused', status: 429, code: 'too_many_waiting' };
+    }
+    const operation = input.operation;
     let outcome: AdminResult<unknown> | PendingApproval<unknown>;
     try {
       // The operation is the page's: a security operation may wait for its
@@ -270,15 +303,11 @@ export function createStepUp(options: StepUpOptions = {}): StepUp {
       )) as AdminResult<unknown> | PendingApproval<unknown>;
     } catch (error) {
       // The SDK throws a TypeError of its own for a request it cannot send,
-      // before it sends anything: an id that is no operation of the admin
-      // API, a path or query parameter it refuses, a header that is no
-      // string. A network failure is a TypeError too, with other words.
+      // before it sends anything: a path or query parameter it refuses, a
+      // header that is no string. A network failure is a TypeError too, with
+      // other words.
       if (error instanceof TypeError && REQUEST_ERRORS.test(error.message)) {
-        return {
-          kind: 'refused',
-          status: 400,
-          code: /is not an operation/.test(error.message) ? 'unknown_operation' : 'bad_request',
-        };
+        return { kind: 'refused', status: 400, code: 'bad_request' };
       }
       throw error;
     }
@@ -292,7 +321,7 @@ export function createStepUp(options: StepUpOptions = {}): StepUp {
     }
     const view = viewOf(outcome.approval as FiledApproval);
     keep(view.approvalId, {
-      sessionId,
+      owner,
       operation,
       request: input.request,
       realmId: input.request.path['realmId'] as string,
@@ -304,16 +333,17 @@ export function createStepUp(options: StepUpOptions = {}): StepUp {
 
   async function resume(
     admin: AdminClient,
-    sessionId: string,
+    owner: string,
     approvalId: string
   ): Promise<StepUpResult> {
     const entry = waiting.get(approvalId);
-    // An approval another session filed is no business of this one: it reads
-    // as unknown, the same as one never filed or long gone.
-    if (entry === undefined || entry.sessionId !== sessionId || entry.until <= now()) {
+    // An approval another admin filed is no business of this one: it reads as
+    // unknown, the same as one never filed or long gone.
+    if (entry === undefined || entry.owner !== owner || entry.until <= now()) {
       if (entry !== undefined && entry.until <= now()) waiting.delete(approvalId);
       return { kind: 'closed', reason: 'unknown' };
     }
+    if (retrying.has(approvalId)) return { kind: 'approval', approval: entry.view };
     try {
       await admin.waitForApproval(approvalId, {
         realmId: entry.realmId,
@@ -324,35 +354,50 @@ export function createStepUp(options: StepUpOptions = {}): StepUp {
       if (error instanceof ApprovalError && error.reason === 'timeout') {
         return { kind: 'approval', approval: entry.view };
       }
-      waiting.delete(approvalId);
+      // Declined, withdrawn, expired or used: gone for good.
+      if (error instanceof ApprovalError) waiting.delete(approvalId);
       throw error;
     }
     // Approved: the same request once more, with the approval.
-    waiting.delete(approvalId);
-    const outcome = await admin.call(
-      entry.operation,
-      entry.request as unknown as OperationRequest<typeof entry.operation>,
-      { approval: approvalId }
-    );
-    if (outcome.kind === 'done') {
-      return {
-        kind: 'done',
-        status: outcome.status,
-        data: outcome.data,
-        ...(outcome.etag === undefined ? {} : { etag: outcome.etag }),
-      };
+    retrying.add(approvalId);
+    try {
+      const outcome = await admin.call(
+        entry.operation,
+        entry.request as unknown as OperationRequest<typeof entry.operation>,
+        { approval: approvalId }
+      );
+      waiting.delete(approvalId);
+      if (outcome.kind === 'done') {
+        return {
+          kind: 'done',
+          status: outcome.status,
+          data: outcome.data,
+          ...(outcome.etag === undefined ? {} : { etag: outcome.etag }),
+        };
+      }
+      return { kind: 'closed', reason: 'mismatch' };
+    } catch (error) {
+      // A refused retry uses no approval: the request stays, so the page can
+      // continue it again while the approval lives, after a fresh sign-in
+      // too. One the admin API reads as closed is gone for good.
+      if (error instanceof ApprovalError) waiting.delete(approvalId);
+      throw error;
+    } finally {
+      retrying.delete(approvalId);
     }
-    return { kind: 'closed', reason: 'mismatch' };
   }
 
   return {
-    async run(admin, sessionId, input, returnTo) {
+    async run(admin, owner, input, returnTo) {
       try {
         return input.action === 'start'
-          ? await start(admin, sessionId, input)
-          : await resume(admin, sessionId, input.approvalId);
+          ? await start(admin, owner, input)
+          : await resume(admin, owner, input.approvalId);
       } catch (error) {
         const refusal = refusalOf(error, returnTo);
+        if (refusal?.kind === 'signInAgain' && input.action === 'continue') {
+          return { ...refusal, approvalId: input.approvalId };
+        }
         if (refusal !== undefined) return refusal;
         throw error;
       }

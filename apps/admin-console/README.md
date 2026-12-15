@@ -75,20 +75,26 @@ key, so no call leaves without a proof.
 ## The step-up function
 
 `POST /actions/step-up` (`src/server/step-up.ts`) runs a security operation for the signed-in
-admin. It takes JSON of 64 KiB at most, from the console's own pages, with the check value:
+admin, and nothing else: an operation that takes no approval is refused `400
+not_a_security_operation`, so it is no proxy to the admin API. It takes JSON of 64 KiB at most,
+from the console's own pages, with the check value:
 
 - `{ "action": "start", "operation": "<operation id>", "request": { "path": {…}, "body": … }, "reason"?: "…" }`
   sends the operation. When the admin API answers `403 approval_required`, the admin SDK files the
   approval of exactly that request, and the answer is `{ "kind": "approval" }` with the approval
   page's URL (the ceremony app's, where the admin approves with a passkey), whether a second admin
   is `recommended` or `mandatory`, and how many other admins could approve (0: the single-admin
-  warning).
+  warning). An admin keeps 20 requests waiting at most; past that, a start is refused `429
+  too_many_waiting`.
 - `{ "action": "continue", "approvalId": "…" }` waits up to 20 s for the decision. Approved, it
   sends the same request with `QAuth-Approval` and answers `done`; still pending, `approval`
-  again; declined, withdrawn, used or expired, `closed`. An approval another session filed reads
-  as unknown.
+  again; declined, withdrawn, used or expired, `closed`. The request is the admin's, not the
+  session's: an approval another admin filed reads as unknown, and a new session of the same
+  admin continues it. It is kept until it ran or its approval closed, so a retry the admin API
+  refuses (which uses no approval) can be continued again, after the fresh sign-in it may ask for.
 
-It answers `signInAgain` with a `/auth/login?fresh` URL when the admin API wants a fresh sign-in,
+It answers `signInAgain` with a `/auth/login?fresh` URL when the admin API wants a fresh sign-in
+(and, from a continue, the `approvalId` to continue after it),
 `signedOut` when it no longer takes the session's token (any other `401`), as the pages read it,
 `refused` with `400 bad_request` for a request the admin SDK cannot build (a malformed path
 parameter: nothing is sent), `refused` with `502` when the admin API cannot be reached or answers

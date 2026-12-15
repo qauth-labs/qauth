@@ -357,7 +357,9 @@ export function createConsoleHandler(
     const returnTo = returnPathOf((body as Record<string, unknown>)['returnTo']);
     let result: Awaited<ReturnType<StepUp['run']>>;
     try {
-      result = await stepUp.run(admin.admin, admin.session.id, input, returnTo);
+      // The request is the admin's, whichever of their sessions continues it.
+      const owner = admin.session.sub ?? `session:${admin.session.id}`;
+      result = await stepUp.run(admin.admin, owner, input, returnTo);
     } catch (error) {
       // The admin API could not be reached, or answered nothing the SDK
       // reads: the page gets JSON, the cause goes to the log by its name.
