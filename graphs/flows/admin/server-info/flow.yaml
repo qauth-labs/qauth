@@ -104,8 +104,8 @@ failures:
   callingServerInfo:
     from: adminApi
     signedOut: [session_ended, session_not_found, unauthorized]
-    forbidden: [forbidden]
-    failed: [not_found, server_error, network, timeout, undeclared_answer]
+    forbidden: [forbidden, realm_not_found]
+    failed: [server_error, network, timeout, undeclared_answer]
 
 # The main story: an operator-realm admin opens the server info page in the console.
 main:
@@ -202,19 +202,19 @@ states:
     description: >-
       The page's loader asks only for an operator-realm admin: the console's realm is the operator realm. A
       realm-local admin is not asked for it, as the admin API refuses it to them.
-    source: apps/admin-console/src/server/console-data.ts:163
+    source: apps/admin-console/src/server/console-data.ts:195
     always:
       - guard: consoleNotOperator
         target: server_info_page.operator_only
         say: 'a realm-local admin: no call is made'
-        source: apps/admin-console/src/server/console-data.ts:165
+        source: apps/admin-console/src/server/console-data.ts:197
       - target: callingServerInfo
         say: 'an operator-realm admin'
 
   callingServerInfo:
     title: Read the server info through the admin API, as the admin
     description: "serverInfo.get on the console's own realm, with the session's DPoP-bound token and a proof of its key."
-    source: apps/admin-console/src/server/console-data.ts:170
+    source: apps/admin-console/src/server/console-data.ts:202
     invoke: { external: adminApi }
     on:
       DONE:
@@ -223,15 +223,17 @@ states:
       FAIL.signedOut:
         target: sign_in_required.session_ended
         say: 'the session ended, or the admin API refused its token with 401'
-        source: apps/admin-console/src/server/console-data.ts:173
+        source: apps/admin-console/src/server/console-data.ts:175
       FAIL.forbidden:
         target: server_info_page.refused
-        say: 'the admin API refuses it with 403, for their role or their token: the page says so, and the refusal is logged'
-        source: apps/admin-console/src/server/console-data.ts:176
+        say: >-
+          the admin API refuses it with 403 for their role or their token, or 404 when no grant of theirs covers the
+          operator realm: the page says so, and the refusal is logged
+        source: apps/admin-console/src/server/console-data.ts:209
       FAIL.failed:
         target: server_info_page.failed
         say: 'any other refusal or failure, logged by what it is: the page says the read failed'
-        source: apps/admin-console/src/server/console-data.ts:177
+        source: apps/admin-console/src/server/console-data.ts:166
 
   # The answers of the admin API.
 
@@ -417,7 +419,7 @@ states:
   sign_in_required.session_ended:
     type: final
     title: Send a browser whose session ended to the signed-out page
-    source: apps/admin-console/src/server/console-data.ts:173
+    source: apps/admin-console/src/server/console-data.ts:175
     response:
       status: 307
       headers:
@@ -436,4 +438,4 @@ assertions:
   - id: the-console-asks-only-for-operator-admins
     never: "state == 'callingServerInfo' and consoleRealm == 'tenant'"
     say: 'The console never asks the admin API for the server info for a realm-local admin'
-    source: apps/admin-console/src/server/console-data.ts:163
+    source: apps/admin-console/src/server/console-data.ts:195
