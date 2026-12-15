@@ -548,9 +548,15 @@ services:
       HOST: 0.0.0.0
       # Reach the auth-server over the Compose network (not the host).
       AUTH_SERVER_URL: ${PORTAL_AUTH_SERVER_URL:-http://auth-server:3000}
-      # 32+ char secret used to sign the portal session cookie.
-      PORTAL_SESSION_SECRET: ${PORTAL_SESSION_SECRET}
-      PORTAL_SESSION_TTL: ${PORTAL_SESSION_TTL:-900}
+      # Sign-in (#710): the issuer, the key file and the URL, all three or
+      # none. With none the portal starts with sign-in not set up. The key
+      # file is the system client's private JWK, mounted into the container
+      # as a secret; the issuer is an https URL, so not the http one above.
+      # Bare form: omitted when unset.
+      PORTAL_ISSUER:
+      PORTAL_CLIENT_KEY_FILE:
+      PORTAL_URL:
+      PORTAL_CLIENT_ID: ${SYSTEM_CLIENT_ID:-system}
       # The address of a reverse proxy in front of the portal (TLS), so the
       # portal forwards each visitor's address rather than the proxy's. Single
       # addresses only, never a range clients can connect from. The proxy must

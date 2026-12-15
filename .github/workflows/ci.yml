@@ -1003,7 +1003,7 @@ jobs:
   # entry, which it reaches through a Start-internal virtual module. A Start or
   # Vite upgrade can break that wiring while `nx build` stays green, and the
   # image's HEALTHCHECK only proves that the port accepts connections. So this
-  # job builds the real image and checks real responses: the login page renders,
+  # job builds the real image and checks real responses: the sign-in page renders,
   # a hashed asset is served as immutable, and a missing asset is a plain 404
   # that nothing may cache for a year. Not affected-scoped, for the same reason
   # as docker-smoke.
@@ -1026,7 +1026,9 @@ jobs:
 
       # No auth-server runs here: the login page renders without calling it.
       # AUTH_SERVER_URL points at a closed port, so a page that did call it
-      # would fail instead of passing by accident.
+      # would fail instead of passing by accident. No sign-in settings are
+      # given (PORTAL_ISSUER and the rest), so the portal starts with sign-in
+      # not set up and checks no client row.
       - name: Start developer-portal container
         run: |
           set -euo pipefail
@@ -1035,7 +1037,6 @@ jobs:
             -p 3001:3001 \
             -e NODE_ENV=production \
             -e AUTH_SERVER_URL='http://127.0.0.1:9' \
-            -e PORTAL_SESSION_SECRET="$(openssl rand -base64 48)" \
             "$IMAGE"
 
       - name: Check the login page and static assets
@@ -1059,7 +1060,7 @@ jobs:
             echo "::error::GET /login returned ${status:-no response}, expected 200."
             exit 1
           fi
-          if ! grep -aq 'Log in to your account' "$page"; then
+          if ! grep -aq 'Sign in to the developer portal' "$page"; then
             echo "::error::GET /login returned 200 but not the login page."
             exit 1
           fi
@@ -1090,8 +1091,8 @@ jobs:
 
       # The portal reads at most 1 MiB of a request body (src/node-entry.ts).
       # A 2 MiB POST that declares its length must be refused with 413; a 2 MiB
-      # chunked POST to a real server function (the login one, whose id is in
-      # the login page's script) must be cut off at the limit; and the server
+      # chunked POST to a real server function (the registration one, whose id
+      # is in the sign-up page's script) must be cut off at the limit; and the server
       # must go on serving.
       - name: Check an oversized request body is refused
         timeout-minutes: 2
@@ -1107,10 +1108,10 @@ jobs:
             echo "::error::A 2 MiB POST returned ${status:-no response}, expected 413."
             exit 1
           fi
-          login_js="$(curl -s --max-time 5 "$base/login" | grep -ao '/assets/login-[^"]*\.js' | head -n 1)"
-          fn="$(curl -s --max-time 5 "$base$login_js" | grep -ao '[0-9a-f]\{64\}' | head -n 1)"
-          if [ -z "$login_js" ] || [ -z "$fn" ]; then
-            echo "::error::Could not find the login server function id in the login page's script."
+          register_js="$(curl -s --max-time 5 "$base/register" | grep -ao '/assets/register-[^"]*\.js' | head -n 1)"
+          fn="$(curl -s --max-time 5 "$base$register_js" | grep -ao '[0-9a-f]\{64\}' | head -n 1)"
+          if [ -z "$register_js" ] || [ -z "$fn" ]; then
+            echo "::error::Could not find the registration server function id in the sign-up page's script."
             exit 1
           fi
           out="$(head -c 2097152 /dev/zero | curl -s --max-time 30 -X POST \
