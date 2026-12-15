@@ -1,6 +1,7 @@
 packages:
   - 'libs/**'
   - 'apps/**'
+  - 'examples'
 # pnpm 11 defaults `verifyDepsBeforeRun` to "install": before any script/`pnpm exec`
 # it auto-installs when node_modules looks out of sync, and that reconcile can prune
 # devDeps — which needs a modules-dir purge. In non-TTY contexts (the husky pre-commit

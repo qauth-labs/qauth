@@ -1,0 +1,17 @@
+{
+  "extends": "../tsconfig.base.json",
+  "compilerOptions": {
+    "module": "esnext",
+    "moduleResolution": "bundler",
+    "types": ["node"],
+    "noEmit": true,
+    "noImplicitReturns": true
+  },
+  "include": [
+    "guarded-api/src/**/*.ts",
+    "bff/src/**/*.ts",
+    "admin-ci/src/**/*.ts",
+    "e2e/**/*.ts",
+    "*.mts"
+  ]
+}

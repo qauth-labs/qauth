@@ -1,0 +1,23 @@
+{
+  "name": "@qauth-labs/examples",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Runnable examples of QAuth's SDKs: an API guarded by @qauth-labs/resource-guard, a backend-for-frontend on @qauth-labs/node, and a CI job on @qauth-labs/admin. CI runs each against the Docker Compose stack.",
+  "type": "module",
+  "scripts": {
+    "guarded-api": "tsx guarded-api/src/server.ts",
+    "bff": "tsx bff/src/server.ts",
+    "admin-ci": "tsx admin-ci/src/main.ts",
+    "admin-ci:make-key": "tsx admin-ci/src/make-key.ts"
+  },
+  "dependencies": {
+    "@qauth-labs/admin": "workspace:*",
+    "@qauth-labs/node": "workspace:*",
+    "@qauth-labs/resource-guard": "workspace:*",
+    "fastify": "catalog:",
+    "vitest": "catalog:"
+  },
+  "devDependencies": {
+    "tsx": "catalog:"
+  }
+}
