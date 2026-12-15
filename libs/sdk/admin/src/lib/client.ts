@@ -190,6 +190,16 @@ interface LooseRequest {
  *
  * @throws AdminConfigurationError when an option cannot work: nothing is sent then
  */
+/**
+ * Whether `id` names a security operation of the admin API: one that waits
+ * for a human approval before it runs (ADR-019 Decision 7). `false` for any
+ * other operation, and for an id that is no operation at all.
+ */
+export function isSecurityOperation(id: string): id is AdminOperationId {
+  if (!Object.hasOwn(OPERATIONS, id)) return false;
+  return (OPERATIONS as Readonly<Record<string, OperationInfo>>)[id]?.security === true;
+}
+
 export function createAdminClient(options: AdminClientOptions): AdminClient {
   if (typeof options !== 'object' || options === null) {
     throw new AdminConfigurationError('invalid_config', 'createAdminClient needs its options');

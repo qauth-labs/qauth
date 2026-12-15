@@ -13,7 +13,7 @@ import {
   problem,
   TOKEN_ENDPOINT,
 } from '../testing/fake-admin-server';
-import { type AdminClient, createAdminClient } from './client';
+import { type AdminClient, createAdminClient, isSecurityOperation } from './client';
 import { generateDpopKey } from './dpop';
 import { AdminApiError, AdminResponseError, ApprovalError } from './errors';
 import { pages, paginate } from './pagination';
@@ -501,5 +501,20 @@ describe('waitForApproval', () => {
     await expect(
       client.waitForApproval('x', { realmId: OPERATOR_REALM_ID, timeoutMs: -1 })
     ).rejects.toMatchObject({ code: 'invalid_config' });
+  });
+});
+
+describe('isSecurityOperation', () => {
+  it('says which operations wait for a human approval', () => {
+    expect(isSecurityOperation('clients.create')).toBe(true);
+    expect(isSecurityOperation('approvals.create')).toBe(true);
+    expect(isSecurityOperation('realms.get')).toBe(false);
+    expect(isSecurityOperation('serverInfo.get')).toBe(false);
+  });
+
+  it('is false for an id that is no operation, inherited names included', () => {
+    for (const id of ['nothing.here', '', 'toString', '__proto__', 'constructor']) {
+      expect(isSecurityOperation(id), id).toBe(false);
+    }
   });
 });

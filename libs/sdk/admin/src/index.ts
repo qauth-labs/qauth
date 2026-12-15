@@ -27,6 +27,7 @@ export {
   type AdminClient,
   type AdminClientOptions,
   createAdminClient,
+  isSecurityOperation,
   type WaitForApprovalOptions,
 } from './lib/client.js';
 export {
