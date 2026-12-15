@@ -47,6 +47,7 @@ adds no name here, only a function of `AdminClient` and an entry of
 - `FiledApproval` (type)
 - `generateDpopKey`
 - `importDpopKey`
+- `isSecurityOperation`
 - `ListOperation` (type)
 - `ListRequest` (type)
 - `OperationData` (type)
