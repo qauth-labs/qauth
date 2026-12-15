@@ -18,6 +18,12 @@
       "statement": "drop-constraint",
       "reason": "Replaces roles_oauth_client_id_oauth_clients_id_fk (ON DELETE SET NULL, which would turn a deleted client's roles into realm roles) with roles_client_realm_fk, in the same transaction: the client must be of the role's realm and deleting it deletes its roles. No release writes a role, so no row loses a check it had.",
       "issue": "#1324"
+    },
+    {
+      "migration": "0104_users_end_unclaimed.sql",
+      "statement": "drop-constraint",
+      "reason": "Drops audit_logs_user_id_users_id_fk so an audit row keeps the id of a deleted account rather than NULL (ADR-017 Decision 8: the end of an unclaimed account keeps its audit rows and their old id). The old release writes audit_logs.user_id only for an account that exists, and reads it through an inner join on users, which drops a deleted account's rows as it dropped their NULLs before. No value the old release writes or reads changes meaning.",
+      "issue": "#641"
     }
   ]
 }

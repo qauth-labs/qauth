@@ -117,18 +117,18 @@ describe('createUsersRepository — malformed ids', () => {
 
     // The recording database returns no row: the account is not unclaimed.
     await expect(users.lockUnclaimed(REALM_ID, id, 'ada@example.com', db)).resolves.toBe(false);
-    await expect(users.endUnclaimed(REALM_ID, id, 'ada@example.com', db)).resolves.toBe(false);
+    await expect(users.endUnclaimed(REALM_ID, id, 'ada@example.com', db)).resolves.toBeNull();
     // A malformed id reaches no function.
     await expect(users.lockUnclaimed(REALM_ID, 'not-an-id', 'ada@example.com', db)).resolves.toBe(
       false
     );
-    await expect(users.endUnclaimed(REALM_ID, 'not-an-id', 'ada@example.com', db)).resolves.toBe(
-      false
-    );
+    await expect(
+      users.endUnclaimed(REALM_ID, 'not-an-id', 'ada@example.com', db)
+    ).resolves.toBeNull();
 
     expect(queries.map((query) => query.text)).toEqual([
       'select "id" from "users_lock_unclaimed"($1::uuid, $2::uuid, $3::varchar)',
-      'select "id" from "users_end_unclaimed"($1::uuid, $2::uuid, $3::varchar)',
+      'select "id", "successor" from "users_end_unclaimed"($1::uuid, $2::uuid, $3::varchar)',
     ]);
     for (const query of queries) expect(query.values).toEqual([REALM_ID, id, 'ada@example.com']);
   });

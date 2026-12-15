@@ -122,7 +122,8 @@ describe('migration 0104 (the end of an unclaimed account)', () => {
       expect(body, name).toContain('SET search_path = pg_catalog, pg_temp');
       const unqualified = [
         ...body.matchAll(
-          /\b(?<!DISTINCT )(?:FROM|INTO|UPDATE|JOIN)\s+(?!public\.)("?[a-z_]+"?)\b(?!\s*\()/g
+          // `INTO v_…` stores a row in a PL/pgSQL variable: no table.
+          /\b(?<!DISTINCT )(?:FROM|INTO|UPDATE|JOIN)\s+(?!public\.)(?!v_)("?[a-z_]+"?)\b(?!\s*\()/g
         ),
       ].map((match) => match[1]);
       expect(unqualified, name).toEqual([]);
@@ -146,5 +147,8 @@ describe('migration 0104 (the end of an unclaimed account)', () => {
     expect(end).toContain('k."realm_id" = p_realm_id AND k."developer_id" = p_user_id');
     expect(end).toContain('o."realm_id" = p_realm_id AND o."developer_id" = p_user_id');
     expect(end).toContain('u."realm_id" = p_realm_id AND u."id" = p_user_id');
+    // The successor's id is the database's, as every account's is.
+    expect(end).toContain('RETURNS TABLE ("id" uuid, "successor" uuid)');
+    expect(end).toContain('"successor" := uuidv7();');
   });
 });

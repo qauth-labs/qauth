@@ -26,8 +26,9 @@
 -- `developer_id` would only be set null), and the account, whose cascades
 -- remove its credentials of every type, recovery codes, consents, attributes,
 -- upstream identities, sessions, refresh tokens, codes, required actions and
--- session epoch. It answers the account's id, or no row when it deleted
--- nothing.
+-- session epoch. It answers the account's id and `successor`, a new
+-- `uuidv7()` the address's new account takes, as every account's id is
+-- allotted by the database; or no row when it deleted nothing.
 --
 -- Both are SECURITY DEFINER: the web role holds no DELETE on `users`,
 -- `oauth_clients` or `api_keys`, and no UPDATE a locking clause on
@@ -82,12 +83,14 @@ CREATE FUNCTION "users_end_unclaimed"(
   p_user_id uuid,
   p_identifier varchar
 )
-RETURNS TABLE ("id" uuid)
+RETURNS TABLE ("id" uuid, "successor" uuid)
 LANGUAGE plpgsql
 VOLATILE
 SECURITY DEFINER
 SET search_path = pg_catalog, pg_temp
 AS $$
+DECLARE
+  v_ended uuid;
 BEGIN
   IF NOT EXISTS (
     SELECT 1
@@ -120,10 +123,15 @@ BEGIN
    WHERE k."realm_id" = p_realm_id AND k."developer_id" = p_user_id;
   DELETE FROM public."oauth_clients" o
    WHERE o."realm_id" = p_realm_id AND o."developer_id" = p_user_id;
-  RETURN QUERY
-    DELETE FROM public."users" u
-     WHERE u."realm_id" = p_realm_id AND u."id" = p_user_id
-    RETURNING u."id";
+  DELETE FROM public."users" u
+   WHERE u."realm_id" = p_realm_id AND u."id" = p_user_id
+  RETURNING u."id" INTO v_ended;
+  IF v_ended IS NULL THEN
+    RETURN;
+  END IF;
+  "id" := v_ended;
+  "successor" := uuidv7();
+  RETURN NEXT;
 END;
 $$;--> statement-breakpoint
 REVOKE ALL ON FUNCTION "users_end_unclaimed"(uuid, uuid, varchar) FROM PUBLIC;

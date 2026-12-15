@@ -399,9 +399,15 @@ export interface UsersRepository extends Omit<
    * {@link lockUnclaimed} in the same transaction, once the account's
    * sessions are ended.
    *
-   * @returns whether it ended the account
+   * @returns the successor, a new `uuidv7()` the address's new account takes,
+   *   once it ended the account; `null` when it ended nothing
    */
-  endUnclaimed(realmId: string, id: string, identifier: string, tx: DbClient): Promise<boolean>;
+  endUnclaimed(
+    realmId: string,
+    id: string,
+    identifier: string,
+    tx: DbClient
+  ): Promise<string | null>;
   /**
    * A page of the realm's accounts for the admin API's list (#1322), newest
    * first by `created_at` and then `id`, kept by `filter`. Never another
@@ -751,12 +757,12 @@ export function createUsersRepository(defaultDb: DbClient): UsersRepository {
       id: string,
       identifier: string,
       tx: DbClient
-    ): Promise<boolean> {
-      if (!isUserIdShape(id)) return false;
-      const { rows } = await tx.execute<{ id: string }>(
-        sql`select "id" from "users_end_unclaimed"(${realmId}::uuid, ${id}::uuid, ${identifier}::varchar)`
+    ): Promise<string | null> {
+      if (!isUserIdShape(id)) return null;
+      const { rows } = await tx.execute<{ id: string; successor: string }>(
+        sql`select "id", "successor" from "users_end_unclaimed"(${realmId}::uuid, ${id}::uuid, ${identifier}::varchar)`
       );
-      return rows.length > 0;
+      return rows[0]?.successor ?? null;
     },
 
     async pageForAdmin(

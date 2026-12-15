@@ -159,13 +159,20 @@ describe("the end of an unclaimed account's functions (real Postgres, #641)", ()
     return db().transaction(async (tx) => work(tx));
   }
 
-  /** Lock, then end, in one transaction, as the hosted pages' adapter runs them. */
+  /** Lock, then end, in one transaction, as the hosted pages' adapter runs them: whether each did. */
   async function end(realmId: string, id: string, address: string): Promise<[boolean, boolean]> {
     const users = createUsersRepository(db());
     return inTransaction(async (tx) => {
       const locked = await users.lockUnclaimed(realmId, id, address, tx);
-      const ended = await users.endUnclaimed(realmId, id, address, tx);
-      return [locked, ended];
+      const successor = await users.endUnclaimed(realmId, id, address, tx);
+      if (successor !== null) {
+        // The database's own uuidv7(), never the ended account's id.
+        expect(successor).toMatch(
+          /^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/
+        );
+        expect(successor).not.toBe(id);
+      }
+      return [locked, successor !== null];
     });
   }
 
@@ -299,7 +306,7 @@ describe("the end of an unclaimed account's functions (real Postgres, #641)", ()
       await inTransaction(async (tx) =>
         users.endUnclaimed(realmId, account.id, account.address, tx)
       )
-    ).toBe(false);
+    ).toBeNull();
     expect(await users.findById(realmId, account.id)).toBeDefined();
   });
 
@@ -334,7 +341,7 @@ describe("the end of an unclaimed account's functions (real Postgres, #641)", ()
       expect(settled).toBe(false);
 
       const ended = await locker.query(
-        'SELECT "id" FROM "users_end_unclaimed"($1::uuid, $2::uuid, $3::varchar)',
+        'SELECT "id", "successor" FROM "users_end_unclaimed"($1::uuid, $2::uuid, $3::varchar)',
         [realmId, account.id, account.address]
       );
       expect(ended.rows).toHaveLength(1);
