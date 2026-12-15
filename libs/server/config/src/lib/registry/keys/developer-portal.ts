@@ -28,7 +28,7 @@ export const DEVELOPER_PORTAL_KEYS = defineKeys([
     owner: 'developer-portal',
     default: null,
     since: '0.3.0',
-    docs: "The issuer of the realm the developer portal signs developers in to, exactly as its discovery document names it, an `https` URL or `http` on a loopback host; set it with `PORTAL_CLIENT_KEY_FILE` and `PORTAL_URL`, or none of the three, and without them the portal signs nobody in and its sign-in page says so.",
+    docs: 'The issuer of the realm the developer portal signs developers in to, exactly as its discovery document names it, an `https` URL or `http` on a loopback host; set it with `PORTAL_CLIENT_KEY_FILE` and `PORTAL_URL`, or none of the three, and without them the portal signs nobody in and its sign-in page says so.',
   },
   {
     name: 'PORTAL_CLIENT_ID',
