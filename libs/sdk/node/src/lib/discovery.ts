@@ -111,12 +111,20 @@ export class DiscoveryCache {
   #cached: { metadata: AuthorizationServerMetadata; until: number } | undefined;
   #inFlight: Promise<AuthorizationServerMetadata> | undefined;
 
-  constructor(
-    private readonly issuer: string,
-    private readonly requireJwks: boolean,
-    private readonly ttlSeconds: number,
-    private readonly limits: HttpLimits
-  ) {}
+  // Fields assigned in the constructor, not parameter properties: an app
+  // that compiles this source with `erasableSyntaxOnly` (the admin console
+  // does) cannot strip those.
+  private readonly issuer: string;
+  private readonly requireJwks: boolean;
+  private readonly ttlSeconds: number;
+  private readonly limits: HttpLimits;
+
+  constructor(issuer: string, requireJwks: boolean, ttlSeconds: number, limits: HttpLimits) {
+    this.issuer = issuer;
+    this.requireJwks = requireJwks;
+    this.ttlSeconds = ttlSeconds;
+    this.limits = limits;
+  }
 
   /** The metadata, from the cache while it is fresh. */
   async get(): Promise<AuthorizationServerMetadata> {
