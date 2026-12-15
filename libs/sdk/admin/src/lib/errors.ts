@@ -78,7 +78,9 @@ export type TokenErrorCode =
   /** The token endpoint answered something that is not a DPoP-bound access token. */
   | 'invalid_token_response'
   /** A workload token given as a string was exchanged already; give a function that gets a fresh one. */
-  | 'workload_token_spent';
+  | 'workload_token_spent'
+  /** The function given as `auth.workloadToken` gave no token within the client's `timeoutMs`. */
+  | 'workload_token_timeout';
 
 /** The admin token could not be had: discovery, the token endpoint, or its answer. */
 export class AdminTokenError extends AdminError {

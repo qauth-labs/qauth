@@ -153,9 +153,10 @@ if (outcome.kind === 'pendingApproval') {
   change, as quoted text.
 - `waitForApproval(id, { realmId, timeoutMs, intervalMs, signal })` reads the
   approval every 5 seconds until a human approves it, and resolves to it. It
-  rejects with an `ApprovalError` whose `reason` is `timeout` when it is still
-  pending after `timeoutMs` (5 minutes by default, as long as an approval
-  lives), or `denied`, `cancelled`, `expired` or `consumed`.
+  rejects with an `ApprovalError` whose `reason` is `timeout` when it is not
+  approved within `timeoutMs` (5 minutes by default, as long as an approval
+  lives): a read still running at that time is ended too. It rejects with
+  `denied`, `cancelled`, `expired` or `consumed` when the approval closed.
 - `retry()` sends the same request with the approval in `QAuth-Approval`. The
   operation runs once; an approval approves only the request it was filed
   for, and `retry()` rejects with `ApprovalError` `mismatch` when the approval
@@ -192,15 +193,21 @@ that wraps it is walked as a list, until a `null` cursor that never comes.
 
 ## Errors
 
-Every error is an `AdminError`:
+Every error the client makes is an `AdminError`:
 
-| Error                     | When                                                                                                                                                                                |
-| ------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `AdminConfigurationError` | The options cannot work: `code` is `invalid_config`, `unsupported_alg` or `insecure_url`. Thrown before anything is sent.                                                           |
-| `AdminTokenError`         | No admin token: discovery failed, the token endpoint refused (`error`, `errorDescription`), its answer was not a DPoP-bound token, or a workload token given as a string was spent. |
-| `AdminApiError`           | The API refused a call: `status`, the problem's `code` (such as `forbidden`), `title`, `detail`, the fields at fault in `errors`, and `traceId`.                                    |
-| `AdminResponseError`      | An answer the client cannot read: a redirect, which it never follows, a status the API does not declare, or a body that is not JSON.                                                |
-| `ApprovalError`           | An approval that lets the operation not run: `reason`, `approvalId`, `realmId`.                                                                                                     |
+| Error                     | When                                                                                                                                                                                                                                             |
+| ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `AdminConfigurationError` | The options cannot work: `code` is `invalid_config`, `unsupported_alg` or `insecure_url`. Thrown before anything is sent.                                                                                                                        |
+| `AdminTokenError`         | No admin token: discovery failed, the token endpoint refused (`error`, `errorDescription`), its answer was not a DPoP-bound token, a workload token given as a string was spent, or the function given for it did not answer within `timeoutMs`. |
+| `AdminApiError`           | The API refused a call: `status`, the problem's `code` (such as `forbidden`), `title`, `detail`, the fields at fault in `errors`, and `traceId`.                                                                                                 |
+| `AdminResponseError`      | An answer the client cannot read: a redirect, which it never follows, a status the API does not declare, or a body that is not JSON.                                                                                                             |
+| `ApprovalError`           | An approval that lets the operation not run: `reason`, `approvalId`, `realmId`.                                                                                                                                                                  |
+
+Three failures are not the client's own and pass through as they are: an
+abort rejects with the signal's reason, as `fetch` does; a network failure
+rejects with the error `fetch` gave; and a request the operation cannot take
+(a missing path parameter, an approval for an operation that takes none)
+throws a `TypeError` before anything is sent.
 
 `traceId` is the id under which the server logged the request: quote it to an
 operator. No error holds a token, a proof, an assertion, a workload token or

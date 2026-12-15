@@ -216,7 +216,10 @@ function formOf(fields: Record<string, string>, secrets: readonly string[]): Req
  * token can be asked for again, and what to note once the endpoint issued a
  * token for a form.
  */
-function formSourceOf(auth: AdminAuth): {
+function formSourceOf(
+  auth: AdminAuth,
+  timeoutMs: number
+): {
   form: FormSource;
   renewable: () => boolean;
   issued: () => void;
@@ -273,7 +276,7 @@ function formSourceOf(auth: AdminAuth): {
             'the admin token is due, and the workload token was exchanged already: give auth.workloadToken as a function that gets a fresh one'
           );
         }
-        const token = typeof given === 'function' ? await given() : given;
+        const token = typeof given === 'function' ? await workloadTokenOf(given, timeoutMs) : given;
         if (typeof token !== 'string' || token === '') {
           throw new AdminConfigurationError(
             'invalid_config',
@@ -298,6 +301,31 @@ function formSourceOf(auth: AdminAuth): {
     'invalid_config',
     'auth.method is private_key_jwt or workload_token'
   );
+}
+
+/**
+ * What `get` answers within `ms`: the admin token is asked for once for every
+ * caller, so a function that never answers must not hold every later call.
+ */
+async function workloadTokenOf(get: () => unknown, ms: number): Promise<unknown> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<never>((_, reject) => {
+    timer = setTimeout(
+      () =>
+        reject(
+          tokenError(
+            'workload_token_timeout',
+            `auth.workloadToken gave no workload token within ${ms} ms`
+          )
+        ),
+      ms
+    );
+  });
+  try {
+    return await Promise.race([Promise.resolve().then(get), late]);
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 function tokenError(
@@ -424,7 +452,7 @@ async function heldTokenOf(response: Response, secrets: readonly string[]): Prom
 
 /** The admin token source of `auth`; throws an {@link AdminConfigurationError} for one that cannot work. */
 export function tokenSourceOf(auth: AdminAuth, context: HttpContext): TokenSource {
-  const { form, renewable, issued } = formSourceOf(auth);
+  const { form, renewable, issued } = formSourceOf(auth, context.timeoutMs);
   const issuer = issuerOf(auth.issuer, 'auth.issuer');
   let endpoint: string | undefined;
   let held: HeldToken | undefined;

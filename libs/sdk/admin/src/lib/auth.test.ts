@@ -185,7 +185,7 @@ describe('private_key_jwt', () => {
 });
 
 describe('workload_token', () => {
-  const workloadAuth = (workloadToken: string | (() => string)) =>
+  const workloadAuth = (workloadToken: string | (() => string | Promise<string>)) =>
     ({
       method: 'workload_token',
       issuer: ISSUER,
@@ -241,6 +241,49 @@ describe('workload_token', () => {
     await expect(listRealms(client)).rejects.toMatchObject({ code: 'token_refused', status: 503 });
     await expect(listRealms(client)).resolves.toMatchObject({ kind: 'done', status: 200 });
     expect(tokenCalls()).toHaveLength(2);
+  });
+
+  it('ends a caller’s wait for the admin token at its abort, and asks for the token once for the others', async () => {
+    let release: (token: string) => void = () => undefined;
+    const source = vi.fn(
+      () =>
+        new Promise<string>((resolve) => {
+          release = resolve;
+        })
+    );
+    const client = clientWith(workloadAuth(source));
+    const controller = new AbortController();
+    const aborted = client.realms.list(
+      { path: { realmId: OPERATOR_REALM_ID } },
+      { signal: controller.signal }
+    );
+    const waiting = listRealms(client);
+    await vi.waitFor(() => expect(source).toHaveBeenCalledTimes(1));
+    controller.abort(new Error('stopped'));
+    await expect(aborted).rejects.toThrow('stopped');
+    release(WORKLOAD_TOKEN);
+    await expect(waiting).resolves.toMatchObject({ kind: 'done', status: 200 });
+    expect(source).toHaveBeenCalledTimes(1);
+  });
+
+  it('gives up on a workload token function that does not answer within timeoutMs, and asks again next time', async () => {
+    let asked = 0;
+    const source = () => {
+      asked += 1;
+      return asked === 1 ? new Promise<string>(() => undefined) : WORKLOAD_TOKEN;
+    };
+    const client = createAdminClient({
+      baseUrl: ADMIN_URL,
+      auth: workloadAuth(source),
+      fetch: server.fetch,
+      timeoutMs: 50,
+    });
+    await expect(listRealms(client)).rejects.toMatchObject({
+      name: 'AdminTokenError',
+      code: 'workload_token_timeout',
+    });
+    await expect(listRealms(client)).resolves.toMatchObject({ kind: 'done', status: 200 });
+    expect(asked).toBe(2);
   });
 
   it('asks the function for a fresh workload token each time', async () => {

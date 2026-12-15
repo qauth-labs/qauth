@@ -150,6 +150,29 @@ function sleep(ms: number, signal: AbortSignal | undefined): Promise<void> {
   });
 }
 
+/** What `promise` settles to, or the abort of `signal` first: the work behind `promise` goes on for whoever else waits on it. */
+function untilAborted<T>(promise: Promise<T>, signal: AbortSignal | undefined): Promise<T> {
+  if (signal === undefined) return promise;
+  if (signal.aborted) return Promise.reject(signal.reason);
+  return new Promise((resolve, reject) => {
+    const onAbort = () => reject(signal.reason);
+    signal.addEventListener('abort', onAbort, { once: true });
+    promise.then(
+      (value) => {
+        signal.removeEventListener('abort', onAbort);
+        resolve(value);
+      },
+      (error: unknown) => {
+        signal.removeEventListener('abort', onAbort);
+        reject(error);
+      }
+    );
+  });
+}
+
+/** The longest delay a timer takes (2^31 - 1 ms): a longer one fires at once. */
+const MAX_TIMER_MS = 2_147_483_647;
+
 /** The request members a call reads. */
 interface LooseRequest {
   readonly path?: Record<string, unknown>;
@@ -227,7 +250,8 @@ export function createAdminClient(options: AdminClientOptions): AdminClient {
     const body = hasBody ? JSON.stringify(loose.body) : undefined;
 
     for (let attempt = 0; ; attempt += 1) {
-      const accessToken = await tokens.current();
+      // The token is shared: a caller's abort ends its own wait, not the request.
+      const accessToken = await untilAborted(tokens.current(), init?.signal);
       const { response, secrets } = await sendWithProof(http, {
         method: info.method,
         url,
@@ -404,20 +428,34 @@ export function createAdminClient(options: AdminClientOptions): AdminClient {
     const interval = positive(waitOptions.intervalMs, 'intervalMs', DEFAULT_APPROVAL_INTERVAL_MS);
     const { realmId, signal } = waitOptions;
     const deadline = Date.now() + timeout;
+    const timedOut = () =>
+      new ApprovalError(
+        'timeout',
+        approvalId,
+        realmId,
+        `the approval ${approvalId} was not approved within ${timeout} ms: nothing ran`
+      );
     for (;;) {
-      const approval = await readApproval(realmId, approvalId, signal);
+      const remaining = Math.ceil(deadline - Date.now());
+      if (remaining <= 0) throw timedOut();
+      // Each read, and its wait for a token, ends at the deadline too.
+      const limit = AbortSignal.timeout(Math.min(remaining, MAX_TIMER_MS));
+      let approval: Approval;
+      try {
+        approval = await readApproval(
+          realmId,
+          approvalId,
+          signal === undefined ? limit : AbortSignal.any([signal, limit])
+        );
+      } catch (error) {
+        if (limit.aborted && !signal?.aborted) throw timedOut();
+        throw error;
+      }
       if (approval.status === 'approved') return approval;
       if (approval.status !== 'pending') throw closed(approval);
-      const remaining = deadline - Date.now();
-      if (remaining <= 0) {
-        throw new ApprovalError(
-          'timeout',
-          approval.id,
-          approval.realmId,
-          `the approval ${approval.id} was still pending after ${timeout} ms: nothing ran`
-        );
-      }
-      await sleep(Math.min(interval, remaining), signal);
+      const left = deadline - Date.now();
+      if (left <= 0) throw timedOut();
+      await sleep(Math.min(interval, left, MAX_TIMER_MS), signal);
     }
   }
 

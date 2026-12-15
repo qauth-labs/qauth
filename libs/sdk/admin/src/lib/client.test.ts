@@ -451,6 +451,39 @@ describe('waitForApproval', () => {
     expect(server.applied).toHaveLength(0);
   });
 
+  it('ends a read that outlasts the wait at the timeout', async () => {
+    const first = await applyImport();
+    if (first.kind !== 'pendingApproval') throw new Error('expected a pending approval');
+    // Its approval reads never answer: only the deadline ends the wait.
+    const stalled = createAdminClient({
+      baseUrl: ADMIN_URL,
+      auth: {
+        method: 'private_key_jwt',
+        issuer: ISSUER,
+        clientId: CLIENT_ID,
+        privateKey: server.clientPrivateJwk,
+        scopes: ['qauth:admin:read', 'qauth:admin:security'],
+      },
+      fetch: (url, init) =>
+        url.includes('/approvals/') && (init.method ?? 'GET') === 'GET'
+          ? new Promise((_, reject) => {
+              init.signal?.addEventListener('abort', () => reject(init.signal?.reason), {
+                once: true,
+              });
+            })
+          : server.fetch(url, init),
+    });
+    const started = Date.now();
+    await expect(
+      stalled.waitForApproval(first.approval.id, {
+        realmId: OPERATOR_REALM_ID,
+        timeoutMs: 80,
+        intervalMs: 10,
+      })
+    ).rejects.toMatchObject({ name: 'ApprovalError', reason: 'timeout' });
+    expect(Date.now() - started).toBeLessThan(1_000);
+  });
+
   it('stops when its signal aborts', async () => {
     const first = await applyImport();
     if (first.kind !== 'pendingApproval') throw new Error('expected a pending approval');
