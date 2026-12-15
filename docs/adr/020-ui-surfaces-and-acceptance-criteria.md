@@ -1,6 +1,6 @@
 # ADR-020: 1.0 UI Surfaces and Acceptance Criteria
 
-**Status:** Accepted 2026-10-11 — records the maintainer's decisions of 2026-10-09 and 2026-10-10, together with the other 1.0 records. Amended 2026-10-19: the component foundation (§6). Amended 2026-10-23: every passkey ceremony runs on the realm origin (§1). Amended 2026-11-12: the sign-in that links an upstream account may use a provider the account already holds (§3); a factor bound after a password-only sign-in is new for a window, with "Not you? Remove it" on the account console (§3). Amended 2026-12-08: the stack spike's result; the ceremony app stays on TanStack Start and renders its pages on the server only (§6). Amended 2026-12-11: a ceremony page's size budget starts from the ceremony app's measured pages, not from the spike's (§6).  
+**Status:** Accepted 2026-10-11 — records the maintainer's decisions of 2026-10-09 and 2026-10-10, together with the other 1.0 records. Amended 2026-10-19: the component foundation (§6). Amended 2026-10-23: every passkey ceremony runs on the realm origin (§1). Amended 2026-11-12: the sign-in that links an upstream account may use a provider the account already holds (§3); a factor bound after a password-only sign-in is new for a window, with "Not you? Remove it" on the account console (§3). Amended 2026-12-08: the stack spike's result; the ceremony app stays on TanStack Start and renders its pages on the server only (§6). Amended 2026-12-11: a ceremony page's size budget starts from the ceremony app's measured pages, not from the spike's (§6). Amended 2026-12-16: a BFF surface holds its own client key, never a realm key (§1).  
 **Date:** 2026-10-10  
 **Authors:** QAuth Team
 
@@ -44,6 +44,15 @@
 > 20%, and that page loads one font. The ceremony app's pages load the design system's three fonts
 > and measure 106 KB, so their budget starts from that measurement: 125 KiB, at most 1 KiB of it
 > script, in at most 6 requests. The fonts stay.
+>
+> **Amended 2026-12-16** (the maintainer's decision of that day, #677): §1 said no surface holds a
+> private key, yet the table gives the account console, the admin console and the developer portal
+> a BFF that keeps tokens server-side, and such a BFF is a confidential client. Each authenticates
+> to the token endpoint with `private_key_jwt`, so it holds that client's key
+> (`ACCOUNT_CONSOLE_CLIENT_KEY_FILE`, `ADMIN_CONSOLE_CLIENT_KEY_FILE`, `PORTAL_CLIENT_KEY_FILE`).
+> §1 now reads: no surface holds a realm key, and a BFF surface holds only its own
+> client key. The admin audience still goes only to `private_key_jwt` clients (#522). ADR-019
+> Decision 5's "the console holds no keys" is about the federation signer's keys and stands.
 
 ## Context
 
@@ -77,8 +86,11 @@ table is the [Appendix](#appendix-inventory).
 
 ### 1. Five surfaces
 
-No surface holds a private key. Each is a separate, replaceable client of public APIs, as ADR-019
-Decision 5 requires.
+No surface holds a realm key, none of the keys ADR-019 Decision 9 keeps per realm. A surface with a
+BFF (the account console, the admin console and the developer portal) holds one private key, its
+own client key: the `private_key_jwt` key it authenticates to the token endpoint with, read from a
+file. Amended 2026-12-16 (maintainer). Each surface is a separate, replaceable client of public
+APIs, as ADR-019 Decision 5 requires.
 
 | Surface          | API                                                                         | Session                                                                 | Runs                                                 |
 | ---------------- | --------------------------------------------------------------------------- | ----------------------------------------------------------------------- | ---------------------------------------------------- |
