@@ -273,6 +273,7 @@ describe('the SETs of mapped event types (#540)', () => {
   const userEnabled = typeOf('user.enabled');
   const userSessionRevoked = typeOf('user.session_revoked');
   const userDeleted = typeOf('user.deleted');
+  const userUnclaimedEnded = typeOf('user.unclaimed_ended');
   const userPasswordReset = typeOf('user.password_reset');
   const userPasswordChanged = typeOf('user.password_changed');
   const userCredentialAdded = typeOf('user.credential_added');
@@ -334,6 +335,11 @@ describe('the SETs of mapped event types (#540)', () => {
     [userDeleted.type]: event(userDeleted.type, {
       category: 'admin',
       actor: { type: 'user', id: '0192a000-0000-7000-8000-0000000000a9' },
+    }),
+    // The first mailbox proof of an address ended its unclaimed account (#641).
+    [userUnclaimedEnded.type]: event(userUnclaimedEnded.type, {
+      client: { id: 'notes-app' },
+      data: { successor: '0192a000-0000-7000-8000-0000000000b2', flow: 'register' },
     }),
     // The owner's password reset (#642), from the client the sign-in was for.
     [userPasswordReset.type]: event(userPasswordReset.type, { client: { id: 'notes-app' } }),
@@ -529,6 +535,22 @@ describe('the SETs of mapped event types (#540)', () => {
         [RISC_ACCOUNT_PURGED]: { event_timestamp: SECONDS, initiating_entity: 'admin' },
       },
     });
+  });
+
+  it('sends the end of an unclaimed account as RISC account-purged about the ended account, never its successor (#641)', async () => {
+    const { outcome, claims, hasSubject } = await signed(SAMPLES[userUnclaimedEnded.type]);
+    expect(outcome).toEqual({ ok: true, statusCode: 202 });
+    expect(hasSubject).toHaveBeenCalledWith(STREAM, { type: 'user', id: USER });
+    expect(claims).toEqual({
+      jti: EVENT_ID,
+      iat: SECONDS,
+      aud: 'receiver',
+      sub_id: { format: 'iss_sub', iss: ISSUER, sub: USER },
+      events: {
+        [RISC_ACCOUNT_PURGED]: { event_timestamp: SECONDS, initiating_entity: 'user' },
+      },
+    });
+    expect(JSON.stringify(claims)).not.toContain('0192a000-0000-7000-8000-0000000000b2');
   });
 
   it('sends the owner’s password reset as CAEP credential-change about the user, by the user (#642)', async () => {
