@@ -3,7 +3,8 @@ import { z } from 'zod';
 /**
  * A client's sessions and refresh families (#625, ADR-020 §3), as the
  * developer API and the admin API show them. A user is an opaque id and the
- * display name of the profile, never an address; a refresh family never
+ * display name of the profile, never an address, and a developer sees the
+ * name only of a user who shared their profile with the client; a refresh family never
  * carries a token's value or its hash; a session never carries where it was
  * used from, when it was last used, nor the other clients it served: a
  * client's developer learns nothing of what its users do elsewhere.
@@ -15,7 +16,9 @@ export const clientSessionUserSchema = z.object({
   displayName: z
     .string()
     .nullable()
-    .describe("The user's name, from the profile; `null` when the account has none."),
+    .describe(
+      "The user's name, from the profile; `null` when the account has none, and, on the developer API, when the user has not shared their profile with the client: their consent to it does not hold the `profile` scope."
+    ),
 });
 
 /** One live refresh family of a client. */

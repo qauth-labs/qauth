@@ -894,7 +894,7 @@ describe('the client operations in the registry (#632)', () => {
       ['clients.refreshFamilies.delete', 'write', [], ['clients.write']],
       ['clients.sessions.list', 'read', [], ['clients.read']],
       ['clients.sessions.delete', 'write', [], ['clients.write']],
-      // Every user of the client loses its access at once (ADR-020 §3, #625).
+      // Every user of the client must sign in to it again (ADR-020 §3, #625).
       ['clients.sessions.revokeAll', 'security', ['bulk-revocation'], ['clients.security']],
     ]);
     for (const [permission, cls] of [

@@ -46,7 +46,15 @@ function harness(options: { developerId?: string | null; clientRealm?: string } 
       ),
     },
     users: {
-      findProfileNames: vi.fn(async () => [{ id: USER, firstName: 'Ada', lastName: 'Lovelace' }]),
+      findProfileNames: vi.fn(async (_realmId: string, ids: readonly string[]) =>
+        ids.includes(USER) ? [{ id: USER, firstName: 'Ada', lastName: 'Lovelace' }] : []
+      ),
+    },
+    // The user shared their profile with the client: their consent holds `profile`.
+    oauthConsents: {
+      listUsersGranting: vi.fn(
+        async (_realmId: string, _clientId: string, ids: readonly string[]) => [...ids]
+      ),
     },
     refreshTokens: {
       pageLiveFamiliesOfClient: vi.fn(async () => [
@@ -230,6 +238,36 @@ describe('what the lists show', () => {
     expect(shown).not.toContain('agent');
     expect(shown).not.toContain('mail');
     expect(shown).not.toContain(OTHER_CLIENT);
+  });
+
+  it('shows a developer the name only of a user who shared their profile with the client', async () => {
+    const { fastify, repositories } = harness();
+    repositories.oauthConsents.listUsersGranting.mockResolvedValue([]);
+
+    const families = await pageClientRefreshFamilies(fastify, developer(), PAGE);
+    const sessions = await pageClientSessions(fastify, developer(), PAGE);
+
+    expect(families.items[0].user).toEqual({ id: USER, displayName: null });
+    expect(sessions.items[0].user).toEqual({ id: USER, displayName: null });
+    expect(repositories.oauthConsents.listUsersGranting).toHaveBeenCalledWith(
+      REALM,
+      CLIENT,
+      [USER],
+      'profile',
+      undefined
+    );
+    // The names of the others are never read.
+    expect(repositories.users.findProfileNames).toHaveBeenCalledWith(REALM, [], undefined);
+  });
+
+  it('shows an admin every user’s name, whatever they shared with the client', async () => {
+    const { fastify, repositories } = harness();
+    repositories.oauthConsents.listUsersGranting.mockResolvedValue([]);
+
+    const page = await pageClientRefreshFamilies(fastify, admin(), PAGE);
+
+    expect(page.items[0].user).toEqual({ id: USER, displayName: 'Ada Lovelace' });
+    expect(repositories.oauthConsents.listUsersGranting).not.toHaveBeenCalled();
   });
 
   it('shows no display name for an account without one', async () => {

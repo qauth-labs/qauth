@@ -1170,13 +1170,14 @@ export interface RefreshTokensRepository {
     tx?: DbClient
   ): Promise<ClientRefreshFamily[]>;
   /**
-   * Revoke one family of a client in the realm (#625): every unrevoked token
-   * of it, expired ones too, under the user's revocation lock, as
+   * Revoke one live family of a client in the realm (#625): every unrevoked,
+   * unexpired token of it, under the user's revocation lock, as
    * {@link revokeFamily} does. A family of another client, or of a client of
-   * another realm, is left alone.
+   * another realm, is left alone, and so is an expired one, which is over
+   * already.
    *
    * @returns Count of rows revoked by this call: 0 when the client holds no
-   *   unrevoked token of that family
+   *   live token of that family
    */
   revokeFamilyOfClient(
     realmId: string,
@@ -1286,6 +1287,19 @@ export interface OAuthConsentsRepository {
   ): Promise<OAuthConsent | undefined>;
   /** List all active consents a user of the realm holds. */
   listActiveForUser(realmId: string, userId: string, tx?: DbClient): Promise<OAuthConsent[]>;
+  /**
+   * The users among `userIds` whose active consent for the client includes
+   * `scope` (#625): those who shared what the scope releases with it, such
+   * as their name with `profile`. Ids of another realm, or with no such
+   * consent, are left out.
+   */
+  listUsersGranting(
+    realmId: string,
+    oauthClientId: string,
+    userIds: readonly string[],
+    scope: string,
+    tx?: DbClient
+  ): Promise<string[]>;
   /**
    * List all active consents for a user *with* their client metadata joined
    * in a single query. Used by the revocation UI to render client name and

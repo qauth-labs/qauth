@@ -29,12 +29,16 @@ import { emitUserEvent, type UserEventOptions } from './user-events';
  * and to every other client the session served, so a developer's revocation
  * never reaches past their own client. Revoking all does that for every
  * session and revokes every refresh family of the client: every user of the
- * client loses its access at once, which is why the admin API makes it a
+ * client must sign in to it again, which is why the admin API makes it a
  * security operation and the developer API asks for a typed confirmation.
+ * Each revocation takes the refresh tokens away at once; an access token
+ * already issued runs out within its lifetime, as after a consent's
+ * revocation.
  *
  * No answer carries a token, a hash, an address, where a session was used
  * from or another client it served: a user is an opaque id and the display
- * name of the profile.
+ * name of the profile, which a developer sees only when the user shared
+ * their profile with the client (`displayNames`).
  */
 
 type Repositories = FastifyInstance['repositories'];
@@ -81,6 +85,9 @@ export const CLIENT_ACCESS_REVOKE_REASON = 'client_access_revoked';
 /** How many sessions one statement of a revocation of all ends. */
 const END_ALL_BATCH = 500;
 
+/** The scope that releases a user's name to a client (OIDC Core §5.4). */
+const PROFILE_SCOPE = 'profile';
+
 /** The most an event's count says: its schema's bound. */
 const EVENT_COUNT_MAX = 1_000_000;
 
@@ -120,14 +127,30 @@ async function targetClient(
   return { id: row.id, realmId: row.realmId, clientId: row.clientId };
 }
 
-/** The display names of the users `ids` of the realm, by id. */
+/**
+ * The display names of the users `ids` of the client's realm, by id. An admin
+ * sees every user's. A developer sees only the names their users shared with
+ * the client: those whose consent to it includes `profile`, the scope that
+ * releases the name in a token. Any other user is an id alone.
+ */
 async function displayNames(
   fastify: FastifyInstance,
-  realmId: string,
+  client: TargetClient,
+  caller: ClientSessionsCaller,
   ids: readonly string[],
   tx: DbTransaction | undefined
 ): Promise<ReadonlyMap<string, string | null>> {
-  const rows = await fastify.repositories.users.findProfileNames(realmId, ids, tx);
+  const shown =
+    caller.kind === 'admin'
+      ? ids
+      : await fastify.repositories.oauthConsents.listUsersGranting(
+          client.realmId,
+          client.id,
+          ids,
+          PROFILE_SCOPE,
+          tx
+        );
+  const rows = await fastify.repositories.users.findProfileNames(client.realmId, shown, tx);
   return new Map(rows.map((row) => [row.id, resolveDisplayName(row) ?? null]));
 }
 
@@ -194,7 +217,8 @@ export async function pageClientRefreshFamilies(
   );
   const names = await displayNames(
     fastify,
-    client.realmId,
+    client,
+    target.caller,
     listed.items.map((row) => row.userId),
     target.tx
   );
@@ -247,7 +271,8 @@ export async function pageClientSessions(
   );
   const names = await displayNames(
     fastify,
-    client.realmId,
+    client,
+    target.caller,
     listed.items.map((row) => row.session.userId),
     target.tx
   );
@@ -272,7 +297,7 @@ export async function pageClientSessions(
  * answers `invalid_grant` from then on. Records `client.access_revoked`.
  *
  * @throws NotFoundError for a client the caller may not act on, and for a
- *   family the client holds no unrevoked token of
+ *   family the client holds no live (unrevoked, unexpired) token of
  */
 export async function revokeClientRefreshFamily(
   fastify: FastifyInstance,

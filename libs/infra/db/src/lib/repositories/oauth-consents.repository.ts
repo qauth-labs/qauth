@@ -1,5 +1,5 @@
 import { NotFoundError } from '@qauth-labs/shared-errors';
-import { and, desc, eq, isNull, lt } from 'drizzle-orm';
+import { and, desc, eq, inArray, isNull, lt, sql } from 'drizzle-orm';
 
 import type {
   KeysetPage,
@@ -77,6 +77,30 @@ export function createOAuthConsentsRepository(defaultDb: DbClient): OAuthConsent
         .where(activeConsentOf(realmId, userId, oauthClientId))
         .limit(1);
       return row;
+    },
+
+    async listUsersGranting(
+      realmId: string,
+      oauthClientId: string,
+      userIds: readonly string[],
+      scope: string,
+      tx?: DbClient
+    ): Promise<string[]> {
+      if (userIds.length === 0) return [];
+      const invoker = tx ?? defaultDb;
+      const rows = await invoker
+        .select({ userId: oauthConsents.userId })
+        .from(oauthConsents)
+        .where(
+          and(
+            eq(oauthConsents.realmId, realmId),
+            eq(oauthConsents.oauthClientId, oauthClientId),
+            isNull(oauthConsents.revokedAt),
+            inArray(oauthConsents.userId, [...new Set(userIds)]),
+            sql`${oauthConsents.scopes} @> ${JSON.stringify([scope])}::jsonb`
+          )
+        );
+      return rows.map((row) => row.userId);
     },
 
     async findActiveForShare(

@@ -90,8 +90,8 @@ import {
  *   `clients.sessions.delete` ends the client's part of one session: each
  *   only takes access away from one user, a write (`clients.write`).
  *   `clients.sessions.revokeAll` revokes every family and ends the client's
- *   part of every session at once: every user of the client loses its
- *   access, so it is a security operation with the effect `bulk-revocation`
+ *   part of every session at once: every user of the client must sign in
+ *   to it again, so it is a security operation with the effect `bulk-revocation`
  *   on every request (ADR-020 §3, `admin-operations-reserved.ts`), filed
  *   against the client's version.
  * - Every change of a client that holds an admin scope (`qauth:admin:*`) is

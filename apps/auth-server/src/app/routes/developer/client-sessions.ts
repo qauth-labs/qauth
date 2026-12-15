@@ -33,8 +33,9 @@ import {
  *
  * A client owned by another developer is 404 (ADR-012). The service
  * (`helpers/client-sessions.ts`) decides who may act on which client, and is
- * the admin API's too. A user is shown by id and display name, never by
- * address; no answer carries a token or a hash.
+ * the admin API's too. A user is shown by id and, when they shared their
+ * profile with the client, display name, never by address; no answer
+ * carries a token or a hash.
  */
 
 const clientParamsSchema = z.object({ clientId: z.uuid() });
@@ -85,7 +86,7 @@ export function registerDeveloperClientSessionRoutes(fastify: FastifyInstance): 
       schema: {
         operationId: 'developer.clients.refreshFamilies.list',
         description:
-          "List the live refresh families of one of the token's developer's clients, newest first, one page at a time: each one's id, its user (an opaque id and the profile's display name), its scopes, when it started, when the client last refreshed it and when its refresh token expires. Never a token's value or its hash. A client of another developer is 404.",
+          "List the live refresh families of one of the token's developer's clients, newest first, one page at a time: each one's id, its user (an opaque id, and the profile's display name when the user shared their profile with the client), its scopes, when it started, when the client last refreshed it and when its refresh token expires. Never a token's value or its hash. A client of another developer is 404.",
         tags: TAGS,
         security: familyTokenSecurity(),
         'x-qauth-stability': 'stable',
@@ -115,7 +116,7 @@ export function registerDeveloperClientSessionRoutes(fastify: FastifyInstance): 
       schema: {
         operationId: 'developer.clients.refreshFamilies.delete',
         description:
-          "Revoke one refresh family of one of the token's developer's clients: each of its refresh tokens answers `invalid_grant` from then on. The user stays signed in to QAuth and to other clients. A family the client holds no live token of, and a client of another developer, are 404.",
+          "Revoke one refresh family of one of the token's developer's clients: each of its refresh tokens answers `invalid_grant` from then on. The user stays signed in to QAuth and to other clients. A family the client holds no live (unrevoked, unexpired) token of, and a client of another developer, are 404.",
         tags: TAGS,
         security: familyTokenSecurity(),
         'x-qauth-stability': 'stable',
@@ -145,7 +146,7 @@ export function registerDeveloperClientSessionRoutes(fastify: FastifyInstance): 
       schema: {
         operationId: 'developer.clients.sessions.list',
         description:
-          "List the browser sessions that signed a user in to one of the token's developer's clients and are not revoked, newest first, one page at a time: each one's id (the `sid` of the client's ID tokens), its user (an opaque id and the profile's display name), when the user signed in, when the session first signed them in to the client and when it ends. Never where it was used from, nor the other clients it served. A client of another developer is 404.",
+          "List the browser sessions that signed a user in to one of the token's developer's clients and are not revoked, newest first, one page at a time: each one's id (the `sid` of the client's ID tokens), its user (an opaque id, and the profile's display name when the user shared their profile with the client), when the user signed in, when the session first signed them in to the client and when it ends. Never where it was used from, nor the other clients it served. A client of another developer is 404.",
         tags: TAGS,
         security: familyTokenSecurity(),
         'x-qauth-stability': 'stable',

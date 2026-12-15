@@ -783,7 +783,11 @@ export function createRefreshTokensRepository(defaultDb: DbClient): RefreshToken
         const updated = await invoker
           .update(refreshTokens)
           .set({ revoked: true, revokedAt: Date.now(), revokedReason: reason })
-          .where(and(ofClient, eq(refreshTokens.revoked, false)))
+          // Live tokens only, as the list shows them: an expired family is
+          // over already and answers as one the client does not hold.
+          .where(
+            and(ofClient, eq(refreshTokens.revoked, false), gt(refreshTokens.expiresAt, Date.now()))
+          )
           .returning({ id: refreshTokens.id });
         return updated.length;
       };

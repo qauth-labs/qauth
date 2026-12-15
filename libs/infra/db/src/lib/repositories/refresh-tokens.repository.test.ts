@@ -521,6 +521,8 @@ describe("a client's refresh families (#625)", () => {
       '"refresh_tokens"."oauth_client_id" in (select "id" from "oauth_clients" where ("oauth_clients"."id" = $'
     );
     expect(update).toContain('"oauth_clients"."realm_id" = $');
+    // An expired family is over already: only a live token is revoked.
+    expect(update).toContain('"refresh_tokens"."expires_at" > $');
   });
 
   it("revokes the client's families of one sign-in, by its auth_time or its session's links", async () => {

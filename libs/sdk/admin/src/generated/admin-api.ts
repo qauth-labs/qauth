@@ -1044,7 +1044,7 @@ export interface AdminOperations {
         user: {
           /** The user's id: the `sub` of the tokens the client was issued. */
           id: string;
-          /** The user's name, from the profile; `null` when the account has none. */
+          /** The user's name, from the profile; `null` when the account has none, and, on the developer API, when the user has not shared their profile with the client: their consent to it does not hold the `profile` scope. */
           displayName: string | null;
         };
         /** The scopes its live refresh token carries. */
@@ -1082,7 +1082,7 @@ export interface AdminOperations {
         user: {
           /** The user's id: the `sub` of the tokens the client was issued. */
           id: string;
-          /** The user's name, from the profile; `null` when the account has none. */
+          /** The user's name, from the profile; `null` when the account has none, and, on the developer API, when the user has not shared their profile with the client: their consent to it does not hold the `profile` scope. */
           displayName: string | null;
         };
         /** When the user signed in to QAuth with this session. */

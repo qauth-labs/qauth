@@ -169,6 +169,17 @@ function fixtures(app: () => FastifyInstance, stored: string[]) {
     return { familyId: row.familyId, value };
   }
 
+  /** `userId`'s consent to `oauthClientId`, for `scopes`. */
+  async function consent(userId: string, oauthClientId: string, scopes: string[]): Promise<void> {
+    const realm = await defaultRealm();
+    await app().repositories.oauthConsents.create({
+      userId,
+      oauthClientId,
+      realmId: realm.id,
+      scopes,
+    });
+  }
+
   /** A live browser session of `userId` that signed them in to each of `clients`. */
   async function session(userId: string, clients: readonly string[]) {
     const realm = await defaultRealm();
@@ -211,7 +222,7 @@ function fixtures(app: () => FastifyInstance, stored: string[]) {
     return rows;
   }
 
-  return { defaultRealm, account, client, family, session, refresh, revokedState };
+  return { defaultRealm, account, client, consent, family, session, refresh, revokedState };
 }
 
 describe("a client's sessions and refresh families (#625, real containers)", () => {
@@ -253,10 +264,8 @@ describe("a client's sessions and refresh families (#625, real containers)", () 
     return booted.admin;
   }
 
-  const { defaultRealm, account, client, family, session, refresh, revokedState } = fixtures(
-    app,
-    stored
-  );
+  const { defaultRealm, account, client, consent, family, session, refresh, revokedState } =
+    fixtures(app, stored);
 
   /** A developer's token for the developer API, with both of its scopes. */
   async function developerToken(developerId: string): Promise<string> {
@@ -377,9 +386,14 @@ describe("a client's sessions and refresh families (#625, real containers)", () 
   it("lists only the client's own families and sessions, a user by id and display name, and no token, hash or address", async () => {
     const owner = await account();
     const user = await account({ firstName: 'Ada', lastName: 'Lovelace' });
+    // Grace never shared her profile with the client: her consent holds no `profile`.
+    const quiet = await account({ firstName: 'Grace', lastName: 'Hopper' });
     const reports = await client(owner);
     const mail = await client(owner);
+    await consent(user, reports.id, ['openid', 'profile']);
+    await consent(quiet, reports.id, ['openid']);
     const own = await family(user, reports.id);
+    const hers = await family(quiet, reports.id);
     await family(user, mail.id);
     const shared = await session(user, [mail.id, reports.id]);
     await session(user, [mail.id]);
@@ -391,14 +405,24 @@ describe("a client's sessions and refresh families (#625, real containers)", () 
       token
     );
     expect(families.statusCode, families.body).toBe(200);
-    expect(families.json<{ items: FamilyBody[] }>().items).toEqual([
-      expect.objectContaining({
-        familyId: own.familyId,
-        user: { id: user, displayName: 'Ada Lovelace' },
-        scopes: ['openid', 'profile'],
-        lastUsedAt: null,
-      }),
-    ]);
+    const listedFamilies = families.json<{ items: FamilyBody[] }>().items;
+    expect(listedFamilies).toHaveLength(2);
+    expect(listedFamilies).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          familyId: own.familyId,
+          user: { id: user, displayName: 'Ada Lovelace' },
+          scopes: ['openid', 'profile'],
+          lastUsedAt: null,
+        }),
+        // A developer sees only the names their users shared with the client.
+        expect.objectContaining({
+          familyId: hers.familyId,
+          user: { id: quiet, displayName: null },
+        }),
+      ])
+    );
+    expect(families.body).not.toContain('Grace');
     const sessions = await call('GET', `${DEVELOPER}/clients/${reports.id}/sessions`, token);
     expect(sessions.statusCode, sessions.body).toBe(200);
     expect(sessions.json<{ items: SessionBody[] }>().items).toEqual([
@@ -425,9 +449,15 @@ describe("a client's sessions and refresh families (#625, real containers)", () 
       viewer.token
     );
     expect(listed.statusCode, listed.body).toBe(200);
-    expect(listed.json<{ items: FamilyBody[] }>().items.map((item) => item.familyId)).toEqual([
-      own.familyId,
-    ]);
+    const adminFamilies = listed.json<{ items: FamilyBody[] }>().items;
+    expect(adminFamilies.map((item) => item.familyId).sort()).toEqual(
+      [own.familyId, hers.familyId].sort()
+    );
+    // An admin sees every user's name.
+    expect(adminFamilies.find((item) => item.familyId === hers.familyId)?.user).toEqual({
+      id: quiet,
+      displayName: 'Grace Hopper',
+    });
     expect(carriesToken(listed)).toBe(false);
   });
 

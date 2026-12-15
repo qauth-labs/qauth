@@ -1253,7 +1253,7 @@ export const clientRoutes: FastifyPluginAsync = async (fastify) => {
         ...common,
         summary: "Revoke one of a client's refresh families",
         description:
-          "Revokes one of the client's refresh families (#625): each of its refresh tokens answers invalid_grant from then on. The user stays signed in to QAuth and to other clients. A write, which takes one user's access away, needing clients.write. A family the client holds no live token of is 404. It takes no body, or an empty object.",
+          "Revokes one of the client's refresh families (#625): each of its refresh tokens answers invalid_grant from then on. The user stays signed in to QAuth and to other clients. A write, which takes one user's access away, needing clients.write. A family the client holds no live (unrevoked, unexpired) token of is 404. It takes no body, or an empty object.",
         'x-qauth-errors': [400, 401, 403, 404],
         params: familyParams,
         body: emptyBody('AdminClientRefreshFamilyDeleteRequest'),
