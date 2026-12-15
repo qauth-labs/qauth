@@ -55,6 +55,10 @@ export default defineConfig({
       // (`scripts/sdk-release/smoke.mjs`). The SDK's own suite runs the same
       // kit on it (`libs/sdk/plugin-sdk/src/example-plugin.test.ts`).
       'libs/sdk/plugin-sdk/examples/**',
+      // The admin SDK's CI example (#669) likewise: a project of its own,
+      // tested with Node's runner against the packed SDK; the SDK's suite
+      // runs it on the sources (`libs/sdk/admin/src/example.test.ts`).
+      'libs/sdk/admin/examples/**',
     ],
     coverage: {
       provider: 'v8',

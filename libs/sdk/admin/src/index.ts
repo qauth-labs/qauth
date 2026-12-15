@@ -10,7 +10,8 @@ export {
   type AdminOperationFunctions,
   type AdminOperations,
 } from './generated/admin-api.js';
-export type * from './generated/admin-types.js';
+/** The types of the admin API's schemas, one per component of its document: `AdminSchemas.AdminRealm`. */
+export type * as AdminSchemas from './generated/admin-types.js';
 export {
   ADMIN_AUDIENCE,
   ADMIN_SCOPES,
