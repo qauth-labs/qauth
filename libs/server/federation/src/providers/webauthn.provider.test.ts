@@ -457,6 +457,157 @@ describe('createWebAuthnProvider', () => {
     });
   });
 
+  // ADR-014 §14, ADR-019 Decision 7 (#623): a passkey approves one security
+  // operation. The caller derives the challenge from the operation and the
+  // provider's fresh bytes, names the approver's own credentials, and caps
+  // the ceremony at the approval's expiry.
+  describe('an approval', () => {
+    /** An approval of `vector`'s credential whose derived challenge is the vector's. */
+    function startApproval(
+      { provider }: Setup,
+      vector: W3cWebAuthnVector,
+      options: { notAfter?: number; seen?: Buffer[] } = {}
+    ) {
+      return provider.startAuthentication({
+        transactionId: 'approval-1',
+        purpose: 'approval',
+        rpId: W3C_VECTOR_RP_ID,
+        origins: [W3C_VECTOR_ORIGIN],
+        allowCredentials: [{ id: hexToBase64Url(vector.credentialId) }],
+        deriveChallenge: (nonce) => {
+          options.seen?.push(nonce);
+          return Buffer.from(vector.authentication.challenge, 'hex');
+        },
+        ...(options.notAfter === undefined ? {} : { notAfter: options.notAfter }),
+      });
+    }
+
+    it('requires user verification, and derives its challenge from the fresh bytes', async () => {
+      const vector = W3C_WEBAUTHN_VECTORS.packedEs256;
+      const context = setup([vector.registration.challenge, 'ab'.repeat(32)]);
+      const enrolment = await enrol(context, vector, 'sign-in');
+      const seen: Buffer[] = [];
+
+      const options = await startApproval(context, vector, { seen });
+
+      expect(seen).toEqual([Buffer.from('ab'.repeat(32), 'hex')]);
+      expect(options).toMatchObject({
+        challenge: hexToBase64Url(vector.authentication.challenge),
+        userVerification: 'required',
+        allowCredentials: [{ type: 'public-key', id: hexToBase64Url(vector.credentialId) }],
+        timeout: WEBAUTHN_CEREMONY_TIMEOUT_MS,
+      });
+      const identity = await context.provider.verify(verifyInput(vector, enrolment, 'approval-1'));
+      expect(identity.rawClaims).toMatchObject({ purpose: 'approval' });
+    });
+
+    it.each(['packedRs256', 'packedEd25519'] as const)(
+      'refuses an assertion that lacks the UV flag (%s)',
+      async (vectorName) => {
+        const vector = W3C_WEBAUTHN_VECTORS[vectorName];
+        const context = setup([vector.registration.challenge]);
+        const enrolment = await enrol(context, vector, 'second-factor');
+        await startApproval(context, vector);
+        expect(
+          await rejectionOf(context.provider.verify(verifyInput(vector, enrolment, 'approval-1')))
+        ).toBe('user-not-verified');
+      }
+    );
+
+    it('answers once', async () => {
+      const vector = W3C_WEBAUTHN_VECTORS.packedEs256;
+      const context = setup([vector.registration.challenge]);
+      const enrolment = await enrol(context, vector, 'sign-in');
+      await startApproval(context, vector);
+
+      await expect(
+        context.provider.verify(verifyInput(vector, enrolment, 'approval-1'))
+      ).resolves.toBeDefined();
+      expect(
+        await rejectionOf(context.provider.verify(verifyInput(vector, enrolment, 'approval-1')))
+      ).toBe('challenge-unavailable');
+    });
+
+    it('takes no answer after the time the approval gives, and says so in its timeout', async () => {
+      const vector = W3C_WEBAUTHN_VECTORS.packedEs256;
+      const context = setup([vector.registration.challenge]);
+      const enrolment = await enrol(context, vector, 'sign-in');
+
+      const options = await startApproval(context, vector, { notAfter: START + 30_000 });
+      expect(options.timeout).toBe(30_000);
+      context.advance(30_000);
+      expect(
+        await rejectionOf(context.provider.verify(verifyInput(vector, enrolment, 'approval-1')))
+      ).toBe('challenge-unavailable');
+    });
+
+    it('starts nothing once the time the approval gives is past', async () => {
+      const vector = W3C_WEBAUTHN_VECTORS.packedEs256;
+      const context = setup();
+      await expect(startApproval(context, vector, { notAfter: START })).rejects.toThrow(
+        'cannot start after the time its answer is due'
+      );
+      expect(context.challenges.pending()).toEqual([]);
+    });
+
+    it('refuses an approval with no credential to allow, or with a challenge it does not derive', async () => {
+      const { provider } = setup();
+      const base = {
+        transactionId: 'tx',
+        purpose: 'approval',
+        rpId: 'auth.example.com',
+        origins: ['https://auth.example.com'],
+      } as const;
+      await expect(
+        provider.startAuthentication({ ...base, deriveChallenge: (nonce) => nonce })
+      ).rejects.toThrow("needs the account's credentials");
+      await expect(
+        provider.startAuthentication({ ...base, allowCredentials: [{ id: 'AAAA' }] })
+      ).rejects.toThrow('only an approval, derives its challenge');
+    });
+
+    it('lets no other ceremony derive its challenge', async () => {
+      const { provider } = setup();
+      await expect(
+        provider.startAuthentication({
+          transactionId: 'tx',
+          purpose: 'sign-in',
+          rpId: 'auth.example.com',
+          origins: ['https://auth.example.com'],
+          deriveChallenge: (nonce) => nonce,
+        })
+      ).rejects.toThrow('only an approval, derives its challenge');
+    });
+
+    it('refuses a derived challenge shorter than 16 bytes', async () => {
+      const { provider, challenges } = setup();
+      await expect(
+        provider.startAuthentication({
+          transactionId: 'tx',
+          purpose: 'approval',
+          rpId: 'auth.example.com',
+          origins: ['https://auth.example.com'],
+          allowCredentials: [{ id: 'AAAA' }],
+          deriveChallenge: () => Buffer.alloc(15),
+        })
+      ).rejects.toThrow('at least 16 bytes');
+      expect(challenges.pending()).toEqual([]);
+    });
+
+    it('is never a registration', async () => {
+      const { provider } = setup();
+      await expect(
+        provider.startRegistration({
+          transactionId: 'tx',
+          purpose: 'approval',
+          rp: { id: 'auth.example.com', name: 'Example' },
+          origins: ['https://auth.example.com'],
+          user: { handle: USER_HANDLE, name: 'ada', displayName: 'Ada' },
+        })
+      ).rejects.toThrow('never a registration');
+    });
+  });
+
   describe('refusals the acceptance criteria name', () => {
     it('refuses a wrong origin', async () => {
       const vector = W3C_WEBAUTHN_VECTORS.packedEs256;

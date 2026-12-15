@@ -501,6 +501,28 @@ describe('admin roles and grants with the issuer-bound realm rule (#510, real co
       consoleKey = await clientAssertionKey();
     });
 
+    /**
+     * A browser session of `userId`, signed in a minute ago with a passkey
+     * that verified the user, as its cookie header: a person's admin token
+     * comes only from such a sign-in (#623). The ceremony itself is proved
+     * in `admin-passkey-sign-in.integration.test.ts`.
+     */
+    async function signedInWithPasskey(userId: string): Promise<string> {
+      // Imported after the boot, as the harness imports the app: the module
+      // reads the environment the boot sets.
+      const { signSessionCookie, SESSION_COOKIE_NAME } = await import('./helpers/session-cookie');
+      const realmId = await defaultRealmId();
+      const session = await app().sessionService.create({
+        realmId,
+        userId,
+        authTime: Date.now() - 60_000,
+        amr: ['pop', 'mfa'],
+        ipAddress: '192.0.2.10',
+        userAgent: 'Browser/1',
+      });
+      return `${SESSION_COOKIE_NAME}=${await signSessionCookie(app(), { sid: session.sid, realmId })}`;
+    }
+
     /** The members that authenticate `clientId` with an assertion of {@link consoleKey}. */
     async function authenticatedAs(clientId: string) {
       return clientAssertionFields(consoleKey, clientId, (await defaultTokenRealm()).issuer);
@@ -608,7 +630,7 @@ describe('admin roles and grants with the issuer-bound realm rule (#510, real co
     it('withholds the admin scopes the grants do not reach, and reads the grants again on refresh', async () => {
       const email = 'viewer-admin@example.com';
       const userId = await registerPasswordAccount(app(), email);
-      const cookie = (await signInWithPassword(app(), email)).header() as string;
+      const cookie = await signedInWithPasskey(userId);
       await adminConsole(userId);
       const viewer = await grant(userId, null, 'viewer');
       const key = await dpopTestKey();
@@ -656,7 +678,7 @@ describe('admin roles and grants with the issuer-bound realm rule (#510, real co
     it('withholds every admin scope from an account with no grant, and refuses it the admin audience', async () => {
       const email = 'no-grant@example.com';
       const userId = await registerPasswordAccount(app(), email);
-      const cookie = (await signInWithPassword(app(), email)).header() as string;
+      const cookie = await signedInWithPasskey(userId);
       await adminConsole(userId);
 
       const refused = await redeem(await codeFor(cookie, `openid ${ALL_ADMIN_SCOPES}`, ADMIN));
@@ -688,10 +710,43 @@ describe('admin roles and grants with the issuer-bound realm rule (#510, real co
       expect(redeemed.json()).toMatchObject({ scope: 'qauth:admin:read' });
     });
 
+    it('withholds the admin scopes from a sign-in with no passkey, and points the account to its enrolment (#623)', async () => {
+      const email = 'password-admin@example.com';
+      const userId = await registerPasswordAccount(app(), email);
+      const cookie = (await signInWithPassword(app(), email)).header() as string;
+      await adminConsole(userId);
+      await grant(userId, null, 'viewer');
+      const key = await dpopTestKey();
+
+      // The admin audience: refused, whatever the proof, and the code not spent.
+      const toAdmin = await codeFor(cookie, `openid ${ALL_ADMIN_SCOPES}`, ADMIN);
+      const refused = await redeem(toAdmin, key);
+      expect(refused.statusCode).toBe(400);
+      expect(refused.json()).toMatchObject({
+        error: 'invalid_target',
+        error_description: expect.stringContaining('the break-glass command enrol-admin'),
+      });
+      expect(await failureReasons()).toEqual(['admin_account_without_passkey']);
+
+      // Another audience: the admin scopes are withheld, the rest issued.
+      const plain = await redeem(
+        await codeFor(cookie, `openid ${ALL_ADMIN_SCOPES}`, undefined),
+        key
+      );
+      expect(plain.statusCode).toBe(200);
+      expect(plain.json()).toMatchObject({ scope: 'openid' });
+
+      // Nothing but admin scopes: refused.
+      const nothingLeft = await redeem(await codeFor(cookie, ALL_ADMIN_SCOPES, undefined), key);
+      expect(nothingLeft.statusCode).toBe(400);
+      expect(nothingLeft.json()).toMatchObject({ error: 'invalid_scope' });
+      expect((await failureReasons()).at(-1)).toBe('admin_account_without_passkey');
+    });
+
     it('issues an admin token only with a DPoP proof, and withholds admin scopes asked without one (#520)', async () => {
       const email = 'proofless-admin@example.com';
       const userId = await registerPasswordAccount(app(), email);
-      const cookie = (await signInWithPassword(app(), email)).header() as string;
+      const cookie = await signedInWithPasskey(userId);
       await adminConsole(userId);
       await grant(userId, null, 'viewer');
 
@@ -727,7 +782,7 @@ describe('admin roles and grants with the issuer-bound realm rule (#510, real co
     it("binds a confidential client's admin refresh token to the proof's key, and refuses another key (#520)", async () => {
       const email = 'confidential-admin@example.com';
       const userId = await registerPasswordAccount(app(), email);
-      const cookie = (await signInWithPassword(app(), email)).header() as string;
+      const cookie = await signedInWithPasskey(userId);
       const realm = await defaultRealmId();
       const client = await app().repositories.oauthClients.create({
         realmId: realm,

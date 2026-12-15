@@ -486,9 +486,10 @@ A browser with no session gets a `400` HTML page that asks it to sign in.
 Every other start gets one `400` HTML page and no interaction, the same for
 each: an id that is not a UUID, an approval that is unknown, of another
 realm, no longer pending or expired, one this account may not decide (the
-requester gives at most their own first approval), and every link while the
-server has no approval factor. Until the passkey factor (#623) ships, no
-production server has one. A realm that names its ceremony app's error page
+requester gives at most their own first approval), an account that holds no
+passkey of its realm to approve with, and every link while the server has no
+approval factor: a server with passkeys off (`WEBAUTHN_ENABLED=false`) has
+none. A realm that names its ceremony app's error page
 (`ceremonyApp.errorPage`) gets `303` to it instead, with
 `code=approval_refused` and `signed_in=true|false`. Every answer carries
 `Cache-Control: no-store` and `Referrer-Policy: no-referrer`.

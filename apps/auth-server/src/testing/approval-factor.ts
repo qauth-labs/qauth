@@ -13,7 +13,8 @@ import {
 /**
  * TEST SUPPORT — the test-only approval factor (#512).
  *
- * It stands in for the passkey factor (#623) in tests: one credential per
+ * It stands in for the passkey factor (#623, `webauthn-factor.ts`) in tests,
+ * and never reaches a production server (`production-reach.test.ts`): one credential per
  * account, whose "signature" is an HMAC under a key only this factor and its
  * authenticator hold. It keeps the passkey factor's rules: a challenge is
  * derived from the approval's `op_hash` (`approvalChallengeOf`) and made for

@@ -485,6 +485,23 @@ describe('approverJudge (#1321)', () => {
     for (let i = 0; i < 3; i += 1) expect(await judge.refusal(approval(), NOW)).toBeNull();
     expect(repositories.adminGrants.listLive).toHaveBeenCalledTimes(1);
     expect(credentialsOf).toHaveBeenCalledTimes(1);
-    expect(credentialsOf).toHaveBeenCalledWith({ realmId: TENANT, accountId: 'local-admin' });
+    expect(credentialsOf).toHaveBeenCalledWith({ realmId: TENANT, accountId: 'local-admin' }, {});
+  });
+
+  it("reads the approver's passkeys in the caller's transaction (#623)", async () => {
+    const { fastify } = server();
+    const { factor, credentialsOf } = factorWith(['own-key']);
+    const tx = { transaction: 'admin-handler' } as never;
+    const judge = approverJudge(fastify, {
+      approver: approverAccount,
+      targetRealm: TARGET,
+      factor,
+      tx,
+    });
+    expect(await judge.refusal(approval(), NOW)).toBeNull();
+    expect(credentialsOf).toHaveBeenCalledWith(
+      { realmId: TENANT, accountId: 'local-admin' },
+      { tx }
+    );
   });
 });

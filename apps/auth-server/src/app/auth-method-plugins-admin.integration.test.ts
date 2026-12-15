@@ -31,8 +31,8 @@ import { ADMIN_SCOPE_LIST } from './helpers/admin-scopes';
  * The suite boots the real app with the admin listener and its own operation
  * registry, and one fixture plugin (`corp`, type `corp_sso`) whose config has
  * a secret member, `clientSecret`. Approvals are given by calling the
- * approval engine with the test factor, as the approval page will (#617,
- * #623).
+ * approval engine with the test factor, as the approval page does with the
+ * passkey factor (#617, #623).
  *
  * Each test acts on a realm of its own, which gets its keys: a plugin secret
  * is encrypted with the realm's `data_at_rest` key.

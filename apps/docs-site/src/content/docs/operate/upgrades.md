@@ -2416,9 +2416,9 @@ GRANT EXECUTE ON FUNCTION "admin_audit_append_approval_decision"(uuid, uuid, big
 
 Nothing checks the grants at boot. Without them every approval link a
 signed-in admin opens fails with `500` and logs `permission denied`, and
-nothing is decided; no other route needs them. Until the passkey approval factor
-([#623](https://github.com/qauth-labs/qauth/issues/623)) ships, a production
-server refuses every approval link anyway.
+nothing is decided; no other route needs them. A server with passkeys off
+(`WEBAUTHN_ENABLED=false`) has no approval factor, and refuses every approval
+link anyway.
 
 ### Webhook delivery needs migration 0094's grants
 
@@ -2902,6 +2902,39 @@ deployment with more than 20 does not see every `kid` in the log. Nothing needs
 doing for the upgrade. To clear a warning, rotate the key, which makes a
 3072-bit one, or configure or import a key of at least 3072 bits; the
 `token_signing` keys rotate on their own.
+
+### Admin tokens need a passkey sign-in, and approvals use the passkey factor
+
+From this release a person's token gets an admin scope (`qauth:admin:*`) or
+the admin API's audience only when the sign-in that started it used a passkey
+that verified the user: the code or the refresh family records `pop` in its
+`amr` ([#623](https://github.com/qauth-labs/qauth/issues/623), ADR-019
+Decision 7). A refresh asks for no new passkey, and the refresh family still
+ends with the session. A sign-in with a password, alone or with a one-time
+code, gets the token without the admin scopes; a request left with nothing
+but admin scopes, or one for the admin audience, is refused (`invalid_scope`
+or `invalid_target`, recorded as `admin_without_passkey`, or as
+`admin_account_without_passkey` for an account with no passkey). An account that
+holds no passkey of its realm is told so, and pointed to its one-time admin
+enrolment (`enrol-admin`, the break-glass command), where an admin registers
+one. Service accounts sign in with no person and keep their own rule.
+
+Before the upgrade, make sure each person who uses the admin API holds a
+passkey of their realm, and signs in to the admin console with it.
+Passkeys need `WEBAUTHN_ENABLED=true`; with passkeys off, no new sign-in
+gets an admin token, but a refresh family that a passkey sign-in started
+still refreshes with its admin scopes until it ends with its session or
+expires. To take the admin API from those, end the sessions or revoke the
+admin grants. Tokens and refresh families issued before the upgrade keep
+their scopes until they expire: a family a password sign-in started gets no
+admin scope at its next refresh.
+
+The approval page now verifies approvals with the passkey factor while
+passkeys are on: the approver answers with a passkey of its own account in
+its own realm, the user verified. An admin with no passkey cannot approve,
+and `approvals.list` shows it as `no_passkey`. The approval and its audit row
+name the passkey's credential id. The image no longer carries `src/testing`,
+the test support, the test-only approval factor among it.
 
 ## Upgrading within 1.x
 

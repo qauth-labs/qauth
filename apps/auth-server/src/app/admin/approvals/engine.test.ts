@@ -1,4 +1,4 @@
-import { NotFoundError } from '@qauth-labs/shared-errors';
+import { ForbiddenError, NotFoundError } from '@qauth-labs/shared-errors';
 import { APPROVAL_PAGE_PATH_PREFIX as CONTRACT_APPROVAL_PAGE_PATH_PREFIX } from '@qauth-labs/shared-interaction-contract';
 import type { FastifyInstance } from 'fastify';
 import { describe, expect, it, type Mock, vi } from 'vitest';
@@ -10,7 +10,7 @@ import {
   denyApproval,
   startApproval,
 } from './engine';
-import type { ApprovalFactor } from './factor';
+import { type ApprovalFactor, ApprovalFactorError } from './factor';
 
 /**
  * A SERVICE ACCOUNT CANNOT APPROVE (#522, ADR-019 Decision 7), at the
@@ -206,6 +206,31 @@ describe('a service account at the approval engine (#522)', () => {
     expect(test.verify).not.toHaveBeenCalled();
     expect(addApproval).not.toHaveBeenCalled();
     expect(deny).not.toHaveBeenCalled();
+  });
+});
+
+describe('a factor that holds no credential of the approver (#623)', () => {
+  it('refuses the start as one the approver may not give, and nothing else', async () => {
+    const { fastify } = server({ serviceAccount: false });
+    const test = factor();
+    test.createChallenge.mockRejectedValueOnce(new ApprovalFactorError('no passkey'));
+    await expect(startApproval(fastify, test, decision, { now: () => NOW })).rejects.toThrow(
+      ForbiddenError
+    );
+    // Any other failure of the factor is the server's, and is thrown as it came.
+    const fault = new Error('redis is down');
+    test.createChallenge.mockRejectedValueOnce(fault);
+    await expect(startApproval(fastify, test, decision, { now: () => NOW })).rejects.toBe(fault);
+  });
+
+  it('asks the factor with the approval it may take answers until', async () => {
+    const { fastify } = server({ serviceAccount: false });
+    const test = factor();
+    await startApproval(fastify, test, decision, { now: () => NOW });
+    expect(test.createChallenge).toHaveBeenCalledWith(
+      expect.objectContaining({ id: APPROVAL_ID, expiresAt: expect.any(Number) }),
+      decision.approver
+    );
   });
 });
 

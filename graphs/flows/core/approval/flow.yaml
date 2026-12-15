@@ -44,8 +44,9 @@ scope:
       realm's primary host, which run before every state drawn here"
     - "the Interaction API's own checks of an answer and a cancel (realm origin, flow cookie, CSRF value, body bound),
       and the interaction's expiry: the record ends with the approval, or sooner (INTERACTION_TTL)"
-    - 'the factor itself (the passkey factor, #623): the challenge derived from op_hash, the RP ID and origin, user
-      verification; here it is the one that makes a challenge and verifies an assertion once'
+    - "the factor itself (the passkey factor, #623, admin/approvals/webauthn-factor.ts): the challenge derived from
+      op_hash, the approval id, the approver and a nonce, the approver's own passkeys in its own realm, the realm's RP
+      ID and origin, user verification; here it is the one that makes a challenge and verifies an assertion once"
     - "the admin API that files the approval and runs the operation once with it (#512), and the operation's renderer"
     - 'what a refused assertion, a refused approver and a recorded decision write to the admin audit log'
     - "the approval's expiry (5 minutes after it is filed): it ends every read of it as not pending"
@@ -70,8 +71,8 @@ context:
     values: [present, absent]
     initial: any
     say:
-      present: 'the server has an approval factor'
-      absent: 'it has none (the passkey factor, #623, is not built into a production server yet)'
+      present: 'the server has an approval factor: the passkey factor (#623) while passkeys are on'
+      absent: 'it has none: passkeys are off (WEBAUTHN_ENABLED)'
   # The two ids of the path.
   ids:
     values: [wellFormed, malformed]
@@ -97,8 +98,9 @@ context:
       requesterDone: 'the requester, whose own step-up is in: they never give the second approval'
       eligible: 'another admin with approvals.approve who the two-admin rule lets approve, and who gave none yet'
       barred: >-
-        an account that may read it but not approve it: it gave an approval already, or the two-admin rule refuses it
-        (no approval right before the request, or changed within 7 days of it)
+        an account that may read it but not approve it: it gave an approval already, the two-admin rule refuses it
+        (no approval right before the request, or changed within 7 days of it), or it holds no passkey of its realm to
+        approve with, so the factor makes it no challenge (#623)
       stranger: >-
         an account that is no admin of the realm, is no party to the approval, or gave none while the approvals it needs
         from others are in: it may not even read it
@@ -282,8 +284,8 @@ states:
   checkingFactor:
     title: Check that the server has a factor to approve with
     description: >-
-      Until the passkey factor is built into a production server it has none, and refuses every start; the log says why
-      at warn. The answer does not.
+      A server with passkeys off (WEBAUTHN_ENABLED) has none, and refuses every start; the log says why at warn. The
+      answer does not.
     source: apps/auth-server/src/app/helpers/approval-page.ts:208
     always:
       - guard: 'factorAbsent and errorPageNamed'
@@ -324,9 +326,10 @@ states:
       grant on the table), then the account's grants on the approval's realm, and judges in this order: an approval the
       account may not read is not found; one that is not pending is a conflict; one the account may read but not
       approve is forbidden (the requester once their step-up is in, an account that approved already, one without
-      approvals.approve, one the two-admin rule refuses). Only then is the stored display data read. The page turns
-      every one of them into the same refusal.
-    source: apps/auth-server/src/app/admin/approvals/engine.ts:496
+      approvals.approve, one the two-admin rule refuses). Only then is the stored display data read, and the factor
+      asked for a challenge: one it makes none for, an account with no passkey of its realm, is forbidden too (#623).
+      The page turns every one of them into the same refusal.
+    source: apps/auth-server/src/app/admin/approvals/engine.ts:520
     invoke: { external: approvalStore }
     on:
       DONE:
@@ -338,22 +341,22 @@ states:
           target: bad_request.not_found
           effect: [showRefused]
           say: 'the approval is unknown, of another realm, or the account may not read it'
-          source: apps/auth-server/src/app/admin/approvals/engine.ts:367
+          source: apps/auth-server/src/app/admin/approvals/engine.ts:373
         - guard: alreadyDecided
           target: bad_request.not_pending
           effect: [showRefused]
           say: 'the approval is no longer pending, or has expired'
-          source: apps/auth-server/src/app/admin/approvals/engine.ts:386
+          source: apps/auth-server/src/app/admin/approvals/engine.ts:392
         - guard: notAllowed
           target: bad_request.not_allowed
           effect: [showRefused]
           say: 'the account may read the approval but may not give it an approval now'
-          source: apps/auth-server/src/app/admin/approvals/engine.ts:387
+          source: apps/auth-server/src/app/admin/approvals/engine.ts:393
         - guard: unrenderable
           target: bad_request.display
           effect: [showRefused]
           say: 'the stored display data cannot be shown: logged at error'
-          source: apps/auth-server/src/app/admin/approvals/engine.ts:508
+          source: apps/auth-server/src/app/admin/approvals/engine.ts:532
         - target: startingChallenge
           say: 'this account may give this approval an approval now'
       FAIL.server:
@@ -365,7 +368,7 @@ states:
     description: >-
       The challenge is derived from the approval's op_hash, with the approval's id, the approver and the factor's nonce:
       an assertion approves this operation alone, for this account, and is answered once.
-    source: apps/auth-server/src/app/admin/approvals/engine.ts:509
+    source: apps/auth-server/src/app/admin/approvals/engine.ts:533
     invoke: { external: approvalFactor }
     on:
       DONE:
@@ -475,7 +478,7 @@ states:
         - guard: "approver == 'stranger'"
           target: interaction_expired.not_a_reader
           say: "the account may no longer read the approval: its admin grant is gone, or the others' approvals filled its part"
-          source: apps/auth-server/src/app/admin/approvals/engine.ts:684
+          source: apps/auth-server/src/app/admin/approvals/engine.ts:708
         - guard: "approval == 'unknown' or approval == 'decided'"
           target: interaction_expired.approval_gone
           say: 'the approval is gone, or no longer pending, or expired'
@@ -591,7 +594,7 @@ states:
       The engine's judgement of the start, again, with the account as the database names it (an upper-case UUID finds
       the same account, so the requester cannot pass for another approver). The two-admin rule's refusal of an approve
       answer is audited as a denied approvals.approve row. Every refusal ends the interaction as refused.
-    source: apps/auth-server/src/app/admin/approvals/engine.ts:349
+    source: apps/auth-server/src/app/admin/approvals/engine.ts:355
     invoke: { external: approvalStore }
     on:
       DONE:
@@ -599,17 +602,17 @@ states:
           target: endingInteraction
           effect: [endRefused]
           say: 'the approval is gone, or the account may no longer read it: refused'
-          source: apps/auth-server/src/app/admin/approvals/engine.ts:367
+          source: apps/auth-server/src/app/admin/approvals/engine.ts:373
         - guard: alreadyDecided
           target: endingInteraction
           effect: [endRefused]
           say: 'the approval is no longer pending, or has expired: refused'
-          source: apps/auth-server/src/app/admin/approvals/engine.ts:386
+          source: apps/auth-server/src/app/admin/approvals/engine.ts:392
         - guard: notAllowed
           target: endingInteraction
           effect: [endRefused]
           say: 'the account may not give or decline it now (the requester after their own step-up, an account that approved already, the two-admin rule): refused'
-          source: apps/auth-server/src/app/admin/approvals/engine.ts:387
+          source: apps/auth-server/src/app/admin/approvals/engine.ts:393
         - guard: denyAnswer
           target: writingDenial
           say: 'decline'
@@ -625,7 +628,7 @@ states:
       The factor takes the challenge whatever it finds, and verifies the answer with user verification required. A
       refused answer writes a denied approvals.approve row and approves nothing; any other failure of the factor is the
       server's.
-    source: apps/auth-server/src/app/admin/approvals/engine.ts:544
+    source: apps/auth-server/src/app/admin/approvals/engine.ts:568
     invoke: { external: approvalFactor }
     on:
       DONE:
@@ -647,7 +650,7 @@ states:
       Rule 4 of the two-admin rule (#521): an approval that is not the requester's own step-up never comes from a
       credential registered to the requester's account, nor from one an earlier approval was given with or whose account
       gave one. The rules before it are judged again at this moment. A refusal writes a denied row and approves nothing.
-    source: apps/auth-server/src/app/admin/approvals/engine.ts:574
+    source: apps/auth-server/src/app/admin/approvals/engine.ts:598
     invoke: { external: approvalFactor }
     on:
       DONE:
@@ -655,7 +658,7 @@ states:
           target: endingInteraction
           effect: [endRefused]
           say: 'the two-admin rule refuses the credential or the account: refused'
-          source: apps/auth-server/src/app/admin/approvals/engine.ts:600
+          source: apps/auth-server/src/app/admin/approvals/engine.ts:624
         - target: writingApproval
           say: 'the credential may give this approval'
       FAIL.server:
@@ -668,7 +671,7 @@ states:
       Under the approval's row lock, while it is pending and unexpired and holds exactly the approvals the answer read
       and none by this approver; the approval is approved once it holds every approval it needs. approvals.approve is
       recorded in the same transaction, naming the credential. A failure rolls both back.
-    source: apps/auth-server/src/app/admin/approvals/engine.ts:623
+    source: apps/auth-server/src/app/admin/approvals/engine.ts:647
     invoke: { external: approvalStore }
     on:
       DONE:
@@ -676,7 +679,7 @@ states:
           target: endingInteraction
           effect: [endRefused]
           say: 'the approval changed meanwhile: nothing is written, and the answer ends as refused'
-          source: apps/auth-server/src/app/admin/approvals/engine.ts:630
+          source: apps/auth-server/src/app/admin/approvals/engine.ts:654
         - guard: needsMore
           target: endingInteraction
           effect: [giveApproval, endApproved]
@@ -694,7 +697,7 @@ states:
       Under the same lock and conditions: the approval becomes denied, for good, with its nonce retired, and
       approvals.deny is recorded in the same transaction. The operation cannot run with it, and its link is refused from
       then on. Whoever may give it an approval now may decline it.
-    source: apps/auth-server/src/app/admin/approvals/engine.ts:662
+    source: apps/auth-server/src/app/admin/approvals/engine.ts:686
     invoke: { external: approvalStore }
     on:
       DONE:
@@ -702,7 +705,7 @@ states:
           target: endingInteraction
           effect: [endRefused]
           say: 'the approval changed meanwhile: nothing is written, and the answer ends as refused'
-          source: apps/auth-server/src/app/admin/approvals/engine.ts:669
+          source: apps/auth-server/src/app/admin/approvals/engine.ts:693
         - target: endingInteraction
           effect: [denyApproval, endDenied]
           say: 'the approval is denied'
@@ -733,7 +736,7 @@ states:
   renewingChallenge:
     title: Make a new challenge
     description: Not the one the refused assertion answered, which the factor took.
-    source: apps/auth-server/src/app/admin/approvals/engine.ts:509
+    source: apps/auth-server/src/app/admin/approvals/engine.ts:533
     invoke: { external: approvalFactor }
     on:
       DONE:
@@ -1173,7 +1176,7 @@ states:
   interaction_expired.not_a_reader:
     type: final
     title: Show nothing of an approval the account may no longer read
-    source: apps/auth-server/src/app/admin/approvals/engine.ts:684
+    source: apps/auth-server/src/app/admin/approvals/engine.ts:708
     response:
       status: 410
       headers:

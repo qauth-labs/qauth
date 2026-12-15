@@ -282,10 +282,13 @@ approval engine lives in `apps/auth-server/src/app/admin/approvals/`.
    decide, one decided or expired) gets one answer, so ids cannot be probed. The page ends on the
    realm's ceremony error page when it names one, else on `GET /approvals/status`. It runs on the
    `web` role, which reads and decides approvals through migration 0093's functions alone. The
-   passkey factor (#623) is the only one a deployment will use, and has not shipped yet: until it
-   does, a production server has no factor and refuses every approval link, so no code a
-   deployment runs gives an approval. The one factor that exists is for tests, and is built only
-   in a test run (`VITEST` set or `NODE_ENV=test`), never under `NODE_ENV=production`.
+   factor is the passkey factor (#623), on while passkeys are (`WEBAUTHN_ENABLED`): the approver
+   answers with a passkey of its own account in its own realm, created under that realm's RP ID,
+   the user verified, and each challenge, derived from `op_hash`, the approval id, the approver
+   and a server nonce, is answered once and never after the approval expires. The approval and
+   its audit row name the passkey's credential id. A server with passkeys off has no factor and
+   refuses every approval link. The test-only factor is built only in a test run (`VITEST` set or
+   `NODE_ENV=test`), never under `NODE_ENV=production`, and is not in the image.
 4. The client reads the approval, `GET /admin/v1-rc.0/realms/{realmId}/approvals/{approvalId}`,
    until its `status` is `approved`.
 5. It repeats the original call, unchanged, with the header `QAuth-Approval: <approvalId>`. The

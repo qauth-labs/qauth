@@ -46,10 +46,11 @@ import { ADMIN_SCOPE_LIST } from './helpers/admin-scopes';
  * through the admin API; the approvers open its `approvalUrl` in a browser
  * signed in through `/ui/login`, and answer the `approval` step through the
  * Interaction API with the test factor's WebAuthn-shaped assertion, as the
- * ceremony page posts a passkey's. The passkey factor (#623) does not exist
- * yet: the app is booted with a factor that hands each call to the test
- * factor made after the boot, whose refusal is then the class the engine
- * knows.
+ * ceremony page posts a passkey's. The page is proved here with the test
+ * factor, and with the passkey factor (#623) in
+ * `approval-passkey.integration.test.ts`: the app is booted with a factor
+ * that hands each call to the test factor made after the boot, whose refusal
+ * is then the class the engine knows.
  *
  * Each test acts on realms of its own: the audit log refuses `TRUNCATE`, so
  * its rows stay, and are read per realm.

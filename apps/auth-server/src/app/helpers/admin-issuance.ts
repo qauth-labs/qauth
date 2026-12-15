@@ -27,6 +27,16 @@
  *   give a permission. Otherwise the request is refused, `invalid_target`
  *   (RFC 8707 §2), as for an audience the client does not list.
  *
+ * - A person's token gets an admin scope or the admin audience only when the
+ *   sign-in behind it used a passkey with user verification (#623, ADR-019
+ *   Decision 7: "admin sign-in needs a passkey"): `pop` in the `amr` its code
+ *   or refresh family records, which only a passkey assertion with the UV
+ *   flag adds (ADR-017 Decision 10). Without it they are withheld, and the
+ *   request is told so (`passkeyMissing`), with whether the account holds a
+ *   passkey at all (`passkeyEnrolled`). A refresh asks for no new passkey:
+ *   its family keeps the `amr` of the sign-in that started it. A service
+ *   account has no passkey (#522) and is not asked for one.
+ *
  * - An admin token is always bound to a DPoP key (#520, ADR-019 Decision 7).
  *   A request that carries no valid DPoP proof gets no admin scope, and is
  *   told so (`proofMissing`) when it would otherwise get one, or the admin
@@ -56,6 +66,7 @@
  * Nothing is read from the database unless the request asks for an admin
  * scope or the admin audience.
  */
+import { WEBAUTHN_PROVIDER_TYPE } from '@qauth-labs/fastify-plugin-federation';
 import { isReservedQauthScope } from '@qauth-labs/shared-validation';
 import type { FastifyInstance } from 'fastify';
 
@@ -96,6 +107,36 @@ export interface AdminIssuanceRequest {
    * is issued (#520).
    */
   readonly dpopBound: boolean;
+  /**
+   * How the token's account proved itself, for the passkey rule (#623):
+   *
+   * - `{ amr }`: a person's sign-in, as the code or the refresh family
+   *   records it. An admin scope or the admin audience is issued only when
+   *   it holds `pop`.
+   * - `'service_account'`: a service account's grant. It has no passkey: it
+   *   authenticates with `private_key_jwt` (#522), and its grants alone
+   *   decide.
+   *
+   * Absent, an account's request reads as a sign-in with no passkey. A
+   * request decided for no account never gets an admin scope anyway.
+   */
+  readonly authentication?:
+    | { readonly amr: readonly string[] | null | undefined }
+    | 'service_account';
+}
+
+/** The `amr` value a passkey assertion with user verification adds (ADR-017 Decision 10). */
+export const PASSKEY_AMR = 'pop';
+
+/**
+ * Whether `authentication` lets an account's token carry an admin scope or
+ * the admin audience (#623): a service account's grant, or a sign-in whose
+ * `amr` holds `pop`, which only a passkey assertion with the
+ * user-verification flag adds; the sign-in engine refuses one without it.
+ */
+export function signedInForAdmin(authentication: AdminIssuanceRequest['authentication']): boolean {
+  if (authentication === 'service_account') return true;
+  return authentication?.amr?.includes(PASSKEY_AMR) === true;
 }
 
 /** The outcome of {@link adminIssuance}. */
@@ -113,6 +154,18 @@ export interface AdminIssuance {
    * be refused.
    */
   readonly proofMissing: boolean;
+  /**
+   * Whether the request would get an admin scope, or the admin audience, its
+   * account's grants allow, but its sign-in used no passkey (#623): `scopes`
+   * holds none of them, and the audience must be refused.
+   */
+  readonly passkeyMissing: boolean;
+  /**
+   * Whether the account holds a passkey of its realm that is not disabled,
+   * read only when {@link passkeyMissing}: one that holds none is pointed to
+   * the one-time admin enrolment. `undefined` otherwise.
+   */
+  readonly passkeyEnrolled?: boolean;
 }
 
 /**
@@ -162,6 +215,7 @@ export async function adminIssuance(
       withheld: [],
       audienceRefused: false,
       proofMissing: false,
+      passkeyMissing: false,
     };
   }
 
@@ -187,11 +241,17 @@ export async function adminIssuance(
     return clientListsAdmin && permissionClass !== undefined && held.has(permissionClass);
   };
   const audienceRefused = namesAdminAudience && held.size === 0;
-  // An admin scope the grants allow still needs a key to bind the token to;
-  // a family scope does not.
+  // An admin scope the grants allow needs a sign-in with a passkey (#623),
+  // and a key to bind the token to (#520); a family scope needs neither.
+  const signedIn = signedInForAdmin(request.authentication);
+  const withoutPasskey = (scope: string): boolean =>
+    !signedIn && isAdminScope(scope) && allowedByGrants(scope);
   const unbound = (scope: string): boolean =>
     !request.dpopBound && isAdminScope(scope) && allowedByGrants(scope);
-  const issuable = (scope: string): boolean => allowedByGrants(scope) && !unbound(scope);
+  const issuable = (scope: string): boolean =>
+    allowedByGrants(scope) && !withoutPasskey(scope) && !unbound(scope);
+  const passkeyMissing =
+    !signedIn && ((namesAdminAudience && !audienceRefused) || request.scopes.some(withoutPasskey));
   return {
     scopes: request.scopes.filter(issuable),
     withheld: request.scopes.filter((scope) => !issuable(scope)),
@@ -199,5 +259,29 @@ export async function adminIssuance(
     proofMissing:
       !request.dpopBound &&
       ((namesAdminAudience && !audienceRefused) || request.scopes.some(unbound)),
+    passkeyMissing,
+    ...(passkeyMissing && request.userId !== null
+      ? { passkeyEnrolled: await holdsPasskey(fastify, request.realmId, request.userId) }
+      : {}),
   };
+}
+
+/**
+ * Whether the account `userId` holds a passkey of the realm `realmId` that
+ * is not disabled: one it could sign in with.
+ */
+async function holdsPasskey(
+  fastify: FastifyInstance,
+  realmId: string,
+  userId: string
+): Promise<boolean> {
+  const passkeys = await fastify.repositories.userCredentials.findAllByUserIdAndType(
+    userId,
+    WEBAUTHN_PROVIDER_TYPE
+  );
+  return passkeys.some(
+    (passkey) =>
+      passkey.realmId === realmId &&
+      (passkey.disabledAt === null || passkey.disabledAt === undefined)
+  );
 }

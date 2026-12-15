@@ -547,6 +547,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   cache's entries change layout, so an entry of the previous release is read
   once from Postgres. During a rolling upgrade, a session, a code or a
   refresh that a node of the previous release serves names no provider.
+- **Security operations are approved with a passkey** ([#623], ADR-019
+  Decision 7, ADR-014 §14). While passkeys are on (`WEBAUTHN_ENABLED`), the
+  approval page verifies an approver with the passkey factor: the
+  challenge is derived from the approval's `op_hash`, its id, the approver
+  and a server nonce; the answer must come from a passkey of the
+  approver's own account in its own realm, under that realm's RP ID, with
+  the user verified; each challenge is answered once, never after the
+  approval expires. The approval and its `approvals.approve` audit row
+  name the passkey's credential id. An admin with no passkey cannot
+  approve (`no_passkey` on `approvals.list`). The WebAuthn provider gains
+  an `approval` ceremony for it. The image no longer carries `src/testing`,
+  the test support with the test-only approval factor.
 
 ### Changed
 
@@ -829,6 +841,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   inflating a JWE at its output limit, and SimpleWebAuthn checks an
   android-key attestation's root before its chain. The two release-age
   exceptions that have matured leave `pnpm-workspace.yaml`.
+- **An admin token needs a passkey sign-in** ([#623], ADR-019 Decision 7).
+  A person's token gets a `qauth:admin:*` scope or the admin API's audience
+  only when its code or refresh family records `pop` in `amr`, which only
+  a passkey assertion with the user-verification flag adds. A password
+  sign-in gets the token without them; a request left with only admin
+  scopes, or one for the admin audience, is refused (`invalid_scope` or
+  `invalid_target`), and an account with no passkey is pointed to its
+  one-time admin enrolment. A refresh asks for no new passkey. Service
+  accounts keep their own rule. See _Upgrades_.
 
 ## [0.2.11] - 2026-12-11
 
@@ -7839,6 +7860,7 @@ It adds migrations 0068 and 0069.
 [#619]: https://github.com/qauth-labs/qauth/issues/619
 [#621]: https://github.com/qauth-labs/qauth/issues/621
 [#622]: https://github.com/qauth-labs/qauth/issues/622
+[#623]: https://github.com/qauth-labs/qauth/issues/623
 [#624]: https://github.com/qauth-labs/qauth/issues/624
 [#625]: https://github.com/qauth-labs/qauth/issues/625
 [#626]: https://github.com/qauth-labs/qauth/issues/626
