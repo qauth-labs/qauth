@@ -7,8 +7,6 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 vi.mock('./config', () => ({
   env: {
     AUTH_SERVER_URL: 'http://auth-server:3001',
-    PORTAL_SESSION_SECRET: 'test-secret-minimum-32-chars-long!!',
-    PORTAL_SESSION_TTL: 900,
   },
 }));
 
@@ -99,7 +97,7 @@ async function throughPortal(
         json: () => Promise.resolve({}),
       } as Response);
       global.fetch = upstream;
-      await authServerClient.login('dev@example.com', 'pw');
+      await authServerClient.register('dev@example.com', 'pw');
       const [, init] = upstream.mock.calls[0] as [string, RequestInit];
       const sent = (init.headers ?? {}) as Record<string, string>;
       seen = { forwardedFor: sent['X-Forwarded-For'], url: request.url };

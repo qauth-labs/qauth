@@ -1,92 +1,77 @@
-import { Button, FormField, Input } from '@qauth-labs/ui';
-import { createFileRoute, Link, redirect, useRouter } from '@tanstack/react-router';
-import { useState } from 'react';
+import { Button } from '@qauth-labs/ui';
+import { createFileRoute, Link, redirect } from '@tanstack/react-router';
 
 import { currentUserFn } from '../server/actions/current-user';
-import { loginFn } from '../server/actions/login';
+import { signInStateFn } from '../server/actions/sign-in-state';
 
+/**
+ * The sign-in page, `/login` (#710): where every signed-in page sends a
+ * browser that has no session, where a sign-out ends, and where a sign-in that
+ * did not finish lands (`?failed=true`). Its one control starts the sign-in on
+ * the realm's sign-in page (`GET /auth/login`): the portal takes no password
+ * itself. It is a form, not a link, because it leads to a route of the
+ * server, not a page. The "Create account" link stays until the realm hosts
+ * its own sign-up (ADR-017 phase F2a). A portal whose sign-in is not set up
+ * says so instead, and offers no sign-in.
+ */
 export const Route = createFileRoute('/login')({
+  validateSearch: (search: Record<string, unknown>): { failed?: true } =>
+    search['failed'] === undefined ? {} : { failed: true },
   beforeLoad: async () => {
     const result = await currentUserFn();
     if (result !== null) {
       throw redirect({ to: '/dashboard' });
     }
   },
+  loader: () => signInStateFn(),
   component: LoginPage,
 });
 
-type FormState = { stage: 'idle' } | { stage: 'submitting' } | { stage: 'error'; message: string };
-
-/** The one message for every failed login, whatever the auth-server's reason. */
-const LOGIN_FAILED_MESSAGE =
-  'Invalid email or password. If you have just signed up, confirm your email address first with the link we sent you.';
+/** The page a sign-in ends on when the sign-in page starts it. */
+export const SIGN_IN_RETURN_TO = '/dashboard';
 
 function LoginPage() {
-  const router = useRouter();
-  const [formState, setFormState] = useState<FormState>({ stage: 'idle' });
+  const { failed } = Route.useSearch();
+  const { setUp } = Route.useLoaderData();
+  return <SignInPanel setUp={setUp} failed={failed === true} />;
+}
 
-  async function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
-    e.preventDefault();
-    const fd = new FormData(e.currentTarget);
-    const email = (fd.get('email') as string).trim();
-    const password = fd.get('password') as string;
-
-    setFormState({ stage: 'submitting' });
-
-    const result = await loginFn({ data: { email, password } });
-
-    if (result.ok) {
-      await router.navigate({ to: '/dashboard' });
-      return;
-    }
-
-    // Generic message regardless of error code — anti-enumeration. The
-    // auth-server refuses an account whose address is not verified yet with
-    // the same 401 as a wrong password, so the one message names that case
-    // too, for a developer who has just signed up.
-    setFormState({ stage: 'error', message: LOGIN_FAILED_MESSAGE });
-  }
-
-  const errorMessage = formState.stage === 'error' ? formState.message : undefined;
-  const isSubmitting = formState.stage === 'submitting';
-
+/** The sign-in page's panel, apart from the route so a test renders it alone. */
+export function SignInPanel({ setUp, failed }: { setUp: boolean; failed: boolean }) {
   return (
     <main className="bg-background flex min-h-screen items-center justify-center px-4">
       <div className="rounded-surface border-border bg-card w-full max-w-md space-y-6 border p-8">
-        <h1 className="text-foreground text-3xl leading-tight">Log in to your account</h1>
+        <h1 className="text-foreground text-3xl leading-tight">Sign in to the developer portal</h1>
 
-        {errorMessage ? (
-          <p role="alert" className="text-destructive text-sm">
-            {errorMessage}
+        {!setUp ? (
+          <p role="status" className="text-muted-foreground text-sm">
+            Sign-in is not set up on this portal yet. Its operator gives it its sign-in settings.
           </p>
-        ) : null}
+        ) : (
+          <>
+            {failed ? (
+              <p role="alert" className="text-destructive text-sm">
+                The sign-in did not finish. Try again.
+              </p>
+            ) : null}
 
-        <form onSubmit={(e) => void handleSubmit(e)} noValidate className="space-y-4">
-          <FormField label="Email" htmlFor="email">
-            <Input id="email" name="email" type="email" autoComplete="username" required />
-          </FormField>
+            <p className="text-muted-foreground text-sm">
+              You sign in on your QAuth sign-in page, then come back here.
+            </p>
 
-          <FormField label="Password" htmlFor="password">
-            <Input
-              id="password"
-              name="password"
-              type="password"
-              autoComplete="current-password"
-              required
-            />
-          </FormField>
-
-          <p className="text-muted-foreground text-sm">Forgot password? Coming soon.</p>
-
-          <Button type="submit" disabled={isSubmitting} className="w-full">
-            {isSubmitting ? 'Logging in...' : 'Log in'}
-          </Button>
-        </form>
+            <form method="get" action="/auth/login">
+              <input type="hidden" name="returnTo" value={SIGN_IN_RETURN_TO} />
+              <Button type="submit" className="w-full">
+                Sign in
+              </Button>
+            </form>
+          </>
+        )}
 
         <p className="text-muted-foreground text-center text-sm">
           Don&apos;t have an account?{' '}
           <Link to="/register" className="text-primary-text underline-offset-4 hover:underline">
-            Register
+            Create account
           </Link>
         </p>
       </div>

@@ -1,8 +1,7 @@
 import { Button } from '@qauth-labs/ui';
-import { createFileRoute, Link, Outlet, redirect, useRouter } from '@tanstack/react-router';
+import { createFileRoute, Link, Outlet, redirect } from '@tanstack/react-router';
 
 import { currentUserFn } from '../server/actions/current-user';
-import { logoutFn } from '../server/actions/logout';
 import type { UserInfoData } from '../server/auth-server-client';
 
 export const Route = createFileRoute('/_authed')({
@@ -18,12 +17,6 @@ export const Route = createFileRoute('/_authed')({
 
 function AuthedLayout() {
   const { user } = Route.useRouteContext() as { user: UserInfoData };
-  const router = useRouter();
-
-  async function handleLogout() {
-    await logoutFn();
-    await router.navigate({ to: '/login' });
-  }
 
   return (
     <div className="bg-background min-h-screen">
@@ -52,9 +45,18 @@ function AuthedLayout() {
             <span className="text-muted-foreground min-w-0 text-sm wrap-anywhere">
               {user.email ?? user.sub}
             </span>
-            <Button variant="ghost" size="sm" type="button" onClick={() => void handleLogout()}>
-              Log out
-            </Button>
+            {/*
+              #710: a form post to the server route, not a server function:
+              the server revokes the refresh token, drops the session, clears
+              the cookie and sends the browser to the realm's end-session
+              endpoint in a redirect, so the ID token that endpoint takes as
+              its hint never reaches the page's code.
+            */}
+            <form method="post" action="/auth/logout">
+              <Button variant="ghost" size="sm" type="submit">
+                Log out
+              </Button>
+            </form>
           </div>
         </div>
       </header>

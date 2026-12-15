@@ -1,4 +1,4 @@
-import { getRequestHeader, setResponseHeader } from '@tanstack/react-start/server';
+import { setResponseHeader } from '@tanstack/react-start/server';
 
 import {
   authServerClient,
@@ -8,26 +8,15 @@ import {
   type Result,
   type UpdateClientInput,
 } from '../auth-server-client';
-import { readSessionCookie } from '../session-cookie';
 import { UNAUTHENTICATED } from './clients';
-
-/**
- * Read the developer's access token from the signed, HttpOnly session cookie.
- * The token never leaves the server — every developer API call is proxied
- * through these server functions with `Authorization: Bearer <token>`.
- */
-function readAccessToken(): string | null {
-  const session = readSessionCookie(getRequestHeader('cookie'));
-  if (!session || Date.now() >= session.expiresAt) return null;
-  return session.accessToken;
-}
+import { readAccessToken } from './session.server';
 
 // ---------------------------------------------------------------------------
 // List
 // ---------------------------------------------------------------------------
 
 export async function listClientsHandler(): Promise<Result<{ clients: OAuthClient[] }>> {
-  const token = readAccessToken();
+  const token = await readAccessToken();
   if (!token) return UNAUTHENTICATED;
   // Client config is not secret, but it is per-developer; keep it out of any
   // shared/proxy cache for consistency with the secret-bearing responses.
@@ -44,7 +33,7 @@ export async function getClientHandler({
 }: {
   data: { id: string };
 }): Promise<Result<OAuthClient>> {
-  const token = readAccessToken();
+  const token = await readAccessToken();
   if (!token) return UNAUTHENTICATED;
   setResponseHeader('Cache-Control', 'no-store');
   return authServerClient.getClient(token, data.id);
@@ -59,7 +48,7 @@ export async function createClientHandler({
 }: {
   data: CreateClientInput;
 }): Promise<Result<ClientWithSecret>> {
-  const token = readAccessToken();
+  const token = await readAccessToken();
   if (!token) return UNAUTHENTICATED;
   const result = await authServerClient.createClient(token, data);
   // Secret-bearing responses are no-store; the browser must never cache them.
@@ -76,7 +65,7 @@ export async function updateClientHandler({
 }: {
   data: { id: string; patch: UpdateClientInput; ifMatch?: string };
 }): Promise<Result<OAuthClient>> {
-  const token = readAccessToken();
+  const token = await readAccessToken();
   if (!token) return UNAUTHENTICATED;
   return authServerClient.updateClient(token, data.id, data.patch, data.ifMatch);
 }
@@ -90,7 +79,7 @@ export async function deleteClientHandler({
 }: {
   data: { id: string };
 }): Promise<Result<null>> {
-  const token = readAccessToken();
+  const token = await readAccessToken();
   if (!token) return UNAUTHENTICATED;
   return authServerClient.deleteClient(token, data.id);
 }

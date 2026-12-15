@@ -23,18 +23,6 @@ export interface RegisterData {
   message: string;
 }
 
-export interface LoginData {
-  access_token: string;
-  refresh_token: string;
-  expires_in: number;
-  token_type: 'Bearer';
-}
-
-export interface LogoutData {
-  success: true;
-  message: string;
-}
-
 export interface VerifyEmailData {
   message: string;
   email: string;
@@ -888,21 +876,6 @@ export const authServerClient = {
     return apiRequest<RegisterData>('/auth/register', {
       method: 'POST',
       body: JSON.stringify({ email, password, ...(realmId ? { realmId } : {}) }),
-    });
-  },
-
-  login(email: string, password: string): Promise<Result<LoginData>> {
-    return apiRequest<LoginData>('/auth/login', {
-      method: 'POST',
-      body: JSON.stringify({ email, password }),
-    });
-  },
-
-  logout(accessToken: string): Promise<Result<LogoutData>> {
-    return apiRequest<LogoutData>('/auth/logout', {
-      method: 'POST',
-      headers: { Authorization: `Bearer ${accessToken}` },
-      skipContentType: true,
     });
   },
 

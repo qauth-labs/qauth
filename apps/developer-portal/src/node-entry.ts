@@ -11,6 +11,13 @@
  * Listens on PORT (default 3000) and HOST (default: all interfaces), the same
  * variables the Nitro build honoured. Request bodies are capped at 1 MiB.
  * PORTAL_TRUST_PROXY lists the proxies in front of the portal (default: none).
+ *
+ * Sign-in (#710, `server/settings.ts`): PORTAL_ISSUER (the realm the system
+ * client is in), PORTAL_CLIENT_KEY_FILE (the system client's private JWK) and
+ * PORTAL_URL (the portal's public origin), all three or none; SYSTEM_CLIENT_ID
+ * (default `system`). Without them the portal signs nobody in, and its sign-in
+ * page says so. With them, the server checks the system client's row before it
+ * listens (ADR-017 F0) and refuses to start on any other row shape.
  */
 import { readdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -19,6 +26,8 @@ import { serve } from 'srvx';
 import { staticMiddleware } from 'srvx/static';
 import serverEntry from 'virtual:tanstack-start-server-entry';
 
+import { type PortalAuth, portalAuth, portalLogger } from './server/portal-auth';
+import { awaitClientRow } from './server/startup-check';
 import { parsePortalTrustProxy } from './server/trust-proxy';
 
 const publicDir = fileURLToPath(new URL('../public', import.meta.url));
@@ -45,11 +54,29 @@ const MAX_REQUEST_BODY_BYTES = 1024 * 1024;
 // address is the TCP peer and the request URL is the one received. An invalid
 // value stops the server here, before it listens.
 let trustProxy: false | string[];
+let auth: PortalAuth | undefined;
 try {
   trustProxy = parsePortalTrustProxy(process.env['PORTAL_TRUST_PROXY']);
+  auth = portalAuth();
 } catch (error) {
   console.error(`[developer-portal] ${error instanceof Error ? error.message : String(error)}`);
   process.exit(1);
+}
+
+// ADR-017 F0: the portal refuses to start unless its realm accepts it as the
+// system client it was provisioned as. A realm it cannot reach yet is asked
+// again for a while; one that refuses the client stops it here.
+if (auth === undefined) {
+  portalLogger(
+    'warn',
+    'sign-in is not set up: PORTAL_ISSUER, PORTAL_CLIENT_KEY_FILE and PORTAL_URL are not given'
+  );
+} else {
+  const check = await awaitClientRow(auth);
+  if (check.status !== 'ok') {
+    portalLogger('error', `refusing to start: ${check.reason}.`);
+    process.exit(1);
+  }
 }
 
 serve({

@@ -3,8 +3,6 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 vi.mock('./config', () => ({
   env: {
     AUTH_SERVER_URL: 'http://auth-server:3001',
-    PORTAL_SESSION_SECRET: 'test-secret-minimum-32-chars-long!!',
-    PORTAL_SESSION_TTL: 900,
   },
 }));
 
@@ -89,9 +87,9 @@ describe('client address forwarding (X-Forwarded-For)', () => {
   it('sends the TCP peer of the request being served', async () => {
     mockGetRequestIP.mockReturnValue('203.0.113.9');
     receivedForwardedFor(undefined);
-    mockFetch(200, { accessToken: 't', refreshToken: 'r', expiresIn: 900 });
+    mockFetch(202, { message: 'accepted' });
 
-    await authServerClient.login('dev@example.com', 'pw');
+    await authServerClient.register('dev@example.com', 'pw');
 
     expect(sentHeaders()['X-Forwarded-For']).toBe('203.0.113.9');
     // No option that would make h3 read the X-Forwarded-For header itself.
@@ -101,9 +99,9 @@ describe('client address forwarding (X-Forwarded-For)', () => {
   it('sends only the peer when the request carried its own X-Forwarded-For', async () => {
     mockGetRequestIP.mockReturnValue('198.51.100.20');
     receivedForwardedFor('203.0.113.9, 192.0.2.1');
-    mockFetch(200, { accessToken: 't', refreshToken: 'r', expiresIn: 900 });
+    mockFetch(202, { message: 'accepted' });
 
-    await authServerClient.login('dev@example.com', 'pw');
+    await authServerClient.register('dev@example.com', 'pw');
 
     expect(sentHeaders()['X-Forwarded-For']).toBe('198.51.100.20');
   });
@@ -111,9 +109,9 @@ describe('client address forwarding (X-Forwarded-For)', () => {
   it('sends an IPv4-mapped peer in plain IPv4 form', async () => {
     mockGetRequestIP.mockReturnValue('::ffff:203.0.113.9');
     receivedForwardedFor(undefined);
-    mockFetch(200, { accessToken: 't', refreshToken: 'r', expiresIn: 900 });
+    mockFetch(202, { message: 'accepted' });
 
-    await authServerClient.login('dev@example.com', 'pw');
+    await authServerClient.register('dev@example.com', 'pw');
 
     expect(sentHeaders()['X-Forwarded-For']).toBe('203.0.113.9');
   });
@@ -121,9 +119,9 @@ describe('client address forwarding (X-Forwarded-For)', () => {
   it('sends an IPv6 peer unchanged', async () => {
     mockGetRequestIP.mockReturnValue('2001:db8::7');
     receivedForwardedFor(undefined);
-    mockFetch(200, { accessToken: 't', refreshToken: 'r', expiresIn: 900 });
+    mockFetch(202, { message: 'accepted' });
 
-    await authServerClient.login('dev@example.com', 'pw');
+    await authServerClient.register('dev@example.com', 'pw');
 
     expect(sentHeaders()['X-Forwarded-For']).toBe('2001:db8::7');
   });
@@ -131,9 +129,9 @@ describe('client address forwarding (X-Forwarded-For)', () => {
   it('sends no header when the request has no peer address', async () => {
     mockGetRequestIP.mockReturnValue(undefined);
     receivedForwardedFor('203.0.113.9');
-    mockFetch(200, { accessToken: 't', refreshToken: 'r', expiresIn: 900 });
+    mockFetch(202, { message: 'accepted' });
 
-    await authServerClient.login('dev@example.com', 'pw');
+    await authServerClient.register('dev@example.com', 'pw');
 
     expect(sentHeaders()['X-Forwarded-For']).toBeUndefined();
   });
@@ -143,9 +141,9 @@ describe('client address forwarding (X-Forwarded-For)', () => {
     async (client) => {
       mockGetRequestIP.mockReturnValue(client);
       receivedForwardedFor(undefined);
-      mockFetch(200, { accessToken: 't', refreshToken: 'r', expiresIn: 900 });
+      mockFetch(202, { message: 'accepted' });
 
-      await authServerClient.login('dev@example.com', 'pw');
+      await authServerClient.register('dev@example.com', 'pw');
 
       expect(sentHeaders()['X-Forwarded-For']).toBeUndefined();
     }
@@ -167,9 +165,9 @@ describe('client address forwarding (X-Forwarded-For)', () => {
     mockGetRequestIP.mockImplementation(() => {
       throw new Error('no request context');
     });
-    mockFetch(200, { accessToken: 't', refreshToken: 'r', expiresIn: 900 });
+    mockFetch(202, { message: 'accepted' });
 
-    await authServerClient.login('dev@example.com', 'pw');
+    await authServerClient.register('dev@example.com', 'pw');
 
     expect(sentHeaders()['X-Forwarded-For']).toBeUndefined();
   });
@@ -247,75 +245,16 @@ describe('authServerClient.register', () => {
   });
 });
 
-describe('authServerClient.login', () => {
-  it('returns ok result with tokens on 200', async () => {
-    const data = {
-      access_token: 'at',
-      refresh_token: 'rt',
-      expires_in: 900,
-      token_type: 'Bearer',
-    };
-    mockFetch(200, data);
-    const result = await authServerClient.login('test@example.com', 'Password1!');
-    expect(result.ok).toBe(true);
-    if (result.ok) {
-      expect(result.data.access_token).toBe('at');
-      expect(result.data.token_type).toBe('Bearer');
-    }
-  });
-
-  it('returns INVALID_CREDENTIALS on 401', async () => {
-    mockProblem(401, 'invalid_credentials');
-    const result = await authServerClient.login('bad@example.com', 'wrong');
-    expect(result.ok).toBe(false);
-    if (!result.ok) {
-      expect(result.error.code).toBe('INVALID_CREDENTIALS');
-      expect(result.error.status).toBe(401);
-    }
-  });
-
+describe('error mapping', () => {
   it('classifies a code it does not know by the status', async () => {
     // The auth-server may add codes in a minor release (ADR-018 §5).
     mockProblem(401, 'some_future_code');
-    const result = await authServerClient.login('bad@example.com', 'wrong');
+    const result = await authServerClient.userinfo('some-token');
     expect(result.ok).toBe(false);
     if (!result.ok) {
       expect(result.error.code).toBe('UNAUTHENTICATED');
       expect(result.error.status).toBe(401);
     }
-  });
-
-  it('returns NETWORK_ERROR when fetch throws', async () => {
-    global.fetch = vi.fn().mockRejectedValue(new TypeError('fetch failed'));
-    const result = await authServerClient.login('test@example.com', 'Password1!');
-    expect(result.ok).toBe(false);
-    if (!result.ok) expect(result.error.code).toBe('NETWORK_ERROR');
-  });
-});
-
-describe('authServerClient.logout', () => {
-  it('returns ok result on success', async () => {
-    mockFetch(200, { success: true, message: 'Successfully logged out' });
-    const result = await authServerClient.logout('valid-access-token');
-    expect(result.ok).toBe(true);
-    if (result.ok) expect(result.data.success).toBe(true);
-  });
-
-  it('returns UNKNOWN error on unexpected status', async () => {
-    mockProblem(500, 'internal_error', { detail: undefined });
-    const result = await authServerClient.logout('some-token');
-    expect(result.ok).toBe(false);
-    if (!result.ok) {
-      expect(result.error.code).toBe('UNKNOWN');
-      expect(result.error.status).toBe(500);
-    }
-  });
-
-  it('maps a refused access token to UNAUTHENTICATED', async () => {
-    mockProblem(401, 'invalid_access_token');
-    const result = await authServerClient.logout('some-token');
-    expect(result.ok).toBe(false);
-    if (!result.ok) expect(result.error.code).toBe('UNAUTHENTICATED');
   });
 });
 

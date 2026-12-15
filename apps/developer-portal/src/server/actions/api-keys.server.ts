@@ -1,4 +1,4 @@
-import { getRequestHeader, setResponseHeader } from '@tanstack/react-start/server';
+import { setResponseHeader } from '@tanstack/react-start/server';
 
 import {
   type ApiKey,
@@ -8,19 +8,8 @@ import {
   type CreateApiKeyInput,
   type Result,
 } from '../auth-server-client';
-import { readSessionCookie } from '../session-cookie';
 import { UNAUTHENTICATED } from './clients';
-
-/**
- * Read the developer's access token from the signed, HttpOnly session cookie.
- * Identical to the helper in `actions/clients.server.ts`; kept local so this
- * module is self-contained.
- */
-function readAccessToken(): string | null {
-  const session = readSessionCookie(getRequestHeader('cookie'));
-  if (!session || Date.now() >= session.expiresAt) return null;
-  return session.accessToken;
-}
+import { readAccessToken } from './session.server';
 
 // ---------------------------------------------------------------------------
 // List
@@ -31,7 +20,7 @@ export async function listApiKeysHandler({
 }: {
   data: { clientId: string };
 }): Promise<Result<ApiKeyListData>> {
-  const token = readAccessToken();
+  const token = await readAccessToken();
   if (!token) return UNAUTHENTICATED;
   // Masked, per-developer data — keep it out of any shared/proxy cache for
   // consistency with the rest of the client-management surface.
@@ -48,7 +37,7 @@ export async function createApiKeyHandler({
 }: {
   data: { clientId: string; input: CreateApiKeyInput };
 }): Promise<Result<ApiKeyWithSecret>> {
-  const token = readAccessToken();
+  const token = await readAccessToken();
   if (!token) return UNAUTHENTICATED;
   const result = await authServerClient.createApiKey(token, data.clientId, data.input);
   // The plaintext key is carried once — the browser must never cache it.
@@ -65,7 +54,7 @@ export async function revokeApiKeyHandler({
 }: {
   data: { clientId: string; keyId: string };
 }): Promise<Result<ApiKey>> {
-  const token = readAccessToken();
+  const token = await readAccessToken();
   if (!token) return UNAUTHENTICATED;
   return authServerClient.revokeApiKey(token, data.clientId, data.keyId);
 }

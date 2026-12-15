@@ -1,0 +1,187 @@
+/**
+ * The developer portal's sign-in settings (#710), read from the environment
+ * on the server before the portal answers its first request.
+ *
+ * The portal signs developers in through its realm's `/oauth/authorize` as
+ * the system client: a `private_key_jwt` client with the `web_redirect`
+ * first-party profile (ADR-017 phase F0 and Decision 12). It keeps every
+ * token on the server (ADR-019 Decision 3); its one secret is its client key,
+ * the private half of the key the system client's row names. It holds no
+ * signing key of the realm and no client secret.
+ *
+ * The rules of each value are the account console's
+ * (`apps/account-console/src/server/settings.ts`).
+ */
+
+/** The issuer of the realm the system client is in, exactly as its discovery document names it. */
+export const ISSUER_VARIABLE = 'PORTAL_ISSUER';
+
+/** The portal's public origin, such as `https://portal.example.com`. */
+export const PUBLIC_URL_VARIABLE = 'PORTAL_URL';
+
+/** The file that holds the portal's client key: a private JWK, as JSON. */
+export const CLIENT_KEY_FILE_VARIABLE = 'PORTAL_CLIENT_KEY_FILE';
+
+/** The system client's `client_id`: the variable the auth server and the migration runner read. */
+export const CLIENT_ID_VARIABLE = 'SYSTEM_CLIENT_ID';
+
+/** The system client's `client_id` when {@link CLIENT_ID_VARIABLE} is not set: the auth server's default. */
+export const DEFAULT_CLIENT_ID = 'system';
+
+/** The hosts on which plain `http` is allowed: this machine's loopback names, as the node SDK allows. */
+const LOOPBACK_HOSTS: ReadonlySet<string> = new Set(['localhost', '127.0.0.1', '[::1]']);
+
+/** `raw` as an `https` URL, or `http` on a loopback host, with no user, password, query or fragment. */
+function secureUrl(variable: string, raw: string | undefined): URL {
+  const value = raw?.trim() ?? '';
+  if (value === '') throw new Error(`${variable} is not set.`);
+  let url: URL;
+  try {
+    url = new URL(value);
+  } catch {
+    throw new Error(`${variable} is not a URL.`);
+  }
+  const secure =
+    url.protocol === 'https:' || (url.protocol === 'http:' && LOOPBACK_HOSTS.has(url.hostname));
+  if (!secure) {
+    throw new Error(`${variable} must use https (plain http only on a loopback host).`);
+  }
+  if (url.username !== '' || url.password !== '' || url.search !== '' || url.hash !== '') {
+    throw new Error(`${variable} must have no user, password, query or fragment.`);
+  }
+  return url;
+}
+
+/** A private JWK the portal signs its client assertions with: never a symmetric key, never a public one. */
+export type ClientKey = Readonly<Record<string, unknown>> & {
+  readonly kty: string;
+  readonly d: string;
+};
+
+/** The algorithms a client assertion is signed with (the node SDK's `private_key_jwt`). */
+export const CLIENT_KEY_ALGORITHMS: readonly string[] = [
+  'ES256',
+  'ES384',
+  'ES512',
+  'EdDSA',
+  'PS256',
+  'PS384',
+  'PS512',
+  'RS256',
+  'RS384',
+  'RS512',
+];
+
+/**
+ * The portal's client key, from the text of {@link CLIENT_KEY_FILE_VARIABLE}'s
+ * file: one private JWK of an asymmetric key (EC, OKP or RSA) that names the
+ * algorithm the client assertion is signed with (`alg`, one of
+ * {@link CLIENT_KEY_ALGORITHMS}). An error names the problem, never the key.
+ *
+ * @throws Error naming the problem; the portal then stops before listening.
+ */
+export function parseClientKey(text: string): ClientKey {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(text);
+  } catch {
+    throw new Error(
+      `${CLIENT_KEY_FILE_VARIABLE} names a file that is not JSON: it holds one private JWK.`
+    );
+  }
+  if (typeof parsed !== 'object' || parsed === null || Array.isArray(parsed)) {
+    throw new Error(`${CLIENT_KEY_FILE_VARIABLE} names a file that holds no JWK.`);
+  }
+  const jwk = parsed as Record<string, unknown>;
+  if (!['EC', 'OKP', 'RSA'].includes(String(jwk['kty']))) {
+    throw new Error(
+      `${CLIENT_KEY_FILE_VARIABLE} names a key that is not an EC, OKP or RSA key: a client assertion proves a private key.`
+    );
+  }
+  if (typeof jwk['d'] !== 'string' || jwk['d'] === '') {
+    throw new Error(`${CLIENT_KEY_FILE_VARIABLE} names a key with no private part.`);
+  }
+  // The client assertion is signed with the key's own `alg`: a key exported
+  // without one (as Node and jose write it) must have it added.
+  if (typeof jwk['alg'] !== 'string' || !CLIENT_KEY_ALGORITHMS.includes(jwk['alg'])) {
+    throw new Error(
+      `${CLIENT_KEY_FILE_VARIABLE} names a key with no alg, or one a client assertion is not signed with: add "alg", one of ${CLIENT_KEY_ALGORITHMS.join(', ')}.`
+    );
+  }
+  return jwk as ClientKey;
+}
+
+/** The portal's sign-in settings, checked. */
+export interface PortalSettings {
+  /** {@link ISSUER_VARIABLE}, exactly as given: discovery must name the same. */
+  readonly issuer: string;
+  /** {@link CLIENT_ID_VARIABLE}, or {@link DEFAULT_CLIENT_ID}. */
+  readonly clientId: string;
+  readonly clientKey: ClientKey;
+  /** {@link PUBLIC_URL_VARIABLE}: an origin, with no path. */
+  readonly publicOrigin: string;
+}
+
+/** The raw values {@link readPortalSettings} checks, by variable. */
+export interface RawPortalSettings {
+  readonly issuer: string | undefined;
+  readonly clientId: string | undefined;
+  readonly clientKeyFile: string | undefined;
+  readonly publicUrl: string | undefined;
+}
+
+/** The raw settings of `env`, by the variables above. */
+export function rawPortalSettings(
+  env: Readonly<Record<string, string | undefined>>
+): RawPortalSettings {
+  return {
+    issuer: env[ISSUER_VARIABLE],
+    clientId: env[CLIENT_ID_VARIABLE],
+    clientKeyFile: env[CLIENT_KEY_FILE_VARIABLE],
+    publicUrl: env[PUBLIC_URL_VARIABLE],
+  };
+}
+
+/**
+ * Check the settings the portal's sign-in needs, and read the client key from
+ * its file with `readFile`.
+ *
+ * With none of them given (the issuer, the key file and the portal's URL),
+ * sign-in is not set up: the answer is `undefined`, the portal signs nobody
+ * in, and its sign-in page says so. Some of them without the others is a
+ * mistake, and refused.
+ *
+ * @throws Error naming the first problem, never a value of a secret.
+ */
+export function readPortalSettings(
+  raw: RawPortalSettings,
+  readFile: (path: string) => string
+): PortalSettings | undefined {
+  const signIn = [raw.issuer, raw.clientKeyFile, raw.publicUrl];
+  if (signIn.every((value) => (value?.trim() ?? '') === '')) return undefined;
+  // Kept as written: the issuer is compared with the one discovery names.
+  secureUrl(ISSUER_VARIABLE, raw.issuer);
+  const publicUrl = secureUrl(PUBLIC_URL_VARIABLE, raw.publicUrl);
+  if (publicUrl.pathname !== '/') {
+    throw new Error(`${PUBLIC_URL_VARIABLE} is the portal's origin, with no path.`);
+  }
+  const clientId = raw.clientId?.trim() || DEFAULT_CLIENT_ID;
+  const keyFile = raw.clientKeyFile?.trim() ?? '';
+  if (keyFile === '') {
+    throw new Error(
+      `${CLIENT_KEY_FILE_VARIABLE} is not set: the portal signs in as a private_key_jwt client, and needs the file of its private JWK.`
+    );
+  }
+  let text: string;
+  try {
+    text = readFile(keyFile);
+  } catch {
+    throw new Error(`${CLIENT_KEY_FILE_VARIABLE} names a file the portal cannot read.`);
+  }
+  return {
+    issuer: (raw.issuer as string).trim(),
+    clientId,
+    clientKey: parseClientKey(text),
+    publicOrigin: publicUrl.origin,
+  };
+}

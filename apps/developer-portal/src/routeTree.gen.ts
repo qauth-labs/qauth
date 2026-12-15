@@ -16,6 +16,9 @@ import { Route as RegisterRouteImport } from './routes/register'
 import { Route as VerifyRouteImport } from './routes/verify'
 import { Route as AuthedConsentsRouteImport } from './routes/_authed/consents'
 import { Route as AuthedDashboardRouteImport } from './routes/_authed/dashboard'
+import { Route as AuthCallbackRouteImport } from './routes/auth/callback'
+import { Route as AuthLoginRouteImport } from './routes/auth/login'
+import { Route as AuthLogoutRouteImport } from './routes/auth/logout'
 import { Route as AuthedClientsIndexRouteImport } from './routes/_authed/clients.index'
 import { Route as AuthedClientsClientIdRouteImport } from './routes/_authed/clients.$clientId'
 import { Route as AuthedClientsNewRouteImport } from './routes/_authed/clients.new'
@@ -54,6 +57,21 @@ const AuthedDashboardRoute = AuthedDashboardRouteImport.update({
   path: '/dashboard',
   getParentRoute: () => AuthedRoute,
 } as any)
+const AuthCallbackRoute = AuthCallbackRouteImport.update({
+  id: '/auth/callback',
+  path: '/auth/callback',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AuthLoginRoute = AuthLoginRouteImport.update({
+  id: '/auth/login',
+  path: '/auth/login',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AuthLogoutRoute = AuthLogoutRouteImport.update({
+  id: '/auth/logout',
+  path: '/auth/logout',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const AuthedClientsIndexRoute = AuthedClientsIndexRouteImport.update({
   id: '/clients/',
   path: '/clients/',
@@ -77,6 +95,9 @@ export interface FileRoutesByFullPath {
   '/verify': typeof VerifyRoute
   '/consents': typeof AuthedConsentsRoute
   '/dashboard': typeof AuthedDashboardRoute
+  '/auth/callback': typeof AuthCallbackRoute
+  '/auth/login': typeof AuthLoginRoute
+  '/auth/logout': typeof AuthLogoutRoute
   '/clients/$clientId': typeof AuthedClientsClientIdRoute
   '/clients/new': typeof AuthedClientsNewRoute
   '/clients/': typeof AuthedClientsIndexRoute
@@ -88,6 +109,9 @@ export interface FileRoutesByTo {
   '/verify': typeof VerifyRoute
   '/consents': typeof AuthedConsentsRoute
   '/dashboard': typeof AuthedDashboardRoute
+  '/auth/callback': typeof AuthCallbackRoute
+  '/auth/login': typeof AuthLoginRoute
+  '/auth/logout': typeof AuthLogoutRoute
   '/clients/$clientId': typeof AuthedClientsClientIdRoute
   '/clients/new': typeof AuthedClientsNewRoute
   '/clients': typeof AuthedClientsIndexRoute
@@ -101,6 +125,9 @@ export interface FileRoutesById {
   '/verify': typeof VerifyRoute
   '/_authed/consents': typeof AuthedConsentsRoute
   '/_authed/dashboard': typeof AuthedDashboardRoute
+  '/auth/callback': typeof AuthCallbackRoute
+  '/auth/login': typeof AuthLoginRoute
+  '/auth/logout': typeof AuthLogoutRoute
   '/_authed/clients/$clientId': typeof AuthedClientsClientIdRoute
   '/_authed/clients/new': typeof AuthedClientsNewRoute
   '/_authed/clients/': typeof AuthedClientsIndexRoute
@@ -114,6 +141,9 @@ export interface FileRouteTypes {
     | '/verify'
     | '/consents'
     | '/dashboard'
+    | '/auth/callback'
+    | '/auth/login'
+    | '/auth/logout'
     | '/clients/$clientId'
     | '/clients/new'
     | '/clients/'
@@ -125,6 +155,9 @@ export interface FileRouteTypes {
     | '/verify'
     | '/consents'
     | '/dashboard'
+    | '/auth/callback'
+    | '/auth/login'
+    | '/auth/logout'
     | '/clients/$clientId'
     | '/clients/new'
     | '/clients'
@@ -137,6 +170,9 @@ export interface FileRouteTypes {
     | '/verify'
     | '/_authed/consents'
     | '/_authed/dashboard'
+    | '/auth/callback'
+    | '/auth/login'
+    | '/auth/logout'
     | '/_authed/clients/$clientId'
     | '/_authed/clients/new'
     | '/_authed/clients/'
@@ -148,6 +184,9 @@ export interface RootRouteChildren {
   LoginRoute: typeof LoginRoute
   RegisterRoute: typeof RegisterRoute
   VerifyRoute: typeof VerifyRoute
+  AuthCallbackRoute: typeof AuthCallbackRoute
+  AuthLoginRoute: typeof AuthLoginRoute
+  AuthLogoutRoute: typeof AuthLogoutRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -201,6 +240,27 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthedDashboardRouteImport
       parentRoute: typeof AuthedRoute
     }
+    '/auth/callback': {
+      id: '/auth/callback'
+      path: '/auth/callback'
+      fullPath: '/auth/callback'
+      preLoaderRoute: typeof AuthCallbackRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/auth/login': {
+      id: '/auth/login'
+      path: '/auth/login'
+      fullPath: '/auth/login'
+      preLoaderRoute: typeof AuthLoginRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/auth/logout': {
+      id: '/auth/logout'
+      path: '/auth/logout'
+      fullPath: '/auth/logout'
+      preLoaderRoute: typeof AuthLogoutRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/_authed/clients/': {
       id: '/_authed/clients/'
       path: '/clients'
@@ -250,6 +310,9 @@ const rootRouteChildren: RootRouteChildren = {
   LoginRoute: LoginRoute,
   RegisterRoute: RegisterRoute,
   VerifyRoute: VerifyRoute,
+  AuthCallbackRoute: AuthCallbackRoute,
+  AuthLoginRoute: AuthLoginRoute,
+  AuthLogoutRoute: AuthLogoutRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)
