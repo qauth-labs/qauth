@@ -1,0 +1,339 @@
+# The account console's pages around its sign-in (#684; ADR-020 §1 and §5): the signed-out page, where every signed-in
+# page sends a browser that has no session, where a sign-out ends and where a sign-in the console could not finish lands
+# (?failed=true), and the shell of every signed-in page, as the console draws them
+# (apps/account-console/src/routes/signed-out.tsx and apps/account-console/src/routes/_signed-in.tsx, in the shell of
+# apps/account-console/src/components/console-shell.tsx, and the section pages of
+# apps/account-console/src/components/section.tsx).
+#
+# - Every control is a native link, or a submit button inside a form, so the pages work without JavaScript
+#   (script: optional): Sign in is the submit button of a GET form to /auth/login, a route of the server, not a page,
+#   so it starts the sign-in on the realm's sign-in page with or without a script; the sections are links that load
+#   whole pages; Sign out is a POST form with the session's check value. A control that leaves the page sends NAVIGATE,
+#   unless the flow takes it up with an event of its own.
+# - The dark mode switch is on every page, signed in or not. It is a toggle button the server draws hidden and the
+#   page's script shows, so a page without JavaScript offers no control it cannot work; the choice lives in the
+#   browser's localStorage and makes no request (apps/account-console/src/components/theme-switch.tsx).
+# - The signed-out shell carries the console's name and the dark mode switch alone: no navigation and no sign-out, as
+#   nobody is signed in. A console whose sign-in is not set up says so and offers nothing to press; the ?failed alert is
+#   not drawn there.
+# - The signed-in shell lists the six sections, each a link, who is signed in when the ID token names them, and Sign
+#   out. The slot of the Authority Tree section is an item of the same list, which that section fills in its beta
+#   (ADR-014); it draws nothing today. Every section is an empty state today. Its loading and error states are drawn
+#   in the shell too, so the navigation stays; the error state names no cause and shows the request's trace id.
+# - The start page, /, draws its own heading and the sections with their lines, as links, in place of a section's
+#   empty state, and the section pages draw their own heading and line above the state. The heading and the line are
+#   one node each here, with the text of whichever page it is.
+# - Not drawn: the mark of the current section (aria-current="page"), the console's error pages (the not-found page of
+#   the sign-in routes while the console has no sign-in settings, and the error page of a request that fails), which are
+#   the console's one error page with its trace id (apps/account-console/src/components/console-error.tsx), and the
+#   outcome of an action that a new sign-in came back to finish (flows/account/console-fresh-authentication).
+schema: delurio-graph/0
+kind: ui
+id: account.console-sign-in
+flow: account.console-sign-in
+status: captured
+title: The account console's signed-out page and its signed-in shell
+catalog: catalog/en.json
+locales: [en]
+task: { key: AccountSignIn.task }
+samples:
+  person: Ada Account
+  traceId: 7f3a9c1e-2b4d-4e6f-8a0b-1c2d3e4f5a6b
+
+nodes:
+  signedOutPage:
+    type: page
+    component: Page
+    script: optional
+    frame: never
+    in: [signed_out_page, signed_out_page.failed, signed_out_page.not_set_up]
+    source: apps/account-console/src/routes/signed-out.tsx:34
+  shellPage:
+    type: page
+    component: Page
+    script: optional
+    frame: never
+    in: [page_shown, page_shown.loading, page_shown.error]
+    source: apps/account-console/src/routes/_signed-in.tsx:37
+
+  # The shell of every page.
+  consoleName:
+    type: text
+    component: Text
+    text: { key: AccountSignIn.console }
+    in:
+      [
+        signed_out_page,
+        signed_out_page.failed,
+        signed_out_page.not_set_up,
+        page_shown,
+        page_shown.loading,
+        page_shown.error,
+      ]
+    source: apps/account-console/src/components/console-shell.tsx:88
+  darkMode:
+    type: action
+    component: Button
+    role: button
+    intent: secondary
+    name: { key: AccountSignIn.darkMode }
+    text: { key: AccountSignIn.darkMode }
+    emits: SWITCH_THEME
+    in:
+      [
+        signed_out_page,
+        signed_out_page.failed,
+        signed_out_page.not_set_up,
+        page_shown,
+        page_shown.loading,
+        page_shown.error,
+      ]
+    source: apps/account-console/src/components/theme-switch.tsx:54
+  signedInAs:
+    type: text
+    component: Text
+    text: { key: AccountSignIn.signedInAs, params: { person: person } }
+    in: [page_shown, page_shown.loading, page_shown.error]
+    source: apps/account-console/src/components/console-shell.tsx:129
+  signOutButton:
+    type: action
+    component: Button
+    role: button
+    intent: secondary
+    name: { key: AccountSignIn.signOut }
+    text: { key: AccountSignIn.signOut }
+    emits: SIGN_OUT
+    in: [page_shown, page_shown.loading, page_shown.error]
+    source: apps/account-console/src/components/console-shell.tsx:133
+  navigation:
+    type: list
+    component: List
+    role: navigation
+    name: { key: AccountSignIn.console }
+    in: [page_shown, page_shown.loading, page_shown.error]
+    source: apps/account-console/src/components/console-shell.tsx:101
+  navOverview:
+    type: action
+    component: LinkButton
+    role: link
+    name: { key: AccountSignIn.nav.overview }
+    text: { key: AccountSignIn.nav.overview }
+    emits: NAVIGATE
+    in: [page_shown, page_shown.loading, page_shown.error]
+    source: apps/account-console/src/components/console-shell.tsx:104
+  navProfile:
+    type: action
+    component: LinkButton
+    role: link
+    name: { key: AccountSignIn.nav.profile }
+    text: { key: AccountSignIn.nav.profile }
+    emits: NAVIGATE
+    in: [page_shown, page_shown.loading, page_shown.error]
+    source: apps/account-console/src/components/console-shell.tsx:104
+  navSecurity:
+    type: action
+    component: LinkButton
+    role: link
+    name: { key: AccountSignIn.nav.security }
+    text: { key: AccountSignIn.nav.security }
+    emits: NAVIGATE
+    in: [page_shown, page_shown.loading, page_shown.error]
+    source: apps/account-console/src/components/console-shell.tsx:104
+  navSessions:
+    type: action
+    component: LinkButton
+    role: link
+    name: { key: AccountSignIn.nav.sessions }
+    text: { key: AccountSignIn.nav.sessions }
+    emits: NAVIGATE
+    in: [page_shown, page_shown.loading, page_shown.error]
+    source: apps/account-console/src/components/console-shell.tsx:104
+  navSecurityLog:
+    type: action
+    component: LinkButton
+    role: link
+    name: { key: AccountSignIn.nav.securityLog }
+    text: { key: AccountSignIn.nav.securityLog }
+    emits: NAVIGATE
+    in: [page_shown, page_shown.loading, page_shown.error]
+    source: apps/account-console/src/components/console-shell.tsx:104
+  navConnectedApps:
+    type: action
+    component: LinkButton
+    role: link
+    name: { key: AccountSignIn.nav.connectedApps }
+    text: { key: AccountSignIn.nav.connectedApps }
+    emits: NAVIGATE
+    in: [page_shown, page_shown.loading, page_shown.error]
+    source: apps/account-console/src/components/console-shell.tsx:104
+
+  # The page of a section, above its state.
+  sectionHeading:
+    type: text
+    component: Heading
+    role: heading
+    text:
+      {
+        oneOf:
+          [
+            AccountSignIn.overview.heading,
+            AccountSignIn.nav.profile,
+            AccountSignIn.nav.security,
+            AccountSignIn.nav.sessions,
+            AccountSignIn.nav.securityLog,
+            AccountSignIn.nav.connectedApps,
+          ],
+      }
+    in: [page_shown, page_shown.loading]
+    source: apps/account-console/src/components/section.tsx:106
+  sectionIntro:
+    type: text
+    component: Text
+    text:
+      {
+        oneOf:
+          [
+            AccountSignIn.overview.body,
+            AccountSignIn.section.profile.intro,
+            AccountSignIn.section.security.intro,
+            AccountSignIn.section.sessions.intro,
+            AccountSignIn.section.securityLog.intro,
+            AccountSignIn.section.connectedApps.intro,
+          ],
+      }
+    in: [page_shown, page_shown.loading]
+    source: apps/account-console/src/components/section.tsx:107
+
+  # The empty state: the section has nothing to show, and says so.
+  emptyHeading:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: AccountSignIn.section.empty.heading }
+    in: [page_shown]
+    source: apps/account-console/src/components/section.tsx:48
+  emptyBody:
+    type: text
+    component: Text
+    text: { key: AccountSignIn.section.empty.body }
+    in: [page_shown]
+    source: apps/account-console/src/components/section.tsx:51
+
+  # The loading state: a busy region that a screen reader announces once, and nothing to press meanwhile.
+  loadingStatus:
+    type: status
+    component: Status
+    role: status
+    tone: info
+    text: { key: AccountSignIn.section.loading }
+    in: [page_shown.loading]
+    source: apps/account-console/src/components/section.tsx:63
+
+  # The error state: the console's error design, in the shell, with the request's trace id.
+  errorTitle:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: AccountSignIn.section.error.title }
+    in: [page_shown.error]
+    source: apps/account-console/src/components/section.tsx:80
+  errorDescription:
+    type: text
+    component: Text
+    text: { key: AccountSignIn.section.error.description }
+    in: [page_shown.error]
+    source: apps/account-console/src/components/section.tsx:81
+  errorAction:
+    type: text
+    component: Text
+    text: { key: AccountSignIn.section.error.action }
+    in: [page_shown.error]
+    source: apps/account-console/src/components/section.tsx:82
+  errorTraceId:
+    type: text
+    component: Text
+    text: { key: AccountSignIn.traceId, params: { traceId: traceId } }
+    in: [page_shown.error]
+    source: apps/account-console/src/components/section.tsx:83
+
+  # The signed-out page.
+  heading:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: AccountSignIn.heading }
+    in: [signed_out_page, signed_out_page.failed]
+    source: apps/account-console/src/routes/signed-out.tsx:54
+
+  # An error alert: read at once.
+  failedAlert:
+    type: alert
+    component: Alert
+    role: alert
+    tone: danger
+    text: { key: AccountSignIn.failed }
+    in: [signed_out_page.failed]
+    source: apps/account-console/src/routes/signed-out.tsx:57
+  statusLine:
+    type: text
+    component: Text
+    text: { key: AccountSignIn.status }
+    in: [signed_out_page, signed_out_page.failed]
+    source: apps/account-console/src/routes/signed-out.tsx:58
+  explanation:
+    type: text
+    component: Text
+    text: { key: AccountSignIn.explanation }
+    in: [signed_out_page, signed_out_page.failed]
+    source: apps/account-console/src/routes/signed-out.tsx:59
+  signInButton:
+    type: action
+    component: Button
+    role: button
+    intent: confirm
+    name: { key: AccountSignIn.signIn }
+    text: { key: AccountSignIn.signIn }
+    emits: SIGN_IN
+    in: [signed_out_page, signed_out_page.failed]
+    source: apps/account-console/src/routes/signed-out.tsx:61
+  notSetUpHeading:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: AccountSignIn.notSetUp.heading }
+    in: [signed_out_page.not_set_up]
+    source: apps/account-console/src/routes/signed-out.tsx:42
+  notSetUpStatus:
+    type: text
+    component: Text
+    text: { key: AccountSignIn.notSetUp.status }
+    in: [signed_out_page.not_set_up]
+    source: apps/account-console/src/routes/signed-out.tsx:45
+  notSetUpExplanation:
+    type: text
+    component: Text
+    text: { key: AccountSignIn.notSetUp.explanation }
+    in: [signed_out_page.not_set_up]
+    source: apps/account-console/src/routes/signed-out.tsx:46
+
+edges:
+  - { triggers: [signInButton, startingSignIn] }
+  - { triggers: [signOutButton, checkingSignOut] }
+
+rules:
+  - id: works-without-javascript
+    rule: >-
+      Sign in, the sections and Sign out are a plain GET form, plain links and a plain POST form: the pages and their
+      actions work without JavaScript (ADR-020 §5). Only the dark mode switch needs a script, and the server draws it
+      hidden.
+  - id: nothing-from-the-query-but-failed
+    rule: >-
+      The signed-out page reads one thing from its query, whether failed is there, and says only that the sign-in did
+      not finish: no cause, no code and nothing the realm answered.
+  - id: no-shell-without-a-session
+    rule: >-
+      The signed-out page draws no navigation and no sign-out: nothing of a signed-in person.
+  - id: error-state-names-no-cause
+    rule: >-
+      A section that failed says what happened, what to do and the request's trace id, and nothing of the cause, which
+      goes to the log (ADR-020 §3).
