@@ -38,6 +38,9 @@ Copy `src/` and `tsconfig.json`, and add a `package.json` like this one:
 }
 ```
 
+Run `npm install --ignore-scripts` once and commit the `package-lock.json` it
+writes: the workflow installs with `npm ci`, which needs it.
+
 Use the `@qauth-labs/admin` release of your QAuth server: the package carries
 QAuth's version, and its operations are those of the admin API that release
 serves (`ADMIN_API_VERSION`).
@@ -109,3 +112,11 @@ applied. A plan whose changes are all ordinary writes applies at once.
 
 The job's output never holds a token or a proof: the SDK's errors leave them
 out, and the example prints only the plan, the approval page and the result.
+
+A realm file that creates a client that authenticates with a secret
+(`client_secret_basic`, `client_secret_post`) gets that secret from QAuth
+once: QAuth stores only its hash. Set `QAUTH_CLIENT_SECRETS_FILE` to a new
+file, such as one under the runner's temporary directory, and the job writes
+the secrets there, readable by its user alone, never to its log; a later step
+of yours moves them to your secret store. Without it, the job refuses such a
+plan before it applies anything.

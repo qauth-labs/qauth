@@ -4,7 +4,8 @@
  * each time it needs an admin token, and applies the realm file. The README
  * has a workflow that runs it.
  */
-import { readFile } from 'node:fs/promises';
+import { existsSync } from 'node:fs';
+import { readFile, writeFile } from 'node:fs/promises';
 
 import { AdminError, createAdminClient } from '@qauth-labs/admin';
 
@@ -56,6 +57,14 @@ async function main(path: string | undefined): Promise<void> {
       scopes: ['qauth:admin:read', 'qauth:admin:write', 'qauth:admin:security'],
     },
   });
+  // Where the secrets of the clients the import creates go: a new file only
+  // the job's user reads, which a later step moves to a secret store. Never
+  // the job's log.
+  const given = process.env['QAUTH_CLIENT_SECRETS_FILE'];
+  const secretsFile = given === undefined || given === '' ? undefined : given;
+  if (secretsFile !== undefined && existsSync(secretsFile)) {
+    throw new Error(`QAUTH_CLIENT_SECRETS_FILE names a file that exists: name a new one`);
+  }
   const file = JSON.parse(await readFile(path, 'utf8')) as Record<string, unknown>;
   const result = await applyRealmFile({
     client,
@@ -63,6 +72,17 @@ async function main(path: string | undefined): Promise<void> {
     file,
     reason: process.env['QAUTH_IMPORT_REASON'] ?? `CI applies ${path}`,
     report: (line) => console.log(line),
+    ...(secretsFile === undefined
+      ? {}
+      : {
+          keepSecrets: async (secrets) => {
+            await writeFile(secretsFile, `${JSON.stringify(secrets, null, 2)}\n`, {
+              mode: 0o600,
+              flag: 'wx',
+            });
+            console.log(`kept ${secrets.length} client secret(s) in QAUTH_CLIENT_SECRETS_FILE`);
+          },
+        }),
   });
   console.log(result.applied ? `done: ${result.changes} change(s)` : 'nothing to apply');
 }

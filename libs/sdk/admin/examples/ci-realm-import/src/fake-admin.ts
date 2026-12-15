@@ -29,7 +29,11 @@ const problem = (status: number, code: string) =>
     headers: { 'content-type': 'application/problem+json' },
   });
 
-export function createFakeAdmin(): FakeAdmin {
+/** A secret the stand-in answers for the client it creates. */
+export const CLIENT_SECRET = 'client-secret-shown-once';
+
+/** `secretClient`: the file creates a client that authenticates with a secret. */
+export function createFakeAdmin({ secretClient = false } = {}): FakeAdmin {
   const requests: string[] = [];
   let applied = 0;
   let approval: { id: string; status: string; reads: number } | undefined;
@@ -74,7 +78,16 @@ export function createFakeAdmin(): FakeAdmin {
           digest: DIGEST,
           class: 'security',
           approvalRequired: true,
-          changes: [{ path: '/clients/ci-deployer', op: 'add' }],
+          changes: [
+            {
+              section: 'clients',
+              key: 'ci-deployer',
+              path: '',
+              op: 'create',
+              class: 'security',
+              needsSecret: secretClient,
+            },
+          ],
         });
       }
       if (method === 'POST' && path === `${PREFIX}/imports/apply`) {
@@ -84,7 +97,13 @@ export function createFakeAdmin(): FakeAdmin {
         if (headers.get('if-match') !== `"${DIGEST}"`) return problem(412, 'precondition_failed');
         approval.status = 'consumed';
         applied += 1;
-        return Response.json({ realmId: REALM_ID, digest: DIGEST });
+        return Response.json({
+          realmId: REALM_ID,
+          digest: DIGEST,
+          createdClientSecrets: secretClient
+            ? [{ id: 'client-1', client_id: 'ci-deployer', clientSecret: CLIENT_SECRET }]
+            : [],
+        });
       }
       if (method === 'POST' && path === `${PREFIX}/approvals`) {
         approval = { id: '0199f2b4-0000-7000-8000-00000000b001', status: 'pending', reads: 0 };

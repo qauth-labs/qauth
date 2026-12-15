@@ -45,7 +45,7 @@ describe('the CI realm import example', () => {
       reason: 'CI applies realms/acme.json',
       approvalIntervalMs: 5,
     });
-    expect(result).toEqual({ applied: true, digest: 'sha256:2f1c0a7e', changes: 1 });
+    expect(result).toEqual({ applied: true, digest: 'sha256:2f1c0a7e', changes: 1, secrets: 0 });
     expect(fake.applied()).toBe(1);
   });
 
