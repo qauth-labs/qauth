@@ -2,6 +2,7 @@ import {
   type AdminOperationFunctions,
   operationFunctions,
   OPERATIONS,
+  STREAM_OPERATIONS,
 } from '../generated/admin-api.js';
 import { type AdminAuth, tokenSourceOf } from './auth.js';
 import { type DpopKey, DpopNonces, generateDpopKey, isDpopKey } from './dpop.js';
@@ -14,6 +15,7 @@ import {
   problemOf,
 } from './errors.js';
 import { type HttpContext, sendWithProof } from './http.js';
+import { markStream } from './pagination.js';
 import type {
   AdminOperationId,
   AdminResult,
@@ -419,5 +421,11 @@ export function createAdminClient(options: AdminClientOptions): AdminClient {
     }
   }
 
-  return Object.freeze({ ...operationFunctions(call), call, waitForApproval });
+  const functions = operationFunctions(call);
+  for (const id of STREAM_OPERATIONS) {
+    let node: unknown = functions;
+    for (const segment of id.split('.')) node = (node as Record<string, unknown>)[segment];
+    if (typeof node === 'function') markStream(node);
+  }
+  return Object.freeze({ ...functions, call, waitForApproval });
 }

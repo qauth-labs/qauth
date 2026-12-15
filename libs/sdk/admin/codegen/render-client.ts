@@ -343,6 +343,29 @@ function dataType(entry: OperationEntry): string {
 
 const isSecurity = (entry: OperationEntry) => entry.operation['x-qauth-class'] === 'security';
 
+/**
+ * Whether `entry` answers a stream's page: an object whose `nextCursor` is
+ * required and never `null`, so its pages have no last one (`events.list`).
+ * Every other list's last page names a `null` cursor.
+ */
+export function isStream(entry: OperationEntry, components: Record<string, Schema>): boolean {
+  return Object.values(entry.operation.responses['200']?.content ?? {}).some(({ schema }) => {
+    const ref = schema['$ref'];
+    const page =
+      typeof ref === 'string' && ref.startsWith(SCHEMA_REF)
+        ? components[ref.slice(SCHEMA_REF.length)]
+        : schema;
+    const required = page?.['required'];
+    const cursor = (page?.['properties'] as Record<string, Schema> | undefined)?.['nextCursor'];
+    return (
+      cursor !== undefined &&
+      Array.isArray(required) &&
+      required.includes('nextCursor') &&
+      cursor['type'] === 'string'
+    );
+  });
+}
+
 function operationType(entry: OperationEntry): string {
   const { id, operation } = entry;
   return [
@@ -480,6 +503,11 @@ ${operations.map(operationType).join('\n')}
 export const OPERATIONS = {
 ${operations.map(operationInfo).join('\n')}
 } as const;`,
+    `/** The list operations whose pages are a stream's: their \`nextCursor\` is never \`null\`, so their pages have no last one. */
+export const STREAM_OPERATIONS = [${operations
+      .filter((entry) => isStream(entry, components))
+      .map((entry) => literal(entry.id))
+      .join(', ')}] as const;`,
     `/** One function per operation, grouped by the segments of its id. */
 export function operationFunctions(call: OperationCaller) {
   return {

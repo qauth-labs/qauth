@@ -6,7 +6,7 @@ import { dirname, join, resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 import { DOCUMENT_PATH, GENERATED } from './paths';
-import { operationsOf, operationTree, renderClient, typeOf } from './render-client';
+import { isStream, operationsOf, operationTree, renderClient, typeOf } from './render-client';
 
 const REPO_ROOT = resolve(__dirname, '..', '..', '..', '..');
 const read = (path: string) => readFileSync(join(REPO_ROOT, path), 'utf8');
@@ -110,6 +110,14 @@ describe('the generator', () => {
     expect(tree).toMatchObject({
       realms: { list: { id: 'realms.list' }, imports: { apply: { id: 'realms.imports.apply' } } },
     });
+  });
+
+  it('names the streams: the lists whose cursor is never null', () => {
+    const document = JSON.parse(read(DOCUMENT_PATH));
+    const streams = operationsOf(document).filter((entry) =>
+      isStream(entry, document.components.schemas)
+    );
+    expect(streams.map((entry) => entry.id)).toEqual(['events.list']);
   });
 
   it('refuses an id that is a group too, or a member of the client', () => {

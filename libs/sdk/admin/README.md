@@ -182,8 +182,13 @@ for await (const client of paginate(admin.clients.list, {
 }
 ```
 
-`events.list` is a stream: its cursor never ends, so a walk stops at the first
-empty page. Keep the last cursor to read on from it later.
+A page before the last may hold fewer items than asked, or none, and still
+name a cursor: the walk reads on.
+
+`events.list` is a stream: its cursor is never `null`, so a walk over
+`admin.events.list` stops at the first empty page. Keep the last cursor to
+read on from it later. Pass the client's own `admin.events.list`: a function
+that wraps it is walked as a list, until a `null` cursor that never comes.
 
 ## Errors
 

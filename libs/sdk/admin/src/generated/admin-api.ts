@@ -3299,6 +3299,9 @@ export const OPERATIONS = {
   },
 } as const;
 
+/** The list operations whose pages are a stream's: their `nextCursor` is never `null`, so their pages have no last one. */
+export const STREAM_OPERATIONS = ['events.list'] as const;
+
 /** One function per operation, grouped by the segments of its id. */
 export function operationFunctions(call: OperationCaller) {
   return {

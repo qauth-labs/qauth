@@ -275,12 +275,32 @@ describe('pagination', () => {
     expect(names).toEqual(['realm-0', 'realm-1', 'realm-2', 'realm-3', 'realm-4']);
   });
 
-  it('ends at an empty page, as a stream does', async () => {
-    server.override = (call) =>
-      call.url.startsWith(ADMIN_URL) ? Response.json({ items: [], nextCursor: 'c-9' }) : undefined;
-    const all = [];
-    for await (const page of pages(client.realms.list, { path: REALM })) all.push(page);
-    expect(all).toHaveLength(1);
+  it('reads on past an empty page that names a cursor, as a filtered list answers one', async () => {
+    server.override = (call) => {
+      if (!call.url.startsWith(ADMIN_URL)) return undefined;
+      return new URL(call.url).searchParams.get('cursor') === null
+        ? Response.json({ items: [], nextCursor: 'c-1' })
+        : Response.json({ items: [{ id: OPERATOR_REALM_ID, name: 'operator' }], nextCursor: null });
+    };
+    const names = [];
+    for await (const realm of paginate(client.realms.list, { path: REALM })) names.push(realm.name);
+    expect(names).toEqual(['operator']);
+    expect(adminCalls()).toHaveLength(2);
+  });
+
+  it('ends a walk over the client’s stream at its first empty page', async () => {
+    server.override = (call) => {
+      if (!call.url.startsWith(ADMIN_URL)) return undefined;
+      return new URL(call.url).searchParams.get('cursor') === null
+        ? Response.json({ items: [{ id: 'event-1' }], nextCursor: 'e-1' })
+        : Response.json({ items: [], nextCursor: 'e-2' });
+    };
+    const cursors = [];
+    for await (const page of pages(client.events.list, { path: REALM })) {
+      cursors.push(page.nextCursor);
+    }
+    expect(cursors).toEqual(['e-1', 'e-2']);
+    expect(adminCalls()).toHaveLength(2);
   });
 
   it('refuses a cursor that would never end', async () => {
