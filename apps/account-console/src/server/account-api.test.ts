@@ -51,6 +51,29 @@ describe('the account API, as the console calls it', () => {
     expect(calls).toEqual([]);
   });
 
+  it('never leaves the API’s base path, however the path is written', async () => {
+    const { session, calls } = sessionAnswering(new Response(null, { status: 204 }));
+    const api = accountApiOf(session, 'https://id.example/account/v1-rc.1');
+    for (const path of [
+      '/../admin/v1-rc.0/realms',
+      '/sessions/..',
+      '/sessions/%2e%2e/x',
+      '/sessions/%2E%2E',
+      '/./profile',
+      '/sessions/a%2Fb',
+      '/sessions/a%5Cb',
+      '/sessions/a\\b',
+      '/sessions/%zz',
+    ]) {
+      await expect(api.call('GET', path), path).rejects.toThrow(TypeError);
+    }
+    expect(calls).toEqual([]);
+    await api.call('GET', '/sessions/abc%20def?cursor=..%2F');
+    expect(calls[0]?.url).toBe(
+      'https://id.example/account/v1-rc.1/sessions/abc%20def?cursor=..%2F'
+    );
+  });
+
   it('reads the fresh-authentication challenge from the problem, or from the header alone', async () => {
     for (const response of [
       problem(401, { code: 'insufficient_user_authentication', trace_id: 't-1', max_age: 0 }),

@@ -96,16 +96,43 @@ async function errorOf(response: Response): Promise<AccountApiError> {
   });
 }
 
+/**
+ * Whether `path` stays under the account API's base path: one leading slash,
+ * and no segment that is `.` or `..`, or holds a slash or a backslash, once
+ * percent-decoded. An action that builds a path from what a page sent (an id)
+ * can then never reach another route of the realm's origin with the person's
+ * token.
+ */
+export function isAccountApiPath(path: string): boolean {
+  if (!path.startsWith('/') || path.startsWith('//') || path.includes('\\')) return false;
+  const [pathname = ''] = path.split(/[?#]/, 1);
+  for (const segment of pathname.slice(1).split('/')) {
+    let decoded: string;
+    try {
+      decoded = decodeURIComponent(segment);
+    } catch {
+      return false;
+    }
+    if (decoded === '.' || decoded === '..' || /[/\\]/.test(decoded)) return false;
+  }
+  return true;
+}
+
 /** The account API at `baseUrl`, as the person `session` signed in. */
 export function accountApiOf(session: Session, baseUrl: string): AccountApi {
+  const base = new URL(baseUrl);
   return {
     async call(method, path, body) {
-      if (!path.startsWith('/') || path.startsWith('//')) {
-        throw new TypeError('an account API path starts with one slash');
+      if (!isAccountApiPath(path)) {
+        throw new TypeError('an account API path starts with one slash and stays under the API');
+      }
+      const url = new URL(`${baseUrl}${path}`);
+      if (url.origin !== base.origin || !url.pathname.startsWith(`${base.pathname}/`)) {
+        throw new TypeError('an account API path stays under the API');
       }
       const headers: Record<string, string> = { accept: 'application/json' };
       if (body !== undefined) headers['content-type'] = 'application/json';
-      const response = await session.fetch(`${baseUrl}${path}`, {
+      const response = await session.fetch(url.href, {
         method,
         headers,
         ...(body === undefined ? {} : { body: JSON.stringify(body) }),
