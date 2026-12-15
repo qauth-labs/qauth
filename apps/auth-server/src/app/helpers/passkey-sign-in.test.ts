@@ -108,6 +108,7 @@ describe('the server passkey ceremonies (#651)', () => {
   let credentials: {
     findByRealmProviderSub: ReturnType<typeof vi.fn>;
     findAllByUserIdAndType: ReturnType<typeof vi.fn>;
+    findAllByUserId: ReturnType<typeof vi.fn>;
     findByUserIdAndType: ReturnType<typeof vi.fn>;
     updateCredentialData: ReturnType<typeof vi.fn>;
     create: ReturnType<typeof vi.fn>;
@@ -186,6 +187,14 @@ describe('the server passkey ceremonies (#651)', () => {
     credentials = {
       findByRealmProviderSub: vi.fn(async () => passkeyRow()),
       findAllByUserIdAndType: vi.fn(async () => []),
+      // The account's password, its address proved: a claimed account.
+      findAllByUserId: vi.fn(async () => [
+        {
+          realmId: REALM_ID,
+          providerType: 'password',
+          credentialData: { password_hash: 'h', email_verified: true },
+        },
+      ]),
       findByUserIdAndType: vi.fn(async () => ({ realmId: REALM_ID, externalSub: ADDRESS })),
       updateCredentialData: vi.fn(async () => passkeyRow()),
       create: vi.fn(async () => passkeyRow({ externalSub: ENROLMENT.externalSub })),
@@ -571,6 +580,30 @@ describe('the server passkey ceremonies (#651)', () => {
         { type: 'passkey', credentialId: 'row-1', authenticator: 'platform' },
         { tx: 'tx', realmId: REALM_ID, userId: USER_ID, actor: 'user' }
       );
+    });
+
+    it('binds no passkey to an unclaimed account, whatever the offer was (#641)', async () => {
+      // A password whose address nobody proved, in this realm; another
+      // realm's proved one claims nothing here.
+      credentials.findAllByUserId.mockResolvedValue([
+        {
+          realmId: REALM_ID,
+          providerType: 'password',
+          credentialData: { password_hash: 'h', email_verified: false },
+        },
+        {
+          realmId: '0190a000-0000-7000-8000-00000000ffff',
+          providerType: 'password',
+          credentialData: { password_hash: 'h', email_verified: true },
+        },
+      ]);
+      expect(await bind()).toEqual({ kind: 'refused', reason: 'account_unclaimed' });
+      expect(credentials.create).not.toHaveBeenCalled();
+      expect(mailer.sendUncounted).not.toHaveBeenCalled();
+
+      // An operator's verification claims it (#1052).
+      users.findById.mockResolvedValue({ id: USER_ID, enabled: true, operatorVerifiedAt: 1 });
+      expect(await bind()).toEqual({ kind: 'bound', credentialId: 'row-1' });
     });
 
     it('stores when a new binding stops being new, from the realm’s window (#1064)', async () => {

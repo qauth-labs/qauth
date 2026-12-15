@@ -1,10 +1,4 @@
 import {
-  isUpstreamCredentialData,
-  PASSWORD_PROVIDER_TYPE,
-  passwordCredentialDataSchema,
-  upstreamCredentialDataSchema,
-} from '@qauth-labs/server-federation';
-import {
   type Clock,
   createTotpService,
   type StoredTotp,
@@ -16,7 +10,8 @@ import {
   type TotpCredentials,
   type TotpStore,
 } from '@qauth-labs/server-sign-in-engine';
-import { isOperatorVerified } from '@qauth-labs/shared-validation';
+
+import { accountClaimed } from './account-claim';
 
 /**
  * TOTP OVER THE AUTH SERVER'S REPOSITORY (#653; ADR-017 Decisions 7 and 8,
@@ -191,28 +186,6 @@ function storedOf(row: TotpCredentialRow): StoredTotp | null {
 }
 
 /**
- * Whether the account's address is proved (ADR-017 Decision 8): every password
- * credential's `email_verified`, and every upstream provider's credential
- * its `verified`, as the account directory reads it. An account without
- * either has no address to claim. An operator's verification claims the
- * account whatever these say (#1052): the binding asks {@link isOperatorVerified}
- * first.
- */
-function claimed(credentials: readonly TotpCredentialRow[]): boolean {
-  return credentials.every((row) => {
-    if (row.providerType === PASSWORD_PROVIDER_TYPE) {
-      const data = passwordCredentialDataSchema.safeParse(row.credentialData);
-      return data.success && data.data.email_verified;
-    }
-    if (isUpstreamCredentialData(row.credentialData)) {
-      const data = upstreamCredentialDataSchema.safeParse(row.credentialData);
-      return data.success && data.data.verified;
-    }
-    return true;
-  });
-}
-
-/**
  * The TOTPs over the auth server's `user_credentials`.
  *
  * @param repos - The decorated repositories.
@@ -253,7 +226,9 @@ export function createRepositoryTotp<Tx>(
         const held = (await credentials.findAllByUserId(userId, tx)).filter(
           (row) => row.realmId === realmId
         );
-        if (!isOperatorVerified(user) && !claimed(held)) {
+        // An operator's verification (#1052) claims the account whatever
+        // its credentials say (`accountClaimed`).
+        if (!accountClaimed(user, held)) {
           return { kind: 'refused', reason: 'account_unclaimed' };
         }
         const at = clock.now();

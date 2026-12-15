@@ -4196,7 +4196,11 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
         state.transaction = { ...state.transaction, passkeyEnrolment: undefined };
         return refuseEnrolment();
       }
-      if (reason === 'account_disabled' || reason === 'subject_mismatch') {
+      if (
+        reason === 'account_disabled' ||
+        reason === 'subject_mismatch' ||
+        reason === 'account_unclaimed'
+      ) {
         state.transaction = { ...state.transaction, passkeyEnrolment: undefined };
         return ended('webauthn_create', reason);
       }
@@ -4271,7 +4275,11 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
       }
       const reason = binding?.kind === 'refused' ? binding.reason : undefined;
       if (reason === 'credential_exists') return refuseRebind();
-      if (reason === 'account_disabled' || reason === 'subject_mismatch') {
+      if (
+        reason === 'account_disabled' ||
+        reason === 'subject_mismatch' ||
+        reason === 'account_unclaimed'
+      ) {
         return ended('webauthn_create', reason);
       }
       throw new SignInStoreUnavailableError('passkeys', new Error('not a binding'));

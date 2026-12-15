@@ -1,3 +1,4 @@
+export * from './lib/account-claim';
 export * from './lib/account-directory';
 export * from './lib/account-registrations';
 export * from './lib/account-resets';

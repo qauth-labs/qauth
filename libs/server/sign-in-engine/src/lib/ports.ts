@@ -944,12 +944,17 @@ export type PasskeyBinding =
   /**
    * Nothing was bound: the realm holds the credential id already
    * (`credential_exists`, the step is offered again), or the account is
-   * disabled or gone (`account_disabled`, `subject_mismatch`: the transaction
-   * ends).
+   * disabled or gone (`account_disabled`, `subject_mismatch`), or it is not
+   * verified (`account_unclaimed`, ADR-017 Decision 8, #641): the
+   * transaction ends.
    */
   | {
       readonly kind: 'refused';
-      readonly reason: 'credential_exists' | 'account_disabled' | 'subject_mismatch';
+      readonly reason:
+        | 'credential_exists'
+        | 'account_disabled'
+        | 'subject_mismatch'
+        | 'account_unclaimed';
     };
 
 /**
