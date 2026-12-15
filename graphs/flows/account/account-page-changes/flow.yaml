@@ -213,70 +213,70 @@ initial: idle
 states:
   idle:
     title: Wait for a change posted from the account page
-    source: apps/auth-server/src/app/routes/ui/account.ts:100
+    source: apps/auth-server/src/app/routes/ui/account.ts:101
     on:
       CHANGE_PASSWORD:
         target: checkingOrigin
         effect: [askPassword]
         say: 'POST /ui/account/password, with the current password and the new one'
-        source: apps/auth-server/src/app/routes/ui/account.ts:295
+        source: apps/auth-server/src/app/routes/ui/account.ts:324
       RENAME_PASSKEY:
         target: checkingOrigin
         effect: [askRename]
         say: 'POST /ui/account/passkeys/{passkeyId}/rename, with the new name'
-        source: apps/auth-server/src/app/routes/ui/account.ts:409
+        source: apps/auth-server/src/app/routes/ui/account.ts:438
       REMOVE_PASSKEY:
         target: checkingOrigin
         effect: [askPasskeyRemoval]
         say: 'POST /ui/account/passkeys/{passkeyId}/remove'
-        source: apps/auth-server/src/app/routes/ui/account.ts:459
+        source: apps/auth-server/src/app/routes/ui/account.ts:488
       REMOVE_TOTP:
         target: checkingOrigin
         effect: [askTotpRemoval]
         say: 'POST /ui/account/totp/remove'
-        source: apps/auth-server/src/app/routes/ui/account.ts:530
+        source: apps/auth-server/src/app/routes/ui/account.ts:559
       REGENERATE_CODES:
         target: checkingOrigin
         effect: [askRecoveryCodes]
         say: 'POST /ui/account/recovery-codes/regenerate'
-        source: apps/auth-server/src/app/routes/ui/account.ts:567
+        source: apps/auth-server/src/app/routes/ui/account.ts:596
       CONFIRM_CODES:
         target: checkingOrigin
         effect: [askConfirmation]
         say: 'POST /ui/account/recovery-codes/confirm, with the set shown'
-        source: apps/auth-server/src/app/routes/ui/account.ts:609
+        source: apps/auth-server/src/app/routes/ui/account.ts:638
       UNLINK:
         target: checkingOrigin
         effect: [askUnlink]
         say: 'POST /ui/account/linked-accounts/{linkedAccountId}/unlink'
-        source: apps/auth-server/src/app/routes/ui/account.ts:736
+        source: apps/auth-server/src/app/routes/ui/account.ts:765
       END_SESSION:
         target: checkingOrigin
         effect: [askSessionEnd]
         say: 'POST /ui/account/sessions/{sessionId}/end'
-        source: apps/auth-server/src/app/routes/ui/account.ts:639
+        source: apps/auth-server/src/app/routes/ui/account.ts:668
       END_ALL:
         target: checkingOrigin
         effect: [askEndAll]
         say: 'POST /ui/account/sessions/end-all: "Sign out everywhere"'
-        source: apps/auth-server/src/app/routes/ui/account.ts:675
+        source: apps/auth-server/src/app/routes/ui/account.ts:704
 
   # The checks of every post
 
   checkingOrigin:
     title: Refuse a post from another site
-    source: apps/auth-server/src/app/routes/ui/account.ts:175
+    source: apps/auth-server/src/app/routes/ui/account.ts:198
     always:
       - guard: foreignOrigin
         target: forbidden.foreign_origin
         say: 'not from a page of the realm origin'
-        source: apps/auth-server/src/app/routes/ui/account.ts:94
+        source: apps/auth-server/src/app/routes/ui/account.ts:95
       - target: resolvingSession
         say: 'from a page of the realm origin'
 
   resolvingSession:
     title: Read the browser session of the cookie
-    source: apps/auth-server/src/app/routes/ui/account.ts:186
+    source: apps/auth-server/src/app/routes/ui/account.ts:209
     invoke: { external: browserSessionStore }
     on:
       DONE:
@@ -288,7 +288,7 @@ states:
 
   checkingSession:
     title: Send a post with no session to the overview, which signs the person in
-    source: apps/auth-server/src/app/routes/ui/account.ts:187
+    source: apps/auth-server/src/app/routes/ui/account.ts:210
     always:
       - guard: noSession
         target: see_other.no_session
@@ -310,7 +310,7 @@ states:
 
   checkingCsrf:
     title: Refuse a form without the session's CSRF value
-    source: apps/auth-server/src/app/routes/ui/account.ts:192
+    source: apps/auth-server/src/app/routes/ui/account.ts:215
     always:
       - guard: wrongCsrf
         target: forbidden.csrf
@@ -592,7 +592,7 @@ states:
 
   decidingRename:
     title: Answer as the rename did
-    source: apps/auth-server/src/app/routes/ui/account.ts:435
+    source: apps/auth-server/src/app/routes/ui/account.ts:464
     always:
       - guard: missingTarget
         target: not_found.credential
@@ -625,7 +625,7 @@ states:
 
   decidingRemoval:
     title: Answer as the removal did
-    source: apps/auth-server/src/app/routes/ui/account.ts:491
+    source: apps/auth-server/src/app/routes/ui/account.ts:520
     always:
       - guard: missingTarget
         target: not_found.credential
@@ -722,7 +722,7 @@ states:
 
   confirming:
     title: Confirm the set the page showed
-    source: apps/auth-server/src/app/routes/ui/account.ts:625
+    source: apps/auth-server/src/app/routes/ui/account.ts:654
     invoke: { external: recoveryCodeStore }
     on:
       DONE:
@@ -734,7 +734,7 @@ states:
 
   decidingConfirmation:
     title: Say whether the set shown is the one that works
-    source: apps/auth-server/src/app/routes/ui/account.ts:632
+    source: apps/auth-server/src/app/routes/ui/account.ts:661
     always:
       - guard: setReplaced
         target: recovery_codes_replaced
@@ -759,7 +759,7 @@ states:
 
   decidingUnlink:
     title: Answer as the unlink did
-    source: apps/auth-server/src/app/routes/ui/account.ts:764
+    source: apps/auth-server/src/app/routes/ui/account.ts:793
     always:
       - guard: missingTarget
         target: not_found.credential
@@ -791,7 +791,7 @@ states:
 
   decidingSessionEnd:
     title: Answer as the session end did
-    source: apps/auth-server/src/app/routes/ui/account.ts:663
+    source: apps/auth-server/src/app/routes/ui/account.ts:692
     always:
       - guard: missingSession
         target: not_found.session
@@ -826,7 +826,7 @@ states:
     type: final
     title: Change the password
     description: The "password changed" notice is mailed to the account's address after the answer.
-    source: apps/auth-server/src/app/routes/ui/account.ts:338
+    source: apps/auth-server/src/app/routes/ui/account.ts:367
     response:
       status: 303
       headers:
@@ -835,7 +835,7 @@ states:
   passkey_renamed:
     type: final
     title: Rename the passkey
-    source: apps/auth-server/src/app/routes/ui/account.ts:436
+    source: apps/auth-server/src/app/routes/ui/account.ts:465
     response:
       status: 303
       headers:
@@ -844,7 +844,7 @@ states:
   credential_removed:
     type: final
     title: Remove the passkey, or turn the authenticator app off
-    source: apps/auth-server/src/app/routes/ui/account.ts:493
+    source: apps/auth-server/src/app/routes/ui/account.ts:522
     response:
       status: 303
       headers:
@@ -853,7 +853,7 @@ states:
   recovery_codes_shown:
     type: final
     title: Show the new recovery codes, once
-    source: apps/auth-server/src/app/routes/ui/account.ts:597
+    source: apps/auth-server/src/app/routes/ui/account.ts:626
     response:
       status: 200
       headers:
@@ -864,7 +864,7 @@ states:
   recovery_codes_saved:
     type: final
     title: Confirm the set
-    source: apps/auth-server/src/app/routes/ui/account.ts:632
+    source: apps/auth-server/src/app/routes/ui/account.ts:661
     response:
       status: 303
       headers:
@@ -873,7 +873,7 @@ states:
   recovery_codes_replaced:
     type: final
     title: Say the set shown was replaced by a newer one
-    source: apps/auth-server/src/app/routes/ui/account.ts:633
+    source: apps/auth-server/src/app/routes/ui/account.ts:662
     response:
       status: 303
       headers:
@@ -882,7 +882,7 @@ states:
   linked_account_removed:
     type: final
     title: Unlink the upstream account
-    source: apps/auth-server/src/app/routes/ui/account.ts:766
+    source: apps/auth-server/src/app/routes/ui/account.ts:795
     response:
       status: 303
       headers:
@@ -891,7 +891,7 @@ states:
   session_ended:
     type: final
     title: Sign the other session out
-    source: apps/auth-server/src/app/routes/ui/account.ts:671
+    source: apps/auth-server/src/app/routes/ui/account.ts:700
     response:
       status: 303
       headers:
@@ -900,7 +900,7 @@ states:
   signed_out.this_browser:
     type: final
     title: Sign this browser out
-    source: apps/auth-server/src/app/routes/ui/account.ts:665
+    source: apps/auth-server/src/app/routes/ui/account.ts:694
     response:
       status: 200
       headers:
@@ -911,7 +911,7 @@ states:
   signed_out.everywhere:
     type: final
     title: Sign out everywhere
-    source: apps/auth-server/src/app/routes/ui/account.ts:697
+    source: apps/auth-server/src/app/routes/ui/account.ts:726
     response:
       status: 200
       headers:
@@ -922,7 +922,7 @@ states:
   see_other.no_session:
     type: final
     title: Send a post with no session to the overview
-    source: apps/auth-server/src/app/routes/ui/account.ts:189
+    source: apps/auth-server/src/app/routes/ui/account.ts:212
     response:
       status: 303
       headers:
@@ -932,7 +932,7 @@ states:
     type: final
     title: Refuse a post from another site
     description: request.csrf_rejected is recorded with the form account.
-    source: apps/auth-server/src/app/routes/ui/account.ts:183
+    source: apps/auth-server/src/app/routes/ui/account.ts:206
     response:
       status: 403
       headers:
@@ -943,7 +943,7 @@ states:
     type: final
     title: Refuse a form without the session's CSRF value
     description: request.csrf_rejected is recorded with the form account, for the session's account.
-    source: apps/auth-server/src/app/routes/ui/account.ts:193
+    source: apps/auth-server/src/app/routes/ui/account.ts:216
     response:
       status: 403
       headers:
@@ -953,7 +953,7 @@ states:
   fresh_sign_in_required.too_old:
     type: final
     title: Ask for a fresh sign-in
-    source: apps/auth-server/src/app/routes/ui/account.ts:211
+    source: apps/auth-server/src/app/routes/ui/account.ts:238
     response:
       status: 403
       headers:
@@ -965,7 +965,7 @@ states:
   fresh_sign_in_required.strongest_factor:
     type: final
     title: Ask for a sign-in with the account's strongest factor
-    source: apps/auth-server/src/app/routes/ui/account.ts:211
+    source: apps/auth-server/src/app/routes/ui/account.ts:238
     response:
       status: 403
       headers:
@@ -975,7 +975,7 @@ states:
   not_found.no_password:
     type: final
     title: Say the account has no password to change
-    source: apps/auth-server/src/app/routes/ui/account.ts:340
+    source: apps/auth-server/src/app/routes/ui/account.ts:369
     response:
       status: 404
       headers:
@@ -985,7 +985,7 @@ states:
   service_unavailable.ladder:
     type: final
     title: Answer a ladder that cannot be reached
-    source: apps/auth-server/src/app/routes/ui/account.ts:348
+    source: apps/auth-server/src/app/routes/ui/account.ts:377
     response:
       status: 503
       headers:
@@ -996,7 +996,7 @@ states:
   too_many_requests.ladder_wait:
     type: final
     title: Hold the password back while the ladder waits
-    source: apps/auth-server/src/app/routes/ui/account.ts:345
+    source: apps/auth-server/src/app/routes/ui/account.ts:374
     response:
       status: 429
       headers:
@@ -1007,7 +1007,7 @@ states:
   bad_request.wrong_password:
     type: final
     title: Refuse a wrong current password
-    source: apps/auth-server/src/app/routes/ui/account.ts:341
+    source: apps/auth-server/src/app/routes/ui/account.ts:370
     response:
       status: 400
       headers:
@@ -1017,7 +1017,7 @@ states:
   bad_request.password_policy:
     type: final
     title: Refuse a new password that breaks the policy, with its message
-    source: apps/auth-server/src/app/routes/ui/account.ts:343
+    source: apps/auth-server/src/app/routes/ui/account.ts:372
     response:
       status: 400
       headers:
@@ -1027,7 +1027,7 @@ states:
   bad_request.breached_password:
     type: final
     title: Refuse a new password on the breach list
-    source: apps/auth-server/src/app/routes/ui/account.ts:343
+    source: apps/auth-server/src/app/routes/ui/account.ts:372
     response:
       status: 400
       headers:
@@ -1037,7 +1037,7 @@ states:
   not_found.credential:
     type: final
     title: Answer an id that names nothing of the account
-    source: apps/auth-server/src/app/routes/ui/account.ts:147
+    source: apps/auth-server/src/app/routes/ui/account.ts:148
     response:
       status: 404
       headers:
@@ -1047,7 +1047,7 @@ states:
   not_found.session:
     type: final
     title: Answer an id that names no live session of the account
-    source: apps/auth-server/src/app/routes/ui/account.ts:663
+    source: apps/auth-server/src/app/routes/ui/account.ts:692
     response:
       status: 404
       headers:
@@ -1057,7 +1057,7 @@ states:
   conflict.last_credential:
     type: final
     title: Refuse to remove the account's last way to sign in
-    source: apps/auth-server/src/app/routes/ui/account.ts:446
+    source: apps/auth-server/src/app/routes/ui/account.ts:475
     response:
       status: 409
       headers:
@@ -1067,7 +1067,7 @@ states:
   conflict.second_factor_required:
     type: final
     title: Refuse to remove the last second factor the realm requires
-    source: apps/auth-server/src/app/routes/ui/account.ts:452
+    source: apps/auth-server/src/app/routes/ui/account.ts:481
     response:
       status: 409
       headers:
@@ -1077,7 +1077,7 @@ states:
   conflict.no_second_factor:
     type: final
     title: Refuse a code set to an account with no second factor
-    source: apps/auth-server/src/app/routes/ui/account.ts:590
+    source: apps/auth-server/src/app/routes/ui/account.ts:619
     response:
       status: 409
       headers:
@@ -1095,15 +1095,15 @@ assertions:
   - id: no-change-from-another-site
     never: 'changed and foreignOrigin'
     say: 'A post from another site changes nothing'
-    source: apps/auth-server/src/app/routes/ui/account.ts:175
+    source: apps/auth-server/src/app/routes/ui/account.ts:198
   - id: no-change-without-a-session
     never: 'changed and noSession'
     say: 'A post with no session changes nothing'
-    source: apps/auth-server/src/app/routes/ui/account.ts:187
+    source: apps/auth-server/src/app/routes/ui/account.ts:210
   - id: no-change-without-the-csrf-value
     never: 'changed and wrongCsrf'
     say: "A post without the session's CSRF value changes nothing"
-    source: apps/auth-server/src/app/routes/ui/account.ts:192
+    source: apps/auth-server/src/app/routes/ui/account.ts:215
   - id: no-change-on-a-stale-sign-in
     never: 'changed and stale and not needsNoFreshSignIn'
     say: 'A sign-in older than five minutes makes no change that asks for a fresh one'

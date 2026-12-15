@@ -144,14 +144,17 @@ context:
         operator verified it, or an administrator or an import made it
   # What ending the unclaimed account does, once the new password passed: the lock reads it again in the transaction.
   endOutcome:
-    values: [ended, kept]
+    values: [ended, kept, gone]
     initial: any
     say:
       ended: 'the account is still unclaimed and none the database keeps: it is deleted'
       kept: >-
         the account is no longer unclaimed (its address was proved meanwhile), or the database keeps it: a service
-        account, one with a live admin grant, or one owning a client bound to a service account; or it is already gone
-        (an earlier round of this transaction ended it, and the write after it failed)
+        account, one with a live admin grant, or one owning a client bound to a service account; it still holds the
+        address
+      gone: >-
+        the account is already gone (an earlier round of this transaction ended it, and the write after it failed): the
+        port answers kept, as for a kept one, and nothing holds the address any more
   # Whether an account holds the address when the new account is written.
   race:
     values: [false, true]
@@ -268,6 +271,7 @@ guards:
   notResettable: "holder != 'enabled'"
   unclaimed: "holder == 'unclaimed'"
   endKept: "endOutcome == 'kept'"
+  endGone: "endOutcome == 'gone'"
   raced: 'race'
   factorPending: "otherFactor in ['usable', 'unusable'] and not factorProved"
   newPasswordRejected: "newPassword == 'rejected'"
@@ -303,6 +307,10 @@ effects:
   proveFactor: { set: { factorProved: true } }
   nameUnclaimed: { set: { unclaimedProved: true } }
   endAccount: { set: { unclaimedEnded: true, holder: nobody } }
+  # the end kept the account: it still holds the address when the new account is written
+  keepHolder: { set: { race: true } }
+  # the account was already gone: nothing holds the address any more
+  findGone: { set: { holder: nobody } }
   dropEndedRecords: { set: { endCleaned: true } }
   createAccount: { set: { accountCreated: true } }
   acceptPassword: { set: { passwordAccepted: true } }
@@ -558,9 +566,16 @@ states:
       DONE:
         - guard: endKept
           target: creatingAccount
+          effect: [keepHolder]
           say: >-
-            the lock finds the account kept, or already gone: nothing is written, and the account is created without a
-            successor
+            the lock finds the account kept: nothing is written, and the account it keeps still holds the address, so the
+            write conflicts
+        - guard: endGone
+          target: creatingAccount
+          effect: [findGone]
+          say: >-
+            the account is already gone: nothing is written, and the account is created without a successor where the
+            address is free
         - target: droppingEndedRecords
           effect: [endAccount]
           say: 'the account is ended: deleted, its sessions revoked, the events committed, and the successor id named'

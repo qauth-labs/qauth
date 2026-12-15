@@ -173,14 +173,17 @@ context:
       disabled: 'a disabled account holds the address'
   # What ending the unclaimed account does, once the new password passed: the lock reads it again in the transaction.
   endOutcome:
-    values: [ended, kept]
+    values: [ended, kept, gone]
     initial: any
     say:
       ended: 'the account is still unclaimed and none the database keeps: it is deleted'
       kept: >-
         the account is no longer unclaimed (its address was proved meanwhile), or the database keeps it: a service
-        account, one with a live admin grant, or one owning a client bound to a service account; or it is already gone
-        (an earlier round of this transaction ended it, and the write after it failed)
+        account, one with a live admin grant, or one owning a client bound to a service account; it still holds the
+        address
+      gone: >-
+        the account is already gone (an earlier round of this transaction ended it, and the write after it failed): the
+        port answers kept, as for a kept one, and nothing holds the address any more
   # The realm's password policy and breach list on the new password.
   newPassword:
     values: [accepted, rejected, listed, checkFailed]
@@ -262,6 +265,7 @@ guards:
   heldByUnclaimed: "holder == 'unclaimed'"
   heldByDisabled: "holder == 'disabled'"
   endKept: "endOutcome == 'kept'"
+  endGone: "endOutcome == 'gone'"
   addressHeld: "holder != 'nobody'"
   newPasswordRejected: "newPassword == 'rejected'"
   newPasswordListed: "newPassword == 'listed'"
@@ -292,6 +296,10 @@ effects:
   proveMailbox: { set: { mailboxProved: true, codeHeld: false } }
   nameUnclaimed: { set: { unclaimedProved: true } }
   endAccount: { set: { unclaimedEnded: true, holder: nobody } }
+  # the end kept the account: it still holds the address when the new account is written
+  keepHolder: { set: { race: true } }
+  # the account was already gone: nothing holds the address any more
+  findGone: { set: { holder: nobody } }
   dropEndedRecords: { set: { endCleaned: true } }
   acceptPassword: { set: { passwordAccepted: true } }
   createAccount: { set: { accountCreated: true } }
@@ -601,9 +609,16 @@ states:
       DONE:
         - guard: endKept
           target: creatingAccount
+          effect: [keepHolder]
           say: >-
-            the lock finds the account kept, or already gone: nothing is written, and the account is created without a
-            successor
+            the lock finds the account kept: nothing is written, and the account it keeps still holds the address, so the
+            write conflicts
+        - guard: endGone
+          target: creatingAccount
+          effect: [findGone]
+          say: >-
+            the account is already gone: nothing is written, and the account is created without a successor where the
+            address is free
         - target: droppingEndedRecords
           effect: [endAccount]
           say: 'the account is ended: deleted, its sessions revoked, the events committed, and the successor id named'
@@ -1041,10 +1056,10 @@ assertions:
     never: 'accountCreated and not passwordAccepted'
     say: "No account exists before its password passes the realm's policy and breach list"
   - id: an-account-only-for-a-free-address
-    never: "state == 'registered' and holder != 'nobody' and not unclaimedProved"
+    never: "state == 'registered' and holder != 'nobody'"
     say: >-
-      An address an account holds is never registered again, unless the transaction named its unclaimed account, which
-      the end then deleted or found gone
+      An address an account holds is never registered again: an unclaimed account the transaction named is first
+      deleted by the end or found gone, and one the end keeps makes the write conflict
   - id: no-factor-at-registration
     never: 'factorClaimed'
     say: 'A registration issues no amr value and no auth_time'
