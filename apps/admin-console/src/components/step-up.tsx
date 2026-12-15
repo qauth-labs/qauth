@@ -1,0 +1,164 @@
+import { Alert, Heading, Link, Text } from '@qauth-labs/ui';
+import { useTranslator } from '@qauth-labs/ui/i18n';
+import { useCallback, useId, useRef, useState } from 'react';
+
+import type { ApprovalView, OperationRequestInput, StepUpResult } from '../server/step-up';
+
+/**
+ * THE STEP-UP IN THE BROWSER (#677): a page that runs a security operation
+ * calls {@link useSecurityOperation}, which posts to the step-up function
+ * (`POST /actions/step-up`, `server/step-up.ts`) and, while the operation
+ * waits for its approval, shows {@link ApprovalNotice} and asks the function
+ * again until the decision is in. The function waits on the server, up to 20
+ * seconds a call, and retries the operation with the approval itself.
+ */
+
+/** The step-up function's route. */
+export const STEP_UP_URL = '/actions/step-up';
+
+/** How the browser posts to the step-up function: `fetch` by default. */
+export type StepUpPost = (body: Record<string, unknown>) => Promise<StepUpResult>;
+
+/** Post `body` to the step-up function from the console's own page. */
+export const postStepUp: StepUpPost = async (body) => {
+  const response = await fetch(STEP_UP_URL, {
+    method: 'POST',
+    credentials: 'same-origin',
+    headers: { 'content-type': 'application/json', accept: 'application/json' },
+    body: JSON.stringify(body),
+  });
+  if (response.status === 401) return { kind: 'signedOut' };
+  return (await response.json()) as StepUpResult;
+};
+
+/** The most `continue` calls one operation makes: past an approval's 5 minutes, it has expired. */
+const MAX_CONTINUES = 30;
+
+/**
+ * Run a security operation through the step-up function: `start`, then, while
+ * it answers `approval`, `continue` with the approval's id, telling
+ * `onApproval` each time. Resolves with the function's last answer.
+ */
+export async function runSecurityOperation(
+  operation: {
+    readonly operation: string;
+    readonly request: OperationRequestInput;
+    readonly reason?: string;
+  },
+  options: {
+    readonly csrf: string;
+    /** The page's path, where a new sign-in comes back to. */
+    readonly returnTo: string;
+    readonly post?: StepUpPost;
+    readonly onApproval?: (approval: ApprovalView) => void;
+  }
+): Promise<StepUpResult> {
+  const post = options.post ?? postStepUp;
+  const common = { csrf: options.csrf, returnTo: options.returnTo };
+  let result = await post({ ...common, action: 'start', ...operation });
+  for (let call = 0; result.kind === 'approval' && call < MAX_CONTINUES; call += 1) {
+    options.onApproval?.(result.approval);
+    result = await post({ ...common, action: 'continue', approvalId: result.approval.approvalId });
+  }
+  return result.kind === 'approval' ? { kind: 'closed', reason: 'expired' } : result;
+}
+
+/** Where a security operation of the page stands. */
+export type SecurityOperationState =
+  | { readonly kind: 'idle' }
+  | { readonly kind: 'running' }
+  | { readonly kind: 'waiting'; readonly approval: ApprovalView }
+  | { readonly kind: 'finished'; readonly result: StepUpResult };
+
+/** Run security operations from a page, and follow where the last one stands. */
+export function useSecurityOperation(csrf: string): {
+  readonly state: SecurityOperationState;
+  run(operation: string, request: OperationRequestInput, reason?: string): Promise<StepUpResult>;
+} {
+  const [state, setState] = useState<SecurityOperationState>({ kind: 'idle' });
+  const running = useRef(false);
+  const run = useCallback(
+    async (operation: string, request: OperationRequestInput, reason?: string) => {
+      if (running.current) return { kind: 'closed', reason: 'unknown' } as const;
+      running.current = true;
+      setState({ kind: 'running' });
+      try {
+        const result = await runSecurityOperation(
+          { operation, request, ...(reason === undefined ? {} : { reason }) },
+          {
+            csrf,
+            returnTo: `${window.location.pathname}${window.location.search}`,
+            onApproval: (approval) => setState({ kind: 'waiting', approval }),
+          }
+        );
+        setState({ kind: 'finished', result });
+        return result;
+      } finally {
+        running.current = false;
+      }
+    },
+    [csrf]
+  );
+  return { state, run };
+}
+
+/**
+ * The notice of an operation that waits for its approval: the link to the
+ * realm's approval page, where the admin approves with their passkey (the
+ * page leads to the ceremony app), and whether a second admin's approval is
+ * recommended or mandatory there. With no other admin able to approve, it
+ * says so: as a warning when a second approval is mandatory.
+ */
+export function ApprovalNotice({ approval }: { readonly approval: ApprovalView }) {
+  const { t } = useTranslator();
+  const headingId = useId();
+  const mandatory = approval.twoAdmin === 'mandatory';
+  const alone = approval.eligibleApprovers === 0;
+  return (
+    <section aria-labelledby={headingId} className="flex flex-col gap-3">
+      <Heading level={2} id={headingId}>
+        {t('admin.step-up.heading')}
+      </Heading>
+      {approval.title === null ? null : <Text className="font-semibold">{approval.title}</Text>}
+      <Text>{t('admin.step-up.body')}</Text>
+      <Text>
+        {mandatory
+          ? t('admin.step-up.mandatory', { count: approval.approvalsRequired })
+          : t('admin.step-up.recommended')}
+      </Text>
+      {alone ? (
+        <Alert variant={mandatory ? 'warning' : 'info'}>{t('admin.step-up.single-admin')}</Alert>
+      ) : null}
+      <Link href={approval.approvalUrl} target="_blank">
+        {t('admin.step-up.open')}
+      </Link>
+      <Alert variant="info">{t('admin.step-up.waiting')}</Alert>
+    </section>
+  );
+}
+
+/** What a finished security operation's page says. */
+export function StepUpOutcome({ result }: { readonly result: StepUpResult }) {
+  const { t } = useTranslator();
+  switch (result.kind) {
+    case 'done':
+      return <Alert variant="success">{t('admin.step-up.done')}</Alert>;
+    case 'closed':
+      return (
+        <Alert variant="warning">{t('admin.step-up.closed', { reason: result.reason })}</Alert>
+      );
+    case 'signInAgain':
+      return (
+        <Alert variant="warning">
+          {t('admin.step-up.sign-in-again')}{' '}
+          <a href={result.url}>{t('admin.step-up.sign-in-again-action')}</a>
+        </Alert>
+      );
+    case 'signedOut':
+      return <Alert variant="warning">{t('admin.step-up.signed-out')}</Alert>;
+    case 'refused':
+      return <Alert variant="error">{t('admin.step-up.refused', { code: result.code })}</Alert>;
+    case 'approval':
+      return <ApprovalNotice approval={result.approval} />;
+  }
+}

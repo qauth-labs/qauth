@@ -1,35 +1,21 @@
 import { PSEUDO_LOCALE, translatorFor } from '@qauth-labs/ui/i18n';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import { securityHeaders } from '../server/headers';
 import { readPage } from '../testing/page-code';
 import { CONSOLE_ORIGIN, createTestApp, NONCE, TRACE_ID } from '../testing/render';
+import { createSignedInApp } from '../testing/signed-in';
 
 // Vitest builds no stylesheet and reads a CSS import as an empty string, so
 // the pages get the URL the build gives it: a file under /assets/ named by a
 // hash of its content.
 vi.mock('../styles/stylesheet', () => ({ STYLESHEET_URL: '/assets/app-T3sTHa5h.css' }));
 
-// Whether the test's browser has a session. The console has none to give yet
-// (src/session.ts); a test sets this only to show what the guard keeps shut.
-const session = vi.hoisted(() => ({ signedIn: false, fails: false }));
-vi.mock('../session', () => ({
-  hasSession: () => {
-    if (session.fails) throw new Error('the session store is down: SECRET-DETAIL');
-    return session.signedIn;
-  },
-}));
-
 /** The console's English, the one locale it ships. */
 const en = translatorFor('en');
 
-afterEach(() => {
-  session.signedIn = false;
-  session.fails = false;
-});
-
 describe('the signed-out page', () => {
-  it('says sign-in is not set up, with nothing to navigate', async () => {
+  it('says the admin is signed out, with nothing to navigate', async () => {
     const response = await createTestApp().fetch('/signed-out');
     expect(response.status).toBe(200);
     expect(response.headers.get('content-type')).toMatch(/^text\/html; charset=utf-8$/i);
@@ -70,8 +56,9 @@ describe('a protected route', () => {
   });
 
   it('opens once a session exists: the guard alone keeps it shut', async () => {
-    session.signedIn = true;
-    const response = await createTestApp().fetch('/');
+    const { browser } = await createSignedInApp();
+    await browser.signIn();
+    const response = await browser.fetch('/');
     expect(response.status).toBe(200);
     expect(await response.text()).toContain(en.t('admin.overview.heading'));
   });
@@ -79,24 +66,39 @@ describe('a protected route', () => {
 
 describe('a route that fails', () => {
   it('gets the console’s error page in the document, and its cause stays in the log', async () => {
-    session.fails = true;
-    const app = createTestApp();
-    const response = await app.fetch('/');
+    const { app, browser, realm } = await createSignedInApp();
+    await browser.signIn();
+    realm.failAdminApi('the database is down: SECRET-DETAIL');
+    const response = await browser.fetch('/');
     expect(response.status).toBe(500);
     expect(response.headers.get('cache-control')).toBe('no-store');
     const html = await response.text();
     expect(html).toContain(en.t('admin.error.unavailable.title'));
     expect(html).toContain(TRACE_ID);
     expect(html).not.toContain('SECRET-DETAIL');
-    expect(html).not.toContain('session store');
+    expect(html).not.toContain('database');
     expect(html.match(/<html/g)).toHaveLength(1);
     const page = readPage(html);
     expect(page.inlineStyles).toEqual([]);
     for (const script of page.scripts) expect(script.nonce).toBe(NONCE);
     expect(app.logged).toContainEqual({
       level: 'error',
+      message: 'the console could not read the realm',
+      fields: {
+        traceId: TRACE_ID,
+        error: 'AdminApiError',
+        status: 500,
+        code: 'internal_error',
+      },
+    });
+    expect(app.logged).toContainEqual({
+      level: 'error',
       message: 'a route failed',
-      fields: { traceId: TRACE_ID, error: 'Error: the session store is down: SECRET-DETAIL' },
+      fields: {
+        traceId: TRACE_ID,
+        error:
+          'AdminApiError: realms.get was refused: the database is down: SECRET-DETAIL (HTTP 500, internal_error)',
+      },
     });
   });
 });

@@ -1,0 +1,179 @@
+import { AdminApiError, type AdminSchemas } from '@qauth-labs/admin';
+import { SessionError } from '@qauth-labs/node';
+import { redirect } from '@tanstack/react-router';
+
+import { SIGNED_OUT_PATH, type SignedInAdmin } from './console-auth';
+import { currentRequest, type RequestContext } from './request-context';
+
+/**
+ * WHAT THE SIGNED-IN PAGES LOAD (#677), on the server only: each page is
+ * rendered there, and the browser keeps what was loaded (the routes never
+ * load again in the browser, and the console's links load whole pages). A
+ * loader answers plain data: names, ids, the realm list and the check value
+ * of the page's posts. No token, no key and no admin API client leaves the
+ * server, since the page carries what a loader answers to the browser.
+ */
+
+/** A realm, as the shell names it. */
+export interface RealmSummary {
+  readonly id: string;
+  readonly name: string;
+  readonly issuer: string | null;
+  readonly operator: boolean;
+}
+
+/** What every signed-in page knows. */
+export interface ConsoleView {
+  /** What the console calls the admin, from the ID token; `null` when it gives no name. */
+  readonly displayName: string | null;
+  /** The check value of the page's posts: the sign-out form and the step-up function. */
+  readonly csrf: string;
+  /** The realm the console signs admins in to. */
+  readonly realm: RealmSummary;
+  /**
+   * Whether the admin is an operator-realm admin: the realm the console
+   * signs in to is the operator realm. Only then does the shell offer other
+   * realms and the server info (ADR-020 §3).
+   */
+  readonly operator: boolean;
+  /** The realms the realm selector offers: an operator-realm admin's list; a realm-local admin's own realm alone. */
+  readonly realms: readonly RealmSummary[];
+  /** The realm the pages act on: the one `?realm=` names among {@link realms}, else the console's own. */
+  readonly selected: RealmSummary;
+}
+
+/** The most realms the selector lists: one page of `realms.list`. */
+const REALM_LIST_LIMIT = 200;
+
+function summaryOf(
+  realm: Pick<AdminSchemas.AdminRealmSummary, 'id' | 'name' | 'issuer' | 'operator'>
+): RealmSummary {
+  return {
+    id: realm.id,
+    name: realm.name,
+    issuer: realm.issuer ?? null,
+    operator: realm.operator === true,
+  };
+}
+
+/**
+ * The signed-in admin of the request, or a redirect to the signed-out page.
+ * A session whose refresh token was refused has ended: it reads as none.
+ */
+async function requireSignedIn(): Promise<SignedInAdmin> {
+  const { signedIn } = currentRequest();
+  const admin = signedIn === undefined ? undefined : await signedIn();
+  if (admin === undefined) throw redirect({ to: SIGNED_OUT_PATH });
+  return admin;
+}
+
+/** Whether `error` says the admin is signed out: the session ended, or the admin API refused its token. */
+function isSignedOut(error: unknown): boolean {
+  return (
+    (error instanceof SessionError &&
+      (error.code === 'session_ended' || error.code === 'session_not_found')) ||
+    (error instanceof AdminApiError && error.status === 401)
+  );
+}
+
+/** Log `error` under the request's trace id, by what it is, never by its message, which may quote a server. */
+function logged(error: unknown, what: string): unknown {
+  const { log, traceId } = currentRequest();
+  log('error', what, {
+    traceId,
+    error: error instanceof Error ? error.name : 'a non-error value',
+    ...(error instanceof AdminApiError
+      ? { status: error.status, code: error.code, upstreamTraceId: error.traceId }
+      : {}),
+  });
+  return error;
+}
+
+/** Each request's console view, read once however many of its routes ask. */
+const viewsOfRequests = new WeakMap<RequestContext, Promise<ConsoleView>>();
+
+/**
+ * The console every signed-in page shows: the admin, their realm and, for an
+ * operator-realm admin, the realms they may pick. Read once a request: the
+ * layout route and the page ask for it at the same time.
+ */
+export function loadConsoleView(): Promise<ConsoleView> {
+  const context = currentRequest();
+  let view = viewsOfRequests.get(context);
+  if (view === undefined) {
+    view = readConsoleView();
+    viewsOfRequests.set(context, view);
+  }
+  return view;
+}
+
+async function readConsoleView(): Promise<ConsoleView> {
+  const signedIn = await requireSignedIn();
+  const { settings, url } = currentRequest();
+  if (settings === undefined) throw redirect({ to: SIGNED_OUT_PATH });
+  const { admin } = signedIn;
+  try {
+    const own = (await admin.realms.get({ path: { realmId: settings.realmId } })).data;
+    const realm = summaryOf(own);
+    let realms: readonly RealmSummary[] = [realm];
+    if (realm.operator) {
+      try {
+        const page = await admin.realms.list({
+          path: { realmId: realm.id },
+          query: { limit: REALM_LIST_LIMIT },
+        });
+        realms = page.data.items.map(summaryOf);
+        if (!realms.some((entry) => entry.id === realm.id)) realms = [realm, ...realms];
+      } catch (error) {
+        // A grant without realms.read on the operator realm: its own realm alone.
+        if (!(error instanceof AdminApiError) || error.status !== 403) throw error;
+      }
+    }
+    const wanted = url?.searchParams.get('realm')?.toLowerCase();
+    const selected = realms.find((entry) => entry.id === wanted) ?? realm;
+    return {
+      displayName: signedIn.displayName,
+      csrf: signedIn.csrf,
+      realm,
+      operator: realm.operator,
+      realms,
+      selected,
+    };
+  } catch (error) {
+    if (isSignedOut(error)) throw redirect({ to: SIGNED_OUT_PATH });
+    throw logged(error, 'the console could not read the realm');
+  }
+}
+
+/** The server info as the screen shows it. */
+export type ServerInfoView =
+  | { readonly kind: 'shown'; readonly info: AdminSchemas.AdminServerInfo }
+  /** A realm-local admin: the server info describes the whole deployment (ADR-020 §3). */
+  | { readonly kind: 'operator-only' }
+  /** The admin API refused or failed: the trace id to quote. */
+  | { readonly kind: 'failed'; readonly traceId: string | null };
+
+/**
+ * The server info of the deployment (`serverInfo.get`), for an operator-realm
+ * admin. A realm-local admin is not asked for it: the admin API refuses it to
+ * them, and the screen says so.
+ */
+export async function loadServerInfo(): Promise<ServerInfoView> {
+  const { operator } = await loadConsoleView();
+  if (!operator) return { kind: 'operator-only' };
+  const signedIn = await requireSignedIn();
+  const { settings } = currentRequest();
+  if (settings === undefined) throw redirect({ to: SIGNED_OUT_PATH });
+  try {
+    const answer = await signedIn.admin.serverInfo.get({ path: { realmId: settings.realmId } });
+    return { kind: 'shown', info: answer.data };
+  } catch (error) {
+    if (isSignedOut(error)) throw redirect({ to: SIGNED_OUT_PATH });
+    logged(error, 'the console could not read the server info');
+    if (error instanceof AdminApiError && error.status === 403) return { kind: 'operator-only' };
+    return {
+      kind: 'failed',
+      traceId: error instanceof AdminApiError ? (error.traceId ?? null) : null,
+    };
+  }
+}

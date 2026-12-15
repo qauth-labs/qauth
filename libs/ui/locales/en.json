@@ -1472,8 +1472,8 @@
     "description": "The heading of the admin console's start page."
   },
   "admin.overview.body": {
-    "message": "The sections of the admin console come in a later version.",
-    "description": "The start page's text while the console has no sections yet."
+    "message": "Pick a section to manage the realm.",
+    "description": "The start page's text, above the realm the admin manages."
   },
   "admin.empty-state.clients.heading": {
     "message": "No clients yet",
@@ -1496,16 +1496,16 @@
     "description": "The title of the page an administrator sees when they are not signed in to the admin console."
   },
   "admin.signed-out.heading": {
-    "message": "Sign-in is not set up yet",
-    "description": "The heading of the same page, which says why nothing else opens."
+    "message": "You are signed out",
+    "description": "The heading of the same page."
   },
   "admin.signed-out.status": {
-    "message": "You are signed out.",
+    "message": "Sign in to manage your realm.",
     "description": "The first line of the same page."
   },
   "admin.signed-out.explanation": {
-    "message": "This version of the admin console cannot sign you in, so none of its pages open yet.",
-    "description": "The second line of the same page."
+    "message": "The console signs you in on your realm's sign-in page, where you confirm with your passkey.",
+    "description": "The second line of the same page. A passkey is the sign-in key on a phone, a computer or a security key that an admin account needs."
   },
   "admin.error.not-found.title": {
     "message": "Page not found",
@@ -1530,5 +1530,197 @@
   "admin.error.unavailable.action": {
     "message": "Try again in a few minutes. If it keeps happening, give the trace ID below to support.",
     "description": "What to do, on the same page. The trace ID is printed under this text."
+  },
+  "admin.signed-out.sign-in": {
+    "message": "Sign in",
+    "description": "The button on the signed-out page that starts the sign-in on the realm's sign-in page."
+  },
+  "admin.signed-out.failed": {
+    "message": "The sign-in did not finish. Start it again.",
+    "description": "A message on the signed-out page after a sign-in the console could not complete. It names no cause."
+  },
+  "admin.shell.signed-in-as": {
+    "message": "Signed in as {name}",
+    "description": "In the admin console's header: who is signed in. {name} is the admin's name from their account."
+  },
+  "admin.shell.sign-out": {
+    "message": "Sign out",
+    "description": "The button in the admin console's header that signs the admin out."
+  },
+  "admin.shell.realm-label": {
+    "message": "Realm",
+    "description": "The label of the realm selector in the admin console's header, where an admin of the operator realm picks the realm the pages act on."
+  },
+  "admin.shell.realm-switch": {
+    "message": "Switch realm",
+    "description": "The button beside the realm selector that opens the page for the realm picked."
+  },
+  "admin.nav.overview": {
+    "message": "Overview",
+    "description": "A section of the admin console's navigation: the start page."
+  },
+  "admin.nav.server-info": {
+    "message": "Server info",
+    "description": "A section of the admin console's navigation: what describes the whole deployment, for admins of the operator realm."
+  },
+  "admin.overview.realm-name": {
+    "message": "Realm",
+    "description": "A label on the start page, before the name of the realm the pages act on."
+  },
+  "admin.overview.realm-issuer": {
+    "message": "Issuer",
+    "description": "A label on the start page, before the realm's issuer: the address its tokens name."
+  },
+  "admin.overview.realm-id": {
+    "message": "Realm ID",
+    "description": "A label on the start page, before the realm's id."
+  },
+  "admin.overview.operator": {
+    "message": "This is the operator realm: its admins manage the whole deployment.",
+    "description": "On the start page, under the realm, when it is the operator realm."
+  },
+  "admin.overview.local": {
+    "message": "You manage this realm alone; the deployment is managed in the operator realm.",
+    "description": "On the start page, under the realm, for an admin of a realm other than the operator realm."
+  },
+  "admin.server-info.title": {
+    "message": "Server info",
+    "description": "The title of the server info page of the admin console."
+  },
+  "admin.server-info.heading": {
+    "message": "Server info",
+    "description": "The heading of the same page."
+  },
+  "admin.server-info.body": {
+    "message": "What the whole deployment runs, as the server that answered reports it. Nothing here can be changed from the console.",
+    "description": "The text under the same heading."
+  },
+  "admin.server-info.version": {
+    "message": "Version",
+    "description": "A label on the server info page, before the QAuth release the deployment runs."
+  },
+  "admin.server-info.switches.heading": {
+    "message": "Deployment switches",
+    "description": "The heading of the list of the deployment's on/off settings on the server info page."
+  },
+  "admin.server-info.switches.body": {
+    "message": "Each switch is set in the deployment's configuration, and changed only there.",
+    "description": "The text under the same heading."
+  },
+  "admin.server-info.switches.name": {
+    "message": "Switch",
+    "description": "The header of the column that names each setting, in the table of deployment switches."
+  },
+  "admin.server-info.switches.state": {
+    "message": "State",
+    "description": "The header of the column that says whether each setting is on, in the same table."
+  },
+  "admin.server-info.switches.default": {
+    "message": "Default",
+    "description": "The header of the column that says whether each setting is on when the deployment does not set it, in the same table."
+  },
+  "admin.server-info.switches.value": {
+    "message": "{enabled, select, true {On} other {Off}}",
+    "description": "A cell of the same table: whether a setting is on. {enabled} is true or false."
+  },
+  "admin.server-info.experimental.heading": {
+    "message": "Experimental features",
+    "description": "The heading of the list of experimental features the deployment turns on, on the server info page."
+  },
+  "admin.server-info.experimental.none": {
+    "message": "No experimental feature is on.",
+    "description": "The text under the same heading when the deployment turns none on."
+  },
+  "admin.server-info.experimental.docs": {
+    "message": "About {feature}",
+    "description": "A link to the documentation of an experimental feature. {feature} is the feature's id, such as plugin-api."
+  },
+  "admin.server-info.plugins.heading": {
+    "message": "Installed plugins",
+    "description": "The heading of the section of the server info page that will list the installed AuthMethod plugins."
+  },
+  "admin.server-info.plugins.body": {
+    "message": "The server does not report its plugins here yet. Until it does, list a realm's AuthMethod plugins from your automation with the admin SDK.",
+    "description": "The empty state of the same section: what to do instead. \"Admin SDK\" is the @qauth-labs/admin package."
+  },
+  "admin.server-info.plugins.snippet": {
+    "message": "List the plugins with @qauth-labs/admin",
+    "description": "The label of the code to copy in the same section. Keep the package name as it is."
+  },
+  "admin.server-info.roles.heading": {
+    "message": "Role health",
+    "description": "The heading of the section of the server info page that will show the health of each service role (web, api, admin, signer, delivery)."
+  },
+  "admin.server-info.roles.body": {
+    "message": "The server does not report the health of its roles here yet. Until it does, ask each node's readiness check on its internal listener.",
+    "description": "The empty state of the same section: what to do instead."
+  },
+  "admin.server-info.roles.snippet": {
+    "message": "Check a node's readiness",
+    "description": "The label of the code to copy in the same section."
+  },
+  "admin.server-info.operator-only": {
+    "message": "Only an admin of the operator realm sees the server info: it describes the whole deployment, and you manage your own realm.",
+    "description": "On the server info page, for an admin of another realm than the operator realm, in place of the information."
+  },
+  "admin.server-info.failed": {
+    "message": "The server info could not be read. Try again in a few minutes.",
+    "description": "On the server info page when the admin API failed to answer."
+  },
+  "admin.server-info.failed-trace": {
+    "message": "If it keeps failing, give support the trace ID {traceId}.",
+    "description": "Under the same message, when the admin API named the request. {traceId} is an id to quote."
+  },
+  "admin.step-up.heading": {
+    "message": "Approval needed",
+    "description": "The heading of the notice shown when a security operation waits for an approval."
+  },
+  "admin.step-up.body": {
+    "message": "This is a security operation. Approve it with your passkey on its approval page; it runs once it is approved.",
+    "description": "The text of the same notice."
+  },
+  "admin.step-up.open": {
+    "message": "Open the approval page",
+    "description": "A link in the same notice to the realm's approval page, which opens in a new tab."
+  },
+  "admin.step-up.recommended": {
+    "message": "A second admin's approval is recommended.",
+    "description": "In the same notice, when the realm leaves a second approval optional."
+  },
+  "admin.step-up.mandatory": {
+    "message": "A second admin must approve it too: {count, plural, one {# approval} other {# approvals}} in all.",
+    "description": "In the same notice, when the realm requires a second approval. {count} is how many approvals the operation needs."
+  },
+  "admin.step-up.single-admin": {
+    "message": "No other admin can approve it now.",
+    "description": "In the same notice, when no other admin holds the right to approve it. Shown with a warning when a second approval is required."
+  },
+  "admin.step-up.waiting": {
+    "message": "Waiting for the approval…",
+    "description": "In the same notice, while the console waits for the decision."
+  },
+  "admin.step-up.done": {
+    "message": "The operation ran.",
+    "description": "The message after an approved security operation ran."
+  },
+  "admin.step-up.closed": {
+    "message": "{reason, select, denied {The approval was declined: the operation did not run.} cancelled {The approval was withdrawn: the operation did not run.} expired {The approval expired before it was approved: the operation did not run.} consumed {The approval was used already: the operation did not run.} other {The approval no longer fits this request: the operation did not run.}}",
+    "description": "The message when a security operation's approval ended without letting it run. {reason} says how it ended."
+  },
+  "admin.step-up.sign-in-again": {
+    "message": "This operation needs a sign-in from the last five minutes.",
+    "description": "The message when the admin API asks for a fresh sign-in before a security operation."
+  },
+  "admin.step-up.sign-in-again-action": {
+    "message": "Sign in again",
+    "description": "The link under the same message."
+  },
+  "admin.step-up.refused": {
+    "message": "The admin API refused the operation ({code}).",
+    "description": "The message when the admin API refused a security operation. {code} is the API's error code."
+  },
+  "admin.step-up.signed-out": {
+    "message": "Your session ended. Sign in again to go on.",
+    "description": "The message when the admin's session ended while a security operation waited."
   }
 }

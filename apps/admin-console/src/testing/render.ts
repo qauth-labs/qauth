@@ -1,8 +1,10 @@
 import { createRequestHandler, defaultStreamHandler } from '@tanstack/react-router/ssr/server';
 
 import { getRouter } from '../router';
+import type { ConsoleAuth } from '../server/console-auth';
 import { createConsoleHandler } from '../server/handler';
 import type { LogFields, Logger, LogLevel } from '../server/log';
+import type { StepUp } from '../server/step-up';
 
 /** The trace id every request of a test handler gets. */
 export const TRACE_ID = '00000000-0000-4000-8000-00000000abcd';
@@ -36,7 +38,14 @@ export interface TestApp {
  * `/assets/`. `locales` are the installed locales, the shipped ones by
  * default.
  */
-export function createTestApp(options: { readonly locales?: readonly string[] } = {}): TestApp {
+export function createTestApp(
+  options: {
+    readonly locales?: readonly string[];
+    /** The console's sign-in; none by default, so no request is signed in. */
+    readonly auth?: (log: Logger) => ConsoleAuth;
+    readonly stepUp?: StepUp;
+  } = {}
+): TestApp {
   const logged: LoggedLine[] = [];
   const log: Logger = (level, message, fields = {}) => logged.push({ level, message, fields });
 
@@ -48,6 +57,8 @@ export function createTestApp(options: { readonly locales?: readonly string[] } 
     newTraceId: () => TRACE_ID,
     newNonce: () => NONCE,
     locales: options.locales,
+    ...(options.auth === undefined ? {} : { auth: options.auth(log) }),
+    ...(options.stepUp === undefined ? {} : { stepUp: options.stepUp }),
   });
 
   return {

@@ -4,13 +4,25 @@ import { join, relative } from 'node:path';
 import * as ts from 'typescript';
 import { describe, expect, it } from 'vitest';
 
-import { SESSION_SECRET_VARIABLE, TRUST_PROXY_VARIABLE } from './server/settings';
+import {
+  ADMIN_API_URL_VARIABLE,
+  CLIENT_ID_VARIABLE,
+  CLIENT_KEY_FILE_VARIABLE,
+  ISSUER_VARIABLE,
+  PUBLIC_URL_VARIABLE,
+  REALM_ID_VARIABLE,
+  SESSION_SECRET_VARIABLE,
+  TRUST_PROXY_VARIABLE,
+} from './server/settings';
 
 /**
- * What the admin console reads from its environment (#573): no signing key,
- * no key of any kind, and one secret, its own session secret (ADR-019
- * Decision 5, ADR-020 §1). The console is a replaceable client of public APIs
- * and holds no private key.
+ * What the admin console reads from its environment (#573, #677): no signing
+ * key, no key of a realm, and two secrets of its own: its session secret and
+ * the file of its client key (ADR-019 Decision 5, ADR-020 §1). The console is
+ * a replaceable client of public APIs. The client key is the one any
+ * confidential client holds to authenticate to the token endpoint
+ * (`private_key_jwt`): the admin audience goes to no other kind of client
+ * (#522). The environment names its file, never the key itself.
  *
  * Every read of `process.env` and `import.meta.env` in the app's code is found
  * in its syntax tree, so a read the test does not know fails it, whatever its
@@ -22,7 +34,16 @@ import { SESSION_SECRET_VARIABLE, TRUST_PROXY_VARIABLE } from './server/settings
 const SOURCE_ROOT = import.meta.dirname;
 
 /** What the server reads, by name: `node-entry.ts` and nothing else. */
-const EXPECTED = [SESSION_SECRET_VARIABLE, TRUST_PROXY_VARIABLE].sort();
+const EXPECTED = [
+  SESSION_SECRET_VARIABLE,
+  TRUST_PROXY_VARIABLE,
+  ISSUER_VARIABLE,
+  CLIENT_ID_VARIABLE,
+  CLIENT_KEY_FILE_VARIABLE,
+  REALM_ID_VARIABLE,
+  PUBLIC_URL_VARIABLE,
+  ADMIN_API_URL_VARIABLE,
+].sort();
 
 /** Vite's own flags, set at build time from nothing of the environment. */
 const VITE_FLAGS = new Set(['SSR', 'DEV', 'PROD', 'MODE', 'BASE_URL']);
@@ -156,7 +177,7 @@ const SOURCES = sourceFiles().map((path) => ({
 const READS = SOURCES.flatMap(({ file, text }) => envReads(file, text));
 
 describe('what the admin console reads from its environment', () => {
-  it('is its session secret and its proxy list, read by name in the server entry alone', () => {
+  it('is its settings, read by name in the server entry alone', () => {
     const processReads = READS.filter((read) => read.via === 'process.env');
     expect(processReads.map((read) => read.name).sort()).toEqual(EXPECTED);
     expect(new Set(processReads.map((read) => read.file))).toEqual(new Set(['node-entry.ts']));
@@ -174,10 +195,13 @@ describe('what the admin console reads from its environment', () => {
     expect(viteReads.filter((read) => !VITE_FLAGS.has(read.name))).toEqual([]);
   });
 
-  it('holds no variable that names a key, and its one secret is its own session secret', () => {
-    expect(EXPECTED.filter((name) => KEY_NAME.test(name))).toEqual([]);
-    expect(EXPECTED.filter((name) => SECRET_NAME.test(name))).toEqual([SESSION_SECRET_VARIABLE]);
+  it('names one key, its own client key’s file, and its secrets are that file and its session secret', () => {
+    expect(EXPECTED.filter((name) => KEY_NAME.test(name))).toEqual([CLIENT_KEY_FILE_VARIABLE]);
+    expect(EXPECTED.filter((name) => SECRET_NAME.test(name)).sort()).toEqual(
+      [CLIENT_KEY_FILE_VARIABLE, SESSION_SECRET_VARIABLE].sort()
+    );
     expect(SESSION_SECRET_VARIABLE).toBe('ADMIN_CONSOLE_SESSION_SECRET');
+    expect(CLIENT_KEY_FILE_VARIABLE).toBe('ADMIN_CONSOLE_CLIENT_KEY_FILE');
   });
 });
 
