@@ -514,12 +514,11 @@ describe('after the code: an unclaimed account (#641)', () => {
   /** An account a password registration created, whose address no one proved. */
   const unclaimed = () => passwordAccount(USER, PASSWORD, { verified: false, unclaimed: true });
 
-  it('mails the address as a new one, ends the account at the code, and registers the owner a new one', async () => {
+  it('mails the address as a new one, ends the account with the new password, and registers the owner a new one', async () => {
     const built = build([[ADDRESS, unclaimed()]]);
     const ctx = context(built);
     const code = await toCode(built, ctx);
     expect(built.sender.sent).toEqual([expect.objectContaining({ registration: 'new_address' })]);
-    expect(built.unclaimedAccounts.ends).toEqual([]);
 
     const password = await built.engine.advance(kept(code), codeAnswer(built.sender.last), ctx);
     expect(password).toMatchObject({
@@ -529,6 +528,18 @@ describe('after the code: an unclaimed account (#641)', () => {
         alternatives: [],
       },
     });
+    // The proof marks the account; nothing is ended before the password.
+    expect(built.unclaimedAccounts.ends).toEqual([]);
+    expect(built.directory.accounts.get(ADDRESS)?.userId).toBe(USER);
+    // The transaction names the account and no subject, and reads back as stored.
+    const held = kept(password);
+    expect(held.unclaimedProved).toEqual({ userId: USER });
+    expect(held.subject).toBeUndefined();
+    expect(readSignInTransaction(JSON.parse(JSON.stringify(held)))?.unclaimedProved).toEqual({
+      userId: USER,
+    });
+
+    const done = await built.engine.advance(held, newPasswordAnswer(NEW_PASSWORD), ctx);
     const [end] = built.unclaimedAccounts.ends;
     expect(end).toMatchObject({
       realmId: REALM,
@@ -540,17 +551,6 @@ describe('after the code: an unclaimed account (#641)', () => {
     });
     const successor = end?.outcome.kind === 'ended' ? end.outcome.successor : '';
     expect(successor).not.toBe(USER);
-    expect(built.directory.accounts.has(ADDRESS)).toBe(false);
-    // The transaction names the end and no subject, and reads back as stored.
-    const held = kept(password);
-    expect(held.unclaimedEnded).toEqual({ userId: USER, successor });
-    expect(held.subject).toBeUndefined();
-    expect(readSignInTransaction(JSON.parse(JSON.stringify(held)))?.unclaimedEnded).toEqual({
-      userId: USER,
-      successor,
-    });
-
-    const done = await built.engine.advance(held, newPasswordAnswer(NEW_PASSWORD), ctx);
     expect(done).toEqual({
       kind: 'complete',
       transaction: null,
@@ -564,19 +564,55 @@ describe('after the code: an unclaimed account (#641)', () => {
     expect(built.unclaimedAccounts.ends).toHaveLength(1);
   });
 
-  it('helps whoever holds the address sign in when the end keeps the account', async () => {
+  it('ends nothing while the new password fails the policy', async () => {
+    const built = build([[ADDRESS, unclaimed()]]);
+    const ctx = context(built);
+    const code = await toCode(built, ctx);
+    const password = await built.engine.advance(kept(code), codeAnswer(built.sender.last), ctx);
+    const listed = await built.engine.advance(kept(password), newPasswordAnswer(LISTED), ctx);
+    expect(listed).toMatchObject({
+      kind: 'step',
+      offer: { current: { step: 'new_password', error: 'password_rejected' } },
+    });
+    expect(built.unclaimedAccounts.ends).toEqual([]);
+    expect(built.directory.accounts.get(ADDRESS)?.userId).toBe(USER);
+  });
+
+  it('ends the transaction, the account kept, when the end keeps it', async () => {
     const built = build([[ADDRESS, unclaimed()]]);
     built.unclaimedAccounts.keeps = true;
     const ctx = context(built);
     const code = await toCode(built, ctx);
-    const signIn = await built.engine.advance(kept(code), codeAnswer(built.sender.last), ctx);
-    expect(signIn).toMatchObject({ kind: 'step', offer: { current: { step: 'password' } } });
-    expect(kept(signIn).unclaimedEnded).toBeUndefined();
+    const password = await built.engine.advance(kept(code), codeAnswer(built.sender.last), ctx);
+    const result = await built.engine.advance(kept(password), newPasswordAnswer(NEW_PASSWORD), ctx);
+    expect(result).toEqual({
+      kind: 'refused',
+      reason: 'transaction_ended',
+      transaction: null,
+      cause: 'registration_conflict',
+    });
     expect(built.unclaimedAccounts.ends).toEqual([
       expect.objectContaining({ userId: USER, outcome: { kind: 'kept' } }),
     ]);
     expect(built.directory.accounts.get(ADDRESS)?.userId).toBe(USER);
     expect(built.registrations.created).toEqual([]);
+  });
+
+  it('registers the address when an earlier round ended the account and failed after it', async () => {
+    const built = build([[ADDRESS, unclaimed()]]);
+    const ctx = context(built);
+    const code = await toCode(built, ctx);
+    const password = await built.engine.advance(kept(code), codeAnswer(built.sender.last), ctx);
+    // The end committed, and the write after it failed: the round's
+    // transaction was never stored, and the account is gone.
+    built.directory.accounts.delete(ADDRESS);
+    const done = await built.engine.advance(kept(password), newPasswordAnswer(NEW_PASSWORD), ctx);
+    expect(done).toMatchObject({ kind: 'complete', signIn: { registered: true } });
+    expect(built.unclaimedAccounts.ends).toEqual([
+      expect.objectContaining({ userId: USER, outcome: { kind: 'kept' } }),
+    ]);
+    expect(built.registrations.created).toHaveLength(1);
+    expect(built.directory.accounts.get(ADDRESS)?.userId).not.toBe(USER);
   });
 
   it('keeps it when the engine cannot end it: the mail says an account holds the address', async () => {
@@ -605,7 +641,7 @@ describe('after the code: an unclaimed account (#641)', () => {
     }
   });
 
-  it('ends the transaction when another account took the address after the end', async () => {
+  it('ends the transaction when another account took the address before the password', async () => {
     const built = build([[ADDRESS, unclaimed()]]);
     const ctx = context(built);
     const code = await toCode(built, ctx);
@@ -619,21 +655,22 @@ describe('after the code: an unclaimed account (#641)', () => {
       cause: 'registration_conflict',
     });
     expect(built.registrations.created).toEqual([]);
+    expect(built.directory.accounts.get(ADDRESS)?.userId).toBe(OTHER);
   });
 
-  it('refuses a stored end beside a subject, before the code, outside a registration or a reset, or naming the account ended', async () => {
+  it('refuses a stored proof beside a subject, before the code, or outside a registration or a reset', async () => {
     const built = build([[ADDRESS, unclaimed()]]);
     const ctx = context(built);
     const code = await toCode(built, ctx);
     const password = await built.engine.advance(kept(code), codeAnswer(built.sender.last), ctx);
     const stored = JSON.parse(JSON.stringify(kept(password)));
-    const { successor } = stored.unclaimedEnded;
+    expect(stored.unclaimedProved).toEqual({ userId: USER });
     expect(readSignInTransaction(stored)).not.toBeNull();
-    expect(readSignInTransaction({ ...stored, subject: successor })).toBeNull();
+    expect(readSignInTransaction({ ...stored, subject: OTHER })).toBeNull();
     expect(readSignInTransaction({ ...stored, verified: [] })).toBeNull();
     expect(readSignInTransaction({ ...stored, flow: undefined })).toBeNull();
     expect(
-      readSignInTransaction({ ...stored, unclaimedEnded: { userId: USER, successor: USER } })
+      readSignInTransaction({ ...stored, unclaimedProved: { userId: USER, successor: OTHER } })
     ).toBeNull();
   });
 });

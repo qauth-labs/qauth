@@ -465,12 +465,14 @@ export type UnclaimedAccountOutcome =
  * Decision 8, PRO-17). An account someone registered with an address they
  * may not control is never handed to the address's owner, and never kept
  * from them either: the proof ends it, and the owner gets a new account with
- * a new `sub`, never linked to the old one. Every method that throws refuses
- * the round, with nothing written.
+ * a new `sub`, never linked to the old one. The engine ends it once the
+ * owner's new password passes, just before it writes the new account
+ * (amended 2026-12-16). Every method that throws refuses the round, with
+ * nothing written.
  */
 export interface UnclaimedAccounts {
   /**
-   * End the unclaimed account `userId`, whose address the transaction just
+   * End the unclaimed account `userId`, whose address the transaction
    * proved, in one database transaction: its credentials of every type,
    * recovery codes, consents, refresh families, browser sessions and the
    * API keys and clients it owns as a developer are deleted with it, and a

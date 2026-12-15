@@ -483,7 +483,7 @@ describe('an unclaimed account (#641)', () => {
       others: [{ type: 'totp', disabled: false }],
     });
 
-  it('is mailed its code, ended at it, and the reset goes on as the registration of a new address', async () => {
+  it('is mailed its code, and the reset goes on as the registration of a new address, which ends it', async () => {
     const built = build([[ADDRESS, unclaimed()]], {}, true);
     // The registration gate does not apply: the reset's does.
     built.registrations.allows = false;
@@ -492,7 +492,8 @@ describe('an unclaimed account (#641)', () => {
     expect(built.sender.sent.map((mail) => mail.reset)).toEqual(['account']);
 
     const password = await built.engine.advance(kept(code), codeAnswer(built.sender.last), ctx);
-    // No other authenticator is asked for: the account that held one is gone.
+    // No other authenticator is asked for: the account that holds one ends
+    // with the new password.
     expect(password).toMatchObject({
       kind: 'step',
       offer: {
@@ -500,6 +501,16 @@ describe('an unclaimed account (#641)', () => {
         alternatives: [],
       },
     });
+    expect(built.unclaimedAccounts.ends).toEqual([]);
+    expect(built.directory.accounts.get(ADDRESS)?.userId).toBe(USER);
+    const held = kept(password);
+    expect(held.flow).toBe('reset');
+    expect(held.subject).toBeUndefined();
+    expect(held.unclaimedProved).toEqual({ userId: USER });
+    expect(readSignInTransaction(JSON.parse(JSON.stringify(held)))).not.toBeNull();
+    expect(ctx.records.at(-1)).toMatchObject({ outcome: 'passed', step: 'email_code' });
+
+    const done = await built.engine.advance(held, newPasswordAnswer(NEW_PASSWORD), ctx);
     const [end] = built.unclaimedAccounts.ends;
     expect(end).toMatchObject({
       realmId: REALM,
@@ -510,14 +521,6 @@ describe('an unclaimed account (#641)', () => {
       outcome: { kind: 'ended' },
     });
     const successor = end?.outcome.kind === 'ended' ? end.outcome.successor : '';
-    const held = kept(password);
-    expect(held.flow).toBe('reset');
-    expect(held.subject).toBeUndefined();
-    expect(held.unclaimedEnded).toEqual({ userId: USER, successor });
-    expect(readSignInTransaction(JSON.parse(JSON.stringify(held)))).not.toBeNull();
-    expect(ctx.records.at(-1)).toMatchObject({ outcome: 'passed', step: 'email_code' });
-
-    const done = await built.engine.advance(held, newPasswordAnswer(NEW_PASSWORD), ctx);
     expect(done).toEqual({
       kind: 'complete',
       transaction: null,
@@ -535,19 +538,20 @@ describe('an unclaimed account (#641)', () => {
     built.unclaimedAccounts.keeps = true;
     const ctx = context(built);
     const code = await toCode(built, ctx);
-    const result = await built.engine.advance(kept(code), codeAnswer(built.sender.last), ctx);
+    const password = await built.engine.advance(kept(code), codeAnswer(built.sender.last), ctx);
+    const result = await built.engine.advance(kept(password), newPasswordAnswer(NEW_PASSWORD), ctx);
     expect(result).toEqual({
       kind: 'refused',
       reason: 'transaction_ended',
       transaction: null,
-      cause: 'account_unclaimed',
+      cause: 'registration_conflict',
     });
     expect(built.resets.resets).toEqual([]);
     expect(built.registrations.created).toEqual([]);
     expect(built.directory.accounts.get(ADDRESS)?.userId).toBe(USER);
   });
 
-  it('asks a new password that fails the policy again, the account already ended', async () => {
+  it('asks a new password that fails the policy again, the account not yet ended', async () => {
     const built = build([[ADDRESS, unclaimed()]], {}, true);
     const ctx = context(built);
     const code = await toCode(built, ctx);
@@ -557,7 +561,7 @@ describe('an unclaimed account (#641)', () => {
       kind: 'step',
       offer: { current: { step: 'new_password', error: 'password_rejected' } },
     });
-    expect(built.unclaimedAccounts.ends).toHaveLength(1);
+    expect(built.unclaimedAccounts.ends).toEqual([]);
     const done = await built.engine.advance(kept(listed), newPasswordAnswer(NEW_PASSWORD), ctx);
     expect(done).toMatchObject({ kind: 'complete', signIn: { registered: true } });
     expect(built.unclaimedAccounts.ends).toHaveLength(1);
