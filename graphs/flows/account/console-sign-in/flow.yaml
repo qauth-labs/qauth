@@ -104,8 +104,10 @@ context:
     values: [own, foreign]
     initial: any
     say:
-      own: "the post's Origin is the console's, or, from a browser that sends none, Sec-Fetch-Site says same-origin"
-      foreign: 'it comes from another site, or says neither'
+      own: >-
+        the browser's Sec-Fetch-Site says same-origin, or, from a browser that sends none, the post's Origin is the
+        console's (a form post from a page with no referrer carries Origin null)
+      foreign: "Sec-Fetch-Site says another site, or, without it, Origin is not the console's or is missing"
   csrf:
     values: [valid, wrong]
     initial: any
@@ -185,18 +187,18 @@ states:
   browser:
     title: A browser at the account console
     description: 'Every request of this flow is the browser at the console: a page, the sign-in routes or the sign-out form.'
-    source: apps/account-console/src/server/handler.ts:258
+    source: apps/account-console/src/server/handler.ts:268
     on:
       SIGN_IN:
         target: startingSignIn
         say: >-
           the browser sends GET /auth/login: the signed-out page's Sign in, the link of a change that needs a recent
           sign-in (?maxAge=<seconds>&returnTo=<page>), or the address itself
-        source: apps/account-console/src/server/handler.ts:290
+        source: apps/account-console/src/server/handler.ts:300
       CALLBACK:
         target: takingCallback
         say: 'the browser comes to GET /auth/callback with an answer that this browser did not get from the realm just now'
-        source: apps/account-console/src/server/handler.ts:308
+        source: apps/account-console/src/server/handler.ts:318
       OPEN_PAGE:
         target: gatingPage
         say: 'the browser asks for a signed-in page of the console, such as /, /profile or /security'
@@ -204,7 +206,7 @@ states:
       SIGN_OUT:
         target: checkingSignOut
         say: "the person presses Sign out in the console's header: the form posts to POST /auth/logout"
-        source: apps/account-console/src/server/handler.ts:269
+        source: apps/account-console/src/server/handler.ts:279
       OPEN_SIGNED_OUT:
         target: showingSignedOut
         say: 'the browser asks for /signed-out'
@@ -224,11 +226,11 @@ states:
       - guard: notSetUp
         target: not_found.sign_in_not_set_up
         say: 'the console has no sign-in settings'
-        source: apps/account-console/src/server/handler.ts:291
+        source: apps/account-console/src/server/handler.ts:301
       - guard: tooManyStarts
         target: too_many_requests.sign_in_starts
         say: 'the browser started 20 sign-ins this minute: no pending login is kept, so none of the people is pushed out'
-        source: apps/account-console/src/server/handler.ts:298
+        source: apps/account-console/src/server/handler.ts:308
       - guard: foreignReturnTo
         target: sign_in_failed.return_to
         say: 'returnTo is no path of the console: the SDK refuses it, and the console logs the refusal'
@@ -287,7 +289,7 @@ states:
       - guard: notSetUp
         target: not_found.sign_in_not_set_up
         say: 'the console has no sign-in settings'
-        source: apps/account-console/src/server/handler.ts:291
+        source: apps/account-console/src/server/handler.ts:301
       - guard: noLoginCookie
         target: sign_in_failed.no_login_cookie
         say: 'no single login cookie names a sign-in'
@@ -413,7 +415,7 @@ states:
       FAIL.server:
         target: server_error.session_store
         say: 'the session cannot be kept: the request fails'
-        source: apps/account-console/src/server/handler.ts:246
+        source: apps/account-console/src/server/handler.ts:256
 
   # A signed-in page.
 
@@ -450,24 +452,24 @@ states:
   checkingSignOut:
     title: Check the sign-out post
     description: "It must come from the console's own pages and carry the check value of the session it ends."
-    source: apps/account-console/src/server/handler.ts:329
+    source: apps/account-console/src/server/handler.ts:339
     always:
       - guard: notSetUp
         target: not_found.sign_in_not_set_up
         say: 'the console has no sign-in settings'
-        source: apps/account-console/src/server/handler.ts:335
+        source: apps/account-console/src/server/handler.ts:345
       - guard: foreignOrigin
         target: forbidden.foreign_origin
         say: "the post is not from the console's own pages"
-        source: apps/account-console/src/server/handler.ts:336
+        source: apps/account-console/src/server/handler.ts:346
       - guard: noSession
         target: signed_out.no_session
         say: 'no session to end'
-        source: apps/account-console/src/server/handler.ts:340
+        source: apps/account-console/src/server/handler.ts:350
       - guard: wrongCsrf
         target: forbidden.csrf
         say: "the form's check value is not the session's"
-        source: apps/account-console/src/server/handler.ts:347
+        source: apps/account-console/src/server/handler.ts:357
       - target: findingEndSession
         say: "the post is the person's own"
 
@@ -513,7 +515,7 @@ states:
       FAIL.server:
         target: server_error.session_store_sign_out
         say: 'the store cannot drop it: the request fails'
-        source: apps/account-console/src/server/handler.ts:246
+        source: apps/account-console/src/server/handler.ts:256
 
   answeringSignOut:
     title: Send the browser on, signed out
@@ -563,7 +565,7 @@ states:
     description: >-
       The page asked for, in the console's shell: the navigation by section, who is signed in, the sign-out form and
       the dark mode switch. Every section has nothing to show today.
-    source: apps/account-console/src/server/handler.ts:313
+    source: apps/account-console/src/server/handler.ts:323
     response:
       status: 200
       headers:
@@ -767,7 +769,7 @@ states:
   signed_out.no_session:
     type: final
     title: Send a sign-out with no session to end to the signed-out page
-    source: apps/account-console/src/server/handler.ts:341
+    source: apps/account-console/src/server/handler.ts:351
     response:
       status: 303
       headers:
@@ -777,7 +779,7 @@ states:
   forbidden.foreign_origin:
     type: final
     title: Refuse a sign-out that is not from the console's own pages
-    source: apps/account-console/src/server/handler.ts:337
+    source: apps/account-console/src/server/handler.ts:347
     response:
       status: 403
       headers:
@@ -789,7 +791,7 @@ states:
   forbidden.csrf:
     type: final
     title: Refuse a sign-out without the session's check value
-    source: apps/account-console/src/server/handler.ts:348
+    source: apps/account-console/src/server/handler.ts:358
     response:
       status: 403
       headers:
@@ -800,7 +802,7 @@ states:
   too_many_requests.sign_in_starts:
     type: final
     title: Refuse a browser that started too many sign-ins
-    source: apps/account-console/src/server/handler.ts:302
+    source: apps/account-console/src/server/handler.ts:312
     response:
       status: 429
       headers:
@@ -812,7 +814,7 @@ states:
   not_found.sign_in_not_set_up:
     type: final
     title: Answer the sign-in routes as missing while the console has no sign-in settings
-    source: apps/account-console/src/server/handler.ts:292
+    source: apps/account-console/src/server/handler.ts:302
     response:
       status: 404
       headers:
@@ -822,7 +824,7 @@ states:
   server_error.session_store:
     type: final
     title: Fail a sign-in whose session cannot be kept
-    source: apps/account-console/src/server/handler.ts:246
+    source: apps/account-console/src/server/handler.ts:256
     response:
       status: 500
       headers:
@@ -832,7 +834,7 @@ states:
   server_error.session_store_sign_out:
     type: final
     title: Fail a sign-out whose session cannot be dropped
-    source: apps/account-console/src/server/handler.ts:246
+    source: apps/account-console/src/server/handler.ts:256
     response:
       status: 500
       headers:
@@ -892,4 +894,4 @@ assertions:
   - id: sign-out-only-from-the-console
     never: "state in ['signed_out.end_session', 'signed_out.no_end_session'] and (origin == 'foreign' or csrf == 'wrong')"
     say: "A session ends only by a post from the console's own pages with the session's check value"
-    source: apps/account-console/src/server/handler.ts:347
+    source: apps/account-console/src/server/handler.ts:357

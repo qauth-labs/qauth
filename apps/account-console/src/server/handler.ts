@@ -144,15 +144,20 @@ const json = (status: number, body: ActionResult) =>
   });
 
 /**
- * Whether `request` comes from the console's own pages: its `Origin` is the
- * console's, or, from a browser that sends none, `Sec-Fetch-Site` says the
- * same origin. A post with neither is refused: every browser the console
- * supports sends one of them.
+ * Whether `request` comes from the console's own pages, by the headers a
+ * browser sets and a page cannot, as the auth server reads them
+ * (`comesFromRealmOrigin`, ADR-019 Decision 6): when the browser sent
+ * `Sec-Fetch-Site`, it decides, and must be `same-origin`; only when it did
+ * not, `Origin` must be the console's. A post with neither is refused.
+ * `Sec-Fetch-Site` decides alone because the sign-out's form post, from a page
+ * whose referrer policy is `no-referrer`, carries `Origin: null` (Fetch,
+ * "append a request Origin header"), and a sandboxed frame's says
+ * `cross-site`.
  */
 function fromOwnPages(request: Request, origin: string): boolean {
-  const given = request.headers.get('origin');
-  if (given !== null) return given === origin;
-  return request.headers.get('sec-fetch-site') === 'same-origin';
+  const site = request.headers.get('sec-fetch-site');
+  if (site !== null) return site === 'same-origin';
+  return request.headers.get('origin') === origin;
 }
 
 const plain = (status: number, body: string, headers: Record<string, string> = {}) =>
@@ -211,6 +216,11 @@ export function createConsoleHandler(
     actions: options.actions ?? ACCOUNT_ACTIONS,
   });
   const signInLimit = options.signInLimit ?? createSignInLimit();
+  // The realm's origin, where the sign-in and sign-out forms are redirected
+  // to (`headers.ts`); none when the realm is the console's own origin.
+  const realmOrigin = auth === undefined ? undefined : new URL(auth.settings.issuer).origin;
+  const formTargets =
+    realmOrigin === undefined || realmOrigin === auth?.settings.publicOrigin ? [] : [realmOrigin];
 
   return (request) => {
     const traceId = makeTraceId();
@@ -245,7 +255,7 @@ export function createConsoleHandler(
         });
         response = errorResponse('unavailable', 500, traceId, locale);
       }
-      return withSecurityHeaders(response, nonce);
+      return withSecurityHeaders(response, nonce, formTargets);
     });
   };
 
