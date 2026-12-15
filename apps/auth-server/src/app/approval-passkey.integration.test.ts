@@ -230,9 +230,35 @@ describe('the passkey factor of an approval (#623, real containers)', () => {
   }
 
   /**
+   * A browser signed in to the operator realm as `userId` with a passkey: the
+   * session a passkey sign-in leaves (`amr` `["pop","mfa"]`). `/ui/login`
+   * refuses the password of an account that holds a passkey.
+   */
+  async function signedInWithPasskey(userId: string): Promise<CookieJar> {
+    // Imported after the boot, as the harness imports the app: the module
+    // reads the environment the boot sets.
+    const { signSessionCookie, SESSION_COOKIE_NAME } = await import('./helpers/session-cookie');
+    const { id: realmId } = await operatorRealm();
+    const session = await app().sessionService.create({
+      realmId,
+      userId,
+      authTime: Date.now() - 60_000,
+      amr: ['pop', 'mfa'],
+      ipAddress: '192.0.2.10',
+      userAgent: 'Browser/1',
+    });
+    const jar = new CookieJar();
+    jar.absorb(
+      `${SESSION_COOKIE_NAME}=${await signSessionCookie(app(), { sid: session.sid, realmId })}`
+    );
+    return jar;
+  }
+
+  /**
    * A password account of the operator realm with `security-admin` on
-   * `realmId` and a passkey of its realm (none with `withPasskey: false`),
-   * signed in through `/ui/login`: its admin token, and its browser.
+   * `realmId` and a passkey of its realm, signed in with it (with
+   * `withPasskey: false`, none, signed in through `/ui/login`): its admin
+   * token, and its browser.
    */
   async function adminOf(realmId: string, name: string, withPasskey = true): Promise<Admin> {
     const operator = await operatorRealm();
@@ -252,7 +278,9 @@ describe('the passkey factor of an approval (#623, real containers)', () => {
       aud: ADMIN,
       scope: ALL_ADMIN_SCOPES,
     });
-    const jar = await signInWithPassword(app(), email);
+    const jar = withPasskey
+      ? await signedInWithPasskey(userId)
+      : await signInWithPassword(app(), email);
     return {
       userId,
       email,
@@ -469,7 +497,7 @@ describe('the passkey factor of an approval (#623, real containers)', () => {
     const a = await file(realmId, requester);
     const b = await file(realmId, requester);
     // A's page in a browser of its own, B's in another.
-    const otherBrowser = { ...requester, jar: await signInWithPassword(app(), requester.email) };
+    const otherBrowser = { ...requester, jar: await signedInWithPasskey(requester.userId) };
     const forA = requester.passkey.assert(await optionsOf(await start(a.path, otherBrowser)));
 
     const flowB = await start(b.path, requester);

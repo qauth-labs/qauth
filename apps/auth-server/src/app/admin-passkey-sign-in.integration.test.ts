@@ -241,7 +241,11 @@ describe('admin sign-in with a passkey (#623, real containers)', () => {
       const path = locationOf(current);
       const consentId = path.slice(CEREMONY_PAGE_PREFIX.length);
       expect((await read(consentId)).step).toBe(CONSENT);
-      const allowed = await answer({ ...signIn, id: consentId }, CONSENT, { decision: 'allow' });
+      // Remembered: a refresh token is issued only beside a stored consent.
+      const allowed = await answer({ ...signIn, id: consentId }, CONSENT, {
+        decision: 'allow',
+        remember: 'true',
+      });
       location = leavePageTarget(allowed);
     }
     const callback = new URL(location);
