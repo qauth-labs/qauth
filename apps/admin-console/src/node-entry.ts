@@ -11,16 +11,19 @@
  * Settings, from the environment (`server/settings.ts`):
  * - `ADMIN_CONSOLE_SESSION_SECRET` (required, 32 characters or more): the
  *   console's own session secret, which keys its forms' check value.
- * - `ADMIN_CONSOLE_ISSUER` (required): the issuer of the realm the console
+ * The five sign-in settings below are all given or none: with none, the
+ * console starts with sign-in not set up, and nothing but its signed-out page
+ * opens.
+ * - `ADMIN_CONSOLE_ISSUER`: the issuer of the realm the console
  *   signs admins in to, exactly as its discovery document names it.
- * - `ADMIN_CONSOLE_REALM_ID` (required): that realm's id.
+ * - `ADMIN_CONSOLE_REALM_ID`: that realm's id.
  * - `ADMIN_CONSOLE_CLIENT_ID` (default `admin-console`): the console's client.
- * - `ADMIN_CONSOLE_CLIENT_KEY_FILE` (required): the file of the console's
+ * - `ADMIN_CONSOLE_CLIENT_KEY_FILE`: the file of the console's
  *   client key, a private JWK whose public half the client's registration
  *   holds. It is no key of the realm's.
- * - `ADMIN_CONSOLE_URL` (required): the console's public origin; the
+ * - `ADMIN_CONSOLE_URL`: the console's public origin; the
  *   client's redirect URI is `<origin>/auth/callback`.
- * - `ADMIN_CONSOLE_ADMIN_API_URL` (required): the admin API's base URL.
+ * - `ADMIN_CONSOLE_ADMIN_API_URL`: the admin API's base URL.
  * - `ADMIN_CONSOLE_TRUST_PROXY`: the proxies whose `X-Forwarded-*` headers
  *   srvx believes (default: none).
  * - `PORT` (default 3000) and `HOST` (default: every interface), read by srvx.
@@ -40,7 +43,7 @@ import { consoleLogger } from './server/log';
 import { type ConsoleSettings, parseTrustProxy, readConsoleSettings } from './server/settings';
 
 let trustProxy: false | string[];
-let settings: ConsoleSettings;
+let settings: ConsoleSettings | undefined;
 try {
   settings = readConsoleSettings(
     {
@@ -71,7 +74,8 @@ const handler = createConsoleHandler({
   assets: (request, next) => hashedAssets(request, next),
   // One process, one memory store: a deployment of several console
   // instances needs sticky sessions until a shared store is configured.
-  auth: createConsoleAuth({ settings, log: consoleLogger }),
+  // Without sign-in settings, nobody signs in and the signed-out page says so.
+  ...(settings === undefined ? {} : { auth: createConsoleAuth({ settings, log: consoleLogger }) }),
 });
 
 serve({

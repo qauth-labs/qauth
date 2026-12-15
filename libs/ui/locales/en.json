@@ -1531,6 +1531,18 @@
     "message": "Try again in a few minutes. If it keeps happening, give the trace ID below to support.",
     "description": "What to do, on the same page. The trace ID is printed under this text."
   },
+  "admin.signed-out.not-set-up.heading": {
+    "message": "Sign-in is not set up yet",
+    "description": "The heading of the signed-out page when the console's operator has not given it its sign-in settings, so nobody can sign in."
+  },
+  "admin.signed-out.not-set-up.status": {
+    "message": "You are signed out.",
+    "description": "The first line of the same page."
+  },
+  "admin.signed-out.not-set-up.explanation": {
+    "message": "This admin console has no sign-in settings yet, so none of its pages open. Its operator sets them in its deployment.",
+    "description": "The second line of the same page: why nothing opens, and who can change it."
+  },
   "admin.signed-out.sign-in": {
     "message": "Sign in",
     "description": "The button on the signed-out page that starts the sign-in on the realm's sign-in page."

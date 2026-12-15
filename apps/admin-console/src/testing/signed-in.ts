@@ -67,6 +67,7 @@ export async function createSignedInApp(
     },
     () => JSON.stringify(privateJwk)
   );
+  if (settings === undefined) throw new Error('the test settings set sign-in up');
   const store = createMemorySessionStore();
   const app = createTestApp({
     auth: (log) => createConsoleAuth({ settings, log, fetch: realm.fetch, store }),
