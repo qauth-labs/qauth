@@ -2,7 +2,8 @@
  * `@qauth-labs/admin`: a typed client of the QAuth Admin API (#669, ADR-018
  * §6, ADR-019 Decision 7). The operations, their requests and their answers
  * are generated from the admin API's OpenAPI document; a small hand-written
- * layer authenticates as a service account, binds the token to a DPoP key,
+ * layer authenticates as a service account (or sends the token a signed-in
+ * admin's session holds), binds the token to a DPoP key,
  * pages through lists, throws typed errors and waits for human approvals.
  */
 export {
@@ -13,6 +14,7 @@ export {
 /** The types of the admin API's schemas, one per component of its document: `AdminSchemas.AdminRealm`. */
 export type * as AdminSchemas from './generated/admin-types.js';
 export {
+  type AccessTokenAuth,
   ADMIN_AUDIENCE,
   ADMIN_SCOPES,
   type AdminAuth,

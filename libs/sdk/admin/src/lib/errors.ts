@@ -80,7 +80,11 @@ export type TokenErrorCode =
   /** A workload token given as a string was exchanged already; give a function that gets a fresh one. */
   | 'workload_token_spent'
   /** The function given as `auth.workloadToken` gave no token within the client's `timeoutMs`. */
-  | 'workload_token_timeout';
+  | 'workload_token_timeout'
+  /** The function given as `auth.accessToken` answered no token. */
+  | 'access_token_missing'
+  /** The function given as `auth.accessToken` gave no token within the client's `timeoutMs`. */
+  | 'access_token_timeout';
 
 /** The admin token could not be had: discovery, the token endpoint, or its answer. */
 export class AdminTokenError extends AdminError {
