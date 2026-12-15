@@ -103,6 +103,17 @@ describe('signing in', () => {
     expect(elsewhere.headers.get('location')).toBe('/signed-out?failed=true');
   });
 
+  it('refuses a browser that starts too many, without keeping their pending logins', async () => {
+    const { browser } = await createSignedInApp();
+    for (let start = 0; start < 20; start += 1) {
+      expect((await browser.fetch('/auth/login')).status).toBe(302);
+    }
+    const refused = await browser.fetch('/auth/login');
+    expect(refused.status).toBe(429);
+    expect(Number(refused.headers.get('retry-after'))).toBeGreaterThan(0);
+    expect(refused.headers.get('location')).toBeNull();
+  });
+
   it('that fails lands on the signed-out page, which says so', async () => {
     const { browser, realm } = await createSignedInApp();
     const start = await browser.fetch('/auth/login');

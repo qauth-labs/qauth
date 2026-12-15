@@ -15,6 +15,7 @@ import { errorResponse } from './error-document';
 import { newNonce, withHeaders, withSecurityHeaders } from './headers';
 import { consoleLogger, type Logger } from './log';
 import { runInRequest } from './request-context';
+import { createSignInLimit, type SignInLimit } from './sign-in-limit';
 import { createStepUp, type StepUp, stepUpInputOf } from './step-up';
 
 /** Where the client build's files are served: each one named by a hash of its content. */
@@ -118,6 +119,14 @@ export interface ConsoleHandlerOptions {
   readonly auth?: ConsoleAuth;
   /** The step-up function; one of its own, in this process's memory, by default. */
   readonly stepUp?: StepUp;
+  /** The limit on the sign-ins a browser starts (`sign-in-limit.ts`); one of its own by default. */
+  readonly signInLimit?: SignInLimit;
+}
+
+/** The client's address as srvx reports it: the TCP peer, or a trusted proxy's `X-Forwarded-For`. */
+function clientAddress(request: Request): string | undefined {
+  const ip = (request as Request & { ip?: unknown }).ip;
+  return typeof ip === 'string' ? ip : undefined;
 }
 
 const json = (status: number, body: unknown) =>
@@ -190,6 +199,7 @@ export function createConsoleHandler(
   const locales = options.locales ?? installedLocales();
   const { auth } = options;
   const stepUp = options.stepUp ?? createStepUp();
+  const signInLimit = options.signInLimit ?? createSignInLimit();
 
   return (request) => {
     const traceId = makeTraceId();
@@ -270,7 +280,21 @@ export function createConsoleHandler(
       if (auth === undefined || request.method !== 'GET') {
         return errorResponse('not-found', 404, traceId, locale);
       }
-      return pathname === LOGIN_PATH ? auth.login(request) : auth.callback(request);
+      if (pathname === LOGIN_PATH) {
+        // Each start keeps a pending login, of which the store holds a bounded
+        // number: a browser may start only so many.
+        const decision = signInLimit(clientAddress(request));
+        if (!decision.allowed) {
+          if (decision.firstRefusal) {
+            log('warn', 'a browser started too many sign-ins', { traceId });
+          }
+          return plain(429, 'Too many sign-ins started. Try again in a minute.', {
+            'retry-after': String(decision.retryAfterSeconds),
+          });
+        }
+        return auth.login(request);
+      }
+      return auth.callback(request);
     }
 
     let response: Response;
