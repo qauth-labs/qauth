@@ -3,7 +3,7 @@ title: Hosted UI
 description: The server-rendered login, consent, and resume screens an integrator's users see during authorization_code + PKCE.
 sidebar:
   order: 3
-lastVerified: '2026-11-14'
+lastVerified: '2026-12-15'
 ---
 
 `authorization_code` + PKCE ([OAuth 2.1 Flow, step 2](/integrate/oauth-flow/#2-redirect-the-user-to-oauthauthorize))
@@ -599,7 +599,9 @@ style of the pages above until the design-system account console replaces
 them. The pages exist while the hosted pages do (`INTERACTION_UI_ENABLED`); with
 the switch off, every path answers `404`. They are reached with the realm's
 browser session: a browser with none is sent through a sign-in on the hosted
-pages and comes back.
+pages and comes back. An [unclaimed account](/operate/accounts/#unclaimed-accounts),
+a password account whose address nobody proved, gets `403` on every page and
+form: its owner proves the address first, at a sign-in's mailed code (#641).
 
 | Page or form                                                                    | What it does                                                                                                                                                   | Replaced by |
 | ------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------- |

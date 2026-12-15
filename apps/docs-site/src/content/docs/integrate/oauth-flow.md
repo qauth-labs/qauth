@@ -3,7 +3,7 @@ title: OAuth 2.1 Flow
 description: QAuth's OAuth 2.1 / OIDC endpoints with copy-paste curl for every step, to implement a client by hand.
 sidebar:
   order: 2
-lastVerified: '2026-11-15'
+lastVerified: '2026-12-15'
 ---
 
 This page documents QAuth's OAuth 2.1 / OIDC endpoints with copy-paste `curl`
@@ -344,6 +344,14 @@ only the mail differs, and an address that has an account gets help to sign in
 to it instead. The account is created once the code and the password pass. The
 consent screen follows as for a sign-in, and the client gets its code.
 
+An [unclaimed account](/operate/accounts/#unclaimed-accounts) does not keep
+its address: an account its own password created, whose address nobody ever
+proved. The right code ends it, and the registration goes on as for a new
+address. The person gets a new account with a new `sub`, never linked to the
+old one. A client that signed the old account in gets a back-channel logout
+for its `sub`, if it registered a back-channel logout URI, and its tokens stop
+working ([#641](https://github.com/qauth-labs/qauth/issues/641)).
+
 A registration is not a sign-in: QAuth starts no browser session, and the ID
 token carries no `auth_time` and no `amr`. A request for a dangerous scope asks
 the person to sign in first. A browser that is already signed in can still
@@ -356,10 +364,12 @@ With the Interaction API on (`INTERACTION_UI_ENABLED`), the password step of a
 sign-in offers a reset beside the password, to every client the realm serves.
 It asks for an 8-digit code mailed to the address, then for a new password that
 meets the realm's password policy. The screens are the same for every address:
-only an account with a password and a verified address gets the code. A
-disabled account gets no mail and no change, and neither does an account whose
-address was never verified, until such an account is replaced at the first
-proof of its mailbox
+only an account with a password and a verified address gets the code, and so
+does an [unclaimed account](/operate/accounts/#unclaimed-accounts), whose
+address was never proved. A disabled account gets no mail and no change. The
+right code never resets an unclaimed account: it ends the account, and the
+reset goes on as the registration of a new address, with a new password, a new
+`sub` and no link to the old account, whether or not the realm allows sign-up
 ([#641](https://github.com/qauth-labs/qauth/issues/641)). An account that also
 holds a passkey or another
 authenticator must prove it before the new password; until those steps are
