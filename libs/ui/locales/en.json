@@ -23,6 +23,18 @@
     "message": "{label} copied",
     "description": "What a screen reader announces after a copy worked. {label} is the name of the value, such as \"Client ID\"."
   },
+  "ui.sdk-snippet.install": {
+    "message": "Install {package}",
+    "description": "The name of a copy field holding the command that installs an SDK package, in a console's empty state. {package} is the package's name, such as \"@qauth-labs/node\"."
+  },
+  "ui.sdk-snippet.code": {
+    "message": "{package} code",
+    "description": "The name of a copy field holding a code snippet that uses an SDK package, in a console's empty state. {package} is the package's name, such as \"@qauth-labs/node\"."
+  },
+  "ui.sdk-snippet.guide": {
+    "message": "Read the {package} guide",
+    "description": "A link under a code snippet to the documentation page that explains it. {package} is the package's name, such as \"@qauth-labs/node\"."
+  },
   "ui.error-page.trace-id-label": {
     "message": "Trace ID",
     "description": "The label of an error page's trace ID, the code support uses to find the request. ui.error-page.trace-id puts it in front of the code."
@@ -1151,6 +1163,26 @@
     "message": "Try again in a few minutes. If it keeps happening, give the trace ID below to support.",
     "description": "What to do, on the same page. The trace ID is printed under this text."
   },
+  "portal.clients.empty.status": {
+    "message": "You don't have any OAuth clients yet.",
+    "description": "The developer portal's client list while the developer has no client (DEV-01)."
+  },
+  "portal.clients.empty.create": {
+    "message": "Create your first client",
+    "description": "The button under the same line that opens the form for a new client."
+  },
+  "portal.clients.empty.next": {
+    "message": "Then use it from your code. A browser app signs in through its server, which keeps the tokens: the browser gets a session cookie, never an access or refresh token.",
+    "description": "The text above the code snippets of the same empty list: what to do once the client exists."
+  },
+  "portal.clients.empty.sign-in": {
+    "message": "Sign users in from your server",
+    "description": "The heading of the snippet that signs users in with the @qauth-labs/node SDK."
+  },
+  "portal.clients.empty.protect-api": {
+    "message": "Accept its tokens in your API",
+    "description": "The heading of the snippet that guards an API with the @qauth-labs/resource-guard SDK."
+  },
   "admin.name": {
     "message": "Admin console",
     "description": "The admin console's name: the place where administrators manage a realm. In the header of every page and after each page's title in the browser tab."
@@ -1170,6 +1202,22 @@
   "admin.overview.body": {
     "message": "The sections of the admin console come in a later version.",
     "description": "The start page's text while the console has no sections yet."
+  },
+  "admin.empty-state.clients.heading": {
+    "message": "No clients yet",
+    "description": "The heading of the admin console's client list while the realm has no client (ADM-16). Above the next step and the code to copy."
+  },
+  "admin.empty-state.clients.body": {
+    "message": "Create the realm's first client, by hand or from your automation with the admin SDK. Then sign users in with it from your server: the browser gets a session cookie, never an access or refresh token.",
+    "description": "The text under the same heading: what to do next. \"Admin SDK\" is the @qauth-labs/admin package; keep the package names in the code as they are."
+  },
+  "admin.empty-state.providers.heading": {
+    "message": "No upstream providers yet",
+    "description": "The heading of the admin console's upstream provider list while the realm has none (UPS-07). An upstream provider is another identity provider, such as a company's, that users can sign in with."
+  },
+  "admin.empty-state.providers.body": {
+    "message": "Add an identity provider your users already sign in with. QAuth's sign-in page then offers it, and an app that requires it checks where each sign-in finished.",
+    "description": "The text under the same heading: what to do next, and what an app does with the provider."
   },
   "admin.signed-out.title": {
     "message": "Signed out",

@@ -1,0 +1,87 @@
+# The examples' overlay on docker-compose.yml: what the three examples in this
+# directory need from the stack, and nothing a deployment should copy.
+#
+#   docker compose -f docker-compose.yml -f examples/compose.examples.yml \
+#     up -d --build auth-server admin-relay
+#
+# - The admin API (ADMIN_API_ENABLED, with DPoP, which it requires), for the
+#   admin CI example. A production server serves it over plain http only on
+#   loopback, so it listens on 127.0.0.1 inside the container and the
+#   admin-relay service publishes it.
+# - Sign-up without a verified address, so the BFF example's user can sign in
+#   at once: register-then-login then tells a free address from a taken one,
+#   which is why a deployment keeps REQUIRE_VERIFIED_ACCOUNT on.
+# - Access tokens that live a minute, so the BFF's session refreshes its token
+#   on each use (the SDK refreshes one within 60 s of its expiry).
+# - Session cookies without Secure: the examples run over plain http.
+# - Raised rate limits: every request comes from one address.
+# - Ports on 127.0.0.1 only; the end-to-end test picks free ones
+#   (QAUTH_EXAMPLES_ISSUER_PORT, QAUTH_EXAMPLES_ADMIN_PORT) and runs the stack
+#   under a Compose project name of its own, so the fixed container names of
+#   docker-compose.yml are dropped.
+#
+# Set KEK and SESSION_COOKIE_SECRET in the environment or in .env first:
+# a production boot refuses to start without a KEK (operate/keys).
+
+services:
+  postgres:
+    container_name: !reset null
+    ports: !reset []
+
+  redis:
+    container_name: !reset null
+    ports: !reset []
+
+  migration-runner:
+    container_name: !reset null
+
+  auth-server:
+    container_name: !reset null
+    environment:
+      JWT_ISSUER: http://localhost:${QAUTH_EXAMPLES_ISSUER_PORT:-3000}
+      EMAIL_BASE_URL: http://localhost:${QAUTH_EXAMPLES_ISSUER_PORT:-3000}
+      ACCESS_TOKEN_LIFESPAN: '60'
+      SESSION_COOKIE_SECURE: 'false'
+      ALLOW_SIGN_UP: 'true'
+      REQUIRE_VERIFIED_ACCOUNT: 'false'
+      DPOP_ENABLED: 'true'
+      ADMIN_API_ENABLED: 'true'
+      ADMIN_API_HOST: 127.0.0.1
+      ADMIN_API_PORT: '3002'
+      # What a client calls: the relay's published port. Each admin call's DPoP
+      # proof names this URL.
+      ADMIN_API_BASE_URL: http://127.0.0.1:${QAUTH_EXAMPLES_ADMIN_PORT:-3003}
+      RATE_LIMIT_MAX: '10000'
+      REGISTRATION_RATE_LIMIT: '100'
+      LOGIN_RATE_LIMIT: '100'
+      TOKEN_RATE_LIMIT: '1000'
+      REFRESH_RATE_LIMIT: '1000'
+      LOGOUT_RATE_LIMIT: '1000'
+      AUTHORIZE_RATE_LIMIT: '1000'
+      INTROSPECT_RATE_LIMIT: '1000'
+      USERINFO_RATE_LIMIT: '1000'
+      VERIFICATION_RATE_LIMIT: '100'
+      REGISTER_CLIENT_RATE_LIMIT: '100'
+    ports: !override
+      - 127.0.0.1:${QAUTH_EXAMPLES_ISSUER_PORT:-3000}:3000
+      # The admin relay's port: it shares this container's network.
+      - 127.0.0.1:${QAUTH_EXAMPLES_ADMIN_PORT:-3003}:3003
+    healthcheck:
+      interval: 2s
+      timeout: 5s
+      start_period: 120s
+      retries: 30
+
+  admin-relay:
+    image: node:26-alpine
+    network_mode: service:auth-server
+    environment:
+      RELAY_PORT: '3003'
+      ADMIN_API_PORT: '3002'
+    volumes:
+      - ./examples/stack/admin-relay.mjs:/relay/admin-relay.mjs:ro
+    command: ['node', '/relay/admin-relay.mjs']
+    depends_on:
+      auth-server:
+        condition: service_healthy
+    restart: unless-stopped

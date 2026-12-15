@@ -1,0 +1,44 @@
+{
+  "name": "examples",
+  "$schema": "../node_modules/nx/schemas/project-schema.json",
+  "sourceRoot": "examples",
+  "projectType": "application",
+  "tags": ["scope:examples", "type:examples"],
+  "implicitDependencies": ["auth-server", "migration-runner"],
+  "targets": {
+    "typecheck": {
+      "options": {
+        "command": "tsgo -p tsconfig.json --noEmit"
+      }
+    },
+    "test-integration": {
+      "executor": "nx:run-commands",
+      "cache": false,
+      "parallelism": false,
+      "inputs": [
+        "{projectRoot}/**/*",
+        "^default",
+        "{workspaceRoot}/docker-compose.yml",
+        "{workspaceRoot}/apps/auth-server/Dockerfile",
+        "{workspaceRoot}/apps/auth-server/docker-entrypoint.sh",
+        "{workspaceRoot}/apps/auth-server/src/seed-oauth-clients.ts",
+        "{workspaceRoot}/apps/auth-server/src/service-accounts.ts",
+        "{workspaceRoot}/apps/auth-server/src/app/helpers/seed-oauth-clients-command.ts",
+        "{workspaceRoot}/apps/auth-server/src/app/helpers/service-accounts-command.ts",
+        "{workspaceRoot}/apps/migration-runner/**/*",
+        "{workspaceRoot}/libs/infra/db/src/scripts/seed-manifest.ts",
+        "{workspaceRoot}/libs/infra/db/drizzle/**/*",
+        "!{workspaceRoot}/apps/migration-runner/**/*.test.ts",
+        "!{projectRoot}/**/*.test.ts"
+      ],
+      "options": {
+        "command": "vitest run --config vitest.examples.config.mts",
+        "cwd": "examples",
+        "forwardAllArgs": true
+      },
+      "metadata": {
+        "description": "Run each example against the Docker Compose stack (#712): docker-compose.yml with examples/compose.examples.yml on top, built from this checkout and started once, the examples' clients seeded and their service account created with the auth-server image's own commands. The guarded API answers by its tokens' scopes, the BFF signs a browser in, calls the API with a DPoP-bound and an exchanged token and signs it out, and the admin CI job exports the realm and finds drift. Needs Docker with Compose 2.24.4 or later. CI's integration job runs it on its last leg whenever a change reaches the examples, the SDKs, the auth server or the migration runner (its implicit dependencies, with everything they build from), or the Compose file."
+      }
+    }
+  }
+}

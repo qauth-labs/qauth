@@ -1,0 +1,5 @@
+# What running the examples by hand writes here: the admin CI job's keys and
+# realm files. A private key never goes into the repository.
+*.jwk
+*.jwks.json
+/master.json

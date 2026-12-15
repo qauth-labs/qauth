@@ -3,7 +3,7 @@ title: MCP Quickstart
 description: Wire QAuth as the OAuth 2.1 authorization server for an MCP resource server, end to end.
 sidebar:
   order: 1
-lastVerified: '2026-11-15'
+lastVerified: '2026-12-15'
 ---
 
 This guide takes you from nothing to a **working MCP authorization handshake** on
@@ -461,8 +461,11 @@ when `allowDelegation` is `false`.
 - [Agent Authorization](/integrate/agent-authorization/) — when an **AI agent** acts on
   behalf of a user: the `is_agent` client type, RFC 8693 token-exchange
   delegation, agent scope modes, and step-up before dangerous operations.
-- [`@qauth-labs/resource-guard` README](https://github.com/qauth-labs/qauth/blob/main/libs/sdk/resource-guard/README.md) —
-  full configuration, `introspection` mode, and the framework-agnostic core.
+- [resource-guard](/sdks/resource-guard/) — the SDK guide: guarding any API, DPoP-bound tokens,
+  delegated tokens and the JWKS rule; the package's
+  [README](https://github.com/qauth-labs/qauth/blob/main/libs/sdk/resource-guard/README.md) has
+  every option, `introspection` mode and the framework-agnostic core.
+- [SDKs](/sdks/) — which package to use for a server-side app, a backend for frontend or a CI job.
 - [ADR-007: MCP-First Positioning](/reference/records/adr/007-mcp-first-positioning/) — why this
   is QAuth's near-term product identity.
 - [Docker guide](/operate/docker/) — development mode, CIMD configuration, production.

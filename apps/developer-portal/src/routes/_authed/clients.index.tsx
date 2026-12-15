@@ -3,6 +3,7 @@ import { createFileRoute, Link, useRouter } from '@tanstack/react-router';
 import { useEffect, useState } from 'react';
 
 import { clientErrorMessage } from '../../components/client-error';
+import { FirstClientEmptyState } from '../../components/first-client-empty-state';
 import { listClientsFn } from '../../server/actions/clients';
 import type { OAuthClient } from '../../server/auth-server-client';
 
@@ -59,16 +60,7 @@ function ClientListPage() {
         </p>
       ) : null}
 
-      {state.status === 'ready' && state.clients.length === 0 ? (
-        <Card>
-          <CardContent className="py-12 text-center">
-            <p className="text-body text-sm">You don&apos;t have any OAuth clients yet.</p>
-            <Link to="/clients/new" className="mt-4 inline-block">
-              <Button type="button">Create your first client</Button>
-            </Link>
-          </CardContent>
-        </Card>
-      ) : null}
+      {state.status === 'ready' && state.clients.length === 0 ? <FirstClientEmptyState /> : null}
 
       {state.status === 'ready' && state.clients.length > 0 ? (
         <ul className="space-y-3">

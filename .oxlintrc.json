@@ -410,6 +410,13 @@
                 "sourceTag": "scope:sdk",
                 "onlyDependOnLibsWithTags": []
               },
+              // The SDK examples (#712): programs a reader copies into a
+              // project of their own, so they use the published SDKs and
+              // nothing else of the workspace.
+              {
+                "sourceTag": "scope:examples",
+                "onlyDependOnLibsWithTags": ["scope:sdk"]
+              },
               // Reference proxy test (#482, ADR-019 Decision 5): drives the
               // shipped nginx configuration over HTTP in front of stub
               // upstreams, with Docker and Node's own modules only. It imports

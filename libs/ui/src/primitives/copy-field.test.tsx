@@ -52,6 +52,19 @@ describe('CopyField', () => {
     expect(screen.getByText('s3cret').tagName).toBe('CODE');
   });
 
+  it('keeps a multi-line value whole, in a block, and copies it whole', async () => {
+    const user = userEvent.setup();
+    const writeText = vi.spyOn(navigator.clipboard, 'writeText');
+    const code =
+      "import { createClient } from '@qauth-labs/node';\n\n  const qauth = createClient({});";
+    render(<CopyField label="Sign in" value={code} multiline />);
+    const value = screen.getByTestId('copy-field-value');
+    expect(value.textContent).toBe(code);
+    expect(value.parentElement?.tagName).toBe('PRE');
+    await user.click(screen.getByRole('button', { name: 'Copy Sign in' }));
+    expect(writeText).toHaveBeenCalledWith(code);
+  });
+
   it('renders the label and value on the server', () => {
     const html = renderToString(<CopyField label="Client ID" value="client-123" />);
     expect(html).toContain('Client ID');

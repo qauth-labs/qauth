@@ -89,7 +89,7 @@ evidence for a condition.
 - Switch: `@qauth-labs/node/first-party`. A decision record names it; nothing reads it until the item is built.
 - Spec: [OAuth 2.0 for First-Party Applications](https://datatracker.ietf.org/doc/draft-ietf-oauth-first-party-apps/), status `draft`.
 - Built: no. Stable: no.
-- Documented in: no page yet.
+- Documented in: [`/sdks/first-party/`](/sdks/first-party/).
 
 | Condition                                                     | Holds | Evidence and notes                                    |
 | ------------------------------------------------------------- | ----- | ----------------------------------------------------- |
