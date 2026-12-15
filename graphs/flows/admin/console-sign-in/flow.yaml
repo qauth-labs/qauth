@@ -141,11 +141,12 @@ failures:
   startingSession: { from: sessionStore, server: [server_error] }
   readingRealm:
     from: adminApi
+    refused: [forbidden, realm_not_found]
     signedOut: [session_ended, session_not_found, unauthorized]
     server: [server_error]
   listingRealms:
     from: adminApi
-    forbidden: [forbidden]
+    forbidden: [forbidden, realm_not_found]
     signedOut: [session_ended, session_not_found, unauthorized]
     server: [server_error]
   findingEndSession: { from: realmDiscovery, unavailable: [discovery_failed, network_error] }
@@ -361,12 +362,12 @@ states:
     description: >-
       The loader of every signed-in page runs on the server alone. It reads the admin the session cookie names, and
       fails closed: anything but a live session of the console sends the browser to the signed-out page.
-    source: apps/admin-console/src/server/console-data.ts:63
+    source: apps/admin-console/src/server/console-data.ts:70
     always:
       - guard: notSetUp
         target: sign_in_required.not_set_up
         say: 'the console has no sign-in settings: no request is signed in'
-        source: apps/admin-console/src/server/console-data.ts:66
+        source: apps/admin-console/src/server/console-data.ts:73
       - guard: noSession
         target: sign_in_required.no_session
         say: 'no live session'
@@ -383,24 +384,30 @@ states:
     description: >-
       realms.get on the console's own realm, as the admin: the session's DPoP-bound token and a fresh proof of its key
       on the call.
-    source: apps/admin-console/src/server/console-data.ts:116
+    source: apps/admin-console/src/server/console-data.ts:125
     invoke: { external: adminApi }
     on:
       DONE:
         target: choosingRealms
         say: 'the realm is read'
+      FAIL.refused:
+        target: choosingRealms
+        say: >-
+          the admin may not read it: 403 for a grant without realms.read, or 404 for an operator-realm admin whose
+          grants name other realms alone; the page names it from the settings, as the operator realm on a 404
+        source: apps/admin-console/src/server/console-data.ts:127
       FAIL.signedOut:
         target: sign_in_required.session_ended
         say: 'the session ended (the realm refused its refresh token), or the admin API refused its token with 401'
-        source: apps/admin-console/src/server/console-data.ts:143
+        source: apps/admin-console/src/server/console-data.ts:175
       FAIL.server:
         target: server_error.realm_read
         say: 'any other refusal or failure: the route fails, and the error is logged by what it is, never its message'
-        source: apps/admin-console/src/server/console-data.ts:144
+        source: apps/admin-console/src/server/console-data.ts:176
 
   choosingRealms:
     title: Find the realms the admin may pick
-    source: apps/admin-console/src/server/console-data.ts:119
+    source: apps/admin-console/src/server/console-data.ts:140
     always:
       - guard: isOperatorRealm
         target: listingRealms
@@ -410,8 +417,10 @@ states:
 
   listingRealms:
     title: List the realms for the realm selector
-    description: 'realms.list, one page of 200; the console realm stays in the list.'
-    source: apps/admin-console/src/server/console-data.ts:121
+    description: >-
+      realms.list, one page of 200; the console realm stays in the list. A realm picked by its id that the list does
+      not hold is read on its own and added; one the admin may not read leaves the console's realm selected.
+    source: apps/admin-console/src/server/console-data.ts:142
     invoke: { external: adminApi }
     on:
       DONE:
@@ -419,16 +428,16 @@ states:
         say: 'the realms are listed'
       FAIL.forbidden:
         target: page_shown
-        say: 'a grant without realms.read on the operator realm: its own realm alone'
-        source: apps/admin-console/src/server/console-data.ts:129
+        say: 'a grant without realms.read on the operator realm, or none on it: its own realm alone'
+        source: apps/admin-console/src/server/console-data.ts:150
       FAIL.signedOut:
         target: sign_in_required.session_ended
         say: 'the session ended, or the admin API refused its token with 401'
-        source: apps/admin-console/src/server/console-data.ts:143
+        source: apps/admin-console/src/server/console-data.ts:175
       FAIL.server:
         target: server_error.realm_read
         say: 'any other refusal or failure'
-        source: apps/admin-console/src/server/console-data.ts:144
+        source: apps/admin-console/src/server/console-data.ts:176
 
   # The sign-out.
 
@@ -676,7 +685,7 @@ states:
   sign_in_required.not_set_up:
     type: final
     title: Send a browser to the signed-out page while the console cannot sign anyone in
-    source: apps/admin-console/src/server/console-data.ts:66
+    source: apps/admin-console/src/server/console-data.ts:73
     response:
       status: 307
       headers:
@@ -686,7 +695,7 @@ states:
   sign_in_required.no_session:
     type: final
     title: Send a browser without a session to the signed-out page
-    source: apps/admin-console/src/server/console-data.ts:66
+    source: apps/admin-console/src/server/console-data.ts:73
     response:
       status: 307
       headers:
@@ -696,7 +705,7 @@ states:
   sign_in_required.unbound_session:
     type: final
     title: Send a browser whose session holds no DPoP key to the signed-out page
-    source: apps/admin-console/src/server/console-data.ts:66
+    source: apps/admin-console/src/server/console-data.ts:73
     response:
       status: 307
       headers:
@@ -706,7 +715,7 @@ states:
   sign_in_required.session_ended:
     type: final
     title: Send a browser whose session ended to the signed-out page
-    source: apps/admin-console/src/server/console-data.ts:143
+    source: apps/admin-console/src/server/console-data.ts:175
     response:
       status: 307
       headers:
