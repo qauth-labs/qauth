@@ -101,8 +101,9 @@ export const RUNNER_USAGE =
   "       sign-in page on the callback's origin as the post-logout redirect URI, and the\n" +
   "       developer API's audience and scopes. SYSTEM_CLIENT_ID (default system) and\n" +
   '       DEFAULT_REALM_NAME (default master) name the row, as on the auth server. A realm\n' +
-  '       the auth server has not created yet is reported and skipped. Exits 4 when the\n' +
-  '       migrations are applied but the system client could not be provisioned.\n' +
+  '       the auth server has not created yet is reported and skipped.\n' +
+  '       Exits 4 when the migrations are applied but the system client could not be\n' +
+  '       provisioned.\n' +
   '\n' +
   '       With ACCOUNT_CONSOLE_CLIENT_JWKS_URI or ACCOUNT_CONSOLE_CLIENT_JWKS set (one of them,\n' +
   "       the account console's public keys), a run also provisions the account console's\n" +
