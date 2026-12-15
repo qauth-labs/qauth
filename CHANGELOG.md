@@ -7,6 +7,42 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-16
+
+The admin API now manages a realm's accounts, how they sign in, and its roles
+and groups, and lists approvals and the security operations. The reference
+ceremony app gets its screens for sign-in, sign-up, consent, sign-out,
+passkeys, the authenticator app, recovery codes and password reset, and an
+interaction can be shown in a language chosen for it. It has migrations 0097
+to 0101. Read the
+[upgrade guide](https://docs.qauth.dev/operate/upgrades/) before you upgrade:
+
+- **Breaking**: the account API moves to `/account/v1-rc.1` and the audience
+  `urn:qauth:aud:account:v1-rc.1`; nothing is served at `/account/v1-rc.0`.
+  An account console's backend calls the new path, and the operator puts the
+  new audience in its client's `audience`: no migration rewrites it.
+- Replace `site/bot-challenge.conf` of the reference proxy: nginx refuses to
+  start with a copy from 0.2. A hosted bot challenge now runs on a challenge
+  host of its own, which `CEREMONY_CHALLENGE_ORIGIN` names.
+- Migration 0097 locks `sessions`, 0098 holds back writes to `users`, and
+  0099 holds back reads of `oauth_clients`, each until the migration run
+  commits: with many rows, run it at a quiet hour. Migration 0099 fails where
+  a realm has two roles of one name: rename one first.
+- A deployment that applies grants by hand adds, before the new version
+  starts, the grants of migrations 0098, 0099, 0100 and 0101 that the guide
+  lists. The migration runner applies them for every other deployment.
+- The Redis client is ioredis 6, which opens each connection with `HELLO 3`.
+  A proxy in front of Redis that refuses `HELLO` with an error other than
+  `NOPROTO` or an unknown command fails the connection.
+- A session ended because its account is disabled or gone records
+  `account_disabled`, not `admin`, and the `reason` of
+  `user.client_session_ended` carries it.
+- A page built on the Interaction API gets a new recovery-code set's codes
+  once: a second read answers `410` with `already_shown`.
+- A realm that sets `ceremonyApp.errorPage` gets a `303` to that page, in
+  place of the JSON error or the `429`, for an authorization request that is
+  refused before any sign-in and cannot be answered to the client.
+
 ### Added
 
 - **The ceremony app's sign-in screens: identifier first, then the
@@ -8685,7 +8721,8 @@ token carries; see Changed.
   (`redirect_uri not permitted for this environment`). Re-register a native
   app that used a scheme without a period under a reverse-domain scheme.
 
-[Unreleased]: https://github.com/qauth-labs/qauth/compare/v0.2.11...HEAD
+[Unreleased]: https://github.com/qauth-labs/qauth/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/qauth-labs/qauth/compare/v0.2.11...v0.3.0
 [0.2.11]: https://github.com/qauth-labs/qauth/compare/v0.2.10...v0.2.11
 [0.2.10]: https://github.com/qauth-labs/qauth/compare/v0.2.9...v0.2.10
 [0.2.9]: https://github.com/qauth-labs/qauth/compare/v0.2.8...v0.2.9
