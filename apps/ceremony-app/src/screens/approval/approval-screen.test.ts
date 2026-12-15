@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import { createTestApp, INTERACTION_ID, json } from '../../testing/render';
-import { expiresIn } from './approval-screen';
+import { expiresIn, timeLeft } from './approval-screen';
 
 // The pages render the app's own screens: no registry mock here.
 vi.mock('../../enhance/scripts', () => ({
@@ -126,7 +126,7 @@ describe('the approval page (#622)', () => {
     vi.useFakeTimers({ now: NOW, toFake: ['Date'] });
     const html = await page(approvalRead());
     expect(html).toContain(
-      'This request expires <time dateTime="2030-01-01T10:04:30Z" data-approval-expires="">in 5 minutes</time>.'
+      'This request expires <time dateTime="2030-01-01T10:04:30Z" data-approval-expires="" data-approval-left="270000">in 5 minutes</time>.'
     );
   });
 
@@ -157,5 +157,13 @@ describe('the expiry line', () => {
     expect(expiresIn('en', at, NOW + 299_000)).toBe('in 1 minute');
     expect(expiresIn('en', at, NOW + 400_000)).toBe('in 1 minute');
     expect(expiresIn('en', 'not a time', NOW)).toBe('in 1 minute');
+  });
+});
+
+describe('the time left the page carries for its script', () => {
+  it('is the milliseconds to the expiry by the server’s clock, never under zero', () => {
+    expect(timeLeft('2030-01-01T10:05:00Z', NOW)).toBe(300_000);
+    expect(timeLeft('2030-01-01T10:05:00Z', NOW + 400_000)).toBe(0);
+    expect(timeLeft('not a time', NOW)).toBeUndefined();
   });
 });

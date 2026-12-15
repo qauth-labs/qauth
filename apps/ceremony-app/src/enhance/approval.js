@@ -11,9 +11,12 @@
   };
   let shown;
   let over;
-  // When the request expires, counted down; then "Approve" is off for good.
+  // When the request expires, counted down from the time the server left it when it drew the
+  // page, so a browser clock set wrong moves no deadline; then "Approve" is off for good.
+  const drawn = Number(time?.dataset.approvalLeft ?? NaN);
+  const deadline = Number.isFinite(drawn) ? Date.now() + drawn : Date.parse(time?.dateTime);
   const tick = () => {
-    const left = Date.parse(time.dateTime) - Date.now();
+    const left = deadline - Date.now();
     if (left > 0) {
       time.textContent = new Intl.RelativeTimeFormat(document.documentElement.lang, {
         numeric: 'auto',

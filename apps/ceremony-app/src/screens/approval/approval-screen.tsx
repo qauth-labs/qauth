@@ -62,6 +62,16 @@ const APPROVAL_COUNTS = ['1-0', '2-0', '2-1'] as const;
  * read's `expiresAt`, which the approval ends; the script counts it down and,
  * once it passes, says so and disables "Approve".
  */
+/**
+ * The milliseconds left until `expiresAt` by this server's clock, for the page's script to count
+ * down from its own clock's now: a browser clock set wrong then moves no deadline. Undefined
+ * for a time that does not parse, where the script reads `expiresAt` itself.
+ */
+export function timeLeft(expiresAt: string, now = Date.now()): number | undefined {
+  const left = Date.parse(expiresAt) - now;
+  return Number.isNaN(left) ? undefined : Math.max(0, left);
+}
+
 export function ApprovalScreen({ interactionId, interaction }: ScreenProps) {
   const { t, rich, locale } = useTranslator();
   const params = approvalParams(interaction);
@@ -177,7 +187,11 @@ export function ApprovalScreen({ interactionId, interaction }: ScreenProps) {
       <Text size="sm" data-approval-expires-line="">
         {rich('ceremony.approval.expires', {
           when: () => (
-            <time dateTime={interaction.expiresAt} data-approval-expires="">
+            <time
+              dateTime={interaction.expiresAt}
+              data-approval-expires=""
+              data-approval-left={timeLeft(interaction.expiresAt)}
+            >
               {expiresIn(locale, interaction.expiresAt)}
             </time>
           ),

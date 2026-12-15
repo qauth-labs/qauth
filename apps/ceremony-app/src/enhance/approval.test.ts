@@ -47,8 +47,11 @@ const OPERATION = {
   ],
 };
 
-/** The screen's page, as the server renders it, with the script run on it. */
-function run(personal: unknown): void {
+/**
+ * The screen's page, as the server renders it, with the script run on it; with `skew`, in a
+ * browser whose clock is that many milliseconds ahead of the server's.
+ */
+function run(personal: unknown, skew = 0): void {
   document.documentElement.lang = 'en';
   document.body.innerHTML = renderToString(
     createElement(I18nProvider, {
@@ -56,6 +59,7 @@ function run(personal: unknown): void {
       children: createElement(ApprovalScreen, { interactionId: ID, interaction: READ }),
     })
   );
+  if (skew !== 0) vi.setSystemTime(Date.now() + skew);
   (window as { qauthPersonal?: unknown }).qauthPersonal = Promise.resolve(personal);
   new Function(SOURCE)();
 }
@@ -175,6 +179,21 @@ describe('the approval script (#622)', () => {
 
     await vi.advanceTimersByTimeAsync(60_000);
     expect(one('expires-line').hidden).toBe(true);
+    expect(one('expired').hidden).toBe(false);
+    expect(approve().disabled).toBe(true);
+  });
+
+  it('counts from the time the server left, so a browser clock set ahead does not end it', async () => {
+    vi.useFakeTimers({ now: NOW });
+    run(
+      { operation: OPERATION, ownRequest: false, approvalsRequired: 1, approvalsGiven: 0 },
+      600_000
+    );
+    await settle();
+    expect(one('expired').hidden).toBe(true);
+    expect(one('expires').textContent).toBe('in 5 minutes');
+    expect(approve().disabled).toBe(false);
+    await vi.advanceTimersByTimeAsync(270_000);
     expect(one('expired').hidden).toBe(false);
     expect(approve().disabled).toBe(true);
   });
