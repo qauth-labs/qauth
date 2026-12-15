@@ -44,9 +44,10 @@ Then an operator creates the account with the public half and the roles it needs
 reads holds `viewer`:
 
 ```sh
-# In the auth-server image, from /app:
-tsx src/service-accounts.ts create --name svc-drift-check --client-id svc-drift-check \
-  --jwks /tmp/svc-drift-check.jwks.json --grant viewer@master
+# The public half only; the private key never leaves the job's secrets.
+docker compose cp svc-drift-check.jwks.json auth-server:/tmp/svc-drift-check.jwks.json
+docker compose exec auth-server tsx src/service-accounts.ts create --name svc-drift-check \
+  --client-id svc-drift-check --jwks /tmp/svc-drift-check.jwks.json --grant viewer@master
 ```
 
 [Service accounts](/operate/service-accounts/) has every option, and
@@ -110,7 +111,8 @@ fails. The `realm-file` command ([Realm file](/operate/realm-file/)) does the sa
 
 A security operation, such as creating a client or a realm, deleting a client or applying a realm
 file that changes a credential, runs only with a human admin's approval: a service account never
-approves. Its account holds `security-admin` and asks for `qauth:admin:security`. The client files
+approves. Its account holds `security-admin` and asks for `qauth:admin:security`, and for
+`qauth:admin:read` to read the approval while it waits. The client files
 the approval for exactly the request, and the call resolves to `pendingApproval`:
 
 ```ts

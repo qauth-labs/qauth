@@ -36,8 +36,9 @@ authorization code flow, and keeps the tokens on the server:
 4. **Check the ID token**: its signature with the issuer's keys, `iss`, `aud`, `azp`, `exp`,
    `nonce`, and `auth_time` when you sent `max_age`.
 5. **Keep the tokens in a server-side session.** Give the browser a random session id in an
-   `HttpOnly`, `Secure`, `SameSite=Lax` cookie, and a new id at each sign-in. Never send a token
-   to the browser.
+   `HttpOnly`, `Secure`, `SameSite=Lax` cookie, and a new id at each sign-in. Never send an
+   access or refresh token to the browser; only the logout redirect below carries the ID token,
+   as `id_token_hint`.
 
 **Refresh once at a time per session.** QAuth rotates refresh tokens, and a refresh token used
 twice revokes its whole family ([Refresh Token](/integrate/oauth-flow/#refresh-token-rotation)),

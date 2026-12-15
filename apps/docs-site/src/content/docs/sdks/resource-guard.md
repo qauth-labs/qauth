@@ -68,9 +68,11 @@ docker compose exec auth-server tsx src/seed-oauth-clients.ts --manifest=/tmp/ap
 
 The seed prints the client's secret once: set `SECRET` to it for step 4.
 
-**3. Guard the API.** In a new Node.js project:
+**3. Guard the API.** In a new Node.js project, an ES module so `server.ts` may use top-level
+`await`:
 
 ```sh
+npm init -y && npm pkg set type=module
 npm install @qauth-labs/resource-guard fastify
 ```
 
@@ -136,7 +138,7 @@ request advertises the scopes the operation needs, so the client asks for them i
 The framework-agnostic core works in any Node.js server:
 
 ```ts
-import { DpopProofError, ResourceGuard, ResourceGuardError } from '@qauth-labs/resource-guard';
+import { ResourceGuard, ResourceGuardError } from '@qauth-labs/resource-guard';
 
 const guard = new ResourceGuard({
   resource: 'https://api.example.com',
@@ -144,24 +146,20 @@ const guard = new ResourceGuard({
 });
 
 try {
-  const claims = await guard.authenticate(req.headers.authorization, ['notes:read'], {
-    dpop: req.headers['dpop'],
-    method: req.method,
-    url: req.url,
-  });
-  // claims.sub, claims.clientId, claims.scopes, claims.actors, claims.cnf, …
+  const claims = await guard.authenticate(req.headers.authorization, ['notes:read']);
+  // claims.sub, claims.clientId, claims.scopes, …
 } catch (error) {
   if (!(error instanceof ResourceGuardError)) throw error;
   res.statusCode = error.statusCode; // 401 or 403
   res.setHeader('WWW-Authenticate', guard.challengeHeader(error));
-  if (error instanceof DpopProofError && error.nonce !== undefined) {
-    res.setHeader('DPoP-Nonce', error.nonce);
-  }
   res.end();
 }
 ```
 
-Serve `guard.getProtectedResourceMetadata()` at `guard.getMetadataPath()` yourself.
+Serve `guard.getProtectedResourceMetadata()` at `guard.getMetadataPath()` yourself. With DPoP (in
+the release after 0.3.0-rc.0), pass the request's `dpop` header, `method` and `url` as
+`authenticate`'s third argument, and answer a `DpopProofError` that carries a `nonce` with that
+nonce in the `DPoP-Nonce` header; the package's README shows it.
 
 ## DPoP-bound tokens
 

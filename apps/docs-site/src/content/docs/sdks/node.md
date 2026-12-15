@@ -131,6 +131,8 @@ tokens in the store are credentials: keep it private to the app.
 
 ```ts
 app.post('/logout', async (request, reply) => {
+  // A cookie travels with a request another page starts: accept this one from your origin only.
+  if (request.headers.origin !== ORIGIN) return reply.code(403).send();
   const session = await sessions.get(toWebRequest(request, ORIGIN));
   if (session === undefined) return reply.redirect('/', 303);
   const result = await sessions.logout(session, { postLogoutRedirectUri: `${ORIGIN}/` });
@@ -144,9 +146,9 @@ the RP-initiated logout URL that ends the user's session at QAuth too. To end se
 user signs out elsewhere, serve `sessions.backchannelLogout(request)` at the client's
 `backchannel_logout_uri`.
 
-Accept a state-changing request such as `POST /logout` only from your own origin: check its
-`Origin` header, as the `bff` example does, since a cookie travels with a request another site
-starts.
+Accept every state-changing request only from your own origin, as `POST /logout` above does: check
+its `Origin` header, since a cookie travels with a request another page starts. The `bff` example
+checks it for every method but `GET` and `HEAD`.
 
 ## Exchange a token for an API
 
