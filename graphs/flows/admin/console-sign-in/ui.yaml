@@ -1,0 +1,109 @@
+# The admin console's signed-out page (#677; ADR-020 §1 and §5): where every signed-in page sends a browser that has
+# no session, where a sign-out ends and where a sign-in the console could not finish lands (?failed=true), as the
+# console draws it (apps/admin-console/src/routes/signed-out.tsx, in the shell of
+# apps/admin-console/src/components/console-shell.tsx).
+#
+# - The page works without JavaScript (script: optional): Sign in is the submit button of a GET form to /auth/login, a
+#   route of the server, not a page, so it starts the sign-in on the realm's sign-in page with or without a script.
+# - The shell carries the console's name alone here: no navigation, no realm selector and no sign-out, as nobody is
+#   signed in.
+# - A console whose sign-in is not set up says so and offers nothing to press; the ?failed alert is not drawn there.
+# - Not drawn: the console's error pages (the not-found page of the sign-in routes while the console has no sign-in
+#   settings, and the error page of a request that fails), which are the console's one error page with its trace id
+#   (apps/admin-console/src/components/console-error.tsx).
+schema: delurio-graph/0
+kind: ui
+id: admin.console-sign-in
+flow: admin.console-sign-in
+status: captured
+title: The admin console's signed-out page
+catalog: catalog/en.json
+locales: [en]
+task: { key: ConsoleSignIn.task }
+
+nodes:
+  signedOutPage:
+    type: page
+    component: Page
+    in: [signed_out_page, signed_out_page.failed, signed_out_page.not_set_up]
+    script: optional
+    frame: never
+    source: apps/admin-console/src/routes/signed-out.tsx:35
+  consoleName:
+    type: text
+    component: Text
+    text: { key: ConsoleSignIn.console }
+    in: [signed_out_page, signed_out_page.failed, signed_out_page.not_set_up]
+    source: apps/admin-console/src/components/console-shell.tsx:66
+  heading:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: ConsoleSignIn.heading }
+    in: [signed_out_page, signed_out_page.failed]
+    source: apps/admin-console/src/routes/signed-out.tsx:55
+  # An error alert: read at once.
+  failedAlert:
+    type: alert
+    component: Alert
+    role: alert
+    tone: danger
+    text: { key: ConsoleSignIn.failed }
+    in: [signed_out_page.failed]
+    source: apps/admin-console/src/routes/signed-out.tsx:58
+  statusLine:
+    type: text
+    component: Text
+    text: { key: ConsoleSignIn.status }
+    in: [signed_out_page, signed_out_page.failed]
+    source: apps/admin-console/src/routes/signed-out.tsx:59
+  explanation:
+    type: text
+    component: Text
+    text: { key: ConsoleSignIn.explanation }
+    in: [signed_out_page, signed_out_page.failed]
+    source: apps/admin-console/src/routes/signed-out.tsx:60
+  signInButton:
+    type: action
+    component: Button
+    role: button
+    intent: confirm
+    name: { key: ConsoleSignIn.signIn }
+    text: { key: ConsoleSignIn.signIn }
+    emits: SIGN_IN
+    in: [signed_out_page, signed_out_page.failed]
+    source: apps/admin-console/src/routes/signed-out.tsx:62
+  notSetUpHeading:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: ConsoleSignIn.notSetUp.heading }
+    in: [signed_out_page.not_set_up]
+    source: apps/admin-console/src/routes/signed-out.tsx:43
+  notSetUpStatus:
+    type: text
+    component: Text
+    text: { key: ConsoleSignIn.notSetUp.status }
+    in: [signed_out_page.not_set_up]
+    source: apps/admin-console/src/routes/signed-out.tsx:46
+  notSetUpExplanation:
+    type: text
+    component: Text
+    text: { key: ConsoleSignIn.notSetUp.explanation }
+    in: [signed_out_page.not_set_up]
+    source: apps/admin-console/src/routes/signed-out.tsx:47
+
+edges:
+  - { triggers: [signInButton, startingSignIn] }
+
+rules:
+  - id: works-without-javascript
+    rule: >-
+      Sign in is a plain GET form to /auth/login: the page and its one action work without JavaScript (ADR-020 §5).
+  - id: nothing-from-the-query-but-failed
+    rule: >-
+      The page reads one thing from its query, whether failed is there, and says only that the sign-in did not finish:
+      no cause, no code and nothing the realm answered.
+  - id: no-shell-without-a-session
+    rule: >-
+      The signed-out page draws no navigation, no realm selector and no sign-out: nothing of a signed-in admin.
