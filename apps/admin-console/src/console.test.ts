@@ -148,7 +148,7 @@ describe('a signed-in operator-realm admin', () => {
     expect(html).toMatch(/<a href="\/server-info" aria-current="page">Server info<\/a>/);
     expect(html).toMatch(/<a href="\/">Overview<\/a>/);
     expect(html).toContain('name="realm"');
-    expect(html).toContain(`>${en.t('admin.shell.signed-in-as', { name: ADMIN_NAME })}<`);
+    expect(html).toContain(`>${en.t('admin.shell.signed-in-as', { admin: ADMIN_NAME })}<`);
     expect(html).toContain('data-slot="environment-switch"');
   });
 

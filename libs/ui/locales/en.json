@@ -1552,8 +1552,8 @@
     "description": "A message on the signed-out page after a sign-in the console could not complete. It names no cause."
   },
   "admin.shell.signed-in-as": {
-    "message": "Signed in as {name}",
-    "description": "In the admin console's header: who is signed in. {name} is the admin's name from their account."
+    "message": "Signed in as {admin}",
+    "description": "In the admin console's header: who is signed in. {admin} is the admin's name from their account."
   },
   "admin.shell.sign-out": {
     "message": "Sign out",
@@ -1728,8 +1728,8 @@
     "description": "The link under the same message."
   },
   "admin.step-up.refused": {
-    "message": "The admin API refused the operation ({code}).",
-    "description": "The message when the admin API refused a security operation. {code} is the API's error code."
+    "message": "The admin API refused the operation ({errorCode}).",
+    "description": "The message when the admin API refused a security operation. {errorCode} is the API's error code."
   },
   "admin.step-up.signed-out": {
     "message": "Your session ended. Sign in again to go on.",
