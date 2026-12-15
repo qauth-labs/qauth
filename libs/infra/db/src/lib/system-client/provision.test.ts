@@ -4,6 +4,7 @@ import { manifestSchema } from '../../scripts/seed-manifest';
 import {
   DEFAULT_SYSTEM_CLIENT_REASON,
   describeSystemClientResult,
+  systemClientColumns,
   systemClientConfigFromEnv,
   systemClientSpecSchema,
 } from './provision';
@@ -204,6 +205,40 @@ describe('systemClientConfigFromEnv (#631)', () => {
         SYSTEM_CLIENT_JWKS: JSON.stringify({ keys: [{ ...JWKS.keys[0], d: 'x' }] }),
       })
     ).toContain('PUBLIC keys only');
+  });
+});
+
+describe('systemClientColumns (#710)', () => {
+  it("gives the row what the portal's redirect sign-in needs", () => {
+    const columns = systemClientColumns(
+      systemClientSpecSchema.parse({ redirect_uris: [CALLBACK], jwks: JWKS })
+    );
+    expect(columns).toMatchObject({
+      tokenEndpointAuthMethod: 'private_key_jwt',
+      firstPartyProfile: 'web_redirect',
+      redirectUris: [CALLBACK],
+      grantTypes: ['authorization_code', 'refresh_token'],
+      scopes: ['openid', 'email', 'qauth:developer:read', 'qauth:developer:write'],
+      audience: ['urn:qauth:aud:developer:v1-rc.0'],
+      postLogoutRedirectUris: ['https://portal.example.com/login'],
+    });
+  });
+
+  it("registers the sign-in page once on each callback's origin", () => {
+    const columns = systemClientColumns(
+      systemClientSpecSchema.parse({
+        redirect_uris: [
+          CALLBACK,
+          'https://portal.example.com/auth/callback?from=b',
+          'http://127.0.0.1:3001/auth/callback',
+        ],
+        jwks: JWKS,
+      })
+    );
+    expect(columns.postLogoutRedirectUris).toEqual([
+      'https://portal.example.com/login',
+      'http://127.0.0.1:3001/login',
+    ]);
   });
 });
 

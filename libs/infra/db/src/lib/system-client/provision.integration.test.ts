@@ -3,9 +3,11 @@
  * #631).
  *
  * A new deployment gets a `private_key_jwt` `web_redirect` client with the
- * portal's callback; an existing secret-based row, as an earlier auth server
- * created it, is re-provisioned in place, keeping its id, audience, scopes and
- * the operator's suspension; a second run changes nothing; and a row the
+ * portal's callback, the scopes and audience of the portal's redirect sign-in
+ * and its sign-in page as the post-logout redirect URI (#710); an existing
+ * secret-based row, as an earlier auth server created it, is re-provisioned in
+ * place, keeping its id, its name and the operator's suspension; a second run
+ * changes nothing; and a row the
  * profile's CHECKs would refuse is refused by name and left alone.
  *
  * Requires Docker; skips locally without it, fails on CI (requireDockerOrSkip).
@@ -100,6 +102,9 @@ describe('provisionSystemClient (real Postgres)', () => {
       // The developer API's audience from the start (#524), as the auth
       // server's getOrCreateSystemClient creates the row.
       audience: ['urn:qauth:aud:developer:v1-rc.0'],
+      // What the portal's redirect sign-in asks for and comes back to (#710).
+      scopes: ['openid', 'email', 'qauth:developer:read', 'qauth:developer:write'],
+      postLogoutRedirectUris: ['https://portal.example.com/login'],
       tokenEndpointAuthMethod: 'private_key_jwt',
       jwks: JWKS,
       jwksUri: null,
@@ -165,10 +170,12 @@ describe('provisionSystemClient (real Postgres)', () => {
       grantTypes: ['authorization_code', 'refresh_token'],
       requirePkce: true,
       firstPartyProfile: 'web_redirect',
+      // The portal's redirect sign-in needs them (#710).
+      audience: ['urn:qauth:aud:developer:v1-rc.0'],
+      scopes: ['openid', 'email', 'qauth:developer:read', 'qauth:developer:write'],
+      postLogoutRedirectUris: ['https://portal.example.com/login'],
       // Left as they were.
       name: 'System Client',
-      audience: ['urn:qauth:aud:developer:v1-rc.0'],
-      scopes: ['openid'],
       suspended: true,
       enabled: true,
       clientSecretHash: '$argon2id$v=19$m=65536,t=3,p=4$c2FsdA$aGFzaA',
