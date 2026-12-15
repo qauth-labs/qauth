@@ -594,13 +594,27 @@
     },
     {
       "project": "admin-console",
-      "description": "The admin console (#573): its signed-out page, where every protected route sends a browser with no session. Desktop first, and checked at 360 px like every page. Served from a production build by its own server, under its own headers and script nonce (apps/admin-console/checks/serve.mts).",
+      "description": "The admin console (#573, #677): an operator-realm admin's pages, which every link on them leads to: the overview (and with another realm picked), the server info, and the signed-out page (and after a sign-in that failed). Desktop first, and checked at 360 px like every page. Served from a production build behind a front that sends the session cookie of an admin the script signed in to a fake operator realm, whose admin API the console reads with DPoP; the console's own headers and script nonce come back unchanged (apps/admin-console/checks/serve.mts).",
       "server": {
         "command": "pnpm exec vite build --logLevel warn && node checks/serve.mts",
         "cwd": "apps/admin-console",
         "url": "http://127.0.0.1:4450"
       },
-      "pages": [{ "id": "signed-out", "path": "/signed-out" }]
+      "pages": [
+        {
+          "id": "overview",
+          "path": "/",
+          "states": [
+            { "name": "other-realm", "path": "/?realm=7d1e2f3a-4b5c-4d6e-8f70-81a2b3c4d5e6" }
+          ]
+        },
+        { "id": "server-info", "path": "/server-info" },
+        {
+          "id": "signed-out",
+          "path": "/signed-out",
+          "states": [{ "name": "failed", "path": "/signed-out?failed=true" }]
+        }
+      ]
     },
     {
       "project": "developer-portal",
