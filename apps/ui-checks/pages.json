@@ -601,6 +601,25 @@
         "url": "http://127.0.0.1:4450"
       },
       "pages": [{ "id": "signed-out", "path": "/signed-out" }]
+    },
+    {
+      "project": "developer-portal",
+      "description": "The developer portal (#625): a signed-in developer's pages, which every link on them leads to: the client list, a new client's form, a client's page with its sessions and refresh tokens (and a client with none), and the apps the developer authorized. Served from a production build behind a front that sends a session cookie the portal signed for the run, reading a stub developer API; the portal's own headers come back unchanged (apps/developer-portal/checks/serve.mts).",
+      "server": {
+        "command": "pnpm exec vite build --logLevel warn && node checks/serve.mts",
+        "cwd": "apps/developer-portal",
+        "url": "http://127.0.0.1:4460"
+      },
+      "pages": [
+        { "id": "clients", "path": "/clients" },
+        { "id": "client-new", "path": "/clients/new" },
+        {
+          "id": "client",
+          "path": "/clients/demo",
+          "states": [{ "name": "no-sessions", "path": "/clients/empty" }]
+        },
+        { "id": "consents", "path": "/consents" }
+      ]
     }
   ]
 }
