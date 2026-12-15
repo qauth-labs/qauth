@@ -1098,7 +1098,9 @@ async function issuableScopes(
     await emitRequestFailed(
       ctx,
       namesAdmin ? 'invalid_target' : 'invalid_scope',
-      decision.passkeyEnrolled === false ? 'admin_account_without_passkey' : 'admin_without_passkey',
+      decision.passkeyEnrolled === false
+        ? 'admin_account_without_passkey'
+        : 'admin_without_passkey',
       eventUserId
     );
     const description = adminPasskeyRefusal(namesAdmin, decision.passkeyEnrolled !== false);

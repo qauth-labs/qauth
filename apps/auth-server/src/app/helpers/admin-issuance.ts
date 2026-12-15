@@ -281,6 +281,7 @@ async function holdsPasskey(
   );
   return passkeys.some(
     (passkey) =>
-      passkey.realmId === realmId && (passkey.disabledAt === null || passkey.disabledAt === undefined)
+      passkey.realmId === realmId &&
+      (passkey.disabledAt === null || passkey.disabledAt === undefined)
   );
 }

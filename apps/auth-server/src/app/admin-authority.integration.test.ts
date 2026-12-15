@@ -729,7 +729,10 @@ describe('admin roles and grants with the issuer-bound realm rule (#510, real co
       expect(await failureReasons()).toEqual(['admin_account_without_passkey']);
 
       // Another audience: the admin scopes are withheld, the rest issued.
-      const plain = await redeem(await codeFor(cookie, `openid ${ALL_ADMIN_SCOPES}`, undefined), key);
+      const plain = await redeem(
+        await codeFor(cookie, `openid ${ALL_ADMIN_SCOPES}`, undefined),
+        key
+      );
       expect(plain.statusCode).toBe(200);
       expect(plain.json()).toMatchObject({ scope: 'openid' });
 

@@ -599,7 +599,10 @@ describe('adminIssuance and the passkey sign-in (#623)', () => {
 
   it('issues the admin scopes and audience to a passkey sign-in, alone or after the password', async () => {
     const fastify = server([grant(null, 'security-admin')]);
-    for (const amr of [['pop', 'mfa'], ['pwd', 'pop', 'mfa']]) {
+    for (const amr of [
+      ['pop', 'mfa'],
+      ['pwd', 'pop', 'mfa'],
+    ]) {
       await expect(
         adminIssuance(fastify, {
           realmId: OPERATOR,

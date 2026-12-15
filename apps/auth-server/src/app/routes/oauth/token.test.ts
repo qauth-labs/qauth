@@ -2336,12 +2336,12 @@ describe('POST /oauth/token route — authorization_code grant', () => {
       await tokenRoute(fastify);
       if (!ctx.handler) throw new Error('Handler missing');
 
-      await expect(
-        ctx.handler(await keyedRequestWithProof(), createReply())
-      ).rejects.toMatchObject({
-        errorDescription:
-          'the admin API audience is issued only to a sign-in with a passkey, and this account has none: an admin account registers one at its one-time admin enrolment (the break-glass command enrol-admin)',
-      });
+      await expect(ctx.handler(await keyedRequestWithProof(), createReply())).rejects.toMatchObject(
+        {
+          errorDescription:
+            'the admin API audience is issued only to a sign-in with a passkey, and this account has none: an admin account registers one at its one-time admin enrolment (the break-glass command enrol-admin)',
+        }
+      );
       expect(emittedData(TOKEN_REQUEST_FAILED)).toEqual([
         expect.objectContaining({
           error: 'invalid_target',
