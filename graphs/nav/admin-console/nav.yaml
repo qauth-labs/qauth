@@ -1,0 +1,179 @@
+# The admin console's navigation (#677; ADR-020 §1 and §3): its pages, the ways between them, and which admin opens
+# them, as the console draws them (apps/admin-console/src/routes, and the shell of every signed-in page,
+# apps/admin-console/src/components/console-shell.tsx).
+#
+# - Every signed-in page loads on the server, and every way between pages is a native link or form: the sections are
+#   links that load whole pages, the realm selector is a GET form, the sign-out a POST form.
+# - What each page does is its flow's: the sign-in, the sign-out and the gate of the signed-in pages are
+#   flows/admin/console-sign-in, the server info page is flows/admin/server-info.
+# - The personas are signed in: the console has no page for a signed-out visitor but the signed-out page, which every
+#   signed-in page sends a browser without a session to (byAddress).
+schema: delurio-graph/0
+kind: nav
+id: admin.console
+title: The admin console
+status: captured
+locale: en
+catalog: catalog/en.json
+summary: >-
+  The pages an admin manages a realm in: the overview, which names the realm the pages act on, and, for an admin of
+  the operator realm, the server info of the whole deployment. An operator-realm admin picks the realm the pages act
+  on with the realm selector. The sign-in and the sign-out go through the realm's own pages.
+
+source:
+  app: apps/admin-console
+  menu: apps/admin-console/src/components/console-shell.tsx
+  locales: libs/ui/locales/{locale}.json
+
+frames:
+  shell:
+    title: Every signed-in page (the console's name, the sections, the realm selector, who is signed in and Sign out)
+    menu: Sections
+    source: apps/admin-console/src/components/console-shell.tsx:46
+  bare:
+    title: The console's name alone (the signed-out page and the error pages)
+    source: apps/admin-console/src/components/console-shell.tsx:63
+  realm:
+    title: The realm's own pages, outside the console
+
+facts:
+  operator:
+    values: [true, false]
+    say: whether the admin is an admin of the operator realm, the realm the console signs in to being the operator realm
+  realms:
+    values: [one, several]
+    say: how many realms the realm selector would offer
+
+guards:
+  operatorAdmin: 'operator'
+  canPickRealm: "operator and realms == 'several'"
+
+personas:
+  operatorAdmin:
+    title: Persona.operatorAdmin
+    say: an admin of the operator realm, who manages the whole deployment and picks the realm the pages act on
+    facts: { operator: true, realms: several }
+  realmLocalAdmin:
+    title: Persona.realmLocalAdmin
+    say: an admin of a realm that is not the operator realm, who manages that realm alone
+    facts: { operator: false, realms: one }
+
+pages:
+  start:
+    route: /
+    title: Nav.overview
+    kind: screen
+    frame: shell
+    source: apps/admin-console/src/routes/_signed-in/index.tsx:12
+  serverInfo:
+    route: /server-info
+    title: Nav.serverInfo
+    kind: screen
+    frame: shell
+    opensFor: operatorAdmin
+    refusal: the page says that only an admin of the operator realm sees the server info, and shows nothing of the deployment
+    source: apps/admin-console/src/routes/_signed-in/server-info.tsx:32
+  signedOut:
+    route: /signed-out
+    title: Nav.signedOut
+    kind: screen
+    frame: bare
+    byAddress: true
+    source: apps/admin-console/src/routes/signed-out.tsx:20
+  signIn:
+    route: /auth/login
+    title: Nav.signInRoute
+    kind: redirect
+    frame: bare
+    source: apps/admin-console/src/server/console-auth.ts:183
+  realmSignIn:
+    route: "the realm's /oauth/authorize and its sign-in page"
+    title: Nav.realmSignIn
+    kind: external
+    frame: realm
+  signOut:
+    route: /auth/logout
+    title: Nav.signOutRoute
+    kind: redirect
+    frame: bare
+    source: apps/admin-console/src/server/console-auth.ts:217
+  realmEndSession:
+    route: "the realm's end-session endpoint"
+    title: Nav.realmEndSession
+    kind: external
+    frame: realm
+  notFound:
+    route: /{...path}
+    title: Nav.notFound
+    kind: missing
+    frame: bare
+    byAddress: true
+    source: apps/admin-console/src/routes/__root.tsx:39
+
+entries:
+  - from: frame:shell
+    to: start
+    how: menu
+    label: Nav.overview
+    source: apps/admin-console/src/components/console-shell.tsx:88
+  - from: frame:shell
+    to: serverInfo
+    how: menu
+    label: Nav.serverInfo
+    when: operatorAdmin
+    source: apps/admin-console/src/components/console-shell.tsx:61
+  # The realm selector: the same page again, for the realm picked (?realm=<id>); the sections keep it picked.
+  - from: start
+    to: start
+    how: picker
+    label: Nav.switchRealm
+    when: canPickRealm
+    data: true
+    source: apps/admin-console/src/components/console-shell.tsx:73
+  - from: serverInfo
+    to: serverInfo
+    how: picker
+    label: Nav.switchRealm
+    when: canPickRealm
+    data: true
+    source: apps/admin-console/src/components/console-shell.tsx:73
+  - from: frame:shell
+    to: signOut
+    how: user
+    label: Nav.signOut
+    source: apps/admin-console/src/components/console-shell.tsx:137
+  - from: signOut
+    to: realmEndSession
+    how: auto
+    source: apps/admin-console/src/server/console-auth.ts:223
+  - from: signOut # a realm with no end-session endpoint
+    to: signedOut
+    how: auto
+    source: apps/admin-console/src/server/console-auth.ts:223
+  - { from: realmEndSession, to: signedOut, how: auto } # its post_logout_redirect_uri
+  - from: signedOut
+    to: signIn
+    how: button
+    label: Nav.signIn
+    source: apps/admin-console/src/routes/signed-out.tsx:61
+  - from: signIn
+    to: realmSignIn
+    how: auto
+    source: apps/admin-console/src/server/console-auth.ts:188
+  - from: realmSignIn # back to returnTo, / by default
+    to: start
+    how: auto
+    source: apps/admin-console/src/server/console-auth.ts:214
+
+goals:
+  - id: operator-reaches-the-server-info
+    say: 'An operator-realm admin sees the server info in one click'
+    page: serverInfo
+    for: [operatorAdmin]
+    within: 1
+
+notModeled:
+  - 'a signed-in page opened without a session sends the browser to the signed-out page (307), and a sign-in that did not finish lands there with ?failed=true; both are drawn by flows/admin/console-sign-in'
+  - 'a sign-in started from a security operation that needs a fresh one (/auth/login?fresh&returnTo=<the page>) comes back to the page that asked, not to the overview'
+  - 'a realm-local admin opens /server-info only by its address: their navigation does not list it'
+  - 'the slot of the Sandbox/Live switch (ADM-06) in the shell, which nothing fills yet'

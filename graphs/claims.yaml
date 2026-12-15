@@ -67,6 +67,7 @@ operations:
   DELETE /admin/v1-rc.0/realms/{realmId}/hosts/{host}: { flow: [realm-hosts] }
   POST /admin/v1-rc.0/realms/{realmId}/disable: { flow: [realm-disable] }
   POST /admin/v1-rc.0/realms/{realmId}/enable: { flow: [realm-disable] }
+  GET /admin/v1-rc.0/realms/{realmId}/server-info: { flow: [server-info] }
   DELETE /account/v1-rc.1/linked-accounts/{linkedAccountId}: { flow: [unlink-upstream] }
   POST /oauth/register: { flow: [client-registration] }
   GET /developer/v1-rc.0/clients/{clientId}/secrets: { flow: [client-secret-rotation] }
@@ -79,3 +80,15 @@ operations:
   GET /developer/v1-rc.0/clients/{clientId}/sessions: { flow: [client-sessions] }
   DELETE /developer/v1-rc.0/clients/{clientId}/sessions/{sessionId}: { flow: [client-sessions] }
   POST /developer/v1-rc.0/clients/{clientId}/sessions/revoke-all: { flow: [client-sessions] }
+
+# The routes of the admin console (apps/admin-console, #677), by app: the console answers on its own origin, so its
+# paths are kept apart from the auth server's operations above, some of which they repeat (POST /auth/logout).
+routes:
+  admin-console:
+    GET /auth/login: { flow: [console-sign-in] }
+    GET /auth/callback: { flow: [console-sign-in] }
+    POST /auth/logout: { flow: [console-sign-in] }
+    GET /signed-out: { flow: [console-sign-in] }
+    GET /: { flow: [console-sign-in] }
+    GET /server-info: { flow: [console-sign-in, server-info] }
+    POST /actions/step-up: { flow: [console-step-up] }
