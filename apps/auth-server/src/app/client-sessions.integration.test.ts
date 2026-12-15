@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
 import { createServer } from 'node:net';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -71,20 +71,14 @@ async function freePort(): Promise<number> {
   return address.port;
 }
 
-let infra: E2eInfrastructure | undefined;
 let jwt: PemKeyPair | undefined;
 let dockerUp = false;
 
 beforeAll(async () => {
   dockerUp = await requireDockerOrSkip();
   if (!dockerUp) return;
-  infra = await startE2eInfrastructure();
   jwt = await generateJwtPem();
 }, 240_000);
-
-afterAll(async () => {
-  await infra?.teardown();
-});
 
 interface FamilyBody {
   familyId: string;
@@ -152,7 +146,8 @@ function fixtures(app: () => FastifyInstance, stored: string[]) {
     oauthClientId: string,
     authTime: number | null = null
   ): Promise<{ familyId: string; value: string }> {
-    const value = `rt-${randomUUID()}`;
+    // The refresh grant takes only a token of the issued shape: 64 hex digits.
+    const value = randomBytes(32).toString('hex');
     const tokenHash = app().jwtUtils.hashRefreshToken(value);
     stored.push(value, tokenHash);
     const row = await app().repositories.refreshTokens.create({
@@ -228,13 +223,15 @@ function fixtures(app: () => FastifyInstance, stored: string[]) {
 }
 
 describe("a client's sessions and refresh families (#625, real containers)", () => {
+  let infra: E2eInfrastructure | undefined;
   let booted: BootedAuthServer | undefined;
   let test: TestApprovalFactor;
   /** Every refresh token value and hash this case stored: none may come back. */
   const stored: string[] = [];
 
   beforeAll(async () => {
-    if (!dockerUp || !infra || !jwt) return;
+    if (!dockerUp || !jwt) return;
+    infra = await startE2eInfrastructure();
     booted = await bootAuthServer(
       { ...baseEnvironment(infra, jwt), ...ADMIN_LISTENER_ENVIRONMENT },
       { adminListener: async () => ({}) }
@@ -243,6 +240,7 @@ describe("a client's sessions and refresh families (#625, real containers)", () 
 
   afterAll(async () => {
     await booted?.close();
+    await infra?.teardown();
   });
 
   beforeEach(async (ctx) => {
@@ -733,13 +731,17 @@ describe('the developer portal, end to end (#625, real containers)', () => {
   }
   type PortalClient = Record<string, (...args: unknown[]) => Promise<PortalResult<never>>>;
 
+  // Containers of its own: the default realm's issuer is permanent, and this
+  // server's names the port it listens on.
+  let infra: E2eInfrastructure | undefined;
   let booted: BootedAuthServer | undefined;
   let origin = '';
   let saved: Record<string, string | undefined> = {};
   const stored: string[] = [];
 
   beforeAll(async () => {
-    if (!dockerUp || !infra || !jwt) return;
+    if (!dockerUp || !jwt) return;
+    infra = await startE2eInfrastructure();
     const port = await freePort();
     origin = `http://localhost:${port}`;
     booted = await bootAuthServer({ ...baseEnvironment(infra, jwt), JWT_ISSUER: origin });
@@ -748,6 +750,7 @@ describe('the developer portal, end to end (#625, real containers)', () => {
 
   afterAll(async () => {
     await booted?.close();
+    await infra?.teardown();
   });
 
   beforeEach(async (ctx) => {
