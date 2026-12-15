@@ -66,6 +66,7 @@ interface FakeApproval {
 }
 
 interface IssuedCode {
+  readonly subject: string;
   readonly challenge: string;
   readonly nonce: string;
   readonly redirectUri: string;
@@ -92,6 +93,11 @@ export interface FakeOperatorRealmOptions {
    * whom the admin API refuses the server info.
    */
   readonly operator?: boolean;
+  /**
+   * An operator-realm admin whose grants name the tenant realm alone: the
+   * admin API answers 404 on every other realm, the operator realm included.
+   */
+  readonly tenantGrantOnly?: boolean;
   /** Whether a second admin's approval is recommended (default) or mandatory. */
   readonly twoAdmin?: 'recommended' | 'mandatory';
   /** How many other admins could approve; 0 shows the single-admin warning. Default 1. */
@@ -115,6 +121,8 @@ export interface FakeOperatorRealm {
   readonly approvals: () => readonly { readonly id: string; readonly status: string }[];
   /** The clients `clients.create` made: an operation runs only once approved. */
   readonly createdClients: () => readonly unknown[];
+  /** Sign `subject` in at the next sign-ins, as another admin of the realm. */
+  signInAs(subject: string): void;
   /** Make the admin's sign-in older than five minutes, as a security operation refuses. */
   ageSignIn(seconds: number): void;
   /** Every token the realm issued: access, refresh and ID tokens. */
@@ -191,6 +199,8 @@ export async function createFakeOperatorRealm(
 
   const requests: RecordedRequest[] = [];
   const codes = new Map<string, IssuedCode>();
+  // Who the next sign-in signs in: the admin, unless a test asks for another.
+  let nextSubject = ADMIN_SUBJECT;
   const accessTokens = new Map<string, IssuedToken>();
   const refreshTokens = new Map<string, { jkt: string; authTime: number; used: boolean }>();
   const usedProofs = new Set<string>();
@@ -343,7 +353,7 @@ export async function createFakeOperatorRealm(
     })
       .setProtectedHeader({ alg: 'ES256', typ: 'JWT', kid: 'fake-realm-key' })
       .setIssuer(issuer)
-      .setSubject(ADMIN_SUBJECT)
+      .setSubject(code.subject)
       .setAudience(FAKE_CLIENT_ID)
       .setIssuedAt(now)
       .setExpirationTime(now + 900)
@@ -358,6 +368,7 @@ export async function createFakeOperatorRealm(
     const code = `fake-code-${counter}-${crypto.randomUUID()}`;
     const redirectUri = query.get('redirect_uri') ?? '';
     codes.set(code, {
+      subject: nextSubject,
       challenge: query.get('code_challenge') ?? '',
       nonce: query.get('nonce') ?? '',
       redirectUri,
@@ -413,6 +424,9 @@ export async function createFakeOperatorRealm(
     // A realm-local admin reaches their realm alone; the operator realm's admin, every realm.
     if (pathRealm !== realmId && !(operator && realms.some((realm) => realm.id === pathRealm))) {
       return problem(404, 'not_found', 'Not Found');
+    }
+    if (options.tenantGrantOnly === true && pathRealm !== TENANT_REALM_ID) {
+      return problem(404, 'realm_not_found', 'Not Found');
     }
     const route = `${request.method} ${rest.join('/')}`;
     if (adminFailure !== undefined && adminFailure.route === route) return failed(adminFailure);
@@ -593,6 +607,9 @@ export async function createFakeOperatorRealm(
     approvals: () => [...approvals.values()].map(({ id, status }) => ({ id, status })),
     createdClients: () => [...createdClients],
     issuedTokens: () => [...issued],
+    signInAs(subject) {
+      nextSubject = subject;
+    },
     failAdminApi(detail, options = {}) {
       adminFailure = { ...options, detail };
     },
