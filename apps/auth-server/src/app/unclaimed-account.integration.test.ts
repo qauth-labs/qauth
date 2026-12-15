@@ -40,8 +40,9 @@ import { formAnswerTarget, leavePageTarget } from '../testing/leave-page';
  *
  * - The first mailbox proof yields a new `sub` and removes every row of the
  *   old user except audit rows (`unclaimed-end.integration.test.ts` in the
- *   database library covers every table the end reaches).
- * - Audit rows keep the old id, and the end event holds both ids.
+ *   database library covers every table the end reaches, `audit_logs`
+ *   included).
+ * - Audit records keep the old id, and the end event holds both ids.
  * - A back-channel logout for the old `sub` is queued for each app with a
  *   session.
  * - A wallet-created account is never ended this way.
@@ -243,8 +244,8 @@ describe('the end of an unclaimed account at the first mailbox proof (#641, real
   /**
    * Give the account what a person who signed up and never confirmed may
    * hold: a browser session two apps signed in through (one with a
-   * back-channel logout URI), a consent, a client and an API key it owns as
-   * a developer, and an audit row.
+   * back-channel logout URI), a consent, and a client and an API key it owns
+   * as a developer.
    */
   async function furnish(userId: string): Promise<{
     sid: string;
@@ -284,11 +285,6 @@ describe('the end of an unclaimed account at the first mailbox proof (#641, real
       `INSERT INTO api_keys (realm_id, client_id, developer_id, name, key_hash, prefix, last4)
        VALUES ($1, $2, $3, 'laptop', '$argon2id$key', $4, 'abcd')`,
       [realmId, ownedRow?.id, userId, `qk_${randomUUID().slice(0, 8)}`]
-    );
-    await query(
-      `INSERT INTO audit_logs (user_id, event, event_type, success)
-       VALUES ($1, 'user.login', 'auth', true)`,
-      [userId]
     );
     return { sid: session.sid, notified, silent, owned };
   }
@@ -413,7 +409,9 @@ describe('the end of an unclaimed account at the first mailbox proof (#641, real
   /** What proves the new account is the address's own and nothing of the old one. */
   async function expectNewAccount(oldId: string, email: string, sub: string): Promise<void> {
     expect(sub).not.toBe(oldId);
-    // Every row of the old user is gone, but its audit row, which keeps its id.
+    // Every row of the old user is gone, but its audit record: the events,
+    // which keep its id (`audit_logs`, read-only since #458, is the database
+    // suite's to show).
     expect(await holdings(oldId)).toEqual({
       users: 0,
       user_credentials: 0,
@@ -424,11 +422,15 @@ describe('the end of an unclaimed account at the first mailbox proof (#641, real
       oauth_clients: 0,
     });
     expect(await query('SELECT 1 FROM api_keys WHERE developer_id = $1', [oldId])).toHaveLength(0);
-    const audit = await query<{ user_id: string }>(
-      'SELECT user_id::text AS user_id FROM audit_logs WHERE user_id = $1',
-      [oldId]
+    const audit = await query<{ type: string }>('SELECT type FROM events WHERE subject_id = $1', [
+      oldId,
+    ]);
+    expect(audit.map((event) => event.type)).toEqual(
+      expect.arrayContaining([
+        'urn:qauth:event:user.registered:v1-rc.0',
+        'urn:qauth:event:user.unclaimed_ended:v1-rc.0',
+      ])
     );
-    expect(audit.length).toBeGreaterThan(0);
     // The end event holds both ids; its actor is the person who proved the
     // mailbox, as the new account.
     const [ended, ...more] = await endEvents();
@@ -485,7 +487,7 @@ describe('the end of an unclaimed account at the first mailbox proof (#641, real
 
     const coded = await answer(jar, id, EMAIL_CODE, { otp: sent.code ?? '' });
     expect(coded.statusCode, coded.body).toBe(303);
-    // The code ended the account: nothing of it is left but its audit row.
+    // The code ended the account: nothing of it is left but its audit record.
     expect((await holdings(oldId))['users']).toBe(0);
     // A back-channel logout for the old sub is queued for the app with a
     // back-channel logout URI, and none for the app without one.
