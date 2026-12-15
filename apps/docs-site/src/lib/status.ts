@@ -344,6 +344,13 @@ export const FEATURE_STATUS: FeatureStatus[] = [
       "A confidential client holds one or two secrets, and either authenticates it, so a secret is rotated with no downtime (#606): add a second, move the app to it, see the old one's last use stop, retire it. Each secret is listed with its label, creation and last use, never its value or hash; a new value is shown once. A third secret, and the retirement of the only one, are refused. The developer API and the portal's Credentials section manage a developer's own clients; the admin API manages every client of a realm, where adding a secret is a security operation that runs once approved. The developer API's `regenerate-secret` still replaces the secret in one step, retiring the older ones, unless its body says `retireOlder: false`; it is deprecated.",
   },
   {
+    id: 'client-sessions',
+    feature: "A client's sessions and refresh tokens",
+    state: 'shipped',
+    summary:
+      "A client's live refresh families and the browser sessions signed in to it are listed, each user by an opaque id and the profile's display name, which a developer sees only when the user shared their profile with the client, never a token, a hash or an address (#625). One family is revoked, after which its refresh token answers `invalid_grant`; one session ends for that client only, which is told by back-channel logout while the user stays signed in to other clients; or all of them at once. The developer API and the portal's Sessions section manage a developer's own clients, where revoking all needs the client's `client_id` typed; the admin API manages every client of a realm, where revoking all is a security operation that runs once approved.",
+  },
+  {
     id: 'provider-plugins',
     feature: 'First-party provider plugins',
     state: 'shipped',

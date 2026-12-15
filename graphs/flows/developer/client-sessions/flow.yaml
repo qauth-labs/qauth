@@ -1,0 +1,336 @@
+# A client's sessions and refresh families (#625, ADR-020 §3 and Appendix, ADR-019 Decisions 3 and 7): its developer
+# sees who is signed in to the client and which grants it can still refresh, and revokes one, or all of them at once
+# after typing the client's client_id.
+#
+# - Written with the operations, so every state cites the code (`source:`): the portal's Sessions section
+#   (apps/developer-portal/src/components/client-sessions-section.tsx), the developer API's routes
+#   (apps/auth-server/src/app/routes/developer/client-sessions.ts), the service both APIs call
+#   (apps/auth-server/src/app/helpers/client-sessions.ts), the repositories
+#   (libs/infra/db/src/lib/repositories/refresh-tokens.repository.ts and sessions.repository.ts) and the token
+#   endpoint's refresh grant (apps/auth-server/src/app/routes/oauth/token.ts).
+# - Each revocation passes through a confirm state of the portal first (askingFamily, askingSession, askingAll). The
+#   revocation of all is the one a developer cannot undo for any user, so its confirmation also needs the client's
+#   client_id typed: the portal enables its button only then, and the developer API checks the typed value again for a
+#   caller that is not the portal.
+# - One family and one session stand for all of them: `familyLive` is the family the developer picks, `signedIn` the
+#   client's part of the session the developer picks.
+# - Exits are HTTP answers of the developer API and of the token endpoint, named `<error>.<cause>`
+#   (graphs/README.md, "Protocol exits").
+schema: delurio-graph/0
+kind: flow
+id: developer.client-sessions
+status: captured
+title: List and revoke a client's sessions and refresh families
+summary: >-
+  A developer's client lists its live refresh families and the browser sessions that signed a user in to it, each
+  user by an opaque id and the profile's display name, never a token, a hash or an address. The developer revokes
+  one family, ends the client's part of one session (the client is told by back-channel logout, and the user stays
+  signed in to other clients), or revokes all of them once the client's client_id is typed. A revoked family's
+  refresh token answers invalid_grant. A client of another developer is not found.
+
+scope:
+  shows: "a client's refresh families and sessions listed and revoked by its developer, and the app's next refresh"
+  world: open # what is not drawn is not ruled out; only `outOfView` and `assertions` are binding
+  outOfView:
+    - "the developer API's token guard and family scope check, which run before every state drawn here: a token
+      without qauth:developer:write is refused every revocation with 403 insufficient_scope, one without
+      qauth:developer:read every list"
+    - "the admin API's clients.refreshFamilies.list, clients.refreshFamilies.delete, clients.sessions.list,
+      clients.sessions.delete and clients.sessions.revokeAll, which call the same service behind the admin pipeline;
+      there the revocation of all is a security operation (qauth:admin:security, an approval with a fresh passkey,
+      and If-Match on the client) and needs no typed confirmation"
+    - 'the back-channel logout delivery: ending a session queues one user.client_session_ended event for a client
+      with a backchannel_logout_uri, in the transaction that ends it, and the delivery worker sends the logout token'
+    - 'the client.access_revoked event each revocation writes in its own transaction: a failed event write rolls the
+      revocation back'
+    - 'paging: each list answers a page at a time, newest first, with a cursor for the next'
+
+context:
+  caller:
+    values: [owner, otherDeveloper]
+    initial: any
+    say:
+      owner: "the client's own developer, with a token of the client's realm"
+      otherDeveloper: 'another developer, or the same developer on a host of another realm'
+  typed:
+    values: [clientId, other]
+    initial: any
+    say:
+      clientId: "the developer typed the client's client_id into the confirmation"
+      other: 'the developer typed anything else, such as the client name'
+  familyLive: { values: [false, true], initial: true }
+  signedIn: { values: [false, true], initial: true }
+  revokedAll: { values: [false, true], initial: false }
+  confirmedAll: { values: [false, true], initial: false }
+  answer:
+    values: [none, token, invalidGrant]
+    initial: none
+    say:
+      none: 'no refresh answered yet'
+      token: 'the last refresh was answered with tokens'
+      invalidGrant: 'the last refresh was refused with invalid_grant'
+
+guards:
+  notTheOwners: "caller != 'owner'"
+  typedTheClientId: "typed == 'clientId'"
+  noLiveFamily: 'not familyLive'
+  notSignedIn: 'not signedIn'
+
+effects:
+  revokeFamily: { set: { familyLive: false } }
+  endSession: { set: { signedIn: false } }
+  revokeEverything: { set: { familyLive: false, signedIn: false, revokedAll: true } }
+  confirmAll: { set: { confirmedAll: true } }
+  answerToken: { set: { answer: token } }
+  answerInvalidGrant: { set: { answer: invalidGrant } }
+  clearAnswer: { set: { answer: none } }
+
+# The main story: the developer revokes one family, then all of the client's access with its client_id typed, and the
+# app's next refresh is refused.
+main:
+  given:
+    caller: owner
+    typed: clientId
+  events: [REVOKE_FAMILY, CONFIRM, REVOKE_ALL, CONFIRM, REFRESH]
+
+initial: clientPage
+states:
+  clientPage:
+    title: "The client's page, with its sessions and refresh families"
+    description: >-
+      The portal lists the sessions signed in to the client and its live refresh families, each with its user's
+      display name and opaque id and its times.
+    source: apps/developer-portal/src/components/client-sessions-section.tsx:232
+    on:
+      LIST:
+        target: resolvingLists
+        effect: [clearAnswer]
+        say: 'the portal sends GET /developer/v1-rc.0/clients/:clientId/refresh-families and …/sessions'
+      REVOKE_FAMILY:
+        target: askingFamily
+        effect: [clearAnswer]
+        say: 'the developer presses Revoke on a refresh family'
+        source: apps/developer-portal/src/components/client-sessions-section.tsx:306
+      END_SESSION:
+        target: askingSession
+        effect: [clearAnswer]
+        say: 'the developer presses End on a session'
+        source: apps/developer-portal/src/components/client-sessions-section.tsx:273
+      REVOKE_ALL:
+        target: askingAll
+        effect: [clearAnswer]
+        say: 'the developer presses Revoke all access'
+        source: apps/developer-portal/src/components/client-sessions-section.tsx:320
+      REFRESH:
+        target: refreshing
+        say: "the client's app sends a refresh_token grant with the family's refresh token"
+
+  resolvingLists:
+    title: "Find the developer's client and list its families and sessions"
+    description: >-
+      Each family is shown with its id, user, scopes, creation, last refresh and expiry; each session with its user,
+      sign-in, first use by the client and end. Never a token's value or hash, an address, or the other clients a
+      session served.
+    source: apps/auth-server/src/app/routes/developer/client-sessions.ts:83
+    always:
+      - guard: notTheOwners
+        target: not_found.client
+        say: "the client is not one of the developer's in this realm"
+        source: apps/auth-server/src/app/helpers/client-sessions.ts:140
+      - target: clientPage
+        say: 'the families and sessions are listed'
+
+  # The confirm states.
+
+  askingFamily:
+    title: Ask before a refresh family is revoked
+    description: "A dialog names the family's user and says the client must ask them to sign in again."
+    source: apps/developer-portal/src/components/client-sessions-section.tsx:327
+    on:
+      CONFIRM:
+        target: revokingFamily
+        say: 'the developer presses Revoke token: DELETE /developer/v1-rc.0/clients/:clientId/refresh-families/:familyId'
+      CANCEL:
+        target: clientPage
+        say: 'the developer presses Cancel: nothing is revoked'
+
+  askingSession:
+    title: Ask before a session is ended for the client
+    description: >-
+      A dialog names the session's user, and says they are signed out of this client only and stay signed in to other
+      apps.
+    source: apps/developer-portal/src/components/client-sessions-section.tsx:327
+    on:
+      CONFIRM:
+        target: endingSession
+        say: 'the developer presses End session: DELETE /developer/v1-rc.0/clients/:clientId/sessions/:sessionId'
+      CANCEL:
+        target: clientPage
+        say: 'the developer presses Cancel: nothing is ended'
+
+  askingAll:
+    title: Ask before all of the client's access is revoked, with its client_id typed
+    description: >-
+      A dialog says every user must sign in to the client again and that it cannot be undone, and asks for the
+      client's client_id. Its button is enabled only once the typed text is the client_id.
+    source: apps/developer-portal/src/components/client-sessions-section.tsx:351
+    on:
+      CONFIRM:
+        target: revokingAll
+        effect: [confirmAll]
+        say:
+          'the developer presses Revoke all access: POST /developer/v1-rc.0/clients/:clientId/sessions/revoke-all
+          with what was typed as its confirm'
+        source: apps/developer-portal/src/components/client-sessions-section.tsx:204
+      CANCEL:
+        target: clientPage
+        say: 'the developer presses Cancel: nothing is revoked'
+
+  # The revocations.
+
+  revokingFamily:
+    title: "Find the developer's client and revoke one of its families"
+    description: "Under the user's token lock, every token of the family is revoked, in one transaction with its event."
+    source: apps/auth-server/src/app/routes/developer/client-sessions.ts:113
+    always:
+      - guard: notTheOwners
+        target: not_found.client
+        say: "the client is not one of the developer's in this realm"
+        source: apps/auth-server/src/app/helpers/client-sessions.ts:140
+      - guard: noLiveFamily
+        target: not_found.family
+        say: "the client holds no such live family: it was revoked already, or is another client's"
+        source: apps/auth-server/src/app/helpers/client-sessions.ts:332
+      - target: clientPage
+        effect: [revokeFamily]
+        say: 'the family is revoked: its refresh token no longer refreshes'
+        source: libs/infra/db/src/lib/repositories/refresh-tokens.repository.ts:759
+
+  endingSession:
+    title: "Find the developer's client and end its part of one session"
+    description: >-
+      The session row is locked, the client's entry in its registry deleted, the client's unused codes of it spent,
+      the client's refresh families of that sign-in revoked, and the client's back-channel logout queued, in one
+      transaction. The session itself stays live for the other clients it served.
+    source: apps/auth-server/src/app/routes/developer/client-sessions.ts:173
+    always:
+      - guard: notTheOwners
+        target: not_found.client
+        say: "the client is not one of the developer's in this realm"
+        source: apps/auth-server/src/app/helpers/client-sessions.ts:140
+      - guard: notSignedIn
+        target: not_found.session
+        say: 'the session no longer signs a user in to this client'
+        source: apps/auth-server/src/app/helpers/client-sessions.ts:373
+      - target: clientPage
+        effect: [endSession]
+        say: "the client's part of the session ends, and the client is told"
+        source: libs/infra/db/src/lib/repositories/sessions.repository.ts:329
+
+  revokingAll:
+    title: "Find the developer's client, check the typed client_id, and revoke all of its access"
+    description: >-
+      Under the client's row lock, the client's unused codes are spent first, then the client's part of every session
+      ends in batches, each with its back-channel logout, then every refresh token of the client is revoked under its
+      token lock, all in one transaction with one event.
+    source: apps/auth-server/src/app/routes/developer/client-sessions.ts:203
+    always:
+      - guard: notTheOwners
+        target: not_found.client
+        say: "the client is not one of the developer's in this realm"
+        source: apps/auth-server/src/app/helpers/client-sessions.ts:140
+      - guard: 'not typedTheClientId'
+        target: bad_request.confirmation
+        say: "what was typed is not the client's client_id: nothing is revoked"
+        source: apps/auth-server/src/app/helpers/client-sessions.ts:429
+      - target: clientPage
+        effect: [revokeEverything]
+        say: 'every family and session of the client is revoked: every user must sign in to it again'
+        source: apps/auth-server/src/app/helpers/client-sessions.ts:435
+
+  refreshing:
+    title: "Find the presented refresh token's family"
+    description: 'A token of a revoked family is refused, as a replay is: the family stays revoked.'
+    source: apps/auth-server/src/app/routes/oauth/token.ts:2135
+    always:
+      - guard: familyLive
+        target: clientPage
+        effect: [answerToken]
+        say: 'the family is live: the refresh is answered with new tokens'
+      - target: invalid_grant.family_revoked
+        effect: [answerInvalidGrant]
+        say: 'the family was revoked'
+        source: apps/auth-server/src/app/routes/oauth/token.ts:1909
+
+  # The answers.
+
+  not_found.client:
+    type: final
+    title: Answer a client the developer does not own, in this realm, as not found
+    source: apps/auth-server/src/app/helpers/client-sessions.ts:140
+    response:
+      status: 404
+      body:
+        type: https://docs.qauth.dev/reference/problem-types/#not-found
+        status: 404
+        code: not_found
+
+  not_found.family:
+    type: final
+    title: Answer a family the client does not hold live as not found
+    source: apps/auth-server/src/app/helpers/client-sessions.ts:332
+    response:
+      status: 404
+      body:
+        type: https://docs.qauth.dev/reference/problem-types/#not-found
+        status: 404
+        code: not_found
+
+  not_found.session:
+    type: final
+    title: Answer a session that does not sign a user in to the client as not found
+    source: apps/auth-server/src/app/helpers/client-sessions.ts:373
+    response:
+      status: 404
+      body:
+        type: https://docs.qauth.dev/reference/problem-types/#not-found
+        status: 404
+        code: not_found
+
+  bad_request.confirmation:
+    type: final
+    title: "Refuse a revocation of all whose confirmation is not the client's client_id"
+    source: apps/auth-server/src/app/helpers/client-sessions.ts:429
+    response:
+      status: 400
+      body:
+        type: https://docs.qauth.dev/reference/problem-types/#bad-request
+        status: 400
+        code: bad_request
+
+  invalid_grant.family_revoked:
+    type: final
+    title: Refuse a refresh token of a revoked family
+    source: apps/auth-server/src/app/routes/oauth/token.ts:1909
+    response:
+      status: 400
+      body:
+        error: invalid_grant
+
+assertions:
+  - id: revoking-all-passes-its-confirmation
+    never: 'revokedAll and not confirmedAll'
+    say: "All of a client's access is never revoked without passing through its confirmation"
+    source: apps/developer-portal/src/components/client-sessions-section.tsx:351
+  - id: revoking-all-needs-the-client-id
+    never: "revokedAll and typed != 'clientId'"
+    say: "All of a client's access is never revoked unless the client's client_id was typed"
+    source: apps/auth-server/src/app/helpers/client-sessions.ts:429
+  - id: another-developer-revokes-nothing
+    never: "caller != 'owner' and (revokedAll or not familyLive or not signedIn)"
+    say: "Another developer's call never revokes a family or ends a session of the client"
+    source: apps/auth-server/src/app/helpers/client-sessions.ts:140
+  - id: a-revoked-family-never-refreshes
+    never: "answer == 'token' and not familyLive"
+    say: "A revoked family's refresh token never obtains tokens"
+    source: apps/auth-server/src/app/routes/oauth/token.ts:2135

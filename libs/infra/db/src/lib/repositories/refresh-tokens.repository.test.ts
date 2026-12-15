@@ -44,6 +44,8 @@ const texts = (queries: CapturedQuery[]) => queries.map((q) => q.text.toLowerCas
 const USER_ID = '0192f1c4-1111-7000-8000-000000000001';
 const CLIENT_ID = '0192f1c4-2222-7000-8000-000000000002';
 const CODE_ID = '0192f1c4-3333-7000-8000-000000000003';
+const REALM_ID = '0192f1c4-4444-7000-8000-000000000004';
+const FAMILY_ID = '0192f1c4-5555-7000-8000-000000000005';
 
 describe('refresh-token rotation lock', () => {
   it('rotation (revokeIfActive) takes the shared lock on the token owner before its UPDATE', async () => {
@@ -81,6 +83,21 @@ describe('refresh-token rotation lock', () => {
       'revokeAllForUserAndClient',
       (repo: ReturnType<typeof createRefreshTokensRepository>) =>
         repo.revokeAllForUserAndClient(USER_ID, CLIENT_ID, 'consent_revoked'),
+    ],
+    [
+      'revokeFamilyOfClient',
+      (repo: ReturnType<typeof createRefreshTokensRepository>) =>
+        repo.revokeFamilyOfClient(REALM_ID, CLIENT_ID, FAMILY_ID, 'client_owner'),
+    ],
+    [
+      'revokeClientFamiliesOfSignIn',
+      (repo: ReturnType<typeof createRefreshTokensRepository>) =>
+        repo.revokeClientFamiliesOfSignIn(
+          USER_ID,
+          CLIENT_ID,
+          { sessionId: CODE_ID, authTime: 1_700_000_000_000 },
+          'admin'
+        ),
     ],
   ] as const)(
     '%s takes the exclusive lock before its UPDATE, inside a transaction',
@@ -454,5 +471,89 @@ describe('the refresh families of a logout-only session (#1144)', () => {
     expect(update).toContain(
       '"refresh_tokens"."family_id" in (select "family_id" from "session_refresh_families" where "session_refresh_families"."session_id" = $'
     );
+  });
+});
+
+describe("a client's refresh families (#625)", () => {
+  it('lists only live families of the client in the realm, newest first, and never a token or its hash', async () => {
+    const { db, queries } = createRecordingDb();
+
+    await createRefreshTokensRepository(db).pageLiveFamiliesOfClient(REALM_ID, CLIENT_ID, {
+      limit: 21,
+      after: { at: 1_700_000_000_000, id: FAMILY_ID },
+    });
+
+    const [select] = texts(queries);
+    expect(select).toMatch(
+      /^select distinct on \("refresh_tokens"\."family_created_at", "refresh_tokens"\."family_id"\)/
+    );
+    expect(select).toContain('inner join "oauth_clients"');
+    expect(select).toContain('"oauth_clients"."realm_id" = $');
+    expect(select).toContain('"refresh_tokens"."oauth_client_id" = $');
+    expect(select).toContain('"refresh_tokens"."revoked" = $');
+    expect(select).toContain('"refresh_tokens"."expires_at" > $');
+    expect(select).toContain(
+      'order by "refresh_tokens"."family_created_at" desc, "refresh_tokens"."family_id" desc'
+    );
+    // What it reads of a token: never `token_hash`; `previous_token_hash`
+    // only as whether it is set.
+    expect(select).not.toContain('"token_hash"');
+    expect(select).toContain('("refresh_tokens"."previous_token_hash" is not null)');
+    expect(queries[0].values).toEqual(
+      expect.arrayContaining([REALM_ID, CLIENT_ID, 1_700_000_000_000, FAMILY_ID, 21])
+    );
+  });
+
+  it('revokes one family only of the client and only of a client of the realm', async () => {
+    const { db, queries } = createRecordingDb();
+
+    await createRefreshTokensRepository(db).revokeFamilyOfClient(
+      REALM_ID,
+      CLIENT_ID,
+      FAMILY_ID,
+      'client_owner'
+    );
+
+    const update = texts(queries).find((t) => t.startsWith('update "refresh_tokens"'));
+    expect(update).toContain('"refresh_tokens"."family_id" = $');
+    expect(update).toContain('"refresh_tokens"."oauth_client_id" = $');
+    expect(update).toContain(
+      '"refresh_tokens"."oauth_client_id" in (select "id" from "oauth_clients" where ("oauth_clients"."id" = $'
+    );
+    expect(update).toContain('"oauth_clients"."realm_id" = $');
+    // An expired family is over already: only a live token is revoked.
+    expect(update).toContain('"refresh_tokens"."expires_at" > $');
+  });
+
+  it("revokes the client's families of one sign-in, by its auth_time or its session's links", async () => {
+    const { db, queries } = createRecordingDb();
+
+    await createRefreshTokensRepository(db).revokeClientFamiliesOfSignIn(
+      USER_ID,
+      CLIENT_ID,
+      { sessionId: CODE_ID, authTime: 1_700_000_000_000 },
+      'admin'
+    );
+
+    const update = texts(queries).find((t) => t.startsWith('update "refresh_tokens"'));
+    expect(update).toContain('"refresh_tokens"."user_id" = $');
+    expect(update).toContain('"refresh_tokens"."oauth_client_id" = $');
+    expect(update).toContain('"refresh_tokens"."auth_time" = $');
+    expect(update).toContain('from "session_refresh_families"');
+  });
+
+  it('finds the families of a sign-in with no auth_time by its links alone', async () => {
+    const { db, queries } = createRecordingDb();
+
+    await createRefreshTokensRepository(db).revokeClientFamiliesOfSignIn(
+      USER_ID,
+      CLIENT_ID,
+      { sessionId: CODE_ID, authTime: null },
+      'admin'
+    );
+
+    const update = texts(queries).find((t) => t.startsWith('update "refresh_tokens"'));
+    expect(update).not.toContain('"auth_time"');
+    expect(update).toContain('from "session_refresh_families"');
   });
 });

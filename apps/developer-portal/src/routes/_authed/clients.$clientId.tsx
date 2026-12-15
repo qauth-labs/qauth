@@ -7,6 +7,7 @@ import { ApiKeysSection } from '../../components/api-keys-section';
 import { clientErrorMessage } from '../../components/client-error';
 import { ClientForm, type ClientFormValues } from '../../components/client-form';
 import { ClientSecretsSection } from '../../components/client-secrets-section';
+import { ClientSessionsSection } from '../../components/client-sessions-section';
 import { deleteClientFn, getClientFn, updateClientFn } from '../../server/actions/clients';
 import type { OAuthClient } from '../../server/auth-server-client';
 
@@ -214,6 +215,13 @@ function ClientDetailsPage() {
           ) : null}
 
           <ApiKeysSection
+            client={load.client}
+            onUnauthenticated={() => {
+              void router.navigate({ to: '/login' });
+            }}
+          />
+
+          <ClientSessionsSection
             client={load.client}
             onUnauthenticated={() => {
               void router.navigate({ to: '/login' });

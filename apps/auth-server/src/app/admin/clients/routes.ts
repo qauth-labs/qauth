@@ -31,11 +31,24 @@ import {
   retireClientSecret,
   toClientSecretRepresentation,
 } from '../../helpers/client-secrets';
+import {
+  type ClientSessionsTarget,
+  endClientSession,
+  pageClientRefreshFamilies,
+  pageClientSessions,
+  revokeAllClientAccess,
+  revokeClientRefreshFamily,
+} from '../../helpers/client-sessions';
 import { ENVIRONMENTS } from '../../helpers/environment-policy';
 import { AGENT_MODES } from '../../helpers/scope-modes';
 import { emitUserEvent } from '../../helpers/user-events';
 import { requestClassification } from '../../plugins/admin-operations';
 import { addClientSecretRequestSchema, clientSecretSchema } from '../../schemas/client-secrets';
+import {
+  clientAccessRevocationSchema,
+  clientRefreshFamilySchema,
+  clientSessionSchema,
+} from '../../schemas/client-sessions';
 import { eligibleApproverCount } from '../approvals/eligibility';
 import { callerAccount } from '../approvals/standing';
 import { requestApprovalRequirement } from '../approvals/two-admin';
@@ -101,6 +114,16 @@ import {
  *   POST   /admin/v1-rc.0/realms/{realmId}/clients/{clientId}/enable     — clients.enable, If-Match required
  *   POST   /admin/v1-rc.0/realms/{realmId}/clients/{clientId}/disable    — clients.disable, If-Match required
  *
+ * and, under one client, its secrets (#606) and its refresh families and
+ * sessions (#625):
+ *
+ *   GET    …/{clientId}/refresh-families              — clients.refreshFamilies.list
+ *   DELETE …/{clientId}/refresh-families/{familyId}   — clients.refreshFamilies.delete
+ *   GET    …/{clientId}/sessions                      — clients.sessions.list
+ *   DELETE …/{clientId}/sessions/{sessionId}          — clients.sessions.delete
+ *   POST   …/{clientId}/sessions/revoke-all           — clients.sessions.revokeAll,
+ *                                                       a security operation, If-Match required
+ *
  * `{clientId}` is the client's `id`, a UUID, as the developer API names it:
  * a CIMD client's `client_id` is a URL. A client of another realm is 404, as
  * one that does not exist. No answer carries `client_secret_hash`; a create
@@ -129,6 +152,12 @@ const CLIENT_PATH = `${CLIENTS_PATH}/:clientId`;
 /** A client's secrets (#606), and one of them. */
 const CLIENT_SECRETS_PATH = `${CLIENT_PATH}/secrets`;
 const CLIENT_SECRET_PATH = `${CLIENT_SECRETS_PATH}/:secretId`;
+/** A client's refresh families and sessions (#625), one of each, and the revocation of all. */
+const CLIENT_FAMILIES_PATH = `${CLIENT_PATH}/refresh-families`;
+const CLIENT_FAMILY_PATH = `${CLIENT_FAMILIES_PATH}/:familyId`;
+const CLIENT_SESSIONS_PATH = `${CLIENT_PATH}/sessions`;
+const CLIENT_SESSION_PATH = `${CLIENT_SESSIONS_PATH}/:sessionId`;
+const CLIENT_SESSIONS_REVOKE_ALL_PATH = `${CLIENT_SESSIONS_PATH}/revoke-all`;
 
 /** The cursors of the admin client list carry this name. */
 const CLIENT_LIST = 'admin.clients';
@@ -1176,6 +1205,175 @@ export const clientRoutes: FastifyPluginAsync = async (fastify) => {
       } as AdminChange);
       reply.code(204);
       return undefined;
+    }
+  );
+  /** The client of the request's realm and path, as the admin caller acts on it (#625). */
+  const sessionsTarget = (request: FastifyRequest, clientId: string): ClientSessionsTarget => ({
+    realmId: requestAdminCaller(request).targetRealm.id,
+    clientId,
+    caller: { kind: 'admin', actor: adminEventActor(requestAdminCaller(request)) },
+    tx: adminTransaction(request),
+  });
+  const familyParams = clientParams.extend({ familyId: z.uuid() });
+  const sessionParams = clientParams.extend({ sessionId: z.uuid() });
+
+  typed.get(
+    CLIENT_FAMILIES_PATH,
+    {
+      config: { operation: operations.refreshFamiliesList.id },
+      schema: {
+        ...operationSchemaExtensions(operations.refreshFamiliesList),
+        ...common,
+        summary: "List a client's refresh families",
+        description:
+          "The client's live refresh families, newest first, one page at a time (#625): each one's id, its user (an opaque id and the profile's display name, never an address), its scopes, when it started, when the client last refreshed it and when its refresh token expires. Never a token's value or its hash.",
+        'x-qauth-errors': [400, 401, 403, 404],
+        params: clientParams,
+        querystring: pageQuerySchema,
+        response: { 200: pageSchema(clientRefreshFamilySchema) },
+      },
+    },
+    async (request, reply) => {
+      const page = await pageClientRefreshFamilies(
+        request.server,
+        sessionsTarget(request, request.params.clientId),
+        { list: CLIENT_LIST, limit: request.query.limit, cursor: request.query.cursor }
+      );
+      reply.header('cache-control', 'no-store');
+      return page;
+    }
+  );
+
+  typed.delete(
+    CLIENT_FAMILY_PATH,
+    {
+      config: { operation: operations.refreshFamiliesDelete.id },
+      schema: {
+        ...operationSchemaExtensions(operations.refreshFamiliesDelete),
+        ...common,
+        summary: "Revoke one of a client's refresh families",
+        description:
+          "Revokes one of the client's refresh families (#625): each of its refresh tokens answers invalid_grant from then on. The user stays signed in to QAuth and to other clients. A write, which takes one user's access away, needing clients.write. A family the client holds no live (unrevoked, unexpired) token of is 404. It takes no body, or an empty object.",
+        'x-qauth-errors': [400, 401, 403, 404],
+        params: familyParams,
+        body: emptyBody('AdminClientRefreshFamilyDeleteRequest'),
+        response: { 204: z.null().meta({ description: 'The family is revoked.' }) },
+      },
+    },
+    async (request, reply) => {
+      await revokeClientRefreshFamily(
+        request.server,
+        request,
+        sessionsTarget(request, request.params.clientId),
+        request.params.familyId
+      );
+      recordAdminChange(request, {
+        change: { before: { familyId: request.params.familyId }, after: null },
+        annotations: {},
+      } as AdminChange);
+      reply.code(204);
+      return undefined;
+    }
+  );
+
+  typed.get(
+    CLIENT_SESSIONS_PATH,
+    {
+      config: { operation: operations.sessionsList.id },
+      schema: {
+        ...operationSchemaExtensions(operations.sessionsList),
+        ...common,
+        summary: "List a client's sessions",
+        description:
+          "The browser sessions that signed a user in to the client and are not revoked, newest first, one page at a time (#625): each one's id (the sid of the client's ID tokens), its user (an opaque id and the profile's display name, never an address), when the user signed in, when the session first signed them in to the client and when it ends. Never where it was used from, nor the other clients it served.",
+        'x-qauth-errors': [400, 401, 403, 404],
+        params: clientParams,
+        querystring: pageQuerySchema,
+        response: { 200: pageSchema(clientSessionSchema) },
+      },
+    },
+    async (request, reply) => {
+      const page = await pageClientSessions(
+        request.server,
+        sessionsTarget(request, request.params.clientId),
+        { list: CLIENT_LIST, limit: request.query.limit, cursor: request.query.cursor }
+      );
+      reply.header('cache-control', 'no-store');
+      return page;
+    }
+  );
+
+  typed.delete(
+    CLIENT_SESSION_PATH,
+    {
+      config: { operation: operations.sessionsDelete.id },
+      schema: {
+        ...operationSchemaExtensions(operations.sessionsDelete),
+        ...common,
+        summary: "End a client's part of a session",
+        description:
+          "Ends the client's part of one session (#625): the session no longer signs the user in to the client, its unredeemed authorization codes for the client are spent, the refresh families its sign-in opened for the client are revoked, and the client is sent a back-channel logout token when it registered a backchannel_logout_uri. The session stays live for every other client. A write, which takes one user's access away, needing clients.write. A session that is not live for the client is 404. It takes no body, or an empty object.",
+        'x-qauth-errors': [400, 401, 403, 404],
+        params: sessionParams,
+        body: emptyBody('AdminClientSessionDeleteRequest'),
+        response: {
+          204: z.null().meta({ description: "The client's part of the session ended." }),
+        },
+      },
+    },
+    async (request, reply) => {
+      await endClientSession(
+        request.server,
+        request,
+        sessionsTarget(request, request.params.clientId),
+        request.params.sessionId
+      );
+      recordAdminChange(request, {
+        change: { before: { sessionId: request.params.sessionId }, after: null },
+        annotations: {},
+      } as AdminChange);
+      reply.code(204);
+      return undefined;
+    }
+  );
+
+  typed.post(
+    CLIENT_SESSIONS_REVOKE_ALL_PATH,
+    {
+      config: { operation: operations.sessionsRevokeAll.id },
+      schema: {
+        ...operationSchemaExtensions(operations.sessionsRevokeAll),
+        ...common,
+        summary: 'Revoke every session and refresh family of a client',
+        description:
+          "Revokes all access users granted the client (#625): every refresh family it holds is revoked, its unredeemed authorization codes are spent, and its part of every session ends, each session's end sent to the client by back-channel logout when it registered a backchannel_logout_uri. Every user of the client must sign in to it again; they stay signed in to QAuth and to other clients. A security operation with the effect bulk-revocation (ADR-020 §3): it needs clients.security and an approval, filed against the client as it stands; If-Match names its ETag (428 without it, 412 when it moved). It takes no body, or an empty object.",
+        'x-qauth-errors': [400, 401, 403, 404, 412, 428],
+        params: clientParams,
+        headers: ifMatchHeadersSchema,
+        body: emptyBody('AdminClientSessionsRevokeAllRequest'),
+        response: { 200: clientAccessRevocationSchema },
+      },
+    },
+    async (request, reply) => {
+      const realmId = requestAdminCaller(request).targetRealm.id;
+      // Locked, and the version the call was approved against (412 otherwise).
+      await classifiedClient(
+        request,
+        operations.sessionsRevokeAll.id,
+        realmId,
+        request.params.clientId
+      );
+      const revoked = await revokeAllClientAccess(
+        request.server,
+        request,
+        sessionsTarget(request, request.params.clientId)
+      );
+      recordAdminChange(request, {
+        change: { before: null, after: { ...revoked } },
+        annotations: {},
+      } as AdminChange);
+      reply.header('cache-control', 'no-store');
+      return revoked;
     }
   );
 };

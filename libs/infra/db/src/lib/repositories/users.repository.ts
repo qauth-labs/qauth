@@ -127,6 +127,16 @@ export interface UserInvitationRow {
   readonly usedAt: number | null;
 }
 
+/**
+ * The names of an account (#625), from which a list shows its display name:
+ * nothing else of the account.
+ */
+export interface UserProfileNames {
+  readonly id: string;
+  readonly firstName: string | null;
+  readonly lastName: string | null;
+}
+
 /** How a set-up or reset link went out (#1323). */
 export type SetupLinkDelivery = 'mail' | 'copy';
 
@@ -383,6 +393,16 @@ export interface UsersRepository extends Omit<
     ids: readonly string[],
     tx?: DbClient
   ): Promise<UserInvitationRow[]>;
+  /**
+   * The names of the realm's accounts `ids` (#625), in no set order, for a
+   * list that shows an account by its id and display name: no address, no
+   * other column. An id the realm does not hold has none.
+   */
+  findProfileNames(
+    realmId: string,
+    ids: readonly string[],
+    tx?: DbClient
+  ): Promise<UserProfileNames[]>;
   /**
    * Create an account of the realm by invitation (`users.create`, #1322):
    * no password and no credential, its names, and its invitation when it has
@@ -729,6 +749,19 @@ export function createUsersRepository(defaultDb: DbClient): UsersRepository {
         })
         .from(userInvitations)
         .where(and(eq(userInvitations.realmId, realmId), inArray(userInvitations.userId, shaped)));
+    },
+
+    async findProfileNames(
+      realmId: string,
+      ids: readonly string[],
+      tx?: DbClient
+    ): Promise<UserProfileNames[]> {
+      const shaped = [...new Set(ids.filter(isUserIdShape))];
+      if (shaped.length === 0) return [];
+      return (tx ?? defaultDb)
+        .select({ id: users.id, firstName: users.firstName, lastName: users.lastName })
+        .from(users)
+        .where(and(eq(users.realmId, realmId), inArray(users.id, shaped)));
     },
 
     async invite(

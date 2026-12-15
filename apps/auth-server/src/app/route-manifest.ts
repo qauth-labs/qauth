@@ -483,6 +483,8 @@ export const ROUTE_MANIFEST: readonly RouteModule[] = [
       'oauthConsents',
       'realms',
       'refreshTokens',
+      // A client's sessions (#625), which its developer lists and ends.
+      'sessions',
       'users',
     ],
     load: () => import('./routes/developer'),

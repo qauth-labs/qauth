@@ -83,6 +83,17 @@ import {
  *   `clients.secrets.delete` retires one: it only takes a credential away, a
  *   write (`clients.write`), unless the client holds an admin scope, against
  *   the client's version as a suspension is. A client holds one or two.
+ * - `clients.refreshFamilies.list` and `clients.sessions.list` list the
+ *   client's live refresh families and the sessions that signed a user in to
+ *   it (#625), never a token, a hash or an address (`clients.read`).
+ *   `clients.refreshFamilies.delete` revokes one family and
+ *   `clients.sessions.delete` ends the client's part of one session: each
+ *   only takes access away from one user, a write (`clients.write`).
+ *   `clients.sessions.revokeAll` revokes every family and ends the client's
+ *   part of every session at once: every user of the client must sign in
+ *   to it again, so it is a security operation with the effect `bulk-revocation`
+ *   on every request (ADR-020 §3, `admin-operations-reserved.ts`), filed
+ *   against the client's version.
  * - Every change of a client that holds an admin scope (`qauth:admin:*`) is
  *   a security change with the effect `administration`: a narrowing of the
  *   admin console's client by a write could leave no token able to undo it.
@@ -113,6 +124,11 @@ export const CLIENT_OPERATION_IDS = Object.freeze({
   secretsList: 'clients.secrets.list',
   secretsCreate: 'clients.secrets.create',
   secretsDelete: 'clients.secrets.delete',
+  refreshFamiliesList: 'clients.refreshFamilies.list',
+  refreshFamiliesDelete: 'clients.refreshFamilies.delete',
+  sessionsList: 'clients.sessions.list',
+  sessionsDelete: 'clients.sessions.delete',
+  sessionsRevokeAll: 'clients.sessions.revokeAll',
 } as const);
 
 /** The repositories the state reads, with the transaction they read in. */
@@ -634,6 +650,17 @@ async function loadClientSecretDeleteState(
 }
 
 /**
+ * `clients.sessions.revokeAll`'s `loadState`: the client whose access is
+ * revoked, which its approver is shown.
+ */
+async function loadClientSessionsRevokeAllState(
+  request: FastifyRequest,
+  input: ClassifyInput
+): Promise<AdminClient> {
+  return clientOfRequest(request, input, CLIENT_OPERATION_IDS.sessionsRevokeAll);
+}
+
+/**
  * The classification of a suspension: a write, which only takes tokens
  * away, unless the client holds an admin scope (`holdsAdminScope`).
  * Suspending that one stops every new admin token, the ones that could lift
@@ -848,6 +875,27 @@ function renderClientSecretCreate(input: RenderInput): RenderedOperation {
   };
 }
 
+/** What an approver is shown of revoking all of a client's access. */
+function renderClientSessionsRevokeAll(input: RenderInput): RenderedOperation {
+  const state = input.state as AdminClient | undefined;
+  if (state === undefined) {
+    throw new Error(
+      "A revocation of a client's access is shown against the client it was filed against"
+    );
+  }
+  return {
+    title: 'Revoke every session and refresh family of a client',
+    fields: [
+      ...clientLines(state),
+      {
+        label: 'effect',
+        value:
+          'Every refresh token of the client is revoked, its unredeemed authorization codes are spent, and its part of every session ends, each told to the client by back-channel logout: every user of the client must sign in to it again. They stay signed in to QAuth and to other clients.',
+      },
+    ],
+  };
+}
+
 /** The definitions, for `ADMIN_OPERATIONS` (`helpers/admin-operations.ts`). */
 export const CLIENT_OPERATION_DEFINITIONS: readonly AdminOperationDefinition[] = Object.freeze([
   {
@@ -961,5 +1009,48 @@ export const CLIENT_OPERATION_DEFINITIONS: readonly AdminOperationDefinition[] =
     classify: (_request: ClassifyInput, state: unknown) =>
       classifyClientSecretDelete(state as AdminClient),
     render: renderClientSecretDelete,
+  } as AdminOperationDefinition,
+  {
+    id: CLIENT_OPERATION_IDS.refreshFamiliesList,
+    class: 'read',
+    effects: [],
+    permissions: ['clients.read'],
+    description:
+      "List a client's live refresh families, newest first: each one's id, user (an id and a display name), scopes, start, last use and expiry; never a token or a hash.",
+  },
+  {
+    id: CLIENT_OPERATION_IDS.refreshFamiliesDelete,
+    class: 'write',
+    effects: [],
+    permissions: ['clients.write'],
+    description:
+      "Revoke one of a client's refresh families: each of its refresh tokens answers invalid_grant from then on; the user stays signed in to QAuth.",
+  },
+  {
+    id: CLIENT_OPERATION_IDS.sessionsList,
+    class: 'read',
+    effects: [],
+    permissions: ['clients.read'],
+    description:
+      "List the sessions that signed a user in to a client and are not revoked, newest first: each one's id, user (an id and a display name), sign-in, first use with the client and end.",
+  },
+  {
+    id: CLIENT_OPERATION_IDS.sessionsDelete,
+    class: 'write',
+    effects: [],
+    permissions: ['clients.write'],
+    description:
+      "End a client's part of one session: its codes for the client are spent, the families its sign-in opened for the client revoked, and the client told by back-channel logout; the session stays live for other clients.",
+  },
+  {
+    id: CLIENT_OPERATION_IDS.sessionsRevokeAll,
+    class: 'security',
+    effects: ['bulk-revocation'],
+    permissions: ['clients.security'],
+    description:
+      'Revoke every refresh family of a client and end its part of every session, against the version of the client it names: every user of the client must sign in to it again.',
+    loadState: loadClientSessionsRevokeAllState,
+    stateVersion: clientStateVersion,
+    render: renderClientSessionsRevokeAll,
   } as AdminOperationDefinition,
 ]);

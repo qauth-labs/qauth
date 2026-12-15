@@ -3,6 +3,7 @@ import type { FastifyInstance } from 'fastify';
 import { MERGE_PATCH_MEDIA_TYPE } from '../../api-conventions/conditional-requests';
 import { registerDeveloperApiKeyRoutes } from './api-keys';
 import { registerDeveloperClientSecretRoutes } from './client-secrets';
+import { registerDeveloperClientSessionRoutes } from './client-sessions';
 import { registerDeveloperClientRoutes } from './clients';
 import { registerDeveloperConsentRoutes } from './consents';
 
@@ -50,5 +51,6 @@ export default async function (fastify: FastifyInstance) {
   registerDeveloperClientRoutes(fastify);
   registerDeveloperApiKeyRoutes(fastify);
   registerDeveloperClientSecretRoutes(fastify);
+  registerDeveloperClientSessionRoutes(fastify);
   registerDeveloperConsentRoutes(fastify);
 }

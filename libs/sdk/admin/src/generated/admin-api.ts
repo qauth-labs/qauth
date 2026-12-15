@@ -28,8 +28,11 @@ import type {
   AdminClientEnableRequestInput,
   AdminClientPage,
   AdminClientPatchInput,
+  AdminClientRefreshFamilyDeleteRequestInput,
   AdminClientSecretCreateRequestInput,
   AdminClientSecretDeleteRequestInput,
+  AdminClientSessionDeleteRequestInput,
+  AdminClientSessionsRevokeAllRequestInput,
   AdminCredentialsUpdated,
   AdminCredentialsUpdateRequestInput,
   AdminEventPage,
@@ -1026,6 +1029,95 @@ export interface AdminOperations {
       body?: AdminClientSecretDeleteRequestInput;
     };
     data: undefined;
+    security: true;
+  };
+  /** List a client's refresh families */
+  'clients.refreshFamilies.list': {
+    request: {
+      path: { realmId: string; clientId: string };
+      query?: { limit?: number; cursor?: string };
+    };
+    data: {
+      items: Array<{
+        /** The refresh family: every refresh token one grant issued and its rotations. */
+        familyId: string;
+        user: {
+          /** The user's id: the `sub` of the tokens the client was issued. */
+          id: string;
+          /** The user's name, from the profile; `null` when the account has none, and, on the developer API, when the user has not shared their profile with the client: their consent to it does not hold the `profile` scope. */
+          displayName: string | null;
+        };
+        /** The scopes its live refresh token carries. */
+        scopes: string[];
+        /** When the grant that started the family was made. */
+        createdAt: string;
+        /** When the client last used the family, to the second: when its live refresh token was issued by a refresh. `null` when the client has not refreshed it yet. */
+        lastUsedAt: string | null;
+        /** When its live refresh token expires. */
+        expiresAt: string;
+      }>;
+      nextCursor: string | null;
+    };
+    security: false;
+  };
+  /** Revoke one of a client's refresh families */
+  'clients.refreshFamilies.delete': {
+    request: {
+      path: { realmId: string; clientId: string; familyId: string };
+      body?: AdminClientRefreshFamilyDeleteRequestInput;
+    };
+    data: undefined;
+    security: false;
+  };
+  /** List a client's sessions */
+  'clients.sessions.list': {
+    request: {
+      path: { realmId: string; clientId: string };
+      query?: { limit?: number; cursor?: string };
+    };
+    data: {
+      items: Array<{
+        /** The session: the `sid` the ID tokens it issued to the client carry. */
+        sessionId: string;
+        user: {
+          /** The user's id: the `sub` of the tokens the client was issued. */
+          id: string;
+          /** The user's name, from the profile; `null` when the account has none, and, on the developer API, when the user has not shared their profile with the client: their consent to it does not hold the `profile` scope. */
+          displayName: string | null;
+        };
+        /** When the user signed in to QAuth with this session. */
+        signedInAt: string;
+        /** When the session first signed the user in to this client. */
+        firstSeenAt: string;
+        /** When the session ends at the latest. */
+        expiresAt: string;
+      }>;
+      nextCursor: string | null;
+    };
+    security: false;
+  };
+  /** End a client's part of a session */
+  'clients.sessions.delete': {
+    request: {
+      path: { realmId: string; clientId: string; sessionId: string };
+      body?: AdminClientSessionDeleteRequestInput;
+    };
+    data: undefined;
+    security: false;
+  };
+  /** Revoke every session and refresh family of a client */
+  'clients.sessions.revokeAll': {
+    request: {
+      path: { realmId: string; clientId: string };
+      headers: { 'if-match': string };
+      body?: AdminClientSessionsRevokeAllRequestInput;
+    };
+    data: {
+      /** How many refresh tokens it revoked, of every family of the client. */
+      revokedRefreshTokens: number;
+      /** How many sessions' parts for the client it ended; each user stays signed in to QAuth and to other clients. */
+      endedSessions: number;
+    };
     security: true;
   };
   /** List the resource servers of a realm */
@@ -2381,6 +2473,100 @@ export const OPERATIONS = {
     success: [204],
     empty: [204],
   },
+  'clients.refreshFamilies.list': {
+    method: 'GET',
+    path: '/admin/v1-rc.0/realms/{realmId}/clients/{clientId}/refresh-families',
+    pathParameters: ['realmId', 'clientId'],
+    pathPatterns: {
+      realmId:
+        '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$',
+      clientId:
+        '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$',
+    },
+    query: ['limit', 'cursor'],
+    headers: [],
+    bodyMediaType: undefined,
+    security: false,
+    deprecated: false,
+    success: [200],
+    empty: [],
+  },
+  'clients.refreshFamilies.delete': {
+    method: 'DELETE',
+    path: '/admin/v1-rc.0/realms/{realmId}/clients/{clientId}/refresh-families/{familyId}',
+    pathParameters: ['realmId', 'clientId', 'familyId'],
+    pathPatterns: {
+      realmId:
+        '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$',
+      clientId:
+        '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$',
+      familyId:
+        '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$',
+    },
+    query: [],
+    headers: [],
+    bodyMediaType: 'application/json',
+    security: false,
+    deprecated: false,
+    success: [204],
+    empty: [204],
+  },
+  'clients.sessions.list': {
+    method: 'GET',
+    path: '/admin/v1-rc.0/realms/{realmId}/clients/{clientId}/sessions',
+    pathParameters: ['realmId', 'clientId'],
+    pathPatterns: {
+      realmId:
+        '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$',
+      clientId:
+        '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$',
+    },
+    query: ['limit', 'cursor'],
+    headers: [],
+    bodyMediaType: undefined,
+    security: false,
+    deprecated: false,
+    success: [200],
+    empty: [],
+  },
+  'clients.sessions.delete': {
+    method: 'DELETE',
+    path: '/admin/v1-rc.0/realms/{realmId}/clients/{clientId}/sessions/{sessionId}',
+    pathParameters: ['realmId', 'clientId', 'sessionId'],
+    pathPatterns: {
+      realmId:
+        '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$',
+      clientId:
+        '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$',
+      sessionId:
+        '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$',
+    },
+    query: [],
+    headers: [],
+    bodyMediaType: 'application/json',
+    security: false,
+    deprecated: false,
+    success: [204],
+    empty: [204],
+  },
+  'clients.sessions.revokeAll': {
+    method: 'POST',
+    path: '/admin/v1-rc.0/realms/{realmId}/clients/{clientId}/sessions/revoke-all',
+    pathParameters: ['realmId', 'clientId'],
+    pathPatterns: {
+      realmId:
+        '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$',
+      clientId:
+        '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$',
+    },
+    query: [],
+    headers: ['if-match'],
+    bodyMediaType: 'application/json',
+    security: true,
+    deprecated: false,
+    success: [200],
+    empty: [],
+  },
   'resourceServers.list': {
     method: 'GET',
     path: '/admin/v1-rc.0/realms/{realmId}/resource-servers',
@@ -3729,6 +3915,43 @@ export function operationFunctions(call: OperationCaller) {
           request: AdminOperations['clients.secrets.delete']['request'],
           init?: SecurityCallInit
         ) => call('clients.secrets.delete', request, init),
+      },
+      refreshFamilies: {
+        /**
+         * List a client's refresh families: `clients.refreshFamilies.list`.
+         */
+        list: (
+          request: AdminOperations['clients.refreshFamilies.list']['request'],
+          init?: CallInit
+        ) => call('clients.refreshFamilies.list', request, init),
+        /**
+         * Revoke one of a client's refresh families: `clients.refreshFamilies.delete`.
+         */
+        delete: (
+          request: AdminOperations['clients.refreshFamilies.delete']['request'],
+          init?: CallInit
+        ) => call('clients.refreshFamilies.delete', request, init),
+      },
+      sessions: {
+        /**
+         * List a client's sessions: `clients.sessions.list`.
+         */
+        list: (request: AdminOperations['clients.sessions.list']['request'], init?: CallInit) =>
+          call('clients.sessions.list', request, init),
+        /**
+         * End a client's part of a session: `clients.sessions.delete`.
+         */
+        delete: (request: AdminOperations['clients.sessions.delete']['request'], init?: CallInit) =>
+          call('clients.sessions.delete', request, init),
+        /**
+         * Revoke every session and refresh family of a client: `clients.sessions.revokeAll`.
+         *
+         * A security operation: when the API answers that it waits for a human approval, the call resolves to a `pendingApproval` result.
+         */
+        revokeAll: (
+          request: AdminOperations['clients.sessions.revokeAll']['request'],
+          init?: SecurityCallInit
+        ) => call('clients.sessions.revokeAll', request, init),
       },
     },
     resourceServers: {

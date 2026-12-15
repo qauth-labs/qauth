@@ -540,6 +540,15 @@ export type AdminClientSecretCreateRequestInput = {
 export type AdminClientSecretDeleteRequestInput = Record<string, never> | null;
 
 /** No body, or an empty object. */
+export type AdminClientRefreshFamilyDeleteRequestInput = Record<string, never> | null;
+
+/** No body, or an empty object. */
+export type AdminClientSessionDeleteRequestInput = Record<string, never> | null;
+
+/** No body, or an empty object. */
+export type AdminClientSessionsRevokeAllRequestInput = Record<string, never> | null;
+
+/** No body, or an empty object. */
 export type AdminRealmRoleDeleteRequestInput = Record<string, never> | null;
 
 /** No body, or an empty object. */

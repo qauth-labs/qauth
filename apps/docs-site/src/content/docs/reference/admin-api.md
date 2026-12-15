@@ -184,19 +184,24 @@ ids a realm's mandatory two-admin set, `admin.twoAdminMandatoryOperations`, name
 
 ## Clients
 
-| Operation                                                                      | `operationId`            | What it does                                  |
-| ------------------------------------------------------------------------------ | ------------------------ | --------------------------------------------- |
-| `GET /admin/v1-rc.0/realms/{realmId}/clients`                                  | `clients.list`           | List the clients of a realm.                  |
-| `POST /admin/v1-rc.0/realms/{realmId}/clients`                                 | `clients.create`         | Register a client.                            |
-| `GET /admin/v1-rc.0/realms/{realmId}/clients/{clientId}`                       | `clients.get`            | Read a client.                                |
-| `PATCH /admin/v1-rc.0/realms/{realmId}/clients/{clientId}`                     | `clients.update`         | Change a client.                              |
-| `DELETE /admin/v1-rc.0/realms/{realmId}/clients/{clientId}`                    | `clients.delete`         | Delete a client.                              |
-| `POST /admin/v1-rc.0/realms/{realmId}/clients/{clientId}/preview`              | `clients.preview`        | Preview a change of a client. Writes nothing. |
-| `POST /admin/v1-rc.0/realms/{realmId}/clients/{clientId}/enable`               | `clients.enable`         | Enable a client.                              |
-| `POST /admin/v1-rc.0/realms/{realmId}/clients/{clientId}/disable`              | `clients.disable`        | Suspend a client.                             |
-| `GET /admin/v1-rc.0/realms/{realmId}/clients/{clientId}/secrets`               | `clients.secrets.list`   | List a client's secrets, never their values.  |
-| `POST /admin/v1-rc.0/realms/{realmId}/clients/{clientId}/secrets`              | `clients.secrets.create` | Add a secret, answered once.                  |
-| `DELETE /admin/v1-rc.0/realms/{realmId}/clients/{clientId}/secrets/{secretId}` | `clients.secrets.delete` | Retire a secret.                              |
+| Operation                                                                               | `operationId`                    | What it does                                         |
+| --------------------------------------------------------------------------------------- | -------------------------------- | ---------------------------------------------------- |
+| `GET /admin/v1-rc.0/realms/{realmId}/clients`                                           | `clients.list`                   | List the clients of a realm.                         |
+| `POST /admin/v1-rc.0/realms/{realmId}/clients`                                          | `clients.create`                 | Register a client.                                   |
+| `GET /admin/v1-rc.0/realms/{realmId}/clients/{clientId}`                                | `clients.get`                    | Read a client.                                       |
+| `PATCH /admin/v1-rc.0/realms/{realmId}/clients/{clientId}`                              | `clients.update`                 | Change a client.                                     |
+| `DELETE /admin/v1-rc.0/realms/{realmId}/clients/{clientId}`                             | `clients.delete`                 | Delete a client.                                     |
+| `POST /admin/v1-rc.0/realms/{realmId}/clients/{clientId}/preview`                       | `clients.preview`                | Preview a change of a client. Writes nothing.        |
+| `POST /admin/v1-rc.0/realms/{realmId}/clients/{clientId}/enable`                        | `clients.enable`                 | Enable a client.                                     |
+| `POST /admin/v1-rc.0/realms/{realmId}/clients/{clientId}/disable`                       | `clients.disable`                | Suspend a client.                                    |
+| `GET /admin/v1-rc.0/realms/{realmId}/clients/{clientId}/secrets`                        | `clients.secrets.list`           | List a client's secrets, never their values.         |
+| `POST /admin/v1-rc.0/realms/{realmId}/clients/{clientId}/secrets`                       | `clients.secrets.create`         | Add a secret, answered once.                         |
+| `DELETE /admin/v1-rc.0/realms/{realmId}/clients/{clientId}/secrets/{secretId}`          | `clients.secrets.delete`         | Retire a secret.                                     |
+| `GET /admin/v1-rc.0/realms/{realmId}/clients/{clientId}/refresh-families`               | `clients.refreshFamilies.list`   | List a client's live refresh families.               |
+| `DELETE /admin/v1-rc.0/realms/{realmId}/clients/{clientId}/refresh-families/{familyId}` | `clients.refreshFamilies.delete` | Revoke one refresh family.                           |
+| `GET /admin/v1-rc.0/realms/{realmId}/clients/{clientId}/sessions`                       | `clients.sessions.list`          | List the sessions signed in to a client.             |
+| `DELETE /admin/v1-rc.0/realms/{realmId}/clients/{clientId}/sessions/{sessionId}`        | `clients.sessions.delete`        | End a client's part of one session.                  |
+| `POST /admin/v1-rc.0/realms/{realmId}/clients/{clientId}/sessions/revoke-all`           | `clients.sessions.revokeAll`     | Revoke every session and refresh family of a client. |
 
 [Clients](/operate/clients/) explains each one, and which changes need an approval.
 

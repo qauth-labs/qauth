@@ -890,6 +890,12 @@ describe('the client operations in the registry (#632)', () => {
         ['administration'],
         ['clients.write', 'clients.security'],
       ],
+      ['clients.refreshFamilies.list', 'read', [], ['clients.read']],
+      ['clients.refreshFamilies.delete', 'write', [], ['clients.write']],
+      ['clients.sessions.list', 'read', [], ['clients.read']],
+      ['clients.sessions.delete', 'write', [], ['clients.write']],
+      // Every user of the client must sign in to it again (ADR-020 §3, #625).
+      ['clients.sessions.revokeAll', 'security', ['bulk-revocation'], ['clients.security']],
     ]);
     for (const [permission, cls] of [
       ['clients.read', 'read'],
@@ -1004,11 +1010,24 @@ describe('what an approver is shown of a client operation (#632)', () => {
     ).not.toThrow();
   });
 
-  it('refuses to show an update, a deletion or an enable without the client it was filed against', () => {
+  it('shows the client whose access a revocation of all ends, and that every user signs in again (#625)', () => {
+    const shown = render(CLIENT_OPERATION_IDS.sessionsRevokeAll, null, client());
+    expect(shown.title).toBe('Revoke every session and refresh family of a client');
+    expect(shown.fields?.slice(0, CLIENT_HEADER_LINES)).toEqual([
+      { label: 'client', value: 'reports (Reports)' },
+      { label: 'owner', value: 'no developer: an operator or an admin manages it' },
+    ]);
+    expect(shown.fields?.at(-1)?.value).toMatch(
+      /every user of the client must sign in to it again/
+    );
+  });
+
+  it('refuses to show an update, a deletion, an enable or a revocation of all without the client it was filed against', () => {
     for (const id of [
       CLIENT_OPERATION_IDS.update,
       CLIENT_OPERATION_IDS.delete,
       CLIENT_OPERATION_IDS.enable,
+      CLIENT_OPERATION_IDS.sessionsRevokeAll,
     ]) {
       expect(() => render(id, {}), id).toThrow();
     }
@@ -1129,6 +1148,11 @@ describe('the client routes in the admin OpenAPI document (#632)', () => {
         '/admin/v1-rc.0/realms/{realmId}/clients/{clientId}/disable',
         '/admin/v1-rc.0/realms/{realmId}/clients/{clientId}/secrets',
         '/admin/v1-rc.0/realms/{realmId}/clients/{clientId}/secrets/{secretId}',
+        '/admin/v1-rc.0/realms/{realmId}/clients/{clientId}/refresh-families',
+        '/admin/v1-rc.0/realms/{realmId}/clients/{clientId}/refresh-families/{familyId}',
+        '/admin/v1-rc.0/realms/{realmId}/clients/{clientId}/sessions',
+        '/admin/v1-rc.0/realms/{realmId}/clients/{clientId}/sessions/{sessionId}',
+        '/admin/v1-rc.0/realms/{realmId}/clients/{clientId}/sessions/revoke-all',
       ]);
       const one = document.paths['/admin/v1-rc.0/realms/{realmId}/clients/{clientId}'];
       expect(one['patch']).toMatchObject({
@@ -1138,9 +1162,11 @@ describe('the client routes in the admin OpenAPI document (#632)', () => {
       expect(JSON.stringify(one['patch']['requestBody'])).toContain('AdminClientPatch');
       expect(JSON.stringify(one['get']['responses'])).toContain('AdminClient');
       expect(JSON.stringify(document)).not.toMatch(/secretHash|secret_hash/i);
+      // A client's sessions and families (#625): never a token or its hash.
+      expect(JSON.stringify(document)).not.toMatch(/tokenHash|token_hash|refreshToken"/i);
       const report = checkApiConventions(document, { operations: OPERATION_REGISTRY });
       expect(report.violations).toEqual([]);
-      expect(report.checkedOperations).toBe(11);
+      expect(report.checkedOperations).toBe(16);
     } finally {
       await app.close();
     }

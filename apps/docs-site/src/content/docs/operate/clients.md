@@ -12,19 +12,24 @@ developer API still lists and changes a developer's own clients only. Every
 route below is experimental and lives on the admin listener
 ([Service roles](/operate/service-roles/)).
 
-| Route                                                                      | Operation                | Needs                              |
-| -------------------------------------------------------------------------- | ------------------------ | ---------------------------------- |
-| `GET /admin/v1-rc.0/realms/<realm id>/clients`                             | `clients.list`           | `clients.read`                     |
-| `GET /admin/v1-rc.0/realms/<realm id>/clients/<id>`                        | `clients.get`            | `clients.read`                     |
-| `POST /admin/v1-rc.0/realms/<realm id>/clients`                            | `clients.create`         | `clients.security` and an approval |
-| `PATCH /admin/v1-rc.0/realms/<realm id>/clients/<id>`                      | `clients.update`         | by field, as the table below says  |
-| `POST /admin/v1-rc.0/realms/<realm id>/clients/<id>/preview`               | `clients.preview`        | `clients.read`                     |
-| `DELETE /admin/v1-rc.0/realms/<realm id>/clients/<id>`                     | `clients.delete`         | `clients.security` and an approval |
-| `POST /admin/v1-rc.0/realms/<realm id>/clients/<id>/disable`               | `clients.disable`        | `clients.write`, or as below       |
-| `POST /admin/v1-rc.0/realms/<realm id>/clients/<id>/enable`                | `clients.enable`         | `clients.security` and an approval |
-| `GET /admin/v1-rc.0/realms/<realm id>/clients/<id>/secrets`                | `clients.secrets.list`   | `clients.read`                     |
-| `POST /admin/v1-rc.0/realms/<realm id>/clients/<id>/secrets`               | `clients.secrets.create` | `clients.security` and an approval |
-| `DELETE /admin/v1-rc.0/realms/<realm id>/clients/<id>/secrets/<secret id>` | `clients.secrets.delete` | `clients.write`, or as below       |
+| Route                                                                               | Operation                        | Needs                              |
+| ----------------------------------------------------------------------------------- | -------------------------------- | ---------------------------------- |
+| `GET /admin/v1-rc.0/realms/<realm id>/clients`                                      | `clients.list`                   | `clients.read`                     |
+| `GET /admin/v1-rc.0/realms/<realm id>/clients/<id>`                                 | `clients.get`                    | `clients.read`                     |
+| `POST /admin/v1-rc.0/realms/<realm id>/clients`                                     | `clients.create`                 | `clients.security` and an approval |
+| `PATCH /admin/v1-rc.0/realms/<realm id>/clients/<id>`                               | `clients.update`                 | by field, as the table below says  |
+| `POST /admin/v1-rc.0/realms/<realm id>/clients/<id>/preview`                        | `clients.preview`                | `clients.read`                     |
+| `DELETE /admin/v1-rc.0/realms/<realm id>/clients/<id>`                              | `clients.delete`                 | `clients.security` and an approval |
+| `POST /admin/v1-rc.0/realms/<realm id>/clients/<id>/disable`                        | `clients.disable`                | `clients.write`, or as below       |
+| `POST /admin/v1-rc.0/realms/<realm id>/clients/<id>/enable`                         | `clients.enable`                 | `clients.security` and an approval |
+| `GET /admin/v1-rc.0/realms/<realm id>/clients/<id>/secrets`                         | `clients.secrets.list`           | `clients.read`                     |
+| `POST /admin/v1-rc.0/realms/<realm id>/clients/<id>/secrets`                        | `clients.secrets.create`         | `clients.security` and an approval |
+| `DELETE /admin/v1-rc.0/realms/<realm id>/clients/<id>/secrets/<secret id>`          | `clients.secrets.delete`         | `clients.write`, or as below       |
+| `GET /admin/v1-rc.0/realms/<realm id>/clients/<id>/refresh-families`                | `clients.refreshFamilies.list`   | `clients.read`                     |
+| `DELETE /admin/v1-rc.0/realms/<realm id>/clients/<id>/refresh-families/<family id>` | `clients.refreshFamilies.delete` | `clients.write`                    |
+| `GET /admin/v1-rc.0/realms/<realm id>/clients/<id>/sessions`                        | `clients.sessions.list`          | `clients.read`                     |
+| `DELETE /admin/v1-rc.0/realms/<realm id>/clients/<id>/sessions/<session id>`        | `clients.sessions.delete`        | `clients.write`                    |
+| `POST /admin/v1-rc.0/realms/<realm id>/clients/<id>/sessions/revoke-all`            | `clients.sessions.revokeAll`     | `clients.security` and an approval |
 
 `<id>` is the client's `id`, a UUID, not its `client_id`. A client of another
 realm answers `404`, as one that does not exist. No answer carries the
@@ -184,6 +189,53 @@ clients (`/developer/v1-rc.0/clients/{clientId}/secrets`), with no approval,
 and the developer portal shows them as the client's Credentials. Each change
 records `client.secret_added` or `client.secret_retired`, with the secret's
 `id`, in the change's own transaction.
+
+## Sessions and refresh families
+
+A client's users stay signed in to it through two things: the browser
+sessions that signed them in to it, and the refresh families its grants
+started (a family is a grant's refresh token and every rotation of it). Ending
+them is how a client's access is taken back without suspending it (#625).
+
+`clients.refreshFamilies.list` answers the client's live families, newest
+first, one page at a time (`limit`, `cursor`): each family's `familyId`, its
+user, its scopes, when it was granted, when the client last refreshed it
+(`lastUsedAt`, `null` before its first refresh) and when it expires.
+`clients.sessions.list` answers the browser sessions that signed a user in to
+the client, newest first, with when the user signed in, when
+the session first served the client and when it ends. Each answer names a user
+by their `id` and their profile's display name (`null` without one), never by
+address, and carries no token, no hash, no address the session was used from
+and no other client it served.
+
+`clients.refreshFamilies.delete` revokes every token of one family: its next
+refresh answers `invalid_grant`. `clients.sessions.delete` ends the client's
+part of one session: the session no longer serves the client, the client's
+codes of it not yet redeemed are spent, the client's families of that sign-in
+are revoked, and a client with a `backchannel_logout_uri` is sent a logout
+token (`user.client_session_ended`, reason `admin`). The user stays signed in
+to every other client of the session. Both only take access away, so they are
+writes and need no approval. A family or session the client no longer holds
+live answers `404`. A revocation takes the refresh tokens away at once; an
+access token already issued runs out within its lifetime, as after a
+consent's revocation.
+
+`clients.sessions.revokeAll` does all of it at once: it spends the client's
+codes not yet redeemed, revokes every refresh token of the client and ends
+its part of every session, each with its logout token, and answers how many
+refresh tokens it revoked and how many sessions it ended. Every user of the
+client must sign in to it again, so it is a security operation with the
+effect `bulk-revocation`: it needs an approval with a fresh passkey and names
+the client's `ETag` in `If-Match`. It takes the reserved entry of that name.
+
+The developer API offers the same five operations for a developer's own
+clients (`/developer/v1-rc.0/clients/{clientId}/refresh-families` and
+`…/sessions`), with no approval, and names a user there only when they shared
+their profile with the client (their consent holds `profile`): there the revocation of all needs the
+client's `client_id` typed in its body as `confirm`, and the developer portal
+shows them as the client's Sessions. Each revocation records
+`client.access_revoked`, with what it revoked and how many, in its own
+transaction.
 
 ## Suspend, enable and delete
 

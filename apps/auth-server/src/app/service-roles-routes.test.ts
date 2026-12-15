@@ -115,7 +115,9 @@ const ROUTES_ADDED_SINCE: readonly string[] = [
   'DELETE /account/v1-rc.1/totp',
   'DELETE /developer/v1-rc.0/clients/:clientId',
   'DELETE /developer/v1-rc.0/clients/:clientId/api-keys/:keyId',
+  'DELETE /developer/v1-rc.0/clients/:clientId/refresh-families/:familyId',
   'DELETE /developer/v1-rc.0/clients/:clientId/secrets/:secretId',
+  'DELETE /developer/v1-rc.0/clients/:clientId/sessions/:sessionId',
   'DELETE /developer/v1-rc.0/consents/:consentId',
   'GET /account/v1-rc.1/consents',
   'GET /account/v1-rc.1/linked-accounts',
@@ -127,7 +129,9 @@ const ROUTES_ADDED_SINCE: readonly string[] = [
   'GET /developer/v1-rc.0/clients',
   'GET /developer/v1-rc.0/clients/:clientId',
   'GET /developer/v1-rc.0/clients/:clientId/api-keys',
+  'GET /developer/v1-rc.0/clients/:clientId/refresh-families',
   'GET /developer/v1-rc.0/clients/:clientId/secrets',
+  'GET /developer/v1-rc.0/clients/:clientId/sessions',
   'GET /developer/v1-rc.0/consents',
   'PATCH /account/v1-rc.1/passkeys/:passkeyId',
   'PATCH /developer/v1-rc.0/clients/:clientId',
@@ -140,6 +144,7 @@ const ROUTES_ADDED_SINCE: readonly string[] = [
   'POST /developer/v1-rc.0/clients/:clientId/api-keys',
   'POST /developer/v1-rc.0/clients/:clientId/secrets',
   'POST /developer/v1-rc.0/clients/:clientId/regenerate-secret',
+  'POST /developer/v1-rc.0/clients/:clientId/sessions/revoke-all',
   // Readiness, beside the liveness of /health (#500).
   'GET /ready',
   // The Interaction API's step read, personal read, answer and cancel (#616).

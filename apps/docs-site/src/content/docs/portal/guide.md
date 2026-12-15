@@ -217,6 +217,20 @@ weaken this guarantee — they'd just be caching a value the auth-server never l
 again. The enforcement that matters lives in the response shapes and the database column, not in
 this component.
 
+### The Sessions section
+
+The client page's Sessions section (`ClientSessionsSection`,
+`apps/developer-portal/src/components/client-sessions-section.tsx`) lists who is signed in to the
+client and which grants it can still refresh (#625), fifty at a time with **Show more**. Each user
+is named by their profile's display name and their opaque id, never by address; a user who has
+not shared their profile with the client (no `profile` in their consent), or has no name, is an
+"Unnamed user"; no token, hash or address the session was used from is shown. **End** ends the client's
+part of one session: the user is signed out of this client only, its refresh tokens from that
+sign-in stop working, and the client is told by back-channel logout. **Revoke** revokes one refresh
+token's family. Each asks first in a confirmation dialog. **Revoke all access…** ends every session
+and revokes every refresh token of the client; its dialog enables the button only once the client
+ID is typed, and the developer API checks the typed value again.
+
 ### API keys
 
 Static developer API keys let a client authenticate without the full OAuth flow, and — per

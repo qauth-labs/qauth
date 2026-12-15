@@ -168,3 +168,30 @@ test('ceremony-app/approval, its alert when the operation cannot be shown', asyn
     },
   });
 });
+
+// #625: the developer portal's confirmations on a client's page, which a press opens: ending one
+// session, revoking one refresh token, and revoking all of the client's access with its client ID
+// typed, each scanned once shown, in light and dark.
+const CLIENT_PAGE = TARGETS.find((target) => target.id === 'developer-portal/client');
+for (const [name, opener, typed] of [
+  ['end-session', 'End the session of Ada Lovelace', undefined],
+  ['revoke-token', 'Revoke the refresh token of Ada Lovelace', undefined],
+  ['revoke-all', 'Revoke all access…', 'demo-app-3f9a1c'],
+] as const) {
+  test(`developer-portal/client, its ${name} confirmation`, async ({ page }) => {
+    test.skip(CLIENT_PAGE === undefined, 'the developer portal is not among the apps checked');
+    const target = CLIENT_PAGE as NonNullable<typeof CLIENT_PAGE>;
+    await checkPage(page, target.url, {
+      id: target.id,
+      prepare: async (shown) => {
+        await shown.getByRole('button', { name: opener, exact: true }).click();
+        const dialog = shown.getByRole('alertdialog');
+        await expect(dialog).toBeVisible();
+        if (typed !== undefined) {
+          await dialog.getByLabel(/Type the client ID/).fill(typed);
+          await expect(dialog.getByRole('button', { name: 'Revoke all access' })).toBeEnabled();
+        }
+      },
+    });
+  });
+}

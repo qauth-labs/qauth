@@ -49,7 +49,7 @@ function AuthedLayout() {
             </nav>
           </div>
           <div className="flex min-w-0 items-center gap-4">
-            <span className="text-muted-foreground min-w-0 truncate text-sm">
+            <span className="text-muted-foreground min-w-0 text-sm wrap-anywhere">
               {user.email ?? user.sub}
             </span>
             <Button variant="ghost" size="sm" type="button" onClick={() => void handleLogout()}>
