@@ -177,6 +177,29 @@ describe('runRunner with an account console client configuration (#684)', () => 
     expect(err[0]).toMatch(/^Cannot run the migrations:/);
   });
 
+  it('exits 2 when the account console client would be the system client', async () => {
+    const { out, err, io } = capture();
+    await expect(
+      runRunner(
+        argv(),
+        env({
+          SYSTEM_CLIENT_REDIRECT_URI: 'https://portal.example.com/auth/callback',
+          SYSTEM_CLIENT_JWKS_URI: 'https://portal.example.com/jwks.json',
+          ACCOUNT_CONSOLE_URL: 'https://account.example.com',
+          ACCOUNT_CONSOLE_CLIENT_JWKS_URI: 'https://account.example.com/jwks.json',
+          ACCOUNT_CONSOLE_CLIENT_ID: 'system',
+        }),
+        '/nonexistent/drizzle',
+        io
+      )
+    ).resolves.toBe(RUNNER_EXIT.usage);
+    expect(out).toEqual([]);
+    expect(err).toEqual([
+      'Account console client: ACCOUNT_CONSOLE_CLIENT_ID names the system client "system" in ' +
+        'realm "master". Give the account console a client id of its own. Nothing was done.',
+    ]);
+  });
+
   it('describes the variables and the new exit code in the usage', () => {
     expect(RUNNER_USAGE).toContain('ACCOUNT_CONSOLE_CLIENT_JWKS_URI');
     expect(RUNNER_USAGE).toContain('Exits 7 when the migrations are applied');

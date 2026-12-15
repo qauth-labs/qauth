@@ -259,6 +259,21 @@ export async function runRunner(
     );
     return RUNNER_EXIT.usage;
   }
+  // One row cannot be both clients: each run would rewrite it twice, and
+  // each rewrite of its profile revokes its tokens.
+  if (
+    systemClient.configured === true &&
+    accountConsoleClient.configured === true &&
+    systemClient.realm === accountConsoleClient.realm &&
+    systemClient.spec.client_id === accountConsoleClient.spec.client_id
+  ) {
+    io.err(
+      `Account console client: ${ACCOUNT_CONSOLE_CLIENT_ENV.clientId} names the system client ` +
+        `"${systemClient.spec.client_id}" in realm "${systemClient.realm}". Give the account ` +
+        'console a client id of its own. Nothing was done.'
+    );
+    return RUNNER_EXIT.usage;
+  }
   // The roles' database users (#498), read before anything runs too.
   const databaseUsers = databaseUsersFromEnv(env);
   if (databaseUsers.configured === 'invalid') {
