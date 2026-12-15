@@ -557,6 +557,11 @@ services:
       PORTAL_CLIENT_KEY_FILE:
       PORTAL_URL:
       PORTAL_CLIENT_ID: ${SYSTEM_CLIENT_ID:-system}
+      # Removed in 0.3.0 (#710) and forwarded only so that a value left in
+      # .env stops the portal with a message naming what replaces it, instead
+      # of being dropped here unnoticed. Blank is unset.
+      PORTAL_SESSION_SECRET:
+      PORTAL_SESSION_TTL:
       # The address of a reverse proxy in front of the portal (TLS), so the
       # portal forwards each visitor's address rather than the proxy's. Single
       # addresses only, never a range clients can connect from. The proxy must

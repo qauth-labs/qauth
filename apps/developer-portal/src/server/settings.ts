@@ -190,3 +190,39 @@ export function readPortalSettings(
     publicOrigin: publicUrl.origin,
   };
 }
+
+/**
+ * The portal settings removed in 0.3.0 (#710), each with what replaces it.
+ * The configuration registry lists them as removed too, which the auth server
+ * refuses; the portal, which does not load the registry, refuses them itself,
+ * so a deployment never runs believing a session lifetime it set still holds.
+ */
+export const REMOVED_PORTAL_SETTINGS: Readonly<Record<string, string>> = Object.freeze({
+  PORTAL_SESSION_SECRET:
+    'The portal keeps its sessions on its own server and its cookie holds a session id alone, so no secret signs it; it signs in as the system client with PORTAL_ISSUER, PORTAL_CLIENT_ID, PORTAL_CLIENT_KEY_FILE and PORTAL_URL.',
+  PORTAL_SESSION_TTL:
+    "A portal session lasts eight hours at most and no setting changes it, while the access token inside it is refreshed on the portal's server as it falls due.",
+});
+
+/**
+ * Refuse an environment that sets a removed portal setting. Blank is unset,
+ * as docker-compose forwards one.
+ *
+ * @throws Error naming each removed setting that is set and what replaces it
+ */
+export function refuseRemovedPortalSettings(
+  env: Readonly<Record<string, string | undefined>>
+): void {
+  const set = Object.keys(REMOVED_PORTAL_SETTINGS).filter(
+    (name) => (env[name] ?? '').trim() !== ''
+  );
+  if (set.length === 0) return;
+  throw new Error(
+    set
+      .map(
+        (name) =>
+          `${name} was removed in 0.3.0 and is set. ${REMOVED_PORTAL_SETTINGS[name]} Unset ${name}.`
+      )
+      .join(' ')
+  );
+}

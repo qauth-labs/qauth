@@ -27,6 +27,7 @@ import { staticMiddleware } from 'srvx/static';
 import serverEntry from 'virtual:tanstack-start-server-entry';
 
 import { type PortalAuth, portalAuth, portalLogger } from './server/portal-auth';
+import { refuseRemovedPortalSettings } from './server/settings';
 import { awaitClientRow } from './server/startup-check';
 import { parsePortalTrustProxy } from './server/trust-proxy';
 
@@ -56,6 +57,7 @@ const MAX_REQUEST_BODY_BYTES = 1024 * 1024;
 let trustProxy: false | string[];
 let auth: PortalAuth | undefined;
 try {
+  refuseRemovedPortalSettings(process.env);
   trustProxy = parsePortalTrustProxy(process.env['PORTAL_TRUST_PROXY']);
   auth = portalAuth();
 } catch (error) {

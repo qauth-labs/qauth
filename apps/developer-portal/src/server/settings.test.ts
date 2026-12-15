@@ -6,6 +6,7 @@ import {
   type RawPortalSettings,
   rawPortalSettings,
   readPortalSettings,
+  refuseRemovedPortalSettings,
 } from './settings';
 
 const PRIVATE_KEY = {
@@ -106,6 +107,27 @@ describe('readPortalSettings (#710)', () => {
     ).toBe('PORTAL_CLIENT_KEY_FILE names a file the portal cannot read.');
     const message = problemOf({}, () => JSON.stringify({ ...PRIVATE_KEY, alg: 'HS256' }));
     expect(message).not.toContain(PRIVATE_KEY.d);
+  });
+});
+
+describe('refuseRemovedPortalSettings (#710)', () => {
+  it.each(['PORTAL_SESSION_SECRET', 'PORTAL_SESSION_TTL'])(
+    'refuses %s, naming what replaces it',
+    (name) => {
+      const refuse = () => refuseRemovedPortalSettings({ [name]: '900' });
+      expect(refuse).toThrow(`${name} was removed in 0.3.0 and is set.`);
+      expect(refuse).toThrow(`Unset ${name}.`);
+    }
+  );
+
+  it('names both at once, and treats a blank value as unset', () => {
+    expect(() =>
+      refuseRemovedPortalSettings({ PORTAL_SESSION_SECRET: 's', PORTAL_SESSION_TTL: '900' })
+    ).toThrow(/PORTAL_SESSION_SECRET was removed[\s\S]*PORTAL_SESSION_TTL was removed/);
+    expect(() =>
+      refuseRemovedPortalSettings({ PORTAL_SESSION_SECRET: '', PORTAL_SESSION_TTL: ' ' })
+    ).not.toThrow();
+    expect(() => refuseRemovedPortalSettings({})).not.toThrow();
   });
 });
 
