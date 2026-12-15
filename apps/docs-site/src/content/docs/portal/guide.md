@@ -19,20 +19,20 @@ The portal signs developers in through its realm's `/oauth/authorize`, as the sy
 the `web_redirect` first-party profile, so the realm shows no consent screen for it. The portal
 is a backend for frontend (ADR-019 Decision 3): **tokens never reach the browser**. Every token
 stays in the portal server's session store, and the browser holds only a session id. The flow is
-`@qauth-labs/node`'s (`apps/developer-portal/src/server/portal-auth.ts:205`,
+`@qauth-labs/node`'s (`apps/developer-portal/src/server/portal-auth.ts:218`,
 `createPortalAuth`):
 
 - **Start** (`GET /auth/login`, `apps/developer-portal/src/routes/auth/login.ts`): the server
   sends the browser to the `authorization_endpoint` of the realm's discovery document, with PKCE
-  (S256), `state` and `nonce` (`apps/developer-portal/src/server/portal-auth.ts:251`). It asks
+  (S256), `state` and `nonce` (`apps/developer-portal/src/server/portal-auth.ts:266`). It asks
   for `openid`, `email` and both developer scopes, and no `resource`, so the token's audience is
   the system client's own: the developer API's. A short-lived login cookie, `__Host-qauth-login`,
   carries what the callback needs. One address may start twenty sign-ins a minute; more get `429`.
 - **Callback** (`GET /auth/callback`): the server checks `state` and the `iss` of the response,
   redeems the code at `/oauth/token` with a client assertion signed by the portal's client key,
   and checks the ID token and its `nonce`
-  (`apps/developer-portal/src/server/portal-auth.ts:266`). It then starts a session
-  (`apps/developer-portal/src/server/portal-auth.ts:282`), ending the one the browser held
+  (`apps/developer-portal/src/server/portal-auth.ts:281`). It then starts a session
+  (`apps/developer-portal/src/server/portal-auth.ts:297`), ending the one the browser held
   before, and sends the browser to where the sign-in started (`/dashboard` by default; only a
   path of the portal is followed). A callback that fails sends the browser to
   `/login?failed=true`.
@@ -48,10 +48,10 @@ stays in the portal server's session store, and the browser holds only a session
   refuses the refresh (the refresh token was revoked, the browser session behind it ended), the
   session ends, and the next page goes to `/login`.
 - **Sign-out** (`POST /auth/logout`, a form in the signed-in header): only a same-origin post is
-  taken (`apps/developer-portal/src/server/portal-auth.ts:289`); any other gets `403`. The
+  taken (`apps/developer-portal/src/server/portal-auth.ts:304`); any other gets `403`. The
   server revokes the refresh token at `/oauth/revoke` with a client assertion, drops the session,
   clears the cookie, and sends the browser to the realm's end-session endpoint with the ID token
-  as `id_token_hint` (`apps/developer-portal/src/server/portal-auth.ts:310`). The realm ends its
+  as `id_token_hint` (`apps/developer-portal/src/server/portal-auth.ts:325`). The realm ends its
   own session there at once and sends the browser back to `/login`, so the next sign-in asks for
   the password again. A sign-out with no session left in the portal (it lapsed, or the portal
   restarted) still sends the browser to the end-session endpoint, without a hint: the realm asks
@@ -70,15 +70,21 @@ access token, and redirects to `/login` when it returns `null`
 
 With sign-in set up, the portal checks the system client's row before it listens
 (`apps/developer-portal/src/node-entry.ts:75`; `checkClientRow` at
-`apps/developer-portal/src/server/portal-auth.ts:331`). It reads the realm's discovery document,
+`apps/developer-portal/src/server/portal-auth.ts:346`). It reads the realm's discovery document,
 which must name a revocation and an end-session endpoint, and then revokes a random token with a
 client assertion. The realm answers `200` for a token it does not know, and `invalid_client` when
 the row does not take the portal's key: another key, another authentication method, or no such
-client. On `invalid_client` the portal logs why and exits. A realm it cannot reach yet is retried
-every 2 seconds for a minute (`apps/developer-portal/src/server/startup-check.ts:25`). The check
-proves the row is a `private_key_jwt` client that holds the portal's public key. It cannot see the
-row's first-party profile; the migration runner sets it (`web_redirect`), and a row without it
-shows the consent screen at sign-in.
+client. Last, it asks the authorization endpoint for a sign-in to its callback,
+`<PORTAL_URL>/auth/callback`, with `prompt=none` and no browser session: the realm checks the
+client, the redirect URI and the grant before it looks for a person, and answers a request it
+takes with `login_required` on the callback. On `invalid_client`, or on any other answer to the
+sign-in request (a callback the row does not list, for one), the portal logs why and exits. A
+realm it cannot reach yet, or that answers `429` or a `5xx`, is retried every 2 seconds for a
+minute (`apps/developer-portal/src/server/startup-check.ts:25`). The check proves the row is a
+`private_key_jwt` client that holds the portal's public key and lists its callback. It cannot see
+the row's scopes, which the realm reads only once a person is signed in, or its first-party
+profile; the migration runner sets both (`web_redirect`), and a row without the profile shows the
+consent screen at sign-in.
 
 ## Environment variables
 

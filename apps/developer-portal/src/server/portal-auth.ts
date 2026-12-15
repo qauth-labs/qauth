@@ -101,6 +101,18 @@ export const portalLogger: Logger = (level, message, fields = {}) => {
   console[level](`[developer-portal] ${message}${detail}`);
 };
 
+/**
+ * The errors with which the authorization endpoint answers a `prompt=none`
+ * request it took, from a browser with no session: they are about the person,
+ * not the request.
+ */
+const PROBE_ACCEPTED_ERRORS: readonly string[] = [
+  'login_required',
+  'interaction_required',
+  'account_selection_required',
+  'consent_required',
+];
+
 /** What the start-up check found of the system client's row. */
 export type ClientRowCheck =
   | { readonly status: 'ok' }
@@ -132,9 +144,10 @@ export interface PortalAuth {
   /**
    * The start-up check of the system client's row (ADR-017 F0: the portal
    * refuses to start on any other row shape): the realm's discovery document
-   * must name the endpoints the portal's sign-in and sign-out use, and the
-   * realm must accept the portal's client assertion, which it does only for a
-   * `private_key_jwt` row that holds the public half of the portal's key.
+   * must name the endpoints the portal's sign-in and sign-out use, the realm
+   * must accept the portal's client assertion, which it does only for a
+   * `private_key_jwt` row that holds the public half of the portal's key, and
+   * it must take a sign-in request for the portal's callback URL.
    */
   checkClientRow(): Promise<ClientRowCheck>;
 }
@@ -210,11 +223,13 @@ export function createPortalAuth(options: PortalAuthOptions): PortalAuth {
   const signInLimit = options.signInLimit ?? createSignInLimit();
   const clientAddress = options.clientAddress ?? srvxAddress;
   const signedOutUrl = `${settings.publicOrigin}${SIGNED_OUT_PATH}`;
+  const callbackUrl = `${settings.publicOrigin}${CALLBACK_PATH}`;
+  const send: FetchLike = options.fetch ?? fetch;
 
   const client: QAuthClient = createClient({
     issuer: settings.issuer,
     clientId: settings.clientId,
-    redirectUri: `${settings.publicOrigin}${CALLBACK_PATH}`,
+    redirectUri: callbackUrl,
     scopes: PORTAL_SCOPES,
     clientAuthentication: { method: 'private_key_jwt', privateKey: settings.clientKey },
     cookie: { secure },
@@ -361,7 +376,6 @@ export function createPortalAuth(options: PortalAuthOptions): PortalAuth {
         await client.revoke(randomBytes(32).toString('base64url'), {
           tokenTypeHint: 'refresh_token',
         });
-        return { status: 'ok' };
       } catch (error) {
         if (error instanceof TokenError && error.code === 'invalid_client') {
           return {
@@ -378,8 +392,69 @@ export function createPortalAuth(options: PortalAuthOptions): PortalAuth {
           reason: `the realm's revocation endpoint answered ${code}`,
         };
       }
+      return probeAuthorization(metadata.authorization_endpoint);
     },
   };
+
+  /**
+   * Ask the authorization endpoint for a sign-in as a browser with no session
+   * would, with `prompt=none`. The realm checks the client, the callback URL,
+   * the grant and the response type before it looks for a person, and
+   * answers a request it takes with `login_required` on the callback; any
+   * other answer is one every sign-in would meet. It parks nothing and
+   * issues nothing. The scopes are not checked so: the realm reads them only
+   * once a person is signed in.
+   */
+  async function probeAuthorization(endpoint: string): Promise<ClientRowCheck> {
+    const state = randomBytes(16).toString('base64url');
+    const url = new URL(endpoint);
+    const params: Record<string, string> = {
+      response_type: 'code',
+      client_id: settings.clientId,
+      redirect_uri: callbackUrl,
+      scope: PORTAL_SCOPES.join(' '),
+      state,
+      nonce: randomBytes(16).toString('base64url'),
+      code_challenge: randomBytes(32).toString('base64url'),
+      code_challenge_method: 'S256',
+      prompt: 'none',
+    };
+    for (const [name, value] of Object.entries(params)) url.searchParams.set(name, value);
+    let answer: Response;
+    try {
+      answer = await send(url.href, { redirect: 'manual', headers: { accept: 'text/html' } });
+    } catch {
+      return {
+        status: 'unavailable',
+        reason: "the realm's authorization endpoint could not be reached",
+      };
+    }
+    await answer.body?.cancel();
+    if (answer.status === 429 || answer.status >= 500) {
+      return {
+        status: 'unavailable',
+        reason: `the realm's authorization endpoint answered ${answer.status}`,
+      };
+    }
+    const location =
+      answer.status >= 300 && answer.status < 400 ? answer.headers.get('location') : null;
+    const back = location === null ? undefined : new URL(location, endpoint);
+    const onCallback =
+      back !== undefined &&
+      `${back.origin}${back.pathname}` === callbackUrl &&
+      back.searchParams.get('state') === state;
+    const error = onCallback ? back.searchParams.get('error') : null;
+    if (error !== null && PROBE_ACCEPTED_ERRORS.includes(error)) return { status: 'ok' };
+    return {
+      status: 'refused',
+      reason:
+        `the realm refused a sign-in request of "${settings.clientId}" for ${callbackUrl}` +
+        (onCallback ? ` with ${error ?? 'no error'}` : ` (it answered ${answer.status})`) +
+        ': the row does not list that redirect URI, does not take the authorization code grant, ' +
+        'or is not a client a browser signs in to. Provision it with the migration runner ' +
+        `(SYSTEM_CLIENT_REDIRECT_URI=${callbackUrl}), or set PORTAL_URL to the origin it lists`,
+    };
+  }
 }
 
 /** The portal's sign-in, read once from the environment: `undefined` when it is not set up. */

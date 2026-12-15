@@ -53,6 +53,9 @@ async function setup(
     readonly publicOrigin?: string;
     readonly fetch?: (input: string | URL | Request, init?: RequestInit) => Promise<Response>;
     readonly store?: SessionStore;
+    readonly redirectUris?: readonly string[];
+    /** Wraps the realm's `fetch`, to change what it answers. */
+    readonly around?: (realmFetch: FakeRealm['fetch']) => FakeRealm['fetch'];
   } = {}
 ): Promise<Setup> {
   const realm = await createFakeRealm({
@@ -62,6 +65,7 @@ async function setup(
       ? {}
       : { accessTokenSeconds: options.accessTokenSeconds }),
     ...(options.withoutMetadata === undefined ? {} : { withoutMetadata: options.withoutMetadata }),
+    ...(options.redirectUris === undefined ? {} : { redirectUris: options.redirectUris }),
   });
   const settings: PortalSettings = {
     issuer: ISSUER,
@@ -73,7 +77,7 @@ async function setup(
   const log: Logger = (level, message) => logged.push(`${level}: ${message}`);
   const auth = createPortalAuth({
     settings,
-    fetch: options.fetch ?? realm.fetch,
+    fetch: options.fetch ?? options.around?.(realm.fetch) ?? realm.fetch,
     log,
     clientAddress: () => '203.0.113.7',
     ...(options.store === undefined ? {} : { store: options.store }),
@@ -461,6 +465,53 @@ describe("the start-up check of the system client's row (ADR-017 F0, #710)", () 
     expect(new URLSearchParams(probe?.body ?? '').get('client_assertion')).toBeTruthy();
     // The probe revokes nothing real.
     expect(s.realm.revokedTokens()).toEqual([]);
+    // A sign-in request for the portal's callback, which shows no page.
+    const asked = s.realm.requests.find((r) => r.url.startsWith(`${ISSUER}/oauth/authorize?`));
+    const query = new URL(asked?.url ?? `${ISSUER}/`).searchParams;
+    expect(query.get('prompt')).toBe('none');
+    expect(query.get('redirect_uri')).toBe(`${PORTAL}${CALLBACK_PATH}`);
+    expect(query.get('client_id')).toBe('system');
+    expect(query.get('code_challenge_method')).toBe('S256');
+    expect(s.realm.issuedTokens()).toEqual([]);
+  });
+
+  it('refuses a row that does not list the callback of PORTAL_URL', async () => {
+    const s = await setup({ redirectUris: ['https://elsewhere.example.com/auth/callback'] });
+    const check = await s.auth.checkClientRow();
+    expect(check.status).toBe('refused');
+    if (check.status === 'refused') {
+      expect(check.reason).toContain(`${PORTAL}${CALLBACK_PATH}`);
+      expect(check.reason).toContain('PORTAL_URL');
+    }
+  });
+
+  it('refuses a realm that answers the sign-in request anywhere but the callback', async () => {
+    const s = await setup({
+      around: (realmFetch) => async (input, init) => {
+        const url = new URL(input instanceof Request ? input.url : String(input));
+        if (url.pathname === '/oauth/authorize') {
+          return new Response(null, {
+            status: 302,
+            headers: { location: `${ISSUER}/ui/login?return_to=%2Fui%2Fresume%2Fx` },
+          });
+        }
+        return realmFetch(input, init);
+      },
+    });
+    expect(await s.auth.checkClientRow()).toMatchObject({ status: 'refused' });
+  });
+
+  it('reports an authorization endpoint that fails or limits as unavailable', async () => {
+    for (const status of [429, 503]) {
+      const s = await setup({
+        around: (realmFetch) => async (input, init) => {
+          const url = new URL(input instanceof Request ? input.url : String(input));
+          if (url.pathname === '/oauth/authorize') return new Response(null, { status });
+          return realmFetch(input, init);
+        },
+      });
+      expect(await s.auth.checkClientRow()).toMatchObject({ status: 'unavailable' });
+    }
   });
 
   it('refuses a row that does not hold the public half of the key (a secret-based row, a missing one, other keys)', async () => {

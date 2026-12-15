@@ -60,6 +60,11 @@ export interface FakeRealmOptions {
   readonly accessTokenSeconds?: number;
   /** Members of the discovery document to leave out. */
   readonly withoutMetadata?: readonly string[];
+  /**
+   * The redirect URIs the client's row lists: the authorization endpoint
+   * refuses any other with a 400, as QAuth does. Any by default.
+   */
+  readonly redirectUris?: readonly string[];
 }
 
 export interface FakeRealm {
@@ -247,6 +252,22 @@ export async function createFakeRealm(options: FakeRealmOptions): Promise<FakeRe
     if (href === `${issuer}/.well-known/openid-configuration`) return json(200, metadata);
     if (href === metadata['jwks_uri']) return json(200, { keys: [signingJwk] });
     if (href === metadata['authorization_endpoint'] && request.method === 'GET') {
+      const redirectUri = url.searchParams.get('redirect_uri') ?? '';
+      if (options.redirectUris !== undefined && !options.redirectUris.includes(redirectUri)) {
+        return json(400, {
+          error: 'invalid_request',
+          error_description: 'unregistered redirect_uri',
+        });
+      }
+      if (url.searchParams.get('prompt') === 'none') {
+        // No browser session reaches the realm in memory: a request that
+        // would show no page is answered login_required on the callback.
+        const callback = new URL(redirectUri);
+        callback.searchParams.set('error', 'login_required');
+        callback.searchParams.set('state', url.searchParams.get('state') ?? '');
+        callback.searchParams.set('iss', issuer);
+        return new Response(null, { status: 302, headers: { location: callback.href } });
+      }
       return new Response(null, { status: 302, headers: { location: authorize(request.url) } });
     }
     if (href === metadata['token_endpoint'] && request.method === 'POST') return token(text);

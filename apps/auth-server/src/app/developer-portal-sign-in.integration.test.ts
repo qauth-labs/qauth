@@ -48,8 +48,8 @@ import {
  *   client assertion, clears the cookie and sends the browser to the
  *   end-session endpoint, which ends its session at once, so the next sign-in
  *   asks for a password;
- * - the start-up check takes the provisioned row, and refuses another key
- *   and a client id the realm does not have.
+ * - the start-up check takes the provisioned row, and refuses another key,
+ *   a client id the realm does not have and a callback the row does not list.
  *
  * The portal's module and the SDK are loaded by path at run time: the path is
  * computed, so no project imports another. They reach the auth server
@@ -229,14 +229,14 @@ describe("the developer portal's redirect sign-in as the system client (#710, re
   }
 
   /** The portal's sign-in, as its server makes it from its settings. */
-  function portal(options: { key?: JWK; clientId?: string } = {}) {
+  function portal(options: { key?: JWK; clientId?: string; publicOrigin?: string } = {}) {
     const store = sdk.createMemorySessionStore();
     const auth = portalAuth.createPortalAuth({
       settings: {
         issuer: ISSUER,
         clientId: options.clientId ?? 'system',
         clientKey: options.key ?? portalKey,
-        publicOrigin: PORTAL,
+        publicOrigin: options.publicOrigin ?? PORTAL,
       },
       fetch: fetchThrough(app()),
       store,
@@ -349,6 +349,10 @@ describe("the developer portal's redirect sign-in as the system client (#710, re
       refused
     );
     expect(await portal({ clientId: 'no-such-client' }).auth.checkClientRow()).toEqual(refused);
+    // A PORTAL_URL whose callback the row does not list.
+    expect(
+      await portal({ publicOrigin: 'https://elsewhere.example.com' }).auth.checkClientRow()
+    ).toEqual(refused);
   }, 60_000);
 
   it("signs in through /oauth/authorize, and the management API takes the session's token", async () => {
