@@ -115,7 +115,7 @@ describe('migration 0103 — the upstream provider of a sign-in (seed-then-migra
       rows: [session],
     } = await db().query<{ id: string }>(
       `INSERT INTO sessions (realm_id, user_id, auth_time, amr, expires_at)
-       VALUES ($1, $2, $3, '["pwd"]'::jsonb, $3 + 86400000) RETURNING id`,
+       VALUES ($1, $2, $3, '["pwd"]'::jsonb, $3::bigint + 86400000) RETURNING id`,
       [realm.id, user.id, AUTH_TIME]
     );
     const {
@@ -152,7 +152,7 @@ describe('migration 0103 — the upstream provider of a sign-in (seed-then-migra
   function insertSession(seeded: Seeded, upstream: string | null) {
     return db().query(
       `INSERT INTO sessions (realm_id, user_id, auth_time, expires_at, upstream)
-       VALUES ($1, $2, $3, $3 + 86400000, $4)`,
+       VALUES ($1, $2, $3, $3::bigint + 86400000, $4)`,
       [seeded.realmId, seeded.userId, AUTH_TIME, upstream]
     );
   }
@@ -231,7 +231,7 @@ describe('migration 0103 — the upstream provider of a sign-in (seed-then-migra
 
     await db().query(
       `INSERT INTO sessions (realm_id, user_id, auth_time, expires_at)
-       VALUES ($1, $2, $3, $3 + 86400000)`,
+       VALUES ($1, $2, $3, $3::bigint + 86400000)`,
       [seeded.realmId, seeded.userId, AUTH_TIME]
     );
     await db().query(
