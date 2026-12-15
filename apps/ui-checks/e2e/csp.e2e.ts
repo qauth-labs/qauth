@@ -1522,11 +1522,13 @@ test.describe('the admin enrolment', () => {
   );
   const link = ENROLMENT_LINK as NonNullable<typeof ENROLMENT_LINK>;
   const incomplete = ENROLMENT_INCOMPLETE as NonNullable<typeof ENROLMENT_INCOMPLETE>;
-  const token = new URL(link.url).hash.replace('#token=', '');
+  // Read in each test, never while the file loads: without the ceremony app there is no link.
+  const tokenOf = () => new URL(link.url).hash.replace('#token=', '');
 
   test('take the link’s token to the start on "Continue", then enrol a passkey', async ({
     page,
   }) => {
+    const token = tokenOf();
     const policy = await watchPolicy(page);
     await authenticator(page);
     const answers = answersOf(page);
@@ -1563,7 +1565,7 @@ test.describe('the admin enrolment', () => {
   });
 
   test('end a token the start refuses on the refused page', async ({ page }) => {
-    await page.goto(link.url.replace(token, 'bm90LWEtdG9rZW4tdGhlLXN0dWItdGFrZXMtLS0tLS0t'));
+    await page.goto(link.url.replace(tokenOf(), 'bm90LWEtdG9rZW4tdGhlLXN0dWItdGFrZXMtLS0tLS0t'));
     await page.getByRole('button', { name: 'Continue' }).click();
     await expect(page.getByRole('heading', { level: 1 })).toHaveText(
       'This enrolment link cannot be used'
