@@ -6,6 +6,7 @@
  * QAUTH_CLIENT_SECRET   its secret, as the seed printed it (required)
  * BFF_URL               this server's origin (default http://localhost:4001)
  * API_URL               the notes API (default http://localhost:4000)
+ * HOST                  the address to listen on (default: loopback)
  */
 import { buildBff } from './app.js';
 
@@ -24,8 +25,12 @@ const app = await buildBff({
   logger: true,
 });
 const url = new URL(origin);
+// Loopback unless HOST names another address: the example serves plain http.
 // On localhost, Fastify listens on every address the name has (127.0.0.1 and ::1).
+const LOOPBACK = ['localhost', '127.0.0.1', '[::1]'];
 await app.listen({
-  host: url.hostname === 'localhost' ? 'localhost' : '0.0.0.0',
+  host:
+    process.env['HOST'] ??
+    (LOOPBACK.includes(url.hostname) ? url.hostname.replace(/^\[|\]$/g, '') : '127.0.0.1'),
   port: Number(url.port || (url.protocol === 'https:' ? 443 : 80)),
 });

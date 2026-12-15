@@ -2,7 +2,8 @@
  * A backend-for-frontend on `@qauth-labs/node`: the browser signs in through
  * this server, which keeps the user's tokens in its own session store and
  * calls the notes API for the browser. The browser holds one cookie, the
- * session's random id, and never a token.
+ * session's random id, and never an access or refresh token; at sign-out the
+ * logout redirect carries the ID token as `id_token_hint`.
  *
  * - `GET /login`, `GET /callback`: the redirect login (authorization code with
  *   PKCE, state, nonce and the `iss` check), from the SDK's Fastify adapter.
@@ -121,7 +122,7 @@ export async function buildBff(options: BffOptions): Promise<FastifyInstance> {
       .send(await response.text());
   }
 
-  // What the browser may know: whether someone is signed in, and who. Never a token.
+  // What the browser may know: whether someone is signed in, and who. No token.
   app.get('/me', async (request, reply) => {
     const session = await sessionOf(request, reply);
     if (session === undefined) return reply;

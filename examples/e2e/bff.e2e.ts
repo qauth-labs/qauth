@@ -169,7 +169,10 @@ describe('the BFF', () => {
     expect(me.status).toBe(200);
     const body = (await me.json()) as Record<string, unknown>;
     expect(body['signedIn']).toBe(true);
-    expect(body['email']).toBe(user.email);
+    // The account signed up without proving its address (the overlay turns
+    // REQUIRE_VERIFIED_ACCOUNT off), and QAuth puts only a verified address in
+    // the ID token's `email`.
+    expect(body['email']).toBeUndefined();
     sub = body['sub'];
     expect(typeof sub).toBe('string');
   });

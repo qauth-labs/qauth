@@ -4,7 +4,10 @@
 // listens on RELAY_PORT on every address, and pipes each connection to the
 // listener unchanged, so the published port reaches it. QAuth checks every
 // admin call's DPoP proof against ADMIN_API_BASE_URL, never against the
-// address a request came in by, so the relay changes no rule.
+// address a request came in by. The relay does undo what the loopback rule is
+// for: every container on the Compose network, and the host's loopback, reach
+// the admin API over plain http. That is acceptable for this throwaway stack
+// only; never relay or publish a real server's admin listener this way.
 import { createConnection, createServer } from 'node:net';
 
 const listen = Number(process.env.RELAY_PORT ?? 3003);
