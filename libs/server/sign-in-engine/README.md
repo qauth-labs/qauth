@@ -337,10 +337,24 @@ lets the person switch (below).
   took meanwhile ends the transaction (`registration_conflict`; FiPA's `invalid_session`). No
   account exists before both the code and the password pass. The registration completes with
   `registered: true` and neither `amr` nor `authTime` (ADR-017 Decision 10).
-- **An address an account holds** is helped to sign in: rule 7's first factor, then rule 8 as for
-  any sign-in. An account whose address is not verified yet is verified once its password is
-  proved, since the same person proved the mailbox and the password. Until PRO-17 (#641) ends an
-  unclaimed account instead, that holds for one too.
+- **An unclaimed account's address** (PRO-17, #641; ADR-017 Decision 8) is mailed as a new one:
+  with `unclaimedAccounts`, the code's proof ends the account, and the registration goes on,
+  `new_password` next. The transaction names the account (`unclaimedProved`), and nothing is ended
+  until the new password passes: then `unclaimedAccounts.end` (`flow: 'register'`) ends it, just
+  before `registrations.create` writes the new account, so a person who leaves before the password
+  loses nothing (ADR-017 Decision 8, amended 2026-12-15). An account is unclaimed
+  (`SignInCandidate`'s `unclaimed`) when the password credential that names the address created
+  it, and neither its address nor the account was verified; an account a wallet, a passkey or an
+  upstream sign-in created never is. The end deletes the account and everything keyed to it, and
+  names the id the new account takes (`successor`), which `registrations.create` gets as `userId`:
+  a new `sub`, never linked to the old one. An end the port keeps (the account is no longer
+  unclaimed, or is not one a mailbox ends) leaves the address held, and the registration conflicts
+  (`registration_conflict`); one already gone (an earlier round ended it, and the write after it
+  failed) leaves the address free, and it is registered.
+- **An address another account holds** is helped to sign in: rule 7's first factor, then rule 8 as
+  for any sign-in. An account whose address is not verified yet is verified once its password is
+  proved, since the same person proved the mailbox and the password; so is an unclaimed one an
+  engine without `unclaimedAccounts` keeps.
 
 ## Password reset
 
@@ -362,12 +376,21 @@ goes upstream.
   reset proves no factor, so it can never satisfy them.
 - **The mailbox**: an 8-digit `email_code` with the purpose `recovery`, the same step for every
   address, in body and in timing. Only the mail tells them apart (`sendCode`'s `reset`: `account`
-  for an enabled account with a password and a verified address; `withheld` for every other
+  for an enabled account with a password and a verified address, or an unclaimed one the engine
+  ends; `withheld` for every other
   address, counted on every cap and never mailed). A code answered for a disabled user, an unknown
-  address, an account without a password or an unclaimed account (its address never verified) is
-  answered and counted as a wrong one: nothing of that user changes. An unclaimed account may be
-  someone else's squat on the address, and a reset would keep its `sub` (audited as
-  `account_unclaimed`): PRO-17 (#641) ends such an account at the first mailbox proof instead.
+  address, an account without a password or an unverified account the engine cannot end is
+  answered and counted as a wrong one: nothing of that user changes (audited as
+  `account_unclaimed`), since such an account may be someone else's squat on the address and a
+  reset would keep its `sub`.
+- **An unclaimed account** (PRO-17, #641) is mailed its code (`account`) when the engine has
+  `unclaimedAccounts` and `registrations`, and the right code's proof ends it, as a
+  registration's does. The reset then goes on as the registration of a new address: no other
+  authenticator is asked for, since the account that holds one ends with the new password, the
+  registration gate is not read (the reset's is), and once `new_password` with the purpose
+  `register` passes, the account is ended (`flow: 'reset'`) and the new one created with the
+  successor's id; it completes with `registered: true`. An end the port keeps ends the
+  transaction (`registration_conflict`).
   An account an operator verified (#1052) whose address was never proved is refused the same way
   (audited as `address_unproved`): the operator attested the account, not its address, so the
   mailbox holder need not be the person verified.
@@ -594,9 +617,6 @@ authenticator.
 - The policy has no storage yet: `NO_SECOND_FACTOR_POLICY` is the default until it has one.
 - A due password update in a transaction that holds no identifier (a discoverable passkey that
   proved the account by itself, #651) answers `redirect`: the mailbox code needs the identifier.
-- A registration for an unclaimed account (a password account whose address is not proved) is
-  helped to sign in to it; PRO-17 (#641) ends that account and registers the mailbox owner instead.
-  A reset of one is withheld (no mail, no change) until #641 applies the same rule there.
 - A recovery code stands in only after the first factor. A passkey-only account (PRO-30) has none
   before its passkey, so a code in place of that passkey waits for #655; such an account gets its
   set when it first proves the passkey, as every account with a factor beyond the password does.

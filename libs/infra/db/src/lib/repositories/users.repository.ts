@@ -374,6 +374,41 @@ export interface UsersRepository extends Omit<
    */
   deleteAccount(realmId: string, id: string, tx: DbClient): Promise<boolean>;
   /**
+   * Lock the account `id` of the realm and its password credential for
+   * `identifier` `FOR UPDATE` in `tx`, while the account is unclaimed (#641;
+   * ADR-017 Decision 8), through `users_lock_unclaimed` (migration 0104): its
+   * primary credential is that password, whose address no one proved, no
+   * operator verified it, and it is enabled, no service account's, holds no
+   * admin grant not revoked and owns no client a service account is bound
+   * to. Until `tx` ends nothing adds a row that refers to the account, and
+   * nothing verifies it, so what {@link endUnclaimed} removes is what the
+   * caller saw after the lock.
+   *
+   * @returns whether the account is unclaimed and now locked: `false` for an
+   *   unknown or malformed id, another realm's account, and an account that
+   *   is not unclaimed alike
+   */
+  lockUnclaimed(realmId: string, id: string, identifier: string, tx: DbClient): Promise<boolean>;
+  /**
+   * End the unclaimed account `id` of the realm (#641; ADR-017 Decision 8)
+   * through `users_end_unclaimed` (migration 0104): the API keys and clients
+   * it owns as a developer in the realm, then the account and, through the
+   * schema's cascades, everything that hangs off it. The function reads
+   * {@link lockUnclaimed}'s conditions again and deletes nothing for an
+   * account that does not meet them, whoever calls it. Call it after
+   * {@link lockUnclaimed} in the same transaction, once the account's
+   * sessions are ended.
+   *
+   * @returns the successor, a new `uuidv7()` the address's new account takes,
+   *   once it ended the account; `null` when it ended nothing
+   */
+  endUnclaimed(
+    realmId: string,
+    id: string,
+    identifier: string,
+    tx: DbClient
+  ): Promise<string | null>;
+  /**
    * A page of the realm's accounts for the admin API's list (#1322), newest
    * first by `created_at` and then `id`, kept by `filter`. Never another
    * realm's account.
@@ -702,6 +737,32 @@ export function createUsersRepository(defaultDb: DbClient): UsersRepository {
         sql`select "id" from "users_delete_account"(${realmId}::uuid, ${id}::uuid)`
       );
       return rows.length > 0;
+    },
+
+    async lockUnclaimed(
+      realmId: string,
+      id: string,
+      identifier: string,
+      tx: DbClient
+    ): Promise<boolean> {
+      if (!isUserIdShape(id)) return false;
+      const { rows } = await tx.execute<{ id: string }>(
+        sql`select "id" from "users_lock_unclaimed"(${realmId}::uuid, ${id}::uuid, ${identifier}::varchar)`
+      );
+      return rows.length > 0;
+    },
+
+    async endUnclaimed(
+      realmId: string,
+      id: string,
+      identifier: string,
+      tx: DbClient
+    ): Promise<string | null> {
+      if (!isUserIdShape(id)) return null;
+      const { rows } = await tx.execute<{ id: string; successor: string }>(
+        sql`select "id", "successor" from "users_end_unclaimed"(${realmId}::uuid, ${id}::uuid, ${identifier}::varchar)`
+      );
+      return rows[0]?.successor ?? null;
     },
 
     async pageForAdmin(

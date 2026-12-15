@@ -1,9 +1,9 @@
 ---
 title: Accounts
-description: How an admin lists, invites, edits, disables and enables accounts through the admin API, how to disable a user account and enable it again with the operator tool, what disabling ends at once and for good, what suspending a client or disabling a realm ends, how an operator verifies an account that cannot confirm its address, and how an admin deletes an account.
+description: How an admin lists, invites, edits, disables and enables accounts through the admin API, how to disable a user account and enable it again with the operator tool, what disabling ends at once and for good, what suspending a client or disabling a realm ends, how an operator verifies an account that cannot confirm its address, what ends an unclaimed account, and how an admin deletes an account.
 sidebar:
   order: 13
-lastVerified: '2026-12-14'
+lastVerified: '2026-12-15'
 ---
 
 An operator disables an account to stop whoever holds it, for example after
@@ -572,6 +572,71 @@ During a rolling upgrade from 0.2, a node of 0.2 does not read the
 verification: it still asks the account for its mailbox code. Verify accounts
 once every node runs this release.
 
+## Unclaimed accounts
+
+An unclaimed account is a password account nobody has confirmed: its password
+created it, nobody ever proved its address with a mailed code or link, and no
+operator [verified](#verify-an-account) it. Anyone may have created it, the
+address's owner or someone else. Its address belongs to whoever proves the
+mailbox first ([ADR-017](/reference/records/adr/017-first-party-login/),
+Decision 8; [#641](https://github.com/qauth-labs/qauth/issues/641)).
+
+The first proof of the address's mailbox on the hosted pages ends the account:
+the 8-digit code of a [registration](/integrate/oauth-flow/#registration-promptcreate)
+of the address, or of a [password reset](/integrate/oauth-flow/#password-reset).
+The person who proved it then sets a password, and once it passes the account is
+ended, just before the new one is written. In one transaction, the end:
+
+- ends every session of the account, and queues one back-channel logout token
+  per session to every client it signed in to that has a back-channel logout
+  URI, for the account's old `sub`;
+- deletes the account and everything keyed to it: its credentials of every
+  kind, recovery codes, consents, attributes, refresh tokens, unredeemed codes
+  and sessions, and the clients and API keys it owns as a developer;
+- keeps the account's audit rows, with its id;
+- records `client.deleted` for each client it deleted and
+  `user.unclaimed_ended`, which names the ended account and `successor`, the
+  id of the new account. Shared Signals receivers get the end as RISC
+  `account-purged` about the old account.
+
+The person who proved the mailbox gets a new account with a new `sub`, never
+linked to the old one. The realm's sign-up switch does not apply: a reset goes
+on as a registration all the same. If the person leaves before the password
+passes, nothing is ended: the old account stays as it was, and the next proof
+of the mailbox ends it.
+
+Some accounts are never ended this way, whatever their address's proof:
+
+- an account an admin made, or one a wallet, a passkey or an upstream provider
+  created, even when a password was added later;
+- an account an operator verified, which claims it;
+- a disabled account, a service account, an account with a live admin grant,
+  and one that owns a client a service account is bound to.
+
+Until its address is proved, an unclaimed account cannot use its account
+page: `/ui/account` and every form on it answer `403`. No passkey and no
+authenticator app binds to it. The owner signs in and enters the code mailed
+to the address, which confirms the account and claims it, or verifies the
+address by its link. A sign-in mails that code only while the realm requires
+verified accounts (`accounts.requireVerifiedAccount`, on by default); in a
+realm that does not, an operator [verifies](#verify-an-account) the accounts
+to keep.
+
+To list a realm's unclaimed accounts, and the clients each one owns:
+
+```sql
+SELECT u.id, c.external_sub AS address, u.created_at,
+       (SELECT count(*) FROM oauth_clients o WHERE o.developer_id = u.id) AS clients
+  FROM users u
+  JOIN user_credentials c ON c.user_id = u.id
+ WHERE u.realm_id = '<realm id>'
+   AND u.enabled
+   AND u.operator_verified_at IS NULL
+   AND c.provider_type = 'password'
+   AND c.is_primary
+   AND c.credential_data -> 'email_verified' IS DISTINCT FROM 'true'::jsonb;
+```
+
 ## Delete an account
 
 An admin deletes an account through the admin API's `users.delete`
@@ -594,7 +659,8 @@ The deletion is immediate and cannot be undone. In one transaction, it:
 - records the admin events: a `user.session_revoked` for each session it
   ended, then `user.deleted`, the admin as their actor, and the call's audit
   row, which keeps the account's id, its creation time and the id and type of
-  each credential, never an address.
+  each credential, never an address. The account's earlier rows in
+  `audit_logs` keep its id too (from migration 0104).
 
 The browser that held the account's session signs in again at the next
 authorization request: no app is signed in to without a prompt.

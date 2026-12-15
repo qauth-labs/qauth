@@ -298,7 +298,7 @@ Table "refresh_tokens" {
 
 Table "audit_logs" {
   "id" uuid [pk, default: `uuidv7()`]
-  "user_id" uuid [ref: > users.id, note: "Nullable for system events"]
+  "user_id" uuid [note: "Nullable for system events; a plain id since migration 0104, kept when the user is deleted"]
   "oauth_client_id" uuid [ref: > oauth_clients.id, note: "Nullable for system events"]
   "event" varchar(100) [not null, note: "e.g., 'user.login', 'user.register', 'token.issued'"]
   "event_type" "audit_event_type" [not null]

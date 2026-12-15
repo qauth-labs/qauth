@@ -331,6 +331,21 @@ describe('the grants map (#498)', () => {
     }
   });
 
+  it("gives web the end of an unclaimed account through 0104's two functions, never a table delete of an account (#641)", () => {
+    expect(FUNCTION_GRANTS['"users_lock_unclaimed"(uuid, uuid, varchar)']).toEqual(['web']);
+    expect(FUNCTION_GRANTS['"users_end_unclaimed"(uuid, uuid, varchar)']).toEqual(['web']);
+    // The account, the clients and the keys it owns as a developer go through
+    // the function alone.
+    for (const table of ['users', 'oauth_clients', 'api_keys']) {
+      expect(privilegesOf('web', table), table).not.toContain('DELETE');
+    }
+    // What the sessions repository's `revokeForUser` runs before it, as the
+    // admin's deletion runs it, and the events it records.
+    expect(privilegesOf('web', 'sessions')).toContain('UPDATE');
+    expect(privilegesOf('web', 'session_clients')).toContain('DELETE');
+    expect(privilegesOf('web', 'events')).toEqual(['INSERT']);
+  });
+
   it('gives admin the credential functions of 0100 and a recovery-code summary, never a secret or a table write (#1323)', () => {
     for (const signature of [
       '"users_issue_setup_link"(uuid, uuid, varchar, varchar, bytea, bigint, bigint)',

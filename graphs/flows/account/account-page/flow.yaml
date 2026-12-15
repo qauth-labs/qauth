@@ -128,44 +128,44 @@ initial: idle
 states:
   idle:
     title: Wait for a page load or a ceremony post
-    source: apps/auth-server/src/app/routes/ui/account.ts:100
+    source: apps/auth-server/src/app/routes/ui/account.ts:101
     on:
       OPEN_OVERVIEW:
         target: resolvingSession
         effect: [openOverview]
         say: 'GET /ui/account'
-        source: apps/auth-server/src/app/routes/ui/account.ts:227
+        source: apps/auth-server/src/app/routes/ui/account.ts:254
       OPEN_PASSWORD:
         target: resolvingSession
         effect: [openPasswordPage]
         say: 'GET /ui/account/password'
-        source: apps/auth-server/src/app/routes/ui/account.ts:259
+        source: apps/auth-server/src/app/routes/ui/account.ts:287
       REAUTHENTICATE:
         target: checkingOrigin
         effect: [askReauthenticate]
         say: 'POST /ui/account/reauthenticate: "Confirm it''s you", with the page to come back to'
-        source: apps/auth-server/src/app/routes/ui/account.ts:355
+        source: apps/auth-server/src/app/routes/ui/account.ts:384
       ADD_PASSKEY:
         target: checkingOrigin
         effect: [askPasskey]
         say: 'POST /ui/account/passkeys/add'
-        source: apps/auth-server/src/app/routes/ui/account.ts:382
+        source: apps/auth-server/src/app/routes/ui/account.ts:411
       SET_UP_TOTP:
         target: checkingOrigin
         effect: [askTotp]
         say: 'POST /ui/account/totp/setup'
-        source: apps/auth-server/src/app/routes/ui/account.ts:497
+        source: apps/auth-server/src/app/routes/ui/account.ts:526
       LINK:
         target: checkingOrigin
         effect: [askLink]
         say: 'POST /ui/account/linked-accounts/link, with the provider'
-        source: apps/auth-server/src/app/routes/ui/account.ts:708
+        source: apps/auth-server/src/app/routes/ui/account.ts:737
 
   # The page loads
 
   resolvingSession:
     title: Read the browser session of the cookie
-    source: apps/auth-server/src/app/routes/ui/account.ts:240
+    source: apps/auth-server/src/app/routes/ui/account.ts:267
     invoke: { external: browserSessionStore }
     on:
       DONE:
@@ -177,12 +177,12 @@ states:
 
   decidingPage:
     title: Sign a browser with no session in first
-    source: apps/auth-server/src/app/routes/ui/account.ts:241
+    source: apps/auth-server/src/app/routes/ui/account.ts:268
     always:
       - guard: noSession
         target: startingSignIn
         say: 'no live session'
-        source: apps/auth-server/src/app/routes/ui/account.ts:242
+        source: apps/auth-server/src/app/routes/ui/account.ts:269
       - target: readingOverview
         say: 'a live session'
 
@@ -222,7 +222,7 @@ states:
 
   choosingPage:
     title: Show the overview, or the password form of an account that has one
-    source: apps/auth-server/src/app/routes/ui/account.ts:278
+    source: apps/auth-server/src/app/routes/ui/account.ts:306
     always:
       - guard: opensOverview
         target: overview_shown
@@ -230,7 +230,7 @@ states:
       - guard: noPassword
         target: not_found.no_password
         say: 'an account with no password has none to change'
-        source: apps/auth-server/src/app/routes/ui/account.ts:279
+        source: apps/auth-server/src/app/routes/ui/account.ts:307
       - target: password_form_shown
         say: 'the password form'
 
@@ -238,18 +238,18 @@ states:
 
   checkingOrigin:
     title: Refuse a post from another site
-    source: apps/auth-server/src/app/routes/ui/account.ts:175
+    source: apps/auth-server/src/app/routes/ui/account.ts:198
     always:
       - guard: foreignOrigin
         target: forbidden.foreign_origin
         say: 'not from a page of the realm origin'
-        source: apps/auth-server/src/app/routes/ui/account.ts:94
+        source: apps/auth-server/src/app/routes/ui/account.ts:95
       - target: resolvingPostSession
         say: 'from a page of the realm origin'
 
   resolvingPostSession:
     title: Read the browser session of the cookie
-    source: apps/auth-server/src/app/routes/ui/account.ts:186
+    source: apps/auth-server/src/app/routes/ui/account.ts:209
     invoke: { external: browserSessionStore }
     on:
       DONE:
@@ -261,7 +261,7 @@ states:
 
   checkingPostSession:
     title: Send a post with no session to the overview, which signs the person in
-    source: apps/auth-server/src/app/routes/ui/account.ts:187
+    source: apps/auth-server/src/app/routes/ui/account.ts:210
     always:
       - guard: noSession
         target: see_other.no_session
@@ -283,7 +283,7 @@ states:
 
   checkingCsrf:
     title: Refuse a form without the session's CSRF value
-    source: apps/auth-server/src/app/routes/ui/account.ts:192
+    source: apps/auth-server/src/app/routes/ui/account.ts:215
     always:
       - guard: wrongCsrf
         target: forbidden.csrf
@@ -298,7 +298,7 @@ states:
       - guard: reauthenticating
         target: startingCeremony
         say: '"Confirm it''s you" needs nothing more'
-        source: apps/auth-server/src/app/routes/ui/account.ts:374
+        source: apps/auth-server/src/app/routes/ui/account.ts:403
       - guard: addingPasskey
         target: checkingPasskeys
         say: 'a passkey'
@@ -310,7 +310,7 @@ states:
 
   checkingPasskeys:
     title: Offer a passkey only while passkeys are on
-    source: apps/auth-server/src/app/routes/ui/account.ts:398
+    source: apps/auth-server/src/app/routes/ui/account.ts:427
     always:
       - guard: passkeysOff
         target: not_found.passkeys_off
@@ -320,7 +320,7 @@ states:
 
   readingTotp:
     title: Read whether the account holds an authenticator app
-    source: apps/auth-server/src/app/routes/ui/account.ts:513
+    source: apps/auth-server/src/app/routes/ui/account.ts:542
     invoke: { action: UserCredential.findAllByUserId }
     on:
       DONE:
@@ -332,7 +332,7 @@ states:
 
   checkingTotp:
     title: Set up one authenticator app at a time
-    source: apps/auth-server/src/app/routes/ui/account.ts:514
+    source: apps/auth-server/src/app/routes/ui/account.ts:543
     always:
       - guard: totpHeld
         target: conflict.totp_held
@@ -342,7 +342,7 @@ states:
 
   readingProviders:
     title: Read the providers the account may link
-    source: apps/auth-server/src/app/routes/ui/account.ts:724
+    source: apps/auth-server/src/app/routes/ui/account.ts:753
     invoke: { external: upstreamProviderCatalog }
     on:
       DONE:
@@ -354,7 +354,7 @@ states:
 
   checkingProvider:
     title: Link only a provider the account may link
-    source: apps/auth-server/src/app/routes/ui/account.ts:725
+    source: apps/auth-server/src/app/routes/ui/account.ts:754
     always:
       - guard: otherProvider
         target: not_found.provider
@@ -393,7 +393,7 @@ states:
       authenticator app that another session's sign-in bound is shown first, as an alert with its time and a "Not
       you? Remove it" form, which removes it with the password alone while it is new (account.account-page-changes);
       each new one's row says until when it is new (#1064).
-    source: apps/auth-server/src/app/routes/ui/account.ts:246
+    source: apps/auth-server/src/app/routes/ui/account.ts:273
     response:
       status: 200
       headers:
@@ -406,7 +406,7 @@ states:
   password_form_shown:
     type: final
     title: Show the "change your password" form
-    source: apps/auth-server/src/app/routes/ui/account.ts:282
+    source: apps/auth-server/src/app/routes/ui/account.ts:310
     response:
       status: 200
       headers:
@@ -417,7 +417,7 @@ states:
   not_found.no_password:
     type: final
     title: Say the account has no password to change
-    source: apps/auth-server/src/app/routes/ui/account.ts:280
+    source: apps/auth-server/src/app/routes/ui/account.ts:308
     response:
       status: 404
       headers:
@@ -427,7 +427,7 @@ states:
   sign_in_required.no_session:
     type: final
     title: Send the browser through a sign-in that comes back to the page
-    source: apps/auth-server/src/app/routes/ui/account.ts:242
+    source: apps/auth-server/src/app/routes/ui/account.ts:269
     response:
       status: 303
       headers:
@@ -438,7 +438,7 @@ states:
     type: final
     title: Send a post with no session to the overview
     description: Nothing is read or changed; the overview signs the person in.
-    source: apps/auth-server/src/app/routes/ui/account.ts:189
+    source: apps/auth-server/src/app/routes/ui/account.ts:212
     response:
       status: 303
       headers:
@@ -448,7 +448,7 @@ states:
     type: final
     title: Refuse a post from another site
     description: request.csrf_rejected is recorded with the form account.
-    source: apps/auth-server/src/app/routes/ui/account.ts:183
+    source: apps/auth-server/src/app/routes/ui/account.ts:206
     response:
       status: 403
       headers:
@@ -459,7 +459,7 @@ states:
     type: final
     title: Refuse a form without the session's CSRF value
     description: request.csrf_rejected is recorded with the form account, for the session's account.
-    source: apps/auth-server/src/app/routes/ui/account.ts:193
+    source: apps/auth-server/src/app/routes/ui/account.ts:216
     response:
       status: 403
       headers:
@@ -469,7 +469,7 @@ states:
   not_found.passkeys_off:
     type: final
     title: Refuse a passkey while passkeys are off
-    source: apps/auth-server/src/app/routes/ui/account.ts:398
+    source: apps/auth-server/src/app/routes/ui/account.ts:427
     response:
       status: 404
       headers:
@@ -479,7 +479,7 @@ states:
   conflict.totp_held:
     type: final
     title: Refuse a second authenticator app
-    source: apps/auth-server/src/app/routes/ui/account.ts:515
+    source: apps/auth-server/src/app/routes/ui/account.ts:544
     response:
       status: 409
       headers:
@@ -489,7 +489,7 @@ states:
   not_found.provider:
     type: final
     title: Refuse a provider the account may not link
-    source: apps/auth-server/src/app/routes/ui/account.ts:726
+    source: apps/auth-server/src/app/routes/ui/account.ts:755
     response:
       status: 404
       headers:
@@ -503,7 +503,7 @@ states:
       The ceremony page of the interaction; for a link, the route that starts the provider in it. When the ceremony
       finishes, the browser comes back to the account page with the notice of its intent (confirmed, passkey, totp,
       linked), signed in with a new session; a cancel comes back with none.
-    source: apps/auth-server/src/app/routes/ui/account.ts:160
+    source: apps/auth-server/src/app/routes/ui/account.ts:183
     response:
       status: 303
       headers:
@@ -523,28 +523,28 @@ assertions:
   - id: no-ceremony-from-another-site
     never: 'ceremonyStarted and foreignOrigin'
     say: 'A post from another site starts no ceremony'
-    source: apps/auth-server/src/app/routes/ui/account.ts:175
+    source: apps/auth-server/src/app/routes/ui/account.ts:198
   - id: no-ceremony-without-the-csrf-value
     never: 'ceremonyStarted and wrongCsrf'
     say: "A post without the session's CSRF value starts no ceremony"
-    source: apps/auth-server/src/app/routes/ui/account.ts:192
+    source: apps/auth-server/src/app/routes/ui/account.ts:215
   - id: no-ceremony-without-a-session
     never: 'ceremonyStarted and noSession'
     say: 'A post with no session starts no ceremony: only a page load starts a sign-in'
-    source: apps/auth-server/src/app/routes/ui/account.ts:187
+    source: apps/auth-server/src/app/routes/ui/account.ts:210
   - id: no-sign-in-for-a-session
     never: 'signInStarted and not noSession'
     say: 'A browser with a live session is shown the page, not sent to sign in'
-    source: apps/auth-server/src/app/routes/ui/account.ts:241
+    source: apps/auth-server/src/app/routes/ui/account.ts:268
   - id: no-passkey-while-off
     never: 'ceremonyStarted and addingPasskey and passkeysOff'
     say: 'No passkey ceremony starts while passkeys are off'
-    source: apps/auth-server/src/app/routes/ui/account.ts:398
+    source: apps/auth-server/src/app/routes/ui/account.ts:427
   - id: one-authenticator-app
     never: 'ceremonyStarted and settingUpTotp and totpHeld'
     say: 'No set-up starts for an account that holds an authenticator app'
-    source: apps/auth-server/src/app/routes/ui/account.ts:514
+    source: apps/auth-server/src/app/routes/ui/account.ts:543
   - id: no-link-to-another-provider
     never: "ceremonyStarted and request == 'link' and otherProvider"
     say: 'A link starts only for a provider the realm offers and the account holds no identity of'
-    source: apps/auth-server/src/app/routes/ui/account.ts:725
+    source: apps/auth-server/src/app/routes/ui/account.ts:754

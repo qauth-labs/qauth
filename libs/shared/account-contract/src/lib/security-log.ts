@@ -195,6 +195,8 @@ export const NOT_IN_SECURITY_LOG: Readonly<Record<string, string>> = {
     'An operator’s attestation of the account, recorded in the admin events; it changes no credential.',
   'user.deleted':
     'An admin’s deletion of the account, recorded in the admin events; the account and its log are gone.',
+  'user.unclaimed_ended':
+    'The end of an unclaimed account at another person’s first proof of its mailbox (#641): the account and its log are gone, and the new account of the address is never linked to it.',
   'user.account_set_up':
     'The first set-up of an account an admin created, before it ever signed in: a passkey set up so is the `credential_added` entry (`user.credential_added`), and a first password, like a registration’s, has none.',
   'user.agent_ownership_refused':

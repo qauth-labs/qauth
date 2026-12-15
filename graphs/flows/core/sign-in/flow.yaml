@@ -1096,7 +1096,7 @@ states:
       One subject per transaction: a different identifier, or a factor of another user once one is proven, ends it.
       The transport discards it; the FiPA endpoint answers invalid_session. The Interaction API starts the sign-in
       again at its first step, with the notice subject_mismatch (#1081).
-    source: libs/server/sign-in-engine/src/lib/engine.ts:452
+    source: libs/server/sign-in-engine/src/lib/engine.ts:463
     response:
       kind: refused
       body: { reason: transaction_ended, transaction: null, cause: subject_mismatch }
@@ -1119,7 +1119,7 @@ states:
       again; the email-code ladder counts on across transactions. The first step's read carries the notice
       code_burned for the fifth wrong code, subject_mismatch for an address that now names another account, and
       expired for a disabled account (#1081): no notice says what became of an account.
-    source: libs/server/sign-in-engine/src/lib/engine.ts:452
+    source: libs/server/sign-in-engine/src/lib/engine.ts:463
     response:
       kind: refused
       body:

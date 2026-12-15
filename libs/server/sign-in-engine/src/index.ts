@@ -156,6 +156,9 @@ export {
   type TotpEnrolmentStart,
   type TotpSetupCheck,
   type TotpVerification,
+  type UnclaimedAccountEnd,
+  type UnclaimedAccountOutcome,
+  type UnclaimedAccounts,
   type UpstreamProviderDirectory,
   type UpstreamProviderEntry,
 } from './lib/ports';

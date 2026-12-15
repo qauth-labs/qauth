@@ -98,6 +98,7 @@ import {
   type TotpCredentials,
   type TotpDisplay,
   type TotpEnrolmentStart,
+  type UnclaimedAccounts,
   type UpstreamProviderDirectory,
   type UpstreamProviderEntry,
 } from './ports';
@@ -317,6 +318,16 @@ export interface SignInEngineDependencies {
    * redirect.
    */
   readonly resets?: AccountResets;
+  /**
+   * The end of an unclaimed account at the first mailbox proof (#641;
+   * ADR-017 Decision 8). With it and `registrations`, the code a
+   * registration or a reset mails proves the address of an unclaimed
+   * account, ends that account, and the transaction goes on as the
+   * registration of a new address. Without it an unclaimed account is kept:
+   * a registration helps whoever holds it sign in, and a reset of it is
+   * withheld (`account_unclaimed`).
+   */
+  readonly unclaimedAccounts?: UnclaimedAccounts;
   /**
    * The accounts' session epochs (#642): a transaction that proved an account
    * and began before that account's last reset ends at its next round.
@@ -2561,11 +2572,14 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
      *    account holds the address; a disabled user's gets none, and every
      *    code answered for it is answered as a wrong one, so nothing of that
      *    user changes.
-     * 2. Then, with no account holding the address, `new_password` with the
-     *    purpose `register`: the realm's password policy and its breach list,
-     *    as for every new password. Once it passes, the account is created in
-     *    one write; an address another account took meanwhile ends the
-     *    transaction (`registration_conflict`).
+     * 2. An unclaimed account that holds the address is ended by that proof
+     *    (#641; ADR-017 Decision 8, PRO-17), and the address is registered
+     *    as a new one. Any other account that holds it is kept, and the
+     *    person is helped to sign in.
+     * 3. Then `new_password` with the purpose `register`
+     *    ({@link registerAddress}): once it passes, the unclaimed account is
+     *    ended ({@link UnclaimedAccounts.end}) and the address's account
+     *    created.
      *
      * No account exists before both pass. The registration completes with no
      * `amr` and no `auth_time` (ADR-017 Decision 10).
@@ -2584,9 +2598,11 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
           address: identifier,
           afterFirstFactor: false,
           beforeFirst: reserveRegistrationStart,
+          // An unclaimed account's address is mailed as a new one: its
+          // proof ends that account and creates the owner's (#641).
           registration: async () => {
             const candidate = await readCandidate();
-            if (candidate === null) return 'new_address';
+            if (candidate === null || endable(candidate)) return 'new_address';
             return candidate.enabled ? 'account_exists' : 'withheld';
           },
           refuses: async () => {
@@ -2597,27 +2613,124 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
         if ('result' in answered) return answered.result;
         await codeTaken(answered.params);
       }
-      // An account holds the address: the person is helped to sign in to it
-      // (ADR-017 Decision 8). An unclaimed one, too, until PRO-17 (#641) ends
-      // it instead; its address is verified once its password is proved.
-      if ((await readCandidate()) !== null) return null;
+      if (state.transaction.unclaimedProved === undefined) {
+        // An account holds the address: the person is helped to sign in to
+        // it (ADR-017 Decision 8), its address verified once its password is
+        // proved. An unclaimed one is ended instead (PRO-17, #641), once the
+        // new password passes, and the registration goes on.
+        const candidate = await readCandidate();
+        if (candidate !== null) {
+          if (!endable(candidate)) return null;
+          state.transaction = {
+            ...state.transaction,
+            unclaimedProved: { userId: candidate.userId },
+          };
+        }
+      }
+      return registerAddress(registrations, updates, identifier);
+    };
+
+    /**
+     * Whether `candidate` is an unclaimed account a mailbox proof ends here
+     * (#641; ADR-017 Decision 8): an enabled one, while this engine can both
+     * end it and register the address's new account.
+     */
+    const endable = (candidate: SignInCandidate | null): boolean =>
+      candidate !== null &&
+      candidate.enabled &&
+      candidate.unclaimed === true &&
+      !candidate.addressProved &&
+      deps.unclaimedAccounts !== undefined &&
+      deps.registrations !== undefined;
+
+    /**
+     * End the unclaimed account `userId`, whose address the transaction
+     * proved (#641; ADR-017 Decision 8): the id of the address's new account
+     * once it is gone, or `null` when the port kept it (no longer unclaimed,
+     * not one a mailbox ends, or already gone), with nothing written.
+     */
+    const endUnclaimed = async (userId: string, identifier: string): Promise<string | null> => {
+      const port = deps.unclaimedAccounts;
+      const flow = state.transaction.flow;
+      if (port === undefined || (flow !== 'register' && flow !== 'reset')) {
+        throw new Error(
+          'sign-in engine: an unclaimed account ended outside a registration or a reset'
+        );
+      }
+      const outcome = await fromStore('unclaimedAccounts', () =>
+        port.end({ realmId, clientId, userId, identifier, flow })
+      );
+      if (outcome?.kind === 'kept') return null;
+      if (
+        outcome?.kind !== 'ended' ||
+        typeof outcome.successor !== 'string' ||
+        outcome.successor.length === 0 ||
+        outcome.successor.length > 64 ||
+        outcome.successor === userId
+      ) {
+        throw new SignInStoreUnavailableError('unclaimedAccounts', new Error('not an end'));
+      }
+      return outcome.successor;
+    };
+
+    /**
+     * The registration of an address whose mailbox the transaction proved
+     * and no account holds (#640), or whose unclaimed account its proof ends
+     * (#641): `new_password` with the purpose `register`, the realm's
+     * password policy and its breach list, as for every new password. Once
+     * it passes, the unclaimed account is ended, and the account is created
+     * in one write, with the id the end named for it. Only then: a person
+     * who leaves before the password loses nothing, and the address is never
+     * free for long. An account the end kept, or one that took the address
+     * between the last read and the write, ends the transaction
+     * (`registration_conflict`). A registration reads the address's holder
+     * again on every round: an unclaimed account that took the address after
+     * the proof is named and ended like any other, since this transaction
+     * proved the mailbox (ADR-017 Decision 8), and a claimed one sends the
+     * person to sign in. An unclaimed account already gone (an earlier round of this transaction
+     * ended it, and the write after it failed) leaves the address free to
+     * register. It completes with no `amr` and no `auth_time` (ADR-017
+     * Decision 10).
+     */
+    const registerAddress = async (
+      registrations: AccountRegistrations,
+      updates: PasswordUpdates,
+      identifier: string
+    ): Promise<RoundResult> => {
       const asked = await askNewPassword(
         updates,
         identifier,
         'register',
         async (password, normalization) => {
+          const proved = state.transaction.unclaimedProved;
+          const successor =
+            proved === undefined
+              ? undefined
+              : ((await endUnclaimed(proved.userId, identifier)) ?? undefined);
           const created = await fromStore('registrations', () =>
-            registrations.create({ realmId, clientId, identifier, password, normalization })
+            registrations.create({
+              realmId,
+              clientId,
+              identifier,
+              password,
+              normalization,
+              ...(successor === undefined ? {} : { userId: successor }),
+            })
           );
           if (created?.kind === 'conflict') return ended('new_password', 'registration_conflict');
           if (
             created?.kind !== 'created' ||
             typeof created.userId !== 'string' ||
-            created.userId.length === 0
+            created.userId.length === 0 ||
+            (successor !== undefined && created.userId !== successor)
           ) {
             throw new SignInStoreUnavailableError('registrations', new Error('not a registration'));
           }
-          state.transaction = { ...state.transaction, subject: created.userId };
+          state.transaction = {
+            ...state.transaction,
+            subject: created.userId,
+            unclaimedProved: undefined,
+          };
           return null;
         }
       );
@@ -2933,7 +3046,11 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
      * 2. The mailbox: an 8-digit `recovery` code, the same step for every
      *    address. Only an enabled account with a password is mailed; for any
      *    other address a right code is answered exactly as a wrong one, so
-     *    nothing of a disabled user changes. A right code fixes the account.
+     *    nothing of a disabled user changes. A right code fixes the account,
+     *    or, when it is unclaimed (#641; ADR-017 Decision 8), the account its
+     *    proof ends: the reset then goes on as the registration of a new
+     *    address, its `new_password` next ({@link registerAddress}), which
+     *    ends it once the password passes.
      * 3. Any other authenticator the account holds, a disabled one included:
      *    proved before a new password, never an email code in its place. With
      *    none the transport can serve, the person goes on elsewhere (on the
@@ -2990,9 +3107,9 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
       /**
        * Whether `candidate` is mailed and reset: an enabled account with a
        * password whose address was proved. An unclaimed account (an address
-       * never proved, ADR-017 Decision 8) is not: a reset would keep a `sub`
-       * someone other than the mailbox owner may have created, until #641
-       * ends such an account at this proof. Nor is an account an operator
+       * never proved, ADR-017 Decision 8) is not: a reset would hand the
+       * mailbox owner a `sub` someone else may have created. Its proof ends
+       * it instead ({@link endable}, #641). Nor is an account an operator
        * verified whose address was never proved (#1052): the operator
        * attested the account, not the address.
        */
@@ -3008,22 +3125,48 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
           length: emailCodeLength(RECOVERY, { afterPassword: false }),
           address: identifier,
           afterFirstFactor: false,
-          reset: async () => (resettable(await readCandidate()) ? 'account' : 'withheld'),
+          reset: async () => {
+            const candidate = await readCandidate();
+            return resettable(candidate) || endable(candidate) ? 'account' : 'withheld';
+          },
           refuses: async () => {
             taken.candidate = await readCandidate();
             const { candidate } = taken;
             if (candidate === null || candidate.password === null) return 'invalid_credentials';
             if (!candidate.enabled) return 'account_disabled';
-            if (candidate.addressProved) return null;
+            if (candidate.addressProved || endable(candidate)) return null;
             return candidate.verified ? 'address_unproved' : 'account_unclaimed';
           },
         });
         if ('result' in answered) return answered.result;
         const { candidate } = taken;
-        if (!resettable(candidate))
+        if (resettable(candidate)) {
+          state.transaction = { ...state.transaction, subject: candidate.userId };
+          await codeTaken(answered.params);
+        } else if (taken.candidate !== null && endable(taken.candidate)) {
+          // `taken.candidate`: `resettable` is a guard, and its `false` narrows
+          // `candidate` to `null`, though an unclaimed account is one too.
+          // The first mailbox proof of an unclaimed account ends it (#641;
+          // ADR-017 Decision 8): the reset goes on as the registration of a
+          // new address, which no registration gate stops, and no other
+          // authenticator is asked for, since the account that holds one
+          // ends with the new password. One the end keeps is reset no more
+          // than before: its registration conflicts.
+          await codeTaken(answered.params);
+          state.transaction = {
+            ...state.transaction,
+            unclaimedProved: { userId: taken.candidate.userId },
+          };
+        } else {
           throw new Error('sign-in engine: a reset code taken for nobody');
-        state.transaction = { ...state.transaction, subject: candidate.userId };
-        await codeTaken(answered.params);
+        }
+      }
+      if (state.transaction.unclaimedProved !== undefined) {
+        const { registrations } = deps;
+        if (registrations === undefined) {
+          throw new Error('sign-in engine: an unclaimed account ended without its registration');
+        }
+        return registerAddress(registrations, updates, identifier);
       }
 
       const subject = state.transaction.subject;
@@ -4068,7 +4211,11 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
         state.transaction = { ...state.transaction, passkeyEnrolment: undefined };
         return refuseEnrolment();
       }
-      if (reason === 'account_disabled' || reason === 'subject_mismatch') {
+      if (
+        reason === 'account_disabled' ||
+        reason === 'subject_mismatch' ||
+        reason === 'account_unclaimed'
+      ) {
         state.transaction = { ...state.transaction, passkeyEnrolment: undefined };
         return ended('webauthn_create', reason);
       }
@@ -4143,7 +4290,11 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
       }
       const reason = binding?.kind === 'refused' ? binding.reason : undefined;
       if (reason === 'credential_exists') return refuseRebind();
-      if (reason === 'account_disabled' || reason === 'subject_mismatch') {
+      if (
+        reason === 'account_disabled' ||
+        reason === 'subject_mismatch' ||
+        reason === 'account_unclaimed'
+      ) {
         return ended('webauthn_create', reason);
       }
       throw new SignInStoreUnavailableError('passkeys', new Error('not a binding'));

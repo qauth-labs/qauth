@@ -13,14 +13,15 @@ import {
   type WebAuthnRawClaims,
   WebAuthnRejection,
 } from '@qauth-labs/fastify-plugin-federation';
-import type {
-  AccountRegistration,
-  AccountRegistrations,
-  PasskeyAssertion,
-  PasskeyBinding,
-  PasskeyCeremonies,
-  PasskeyRegistration,
-  PasskeyRegistrationStart,
+import {
+  accountClaimed,
+  type AccountRegistration,
+  type AccountRegistrations,
+  type PasskeyAssertion,
+  type PasskeyBinding,
+  type PasskeyCeremonies,
+  type PasskeyRegistration,
+  type PasskeyRegistrationStart,
 } from '@qauth-labs/fastify-plugin-sign-in-engine';
 import { BadRequestError, UniqueConstraintError } from '@qauth-labs/shared-errors';
 import { DISPLAY_TEXT_PATTERN } from '@qauth-labs/shared-interaction-contract';
@@ -405,6 +406,15 @@ export function createServerPasskeys(
       const user = await fastify.repositories.users.findById(realmId, userId);
       if (user === undefined || !user.enabled) {
         return { kind: 'refused', reason: 'account_disabled' };
+      }
+      // No passkey binds to an unclaimed account (#641; ADR-017 Decision 8):
+      // the first proof of its address's mailbox ends it. The engine offers
+      // none to it; this holds whatever the offer was.
+      const holdings = (await credentials.findAllByUserId(userId)).filter(
+        (row) => row.realmId === realmId
+      );
+      if (!accountClaimed(user, holdings)) {
+        return { kind: 'refused', reason: 'account_unclaimed' };
       }
       // A passkey bound after a sign-in that proved only the password is new
       // for the realm's window (#1064; ADR-017 Decision 8, amended 2026-11-12).

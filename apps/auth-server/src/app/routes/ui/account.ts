@@ -1,4 +1,5 @@
 import type { BrowserSession } from '@qauth-labs/fastify-plugin-sessions';
+import { accountUnclaimed } from '@qauth-labs/fastify-plugin-sign-in-engine';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
@@ -151,6 +152,28 @@ export default async function (fastify: FastifyInstance) {
     );
   const notFound = (reply: FastifyReply) =>
     message(reply, 404, 'Not found', 'That is not part of your account any more.');
+  /**
+   * Whether the session's account is unclaimed (#641; ADR-017 Decision 8): a
+   * password account nobody verified, which the first proof of its address's
+   * mailbox ends. Its account page is closed to it: nothing it holds is
+   * shown, and no change, factor or link is made to it.
+   */
+  const unclaimed = async (session: BrowserSession): Promise<boolean> => {
+    const user = await fastify.repositories.users.findById(session.realmId, session.userId);
+    // The session was read for an enabled account a moment ago.
+    if (user === undefined) return true;
+    const held = (await fastify.repositories.userCredentials.findAllByUserId(user.id)).filter(
+      (row) => row.realmId === session.realmId
+    );
+    return accountUnclaimed(user, held);
+  };
+  const closedToUnclaimed = (reply: FastifyReply) =>
+    message(
+      reply,
+      403,
+      'Confirm your email address',
+      'Nobody has confirmed the email address of this account yet, so its account page is closed. Sign in again and enter the code sent to the address; if no code comes, ask the service’s operator to verify your account.'
+    );
   /** The overview on the realm's origin, with a notice. */
   const overviewUrl = (request: FastifyRequest, notice?: AccountNotice) =>
     buildRealmUrl(
@@ -192,6 +215,10 @@ export default async function (fastify: FastifyInstance) {
     if (session === null) {
       // No change without a session: the overview signs the person in.
       await reply.redirect(overviewUrl(request), 303);
+      return null;
+    }
+    if (await unclaimed(session)) {
+      await closedToUnclaimed(reply);
       return null;
     }
     if (!(await accountCsrfAccepted(fastify, request, session, csrf))) {
@@ -246,6 +273,7 @@ export default async function (fastify: FastifyInstance) {
       if (session === null) {
         return startCeremony(request, reply, { intent: 'sign_in', returnTo: ACCOUNT_PAGE_PATH });
       }
+      if (await unclaimed(session)) return closedToUnclaimed(reply);
       const notice = NOTICES.find((name) => name === request.query.notice);
       const overview = await readAccountOverview(fastify, session);
       return sendPage(
@@ -280,6 +308,7 @@ export default async function (fastify: FastifyInstance) {
           returnTo: `${ACCOUNT_PAGE_PATH}/password`,
         });
       }
+      if (await unclaimed(session)) return closedToUnclaimed(reply);
       const overview = await readAccountOverview(fastify, session);
       if (!overview.password.set) {
         return message(reply, 404, 'No password', 'Your account has no password to change.');

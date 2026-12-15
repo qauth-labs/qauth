@@ -31,6 +31,9 @@ import type {
   SignInAccount,
   SignInAuditRecord,
   SignInCandidate,
+  UnclaimedAccountEnd,
+  UnclaimedAccountOutcome,
+  UnclaimedAccounts,
 } from '../lib/ports';
 import type { EmailCodeSender, EmailCodeSendOutcome } from '../lib/round';
 import type { MemoryPasskey } from './memory-passkeys';
@@ -77,6 +80,12 @@ export interface FakeAccount {
    * an account an operator verified (#1052).
    */
   readonly addressProved?: boolean;
+  /**
+   * Whether it is unclaimed (#641), as `SignInCandidate` holds it: its
+   * password created it, and neither its address nor the account was
+   * verified. `false` when absent.
+   */
+  readonly unclaimed?: boolean;
   readonly admin: boolean;
   /** The password, as `SignInCandidate` holds it; `null` for an account without one. */
   readonly password: SignInCandidate['password'];
@@ -104,6 +113,7 @@ export class FakeDirectory implements AccountDirectory {
       enabled,
       verified,
       addressProved: account.addressProved ?? verified,
+      ...(account.unclaimed === undefined ? {} : { unclaimed: account.unclaimed }),
       password,
     };
   }
@@ -384,9 +394,12 @@ export class FakeRegistrations implements AccountRegistrations {
     readonly identifier: string;
     readonly password: string;
     readonly normalization: PasswordNormalization;
+    readonly userId?: string;
   }): Promise<AccountRegistration> {
     if (this.conflict || this.directory.accounts.has(input.identifier)) return { kind: 'conflict' };
-    const userId = `0199fa20-5e1a-7000-8000-${String(900 + this.created.length).padStart(12, '0')}`;
+    const userId =
+      input.userId ??
+      `0199fa20-5e1a-7000-8000-${String(900 + this.created.length).padStart(12, '0')}`;
     this.created.push(Object.freeze({ ...input, userId }));
     this.directory.accounts.set(input.identifier, {
       userId,
@@ -456,6 +469,37 @@ export class FakeRegistrations implements AccountRegistrations {
       others: [{ type: 'passkey', disabled: false }],
     });
     return { kind: 'created', userId };
+  }
+}
+
+/**
+ * The end of an unclaimed account over a {@link FakeDirectory} (#641): it
+ * removes the account the address names while it is still unclaimed and
+ * enabled, and names a successor; `keeps` keeps every account. Each call is
+ * recorded.
+ */
+export class FakeUnclaimedAccounts implements UnclaimedAccounts {
+  keeps = false;
+  readonly ends: (UnclaimedAccountEnd & { readonly outcome: UnclaimedAccountOutcome })[] = [];
+
+  constructor(readonly directory: FakeDirectory) {}
+
+  async end(input: UnclaimedAccountEnd): Promise<UnclaimedAccountOutcome> {
+    const account = this.directory.accounts.get(input.identifier);
+    const outcome: UnclaimedAccountOutcome =
+      this.keeps ||
+      account === undefined ||
+      account.userId !== input.userId ||
+      account.unclaimed !== true ||
+      !account.enabled
+        ? { kind: 'kept' }
+        : {
+            kind: 'ended',
+            successor: `0199fa20-5e1a-7000-8000-${String(800 + this.ends.length).padStart(12, '0')}`,
+          };
+    if (outcome.kind === 'ended') this.directory.accounts.delete(input.identifier);
+    this.ends.push(Object.freeze({ ...input, outcome }));
+    return outcome;
   }
 }
 

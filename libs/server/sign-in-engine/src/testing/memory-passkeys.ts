@@ -56,8 +56,11 @@ export interface MemoryPasskeys extends PasskeyCeremonies {
   onBind?: (passkey: MemoryPasskey) => void;
   /** Report the next assertion's UV flag as this, whatever the answer says: a port that lies. */
   forceUserVerified?: boolean;
-  /** The account a binding finds: `account_disabled` or `subject_mismatch` refuse it. */
-  bindRefusal?: 'account_disabled' | 'subject_mismatch';
+  /**
+   * The account a binding finds: `account_disabled`, `subject_mismatch` or
+   * `account_unclaimed` (#641) refuse it.
+   */
+  bindRefusal?: 'account_disabled' | 'subject_mismatch' | 'account_unclaimed';
   /**
    * Name the credential in a verified assertion and a binding, as the auth
    * server's port does (#1064): its id. Off by default, as before #1064.

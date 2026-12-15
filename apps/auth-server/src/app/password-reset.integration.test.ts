@@ -53,8 +53,10 @@ import { NOT_VALID_BEFORE_MARGIN_MS } from './helpers/account-validity';
  * - A disabled user gets no mail and no change.
  *
  * And what the reviews of #642 added: a code a sign-in with the old password
- * minted is never exchanged after the reset, and an unclaimed account (its
- * address never proved) is not reset until #641 ends such an account.
+ * minted is never exchanged after the reset. An unclaimed account (its
+ * address never proved) is never reset: the reset's code ends it, once the
+ * new password passes, and the address is registered anew (#641;
+ * `unclaimed-account.integration.test.ts`).
  *
  * Locally the suite skips when no Docker daemon is reachable; on CI it fails
  * (`requireDockerOrSkip`).
@@ -834,7 +836,7 @@ describe('the password reset and the session epoch (#642, real containers)', () 
     expect(await snapshot()).toEqual(before);
   });
 
-  it('mails an unclaimed account nothing and changes nothing of it, until #641 ends such an account', async () => {
+  it('never resets an unclaimed account: its code ends it with the new password, and the address is registered anew (#641)', async () => {
     const userId = await registerPasswordAccount(server(), UNCLAIMED_EMAIL);
     // Its address never proved, as `/auth/register` leaves an account until
     // its owner follows the mailed link.
@@ -844,25 +846,22 @@ describe('the password reset and the session epoch (#642, real containers)', () 
       [userId]
     );
     mails.clear();
-    const snapshot = async () => ({
-      credentials: await query('SELECT * FROM user_credentials WHERE user_id = $1', [userId]),
-      epochs: await query('SELECT * FROM user_session_epochs WHERE user_id = $1', [userId]),
-    });
-    const before = await snapshot();
 
     const { jar, id } = await atPasswordStep(UNCLAIMED_EMAIL);
-    const started = await answer(jar, id, PASSWORD_RESET);
-    // The ordinary answer: the code step, as for any address.
-    expect(started.statusCode, started.body).toBe(303);
-    expect((await read(id)).step).toBe(EMAIL_CODE);
-
-    // A reset of another account after it: its mail goes out, so the
-    // dispatch ran, and none went to the unclaimed account's address.
-    await registerPasswordAccount(server(), OWNER_EMAIL);
-    const other = await atPasswordStep(OWNER_EMAIL);
-    await answer(other.jar, other.id, PASSWORD_RESET);
-    await mailed(OWNER_EMAIL, 1);
-    expect(mails.get(UNCLAIMED_EMAIL) ?? []).toEqual([]);
-    expect(await snapshot()).toEqual(before);
+    await answer(jar, id, PASSWORD_RESET);
+    const [codeMail] = await mailed(UNCLAIMED_EMAIL, 1);
+    expect(codeMail?.template).toBe('code');
+    const coded = await answer(jar, id, EMAIL_CODE, { otp: codeMail?.code ?? '' });
+    expect(coded.statusCode, coded.body).toBe(303);
+    // Nothing is ended before the new password, which is a registration's.
+    expect(await query('SELECT 1 FROM users WHERE id = $1', [userId])).toHaveLength(1);
+    const asked = await read(id);
+    expect(asked.step).toBe(NEW_PASSWORD);
+    expect(asked.params?.[NEW_PASSWORD]).toMatchObject({ purpose: 'register' });
+    await answer(jar, id, NEW_PASSWORD, { new_password: NEW_PASSWORD_VALUE });
+    // The account is gone, and no reset was recorded of it.
+    expect(await query('SELECT 1 FROM users WHERE id = $1', [userId])).toHaveLength(0);
+    expect(await eventsOf('user.password_reset', userId)).toBe(0);
+    expect(await eventsOf('user.unclaimed_ended', userId)).toBe(1);
   });
 });

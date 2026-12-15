@@ -868,6 +868,32 @@ describe('the passkey enrolment', () => {
       cause: 'account_disabled',
     });
   });
+
+  it('ends the transaction when the binding finds the account unclaimed (#641)', async () => {
+    const built = build(passwordOnly());
+    built.passkeys.bindRefusal = 'account_unclaimed';
+    const ctx = context(built);
+    const offered = await signInWithPassword(built, ctx);
+    const ended = await built.engine.advance(
+      kept(offered),
+      answer('webauthn_create', {
+        webauthn_response: fakeRegistration('credential-new', paramsOf(offered, 'webauthn_create')),
+      }),
+      ctx
+    );
+    expect(ended).toEqual({
+      kind: 'refused',
+      reason: 'transaction_ended',
+      transaction: null,
+      cause: 'account_unclaimed',
+    });
+    expect(built.passkeys.passkeys.has('credential-new')).toBe(false);
+    expect(ctx.records.at(-1)).toMatchObject({
+      outcome: 'ended',
+      step: 'webauthn_create',
+      reason: 'account_unclaimed',
+    });
+  });
 });
 
 describe('the held ceremony', () => {

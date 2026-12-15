@@ -489,6 +489,13 @@ export const FUNCTION_GRANTS: FunctionGrants = Object.freeze({
   // A reset link's redemption (#1388), in the transaction that replaces the
   // account's password through it.
   '"user_invitations_redeem_reset"(uuid, uuid, uuid, bigint, uuid)': ['web'],
+  // The first mailbox proof ends an unclaimed account (migration 0104, #641;
+  // ADR-017 Decision 8): the account and its password credential locked while
+  // it is unclaimed, and its deletion with the API keys and clients it owns
+  // as a developer, which refuses every account that is not. `web` holds no
+  // DELETE on `users`, `oauth_clients` or `api_keys`.
+  '"users_lock_unclaimed"(uuid, uuid, varchar)': ['web'],
+  '"users_end_unclaimed"(uuid, uuid, varchar)': ['web'],
   // The administration of admins through the admin API (migration 0096,
   // #1320): an admin account with its one-time enrolment, a new enrolment for
   // one, the removal of one of its credentials, a grant written and one

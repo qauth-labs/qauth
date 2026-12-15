@@ -18,7 +18,8 @@ export interface AccountRegistrationRepositories<Tx> {
      * (ADR-015 Decision 8, #846), in one call.
      */
     create(
-      data: { readonly realmId: string },
+      /** `id`, when given, is the id the account takes (#641); else the database allots one. */
+      data: { readonly realmId: string; readonly id?: string },
       primary: {
         readonly providerType: string;
         readonly externalSub: string;
@@ -109,14 +110,16 @@ export function createRepositoryAccountRegistrations<Tx>(
     ...(challengeRequired === undefined
       ? {}
       : { challengeRequired: (input) => challengeRequired.call(policy, input) }),
-    async create({ realmId, clientId, identifier, password, normalization }) {
+    async create({ realmId, clientId, identifier, password, normalization, userId }) {
       const passwordHash = await policy.hash(password);
       try {
         return await transaction(async (tx): Promise<AccountRegistration> => {
-          // The password credential is the account's primary identity.
+          // The password credential is the account's primary identity. The
+          // successor of an unclaimed account the transaction ended takes
+          // the id its end event named (#641).
           const user = await stores.users
             .create(
-              { realmId },
+              userId === undefined ? { realmId } : { realmId, id: userId },
               {
                 providerType: PASSWORD_PROVIDER_TYPE,
                 externalSub: identifier,

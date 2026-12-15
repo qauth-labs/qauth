@@ -316,6 +316,14 @@
 > registration or reset code, carries none. An upstream sign-in still adds no `amr` value, and
 > QAuth does not take the provider's own `amr`. Discovery lists `qauth_upstream` in
 > `claims_supported`. The `upstream` step's paragraph and Decisions 10 and 11 are edited in place.
+>
+> **Amended 2026-12-15** with #641, which builds the unclaimed-account rule: the first mailbox
+> proof decides the end, and the account is ended once the new password passes, just before the
+> new account is written. Ended at the proof itself, the account was gone before its successor
+> existed: a person who left at the password, or a round that failed after the end, had no
+> account, and in a realm whose sign-up is off nothing gave one back; meanwhile the address was
+> free for anyone. Nothing of the old account still carries over, and the old `sub`'s back-channel
+> logouts go out as before. Decision 8's "Then." paragraph is edited in place.
 
 ## Context
 
@@ -1277,9 +1285,11 @@ decided 2026-10-09). The Interaction API's hosted sign-in offers one, `register`
     `sub` to every app with a session, and state that a downstream app keeps under the old `sub`
     never reaches the mailbox owner.
   - Then. The transaction continues as the registration of a new address: `new_password` comes
-    next, and creation follows the rule above. The registration gate does not apply here, because
-    the new account replaces one that existed. No other authenticator is asked for, so step 3 of
-    the reset finds none.
+    next, and creation follows the rule above. The unclaimed account is ended once the new password
+    passes, just before the new account is written, so a person who leaves before it loses nothing
+    (amended 2026-12-15). The registration gate does not apply here, because the new account
+    replaces one that existed. No other authenticator is asked for, so step 3 of the reset finds
+    none.
   - Other paths. From F2b and F2c, the hosted enrolment and management page refuses an unclaimed
     account, so it cannot bind a passkey or TOTP. The post-password verification step keeps every
     credential, because there the same person proved both the password and the mailbox.

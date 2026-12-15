@@ -22,7 +22,7 @@ function build(options: { duplicate?: boolean; allowed?: boolean } = {}) {
       create: async (data, primary, tx) => {
         if (options.duplicate === true) throw new Duplicate();
         writes.push({ what: 'user', data: { ...data, primary }, tx });
-        return { id: USER };
+        return { id: data.id ?? USER };
       },
     },
     userAttributes: {
@@ -108,6 +108,28 @@ describe('createRepositoryAccountRegistrations', () => {
         tx: 'tx-1',
       },
     ]);
+  });
+
+  it('gives the account the id an unclaimed account’s end named for it (#641)', async () => {
+    const built = build();
+    const successor = '0199fa20-5e1a-7000-8000-000000000800';
+    const result = await built.registrations.create({
+      realmId: REALM,
+      clientId: 'notes-web',
+      identifier: ADDRESS,
+      password: 'seven amber kites over the old harbour',
+      normalization: 'nfc',
+      userId: successor,
+    });
+    expect(result).toEqual({ kind: 'created', userId: successor });
+    expect(built.committed()[0]).toMatchObject({
+      what: 'user',
+      data: { realmId: REALM, id: successor },
+    });
+    expect(built.committed().at(-1)).toMatchObject({
+      what: 'event',
+      data: { userId: successor },
+    });
   });
 
   it('answers a taken address as a conflict, with everything rolled back', async () => {

@@ -3,7 +3,7 @@ title: Upgrades
 description: How to upgrade QAuth — back up the database, run the new version's migration runner, start the new version — the upgrade from 0.1 to 0.2 with its hosts, keys, sessions and roles, and the history of migration 0011, the destructive ADR-002 identity migration.
 sidebar:
   order: 7
-lastVerified: '2026-12-10'
+lastVerified: '2026-12-15'
 ---
 
 Every upgrade takes the same three steps: back up the database, run the new
@@ -2935,6 +2935,54 @@ its own realm, the user verified. An admin with no passkey cannot approve,
 and `approvals.list` shows it as `no_passkey`. The approval and its audit row
 name the passkey's credential id. The image no longer carries `src/testing`,
 the test support, the test-only approval factor among it.
+
+### Unclaimed accounts end at the first mailbox proof
+
+From this release, an [unclaimed account](/operate/accounts/#unclaimed-accounts)
+does not keep its address: a password account whose address nobody ever
+proved, and that no operator verified
+([#641](https://github.com/qauth-labs/qauth/issues/641), ADR-017 Decision 8).
+The first person who proves the address's mailbox on the hosted pages, with the
+code of a registration or of a password reset, ends the account and gets a new
+one with a new `sub`. The end deletes the account with everything it holds,
+the clients and API keys it owns as a developer included, and sends a
+back-channel logout for its `sub` to every app it signed in to.
+
+Before the upgrade, ask the owners of unverified accounts to sign in and
+confirm their address, developers first: an unclaimed developer account loses
+its clients and API keys at the first reset or registration of its address.
+While the realm requires verified accounts (`accounts.requireVerifiedAccount`,
+on by default), a sign-in on the hosted pages mails the code that confirms it.
+In a realm that does not, a sign-in confirms nothing, and a password reset
+replaces the account: there an operator
+[verifies](/operate/accounts/#verify-an-account) the accounts to keep, which
+claims them. The query under [Unclaimed accounts](/operate/accounts/#unclaimed-accounts)
+lists them, with the clients each one owns. Until its address is proved, an
+unclaimed account gets `403` from the account page, and binds no passkey or
+authenticator app.
+
+Migration 0104 drops the foreign key from `audit_logs.user_id` to `users`, so
+an audit row keeps its account's id after the account is deleted, by the end
+of an unclaimed account or by an admin; before, the id was cleared. Dropping
+the key locks `audit_logs` and `users` for a moment: writes to them wait
+until the runner commits. The migration adds the functions
+`users_lock_unclaimed` and `users_end_unclaimed`, which run as their owner
+and which only the `web` role executes, so the hosted pages end an account
+without the right to delete from `users`.
+
+A deployment whose migration runner grants the roles' database users
+([above](#each-role-can-connect-as-a-database-user-of-its-own)), or whose
+roles connect as the one user that owns the tables, needs nothing. One that
+applies the grants by hand applies, before the new version starts:
+
+```sql
+GRANT EXECUTE ON FUNCTION "users_lock_unclaimed"(uuid, uuid, varchar) TO <web_role>;
+GRANT EXECUTE ON FUNCTION "users_end_unclaimed"(uuid, uuid, varchar) TO <web_role>;
+```
+
+Without them, a registration or a reset of an unclaimed account's address
+fails once its new password passes: the page says the service is unavailable,
+the log says `permission denied`, and nothing changes.
 
 ## Upgrading within 1.x
 

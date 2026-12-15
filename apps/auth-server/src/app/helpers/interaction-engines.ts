@@ -46,6 +46,7 @@ import { registrationAllowed } from './registration';
 import { requestRealm } from './request-realm';
 import { createServerRoundLimiter } from './round-limits';
 import { createServerPasswordUpdates } from './server-passwords';
+import { createServerUnclaimedAccounts } from './unclaimed-accounts';
 import { upstreamProviderDirectory } from './upstream-providers';
 import { emitUserEvent, type EventTransaction } from './user-events';
 
@@ -189,6 +190,13 @@ function engineCodeSender(mailer: EngineMailer, request: FastifyRequest): EmailC
  * after an 8-digit code proved the mailbox and a new password met the realm's
  * policy. The account, its verified password credential, its verified email
  * attribute and its `user.registered` event commit in one transaction.
+ *
+ * Both end an unclaimed account at the first mailbox proof of a
+ * registration or a reset of its address (#641; ADR-017 Decision 8): the
+ * account, a password account whose address nobody proved, is deleted with
+ * everything keyed to it, a back-channel logout goes out for its `sub`, and
+ * the address is registered as a new one, with a new `sub`
+ * (`unclaimed-accounts.ts`).
  *
  * Both reset a password (#642; ADR-017 Decision 8) from the password step,
  * while the hosted pages are on and the client is usable (`resetAllowed`),
@@ -406,6 +414,17 @@ export function createInteractionEngines(
       },
     }
   );
+  // The end of an unclaimed account at the first mailbox proof of a
+  // registration or a reset (#641; ADR-017 Decision 8).
+  const unclaimedAccounts = createServerUnclaimedAccounts(fastify, {
+    requestOf: () => roundRequests.getStore(),
+    clearPasswordFailures: async (realmId, identifier) =>
+      ladder.ladder.reset({
+        realmId,
+        identifierHmac: await ladder.identifierDigest({ realmId, identifier }),
+        factor: 'password',
+      }),
+  });
   // Passkeys (#651): offered only while passkey sign-in is on
   // (`WEBAUTHN_ENABLED`). Off, an account that holds a passkey still owes it
   // after its password (the downgrade rule): only a recovery code stands in
@@ -451,6 +470,7 @@ export function createInteractionEngines(
       upstream: upstreamProviderDirectory(fastify),
       registrations,
       resets,
+      unclaimedAccounts,
       recoveryCodes,
       // The session epoch (#642): a sign-in in progress that began before
       // its account's last reset ends, as does one that began before the

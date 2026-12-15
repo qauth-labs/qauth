@@ -384,6 +384,41 @@ export const userDeleted = defineEventType({
 });
 
 /**
+ * The first mailbox proof ended an unclaimed account (#641; ADR-017 Decision
+ * 8, PRO-17): the address's owner proved its mailbox in a registration or a
+ * reset on the hosted pages and set a new password, and the account that held
+ * the address, which its password created and whose address no one had
+ * proved, was deleted. Recorded in the transaction of the end, after the rows
+ * it removed. The subject is the ended account, which no longer exists; the
+ * actor is the person who proved the mailbox, named by `successor`, the id
+ * the owner's new account takes, never the ended account's and never linked
+ * to it: the event is the one record of both.
+ */
+export const userUnclaimedEnded = defineEventType({
+  name: 'user.unclaimed_ended',
+  version: 1,
+  rc: 0,
+  description:
+    'Someone proved the mailbox of an address in a registration or a password reset on the hosted pages, and the unclaimed account that held the address was ended: an account its password created, whose address nobody had proved and that no operator had verified. The account and everything keyed to it are gone, its credentials of every kind, recovery codes, consents, refresh tokens and sessions, and the clients and API keys it owned as a developer, each with a `client.deleted`; each client a session had signed in to with a registered `backchannel_logout_uri` was queued a logout token. The owner of the address had set a new password, which passed the realm’s policy, before the account was ended; the new account is then created under `successor`, with a `user.registered`, and a registration abandoned before the password ends nothing. The actor is the person who proved the mailbox, named by `successor`; the subject is the ended account.',
+  category: 'user',
+  severity: 'warning',
+  since: 'v0.3.0',
+  subject: 'user',
+  data: z.strictObject({
+    successor: recordId(
+      'The id the new account of the address takes, its `sub` once created: never the ended account’s, and never linked to it.'
+    ),
+    flow: z
+      .enum(['register', 'reset'])
+      .describe(
+        'Where the mailbox was proved: `register`, a registration of the address; `reset`, a password reset of it.'
+      ),
+  }),
+  security: true,
+  ssf: { event: RISC_ACCOUNT_PURGED },
+});
+
+/**
  * Account linking (#670; ADR-020 §3, NIST SP 800-63C-4 §5.4): an upstream
  * identity joins an existing account only once the person signed in to that
  * account with its own factors, in the interaction in which the provider
@@ -848,4 +883,5 @@ export const USER_EVENT_TYPES = [
   userAgentOwnershipRefused,
   userVerified,
   userDeleted,
+  userUnclaimedEnded,
 ] as const;
