@@ -24,6 +24,15 @@ vi.mock('../../server/actions/client-secrets', () => ({
   retireClientSecretFn: vi.fn(),
 }));
 
+// And ClientSessionsSection (#625); its lists never answer here.
+vi.mock('../../server/actions/client-sessions', () => ({
+  listClientRefreshFamiliesFn: vi.fn(() => new Promise(() => undefined)),
+  revokeClientRefreshFamilyFn: vi.fn(),
+  listClientSessionsFn: vi.fn(() => new Promise(() => undefined)),
+  endClientSessionFn: vi.fn(),
+  revokeAllClientAccessFn: vi.fn(),
+}));
+
 vi.mock('@tanstack/react-router', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@tanstack/react-router')>();
   return {

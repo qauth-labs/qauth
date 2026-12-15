@@ -190,6 +190,51 @@ export interface ClientSecretListData {
   secrets: ClientSecret[];
 }
 
+/**
+ * One live refresh family of a client (#625): every refresh token one grant
+ * issued and its rotations. Its user is an opaque id and the profile's
+ * display name; never a token's value or its hash.
+ */
+export interface ClientRefreshFamily {
+  familyId: string;
+  user: ClientSessionUser;
+  scopes: string[];
+  createdAt: number;
+  /** `null` while the client has not refreshed it yet. */
+  lastUsedAt: number | null;
+  expiresAt: number;
+}
+
+/** The user a family or a session belongs to: an id, and a name when the profile has one. */
+export interface ClientSessionUser {
+  id: string;
+  displayName: string | null;
+}
+
+/**
+ * One browser session that signed a user in to a client (#625). Never where
+ * it was used from, nor the other clients it served.
+ */
+export interface ClientSession {
+  sessionId: string;
+  user: ClientSessionUser;
+  signedInAt: number;
+  firstSeenAt: number;
+  expiresAt: number;
+}
+
+/** One page of a client's families or sessions, and the cursor of the next. */
+export interface ClientSessionsPage<Item> {
+  items: Item[];
+  nextCursor: string | null;
+}
+
+/** What revoking all of a client's access ended. */
+export interface ClientAccessRevocation {
+  revokedRefreshTokens: number;
+  endedSessions: number;
+}
+
 export interface AddClientSecretInput {
   /** Left out, the server names it `Secret` and the day (UTC). */
   label?: string;
@@ -598,6 +643,25 @@ interface WireClientSecret {
   client_secret?: string;
 }
 
+/** A refresh family as the developer API represents it (#625). */
+interface WireClientRefreshFamily {
+  familyId: string;
+  user: ClientSessionUser;
+  scopes: string[];
+  createdAt: string;
+  lastUsedAt: string | null;
+  expiresAt: string;
+}
+
+/** A client's session as the developer API represents it (#625). */
+interface WireClientSession {
+  sessionId: string;
+  user: ClientSessionUser;
+  signedInAt: string;
+  firstSeenAt: string;
+  expiresAt: string;
+}
+
 /** A consent as the developer API represents it. */
 interface WireConsent {
   id: string;
@@ -685,6 +749,52 @@ function fromWireClientSecret(wire: WireClientSecret): ClientSecret {
     createdAt: epochMs(wire.createdAt),
     lastUsedAt: epochMsOrNull(wire.lastUsedAt),
   };
+}
+
+function fromWireClientRefreshFamily(wire: WireClientRefreshFamily): ClientRefreshFamily {
+  return {
+    familyId: wire.familyId,
+    user: { id: wire.user.id, displayName: wire.user.displayName },
+    scopes: wire.scopes,
+    createdAt: epochMs(wire.createdAt),
+    lastUsedAt: epochMsOrNull(wire.lastUsedAt),
+    expiresAt: epochMs(wire.expiresAt),
+  };
+}
+
+function fromWireClientSession(wire: WireClientSession): ClientSession {
+  return {
+    sessionId: wire.sessionId,
+    user: { id: wire.user.id, displayName: wire.user.displayName },
+    signedInAt: epochMs(wire.signedInAt),
+    firstSeenAt: epochMs(wire.firstSeenAt),
+    expiresAt: epochMs(wire.expiresAt),
+  };
+}
+
+/** How many families or sessions one page of the Sessions section shows. */
+const SESSIONS_PAGE_LIMIT = 50;
+
+/** One page of a developer API list, from `cursor` when given. */
+async function readOnePage<Wire, Item>(
+  path: string,
+  accessToken: string,
+  cursor: string | undefined,
+  map: (wire: Wire) => Item
+): Promise<Result<ClientSessionsPage<Item>>> {
+  const query = new URLSearchParams({ limit: String(SESSIONS_PAGE_LIMIT) });
+  if (cursor !== undefined) query.set('cursor', cursor);
+  const result = await apiRequest<WirePage<Wire>>(`${path}?${query.toString()}`, {
+    method: 'GET',
+    headers: { Authorization: `Bearer ${accessToken}` },
+    skipContentType: true,
+  });
+  return result.ok
+    ? {
+        ok: true,
+        data: { items: result.data.items.map(map), nextCursor: result.data.nextCursor },
+      }
+    : result;
 }
 
 function fromWireConsent(wire: WireConsent): Consent {
@@ -960,6 +1070,77 @@ export const authServerClient = {
       method: 'DELETE',
       headers: { Authorization: `Bearer ${accessToken}` },
       skipContentType: true,
+    });
+  },
+
+  // ── A client's sessions and refresh families (#625) ─────────────────────
+
+  listClientRefreshFamilies(
+    accessToken: string,
+    clientId: string,
+    cursor?: string
+  ): Promise<Result<ClientSessionsPage<ClientRefreshFamily>>> {
+    return readOnePage(
+      `${clientPath(clientId)}/refresh-families`,
+      accessToken,
+      cursor,
+      fromWireClientRefreshFamily
+    );
+  },
+
+  revokeClientRefreshFamily(
+    accessToken: string,
+    clientId: string,
+    familyId: string
+  ): Promise<Result<null>> {
+    return apiRequestNoContent(
+      `${clientPath(clientId)}/refresh-families/${encodeURIComponent(familyId)}`,
+      {
+        method: 'DELETE',
+        headers: { Authorization: `Bearer ${accessToken}` },
+        skipContentType: true,
+      }
+    );
+  },
+
+  listClientSessions(
+    accessToken: string,
+    clientId: string,
+    cursor?: string
+  ): Promise<Result<ClientSessionsPage<ClientSession>>> {
+    return readOnePage(
+      `${clientPath(clientId)}/sessions`,
+      accessToken,
+      cursor,
+      fromWireClientSession
+    );
+  },
+
+  endClientSession(
+    accessToken: string,
+    clientId: string,
+    sessionId: string
+  ): Promise<Result<null>> {
+    return apiRequestNoContent(
+      `${clientPath(clientId)}/sessions/${encodeURIComponent(sessionId)}`,
+      {
+        method: 'DELETE',
+        headers: { Authorization: `Bearer ${accessToken}` },
+        skipContentType: true,
+      }
+    );
+  },
+
+  /** Revoke all of the client's access; `confirm` is its `client_id`, as the developer typed it. */
+  revokeAllClientAccess(
+    accessToken: string,
+    clientId: string,
+    confirm: string
+  ): Promise<Result<ClientAccessRevocation>> {
+    return apiRequest<ClientAccessRevocation>(`${clientPath(clientId)}/sessions/revoke-all`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${accessToken}` },
+      body: JSON.stringify({ confirm }),
     });
   },
 

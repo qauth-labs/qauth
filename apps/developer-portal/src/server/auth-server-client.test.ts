@@ -823,6 +823,109 @@ describe('authServerClient client secrets (#606)', () => {
   });
 });
 
+describe("authServerClient a client's sessions and refresh families (#625)", () => {
+  const user = { id: '0190a000-0000-7000-8000-000000000001', displayName: 'Ada Lovelace' };
+
+  it('reads one page of refresh families from a cursor, and maps each', async () => {
+    mockFetches({
+      status: 200,
+      body: {
+        items: [
+          {
+            familyId: 'family-1',
+            user,
+            scopes: ['openid'],
+            createdAt: '2026-12-14T09:00:00.000Z',
+            lastUsedAt: null,
+            expiresAt: '2026-12-21T09:00:00.000Z',
+          },
+        ],
+        nextCursor: 'next',
+      },
+    });
+    const result = await authServerClient.listClientRefreshFamilies('at', 'row-1', 'c/1');
+    expect(result).toEqual({
+      ok: true,
+      data: {
+        items: [
+          {
+            familyId: 'family-1',
+            user,
+            scopes: ['openid'],
+            createdAt: Date.parse('2026-12-14T09:00:00.000Z'),
+            lastUsedAt: null,
+            expiresAt: Date.parse('2026-12-21T09:00:00.000Z'),
+          },
+        ],
+        nextCursor: 'next',
+      },
+    });
+    expect(fetchCall()[0]).toBe(
+      'http://auth-server:3001/developer/v1-rc.0/clients/row-1/refresh-families?limit=50&cursor=c%2F1'
+    );
+  });
+
+  it('reads the first page of sessions, and maps each', async () => {
+    mockFetches({
+      status: 200,
+      body: {
+        items: [
+          {
+            sessionId: 'session-1',
+            user,
+            signedInAt: '2026-12-14T09:00:00.000Z',
+            firstSeenAt: '2026-12-14T09:01:00.000Z',
+            expiresAt: '2026-12-15T09:00:00.000Z',
+          },
+        ],
+        nextCursor: null,
+      },
+    });
+    const result = await authServerClient.listClientSessions('at', 'row-1');
+    expect(result.ok && result.data.items[0]).toEqual({
+      sessionId: 'session-1',
+      user,
+      signedInAt: Date.parse('2026-12-14T09:00:00.000Z'),
+      firstSeenAt: Date.parse('2026-12-14T09:01:00.000Z'),
+      expiresAt: Date.parse('2026-12-15T09:00:00.000Z'),
+    });
+    expect(fetchCall()[0]).toBe(
+      'http://auth-server:3001/developer/v1-rc.0/clients/row-1/sessions?limit=50'
+    );
+  });
+
+  it('revokes a family and ends a session at their paths', async () => {
+    mockFetches({ status: 204, body: null });
+    expect((await authServerClient.revokeClientRefreshFamily('at', 'row-1', 'f/1')).ok).toBe(true);
+    expect(fetchCall()[0]).toBe(
+      'http://auth-server:3001/developer/v1-rc.0/clients/row-1/refresh-families/f%2F1'
+    );
+    expect(fetchCall()[1].method).toBe('DELETE');
+
+    mockFetches({ status: 204, body: null });
+    expect((await authServerClient.endClientSession('at', 'row-1', 's/1')).ok).toBe(true);
+    expect(fetchCall()[0]).toBe(
+      'http://auth-server:3001/developer/v1-rc.0/clients/row-1/sessions/s%2F1'
+    );
+    expect(fetchCall()[1].method).toBe('DELETE');
+  });
+
+  it('revokes all with the confirmation as typed, and maps a refused one to VALIDATION_ERROR', async () => {
+    mockFetches({ status: 200, body: { revokedRefreshTokens: 3, endedSessions: 2 } });
+    const result = await authServerClient.revokeAllClientAccess('at', 'row-1', 'app-1');
+    expect(result).toEqual({ ok: true, data: { revokedRefreshTokens: 3, endedSessions: 2 } });
+    expect(fetchCall()[0]).toBe(
+      'http://auth-server:3001/developer/v1-rc.0/clients/row-1/sessions/revoke-all'
+    );
+    expect(fetchCall()[1].method).toBe('POST');
+    expect(JSON.parse(fetchCall()[1].body as string)).toEqual({ confirm: 'app-1' });
+
+    mockProblem(400, 'bad_request');
+    const refused = await authServerClient.revokeAllClientAccess('at', 'row-1', 'App');
+    expect(!refused.ok && refused.error.code).toBe('VALIDATION_ERROR');
+  });
+});
+
 describe('authServerClient consents (#524)', () => {
   it('lists the developer API consents and maps them, naming each client by its display data (#915)', async () => {
     const client = {
