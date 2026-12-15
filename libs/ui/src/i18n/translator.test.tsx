@@ -150,6 +150,12 @@ describe('the test locale', () => {
       example: 'E',
       digits: 6,
       package: 'K',
+      admin: 'A',
+      errorCode: 'E',
+      enabled: 'true',
+      count: 2,
+      reason: 'denied',
+      feature: 'F',
     };
     // The text a reader sees, character references read as one character.
     const shownText = (translator: Translator, key: MessageKey) =>

@@ -137,7 +137,7 @@ function SignOut({ view }: { readonly view: ConsoleView }) {
     <form method="post" action="/auth/logout" className="flex flex-wrap items-center gap-2">
       {view.displayName === null ? null : (
         <Text as="span" className="text-body text-sm">
-          {t('admin.shell.signed-in-as', { name: view.displayName })}
+          {t('admin.shell.signed-in-as', { admin: view.displayName })}
         </Text>
       )}
       <input type="hidden" name="csrf" value={view.csrf} />
