@@ -115,7 +115,7 @@ async function privateKeyJwt(input: JsonObject): Promise<JsonObject> {
         expires_in: 900,
       });
     }
-    if (url.startsWith(ADMIN_URL)) return Response.json({ items: [], nextCursor: null });
+    if (url.startsWith(`${ADMIN_URL}/`)) return Response.json({ items: [], nextCursor: null });
     throw new Error(`the vector server has no ${url}`);
   };
   return at(input['now'] as number, input['jti'] as string, async () => {
