@@ -391,6 +391,14 @@ export const FEATURE_STATUS: FeatureStatus[] = [
       '`@qauth-labs/node` signs users in to a server-side app or a backend for frontend (ADR-018 §6, #598): redirect login with PKCE S256, `state` and `nonce`, a single-use pending login bound to the browser by a cookie, the `iss` response parameter checked against the pinned issuer, the ID token validated (signature, `iss`, `aud`, `azp`, `exp`, `nonce`, and `auth_time` when `max_age` was sent), and the code redeemed with `client_secret_basic`, `client_secret_post`, `private_key_jwt` or PKCE alone. Its server-side sessions (#676) keep the tokens in a store, in memory or on Redis, behind an opaque `__Host-` cookie whose id changes at every sign-in; refresh the access token once at a time per session, across instances too; sign out with revocation and RP-initiated logout; end sessions by `sid` on a back-channel logout token; exchange tokens (RFC 8693) with typed errors; and bind tokens to a DPoP key per session. It depends on `jose` alone, works on Web `Request` and `Response`, has Fastify and Express adapters, and passes the shared client vectors. Open: the experimental first-party subpath (#717).',
   },
   {
+    id: 'admin-sdk',
+    feature: 'Admin SDK',
+    state: 'shipped',
+    summary:
+      "`@qauth-labs/admin` is a typed client of the admin API (ADR-018 §6, ADR-019 Decision 7, #669), for scripts and CI jobs that act as a service account. Its operations, requests and answers are generated from the admin API's OpenAPI document, and CI fails while the committed client differs from it. It signs in by `private_key_jwt` or by exchanging a CI workload token (RFC 8693), binds every token to a DPoP key it holds and sends a fresh proof with each call, pages through lists, and throws typed errors with the trace id and no token or proof in them. A security operation held for a human answers `pendingApproval`, and `waitForApproval` waits until a human approves it, or rejects with a typed error at its timeout. It depends on `jose` alone, carries QAuth's version, and passes the shared client assertion and DPoP proof vectors. It needs a server whose admin API is on (`ADMIN_API_ENABLED`).",
+    flag: { name: 'ADMIN_API_ENABLED', default: 'off' },
+  },
+  {
     id: 'resource-guard-dpop',
     feature: 'DPoP-bound tokens at resource servers',
     state: 'shipped',

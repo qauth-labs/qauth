@@ -179,8 +179,8 @@ To add a case to a file, or a new file:
    given in `input`; keys are generated for the file from a fixed seed or a fixed text.
 3. Mark every key as a throwaway test key: a JWK's `kid` starts with `throwaway-test-`; a symmetric
    key or a secret decodes to text that says "throwaway test". Prefer public keys; a private key goes
-   into a file only when the SDK signs with it (as in `client/private-key-jwt`) or for a case about
-   refusing one.
+   into a file only when the SDK signs with it (as in `client/private-key-jwt` and
+   `client/dpop-proof`) or for a case about refusing one.
 4. Run `pnpm exec nx run test-vectors:validate`. It checks the format and that case ids are unique,
    and its key scan reads every value, JSON held in a string, and the header and payload of every
    compact JWS in a string. It refuses a key that is not marked, private key members outside a
@@ -216,10 +216,11 @@ The unit-test rows run in CI's repository-wide unit run on every pull request.
 | `resource/scope-check`          | `resource-guard`                                                               |
 | `resource/jwks-cache`           | `resource-guard`                                                               |
 | `client/redirect-response`      | a reference reader; `node`                                                     |
-| `client/private-key-jwt`        | a reference reader; `node`                                                     |
+| `client/private-key-jwt`        | a reference reader; `node`; `admin` (#669)                                     |
 | `client/id-token`               | `node`                                                                         |
 | `client/token-exchange-request` | a reference reader; `node`                                                     |
 | `client/logout-token`           | `node`                                                                         |
+| `client/dpop-proof`             | `admin` (#669)                                                                 |
 | `pkce/s256`                     | the server (`libs/server/pkce`); `node`                                        |
 | `agent/act-chain`               | the server (`apps/auth-server`); `resource-guard` (#667)                       |
 | `dpop/proof`                    | the server (`libs/server/dpop`); `resource-guard` (#667)                       |

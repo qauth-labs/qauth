@@ -39,6 +39,7 @@ test-vectors/
 | `client/token-exchange-request.json` | The body of an RFC 8693 token exchange request                                                                      | RFC 8693 §2.1 (#597)                                                         |
 | `client/id-token.json`               | The ID token checks at a redirect login's callback, `auth_time` against `max_age` included                          | OpenID Connect Core §3.1.3.7; fixed-seed throwaway Ed25519 keys (#598)       |
 | `client/logout-token.json`           | The checks on a back-channel logout token                                                                           | Back-Channel Logout 1.0 §2.4, §2.6; fixed-seed throwaway Ed25519 keys (#676) |
+| `client/dpop-proof.json`             | The DPoP proof a client builds for a request: header, claims, `ath`, `htu` and `nonce`                              | RFC 9449 §4.2; fixed-text throwaway P-256 and Ed25519 keys (#669)            |
 
 The server's tests run `pkce/s256` in `libs/server/pkce`, `jwt/access-token` in `libs/server/jwt`,
 `dpop/proof` in `libs/server/dpop`, `interaction/steps` in `libs/server/step-grammar`,
@@ -52,7 +53,8 @@ Each SDK in `libs/sdk/` lists the families it runs in its `vectors/claims.json`,
 through its adapter, `vectors/adapter.ts`: `@qauth-labs/resource-guard` runs `jwt/access-token`,
 the four `resource/` files, `pqc/parallel-hybrid-jws`, and `dpop/proof` and `agent/act-chain` (#667); `@qauth-labs/node` runs `pkce/s256`, `client/redirect-response`,
 `client/private-key-jwt` and `client/id-token` (#598), and `client/token-exchange-request` and
-`client/logout-token` (#676). `libs/shared/test-vectors` also checks the three `client/` files of
+`client/logout-token` (#676); `@qauth-labs/admin` runs `client/private-key-jwt` and
+`client/dpop-proof` (#669). `libs/shared/test-vectors` also checks the three `client/` files of
 #597 with readers written from their descriptions.
 [SDKS.md](./SDKS.md)
 says how an SDK runs the vectors, in any language, and which families each runs.
@@ -146,10 +148,10 @@ Values follow three rules:
   `pqc/composite-jws.json` carry a `throwaway-test-` `kid` like any other key: those documents
   print their private halves, so they protect nothing. Files hold public keys only, except
   in a case that tests the refusal of a private or symmetric key, whose proof carries a throwaway
-  one in its header on purpose, and the client signing keys of `client/private-key-jwt.json`, which
-  a client signs with. No file holds a PEM block or a private key in bare base64 DER. The key
-  scan of `test-vectors:validate` checks all of this, in JSON held in a string and in the header and
-  payload of every compact JWS too.
+  one in its header on purpose, and the client signing keys of `client/private-key-jwt.json` and
+  the DPoP keys of `client/dpop-proof.json`, which a client signs with. No file holds a PEM block
+  or a private key in bare base64 DER. The key scan of `test-vectors:validate` checks all of this,
+  in JSON held in a string and in the header and payload of every compact JWS too.
 
 ## Reading the files from another language
 

@@ -1,0 +1,17 @@
+{
+  // The example's own build, as in a repository of its own: Node's ESM, from
+  // src/ into dist/. The release's smoke test builds it against the packed
+  // SDK and runs its tests with `node --test` (scripts/sdk-release/smoke.mjs).
+  "compilerOptions": {
+    "target": "ES2022",
+    "module": "nodenext",
+    "moduleResolution": "nodenext",
+    "strict": true,
+    "declaration": true,
+    "rootDir": "src",
+    "outDir": "dist",
+    "types": ["node"],
+    "skipLibCheck": false
+  },
+  "include": ["src"]
+}

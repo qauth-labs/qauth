@@ -9,6 +9,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **`@qauth-labs/admin`, a typed client of the admin API** ([#669], ADR-018
+  §6, ADR-019 Decision 7). The operations, their requests and their answers
+  are generated from the admin API's published OpenAPI document
+  (`nx run admin:generate`), and the package's tests fail while the committed
+  client differs from what the generator writes. `createAdminClient({ baseUrl,
+  auth })` signs in as a service account, by `private_key_jwt` or by
+  exchanging a CI platform's workload token (RFC 8693); binds every token to
+  a DPoP key of its own and sends a fresh proof with each request, taking a
+  server's nonce once and following no redirect; pages through lists with
+  `pages` and `paginate`; and throws typed errors that carry the problem's
+  code and trace id, from which every credential of the request and anything
+  shaped like a JWT is removed. A security operation the API holds for a
+  human answers `pendingApproval` with the approval the client filed for
+  exactly that request; `waitForApproval` reads it until a human approves,
+  and rejects with `ApprovalError` (`timeout`, `denied`, …) otherwise. The
+  package carries QAuth's version and names the API's in `ADMIN_API_VERSION`.
+  It runs the `client/private-key-jwt` vectors and the new `client/dpop-proof`
+  family, and `examples/ci-realm-import` is a CI job that applies a realm file
+  and waits for the approval.
+
 - **Client secret rotation with two active secrets** ([#606], ADR-020 §3,
   ADR-012). A confidential client holds one or two secrets, and the token,
   introspection and revocation endpoints accept either, checking each stored
@@ -7784,6 +7804,7 @@ It adds migrations 0068 and 0069.
 [#663]: https://github.com/qauth-labs/qauth/issues/663
 [#667]: https://github.com/qauth-labs/qauth/issues/667
 [#668]: https://github.com/qauth-labs/qauth/issues/668
+[#669]: https://github.com/qauth-labs/qauth/issues/669
 [#670]: https://github.com/qauth-labs/qauth/issues/670
 [#671]: https://github.com/qauth-labs/qauth/issues/671
 [#682]: https://github.com/qauth-labs/qauth/issues/682

@@ -722,9 +722,10 @@
     // it imports the SDK by its package name, never a path into it, and the
     // release dry run builds it against the packed tarball
     // (`scripts/sdk-release/smoke.mjs`). Inside the workspace that is an import
-    // of the project's own package, which the boundary rule reports.
+    // of the project's own package, which the boundary rule reports. The
+    // admin SDK's CI example (#669) is such a project too.
     {
-      "files": ["libs/sdk/plugin-sdk/examples/**"],
+      "files": ["libs/sdk/plugin-sdk/examples/**", "libs/sdk/admin/examples/**"],
       "rules": {
         "@nx/enforce-module-boundaries": "off"
       }

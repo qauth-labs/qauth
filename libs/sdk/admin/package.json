@@ -1,0 +1,61 @@
+{
+  "name": "@qauth-labs/admin",
+  "version": "0.0.0",
+  "description": "Typed client of the QAuth admin API, generated from its OpenAPI document: a service account signs in with private_key_jwt or by exchanging a CI workload token, every token is bound to a DPoP key and every call carries a proof, lists page by cursor, refusals are typed errors with the trace id, and a security operation answers a pending approval to wait for.",
+  "keywords": [
+    "qauth",
+    "admin-api",
+    "oauth",
+    "dpop",
+    "private-key-jwt",
+    "token-exchange",
+    "service-account",
+    "openapi"
+  ],
+  "license": "Apache-2.0",
+  "homepage": "https://docs.qauth.dev/",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/qauth-labs/qauth.git",
+    "directory": "libs/sdk/admin"
+  },
+  "bugs": {
+    "url": "https://github.com/qauth-labs/qauth/issues"
+  },
+  "type": "module",
+  "sideEffects": false,
+  "engines": {
+    "node": ">=22"
+  },
+  "main": "src/index.ts",
+  "exports": {
+    ".": "./src/index.ts",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE"
+  ],
+  "publishConfig": {
+    "access": "public",
+    "main": "./dist/index.js",
+    "types": "./dist/index.d.ts",
+    "exports": {
+      ".": {
+        "types": "./dist/index.d.ts",
+        "import": "./dist/index.js"
+      },
+      "./package.json": "./package.json"
+    }
+  },
+  "dependencies": {
+    "jose": "catalog:"
+  },
+  "devDependencies": {
+    "@vitest/coverage-v8": "catalog:",
+    "@vitest/ui": "catalog:",
+    "tsx": "catalog:",
+    "vitest": "catalog:"
+  }
+}

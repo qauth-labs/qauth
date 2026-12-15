@@ -1,0 +1,4084 @@
+/**
+ * The operations of the QAuth Admin API v1-rc.0, generated from
+ * `apps/docs-site/public/openapi-admin.json` by
+ * `pnpm exec nx run admin:generate`. Do not edit it by hand: the tests fail
+ * while it differs from what the generator writes.
+ */
+
+import type { CallInit, OperationCaller, SecurityCallInit } from '../lib/types.js';
+import type {
+  AdminAccount,
+  AdminAccountAccess,
+  AdminAccountCreated,
+  AdminAccountCreateRequestInput,
+  AdminAccountDeleteRequestInput,
+  AdminAccountDeletionRequestInput,
+  AdminAccountPage,
+  AdminAccountRoleAssignRequestInput,
+  AdminAccountRoleRemoveRequestInput,
+  AdminAccountRoleResult,
+  AdminAccountVerification,
+  AdminAccountVerificationRequestInput,
+  AdminAddedClientSecret,
+  AdminChangePreview,
+  AdminClient,
+  AdminClientCreateRequestInput,
+  AdminClientDeleteRequestInput,
+  AdminClientDisableRequestInput,
+  AdminClientEnableRequestInput,
+  AdminClientPage,
+  AdminClientPatchInput,
+  AdminClientSecretCreateRequestInput,
+  AdminClientSecretDeleteRequestInput,
+  AdminCredentialsUpdated,
+  AdminCredentialsUpdateRequestInput,
+  AdminEventPage,
+  AdminGrantCreateRequestInput,
+  AdminGrantDeleteRequestInput,
+  AdminGroup,
+  AdminGroupCreateRequestInput,
+  AdminGroupDeleteRequestInput,
+  AdminGroupMemberAddRequestInput,
+  AdminGroupMemberPage,
+  AdminGroupMemberRemoveRequestInput,
+  AdminGroupMemberResult,
+  AdminGroupPage,
+  AdminGroupPatchInput,
+  AdminGroupRoleAssignRequestInput,
+  AdminGroupRoleRemoveRequestInput,
+  AdminGroupRoleResult,
+  AdminImportApplyResult,
+  AdminImportPlan,
+  AdminOperatorRealmSplit,
+  AdminOperatorRealmSplitRequestInput,
+  AdminPluginKey,
+  AdminPluginKeyActivation,
+  AdminPluginKeyActivationRequestInput,
+  AdminPluginKeyImportRequestInput,
+  AdminRealm,
+  AdminRealmCreated,
+  AdminRealmCreateRequestInput,
+  AdminRealmDeleteRequestInput,
+  AdminRealmDisableRequestInput,
+  AdminRealmEnableRequestInput,
+  AdminRealmEndpointHost,
+  AdminRealmFile,
+  AdminRealmHostAddRequestInput,
+  AdminRealmHostRemoveRequestInput,
+  AdminRealmImportApplyRequestInput,
+  AdminRealmImportRequestInput,
+  AdminRealmPage,
+  AdminRealmPolicyPatchInput,
+  AdminRealmRole,
+  AdminRealmRoleCreateRequestInput,
+  AdminRealmRoleDeleteRequestInput,
+  AdminRealmRolePage,
+  AdminRealmRolePatchInput,
+  AdminRealmSandboxPairing,
+  AdminRegisteredClient,
+  AdminResourceServer,
+  AdminResourceServerCreateRequestInput,
+  AdminResourceServerDeleteRequestInput,
+  AdminResourceServerPage,
+  AdminResourceServerPatchInput,
+  AdminRole,
+  AdminRoleCreateRequestInput,
+  AdminRoleDeleteRequestInput,
+  AdminRolePage,
+  AdminRolePatchInput,
+  AdminSandboxRealmCreateRequestInput,
+  AdminServiceAccount,
+  AdminServiceAccountCreateRequestInput,
+  AdminServiceAccountDeleteRequestInput,
+  AdminServiceAccountDisableRequestInput,
+  AdminServiceAccountEnableRequestInput,
+  AdminServiceAccountPage,
+  AdminUser,
+  AdminUserCreateRequestInput,
+  AdminUserDetail,
+  AdminUserDisableRequestInput,
+  AdminUserEnableRequestInput,
+  AdminUserIdentifierUpdateRequestInput,
+  AdminUserLinkCopied,
+  AdminUserLinkCopyRequestInput,
+  AdminUserLinkedAccountDeleteRequestInput,
+  AdminUserLinkSendRequestInput,
+  AdminUserPage,
+  AdminUserPasskeyDeleteRequestInput,
+  AdminUserPatchInput,
+  AdminUserRecoveryCodesDeleteRequestInput,
+  AdminUserTotpDeleteRequestInput,
+  AdminWebhookDeliveryPage,
+  AdminWebhookRedeliverRequestInput,
+  AdminWebhookRedeliveryQueued,
+  AdminWebhookSecretRotationRequestInput,
+  AdminWebhookSubscription,
+  AdminWebhookSubscriptionCreateRequestInput,
+  AdminWebhookSubscriptionDeleteRequestInput,
+  AdminWebhookSubscriptionPage,
+  AdminWebhookSubscriptionPatchInput,
+  AdminWebhookSubscriptionWithSecret,
+  AdminWebhookTestQueued,
+  AdminWebhookTestRequestInput,
+} from './admin-types.js';
+
+/** The version of the admin API this client was generated for: its path is `/admin/v1-rc.0`. */
+export const ADMIN_API_VERSION = 'v1-rc.0';
+
+/** Every operation: its request (path, query and header parameters, body), the body of a successful answer, and whether it is a security operation. */
+export interface AdminOperations {
+  /** File an approval for one request of a security operation */
+  'approvals.create': {
+    request: {
+      path: { realmId: string };
+      body: {
+        /** The id of the security operation the approval is for. */
+        operation: string;
+        /** The operation's path parameters but `realmId`, which is the realm of the approval's path. */
+        params?: {
+          [key: string]: string;
+        };
+        /** The operation's query, as its URL carries it. */
+        query?: {
+          [key: string]: string | string[];
+        };
+        /** The operation's body, as it will be sent. */
+        body?: unknown;
+        /** Why the requester asks. An approver sees it as quoted text, never as the operation. */
+        reason?: string;
+      };
+    };
+    data: {
+      id: string;
+      realmId: string;
+      status: 'pending' | 'approved' | 'denied' | 'cancelled' | 'consumed' | 'expired';
+      operation: string;
+      method: string;
+      params: {
+        [key: string]: unknown;
+      };
+      query: {
+        [key: string]: unknown;
+      };
+      reason: string | null;
+      requester: {
+        kind: 'human' | 'service_account';
+        realmId: string;
+        accountId: string;
+      };
+      approvalsRequired: number;
+      approvals: Array<{
+        realmId: string;
+        accountId: string;
+        credential: string;
+        factor: string;
+        approvedAt: string;
+      }>;
+      createdAt: string;
+      expiresAt: string;
+      usedAt: string | null;
+      /** The approval page, on the requester's realm: `/approvals/{realmId}/{approvalId}` under its issuer, `realmId` naming the realm the approval acts on. */
+      approvalUrl: string;
+      /** The operation as an approver sees it, rendered when the approval was filed and stored then: from the request, and for an operation that reads state from the state it changes, whose version the approval binds; a field's `before`, the value it replaces, comes from that state, never from the request. Typed display data, never HTML. Null once the approval is used, cancelled, denied or expired. The reason, params and query beside it are raw: show this instead. */
+      display: {
+        operation: string;
+        title: string;
+        fields: Array<{
+          label: string;
+          value: string;
+          before?: string;
+        }>;
+        reason: {
+          type: 'quote';
+          source: 'requester';
+          text: string;
+        } | null;
+      } | null;
+      /** Whether a second admin's approval is recommended, as for every security operation, or mandatory, where the realm requires it for this request (`admin.twoAdminMandatoryOperations`). `approvalsRequired` is 2 exactly when it is mandatory. */
+      twoAdmin: 'recommended' | 'mandatory';
+      /** How many admins other than the requester could give a second approval now: those with a live grant holding approvals.approve on the realm made before the request, none created, granted a role or changed in the last 7 days. It counts the grants the caller’s realm sees: for a caller of another realm than the operator realm, none on every realm. Zero is the admin console’s cue for its single-admin warning. */
+      eligibleApprovers: number;
+    };
+    security: true;
+  };
+  /** List the approval requests the caller may read */
+  'approvals.list': {
+    request: {
+      path: { realmId: string };
+      query?: {
+        limit?: number;
+        cursor?: string;
+        view?: 'mine' | 'waiting';
+        status?: 'pending' | 'approved' | 'denied' | 'cancelled' | 'consumed' | 'expired';
+      };
+    };
+    data: {
+      items: Array<{
+        id: string;
+        realmId: string;
+        status: 'pending' | 'approved' | 'denied' | 'cancelled' | 'consumed' | 'expired';
+        operation: string;
+        method: string;
+        params: {
+          [key: string]: unknown;
+        };
+        query: {
+          [key: string]: unknown;
+        };
+        reason: string | null;
+        requester: {
+          kind: 'human' | 'service_account';
+          realmId: string;
+          accountId: string;
+        };
+        approvalsRequired: number;
+        approvals: Array<{
+          realmId: string;
+          accountId: string;
+          credential: string;
+          factor: string;
+          approvedAt: string;
+        }>;
+        createdAt: string;
+        expiresAt: string;
+        usedAt: string | null;
+        /** The approval page, on the requester's realm: `/approvals/{realmId}/{approvalId}` under its issuer, `realmId` naming the realm the approval acts on. */
+        approvalUrl: string;
+        /** The operation as an approver sees it, rendered when the approval was filed and stored then: from the request, and for an operation that reads state from the state it changes, whose version the approval binds; a field's `before`, the value it replaces, comes from that state, never from the request. Typed display data, never HTML. Null once the approval is used, cancelled, denied or expired. The reason, params and query beside it are raw: show this instead. */
+        display: {
+          operation: string;
+          title: string;
+          fields: Array<{
+            label: string;
+            value: string;
+            before?: string;
+          }>;
+          reason: {
+            type: 'quote';
+            source: 'requester';
+            text: string;
+          } | null;
+        } | null;
+        /** Where the caller stands towards the request. */
+        caller: {
+          /** Whether the caller may give the request an approval now, on its approval page (`approvalUrl`): an approval of an admin other than the requester, as the two-admin rule judges it. A requester's own step-up is not counted here: `approvals` says whether it is in. */
+          mayApprove: boolean;
+          /** Why the caller may not approve it; `null` when it may. `own_request`: the caller filed it. `already_approved`: the caller gave it an approval. `not_pending`: it waits for no approval any more. `recent_change`: in the 7 days before the request the caller's account was created, was granted a role, or had its credentials, identifier or contact address changed. `requester_passkey`: every passkey the caller could approve with is registered to the requester's account. `shared_passkey`: none of the caller's passkeys may give it an approval, and at least one only because it gave the request an approval already or is registered to an account that did. `no_passkey`: the deployment's approval factor holds no passkey of the caller's. `no_factor`: the deployment has no approval factor, so its approval page takes no approval. */
+          refusal:
+            | 'own_request'
+            | 'already_approved'
+            | 'not_pending'
+            | 'recent_change'
+            | 'requester_passkey'
+            | 'shared_passkey'
+            | 'no_passkey'
+            | 'no_factor'
+            | null;
+        };
+      }>;
+      nextCursor: string | null;
+    };
+    security: false;
+  };
+  /** List the server's security operations */
+  'securityOperations.list': {
+    request: { path: { realmId: string }; query?: { limit?: number; cursor?: string } };
+    data: {
+      items: Array<{
+        /** The operation's id, its operationId in the admin API's OpenAPI document, as the mandatory two-admin set names it. */
+        operation: string;
+        /** What the operation does, in one sentence. */
+        description: string;
+        /** The effects that make it a security operation (ADR-019 Decision 7). */
+        effects: Array<
+          | 'credential-path'
+          | 'token-content'
+          | 'issue-for-other'
+          | 'administration'
+          | 'import'
+          | 'federation-operator'
+          | 'key-custody'
+          | 'realm-lifecycle'
+          | 'authority-tree-power'
+          | 'posture-loosening'
+          | 'bulk-revocation'
+        >;
+      }>;
+      nextCursor: string | null;
+    };
+    security: false;
+  };
+  /** Read an approval request */
+  'approvals.get': {
+    request: { path: { realmId: string; approvalId: string } };
+    data: {
+      id: string;
+      realmId: string;
+      status: 'pending' | 'approved' | 'denied' | 'cancelled' | 'consumed' | 'expired';
+      operation: string;
+      method: string;
+      params: {
+        [key: string]: unknown;
+      };
+      query: {
+        [key: string]: unknown;
+      };
+      reason: string | null;
+      requester: {
+        kind: 'human' | 'service_account';
+        realmId: string;
+        accountId: string;
+      };
+      approvalsRequired: number;
+      approvals: Array<{
+        realmId: string;
+        accountId: string;
+        credential: string;
+        factor: string;
+        approvedAt: string;
+      }>;
+      createdAt: string;
+      expiresAt: string;
+      usedAt: string | null;
+      /** The approval page, on the requester's realm: `/approvals/{realmId}/{approvalId}` under its issuer, `realmId` naming the realm the approval acts on. */
+      approvalUrl: string;
+      /** The operation as an approver sees it, rendered when the approval was filed and stored then: from the request, and for an operation that reads state from the state it changes, whose version the approval binds; a field's `before`, the value it replaces, comes from that state, never from the request. Typed display data, never HTML. Null once the approval is used, cancelled, denied or expired. The reason, params and query beside it are raw: show this instead. */
+      display: {
+        operation: string;
+        title: string;
+        fields: Array<{
+          label: string;
+          value: string;
+          before?: string;
+        }>;
+        reason: {
+          type: 'quote';
+          source: 'requester';
+          text: string;
+        } | null;
+      } | null;
+    };
+    security: false;
+  };
+  /** Withdraw an approval request the caller filed */
+  'approvals.cancel': {
+    request: { path: { realmId: string; approvalId: string }; headers: { 'if-match': string } };
+    data: {
+      id: string;
+      realmId: string;
+      status: 'pending' | 'approved' | 'denied' | 'cancelled' | 'consumed' | 'expired';
+      operation: string;
+      method: string;
+      params: {
+        [key: string]: unknown;
+      };
+      query: {
+        [key: string]: unknown;
+      };
+      reason: string | null;
+      requester: {
+        kind: 'human' | 'service_account';
+        realmId: string;
+        accountId: string;
+      };
+      approvalsRequired: number;
+      approvals: Array<{
+        realmId: string;
+        accountId: string;
+        credential: string;
+        factor: string;
+        approvedAt: string;
+      }>;
+      createdAt: string;
+      expiresAt: string;
+      usedAt: string | null;
+      /** The approval page, on the requester's realm: `/approvals/{realmId}/{approvalId}` under its issuer, `realmId` naming the realm the approval acts on. */
+      approvalUrl: string;
+      /** The operation as an approver sees it, rendered when the approval was filed and stored then: from the request, and for an operation that reads state from the state it changes, whose version the approval binds; a field's `before`, the value it replaces, comes from that state, never from the request. Typed display data, never HTML. Null once the approval is used, cancelled, denied or expired. The reason, params and query beside it are raw: show this instead. */
+      display: {
+        operation: string;
+        title: string;
+        fields: Array<{
+          label: string;
+          value: string;
+          before?: string;
+        }>;
+        reason: {
+          type: 'quote';
+          source: 'requester';
+          text: string;
+        } | null;
+      } | null;
+    };
+    security: true;
+  };
+  /** Seal a value for a security operation's secret member in the realm */
+  'secrets.seal': {
+    request: {
+      path: { realmId: string };
+      body: {
+        /** The security operation whose request will carry the value, such as `plugins.update`. */
+        operation: string;
+        /** The secret member of that operation's body the value is for, as a JSON Pointer (RFC 6901), such as `/secrets/clientSecret`: one the operation declares secret. */
+        member: string;
+        /** The path parameters of the operation's request the value is for, but realmId, such as `{ "plugin": "corp-sso" }`: the value opens only in a request with the same ones. None when the operation's path names only the realm. */
+        params?: {
+          [key: string]: string;
+        };
+        /** The secret. Write-only: no response, row or log holds it. */
+        value: string;
+      };
+    };
+    data: {
+      operation: string;
+      member: string;
+      /** The value, encrypted for this member of this operation in this realm: what the operation's request sends at the member, as { "sealed": … }. */
+      sealed: string;
+    };
+    security: false;
+  };
+  /** Read a realm and its policies */
+  'realms.get': {
+    request: { path: { realmId: string } };
+    data: AdminRealm;
+    security: false;
+  };
+  /** Delete a realm */
+  'realms.delete': {
+    request: {
+      path: { realmId: string };
+      headers: { 'if-match': string };
+      body?: AdminRealmDeleteRequestInput;
+    };
+    data: undefined;
+    security: true;
+  };
+  /** Change a realm's policies */
+  'realms.policies.update': {
+    request: {
+      path: { realmId: string };
+      headers: { 'if-match': string };
+      body: AdminRealmPolicyPatchInput;
+    };
+    data: AdminRealm;
+    security: true;
+  };
+  /** Preview a change of a realm's policies */
+  'realms.policies.preview': {
+    request: { path: { realmId: string }; body: AdminRealmPolicyPatchInput };
+    data: AdminChangePreview;
+    security: false;
+  };
+  /** List the deployment's realms */
+  'realms.list': {
+    request: { path: { realmId: string }; query?: { limit?: number; cursor?: string } };
+    data: AdminRealmPage;
+    security: false;
+  };
+  /** Create a realm */
+  'realms.create': {
+    request: { path: { realmId: string }; body: AdminRealmCreateRequestInput };
+    data: AdminRealmCreated;
+    security: true;
+  };
+  /** Disable a realm */
+  'realms.disable': {
+    request: { path: { realmId: string }; body?: AdminRealmDisableRequestInput };
+    data: AdminRealm;
+    security: false;
+  };
+  /** Enable a realm */
+  'realms.enable': {
+    request: { path: { realmId: string }; body?: AdminRealmEnableRequestInput };
+    data: AdminRealm;
+    security: false;
+  };
+  /** Add an endpoint host to a realm */
+  'realms.hosts.add': {
+    request: { path: { realmId: string }; body: AdminRealmHostAddRequestInput };
+    data: AdminRealmEndpointHost;
+    security: false;
+  };
+  /** Remove an endpoint host from a realm */
+  'realms.hosts.remove': {
+    request: { path: { realmId: string; host: string }; body?: AdminRealmHostRemoveRequestInput };
+    data: undefined;
+    security: false;
+  };
+  /** Create a live realm's sandbox realm */
+  'realms.sandbox.create': {
+    request: { path: { realmId: string }; body: AdminSandboxRealmCreateRequestInput };
+    data: AdminRealmCreated;
+    security: true;
+  };
+  /** Read a realm's sandbox pairing */
+  'realms.sandbox.get': {
+    request: { path: { realmId: string } };
+    data: AdminRealmSandboxPairing;
+    security: false;
+  };
+  /** Split the operator realm from the default realm */
+  'realms.operator.split': {
+    request: { path: { realmId: string }; body: AdminOperatorRealmSplitRequestInput };
+    data: AdminOperatorRealmSplit;
+    security: true;
+  };
+  /** List the installed AuthMethod plugins and the realm's state of each */
+  'plugins.list': {
+    request: { path: { realmId: string }; query?: { limit?: number; cursor?: string } };
+    data: {
+      items: Array<{
+        /** The plugin's AuthMethod id: the name this API and its path give it. */
+        name: string;
+        /** The method's type: its sign-in routes answer under `/upstream/{type}` on the realm host. */
+        type: string;
+        /** The npm package the deployment loaded it from. */
+        package: string;
+        /** One of QAuth's first-party plugins. Any other runs on the experimental plugin API (`plugin-api`). */
+        firstParty: boolean;
+        /** The AuthMethod contract version it is written against. */
+        contract: string;
+        /** The plugin's default display name. */
+        displayName: string;
+        /** The realm offers it. Always `false` while `mismatch` is set, whatever the stored state says. */
+        enabled: boolean;
+        /** The realm's config of the plugin: its plain members, never a secret one. While `mismatch` is set, the members the state another plugin wrote holds; a configure replaces them. */
+        config: {
+          [key: string]: unknown;
+        };
+        /** Each secret member of the plugin's config, by path, and whether it holds a value. Its value is never shown. While `mismatch` is set, none holds one: a secret sealed for another package or type never opens for this plugin. */
+        secrets: Array<{
+          path: string;
+          set: boolean;
+        }>;
+        /** The plugin the realm's state was written for. `null` before it was first written, or for a state written before QAuth recorded it. */
+        configuredBy: {
+          /** The npm package of the plugin that wrote it. */
+          package: string;
+          /** The AuthMethod type it was written under. */
+          type: string;
+        } | null;
+        /** Why the realm's state is not this plugin's, or `null` when it is: `package_unrecorded` (written before QAuth recorded which package wrote it), `package_changed` (another package wrote it under this name), `type_changed` (this package wrote it under another type). Such a state is off and holds none of this plugin's secrets until a configure writes it again for this plugin, sealing its secrets again, and an enable is approved. */
+        mismatch: 'package_unrecorded' | 'package_changed' | 'type_changed' | null;
+        /** The version of the realm's state of the plugin; `0` before it was first configured. Its ETag. */
+        version: number;
+      }>;
+      nextCursor: string | null;
+    };
+    security: false;
+  };
+  /** Read an installed AuthMethod plugin and the realm's state of it */
+  'plugins.get': {
+    request: { path: { realmId: string; plugin: string } };
+    data: {
+      /** The plugin's AuthMethod id: the name this API and its path give it. */
+      name: string;
+      /** The method's type: its sign-in routes answer under `/upstream/{type}` on the realm host. */
+      type: string;
+      /** The npm package the deployment loaded it from. */
+      package: string;
+      /** One of QAuth's first-party plugins. Any other runs on the experimental plugin API (`plugin-api`). */
+      firstParty: boolean;
+      /** The AuthMethod contract version it is written against. */
+      contract: string;
+      /** The plugin's default display name. */
+      displayName: string;
+      /** The realm offers it. Always `false` while `mismatch` is set, whatever the stored state says. */
+      enabled: boolean;
+      /** The realm's config of the plugin: its plain members, never a secret one. While `mismatch` is set, the members the state another plugin wrote holds; a configure replaces them. */
+      config: {
+        [key: string]: unknown;
+      };
+      /** Each secret member of the plugin's config, by path, and whether it holds a value. Its value is never shown. While `mismatch` is set, none holds one: a secret sealed for another package or type never opens for this plugin. */
+      secrets: Array<{
+        path: string;
+        set: boolean;
+      }>;
+      /** The plugin the realm's state was written for. `null` before it was first written, or for a state written before QAuth recorded it. */
+      configuredBy: {
+        /** The npm package of the plugin that wrote it. */
+        package: string;
+        /** The AuthMethod type it was written under. */
+        type: string;
+      } | null;
+      /** Why the realm's state is not this plugin's, or `null` when it is: `package_unrecorded` (written before QAuth recorded which package wrote it), `package_changed` (another package wrote it under this name), `type_changed` (this package wrote it under another type). Such a state is off and holds none of this plugin's secrets until a configure writes it again for this plugin, sealing its secrets again, and an enable is approved. */
+      mismatch: 'package_unrecorded' | 'package_changed' | 'type_changed' | null;
+      /** The version of the realm's state of the plugin; `0` before it was first configured. Its ETag. */
+      version: number;
+    };
+    security: false;
+  };
+  /** Replace an AuthMethod plugin's configuration in the realm */
+  'plugins.update': {
+    request: {
+      path: { realmId: string; plugin: string };
+      body: {
+        /** The version of the realm's state of the plugin this configure replaces, as its read gave it (`0` before it was first configured). The approval binds it; a state that moved since answers 412. */
+        version: number;
+        /** The plugin's plain config members: the whole config, replaced. */
+        config: {
+          [key: string]: unknown;
+        };
+        /** Secret members to set to a sealed value (`{ sealed }`, from secrets.seal for plugins.update and the member `/secrets/<path>`) or clear (`null`), by path. One not named keeps its value. */
+        secrets?: {
+          [key: string]: {
+            /** The value, encrypted by secrets.seal for this member of this operation in the realm. */
+            sealed: string;
+          } | null;
+        };
+      };
+    };
+    data: {
+      /** The plugin's AuthMethod id: the name this API and its path give it. */
+      name: string;
+      /** The method's type: its sign-in routes answer under `/upstream/{type}` on the realm host. */
+      type: string;
+      /** The npm package the deployment loaded it from. */
+      package: string;
+      /** One of QAuth's first-party plugins. Any other runs on the experimental plugin API (`plugin-api`). */
+      firstParty: boolean;
+      /** The AuthMethod contract version it is written against. */
+      contract: string;
+      /** The plugin's default display name. */
+      displayName: string;
+      /** The realm offers it. Always `false` while `mismatch` is set, whatever the stored state says. */
+      enabled: boolean;
+      /** The realm's config of the plugin: its plain members, never a secret one. While `mismatch` is set, the members the state another plugin wrote holds; a configure replaces them. */
+      config: {
+        [key: string]: unknown;
+      };
+      /** Each secret member of the plugin's config, by path, and whether it holds a value. Its value is never shown. While `mismatch` is set, none holds one: a secret sealed for another package or type never opens for this plugin. */
+      secrets: Array<{
+        path: string;
+        set: boolean;
+      }>;
+      /** The plugin the realm's state was written for. `null` before it was first written, or for a state written before QAuth recorded it. */
+      configuredBy: {
+        /** The npm package of the plugin that wrote it. */
+        package: string;
+        /** The AuthMethod type it was written under. */
+        type: string;
+      } | null;
+      /** Why the realm's state is not this plugin's, or `null` when it is: `package_unrecorded` (written before QAuth recorded which package wrote it), `package_changed` (another package wrote it under this name), `type_changed` (this package wrote it under another type). Such a state is off and holds none of this plugin's secrets until a configure writes it again for this plugin, sealing its secrets again, and an enable is approved. */
+      mismatch: 'package_unrecorded' | 'package_changed' | 'type_changed' | null;
+      /** The version of the realm's state of the plugin; `0` before it was first configured. Its ETag. */
+      version: number;
+    };
+    security: true;
+  };
+  /** Enable an AuthMethod plugin in the realm */
+  'plugins.enable': {
+    request: {
+      path: { realmId: string; plugin: string };
+      body: {
+        /** The version of the realm's state of the plugin this enable acts on, as its read gave it (`0` before it was first configured). The approval binds it; a state that moved since answers 412. */
+        version: number;
+      };
+    };
+    data: {
+      /** The plugin's AuthMethod id: the name this API and its path give it. */
+      name: string;
+      /** The method's type: its sign-in routes answer under `/upstream/{type}` on the realm host. */
+      type: string;
+      /** The npm package the deployment loaded it from. */
+      package: string;
+      /** One of QAuth's first-party plugins. Any other runs on the experimental plugin API (`plugin-api`). */
+      firstParty: boolean;
+      /** The AuthMethod contract version it is written against. */
+      contract: string;
+      /** The plugin's default display name. */
+      displayName: string;
+      /** The realm offers it. Always `false` while `mismatch` is set, whatever the stored state says. */
+      enabled: boolean;
+      /** The realm's config of the plugin: its plain members, never a secret one. While `mismatch` is set, the members the state another plugin wrote holds; a configure replaces them. */
+      config: {
+        [key: string]: unknown;
+      };
+      /** Each secret member of the plugin's config, by path, and whether it holds a value. Its value is never shown. While `mismatch` is set, none holds one: a secret sealed for another package or type never opens for this plugin. */
+      secrets: Array<{
+        path: string;
+        set: boolean;
+      }>;
+      /** The plugin the realm's state was written for. `null` before it was first written, or for a state written before QAuth recorded it. */
+      configuredBy: {
+        /** The npm package of the plugin that wrote it. */
+        package: string;
+        /** The AuthMethod type it was written under. */
+        type: string;
+      } | null;
+      /** Why the realm's state is not this plugin's, or `null` when it is: `package_unrecorded` (written before QAuth recorded which package wrote it), `package_changed` (another package wrote it under this name), `type_changed` (this package wrote it under another type). Such a state is off and holds none of this plugin's secrets until a configure writes it again for this plugin, sealing its secrets again, and an enable is approved. */
+      mismatch: 'package_unrecorded' | 'package_changed' | 'type_changed' | null;
+      /** The version of the realm's state of the plugin; `0` before it was first configured. Its ETag. */
+      version: number;
+    };
+    security: true;
+  };
+  /** Disable an AuthMethod plugin in the realm */
+  'plugins.disable': {
+    request: {
+      path: { realmId: string; plugin: string };
+      body: {
+        /** The version of the realm's state of the plugin this disable acts on, as its read gave it (`0` before it was first configured). The approval binds it; a state that moved since answers 412. */
+        version: number;
+      };
+    };
+    data: {
+      /** The plugin's AuthMethod id: the name this API and its path give it. */
+      name: string;
+      /** The method's type: its sign-in routes answer under `/upstream/{type}` on the realm host. */
+      type: string;
+      /** The npm package the deployment loaded it from. */
+      package: string;
+      /** One of QAuth's first-party plugins. Any other runs on the experimental plugin API (`plugin-api`). */
+      firstParty: boolean;
+      /** The AuthMethod contract version it is written against. */
+      contract: string;
+      /** The plugin's default display name. */
+      displayName: string;
+      /** The realm offers it. Always `false` while `mismatch` is set, whatever the stored state says. */
+      enabled: boolean;
+      /** The realm's config of the plugin: its plain members, never a secret one. While `mismatch` is set, the members the state another plugin wrote holds; a configure replaces them. */
+      config: {
+        [key: string]: unknown;
+      };
+      /** Each secret member of the plugin's config, by path, and whether it holds a value. Its value is never shown. While `mismatch` is set, none holds one: a secret sealed for another package or type never opens for this plugin. */
+      secrets: Array<{
+        path: string;
+        set: boolean;
+      }>;
+      /** The plugin the realm's state was written for. `null` before it was first written, or for a state written before QAuth recorded it. */
+      configuredBy: {
+        /** The npm package of the plugin that wrote it. */
+        package: string;
+        /** The AuthMethod type it was written under. */
+        type: string;
+      } | null;
+      /** Why the realm's state is not this plugin's, or `null` when it is: `package_unrecorded` (written before QAuth recorded which package wrote it), `package_changed` (another package wrote it under this name), `type_changed` (this package wrote it under another type). Such a state is off and holds none of this plugin's secrets until a configure writes it again for this plugin, sealing its secrets again, and an enable is approved. */
+      mismatch: 'package_unrecorded' | 'package_changed' | 'type_changed' | null;
+      /** The version of the realm's state of the plugin; `0` before it was first configured. Its ETag. */
+      version: number;
+    };
+    security: true;
+  };
+  /** Import a provider-issued private key as an AuthMethod plugin's client-assertion key */
+  'plugins.keys.import': {
+    request: { path: { realmId: string; plugin: string }; body: AdminPluginKeyImportRequestInput };
+    data: AdminPluginKey;
+    security: true;
+  };
+  /** Switch an AuthMethod plugin's client assertions to its next key */
+  'plugins.keys.activate': {
+    request: {
+      path: { realmId: string; plugin: string };
+      body: AdminPluginKeyActivationRequestInput;
+    };
+    data: AdminPluginKeyActivation;
+    security: true;
+  };
+  /** Verify an account as the operator */
+  'users.verify': {
+    request: {
+      path: { realmId: string; userId: string };
+      headers: { 'if-match': string };
+      body: AdminAccountVerificationRequestInput;
+    };
+    data: AdminAccountVerification;
+    security: true;
+  };
+  /** Delete an account */
+  'users.delete': {
+    request: {
+      path: { realmId: string; userId: string };
+      headers: { 'if-match': string };
+      body?: AdminAccountDeletionRequestInput;
+    };
+    data: undefined;
+    security: true;
+  };
+  /** Read an account */
+  'users.get': {
+    request: { path: { realmId: string; userId: string } };
+    data: AdminUserDetail;
+    security: false;
+  };
+  /** Edit an account */
+  'users.update': {
+    request: {
+      path: { realmId: string; userId: string };
+      headers: { 'if-match': string };
+      body: AdminUserPatchInput;
+    };
+    data: AdminUser;
+    security: false;
+  };
+  /** List the accounts of a realm */
+  'users.list': {
+    request: {
+      path: { realmId: string };
+      query?: {
+        limit?: number;
+        cursor?: string;
+        q?: string;
+        enabled?: 'true' | 'false';
+        attribute?: string;
+        attributeValue?: string;
+        role?: string;
+        credentialType?: string;
+        createdAfter?: string;
+        createdBefore?: string;
+        lastSignInAfter?: string;
+        lastSignInBefore?: string;
+      };
+    };
+    data: AdminUserPage;
+    security: false;
+  };
+  /** Create an account by invitation */
+  'users.create': {
+    request: { path: { realmId: string }; body: AdminUserCreateRequestInput };
+    data: AdminUser;
+    security: false;
+  };
+  /** Disable an account */
+  'users.disable': {
+    request: {
+      path: { realmId: string; userId: string };
+      headers: { 'if-match': string };
+      body?: AdminUserDisableRequestInput;
+    };
+    data: AdminUser;
+    security: false;
+  };
+  /** Enable an account */
+  'users.enable': {
+    request: {
+      path: { realmId: string; userId: string };
+      headers: { 'if-match': string };
+      body?: AdminUserEnableRequestInput;
+    };
+    data: AdminUser;
+    security: true;
+  };
+  /** Mail a set-up or reset link to an account's contact address */
+  'users.links.send': {
+    request: { path: { realmId: string; userId: string }; body?: AdminUserLinkSendRequestInput };
+    data: AdminUser;
+    security: false;
+  };
+  /** Copy a one-time set-up or reset link */
+  'users.links.copy': {
+    request: {
+      path: { realmId: string; userId: string };
+      headers: { 'if-match': string };
+      body?: AdminUserLinkCopyRequestInput;
+    };
+    data: AdminUserLinkCopied;
+    security: true;
+  };
+  /** Change an account's email address */
+  'users.identifiers.update': {
+    request: {
+      path: { realmId: string; userId: string };
+      headers: { 'if-match': string };
+      body: AdminUserIdentifierUpdateRequestInput;
+    };
+    data: AdminUser;
+    security: true;
+  };
+  /** Remove a passkey from an account */
+  'users.passkeys.delete': {
+    request: {
+      path: { realmId: string; userId: string; credentialId: string };
+      headers: { 'if-match': string };
+      body?: AdminUserPasskeyDeleteRequestInput;
+    };
+    data: AdminUser;
+    security: true;
+  };
+  /** Remove an account's authenticator app */
+  'users.totp.delete': {
+    request: {
+      path: { realmId: string; userId: string };
+      headers: { 'if-match': string };
+      body?: AdminUserTotpDeleteRequestInput;
+    };
+    data: AdminUser;
+    security: true;
+  };
+  /** Unlink an upstream or wallet account from an account */
+  'users.linkedAccounts.delete': {
+    request: {
+      path: { realmId: string; userId: string; credentialId: string };
+      headers: { 'if-match': string };
+      body?: AdminUserLinkedAccountDeleteRequestInput;
+    };
+    data: AdminUser;
+    security: true;
+  };
+  /** Remove an account's recovery codes */
+  'users.recoveryCodes.delete': {
+    request: {
+      path: { realmId: string; userId: string };
+      headers: { 'if-match': string };
+      body?: AdminUserRecoveryCodesDeleteRequestInput;
+    };
+    data: AdminUser;
+    security: true;
+  };
+  /** List the clients of a realm */
+  'clients.list': {
+    request: { path: { realmId: string }; query?: { limit?: number; cursor?: string; q?: string } };
+    data: AdminClientPage;
+    security: false;
+  };
+  /** Register a client */
+  'clients.create': {
+    request: { path: { realmId: string }; body: AdminClientCreateRequestInput };
+    data: AdminRegisteredClient;
+    security: true;
+  };
+  /** Read a client */
+  'clients.get': {
+    request: { path: { realmId: string; clientId: string } };
+    data: AdminClient;
+    security: false;
+  };
+  /** Change a client */
+  'clients.update': {
+    request: {
+      path: { realmId: string; clientId: string };
+      headers: { 'if-match': string };
+      body: AdminClientPatchInput;
+    };
+    data: AdminClient;
+    security: true;
+  };
+  /** Delete a client */
+  'clients.delete': {
+    request: {
+      path: { realmId: string; clientId: string };
+      headers: { 'if-match': string };
+      body?: AdminClientDeleteRequestInput;
+    };
+    data: undefined;
+    security: true;
+  };
+  /** Preview a change of a client */
+  'clients.preview': {
+    request: { path: { realmId: string; clientId: string }; body: AdminClientPatchInput };
+    data: AdminChangePreview;
+    security: false;
+  };
+  /** Enable a client */
+  'clients.enable': {
+    request: {
+      path: { realmId: string; clientId: string };
+      headers: { 'if-match': string };
+      body?: AdminClientEnableRequestInput;
+    };
+    data: AdminClient;
+    security: true;
+  };
+  /** Suspend a client */
+  'clients.disable': {
+    request: {
+      path: { realmId: string; clientId: string };
+      headers: { 'if-match': string };
+      body?: AdminClientDisableRequestInput;
+    };
+    data: AdminClient;
+    security: true;
+  };
+  /** List a client's secrets */
+  'clients.secrets.list': {
+    request: {
+      path: { realmId: string; clientId: string };
+      query?: { limit?: number; cursor?: string };
+    };
+    data: {
+      items: Array<{
+        /** The secret's id, as its events name it. */
+        id: string;
+        label: string;
+        createdAt: string;
+        /** When the secret last authenticated its client, to the minute; `null` when it never has. Tells which secret a deployment still uses before one is retired. */
+        lastUsedAt: string | null;
+      }>;
+      nextCursor: string | null;
+    };
+    security: false;
+  };
+  /** Add a secret to a client */
+  'clients.secrets.create': {
+    request: {
+      path: { realmId: string; clientId: string };
+      headers: { 'if-match': string };
+      body?: AdminClientSecretCreateRequestInput;
+    };
+    data: AdminAddedClientSecret;
+    security: true;
+  };
+  /** Retire a client's secret */
+  'clients.secrets.delete': {
+    request: {
+      path: { realmId: string; clientId: string; secretId: string };
+      headers: { 'if-match': string };
+      body?: AdminClientSecretDeleteRequestInput;
+    };
+    data: undefined;
+    security: true;
+  };
+  /** List the resource servers of a realm */
+  'resourceServers.list': {
+    request: { path: { realmId: string }; query?: { limit?: number; cursor?: string } };
+    data: AdminResourceServerPage;
+    security: false;
+  };
+  /** Register a resource server */
+  'resourceServers.create': {
+    request: { path: { realmId: string }; body: AdminResourceServerCreateRequestInput };
+    data: AdminResourceServer;
+    security: true;
+  };
+  /** Read a resource server */
+  'resourceServers.get': {
+    request: { path: { realmId: string; resourceServerId: string } };
+    data: AdminResourceServer;
+    security: false;
+  };
+  /** Change a resource server */
+  'resourceServers.update': {
+    request: {
+      path: { realmId: string; resourceServerId: string };
+      headers: { 'if-match': string };
+      body: AdminResourceServerPatchInput;
+    };
+    data: AdminResourceServer;
+    security: true;
+  };
+  /** Delete a resource server */
+  'resourceServers.delete': {
+    request: {
+      path: { realmId: string; resourceServerId: string };
+      headers: { 'if-match': string };
+      body?: AdminResourceServerDeleteRequestInput;
+    };
+    data: undefined;
+    security: true;
+  };
+  /** Preview a change of a resource server */
+  'resourceServers.preview': {
+    request: {
+      path: { realmId: string; resourceServerId: string };
+      body: AdminResourceServerPatchInput;
+    };
+    data: AdminChangePreview;
+    security: false;
+  };
+  /** List the roles of a realm */
+  'roles.list': {
+    request: {
+      path: { realmId: string };
+      query?: { limit?: number; cursor?: string; client_id?: string };
+    };
+    data: AdminRealmRolePage;
+    security: false;
+  };
+  /** Create a role */
+  'roles.create': {
+    request: { path: { realmId: string }; body: AdminRealmRoleCreateRequestInput };
+    data: AdminRealmRole;
+    security: false;
+  };
+  /** Read a role */
+  'roles.get': {
+    request: { path: { realmId: string; roleId: string } };
+    data: AdminRealmRole;
+    security: false;
+  };
+  /** Change a role */
+  'roles.update': {
+    request: {
+      path: { realmId: string; roleId: string };
+      headers: { 'if-match': string };
+      body: AdminRealmRolePatchInput;
+    };
+    data: AdminRealmRole;
+    security: true;
+  };
+  /** Delete a role */
+  'roles.delete': {
+    request: {
+      path: { realmId: string; roleId: string };
+      headers: { 'if-match': string };
+      body?: AdminRealmRoleDeleteRequestInput;
+    };
+    data: undefined;
+    security: true;
+  };
+  /** Read what an account holds */
+  'users.roles.list': {
+    request: { path: { realmId: string; userId: string } };
+    data: AdminAccountAccess;
+    security: false;
+  };
+  /** Assign a role to an account */
+  'users.roles.assign': {
+    request: {
+      path: { realmId: string; userId: string; roleId: string };
+      headers: { 'if-match': string };
+      body?: AdminAccountRoleAssignRequestInput;
+    };
+    data: AdminAccountRoleResult;
+    security: true;
+  };
+  /** Remove a role from an account */
+  'users.roles.remove': {
+    request: {
+      path: { realmId: string; userId: string; roleId: string };
+      headers: { 'if-match': string };
+      body?: AdminAccountRoleRemoveRequestInput;
+    };
+    data: AdminAccountRoleResult;
+    security: true;
+  };
+  /** List the groups of a realm */
+  'groups.list': {
+    request: { path: { realmId: string }; query?: { limit?: number; cursor?: string } };
+    data: AdminGroupPage;
+    security: false;
+  };
+  /** Create a group */
+  'groups.create': {
+    request: { path: { realmId: string }; body: AdminGroupCreateRequestInput };
+    data: AdminGroup;
+    security: true;
+  };
+  /** Read a group */
+  'groups.get': {
+    request: { path: { realmId: string; groupId: string } };
+    data: AdminGroup;
+    security: false;
+  };
+  /** Change a group */
+  'groups.update': {
+    request: {
+      path: { realmId: string; groupId: string };
+      headers: { 'if-match': string };
+      body: AdminGroupPatchInput;
+    };
+    data: AdminGroup;
+    security: true;
+  };
+  /** Delete a group */
+  'groups.delete': {
+    request: {
+      path: { realmId: string; groupId: string };
+      headers: { 'if-match': string };
+      body?: AdminGroupDeleteRequestInput;
+    };
+    data: undefined;
+    security: true;
+  };
+  /** Make a group carry a role */
+  'groups.roles.assign': {
+    request: {
+      path: { realmId: string; groupId: string; roleId: string };
+      headers: { 'if-match': string };
+      body?: AdminGroupRoleAssignRequestInput;
+    };
+    data: AdminGroupRoleResult;
+    security: true;
+  };
+  /** Make a group stop carrying a role */
+  'groups.roles.remove': {
+    request: {
+      path: { realmId: string; groupId: string; roleId: string };
+      headers: { 'if-match': string };
+      body?: AdminGroupRoleRemoveRequestInput;
+    };
+    data: AdminGroupRoleResult;
+    security: true;
+  };
+  /** List the members of a group */
+  'groups.members.list': {
+    request: {
+      path: { realmId: string; groupId: string };
+      query?: { limit?: number; cursor?: string };
+    };
+    data: AdminGroupMemberPage;
+    security: false;
+  };
+  /** Add an account to a group */
+  'groups.members.add': {
+    request: {
+      path: { realmId: string; groupId: string; userId: string };
+      headers: { 'if-match': string };
+      body?: AdminGroupMemberAddRequestInput;
+    };
+    data: AdminGroupMemberResult;
+    security: true;
+  };
+  /** Take an account out of a group */
+  'groups.members.remove': {
+    request: {
+      path: { realmId: string; groupId: string; userId: string };
+      headers: { 'if-match': string };
+      body?: AdminGroupMemberRemoveRequestInput;
+    };
+    data: AdminGroupMemberResult;
+    security: true;
+  };
+  /** Plan the import of a realm file */
+  'realms.imports.plan': {
+    request: { path: { realmId: string }; body: AdminRealmImportRequestInput };
+    data: AdminImportPlan;
+    security: false;
+  };
+  /** Apply the import of a realm file */
+  'realms.imports.apply': {
+    request: {
+      path: { realmId: string };
+      headers: { 'if-match': string };
+      body: AdminRealmImportApplyRequestInput;
+    };
+    data: AdminImportApplyResult;
+    security: true;
+  };
+  /** Export a realm as a realm file */
+  'realms.export': {
+    request: { path: { realmId: string } };
+    data: AdminRealmFile;
+    security: false;
+  };
+  /** List the webhook subscriptions of a realm */
+  'webhooks.list': {
+    request: { path: { realmId: string }; query?: { limit?: number; cursor?: string } };
+    data: AdminWebhookSubscriptionPage;
+    security: false;
+  };
+  /** Add a webhook subscription */
+  'webhooks.create': {
+    request: { path: { realmId: string }; body: AdminWebhookSubscriptionCreateRequestInput };
+    data: AdminWebhookSubscriptionWithSecret;
+    security: true;
+  };
+  /** Read a webhook subscription */
+  'webhooks.get': {
+    request: { path: { realmId: string; subscriptionId: string } };
+    data: AdminWebhookSubscription;
+    security: false;
+  };
+  /** Change a webhook subscription */
+  'webhooks.update': {
+    request: {
+      path: { realmId: string; subscriptionId: string };
+      headers: { 'if-match': string };
+      body: AdminWebhookSubscriptionPatchInput;
+    };
+    data: AdminWebhookSubscription;
+    security: true;
+  };
+  /** Delete a webhook subscription */
+  'webhooks.delete': {
+    request: {
+      path: { realmId: string; subscriptionId: string };
+      headers: { 'if-match': string };
+      body?: AdminWebhookSubscriptionDeleteRequestInput;
+    };
+    data: undefined;
+    security: true;
+  };
+  /** Rotate a webhook subscription's signing secret */
+  'webhooks.rotateSecret': {
+    request: {
+      path: { realmId: string; subscriptionId: string };
+      body?: AdminWebhookSecretRotationRequestInput;
+    };
+    data: AdminWebhookSubscriptionWithSecret;
+    security: true;
+  };
+  /** Send a test event to a webhook subscription */
+  'webhooks.test': {
+    request: {
+      path: { realmId: string; subscriptionId: string };
+      body?: AdminWebhookTestRequestInput;
+    };
+    data: AdminWebhookTestQueued;
+    security: true;
+  };
+  /** List a webhook subscription's deliveries */
+  'webhooks.deliveries.list': {
+    request: {
+      path: { realmId: string; subscriptionId: string };
+      query?: { limit?: number; cursor?: string };
+    };
+    data: AdminWebhookDeliveryPage;
+    security: false;
+  };
+  /** Send a webhook delivery again */
+  'webhooks.deliveries.redeliver': {
+    request: {
+      path: { realmId: string; subscriptionId: string; deliveryId: string };
+      body?: AdminWebhookRedeliverRequestInput;
+    };
+    data: AdminWebhookRedeliveryQueued;
+    security: true;
+  };
+  /** Read the events of a realm */
+  'events.list': {
+    request: {
+      path: { realmId: string };
+      query?: {
+        limit?: number;
+        cursor?: string;
+        type?: string[];
+        category?: 'user' | 'admin';
+        subject?: string;
+        client?: string;
+        from?: string;
+      };
+    };
+    data: AdminEventPage;
+    security: false;
+  };
+  /** List the realm's admins */
+  'admins.list': {
+    request: { path: { realmId: string }; query?: { limit?: number; cursor?: string } };
+    data: AdminAccountPage;
+    security: false;
+  };
+  /** Create an admin account */
+  'admins.create': {
+    request: {
+      path: { realmId: string };
+      headers: { 'if-match': string };
+      body: AdminAccountCreateRequestInput;
+    };
+    data: AdminAccountCreated;
+    security: true;
+  };
+  /** Delete an admin account */
+  'admins.delete': {
+    request: {
+      path: { realmId: string; accountId: string };
+      headers: { 'if-match': string };
+      body?: AdminAccountDeleteRequestInput;
+    };
+    data: undefined;
+    security: true;
+  };
+  /** Change an admin account's credentials */
+  'admins.credentials.update': {
+    request: {
+      path: { realmId: string; accountId: string };
+      headers: { 'if-match': string };
+      body: AdminCredentialsUpdateRequestInput;
+    };
+    data: AdminCredentialsUpdated;
+    security: true;
+  };
+  /** Grant an admin role */
+  'adminGrants.create': {
+    request: {
+      path: { realmId: string; accountId: string };
+      headers: { 'if-match': string };
+      body: AdminGrantCreateRequestInput;
+    };
+    data: AdminAccount;
+    security: true;
+  };
+  /** Remove an admin role */
+  'adminGrants.delete': {
+    request: {
+      path: { realmId: string; accountId: string; grantId: string };
+      headers: { 'if-match': string };
+      body?: AdminGrantDeleteRequestInput;
+    };
+    data: undefined;
+    security: true;
+  };
+  /** List the realm's custom admin roles */
+  'adminRoles.list': {
+    request: { path: { realmId: string }; query?: { limit?: number; cursor?: string } };
+    data: AdminRolePage;
+    security: false;
+  };
+  /** Create a custom admin role */
+  'adminRoles.create': {
+    request: { path: { realmId: string }; body: AdminRoleCreateRequestInput };
+    data: AdminRole;
+    security: true;
+  };
+  /** Change a custom admin role */
+  'adminRoles.update': {
+    request: {
+      path: { realmId: string; roleId: string };
+      headers: { 'if-match': string };
+      body: AdminRolePatchInput;
+    };
+    data: AdminRole;
+    security: true;
+  };
+  /** Delete a custom admin role */
+  'adminRoles.delete': {
+    request: {
+      path: { realmId: string; roleId: string };
+      headers: { 'if-match': string };
+      body?: AdminRoleDeleteRequestInput;
+    };
+    data: undefined;
+    security: true;
+  };
+  /** List the operator realm's service accounts */
+  'serviceAccounts.list': {
+    request: { path: { realmId: string }; query?: { limit?: number; cursor?: string } };
+    data: AdminServiceAccountPage;
+    security: false;
+  };
+  /** Create a service account */
+  'serviceAccounts.create': {
+    request: { path: { realmId: string }; body: AdminServiceAccountCreateRequestInput };
+    data: AdminServiceAccount;
+    security: true;
+  };
+  /** Delete a service account */
+  'serviceAccounts.delete': {
+    request: {
+      path: { realmId: string; serviceAccountId: string };
+      headers: { 'if-match': string };
+      body?: AdminServiceAccountDeleteRequestInput;
+    };
+    data: undefined;
+    security: true;
+  };
+  /** Disable a service account */
+  'serviceAccounts.disable': {
+    request: {
+      path: { realmId: string; serviceAccountId: string };
+      headers: { 'if-match': string };
+      body?: AdminServiceAccountDisableRequestInput;
+    };
+    data: AdminServiceAccount;
+    security: true;
+  };
+  /** Enable a service account */
+  'serviceAccounts.enable': {
+    request: {
+      path: { realmId: string; serviceAccountId: string };
+      headers: { 'if-match': string };
+      body?: AdminServiceAccountEnableRequestInput;
+    };
+    data: AdminServiceAccount;
+    security: true;
+  };
+}
+
+/** What each operation needs, from the document: its method and path, its parameters, the body's media type, and its successful statuses. */
+export const OPERATIONS = {
+  'approvals.create': {
+    method: 'POST',
+    path: '/admin/v1-rc.0/realms/{realmId}/approvals',
+    pathParameters: ['realmId'],
+    pathPatterns: {
+      realmId:
+        '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$',
+    },
+    query: [],
+    headers: [],
+    bodyMediaType: 'application/json',
+    security: true,
+    deprecated: false,
+    success: [201],
+    empty: [],
+  },
+  'approvals.list': {
+    method: 'GET',
+    path: '/admin/v1-rc.0/realms/{realmId}/approvals',
+    pathParameters: ['realmId'],
+    pathPatterns: {
+      realmId:
+        '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$',
+    },
+    query: ['limit', 'cursor', 'view', 'status'],
+    headers: [],
+    bodyMediaType: undefined,
+    security: false,
+    deprecated: false,
+    success: [200],
+    empty: [],
+  },
+  'securityOperations.list': {
+    method: 'GET',
+    path: '/admin/v1-rc.0/realms/{realmId}/security-operations',
+    pathParameters: ['realmId'],
+    pathPatterns: {
+      realmId:
+        '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$',
+    },
+    query: ['limit', 'cursor'],
+    headers: [],
+    bodyMediaType: undefined,
+    security: false,
+    deprecated: false,
+    success: [200],
+    empty: [],
+  },
+  'approvals.get': {
+    method: 'GET',
+    path: '/admin/v1-rc.0/realms/{realmId}/approvals/{approvalId}',
+    pathParameters: ['realmId', 'approvalId'],
+    pathPatterns: {
+      realmId:
+        '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$',
+      approvalId:
+        '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$',
+    },
+    query: [],
+    headers: [],
+    bodyMediaType: undefined,
+    security: false,
+    deprecated: false,
+    success: [200],
+    empty: [],
+  },
+  'approvals.cancel': {
+    method: 'POST',
+    path: '/admin/v1-rc.0/realms/{realmId}/approvals/{approvalId}/cancel',
+    pathParameters: ['realmId', 'approvalId'],
+    pathPatterns: {
+      realmId:
+        '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$',
+      approvalId:
+        '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$',
+    },
+    query: [],
+    headers: ['if-match'],
+    bodyMediaType: undefined,
+    security: true,
+    deprecated: false,
+    success: [200],
+    empty: [],
+  },
+  'secrets.seal': {
+    method: 'POST',
+    path: '/admin/v1-rc.0/realms/{realmId}/secrets/seal',
+    pathParameters: ['realmId'],
+    pathPatterns: {
+      realmId:
+        '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$',
+    },
+    query: [],
+    headers: [],
+    bodyMediaType: 'application/json',
+    security: false,
+    deprecated: false,
+    success: [200],
+    empty: [],
+  },
+  'realms.get': {
+    method: 'GET',
+    path: '/admin/v1-rc.0/realms/{realmId}',
+    pathParameters: ['realmId'],
+    pathPatterns: {
+      realmId:
+        '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$',
+    },
+    query: [],
+    headers: [],
+    bodyMediaType: undefined,
+    security: false,
+    deprecated: false,
+    success: [200],
+    empty: [],
+  },
+  'realms.delete': {
+    method: 'DELETE',
+    path: '/admin/v1-rc.0/realms/{realmId}',
+    pathParameters: ['realmId'],
+    pathPatterns: {
+      realmId:
+        '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$',
+    },
+    query: [],
+    headers: ['if-match'],
+    bodyMediaType: 'application/json',
+    security: true,
+    deprecated: false,
+    success: [204],
+    empty: [204],
+  },
+  'realms.policies.update': {
+    method: 'PATCH',
+    path: '/admin/v1-rc.0/realms/{realmId}/policies',
+    pathParameters: ['realmId'],
+    pathPatterns: {
+      realmId:
+        '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$',
+    },
+    query: [],
+    headers: ['if-match'],
+    bodyMediaType: 'application/merge-patch+json',
+    security: true,
+    deprecated: false,
+    success: [200],
+    empty: [],
+  },
+  'realms.policies.preview': {
+    method: 'POST',
+    path: '/admin/v1-rc.0/realms/{realmId}/policies/preview',
+    pathParameters: ['realmId'],
+    pathPatterns: {
+      realmId:
+        '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$',
+    },
+    query: [],
+    headers: [],
+    bodyMediaType: 'application/merge-patch+json',
+    security: false,
+    deprecated: false,
+    success: [200],
+    empty: [],
+  },
+  'realms.list': {
+    method: 'GET',
+    path: '/admin/v1-rc.0/realms/{realmId}/realms',
+    pathParameters: ['realmId'],
+    pathPatterns: {
+      realmId:
+        '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$',
+    },
+    query: ['limit', 'cursor'],
+    headers: [],
+    bodyMediaType: undefined,
+    security: false,
+    deprecated: false,
+    success: [200],
+    empty: [],
+  },
+  'realms.create': {
+    method: 'POST',
+    path: '/admin/v1-rc.0/realms/{realmId}/realms',
+    pathParameters: ['realmId'],
+    pathPatterns: {
+      realmId:
+        '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$',
+    },
+    query: [],
+    headers: [],
+    bodyMediaType: 'application/json',
+    security: true,
+    deprecated: false,
+    success: [201],
+    empty: [],
+  },
+  'realms.disable': {
+    method: 'POST',
+    path: '/admin/v1-rc.0/realms/{realmId}/disable',
+    pathParameters: ['realmId'],
+    pathPatterns: {
+      realmId:
+        '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$',
+    },
+    query: [],
+    headers: [],
+    bodyMediaType: 'application/json',
+    security: false,
+    deprecated: false,
+    success: [200],
+    empty: [],
+  },
+  'realms.enable': {
+    method: 'POST',
+    path: '/admin/v1-rc.0/realms/{realmId}/enable',
+    pathParameters: ['realmId'],
+    pathPatterns: {
+      realmId:
+        '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$',
+    },
+    query: [],
+    headers: [],
+    bodyMediaType: 'application/json',
+    security: false,
+    deprecated: false,
+    success: [200],
+    empty: [],
+  },
+  'realms.hosts.add': {
+    method: 'POST',
+    path: '/admin/v1-rc.0/realms/{realmId}/hosts',
+    pathParameters: ['realmId'],
+    pathPatterns: {
+      realmId:
+        '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$',
+    },
+    query: [],
+    headers: [],
+    bodyMediaType: 'application/json',
+    security: false,
+    deprecated: false,
+    success: [201],
+    empty: [],
+  },
+  'realms.hosts.remove': {
+    method: 'DELETE',
+    path: '/admin/v1-rc.0/realms/{realmId}/hosts/{host}',
+    pathParameters: ['realmId', 'host'],
+    pathPatterns: {
+      realmId:
+        '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$',
+    },
+    query: [],
+    headers: [],
+    bodyMediaType: 'application/json',
+    security: false,
+    deprecated: false,
+    success: [204],
+    empty: [204],
+  },
+  'realms.sandbox.create': {
+    method: 'POST',
+    path: '/admin/v1-rc.0/realms/{realmId}/sandbox',
+    pathParameters: ['realmId'],
+    pathPatterns: {
+      realmId:
+        '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$',
+    },
+    query: [],
+    headers: [],
+    bodyMediaType: 'application/json',
+    security: true,
+    deprecated: false,
+    success: [201],
+    empty: [],
+  },
+  'realms.sandbox.get': {
+    method: 'GET',
+    path: '/admin/v1-rc.0/realms/{realmId}/sandbox',
+    pathParameters: ['realmId'],
+    pathPatterns: {
+      realmId:
+        '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$',
+    },
+    query: [],
+    headers: [],
+    bodyMediaType: undefined,
+    security: false,
+    deprecated: false,
+    success: [200],
+    empty: [],
+  },
+  'realms.operator.split': {
+    method: 'POST',
+    path: '/admin/v1-rc.0/realms/{realmId}/split',
+    pathParameters: ['realmId'],
+    pathPatterns: {
+      realmId:
+        '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$',
+    },
+    query: [],
+    headers: [],
+    bodyMediaType: 'application/json',
+    security: true,
+    deprecated: false,
+    success: [201],
+    empty: [],
+  },
+  'plugins.list': {
+    method: 'GET',
+    path: '/admin/v1-rc.0/realms/{realmId}/plugins',
+    pathParameters: ['realmId'],
+    pathPatterns: {
+      realmId:
+        '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$',
+    },
+    query: ['limit', 'cursor'],
+    headers: [],
+    bodyMediaType: undefined,
+    security: false,
+    deprecated: false,
+    success: [200],
+    empty: [],
+  },
+  'plugins.get': {
+    method: 'GET',
+    path: '/admin/v1-rc.0/realms/{realmId}/plugins/{plugin}',
+    pathParameters: ['realmId', 'plugin'],
+    pathPatterns: {
+      realmId:
+        '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$',
+      plugin: '^[a-z][a-z0-9_-]{0,62}$',
+    },
+    query: [],
+    headers: [],
+    bodyMediaType: undefined,
+    security: false,
+    deprecated: false,
+    success: [200],
+    empty: [],
+  },
+  'plugins.update': {
+    method: 'POST',
+    path: '/admin/v1-rc.0/realms/{realmId}/plugins/{plugin}/config',
+    pathParameters: ['realmId', 'plugin'],
+    pathPatterns: {
+      realmId:
+        '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$',
+      plugin: '^[a-z][a-z0-9_-]{0,62}$',
+    },
+    query: [],
+    headers: [],
+    bodyMediaType: 'application/json',
+    security: true,
+    deprecated: false,
+    success: [200],
+    empty: [],
+  },
+  'plugins.enable': {
+    method: 'POST',
+    path: '/admin/v1-rc.0/realms/{realmId}/plugins/{plugin}/enable',
+    pathParameters: ['realmId', 'plugin'],
+    pathPatterns: {
+      realmId:
+        '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$',
+      plugin: '^[a-z][a-z0-9_-]{0,62}$',
+    },
+    query: [],
+    headers: [],
+    bodyMediaType: 'application/json',
+    security: true,
+    deprecated: false,
+    success: [200],
+    empty: [],
+  },
+  'plugins.disable': {
+    method: 'POST',
+    path: '/admin/v1-rc.0/realms/{realmId}/plugins/{plugin}/disable',
+    pathParameters: ['realmId', 'plugin'],
+    pathPatterns: {
+      realmId:
+        '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$',
+      plugin: '^[a-z][a-z0-9_-]{0,62}$',
+    },
+    query: [],
+    headers: [],
+    bodyMediaType: 'application/json',
+    security: true,
+    deprecated: false,
+    success: [200],
+    empty: [],
+  },
+  'plugins.keys.import': {
+    method: 'POST',
+    path: '/admin/v1-rc.0/realms/{realmId}/plugins/{plugin}/keys',
+    pathParameters: ['realmId', 'plugin'],
+    pathPatterns: {
+      realmId:
+        '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$',
+      plugin: '^[a-z][a-z0-9_-]{0,62}$',
+    },
+    query: [],
+    headers: [],
+    bodyMediaType: 'application/json',
+    security: true,
+    deprecated: false,
+    success: [200],
+    empty: [],
+  },
+  'plugins.keys.activate': {
+    method: 'POST',
+    path: '/admin/v1-rc.0/realms/{realmId}/plugins/{plugin}/keys/activate',
+    pathParameters: ['realmId', 'plugin'],
+    pathPatterns: {
+      realmId:
+        '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$',
+      plugin: '^[a-z][a-z0-9_-]{0,62}$',
+    },
+    query: [],
+    headers: [],
+    bodyMediaType: 'application/json',
+    security: true,
+    deprecated: false,
+    success: [200],
+    empty: [],
+  },
+  'users.verify': {
+    method: 'POST',
+    path: '/admin/v1-rc.0/realms/{realmId}/users/{userId}/verification',
+    pathParameters: ['realmId', 'userId'],
+    pathPatterns: {
+      realmId:
+        '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$',
+      userId:
+        '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$',
+    },
+    query: [],
+    headers: ['if-match'],
+    bodyMediaType: 'application/json',
+    security: true,
+    deprecated: false,
+    success: [200],
+    empty: [],
+  },
+  'users.delete': {
+    method: 'DELETE',
+    path: '/admin/v1-rc.0/realms/{realmId}/users/{userId}',
+    pathParameters: ['realmId', 'userId'],
+    pathPatterns: {
+      realmId:
+        '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$',
+      userId:
+        '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$',
+    },
+    query: [],
+    headers: ['if-match'],
+    bodyMediaType: 'application/json',
+    security: true,
+    deprecated: false,
+    success: [204],
+    empty: [204],
+  },
+  'users.get': {
+    method: 'GET',
+    path: '/admin/v1-rc.0/realms/{realmId}/users/{userId}',
+    pathParameters: ['realmId', 'userId'],
+    pathPatterns: {
+      realmId:
+        '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$',
+      userId:
+        '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$',
+    },
+    query: [],
+    headers: [],
+    bodyMediaType: undefined,
+    security: false,
+    deprecated: false,
+    success: [200],
+    empty: [],
+  },
+  'users.update': {
+    method: 'PATCH',
+    path: '/admin/v1-rc.0/realms/{realmId}/users/{userId}',
+    pathParameters: ['realmId', 'userId'],
+    pathPatterns: {
+      realmId:
+        '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$',
+      userId:
+        '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$',
+    },
+    query: [],
+    headers: ['if-match'],
+    bodyMediaType: 'application/merge-patch+json',
+    security: false,
+    deprecated: false,
+    success: [200],
+    empty: [],
+  },
+  'users.list': {
+    method: 'GET',
+    path: '/admin/v1-rc.0/realms/{realmId}/users',
+    pathParameters: ['realmId'],
+    pathPatterns: {
+      realmId:
+        '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$',
+    },
+    query: [
+      'limit',
+      'cursor',
+      'q',
+      'enabled',
+      'attribute',
+      'attributeValue',
+      'role',
+      'credentialType',
+      'createdAfter',
+      'createdBefore',
+      'lastSignInAfter',
+      'lastSignInBefore',
+    ],
+    headers: [],
+    bodyMediaType: undefined,
+    security: false,
+    deprecated: false,
+    success: [200],
+    empty: [],
+  },
+  'users.create': {
+    method: 'POST',
+    path: '/admin/v1-rc.0/realms/{realmId}/users',
+    pathParameters: ['realmId'],
+    pathPatterns: {
+      realmId:
+        '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$',
+    },
+    query: [],
+    headers: [],
+    bodyMediaType: 'application/json',
+    security: false,
+    deprecated: false,
+    success: [201],
+    empty: [],
+  },
+  'users.disable': {
+    method: 'POST',
+    path: '/admin/v1-rc.0/realms/{realmId}/users/{userId}/disable',
+    pathParameters: ['realmId', 'userId'],
+    pathPatterns: {
+      realmId:
+        '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$',
+      userId:
+        '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$',
+    },
+    query: [],
+    headers: ['if-match'],
+    bodyMediaType: 'application/json',
+    security: false,
+    deprecated: false,
+    success: [200],
+    empty: [],
+  },
+  'users.enable': {
+    method: 'POST',
+    path: '/admin/v1-rc.0/realms/{realmId}/users/{userId}/enable',
+    pathParameters: ['realmId', 'userId'],
+    pathPatterns: {
+      realmId:
+        '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$',
+      userId:
+        '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$',
+    },
+    query: [],
+    headers: ['if-match'],
+    bodyMediaType: 'application/json',
+    security: true,
+    deprecated: false,
+    success: [200],
+    empty: [],
+  },
+  'users.links.send': {
+    method: 'POST',
+    path: '/admin/v1-rc.0/realms/{realmId}/users/{userId}/links/send',
+    pathParameters: ['realmId', 'userId'],
+    pathPatterns: {
+      realmId:
+        '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$',
+      userId:
+        '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$',
+    },
+    query: [],
+    headers: [],
+    bodyMediaType: 'application/json',
+    security: false,
+    deprecated: false,
+    success: [200],
+    empty: [],
+  },
+  'users.links.copy': {
+    method: 'POST',
+    path: '/admin/v1-rc.0/realms/{realmId}/users/{userId}/links/copy',
+    pathParameters: ['realmId', 'userId'],
+    pathPatterns: {
+      realmId:
+        '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$',
+      userId:
+        '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$',
+    },
+    query: [],
+    headers: ['if-match'],
+    bodyMediaType: 'application/json',
+    security: true,
+    deprecated: false,
+    success: [200],
+    empty: [],
+  },
+  'users.identifiers.update': {
+    method: 'PUT',
+    path: '/admin/v1-rc.0/realms/{realmId}/users/{userId}/identifiers',
+    pathParameters: ['realmId', 'userId'],
+    pathPatterns: {
+      realmId:
+        '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$',
+      userId:
+        '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$',
+    },
+    query: [],
+    headers: ['if-match'],
+    bodyMediaType: 'application/json',
+    security: true,
+    deprecated: false,
+    success: [200],
+    empty: [],
+  },
+  'users.passkeys.delete': {
+    method: 'DELETE',
+    path: '/admin/v1-rc.0/realms/{realmId}/users/{userId}/passkeys/{credentialId}',
+    pathParameters: ['realmId', 'userId', 'credentialId'],
+    pathPatterns: {
+      realmId:
+        '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$',
+      userId:
+        '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$',
+      credentialId:
+        '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$',
+    },
+    query: [],
+    headers: ['if-match'],
+    bodyMediaType: 'application/json',
+    security: true,
+    deprecated: false,
+    success: [200],
+    empty: [],
+  },
+  'users.totp.delete': {
+    method: 'DELETE',
+    path: '/admin/v1-rc.0/realms/{realmId}/users/{userId}/totp',
+    pathParameters: ['realmId', 'userId'],
+    pathPatterns: {
+      realmId:
+        '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$',
+      userId:
+        '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$',
+    },
+    query: [],
+    headers: ['if-match'],
+    bodyMediaType: 'application/json',
+    security: true,
+    deprecated: false,
+    success: [200],
+    empty: [],
+  },
+  'users.linkedAccounts.delete': {
+    method: 'DELETE',
+    path: '/admin/v1-rc.0/realms/{realmId}/users/{userId}/linked-accounts/{credentialId}',
+    pathParameters: ['realmId', 'userId', 'credentialId'],
+    pathPatterns: {
+      realmId:
+        '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$',
+      userId:
+        '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$',
+      credentialId:
+        '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$',
+    },
+    query: [],
+    headers: ['if-match'],
+    bodyMediaType: 'application/json',
+    security: true,
+    deprecated: false,
+    success: [200],
+    empty: [],
+  },
+  'users.recoveryCodes.delete': {
+    method: 'DELETE',
+    path: '/admin/v1-rc.0/realms/{realmId}/users/{userId}/recovery-codes',
+    pathParameters: ['realmId', 'userId'],
+    pathPatterns: {
+      realmId:
+        '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$',
+      userId:
+        '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$',
+    },
+    query: [],
+    headers: ['if-match'],
+    bodyMediaType: 'application/json',
+    security: true,
+    deprecated: false,
+    success: [200],
+    empty: [],
+  },
+  'clients.list': {
+    method: 'GET',
+    path: '/admin/v1-rc.0/realms/{realmId}/clients',
+    pathParameters: ['realmId'],
+    pathPatterns: {
+      realmId:
+        '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$',
+    },
+    query: ['limit', 'cursor', 'q'],
+    headers: [],
+    bodyMediaType: undefined,
+    security: false,
+    deprecated: false,
+    success: [200],
+    empty: [],
+  },
+  'clients.create': {
+    method: 'POST',
+    path: '/admin/v1-rc.0/realms/{realmId}/clients',
+    pathParameters: ['realmId'],
+    pathPatterns: {
+      realmId:
+        '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$',
+    },
+    query: [],
+    headers: [],
+    bodyMediaType: 'application/json',
+    security: true,
+    deprecated: false,
+    success: [201],
+    empty: [],
+  },
+  'clients.get': {
+    method: 'GET',
+    path: '/admin/v1-rc.0/realms/{realmId}/clients/{clientId}',
+    pathParameters: ['realmId', 'clientId'],
+    pathPatterns: {
+      realmId:
+        '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$',
+      clientId:
+        '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$',
+    },
+    query: [],
+    headers: [],
+    bodyMediaType: undefined,
+    security: false,
+    deprecated: false,
+    success: [200],
+    empty: [],
+  },
+  'clients.update': {
+    method: 'PATCH',
+    path: '/admin/v1-rc.0/realms/{realmId}/clients/{clientId}',
+    pathParameters: ['realmId', 'clientId'],
+    pathPatterns: {
+      realmId:
+        '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$',
+      clientId:
+        '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$',
+    },
+    query: [],
+    headers: ['if-match'],
+    bodyMediaType: 'application/merge-patch+json',
+    security: true,
+    deprecated: false,
+    success: [200],
+    empty: [],
+  },
+  'clients.delete': {
+    method: 'DELETE',
+    path: '/admin/v1-rc.0/realms/{realmId}/clients/{clientId}',
+    pathParameters: ['realmId', 'clientId'],
+    pathPatterns: {
+      realmId:
+        '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$',
+      clientId:
+        '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$',
+    },
+    query: [],
+    headers: ['if-match'],
+    bodyMediaType: 'application/json',
+    security: true,
+    deprecated: false,
+    success: [204],
+    empty: [204],
+  },
+  'clients.preview': {
+    method: 'POST',
+    path: '/admin/v1-rc.0/realms/{realmId}/clients/{clientId}/preview',
+    pathParameters: ['realmId', 'clientId'],
+    pathPatterns: {
+      realmId:
+        '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$',
+      clientId:
+        '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$',
+    },
+    query: [],
+    headers: [],
+    bodyMediaType: 'application/merge-patch+json',
+    security: false,
+    deprecated: false,
+    success: [200],
+    empty: [],
+  },
+  'clients.enable': {
+    method: 'POST',
+    path: '/admin/v1-rc.0/realms/{realmId}/clients/{clientId}/enable',
+    pathParameters: ['realmId', 'clientId'],
+    pathPatterns: {
+      realmId:
+        '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$',
+      clientId:
+        '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$',
+    },
+    query: [],
+    headers: ['if-match'],
+    bodyMediaType: 'application/json',
+    security: true,
+    deprecated: false,
+    success: [200],
+    empty: [],
+  },
+  'clients.disable': {
+    method: 'POST',
+    path: '/admin/v1-rc.0/realms/{realmId}/clients/{clientId}/disable',
+    pathParameters: ['realmId', 'clientId'],
+    pathPatterns: {
+      realmId:
+        '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$',
+      clientId:
+        '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$',
+    },
+    query: [],
+    headers: ['if-match'],
+    bodyMediaType: 'application/json',
+    security: true,
+    deprecated: false,
+    success: [200],
+    empty: [],
+  },
+  'clients.secrets.list': {
+    method: 'GET',
+    path: '/admin/v1-rc.0/realms/{realmId}/clients/{clientId}/secrets',
+    pathParameters: ['realmId', 'clientId'],
+    pathPatterns: {
+      realmId:
+        '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$',
+      clientId:
+        '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$',
+    },
+    query: ['limit', 'cursor'],
+    headers: [],
+    bodyMediaType: undefined,
+    security: false,
+    deprecated: false,
+    success: [200],
+    empty: [],
+  },
+  'clients.secrets.create': {
+    method: 'POST',
+    path: '/admin/v1-rc.0/realms/{realmId}/clients/{clientId}/secrets',
+    pathParameters: ['realmId', 'clientId'],
+    pathPatterns: {
+      realmId:
+        '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$',
+      clientId:
+        '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$',
+    },
+    query: [],
+    headers: ['if-match'],
+    bodyMediaType: 'application/json',
+    security: true,
+    deprecated: false,
+    success: [201],
+    empty: [],
+  },
+  'clients.secrets.delete': {
+    method: 'DELETE',
+    path: '/admin/v1-rc.0/realms/{realmId}/clients/{clientId}/secrets/{secretId}',
+    pathParameters: ['realmId', 'clientId', 'secretId'],
+    pathPatterns: {
+      realmId:
+        '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$',
+      clientId:
+        '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$',
+      secretId:
+        '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$',
+    },
+    query: [],
+    headers: ['if-match'],
+    bodyMediaType: 'application/json',
+    security: true,
+    deprecated: false,
+    success: [204],
+    empty: [204],
+  },
+  'resourceServers.list': {
+    method: 'GET',
+    path: '/admin/v1-rc.0/realms/{realmId}/resource-servers',
+    pathParameters: ['realmId'],
+    pathPatterns: {
+      realmId:
+        '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$',
+    },
+    query: ['limit', 'cursor'],
+    headers: [],
+    bodyMediaType: undefined,
+    security: false,
+    deprecated: false,
+    success: [200],
+    empty: [],
+  },
+  'resourceServers.create': {
+    method: 'POST',
+    path: '/admin/v1-rc.0/realms/{realmId}/resource-servers',
+    pathParameters: ['realmId'],
+    pathPatterns: {
+      realmId:
+        '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$',
+    },
+    query: [],
+    headers: [],
+    bodyMediaType: 'application/json',
+    security: true,
+    deprecated: false,
+    success: [201],
+    empty: [],
+  },
+  'resourceServers.get': {
+    method: 'GET',
+    path: '/admin/v1-rc.0/realms/{realmId}/resource-servers/{resourceServerId}',
+    pathParameters: ['realmId', 'resourceServerId'],
+    pathPatterns: {
+      realmId:
+        '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$',
+      resourceServerId:
+        '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$',
+    },
+    query: [],
+    headers: [],
+    bodyMediaType: undefined,
+    security: false,
+    deprecated: false,
+    success: [200],
+    empty: [],
+  },
+  'resourceServers.update': {
+    method: 'PATCH',
+    path: '/admin/v1-rc.0/realms/{realmId}/resource-servers/{resourceServerId}',
+    pathParameters: ['realmId', 'resourceServerId'],
+    pathPatterns: {
+      realmId:
+        '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$',
+      resourceServerId:
+        '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$',
+    },
+    query: [],
+    headers: ['if-match'],
+    bodyMediaType: 'application/merge-patch+json',
+    security: true,
+    deprecated: false,
+    success: [200],
+    empty: [],
+  },
+  'resourceServers.delete': {
+    method: 'DELETE',
+    path: '/admin/v1-rc.0/realms/{realmId}/resource-servers/{resourceServerId}',
+    pathParameters: ['realmId', 'resourceServerId'],
+    pathPatterns: {
+      realmId:
+        '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$',
+      resourceServerId:
+        '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$',
+    },
+    query: [],
+    headers: ['if-match'],
+    bodyMediaType: 'application/json',
+    security: true,
+    deprecated: false,
+    success: [204],
+    empty: [204],
+  },
+  'resourceServers.preview': {
+    method: 'POST',
+    path: '/admin/v1-rc.0/realms/{realmId}/resource-servers/{resourceServerId}/preview',
+    pathParameters: ['realmId', 'resourceServerId'],
+    pathPatterns: {
+      realmId:
+        '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$',
+      resourceServerId:
+        '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$',
+    },
+    query: [],
+    headers: [],
+    bodyMediaType: 'application/merge-patch+json',
+    security: false,
+    deprecated: false,
+    success: [200],
+    empty: [],
+  },
+  'roles.list': {
+    method: 'GET',
+    path: '/admin/v1-rc.0/realms/{realmId}/roles',
+    pathParameters: ['realmId'],
+    pathPatterns: {
+      realmId:
+        '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$',
+    },
+    query: ['limit', 'cursor', 'client_id'],
+    headers: [],
+    bodyMediaType: undefined,
+    security: false,
+    deprecated: false,
+    success: [200],
+    empty: [],
+  },
+  'roles.create': {
+    method: 'POST',
+    path: '/admin/v1-rc.0/realms/{realmId}/roles',
+    pathParameters: ['realmId'],
+    pathPatterns: {
+      realmId:
+        '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$',
+    },
+    query: [],
+    headers: [],
+    bodyMediaType: 'application/json',
+    security: false,
+    deprecated: false,
+    success: [201],
+    empty: [],
+  },
+  'roles.get': {
+    method: 'GET',
+    path: '/admin/v1-rc.0/realms/{realmId}/roles/{roleId}',
+    pathParameters: ['realmId', 'roleId'],
+    pathPatterns: {
+      realmId:
+        '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$',
+      roleId:
+        '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$',
+    },
+    query: [],
+    headers: [],
+    bodyMediaType: undefined,
+    security: false,
+    deprecated: false,
+    success: [200],
+    empty: [],
+  },
+  'roles.update': {
+    method: 'PATCH',
+    path: '/admin/v1-rc.0/realms/{realmId}/roles/{roleId}',
+    pathParameters: ['realmId', 'roleId'],
+    pathPatterns: {
+      realmId:
+        '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$',
+      roleId:
+        '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$',
+    },
+    query: [],
+    headers: ['if-match'],
+    bodyMediaType: 'application/merge-patch+json',
+    security: true,
+    deprecated: false,
+    success: [200],
+    empty: [],
+  },
+  'roles.delete': {
+    method: 'DELETE',
+    path: '/admin/v1-rc.0/realms/{realmId}/roles/{roleId}',
+    pathParameters: ['realmId', 'roleId'],
+    pathPatterns: {
+      realmId:
+        '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$',
+      roleId:
+        '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$',
+    },
+    query: [],
+    headers: ['if-match'],
+    bodyMediaType: 'application/json',
+    security: true,
+    deprecated: false,
+    success: [204],
+    empty: [204],
+  },
+  'users.roles.list': {
+    method: 'GET',
+    path: '/admin/v1-rc.0/realms/{realmId}/users/{userId}/roles',
+    pathParameters: ['realmId', 'userId'],
+    pathPatterns: {
+      realmId:
+        '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$',
+      userId:
+        '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$',
+    },
+    query: [],
+    headers: [],
+    bodyMediaType: undefined,
+    security: false,
+    deprecated: false,
+    success: [200],
+    empty: [],
+  },
+  'users.roles.assign': {
+    method: 'PUT',
+    path: '/admin/v1-rc.0/realms/{realmId}/users/{userId}/roles/{roleId}',
+    pathParameters: ['realmId', 'userId', 'roleId'],
+    pathPatterns: {
+      realmId:
+        '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$',
+      userId:
+        '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$',
+      roleId:
+        '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$',
+    },
+    query: [],
+    headers: ['if-match'],
+    bodyMediaType: 'application/json',
+    security: true,
+    deprecated: false,
+    success: [200],
+    empty: [],
+  },
+  'users.roles.remove': {
+    method: 'DELETE',
+    path: '/admin/v1-rc.0/realms/{realmId}/users/{userId}/roles/{roleId}',
+    pathParameters: ['realmId', 'userId', 'roleId'],
+    pathPatterns: {
+      realmId:
+        '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$',
+      userId:
+        '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$',
+      roleId:
+        '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$',
+    },
+    query: [],
+    headers: ['if-match'],
+    bodyMediaType: 'application/json',
+    security: true,
+    deprecated: false,
+    success: [200],
+    empty: [],
+  },
+  'groups.list': {
+    method: 'GET',
+    path: '/admin/v1-rc.0/realms/{realmId}/groups',
+    pathParameters: ['realmId'],
+    pathPatterns: {
+      realmId:
+        '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$',
+    },
+    query: ['limit', 'cursor'],
+    headers: [],
+    bodyMediaType: undefined,
+    security: false,
+    deprecated: false,
+    success: [200],
+    empty: [],
+  },
+  'groups.create': {
+    method: 'POST',
+    path: '/admin/v1-rc.0/realms/{realmId}/groups',
+    pathParameters: ['realmId'],
+    pathPatterns: {
+      realmId:
+        '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$',
+    },
+    query: [],
+    headers: [],
+    bodyMediaType: 'application/json',
+    security: true,
+    deprecated: false,
+    success: [201],
+    empty: [],
+  },
+  'groups.get': {
+    method: 'GET',
+    path: '/admin/v1-rc.0/realms/{realmId}/groups/{groupId}',
+    pathParameters: ['realmId', 'groupId'],
+    pathPatterns: {
+      realmId:
+        '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$',
+      groupId:
+        '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$',
+    },
+    query: [],
+    headers: [],
+    bodyMediaType: undefined,
+    security: false,
+    deprecated: false,
+    success: [200],
+    empty: [],
+  },
+  'groups.update': {
+    method: 'PATCH',
+    path: '/admin/v1-rc.0/realms/{realmId}/groups/{groupId}',
+    pathParameters: ['realmId', 'groupId'],
+    pathPatterns: {
+      realmId:
+        '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$',
+      groupId:
+        '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$',
+    },
+    query: [],
+    headers: ['if-match'],
+    bodyMediaType: 'application/merge-patch+json',
+    security: true,
+    deprecated: false,
+    success: [200],
+    empty: [],
+  },
+  'groups.delete': {
+    method: 'DELETE',
+    path: '/admin/v1-rc.0/realms/{realmId}/groups/{groupId}',
+    pathParameters: ['realmId', 'groupId'],
+    pathPatterns: {
+      realmId:
+        '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$',
+      groupId:
+        '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$',
+    },
+    query: [],
+    headers: ['if-match'],
+    bodyMediaType: 'application/json',
+    security: true,
+    deprecated: false,
+    success: [204],
+    empty: [204],
+  },
+  'groups.roles.assign': {
+    method: 'PUT',
+    path: '/admin/v1-rc.0/realms/{realmId}/groups/{groupId}/roles/{roleId}',
+    pathParameters: ['realmId', 'groupId', 'roleId'],
+    pathPatterns: {
+      realmId:
+        '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$',
+      groupId:
+        '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$',
+      roleId:
+        '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$',
+    },
+    query: [],
+    headers: ['if-match'],
+    bodyMediaType: 'application/json',
+    security: true,
+    deprecated: false,
+    success: [200],
+    empty: [],
+  },
+  'groups.roles.remove': {
+    method: 'DELETE',
+    path: '/admin/v1-rc.0/realms/{realmId}/groups/{groupId}/roles/{roleId}',
+    pathParameters: ['realmId', 'groupId', 'roleId'],
+    pathPatterns: {
+      realmId:
+        '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$',
+      groupId:
+        '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$',
+      roleId:
+        '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$',
+    },
+    query: [],
+    headers: ['if-match'],
+    bodyMediaType: 'application/json',
+    security: true,
+    deprecated: false,
+    success: [200],
+    empty: [],
+  },
+  'groups.members.list': {
+    method: 'GET',
+    path: '/admin/v1-rc.0/realms/{realmId}/groups/{groupId}/members',
+    pathParameters: ['realmId', 'groupId'],
+    pathPatterns: {
+      realmId:
+        '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$',
+      groupId:
+        '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$',
+    },
+    query: ['limit', 'cursor'],
+    headers: [],
+    bodyMediaType: undefined,
+    security: false,
+    deprecated: false,
+    success: [200],
+    empty: [],
+  },
+  'groups.members.add': {
+    method: 'PUT',
+    path: '/admin/v1-rc.0/realms/{realmId}/groups/{groupId}/members/{userId}',
+    pathParameters: ['realmId', 'groupId', 'userId'],
+    pathPatterns: {
+      realmId:
+        '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$',
+      groupId:
+        '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$',
+      userId:
+        '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$',
+    },
+    query: [],
+    headers: ['if-match'],
+    bodyMediaType: 'application/json',
+    security: true,
+    deprecated: false,
+    success: [200],
+    empty: [],
+  },
+  'groups.members.remove': {
+    method: 'DELETE',
+    path: '/admin/v1-rc.0/realms/{realmId}/groups/{groupId}/members/{userId}',
+    pathParameters: ['realmId', 'groupId', 'userId'],
+    pathPatterns: {
+      realmId:
+        '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$',
+      groupId:
+        '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$',
+      userId:
+        '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$',
+    },
+    query: [],
+    headers: ['if-match'],
+    bodyMediaType: 'application/json',
+    security: true,
+    deprecated: false,
+    success: [200],
+    empty: [],
+  },
+  'realms.imports.plan': {
+    method: 'POST',
+    path: '/admin/v1-rc.0/realms/{realmId}/imports',
+    pathParameters: ['realmId'],
+    pathPatterns: {
+      realmId:
+        '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$',
+    },
+    query: [],
+    headers: [],
+    bodyMediaType: 'application/json',
+    security: false,
+    deprecated: false,
+    success: [200],
+    empty: [],
+  },
+  'realms.imports.apply': {
+    method: 'POST',
+    path: '/admin/v1-rc.0/realms/{realmId}/imports/apply',
+    pathParameters: ['realmId'],
+    pathPatterns: {
+      realmId:
+        '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$',
+    },
+    query: [],
+    headers: ['if-match'],
+    bodyMediaType: 'application/json',
+    security: true,
+    deprecated: false,
+    success: [200],
+    empty: [],
+  },
+  'realms.export': {
+    method: 'GET',
+    path: '/admin/v1-rc.0/realms/{realmId}/realm-file',
+    pathParameters: ['realmId'],
+    pathPatterns: {
+      realmId:
+        '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$',
+    },
+    query: [],
+    headers: [],
+    bodyMediaType: undefined,
+    security: false,
+    deprecated: false,
+    success: [200],
+    empty: [],
+  },
+  'webhooks.list': {
+    method: 'GET',
+    path: '/admin/v1-rc.0/realms/{realmId}/webhooks',
+    pathParameters: ['realmId'],
+    pathPatterns: {
+      realmId:
+        '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$',
+    },
+    query: ['limit', 'cursor'],
+    headers: [],
+    bodyMediaType: undefined,
+    security: false,
+    deprecated: false,
+    success: [200],
+    empty: [],
+  },
+  'webhooks.create': {
+    method: 'POST',
+    path: '/admin/v1-rc.0/realms/{realmId}/webhooks',
+    pathParameters: ['realmId'],
+    pathPatterns: {
+      realmId:
+        '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$',
+    },
+    query: [],
+    headers: [],
+    bodyMediaType: 'application/json',
+    security: true,
+    deprecated: false,
+    success: [201],
+    empty: [],
+  },
+  'webhooks.get': {
+    method: 'GET',
+    path: '/admin/v1-rc.0/realms/{realmId}/webhooks/{subscriptionId}',
+    pathParameters: ['realmId', 'subscriptionId'],
+    pathPatterns: {
+      realmId:
+        '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$',
+      subscriptionId:
+        '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$',
+    },
+    query: [],
+    headers: [],
+    bodyMediaType: undefined,
+    security: false,
+    deprecated: false,
+    success: [200],
+    empty: [],
+  },
+  'webhooks.update': {
+    method: 'PATCH',
+    path: '/admin/v1-rc.0/realms/{realmId}/webhooks/{subscriptionId}',
+    pathParameters: ['realmId', 'subscriptionId'],
+    pathPatterns: {
+      realmId:
+        '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$',
+      subscriptionId:
+        '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$',
+    },
+    query: [],
+    headers: ['if-match'],
+    bodyMediaType: 'application/merge-patch+json',
+    security: true,
+    deprecated: false,
+    success: [200],
+    empty: [],
+  },
+  'webhooks.delete': {
+    method: 'DELETE',
+    path: '/admin/v1-rc.0/realms/{realmId}/webhooks/{subscriptionId}',
+    pathParameters: ['realmId', 'subscriptionId'],
+    pathPatterns: {
+      realmId:
+        '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$',
+      subscriptionId:
+        '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$',
+    },
+    query: [],
+    headers: ['if-match'],
+    bodyMediaType: 'application/json',
+    security: true,
+    deprecated: false,
+    success: [204],
+    empty: [204],
+  },
+  'webhooks.rotateSecret': {
+    method: 'POST',
+    path: '/admin/v1-rc.0/realms/{realmId}/webhooks/{subscriptionId}/rotate-secret',
+    pathParameters: ['realmId', 'subscriptionId'],
+    pathPatterns: {
+      realmId:
+        '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$',
+      subscriptionId:
+        '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$',
+    },
+    query: [],
+    headers: [],
+    bodyMediaType: 'application/json',
+    security: true,
+    deprecated: false,
+    success: [200],
+    empty: [],
+  },
+  'webhooks.test': {
+    method: 'POST',
+    path: '/admin/v1-rc.0/realms/{realmId}/webhooks/{subscriptionId}/test',
+    pathParameters: ['realmId', 'subscriptionId'],
+    pathPatterns: {
+      realmId:
+        '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$',
+      subscriptionId:
+        '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$',
+    },
+    query: [],
+    headers: [],
+    bodyMediaType: 'application/json',
+    security: true,
+    deprecated: false,
+    success: [202],
+    empty: [],
+  },
+  'webhooks.deliveries.list': {
+    method: 'GET',
+    path: '/admin/v1-rc.0/realms/{realmId}/webhooks/{subscriptionId}/deliveries',
+    pathParameters: ['realmId', 'subscriptionId'],
+    pathPatterns: {
+      realmId:
+        '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$',
+      subscriptionId:
+        '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$',
+    },
+    query: ['limit', 'cursor'],
+    headers: [],
+    bodyMediaType: undefined,
+    security: false,
+    deprecated: false,
+    success: [200],
+    empty: [],
+  },
+  'webhooks.deliveries.redeliver': {
+    method: 'POST',
+    path: '/admin/v1-rc.0/realms/{realmId}/webhooks/{subscriptionId}/deliveries/{deliveryId}/redeliver',
+    pathParameters: ['realmId', 'subscriptionId', 'deliveryId'],
+    pathPatterns: {
+      realmId:
+        '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$',
+      subscriptionId:
+        '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$',
+      deliveryId:
+        '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$',
+    },
+    query: [],
+    headers: [],
+    bodyMediaType: 'application/json',
+    security: true,
+    deprecated: false,
+    success: [202],
+    empty: [],
+  },
+  'events.list': {
+    method: 'GET',
+    path: '/admin/v1-rc.0/realms/{realmId}/events',
+    pathParameters: ['realmId'],
+    pathPatterns: {
+      realmId:
+        '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$',
+    },
+    query: ['limit', 'cursor', 'type', 'category', 'subject', 'client', 'from'],
+    headers: [],
+    bodyMediaType: undefined,
+    security: false,
+    deprecated: false,
+    success: [200],
+    empty: [],
+  },
+  'admins.list': {
+    method: 'GET',
+    path: '/admin/v1-rc.0/realms/{realmId}/admins',
+    pathParameters: ['realmId'],
+    pathPatterns: {
+      realmId:
+        '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$',
+    },
+    query: ['limit', 'cursor'],
+    headers: [],
+    bodyMediaType: undefined,
+    security: false,
+    deprecated: false,
+    success: [200],
+    empty: [],
+  },
+  'admins.create': {
+    method: 'POST',
+    path: '/admin/v1-rc.0/realms/{realmId}/admins',
+    pathParameters: ['realmId'],
+    pathPatterns: {
+      realmId:
+        '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$',
+    },
+    query: [],
+    headers: ['if-match'],
+    bodyMediaType: 'application/json',
+    security: true,
+    deprecated: false,
+    success: [201],
+    empty: [],
+  },
+  'admins.delete': {
+    method: 'DELETE',
+    path: '/admin/v1-rc.0/realms/{realmId}/admins/{accountId}',
+    pathParameters: ['realmId', 'accountId'],
+    pathPatterns: {
+      realmId:
+        '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$',
+      accountId:
+        '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$',
+    },
+    query: [],
+    headers: ['if-match'],
+    bodyMediaType: 'application/json',
+    security: true,
+    deprecated: false,
+    success: [204],
+    empty: [204],
+  },
+  'admins.credentials.update': {
+    method: 'POST',
+    path: '/admin/v1-rc.0/realms/{realmId}/admins/{accountId}/credentials',
+    pathParameters: ['realmId', 'accountId'],
+    pathPatterns: {
+      realmId:
+        '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$',
+      accountId:
+        '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$',
+    },
+    query: [],
+    headers: ['if-match'],
+    bodyMediaType: 'application/json',
+    security: true,
+    deprecated: false,
+    success: [200],
+    empty: [],
+  },
+  'adminGrants.create': {
+    method: 'POST',
+    path: '/admin/v1-rc.0/realms/{realmId}/admins/{accountId}/grants',
+    pathParameters: ['realmId', 'accountId'],
+    pathPatterns: {
+      realmId:
+        '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$',
+      accountId:
+        '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$',
+    },
+    query: [],
+    headers: ['if-match'],
+    bodyMediaType: 'application/json',
+    security: true,
+    deprecated: false,
+    success: [201],
+    empty: [],
+  },
+  'adminGrants.delete': {
+    method: 'DELETE',
+    path: '/admin/v1-rc.0/realms/{realmId}/admins/{accountId}/grants/{grantId}',
+    pathParameters: ['realmId', 'accountId', 'grantId'],
+    pathPatterns: {
+      realmId:
+        '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$',
+      accountId:
+        '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$',
+      grantId:
+        '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$',
+    },
+    query: [],
+    headers: ['if-match'],
+    bodyMediaType: 'application/json',
+    security: true,
+    deprecated: false,
+    success: [204],
+    empty: [204],
+  },
+  'adminRoles.list': {
+    method: 'GET',
+    path: '/admin/v1-rc.0/realms/{realmId}/admin-roles',
+    pathParameters: ['realmId'],
+    pathPatterns: {
+      realmId:
+        '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$',
+    },
+    query: ['limit', 'cursor'],
+    headers: [],
+    bodyMediaType: undefined,
+    security: false,
+    deprecated: false,
+    success: [200],
+    empty: [],
+  },
+  'adminRoles.create': {
+    method: 'POST',
+    path: '/admin/v1-rc.0/realms/{realmId}/admin-roles',
+    pathParameters: ['realmId'],
+    pathPatterns: {
+      realmId:
+        '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$',
+    },
+    query: [],
+    headers: [],
+    bodyMediaType: 'application/json',
+    security: true,
+    deprecated: false,
+    success: [201],
+    empty: [],
+  },
+  'adminRoles.update': {
+    method: 'PATCH',
+    path: '/admin/v1-rc.0/realms/{realmId}/admin-roles/{roleId}',
+    pathParameters: ['realmId', 'roleId'],
+    pathPatterns: {
+      realmId:
+        '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$',
+      roleId:
+        '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$',
+    },
+    query: [],
+    headers: ['if-match'],
+    bodyMediaType: 'application/merge-patch+json',
+    security: true,
+    deprecated: false,
+    success: [200],
+    empty: [],
+  },
+  'adminRoles.delete': {
+    method: 'DELETE',
+    path: '/admin/v1-rc.0/realms/{realmId}/admin-roles/{roleId}',
+    pathParameters: ['realmId', 'roleId'],
+    pathPatterns: {
+      realmId:
+        '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$',
+      roleId:
+        '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$',
+    },
+    query: [],
+    headers: ['if-match'],
+    bodyMediaType: 'application/json',
+    security: true,
+    deprecated: false,
+    success: [204],
+    empty: [204],
+  },
+  'serviceAccounts.list': {
+    method: 'GET',
+    path: '/admin/v1-rc.0/realms/{realmId}/service-accounts',
+    pathParameters: ['realmId'],
+    pathPatterns: {
+      realmId:
+        '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$',
+    },
+    query: ['limit', 'cursor'],
+    headers: [],
+    bodyMediaType: undefined,
+    security: false,
+    deprecated: false,
+    success: [200],
+    empty: [],
+  },
+  'serviceAccounts.create': {
+    method: 'POST',
+    path: '/admin/v1-rc.0/realms/{realmId}/service-accounts',
+    pathParameters: ['realmId'],
+    pathPatterns: {
+      realmId:
+        '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$',
+    },
+    query: [],
+    headers: [],
+    bodyMediaType: 'application/json',
+    security: true,
+    deprecated: false,
+    success: [201],
+    empty: [],
+  },
+  'serviceAccounts.delete': {
+    method: 'DELETE',
+    path: '/admin/v1-rc.0/realms/{realmId}/service-accounts/{serviceAccountId}',
+    pathParameters: ['realmId', 'serviceAccountId'],
+    pathPatterns: {
+      realmId:
+        '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$',
+      serviceAccountId:
+        '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$',
+    },
+    query: [],
+    headers: ['if-match'],
+    bodyMediaType: 'application/json',
+    security: true,
+    deprecated: false,
+    success: [204],
+    empty: [204],
+  },
+  'serviceAccounts.disable': {
+    method: 'POST',
+    path: '/admin/v1-rc.0/realms/{realmId}/service-accounts/{serviceAccountId}/disable',
+    pathParameters: ['realmId', 'serviceAccountId'],
+    pathPatterns: {
+      realmId:
+        '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$',
+      serviceAccountId:
+        '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$',
+    },
+    query: [],
+    headers: ['if-match'],
+    bodyMediaType: 'application/json',
+    security: true,
+    deprecated: false,
+    success: [200],
+    empty: [],
+  },
+  'serviceAccounts.enable': {
+    method: 'POST',
+    path: '/admin/v1-rc.0/realms/{realmId}/service-accounts/{serviceAccountId}/enable',
+    pathParameters: ['realmId', 'serviceAccountId'],
+    pathPatterns: {
+      realmId:
+        '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$',
+      serviceAccountId:
+        '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$',
+    },
+    query: [],
+    headers: ['if-match'],
+    bodyMediaType: 'application/json',
+    security: true,
+    deprecated: false,
+    success: [200],
+    empty: [],
+  },
+} as const;
+
+/** The list operations whose pages are a stream's: their `nextCursor` is never `null`, so their pages have no last one. */
+export const STREAM_OPERATIONS = ['events.list'] as const;
+
+/** One function per operation, grouped by the segments of its id. */
+export function operationFunctions(call: OperationCaller) {
+  return {
+    approvals: {
+      /**
+       * File an approval for one request of a security operation: `approvals.create`.
+       *
+       * A security operation: when the API answers that it waits for a human approval, the call resolves to a `pendingApproval` result.
+       */
+      create: (request: AdminOperations['approvals.create']['request'], init?: SecurityCallInit) =>
+        call('approvals.create', request, init),
+      /**
+       * List the approval requests the caller may read: `approvals.list`.
+       */
+      list: (request: AdminOperations['approvals.list']['request'], init?: CallInit) =>
+        call('approvals.list', request, init),
+      /**
+       * Read an approval request: `approvals.get`.
+       */
+      get: (request: AdminOperations['approvals.get']['request'], init?: CallInit) =>
+        call('approvals.get', request, init),
+      /**
+       * Withdraw an approval request the caller filed: `approvals.cancel`.
+       *
+       * A security operation: when the API answers that it waits for a human approval, the call resolves to a `pendingApproval` result.
+       */
+      cancel: (request: AdminOperations['approvals.cancel']['request'], init?: SecurityCallInit) =>
+        call('approvals.cancel', request, init),
+    },
+    securityOperations: {
+      /**
+       * List the server's security operations: `securityOperations.list`.
+       */
+      list: (request: AdminOperations['securityOperations.list']['request'], init?: CallInit) =>
+        call('securityOperations.list', request, init),
+    },
+    secrets: {
+      /**
+       * Seal a value for a security operation's secret member in the realm: `secrets.seal`.
+       */
+      seal: (request: AdminOperations['secrets.seal']['request'], init?: CallInit) =>
+        call('secrets.seal', request, init),
+    },
+    realms: {
+      /**
+       * Read a realm and its policies: `realms.get`.
+       */
+      get: (request: AdminOperations['realms.get']['request'], init?: CallInit) =>
+        call('realms.get', request, init),
+      /**
+       * Delete a realm: `realms.delete`.
+       *
+       * A security operation: when the API answers that it waits for a human approval, the call resolves to a `pendingApproval` result.
+       */
+      delete: (request: AdminOperations['realms.delete']['request'], init?: SecurityCallInit) =>
+        call('realms.delete', request, init),
+      policies: {
+        /**
+         * Change a realm's policies: `realms.policies.update`.
+         *
+         * A security operation: when the API answers that it waits for a human approval, the call resolves to a `pendingApproval` result.
+         */
+        update: (
+          request: AdminOperations['realms.policies.update']['request'],
+          init?: SecurityCallInit
+        ) => call('realms.policies.update', request, init),
+        /**
+         * Preview a change of a realm's policies: `realms.policies.preview`.
+         */
+        preview: (
+          request: AdminOperations['realms.policies.preview']['request'],
+          init?: CallInit
+        ) => call('realms.policies.preview', request, init),
+      },
+      /**
+       * List the deployment's realms: `realms.list`.
+       */
+      list: (request: AdminOperations['realms.list']['request'], init?: CallInit) =>
+        call('realms.list', request, init),
+      /**
+       * Create a realm: `realms.create`.
+       *
+       * A security operation: when the API answers that it waits for a human approval, the call resolves to a `pendingApproval` result.
+       */
+      create: (request: AdminOperations['realms.create']['request'], init?: SecurityCallInit) =>
+        call('realms.create', request, init),
+      /**
+       * Disable a realm: `realms.disable`.
+       */
+      disable: (request: AdminOperations['realms.disable']['request'], init?: CallInit) =>
+        call('realms.disable', request, init),
+      /**
+       * Enable a realm: `realms.enable`.
+       */
+      enable: (request: AdminOperations['realms.enable']['request'], init?: CallInit) =>
+        call('realms.enable', request, init),
+      hosts: {
+        /**
+         * Add an endpoint host to a realm: `realms.hosts.add`.
+         */
+        add: (request: AdminOperations['realms.hosts.add']['request'], init?: CallInit) =>
+          call('realms.hosts.add', request, init),
+        /**
+         * Remove an endpoint host from a realm: `realms.hosts.remove`.
+         */
+        remove: (request: AdminOperations['realms.hosts.remove']['request'], init?: CallInit) =>
+          call('realms.hosts.remove', request, init),
+      },
+      sandbox: {
+        /**
+         * Create a live realm's sandbox realm: `realms.sandbox.create`.
+         *
+         * A security operation: when the API answers that it waits for a human approval, the call resolves to a `pendingApproval` result.
+         */
+        create: (
+          request: AdminOperations['realms.sandbox.create']['request'],
+          init?: SecurityCallInit
+        ) => call('realms.sandbox.create', request, init),
+        /**
+         * Read a realm's sandbox pairing: `realms.sandbox.get`.
+         */
+        get: (request: AdminOperations['realms.sandbox.get']['request'], init?: CallInit) =>
+          call('realms.sandbox.get', request, init),
+      },
+      operator: {
+        /**
+         * Split the operator realm from the default realm: `realms.operator.split`.
+         *
+         * A security operation: when the API answers that it waits for a human approval, the call resolves to a `pendingApproval` result.
+         */
+        split: (
+          request: AdminOperations['realms.operator.split']['request'],
+          init?: SecurityCallInit
+        ) => call('realms.operator.split', request, init),
+      },
+      imports: {
+        /**
+         * Plan the import of a realm file: `realms.imports.plan`.
+         */
+        plan: (request: AdminOperations['realms.imports.plan']['request'], init?: CallInit) =>
+          call('realms.imports.plan', request, init),
+        /**
+         * Apply the import of a realm file: `realms.imports.apply`.
+         *
+         * A security operation: when the API answers that it waits for a human approval, the call resolves to a `pendingApproval` result.
+         */
+        apply: (
+          request: AdminOperations['realms.imports.apply']['request'],
+          init?: SecurityCallInit
+        ) => call('realms.imports.apply', request, init),
+      },
+      /**
+       * Export a realm as a realm file: `realms.export`.
+       */
+      export: (request: AdminOperations['realms.export']['request'], init?: CallInit) =>
+        call('realms.export', request, init),
+    },
+    plugins: {
+      /**
+       * List the installed AuthMethod plugins and the realm's state of each: `plugins.list`.
+       */
+      list: (request: AdminOperations['plugins.list']['request'], init?: CallInit) =>
+        call('plugins.list', request, init),
+      /**
+       * Read an installed AuthMethod plugin and the realm's state of it: `plugins.get`.
+       */
+      get: (request: AdminOperations['plugins.get']['request'], init?: CallInit) =>
+        call('plugins.get', request, init),
+      /**
+       * Replace an AuthMethod plugin's configuration in the realm: `plugins.update`.
+       *
+       * A security operation: when the API answers that it waits for a human approval, the call resolves to a `pendingApproval` result.
+       */
+      update: (request: AdminOperations['plugins.update']['request'], init?: SecurityCallInit) =>
+        call('plugins.update', request, init),
+      /**
+       * Enable an AuthMethod plugin in the realm: `plugins.enable`.
+       *
+       * A security operation: when the API answers that it waits for a human approval, the call resolves to a `pendingApproval` result.
+       */
+      enable: (request: AdminOperations['plugins.enable']['request'], init?: SecurityCallInit) =>
+        call('plugins.enable', request, init),
+      /**
+       * Disable an AuthMethod plugin in the realm: `plugins.disable`.
+       *
+       * A security operation: when the API answers that it waits for a human approval, the call resolves to a `pendingApproval` result.
+       */
+      disable: (request: AdminOperations['plugins.disable']['request'], init?: SecurityCallInit) =>
+        call('plugins.disable', request, init),
+      keys: {
+        /**
+         * Import a provider-issued private key as an AuthMethod plugin's client-assertion key: `plugins.keys.import`.
+         *
+         * A security operation: when the API answers that it waits for a human approval, the call resolves to a `pendingApproval` result.
+         */
+        import: (
+          request: AdminOperations['plugins.keys.import']['request'],
+          init?: SecurityCallInit
+        ) => call('plugins.keys.import', request, init),
+        /**
+         * Switch an AuthMethod plugin's client assertions to its next key: `plugins.keys.activate`.
+         *
+         * A security operation: when the API answers that it waits for a human approval, the call resolves to a `pendingApproval` result.
+         */
+        activate: (
+          request: AdminOperations['plugins.keys.activate']['request'],
+          init?: SecurityCallInit
+        ) => call('plugins.keys.activate', request, init),
+      },
+    },
+    users: {
+      /**
+       * Verify an account as the operator: `users.verify`.
+       *
+       * A security operation: when the API answers that it waits for a human approval, the call resolves to a `pendingApproval` result.
+       */
+      verify: (request: AdminOperations['users.verify']['request'], init?: SecurityCallInit) =>
+        call('users.verify', request, init),
+      /**
+       * Delete an account: `users.delete`.
+       *
+       * A security operation: when the API answers that it waits for a human approval, the call resolves to a `pendingApproval` result.
+       */
+      delete: (request: AdminOperations['users.delete']['request'], init?: SecurityCallInit) =>
+        call('users.delete', request, init),
+      /**
+       * Read an account: `users.get`.
+       */
+      get: (request: AdminOperations['users.get']['request'], init?: CallInit) =>
+        call('users.get', request, init),
+      /**
+       * Edit an account: `users.update`.
+       */
+      update: (request: AdminOperations['users.update']['request'], init?: CallInit) =>
+        call('users.update', request, init),
+      /**
+       * List the accounts of a realm: `users.list`.
+       */
+      list: (request: AdminOperations['users.list']['request'], init?: CallInit) =>
+        call('users.list', request, init),
+      /**
+       * Create an account by invitation: `users.create`.
+       */
+      create: (request: AdminOperations['users.create']['request'], init?: CallInit) =>
+        call('users.create', request, init),
+      /**
+       * Disable an account: `users.disable`.
+       */
+      disable: (request: AdminOperations['users.disable']['request'], init?: CallInit) =>
+        call('users.disable', request, init),
+      /**
+       * Enable an account: `users.enable`.
+       *
+       * A security operation: when the API answers that it waits for a human approval, the call resolves to a `pendingApproval` result.
+       */
+      enable: (request: AdminOperations['users.enable']['request'], init?: SecurityCallInit) =>
+        call('users.enable', request, init),
+      links: {
+        /**
+         * Mail a set-up or reset link to an account's contact address: `users.links.send`.
+         */
+        send: (request: AdminOperations['users.links.send']['request'], init?: CallInit) =>
+          call('users.links.send', request, init),
+        /**
+         * Copy a one-time set-up or reset link: `users.links.copy`.
+         *
+         * A security operation: when the API answers that it waits for a human approval, the call resolves to a `pendingApproval` result.
+         */
+        copy: (request: AdminOperations['users.links.copy']['request'], init?: SecurityCallInit) =>
+          call('users.links.copy', request, init),
+      },
+      identifiers: {
+        /**
+         * Change an account's email address: `users.identifiers.update`.
+         *
+         * A security operation: when the API answers that it waits for a human approval, the call resolves to a `pendingApproval` result.
+         */
+        update: (
+          request: AdminOperations['users.identifiers.update']['request'],
+          init?: SecurityCallInit
+        ) => call('users.identifiers.update', request, init),
+      },
+      passkeys: {
+        /**
+         * Remove a passkey from an account: `users.passkeys.delete`.
+         *
+         * A security operation: when the API answers that it waits for a human approval, the call resolves to a `pendingApproval` result.
+         */
+        delete: (
+          request: AdminOperations['users.passkeys.delete']['request'],
+          init?: SecurityCallInit
+        ) => call('users.passkeys.delete', request, init),
+      },
+      totp: {
+        /**
+         * Remove an account's authenticator app: `users.totp.delete`.
+         *
+         * A security operation: when the API answers that it waits for a human approval, the call resolves to a `pendingApproval` result.
+         */
+        delete: (
+          request: AdminOperations['users.totp.delete']['request'],
+          init?: SecurityCallInit
+        ) => call('users.totp.delete', request, init),
+      },
+      linkedAccounts: {
+        /**
+         * Unlink an upstream or wallet account from an account: `users.linkedAccounts.delete`.
+         *
+         * A security operation: when the API answers that it waits for a human approval, the call resolves to a `pendingApproval` result.
+         */
+        delete: (
+          request: AdminOperations['users.linkedAccounts.delete']['request'],
+          init?: SecurityCallInit
+        ) => call('users.linkedAccounts.delete', request, init),
+      },
+      recoveryCodes: {
+        /**
+         * Remove an account's recovery codes: `users.recoveryCodes.delete`.
+         *
+         * A security operation: when the API answers that it waits for a human approval, the call resolves to a `pendingApproval` result.
+         */
+        delete: (
+          request: AdminOperations['users.recoveryCodes.delete']['request'],
+          init?: SecurityCallInit
+        ) => call('users.recoveryCodes.delete', request, init),
+      },
+      roles: {
+        /**
+         * Read what an account holds: `users.roles.list`.
+         */
+        list: (request: AdminOperations['users.roles.list']['request'], init?: CallInit) =>
+          call('users.roles.list', request, init),
+        /**
+         * Assign a role to an account: `users.roles.assign`.
+         *
+         * A security operation: when the API answers that it waits for a human approval, the call resolves to a `pendingApproval` result.
+         */
+        assign: (
+          request: AdminOperations['users.roles.assign']['request'],
+          init?: SecurityCallInit
+        ) => call('users.roles.assign', request, init),
+        /**
+         * Remove a role from an account: `users.roles.remove`.
+         *
+         * A security operation: when the API answers that it waits for a human approval, the call resolves to a `pendingApproval` result.
+         */
+        remove: (
+          request: AdminOperations['users.roles.remove']['request'],
+          init?: SecurityCallInit
+        ) => call('users.roles.remove', request, init),
+      },
+    },
+    clients: {
+      /**
+       * List the clients of a realm: `clients.list`.
+       */
+      list: (request: AdminOperations['clients.list']['request'], init?: CallInit) =>
+        call('clients.list', request, init),
+      /**
+       * Register a client: `clients.create`.
+       *
+       * A security operation: when the API answers that it waits for a human approval, the call resolves to a `pendingApproval` result.
+       */
+      create: (request: AdminOperations['clients.create']['request'], init?: SecurityCallInit) =>
+        call('clients.create', request, init),
+      /**
+       * Read a client: `clients.get`.
+       */
+      get: (request: AdminOperations['clients.get']['request'], init?: CallInit) =>
+        call('clients.get', request, init),
+      /**
+       * Change a client: `clients.update`.
+       *
+       * A security operation: when the API answers that it waits for a human approval, the call resolves to a `pendingApproval` result.
+       */
+      update: (request: AdminOperations['clients.update']['request'], init?: SecurityCallInit) =>
+        call('clients.update', request, init),
+      /**
+       * Delete a client: `clients.delete`.
+       *
+       * A security operation: when the API answers that it waits for a human approval, the call resolves to a `pendingApproval` result.
+       */
+      delete: (request: AdminOperations['clients.delete']['request'], init?: SecurityCallInit) =>
+        call('clients.delete', request, init),
+      /**
+       * Preview a change of a client: `clients.preview`.
+       */
+      preview: (request: AdminOperations['clients.preview']['request'], init?: CallInit) =>
+        call('clients.preview', request, init),
+      /**
+       * Enable a client: `clients.enable`.
+       *
+       * A security operation: when the API answers that it waits for a human approval, the call resolves to a `pendingApproval` result.
+       */
+      enable: (request: AdminOperations['clients.enable']['request'], init?: SecurityCallInit) =>
+        call('clients.enable', request, init),
+      /**
+       * Suspend a client: `clients.disable`.
+       *
+       * A security operation: when the API answers that it waits for a human approval, the call resolves to a `pendingApproval` result.
+       */
+      disable: (request: AdminOperations['clients.disable']['request'], init?: SecurityCallInit) =>
+        call('clients.disable', request, init),
+      secrets: {
+        /**
+         * List a client's secrets: `clients.secrets.list`.
+         */
+        list: (request: AdminOperations['clients.secrets.list']['request'], init?: CallInit) =>
+          call('clients.secrets.list', request, init),
+        /**
+         * Add a secret to a client: `clients.secrets.create`.
+         *
+         * A security operation: when the API answers that it waits for a human approval, the call resolves to a `pendingApproval` result.
+         */
+        create: (
+          request: AdminOperations['clients.secrets.create']['request'],
+          init?: SecurityCallInit
+        ) => call('clients.secrets.create', request, init),
+        /**
+         * Retire a client's secret: `clients.secrets.delete`.
+         *
+         * A security operation: when the API answers that it waits for a human approval, the call resolves to a `pendingApproval` result.
+         */
+        delete: (
+          request: AdminOperations['clients.secrets.delete']['request'],
+          init?: SecurityCallInit
+        ) => call('clients.secrets.delete', request, init),
+      },
+    },
+    resourceServers: {
+      /**
+       * List the resource servers of a realm: `resourceServers.list`.
+       */
+      list: (request: AdminOperations['resourceServers.list']['request'], init?: CallInit) =>
+        call('resourceServers.list', request, init),
+      /**
+       * Register a resource server: `resourceServers.create`.
+       *
+       * A security operation: when the API answers that it waits for a human approval, the call resolves to a `pendingApproval` result.
+       */
+      create: (
+        request: AdminOperations['resourceServers.create']['request'],
+        init?: SecurityCallInit
+      ) => call('resourceServers.create', request, init),
+      /**
+       * Read a resource server: `resourceServers.get`.
+       */
+      get: (request: AdminOperations['resourceServers.get']['request'], init?: CallInit) =>
+        call('resourceServers.get', request, init),
+      /**
+       * Change a resource server: `resourceServers.update`.
+       *
+       * A security operation: when the API answers that it waits for a human approval, the call resolves to a `pendingApproval` result.
+       */
+      update: (
+        request: AdminOperations['resourceServers.update']['request'],
+        init?: SecurityCallInit
+      ) => call('resourceServers.update', request, init),
+      /**
+       * Delete a resource server: `resourceServers.delete`.
+       *
+       * A security operation: when the API answers that it waits for a human approval, the call resolves to a `pendingApproval` result.
+       */
+      delete: (
+        request: AdminOperations['resourceServers.delete']['request'],
+        init?: SecurityCallInit
+      ) => call('resourceServers.delete', request, init),
+      /**
+       * Preview a change of a resource server: `resourceServers.preview`.
+       */
+      preview: (request: AdminOperations['resourceServers.preview']['request'], init?: CallInit) =>
+        call('resourceServers.preview', request, init),
+    },
+    roles: {
+      /**
+       * List the roles of a realm: `roles.list`.
+       */
+      list: (request: AdminOperations['roles.list']['request'], init?: CallInit) =>
+        call('roles.list', request, init),
+      /**
+       * Create a role: `roles.create`.
+       */
+      create: (request: AdminOperations['roles.create']['request'], init?: CallInit) =>
+        call('roles.create', request, init),
+      /**
+       * Read a role: `roles.get`.
+       */
+      get: (request: AdminOperations['roles.get']['request'], init?: CallInit) =>
+        call('roles.get', request, init),
+      /**
+       * Change a role: `roles.update`.
+       *
+       * A security operation: when the API answers that it waits for a human approval, the call resolves to a `pendingApproval` result.
+       */
+      update: (request: AdminOperations['roles.update']['request'], init?: SecurityCallInit) =>
+        call('roles.update', request, init),
+      /**
+       * Delete a role: `roles.delete`.
+       *
+       * A security operation: when the API answers that it waits for a human approval, the call resolves to a `pendingApproval` result.
+       */
+      delete: (request: AdminOperations['roles.delete']['request'], init?: SecurityCallInit) =>
+        call('roles.delete', request, init),
+    },
+    groups: {
+      /**
+       * List the groups of a realm: `groups.list`.
+       */
+      list: (request: AdminOperations['groups.list']['request'], init?: CallInit) =>
+        call('groups.list', request, init),
+      /**
+       * Create a group: `groups.create`.
+       *
+       * A security operation: when the API answers that it waits for a human approval, the call resolves to a `pendingApproval` result.
+       */
+      create: (request: AdminOperations['groups.create']['request'], init?: SecurityCallInit) =>
+        call('groups.create', request, init),
+      /**
+       * Read a group: `groups.get`.
+       */
+      get: (request: AdminOperations['groups.get']['request'], init?: CallInit) =>
+        call('groups.get', request, init),
+      /**
+       * Change a group: `groups.update`.
+       *
+       * A security operation: when the API answers that it waits for a human approval, the call resolves to a `pendingApproval` result.
+       */
+      update: (request: AdminOperations['groups.update']['request'], init?: SecurityCallInit) =>
+        call('groups.update', request, init),
+      /**
+       * Delete a group: `groups.delete`.
+       *
+       * A security operation: when the API answers that it waits for a human approval, the call resolves to a `pendingApproval` result.
+       */
+      delete: (request: AdminOperations['groups.delete']['request'], init?: SecurityCallInit) =>
+        call('groups.delete', request, init),
+      roles: {
+        /**
+         * Make a group carry a role: `groups.roles.assign`.
+         *
+         * A security operation: when the API answers that it waits for a human approval, the call resolves to a `pendingApproval` result.
+         */
+        assign: (
+          request: AdminOperations['groups.roles.assign']['request'],
+          init?: SecurityCallInit
+        ) => call('groups.roles.assign', request, init),
+        /**
+         * Make a group stop carrying a role: `groups.roles.remove`.
+         *
+         * A security operation: when the API answers that it waits for a human approval, the call resolves to a `pendingApproval` result.
+         */
+        remove: (
+          request: AdminOperations['groups.roles.remove']['request'],
+          init?: SecurityCallInit
+        ) => call('groups.roles.remove', request, init),
+      },
+      members: {
+        /**
+         * List the members of a group: `groups.members.list`.
+         */
+        list: (request: AdminOperations['groups.members.list']['request'], init?: CallInit) =>
+          call('groups.members.list', request, init),
+        /**
+         * Add an account to a group: `groups.members.add`.
+         *
+         * A security operation: when the API answers that it waits for a human approval, the call resolves to a `pendingApproval` result.
+         */
+        add: (request: AdminOperations['groups.members.add']['request'], init?: SecurityCallInit) =>
+          call('groups.members.add', request, init),
+        /**
+         * Take an account out of a group: `groups.members.remove`.
+         *
+         * A security operation: when the API answers that it waits for a human approval, the call resolves to a `pendingApproval` result.
+         */
+        remove: (
+          request: AdminOperations['groups.members.remove']['request'],
+          init?: SecurityCallInit
+        ) => call('groups.members.remove', request, init),
+      },
+    },
+    webhooks: {
+      /**
+       * List the webhook subscriptions of a realm: `webhooks.list`.
+       */
+      list: (request: AdminOperations['webhooks.list']['request'], init?: CallInit) =>
+        call('webhooks.list', request, init),
+      /**
+       * Add a webhook subscription: `webhooks.create`.
+       *
+       * A security operation: when the API answers that it waits for a human approval, the call resolves to a `pendingApproval` result.
+       */
+      create: (request: AdminOperations['webhooks.create']['request'], init?: SecurityCallInit) =>
+        call('webhooks.create', request, init),
+      /**
+       * Read a webhook subscription: `webhooks.get`.
+       */
+      get: (request: AdminOperations['webhooks.get']['request'], init?: CallInit) =>
+        call('webhooks.get', request, init),
+      /**
+       * Change a webhook subscription: `webhooks.update`.
+       *
+       * A security operation: when the API answers that it waits for a human approval, the call resolves to a `pendingApproval` result.
+       */
+      update: (request: AdminOperations['webhooks.update']['request'], init?: SecurityCallInit) =>
+        call('webhooks.update', request, init),
+      /**
+       * Delete a webhook subscription: `webhooks.delete`.
+       *
+       * A security operation: when the API answers that it waits for a human approval, the call resolves to a `pendingApproval` result.
+       */
+      delete: (request: AdminOperations['webhooks.delete']['request'], init?: SecurityCallInit) =>
+        call('webhooks.delete', request, init),
+      /**
+       * Rotate a webhook subscription's signing secret: `webhooks.rotateSecret`.
+       *
+       * A security operation: when the API answers that it waits for a human approval, the call resolves to a `pendingApproval` result.
+       */
+      rotateSecret: (
+        request: AdminOperations['webhooks.rotateSecret']['request'],
+        init?: SecurityCallInit
+      ) => call('webhooks.rotateSecret', request, init),
+      /**
+       * Send a test event to a webhook subscription: `webhooks.test`.
+       *
+       * A security operation: when the API answers that it waits for a human approval, the call resolves to a `pendingApproval` result.
+       */
+      test: (request: AdminOperations['webhooks.test']['request'], init?: SecurityCallInit) =>
+        call('webhooks.test', request, init),
+      deliveries: {
+        /**
+         * List a webhook subscription's deliveries: `webhooks.deliveries.list`.
+         */
+        list: (request: AdminOperations['webhooks.deliveries.list']['request'], init?: CallInit) =>
+          call('webhooks.deliveries.list', request, init),
+        /**
+         * Send a webhook delivery again: `webhooks.deliveries.redeliver`.
+         *
+         * A security operation: when the API answers that it waits for a human approval, the call resolves to a `pendingApproval` result.
+         */
+        redeliver: (
+          request: AdminOperations['webhooks.deliveries.redeliver']['request'],
+          init?: SecurityCallInit
+        ) => call('webhooks.deliveries.redeliver', request, init),
+      },
+    },
+    events: {
+      /**
+       * Read the events of a realm: `events.list`.
+       */
+      list: (request: AdminOperations['events.list']['request'], init?: CallInit) =>
+        call('events.list', request, init),
+    },
+    admins: {
+      /**
+       * List the realm's admins: `admins.list`.
+       */
+      list: (request: AdminOperations['admins.list']['request'], init?: CallInit) =>
+        call('admins.list', request, init),
+      /**
+       * Create an admin account: `admins.create`.
+       *
+       * A security operation: when the API answers that it waits for a human approval, the call resolves to a `pendingApproval` result.
+       */
+      create: (request: AdminOperations['admins.create']['request'], init?: SecurityCallInit) =>
+        call('admins.create', request, init),
+      /**
+       * Delete an admin account: `admins.delete`.
+       *
+       * A security operation: when the API answers that it waits for a human approval, the call resolves to a `pendingApproval` result.
+       */
+      delete: (request: AdminOperations['admins.delete']['request'], init?: SecurityCallInit) =>
+        call('admins.delete', request, init),
+      credentials: {
+        /**
+         * Change an admin account's credentials: `admins.credentials.update`.
+         *
+         * A security operation: when the API answers that it waits for a human approval, the call resolves to a `pendingApproval` result.
+         */
+        update: (
+          request: AdminOperations['admins.credentials.update']['request'],
+          init?: SecurityCallInit
+        ) => call('admins.credentials.update', request, init),
+      },
+    },
+    adminGrants: {
+      /**
+       * Grant an admin role: `adminGrants.create`.
+       *
+       * A security operation: when the API answers that it waits for a human approval, the call resolves to a `pendingApproval` result.
+       */
+      create: (
+        request: AdminOperations['adminGrants.create']['request'],
+        init?: SecurityCallInit
+      ) => call('adminGrants.create', request, init),
+      /**
+       * Remove an admin role: `adminGrants.delete`.
+       *
+       * A security operation: when the API answers that it waits for a human approval, the call resolves to a `pendingApproval` result.
+       */
+      delete: (
+        request: AdminOperations['adminGrants.delete']['request'],
+        init?: SecurityCallInit
+      ) => call('adminGrants.delete', request, init),
+    },
+    adminRoles: {
+      /**
+       * List the realm's custom admin roles: `adminRoles.list`.
+       */
+      list: (request: AdminOperations['adminRoles.list']['request'], init?: CallInit) =>
+        call('adminRoles.list', request, init),
+      /**
+       * Create a custom admin role: `adminRoles.create`.
+       *
+       * A security operation: when the API answers that it waits for a human approval, the call resolves to a `pendingApproval` result.
+       */
+      create: (request: AdminOperations['adminRoles.create']['request'], init?: SecurityCallInit) =>
+        call('adminRoles.create', request, init),
+      /**
+       * Change a custom admin role: `adminRoles.update`.
+       *
+       * A security operation: when the API answers that it waits for a human approval, the call resolves to a `pendingApproval` result.
+       */
+      update: (request: AdminOperations['adminRoles.update']['request'], init?: SecurityCallInit) =>
+        call('adminRoles.update', request, init),
+      /**
+       * Delete a custom admin role: `adminRoles.delete`.
+       *
+       * A security operation: when the API answers that it waits for a human approval, the call resolves to a `pendingApproval` result.
+       */
+      delete: (request: AdminOperations['adminRoles.delete']['request'], init?: SecurityCallInit) =>
+        call('adminRoles.delete', request, init),
+    },
+    serviceAccounts: {
+      /**
+       * List the operator realm's service accounts: `serviceAccounts.list`.
+       */
+      list: (request: AdminOperations['serviceAccounts.list']['request'], init?: CallInit) =>
+        call('serviceAccounts.list', request, init),
+      /**
+       * Create a service account: `serviceAccounts.create`.
+       *
+       * A security operation: when the API answers that it waits for a human approval, the call resolves to a `pendingApproval` result.
+       */
+      create: (
+        request: AdminOperations['serviceAccounts.create']['request'],
+        init?: SecurityCallInit
+      ) => call('serviceAccounts.create', request, init),
+      /**
+       * Delete a service account: `serviceAccounts.delete`.
+       *
+       * A security operation: when the API answers that it waits for a human approval, the call resolves to a `pendingApproval` result.
+       */
+      delete: (
+        request: AdminOperations['serviceAccounts.delete']['request'],
+        init?: SecurityCallInit
+      ) => call('serviceAccounts.delete', request, init),
+      /**
+       * Disable a service account: `serviceAccounts.disable`.
+       *
+       * A security operation: when the API answers that it waits for a human approval, the call resolves to a `pendingApproval` result.
+       */
+      disable: (
+        request: AdminOperations['serviceAccounts.disable']['request'],
+        init?: SecurityCallInit
+      ) => call('serviceAccounts.disable', request, init),
+      /**
+       * Enable a service account: `serviceAccounts.enable`.
+       *
+       * A security operation: when the API answers that it waits for a human approval, the call resolves to a `pendingApproval` result.
+       */
+      enable: (
+        request: AdminOperations['serviceAccounts.enable']['request'],
+        init?: SecurityCallInit
+      ) => call('serviceAccounts.enable', request, init),
+    },
+  };
+}
+
+/** The operations, grouped by the segments of their ids. */
+export type AdminOperationFunctions = ReturnType<typeof operationFunctions>;

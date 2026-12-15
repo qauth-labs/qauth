@@ -47,8 +47,9 @@ OIDC identity, and npm accepts the packages through trusted publishing.
    own settings page, so the package has to exist first.
    1. A placeholder `0.0.0`, published once by hand with 2FA and deprecated.
       `@qauth-labs/resource-guard@0.0.0` is already published and deprecated;
-      `@qauth-labs/plugin-sdk` and `@qauth-labs/node` each need a placeholder
-      and a trusted publisher before the first tag that releases them. For a
+      `@qauth-labs/plugin-sdk`, `@qauth-labs/node` and `@qauth-labs/admin` each
+      need a placeholder and a trusted publisher before the first tag that
+      releases them. For a
       later SDK, from an empty directory:
       ```sh
       pkg='@qauth-labs/new-sdk'   # the new SDK's package name

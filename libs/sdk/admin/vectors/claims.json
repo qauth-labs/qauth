@@ -1,0 +1,8 @@
+{
+  "schema": "qauth-vector-claims/1-rc.0",
+  "sdk": "@qauth-labs/admin",
+  "language": "typescript",
+  "adapter": "adapter.ts",
+  "families": ["client/dpop-proof", "client/private-key-jwt"],
+  "notes": "The admin client (#669): client/private-key-jwt runs through createAdminClient with a service account's key against a fake token endpoint, the assertion read back from its token request; client/dpop-proof runs through dpopProof, the proof every request of the client carries, with a key made by importDpopKey."
+}
