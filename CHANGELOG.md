@@ -27,7 +27,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the `max_age` asked for, and runs it once they are back. The migration
   runner provisions the console's client from `ACCOUNT_CONSOLE_CLIENT_JWKS_URI`
   or `ACCOUNT_CONSOLE_CLIENT_JWKS` and `ACCOUNT_CONSOLE_URL`, and exits `7`
-  when it cannot. Without its three sign-in settings the console starts with
+  when it cannot, or `2`, before it touches the database, when the console's
+  client id names the system client of the same realm. Without its three sign-in settings the console starts with
   sign-in not set up, as before.
 
 - **The admin console signs admins in and shows the server info** ([#677],
