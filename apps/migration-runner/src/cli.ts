@@ -22,9 +22,12 @@ import {
 import {
   ACCOUNT_CONSOLE_CLIENT_ENV,
   accountConsoleClientConfigFromEnv,
+  DEFAULT_REALM_NAME,
+  DEFAULT_SYSTEM_CLIENT_ID,
   describeAccountConsoleClientResult,
   describeSystemClientResult,
   type OperatorClientResult,
+  operatorEnvValue,
   provisionAccountConsoleClientAt,
   provisionSystemClientAt,
   SYSTEM_CLIENT_ENV,
@@ -259,17 +262,26 @@ export async function runRunner(
     );
     return RUNNER_EXIT.usage;
   }
-  // One row cannot be both clients: each run would rewrite it twice, and
-  // each rewrite of its profile revokes its tokens.
+  // One row cannot be both clients: the console's provisioning would rewrite
+  // the system client, a run that provisions it too would rewrite it twice,
+  // and each rewrite of its profile revokes its tokens. The system client is
+  // named the same whether or not this run provisions it.
+  const systemClientId =
+    systemClient.configured === true
+      ? systemClient.spec.client_id
+      : (operatorEnvValue(env, SYSTEM_CLIENT_ENV.clientId) ?? DEFAULT_SYSTEM_CLIENT_ID);
+  const systemClientRealm =
+    systemClient.configured === true
+      ? systemClient.realm
+      : (operatorEnvValue(env, SYSTEM_CLIENT_ENV.realm) ?? DEFAULT_REALM_NAME);
   if (
-    systemClient.configured === true &&
     accountConsoleClient.configured === true &&
-    systemClient.realm === accountConsoleClient.realm &&
-    systemClient.spec.client_id === accountConsoleClient.spec.client_id
+    accountConsoleClient.realm === systemClientRealm &&
+    accountConsoleClient.spec.client_id === systemClientId
   ) {
     io.err(
       `Account console client: ${ACCOUNT_CONSOLE_CLIENT_ENV.clientId} names the system client ` +
-        `"${systemClient.spec.client_id}" in realm "${systemClient.realm}". Give the account ` +
+        `"${systemClientId}" in realm "${systemClientRealm}". Give the account ` +
         'console a client id of its own. Nothing was done.'
     );
     return RUNNER_EXIT.usage;
