@@ -1,8 +1,11 @@
 import { randomUUID } from 'node:crypto';
+import { createServer } from 'node:net';
+import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
 
 import { requireDockerOrSkip, testPrimaryCredential } from '@qauth-labs/shared-testing';
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
 import {
   ADMIN_LISTENER_ENVIRONMENT,
@@ -14,10 +17,12 @@ import {
   baseEnvironment,
   bootAuthServer,
   type BootedAuthServer,
+  E2E_PASSWORD,
   E2E_REALM_NAME,
   type E2eInfrastructure,
   generateJwtPem,
   type PemKeyPair,
+  registerPasswordAccount,
   resetE2eState,
   startE2eInfrastructure,
 } from '../testing/e2e-harness';
@@ -39,7 +44,9 @@ import { ADMIN_SCOPE_LIST } from './helpers/admin-scopes';
  * Besides: ending a session ends only the client's part of it, sends the
  * client its back-channel logout notice, and leaves the user signed in to
  * the other clients; a developer's revocation of all needs the client's
- * `client_id` typed as its confirmation.
+ * `client_id` typed as its confirmation. And end to end, through the
+ * developer portal's own server code: revoke one family, then all of the
+ * client's access once its `client_id` is typed.
  *
  * Locally the suite skips when no Docker daemon is reachable; on CI it fails
  * (`requireDockerOrSkip`).
@@ -52,6 +59,17 @@ const DEVELOPER_AUDIENCE = 'urn:qauth:aud:developer:v1-rc.0';
 const FORM = { 'content-type': 'application/x-www-form-urlencoded' };
 const CLIENT_SESSION_ENDED = 'urn:qauth:event:user.client_session_ended:v1-rc.0';
 const ACCESS_REVOKED = 'urn:qauth:event:client.access_revoked:v1-rc.0';
+const REPO_ROOT = join(__dirname, '..', '..', '..', '..');
+
+/** A free TCP port on this host, for the issuer the portal's server listens under. */
+async function freePort(): Promise<number> {
+  const server = createServer();
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const address = server.address();
+  await new Promise<void>((resolve) => server.close(() => resolve()));
+  if (address === null || typeof address === 'string') throw new Error('no port');
+  return address.port;
+}
 
 let infra: E2eInfrastructure | undefined;
 let jwt: PemKeyPair | undefined;
@@ -85,45 +103,11 @@ interface SessionBody {
   expiresAt: string;
 }
 
-describe("a client's sessions and refresh families (#625, real containers)", () => {
-  let booted: BootedAuthServer | undefined;
-  let test: TestApprovalFactor;
-  /** Every refresh token value and hash this case stored: none may come back. */
-  const stored: string[] = [];
-
-  beforeAll(async () => {
-    if (!dockerUp || !infra || !jwt) return;
-    booted = await bootAuthServer(
-      { ...baseEnvironment(infra, jwt), ...ADMIN_LISTENER_ENVIRONMENT },
-      { adminListener: async () => ({}) }
-    );
-  }, 240_000);
-
-  afterAll(async () => {
-    await booted?.close();
-  });
-
-  beforeEach(async (ctx) => {
-    if (!dockerUp || !booted) {
-      ctx.skip();
-      return;
-    }
-    await resetE2eState(booted.app);
-    stored.length = 0;
-    const { createTestApprovalFactor } = await import('../testing/approval-factor');
-    test = createTestApprovalFactor();
-  });
-
-  function app(): FastifyInstance {
-    if (!booted) throw new Error('server not booted');
-    return booted.app;
-  }
-
-  function admin(): FastifyInstance {
-    if (!booted?.admin) throw new Error('admin listener not booted');
-    return booted.admin;
-  }
-
+/**
+ * The fixtures both suites build on, against `app`. Every refresh token value
+ * and hash they store goes into `stored`: no answer may carry one.
+ */
+function fixtures(app: () => FastifyInstance, stored: string[]) {
   async function defaultRealm(): Promise<{ id: string; issuer: string }> {
     const realm = await app().repositories.realms.findByName(E2E_REALM_NAME);
     if (!realm?.issuer) throw new Error('default realm missing');
@@ -140,41 +124,6 @@ describe("a client's sessions and refresh families (#625, real containers)", () 
       testPrimaryCredential()
     );
     return user.id;
-  }
-
-  /** A developer's token for the developer API, with both of its scopes. */
-  async function developerToken(developerId: string): Promise<string> {
-    const realm = await defaultRealm();
-    return app().jwtUtils.signAccessToken(
-      { id: realm.id },
-      {
-        sub: developerId,
-        clientId: 'developer-portal',
-        aud: DEVELOPER_AUDIENCE,
-        scope: 'qauth:developer:read qauth:developer:write',
-      }
-    );
-  }
-
-  type Admin = Awaited<ReturnType<typeof adminWith>>;
-
-  /** An admin of the default realm with `role` on it: its token and its account as an approver. */
-  async function adminWith(role: 'viewer' | 'editor' | 'security-admin', scope = ALL_ADMIN_SCOPES) {
-    const realm = await defaultRealm();
-    const userId = await account();
-    await app().repositories.adminGrants.create({
-      userId,
-      role: { kind: 'built-in', name: role },
-      targetRealmId: realm.id,
-      createdBy: null,
-    });
-    const token = await signBoundAccessToken(app(), realm, {
-      sub: userId,
-      clientId: 'admin-console',
-      aud: ADMIN,
-      scope,
-    });
-    return { userId, token, approver: { realmId: realm.id, accountId: userId } };
   }
 
   /** A public authorization-code client of `developerId`, with a back-channel logout URI. */
@@ -239,6 +188,109 @@ describe("a client's sessions and refresh families (#625, real containers)", () 
       });
     }
     return row;
+  }
+
+  async function refresh(clientId: string, value: string): Promise<LightMyRequestResponse> {
+    return app().inject({
+      method: 'POST',
+      url: '/oauth/token',
+      headers: FORM,
+      payload: new URLSearchParams({
+        grant_type: 'refresh_token',
+        refresh_token: value,
+        client_id: clientId,
+      }).toString(),
+    });
+  }
+
+  async function revokedState(familyId: string) {
+    const { rows } = await app().dbPool.query<{ revoked: boolean; revoked_reason: string | null }>(
+      'SELECT revoked, revoked_reason FROM refresh_tokens WHERE family_id = $1',
+      [familyId]
+    );
+    return rows;
+  }
+
+  return { defaultRealm, account, client, family, session, refresh, revokedState };
+}
+
+describe("a client's sessions and refresh families (#625, real containers)", () => {
+  let booted: BootedAuthServer | undefined;
+  let test: TestApprovalFactor;
+  /** Every refresh token value and hash this case stored: none may come back. */
+  const stored: string[] = [];
+
+  beforeAll(async () => {
+    if (!dockerUp || !infra || !jwt) return;
+    booted = await bootAuthServer(
+      { ...baseEnvironment(infra, jwt), ...ADMIN_LISTENER_ENVIRONMENT },
+      { adminListener: async () => ({}) }
+    );
+  }, 240_000);
+
+  afterAll(async () => {
+    await booted?.close();
+  });
+
+  beforeEach(async (ctx) => {
+    if (!dockerUp || !booted) {
+      ctx.skip();
+      return;
+    }
+    await resetE2eState(booted.app);
+    stored.length = 0;
+    const { createTestApprovalFactor } = await import('../testing/approval-factor');
+    test = createTestApprovalFactor();
+  });
+
+  function app(): FastifyInstance {
+    if (!booted) throw new Error('server not booted');
+    return booted.app;
+  }
+
+  function admin(): FastifyInstance {
+    if (!booted?.admin) throw new Error('admin listener not booted');
+    return booted.admin;
+  }
+
+  const { defaultRealm, account, client, family, session, refresh, revokedState } = fixtures(
+    app,
+    stored
+  );
+
+  /** A developer's token for the developer API, with both of its scopes. */
+  async function developerToken(developerId: string): Promise<string> {
+    const realm = await defaultRealm();
+    return app().jwtUtils.signAccessToken(
+      { id: realm.id },
+      {
+        sub: developerId,
+        clientId: 'developer-portal',
+        aud: DEVELOPER_AUDIENCE,
+        scope: 'qauth:developer:read qauth:developer:write',
+      }
+    );
+  }
+
+  type Admin = Awaited<ReturnType<typeof adminWith>>;
+
+  /** An admin of the default realm with `role` on it: its token and its account as an approver. */
+  async function adminWith(role: 'viewer' | 'editor' | 'security-admin', scope = ALL_ADMIN_SCOPES) {
+    const realm = await defaultRealm();
+    const userId = await account();
+    await app().repositories.adminGrants.create({
+      userId,
+      role: { kind: 'built-in', name: role },
+      targetRealmId: realm.id,
+      createdBy: null,
+    });
+    const token = await signBoundAccessToken(app(), realm, {
+      sub: userId,
+      clientId: 'admin-console',
+      aud: ADMIN,
+      scope,
+    });
+    return { userId, token, approver: { realmId: realm.id, accountId: userId } };
   }
 
   /** A call with `token` under the `DPoP` scheme and a fresh proof of its key (#520). */
@@ -306,27 +358,6 @@ describe("a client's sessions and refresh families (#625, real containers)", () 
       response: test.answer(challenge, requester.approver),
     });
     return approvalId;
-  }
-
-  async function refresh(clientId: string, value: string): Promise<LightMyRequestResponse> {
-    return app().inject({
-      method: 'POST',
-      url: '/oauth/token',
-      headers: FORM,
-      payload: new URLSearchParams({
-        grant_type: 'refresh_token',
-        refresh_token: value,
-        client_id: clientId,
-      }).toString(),
-    });
-  }
-
-  async function revokedState(familyId: string) {
-    const { rows } = await app().dbPool.query<{ revoked: boolean; revoked_reason: string | null }>(
-      'SELECT revoked, revoked_reason FROM refresh_tokens WHERE family_id = $1',
-      [familyId]
-    );
-    return rows;
   }
 
   async function eventsOf(type: string) {
@@ -658,5 +689,132 @@ describe("a client's sessions and refresh families (#625, real containers)", () 
       editor.token
     );
     expect(missing.statusCode).toBe(404);
+  });
+});
+
+describe('the developer portal, end to end (#625, real containers)', () => {
+  interface PortalResult<T> {
+    ok: boolean;
+    data?: T;
+    error?: { code: string; status: number };
+  }
+  type PortalClient = Record<string, (...args: unknown[]) => Promise<PortalResult<never>>>;
+
+  let booted: BootedAuthServer | undefined;
+  let origin = '';
+  let saved: Record<string, string | undefined> = {};
+  const stored: string[] = [];
+
+  beforeAll(async () => {
+    if (!dockerUp || !infra || !jwt) return;
+    const port = await freePort();
+    origin = `http://localhost:${port}`;
+    booted = await bootAuthServer({ ...baseEnvironment(infra, jwt), JWT_ISSUER: origin });
+    await booted.app.listen({ host: 'localhost', port });
+  }, 240_000);
+
+  afterAll(async () => {
+    await booted?.close();
+  });
+
+  beforeEach(async (ctx) => {
+    if (!dockerUp || !booted) {
+      ctx.skip();
+      return;
+    }
+    await resetE2eState(booted.app);
+    stored.length = 0;
+  });
+
+  afterEach(() => {
+    for (const [key, value] of Object.entries(saved)) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+    saved = {};
+  });
+
+  function app(): FastifyInstance {
+    if (!booted) throw new Error('server not booted');
+    return booted.app;
+  }
+
+  const { account, client, family, session, refresh, revokedState } = fixtures(app, stored);
+
+  /**
+   * Load `apps/developer-portal/src/server/auth-server-client.ts` pointed at
+   * this server. The path is computed, so no project imports another: the
+   * portal is an application, and only these suites run its code here.
+   */
+  async function portalClient(): Promise<PortalClient> {
+    saved = {
+      AUTH_SERVER_URL: process.env['AUTH_SERVER_URL'],
+      PORTAL_SESSION_SECRET: process.env['PORTAL_SESSION_SECRET'],
+    };
+    process.env['AUTH_SERVER_URL'] = origin;
+    process.env['PORTAL_SESSION_SECRET'] = 'portal-e2e-session-secret-of-32-characters';
+    const path = join(
+      REPO_ROOT,
+      'apps',
+      'developer-portal',
+      'src',
+      'server',
+      'auth-server-client.ts'
+    );
+    const module = (await import(/* @vite-ignore */ pathToFileURL(path).href)) as {
+      authServerClient: PortalClient;
+    };
+    return module.authServerClient;
+  }
+
+  it("revokes one refresh family, then all of the client's access once its client_id is typed", async () => {
+    const portal = await portalClient();
+    const email = `sessions-${Date.now()}@example.com`;
+    const owner = await registerPasswordAccount(app(), email);
+    const login = (await portal['login'](email, E2E_PASSWORD)) as PortalResult<{
+      access_token: string;
+    }>;
+    expect(login.ok, JSON.stringify(login.error)).toBe(true);
+    const token = login.data?.access_token as string;
+    const reports = await client(owner);
+    const first = await account({ firstName: 'Ada' });
+    const second = await account();
+    const revoked = await family(first, reports.id);
+    const kept = await family(second, reports.id);
+    await session(first, [reports.id]);
+    await session(second, [reports.id]);
+
+    type Families = PortalResult<{ items: Array<{ familyId: string }>; nextCursor: null }>;
+    const listed = (await portal['listClientRefreshFamilies'](token, reports.id)) as Families;
+    expect(listed.ok, JSON.stringify(listed.error)).toBe(true);
+    expect(listed.data?.items.map((item) => item.familyId).sort()).toEqual(
+      [revoked.familyId, kept.familyId].sort()
+    );
+    expect(stored.some((value) => JSON.stringify(listed.data).includes(value))).toBe(false);
+
+    // One family: its refresh token answers invalid_grant, the other still works.
+    const one = await portal['revokeClientRefreshFamily'](token, reports.id, revoked.familyId);
+    expect(one.ok, JSON.stringify(one.error)).toBe(true);
+    expect((await refresh(reports.clientId, revoked.value)).json<{ error: string }>().error).toBe(
+      'invalid_grant'
+    );
+    const left = (await portal['listClientRefreshFamilies'](token, reports.id)) as Families;
+    expect(left.data?.items.map((item) => item.familyId)).toEqual([kept.familyId]);
+
+    // All of it: a confirmation that is not the client_id revokes nothing.
+    const unconfirmed = await portal['revokeAllClientAccess'](token, reports.id, 'Reports');
+    expect(unconfirmed.error).toMatchObject({ code: 'VALIDATION_ERROR', status: 400 });
+    expect(await revokedState(kept.familyId)).toEqual([{ revoked: false, revoked_reason: null }]);
+
+    const all = await portal['revokeAllClientAccess'](token, reports.id, reports.clientId);
+    expect(all.ok, JSON.stringify(all.error)).toBe(true);
+    expect(all.data).toEqual({ revokedRefreshTokens: 1, endedSessions: 2 });
+    expect((await refresh(reports.clientId, kept.value)).json<{ error: string }>().error).toBe(
+      'invalid_grant'
+    );
+    const families = (await portal['listClientRefreshFamilies'](token, reports.id)) as Families;
+    expect(families.data?.items).toEqual([]);
+    const sessions = (await portal['listClientSessions'](token, reports.id)) as Families;
+    expect(sessions.data?.items).toEqual([]);
   });
 });
