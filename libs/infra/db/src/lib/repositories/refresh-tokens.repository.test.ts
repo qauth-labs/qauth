@@ -203,6 +203,7 @@ describe('the client token lock (#631)', () => {
       consentBasis: 'user' as const,
       authTime: null,
       amr: null,
+      upstream: null,
       expiresAt: 2,
       scopes: [],
     };
@@ -315,6 +316,7 @@ describe('the realm family sweep of emergency key retirement (#551)', () => {
         consentBasis: 'user' as const,
         authTime: null,
         amr: null,
+        upstream: null,
         expiresAt: 2,
         scopes: [],
       },
@@ -363,6 +365,7 @@ describe('the refresh families of a logout-only session (#1144)', () => {
     consentBasis: 'user' as const,
     authTime: null,
     amr: null,
+    upstream: null,
     expiresAt: 1_700_086_400_000,
   };
 

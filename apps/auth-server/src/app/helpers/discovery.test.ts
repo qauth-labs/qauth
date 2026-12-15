@@ -399,6 +399,14 @@ describe('buildOpenIdConfiguration', () => {
     );
   });
 
+  it('lists qauth_upstream among the claims it supplies (#1176)', () => {
+    // The upstream provider a browser sign-in went through, on the same
+    // tokens as `amr`.
+    expect(buildOpenIdConfiguration({ issuer: ISSUER })['claims_supported']).toContain(
+      'qauth_upstream'
+    );
+  });
+
   it('carries the RS256+EdDSA signing algorithms into the OIDC config (#309)', () => {
     const oidc = buildOpenIdConfiguration({
       issuer: ISSUER,

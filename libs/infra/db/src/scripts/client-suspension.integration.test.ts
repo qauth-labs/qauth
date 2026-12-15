@@ -223,6 +223,7 @@ describe('setClientSuspension (real Postgres)', () => {
         consentBasis: 'user',
         authTime: null,
         amr: null,
+        upstream: null,
         scopes: ['openid'],
         expiresAt: Date.now() + HOUR,
       });

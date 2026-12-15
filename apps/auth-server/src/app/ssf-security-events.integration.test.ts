@@ -595,6 +595,7 @@ describe.each<Deployment>(['one process', 'split roles'])(
         consentBasis: 'user' as const,
         authTime: null,
         amr: null,
+        upstream: null,
         expiresAt: Date.now() + 3_600_000,
       });
       const added = await addSubject(app, who, streamId, userSubject(user.userId));
@@ -798,6 +799,7 @@ describe.each<Deployment>(['one process', 'split roles'])(
         consentBasis: 'user' as const,
         authTime: null,
         amr: null,
+        upstream: null,
         expiresAt: Date.now() + 3_600_000,
       });
       const added = await addSubject(app, who, streamId, userSubject(user.userId));
@@ -976,6 +978,7 @@ describe.each<Deployment>(['one process', 'split roles'])(
           consentBasis: 'user' as const,
           authTime: null,
           amr: null,
+          upstream: null,
           expiresAt: Date.now() + 3_600_000,
           resource,
         });

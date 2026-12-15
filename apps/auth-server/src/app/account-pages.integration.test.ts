@@ -1397,6 +1397,7 @@ describe('the hosted account pages (#844, real containers)', () => {
         consentBasis: 'user' as const,
         authTime: Number(opened?.auth_time),
         amr: ['pwd'],
+        upstream: null,
         scopes: ['openid'],
         expiresAt: Date.now() + 600_000,
       });
@@ -1421,6 +1422,7 @@ describe('the hosted account pages (#844, real containers)', () => {
         consentBasis: 'user' as const,
         authTime: signedOutAt,
         amr: ['pop'],
+        upstream: null,
         scopes: ['openid'],
         expiresAt: Date.now() + 600_000,
       });

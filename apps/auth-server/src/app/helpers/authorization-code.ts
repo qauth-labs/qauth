@@ -95,6 +95,13 @@ export interface AuthorizationCodeGrant {
    * `authTime`, is written as `null`: the column's CHECK refuses both.
    */
   readonly amr: readonly string[] | null;
+  /**
+   * The type of the upstream provider whose proof that authentication took
+   * (#1176), for the same tokens' `qauth_upstream`. Null for every other
+   * sign-in. Written as `null` without an `authTime`: the column's CHECK
+   * refuses it there.
+   */
+  readonly upstream: string | null;
   /** The stored assurance level (`toStoredAssuranceLevel`), for the ID token's `acr`. */
   readonly assuranceLevel: string | null;
   /** The browser session's absolute end (epoch ms), which caps the refresh family. */
@@ -223,6 +230,16 @@ function storedAmr(grant: Pick<AuthorizationCodeGrant, 'authTime' | 'amr'>): str
   return [...grant.amr];
 }
 
+/**
+ * The code's `upstream` column: the grant's provider, or `null` for a grant
+ * with none or with no authentication time, which the column's CHECK refuses.
+ */
+function storedUpstream(
+  grant: Pick<AuthorizationCodeGrant, 'authTime' | 'upstream'>
+): string | null {
+  return grant.authTime === null ? null : grant.upstream;
+}
+
 /** {@link mintAuthorizationCode}'s writes, in `tx`. */
 async function mintIn(
   fastify: Pick<FastifyInstance, 'repositories'>,
@@ -265,6 +282,7 @@ async function mintIn(
       nonce: grant.nonce,
       authTime: grant.authTime,
       amr: storedAmr(grant),
+      upstream: storedUpstream(grant),
       assuranceLevel: grant.assuranceLevel,
       sessionExpiresAt: grant.sessionExpiresAt,
       sessionId: session?.sid ?? null,

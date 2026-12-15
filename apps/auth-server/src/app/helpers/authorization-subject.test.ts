@@ -18,6 +18,7 @@ const SESSION = {
   userId: 'user-1',
   authTime: 1_700_000_000_000,
   amr: ['pwd'],
+  upstream: null,
   assuranceLevel: 'substantial',
   createdAt: 1_700_000_000_000,
   lastSeenAt: 1_700_000_000_000,
@@ -58,10 +59,11 @@ describe('the subject of an authorization request', () => {
     }
   });
 
-  it("binds a session's auth_time, amr, acr, end and sid to the code", () => {
+  it("binds a session's auth_time, amr, upstream provider, acr, end and sid to the code", () => {
     expect(subjectGrant(SESSION)).toEqual({
       authTime: 1_700_000_000_000,
       amr: ['pwd'],
+      upstream: null,
       assuranceLevel: 'substantial',
       sessionExpiresAt: 1_700_028_800_000,
       session: { realmId: 'realm-1', sid: 'sid-1' },
@@ -76,6 +78,21 @@ describe('the subject of an authorization request', () => {
     expect(subjectGrant(unproved)).toMatchObject({ authTime: 1_700_000_000_000, amr: null });
   });
 
+  it('binds the upstream provider of a session an upstream sign-in started, beside its amr (#1176)', () => {
+    const throughCorp = { ...(SESSION as object), amr: [], upstream: 'oidc_corp' } as never;
+    const thenPasskey = {
+      ...(SESSION as object),
+      amr: ['pop', 'mfa'],
+      upstream: 'oidc_corp',
+    } as never;
+
+    expect(subjectGrant(throughCorp)).toMatchObject({ amr: null, upstream: 'oidc_corp' });
+    expect(subjectGrant(thenPasskey)).toMatchObject({
+      amr: ['pop', 'mfa'],
+      upstream: 'oidc_corp',
+    });
+  });
+
   it('binds none of the authentication for a registration, and a logout-only session (#1144)', () => {
     vi.useFakeTimers({ now: 1_700_000_000_000 });
     try {
@@ -84,6 +101,7 @@ describe('the subject of an authorization request', () => {
       expect(subjectGrant(REGISTERED, CONTEXT)).toEqual({
         authTime: null,
         amr: null,
+        upstream: null,
         assuranceLevel: null,
         sessionExpiresAt: end,
         session: {
