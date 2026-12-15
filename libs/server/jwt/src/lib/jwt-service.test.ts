@@ -2,7 +2,7 @@ import { JWTExpiredError, JWTInvalidError } from '@qauth-labs/shared-errors';
 import { decodeJwt, jwtVerify, SignJWT } from 'jose';
 import { describe, expect, it } from 'vitest';
 
-import { signAccessToken, signIdToken, verifyAccessToken } from './jwt-service';
+import { signAccessToken, signIdToken, UPSTREAM_CLAIM, verifyAccessToken } from './jwt-service';
 import { generateEdDSAKeyPair, importPrivateKey, importPublicKey } from './key-management';
 
 describe('signAccessToken', () => {
@@ -165,6 +165,26 @@ describe('signAccessToken', () => {
     expect('amr' in decodeJwt(noMethods)).toBe(false);
   });
 
+  it('names the upstream provider of the sign-in in qauth_upstream, beside an unchanged amr (#1176)', async () => {
+    const { privateKey } = await generateEdDSAKeyPair();
+    const sign = (claims: { amr?: readonly string[]; upstream?: string }) =>
+      signAccessToken(
+        { sub: 'user-upstream', clientId: 'app-client', authTime: 1_700_000_000_000, ...claims },
+        privateKey,
+        'https://auth.example.com',
+        900
+      );
+
+    const upstreamOnly = decodeJwt(await sign({ amr: [], upstream: 'oidc_corp' }));
+    expect(upstreamOnly[UPSTREAM_CLAIM]).toBe('oidc_corp');
+    expect('amr' in upstreamOnly).toBe(false);
+    const withPasskey = decodeJwt(await sign({ amr: ['pop', 'mfa'], upstream: 'oidc_corp' }));
+    expect(withPasskey).toMatchObject({ amr: ['pop', 'mfa'], qauth_upstream: 'oidc_corp' });
+    // Every other sign-in names none; an empty value names none either.
+    expect(UPSTREAM_CLAIM in decodeJwt(await sign({ amr: ['pwd'] }))).toBe(false);
+    expect(UPSTREAM_CLAIM in decodeJwt(await sign({ amr: ['pwd'], upstream: '' }))).toBe(false);
+  });
+
   it('carries the browser session as sid when the caller passes one, and round-trips it (#663)', async () => {
     const { privateKey, publicKey } = await generateEdDSAKeyPair();
     const sid = '0199f9a1-0000-7000-8000-0000000000ab';
@@ -306,6 +326,27 @@ describe('signIdToken', () => {
     expect(proved.payload['amr']).toEqual(['pwd', 'otp', 'mfa']);
     expect('amr' in (await jwtVerify(await sign([]), publicKey)).payload).toBe(false);
     expect('amr' in (await jwtVerify(await sign(), publicKey)).payload).toBe(false);
+  });
+
+  it('emits qauth_upstream when the sign-in went through an upstream provider, and omits it otherwise (#1176)', async () => {
+    const { privateKey, publicKey } = await generateEdDSAKeyPair();
+    const sign = (upstream?: string) =>
+      signIdToken(
+        {
+          sub: 'user-oidc-upstream',
+          audience: 'client-oidc-upstream',
+          ...(upstream === undefined ? {} : { upstream }),
+        },
+        privateKey,
+        'https://auth.example.com',
+        900
+      );
+
+    const through = await jwtVerify(await sign('oidc_corp'), publicKey);
+    expect(through.payload[UPSTREAM_CLAIM]).toBe('oidc_corp');
+    expect('amr' in through.payload).toBe(false);
+    expect(UPSTREAM_CLAIM in (await jwtVerify(await sign(), publicKey)).payload).toBe(false);
+    expect(UPSTREAM_CLAIM in (await jwtVerify(await sign(''), publicKey)).payload).toBe(false);
   });
 
   it('emits acr verbatim when an assurance level was established (#237)', async () => {

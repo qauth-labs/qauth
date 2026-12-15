@@ -73,6 +73,9 @@ export const EVENT_TOKEN_REFUSED_CLAIMS: readonly string[] = Object.freeze([
   'auth_time',
   'acr',
   'amr',
+  // The upstream provider of a sign-in (#1176), which a relying party may
+  // require as it requires an `acr`.
+  'qauth_upstream',
   'token_use',
   'roles',
   'groups',

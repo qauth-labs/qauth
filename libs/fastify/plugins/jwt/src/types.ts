@@ -347,6 +347,11 @@ export interface IdTokenPayload {
    */
   amr?: readonly string[];
   /**
+   * `qauth_upstream` (#1176): the type of the upstream identity provider
+   * whose proof the sign-in took. Omitted for every other sign-in.
+   */
+  upstream?: string;
+  /**
    * OIDC Core §2 `acr` — the authentication event's assurance level, already
    * mapped to the deployment's vocabulary (#237). Omitted (claim absent)
    * whenever no assurance above `low` was established, which is every password
@@ -427,6 +432,11 @@ export interface JwtUtils {
        */
       amr?: readonly string[];
       /**
+       * `qauth_upstream` (#1176): the type of the upstream identity provider
+       * whose proof that sign-in took. Omitted for every other sign-in.
+       */
+      upstream?: string;
+      /**
        * The access-token lifespan in seconds, in place of the configured one:
        * the lifetime of the token's realm (#527), or a shorter value the
        * caller computed (the token-exchange grant clamps the delegated token
@@ -483,6 +493,8 @@ export interface JwtUtils {
       authTime?: number;
       /** `amr`, as for {@link signAccessToken}. */
       amr?: readonly string[];
+      /** `qauth_upstream`, as for {@link signAccessToken}. */
+      upstream?: string;
       /** The lifespan in seconds, in place of the configured one, as for {@link signAccessToken}. */
       expiresInOverride?: number;
       /** The latest `exp`, in epoch seconds, as for {@link signAccessToken}. */

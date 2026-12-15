@@ -109,6 +109,13 @@ export interface SignAccessTokenPayload {
    */
   amr?: readonly string[];
   /**
+   * The type of the upstream identity provider whose proof the sign-in behind
+   * the token took, such as `oidc_corp` (#1176): the `qauth_upstream` claim,
+   * the same on every token of one refresh family. Omitted (claim absent) for
+   * every other sign-in, and when no sign-in backs the token.
+   */
+  upstream?: string;
+  /**
    * The browser session behind the token (ADR-019 Decision 3): the `sessions`
    * row id its authorization code recorded, the value the ID token carries as
    * `sid` (#549).
@@ -172,6 +179,12 @@ export interface SignIdTokenPayload {
    * session created before the methods were stored.
    */
   amr?: readonly string[];
+  /**
+   * The type of the upstream identity provider whose proof the sign-in took,
+   * such as `oidc_corp` (#1176): the `qauth_upstream` claim. Omitted (claim
+   * absent) for every other sign-in.
+   */
+  upstream?: string;
   /**
    * OIDC Core §2 `acr` — Authentication Context Class Reference, the assurance
    * level of the authentication event this token asserts (#237, ADR-004,
