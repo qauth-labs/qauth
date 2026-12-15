@@ -296,10 +296,14 @@ applied:
 | `ACCOUNT_CONSOLE_CLIENT_ID`       | no                  | The client's id, `account-console` by default. The same value as on the console.                                                    |
 | `ACCOUNT_CONSOLE_REALM`           | no                  | The realm the console serves, the one its issuer names: `DEFAULT_REALM_NAME` by default, so `master`.                               |
 
-- Without a key variable the runner leaves the console's client alone; the
-  console reads `ACCOUNT_CONSOLE_URL` too, so that alone turns nothing on. A
-  key variable without the URL, both key variables, or an invalid value is a
-  usage error (exit `2`) and the runner does nothing at all.
+- Without a key variable the runner leaves the console's client alone, so
+  `ACCOUNT_CONSOLE_URL` alone changes nothing in the database. The console
+  itself takes its sign-in settings all or none: on the console,
+  `ACCOUNT_CONSOLE_URL` without `ACCOUNT_CONSOLE_ISSUER` and
+  `ACCOUNT_CONSOLE_CLIENT_KEY_FILE` stops it at startup. A key variable
+  without the URL, both key variables, an invalid value, or a client id that
+  names the system client of the same realm is a usage error (exit `2`) and
+  the runner does nothing at all.
 - The runner writes the authentication method, the keys, the redirect and
   post-logout redirect URIs, the `authorization_code` and `refresh_token`
   grants, PKCE, the profile, the audience and the scopes, so a row changed by
@@ -311,7 +315,8 @@ applied:
   party: the runner names it, changes nothing and exits `7`.
 
 The seed manifest can write the same row as a `clients` entry instead, with
-these members and `first_party_profile: web_redirect`.
+these members, the `name` every entry has, `first_party_profile: web_redirect`
+and the `first_party_reason` a profile requires.
 
 #### The roles' database users
 
