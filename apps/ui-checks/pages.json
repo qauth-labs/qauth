@@ -433,6 +433,58 @@
           ]
         },
         {
+          "id": "approval",
+          "path": "/ui/interaction/YXBwcm92YWwtb2YtYW5vdGhlci1hZG1pbnMtcmVxdWV",
+          "states": [
+            {
+              "name": "own",
+              "path": "/ui/interaction/YXBwcm92YWwtb2YteW91ci1vd24tcmVxdWVzdC1pbnR"
+            },
+            {
+              "name": "refused",
+              "path": "/ui/interaction/YXBwcm92YWwtcmVmdXNlZC1wYXNza2V5LWludGVyYWN"
+            },
+            {
+              "name": "expired",
+              "path": "/ui/interaction/YXBwcm92YWwtZXhwaXJlZC1yZXF1ZXN0LWludGVyYWN"
+            },
+            {
+              "name": "pseudo-locale",
+              "path": "/ui/interaction/YXBwcm92YWwtb2YtYW5vdGhlci1hZG1pbnMtcmVxdWV",
+              "locale": "en-XA"
+            }
+          ]
+        },
+        {
+          "id": "admin-enrolment",
+          "path": "/ui/admin-enrolment#token=YWRtaW4tZW5yb2xtZW50LXRva2VuLW9mLTMyLXJhbmR",
+          "requiresJs": true,
+          "requiresJsFor": "passkey",
+          "states": [
+            { "name": "incomplete", "path": "/ui/admin-enrolment" },
+            {
+              "name": "pseudo-locale",
+              "path": "/ui/admin-enrolment#token=YWRtaW4tZW5yb2xtZW50LXRva2VuLW9mLTMyLXJhbmR",
+              "locale": "en-XA"
+            }
+          ]
+        },
+        {
+          "id": "admin-enrolment-step",
+          "path": "/ui/interaction/YWRtaW4tZW5yb2xtZW50LXN0ZXAtaW50ZXJhY3Rpb24",
+          "states": [
+            {
+              "name": "refused",
+              "path": "/ui/interaction/YWRtaW4tZW5yb2xtZW50LXJlZnVzZWQtaW50ZXJhY3R"
+            },
+            {
+              "name": "pseudo-locale",
+              "path": "/ui/interaction/YWRtaW4tZW5yb2xtZW50LXN0ZXAtaW50ZXJhY3Rpb24",
+              "locale": "en-XA"
+            }
+          ]
+        },
+        {
           "id": "unknown-step",
           "path": "/ui/interaction/dW5rbm93bi1zdGVwLWludGVyYWN0aW9uLWlkLW9mLTM"
         },
@@ -487,8 +539,40 @@
               "locale": "en-XA"
             },
             {
-              "name": "unknown-code",
+              "name": "approval-approved",
               "path": "/ui/error?code=approval_finished&trace_id=7f3a9c1e-2b4d-4e6f-8a0b-1c2d3e4f5a6b&result=approved"
+            },
+            {
+              "name": "approval-denied",
+              "path": "/ui/error?code=approval_finished&trace_id=7f3a9c1e-2b4d-4e6f-8a0b-1c2d3e4f5a6b&result=denied"
+            },
+            {
+              "name": "approval-cancelled",
+              "path": "/ui/error?code=approval_finished&trace_id=7f3a9c1e-2b4d-4e6f-8a0b-1c2d3e4f5a6b&result=cancelled"
+            },
+            {
+              "name": "approval-refused",
+              "path": "/ui/error?code=approval_refused&trace_id=7f3a9c1e-2b4d-4e6f-8a0b-1c2d3e4f5a6b&signed_in=true"
+            },
+            {
+              "name": "approval-sign-in",
+              "path": "/ui/error?code=approval_refused&trace_id=7f3a9c1e-2b4d-4e6f-8a0b-1c2d3e4f5a6b&signed_in=false"
+            },
+            {
+              "name": "admin-enrolled",
+              "path": "/ui/error?code=admin_enrolment_finished&trace_id=7f3a9c1e-2b4d-4e6f-8a0b-1c2d3e4f5a6b&enrolled=true"
+            },
+            {
+              "name": "admin-enrolment-cancelled",
+              "path": "/ui/error?code=admin_enrolment_finished&trace_id=7f3a9c1e-2b4d-4e6f-8a0b-1c2d3e4f5a6b&enrolled=false"
+            },
+            {
+              "name": "admin-enrolment-refused",
+              "path": "/ui/error?code=admin_enrolment_refused&trace_id=7f3a9c1e-2b4d-4e6f-8a0b-1c2d3e4f5a6b"
+            },
+            {
+              "name": "unknown-code",
+              "path": "/ui/error?code=approval_pending&trace_id=7f3a9c1e-2b4d-4e6f-8a0b-1c2d3e4f5a6b&result=approved"
             },
             {
               "name": "hostile-query",

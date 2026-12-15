@@ -1,0 +1,15 @@
+{
+  "page": "ceremony-app/approval",
+  "description": "Decline an approval with JavaScript off (#622): the page cannot show the operation or take a passkey without JavaScript, and says so; Decline is a plain form that answers the step with decision=deny, and the stub Interaction API ends on the error page's declined state.",
+  "steps": [
+    { "goto": "/ui/interaction/YXBwcm92YWwtb2YtYW5vdGhlci1hZG1pbnMtcmVxdWV" },
+    {
+      "expect": {
+        "heading": "Review this request",
+        "text": "The details of the change show here with JavaScript on. Without it, you can only decline the request."
+      }
+    },
+    { "submit": "Decline" },
+    { "expect": { "heading": "The request is declined" } }
+  ]
+}

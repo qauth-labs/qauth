@@ -1,0 +1,14 @@
+{
+  "page": "ceremony-app/approval",
+  "description": "\"Decide later\" on an approval with JavaScript off (#622): the interaction's cancel decides nothing, and the stub Interaction API ends on the error page's state that says the request stays open.",
+  "steps": [
+    { "goto": "/ui/interaction/YXBwcm92YWwtb2YtYW5vdGhlci1hZG1pbnMtcmVxdWV" },
+    { "submit": "Decide later" },
+    {
+      "expect": {
+        "heading": "Nothing was decided",
+        "text": "The request stays open until it expires."
+      }
+    }
+  ]
+}

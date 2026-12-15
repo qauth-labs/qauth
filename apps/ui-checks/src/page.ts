@@ -13,6 +13,9 @@ export async function openPage(
   scheme: ColorScheme = 'light'
 ): Promise<void> {
   await page.emulateMedia({ colorScheme: scheme, reducedMotion: 'reduce' });
+  // A URL with a fragment from a page at the same path is a jump within the document, with no
+  // answer: a page script may have taken the fragment out of the address bar (#622). Leave first.
+  if (new URL(url).hash !== '') await page.goto('about:blank');
   const response = await page.goto(url, { waitUntil: 'load' });
   if (!response?.ok()) {
     throw new Error(`${url} answered ${response ? response.status() : 'nothing'}`);

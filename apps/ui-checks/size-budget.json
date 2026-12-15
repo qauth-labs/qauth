@@ -1,5 +1,31 @@
 {
   "pages": {
+    "ceremony-app/admin-enrolment": {
+      "transferBytes": 128000,
+      "scriptBytes": 1200,
+      "requests": 7
+    },
+    "ceremony-app/admin-enrolment-step": {
+      "transferBytes": 128000,
+      "scriptBytes": 5000,
+      "requests": 10
+    },
+    "ceremony-app/admin-enrolment-step/pseudo-locale": {
+      "transferBytes": 163840,
+      "scriptBytes": 5000,
+      "requests": 11
+    },
+    "ceremony-app/admin-enrolment/pseudo-locale": {
+      "transferBytes": 163840,
+      "scriptBytes": 1200,
+      "requests": 10
+    },
+    "ceremony-app/approval": { "transferBytes": 128000, "scriptBytes": 6000, "requests": 11 },
+    "ceremony-app/approval/pseudo-locale": {
+      "transferBytes": 163840,
+      "scriptBytes": 6000,
+      "requests": 12
+    },
     "ceremony-app/challenge": { "transferBytes": 128000, "scriptBytes": 1752, "requests": 8 },
     "ceremony-app/challenge/failed": {
       "transferBytes": 128000,
