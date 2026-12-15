@@ -132,6 +132,9 @@ const CALLS: Record<keyof SessionsRepository, (repo: SessionsRepository) => Prom
       defaultMaxLifespanMs: 86_400_000,
     }),
   listForClient: (repo) => repo.listForClient(REALM_ID, CLIENT_ID, { limit: 10 }),
+  endClientSession: (repo) => repo.endClientSession(REALM_ID, SESSION_ID, CLIENT_ID, 'admin'),
+  endClientSessions: (repo) =>
+    repo.endClientSessions(REALM_ID, CLIENT_ID, 'client_owner', { after: null, limit: 100 }),
   revokeForUser: (repo) => repo.revokeForUser(REALM_ID, USER_ID, 'sign_out_everywhere'),
   revokeRealmBatch: (repo) =>
     repo.revokeRealmBatch(REALM_ID, 'key_retired', { createdThrough: NOW, limit: 100 }),
@@ -185,6 +188,10 @@ export function bareIdsDoNotCompile(repo: SessionsRepository): void {
   void repo.revokeForUser(USER_ID, 'sign_out_everywhere');
   // @ts-expect-error a batch of a realm's sessions names the realm
   void repo.revokeRealmBatch('key_retired', { createdThrough: NOW, limit: 100 });
+  // @ts-expect-error a session and a client alone do not end the client's part
+  void repo.endClientSession(SESSION_ID, CLIENT_ID, 'admin');
+  // @ts-expect-error a client alone does not end its part of every session
+  void repo.endClientSessions(CLIENT_ID, 'admin', { after: null, limit: 100 });
 }
 
 /**
@@ -479,6 +486,135 @@ describe('createSessionsRepository', () => {
       ).rejects.toThrow('event store down');
       expect(queries.some((query) => query.text.toLowerCase() === 'commit')).toBe(false);
       expect(queries.some((query) => query.text.toLowerCase() === 'rollback')).toBe(true);
+    });
+  });
+
+  describe("ending one client's part of a session (#625)", () => {
+    const LOGOUT_CLIENT = '0190a000-0000-7000-8000-0000000000ce';
+
+    /** The session, live, which served LOGOUT_CLIENT among others. */
+    function recording() {
+      return createRecordingDb((text) => {
+        const lower = text.toLowerCase();
+        if (lower.startsWith('select') && lower.includes('for update of "sessions"')) {
+          return [LIVE_ROW];
+        }
+        if (lower.startsWith('delete from "session_clients"')) {
+          return [[SESSION_ID, LOGOUT_CLIENT, String(NOW - 1_000)]];
+        }
+        if (lower.startsWith('select') && lower.includes('from "oauth_clients"')) {
+          return [[LOGOUT_CLIENT, REALM_ID, 'rp', 'RP', 'https://rp.example/backchannel']];
+        }
+        return undefined;
+      });
+    }
+
+    it('locks the realm’s unrevoked session that served the client, and touches nothing of another client', async () => {
+      const { db, queries } = recording();
+      const emit = vi.fn(async () => 'event-id');
+
+      const ended = await createSessionsRepository(db, { events: { emit } }).endClientSession(
+        REALM_ID,
+        SESSION_ID,
+        LOGOUT_CLIENT,
+        'client_owner'
+      );
+
+      expect(ended?.session.id).toBe(SESSION_ID);
+      expect(ended?.client.clientId).toBe('rp');
+      const verbs = statementsOf(queries).map((query) =>
+        query.text.toLowerCase().split(' ').slice(0, 3).join(' ')
+      );
+      // No UPDATE of the session: it stays live for every other client.
+      expect(verbs).toEqual([
+        'select "sessions"."id", "sessions"."realm_id",',
+        'delete from "session_clients"',
+        'update "authorization_codes" set',
+        'select "id", "realm_id",',
+      ]);
+      const [lock, remove, codes] = statementsOf(queries);
+      expect(lock.text.toLowerCase()).toContain('"session_clients"."oauth_client_id" = $');
+      expect(lock.text.toLowerCase()).toContain('"sessions"."realm_id" = $');
+      expect(lock.text.toLowerCase()).toContain('"sessions"."revoked_at" is null');
+      expect(lock.values).toEqual(expect.arrayContaining([REALM_ID, SESSION_ID, LOGOUT_CLIENT]));
+      expect(remove.text.toLowerCase()).toContain('"session_clients"."oauth_client_id" = $');
+      expect(remove.values).toContain(LOGOUT_CLIENT);
+      expect(codes.text.toLowerCase()).toContain('"authorization_codes"."oauth_client_id" = $');
+      expect(codes.values).toContain(LOGOUT_CLIENT);
+      expect(emit).toHaveBeenCalledTimes(1);
+      expect(emit).toHaveBeenCalledWith(expect.anything(), {
+        type: 'urn:qauth:event:user.client_session_ended:v1-rc.0',
+        realm: REALM_ID,
+        subject: { type: 'user', id: USER_ID },
+        client: { id: 'rp' },
+        data: { sid: SESSION_ID, reason: 'client_owner' },
+      });
+    });
+
+    it('answers undefined, and writes nothing, for a session that did not serve the client', async () => {
+      const { db, queries } = createRecordingDb();
+      const emit = vi.fn(async () => 'event-id');
+
+      const ended = await createSessionsRepository(db, { events: { emit } }).endClientSession(
+        REALM_ID,
+        SESSION_ID,
+        CLIENT_ID,
+        'admin'
+      );
+
+      expect(ended).toBeUndefined();
+      expect(statementsOf(queries)).toHaveLength(1);
+      expect(emit).not.toHaveBeenCalled();
+    });
+
+    it('ends a batch in session id order after the last one, and says where the next starts', async () => {
+      const { db, queries } = recording();
+      const emit = vi.fn(async () => 'event-id');
+
+      const batch = await createSessionsRepository(db, { events: { emit } }).endClientSessions(
+        REALM_ID,
+        LOGOUT_CLIENT,
+        'admin',
+        { after: OTHER_SESSION, limit: 50 }
+      );
+
+      expect(batch).toMatchObject({ last: SESSION_ID, selected: 1 });
+      expect(batch.ended.map((part) => part.session.id)).toEqual([SESSION_ID]);
+      const lock = statementsOf(queries)[0];
+      expect(lock.text.toLowerCase()).toContain('"sessions"."id" > $');
+      expect(lock.text.toLowerCase()).toContain('order by "sessions"."id" asc');
+      expect(lock.values).toEqual(expect.arrayContaining([OTHER_SESSION, 50]));
+      expect(emit).toHaveBeenCalledWith(
+        expect.anything(),
+        expect.objectContaining({ data: { sid: SESSION_ID, reason: 'admin' } })
+      );
+    });
+
+    it('notifies no client without a backchannel_logout_uri', async () => {
+      const { db } = createRecordingDb((text) => {
+        const lower = text.toLowerCase();
+        if (lower.startsWith('select') && lower.includes('for update of "sessions"')) {
+          return [LIVE_ROW];
+        }
+        if (lower.startsWith('delete from "session_clients"')) {
+          return [[SESSION_ID, CLIENT_ID, String(NOW - 1_000)]];
+        }
+        if (lower.startsWith('select') && lower.includes('from "oauth_clients"')) {
+          return [[CLIENT_ID, REALM_ID, 'app', 'App', null]];
+        }
+        return undefined;
+      });
+      const emit = vi.fn(async () => 'event-id');
+
+      const ended = await createSessionsRepository(db, { events: { emit } }).endClientSession(
+        REALM_ID,
+        SESSION_ID,
+        CLIENT_ID,
+        'admin'
+      );
+
+      expect(ended?.client.clientId).toBe('app');
+      expect(emit).not.toHaveBeenCalled();
     });
   });
 

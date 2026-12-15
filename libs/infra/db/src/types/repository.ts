@@ -974,6 +974,31 @@ export interface RealmFamiliesRevocation {
 }
 
 /**
+ * One live refresh-token family of a client, as the client's sessions list
+ * shows it (#625): never a token's value or hash. A family is live while one
+ * of its tokens is neither revoked nor expired; the fields come from that
+ * token, the newest when a family has more than one.
+ */
+export interface ClientRefreshFamily {
+  /** The family's id, kept by every rotation. */
+  readonly familyId: string;
+  /** The user the family was issued to. */
+  readonly userId: string;
+  /** The scopes its live token carries. */
+  readonly scopes: readonly string[];
+  /** When the family started, in epoch ms (`family_created_at`). */
+  readonly createdAt: number;
+  /**
+   * When the family was last used, in epoch ms: when its live token was
+   * issued by a rotation. `null` while the token the family started with has
+   * not been used.
+   */
+  readonly lastUsedAt: number | null;
+  /** When its live token expires, in epoch ms. */
+  readonly expiresAt: number;
+}
+
+/**
  * Refresh tokens repository interface
  */
 export interface RefreshTokensRepository {
@@ -1132,6 +1157,53 @@ export interface RefreshTokensRepository {
    * @returns Count of rows revoked by this call.
    */
   revokeAllForClient(oauthClientId: string, reason: string, tx?: DbClient): Promise<number>;
+  /**
+   * One page of a client's live refresh-token families in the realm (#625),
+   * newest family first (`family_created_at`, then `family_id`), after
+   * `page.after`, whose `at` is a family's start. A family is live while one of its tokens is neither revoked
+   * nor expired. Empty for a client of another realm.
+   */
+  pageLiveFamiliesOfClient(
+    realmId: string,
+    oauthClientId: string,
+    page: KeysetPage,
+    tx?: DbClient
+  ): Promise<ClientRefreshFamily[]>;
+  /**
+   * Revoke one family of a client in the realm (#625): every unrevoked token
+   * of it, expired ones too, under the user's revocation lock, as
+   * {@link revokeFamily} does. A family of another client, or of a client of
+   * another realm, is left alone.
+   *
+   * @returns Count of rows revoked by this call: 0 when the client holds no
+   *   unrevoked token of that family
+   */
+  revokeFamilyOfClient(
+    realmId: string,
+    oauthClientId: string,
+    familyId: string,
+    reason: string,
+    tx?: DbClient
+  ): Promise<number>;
+  /**
+   * Revoke the families one client holds from one sign-in of a user (#625):
+   * every unrevoked token, expired ones too, of each family of the client one
+   * of whose tokens carries `authTime` as its `auth_time`, or which
+   * `session_refresh_families` links to `sessionId`, as
+   * {@link revokeFamiliesOfSignIns} and {@link revokeFamiliesOfSession} find
+   * a sign-in's families for every client. The families the sign-in opened
+   * for other clients stay. `authTime` `null` finds families by the link
+   * alone.
+   *
+   * @returns Count of rows revoked by this call.
+   */
+  revokeClientFamiliesOfSignIn(
+    userId: string,
+    oauthClientId: string,
+    signIn: { readonly sessionId: string; readonly authTime: number | null },
+    reason: string,
+    tx?: DbClient
+  ): Promise<number>;
   /**
    * Revoke every refresh-token family of a realm's clients that was used
    * since `since` (epoch ms): each unrevoked token, expired ones too, of each
@@ -1937,6 +2009,31 @@ export interface RevokedSession {
 }
 
 /**
+ * Why one client's part of a session ended (#625), as the back-channel
+ * logout notice records it: an admin ended it, or the client's own developer.
+ */
+export type ClientSessionEndReason = 'admin' | 'client_owner';
+
+/**
+ * One client's part of a session that ended (#625): the session, which stays
+ * live for every other client it served, and the registry row deleted.
+ */
+export interface EndedClientSession {
+  session: Session;
+  client: SessionClientDetail;
+}
+
+/** What one batch of {@link SessionsRepository.endClientSessions} did. */
+export interface EndedClientSessionsBatch {
+  /** The parts it ended, in session id order. */
+  ended: EndedClientSession[];
+  /** The session id the next batch starts after; `null` when it selected none. */
+  last: string | null;
+  /** How many it selected: fewer than its limit ends the run. */
+  selected: number;
+}
+
+/**
  * A session as a list shows it (issue #550): the row, whatever its state, and
  * the clients its registry holds, oldest first. An ended session holds none:
  * its revocation deleted them.
@@ -2295,6 +2392,41 @@ export interface SessionsRepository {
     page: SessionListPage,
     tx?: DbClient
   ): Promise<ListedSession[]>;
+  /**
+   * End one client's part of a session of the realm (#625), and leave the
+   * session live for every other client it served: in one READ COMMITTED
+   * transaction, lock the session's row as a revocation does, delete the
+   * client's registry row, spend the client's unredeemed codes of the
+   * session, and write the client its back-channel logout notice
+   * (`user.client_session_ended`) when it has a `backchannel_logout_uri`. A
+   * sign-in in flight that holds the row for a new code of the client commits
+   * first, and its code is spent here; one that starts afterwards is a new
+   * grant.
+   *
+   * @returns the part it ended, or `undefined` when the realm holds no
+   *   unrevoked session with that id that served the client
+   */
+  endClientSession(
+    realmId: string,
+    sessionId: string,
+    oauthClientId: string,
+    reason: ClientSessionEndReason,
+    tx?: DbClient
+  ): Promise<EndedClientSession | undefined>;
+  /**
+   * End one client's part of one batch of the realm's unrevoked sessions
+   * (#625), in session id order after `batch.after`, as
+   * {@link endClientSession} ends one: the rows are locked in id order, as
+   * every bulk revocation locks them. A caller ends them all by calling again
+   * after `last` until a batch selects fewer than its limit.
+   */
+  endClientSessions(
+    realmId: string,
+    oauthClientId: string,
+    reason: ClientSessionEndReason,
+    batch: { readonly after: string | null; readonly limit: number },
+    tx?: DbClient
+  ): Promise<EndedClientSessionsBatch>;
   /**
    * End a user's sessions in the realm that are not yet revoked, with one
    * reason, as {@link revoke} ends one: the rows are locked in id order,

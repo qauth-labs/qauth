@@ -17,8 +17,11 @@ import {
 } from 'drizzle-orm';
 
 import type {
+  ClientSessionEndReason,
   Database,
   DbTransaction,
+  EndedClientSession,
+  EndedClientSessionsBatch,
   EventsRepository,
   ListedSession,
   NewSession,
@@ -306,6 +309,81 @@ export function createSessionsRepository(
       last: locked[locked.length - 1].id,
       selected: locked.length,
     };
+  }
+
+  /**
+   * End one client's part of the realm's unrevoked sessions that `where`
+   * selects (#625), at most `limit`, and leave the sessions live: lock the
+   * session rows in id order, as {@link endSelected} does, so a code minted
+   * under `recordClient`'s share lock has committed its registry row first;
+   * then, each in a fresh snapshot, delete the client's registry rows, spend
+   * the client's unredeemed codes of those sessions, and write the client a
+   * `user.client_session_ended` notice per session when it has a
+   * `backchannel_logout_uri`. A session whose registry no longer holds the
+   * client by then is passed over.
+   */
+  async function endClientPart(
+    t: DbClient,
+    realmId: string,
+    oauthClientId: string,
+    where: SQL | undefined,
+    reason: ClientSessionEndReason,
+    limit: number
+  ): Promise<EndedClientSessionsBatch> {
+    const at = Date.now();
+    const locked = await t
+      .select(getTableColumns(sessions))
+      .from(sessions)
+      .innerJoin(
+        sessionClients,
+        and(
+          eq(sessionClients.sessionId, sessions.id),
+          eq(sessionClients.oauthClientId, oauthClientId)
+        )
+      )
+      .where(and(eq(sessions.realmId, realmId), isNull(sessions.revokedAt), where))
+      .orderBy(asc(sessions.id))
+      .limit(limit)
+      .for('update', { of: sessions });
+    if (locked.length === 0) return { ended: [], last: null, selected: 0 };
+    const ids = locked.map((session) => session.id);
+    const removed = await t
+      .delete(sessionClients)
+      .where(
+        and(anyOf(sessionClients.sessionId, ids), eq(sessionClients.oauthClientId, oauthClientId))
+      )
+      .returning();
+    await t
+      .update(authorizationCodes)
+      .set({ used: true, usedAt: at })
+      .where(
+        and(
+          anyOf(authorizationCodes.sessionId, ids),
+          eq(authorizationCodes.oauthClientId, oauthClientId),
+          eq(authorizationCodes.used, false)
+        )
+      );
+    const clients = await withClientDetails(
+      t,
+      removed,
+      new Map(locked.map((session) => [session.id, session.realmId]))
+    );
+    const ended: EndedClientSession[] = [];
+    for (const session of locked) {
+      const part = clients.find(({ detail }) => detail.sessionId === session.id);
+      if (part === undefined) continue;
+      if (part.notify) {
+        await events.emit(t as DbTransaction, {
+          type: CLIENT_SESSION_ENDED_EVENT,
+          realm: session.realmId,
+          subject: { type: 'user', id: session.userId },
+          client: { id: part.detail.clientId },
+          data: { sid: session.id, reason },
+        });
+      }
+      ended.push({ session, client: part.detail });
+    }
+    return { ended, last: locked[locked.length - 1].id, selected: locked.length };
   }
 
   /**
@@ -603,6 +681,31 @@ export function createSessionsRepository(
         and(eq(sessionClients.oauthClientId, oauthClientId), isNull(sessions.revokedAt)) as SQL,
         page,
         true,
+        tx
+      );
+    },
+
+    async endClientSession(realmId, sessionId, oauthClientId, reason, tx) {
+      const batch = await inReadCommitted(
+        'sessions.endClientSession',
+        (t) => endClientPart(t, realmId, oauthClientId, eq(sessions.id, sessionId), reason, 1),
+        tx
+      );
+      return batch.ended[0];
+    },
+
+    endClientSessions(realmId, oauthClientId, reason, batch, tx) {
+      return inReadCommitted(
+        'sessions.endClientSessions',
+        (t) =>
+          endClientPart(
+            t,
+            realmId,
+            oauthClientId,
+            batch.after === null ? undefined : gt(sessions.id, batch.after),
+            reason,
+            batch.limit
+          ),
         tx
       );
     },

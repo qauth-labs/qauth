@@ -1,6 +1,7 @@
 import { NotFoundError } from '@qauth-labs/shared-errors';
 import {
   and,
+  desc,
   eq,
   getTableColumns,
   gt,
@@ -15,7 +16,9 @@ import {
 import { alias } from 'drizzle-orm/pg-core';
 
 import type {
+  ClientRefreshFamily,
   FamilySession,
+  KeysetPage,
   NewRefreshToken,
   RealmFamiliesRevocation,
   RefreshFamilyRevocation,
@@ -679,6 +682,166 @@ export function createRefreshTokensRepository(defaultDb: DbClient): RefreshToken
         return updated.length;
       };
 
+      return tx ? run(tx) : defaultDb.transaction((innerTx) => run(innerTx));
+    },
+
+    /**
+     * One page of a client's live families (#625), newest family first. One
+     * row per family: of its tokens that are neither revoked nor expired, the
+     * newest, which rotation leaves as the only one. A token a rotation
+     * issued carries the hash of the one before it, so its issue time is the
+     * family's last use; the family's first token has none, and a family
+     * still on it has not been used. The join on the client pins the realm,
+     * as {@link selectRealmTokens} does.
+     */
+    async pageLiveFamiliesOfClient(
+      realmId: string,
+      oauthClientId: string,
+      page: KeysetPage,
+      tx?: DbClient
+    ): Promise<ClientRefreshFamily[]> {
+      const invoker = tx ?? defaultDb;
+      const after =
+        page.after === undefined
+          ? undefined
+          : or(
+              lt(refreshTokens.familyCreatedAt, page.after.at),
+              and(
+                eq(refreshTokens.familyCreatedAt, page.after.at),
+                lt(refreshTokens.familyId, page.after.id)
+              )
+            );
+      const rows = await invoker
+        .selectDistinctOn([refreshTokens.familyCreatedAt, refreshTokens.familyId], {
+          familyId: refreshTokens.familyId,
+          userId: refreshTokens.userId,
+          scopes: refreshTokens.scopes,
+          createdAt: refreshTokens.familyCreatedAt,
+          issuedAt: refreshTokens.createdAt,
+          rotated: sql<boolean>`(${refreshTokens.previousTokenHash} IS NOT NULL)`,
+          expiresAt: refreshTokens.expiresAt,
+        })
+        .from(refreshTokens)
+        .innerJoin(oauthClients, eq(refreshTokens.oauthClientId, oauthClients.id))
+        .where(
+          and(
+            eq(oauthClients.realmId, realmId),
+            eq(refreshTokens.oauthClientId, oauthClientId),
+            eq(refreshTokens.revoked, false),
+            gt(refreshTokens.expiresAt, Date.now()),
+            after
+          )
+        )
+        .orderBy(
+          desc(refreshTokens.familyCreatedAt),
+          desc(refreshTokens.familyId),
+          desc(refreshTokens.createdAt),
+          desc(refreshTokens.id)
+        )
+        .limit(page.limit);
+      return rows.map((row) => ({
+        familyId: row.familyId,
+        userId: row.userId,
+        scopes: row.scopes,
+        createdAt: row.createdAt,
+        lastUsedAt: row.rotated ? row.issuedAt : null,
+        expiresAt: row.expiresAt,
+      }));
+    },
+
+    /**
+     * Revoke one family of a client in the realm (#625), under the revocation
+     * lock of the family's user, as {@link revokeFamily} takes it: a rotation
+     * in flight commits first and its new token is revoked here, and one that
+     * starts afterwards loses its compare-and-set. Already-revoked rows keep
+     * their reason.
+     */
+    async revokeFamilyOfClient(
+      realmId: string,
+      oauthClientId: string,
+      familyId: string,
+      reason: string,
+      tx?: DbClient
+    ): Promise<number> {
+      const run = async (invoker: DbClient): Promise<number> => {
+        const ofClient = and(
+          eq(refreshTokens.familyId, familyId),
+          eq(refreshTokens.oauthClientId, oauthClientId),
+          inArray(
+            refreshTokens.oauthClientId,
+            invoker
+              .select({ id: oauthClients.id })
+              .from(oauthClients)
+              .where(and(eq(oauthClients.id, oauthClientId), eq(oauthClients.realmId, realmId)))
+          )
+        );
+        await lockUserTokens(
+          invoker,
+          'revoke',
+          sql`select ${refreshTokens.userId} from ${refreshTokens} where ${ofClient} limit 1`
+        );
+        const updated = await invoker
+          .update(refreshTokens)
+          .set({ revoked: true, revokedAt: Date.now(), revokedReason: reason })
+          .where(and(ofClient, eq(refreshTokens.revoked, false)))
+          .returning({ id: refreshTokens.id });
+        return updated.length;
+      };
+      return tx ? run(tx) : defaultDb.transaction((innerTx) => run(innerTx));
+    },
+
+    /**
+     * Revoke the families one client holds from one sign-in (#625): those
+     * {@link revokeFamiliesOfSignIns} and {@link revokeFamiliesOfSession}
+     * find, narrowed to the client. Under the user's revocation lock, as
+     * they are. Already-revoked rows keep their reason.
+     */
+    async revokeClientFamiliesOfSignIn(
+      userId: string,
+      oauthClientId: string,
+      signIn: { readonly sessionId: string; readonly authTime: number | null },
+      reason: string,
+      tx?: DbClient
+    ): Promise<number> {
+      const run = async (invoker: DbClient): Promise<number> => {
+        await lockUserTokens(invoker, 'revoke', userId);
+        const linked = inArray(
+          refreshTokens.familyId,
+          invoker
+            .select({ familyId: sessionRefreshFamilies.familyId })
+            .from(sessionRefreshFamilies)
+            .where(eq(sessionRefreshFamilies.sessionId, signIn.sessionId))
+        );
+        const opened =
+          signIn.authTime === null
+            ? undefined
+            : inArray(
+                refreshTokens.familyId,
+                invoker
+                  .select({ familyId: refreshTokens.familyId })
+                  .from(refreshTokens)
+                  .where(
+                    and(
+                      eq(refreshTokens.userId, userId),
+                      eq(refreshTokens.oauthClientId, oauthClientId),
+                      eq(refreshTokens.authTime, signIn.authTime)
+                    )
+                  )
+              );
+        const revoked = await invoker
+          .update(refreshTokens)
+          .set({ revoked: true, revokedAt: Date.now(), revokedReason: reason })
+          .where(
+            and(
+              eq(refreshTokens.userId, userId),
+              eq(refreshTokens.oauthClientId, oauthClientId),
+              eq(refreshTokens.revoked, false),
+              opened === undefined ? linked : or(opened, linked)
+            )
+          )
+          .returning({ id: refreshTokens.id });
+        return revoked.length;
+      };
       return tx ? run(tx) : defaultDb.transaction((innerTx) => run(innerTx));
     },
 
