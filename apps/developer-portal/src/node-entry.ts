@@ -14,8 +14,8 @@
  *
  * Sign-in (#710, `server/settings.ts`): PORTAL_ISSUER (the realm the system
  * client is in), PORTAL_CLIENT_KEY_FILE (the system client's private JWK) and
- * PORTAL_URL (the portal's public origin), all three or none; SYSTEM_CLIENT_ID
- * (default `system`). Without them the portal signs nobody in, and its sign-in
+ * PORTAL_URL (the portal's public origin), all three or none; PORTAL_CLIENT_ID
+ * (default `system`, the auth server's SYSTEM_CLIENT_ID). Without them the portal signs nobody in, and its sign-in
  * page says so. With them, the server checks the system client's row before it
  * listens (ADR-017 F0) and refuses to start on any other row shape.
  */

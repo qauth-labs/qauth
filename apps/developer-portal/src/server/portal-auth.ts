@@ -386,7 +386,7 @@ let configured: { readonly auth: PortalAuth | undefined } | undefined;
  */
 export function portalAuth(): PortalAuth | undefined {
   if (configured === undefined) {
-    const settings = readPortalSettings(rawPortalSettings(process.env), (path) =>
+    const settings = readPortalSettings(rawPortalSettings(), (path) =>
       readFileSync(path, 'utf8')
     );
     configured = { auth: settings === undefined ? undefined : createPortalAuth({ settings }) };

@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import {
   CLIENT_KEY_ALGORITHMS,
@@ -49,19 +49,20 @@ describe('readPortalSettings (#710)', () => {
   });
 
   it('reads them from the variables the deployment sets', () => {
-    expect(
-      rawPortalSettings({
-        PORTAL_ISSUER: 'https://auth.example.com',
-        PORTAL_CLIENT_KEY_FILE: '/key.json',
-        PORTAL_URL: 'https://portal.example.com',
-        SYSTEM_CLIENT_ID: 'system',
-      })
-    ).toEqual({
-      issuer: 'https://auth.example.com',
-      clientKeyFile: '/key.json',
-      publicUrl: 'https://portal.example.com',
-      clientId: 'system',
-    });
+    vi.stubEnv('PORTAL_ISSUER', 'https://auth.example.com');
+    vi.stubEnv('PORTAL_CLIENT_KEY_FILE', '/key.json');
+    vi.stubEnv('PORTAL_URL', 'https://portal.example.com');
+    vi.stubEnv('PORTAL_CLIENT_ID', 'portal');
+    try {
+      expect(rawPortalSettings()).toEqual({
+        issuer: 'https://auth.example.com',
+        clientKeyFile: '/key.json',
+        publicUrl: 'https://portal.example.com',
+        clientId: 'portal',
+      });
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 
   it('is not set up when none of the three is given', () => {

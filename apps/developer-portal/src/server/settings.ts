@@ -22,8 +22,11 @@ export const PUBLIC_URL_VARIABLE = 'PORTAL_URL';
 /** The file that holds the portal's client key: a private JWK, as JSON. */
 export const CLIENT_KEY_FILE_VARIABLE = 'PORTAL_CLIENT_KEY_FILE';
 
-/** The system client's `client_id`: the variable the auth server and the migration runner read. */
-export const CLIENT_ID_VARIABLE = 'SYSTEM_CLIENT_ID';
+/**
+ * The system client's `client_id`: the same value as the auth server's and
+ * the migration runner's `SYSTEM_CLIENT_ID`.
+ */
+export const CLIENT_ID_VARIABLE = 'PORTAL_CLIENT_ID';
 
 /** The system client's `client_id` when {@link CLIENT_ID_VARIABLE} is not set: the auth server's default. */
 export const DEFAULT_CLIENT_ID = 'system';
@@ -130,15 +133,17 @@ export interface RawPortalSettings {
   readonly publicUrl: string | undefined;
 }
 
-/** The raw settings of `env`, by the variables above. */
-export function rawPortalSettings(
-  env: Readonly<Record<string, string | undefined>>
-): RawPortalSettings {
+/**
+ * The raw settings of this process's environment, by the variables above.
+ * Each name is spelled out, as the configuration registry's check of the
+ * portal's variables reads them (`libs/server/config`).
+ */
+export function rawPortalSettings(): RawPortalSettings {
   return {
-    issuer: env[ISSUER_VARIABLE],
-    clientId: env[CLIENT_ID_VARIABLE],
-    clientKeyFile: env[CLIENT_KEY_FILE_VARIABLE],
-    publicUrl: env[PUBLIC_URL_VARIABLE],
+    issuer: process.env['PORTAL_ISSUER'],
+    clientId: process.env['PORTAL_CLIENT_ID'],
+    clientKeyFile: process.env['PORTAL_CLIENT_KEY_FILE'],
+    publicUrl: process.env['PORTAL_URL'],
   };
 }
 
