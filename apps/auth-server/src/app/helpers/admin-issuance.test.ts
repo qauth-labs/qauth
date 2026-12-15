@@ -18,6 +18,9 @@ const USER = '01900000-0000-7000-8000-000000000001';
 
 const ALL_ADMIN_SCOPES = ['qauth:admin:read', 'qauth:admin:write', 'qauth:admin:security'];
 
+/** A sign-in with a passkey that verified the user, as its code records it (#623). */
+const PASSKEY_SIGN_IN = { amr: ['pop', 'mfa'] } as const;
+
 function grant(
   targetRealmId: string | null,
   role: string | { realmId: string; permissionIds: string[] }
@@ -48,12 +51,24 @@ function grant(
   };
 }
 
+/** A `webauthn` credential row, as far as the passkey rule reads one (#623). */
+interface PasskeyRow {
+  readonly realmId: string;
+  readonly disabledAt: number | null;
+}
+
 function server(
   grants: LiveAdminGrant[],
-  user: { realmId: string; enabled: boolean } = { realmId: OPERATOR, enabled: true }
+  user: { realmId: string; enabled: boolean } = { realmId: OPERATOR, enabled: true },
+  passkeys: readonly PasskeyRow[] = []
 ) {
   const fastify = {
     repositories: {
+      userCredentials: {
+        findAllByUserIdAndType: vi.fn(async (userId: string, type: string) =>
+          userId === USER && type === 'webauthn' ? passkeys : []
+        ),
+      },
       // Realm-first (#489): the account is found only in its own realm.
       users: {
         findById: vi.fn(async (realmId: string, id: string) =>
@@ -92,12 +107,14 @@ describe('adminIssuance', () => {
         scopes: ['openid', 'admin:org'],
         aud: ['https://api.example.com', API_FAMILY_AUDIENCES.account],
         dpopBound: true,
+        authentication: PASSKEY_SIGN_IN,
       })
     ).resolves.toEqual({
       scopes: ['openid', 'admin:org'],
       withheld: [],
       audienceRefused: false,
       proofMissing: false,
+      passkeyMissing: false,
     });
     expect(fastify.repositories.users.findById).not.toHaveBeenCalled();
     expect(fastify.repositories.adminGrants.listLive).not.toHaveBeenCalled();
@@ -113,12 +130,14 @@ describe('adminIssuance', () => {
         scopes: ['openid', ...ALL_ADMIN_SCOPES, 'profile'],
         aud: ADMIN,
         dpopBound: true,
+        authentication: PASSKEY_SIGN_IN,
       })
     ).resolves.toEqual({
       scopes: ['openid', 'qauth:admin:read', 'profile'],
       withheld: ['qauth:admin:write', 'qauth:admin:security'],
       audienceRefused: false,
       proofMissing: false,
+      passkeyMissing: false,
     });
   });
 
@@ -131,12 +150,14 @@ describe('adminIssuance', () => {
       scopes: ALL_ADMIN_SCOPES,
       aud: ADMIN,
       dpopBound: true,
+      authentication: PASSKEY_SIGN_IN,
     });
     expect(decision).toEqual({
       scopes: ALL_ADMIN_SCOPES,
       withheld: [],
       audienceRefused: false,
       proofMissing: false,
+      passkeyMissing: false,
     });
   });
 
@@ -151,6 +172,7 @@ describe('adminIssuance', () => {
       scopes: ALL_ADMIN_SCOPES,
       aud: ADMIN,
       dpopBound: true,
+      authentication: PASSKEY_SIGN_IN,
     });
     expect(decision.scopes).toEqual(['qauth:admin:security']);
   });
@@ -165,12 +187,14 @@ describe('adminIssuance', () => {
         scopes: ['openid', ...ALL_ADMIN_SCOPES],
         aud: [ADMIN],
         dpopBound: true,
+        authentication: PASSKEY_SIGN_IN,
       })
     ).resolves.toEqual({
       scopes: ['openid'],
       withheld: ALL_ADMIN_SCOPES,
       audienceRefused: true,
       proofMissing: false,
+      passkeyMissing: false,
     });
   });
 
@@ -187,6 +211,7 @@ describe('adminIssuance', () => {
         scopes: ['openid'],
         aud: ADMIN,
         dpopBound: true,
+        authentication: PASSKEY_SIGN_IN,
       })
     ).resolves.toMatchObject({ scopes: ['openid'], audienceRefused: true, proofMissing: false });
   });
@@ -201,12 +226,14 @@ describe('adminIssuance', () => {
         scopes: ['read:foo', ...ALL_ADMIN_SCOPES],
         aud: ADMIN,
         dpopBound: true,
+        authentication: PASSKEY_SIGN_IN,
       })
     ).resolves.toEqual({
       scopes: ['read:foo'],
       withheld: ALL_ADMIN_SCOPES,
       audienceRefused: true,
       proofMissing: false,
+      passkeyMissing: false,
     });
     expect(fastify.repositories.adminGrants.listLive).not.toHaveBeenCalled();
   });
@@ -220,6 +247,7 @@ describe('adminIssuance', () => {
       scopes: ALL_ADMIN_SCOPES,
       aud: ADMIN,
       dpopBound: true,
+      authentication: PASSKEY_SIGN_IN,
     });
     expect(decision).toMatchObject({ scopes: [], audienceRefused: true, proofMissing: false });
   });
@@ -247,12 +275,14 @@ describe('adminIssuance', () => {
         scopes: ALL_ADMIN_SCOPES,
         aud: 'https://api.example.com',
         dpopBound: true,
+        authentication: PASSKEY_SIGN_IN,
       });
       expect(decision).toEqual({
         scopes: [],
         withheld: ALL_ADMIN_SCOPES,
         audienceRefused: false,
         proofMissing: false,
+        passkeyMissing: false,
       });
     }
   });
@@ -280,12 +310,14 @@ describe('adminIssuance', () => {
       scopes: odd,
       aud: ADMIN,
       dpopBound: true,
+      authentication: PASSKEY_SIGN_IN,
     });
     expect(decision).toEqual({
       scopes: [],
       withheld: odd,
       audienceRefused: false,
       proofMissing: false,
+      passkeyMissing: false,
     });
   });
 
@@ -304,6 +336,7 @@ describe('adminIssuance', () => {
         scopes: ALL_ADMIN_SCOPES,
         aud: ADMIN,
         dpopBound: true,
+        authentication: PASSKEY_SIGN_IN,
       })
     ).resolves.toMatchObject({ scopes: [], audienceRefused: true, proofMissing: false });
   });
@@ -318,6 +351,7 @@ describe('adminIssuance', () => {
         scopes: ALL_ADMIN_SCOPES,
         aud: ADMIN,
         dpopBound: true,
+        authentication: PASSKEY_SIGN_IN,
       })
     ).resolves.toMatchObject({ scopes: [], audienceRefused: true, proofMissing: false });
     expect(fastify.repositories.users.findById).toHaveBeenCalledWith(REALM_A, USER);
@@ -330,6 +364,7 @@ describe('adminIssuance', () => {
       scopes: ALL_ADMIN_SCOPES,
       aud: ADMIN,
       dpopBound: true,
+      authentication: PASSKEY_SIGN_IN,
     });
     expect(fastify.repositories.adminGrants.listLive).toHaveBeenCalledWith(OPERATOR, USER);
   });
@@ -355,12 +390,14 @@ describe('adminIssuance of the account and developer scopes (#933)', () => {
         scopes: ['openid', ...DEVELOPER_SCOPES, ...ACCOUNT_SCOPES],
         aud: API_FAMILY_AUDIENCES.developer,
         dpopBound: false,
+        authentication: PASSKEY_SIGN_IN,
       })
     ).resolves.toEqual({
       scopes: ['openid', ...DEVELOPER_SCOPES, ...ACCOUNT_SCOPES],
       withheld: [],
       audienceRefused: false,
       proofMissing: false,
+      passkeyMissing: false,
     });
     expect(fastify.repositories.users.findById).not.toHaveBeenCalled();
     expect(fastify.repositories.adminGrants.listLive).not.toHaveBeenCalled();
@@ -382,12 +419,14 @@ describe('adminIssuance of the account and developer scopes (#933)', () => {
         scopes: ['openid', ...DEVELOPER_SCOPES],
         aud: 'https://api.example.com',
         dpopBound: true,
+        authentication: PASSKEY_SIGN_IN,
       });
       expect(decision, JSON.stringify(client)).toEqual({
         scopes: ['openid'],
         withheld: DEVELOPER_SCOPES,
         audienceRefused: false,
         proofMissing: false,
+        passkeyMissing: false,
       });
     }
   });
@@ -401,6 +440,7 @@ describe('adminIssuance of the account and developer scopes (#933)', () => {
       scopes: ACCOUNT_SCOPES,
       aud: API_FAMILY_AUDIENCES.account,
       dpopBound: false,
+      authentication: PASSKEY_SIGN_IN,
     };
     // `client_credentials` and the two ID-JAG grants.
     await expect(adminIssuance(fastify, base)).resolves.toMatchObject({
@@ -414,6 +454,7 @@ describe('adminIssuance of the account and developer scopes (#933)', () => {
       withheld: [],
       audienceRefused: false,
       proofMissing: false,
+      passkeyMissing: false,
     });
   });
 
@@ -431,6 +472,7 @@ describe('adminIssuance of the account and developer scopes (#933)', () => {
         scopes: ['qauth:developer:write', ...ALL_ADMIN_SCOPES],
         aud: API_FAMILY_AUDIENCES.developer,
         dpopBound: false,
+        authentication: PASSKEY_SIGN_IN,
       })
     ).resolves.toEqual({
       // The viewer's read scope the grants allow still needs a proof.
@@ -438,6 +480,7 @@ describe('adminIssuance of the account and developer scopes (#933)', () => {
       withheld: ALL_ADMIN_SCOPES,
       audienceRefused: false,
       proofMissing: true,
+      passkeyMissing: false,
     });
   });
 });
@@ -453,12 +496,14 @@ describe('adminIssuance without a DPoP proof (#520)', () => {
         scopes: ['openid', ...ALL_ADMIN_SCOPES],
         aud: 'https://api.example.com',
         dpopBound: false,
+        authentication: PASSKEY_SIGN_IN,
       })
     ).resolves.toEqual({
       scopes: ['openid'],
       withheld: ALL_ADMIN_SCOPES,
       audienceRefused: false,
       proofMissing: true,
+      passkeyMissing: false,
     });
   });
 
@@ -472,12 +517,14 @@ describe('adminIssuance without a DPoP proof (#520)', () => {
         scopes: ['openid'],
         aud: ADMIN,
         dpopBound: false,
+        authentication: PASSKEY_SIGN_IN,
       })
     ).resolves.toEqual({
       scopes: ['openid'],
       withheld: [],
       audienceRefused: false,
       proofMissing: true,
+      passkeyMissing: false,
     });
   });
 
@@ -498,6 +545,7 @@ describe('adminIssuance without a DPoP proof (#520)', () => {
         withheld: ALL_ADMIN_SCOPES,
         audienceRefused: true,
         proofMissing: false,
+        passkeyMissing: false,
       });
     }
   });
@@ -512,12 +560,14 @@ describe('adminIssuance without a DPoP proof (#520)', () => {
         scopes: ['openid', 'qauth:admin:security'],
         aud: 'https://api.example.com',
         dpopBound: false,
+        authentication: PASSKEY_SIGN_IN,
       })
     ).resolves.toEqual({
       scopes: ['openid'],
       withheld: ['qauth:admin:security'],
       audienceRefused: false,
       proofMissing: false,
+      passkeyMissing: false,
     });
   });
 
@@ -531,14 +581,176 @@ describe('adminIssuance without a DPoP proof (#520)', () => {
         scopes: ['openid'],
         aud: 'https://api.example.com',
         dpopBound: false,
+        authentication: PASSKEY_SIGN_IN,
       })
     ).resolves.toEqual({
       scopes: ['openid'],
       withheld: [],
       audienceRefused: false,
       proofMissing: false,
+      passkeyMissing: false,
     });
     expect(fastify.repositories.adminGrants.listLive).not.toHaveBeenCalled();
+  });
+});
+
+describe('adminIssuance and the passkey sign-in (#623)', () => {
+  const SIGNED_IN_WITH_PASSWORD = { amr: ['pwd'] } as const;
+
+  it('issues the admin scopes and audience to a passkey sign-in, alone or after the password', async () => {
+    const fastify = server([grant(null, 'security-admin')]);
+    for (const amr of [['pop', 'mfa'], ['pwd', 'pop', 'mfa']]) {
+      await expect(
+        adminIssuance(fastify, {
+          realmId: OPERATOR,
+          client: ADMIN_CLIENT,
+          userId: USER,
+          scopes: ['openid', ...ALL_ADMIN_SCOPES],
+          aud: ADMIN,
+          dpopBound: true,
+          authentication: { amr },
+        })
+      ).resolves.toEqual({
+        scopes: ['openid', ...ALL_ADMIN_SCOPES],
+        withheld: [],
+        audienceRefused: false,
+        proofMissing: false,
+        passkeyMissing: false,
+      });
+    }
+    expect(fastify.repositories.userCredentials.findAllByUserIdAndType).not.toHaveBeenCalled();
+  });
+
+  it('withholds them from a sign-in that used no passkey, and says whether the account holds one', async () => {
+    for (const authentication of [
+      SIGNED_IN_WITH_PASSWORD,
+      { amr: ['pwd', 'otp', 'mfa'] },
+      { amr: null },
+      { amr: undefined },
+      { amr: [] },
+      undefined,
+    ]) {
+      const fastify = server([grant(null, 'security-admin')], undefined, [
+        { realmId: OPERATOR, disabledAt: null },
+      ]);
+      await expect(
+        adminIssuance(fastify, {
+          realmId: OPERATOR,
+          client: ADMIN_CLIENT,
+          userId: USER,
+          scopes: ['openid', ...ALL_ADMIN_SCOPES],
+          aud: 'https://api.example.com',
+          dpopBound: true,
+          ...(authentication === undefined ? {} : { authentication }),
+        }),
+        JSON.stringify(authentication)
+      ).resolves.toEqual({
+        scopes: ['openid'],
+        withheld: ALL_ADMIN_SCOPES,
+        audienceRefused: false,
+        proofMissing: false,
+        passkeyMissing: true,
+        passkeyEnrolled: true,
+      });
+    }
+  });
+
+  it('says the passkey is missing for the admin audience the grants allow', async () => {
+    const fastify = server([grant(REALM_A, 'viewer')], undefined, [
+      { realmId: OPERATOR, disabledAt: null },
+    ]);
+    await expect(
+      adminIssuance(fastify, {
+        realmId: OPERATOR,
+        client: ADMIN_CLIENT,
+        userId: USER,
+        scopes: ['openid'],
+        aud: ADMIN,
+        dpopBound: true,
+        authentication: SIGNED_IN_WITH_PASSWORD,
+      })
+    ).resolves.toMatchObject({ scopes: ['openid'], audienceRefused: false, passkeyMissing: true });
+  });
+
+  it("counts only a passkey of the account's realm that is not disabled as one it holds", async () => {
+    for (const passkeys of [
+      [],
+      [{ realmId: REALM_A, disabledAt: null }],
+      [{ realmId: OPERATOR, disabledAt: 1 }],
+    ]) {
+      const fastify = server([grant(null, 'security-admin')], undefined, passkeys);
+      await expect(
+        adminIssuance(fastify, {
+          realmId: OPERATOR,
+          client: ADMIN_CLIENT,
+          userId: USER,
+          scopes: ALL_ADMIN_SCOPES,
+          aud: ADMIN,
+          dpopBound: true,
+          authentication: SIGNED_IN_WITH_PASSWORD,
+        }),
+        JSON.stringify(passkeys)
+      ).resolves.toMatchObject({ scopes: [], passkeyMissing: true, passkeyEnrolled: false });
+    }
+  });
+
+  it('asks no passkey of a service account', async () => {
+    const fastify = server([grant(null, 'security-admin')]);
+    await expect(
+      adminIssuance(fastify, {
+        realmId: OPERATOR,
+        client: ADMIN_CLIENT,
+        userId: USER,
+        scopes: ALL_ADMIN_SCOPES,
+        aud: ADMIN,
+        dpopBound: true,
+        authentication: 'service_account',
+      })
+    ).resolves.toEqual({
+      scopes: ALL_ADMIN_SCOPES,
+      withheld: [],
+      audienceRefused: false,
+      proofMissing: false,
+      passkeyMissing: false,
+    });
+  });
+
+  it('asks for no passkey when the grants allow nothing, nor for the account and developer scopes', async () => {
+    const none = server([]);
+    await expect(
+      adminIssuance(none, {
+        realmId: OPERATOR,
+        client: ADMIN_CLIENT,
+        userId: USER,
+        scopes: ['openid', ...ALL_ADMIN_SCOPES],
+        aud: ADMIN,
+        dpopBound: true,
+        authentication: SIGNED_IN_WITH_PASSWORD,
+      })
+    ).resolves.toMatchObject({ audienceRefused: true, passkeyMissing: false });
+    const family = server([]);
+    await expect(
+      adminIssuance(family, {
+        realmId: OPERATOR,
+        client: {
+          audience: [API_FAMILY_AUDIENCES.account],
+          metadata: null,
+          dynamicRegisteredAt: null,
+        },
+        userId: USER,
+        scopes: ['qauth:account:read'],
+        aud: API_FAMILY_AUDIENCES.account,
+        dpopBound: false,
+        authentication: SIGNED_IN_WITH_PASSWORD,
+      })
+    ).resolves.toEqual({
+      scopes: ['qauth:account:read'],
+      withheld: [],
+      audienceRefused: false,
+      proofMissing: false,
+      passkeyMissing: false,
+    });
+    expect(none.repositories.userCredentials.findAllByUserIdAndType).not.toHaveBeenCalled();
   });
 });
 

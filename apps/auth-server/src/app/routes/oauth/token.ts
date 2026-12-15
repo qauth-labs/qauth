@@ -36,7 +36,7 @@ import {
 } from '../../helpers/access-token-algorithm';
 import { accessTokenIssuedAt, accountCredentialRefusal } from '../../helpers/account-validity';
 import { resolveAcrClaims } from '../../helpers/acr-claims';
-import { adminIssuance } from '../../helpers/admin-issuance';
+import { adminIssuance, type AdminIssuanceRequest } from '../../helpers/admin-issuance';
 import { isAdminScope } from '../../helpers/admin-scopes';
 import { actDepth, MAX_DELEGATION_DEPTH } from '../../helpers/agent-audit';
 import {
@@ -1032,6 +1032,12 @@ async function accessTokenSigningFor(
  *   for.
  * - The admin audience is refused, RFC 8707 §2 `invalid_target`, for a token
  *   whose account holds no live admin grant, or that names no account.
+ * - A person's admin token comes only from a sign-in with a passkey (#623):
+ *   its `authentication`, the `amr` its code or refresh family records, must
+ *   hold `pop`. Without it, an admin scope the grants allow is withheld, and
+ *   the request is refused, `invalid_scope` or `invalid_target`, when it
+ *   names the admin audience or when nothing else it asked for is left; an
+ *   account that holds no passkey is told where it gets one.
  * - An admin token is bound to the key of the request's DPoP proof (#520).
  *   Without a proof, an admin scope the grants allow is withheld too, and the
  *   request is refused, `invalid_dpop_proof`, when it names the admin
@@ -1050,6 +1056,11 @@ async function issuableScopes(
     aud: string | readonly string[];
     /** Whether the token names a user, for the family scopes (#933); see `adminIssuance`. */
     namesUser?: boolean;
+    /**
+     * How the account proved itself, for the passkey rule (#623); see
+     * `adminIssuance`. Absent for an account, a sign-in with no passkey.
+     */
+    authentication?: AdminIssuanceRequest['authentication'];
   },
   /** The user a refusal's event names; the grant's user even when it is decided for none. */
   eventUserId: string | null = issuance.userId,
@@ -1079,6 +1090,20 @@ async function issuableScopes(
   // with DPoP off or for a refresh family bound to no key, it names the
   // audience or the scope.
   const namesAdmin = [issuance.aud].flat().includes(API_FAMILY_AUDIENCES.admin);
+  // A person's admin token comes only from a sign-in with a passkey (#623):
+  // without one, the admin audience is refused, and so is a request left
+  // with nothing but the admin scopes it signed in for without one. Decided
+  // before the proof: a proof does not lift it.
+  if (decision.passkeyMissing && (namesAdmin || decision.scopes.length === 0)) {
+    await emitRequestFailed(
+      ctx,
+      namesAdmin ? 'invalid_target' : 'invalid_scope',
+      decision.passkeyEnrolled === false ? 'admin_account_without_passkey' : 'admin_without_passkey',
+      eventUserId
+    );
+    const description = adminPasskeyRefusal(namesAdmin, decision.passkeyEnrolled !== false);
+    throw namesAdmin ? new InvalidTargetError(description) : new InvalidScopeError(description);
+  }
   if (decision.proofMissing && (namesAdmin || decision.scopes.length === 0)) {
     if (ctx.fastify.dpop && ctx.dpopThumbprint === undefined) {
       await emitRequestFailed(ctx, 'invalid_dpop_proof', 'admin_token_without_dpop', eventUserId);
@@ -1107,6 +1132,20 @@ async function issuableScopes(
     throw new InvalidScopeError(`${decision.withheld.join(' ')} not issued to this account`);
   }
   return decision.scopes;
+}
+
+/**
+ * What a request refused an admin token for want of a passkey sign-in is
+ * told (#623): to sign in again with the account's passkey, or, for an
+ * account that holds none, where an admin account gets one: its one-time
+ * admin enrolment, which the host's break-glass command `enrol-admin`
+ * creates (ADR-019 Decision 7).
+ */
+function adminPasskeyRefusal(namesAdmin: boolean, enrolled: boolean): string {
+  const what = namesAdmin ? 'the admin API audience is' : 'admin scopes are';
+  return enrolled
+    ? `${what} issued only to a sign-in with a passkey that verified the user: sign in again with the account's passkey`
+    : `${what} issued only to a sign-in with a passkey, and this account has none: an admin account registers one at its one-time admin enrolment (the break-glass command enrol-admin)`;
 }
 
 /**
@@ -1444,6 +1483,8 @@ async function handleAuthorizationCode(
     userId: user.id,
     scopes: codeScopes,
     aud,
+    // The sign-in behind the code (#623): an admin token needs a passkey's.
+    authentication: { amr: authCode.amr },
   });
 
   const scopeString = issuedScopes.length > 0 ? issuedScopes.join(' ') : undefined;
@@ -1809,6 +1850,8 @@ async function handleClientCredentials(
     scopes: grantedScopes,
     aud,
     namesUser: false,
+    // A service account has no passkey (#522, #623); `null` names no account.
+    authentication: 'service_account',
   });
   const scopeString = issuedScopes.join(' ');
   const accessToken = await issueAccessTokenWithSignature(
@@ -2344,7 +2387,9 @@ async function handleRefreshToken(
   // given again reaches the next refresh.
   const issuedScopes = await issuableScopes(
     ctx,
-    { userId: user.id, scopes: grantedScopes, aud },
+    // The sign-in that started the family (#623): a refresh asks for no new
+    // passkey, and the family ends with the session behind it.
+    { userId: user.id, scopes: grantedScopes, aud, authentication: { amr: storedToken.amr } },
     user.id,
     familyBound
   );
@@ -3231,6 +3276,8 @@ async function handleWorkloadTokenExchange(
     scopes: grantedScopes,
     aud,
     namesUser: false,
+    // A service account's exchange (#526): it has no passkey (#522, #623).
+    authentication: 'service_account',
   });
   const scopeString = issuedScopes.join(' ');
   // The realm's admin token lifetime (API-08), at most 900 seconds.

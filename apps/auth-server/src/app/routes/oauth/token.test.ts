@@ -293,6 +293,8 @@ function createFastifyStub() {
         // an unlinked subject is rejected, never provisioned — so the ID-JAG
         // tests opt IN by overriding this mock.
         findByRealmProviderSub: vi.fn().mockResolvedValue(undefined),
+        // The passkey rule's read (#623): an account holds no passkey.
+        findAllByUserIdAndType: vi.fn().mockResolvedValue([]),
       },
       userAttributes: {
         // #229 claim resolution: default fixture is ONE verified self_reported
@@ -2100,12 +2102,14 @@ describe('POST /oauth/token route — authorization_code grant', () => {
   /**
    * The stub for a code of `scopes` for `resource`, redeemed by a client that
    * lists the admin API and authenticates with `private_key_jwt`, for an
-   * account with a viewer grant, in a realm whose policies hold `tokens`.
+   * account with a viewer grant, in a realm whose policies hold `tokens`,
+   * from a sign-in with a passkey unless `signIn` says otherwise (#623).
    */
   function adminCodeStub(
     scopes: string[],
     resource: string,
-    tokens: Record<string, number> = { adminAccessTokenLifespanSeconds: 120 }
+    tokens: Record<string, number> = { adminAccessTokenLifespanSeconds: 120 },
+    signIn: 'passkey' | 'password' = 'passkey'
   ) {
     const stub = setupAuthCodeStub();
     const { fastify, client, authCode } = stub;
@@ -2121,7 +2125,7 @@ describe('POST /oauth/token route — authorization_code grant', () => {
     ]);
     (
       fastify.repositories.authorizationCodes.findByCodeIncludingUsed as unknown as Mock
-    ).mockResolvedValue({ ...authCode, scopes, resource: [resource] });
+    ).mockResolvedValue({ ...authCode, scopes, resource: [resource], amr: amrOf(signIn) });
     (fastify.repositories.oauthConsents.findActive as unknown as Mock).mockResolvedValue({
       id: 'consent-uuid-1',
       scopes,
@@ -2129,6 +2133,11 @@ describe('POST /oauth/token route — authorization_code grant', () => {
       revokedAt: null,
     });
     return stub;
+  }
+
+  /** The `amr` a code records for a sign-in with a passkey, or with a password alone (#623). */
+  function amrOf(signIn: 'passkey' | 'password'): string[] {
+    return signIn === 'passkey' ? ['pop', 'mfa'] : ['pwd'];
   }
 
   // ADR-019 Decision 7: a token for the admin API lives at most the realm's
@@ -2263,6 +2272,97 @@ describe('POST /oauth/token route — authorization_code grant', () => {
       expect(fastify.repositories.refreshTokens.create).toHaveBeenCalledWith(
         expect.objectContaining({ cnfJkt: null }),
         expect.anything()
+      );
+    });
+  });
+
+  describe('an admin token comes only from a sign-in with a passkey (#623)', () => {
+    it('withholds the admin scopes from a code of a password sign-in, and issues the rest', async () => {
+      const { fastify, ctx } = adminCodeStub(
+        ['openid', 'read:foo', 'qauth:admin:read'],
+        'https://api.example.com',
+        undefined,
+        'password'
+      );
+      withDpop(fastify);
+      await tokenRoute(fastify);
+      if (!ctx.handler) throw new Error('Handler missing');
+
+      const result = await ctx.handler(await keyedRequestWithProof(), createReply());
+
+      expect(result).toMatchObject({ scope: 'openid read:foo' });
+      expect(fastify.jwtUtils.signAccessToken).toHaveBeenCalledWith(
+        IN_REQUEST_REALM,
+        expect.objectContaining({ scope: 'openid read:foo' })
+      );
+    });
+
+    it('refuses the admin audience, or admin scopes alone, and leaves the code unspent', async () => {
+      for (const [scopes, resource, refusal, error] of [
+        [['openid', 'qauth:admin:read'], ADMIN_API_AUDIENCE, InvalidTargetError, 'invalid_target'],
+        [['qauth:admin:read'], 'https://api.example.com', InvalidScopeError, 'invalid_scope'],
+      ] as const) {
+        emitUserEventMock.mockClear();
+        const { fastify, ctx } = adminCodeStub([...scopes], resource, undefined, 'password');
+        withDpop(fastify);
+        // The account holds a passkey: it signed in without it.
+        (
+          fastify.repositories.userCredentials.findAllByUserIdAndType as unknown as Mock
+        ).mockResolvedValue([{ realmId: REALM.id, disabledAt: null }]);
+        await tokenRoute(fastify);
+        if (!ctx.handler) throw new Error('Handler missing');
+
+        const refused = ctx.handler(await keyedRequestWithProof(), createReply());
+        await expect(refused).rejects.toBeInstanceOf(refusal);
+        await expect(refused).rejects.toMatchObject({
+          errorDescription: expect.stringMatching(/sign in again with the account's passkey$/),
+        });
+        expect(fastify.jwtUtils.signAccessToken).not.toHaveBeenCalled();
+        expect(fastify.repositories.authorizationCodes.markUsed).not.toHaveBeenCalled();
+        expect(emittedData(TOKEN_REQUEST_FAILED)).toEqual([
+          expect.objectContaining({ error, reason: 'admin_without_passkey' }),
+        ]);
+      }
+    });
+
+    it('points an account with no passkey to its admin enrolment', async () => {
+      const { fastify, ctx } = adminCodeStub(
+        ['openid', 'qauth:admin:read'],
+        ADMIN_API_AUDIENCE,
+        undefined,
+        'password'
+      );
+      withDpop(fastify);
+      await tokenRoute(fastify);
+      if (!ctx.handler) throw new Error('Handler missing');
+
+      await expect(
+        ctx.handler(await keyedRequestWithProof(), createReply())
+      ).rejects.toMatchObject({
+        errorDescription:
+          'the admin API audience is issued only to a sign-in with a passkey, and this account has none: an admin account registers one at its one-time admin enrolment (the break-glass command enrol-admin)',
+      });
+      expect(emittedData(TOKEN_REQUEST_FAILED)).toEqual([
+        expect.objectContaining({
+          error: 'invalid_target',
+          reason: 'admin_account_without_passkey',
+        }),
+      ]);
+    });
+
+    it('refuses for want of a passkey before it asks for a proof', async () => {
+      const { fastify, ctx } = adminCodeStub(
+        ['openid', 'qauth:admin:read'],
+        ADMIN_API_AUDIENCE,
+        undefined,
+        'password'
+      );
+      withDpop(fastify);
+      await tokenRoute(fastify);
+      if (!ctx.handler) throw new Error('Handler missing');
+
+      await expect(ctx.handler(await keyedRequest(), createReply())).rejects.toBeInstanceOf(
+        InvalidTargetError
       );
     });
   });
@@ -6671,9 +6771,15 @@ describe('POST /oauth/token route — refresh_token grant', () => {
      * `private_key_jwt`, as only one that may get the admin audience does
      * (#522), a viewer grant, DPoP on with a verifier that accepts every proof
      * under {@link KEY}, and a family of `scopes` bound to `resource` and to
-     * the DPoP key `cnfJkt`.
+     * the DPoP key `cnfJkt`, started by a sign-in of `amr`: a passkey's by
+     * default (#623).
      */
-    function adminRefreshStub(cnfJkt: string | null, scopes: string[], resource: string[]) {
+    function adminRefreshStub(
+      cnfJkt: string | null,
+      scopes: string[],
+      resource: string[],
+      amr: string[] = ['pop', 'mfa']
+    ) {
       const stub = setupRefreshStub();
       const { fastify, confidentialClient, storedToken } = stub;
       (fastify.repositories.oauthClients.findByClientId as unknown as Mock).mockResolvedValue(
@@ -6685,7 +6791,7 @@ describe('POST /oauth/token route — refresh_token grant', () => {
       );
       (
         fastify.repositories.refreshTokens.findByTokenHashIncludingRevoked as unknown as Mock
-      ).mockResolvedValue({ ...storedToken, scopes, resource, cnfJkt });
+      ).mockResolvedValue({ ...storedToken, scopes, resource, cnfJkt, amr });
       (fastify.repositories.adminGrants.listLive as unknown as Mock).mockResolvedValue([
         liveBuiltInGrant('viewer'),
       ]);
@@ -6759,6 +6865,7 @@ describe('POST /oauth/token route — refresh_token grant', () => {
         scopes: ['read:foo', 'qauth:admin:read'],
         resource: [],
         cnfJkt: null,
+        amr: ['pop', 'mfa'],
       });
       await tokenRoute(fastify);
       if (!ctx.handler) throw new Error('Handler missing');
@@ -6800,6 +6907,40 @@ describe('POST /oauth/token route — refresh_token grant', () => {
         expect.objectContaining({ cnfJkt: KEY }),
         expect.anything()
       );
+    });
+
+    it('refreshes no admin token for a family a sign-in with no passkey started (#623)', async () => {
+      const withheld = adminRefreshStub(
+        KEY,
+        ['read:foo', 'qauth:admin:read'],
+        ['https://api.example.com'],
+        ['pwd']
+      );
+      await tokenRoute(withheld.fastify);
+      if (!withheld.ctx.handler) throw new Error('Handler missing');
+      await expect(withheld.ctx.handler(await withProof(), createReply())).resolves.toMatchObject({
+        scope: 'read:foo',
+      });
+
+      emitUserEventMock.mockClear();
+      const refused = adminRefreshStub(
+        KEY,
+        ['read:foo', 'qauth:admin:read'],
+        [ADMIN_API_AUDIENCE],
+        ['pwd']
+      );
+      await tokenRoute(refused.fastify);
+      if (!refused.ctx.handler) throw new Error('Handler missing');
+      await expect(refused.ctx.handler(await withProof(), createReply())).rejects.toBeInstanceOf(
+        InvalidTargetError
+      );
+      expect(refused.fastify.repositories.refreshTokens.revokeIfActive).not.toHaveBeenCalled();
+      expect(emittedData(TOKEN_REQUEST_FAILED)).toEqual([
+        expect.objectContaining({
+          error: 'invalid_target',
+          reason: 'admin_account_without_passkey',
+        }),
+      ]);
     });
   });
 
