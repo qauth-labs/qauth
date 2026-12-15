@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { defineEventType } from '../definition';
 import { extensibleEnum } from '../envelope';
 import { CAEP_CREDENTIAL_CHANGE } from '../ssf-mapping';
-import { count, FIRST_RELEASE, scopeList } from './fields';
+import { count, FIRST_RELEASE, recordId, scopeList } from './fields';
 
 /**
  * OAuth clients and their API keys. The client is the subject, as its
@@ -178,6 +178,40 @@ export const clientSecretRetired = defineEventType({
     },
   },
   ssfNote: OWN_CREDENTIALS_NOTE,
+});
+
+/** What a revocation of a client's access ended (#625). */
+export const CLIENT_ACCESS_REVOCATION_TARGETS = ['refresh_family', 'session', 'all'] as const;
+
+export const clientAccessRevoked = defineEventType({
+  name: 'client.access_revoked',
+  version: 1,
+  rc: 0,
+  description:
+    "A developer or an admin revoked what users had granted a client, from the client's sessions screen (#625): one refresh family, one user's session with the client, or every refresh family and session of the client at once. The users stay signed in to QAuth and to every other client; each session that ended for the client also wrote it a `user.client_session_ended` when it has a `backchannel_logout_uri`.",
+  category: 'user',
+  severity: 'warning',
+  since: 'v0.3.0',
+  subject: 'client',
+  data: z.strictObject({
+    target: extensibleEnum(CLIENT_ACCESS_REVOCATION_TARGETS).describe(
+      "`refresh_family`: one refresh family. `session`: one user's session with the client, and the refresh families its sign-in opened for the client. `all`: every refresh family and session of the client. The set may grow in a minor release."
+    ),
+    refreshFamilyId: recordId(
+      'The refresh family revoked. Present for `refresh_family`.'
+    ).optional(),
+    sid: recordId('The session whose part for the client ended. Present for `session`.').optional(),
+    revokedRefreshCount: count(
+      'How many refresh tokens it revoked; 1000000 stands for as many or more.'
+    ),
+    endedSessionCount: count(
+      "How many sessions' parts for the client it ended; 1000000 stands for as many or more."
+    ),
+  }),
+  security: true,
+  ssf: 'none',
+  ssfNote:
+    'No CAEP 1.0 or RISC 1.0 event describes the end of a client’s grants: CAEP `session-revoked` is about one subject’s session. Each session that ended for the client is told to it by OpenID Connect Back-Channel Logout 1.0 (`user.client_session_ended`).',
 });
 
 export const clientSuspended = defineEventType({
@@ -355,6 +389,7 @@ export const CLIENT_EVENT_TYPES = [
   clientSecretRotated,
   clientSecretAdded,
   clientSecretRetired,
+  clientAccessRevoked,
   clientSuspended,
   clientSuspensionLifted,
   clientFirstPartyChanged,

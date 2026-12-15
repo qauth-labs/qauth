@@ -263,6 +263,7 @@ file's `$id` is its URL. The envelope's own schema accepts an event of any type.
 | [`urn:qauth:event:client.secret_rotated:v1-rc.0`](#clientsecret_rotated-v1-rc0)                         | user     | info     | v0.2.0  |
 | [`urn:qauth:event:client.secret_added:v1-rc.0`](#clientsecret_added-v1-rc0)                             | user     | info     | v0.3.0  |
 | [`urn:qauth:event:client.secret_retired:v1-rc.0`](#clientsecret_retired-v1-rc0)                         | user     | info     | v0.3.0  |
+| [`urn:qauth:event:client.access_revoked:v1-rc.0`](#clientaccess_revoked-v1-rc0)                         | user     | warning  | v0.3.0  |
 | [`urn:qauth:event:client.suspended:v1-rc.0`](#clientsuspended-v1-rc0)                                   | admin    | warning  | v0.2.0  |
 | [`urn:qauth:event:client.suspension_lifted:v1-rc.0`](#clientsuspension_lifted-v1-rc0)                   | admin    | info     | v0.2.0  |
 | [`urn:qauth:event:client.first_party_changed:v1-rc.0`](#clientfirst_party_changed-v1-rc0)               | admin    | warning  | v0.2.0  |
@@ -1058,6 +1059,24 @@ A developer or an admin retired one of a client's secrets (#606). It stopped wor
 | Member     | Type | Required | Meaning                                                                                |
 | ---------- | ---- | -------- | -------------------------------------------------------------------------------------- |
 | `secretId` | UUID | yes      | The secret's id, as the developer and admin APIs list it. Never its value or its hash. |
+
+### client.access_revoked v1-rc.0
+
+A developer or an admin revoked what users had granted a client, from the client's sessions screen (#625): one refresh family, one user's session with the client, or every refresh family and session of the client at once. The users stay signed in to QAuth and to every other client; each session that ended for the client also wrote it a `user.client_session_ended` when it has a `backchannel_logout_uri`.
+
+- Identifier: `urn:qauth:event:client.access_revoked:v1-rc.0`
+- Category: `user` · Severity: `warning` · Since: v0.3.0
+- Subject: `client`, when known
+- Schema: [client.access_revoked.v1-rc.0.json](/schemas/events/client.access_revoked.v1-rc.0.json)
+- Security type · SSF: none ([SSF events](/reference/ssf-events/))
+
+| Member                | Type                                                        | Required | Meaning                                                                                                                                                                                                                                      |
+| --------------------- | ----------------------------------------------------------- | -------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `target`              | one of `refresh_family`, `session`, `all`, or a later value | yes      | `refresh_family`: one refresh family. `session`: one user's session with the client, and the refresh families its sign-in opened for the client. `all`: every refresh family and session of the client. The set may grow in a minor release. |
+| `refreshFamilyId`     | UUID                                                        | no       | The refresh family revoked. Present for `refresh_family`.                                                                                                                                                                                    |
+| `sid`                 | UUID                                                        | no       | The session whose part for the client ended. Present for `session`.                                                                                                                                                                          |
+| `revokedRefreshCount` | integer                                                     | yes      | How many refresh tokens it revoked; 1000000 stands for as many or more.                                                                                                                                                                      |
+| `endedSessionCount`   | integer                                                     | yes      | How many sessions' parts for the client it ended; 1000000 stands for as many or more.                                                                                                                                                        |
 
 ### client.suspended v1-rc.0
 
