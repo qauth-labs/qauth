@@ -250,6 +250,21 @@ sign-in is needed (a live session that satisfies the request, or
 `prompt=none`). At most 64 characters; QAuth-defined, so other authorization
 servers ignore it.
 
+The tokens say where the sign-in finished
+([#1176](https://github.com/qauth-labs/qauth/issues/1176)). A sign-in completed
+with an upstream provider's proof puts that provider's type in the
+`qauth_upstream` claim of the ID token and the access token, with the value
+this parameter takes, and every refresh of the family keeps it. Routing alone
+does not decide it: a live session from another sign-in serves the request
+without going to the provider, and a person who cancels at the provider can
+finish with a password. To require a provider, route to it with
+`qauth_upstream=<type>`, then check that the ID token's `qauth_upstream` is
+that type, and refuse the sign-in when it is missing or another. Add
+`max_age=0` to make the request sign in again whatever session the browser
+holds, so that it starts at the provider. The provider's sign-in adds no
+`amr` value, and QAuth does not pass on the provider's own `amr`: a passkey
+the account gives after it adds `["pop","mfa"]` beside the claim.
+
 #### Linking an upstream account
 
 `qauth_link=<type>` links an account of one of the realm's upstream identity
@@ -490,15 +505,16 @@ Notes:
 Beyond the standard `iss` / `sub` / `aud` / `exp` / `iat`, `id_token` carries
 (all via `signIdToken`, `libs/server/jwt/src/lib/jwt-service.ts:176-226`):
 
-| Claim            | Present when                                                                                                                                                                      |
-| ---------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `nonce`          | The authorize request sent one (OIDC Core §3.1.3.6) — echoed back unmodified.                                                                                                     |
-| `auth_time`      | A sign-in backs the code: the session's real authentication time, epoch seconds. Not after a registration or a reset.                                                             |
-| `amr`            | A sign-in backs the code and stored its methods: RFC 8176 values, `["pwd"]` for a password. Not after a registration or a reset, nor for a session from before QAuth stored them. |
-| `sid`            | A browser session backs the code: its session id, the value the session cookie names.                                                                                             |
-| `name`           | The granted scope includes `profile` **and** the user has a `firstName` and/or `lastName` set.                                                                                    |
-| `email`          | The granted scope includes `email` **and** a verified email attribute exists.                                                                                                     |
-| `email_verified` | Same condition as `email`; always `true` when present.                                                                                                                            |
+| Claim            | Present when                                                                                                                                                                       |
+| ---------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `nonce`          | The authorize request sent one (OIDC Core §3.1.3.6) — echoed back unmodified.                                                                                                      |
+| `auth_time`      | A sign-in backs the code: the session's real authentication time, epoch seconds. Not after a registration or a reset.                                                              |
+| `amr`            | A sign-in backs the code and stored its methods: RFC 8176 values, `["pwd"]` for a password. Not after a registration or a reset, nor for a session from before QAuth stored them.  |
+| `qauth_upstream` | The sign-in that backs the code completed with an upstream provider's proof: that provider's type, as `qauth_upstream` routes to it (`oidc_corp`). Absent for every other sign-in. |
+| `sid`            | A browser session backs the code: its session id, the value the session cookie names.                                                                                              |
+| `name`           | The granted scope includes `profile` **and** the user has a `firstName` and/or `lastName` set.                                                                                     |
+| `email`          | The granted scope includes `email` **and** a verified email attribute exists.                                                                                                      |
+| `email_verified` | Same condition as `email`; always `true` when present.                                                                                                                             |
 
 `sid` names the browser session the user signed in with on the auth server,
 and is what back-channel logout will name when that session ends (ADR-019
@@ -527,12 +543,12 @@ the client request `email`, which puts it on the consent screen. A refresh or
 an exchange that narrows `email` out of the scope drops the claims, and
 `client_credentials` and the first-party `/auth/login` token never carry them.
 
-The access token of the code flow also carries the ID token's `auth_time` and
-`amr`, and every refresh of its family keeps them as they were (RFC 9068
-§2.2.1): they say when and how the user signed in, not when the token was
-issued, so a resource server can require a recent sign-in or a given method.
-Discovery lists both in `claims_supported`. The tokens of the other grants
-carry neither.
+The access token of the code flow also carries the ID token's `auth_time`,
+`amr` and `qauth_upstream`, and every refresh of its family keeps them as they
+were (RFC 9068 §2.2.1): they say when and how the user signed in, not when the
+token was issued, so a resource server can require a recent sign-in, a given
+method or a given upstream provider. Discovery lists the three in
+`claims_supported`. The tokens of the other grants carry none of them.
 
 Every access token also carries the client's `client_name` beside its
 `client_id`, so a resource server can name the app or agent to the person:

@@ -479,6 +479,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   mints) and `allowDelegation` bound it, and a link that names no actor is
   refused. The `dpop/proof` vectors gain cases with the key an access token
   is bound to, and move to `qauth-vectors/1-rc.1`.
+- **`qauth_upstream`: the upstream provider of a sign-in, on its tokens**
+  ([#1176], ADR-017 as amended 2026-12-15, ADR-020 §3). A sign-in completed
+  with an upstream provider's proof now gives an ID token and a JWT access
+  token that name the provider's type in `qauth_upstream`, with the value the
+  authorization request's `qauth_upstream` parameter takes (`oidc_<alias>`
+  for a generic OpenID Connect provider, or an AuthMethod plugin's type), so
+  a relying party that routes its users to a provider can require it: route
+  with the parameter, then check the claim. The browser session stores the
+  provider, the code copies it at mint time and the refresh family at the
+  code exchange (new columns `sessions.upstream`,
+  `authorization_codes.upstream` and `refresh_tokens.upstream`, migration
+  0103), and every refresh keeps it. A second client served by the same
+  session gets it too. Every other sign-in names none, and so does one routed
+  to a provider but cancelled there and finished another way. `amr` does not
+  change: the provider's sign-in adds no value, and a passkey given after it
+  adds `["pop","mfa"]` beside the claim. Discovery lists `qauth_upstream` in
+  `claims_supported`, and an event token never carries it. The session
+  cache's entries change layout, so an entry of the previous release is read
+  once from Postgres. During a rolling upgrade, a session, a code or a
+  refresh that a node of the previous release serves names no provider.
 
 ### Changed
 
@@ -7897,6 +7917,7 @@ It adds migrations 0068 and 0069.
 [#1144]: https://github.com/qauth-labs/qauth/issues/1144
 [#1147]: https://github.com/qauth-labs/qauth/issues/1147
 [#1148]: https://github.com/qauth-labs/qauth/issues/1148
+[#1176]: https://github.com/qauth-labs/qauth/issues/1176
 [#1177]: https://github.com/qauth-labs/qauth/issues/1177
 [#1178]: https://github.com/qauth-labs/qauth/issues/1178
 [#1184]: https://github.com/qauth-labs/qauth/issues/1184

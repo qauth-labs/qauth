@@ -2859,6 +2859,31 @@ keeps a marker in Redis for each token and client, for the token's remaining
 lifetime; when Redis does not answer, the event is recorded as before. During
 a rolling upgrade, nodes of the previous release record every call.
 
+### Tokens name the upstream provider of a sign-in
+
+From this release the ID token and the access token of a sign-in completed
+through an upstream provider carry the provider's type in `qauth_upstream`,
+and every refresh keeps it
+([#1176](https://github.com/qauth-labs/qauth/issues/1176)). Migration 0103
+adds three empty columns for it: `sessions.upstream`,
+`authorization_codes.upstream` and `refresh_tokens.upstream`. It rewrites no
+row and reads none of the tables: its CHECKs are added `NOT VALID`, because
+every existing row is empty in the new columns. It first locks `sessions`,
+then `authorization_codes`, then `refresh_tokens`, in a code mint's order, so
+sign-ins, session reads that miss the cache, codes and refreshes wait until the
+runner commits, which takes moments. The migration sets no `lock_timeout`: run
+it when no long transaction holds any of the three tables.
+
+The session cache's entries change layout. An entry the previous release wrote
+is read as a miss once, and the session comes from Postgres; during a rolling
+upgrade the two releases miss each other's entries the same way.
+
+Tokens issued from what existed before the upgrade name no provider, until the
+user signs in again: a browser session from before the upgrade, a session or a
+code a node of the previous release makes, and a refresh family from before
+the upgrade or one such a node refreshes. A relying party that requires a
+provider by the claim sends that user to sign in again.
+
 ### Boot warnings for RSA keys shorter than 3072 bits
 
 Every RSA key QAuth generates now has 3072 bits
