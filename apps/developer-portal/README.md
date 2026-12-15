@@ -21,7 +21,9 @@ profile (ADR-017 phase F0 and Decision 12). It is a backend for frontend
   session store and sets `__Host-qauth_portal_session`, an HttpOnly cookie that
   holds the session id and nothing else.
 - Server functions take the access token from that session, refreshing it on
-  the server when it is due. No token reaches the browser.
+  the server when it is due. No access or refresh token reaches the browser;
+  the ID token passes through it only as the sign-out redirect's
+  `id_token_hint`.
 - `POST /auth/logout` (same origin only) revokes the refresh token at
   `/oauth/revoke` with a client assertion, clears the cookie and sends the
   browser to the realm's end-session endpoint, which returns it to `/login`.

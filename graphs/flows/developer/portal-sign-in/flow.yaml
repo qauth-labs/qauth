@@ -35,8 +35,9 @@ summary: >-
   one, starts a session and sends the browser to the page it came from, /dashboard by default, with a session cookie
   that holds a random id alone. Anything that fails on the way lands on the sign-in page, which says the sign-in did
   not finish. Every signed-in page needs that session and the realm's userinfo for its token: without them the browser
-  is sent to the sign-in page. The sign-out form, posted from the portal's own pages, revokes the refresh token, drops
-  the session and sends the browser to the realm's end-session endpoint, which sends it back to the sign-in page.
+  is sent to the sign-in page. The sign-out form, posted from the portal's own pages, asks the realm to revoke the
+  refresh token, drops the session and sends the browser to the realm's end-session endpoint when the realm publishes
+  one, or else straight to the sign-in page; the realm's endpoint ends its own session and sends the browser back.
 
 scope:
   shows: >-
@@ -178,7 +179,7 @@ states:
   browser:
     title: A browser at the developer portal
     description: 'Every request of this flow is the browser at the portal: a page, the sign-in routes or the sign-out form.'
-    source: apps/developer-portal/src/node-entry.ts:110
+    source: apps/developer-portal/src/node-entry.ts:112
     on:
       SIGN_IN:
         target: startingSignIn

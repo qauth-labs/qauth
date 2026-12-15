@@ -355,7 +355,7 @@ export const FEATURE_STATUS: FeatureStatus[] = [
     feature: 'Developer portal sign-in',
     state: 'shipped',
     summary:
-      "The developer portal signs a developer in through the realm's `/oauth/authorize` as the system client, a `private_key_jwt` client with the `web_redirect` profile, with PKCE, `state` and `nonce`, and redeems the code with a client assertion (#710, ADR-017 phase F0). It keeps the tokens on its server, refreshes the access token there, and leaves the browser a session id alone; signing out revokes the refresh token and ends the realm's session through the end-session endpoint. The migration runner provisions the system client with the portal's callback, sign-out page, the developer API's audience and the portal's scopes, and the portal refuses to start when the row does not take its key.",
+      "The developer portal signs a developer in through the realm's `/oauth/authorize` as the system client, a `private_key_jwt` client with the `web_redirect` profile, with PKCE, `state` and `nonce`, and redeems the code with a client assertion (#710, ADR-017 phase F0). It keeps the tokens on its server, refreshes the access token there, and leaves the browser a session id alone; signing out asks the realm to revoke the refresh token and sends the browser to the realm's end-session endpoint, where the realm ends its own session. The migration runner provisions the system client with the portal's callback, sign-out page, the developer API's audience and the portal's scopes, and the portal refuses to start when the row does not take its key or list its callback.",
   },
   {
     id: 'provider-plugins',

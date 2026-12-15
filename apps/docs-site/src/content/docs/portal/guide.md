@@ -17,8 +17,11 @@ file.
 The portal signs developers in through its realm's `/oauth/authorize`, as the system client
 (#710; ADR-017 phase F0 and Decision 12). The system client is a `private_key_jwt` client with
 the `web_redirect` first-party profile, so the realm shows no consent screen for it. The portal
-is a backend for frontend (ADR-019 Decision 3): **tokens never reach the browser**. Every token
-stays in the portal server's session store, and the browser holds only a session id. The flow is
+is a backend for frontend (ADR-019 Decision 3): **the access and refresh tokens never reach the
+browser**. They stay in the portal server's session store, and the browser holds only an HttpOnly
+cookie with a session id. The ID token passes through the browser once, as the `id_token_hint` of
+the sign-out redirect to the realm's end-session endpoint, in a `Location` header no page script
+reads. The flow is
 `@qauth-labs/node`'s (`apps/developer-portal/src/server/portal-auth.ts:218`,
 `createPortalAuth`):
 
@@ -69,7 +72,7 @@ access token, and redirects to `/login` when it returns `null`
 ### The start-up check
 
 With sign-in set up, the portal checks the system client's row before it listens
-(`apps/developer-portal/src/node-entry.ts:75`; `checkClientRow` at
+(`apps/developer-portal/src/node-entry.ts:77`; `checkClientRow` at
 `apps/developer-portal/src/server/portal-auth.ts:346`). It reads the realm's discovery document,
 which must name a revocation and an end-session endpoint, and then revokes a random token with a
 client assertion. The realm answers `200` for a token it does not know, and `invalid_client` when
@@ -288,7 +291,7 @@ the developer API's `client` member; the page computes none of it.
 It reaches the auth-server the same way every other authenticated page does: through TanStack
 Start server functions (`apps/developer-portal/src/server/actions/consents.server.ts`), which take
 the developer's access token from the server-side session that the HttpOnly
-`__Host-qauth_portal_session` cookie names, and attach it as `Authorization: Bearer <token>`. No token or session cookie reaches the browser, and
+`__Host-qauth_portal_session` cookie names, and attach it as `Authorization: Bearer <token>`. No token reaches the page, the session cookie is HttpOnly, and
 the page sits under the `_authed` layout, so an anonymous visitor is redirected to `/login` rather
 than shown a network `401`.
 

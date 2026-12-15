@@ -263,9 +263,10 @@ migration runner, and every run provisions it once the migrations are applied:
   URI, the `authorization_code` and `refresh_token` grants, PKCE, the profile,
   and what the portal's sign-in needs: the sign-out page, the developer API's
   audience and the portal's scopes. The row keeps its id, name and an
-  operator's suspension, and the audience its tokens carried, so tokens issued
-  under it before stay valid. A second run with the same values changes
-  nothing.
+  operator's suspension. Its audience becomes the developer API's alone: the
+  one the portal's tokens carried before, so those stay valid, while any other
+  audience an operator gave the row is dropped. A second run with the same
+  values changes nothing.
 - A new deployment has no realm yet when the runner first runs: the auth server
   creates it at its first boot. The runner reports that and still exits `0`;
   run it once more after that boot, or provision through the seed manifest's
