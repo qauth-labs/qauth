@@ -271,6 +271,21 @@ export function withoutCreatePrompt(query: AuthorizeQuery): AuthorizeQuery {
   return held;
 }
 
+/**
+ * The authorization request without `prompt=select_account` (#657): once an
+ * interaction of the request finished, the account it goes on with was
+ * chosen, at the account chooser or in the sign-in its "Use another account"
+ * started, and the request is decided for that account as one with no
+ * prompt. A next interaction of it (a consent, a sign-in `max_age` or a
+ * dangerous scope asks for again) is not the chooser's.
+ */
+export function withoutSelectAccountPrompt(query: AuthorizeQuery): AuthorizeQuery {
+  if (query.prompt !== 'select_account') return query;
+  const held = { ...query };
+  delete held.prompt;
+  return held;
+}
+
 /** What the consent step shows, beside the scopes and resources the request comes to. */
 export interface ConsentStepSubject {
   /**
@@ -607,10 +622,11 @@ export async function finishAuthorization(
   reply: FastifyReply,
   finishedInteraction: FinishedAuthorization
 ): Promise<string> {
-  // A registration's request is an ordinary one from here (#640).
+  // A registration's request is an ordinary one from here (#640), and so is
+  // one whose account was chosen (#657).
   const finished = {
     ...finishedInteraction,
-    request: withoutCreatePrompt(finishedInteraction.request),
+    request: withoutSelectAccountPrompt(withoutCreatePrompt(finishedInteraction.request)),
   };
   const query = finished.request;
   const checked = await checkAuthorizationRequest(fastify, request, query);
@@ -736,8 +752,12 @@ export async function finishConsent(
   reply: FastifyReply,
   finishedConsent: FinishedConsent
 ): Promise<string> {
-  // A registration's request is an ordinary one from here (#640).
-  const finished = { ...finishedConsent, request: withoutCreatePrompt(finishedConsent.request) };
+  // A registration's request is an ordinary one from here (#640), and so is
+  // one whose account was chosen (#657).
+  const finished = {
+    ...finishedConsent,
+    request: withoutSelectAccountPrompt(withoutCreatePrompt(finishedConsent.request)),
+  };
   const query = finished.request;
   const { transaction, step, answer } = finished;
   const userId = transaction.userId;

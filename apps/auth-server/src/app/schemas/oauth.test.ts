@@ -451,6 +451,46 @@ describe('authorizeQuerySchema — max_age', () => {
 });
 
 /**
+ * OpenID Connect Core 1.0 §3.1.2.1 `prompt`: the endpoint takes one value per
+ * request, `select_account` among them (#548, #657). `none` never combines
+ * with a value that shows a page, the chooser's included: a request that
+ * sends both is refused at the edge, whatever their order (#657).
+ */
+describe('authorizeQuerySchema — prompt', () => {
+  const authorize = {
+    response_type: 'code',
+    client_id: 'c1',
+    redirect_uri: 'https://app.example.com/cb',
+    code_challenge: 'A'.repeat(43),
+    code_challenge_method: 'S256',
+  } as const;
+  const promptOf = (prompt: unknown) => authorizeQuerySchema.safeParse({ ...authorize, prompt });
+
+  it('accepts select_account, as it accepts none, login, consent and create', () => {
+    for (const value of ['select_account', 'none', 'login', 'consent', 'create']) {
+      expect(promptOf(value).data?.prompt, value).toBe(value);
+    }
+  });
+
+  it('refuses select_account combined with none, in either order', () => {
+    for (const value of [
+      'none select_account',
+      'select_account none',
+      'none  select_account',
+      'select_account+none',
+    ]) {
+      expect(promptOf(value).success, value).toBe(false);
+    }
+  });
+
+  it('refuses none combined with any other value, and a value it does not know', () => {
+    for (const value of ['none login', 'consent none', 'none create', 'none none', 'unknown', '']) {
+      expect(promptOf(value).success, value).toBe(false);
+    }
+  });
+});
+
+/**
  * RFC 9449 §10 `dpop_jkt` on `GET`/`POST /oauth/authorize` and `/ui/consent`.
  *
  * Both routes also take a JSON body, and `POST /oauth/authorize` rebuilds its

@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 
 import { PASSWORD_PROVIDER_TYPE } from '@qauth-labs/fastify-plugin-federation';
-import type { SessionAssuranceLevel } from '@qauth-labs/fastify-plugin-sessions';
+import type { BrowserSession, SessionAssuranceLevel } from '@qauth-labs/fastify-plugin-sessions';
 import type { SignInTransaction } from '@qauth-labs/fastify-plugin-sign-in-engine';
 import { ForbiddenError, InvalidRequestError } from '@qauth-labs/shared-errors';
 import type { EventDataOf, RegisteredEventType } from '@qauth-labs/shared-events';
@@ -16,11 +16,23 @@ import type { FastifyReply, FastifyRequest } from 'fastify';
 
 import { env } from '../../config/env';
 import {
+  ACCOUNT_UNAVAILABLE,
+  type AccountChoice,
+  accountChoicesOf,
+  accountChooserPersonal,
+  accountChooserStep,
+  namesSession,
+} from './account-chooser';
+import {
   addBrowserAccount,
+  type BrowserAccounts,
   createBrowserSession,
   endBrowserSession,
   endDisplacedSessions,
   forgetBrowserSessions,
+  listBrowserAccounts,
+  readBrowserAccounts,
+  selectBrowserAccount,
 } from './browser-session';
 import {
   flowBindingOf,
@@ -377,7 +389,21 @@ export type InteractionDecision =
    * epoch it finished at: 0 for a new account, the one the reset advanced
    * to for a reset.
    */
-  | { readonly kind: 'registered'; readonly userId: string; readonly sessionEpoch: number };
+  | { readonly kind: 'registered'; readonly userId: string; readonly sessionEpoch: number }
+  /**
+   * The person chose an account at the account chooser (#657): `account` is
+   * the reference the answer named. The interaction resolves it against the
+   * sessions the browser's session cookie lists now, and finishes for the
+   * one it names, as `finished` does, its transaction that session's. A
+   * reference that names no live session of the browser shows the chooser
+   * again with `account_unavailable`, or, when the browser holds no account
+   * any more, `signInStep`: the request's sign-in, in this interaction.
+   */
+  | {
+      readonly kind: 'choose_account';
+      readonly account: string;
+      readonly signInStep: () => Promise<InteractionStep>;
+    };
 
 /** What {@link answerInteraction} did. */
 export type InteractionAnswerResult =
@@ -828,6 +854,14 @@ export interface StartInteractionInput {
    * authorization request with `qauth_link`. Absent for any other.
    */
   readonly upstreamLink?: UpstreamLink;
+  /**
+   * The accounts the account chooser lists (#657), for its `select_account`
+   * step: the step's personal data is built from them once the interaction's
+   * key is made, each session id replaced by its reference
+   * (`accountChooserPersonal`), and `personal` is not read. Absent for every
+   * other step.
+   */
+  readonly accountChoices?: readonly AccountChoice[];
 }
 
 /** What {@link startInteraction} returns. */
@@ -878,8 +912,12 @@ async function createInteraction(
   ) {
     throw new Error('only an authorization or an account interaction holds an upstream link');
   }
+  if (input.accountChoices !== undefined && step.name !== SELECT_ACCOUNT_STEP) {
+    throw new Error('only the account chooser lists the browser’s accounts');
+  }
   const id = mintInteractionId();
   const secret = mintFlowSecret();
+  const csrfKey = mintCsrfKey();
   const now = Date.now();
   const draft: InteractionRecord = {
     v: INTERACTION_RECORD_VERSION,
@@ -889,13 +927,17 @@ async function createInteraction(
     ...(input.upstreamLink === undefined ? {} : { upstreamLink: input.upstreamLink }),
     step,
     ...refusalTraceOf(request, step),
-    personal: input.personal ?? {},
+    // The chooser's list (#657): references under this interaction's key.
+    personal:
+      input.accountChoices === undefined
+        ? (input.personal ?? {})
+        : accountChooserPersonal(csrfKey, input.accountChoices),
     transaction: input.transaction ?? { amr: [] },
     ...(input.carriedSession === undefined ? {} : { carriedSession: input.carriedSession }),
     ...(input.client === undefined ? {} : { client: { ...input.client } }),
     ...(input.locale === undefined ? {} : { locale: input.locale }),
     flowBinding: flowBindingOf(secret),
-    csrfKey: mintCsrfKey(),
+    csrfKey,
     signInTransaction: (input.signInTransaction ?? null) as InteractionRecord['signInTransaction'],
     revision: 0,
     createdAt: now,
@@ -1427,6 +1469,7 @@ async function shownPersonalData(
   request: FastifyRequest,
   record: InteractionRecord
 ): Promise<InteractionPersonalData> {
+  if (record.step.name === SELECT_ACCOUNT_STEP) return chooserPersonalData(request, record);
   if (record.step.name !== TOTP_SETUP_STEP) return record.personal;
   const sealed = record.signInTransaction?.totpEnrolment?.sealed;
   const userId = record.signInTransaction?.subject;
@@ -1441,6 +1484,25 @@ async function shownPersonalData(
     sealed,
   });
   return { ...record.personal, secret: display.secret, otpauth_uri: display.otpauthUri };
+}
+
+/**
+ * The account chooser's list (#657) as the browser holds its accounts now,
+ * not as the step was shown: an account signed out since, from this browser
+ * or by its sessions ending elsewhere, is no longer listed, so a page read
+ * again after a sign-out on a shared browser names nobody who left it. The
+ * references are the same as the step's, under the interaction's key. With no
+ * account left, the read gets the answer an ended interaction gets.
+ */
+async function chooserPersonalData(
+  request: FastifyRequest,
+  record: InteractionRecord
+): Promise<InteractionPersonalData> {
+  const { server } = request;
+  const accounts = await readBrowserAccounts(server, request);
+  const choices = await accountChoicesOf(server, accounts.sessions, accounts.active?.sid ?? null);
+  if (choices.length === 0) refuse(request, 'session_ended');
+  return accountChooserPersonal(record.csrfKey, choices);
 }
 
 /** The `amr` list with `added` appended, each value once. */
@@ -1486,6 +1548,11 @@ export type InteractionAnswerTarget =
  *   interaction ({@link continueInteraction}). Only while the browser session
  *   the sign-in started is live (#963): a finish after it ended gets the
  *   answer an ended interaction gets, and the interaction stays at its step.
+ * - `choose_account`: an answer to the account chooser (#657). The reference
+ *   it names is resolved against the browser's session cookie as it is now
+ *   ({@link settleAccountChoice}): a live session of the browser finishes the
+ *   interaction for that session, which the browser then acts as; anything
+ *   else writes the chooser again with `account_unavailable`.
  *
  * Each processed answer is audited (`interaction.answered`).
  *
@@ -1734,7 +1801,7 @@ async function settleAnswer(
   settled: Settlement
 ): Promise<InteractionAnswerResult> {
   const { redis } = request.server;
-  const decision = await decide(Object.freeze(stateOf(taken)));
+  let decision = await decide(Object.freeze(stateOf(taken)));
   // The engine may take a while (a password hash): an interaction that
   // expired meanwhile is not answered. The turn stays taken; the sweep reports it.
   if (interactionDeadline(taken) <= Date.now()) refuse(request, 'expired');
@@ -1747,6 +1814,37 @@ async function settleAnswer(
       step: taken.step.name,
       outcome,
     });
+
+  if (decision.kind === 'choose_account') {
+    // The account chooser's answer (#657): the account chosen, or the
+    // chooser again when it cannot be used.
+    const settledChoice = await settleAccountChoice(request, reply, taken, decision);
+    if (settledChoice.kind === 'step') {
+      decision = settledChoice;
+    } else {
+      const { accounts, session } = settledChoice;
+      // The browser acts as the account the person chose: its next request
+      // without a hint goes on with it (#548). Before the record is deleted,
+      // so a signer that cannot answer fails the answer with the turn given back.
+      await selectBrowserAccount(request.server, reply, accounts, session.sid);
+      const owned = await deleteInteraction(redis, taken, bound.idHash);
+      settled.done = true;
+      // The sweep claimed it first and reports it expired: it does not finish.
+      if (!owned) refuse(request, 'expired');
+      const secrets = nextFlowSecrets(bound.secrets, { remove: bound.secret });
+      setFlowCookie(reply, secrets, env.INTERACTION_TTL);
+      // The session chosen, as a consent's transaction holds the browser's:
+      // the choice proves no authenticator, so it adds no `amr`.
+      const chosen: InteractionTransaction = {
+        userId: session.userId,
+        sid: session.sid,
+        authTime: session.authTime,
+        amr: [],
+      };
+      await answered('finished', { ...taken, transaction: chosen });
+      return finishedOf(taken, chosen, continuationOf(taken, secrets));
+    }
+  }
 
   if (decision.kind === 'finished') {
     // The request completes under the session the sign-in started: one that
@@ -1925,6 +2023,71 @@ async function settleAnswer(
   await endReplacedSession(request, taken, session.sid);
   await endDisplacedSessions(request.server, addition);
   return { kind: 'step', view: viewOf(next) };
+}
+
+/**
+ * Resolve an answer to the account chooser (#657) against the browser as it
+ * is now: the sessions its session cookie lists (`listBrowserAccounts`, which
+ * drops the ended ones from the cookie), never the list the step showed. The
+ * reference must name one of them under this interaction's key
+ * (`namesSession`), and the session is read again as a use: one that ended in
+ * between is no choice.
+ *
+ * - The account: the session, with the accounts it was found among.
+ * - Anything else (a reference of no listed session, a session that ended):
+ *   the chooser again, with `account_unavailable` and the accounts left; or,
+ *   when the browser holds none any more, the request's sign-in at its first
+ *   step, in this interaction, as `prompt=select_account` starts it for a
+ *   browser with no account. The same answer whatever the reference was.
+ *
+ * Only an authorization interaction at the chooser, in which nobody has
+ * signed in, takes a choice: an engine bug otherwise, thrown before anything
+ * is written.
+ */
+async function settleAccountChoice(
+  request: FastifyRequest,
+  reply: FastifyReply,
+  taken: AnswerableInteractionRecord,
+  decision: Extract<InteractionDecision, { kind: 'choose_account' }>
+): Promise<
+  | {
+      readonly kind: 'chosen';
+      readonly accounts: BrowserAccounts;
+      readonly session: BrowserSession;
+    }
+  | Extract<InteractionDecision, { kind: 'step' }>
+> {
+  if (
+    taken.purpose !== 'authorization' ||
+    taken.step.name !== SELECT_ACCOUNT_STEP ||
+    taken.transaction.userId !== undefined
+  ) {
+    throw new Error('only the account chooser of an authorization nobody signed in to is answered');
+  }
+  const { server } = request;
+  const accounts = await listBrowserAccounts(server, request, reply);
+  const listed = accounts.sessions.find((session) =>
+    namesSession(taken.csrfKey, session.sid, decision.account)
+  );
+  if (listed !== undefined) {
+    // Read again as a use: the listing read it without one.
+    const used = await server.sessionService.get({ realmId: taken.realmId, sid: listed.sid });
+    if (used !== null && used.userId === listed.userId) {
+      return { kind: 'chosen', accounts, session: used };
+    }
+  }
+  const left = accounts.sessions.filter((session) => session.sid !== listed?.sid);
+  const active =
+    accounts.active?.sid === listed?.sid ? (left[0]?.sid ?? null) : accounts.active?.sid;
+  const choices = await accountChoicesOf(server, left, active ?? null);
+  if (choices.length === 0) {
+    return { kind: 'step', step: await decision.signInStep(), personal: {} };
+  }
+  return {
+    kind: 'step',
+    step: accountChooserStep(ACCOUNT_UNAVAILABLE),
+    personal: accountChooserPersonal(taken.csrfKey, choices),
+  };
 }
 
 /**

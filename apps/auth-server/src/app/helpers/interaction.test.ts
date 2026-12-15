@@ -495,13 +495,13 @@ afterEach(async () => {
 describe('who may read and answer an interaction (#592)', () => {
   it('lets the id alone read the step, but not the personal data, and not answer, cancel or switch', async () => {
     const owner = new Browser();
-    const id = await owner.start({ step: SELECT_ACCOUNT_STEP, personal: { accounts: ['a@x'] } });
+    const id = await owner.start({ step: IDENTIFIER, personal: { login_hint: 'a@x' } });
     const stranger = new Browser();
 
     const read = await stranger.request('GET', `${INTERACTION_API_PREFIX}/${id}`);
     expect(read.statusCode).toBe(200);
     expect(read.json()).toMatchObject({
-      step: SELECT_ACCOUNT_STEP,
+      step: IDENTIFIER,
       clientId: 'notes-app',
       revision: 0,
     });
@@ -522,9 +522,9 @@ describe('who may read and answer an interaction (#592)', () => {
     const personal = await owner.request('GET', `${INTERACTION_API_PREFIX}/${id}/personal`);
     expect(personal.statusCode).toBe(200);
     expect(personal.json()).toEqual({
-      step: SELECT_ACCOUNT_STEP.name,
-      data: { accounts: ['a@x'] },
-      current: SELECT_ACCOUNT_STEP,
+      step: IDENTIFIER.name,
+      data: { login_hint: 'a@x' },
+      current: IDENTIFIER,
     });
     expect((await owner.answer(id, 0, { kind: 'step', step: PASSWORD_STEP })).statusCode).toBe(200);
   });
@@ -534,8 +534,8 @@ describe('who may read and answer an interaction (#592)', () => {
     const browserB = new Browser();
     await browserA.start();
     const idB = await browserB.start({
-      step: SELECT_ACCOUNT_STEP,
-      personal: { accounts: ['b@x'] },
+      step: IDENTIFIER,
+      personal: { login_hint: 'b@x' },
     });
 
     expect(

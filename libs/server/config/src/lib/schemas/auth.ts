@@ -396,6 +396,18 @@ export const authEnvSchema = z.object({
   CEREMONY_APP_DEPLOYED: strictBoolean(false),
 
   /**
+   * Whether `/oauth/authorize` answers `prompt=select_account`, while
+   * `INTERACTION_UI_ENABLED` is on, with the account chooser: the Interaction
+   * API's `select_account` step (#657, ADR-019 Decision 3), which discovery's
+   * `prompt_values_supported` then lists. Off (the default), the prompt
+   * starts the request's sign-in, as before the chooser: the bundled ceremony
+   * app has no screen for that step yet (#658) and would show its error page
+   * at it. Temporary: the ceremony app's chooser removes the switch. Parsed
+   * by {@link strictBoolean}.
+   */
+  ACCOUNT_CHOOSER_ENABLED: strictBoolean(false),
+
+  /**
    * Seeds a new realm's `ceremonyApp.errorPage` (#1118, ADR-019 Decision 7):
    * the path on the realm origin, under `/ui/`, of the ceremony app's page
    * for the endings that leave no interaction to show. The auth server reads

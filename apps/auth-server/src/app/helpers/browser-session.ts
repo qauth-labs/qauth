@@ -460,13 +460,43 @@ async function accountsOfCookie(
   contents: SessionCookieContents,
   reply: FastifyReply
 ): Promise<BrowserAccounts> {
-  const sessions = await liveListedSessions(fastify, realmId, contents);
-  const active =
-    sessions.find((session) => session.sid === contents.activeSessionId) ?? sessions[0] ?? null;
+  const { sessions, active } = await liveAccountsOf(fastify, realmId, contents);
   const unchanged =
     sessions.length === contents.sessionIds.length && active?.sid === contents.activeSessionId;
   if (!unchanged) await writeBrowserAccounts(fastify, reply, realmId, sessions, active?.sid);
   return { realmId, sessions, active };
+}
+
+/** The live sessions a verified cookie lists, and the active one: the one it names, else the first. */
+async function liveAccountsOf(
+  fastify: FastifyInstance,
+  realmId: string,
+  contents: SessionCookieContents
+): Promise<BrowserAccounts> {
+  const sessions = await liveListedSessions(fastify, realmId, contents);
+  const active =
+    sessions.find((session) => session.sid === contents.activeSessionId) ?? sessions[0] ?? null;
+  return { realmId, sessions, active };
+}
+
+/**
+ * The browser's accounts in the request's realm, as {@link listBrowserAccounts}
+ * finds them, for a request that answers with no cookie: nothing is written,
+ * and a cookie that does not verify lists nothing. The account chooser's list
+ * (#657) is read so, each time the page reads it.
+ *
+ * @throws the signer's error when the realm's cookie keys cannot be read
+ */
+export async function readBrowserAccounts(
+  fastify: FastifyInstance,
+  request: FastifyRequest
+): Promise<BrowserAccounts> {
+  const realmId = requestRealm(request).id;
+  const raw = readCookie(request, SESSION_COOKIE_NAME);
+  if (raw === undefined) return { realmId, sessions: [], active: null };
+  const { contents } = await inspectSessionCookie(fastify, realmId, raw);
+  if (contents === null) return { realmId, sessions: [], active: null };
+  return liveAccountsOf(fastify, realmId, contents);
 }
 
 /**

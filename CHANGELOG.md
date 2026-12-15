@@ -226,6 +226,34 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the same for everyone. The identifier step's published answer schema
   accepts the switch answer, which carries no `login_hint`.
 
+- **The account chooser for `prompt=select_account`** ([#657], ADR-019
+  Decision 3, ADR-020 §3). With `INTERACTION_UI_ENABLED` and the new
+  experimental switch `ACCOUNT_CHOOSER_ENABLED` on, the
+  authorization endpoint answers `prompt=select_account` with an interaction
+  at the `select_account` step, which lists every account the browser holds
+  a live session for, one or several, the one it acts as first. The list is
+  the step's personal data, read only with the flow cookie and as the
+  browser holds its accounts at that read: each account by
+  its sign-in identifier (else its `sub`), whether the browser acts as it,
+  and an opaque reference derived from the session id under the
+  interaction's own key, never a session id or a token. An answer names a
+  reference, which the server resolves against the sessions the browser's
+  session cookie lists when the answer arrives: the account's session is
+  used, with no password asked, the request goes on for it, and the browser
+  acts as it from then on; a reference the list never held, or an account
+  signed out since, shows the chooser again with `account_unavailable` while
+  the browser holds another account; with none left, it starts the sign-in.
+  "Use another account" is the step's `identifier` alternative, the switch
+  to the request's sign-in, which ends no session. A browser with no account
+  starts at the sign-in. Discovery's `prompt_values_supported` lists
+  `select_account` while the chooser is served. The server-rendered
+  pages still lead `prompt=select_account` to the sign-in page. The switch
+  is off by default, and the prompt then starts the sign-in as before: the
+  bundled ceremony app has no screen for this step until its chooser
+  ([#658]) ships, which removes the switch. Turn it on only with a ceremony
+  app of your own that shows the step. The flow graph `core.select-account`
+  draws it.
+
 - **QAuth logs the TLS key exchange each realm's SMTP relay negotiates**
   ([#1210], ADR-005). Since [#1188] an SMTP connection offers the hybrid
   post-quantum X25519MLKEM768 first, but the mail library opened and

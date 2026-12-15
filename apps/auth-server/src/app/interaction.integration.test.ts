@@ -313,14 +313,14 @@ describe('the interaction record and the flow cookie (#592, real containers)', (
     const app = await boot();
     const owner = new Browser(app);
     const id = await owner.start({
-      step: SELECT_ACCOUNT_STEP,
-      personal: { accounts: ['owner@x'] },
+      step: IDENTIFIER_STEP,
+      personal: { login_hint: 'owner@x' },
     });
     const holderOfId = new Browser(app);
 
     const read = await holderOfId.read(id);
     expect(read.statusCode).toBe(200);
-    expect(read.json()).toMatchObject({ step: SELECT_ACCOUNT_STEP, revision: 0 });
+    expect(read.json()).toMatchObject({ step: IDENTIFIER_STEP, revision: 0 });
     expect(read.body).not.toContain('owner@x');
     expect((await holderOfId.personal(id)).statusCode).toBe(410);
     expect((await holderOfId.answer(id, 0, { kind: 'finished' })).statusCode).toBe(410);
@@ -328,9 +328,9 @@ describe('the interaction record and the flow cookie (#592, real containers)', (
 
     // The owner's cookie opens both, and its interaction was not touched.
     expect((await owner.personal(id)).json()).toEqual({
-      step: SELECT_ACCOUNT_STEP.name,
-      data: { accounts: ['owner@x'] },
-      current: SELECT_ACCOUNT_STEP,
+      step: IDENTIFIER_STEP.name,
+      data: { login_hint: 'owner@x' },
+      current: IDENTIFIER_STEP,
     });
     expect((await owner.answer(id, 0, { kind: 'step', step: CONSENT_STEP })).statusCode).toBe(200);
     expect(decided).toHaveLength(1);
@@ -342,8 +342,8 @@ describe('the interaction record and the flow cookie (#592, real containers)', (
     const browserB = new Browser(app);
     await browserA.start();
     const idB = await browserB.start({
-      step: SELECT_ACCOUNT_STEP,
-      personal: { accounts: ['b@x'] },
+      step: IDENTIFIER_STEP,
+      personal: { login_hint: 'b@x' },
     });
 
     expect((await browserA.personal(idB)).statusCode).toBe(410);

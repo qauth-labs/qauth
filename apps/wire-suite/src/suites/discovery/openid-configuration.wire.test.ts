@@ -107,9 +107,11 @@ describe('[GET /.well-known/openid-configuration] OpenID Connect Prompt Create 1
 
     expect(Array.isArray(values)).toBe(true);
     expect(values).toEqual(expect.arrayContaining(['none', 'login', 'consent']));
-    // `create` is listed only while the realm allows sign-up.
+    // `create` is listed only while the realm allows sign-up, and
+    // `select_account` only while the Interaction API serves the account
+    // chooser (OpenID Connect Core 1.0 §3.1.2.1).
     for (const value of values as unknown[]) {
-      expect(['none', 'login', 'consent', 'create']).toContain(value);
+      expect(['none', 'login', 'consent', 'create', 'select_account']).toContain(value);
     }
   });
 });

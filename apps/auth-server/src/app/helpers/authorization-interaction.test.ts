@@ -57,6 +57,7 @@ import {
   registrationInteractionStart,
   switchedSignInStep,
   withoutCreatePrompt,
+  withoutSelectAccountPrompt,
 } from './authorization-interaction';
 import type { InteractionRequest, InteractionStep } from './interaction-record';
 
@@ -903,6 +904,35 @@ describe('finishAuthorization', () => {
     expect(continueInteraction).not.toHaveBeenCalled();
   });
 
+  it('decides a request whose account was chosen (#657) for that session, as one with no prompt', async () => {
+    decideAuthorization.mockResolvedValue({
+      kind: 'code',
+      location: 'https://notes.example.com/cb',
+    });
+    const chosen = { userId: 'user-1', sid: 'sid-1', authTime: SESSION.authTime, amr: [] };
+
+    await finishAuthorization(fastify, request, reply, {
+      ...finished(chosen),
+      request: { ...REQUEST, prompt: 'select_account' } as InteractionRequest,
+    });
+
+    // A next interaction of the request (a consent, a sign-in asked for
+    // again) is not the chooser's.
+    expect(checkAuthorizationRequest).toHaveBeenCalledWith(fastify, request, REQUEST);
+    expect(liveBrowserSession).toHaveBeenCalledWith(fastify, REALM.id, 'sid-1', 'user-1');
+    expect(decideAuthorization).toHaveBeenCalledWith(fastify, request, TARGET, REQUEST, SESSION);
+  });
+
+  it('drops prompt=select_account and nothing else (#657)', () => {
+    expect(
+      withoutSelectAccountPrompt({ ...REQUEST, prompt: 'select_account' } as InteractionRequest)
+    ).toEqual(REQUEST);
+    for (const prompt of ['login', 'consent', 'create', 'none'] as const) {
+      const held = { ...REQUEST, prompt } as InteractionRequest;
+      expect(withoutSelectAccountPrompt(held)).toBe(held);
+    }
+  });
+
   it('decides with no session when nobody signed in, or the session is no longer live', async () => {
     decideAuthorization.mockResolvedValue({ kind: 'sign_in' });
     liveBrowserSession.mockResolvedValue(null);
@@ -1430,6 +1460,13 @@ describe('finishConsent', () => {
     ).rejects.toThrow('a consent interaction is for a signed-in user');
     expect(checkAuthorizationRequest).not.toHaveBeenCalled();
     expectNothingGranted();
+  });
+
+  it('checks a request whose account was chosen (#657) as one with no prompt', async () => {
+    await decide(answered({ query: { prompt: 'select_account' } }));
+
+    expect(checkAuthorizationRequest).toHaveBeenCalledOnce();
+    expect(checkAuthorizationRequest.mock.calls[0]?.[2]).not.toHaveProperty('prompt');
   });
 
   describe('allow', () => {

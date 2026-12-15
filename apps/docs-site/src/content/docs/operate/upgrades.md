@@ -2810,8 +2810,15 @@ sees:
   `id_token_hint` issued to the client names, among the browser's accounts.
   `prompt=none` with several accounts signed in and no hint is answered
   `account_selection_required`, and a hint that names no signed-in account
-  `login_required`. `prompt=select_account` is accepted and leads to the
-  sign-in page; discovery does not list it.
+  `login_required`. `prompt=select_account` is accepted. With the
+  Interaction API on and the experimental switch `ACCOUNT_CHOOSER_ENABLED`
+  set, it shows the account chooser
+  ([#657](https://github.com/qauth-labs/qauth/issues/657)) and discovery
+  lists it; otherwise it leads to the sign-in and discovery does not list
+  it. The switch is off by default: the bundled ceremony app shows the
+  chooser once its screen ships
+  ([#658](https://github.com/qauth-labs/qauth/issues/658)), and has no
+  screen for that step until then.
 - **A sign-out ends only the sessions it names.** RP-initiated logout with a
   valid `id_token_hint` ends the one session the hint names by its `sid`; the
   account's sessions in other browsers stay signed in. The hosted account
