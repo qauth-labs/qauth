@@ -127,11 +127,25 @@ describe('REMOVED_CONFIG_KEYS', () => {
     }
   });
 
-  it('holds the two private-address switches and the two PQC delivery settings', () => {
+  it('holds the two private-address switches, the two PQC delivery settings and the two portal session settings', () => {
     expect(REMOVED_CONFIG_KEYS.map(({ name }) => name)).toEqual([
       ...SWITCHES,
       'PQC_SELF_CONTAINED_ACK',
       'PQC_TOKEN_DELIVERY',
+      'PORTAL_SESSION_SECRET',
+      'PORTAL_SESSION_TTL',
     ]);
   });
+});
+
+describe('the developer portal session settings (#710)', () => {
+  it.each(['PORTAL_SESSION_SECRET', 'PORTAL_SESSION_TTL'])(
+    'refuses %s, naming what the portal does now',
+    (name) => {
+      const refuse = () => refuseRemovedKeys({ [name]: 'set' });
+      expect(refuse).toThrow(`${name} was removed in 0.3.0 and is set.`);
+      expect(refuse).toThrow('developer portal');
+      expect(refuse).toThrow(`Unset ${name}.`);
+    }
+  );
 });

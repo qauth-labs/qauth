@@ -631,9 +631,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   runner with the system client's settings. Without the three settings the
   portal starts with sign-in not set up. With them, it checks the system
   client's row before it listens and refuses to start when the row does not
-  take its key. `PORTAL_SESSION_SECRET` and `PORTAL_SESSION_TTL` are no
-  longer read; a portal session lasts 8 hours at most, and every developer
-  signs in once more after the upgrade. The session store is in memory: a
+  take its key or does not list its callback. `PORTAL_SESSION_SECRET` and
+  `PORTAL_SESSION_TTL` are removed: unset them, as an auth server whose
+  environment still sets either refuses to start, naming it. A portal session
+  lasts 8 hours at most, and every developer signs in once more after the
+  upgrade. The session store is in memory: a
   portal of more than one instance needs sticky sessions.
 
 - **An unclaimed account ends at the first mailbox proof** ([#641], ADR-017
