@@ -12,7 +12,7 @@
       "executor": "nx:run-commands",
       "continuous": true,
       "metadata": {
-        "description": "Vite dev server with HMR + SSR (TanStack Start) on the vite.config.mts port (3000). Reads AUTH_SERVER_URL + PORTAL_SESSION_SECRET from the environment for the server functions."
+        "description": "Vite dev server with HMR + SSR (TanStack Start) on the vite.config.mts port (3000). Reads AUTH_SERVER_URL from the environment for the server functions, and the sign-in settings (PORTAL_ISSUER, PORTAL_CLIENT_KEY_FILE, PORTAL_URL; all three or none) for the redirect sign-in."
       },
       "options": {
         "command": "vite dev",
@@ -24,7 +24,7 @@
       "continuous": true,
       "dependsOn": ["build"],
       "metadata": {
-        "description": "Serve the production build. The build emits a self-listening Node server (src/node-entry.ts, on srvx) with deps bundled, so this is just `node server/index.mjs` (mirrors the Docker entrypoint). Honours PORT (default 3000); requires AUTH_SERVER_URL + PORTAL_SESSION_SECRET."
+        "description": "Serve the production build. The build emits a self-listening Node server (src/node-entry.ts, on srvx) with deps bundled, so this is just `node server/index.mjs` (mirrors the Docker entrypoint). Honours PORT (default 3000); requires AUTH_SERVER_URL. With PORTAL_ISSUER, PORTAL_CLIENT_KEY_FILE and PORTAL_URL set, it checks the system client's row before it listens and refuses to start on any other row shape."
       },
       "options": {
         "command": "node dist/apps/developer-portal/server/index.mjs"

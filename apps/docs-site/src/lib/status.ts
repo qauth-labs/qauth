@@ -351,6 +351,13 @@ export const FEATURE_STATUS: FeatureStatus[] = [
       "A client's live refresh families and the browser sessions signed in to it are listed, each user by an opaque id and the profile's display name, which a developer sees only when the user shared their profile with the client, never a token, a hash or an address (#625). One family is revoked, after which its refresh token answers `invalid_grant`; one session ends for that client only, which is told by back-channel logout while the user stays signed in to other clients; or all of them at once. The developer API and the portal's Sessions section manage a developer's own clients, where revoking all needs the client's `client_id` typed; the admin API manages every client of a realm, where revoking all is a security operation that runs once approved.",
   },
   {
+    id: 'developer-portal-sign-in',
+    feature: 'Developer portal sign-in',
+    state: 'shipped',
+    summary:
+      "The developer portal signs a developer in through the realm's `/oauth/authorize` as the system client, a `private_key_jwt` client with the `web_redirect` profile, with PKCE, `state` and `nonce`, and redeems the code with a client assertion (#710, ADR-017 phase F0). It keeps the tokens on its server, refreshes the access token there, and leaves the browser a session id alone; signing out revokes the refresh token and ends the realm's session through the end-session endpoint. The migration runner provisions the system client with the portal's callback, sign-out page, the developer API's audience and the portal's scopes, and the portal refuses to start when the row does not take its key.",
+  },
+  {
     id: 'provider-plugins',
     feature: 'First-party provider plugins',
     state: 'shipped',

@@ -1,6 +1,6 @@
 # Developer Portal
 
-TanStack Start application that lets QAuth users register, verify their email, log in, and manage OAuth consent grants.
+TanStack Start application that lets QAuth users register, verify their email, sign in, and manage their OAuth clients and consent grants.
 
 > For the user-facing guide to this app — the session model, every flow, and an honest account of
 > where it's still thin — see the [Portal guide](https://docs.qauth.dev/portal/guide/) on the docs
@@ -9,17 +9,48 @@ TanStack Start application that lets QAuth users register, verify their email, l
 
 ## Architecture
 
-The portal owns its own session via an HttpOnly signed cookie `__Host-qauth_portal_session`. The cookie carries `{ accessToken, refreshToken, expiresAt }` signed with HMAC-SHA256. TanStack Start server functions are the only callers of auth-server endpoints — tokens never enter the browser.
+The portal signs developers in through the realm's `/oauth/authorize` as the
+system client: a `private_key_jwt` client with the `web_redirect` first-party
+profile (ADR-017 phase F0 and Decision 12). It is a backend for frontend
+(ADR-019 Decision 3), built on `@qauth-labs/node`:
+
+- `GET /auth/login` sends the browser to `/oauth/authorize` with PKCE, `state`
+  and `nonce`, taking the endpoint from the realm's discovery document.
+- `GET /auth/callback` checks `state` and `iss`, redeems the code at
+  `/oauth/token` with a client assertion, keeps the tokens in the server's
+  session store and sets `__Host-qauth_portal_session`, an HttpOnly cookie that
+  holds the session id and nothing else.
+- Server functions take the access token from that session, refreshing it on
+  the server when it is due. No token reaches the browser.
+- `POST /auth/logout` (same origin only) revokes the refresh token at
+  `/oauth/revoke` with a client assertion, clears the cookie and sends the
+  browser to the realm's end-session endpoint, which returns it to `/login`.
+
+The session store is in memory: a portal of more than one instance needs
+sticky sessions, and a restart signs everyone out. Sessions last 8 hours at
+most, and end sooner if the realm stops refreshing them.
 
 ## Environment variables
 
-| Variable                | Required | Default | Description                                                                                    |
-| ----------------------- | -------- | ------- | ---------------------------------------------------------------------------------------------- |
-| `AUTH_SERVER_URL`       | Yes      | —       | Base URL the **server** uses to reach auth-server (e.g. `http://localhost:3000`)               |
-| `VITE_AUTH_SERVER_URL`  | Yes      | —       | Base URL the **browser** uses (e.g. `http://localhost:3000`); build-time inlined               |
-| `PORTAL_SESSION_SECRET` | Yes      | —       | 32+ char random secret for signing the session cookie                                          |
-| `PORTAL_SESSION_TTL`    | No       | `900`   | Session cookie lifetime in seconds                                                             |
-| `PORTAL_TRUST_PROXY`    | No       | —       | Proxy in front of the portal allowed to report the client address; single IPs, comma-separated |
+| Variable                 | Required | Default  | Description                                                                                     |
+| ------------------------ | -------- | -------- | ----------------------------------------------------------------------------------------------- |
+| `AUTH_SERVER_URL`        | Yes      | —        | Base URL the **server** uses to reach auth-server (e.g. `http://localhost:3000`)                |
+| `VITE_AUTH_SERVER_URL`   | Yes      | —        | Base URL the **browser** uses (e.g. `http://localhost:3000`); build-time inlined                |
+| `PORTAL_ISSUER`          | Sign-in  | —        | The issuer of the realm the system client is in: `https`, or `http` on a loopback host          |
+| `PORTAL_CLIENT_KEY_FILE` | Sign-in  | —        | File holding the system client's private JWK, with its `alg`                                    |
+| `PORTAL_URL`             | Sign-in  | —        | The portal's public origin: callback `<origin>/auth/callback`, sign-out return `<origin>/login` |
+| `PORTAL_CLIENT_ID`       | No       | `system` | The system client's `client_id`: the auth server's `SYSTEM_CLIENT_ID`                           |
+| `PORTAL_TRUST_PROXY`     | No       | —        | Proxy in front of the portal allowed to report the client address; single IPs, comma-separated  |
+
+The three sign-in variables go together, all or none. With none, the portal
+starts with sign-in not set up, and its sign-in page says so. With them, it
+checks the system client's row before it listens: it reads the realm's
+discovery document, then revokes a random token with a client assertion. If
+the row does not take the portal's key (another key, another authentication
+method, no such client), the portal refuses to start. The migration runner
+provisions the row (`SYSTEM_CLIENT_REDIRECT_URI` and `SYSTEM_CLIENT_JWKS` or
+`SYSTEM_CLIENT_JWKS_URI`) with the callback, the sign-out page, the developer
+API's audience and the scopes the portal signs in with.
 
 The portal itself listens on **3001**; auth-server is on **3000**. Both URL
 variables point at auth-server, never at the portal.
@@ -35,9 +66,13 @@ See `.env.example` at the repo root for sample values.
 
 All server-only code lives under `src/server/`:
 
-- `config.ts` — env var validation (throws at startup if required vars are missing)
+- `config.ts` — `AUTH_SERVER_URL` validation (throws at startup if it is missing)
+- `settings.ts` — the sign-in settings and the client key file
+- `portal-auth.ts` — sign-in, callback, sign-out and the server-side session (`@qauth-labs/node`)
+- `startup-check.ts` — the system client's row check before the server listens
+- `sign-in-routes.ts` — answers `/auth/login`, `/auth/callback` and `/auth/logout` (`src/routes/auth/`)
+- `sign-in-limit.ts`, `ip-address.ts` — the per-address limit on starting a sign-in
 - `trust-proxy.ts` — parses `PORTAL_TRUST_PROXY` for the srvx server in `src/node-entry.ts` (an invalid value stops it at startup)
-- `session-cookie.ts` — HMAC-SHA256 sign/verify helpers for the portal session cookie
 - `auth-server-client.ts` — typed `fetch` wrappers for each auth-server endpoint, always returning `Result<T>` (never throws)
 - `actions/` — TanStack Start server functions (`createServerFn`) consumed by route files
 
