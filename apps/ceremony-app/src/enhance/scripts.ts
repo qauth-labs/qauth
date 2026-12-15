@@ -1,3 +1,5 @@
+import adminEnrolmentScript from './admin-enrolment.js?url';
+import approvalScript from './approval.js?url';
 import challengeScript from './challenge.js?url';
 import challengeFrameScript from './challenge-frame.js?url';
 import copyScript from './copy.js?url';
@@ -251,3 +253,50 @@ export const RECOVERY_CODES_SCRIPT_URL: string = recoveryCodesScript;
  * it with no nonce, and it asks nothing of any other host.
  */
 export const PASSKEY_SCRIPT_URL: string = passkeyScript;
+
+/**
+ * The URL of the approval page's script (`approval.js`), named in the head of
+ * the `approval` step's page alone, after the sign-in and the passkey scripts
+ * (#622). What it does:
+ *
+ * - It draws the request from the step's personal data, which the sign-in
+ *   script read with the flow cookie and keeps as `window.qauthPersonal`: the
+ *   operation's headline, its id and its lines, each line from the page's
+ *   template (`data-approval-field`), a change's value beside the one it
+ *   replaces and an empty value as the page's "(empty)". Every string is set
+ *   as text (`textContent`), never as markup. The requester's note goes in
+ *   its own quotation (`data-approval-note`), captioned as the requester's
+ *   words and apart from the operation; whether the reader filed the request
+ *   (`ownRequest`) and how many approvals it needs and holds choose which of
+ *   the page's lines show. Then it shows the operation, hides the note that
+ *   says JavaScript shows it, and enables "Approve with a passkey", which the
+ *   server drew disabled: no approval is given for an operation the page did
+ *   not show. A read that brought no operation shows the page's error state
+ *   (`data-approval-failed`) and leaves the button disabled.
+ * - It counts the request's expiry down in whole minutes, in the page's
+ *   language (`Intl.RelativeTimeFormat`), from the `<time>` the server drew
+ *   with the interaction's `expiresAt`. Once it passes, it hides that line,
+ *   shows the expired state (`data-approval-expired`) and disables "Approve".
+ *
+ * The passkey script runs the ceremony and the sign-in script sends the
+ * answer, as on every passkey page. "Decline" and "Decide later" are plain
+ * forms. A file of the realm origin, so the proxy's `script-src 'self'` runs
+ * it, and it asks nothing of any host.
+ */
+export const APPROVAL_SCRIPT_URL: string = approvalScript;
+
+/**
+ * The URL of the admin enrolment page's script (`admin-enrolment.js`), named
+ * in the head of `/ui/admin-enrolment` alone (#622). It reads the token of the
+ * URL's fragment (`#token=…`), which no request carries, and takes the
+ * fragment out of the address bar and the history entry
+ * (`history.replaceState`), so the token is neither shown nor kept for
+ * "back". It hides the note that says the page needs JavaScript; a token
+ * that is missing, or holds anything but base64url characters, shows the
+ * incomplete-link message (`data-enrolment-missing`) and nothing else. Else
+ * it puts the token in the start form's hidden `token` and shows the form.
+ * It never submits it: the person presses "Continue", so a link scanner that
+ * runs the page's scripts starts nothing. The form posts as plain HTML to the
+ * auth server's start, on the realm origin.
+ */
+export const ADMIN_ENROLMENT_SCRIPT_URL: string = adminEnrolmentScript;

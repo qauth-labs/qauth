@@ -471,7 +471,7 @@ describe('the error page', () => {
   });
 });
 
-describe('the error page’s codes (#708)', () => {
+describe('the error page’s codes (#708, #622)', () => {
   const SENT = '7f3a9c1e-2b4d-4e6f-8a0b-1c2d3e4f5a6b';
   const english = translatorFor('en');
 
@@ -493,8 +493,19 @@ describe('the error page’s codes (#708)', () => {
     ['code=logout_finished&signed_out=true&accounts=one', 'signed-out'],
     ['code=logout_finished', 'nothing-to-continue'],
     ['code=logout_finished&signed_out=maybe', 'nothing-to-continue'],
-    ['code=admin_enrolment_finished&enrolled=true', 'nothing-to-continue'],
-    ['code=approval_finished&result=approved', 'nothing-to-continue'],
+    ['code=approval_finished&result=approved', 'approval-approved'],
+    ['code=approval_finished&result=denied', 'approval-denied'],
+    ['code=approval_finished&result=cancelled', 'approval-cancelled'],
+    ['code=approval_finished&result=refused', 'nothing-to-continue'],
+    ['code=approval_finished', 'nothing-to-continue'],
+    ['code=approval_refused&signed_in=true', 'approval-refused'],
+    ['code=approval_refused', 'approval-refused'],
+    ['code=approval_refused&signed_in=false', 'approval-sign-in'],
+    ['code=admin_enrolment_finished&enrolled=true', 'admin-enrolled'],
+    ['code=admin_enrolment_finished&enrolled=false', 'admin-enrolment-cancelled'],
+    ['code=admin_enrolment_finished', 'nothing-to-continue'],
+    ['code=admin_enrolment_finished&enrolled=yes', 'nothing-to-continue'],
+    ['code=admin_enrolment_refused', 'admin-enrolment-refused'],
     ['code=no_such_code', 'nothing-to-continue'],
     ['', 'nothing-to-continue'],
   ];

@@ -5,11 +5,13 @@ import type { PageBrand } from '../brand';
 import { CeremonyShell } from './ceremony-shell';
 
 /**
- * The error and info pages of the ceremony app, each with its own text. The
- * last seven are the endings the realm's error page (`/ui/error`) shows by
- * the code and the facts the auth server sends (#708, #1374): a refused
- * authorization request (`invalid-request`, `client`), one over the rate
- * limit (`too-many-requests`), a refused sign-out, and how a sign-out ended.
+ * The error and info pages of the ceremony app, each with its own text. From
+ * `invalid-request` on, they are the endings the realm's error page
+ * (`/ui/error`) shows by the code and the facts the auth server sends (#708,
+ * #1374, #622): a refused authorization request (`invalid-request`,
+ * `client`), one over the rate limit (`too-many-requests`), a refused
+ * sign-out, how a sign-out ended, how an approval ended or why its link was
+ * refused, and how an admin enrolment ended or that its link was refused.
  */
 export type CeremonyErrorKind =
   | 'qauth-cookie'
@@ -26,7 +28,15 @@ export type CeremonyErrorKind =
   | 'signed-out'
   | 'signed-out-all'
   | 'signed-out-one'
-  | 'signed-in';
+  | 'signed-in'
+  | 'approval-approved'
+  | 'approval-denied'
+  | 'approval-cancelled'
+  | 'approval-refused'
+  | 'approval-sign-in'
+  | 'admin-enrolled'
+  | 'admin-enrolment-cancelled'
+  | 'admin-enrolment-refused';
 
 export interface ErrorText {
   readonly title: string;
@@ -89,8 +99,7 @@ export function errorText(t: Translator['t'], kind: CeremonyErrorKind, host?: st
         action: t('ceremony.error.unknown-step.action'),
       };
     // The realm's error page (`/ui/error`) for a code it has no text of its
-    // own for, as the contract allows: an admin enrolment's and an
-    // approval's endings, and a code or facts it does not know.
+    // own for, as the contract allows: a code or facts it does not know.
     case 'nothing-to-continue':
       return {
         title: t('ceremony.error.nothing-to-continue.title'),
@@ -155,6 +164,62 @@ export function errorText(t: Translator['t'], kind: CeremonyErrorKind, host?: st
         title: t('ceremony.error.signed-in.title'),
         description: t('ceremony.error.signed-in.description'),
         action: t('ceremony.error.signed-in.action'),
+      };
+    // How an approval ended (#622): the query is display data anyone can
+    // write, so each page says what its code claims and nothing more.
+    case 'approval-approved':
+      return {
+        title: t('ceremony.error.approval-approved.title'),
+        description: t('ceremony.error.approval-approved.description'),
+        action: t('ceremony.error.approval-approved.action'),
+      };
+    case 'approval-denied':
+      return {
+        title: t('ceremony.error.approval-denied.title'),
+        description: t('ceremony.error.approval-denied.description'),
+        action: t('ceremony.error.approval-denied.action'),
+      };
+    case 'approval-cancelled':
+      return {
+        title: t('ceremony.error.approval-cancelled.title'),
+        description: t('ceremony.error.approval-cancelled.description'),
+        action: t('ceremony.error.approval-cancelled.action'),
+      };
+    // An approval link that decided nothing: one page whatever the reason,
+    // so an approval id cannot be probed; only a browser with no session is
+    // told to sign in first.
+    case 'approval-refused':
+      return {
+        title: t('ceremony.error.approval-refused.title'),
+        description: t('ceremony.error.approval-refused.description'),
+        action: t('ceremony.error.approval-refused.action'),
+      };
+    case 'approval-sign-in':
+      return {
+        title: t('ceremony.error.approval-sign-in.title'),
+        description: t('ceremony.error.approval-sign-in.description'),
+        action: t('ceremony.error.approval-sign-in.action'),
+      };
+    // How an admin enrolment ended (#622): the account's passkey is stored,
+    // with the 7 days before it may approve another admin's request, or the
+    // person cancelled; or the link registered nothing, whatever the reason.
+    case 'admin-enrolled':
+      return {
+        title: t('ceremony.error.admin-enrolled.title'),
+        description: t('ceremony.error.admin-enrolled.description'),
+        action: t('ceremony.error.admin-enrolled.action'),
+      };
+    case 'admin-enrolment-cancelled':
+      return {
+        title: t('ceremony.error.admin-enrolment-cancelled.title'),
+        description: t('ceremony.error.admin-enrolment-cancelled.description'),
+        action: t('ceremony.error.admin-enrolment-cancelled.action'),
+      };
+    case 'admin-enrolment-refused':
+      return {
+        title: t('ceremony.error.admin-enrolment-refused.title'),
+        description: t('ceremony.error.admin-enrolment-refused.description'),
+        action: t('ceremony.error.admin-enrolment-refused.action'),
       };
   }
 }

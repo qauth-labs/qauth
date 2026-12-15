@@ -1,4 +1,5 @@
 import {
+  APPROVAL_SCRIPT_URL,
   CHALLENGE_SCRIPT_URL,
   HOSTED_CHALLENGE_SCRIPT_URL,
   PASSKEY_SCRIPT_URL,
@@ -7,6 +8,8 @@ import {
   SIGN_IN_SCRIPT_URL,
   SIGN_OUT_SCRIPT_URL,
 } from '../enhance/scripts';
+import { ADMIN_ENROLMENT_STEP } from './admin-enrolment/steps';
+import { APPROVAL_STEP } from './approval/steps';
 import { CONSENT_STEP } from './consent/steps';
 import { LOGOUT_CONFIRM_STEP } from './logout/steps';
 import { RECOVERY_CODE_STEP, RECOVERY_CODES_STEP } from './recovery/steps';
@@ -31,7 +34,10 @@ import { TOTP_SETUP_STEP } from './totp/steps';
  * reset's own (#645): "Forgot password" and the factor page, whose answers
  * show a throttled answer's wait; and the TOTP screens (#654): the account
  * they name, the set-up's key as text, and a throttled answer's wait; and
- * the account set-up's (#1388): the address its password is for.
+ * the account set-up's (#1388): the address its password is for; and the
+ * approval's and the admin enrolment's (#622): the request an approval
+ * approves, which the approval script draws, and the user entity of the
+ * admin's first passkey; and both send their passkey's answer through it.
  *
  * Never the `recovery_codes` step's: the sign-in script reads the personal
  * data, which there takes the set's codes. Its page loads its own script.
@@ -49,6 +55,8 @@ const SIGN_IN_SCRIPT_STEPS: ReadonlySet<string> = new Set([
   TOTP_STEP,
   TOTP_SETUP_STEP,
   ACCOUNT_SETUP_STEP,
+  APPROVAL_STEP,
+  ADMIN_ENROLMENT_STEP,
 ]);
 
 /** A script the page names in its head: a file of the realm origin, deferred. */
@@ -59,13 +67,16 @@ export interface PageScript {
 
 /**
  * The steps whose pages hold a passkey control (#652): their own, the
- * account set-up's (#1388), and any page whose read offers `webauthn_get`
- * beside its step, which "Try another way" lists.
+ * account set-up's (#1388), the approval's and the admin enrolment's (#622),
+ * and any page whose read offers `webauthn_get` beside its step, which "Try
+ * another way" lists.
  */
 const PASSKEY_STEPS: ReadonlySet<string> = new Set([
   WEBAUTHN_GET_STEP,
   WEBAUTHN_CREATE_STEP,
   ACCOUNT_SETUP_STEP,
+  APPROVAL_STEP,
+  ADMIN_ENROLMENT_STEP,
 ]);
 
 /**
@@ -80,7 +91,9 @@ const PASSKEY_STEPS: ReadonlySet<string> = new Set([
  * hosted challenge's (`enhance/hosted-challenge.js`); the sign-out
  * script (`enhance/sign-out.js`) for the `logout_confirm` step; the recovery
  * codes script (`enhance/recovery-codes.js`) alone for the `recovery_codes`
- * step (#650); and none for any other. The start page's route asks for them only when the app shows a
+ * step (#650); the approval script (`enhance/approval.js`, #622) after the
+ * sign-in and passkey scripts on the `approval` step's page; and none for
+ * any other. The start page's route asks for them only when the app shows a
  * screen for the step; its error page loads the copy script alone.
  */
 export function pageScripts(
@@ -88,6 +101,13 @@ export function pageScripts(
   alternatives: readonly string[] = [],
   framesChallenge = false
 ): readonly PageScript[] {
+  if (step === APPROVAL_STEP) {
+    return [
+      { src: SIGN_IN_SCRIPT_URL, defer: true },
+      { src: PASSKEY_SCRIPT_URL, defer: true },
+      { src: APPROVAL_SCRIPT_URL, defer: true },
+    ];
+  }
   if (step === EMAIL_CODE_STEP) {
     return [
       { src: SIGN_IN_SCRIPT_URL, defer: true },

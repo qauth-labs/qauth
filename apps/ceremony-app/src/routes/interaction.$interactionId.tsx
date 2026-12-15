@@ -5,6 +5,8 @@ import { createServerOnlyFn } from '@tanstack/react-start';
 import { CeremonyError, errorTitle } from '../components/ceremony-error';
 import { StartPage } from '../components/start-page';
 import { COPY_SCRIPT_URL } from '../enhance/scripts';
+import { ADMIN_ENROLMENT_STEP } from '../screens/admin-enrolment/steps';
+import { APPROVAL_STEP } from '../screens/approval/steps';
 import { CONSENT_STEP } from '../screens/consent/steps';
 import { LOGOUT_CONFIRM_STEP } from '../screens/logout/steps';
 import { pageScripts } from '../screens/page-scripts';
@@ -44,11 +46,15 @@ export const Route = createFileRoute('/interaction/$interactionId')({
                       ? translator().t('ceremony.recovery-codes.title')
                       : loaderData.interaction.step === ACCOUNT_SETUP_STEP
                         ? translator().t('ceremony.setup.title')
-                        : isRegistrationStep(loaderData.interaction)
-                          ? translator().t('ceremony.sign-up.title')
-                          : isResetStep(loaderData.interaction)
-                            ? translator().t('ceremony.reset.title')
-                            : translator().t('ceremony.title'),
+                        : loaderData.interaction.step === APPROVAL_STEP
+                          ? translator().t('ceremony.approval.title')
+                          : loaderData.interaction.step === ADMIN_ENROLMENT_STEP
+                            ? translator().t('ceremony.admin-enrolment.title')
+                            : isRegistrationStep(loaderData.interaction)
+                              ? translator().t('ceremony.sign-up.title')
+                              : isResetStep(loaderData.interaction)
+                                ? translator().t('ceremony.reset.title')
+                                : translator().t('ceremony.title'),
       },
     ],
     // The realm's colours (`server/brand-stylesheet.ts`). Its rules lead with

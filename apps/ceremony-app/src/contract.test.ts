@@ -5,6 +5,8 @@ import { describe, expect, it } from 'vitest';
 
 import { stepShortName } from './components/ceremony-shell';
 import {
+  ADMIN_ENROLMENT_PAGE_PATH,
+  ADMIN_ENROLMENT_START_PATH,
   ANSWER_TYPE_MEMBER,
   answerPath,
   cancelPath,
@@ -83,6 +85,13 @@ describe('the ceremony app names the contract as it is', () => {
     for (const member of Object.values(ERROR_PAGE_PARAMETER)) {
       expect(Object.keys(contract.ERROR_PAGE_PARAMETERS), member).toContain(member);
     }
+  });
+
+  it('serves the admin enrolment page and posts to its start, as the contract names them', () => {
+    expect(ADMIN_ENROLMENT_PAGE_PATH).toBe(contract.ADMIN_ENROLMENT_PAGE_PATH);
+    expect(ADMIN_ENROLMENT_PAGE_PATH.startsWith(UI_PREFIX)).toBe(true);
+    expect(ADMIN_ENROLMENT_START_PATH).toBe(contract.ADMIN_ENROLMENT_START_PATH);
+    expect(ADMIN_ENROLMENT_START_PATH.startsWith(UI_PREFIX)).toBe(false);
   });
 
   it('refuses the contract’s flow cookie', () => {

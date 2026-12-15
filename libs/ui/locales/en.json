@@ -279,6 +279,102 @@
     "message": "You can close this page, or go back to the app you came from.",
     "description": "What to do, on the same page."
   },
+  "ceremony.error.approval-approved.title": {
+    "message": "Your approval is recorded",
+    "description": "The heading of the page an approval ends on once the person approved the request."
+  },
+  "ceremony.error.approval-approved.description": {
+    "message": "The admin who asked for this change can run it once it has every approval it needs.",
+    "description": "What happened, on the same page."
+  },
+  "ceremony.error.approval-approved.action": {
+    "message": "You can close this page.",
+    "description": "What to do, on the same page."
+  },
+  "ceremony.error.approval-denied.title": {
+    "message": "The request is declined",
+    "description": "The heading of the page an approval ends on once the person declined the request."
+  },
+  "ceremony.error.approval-denied.description": {
+    "message": "The change will not run with this request. The admin who asked for it can file a new one.",
+    "description": "What happened, on the same page."
+  },
+  "ceremony.error.approval-denied.action": {
+    "message": "You can close this page.",
+    "description": "What to do, on the same page."
+  },
+  "ceremony.error.approval-cancelled.title": {
+    "message": "Nothing was decided",
+    "description": "The heading of the page an approval ends on when the person left without deciding."
+  },
+  "ceremony.error.approval-cancelled.description": {
+    "message": "The request stays open until it expires.",
+    "description": "What happened, on the same page."
+  },
+  "ceremony.error.approval-cancelled.action": {
+    "message": "Open its approval link again to approve or decline it.",
+    "description": "What to do, on the same page."
+  },
+  "ceremony.error.approval-refused.title": {
+    "message": "This approval link cannot be used",
+    "description": "The heading of the page an approval link leads to when it cannot be used. The page never says why, so nobody can probe which requests exist."
+  },
+  "ceremony.error.approval-refused.description": {
+    "message": "The request may be unknown, decided already, expired or not yours to approve.",
+    "description": "What may have happened, on the same page."
+  },
+  "ceremony.error.approval-refused.action": {
+    "message": "Ask the admin who sent you the link.",
+    "description": "What to do, on the same page."
+  },
+  "ceremony.error.approval-sign-in.title": {
+    "message": "Sign in to approve",
+    "description": "The heading of the page an approval link leads to when the browser is not signed in."
+  },
+  "ceremony.error.approval-sign-in.description": {
+    "message": "Approving a request needs your admin account signed in on this site.",
+    "description": "What happened, on the same page."
+  },
+  "ceremony.error.approval-sign-in.action": {
+    "message": "Sign in to this site with your admin account, then open the approval link again.",
+    "description": "What to do, on the same page."
+  },
+  "ceremony.error.admin-enrolled.title": {
+    "message": "Your passkey is registered",
+    "description": "The heading of the page an admin enrolment ends on once the new admin account's passkey is stored."
+  },
+  "ceremony.error.admin-enrolled.description": {
+    "message": "Your admin account signs in with this passkey from now on. It has no password.",
+    "description": "What happened, on the same page."
+  },
+  "ceremony.error.admin-enrolled.action": {
+    "message": "Your account can approve another admin’s request after 7 days.",
+    "description": "What comes next, on the same page: a new admin account waits 7 days before it may approve a request another admin filed."
+  },
+  "ceremony.error.admin-enrolment-cancelled.title": {
+    "message": "The enrolment was cancelled",
+    "description": "The heading of the page an admin enrolment ends on when the person cancelled it."
+  },
+  "ceremony.error.admin-enrolment-cancelled.description": {
+    "message": "No passkey was registered.",
+    "description": "What happened, on the same page."
+  },
+  "ceremony.error.admin-enrolment-cancelled.action": {
+    "message": "The enrolment link works until it expires. Open it again to register your passkey.",
+    "description": "What to do, on the same page."
+  },
+  "ceremony.error.admin-enrolment-refused.title": {
+    "message": "This enrolment link cannot be used",
+    "description": "The heading of the page an admin enrolment link leads to when it registered nothing. The page never says why."
+  },
+  "ceremony.error.admin-enrolment-refused.description": {
+    "message": "It registered no passkey. It may have expired, been used already or be incomplete.",
+    "description": "What may have happened, on the same page."
+  },
+  "ceremony.error.admin-enrolment-refused.action": {
+    "message": "Ask the operator who enrolled you for a new link.",
+    "description": "What to do, on the same page."
+  },
   "ceremony.sign-in.identifier.heading": {
     "message": "Sign in",
     "description": "The heading of the first sign-in page, which asks for the account's email address."
@@ -583,6 +679,166 @@
     "message": "Cancel",
     "description": "A button that leaves the page without saving anything. The link the person was sent keeps working until it expires."
   },
+  "ceremony.approval.title": {
+    "message": "Review a request",
+    "description": "The title of the browser tab on the page where an admin approves or declines a security change another admin, a service account or they themselves asked for."
+  },
+  "ceremony.approval.heading": {
+    "message": "Review this request",
+    "description": "The heading of that page."
+  },
+  "ceremony.approval.lead": {
+    "message": "A security change in this service waits for your approval. Check what it does, then approve it with your passkey or decline it.",
+    "description": "Under the heading: what the page is for."
+  },
+  "ceremony.approval.requester.own": {
+    "message": "You asked for this change. Approving it confirms that the request is yours.",
+    "description": "Under the heading, when the person reading the page filed the request themselves."
+  },
+  "ceremony.approval.requester.other": {
+    "message": "Another admin, or a service account, asked for this change.",
+    "description": "Under the heading, when someone else filed the request: another admin, or an automated (service) account."
+  },
+  "ceremony.approval.pending": {
+    "message": "The details of the change show here with JavaScript on. Without it, you can only decline the request.",
+    "description": "Shown in place of the change while it is not on the page: with JavaScript off, the page cannot show it."
+  },
+  "ceremony.approval.failed.title": {
+    "message": "The change could not be shown",
+    "description": "The title of a message shown when the page could not load what the request changes."
+  },
+  "ceremony.approval.failed.description": {
+    "message": "Reload the page to try again. If it still fails, the request may have ended.",
+    "description": "Under that title."
+  },
+  "ceremony.approval.expired.title": {
+    "message": "This request has expired",
+    "description": "The title of a message shown once the request's time ran out while the page was open."
+  },
+  "ceremony.approval.expired.description": {
+    "message": "It can no longer be approved. Ask the admin who sent you the link to file it again.",
+    "description": "Under that title."
+  },
+  "ceremony.approval.operation.heading": {
+    "message": "What you are asked to approve",
+    "description": "The heading of the box that shows the change: a one-line summary, then each thing it acts on or sets."
+  },
+  "ceremony.approval.operation.id": {
+    "message": "Operation: <id></id>",
+    "description": "Under the change: the name of the admin operation, such as keys.rotate. The page puts the name between the <id> tags; keep the tags, with nothing between them."
+  },
+  "ceremony.approval.field.before": {
+    "message": "Before: <value></value>",
+    "description": "Under a value the change sets: the value it replaces. The page puts the old value between the <value> tags; keep the tags, with nothing between them."
+  },
+  "ceremony.approval.field.empty": {
+    "message": "(empty)",
+    "description": "Shown in place of a value that is empty."
+  },
+  "ceremony.approval.note.own": {
+    "message": "Your note. It is not part of the change.",
+    "description": "Above the note the person wrote when they filed their own request, which is shown as a quotation."
+  },
+  "ceremony.approval.note.other": {
+    "message": "A note from the person who asked. It is not part of the change.",
+    "description": "Above the note the person who filed the request wrote, which is shown as a quotation: their words, not what the change does."
+  },
+  "ceremony.approval.count.one": {
+    "message": "It needs one approval: yours.",
+    "description": "Under the change, when one approval lets it run."
+  },
+  "ceremony.approval.count.first-of-two": {
+    "message": "It needs two approvals, from two different admins. Yours will be the first.",
+    "description": "Under the change, when it needs two approvals and has none yet."
+  },
+  "ceremony.approval.count.second-of-two": {
+    "message": "It needs two approvals, from two different admins, and has one. Yours will be the second.",
+    "description": "Under the change, when it needs two approvals and has one already."
+  },
+  "ceremony.approval.expires": {
+    "message": "This request expires <when>soon</when>.",
+    "description": "When the request runs out. The page replaces the words between the <when> tags with the time left, such as \"in 5 minutes\", in the page's language; keep the tags around the words that say when."
+  },
+  "ceremony.approval.approve": {
+    "message": "Approve with a passkey",
+    "description": "The button that approves the change: the browser then asks the person to unlock their passkey."
+  },
+  "ceremony.approval.decline": {
+    "message": "Decline",
+    "description": "The button that declines the request for good."
+  },
+  "ceremony.approval.decline.hint": {
+    "message": "Declining is final: the change cannot run with this request.",
+    "description": "Under the Decline button."
+  },
+  "ceremony.approval.later": {
+    "message": "Decide later",
+    "description": "The button that leaves the page without deciding."
+  },
+  "ceremony.approval.later.hint": {
+    "message": "Nothing is decided. The request stays open until it expires.",
+    "description": "Under the Decide later button."
+  },
+  "ceremony.approval.error": {
+    "message": "That passkey did not approve the request. Try again with a passkey of your admin account.",
+    "description": "Shown when the server refused the passkey the person approved with; nothing was approved."
+  },
+  "ceremony.admin-enrolment.title": {
+    "message": "Set up your admin passkey",
+    "description": "The title of the browser tab on the pages where a new admin account, created by an operator with no password, registers its first passkey."
+  },
+  "ceremony.admin-enrolment.heading": {
+    "message": "Set up your admin passkey",
+    "description": "The heading of the page the operator's enrolment link opens."
+  },
+  "ceremony.admin-enrolment.lead": {
+    "message": "An operator created an admin account for you. It has no password: it signs in with the passkey you register on the next page.",
+    "description": "Under that heading: what the link does."
+  },
+  "ceremony.admin-enrolment.wait.title": {
+    "message": "Approvals start after 7 days",
+    "description": "The title of a note on the enrolment pages, shown before the passkey is registered."
+  },
+  "ceremony.admin-enrolment.wait.description": {
+    "message": "Once your passkey is registered, your account cannot approve another admin’s request for 7 days.",
+    "description": "Under that title: a new admin account waits 7 days before it may approve a request another admin filed."
+  },
+  "ceremony.admin-enrolment.no-script.title": {
+    "message": "This page needs JavaScript",
+    "description": "The title of a message shown on the enrolment link's page while JavaScript is off: the page cannot read the link without it."
+  },
+  "ceremony.admin-enrolment.no-script.description": {
+    "message": "Turn JavaScript on, then open the enrolment link again.",
+    "description": "Under that title."
+  },
+  "ceremony.admin-enrolment.missing.title": {
+    "message": "This link is incomplete",
+    "description": "The title of a message shown when the enrolment link lacks its code, the part after the # sign."
+  },
+  "ceremony.admin-enrolment.missing.description": {
+    "message": "Copy the whole enrolment link the operator gave you, including the part after #, and open it again.",
+    "description": "Under that title."
+  },
+  "ceremony.admin-enrolment.continue": {
+    "message": "Continue",
+    "description": "The button that starts the enrolment: the next page registers the passkey."
+  },
+  "ceremony.admin-enrolment.step.heading": {
+    "message": "Register your admin passkey",
+    "description": "The heading of the page that registers the new admin account's first passkey."
+  },
+  "ceremony.admin-enrolment.step.lead": {
+    "message": "Your admin account signs in with this passkey and has no password. Keep it on a device or security key that only you use.",
+    "description": "Under that heading."
+  },
+  "ceremony.admin-enrolment.step.submit": {
+    "message": "Register a passkey",
+    "description": "The button that creates the passkey: the browser then asks the person to confirm it with their fingerprint, face, screen lock or security key."
+  },
+  "ceremony.admin-enrolment.step.cancel": {
+    "message": "Cancel",
+    "description": "The button that leaves the page without registering a passkey; the enrolment link still works until it expires."
+  },
   "ceremony.factor.heading.passkey": {
     "message": "Use your passkey",
     "description": "The heading of the page that asks for the account's passkey before its password is set again."
@@ -714,6 +970,22 @@
   "ceremony.passkey.unsupported.setup": {
     "message": "This browser cannot create passkeys here, or JavaScript is off. Turn JavaScript on or open the link in another browser.",
     "description": "Under the title \"Passkeys are not available here\", on the page that sets up a new account with a passkey only. The link is the one in the email or message the person was sent."
+  },
+  "ceremony.passkey.next.approval": {
+    "message": "Try again, or decline the request.",
+    "description": "Under the title of a cancelled, timed-out or failed passkey, on the page where an admin approves or declines a security change."
+  },
+  "ceremony.passkey.next.enrolment": {
+    "message": "Try again. If it keeps failing, cancel and open the enrolment link again later or on another device.",
+    "description": "Under the title of a cancelled, timed-out or failed passkey, on the page that registers the first passkey of a new admin account. The enrolment link is the one the operator gave the person."
+  },
+  "ceremony.passkey.unsupported.approval": {
+    "message": "This browser cannot use passkeys here, or JavaScript is off. Open the approval link in a browser that can, or decline the request.",
+    "description": "Under the title \"Passkeys are not available here\", on the page where an admin approves or declines a security change."
+  },
+  "ceremony.passkey.unsupported.enrolment": {
+    "message": "This browser cannot create passkeys here, or JavaScript is off. Turn JavaScript on or open the enrolment link in another browser.",
+    "description": "Under the title \"Passkeys are not available here\", on the page that registers the first passkey of a new admin account."
   },
   "ceremony.passkey.offer.heading": {
     "message": "Sign in faster next time",

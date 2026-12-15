@@ -103,7 +103,8 @@ export function isTraceId(value: unknown): value is string {
 
 /**
  * The error page's codes (`ERROR_PAGE_CODES`) that `/ui/error` has a page of
- * its own for (#708, #1374). Any other code shows the general page, as the contract
+ * its own for (#708, #1374), and the endings of an admin enrolment and of an
+ * approval (#622). Any other code shows the general page, as the contract
  * allows.
  */
 export const ERROR_PAGE_CODE = {
@@ -112,6 +113,10 @@ export const ERROR_PAGE_CODE = {
   tooManyRequests: 'too_many_requests',
   logoutRefused: 'logout_refused',
   logoutFinished: 'logout_finished',
+  adminEnrolmentRefused: 'admin_enrolment_refused',
+  adminEnrolmentFinished: 'admin_enrolment_finished',
+  approvalRefused: 'approval_refused',
+  approvalFinished: 'approval_finished',
 } as const;
 
 /** The members of the error page's query (`ERROR_PAGE_PARAMETERS`) that `/ui/error` reads. */
@@ -122,4 +127,22 @@ export const ERROR_PAGE_PARAMETER = {
   host: 'host',
   accounts: 'accounts',
   reason: 'reason',
+  enrolled: 'enrolled',
+  signedIn: 'signed_in',
+  result: 'result',
 } as const;
+
+/**
+ * `ADMIN_ENROLMENT_PAGE_PATH`: the page the break-glass CLI's enrolment URL
+ * opens (#621, #622), `/ui/admin-enrolment#token=…`, which this app serves.
+ */
+export const ADMIN_ENROLMENT_PAGE_PATH = '/ui/admin-enrolment';
+
+/**
+ * `ADMIN_ENROLMENT_START_PATH`: where the enrolment page posts the token, as a
+ * plain form: the auth server's start, outside `/ui/`, on the realm origin.
+ */
+export const ADMIN_ENROLMENT_START_PATH = '/auth/admin-enrolment';
+
+/** The start's one member: the token of the URL's fragment. */
+export const ADMIN_ENROLMENT_TOKEN_MEMBER = 'token';
