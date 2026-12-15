@@ -157,7 +157,9 @@ export function StepUpOutcome({ result }: { readonly result: StepUpResult }) {
     case 'signedOut':
       return <Alert variant="warning">{t('admin.step-up.signed-out')}</Alert>;
     case 'refused':
-      return <Alert variant="error">{t('admin.step-up.refused', { errorCode: result.code })}</Alert>;
+      return (
+        <Alert variant="error">{t('admin.step-up.refused', { errorCode: result.code })}</Alert>
+      );
     case 'approval':
       return <ApprovalNotice approval={result.approval} />;
   }

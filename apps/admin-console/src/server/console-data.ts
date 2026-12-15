@@ -150,6 +150,8 @@ export type ServerInfoView =
   | { readonly kind: 'shown'; readonly info: AdminSchemas.AdminServerInfo }
   /** A realm-local admin: the server info describes the whole deployment (ADR-020 §3). */
   | { readonly kind: 'operator-only' }
+  /** An operator-realm admin whose role or token does not allow reading it. */
+  | { readonly kind: 'refused' }
   /** The admin API refused or failed: the trace id to quote. */
   | { readonly kind: 'failed'; readonly traceId: string | null };
 
@@ -170,7 +172,8 @@ export async function loadServerInfo(): Promise<ServerInfoView> {
   } catch (error) {
     if (isSignedOut(error)) throw redirect({ to: SIGNED_OUT_PATH });
     logged(error, 'the console could not read the server info');
-    if (error instanceof AdminApiError && error.status === 403) return { kind: 'operator-only' };
+    // An operator-realm admin may still lack serverInfo.read, or the token qauth:admin:read.
+    if (error instanceof AdminApiError && error.status === 403) return { kind: 'refused' };
     return {
       kind: 'failed',
       traceId: error instanceof AdminApiError ? (error.traceId ?? null) : null,

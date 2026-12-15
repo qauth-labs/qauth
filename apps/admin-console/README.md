@@ -89,7 +89,11 @@ admin. It takes JSON of 64 KiB at most, from the console's own pages, with the c
   as unknown.
 
 It answers `signInAgain` with a `/auth/login?fresh` URL when the admin API wants a fresh sign-in,
-and `refused` with the API's code otherwise. `src/components/step-up.tsx` is the browser side:
+`signedOut` when it no longer takes the session's token (any other `401`), as the pages read it,
+`refused` with `400 bad_request` for a request the admin SDK cannot build (a malformed path
+parameter: nothing is sent), `refused` with `502` when the admin API cannot be reached or answers
+what its document does not declare (logged), and `refused` with the API's code otherwise. A body
+that is not a JSON object is refused `400` before its check value is read. `src/components/step-up.tsx` is the browser side:
 `useSecurityOperation` and the notice that shows the approval.
 
 ## Request rules

@@ -41,6 +41,10 @@ afterEach(() => {
 const adminRequests = (requests: readonly RecordedRequest[]) =>
   requests.filter((request) => request.url.startsWith(`${TEST_ADMIN_API_URL}/admin/`));
 
+/** `text` as the server renderer writes it into a page. */
+const escaped = (text: string) =>
+  text.replaceAll('&', '&amp;').replaceAll("'", '&#x27;').replaceAll('"', '&quot;');
+
 describe('signing in', () => {
   it('goes through the realm’s authorization endpoint and leaves the browser a session id alone', async () => {
     const { browser, realm } = await createSignedInApp();
@@ -163,6 +167,9 @@ describe('a signed-in operator-realm admin', () => {
     const picked = await (await browser.fetch(`/?realm=${TENANT_REALM_ID}`)).text();
     expect(picked).toContain(TENANT_REALM_ID);
     expect(picked).toContain('Acme');
+    // Another realm of the deployment: not one its admin manages alone.
+    expect(picked).toContain(escaped(en.t('admin.overview.tenant')));
+    expect(picked).not.toContain(escaped(en.t('admin.overview.local')));
     expect(picked).toContain(`href="/server-info?realm=${TENANT_REALM_ID}"`);
 
     const unknown = await (
@@ -171,6 +178,24 @@ describe('a signed-in operator-realm admin', () => {
     expect(unknown).toContain(
       `<dd class="text-foreground font-mono break-all">${OPERATOR_REALM_ID}</dd>`
     );
+  });
+});
+
+describe('a signed-in operator-realm admin whose role does not allow the server info', () => {
+  it('is told so, not that the server info is the operator realm’s', async () => {
+    const { browser, realm } = await createSignedInApp();
+    await browser.signIn();
+    realm.failAdminApi('the role lacks serverInfo.read', {
+      route: 'GET server-info',
+      status: 403,
+      code: 'forbidden',
+    });
+    const response = await browser.fetch('/server-info');
+    expect(response.status).toBe(200);
+    const html = await response.text();
+    expect(html).toContain(escaped(en.t('admin.server-info.refused')));
+    expect(html).not.toContain(escaped(en.t('admin.server-info.operator-only')));
+    expect(html).not.toContain('ADMIN_API_ENABLED');
   });
 });
 
@@ -414,10 +439,58 @@ describe('the step-up function', () => {
     });
     expect(form.status).toBe(415);
     expect((await post({ action: 'start', operation: 'no.such' })).status).toBe(400);
+    for (const body of ['[]', '"start"', 'null', 'not json']) {
+      const response = await browser.fetch('/actions/step-up', {
+        method: 'POST',
+        headers: { origin: CONSOLE_ORIGIN, 'content-type': 'application/json' },
+        body,
+      });
+      expect(response.status, body).toBe(400);
+      expect(await response.json(), body).toEqual({
+        kind: 'refused',
+        status: 400,
+        code: 'bad_request',
+      });
+    }
     expect((await post({ ...createClient(), operation: 'nothing.here' })).body).toMatchObject({
       kind: 'refused',
       code: 'unknown_operation',
     });
+  });
+
+  it('refuses a request the admin SDK cannot build, and sends nothing', async () => {
+    const { post, realm } = await signedIn();
+    const sent = realm.requests.length;
+    expect((await post(createClient('not-a-realm-id'))).body).toEqual({
+      kind: 'refused',
+      status: 400,
+      code: 'bad_request',
+    });
+    expect(realm.requests.length).toBe(sent);
+  });
+
+  it('reads a token the admin API no longer takes as signed out, as the pages do', async () => {
+    const { post, realm } = await signedIn();
+    realm.failAdminApi('the token was revoked', {
+      route: 'POST clients',
+      status: 401,
+      code: 'invalid_token',
+    });
+    expect((await post(createClient())).body).toEqual({ kind: 'signedOut' });
+  });
+
+  it('answers JSON when the admin API cannot be reached, and logs it by name', async () => {
+    const { post, realm, app } = await signedIn();
+    realm.failAdminApi('down', { route: 'POST clients', unreachable: true });
+    const answer = await post(createClient());
+    expect(answer.status).toBe(200);
+    expect(answer.body).toEqual({ kind: 'refused', status: 502, code: 'admin_api_unavailable' });
+    expect(app.logged).toContainEqual(
+      expect.objectContaining({
+        message: 'a security operation could not reach the admin API',
+        fields: expect.objectContaining({ error: 'TypeError' }),
+      })
+    );
   });
 
   it('answers a browser that is not signed in with signedOut', async () => {

@@ -343,10 +343,10 @@ export function createConsoleHandler(
     } catch {
       body = undefined;
     }
-    const csrf =
-      typeof body === 'object' && body !== null
-        ? (body as Record<string, unknown>)['csrf']
-        : undefined;
+    if (typeof body !== 'object' || body === null || Array.isArray(body)) {
+      return json(400, { kind: 'refused', status: 400, code: 'bad_request' });
+    }
+    const csrf = (body as Record<string, unknown>)['csrf'];
     if (!isCsrfValue(auth.settings.sessionSecret, admin.session.id, csrf)) {
       return json(403, { kind: 'refused', status: 403, code: 'forbidden' });
     }
@@ -355,7 +355,18 @@ export function createConsoleHandler(
       return json(400, { kind: 'refused', status: 400, code: 'bad_request' });
     // The page sends its own path: it sends no Referer (`Referrer-Policy: no-referrer`).
     const returnTo = returnPathOf((body as Record<string, unknown>)['returnTo']);
-    const result = await stepUp.run(admin.admin, admin.session.id, input, returnTo);
+    let result: Awaited<ReturnType<StepUp['run']>>;
+    try {
+      result = await stepUp.run(admin.admin, admin.session.id, input, returnTo);
+    } catch (error) {
+      // The admin API could not be reached, or answered nothing the SDK
+      // reads: the page gets JSON, the cause goes to the log by its name.
+      log('error', 'a security operation could not reach the admin API', {
+        traceId,
+        error: error instanceof Error ? error.name : 'a non-error value',
+      });
+      result = { kind: 'refused', status: 502, code: 'admin_api_unavailable' };
+    }
     if (result.kind === 'refused' && result.status >= 500) {
       log('error', 'a security operation failed', {
         traceId,

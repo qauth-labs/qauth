@@ -1591,6 +1591,10 @@
     "message": "This is the operator realm: its admins manage the whole deployment.",
     "description": "On the start page, under the realm, when it is the operator realm."
   },
+  "admin.overview.tenant": {
+    "message": "This realm is one of the deployment's: as an admin of the operator realm, you manage it from there.",
+    "description": "On the start page, under the realm, when an admin of the operator realm has picked another realm."
+  },
   "admin.overview.local": {
     "message": "You manage this realm alone; the deployment is managed in the operator realm.",
     "description": "On the start page, under the realm, for an admin of a realm other than the operator realm."
@@ -1674,6 +1678,10 @@
   "admin.server-info.operator-only": {
     "message": "Only an admin of the operator realm sees the server info: it describes the whole deployment, and you manage your own realm.",
     "description": "On the server info page, for an admin of another realm than the operator realm, in place of the information."
+  },
+  "admin.server-info.refused": {
+    "message": "Your role does not let you read the server info. An admin who manages the operator realm's roles can grant it.",
+    "description": "On the server info page, for an admin of the operator realm whose role or sign-in does not allow reading it."
   },
   "admin.server-info.failed": {
     "message": "The server info could not be read. Try again in a few minutes.",
