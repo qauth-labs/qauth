@@ -11,13 +11,19 @@ export interface CopyFieldProps {
   label: string;
   /** Render the value in the monospace font (default). */
   mono?: boolean;
+  /**
+   * Keep the value's line breaks and indentation: a code snippet (#712), shown as a block the
+   * button sits above. Default: one line, which scrolls sideways when it is long.
+   */
+  multiline?: boolean;
 }
 
 /** How long the button says "Copied" after a copy, in milliseconds. */
 const COPIED_FOR_MS = 2000;
 
 /**
- * A read-only value with a copy-to-clipboard button: a client id, or a secret shown once. It holds
+ * A read-only value with a copy-to-clipboard button: a client id, a secret shown once, or with
+ * `multiline` a code snippet. It holds
  * no state beyond a short "copied" flag: the caller owns the value's lifetime, so a secret is
  * gone the moment its parent unmounts.
  *
@@ -31,7 +37,7 @@ const COPIED_FOR_MS = 2000;
  *
  * **States:** default; focus (on the button). It has no disabled, invalid or loading state.
  */
-export function CopyField({ value, label, mono = true }: CopyFieldProps) {
+export function CopyField({ value, label, mono = true, multiline = false }: CopyFieldProps) {
   const [copied, setCopied] = useState(false);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const labelId = useId();
@@ -56,16 +62,27 @@ export function CopyField({ value, label, mono = true }: CopyFieldProps) {
       <span id={labelId} className="text-body text-sm font-medium">
         {label}
       </span>
-      <div className="flex items-stretch gap-2">
-        <code
-          data-testid="copy-field-value"
-          className={cn(
-            'rounded-control border-input bg-muted text-foreground flex min-h-9 min-w-0 flex-1 items-center overflow-x-auto border px-3 py-1.5 text-sm whitespace-nowrap',
-            mono ? 'font-mono' : 'font-sans'
-          )}
-        >
-          {value}
-        </code>
+      <div className={cn('flex gap-2', multiline ? 'flex-col-reverse items-end' : 'items-stretch')}>
+        {multiline ? (
+          <pre className="rounded-control border-input bg-muted text-foreground w-full overflow-x-auto border px-3 py-2 text-sm">
+            <code
+              data-testid="copy-field-value"
+              className={cn('whitespace-pre', mono ? 'font-mono' : 'font-sans')}
+            >
+              {value}
+            </code>
+          </pre>
+        ) : (
+          <code
+            data-testid="copy-field-value"
+            className={cn(
+              'rounded-control border-input bg-muted text-foreground flex min-h-9 min-w-0 flex-1 items-center overflow-x-auto border px-3 py-1.5 text-sm whitespace-nowrap',
+              mono ? 'font-mono' : 'font-sans'
+            )}
+          >
+            {value}
+          </code>
+        )}
         <Button
           type="button"
           variant="outline"

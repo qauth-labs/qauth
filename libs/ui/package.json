@@ -8,6 +8,7 @@
     "./interactive": "./src/interactive/index.ts",
     "./i18n": "./src/i18n/index.ts",
     "./i18n/testing": "./src/testing/i18n-check.ts",
+    "./sdk-snippets": "./src/sdk-snippets/index.ts",
     "./styles.css": "./src/styles/index.css",
     "./theme.css": "./src/styles/theme.css",
     "./tailwind-theme.css": "./src/styles/tailwind-theme.css",
