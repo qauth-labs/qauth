@@ -14,6 +14,7 @@ import {
 } from '../testing/fake-admin-server';
 import { type AdminAuth } from './auth';
 import { createAdminClient } from './client';
+import { type DpopKey, generateDpopKey } from './dpop';
 import { AdminConfigurationError, AdminTokenError } from './errors';
 
 let server: FakeAdminServer;
@@ -302,6 +303,116 @@ describe('workload_token', () => {
     const error = await listRealms(client).catch((caught: unknown) => caught);
     expect(error).toMatchObject({ code: 'token_refused', error: 'invalid_grant' });
     expect(JSON.stringify(error) + String(error)).not.toContain(WORKLOAD_TOKEN);
+  });
+});
+
+describe('access_token (#677)', () => {
+  /** A token the fake server issued, bound to `key`, as a session would hold one. */
+  async function heldToken(key: DpopKey): Promise<string> {
+    await listRealms(
+      createAdminClient({ baseUrl: ADMIN_URL, auth: keyAuth(), fetch: server.fetch, dpopKey: key })
+    );
+    const token = server.issued.at(-1);
+    if (token === undefined) throw new Error('no token issued');
+    return token;
+  }
+
+  it('sends the token it is given with a proof of the given key, and asks no token endpoint', async () => {
+    const key = await generateDpopKey('ES256');
+    const token = await heldToken(key);
+    server.calls.length = 0;
+    const client = createAdminClient({
+      baseUrl: ADMIN_URL,
+      auth: { method: 'access_token', accessToken: token },
+      dpopKey: key,
+      fetch: server.fetch,
+    });
+    const listed = await listRealms(client);
+    expect(listed.kind).toBe('done');
+    expect(tokenCalls()).toEqual([]);
+    const [call] = server.calls;
+    expect(call?.headers.get('authorization')).toBe(`DPoP ${token}`);
+    const proof = call?.headers.get('dpop') as string;
+    expect(decodeProtectedHeader(proof).jwk).toEqual(key.publicJwk);
+    expect(decodeJwt(proof)['ath']).toEqual(expect.any(String));
+  });
+
+  it('asks a function before each request, and once more after the token expired', async () => {
+    const key = await generateDpopKey('ES256');
+    const first = await heldToken(key);
+    const second = await heldToken(key);
+    let calls = 0;
+    const client = createAdminClient({
+      baseUrl: ADMIN_URL,
+      auth: {
+        method: 'access_token',
+        accessToken: async () => {
+          calls += 1;
+          return calls === 1 ? first : second;
+        },
+      },
+      dpopKey: key,
+      fetch: server.fetch,
+    });
+    server.calls.length = 0;
+    // Only the first token runs out: the second is issued after.
+    server.override = (call) => {
+      if (call.headers.get('authorization') !== `DPoP ${first}`) return undefined;
+      return new Response(
+        JSON.stringify({ code: 'access_token_expired', title: 'expired', status: 401 }),
+        { status: 401, headers: { 'content-type': 'application/problem+json' } }
+      );
+    };
+    await listRealms(client);
+    expect(calls).toBe(2);
+    expect(server.calls.map((call) => call.headers.get('authorization'))).toEqual([
+      `DPoP ${first}`,
+      `DPoP ${second}`,
+    ]);
+  });
+
+  it('needs the key its token is bound to: the client makes none of its own', () => {
+    expect(() =>
+      createAdminClient({
+        baseUrl: ADMIN_URL,
+        auth: { method: 'access_token', accessToken: 'a-token' },
+        fetch: server.fetch,
+      })
+    ).toThrow(expect.objectContaining({ code: 'invalid_config' }));
+  });
+
+  it('refuses an empty token, and a function that answers none', async () => {
+    const key = await generateDpopKey('ES256');
+    expect(() =>
+      createAdminClient({
+        baseUrl: ADMIN_URL,
+        auth: { method: 'access_token', accessToken: '' },
+        dpopKey: key,
+        fetch: server.fetch,
+      })
+    ).toThrow(AdminConfigurationError);
+    const client = createAdminClient({
+      baseUrl: ADMIN_URL,
+      auth: { method: 'access_token', accessToken: async () => '' },
+      dpopKey: key,
+      fetch: server.fetch,
+    });
+    server.calls.length = 0;
+    await expect(listRealms(client)).rejects.toMatchObject({ code: 'access_token_missing' });
+    expect(server.calls).toEqual([]);
+  });
+
+  it('stops waiting for a function that does not answer within timeoutMs', async () => {
+    const key = await generateDpopKey('ES256');
+    const client = createAdminClient({
+      baseUrl: ADMIN_URL,
+      auth: { method: 'access_token', accessToken: () => new Promise<string>(() => undefined) },
+      dpopKey: key,
+      fetch: server.fetch,
+      timeoutMs: 20,
+    });
+    await expect(listRealms(client)).rejects.toBeInstanceOf(AdminTokenError);
+    await expect(listRealms(client)).rejects.toMatchObject({ code: 'access_token_timeout' });
   });
 });
 

@@ -67,14 +67,18 @@ export interface AdminClientOptions {
    * followed by the operation's path. `https`, or `http` on a loopback host.
    */
   readonly baseUrl: string;
-  /** How the client gets its admin token: a service account's key, or a CI workload token. */
+  /**
+   * How the client gets its admin token: a service account's key, a CI
+   * workload token, or a token a signed-in admin's session holds.
+   */
   readonly auth: AdminAuth;
   /** How to send a request; `globalThis.fetch` by default. */
   readonly fetch?: FetchLike;
   /**
    * The DPoP key every token is bound to and every proof is made with. By
    * default the client makes a P-256 key of its own, in memory and not
-   * extractable, when it first needs one.
+   * extractable, when it first needs one. Required with the `access_token`
+   * method: the given token is bound to it.
    */
   readonly dpopKey?: DpopKey;
   /** How long each HTTP request may take, in milliseconds: 30 seconds by default. */
@@ -196,6 +200,19 @@ export function createAdminClient(options: AdminClientOptions): AdminClient {
     throw new AdminConfigurationError(
       'invalid_config',
       'dpopKey is a key made with generateDpopKey or importDpopKey'
+    );
+  }
+  if (
+    typeof options.auth === 'object' &&
+    options.auth !== null &&
+    options.auth.method === 'access_token' &&
+    options.dpopKey === undefined
+  ) {
+    // The token is bound to the caller's key: a key of the client's own would
+    // make proofs the API refuses.
+    throw new AdminConfigurationError(
+      'invalid_config',
+      'auth access_token needs dpopKey, the key its token is bound to'
     );
   }
   if (options.fetch !== undefined && typeof options.fetch !== 'function') {

@@ -25,6 +25,13 @@ import { isSecureUrl, issuerOf, withoutTrailingSlashes } from './urls.js';
  * Both requests carry a proof of the client's DPoP key; an answer that is
  * not a `DPoP` token is refused. The token is kept until shortly before it
  * expires, then asked for again; concurrent calls share one request.
+ *
+ * A third way serves a person, not a service account (#677): a
+ * backend-for-frontend such as the admin console signs the admin in itself,
+ * holds their DPoP-bound admin token and its key, and gives the client the
+ * token (**`access_token`**). The client then asks no token endpoint: it
+ * sends the token it is given, with a proof of the key the caller passes as
+ * `dpopKey`.
  */
 
 /** The admin API's audience: the only `resource` an admin token is issued for. */
@@ -74,8 +81,25 @@ export interface WorkloadTokenAuth {
   readonly clientId?: string;
 }
 
+/**
+ * A backend-for-frontend that signed a person in and holds their admin token,
+ * such as the admin console (#677). The token must be bound (`cnf.jkt`) to
+ * the key the client's `dpopKey` names, which this method requires: the
+ * client makes no key of its own for it.
+ */
+export interface AccessTokenAuth {
+  readonly method: 'access_token';
+  /**
+   * The DPoP-bound admin token, or a function that answers the current one,
+   * such as a session's `getAccessToken()`. A function is asked before every
+   * request, and once more after the API answered that the token expired, so
+   * it can refresh it; a string is sent until the API refuses it.
+   */
+  readonly accessToken: string | (() => string | Promise<string>);
+}
+
 /** How the client gets its admin token. */
-export type AdminAuth = PrivateKeyJwtAuth | WorkloadTokenAuth;
+export type AdminAuth = PrivateKeyJwtAuth | WorkloadTokenAuth | AccessTokenAuth;
 
 /**
  * The algorithms a client assertion may be signed with: never `none` and
@@ -217,7 +241,7 @@ function formOf(fields: Record<string, string>, secrets: readonly string[]): Req
  * token for a form.
  */
 function formSourceOf(
-  auth: AdminAuth,
+  auth: PrivateKeyJwtAuth | WorkloadTokenAuth,
   timeoutMs: number
 ): {
   form: FormSource;
@@ -299,7 +323,7 @@ function formSourceOf(
   }
   throw new AdminConfigurationError(
     'invalid_config',
-    'auth.method is private_key_jwt or workload_token'
+    'auth.method is private_key_jwt, workload_token or access_token'
   );
 }
 
@@ -307,19 +331,25 @@ function formSourceOf(
  * What `get` answers within `ms`: the admin token is asked for once for every
  * caller, so a function that never answers must not hold every later call.
  */
-async function workloadTokenOf(get: () => unknown, ms: number): Promise<unknown> {
+function workloadTokenOf(get: () => unknown, ms: number): Promise<unknown> {
+  return answerWithin(
+    get,
+    ms,
+    'workload_token_timeout',
+    `auth.workloadToken gave no workload token within ${ms} ms`
+  );
+}
+
+/** What `get` answers within `ms`, or a token error with `code` and `message`. */
+async function answerWithin(
+  get: () => unknown,
+  ms: number,
+  code: TokenErrorCode,
+  message: string
+): Promise<unknown> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   const late = new Promise<never>((_, reject) => {
-    timer = setTimeout(
-      () =>
-        reject(
-          tokenError(
-            'workload_token_timeout',
-            `auth.workloadToken gave no workload token within ${ms} ms`
-          )
-        ),
-      ms
-    );
+    timer = setTimeout(() => reject(tokenError(code, message)), ms);
   });
   try {
     return await Promise.race([Promise.resolve().then(get), late]);
@@ -450,8 +480,44 @@ async function heldTokenOf(response: Response, secrets: readonly string[]): Prom
   };
 }
 
+/**
+ * The token source of an {@link AccessTokenAuth}: the token it is given, or
+ * what its function answers within the client's time limit. Nothing is
+ * cached, so a function that refreshes the token is asked each time.
+ */
+function heldTokenSourceOf(auth: AccessTokenAuth, timeoutMs: number): TokenSource {
+  const given = auth.accessToken;
+  if (typeof given !== 'function' && (typeof given !== 'string' || given === '')) {
+    throw new AdminConfigurationError(
+      'invalid_config',
+      'auth.accessToken is a token or a function that answers one'
+    );
+  }
+  return {
+    async current() {
+      const token =
+        typeof given === 'function'
+          ? await answerWithin(
+              given,
+              timeoutMs,
+              'access_token_timeout',
+              `auth.accessToken gave no access token within ${timeoutMs} ms`
+            )
+          : given;
+      if (typeof token !== 'string' || token === '') {
+        throw tokenError('access_token_missing', 'auth.accessToken gave no access token');
+      }
+      return token;
+    },
+    forget: () => undefined,
+  };
+}
+
 /** The admin token source of `auth`; throws an {@link AdminConfigurationError} for one that cannot work. */
 export function tokenSourceOf(auth: AdminAuth, context: HttpContext): TokenSource {
+  if (typeof auth === 'object' && auth !== null && auth.method === 'access_token') {
+    return heldTokenSourceOf(auth, context.timeoutMs);
+  }
   const { form, renewable, issued } = formSourceOf(auth, context.timeoutMs);
   const issuer = issuerOf(auth.issuer, 'auth.issuer');
   let endpoint: string | undefined;
