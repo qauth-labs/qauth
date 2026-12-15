@@ -34,7 +34,7 @@ nodes:
     tone: success
     text: { key: AccountAction.done }
     in: [done]
-    source: apps/account-console/src/components/account-action.tsx:93
+    source: apps/account-console/src/components/account-action.tsx:118
   closedAlert:
     type: alert
     component: Alert
@@ -42,7 +42,7 @@ nodes:
     tone: warning
     text: { key: AccountAction.closed }
     in: [closed.gone]
-    source: apps/account-console/src/components/account-action.tsx:95
+    source: apps/account-console/src/components/account-action.tsx:120
   signInAgainAlert:
     type: alert
     component: Alert
@@ -50,7 +50,7 @@ nodes:
     tone: warning
     text: { key: AccountAction.signInAgain }
     in: [sign_in_again]
-    source: apps/account-console/src/components/account-action.tsx:98
+    source: apps/account-console/src/components/account-action.tsx:123
   signInAgainLink:
     type: action
     component: LinkButton
@@ -59,7 +59,7 @@ nodes:
     text: { key: AccountAction.signInAgainLink }
     emits: NAVIGATE
     in: [sign_in_again]
-    source: apps/account-console/src/components/account-action.tsx:100
+    source: apps/account-console/src/components/account-action.tsx:125
   signedOutAlert:
     type: alert
     component: Alert
@@ -67,7 +67,7 @@ nodes:
     tone: warning
     text: { key: AccountAction.signedOut }
     in: [signed_out.session_ended, signed_out.no_session]
-    source: apps/account-console/src/components/account-action.tsx:104
+    source: apps/account-console/src/components/account-action.tsx:129
   refusedAlert:
     type: alert
     component: Alert
@@ -76,6 +76,7 @@ nodes:
     text: { key: AccountAction.refused, params: { errorCode: errorCode } }
     in:
       - refused.unknown_action
+      - refused.input_too_large
       - refused.bad_input
       - refused.account_api
       - refused.unavailable
@@ -86,7 +87,7 @@ nodes:
       - payload_too_large.declared
       - payload_too_large.read
       - bad_request.input
-    source: apps/account-console/src/components/account-action.tsx:107
+    source: apps/account-console/src/components/account-action.tsx:132
 
 rules:
   - id: no-cause-in-the-page

@@ -39,6 +39,18 @@ export const MAX_PENDING_PER_PERSON = 10;
 /** The most actions the process keeps waiting, across people. */
 const MAX_PENDING = 2_000;
 
+/**
+ * The largest input an action takes, as JSON: 8 KiB. A section's change is a
+ * few fields; the bound keeps what a challenge holds for a person small
+ * (at most {@link MAX_PENDING} of them).
+ */
+export const MAX_ACTION_INPUT_BYTES = 8 * 1024;
+
+/** The size of `input` as JSON, in bytes. */
+function inputBytes(input: unknown): number {
+  return input === undefined ? 0 : Buffer.byteLength(JSON.stringify(input), 'utf8');
+}
+
 /** The query parameter that names the kept action on the page a sign-in comes back to. */
 export const RESUME_PARAMETER = 'resume';
 
@@ -199,6 +211,9 @@ export function createActionRunner(options: ActionRunnerOptions): ActionRunner {
       if (input.action === 'run') {
         const action = Object.hasOwn(actions, input.name) ? actions[input.name] : undefined;
         if (action === undefined) return { kind: 'refused', status: 404, code: 'unknown_action' };
+        if (inputBytes(input.input) > MAX_ACTION_INPUT_BYTES) {
+          return { kind: 'refused', status: 413, code: 'payload_too_large' };
+        }
         const checked = action.input === undefined ? undefined : action.input(input.input);
         if (action.input !== undefined && checked === undefined) {
           return { kind: 'refused', status: 400, code: 'bad_request' };

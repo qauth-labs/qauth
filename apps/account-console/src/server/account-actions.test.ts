@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {
   actionInputOf,
   createActionRunner,
+  MAX_ACTION_INPUT_BYTES,
   MAX_PENDING_PER_PERSON,
   PENDING_LIFETIME_MS,
   resumePath,
@@ -85,6 +86,16 @@ describe('the action runner', () => {
     expect((await runner.run(api, 'other', { action: 'resume', id: others }, '/')).kind).toBe(
       'done'
     );
+  });
+
+  it('refuses an input over 8 KiB, before the action runs', async () => {
+    const runner = createActionRunner({ actions });
+    const { api, state } = challengingApi();
+    const big = { note: 'x'.repeat(MAX_ACTION_INPUT_BYTES) };
+    expect(
+      await runner.run(api, 'person', { action: 'run', name: 'test.change', input: big }, '/')
+    ).toEqual({ kind: 'refused', status: 413, code: 'payload_too_large' });
+    expect(state.calls).toBe(0);
   });
 
   it('reads a token the account API no longer takes as signed out', async () => {

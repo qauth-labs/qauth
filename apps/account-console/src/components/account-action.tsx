@@ -19,16 +19,41 @@ export const ACTIONS_URL = '/actions/account';
 /** How the browser posts to the action route: `fetch` by default. */
 export type ActionPost = (body: Record<string, unknown>) => Promise<ActionResult>;
 
-/** Post `body` to the action route from the console's own page. */
+/** What the page reads when the console did not answer with an action's result. */
+export const UNREACHABLE: Extract<ActionResult, { kind: 'refused' }> = Object.freeze({
+  kind: 'refused',
+  status: 502,
+  code: 'account_console_unreachable',
+});
+
+/**
+ * Post `body` to the action route from the console's own page. An answer that
+ * is not the route's JSON (the network failed, a proxy or the console's own
+ * error page answered) reads as {@link UNREACHABLE}, with its status.
+ */
 export const postAction: ActionPost = async (body) => {
-  const response = await fetch(ACTIONS_URL, {
-    method: 'POST',
-    credentials: 'same-origin',
-    headers: { 'content-type': 'application/json', accept: 'application/json' },
-    body: JSON.stringify(body),
-  });
+  let response: Response;
+  try {
+    response = await fetch(ACTIONS_URL, {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: { 'content-type': 'application/json', accept: 'application/json' },
+      body: JSON.stringify(body),
+    });
+  } catch {
+    return UNREACHABLE;
+  }
   if (response.status === 401) return { kind: 'signedOut' };
-  return (await response.json()) as ActionResult;
+  const unreadable = { ...UNREACHABLE, status: response.ok ? 502 : response.status };
+  if (!/^application\/json(?:\s*;|$)/i.test(response.headers.get('content-type') ?? '')) {
+    return unreadable;
+  }
+  try {
+    const result = (await response.json()) as ActionResult | null;
+    return typeof result === 'object' && result !== null && 'kind' in result ? result : unreadable;
+  } catch {
+    return unreadable;
+  }
 };
 
 /** The page's path and query, where a new sign-in comes back to, without a `resume` it came back with. */
@@ -72,7 +97,7 @@ export function useAccountAction(
           action: 'run',
           name,
           ...(input === undefined ? {} : { input }),
-        });
+        }).catch(() => UNREACHABLE);
         setState({ kind: 'finished', result });
         if (result.kind === 'signInAgain') navigate(result.url);
         return result;
@@ -141,12 +166,7 @@ export function ResumedAction({
     setState({ kind: 'running' });
     post({ csrf, returnTo: `${url.pathname}${url.search}`, action: 'resume', id })
       .then((result) => setState({ kind: 'finished', result }))
-      .catch(() =>
-        setState({
-          kind: 'finished',
-          result: { kind: 'refused', status: 502, code: 'account_console_unreachable' },
-        })
-      );
+      .catch(() => setState({ kind: 'finished', result: UNREACHABLE }));
   }, [csrf, post]);
 
   if (state.kind === 'idle') return null;
