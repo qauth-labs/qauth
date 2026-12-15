@@ -151,6 +151,7 @@ describe('the test locale', () => {
       digits: 6,
       package: 'K',
       admin: 'A',
+      person: 'P',
       errorCode: 'E',
       enabled: 'true',
       count: 2,
