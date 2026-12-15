@@ -79,6 +79,16 @@ export interface SignInCandidate {
    */
   readonly addressProved: boolean;
   /**
+   * Whether the account is unclaimed (ADR-017 Decision 8, #641): the
+   * password credential that names this address created the account (its
+   * primary identity), no one proved the address, and no operator verified
+   * the account. An account a wallet presentation, a passkey or an upstream
+   * sign-in created is never unclaimed, nor one an admin made. The first
+   * mailbox proof of a registration or a reset ends such an account
+   * ({@link UnclaimedAccounts}). Absent: `false`.
+   */
+  readonly unclaimed?: boolean;
+  /**
    * The account's password, when it has one: whether it is disabled, and its
    * Argon2id hash, `null` when the credential's data cannot be read. Without
    * a usable one the engine verifies against the dummy hash and refuses.
@@ -397,6 +407,12 @@ export interface AccountRegistrations {
     readonly identifier: string;
     readonly password: string;
     readonly normalization: PasswordNormalization;
+    /**
+     * The id the new account takes: the successor the end of an unclaimed
+     * account named (#641), which its end event records. Absent, the store
+     * allots one. An id another account holds is a `conflict`.
+     */
+    readonly userId?: string;
   }): Promise<AccountRegistration>;
   /**
    * Create an account whose primary identity is a passkey, with no address
@@ -414,6 +430,56 @@ export interface AccountRegistrations {
     readonly clientId: string;
     readonly registration: string;
   }): Promise<AccountRegistration>;
+}
+
+/** One end of an unclaimed account (#641): the account, and the address its mailbox proof proved. */
+export interface UnclaimedAccountEnd {
+  readonly realmId: string;
+  readonly clientId: string;
+  /** The unclaimed account the address names. */
+  readonly userId: string;
+  /** The address the transaction proved, normalised: the password credential's `external_sub`. */
+  readonly identifier: string;
+  /** The flow whose mailbox proof ends it: a registration's or a reset's. */
+  readonly flow: 'register' | 'reset';
+}
+
+/** What ending an unclaimed account did (#641). */
+export type UnclaimedAccountOutcome =
+  /**
+   * The account is gone, with every row keyed to it but its audit rows, and
+   * `successor` is the id the new account of the address takes: the end
+   * event records both.
+   */
+  | { readonly kind: 'ended'; readonly successor: string }
+  /**
+   * Nothing was written: the account is no longer unclaimed (its address was
+   * proved, or an operator verified it, meanwhile), or it may not be ended
+   * by a mailbox (disabled, an admin's, or the developer of a client a
+   * service account is bound to).
+   */
+  | { readonly kind: 'kept' };
+
+/**
+ * The end of an unclaimed account at the first mailbox proof (#641; ADR-017
+ * Decision 8, PRO-17). An account someone registered with an address they
+ * may not control is never handed to the address's owner, and never kept
+ * from them either: the proof ends it, and the owner gets a new account with
+ * a new `sub`, never linked to the old one. Every method that throws refuses
+ * the round, with nothing written.
+ */
+export interface UnclaimedAccounts {
+  /**
+   * End the unclaimed account `userId`, whose address the transaction just
+   * proved, in one database transaction: its credentials of every type,
+   * recovery codes, consents, refresh families, browser sessions and the
+   * API keys and clients it owns as a developer are deleted with it, and a
+   * back-channel logout for its `sub` is queued to every client of its
+   * sessions. The audit rows keep its id, and an end event records it with
+   * the successor's. The account is read again under a lock first: one that
+   * is no longer unclaimed is `kept`.
+   */
+  end(input: UnclaimedAccountEnd): Promise<UnclaimedAccountOutcome>;
 }
 
 /** What replacing a password at a reset found (#642). */
@@ -719,11 +785,13 @@ export const SIGN_IN_AUDIT_REASONS = [
    */
   'reset_since',
   /**
-   * The account's address was never proved: it is unclaimed (ADR-017
-   * Decision 8), and someone other than the mailbox owner may have created
-   * it. A reset would keep its `sub`, so its right code is answered as a
-   * wrong one and nothing changes, until #641 ends such an account at this
-   * proof and gives the mailbox owner a new one.
+   * The account's address was never proved, and no operator verified it
+   * (ADR-017 Decision 8): someone other than the mailbox owner may have
+   * created it. A reset would keep its `sub`, so its right code is answered
+   * as a wrong one and nothing changes when the engine cannot end it (#641):
+   * it has no {@link UnclaimedAccounts}, the account is not one a mailbox
+   * ends (its password is not the credential that created it), or the end
+   * kept it, which then ends the transaction.
    */
   'account_unclaimed',
   /**

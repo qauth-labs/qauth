@@ -13,8 +13,10 @@ import {
   FakePasswords,
   FakePasswordUpdates,
   FakePolicy,
+  FakeRegistrations,
   FakeResets,
   FakeSessionEpochs,
+  FakeUnclaimedAccounts,
   passwordAccount,
   recordingAudit,
 } from '../testing/fakes';
@@ -62,7 +64,9 @@ function manualClock(start = T0): Clock & { advance(ms: number): void } {
 
 function build(
   accounts: readonly [string, FakeAccount][] = [[ADDRESS, passwordAccount(USER, PASSWORD)]],
-  options: Partial<SignInEngineDependencies> = {}
+  options: Partial<SignInEngineDependencies> = {},
+  /** Whether the engine ends an unclaimed account and registers its address (#641). */
+  ending = false
 ) {
   const directory = new FakeDirectory(new Map(accounts));
   const clock = manualClock();
@@ -70,6 +74,8 @@ function build(
   const epochs = new FakeSessionEpochs();
   const resets = new FakeResets(directory, epochs, () => clock.now());
   const updates = new FakePasswordUpdates(directory);
+  const registrations = new FakeRegistrations(directory);
+  const unclaimedAccounts = new FakeUnclaimedAccounts(directory);
   const engine = createSignInEngine({
     accounts: directory,
     passwords: new FakePasswords(),
@@ -83,9 +89,20 @@ function build(
     sessionEpochs: epochs,
     hooks: { ladder },
     clock,
+    ...(ending ? { registrations, unclaimedAccounts } : {}),
     ...options,
   });
-  return { engine, directory, sender: new FakeCodeSender(), resets, epochs, updates, clock };
+  return {
+    engine,
+    directory,
+    sender: new FakeCodeSender(),
+    resets,
+    epochs,
+    updates,
+    registrations,
+    unclaimedAccounts,
+    clock,
+  };
 }
 type Built = ReturnType<typeof build>;
 
@@ -287,10 +304,16 @@ describe('the reset’s first code', () => {
     expect(built.resets.resets).toEqual([]);
   });
 
-  it('takes nothing of an unclaimed account: no mail, and its right code is answered as a wrong one', async () => {
+  it('takes nothing of an unverified account it cannot end: no mail, and its right code is answered as a wrong one', async () => {
     // Its address was never proved: someone other than the mailbox owner may
-    // have created it, and a reset would keep its sub (#641 ends it instead).
-    const built = build([[ADDRESS, passwordAccount(USER, PASSWORD, { verified: false })]]);
+    // have created it, and a reset would keep its sub. An engine with no end
+    // of an unclaimed account (#641), or an account that is not one a
+    // mailbox ends, is answered so.
+    const built = build(
+      [[ADDRESS, passwordAccount(USER, PASSWORD, { verified: false })]],
+      {},
+      true
+    );
     const ctx = context(built);
     const code = await toCode(built, ctx);
     expect(built.sender.sent.map((mail) => mail.reset)).toEqual(['withheld']);
@@ -306,6 +329,21 @@ describe('the reset’s first code', () => {
       reason: 'account_unclaimed',
     });
     expect(built.resets.resets).toEqual([]);
+  });
+
+  it('takes nothing of an unclaimed account when the engine cannot end it (#641)', async () => {
+    const built = build([
+      [ADDRESS, passwordAccount(USER, PASSWORD, { verified: false, unclaimed: true })],
+    ]);
+    const ctx = context(built);
+    const code = await toCode(built, ctx);
+    expect(built.sender.sent.map((mail) => mail.reset)).toEqual(['withheld']);
+    const answered = await built.engine.advance(kept(code), codeAnswer(built.sender.last), ctx);
+    expect(answered).toMatchObject({
+      offer: { current: { ...RECOVERY_CODE, error: 'invalid_credentials' } },
+    });
+    expect(ctx.records.at(-1)).toMatchObject({ reason: 'account_unclaimed' });
+    expect(built.directory.accounts.get(ADDRESS)?.userId).toBe(USER);
   });
 
   it('takes nothing of an account an operator verified whose address was never proved (#1052)', async () => {
@@ -433,6 +471,96 @@ describe('the reset gate', () => {
       },
     ]);
     expect(built.sender.sent).toHaveLength(1);
+  });
+});
+
+describe('an unclaimed account (#641)', () => {
+  /** An account a password registration created, whose address no one proved, with an authenticator app. */
+  const unclaimed = () =>
+    passwordAccount(USER, PASSWORD, {
+      verified: false,
+      unclaimed: true,
+      others: [{ type: 'totp', disabled: false }],
+    });
+
+  it('is mailed its code, ended at it, and the reset goes on as the registration of a new address', async () => {
+    const built = build([[ADDRESS, unclaimed()]], {}, true);
+    // The registration gate does not apply: the reset's does.
+    built.registrations.allows = false;
+    const ctx = context(built);
+    const code = await toCode(built, ctx);
+    expect(built.sender.sent.map((mail) => mail.reset)).toEqual(['account']);
+
+    const password = await built.engine.advance(kept(code), codeAnswer(built.sender.last), ctx);
+    // No other authenticator is asked for: the account that held one is gone.
+    expect(password).toMatchObject({
+      kind: 'step',
+      offer: {
+        current: { step: 'new_password', params: { purpose: 'register' } },
+        alternatives: [],
+      },
+    });
+    const [end] = built.unclaimedAccounts.ends;
+    expect(end).toMatchObject({
+      realmId: REALM,
+      clientId: CLIENT,
+      userId: USER,
+      identifier: ADDRESS,
+      flow: 'reset',
+      outcome: { kind: 'ended' },
+    });
+    const successor = end?.outcome.kind === 'ended' ? end.outcome.successor : '';
+    const held = kept(password);
+    expect(held.flow).toBe('reset');
+    expect(held.subject).toBeUndefined();
+    expect(held.unclaimedEnded).toEqual({ userId: USER, successor });
+    expect(readSignInTransaction(JSON.parse(JSON.stringify(held)))).not.toBeNull();
+    expect(ctx.records.at(-1)).toMatchObject({ outcome: 'passed', step: 'email_code' });
+
+    const done = await built.engine.advance(held, newPasswordAnswer(NEW_PASSWORD), ctx);
+    expect(done).toEqual({
+      kind: 'complete',
+      transaction: null,
+      signIn: { subject: successor, identifier: ADDRESS, registered: true },
+    });
+    expect(successor).not.toBe(USER);
+    expect(built.resets.resets).toEqual([]);
+    expect(built.registrations.created).toEqual([
+      expect.objectContaining({ identifier: ADDRESS, userId: successor }),
+    ]);
+  });
+
+  it('ends the transaction, with nothing reset, when the end keeps the account', async () => {
+    const built = build([[ADDRESS, unclaimed()]], {}, true);
+    built.unclaimedAccounts.keeps = true;
+    const ctx = context(built);
+    const code = await toCode(built, ctx);
+    const result = await built.engine.advance(kept(code), codeAnswer(built.sender.last), ctx);
+    expect(result).toEqual({
+      kind: 'refused',
+      reason: 'transaction_ended',
+      transaction: null,
+      cause: 'account_unclaimed',
+    });
+    expect(built.resets.resets).toEqual([]);
+    expect(built.registrations.created).toEqual([]);
+    expect(built.directory.accounts.get(ADDRESS)?.userId).toBe(USER);
+  });
+
+  it('asks a new password that fails the policy again, the account already ended', async () => {
+    const built = build([[ADDRESS, unclaimed()]], {}, true);
+    const ctx = context(built);
+    const code = await toCode(built, ctx);
+    const password = await built.engine.advance(kept(code), codeAnswer(built.sender.last), ctx);
+    const listed = await built.engine.advance(kept(password), newPasswordAnswer(LISTED), ctx);
+    expect(listed).toMatchObject({
+      kind: 'step',
+      offer: { current: { step: 'new_password', error: 'password_rejected' } },
+    });
+    expect(built.unclaimedAccounts.ends).toHaveLength(1);
+    const done = await built.engine.advance(kept(listed), newPasswordAnswer(NEW_PASSWORD), ctx);
+    expect(done).toMatchObject({ kind: 'complete', signIn: { registered: true } });
+    expect(built.unclaimedAccounts.ends).toHaveLength(1);
   });
 });
 

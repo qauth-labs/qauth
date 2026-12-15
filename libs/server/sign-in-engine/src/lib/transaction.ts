@@ -194,6 +194,21 @@ export interface SignInTransaction {
    * browser session.
    */
   readonly newCredentials?: readonly string[];
+  /**
+   * The unclaimed account this transaction's mailbox proof ended (#641;
+   * ADR-017 Decision 8), and `successor`, the id the address's new account
+   * takes, which the end event recorded. Set only once the mailbox code is
+   * taken, in a registration or a reset of an address; the transaction then
+   * goes on as the registration of a new address, `new_password` next, and
+   * names no subject until that account is created.
+   */
+  readonly unclaimedEnded?: UnclaimedEnd;
+}
+
+/** What a transaction holds of the unclaimed account it ended: see {@link SignInTransaction.unclaimedEnded}. */
+export interface UnclaimedEnd {
+  readonly userId: string;
+  readonly successor: string;
 }
 
 /** The most new credentials one transaction binds: a passkey and an authenticator app, at most. */
@@ -363,6 +378,12 @@ export const signInTransactionSchema = z.strictObject({
     .optional(),
   passkeyCredential: z.string().min(1).max(64).optional(),
   newCredentials: z.array(z.string().min(1).max(64)).min(1).max(MAX_NEW_CREDENTIALS).optional(),
+  unclaimedEnded: z
+    .strictObject({
+      userId: z.string().min(1).max(64),
+      successor: z.string().min(1).max(64),
+    })
+    .optional(),
 });
 
 /**
@@ -393,6 +414,7 @@ export function readSignInTransaction(value: unknown): SignInTransaction | null 
     totpEnrolment,
     passkeyCredential,
     newCredentials,
+    unclaimedEnded,
   } = parsed.data;
   // An auth_time without a subject, or a subject without one, is no state the
   // engine writes. (A subject without an identifier is: a discoverable factor
@@ -458,6 +480,21 @@ export function readSignInTransaction(value: unknown): SignInTransaction | null 
   ) {
     return null;
   }
+  // An unclaimed account is ended only by the mailbox code of a registration
+  // or a reset of its address (#641), before any factor and any subject: the
+  // new account is the successor, never the account ended.
+  if (
+    unclaimedEnded !== undefined &&
+    (flow === undefined ||
+      identifier === undefined ||
+      subject !== undefined ||
+      authTime !== undefined ||
+      upstream !== undefined ||
+      !verified.some((step) => step.step === 'email_code') ||
+      unclaimedEnded.successor === unclaimedEnded.userId)
+  ) {
+    return null;
+  }
   return freezeTransaction({
     v: SIGN_IN_TRANSACTION_VERSION,
     realmId,
@@ -494,6 +531,14 @@ export function readSignInTransaction(value: unknown): SignInTransaction | null 
         }),
     ...(passkeyCredential === undefined ? {} : { passkeyCredential }),
     ...(newCredentials === undefined ? {} : { newCredentials }),
+    ...(unclaimedEnded === undefined
+      ? {}
+      : {
+          unclaimedEnded: {
+            userId: unclaimedEnded.userId,
+            successor: unclaimedEnded.successor,
+          },
+        }),
   });
 }
 
@@ -514,6 +559,7 @@ export function freezeTransaction(transaction: SignInTransaction): SignInTransac
     totpEnrolment,
     passkeyCredential,
     newCredentials,
+    unclaimedEnded,
     ...rest
   } = transaction;
   return Object.freeze({
@@ -545,5 +591,8 @@ export function freezeTransaction(transaction: SignInTransaction): SignInTransac
     ...(totpEnrolment === undefined ? {} : { totpEnrolment: Object.freeze({ ...totpEnrolment }) }),
     ...(passkeyCredential === undefined ? {} : { passkeyCredential }),
     ...(newCredentials === undefined ? {} : { newCredentials: Object.freeze([...newCredentials]) }),
+    ...(unclaimedEnded === undefined
+      ? {}
+      : { unclaimedEnded: Object.freeze({ ...unclaimedEnded }) }),
   });
 }
