@@ -1282,6 +1282,7 @@ describe('finishConsent', () => {
       userId: 'user-1',
       authTime,
       amr: ['pwd'],
+      upstream: null,
       assuranceLevel: 'substantial',
       createdAt: authTime,
       lastSeenAt: authTime,
@@ -1505,6 +1506,8 @@ describe('finishConsent', () => {
           authTime,
           // The session's sign-in methods, which the tokens assert (#662).
           amr: ['pwd'],
+          // The session's sign-in went through no upstream provider (#1176).
+          upstream: null,
           assuranceLevel: 'substantial',
           sessionExpiresAt: session.expiresAt,
           session: { realmId: REALM.id, sid: 'sid-1' },
