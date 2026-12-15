@@ -110,6 +110,17 @@ function setup(holders: readonly (Approver & { realmRpId?: string })[] = [alice,
           );
         }
       ),
+      // The admin role's read: an identifier and a disabled time, never the data.
+      listIdentifiersByUserIdAndType: vi.fn(
+        async (realmId: string, userId: string, type: string, tx?: unknown) => {
+          transactions.push(tx);
+          return rows
+            .filter(
+              (row) => row.realmId === realmId && row.userId === userId && row.providerType === type
+            )
+            .map((row) => ({ externalSub: row.externalSub, disabledAt: row.disabledAt }));
+        }
+      ),
       updateCredentialData: vi.fn(async (id: string, data: Record<string, unknown>) => {
         const row = rows.find((candidate) => candidate.id === id);
         if (row !== undefined) row.credentialData = data;
@@ -313,10 +324,12 @@ describe('the passkey factor of an approval (#623)', () => {
     expect(await refusalOf(factor.createChallenge(approval(), alice))).toMatch(/holds no passkey/);
   });
 
-  it("counts no passkey created under another RP ID than the realm's", async () => {
-    const { factor } = setup([{ ...alice, realmRpId: 'old.example.com' }]);
-    expect(await factor.credentialsOf(alice)).toEqual([]);
+  it("makes no challenge for a passkey created under another RP ID than the realm's", async () => {
+    const { factor, passkeyOf } = setup([{ ...alice, realmRpId: 'old.example.com' }]);
     expect(await refusalOf(factor.createChallenge(approval(), alice))).toMatch(/holds no passkey/);
+    // The eligibility reads cannot see the RP ID (the admin role reads no
+    // credential data): they name the passkey, which then gets no challenge.
+    expect(await factor.credentialsOf(alice)).toEqual([passkeyOf(alice).credentialId]);
   });
 
   it('takes no answer once the approval has expired', async () => {
@@ -359,7 +372,7 @@ describe('the passkey factor of an approval (#623)', () => {
   });
 
   it("names an account's passkeys, and whether one is registered to it, in the caller's transaction", async () => {
-    const { factor, passkeyOf, transactions } = setup();
+    const { factor, passkeyOf, transactions, repositories } = setup();
     const tx = { transaction: 'admin-handler' } as never;
 
     expect(await factor.credentialsOf(alice, { tx })).toEqual([passkeyOf(alice).credentialId]);
@@ -368,6 +381,11 @@ describe('the passkey factor of an approval (#623)', () => {
     expect(
       await factor.isRegisteredTo(passkeyOf(alice).credentialId, { ...alice, realmId: OTHER_REALM })
     ).toBe(false);
-    expect(transactions.slice(0, 4)).toEqual([tx, tx, tx, tx]);
+    expect(transactions.slice(0, 3)).toEqual([tx, tx, tx]);
+    // Only through the columns the admin role may read: the admin API's
+    // approval list runs these reads on it.
+    expect(repositories.userCredentials.findAllByUserIdAndType).not.toHaveBeenCalled();
+    expect(repositories.userCredentials.findByRealmProviderSub).not.toHaveBeenCalled();
+    expect(repositories.realms.findById).not.toHaveBeenCalled();
   });
 });

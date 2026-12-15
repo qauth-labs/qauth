@@ -225,20 +225,29 @@ export function createWebAuthnApprovalFactor(
       return row.externalSub;
     },
 
+    // The two reads below also run in the admin API's approval list, on the
+    // admin role, which may read a credential's identifier and disabled time
+    // but never its `credential_data`, where the RP ID is: they judge by the
+    // credential's account and realm, and the RP ID is checked where a
+    // challenge is made (`passkeysOf`) and an answer verified (the provider).
     async isRegisteredTo(credentialId, account, read = {}) {
-      const row = await fastify.repositories.userCredentials.findByRealmProviderSub(
+      const rows = await fastify.repositories.userCredentials.listIdentifiersByUserIdAndType(
         account.realmId,
+        account.accountId,
         WEBAUTHN_PROVIDER_TYPE,
-        credentialId,
         read.tx
       );
-      return row !== undefined && row.userId === account.accountId;
+      return rows.some((row) => row.externalSub === credentialId);
     },
 
     async credentialsOf(account, read = {}) {
-      const realm = await realmOf(account, read);
-      const passkeys = await passkeysOf(account, resolveRpId(realm), read);
-      return passkeys.map((row) => row.externalSub);
+      const rows = await fastify.repositories.userCredentials.listIdentifiersByUserIdAndType(
+        account.realmId,
+        account.accountId,
+        WEBAUTHN_PROVIDER_TYPE,
+        read.tx
+      );
+      return rows.filter((row) => row.disabledAt === null).map((row) => row.externalSub);
     },
   };
 }

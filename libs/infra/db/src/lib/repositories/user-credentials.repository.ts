@@ -7,6 +7,7 @@ import {
 import { and, asc, eq, inArray, isNotNull, isNull, sql } from 'drizzle-orm';
 
 import type {
+  CredentialIdentifierRow,
   CredentialProofRow,
   CredentialRemovalRow,
   CredentialSummaryRow,
@@ -317,6 +318,34 @@ export function createUserCredentialsRepository(defaultDb: DbClient): UserCreden
       return row === undefined
         ? undefined
         : { id: row.id, providerType: row.provider_type, passkey: row.passkey };
+    },
+
+    /**
+     * An account's credential identifiers of one type, disabled ones
+     * included (#623): the columns the admin role may read
+     * (`COLUMN_GRANTS`), never `credential_data`.
+     */
+    async listIdentifiersByUserIdAndType(
+      realmId: string,
+      userId: string,
+      providerType: string,
+      tx?: DbClient
+    ): Promise<CredentialIdentifierRow[]> {
+      if (!UUID_SHAPE.test(userId)) return [];
+      return (tx ?? defaultDb)
+        .select({
+          externalSub: userCredentials.externalSub,
+          disabledAt: userCredentials.disabledAt,
+        })
+        .from(userCredentials)
+        .where(
+          and(
+            eq(userCredentials.realmId, realmId),
+            eq(userCredentials.userId, userId),
+            eq(userCredentials.providerType, providerType)
+          )
+        )
+        .orderBy(asc(userCredentials.id));
     },
 
     /**

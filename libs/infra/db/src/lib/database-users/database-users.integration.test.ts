@@ -759,6 +759,14 @@ describe('the roles’ database users (real Postgres, #498)', () => {
     expect(
       await createUserCredentialsRepository(adminDb).listSummariesByUserIds(realmId, [person.id])
     ).toHaveLength(1);
+    // The approval factor's reads in the approval list (#623).
+    expect(
+      await createUserCredentialsRepository(adminDb).listIdentifiersByUserIdAndType(
+        realmId,
+        person.id,
+        'password'
+      )
+    ).toHaveLength(1);
     expect(
       await createUserAttributesRepository(adminDb).listForAccount(realmId, person.id)
     ).toEqual([]);

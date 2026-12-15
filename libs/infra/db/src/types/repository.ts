@@ -344,6 +344,21 @@ export interface UserCredentialsRepository {
   ): Promise<CredentialSummaryRow[]>;
 
   /**
+   * The identifiers (`external_sub`) of the realm's account `userId`'s
+   * credentials of `providerType`, disabled ones included, each with when it
+   * was disabled: the columns the admin role may read, never
+   * `credential_data`. The approval factor judges from them which passkeys an
+   * approver may approve with, in the admin API's approval list as on the
+   * approval page (#623). Ids that are not UUIDs hold none.
+   */
+  listIdentifiersByUserIdAndType(
+    realmId: string,
+    userId: string,
+    providerType: string,
+    tx?: DbClient
+  ): Promise<CredentialIdentifierRow[]>;
+
+  /**
    * Remove one passkey or authenticator app of an admin account of the realm
    * (#1320), through `admin_credentials_remove` (migration 0096): only while
    * the account is a person's and holds an admin grant not revoked, so the
@@ -528,6 +543,15 @@ export interface UserCredentialsRepository {
    * @returns the deleted credential, or `undefined` when there was none
    */
   deleteById(realmId: string, id: string, tx?: DbClient): Promise<UserCredential | undefined>;
+}
+
+/**
+ * One credential's identifier and disabled time
+ * ({@link UserCredentialsRepository.listIdentifiersByUserIdAndType}, #623).
+ */
+export interface CredentialIdentifierRow {
+  readonly externalSub: string;
+  readonly disabledAt: number | null;
 }
 
 /**

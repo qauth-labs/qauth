@@ -2913,7 +2913,8 @@ Decision 7). A refresh asks for no new passkey, and the refresh family still
 ends with the session. A sign-in with a password, alone or with a one-time
 code, gets the token without the admin scopes; a request left with nothing
 but admin scopes, or one for the admin audience, is refused (`invalid_scope`
-or `invalid_target`, recorded as `admin_without_passkey`). An account that
+or `invalid_target`, recorded as `admin_without_passkey`, or as
+`admin_account_without_passkey` for an account with no passkey). An account that
 holds no passkey of its realm is told so, and pointed to its one-time admin
 enrolment (`enrol-admin`, the break-glass command), where an admin registers
 one. Service accounts sign in with no person and keep their own rule.
