@@ -55,12 +55,15 @@ function stubStores(
     actions: string[];
     /** The `source` of each row of `actions`, by index; `admin` where none is named. */
     actionSources: string[];
+    /** Whether the password credential created the account (#641); it did when absent. */
+    primary: boolean;
   }> = {}
 ) {
   const state = {
     credential: { password_hash: 'hash', email_verified: true } as
       | Record<string, unknown>
       | undefined,
+    primary: true,
     user: { id: USER, enabled: true } as
       | { id: string; enabled: boolean; operatorVerifiedAt?: number | null }
       | undefined,
@@ -86,6 +89,7 @@ function stubStores(
               providerType,
               credentialData: state.credential,
               disabledAt: state.disabledAt,
+              isPrimary: state.primary,
             };
       },
       findAllByUserId: async (userId) => {
@@ -167,6 +171,7 @@ describe('the repository account directory', () => {
       enabled: true,
       verified: true,
       addressProved: true,
+      unclaimed: false,
       password: { disabled: false, hash: 'hash' },
     });
     expect(calls).toEqual([`credential:${REALM}:password:${IDENTIFIER}`, `user:${REALM}:${USER}`]);
@@ -279,6 +284,35 @@ describe('the repository account directory', () => {
     expect(await directory.findByUserId(REALM, USER)).toMatchObject({
       verified: true,
       addressProved: false,
+    });
+  });
+
+  it('reads an account its password created, neither its address nor itself verified, as unclaimed (#641)', async () => {
+    const read = async (overrides: Parameters<typeof stubStores>[0]) =>
+      createRepositoryAccountDirectory(stubStores(overrides).repos, log()).findByIdentifier(
+        REALM,
+        IDENTIFIER
+      );
+    const unproved = { password_hash: 'hash', email_verified: false };
+    expect(await read({ credential: unproved })).toMatchObject({
+      verified: false,
+      unclaimed: true,
+    });
+    // Its address proved, an operator's verification, a password added to an
+    // account something else created, or data that cannot be read: never.
+    expect(await read({})).toMatchObject({ unclaimed: false });
+    expect(
+      await read({
+        credential: unproved,
+        user: { id: USER, enabled: true, operatorVerifiedAt: 1_800_000_000_000 },
+      })
+    ).toMatchObject({ unclaimed: false });
+    expect(await read({ credential: unproved, primary: false })).toMatchObject({
+      verified: false,
+      unclaimed: false,
+    });
+    expect(await read({ credential: { password_hash: 42 } })).toMatchObject({
+      unclaimed: false,
     });
   });
 

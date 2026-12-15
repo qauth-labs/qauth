@@ -39,6 +39,12 @@ interface CredentialRow {
    * that never was new.
    */
   readonly newUntil?: number | null;
+  /**
+   * Whether the credential is the account's primary identity: the one that
+   * created it (`user_credentials.is_primary`, migration 0068). Absent reads
+   * as not.
+   */
+  readonly isPrimary?: boolean;
 }
 
 /** A passkey's or a TOTP's id and window, as the engine reads them (#1064). */
@@ -131,7 +137,9 @@ export interface AccountDirectoryOptions {
  *   `users.enabled` says and verified as the credential's `email_verified`
  *   says (the proof of a password account's primary identity); its hash is
  *   `null` when the credential's data cannot be read, which the engine
- *   refuses like a wrong password.
+ *   refuses like a wrong password. It is unclaimed (#641) when that password
+ *   is its primary credential, the one that created it, and neither its
+ *   address nor the account is verified.
  * - Once a factor proved the user (`findByUserId`) it reads the whole
  *   account: every credential it holds in the realm, in one read, of which
  *   the password, passkey (`webauthn`) and TOTP (`totp`, #653) ones are its
@@ -193,13 +201,19 @@ export function createRepositoryAccountDirectory(
       const marked = credential.disabledAt !== undefined && credential.disabledAt !== null;
       const disabled = (await disabledOf(realmId, [credential]))[0] === true;
       const addressProved = data.success && data.data.email_verified;
+      const operatorVerified = isOperatorVerified(user);
       return Object.freeze({
         userId: user.id,
         enabled: user.enabled,
         // Its confirmed address, or an operator's verification (#1052).
-        verified: isOperatorVerified(user) || addressProved,
+        verified: operatorVerified || addressProved,
         // The address alone: what a reset reads (#1052).
         addressProved,
+        // ADR-017 Decision 8 (#641): this password created the account, and
+        // neither its address nor the account is verified. A credential whose
+        // data cannot be read is never judged so.
+        unclaimed:
+          credential.isPrimary === true && data.success && !addressProved && !operatorVerified,
         password: Object.freeze({
           disabled,
           hash: data.success ? data.data.password_hash : null,

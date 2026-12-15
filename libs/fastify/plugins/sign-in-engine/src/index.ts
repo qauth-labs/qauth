@@ -17,6 +17,7 @@ export * from './lib/recovery-codes';
 export * from './lib/round-limits';
 export * from './lib/send-caps';
 export * from './lib/totp';
+export * from './lib/unclaimed-accounts';
 // What the auth server works with, from the engine library it may not import.
 export {
   type AccountRegistration,
@@ -124,6 +125,7 @@ export {
   type TotpCipher,
   type TotpCredentials,
   type TotpDisplay,
+  type UnclaimedAccounts,
   type UpstreamProof,
   type UpstreamProviderDirectory,
   type UpstreamProviderEntry,
