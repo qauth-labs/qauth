@@ -219,6 +219,30 @@ describe('workload_token', () => {
     expect(tokenCalls()).toHaveLength(1);
   });
 
+  it('sends a string workload token again when the token endpoint asks for a nonce', async () => {
+    server.tokenNonce = 'token-endpoint-nonce-1';
+    await listRealms(clientWith(workloadAuth(WORKLOAD_TOKEN)));
+    const [refused, accepted] = tokenCalls();
+    expect(new URLSearchParams(refused?.body).get('subject_token')).toBe(WORKLOAD_TOKEN);
+    expect(new URLSearchParams(accepted?.body).get('subject_token')).toBe(WORKLOAD_TOKEN);
+    expect(decodeJwt(accepted?.headers.get('dpop') as string)['nonce']).toBe(
+      'token-endpoint-nonce-1'
+    );
+  });
+
+  it('keeps a string workload token the endpoint issued no token for', async () => {
+    let failed = false;
+    server.override = (call) => {
+      if (call.url !== TOKEN_ENDPOINT || failed) return undefined;
+      failed = true;
+      return new Response('', { status: 503 });
+    };
+    const client = clientWith(workloadAuth(WORKLOAD_TOKEN));
+    await expect(listRealms(client)).rejects.toMatchObject({ code: 'token_refused', status: 503 });
+    await expect(listRealms(client)).resolves.toMatchObject({ kind: 'done', status: 200 });
+    expect(tokenCalls()).toHaveLength(2);
+  });
+
   it('asks the function for a fresh workload token each time', async () => {
     const source = vi.fn(() => WORKLOAD_TOKEN);
     await listRealms(clientWith(workloadAuth(source)));

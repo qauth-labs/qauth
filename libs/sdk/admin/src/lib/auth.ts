@@ -211,14 +211,23 @@ function formOf(fields: Record<string, string>, secrets: readonly string[]): Req
   return { text: new URLSearchParams(fields).toString(), secrets };
 }
 
-/** What a service account's configuration makes: its form, and whether a spent token can be asked for again. */
-function formSourceOf(auth: AdminAuth): { form: FormSource; renewable: () => boolean } {
+/**
+ * What a service account's configuration makes: its form, whether a spent
+ * token can be asked for again, and what to note once the endpoint issued a
+ * token for a form.
+ */
+function formSourceOf(auth: AdminAuth): {
+  form: FormSource;
+  renewable: () => boolean;
+  issued: () => void;
+} {
   if (!isObject(auth)) throw new AdminConfigurationError('invalid_config', 'auth is required');
   const scope = checkScopes(auth.scopes).join(' ');
   if (auth.method === 'private_key_jwt') {
     const sign = assertionSigner(auth);
     return {
       renewable: () => true,
+      issued: () => undefined,
       form: async (issuer) => {
         const assertion = await sign(issuer);
         return formOf(
@@ -252,6 +261,11 @@ function formSourceOf(auth: AdminAuth): { form: FormSource; renewable: () => boo
     let spent = false;
     return {
       renewable: () => typeof given === 'function' || !spent,
+      // Spent once the endpoint issued a token for it: a request it refused,
+      // or that never reached it, sends the same token again (a nonce retry).
+      issued: () => {
+        if (typeof given === 'string') spent = true;
+      },
       form: async () => {
         if (typeof given === 'string' && spent) {
           throw new AdminTokenError(
@@ -266,7 +280,6 @@ function formSourceOf(auth: AdminAuth): { form: FormSource; renewable: () => boo
             'auth.workloadToken gave no workload token'
           );
         }
-        spent = true;
         return formOf(
           {
             grant_type: TOKEN_EXCHANGE,
@@ -411,7 +424,7 @@ async function heldTokenOf(response: Response, secrets: readonly string[]): Prom
 
 /** The admin token source of `auth`; throws an {@link AdminConfigurationError} for one that cannot work. */
 export function tokenSourceOf(auth: AdminAuth, context: HttpContext): TokenSource {
-  const { form, renewable } = formSourceOf(auth);
+  const { form, renewable, issued } = formSourceOf(auth);
   const issuer = issuerOf(auth.issuer, 'auth.issuer');
   let endpoint: string | undefined;
   let held: HeldToken | undefined;
@@ -429,7 +442,9 @@ export function tokenSourceOf(auth: AdminAuth, context: HttpContext): TokenSourc
       body: () => form(issuer),
       ...(signal === undefined ? {} : { signal }),
     });
-    return heldTokenOf(response, secrets);
+    const token = await heldTokenOf(response, secrets);
+    issued();
+    return token;
   };
 
   return {
