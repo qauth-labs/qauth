@@ -2872,7 +2872,11 @@ every existing row is empty in the new columns. It first locks `sessions`,
 then `authorization_codes`, then `refresh_tokens`, in a code mint's order, so
 sign-ins, session reads that miss the cache, codes and refreshes wait until the
 runner commits, which takes moments. The migration sets no `lock_timeout`: run
-it when no long transaction holds any of the three tables.
+it when no long transaction holds any of the three tables. A code exchange
+takes the tables in another order, so one that runs at the same moment can
+deadlock with the migration: Postgres then ends one of the two
+(`deadlock detected`, SQLSTATE `40P01`). If it ends the runner, nothing was
+applied; run it again.
 
 The session cache's entries change layout. An entry the previous release wrote
 is read as a miss once, and the session comes from Postgres; during a rolling

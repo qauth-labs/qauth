@@ -23,10 +23,14 @@
 -- from now on is checked. Hand-edited: drizzle-kit models no NOT VALID.
 --
 -- Locks first, in the order the code mint, the most frequent writer of these
--- tables, takes them: it locks the session's row and then writes the code,
--- and a redemption spends the code and then writes the refresh token. The
--- runner applies every pending migration in one transaction and holds each
--- lock to its commit; nothing below scans a table.
+-- tables, takes them: it locks the session's row and then writes the code.
+-- The runner applies every pending migration in one transaction and holds
+-- each lock to its commit; nothing below scans a table. No order of the three
+-- suits every writer: a code exchange spends the code, then inserts the
+-- refresh token and reads the code's session to link the family. An exchange
+-- caught between the first two locks deadlocks with this migration, Postgres
+-- ends one of the two, and when it ends the runner nothing is applied and the
+-- run can simply be started again (operate/upgrades.md).
 LOCK TABLE "sessions" IN ACCESS EXCLUSIVE MODE;--> statement-breakpoint
 LOCK TABLE "authorization_codes" IN ACCESS EXCLUSIVE MODE;--> statement-breakpoint
 LOCK TABLE "refresh_tokens" IN ACCESS EXCLUSIVE MODE;--> statement-breakpoint
