@@ -34,7 +34,9 @@ import { formAnswerTarget, leavePageTarget } from '../testing/leave-page';
  * An unclaimed account is one its password created and whose address nobody
  * proved: `/auth/register` leaves one until its owner follows the mailed
  * link. Whoever proves the address's mailbox first, in a registration or a
- * reset on the hosted pages, ends it and registers the address anew.
+ * reset on the hosted pages, ends it and registers the address anew: the
+ * account is ended once their new password passes, just before the new one
+ * is written, so whoever leaves before it loses nothing.
  *
  * It proves the issue's integration criteria:
  *
@@ -468,7 +470,7 @@ describe('the end of an unclaimed account at the first mailbox proof (#641, real
 
   // ── The cases ─────────────────────────────────────────────────────────
 
-  it('ends it at the code of a reset, queues the back-channel logouts of its sub, and registers the address under a new sub', async () => {
+  it('ends it with the new password after the code of a reset, queues the back-channel logouts of its sub, and registers the address under a new sub', async () => {
     const email = `reset-${randomUUID()}@example.test`;
     const oldId = await unclaimedAccount(email);
     const { sid, notified, silent, owned } = await furnish(oldId);
@@ -487,7 +489,15 @@ describe('the end of an unclaimed account at the first mailbox proof (#641, real
 
     const coded = await answer(jar, id, EMAIL_CODE, { otp: sent.code ?? '' });
     expect(coded.statusCode, coded.body).toBe(303);
-    // The code ended the account: nothing of it is left but its audit record.
+    // The code ends nothing yet: a person who leaves here loses nothing.
+    expect((await holdings(oldId))['users']).toBe(1);
+
+    // Then the new password, as a registration's, which ends the account.
+    const asked = await read(id);
+    expect(asked.step).toBe(NEW_PASSWORD);
+    expect(asked.params?.[NEW_PASSWORD]).toMatchObject({ purpose: 'register' });
+    const done = await answer(jar, id, NEW_PASSWORD, { new_password: NEW_PASSWORD_VALUE });
+    expect(jar.header() ?? '').not.toContain('qauth_session');
     expect((await holdings(oldId))['users']).toBe(0);
     // A back-channel logout for the old sub is queued for the app with a
     // back-channel logout URI, and none for the app without one.
@@ -507,19 +517,12 @@ describe('the end of an unclaimed account at the first mailbox proof (#641, real
       )
     ).toHaveLength(1);
 
-    // Then the new password, as a registration's.
-    const asked = await read(id);
-    expect(asked.step).toBe(NEW_PASSWORD);
-    expect(asked.params?.[NEW_PASSWORD]).toMatchObject({ purpose: 'register' });
-    const done = await answer(jar, id, NEW_PASSWORD, { new_password: NEW_PASSWORD_VALUE });
-    expect(jar.header() ?? '').not.toContain('qauth_session');
-
     const sub = await subjectOf(jar, done, pkce.verifier);
     await expectNewAccount(oldId, email, sub);
     expect((await endEvents())[0]?.data['flow']).toBe('reset');
   });
 
-  it('ends it at the code of a registration of its address, and registers it under a new sub', async () => {
+  it('ends it with the new password after the code of a registration of its address, and registers it under a new sub', async () => {
     await realmAllowsSignUp(true);
     await query('UPDATE oauth_clients SET hosted_flows = $2::jsonb WHERE id = $1', [
       clientRowId,
@@ -538,6 +541,7 @@ describe('the end of an unclaimed account at the first mailbox proof (#641, real
     expect(sent.template).toBe('code');
     await answer(jar, id, EMAIL_CODE, { otp: sent.code ?? '' });
     expect((await read(id)).step).toBe(NEW_PASSWORD);
+    expect((await holdings(oldId))['users']).toBe(1);
     const done = await answer(jar, id, NEW_PASSWORD, { new_password: NEW_PASSWORD_VALUE });
 
     const sub = await subjectOf(jar, done, pkce.verifier);

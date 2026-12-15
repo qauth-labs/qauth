@@ -54,8 +54,9 @@ import { NOT_VALID_BEFORE_MARGIN_MS } from './helpers/account-validity';
  *
  * And what the reviews of #642 added: a code a sign-in with the old password
  * minted is never exchanged after the reset. An unclaimed account (its
- * address never proved) is never reset: the reset's code ends it, and the
- * address is registered anew (#641; `unclaimed-account.integration.test.ts`).
+ * address never proved) is never reset: the reset's code ends it, once the
+ * new password passes, and the address is registered anew (#641;
+ * `unclaimed-account.integration.test.ts`).
  *
  * Locally the suite skips when no Docker daemon is reachable; on CI it fails
  * (`requireDockerOrSkip`).
@@ -835,7 +836,7 @@ describe('the password reset and the session epoch (#642, real containers)', () 
     expect(await snapshot()).toEqual(before);
   });
 
-  it('never resets an unclaimed account: its code ends it, and the address is registered anew (#641)', async () => {
+  it('never resets an unclaimed account: its code ends it with the new password, and the address is registered anew (#641)', async () => {
     const userId = await registerPasswordAccount(server(), UNCLAIMED_EMAIL);
     // Its address never proved, as `/auth/register` leaves an account until
     // its owner follows the mailed link.
@@ -852,13 +853,15 @@ describe('the password reset and the session epoch (#642, real containers)', () 
     expect(codeMail?.template).toBe('code');
     const coded = await answer(jar, id, EMAIL_CODE, { otp: codeMail?.code ?? '' });
     expect(coded.statusCode, coded.body).toBe(303);
+    // Nothing is ended before the new password, which is a registration's.
+    expect(await query('SELECT 1 FROM users WHERE id = $1', [userId])).toHaveLength(1);
+    const asked = await read(id);
+    expect(asked.step).toBe(NEW_PASSWORD);
+    expect(asked.params?.[NEW_PASSWORD]).toMatchObject({ purpose: 'register' });
+    await answer(jar, id, NEW_PASSWORD, { new_password: NEW_PASSWORD_VALUE });
     // The account is gone, and no reset was recorded of it.
     expect(await query('SELECT 1 FROM users WHERE id = $1', [userId])).toHaveLength(0);
     expect(await eventsOf('user.password_reset', userId)).toBe(0);
     expect(await eventsOf('user.unclaimed_ended', userId)).toBe(1);
-    // The new password is a registration's.
-    const asked = await read(id);
-    expect(asked.step).toBe(NEW_PASSWORD);
-    expect(asked.params?.[NEW_PASSWORD]).toMatchObject({ purpose: 'register' });
   });
 });
