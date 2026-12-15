@@ -32,14 +32,14 @@ session cookie. A token in browser storage is readable by any script that runs o
 Every package carries QAuth's version: `@qauth-labs/node@0.3.0` is the SDK of QAuth 0.3.0. At this
 page's last check, npm's `latest` tag was 0.2.11 and its `next` tag 0.3.0-rc.0.
 
-| Package                                | Status today                                                      | In 1.0                    |
-| -------------------------------------- | ----------------------------------------------------------------- | ------------------------- |
-| `@qauth-labs/resource-guard`           | Published                                                         | Stable                    |
-| `@qauth-labs/node`                     | Published                                                         | Stable                    |
-| `@qauth-labs/node/first-party`         | Planned, in #717                                                  | Experimental              |
-| `@qauth-labs/admin`                    | In the next release; the admin API it calls is experimental today | Stable                    |
-| `@qauth-labs/agent` and `qauth-broker` | Planned, in #720                                                  | Stable                    |
-| `@qauth-labs/plugin-sdk`               | Published; the plugin API is experimental                         | Experimental with the API |
+| Package                                | Status today                                                             | In 1.0                    |
+| -------------------------------------- | ------------------------------------------------------------------------ | ------------------------- |
+| `@qauth-labs/resource-guard`           | Published; DPoP and the delegation chain in the release after 0.3.0-rc.0 | Stable                    |
+| `@qauth-labs/node`                     | Published                                                                | Stable                    |
+| `@qauth-labs/node/first-party`         | Planned, in #717                                                         | Experimental              |
+| `@qauth-labs/admin`                    | In the release after 0.3.0-rc.0; the admin API it calls is experimental  | Stable                    |
+| `@qauth-labs/agent` and `qauth-broker` | Planned, in #720                                                         | Stable                    |
+| `@qauth-labs/plugin-sdk`               | Published; the plugin API is experimental                                | Experimental with the API |
 
 Stable means the promise of ADR-018 §5: a deprecation is announced in a minor release, and the
 removal comes at least 12 months later, in a new major release only. Until QAuth 1.0.0, no package

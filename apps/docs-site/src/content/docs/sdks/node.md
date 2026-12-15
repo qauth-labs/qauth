@@ -6,8 +6,8 @@ sidebar:
 lastVerified: '2026-12-15'
 ---
 
-> **Package:** `@qauth-labs/node`, at QAuth's version (0.2.11 on npm's `latest` at this page's
-> last check). **Stability:** stable from QAuth 1.0
+> **Package:** `@qauth-labs/node`, at QAuth's version: 0.2.11 on npm's `latest` and 0.3.0-rc.0
+> on `next` at this page's last check, both with everything this page shows. **Stability:** stable from QAuth 1.0
 > ([ADR-018](/reference/records/adr/018-1-0-scope-and-stability/) §6); before 1.0 a minor release
 > may change it. Its `/first-party` subpath is [experimental and planned](/sdks/first-party/).
 
@@ -17,8 +17,8 @@ server-side session, refreshes them, signs the user out, and exchanges tokens fo
 
 ## Browsers get no tokens
 
-A browser app never holds an access token, a refresh token or an ID token. It talks to its own
-server, the BFF, over a session cookie, and the BFF calls APIs with the session's tokens:
+A browser app never holds an access token or a refresh token. It talks to its own server, the
+BFF, over a session cookie, and the BFF calls APIs with the session's tokens:
 
 ```text
 browser ──cookie──▶ BFF (@qauth-labs/node) ──access token──▶ your API (resource-guard)
@@ -29,7 +29,9 @@ browser ──cookie──▶ BFF (@qauth-labs/node) ──access token──▶
 The cookie is `HttpOnly`, `Secure` and `SameSite=Lax`, under a `__Host-` name, and holds only a
 random session id that changes at every sign-in. A script on the page cannot read a token, because
 the page has none. There is no browser token SDK for this reason
-([ADR-018](/reference/records/adr/018-1-0-scope-and-stability/) §6).
+([ADR-018](/reference/records/adr/018-1-0-scope-and-stability/) §6). One token passes through the
+browser: at sign-out, the logout redirect carries the ID token as `id_token_hint`, which tells QAuth
+whose session ends; it grants no access to an API.
 
 ## Register the client
 
@@ -166,8 +168,24 @@ const answer = await session.fetch(
 ```
 
 The new token keeps the user as `sub` and names the BFF in `act`, which `resource-guard` hands to the
-API as `actors`. QAuth exchanges tokens for agent clients only: register the BFF with `is_agent:
-true` and the `urn:ietf:params:oauth:grant-type:token-exchange` grant
+API as `actors`. QAuth exchanges tokens for agent clients only, and only a subject token minted for
+the client that exchanges it. Register the BFF with three more fields:
+
+```json
+{
+  "client_id": "notes-web",
+  "grant_types": [
+    "authorization_code",
+    "refresh_token",
+    "urn:ietf:params:oauth:grant-type:token-exchange"
+  ],
+  "audience": ["notes-web", "https://api.example.com"],
+  "is_agent": true
+}
+```
+
+`is_agent` makes it an agent client, the grant lets it exchange, and its own `client_id` in
+`audience` puts it in the `aud` of the session's token, which QAuth requires of a subject token
 ([Agent authorization](/integrate/agent-authorization/)). A refusal throws a `TokenError` whose
 `code` is QAuth's error, such as `invalid_target` or `invalid_scope`.
 

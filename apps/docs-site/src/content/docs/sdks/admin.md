@@ -7,7 +7,7 @@ lastVerified: '2026-12-15'
 ---
 
 > **Package:** `@qauth-labs/admin`, at QAuth's version; it first ships in the release after
-> 0.2.11. **Stability:** stable from QAuth 1.0
+> 0.3.0-rc.0, and is not on npm before. **Stability:** stable from QAuth 1.0
 > ([ADR-018](/reference/records/adr/018-1-0-scope-and-stability/) §6); before 1.0 a minor release
 > may change it. The [admin API](/reference/admin-api/) it calls is experimental today, and off
 > unless `ADMIN_API_ENABLED` is on.
