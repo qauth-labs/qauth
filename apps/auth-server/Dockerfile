@@ -90,6 +90,12 @@ RUN --mount=type=cache,id=pnpm,target=/pnpm/store \
     pnpm --filter @qauth-labs/auth-server deploy --prod \
     --store-dir /pnpm/store /deploy
 
+# Test support never reaches the image (#623): `src/testing` holds the
+# test-only approval factor, the software passkey and the test harness. No
+# module the server loads imports it (`src/production-reach.test.ts`), and a
+# production image does not carry it either.
+RUN rm -rf /deploy/src/testing && test ! -e /deploy/src/testing
+
 # The deploy must hold the binding with its sidecar, and the two must match:
 # the server would otherwise start on the TypeScript backend (no binding) or
 # refuse to start (a mismatch), and the image build is the place to learn it.
