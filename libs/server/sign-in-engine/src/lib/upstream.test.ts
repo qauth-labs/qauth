@@ -641,6 +641,60 @@ describe('the upstream provider’s callback (#639)', () => {
   });
 });
 
+describe('the provider a completed sign-in names (#1176)', () => {
+  it('names the provider whose proof signed the person in, and adds no amr value', async () => {
+    const built = build();
+    const ctx = context(built);
+    const done = await built.engine.completeUpstream(
+      await picked(built, ctx, PARTNER),
+      proof({ provider: PARTNER }),
+      ctx
+    );
+    expect(done).toMatchObject({
+      kind: 'complete',
+      signIn: { subject: USER, amr: [], upstream: 'oidc_partner' },
+    });
+  });
+
+  it('keeps naming the provider after the passkey the account is asked for, beside its amr', async () => {
+    const account = upstreamAccount({ others: [{ type: 'passkey', disabled: false }] });
+    const built = build(account, { steps: [fakePasskey(USER)] });
+    const ctx = context(built);
+    const next = await built.engine.completeUpstream(await picked(built, ctx), proof(), ctx);
+    const done = await built.engine.advance(
+      kept(next),
+      answer('webauthn_get', { webauthn_response: WEBAUTHN_RESPONSE }),
+      ctx
+    );
+    expect(done).toMatchObject({
+      kind: 'complete',
+      signIn: { subject: USER, amr: ['pop', 'mfa'], upstream: 'oidc_corp' },
+    });
+  });
+
+  it('names none for a sign-in sent to a provider that came back and finished with a password', async () => {
+    const password = 'correct horse battery staple';
+    const built = build();
+    built.directory.accounts.clear();
+    built.directory.accounts.set(ADDRESS, passwordAccount(USER, password));
+    const ctx = context(built);
+    // The request routed the person to the provider, or they picked it, and
+    // they came back without its proof: the transaction still names it.
+    const sent = await picked(built, ctx);
+    expect(sent.upstream).toEqual({ provider: 'oidc_corp' });
+    const named = await built.engine.advance(
+      sent,
+      answer('identifier', { login_hint: ADDRESS }),
+      ctx
+    );
+    expect(named).toMatchObject({ kind: 'step', offer: { current: { step: 'password' } } });
+    const done = await built.engine.advance(kept(named), answer('password', { password }), ctx);
+    expect(done).toMatchObject({ kind: 'complete', signIn: { subject: USER, amr: ['pwd'] } });
+    if (done.kind !== 'complete') throw new Error('not complete');
+    expect(done.signIn).not.toHaveProperty('upstream');
+  });
+});
+
 describe('the passkey an account with no factor of its own asks for (#844)', () => {
   it('is bound after the provider alone, with no mailbox asked for: such an account has no password', async () => {
     const passkeys = createMemoryPasskeys([]);
