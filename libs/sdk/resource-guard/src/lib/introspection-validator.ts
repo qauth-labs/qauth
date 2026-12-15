@@ -16,6 +16,7 @@
  */
 
 import type { FetchLike, IntrospectionClientCredentials, ValidatedToken } from '../types.js';
+import { checkedActors, DEFAULT_DELEGATION_POLICY } from './act-chain.js';
 import { IntrospectionError, InvalidTokenError, ResourceGuardConfigError } from './errors.js';
 import {
   INTROSPECTION_CACHE_MAX_AGE_MS,
@@ -23,6 +24,7 @@ import {
   IntrospectionAnswerCache,
   introspectionCacheKey,
 } from './introspection-cache.js';
+import type { TokenClaims } from './jwt-validator.js';
 import { parseScopes } from './scope.js';
 import { refuseNonBearerToken } from './sender-constraint.js';
 
@@ -103,12 +105,13 @@ function audienceList(aud: string | string[] | undefined): string[] {
 }
 
 /**
- * Reusable RFC 7662 introspection validator. It keeps each answer for its
- * token, by hash, for up to 60 seconds and never past the token's `exp`
- * (`cacheMaxAgeMs`, #750), so a token presented again within that time is
- * answered without a call to the AS.
+ * The introspection calls, the answers kept and their reading, without the
+ * checks of the token's binding and delegation chain, which depend on how it
+ * was presented and on the resource's policy. Internal:
+ * {@link IntrospectionValidator} is its public face, and `ResourceGuard`
+ * applies its own `dpop` and delegation policy to the claims.
  */
-export class IntrospectionValidator {
+export class TokenIntrospection {
   private readonly endpoint: string;
   private readonly audience: string;
   private readonly authorization: string;
@@ -132,26 +135,14 @@ export class IntrospectionValidator {
 
   /**
    * Introspect a token and, if active and audience-bound, return normalised
-   * claims.
+   * claims, its `cnf`, `token_type` and `act` unread in `raw`.
    *
-   * Two error classes, deliberately distinct (RFC 6750 §3.1 semantics):
-   *
-   * @throws {InvalidTokenError} when the AS authoritatively says the *token* is
-   * unusable — inactive (revoked/expired/unknown) or bound to a different
-   * audience — or reports it as anything but a plain bearer token (a
-   * `token_type` that is present and not `Bearer`, or a `cnf` member): a
-   * sender-constrained token needs a proof this SDK does not verify. Maps to a
-   * 401 `invalid_token` Bearer challenge.
-   * @throws {IntrospectionError} when the *introspection call itself* fails for
-   * a reason that is not the token's fault — the AS is unreachable, returns a
-   * non-2xx (e.g. THIS RS's introspection credentials are misconfigured → 401
-   * from the AS to *us*), or sends a malformed body. This is an operational /
-   * server-side fault and must surface as a 5xx, not a 401 that wrongly blames
-   * the client's token and can trigger pointless refresh loops.
-   *
-   * Reasons are short and non-sensitive; the token is never echoed.
+   * @throws {InvalidTokenError} when the AS says the token is inactive, or
+   *   bound to a different audience.
+   * @throws {IntrospectionError} when the call fails: see
+   *   {@link IntrospectionValidator.validate}.
    */
-  async validate(token: string): Promise<ValidatedToken> {
+  async claims(token: string): Promise<TokenClaims> {
     const cache = this.cache;
     if (cache === undefined) {
       return this.verdict(await this.introspect(token));
@@ -236,7 +227,7 @@ export class IntrospectionValidator {
   }
 
   /** What an answer says of its token, read afresh for every request. */
-  private verdict(answer: IntrospectionAnswer): ValidatedToken {
+  private verdict(answer: IntrospectionAnswer): TokenClaims {
     const body = answer as unknown as IntrospectionResponse;
     if (!body.active) {
       throw new InvalidTokenError('token is not active');
@@ -251,14 +242,6 @@ export class IntrospectionValidator {
       throw new InvalidTokenError('token audience does not match this resource');
     }
 
-    // RFC 9449 §6.2 / §7.2: QAuth reports a DPoP-bound token with
-    // `token_type: DPoP` and its `cnf`. Such a token needs a proof of
-    // possession, and this SDK verifies none, so it is refused rather than
-    // accepted as a plain bearer. Either signal alone is enough. `token_type`
-    // is an allow-list: absent or `Bearer` only, so a bound type another AS
-    // names differently is refused too.
-    refuseNonBearerToken(body.cnf, body.token_type);
-
     return {
       sub: body.sub,
       clientId: body.client_id,
@@ -272,5 +255,62 @@ export class IntrospectionValidator {
       // signature this body may carry itself (#741).
       pqcVerified: false,
     };
+  }
+}
+
+/**
+ * Reusable RFC 7662 introspection validator. It keeps each answer for its
+ * token, by hash, for up to 60 seconds and never past the token's `exp`
+ * (`cacheMaxAgeMs`, #750), so a token presented again within that time is
+ * answered without a call to the AS.
+ */
+export class IntrospectionValidator {
+  private readonly introspection: TokenIntrospection;
+
+  constructor(options: IntrospectionValidatorOptions) {
+    this.introspection = new TokenIntrospection(options);
+  }
+
+  /**
+   * Introspect a token and, if active and audience-bound, return normalised
+   * claims.
+   *
+   * Two error classes, deliberately distinct (RFC 6750 §3.1 semantics):
+   *
+   * @throws {InvalidTokenError} when the AS authoritatively says the *token* is
+   * unusable — inactive (revoked/expired/unknown) or bound to a different
+   * audience — or reports it as anything but a plain bearer token (a
+   * `token_type` that is present and not `Bearer`, or a `cnf` member): a
+   * sender-constrained token needs a proof this validator does not check
+   * (`ResourceGuard` with `dpop` does). Also when the answer's delegation
+   * chain (`act`) is over four actors or has a link that names no actor.
+   * Maps to a 401 `invalid_token` Bearer challenge.
+   * @throws {IntrospectionError} when the *introspection call itself* fails for
+   * a reason that is not the token's fault — the AS is unreachable, returns a
+   * non-2xx (e.g. THIS RS's introspection credentials are misconfigured → 401
+   * from the AS to *us*), or sends a malformed body. This is an operational /
+   * server-side fault and must surface as a 5xx, not a 401 that wrongly blames
+   * the client's token and can trigger pointless refresh loops.
+   *
+   * Reasons are short and non-sensitive; the token is never echoed.
+   */
+  async validate(token: string): Promise<ValidatedToken> {
+    const claims = await this.introspection.claims(token);
+    // RFC 9449 §6.2 / §7.2: QAuth reports a DPoP-bound token with
+    // `token_type: DPoP` and its `cnf`. Such a token needs a proof of
+    // possession, which this validator does not check, so it is refused
+    // rather than accepted as a plain bearer. Either signal alone is enough.
+    // `token_type` is an allow-list: absent or `Bearer` only, so a bound type
+    // another AS names differently is refused too.
+    refuseNonBearerToken(claims.raw['cnf'], claims.raw['token_type']);
+    return { ...claims, actors: checkedActors(claims.raw['act'], DEFAULT_DELEGATION_POLICY) };
+  }
+
+  /**
+   * Forget the answer kept for `token`, so the next {@link validate} asks the
+   * AS again. Does nothing when no answer is kept.
+   */
+  forget(token: string): Promise<void> {
+    return this.introspection.forget(token);
   }
 }

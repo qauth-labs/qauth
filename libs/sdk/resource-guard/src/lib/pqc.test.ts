@@ -167,6 +167,8 @@ function authorizationServer(options: {
   referenceStatus?: number;
   /** The reference endpoint cannot be reached. */
   referenceDown?: boolean;
+  /** Members an active introspection answer carries besides its own. */
+  introspectionMembers?: Record<string, unknown>;
 }) {
   const calls: Call[] = [];
   /** The hash-based members of an answer for `token`, when the AS keeps its signature. */
@@ -223,6 +225,7 @@ function authorizationServer(options: {
               iss: ISSUER,
               aud: RESOURCE,
               token_type: 'Bearer',
+              ...options.introspectionMembers,
               ...(signature === undefined
                 ? {}
                 : { pqc_signature: signature, pqc_alg: options.pqcAlg ?? 'ML-DSA-65' }),
@@ -1330,6 +1333,19 @@ describe('where the detached signature comes from (ADR-022 §4, #1234)', () => {
       await guard.authenticate(`Bearer ${token}`);
       expect(as.introspections()).toBe(1);
       expect(as.references()).toBe(1);
+    });
+
+    it('refuses a token introspection reports bound, as it did before #667', async () => {
+      for (const members of [
+        { token_type: 'DPoP' },
+        { cnf: { jkt: 'A'.repeat(43) } },
+        { token_type: 'DPoP', cnf: { jkt: 'A'.repeat(43) } },
+      ]) {
+        const { token, as } = await served({ introspectionMembers: members });
+        const refused = await refusalReason(guardFor(as, { pqc: 'required' }), token);
+        expect(refused).toBeDefined();
+        expect(as.references()).toBe(0);
+      }
     });
 
     it('asks no endpoint for a token introspection reports inactive', async () => {

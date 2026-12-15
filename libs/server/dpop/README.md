@@ -1,9 +1,10 @@
 # @qauth-labs/server-dpop
 
-The one DPoP proof verifier of QAuth ([RFC 9449](https://www.rfc-editor.org/rfc/rfc9449),
+The one DPoP proof verifier of QAuth's server ([RFC 9449](https://www.rfc-editor.org/rfc/rfc9449),
 [ADR-014 §3](../../../docs/adr/014-agent-authority-tree.md),
 [ADR-017 Decision 14](../../../docs/adr/017-first-party-login.md)). The token endpoint and
-`userinfo` check proofs with it. `resource-guard` does not verify DPoP proofs yet. The admin API
+`userinfo` check proofs with it. `@qauth-labs/resource-guard` has a verifier of its own, since the
+SDK depends on `jose` alone (#667); the two pass the same `dpop/proof` vectors. The admin API
 and the Authority Tree are not built yet; they are to use this verifier, not one of their own.
 
 It is a plain library: it imports `jose` and `node:crypto` and nothing else, no Fastify, no Redis

@@ -50,6 +50,7 @@ function thumbprint({ crv, kty, x }) {
 const signingKey = throwawayKey('dpop ed25519 key 1', 'throwaway-test-dpop-ed25519-1');
 const otherKey = throwawayKey('dpop ed25519 key 2', 'throwaway-test-dpop-ed25519-2');
 const SIGNING_JKT = thumbprint(signingKey.jwk);
+const OTHER_JKT = thumbprint(otherKey.jwk);
 
 const NOW = 1767225600; // 2026-01-01T00:00:00Z
 const TOKEN_URL = 'https://as.example.com/token';
@@ -122,6 +123,36 @@ const RFC_CASES = [
     ],
     results: [invalid],
     notes: 'RFC 9449 §4.3 step 12 and §7: the proof was made for another access token.',
+  },
+  {
+    id: 'rfc9449-figure-13-bound-to-its-key',
+    now: 1562262618,
+    requests: [
+      request([RFC_FIGURE_13], {
+        method: 'GET',
+        url: RFC_RESOURCE_URL,
+        access_token: RFC_ACCESS_TOKEN,
+        jkt: RFC_JKT,
+      }),
+    ],
+    results: [valid(RFC_JKT)],
+    notes:
+      'RFC 9449 §7.1 and §6.1: the access token of Figure 6 is bound to the key of Figure 9 (cnf.jkt), and the proof is signed with that key.',
+  },
+  {
+    id: 'rfc9449-figure-13-bound-to-another-key',
+    now: 1562262618,
+    requests: [
+      request([RFC_FIGURE_13], {
+        method: 'GET',
+        url: RFC_RESOURCE_URL,
+        access_token: RFC_ACCESS_TOKEN,
+        jkt: SIGNING_JKT,
+      }),
+    ],
+    results: [invalid],
+    notes:
+      "RFC 9449 §4.3 step 12 and §7.1: the access token is bound to another key than the proof's, the throwaway Ed25519 key of this file.",
   },
   {
     id: 'rfc9449-figure-2-with-access-token',
@@ -257,6 +288,47 @@ const GENERATED_CASES = [
     notes: 'A protected resource request whose ath is the hash of the access token.',
   },
   {
+    id: 'eddsa-access-token-bound-to-its-key',
+    requests: [
+      request(
+        [
+          proof({
+            jti: 'dpop-vector-0021',
+            claims: {
+              htm: 'GET',
+              htu: RESOURCE_URL,
+              ath: createHash('sha256').update(ACCESS_TOKEN).digest('base64url'),
+            },
+          }),
+        ],
+        { method: 'GET', url: RESOURCE_URL, access_token: ACCESS_TOKEN, jkt: SIGNING_JKT }
+      ),
+    ],
+    results: [valid(SIGNING_JKT)],
+    notes: 'RFC 9449 §7.1: the access token is bound to the key that signed the proof.',
+  },
+  {
+    id: 'eddsa-access-token-bound-to-another-key',
+    requests: [
+      request(
+        [
+          proof({
+            jti: 'dpop-vector-0022',
+            claims: {
+              htm: 'GET',
+              htu: RESOURCE_URL,
+              ath: createHash('sha256').update(ACCESS_TOKEN).digest('base64url'),
+            },
+          }),
+        ],
+        { method: 'GET', url: RESOURCE_URL, access_token: ACCESS_TOKEN, jkt: OTHER_JKT }
+      ),
+    ],
+    results: [invalid],
+    notes:
+      'RFC 9449 §4.3 step 12 and §7.1: a key-A access token with a key-B proof. The token is bound to the second throwaway key, and the first signed the proof, ath and every other check passing.',
+  },
+  {
     id: 'typ-jwt',
     requests: [request([proof({ jti: 'dpop-vector-0003', header: { typ: 'JWT' } })])],
     results: [invalid],
@@ -390,12 +462,14 @@ const GENERATED_CASES = [
 ];
 
 const file = {
-  schema: 'qauth-vectors/1-rc.0',
+  // 1-rc.1 since the cases with a request jkt (#667): a reader of the
+  // file at 1-rc.0 would not check it and accept their invalid proofs.
+  schema: 'qauth-vectors/1-rc.1',
   id: 'dpop/proof',
   description:
-    'DPoP proof checks a server runs on the DPoP header of a request (RFC 9449 §4.3). Each case presents input.requests in order to one verifier that starts with an empty replay store, with input.now (Unix seconds) as the current time. A request has dpop, the list of its DPoP header values (an empty list is no header); method and url, the method of the request and the absolute URL it was sent to; and, at a protected resource, access_token, the access token presented with it. The verifier accepts the algorithms ES256 and EdDSA only, and an iat at most 60 seconds from input.now in either direction, edges included. When input.nonce is present the server requires a server-provided nonce and accepts exactly the values in input.nonce.accepted; when it is absent the server provides none and does not check a nonce claim. A proof passes when there is exactly one DPoP header and it is a compact JWS; typ is exactly "dpop+jwt"; alg is on the allowlist; the jwk header is a public key of the type alg needs, with no private or symmetric key members, and the signature verifies under it; jti is a non-empty string; htm equals method exactly; htu equals url after RFC 3986 syntax- and scheme-based normalization, ignoring the query and fragment of both; iat is a number within the window; when access_token is present, ath equals the base64url SHA-256 of its ASCII bytes; when a nonce is required, the nonce claim is one of the accepted values; and no earlier request of the case was accepted with a proof of the same key and jti. expected.results has one entry per request: {"valid": true, "jkt": ...}, where jkt is the RFC 7638 SHA-256 thumbprint of the jwk, base64url; {"valid": false, "error": "use_dpop_nonce"} when the proof passes every other check and its nonce is missing or not accepted; otherwise {"valid": false, "error": "invalid_dpop_proof"}. The rfc9449- cases use the example proofs of RFC 9449 Figures 2, 7 and 13, signed with the RFC\'s own public example key, which has no kid. Every other proof is signed with a throwaway Ed25519 key generated from a fixed seed for this file, whose jwk says so in its kid; jwk-private-key carries that throwaway key\'s private member d in its header on purpose, and alg-hs256-symmetric-key a throwaway symmetric key.',
+    'DPoP proof checks a server runs on the DPoP header of a request (RFC 9449 §4.3). Each case presents input.requests in order to one verifier that starts with an empty replay store, with input.now (Unix seconds) as the current time. A request has dpop, the list of its DPoP header values (an empty list is no header); method and url, the method of the request and the absolute URL it was sent to; at a protected resource, access_token, the access token presented with it; and, for an access token bound to a key, jkt, the RFC 7638 SHA-256 thumbprint of that key, base64url (the cnf.jkt of the token, RFC 9449 §6.1). The verifier accepts the algorithms ES256 and EdDSA only, and an iat at most 60 seconds from input.now in either direction, edges included. When input.nonce is present the server requires a server-provided nonce and accepts exactly the values in input.nonce.accepted; when it is absent the server provides none and does not check a nonce claim. A proof passes when there is exactly one DPoP header and it is a compact JWS; typ is exactly "dpop+jwt"; alg is on the allowlist; the jwk header is a public key of the type alg needs, with no private or symmetric key members, and the signature verifies under it; jti is a non-empty string; htm equals method exactly; htu equals url after RFC 3986 syntax- and scheme-based normalization, ignoring the query and fragment of both; iat is a number within the window; when access_token is present, ath equals the base64url SHA-256 of its ASCII bytes; when jkt is present, the thumbprint of the jwk equals it; when a nonce is required, the nonce claim is one of the accepted values; and no earlier request of the case was accepted with a proof of the same key and jti. expected.results has one entry per request: {"valid": true, "jkt": ...}, where jkt is the RFC 7638 SHA-256 thumbprint of the jwk, base64url; {"valid": false, "error": "use_dpop_nonce"} when the proof passes every other check and its nonce is missing or not accepted; otherwise {"valid": false, "error": "invalid_dpop_proof"}. The rfc9449- cases use the example proofs of RFC 9449 Figures 2, 7 and 13, signed with the RFC\'s own public example key, which has no kid. Every other proof is signed with a throwaway Ed25519 key generated from a fixed seed for this file, whose jwk says so in its kid; jwk-private-key carries that throwaway key\'s private member d in its header on purpose, and alg-hs256-symmetric-key a throwaway symmetric key.',
   source:
-    'RFC 9449 §4.2, §4.3, §7, §8 and §11.1, Figures 2, 7, 9, 13, 20, 21 and 23; generated by test-vectors/generators/dpop-proof.mjs with Node.js node:crypto',
+    'RFC 9449 §4.2, §4.3, §6.1, §7, §8 and §11.1, Figures 2, 7, 9, 13, 20, 21 and 23; generated by test-vectors/generators/dpop-proof.mjs with Node.js node:crypto',
   cases: [...RFC_CASES, ...GENERATED_CASES].map(({ id, now, nonce, requests, results, notes }) => ({
     id,
     input: { now: now ?? NOW, ...(nonce === undefined ? {} : { nonce }), requests },

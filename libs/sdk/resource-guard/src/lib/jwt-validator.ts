@@ -26,6 +26,7 @@ import {
 } from 'jose';
 
 import type { FetchLike, ValidatedToken } from '../types.js';
+import { checkedActors, DEFAULT_DELEGATION_POLICY } from './act-chain.js';
 import { InvalidTokenError } from './errors.js';
 import { DeniedKidError, JwksCache, resolveJwksCacheTiming } from './jwks-cache.js';
 import { KidDenylist } from './kid-denylist.js';
@@ -106,10 +107,18 @@ export interface JwtValidatorOptions {
 const ACCESS_TOKEN_TYP = 'at+jwt';
 
 /**
- * Normalise a jose payload to {@link ValidatedToken}. `aud` is guaranteed
+ * The claims of a verified token, before the checks of its binding (`cnf`)
+ * and its delegation chain (`act`), which depend on how it was presented and
+ * on the resource's policy: those set {@link ValidatedToken.cnf} and
+ * {@link ValidatedToken.actors}. Internal.
+ */
+export type TokenClaims = Omit<ValidatedToken, 'cnf' | 'actors'>;
+
+/**
+ * Normalise a jose payload to {@link TokenClaims}. `aud` is guaranteed
  * present and matching by the time we get here (jose checked it).
  */
-function toValidatedToken(payload: JoseJWTPayload): ValidatedToken {
+function toTokenClaims(payload: JoseJWTPayload): TokenClaims {
   const aud = payload.aud;
   const audience = aud == null ? [] : Array.isArray(aud) ? aud : [aud];
   return {
@@ -130,9 +139,10 @@ export interface VerifiedAccessToken {
   /**
    * The normalised claims. `pqcVerified` is `true` for a plain ML-DSA token
    * alone, whose one signature is post-quantum; `false` otherwise, as no
-   * post-quantum check ran yet.
+   * post-quantum check ran yet. Its binding and delegation chain are not
+   * checked yet: `raw` holds `cnf` and `act` as signed.
    */
-  readonly token: ValidatedToken;
+  readonly token: TokenClaims;
   /** The protected header the verified signature covers. */
   readonly protectedHeader: Readonly<Record<string, unknown>>;
   /**
@@ -248,10 +258,9 @@ export class AccessTokenVerifier {
    *
    * @throws {InvalidTokenError} for any verification failure — bad signature,
    * expiry, wrong issuer, wrong/absent audience, disallowed algorithm, an
-   * unknown or denied signing key (#668), a
-   * `typ` that is not `at+jwt` (#283), or a sender-constrained token (one
-   * carrying `cnf`, such as a DPoP-bound token), which needs a proof this SDK
-   * does not verify. The reason is short and non-sensitive (safe for
+   * unknown or denied signing key (#668), or a `typ` that is not `at+jwt`
+   * (#283). The token's `cnf` and `act` are left to the caller, whose policy
+   * they depend on. The reason is short and non-sensitive (safe for
    * `error_description`/logs); the token is never included.
    */
   async verify(token: string): Promise<VerifiedAccessToken> {
@@ -280,11 +289,7 @@ export class AccessTokenVerifier {
     // attacker rewrites at will. Outside the try/catch above so this rejection
     // is not laundered into a generic jose-error string.
     this.assertAccessTokenTyp(protectedHeader['typ']);
-    // RFC 9449 §7.2: a token bound to a key (`cnf`) needs a proof of
-    // possession, and this SDK verifies none, so it is refused rather than
-    // accepted as a plain bearer. Read from the verified payload only.
-    refuseNonBearerToken(payload['cnf']);
-    return { token: toValidatedToken(payload), protectedHeader, plainMlDsa: false };
+    return { token: toTokenClaims(payload), protectedHeader, plainMlDsa: false };
   }
 
   /**
@@ -310,8 +315,8 @@ export class AccessTokenVerifier {
    * no `crit`, `b64` or `pqc_*` member; the `AKP` key of the set that its
    * `kid` names, by the JWKS cache rule and the deny-list; the signature,
    * canonical and of the set's length, over the JWS signing input; then the
-   * claims, by jose's own checks (`iss`, `aud`, `nbf`, `exp`); then `typ`
-   * and `cnf`, as for every token.
+   * claims, by jose's own checks (`iss`, `aud`, `nbf`, `exp`); then `typ`,
+   * as for every token.
    */
   private async verifyPlainMlDsa(
     token: string,
@@ -384,9 +389,8 @@ export class AccessTokenVerifier {
       throw new InvalidTokenError(describeJoseError(error));
     }
     this.assertAccessTokenTyp(protectedHeader['typ']);
-    refuseNonBearerToken(payload['cnf']);
     return {
-      token: { ...toValidatedToken(payload), pqcVerified: true },
+      token: { ...toTokenClaims(payload), pqcVerified: true },
       protectedHeader,
       plainMlDsa: true,
     };
@@ -446,13 +450,20 @@ export class JwtValidator {
    * @throws {InvalidTokenError} for any verification failure — bad signature,
    * expiry, wrong issuer, wrong/absent audience, disallowed algorithm, an
    * unknown or denied signing key (#668), a
-   * `typ` that is not `at+jwt` (#283), or a sender-constrained token (one
-   * carrying `cnf`, such as a DPoP-bound token), which needs a proof this SDK
-   * does not verify. The reason is short and non-sensitive (safe for
+   * `typ` that is not `at+jwt` (#283), a sender-constrained token (one
+   * carrying `cnf`, such as a DPoP-bound token), which needs a proof this
+   * validator does not check (`ResourceGuard` with `dpop` does), or a
+   * delegation chain (`act`) over four actors or with a link that names no
+   * actor. The reason is short and non-sensitive (safe for
    * `error_description`/logs); the token is never included.
    */
   async validate(token: string): Promise<ValidatedToken> {
-    return (await this.verifier.verify(token)).token;
+    const { token: claims } = await this.verifier.verify(token);
+    // RFC 9449 §7.2: a token bound to a key (`cnf`) needs a proof of
+    // possession, which this validator does not check, so it is refused
+    // rather than accepted as a plain bearer. Read from the verified payload.
+    refuseNonBearerToken(claims.raw['cnf']);
+    return { ...claims, actors: checkedActors(claims.raw['act'], DEFAULT_DELEGATION_POLICY) };
   }
 }
 

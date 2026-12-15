@@ -24,7 +24,7 @@ test-vectors/
 | `webhooks/signature.json`            | Standard Webhooks signatures, HMAC-SHA256 over `id.timestamp.body`                                                  | Generated with the reference library `standardwebhooks@1.1.1` (npm)          |
 | `agent/act-chain.json`               | Reading an RFC 8693 `act` chain, and QAuth's depth cap of 4                                                         | RFC 8693 §4.1, ADR-007 §2                                                    |
 | `jwt/access-token.json`              | The access token checks of RFC 9068 §4                                                                              | Generated from fixed-seed throwaway Ed25519 keys                             |
-| `dpop/proof.json`                    | The DPoP proof checks of RFC 9449 §4.3, nonces and replay                                                           | RFC 9449 Figures 2, 7 and 13, and fixed-seed throwaway Ed25519 keys          |
+| `dpop/proof.json`                    | The DPoP proof checks of RFC 9449 §4.3, nonces, replay and the key an access token is bound to                      | RFC 9449 Figures 2, 7 and 13, and fixed-seed throwaway Ed25519 keys          |
 | `interaction/steps.json`             | Each sign-in step on the Interaction API and the FiPA endpoint                                                      | The Interaction API v1-rc.0 contract's step examples (#590, #591)            |
 | `interaction/proof-of-work.json`     | The built-in proof of work of the `captcha` step: what it hashes, what it accepts                                   | The Interaction API v1-rc.0 contract's `captcha` step (#643, #1082)          |
 | `pqc/parallel-hybrid-jws.json`       | The parallel hybrid JWS: Ed25519 or P-384 with a detached ML-DSA signature, and in `v1-rc.1` a detached SLH-DSA one | Signed by `libs/core/crypto` from fixed-seed throwaway keys (#740, #1247)    |
@@ -49,8 +49,8 @@ too, in `libs/shared/interaction-client`.
 in `libs/server/keys` signs every case of it (#538).
 
 Each SDK in `libs/sdk/` lists the families it runs in its `vectors/claims.json`, and runs them
-through its adapter, `vectors/adapter.ts`: `@qauth-labs/resource-guard` runs `jwt/access-token` and
-the four `resource/` files; `@qauth-labs/node` runs `pkce/s256`, `client/redirect-response`,
+through its adapter, `vectors/adapter.ts`: `@qauth-labs/resource-guard` runs `jwt/access-token`,
+the four `resource/` files, `pqc/parallel-hybrid-jws`, and `dpop/proof` and `agent/act-chain` (#667); `@qauth-labs/node` runs `pkce/s256`, `client/redirect-response`,
 `client/private-key-jwt` and `client/id-token` (#598), and `client/token-exchange-request` and
 `client/logout-token` (#676). `libs/shared/test-vectors` also checks the three `client/` files of
 #597 with readers written from their descriptions.
@@ -204,7 +204,8 @@ are unique, and every JWK `kid` starts with `throwaway-test-`.
   `schema/vector-file-1-rc.1.schema.json`. A file names it when its new cases carry input members
   that a reader of the file at `1-rc.0` does not know, so that reader refuses the file whole instead
   of reading the new cases by the old rules. `pqc/parallel-hybrid-jws` names it since its `v1-rc.1`
-  cases; every other file names `1-rc.0`.
+  cases, and `dpop/proof` since its requests may carry `jkt`, the thumbprint the access token is
+  bound to (#667); every other file names `1-rc.0`.
 - **A reader refuses a format id it does not know**, so a new member never arrives unannounced.
 
 ## Working on the files

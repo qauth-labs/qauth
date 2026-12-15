@@ -33,6 +33,16 @@ export interface ProtectedResourceMetadata {
   bearer_methods_supported: string[];
   /** RFC 9728 §3.2 — where to learn more (docs link). */
   resource_documentation?: string;
+  /**
+   * RFC 9728 §2: the algorithms a DPoP proof may be signed with, present
+   * while the resource accepts DPoP-bound tokens (#667).
+   */
+  dpop_signing_alg_values_supported?: string[];
+  /**
+   * RFC 9728 §2: `true` when the resource accepts DPoP-bound tokens alone
+   * (`dpop: 'required'`, #667); absent otherwise, which means `false`.
+   */
+  dpop_bound_access_tokens_required?: boolean;
 }
 
 export interface BuildMetadataInput {
@@ -44,6 +54,10 @@ export interface BuildMetadataInput {
   scopesSupported?: string[];
   /** Optional documentation URL. */
   resourceDocumentation?: string;
+  /** The DPoP proof algorithms accepted, for a resource that accepts DPoP-bound tokens. */
+  dpopSigningAlgValuesSupported?: string[];
+  /** Whether the resource accepts DPoP-bound tokens alone. */
+  dpopBoundAccessTokensRequired?: boolean;
 }
 
 /**
@@ -71,6 +85,12 @@ export function buildProtectedResourceMetadata(
   }
   if (input.resourceDocumentation) {
     metadata.resource_documentation = input.resourceDocumentation;
+  }
+  if (input.dpopSigningAlgValuesSupported && input.dpopSigningAlgValuesSupported.length > 0) {
+    metadata.dpop_signing_alg_values_supported = [...input.dpopSigningAlgValuesSupported];
+  }
+  if (input.dpopBoundAccessTokensRequired === true) {
+    metadata.dpop_bound_access_tokens_required = true;
   }
   return metadata;
 }

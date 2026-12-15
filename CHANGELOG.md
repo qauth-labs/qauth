@@ -438,9 +438,39 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   rolling upgrade, a node from before this release reads an interaction that
   holds a choice as ended, as it does a record with the other optional
   fields that joined version 2.
+- **`@qauth-labs/resource-guard` accepts DPoP-bound tokens and reads the
+  `act` chain** ([#667], ADR-018 §6, ADR-014 §3). A new `dpop` option:
+  `off`, the default, refuses every bound token and the `DPoP` scheme as
+  before; `accept` takes a DPoP-bound token under the `DPoP` scheme once the
+  request's proof verifies under the token's `cnf.jkt` (RFC 9449 §4.3), and
+  refuses one sent as `Bearer` (§7.2), while bearer tokens pass; `required`
+  refuses the `Bearer` scheme. A certificate-bound token is refused in every
+  mode. The guard has its own proof verifier, as the SDK depends on `jose`
+  alone; it and the server's pass the same `dpop/proof` vectors. A replayed
+  proof is refused through a pluggable store (`dpopReplayStore`), bounded and
+  in memory by default; the README shows the Redis pattern for several
+  instances. `dpopNonces` requires a nonce of the resource's own, answered
+  `401 use_dpop_nonce` with a `DPoP-Nonce` header (§9). The challenge names
+  both schemes in `accept` mode and `DPoP` alone in `required` mode, with
+  `algs`, and the metadata document lists `dpop_signing_alg_values_supported`,
+  and `dpop_bound_access_tokens_required` in `required` mode. A validated token
+  carries `cnf` once its proof verified, and `actors`, its RFC 8693 `act`
+  chain, the current actor first; `maxActDepth` (default 4, what the server
+  mints) and `allowDelegation` bound it, and a link that names no actor is
+  refused. The `dpop/proof` vectors gain cases with the key an access token
+  is bound to, and move to `qauth-vectors/1-rc.1`.
 
 ### Changed
 
+- **`@qauth-labs/resource-guard` checks the `act` chain in every mode**
+  ([#667]). A token whose chain is deeper than `maxActDepth` (4 by default),
+  or has a link that is not an object naming its actor in `sub`, is refused
+  with `401 invalid_token`, with `dpop: 'off'` too and by the standalone
+  `JwtValidator` and `IntrospectionValidator`, where 0.2 accepted it; QAuth
+  mints neither. In introspection mode, an answer that names another chain
+  than the token carries is refused. `ValidatedToken` gains a required
+  `actors` list, so code that builds one itself adds `actors: []`, and
+  `BearerErrorCode` gains `invalid_dpop_proof` and `use_dpop_nonce`.
 - **`regenerate-secret` can keep the old secret** ([#606]).
   `POST /developer/v1-rc.0/clients/{clientId}/regenerate-secret` and the
   deprecated `POST /api/clients/:id/regenerate-secret` still replace the
@@ -7752,6 +7782,7 @@ It adds migrations 0068 and 0069.
 [#661]: https://github.com/qauth-labs/qauth/issues/661
 [#662]: https://github.com/qauth-labs/qauth/issues/662
 [#663]: https://github.com/qauth-labs/qauth/issues/663
+[#667]: https://github.com/qauth-labs/qauth/issues/667
 [#668]: https://github.com/qauth-labs/qauth/issues/668
 [#670]: https://github.com/qauth-labs/qauth/issues/670
 [#671]: https://github.com/qauth-labs/qauth/issues/671

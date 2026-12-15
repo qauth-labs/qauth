@@ -27,9 +27,10 @@ import type {
 } from 'fastify';
 import fp from 'fastify-plugin';
 
-import type { ResourceGuardConfig, ValidatedToken } from '../types.js';
+import type { AuthenticateRequest, ResourceGuardConfig, ValidatedToken } from '../types.js';
 import { ResourceGuard } from './core.js';
 import {
+  DpopProofError,
   InsufficientScopeError,
   MissingTokenError,
   ResourceGuardConfigError,
@@ -90,13 +91,20 @@ export interface ResourceGuardPluginOptions extends ResourceGuardConfig {
 const PLUGIN_NAME = '@qauth-labs/resource-guard';
 
 /**
- * The request's `PQC-Signature` field, which the guard reads in `jwt` mode
- * for a hybrid access token (ADR-022 §3, §4).
+ * What the guard reads of the request besides its `Authorization` field: the
+ * `PQC-Signature` field, read in `jwt` mode for a hybrid access token
+ * (ADR-022 §3, §4), and the `DPoP` field, the method and the request target,
+ * read for a token under the `DPoP` scheme (#667). `request.url` is the target
+ * as the request line gave it, which the guard joins to the resource's own
+ * origin for the proof's `htu`.
  */
-function presentedSignatureOf(request: FastifyRequest): {
-  pqcSignature: string | string[] | undefined;
-} {
-  return { pqcSignature: request.headers[PQC_SIGNATURE_FIELD] };
+function requestFieldsOf(request: FastifyRequest): AuthenticateRequest {
+  return {
+    pqcSignature: request.headers[PQC_SIGNATURE_FIELD],
+    dpop: request.headers.dpop,
+    method: request.method,
+    url: request.url,
+  };
 }
 
 /**
@@ -122,6 +130,13 @@ function sendChallenge(
     body['scope'] = error.requiredScopes.join(' ');
   } else if (error.bearerError === 'invalid_token' && 'reason' in error) {
     body['error_description'] = (error as { reason: string }).reason;
+  } else if (error instanceof DpopProofError) {
+    // Its fixed message, never which check failed (#667).
+    body['error_description'] = error.message;
+  }
+  // RFC 9449 §9: the nonce the client's next proof must carry.
+  if (error instanceof DpopProofError && error.nonce !== undefined) {
+    reply.header('DPoP-Nonce', error.nonce);
   }
   return reply
     .code(error.statusCode)
@@ -152,11 +167,17 @@ const plugin: FastifyPluginAsync<ResourceGuardPluginOptions> = async (
   // deep inside a route handler) can be mapped with the exported
   // `sendBearerChallenge` helper.
   const requireBearer: preHandlerHookHandler = async (request, reply) => {
+    // A token THIS guard already validated in this request is not checked
+    // again, as in `requireScopes`: its DPoP proof is single-use, so a second
+    // check would refuse it as replayed.
+    if (request.tokenClaims && claimsValidatedBy.get(request) === guard) {
+      return;
+    }
     try {
       request.tokenClaims = await guard.authenticate(
         request.headers.authorization,
         [],
-        presentedSignatureOf(request)
+        requestFieldsOf(request)
       );
       claimsValidatedBy.set(request, guard);
     } catch (error) {
@@ -180,7 +201,7 @@ const plugin: FastifyPluginAsync<ResourceGuardPluginOptions> = async (
         request.tokenClaims = await guard.authenticate(
           request.headers.authorization,
           scopes,
-          presentedSignatureOf(request)
+          requestFieldsOf(request)
         );
         claimsValidatedBy.set(request, guard);
       } catch (error) {

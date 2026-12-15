@@ -17,6 +17,8 @@ interface VectorRequest {
   method: string;
   url: string;
   access_token?: string;
+  /** The thumbprint the access token is bound to, its `cnf.jkt` (#667). */
+  jkt?: string;
 }
 
 interface VectorInput {
@@ -55,6 +57,7 @@ describe('dpop/proof', () => {
           method: request.method,
           url: request.url,
           accessToken: request.access_token,
+          expectedThumbprint: request.jkt,
           requireNonce: input.nonce !== undefined,
         });
         results.push({ valid: true, jkt: verified.thumbprint });

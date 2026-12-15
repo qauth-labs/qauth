@@ -391,6 +391,13 @@ export const FEATURE_STATUS: FeatureStatus[] = [
       '`@qauth-labs/node` signs users in to a server-side app or a backend for frontend (ADR-018 §6, #598): redirect login with PKCE S256, `state` and `nonce`, a single-use pending login bound to the browser by a cookie, the `iss` response parameter checked against the pinned issuer, the ID token validated (signature, `iss`, `aud`, `azp`, `exp`, `nonce`, and `auth_time` when `max_age` was sent), and the code redeemed with `client_secret_basic`, `client_secret_post`, `private_key_jwt` or PKCE alone. Its server-side sessions (#676) keep the tokens in a store, in memory or on Redis, behind an opaque `__Host-` cookie whose id changes at every sign-in; refresh the access token once at a time per session, across instances too; sign out with revocation and RP-initiated logout; end sessions by `sid` on a back-channel logout token; exchange tokens (RFC 8693) with typed errors; and bind tokens to a DPoP key per session. It depends on `jose` alone, works on Web `Request` and `Response`, has Fastify and Express adapters, and passes the shared client vectors. Open: the experimental first-party subpath (#717).',
   },
   {
+    id: 'resource-guard-dpop',
+    feature: 'DPoP-bound tokens at resource servers',
+    state: 'shipped',
+    summary:
+      "`@qauth-labs/resource-guard` accepts DPoP-bound access tokens (RFC 9449, #667) once its `dpop` option is `accept` or `required`: a token bound to a key (`cnf.jkt`) comes under the `DPoP` scheme with a proof the guard verifies by its own verifier, which passes the shared proof vectors as the server's does, and a bound token sent as `Bearer` is refused. A replayed proof is refused by a replay store, in memory by default and shared through Redis across instances, and a resource may require a nonce of its own. The challenges name both schemes, and the resource's metadata the proof algorithms. A validated token carries its `act` chain as a list of actors, the current one first, refused past four actors or `maxActDepth`, or at all with `allowDelegation: false`. `off`, the default, keeps refusing every bound token, and a certificate-bound token is refused in every mode.",
+  },
+  {
     id: 'admin-console',
     feature: 'Admin console',
     state: 'planned',

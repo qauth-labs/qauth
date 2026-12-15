@@ -553,8 +553,11 @@ curl -s http://localhost:8088/mcp/memory \
 
 A resource server (e.g. one using [`resource-guard`](https://github.com/qauth-labs/qauth/blob/main/libs/sdk/resource-guard/README.md))
 verifies the signature against the JWKS and checks `iss`, `exp`, `aud`, and scope.
-`resource-guard` refuses a DPoP-bound token (one carrying `cnf`), because it
-verifies no DPoP proof yet.
+A DPoP-bound token (one carrying `cnf.jkt`) is sent as `Authorization: DPoP
+<token>` with a fresh proof in the `DPoP` header. `resource-guard` accepts it
+with its `dpop` option at `accept` or `required` (#667), once the proof
+verifies under the token's key, and refuses it with `dpop` at `off`, the
+default.
 
 With a hybrid access token, the client may send the token's
 `access_token_pqc_signature` beside it, in the `PQC-Signature` request header,
