@@ -881,6 +881,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Security
 
+- **`@qauth-labs/node` reads a `__Host-` cookie only under its exact name**
+  ([#710]). The SDK stripped a cookie name with `trim()`, which also removes
+  U+00A0, the character Node decodes the byte 0xA0 into. A browser keeps that
+  byte as part of the name, so it does not treat the cookie as a `__Host-`
+  one, and a sibling host may set it with `Domain=`. The SDK read such a
+  cookie as its session or login cookie, so a sibling host could plant its own
+  session id in an app that signs in with the SDK, such as the account console
+  and the developer portal. It now strips only the spaces and tabs a browser
+  strips (RFC 6265 §5.2), as the portal's own cookie code did before it moved
+  to the SDK.
+
 - **A hosted bot challenge's script runs on a challenge host of its own,
   never where a secret is typed** ([#1021], ADR-019 Decision 5, ADR-017
   Decision 7). Since [#643] the reference proxy added a hosted provider's

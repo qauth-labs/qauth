@@ -46,9 +46,29 @@ export function clearLoginCookie(cookie: LoginCookie): string {
 }
 
 /**
+ * `text` without the SP and HTAB a browser strips around a cookie-pair's name
+ * and value (RFC 6265 §5.2), and nothing else. Not `String.prototype.trim()`:
+ * that also removes U+00A0, which is how Node's latin-1 header decoding
+ * delivers the byte 0xA0. A browser keeps that byte as part of the name, so
+ * `<A0>__Host-x` does not start with `__Host-` there, and a sibling host may
+ * set it with `Domain=`; trimming it would read that cookie as the `__Host-`
+ * one. A loop rather than a regex: `[ \t]+$` backtracks quadratically on a
+ * long run of spaces.
+ */
+function stripCookieWhitespace(text: string): string {
+  let start = 0;
+  let end = text.length;
+  while (start < end && (text[start] === ' ' || text[start] === '\t')) start += 1;
+  while (end > start && (text[end - 1] === ' ' || text[end - 1] === '\t')) end -= 1;
+  return text.slice(start, end);
+}
+
+/**
  * The value of cookie `name` in a `Cookie` header, or `undefined`. When the
  * header names it more than once, as a browser may when cookies of two paths
- * share a name, there is no telling which one is ours: `undefined`.
+ * share a name, there is no telling which one is ours: `undefined`. A name is
+ * matched as the browser sent it, with only SP and HTAB stripped around it
+ * ({@link stripCookieWhitespace}).
  */
 export function readCookie(header: string | null, name: string): string | undefined {
   if (header === null) return undefined;
@@ -57,9 +77,9 @@ export function readCookie(header: string | null, name: string): string | undefi
   for (const pair of header.split(';')) {
     const separator = pair.indexOf('=');
     if (separator === -1) continue;
-    if (pair.slice(0, separator).trim() !== name) continue;
+    if (stripCookieWhitespace(pair.slice(0, separator)) !== name) continue;
     count += 1;
-    found = pair.slice(separator + 1).trim();
+    found = stripCookieWhitespace(pair.slice(separator + 1));
   }
   return count === 1 && found !== '' ? found : undefined;
 }
