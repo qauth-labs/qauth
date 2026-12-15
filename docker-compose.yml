@@ -734,7 +734,8 @@ services:
   # `openssl rand -base64 48` in `.env`).
   admin-console:
     # Started only with `docker compose --profile consoles up -d`: the
-    # console has no screens yet, and needs its session secret first.
+    # console needs its session secret first, and signs admins in once its
+    # sign-in settings are given too (apps/admin-console/README.md).
     profiles: ['consoles']
     build:
       context: .
@@ -745,6 +746,15 @@ services:
       PORT: 3000
       HOST: 0.0.0.0
       ADMIN_CONSOLE_SESSION_SECRET: ${ADMIN_CONSOLE_SESSION_SECRET:-}
+      # Sign-in (#677): all five or none. With none the console starts with
+      # sign-in not set up. The key file is the console client's private JWK,
+      # mounted into the container as a secret. Bare form: omitted when unset.
+      ADMIN_CONSOLE_ISSUER:
+      ADMIN_CONSOLE_REALM_ID:
+      ADMIN_CONSOLE_CLIENT_KEY_FILE:
+      ADMIN_CONSOLE_URL:
+      ADMIN_CONSOLE_ADMIN_API_URL:
+      ADMIN_CONSOLE_CLIENT_ID:
       # The address of a reverse proxy in front of the console, whose
       # X-Forwarded-* headers it believes. Single addresses only. Unset trusts
       # no proxy. Bare form: omitted when unset (see the auth-server's map).
