@@ -112,6 +112,27 @@ configured one. It keeps the admin token until shortly before it expires, and
 concurrent calls share one token request. An admin token lives 15 minutes at
 most and comes with no refresh token.
 
+## A signed-in admin's token
+
+A backend-for-frontend that signs a person in, such as the admin console,
+already holds their admin token: bound to a DPoP key it keeps beside the
+session, with the session's own refresh. It passes the token, or a function
+that answers the current one, and the key it is bound to:
+
+```ts
+const admin = createAdminClient({
+  baseUrl: 'https://admin.auth.example.com',
+  auth: { method: 'access_token', accessToken: () => session.getAccessToken() },
+  dpopKey: await importDpopKey(sessionDpopPrivateJwk),
+});
+```
+
+The client then asks no token endpoint. It asks the function before each
+request, and once more when the API answers that the token expired; it sends
+each request with a proof of `dpopKey`, which this method requires. Approvals,
+pagination and errors work as for a service account, and the person approves
+at the approval URL themselves.
+
 ## DPoP
 
 The admin API takes DPoP-bound tokens only. The client makes a P-256 key when
@@ -195,13 +216,13 @@ that wraps it is walked as a list, until a `null` cursor that never comes.
 
 Every error the client makes is an `AdminError`:
 
-| Error                     | When                                                                                                                                                                                                                                             |
-| ------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `AdminConfigurationError` | The options cannot work: `code` is `invalid_config`, `unsupported_alg` or `insecure_url`. Thrown before anything is sent.                                                                                                                        |
-| `AdminTokenError`         | No admin token: discovery failed, the token endpoint refused (`error`, `errorDescription`), its answer was not a DPoP-bound token, a workload token given as a string was spent, or the function given for it did not answer within `timeoutMs`. |
-| `AdminApiError`           | The API refused a call: `status`, the problem's `code` (such as `forbidden`), `title`, `detail`, the fields at fault in `errors`, and `traceId`.                                                                                                 |
-| `AdminResponseError`      | An answer the client cannot read: a redirect, which it never follows, a status the API does not declare, or a body that is not JSON.                                                                                                             |
-| `ApprovalError`           | An approval that lets the operation not run: `reason`, `approvalId`, `realmId`.                                                                                                                                                                  |
+| Error                     | When                                                                                                                                                                                                                                                                                      |
+| ------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `AdminConfigurationError` | The options cannot work: `code` is `invalid_config`, `unsupported_alg` or `insecure_url`. Thrown before anything is sent.                                                                                                                                                                 |
+| `AdminTokenError`         | No admin token: discovery failed, the token endpoint refused (`error`, `errorDescription`), its answer was not a DPoP-bound token, a workload token given as a string was spent, or the function given for a workload token or an access token answered none, or none within `timeoutMs`. |
+| `AdminApiError`           | The API refused a call: `status`, the problem's `code` (such as `forbidden`), `title`, `detail`, the fields at fault in `errors`, and `traceId`.                                                                                                                                          |
+| `AdminResponseError`      | An answer the client cannot read: a redirect, which it never follows, a status the API does not declare, or a body that is not JSON.                                                                                                                                                      |
+| `ApprovalError`           | An approval that lets the operation not run: `reason`, `approvalId`, `realmId`.                                                                                                                                                                                                           |
 
 Three failures are not the client's own and pass through as they are: an
 abort rejects with the signal's reason, as `fetch` does; a network failure
@@ -221,13 +242,13 @@ with it, and each has a 30-second limit (`timeoutMs`).
 
 ## Configuration
 
-| Option      | Default             | What it is                                                         |
-| ----------- | ------------------- | ------------------------------------------------------------------ |
-| `baseUrl`   | required            | The admin listener's URL, the server's `ADMIN_API_BASE_URL`.       |
-| `auth`      | required            | `private_key_jwt` or `workload_token`, with `issuer` and `scopes`. |
-| `dpopKey`   | a key of the client | The DPoP key every token is bound to.                              |
-| `fetch`     | `globalThis.fetch`  | How requests are sent.                                             |
-| `timeoutMs` | `30000`             | The time limit of each request.                                    |
+| Option      | Default             | What it is                                                                            |
+| ----------- | ------------------- | ------------------------------------------------------------------------------------- |
+| `baseUrl`   | required            | The admin listener's URL, the server's `ADMIN_API_BASE_URL`.                          |
+| `auth`      | required            | `private_key_jwt` or `workload_token`, with `issuer` and `scopes`; or `access_token`. |
+| `dpopKey`   | a key of the client | The DPoP key every token is bound to; required with `access_token`.                   |
+| `fetch`     | `globalThis.fetch`  | How requests are sent.                                                                |
+| `timeoutMs` | `30000`             | The time limit of each request.                                                       |
 
 ## The generated client
 

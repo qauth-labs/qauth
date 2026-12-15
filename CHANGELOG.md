@@ -9,6 +9,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **The admin console signs admins in and shows the server info** ([#677],
+  ADR-020 §1, §3 and §6, ADR-019 Decisions 5 and 7). The console signs an
+  admin in through the operator realm's `/oauth/authorize` with
+  `@qauth-labs/node`, as a `private_key_jwt` client with a key file of its
+  own (`ADMIN_CONSOLE_CLIENT_KEY_FILE`), and keeps the tokens, bound by DPoP
+  to a key of the session's, in its server-side session store: the browser
+  holds an opaque session id in an `HttpOnly` cookie and no token. Its pages
+  load on the server and call the admin API through `@qauth-labs/admin`, with
+  a proof of the session's key on every call. The shell gains the navigation
+  by section, the operator admin's realm selector, the slot of the
+  Sandbox/Live switch and a sign-out form; the server info page shows the
+  version, the deployment switches, the experimental features that are on,
+  and empty states for the plugins and the role health. `POST
+  /actions/step-up` runs a security operation, files its approval on
+  `approval_required`, waits for the decision and retries with
+  `QAuth-Approval`. The admin API adds `serverInfo.get`
+  (`GET /realms/{realmId}/server-info`, permission `serverInfo.read`, for
+  operator-realm admins alone), and `@qauth-labs/admin` takes a signed-in
+  admin's token as `auth: { method: 'access_token', accessToken }` with the
+  session's `dpopKey`. Without its five sign-in settings the console starts
+  with sign-in not set up, as before.
+
 - **`@qauth-labs/admin`, a typed client of the admin API** ([#669], ADR-018
   §6, ADR-019 Decision 7). The operations, their requests and their answers
   are generated from the admin API's published OpenAPI document
@@ -7930,6 +7952,7 @@ It adds migrations 0068 and 0069.
 [#683]: https://github.com/qauth-labs/qauth/issues/683
 [#672]: https://github.com/qauth-labs/qauth/issues/672
 [#675]: https://github.com/qauth-labs/qauth/issues/675
+[#677]: https://github.com/qauth-labs/qauth/issues/677
 [#681]: https://github.com/qauth-labs/qauth/issues/681
 [#689]: https://github.com/qauth-labs/qauth/issues/689
 [#694]: https://github.com/qauth-labs/qauth/issues/694

@@ -488,6 +488,14 @@ export const ADMIN_PERMISSIONS: readonly AdminPermission[] = Object.freeze([
       "Read a realm's events from a cursor, in order: user events with their request IP and user agent, and admin events with their diff, every secret masked (#539).",
   }),
   definePermission({
+    id: 'serverInfo.read',
+    class: 'read',
+    resource: 'serverInfo',
+    description:
+      'Read what describes the whole deployment: the QAuth release it runs, its deployment switches and the experimental features it turns on (#677).',
+    operatorRealmOnly: true,
+  }),
+  definePermission({
     id: 'approvals.read',
     class: 'read',
     resource: 'approvals',

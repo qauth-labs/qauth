@@ -13,6 +13,7 @@ admin API's OpenAPI document (`src/generated/`); a new operation of the API
 adds no name here, only a function of `AdminClient` and an entry of
 `AdminOperations`.
 
+- `AccessTokenAuth` (type)
 - `ADMIN_API_VERSION`
 - `ADMIN_AUDIENCE`
 - `ADMIN_SCOPES`
@@ -46,6 +47,7 @@ adds no name here, only a function of `AdminClient` and an entry of
 - `FiledApproval` (type)
 - `generateDpopKey`
 - `importDpopKey`
+- `isSecurityOperation`
 - `ListOperation` (type)
 - `ListRequest` (type)
 - `OperationData` (type)

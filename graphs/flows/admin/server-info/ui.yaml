@@ -1,0 +1,383 @@
+# The admin console's server info page (#677; ADR-020 §3 and §5), as the console draws it
+# (apps/admin-console/src/routes/_signed-in/server-info.tsx), in the shell of every signed-in page
+# (apps/admin-console/src/components/console-shell.tsx).
+#
+# - The page is rendered on the server, and every control of it is a native link, a submit button or a select inside
+#   a form, so it works without JavaScript (script: optional): the sections are links that load whole pages, the realm
+#   selector is a GET form that loads the page again for the realm picked, and the sign-out is a POST form with the
+#   session's check value (flows/admin/console-sign-in). Each of them leaves this page, so each sends NAVIGATE.
+# - The navigation lists the server info only for an operator-realm admin; a realm-local admin sees the overview
+#   alone, and on this page, which they reach by its address, the notice that the server info is the operator realm's.
+#   An operator-realm admin whose call the admin API refuses with 403 (their role or token does not allow it) is told
+#   their role does not let them read it (server_info_page.refused).
+# - The realm selector is drawn for an operator-realm admin with more than one realm to pick (realms: several).
+# - The switches are a read-only table: no field, no toggle. The installed plugins and the role health are empty
+#   states, each with its next step and the code to copy, until the server reports them.
+# - Not drawn: the copy button of each snippet, which needs JavaScript and a secure context (libs/ui CopyField; without
+#   them the code stays selectable for a manual copy), the slot of the Sandbox/Live switch, which nothing fills yet
+#   (ADM-06), and the mark of the current section (aria-current="page" on Server info).
+schema: delurio-graph/0
+kind: ui
+id: admin.server-info
+flow: admin.server-info
+status: captured
+title: The admin console's server info page
+catalog: catalog/en.json
+locales: [en]
+task: { key: ServerInfo.task }
+samples:
+  admin: Ada Admin
+  version: 0.4.0-rc.1
+  traceId: 7f3a9c1e-2b4d-4e6f-8a0b-1c2d3e4f5a6b
+  server.switches:
+    - name: ADMIN_API_ENABLED
+      description: Serve the admin API on its own listener.
+      enabled: 'true'
+      enabledByDefault: 'false'
+    - name: WALLET_FEDERATION_ENABLED
+      description: Let wallets sign users in through OpenID for Verifiable Presentations.
+      enabled: 'false'
+      enabledByDefault: 'false'
+  server.experimental:
+    - feature: plugin-api
+      title: Plugin API
+      description: Load AuthMethod plugins that add a way to sign in.
+
+nodes:
+  serverInfoPage:
+    type: page
+    component: Page
+    in:
+      - server_info_page.shown
+      - server_info_page.operator_only
+      - server_info_page.refused
+      - server_info_page.failed
+    script: optional
+    frame: never
+    source: apps/admin-console/src/routes/_signed-in/server-info.tsx:42
+
+  # The shell.
+  consoleName:
+    type: text
+    component: Text
+    text: { key: ServerInfo.console }
+    in:
+      - server_info_page.shown
+      - server_info_page.operator_only
+      - server_info_page.refused
+      - server_info_page.failed
+    source: apps/admin-console/src/components/console-shell.tsx:66
+  realmSelect:
+    type: field
+    component: Select
+    role: combobox
+    text: { key: ServerInfo.realmLabel }
+    when: "realms == 'several'"
+    in: [server_info_page.shown, server_info_page.refused, server_info_page.failed]
+    source: apps/admin-console/src/components/console-shell.tsx:114
+  realmSwitch:
+    type: action
+    component: Button
+    role: button
+    intent: secondary
+    name: { key: ServerInfo.realmSwitch }
+    text: { key: ServerInfo.realmSwitch }
+    emits: NAVIGATE
+    when: "realms == 'several'"
+    in: [server_info_page.shown, server_info_page.refused, server_info_page.failed]
+    source: apps/admin-console/src/components/console-shell.tsx:126
+  signedInAs:
+    type: text
+    component: Text
+    text: { key: ServerInfo.signedInAs, params: { admin: admin } }
+    in:
+      - server_info_page.shown
+      - server_info_page.operator_only
+      - server_info_page.refused
+      - server_info_page.failed
+    source: apps/admin-console/src/components/console-shell.tsx:140
+  signOut:
+    type: action
+    component: Button
+    role: button
+    intent: secondary
+    name: { key: ServerInfo.signOut }
+    text: { key: ServerInfo.signOut }
+    emits: NAVIGATE
+    in:
+      - server_info_page.shown
+      - server_info_page.operator_only
+      - server_info_page.refused
+      - server_info_page.failed
+    source: apps/admin-console/src/components/console-shell.tsx:144
+  navigation:
+    type: list
+    component: List
+    role: navigation
+    name: { key: ServerInfo.console }
+    in:
+      - server_info_page.shown
+      - server_info_page.operator_only
+      - server_info_page.refused
+      - server_info_page.failed
+    source: apps/admin-console/src/components/console-shell.tsx:85
+  navOverview:
+    type: action
+    component: LinkButton
+    role: link
+    name: { key: ServerInfo.nav.overview }
+    text: { key: ServerInfo.nav.overview }
+    emits: NAVIGATE
+    in:
+      - server_info_page.shown
+      - server_info_page.operator_only
+      - server_info_page.refused
+      - server_info_page.failed
+    source: apps/admin-console/src/components/console-shell.tsx:88
+  # Only an operator-realm admin's navigation lists it.
+  navServerInfo:
+    type: action
+    component: LinkButton
+    role: link
+    name: { key: ServerInfo.nav.serverInfo }
+    text: { key: ServerInfo.nav.serverInfo }
+    emits: NAVIGATE
+    in: [server_info_page.shown, server_info_page.refused, server_info_page.failed]
+    source: apps/admin-console/src/components/console-shell.tsx:88
+
+  # The page.
+  heading:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: ServerInfo.heading }
+    in:
+      - server_info_page.shown
+      - server_info_page.operator_only
+      - server_info_page.refused
+      - server_info_page.failed
+    source: apps/admin-console/src/routes/_signed-in/server-info.tsx:50
+  operatorOnlyNotice:
+    type: status
+    component: Status
+    role: status
+    tone: info
+    text: { key: ServerInfo.operatorOnly }
+    in: [server_info_page.operator_only]
+    source: apps/admin-console/src/routes/_signed-in/server-info.tsx:77
+  refusedNotice:
+    type: status
+    component: Status
+    role: status
+    tone: info
+    text: { key: ServerInfo.refused }
+    in: [server_info_page.refused]
+    source: apps/admin-console/src/routes/_signed-in/server-info.tsx:80
+  # With the admin API's trace id when it named the request.
+  failedAlert:
+    type: alert
+    component: Alert
+    role: alert
+    tone: danger
+    text: { oneOf: [ServerInfo.failedWithTrace, ServerInfo.failed] }
+    in: [server_info_page.failed]
+    source: apps/admin-console/src/routes/_signed-in/server-info.tsx:84
+  body:
+    type: text
+    component: Text
+    text: { key: ServerInfo.body }
+    in: [server_info_page.shown]
+    source: apps/admin-console/src/routes/_signed-in/server-info.tsx:95
+  versionLabel:
+    type: text
+    component: Text
+    text: { key: ServerInfo.version }
+    in: [server_info_page.shown]
+    source: apps/admin-console/src/routes/_signed-in/server-info.tsx:97
+  versionValue:
+    type: text
+    component: Text
+    text: { key: ServerInfo.versionValue, params: { version: version } }
+    in: [server_info_page.shown]
+    source: apps/admin-console/src/routes/_signed-in/server-info.tsx:98
+
+  switchesHeading:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: ServerInfo.switches.heading }
+    in: [server_info_page.shown]
+    source: apps/admin-console/src/routes/_signed-in/server-info.tsx:102
+  switchesBody:
+    type: text
+    component: Text
+    text: { key: ServerInfo.switches.body }
+    in: [server_info_page.shown]
+    source: apps/admin-console/src/routes/_signed-in/server-info.tsx:105
+  switchesTable:
+    type: list
+    component: List
+    role: table
+    name: { labelledBy: switchesHeading }
+    in: [server_info_page.shown]
+    source: apps/admin-console/src/routes/_signed-in/server-info.tsx:107
+  switchNameHeader:
+    type: text
+    component: Text
+    role: columnheader
+    text: { key: ServerInfo.switches.name }
+    in: [server_info_page.shown]
+    source: apps/admin-console/src/routes/_signed-in/server-info.tsx:111
+  switchStateHeader:
+    type: text
+    component: Text
+    role: columnheader
+    text: { key: ServerInfo.switches.state }
+    in: [server_info_page.shown]
+    source: apps/admin-console/src/routes/_signed-in/server-info.tsx:114
+  switchDefaultHeader:
+    type: text
+    component: Text
+    role: columnheader
+    text: { key: ServerInfo.switches.default }
+    in: [server_info_page.shown]
+    source: apps/admin-console/src/routes/_signed-in/server-info.tsx:117
+  # Each switch's row: its name and description, whether it is on, and whether it is on by default.
+  switchName:
+    type: text
+    component: Text
+    role: rowheader
+    text: { key: ServerInfo.switches.switchName, params: { name: row.name } }
+    repeat: server.switches
+    in: [server_info_page.shown]
+    source: apps/admin-console/src/routes/_signed-in/server-info.tsx:124
+  switchDescription:
+    type: text
+    component: Text
+    text: { key: ServerInfo.switches.description, params: { description: row.description } }
+    repeat: server.switches
+    in: [server_info_page.shown]
+    source: apps/admin-console/src/routes/_signed-in/server-info.tsx:126
+  switchState:
+    type: text
+    component: Text
+    role: cell
+    text: { key: ServerInfo.switches.value, params: { enabled: row.enabled } }
+    repeat: server.switches
+    in: [server_info_page.shown]
+    source: apps/admin-console/src/routes/_signed-in/server-info.tsx:129
+  switchDefault:
+    type: text
+    component: Text
+    role: cell
+    text: { key: ServerInfo.switches.value, params: { enabled: row.enabledByDefault } }
+    repeat: server.switches
+    in: [server_info_page.shown]
+    source: apps/admin-console/src/routes/_signed-in/server-info.tsx:132
+
+  experimentalHeading:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: ServerInfo.experimental.heading }
+    in: [server_info_page.shown]
+    source: apps/admin-console/src/routes/_signed-in/server-info.tsx:143
+  experimentalNone:
+    type: text
+    component: Text
+    text: { key: ServerInfo.experimental.none }
+    when: "features == 'none'"
+    in: [server_info_page.shown]
+    source: apps/admin-console/src/routes/_signed-in/server-info.tsx:147
+  experimentalList:
+    type: list
+    component: List
+    role: list
+    when: "features == 'some'"
+    in: [server_info_page.shown]
+    source: apps/admin-console/src/routes/_signed-in/server-info.tsx:149
+  experimentalTitle:
+    type: text
+    component: ListItem
+    role: listitem
+    text: { key: ServerInfo.experimental.title, params: { title: row.title } }
+    repeat: server.experimental
+    when: "features == 'some'"
+    in: [server_info_page.shown]
+    source: apps/admin-console/src/routes/_signed-in/server-info.tsx:152
+  experimentalDescription:
+    type: text
+    component: Text
+    text: { key: ServerInfo.experimental.description, params: { description: row.description } }
+    repeat: server.experimental
+    when: "features == 'some'"
+    in: [server_info_page.shown]
+    source: apps/admin-console/src/routes/_signed-in/server-info.tsx:153
+  experimentalDocs:
+    type: action
+    component: LinkButton
+    role: link
+    name: { key: ServerInfo.experimental.docs, params: { feature: row.feature } }
+    text: { key: ServerInfo.experimental.docs, params: { feature: row.feature } }
+    emits: NAVIGATE
+    repeat: server.experimental
+    when: "features == 'some'"
+    in: [server_info_page.shown]
+    source: apps/admin-console/src/routes/_signed-in/server-info.tsx:154
+
+  # The empty states.
+  pluginsHeading:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: ServerInfo.plugins.heading }
+    in: [server_info_page.shown]
+    source: apps/admin-console/src/routes/_signed-in/server-info.tsx:58
+  pluginsBody:
+    type: text
+    component: Text
+    text: { key: ServerInfo.plugins.body }
+    in: [server_info_page.shown]
+    source: apps/admin-console/src/routes/_signed-in/server-info.tsx:59
+  pluginsSnippet:
+    type: text
+    component: Text
+    text: { key: ServerInfo.plugins.snippet }
+    in: [server_info_page.shown]
+    source: apps/admin-console/src/routes/_signed-in/server-info.tsx:60
+  rolesHeading:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: ServerInfo.roles.heading }
+    in: [server_info_page.shown]
+    source: apps/admin-console/src/routes/_signed-in/server-info.tsx:63
+  rolesBody:
+    type: text
+    component: Text
+    text: { key: ServerInfo.roles.body }
+    in: [server_info_page.shown]
+    source: apps/admin-console/src/routes/_signed-in/server-info.tsx:64
+  rolesSnippet:
+    type: text
+    component: Text
+    text: { key: ServerInfo.roles.snippet }
+    in: [server_info_page.shown]
+    source: apps/admin-console/src/routes/_signed-in/server-info.tsx:65
+
+rules:
+  - id: read-only
+    rule: >-
+      Nothing on the page changes the deployment: the switches are a table of text, with no field and no toggle, and
+      the page says they are changed only in the deployment's configuration.
+  - id: operator-realm-only
+    rule: >-
+      A realm-local admin sees nothing of the deployment: no version, no switch, no experimental feature, and no
+      Server info in the navigation (ADR-020 §3).
+  - id: works-without-javascript
+    rule: >-
+      Every control is a native link, a submit button or a select in a form; only the snippets' copy buttons need
+      JavaScript, and their code stays selectable without it (ADR-020 §5).
+  - id: no-secret
+    rule: >-
+      The page shows each switch on or off, never a value of the deployment's configuration.

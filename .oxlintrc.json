@@ -292,7 +292,8 @@
               },
               // Application layer (top layer)
               // Applications are the entry points and can use all layers
-              // Can depend on: fastify plugins, shared libs, ui
+              // Can depend on: fastify plugins, shared libs, ui, and the
+              // published SDKs, which an app uses as any client would (#677)
               {
                 "sourceTag": "scope:app",
                 "onlyDependOnLibsWithTags": [
@@ -300,7 +301,8 @@
                   "scope:fastify",
                   "scope:shared",
                   "scope:server-config",
-                  "scope:ui"
+                  "scope:ui",
+                  "scope:sdk"
                 ]
               },
               // The migration runner (#474) is an application of its own: one
@@ -334,12 +336,15 @@
               // are also `scope:app`, and this narrows them: they reach the
               // design system and no other workspace library. Each is a
               // separate, replaceable client of public APIs (ADR-019
-              // Decision 5): no server library, no key, no shared code with
-              // another app. Their pages hydrate, so the interactive entry of
-              // libs/ui is theirs to use.
+              // Decision 5): no server library, no key of a realm, no shared
+              // code with another app. They reach the public APIs through
+              // the published SDKs, as any client does: the admin console
+              // signs in with @qauth-labs/node and calls the admin API with
+              // @qauth-labs/admin (#677). Their pages hydrate, so the
+              // interactive entry of libs/ui is theirs to use.
               {
                 "sourceTag": "type:console",
-                "onlyDependOnLibsWithTags": ["scope:ui"]
+                "onlyDependOnLibsWithTags": ["scope:ui", "scope:sdk"]
               },
               // The delivery role (ADR-019 Decisions 8 and 9, #460) holds no
               // private key and must not be able to load one. It is also

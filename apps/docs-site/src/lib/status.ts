@@ -370,7 +370,7 @@ export const FEATURE_STATUS: FeatureStatus[] = [
     feature: 'Realms and the paired sandbox',
     state: 'partial',
     summary:
-      "Operator-realm admins add, list, disable, enable and delete realms through the admin API, add and remove a realm's endpoint hosts, and create and read a live realm's paired sandbox realm (#694, ADR-019 Decisions 1 and 11). A new realm's issuer host comes from its issuer and is permanent; hosts are unique across every realm, sandbox twins included, and a wildcard is refused. Creating a realm or a sandbox and deleting a realm are security operations that need `qauth:admin:security` and an approval; a realm-local admin does none of them, and the operator realm is never disabled or deleted. In simple mode the default realm is also the operator realm, and the operator-realm split comes before any other realm: one security operation (`qauth realm split`) gives the operator realm a permanent host of its own, moves the operator flag to it, revokes the default realm's admins' grants on every realm and enrols the operator realm's first admin by a one-time URL. Open: the admin console's screens for them (#677, #678).",
+      "Operator-realm admins add, list, disable, enable and delete realms through the admin API, add and remove a realm's endpoint hosts, and create and read a live realm's paired sandbox realm (#694, ADR-019 Decisions 1 and 11). A new realm's issuer host comes from its issuer and is permanent; hosts are unique across every realm, sandbox twins included, and a wildcard is refused. Creating a realm or a sandbox and deleting a realm are security operations that need `qauth:admin:security` and an approval; a realm-local admin does none of them, and the operator realm is never disabled or deleted. In simple mode the default realm is also the operator realm, and the operator-realm split comes before any other realm: one security operation (`qauth realm split`) gives the operator realm a permanent host of its own, moves the operator flag to it, revokes the default realm's admins' grants on every realm and enrols the operator realm's first admin by a one-time URL. Open: the admin console's screens for them (#678).",
     flag: { name: 'ADMIN_API_ENABLED', default: 'off' },
   },
   {
@@ -422,9 +422,9 @@ export const FEATURE_STATUS: FeatureStatus[] = [
   {
     id: 'admin-console',
     feature: 'Admin console',
-    state: 'planned',
+    state: 'partial',
     summary:
-      'The design-system admin console and the admin API operations its screens need. Open: the epic (#581).',
+      "The design-system admin console and the admin API operations its screens need. Admins sign in through the operator realm with a passkey; the console keeps their DPoP-bound tokens on its server and the browser holds a session id alone. The shell with its navigation and an operator admin's realm selector, the server info screen (`serverInfo.get`, operator-realm admins alone) and the step-up function that files a security operation's approval and retries it once approved ship (#677). Open: the epic's other screens (#581).",
   },
   {
     id: 'my-number-card',

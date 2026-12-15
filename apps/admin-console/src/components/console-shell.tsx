@@ -1,24 +1,64 @@
-import { AppShell, Text } from '@qauth-labs/ui';
+import { AppShell, Button, Text } from '@qauth-labs/ui';
 import { SOURCE_LOCALE, type Translator, translatorFor, useTranslator } from '@qauth-labs/ui/i18n';
 import { rootRouteId } from '@tanstack/react-router';
-import type { ReactNode } from 'react';
+import { type ReactNode, useId } from 'react';
+
+import type { ConsoleView } from '../server/console-data';
+
+/** The console's sections, in the navigation's order. */
+export type ConsoleSection = 'overview' | 'server-info';
+
+/** Each section's page, and whether only an operator-realm admin sees it (ADR-020 §3). */
+const SECTIONS: ReadonlyArray<{
+  readonly id: ConsoleSection;
+  readonly path: string;
+  readonly operatorOnly: boolean;
+}> = [
+  { id: 'overview', path: '/', operatorOnly: false },
+  { id: 'server-info', path: '/server-info', operatorOnly: true },
+];
+
+/** The path of a section's page for the realm the pages act on: the realm stays picked across sections. */
+export function sectionHref(path: string, view: ConsoleView): string {
+  return view.selected.id === view.realm.id
+    ? path
+    : `${path}?${new URLSearchParams({ realm: view.selected.id }).toString()}`;
+}
 
 /**
  * The admin console's page: `libs/ui`'s `AppShell`, desktop first, which
- * still works on a 360 px phone (ADR-020 §5, criterion 7). The console has no
- * screens yet, so no page passes `navigation`: its sections, the federation
- * section among them, come with the admin API.
+ * still works on a 360 px phone (ADR-020 §5, criterion 7).
+ *
+ * Signed in (`view`), it carries:
+ * - the navigation by section, each a link that loads the whole page (the
+ *   console's pages load on the server: `server/console-data.ts`), the
+ *   current one marked `aria-current="page"`; an admin of a realm other than
+ *   the operator realm sees only what concerns their realm;
+ * - the realm selector, for an operator-realm admin with more than one realm
+ *   to pick from: a form that reloads the page for the realm picked;
+ * - the slot of the Sandbox/Live switch (ADM-06), which `environmentSwitch`
+ *   fills once it exists;
+ * - who is signed in, and the sign-out form, with the session's check value.
+ *
+ * Every control is a native link, button or select inside a form: the shell
+ * works by keyboard alone and without JavaScript.
  */
 export function ConsoleShell({
   children,
-  navigation,
+  view,
+  current,
+  environmentSwitch,
 }: {
-  children: ReactNode;
-  navigation?: ReactNode;
+  readonly children: ReactNode;
+  readonly view?: ConsoleView;
+  readonly current?: ConsoleSection;
+  readonly environmentSwitch?: ReactNode;
 }) {
   const { t } = useTranslator();
   // The console's name, in its header and its page titles.
   const name = t('admin.name');
+  const sections =
+    view === undefined ? [] : SECTIONS.filter((s) => view.operator || !s.operatorOnly);
   return (
     <AppShell
       layout="desktop-first"
@@ -27,11 +67,84 @@ export function ConsoleShell({
           {name}
         </Text>
       }
+      headerActions={
+        view === undefined ? undefined : (
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+            {view.operator && view.realms.length > 1 ? <RealmSelector view={view} /> : null}
+            {/* The Sandbox/Live switch (ADM-06) goes here. */}
+            <div data-slot="environment-switch" className="contents">
+              {environmentSwitch}
+            </div>
+            <SignOut view={view} />
+          </div>
+        )
+      }
       navigationLabel={name}
-      navigation={navigation}
+      navigation={
+        sections.length === 0 || view === undefined ? undefined : (
+          <ul>
+            {sections.map((section) => (
+              <li key={section.id}>
+                <a
+                  href={sectionHref(section.path, view)}
+                  aria-current={section.id === current ? 'page' : undefined}
+                >
+                  {section.id === 'overview' ? t('admin.nav.overview') : t('admin.nav.server-info')}
+                </a>
+              </li>
+            ))}
+          </ul>
+        )
+      }
     >
       {children}
     </AppShell>
+  );
+}
+
+/** The operator-realm admin's realm selector: a `GET` form, so it works without JavaScript. */
+function RealmSelector({ view }: { readonly view: ConsoleView }) {
+  const { t } = useTranslator();
+  const id = useId();
+  return (
+    <form method="get" className="flex flex-wrap items-center gap-2">
+      <label htmlFor={id} className="text-body text-sm font-medium">
+        {t('admin.shell.realm-label')}
+      </label>
+      <select
+        id={id}
+        name="realm"
+        defaultValue={view.selected.id}
+        className="rounded-control border-input bg-background text-foreground min-h-10 border px-2 text-sm"
+      >
+        {view.realms.map((realm) => (
+          <option key={realm.id} value={realm.id}>
+            {realm.name}
+          </option>
+        ))}
+      </select>
+      <Button type="submit" variant="outline" size="sm">
+        {t('admin.shell.realm-switch')}
+      </Button>
+    </form>
+  );
+}
+
+/** Who is signed in, and the sign-out form: a `POST` with the session's check value. */
+function SignOut({ view }: { readonly view: ConsoleView }) {
+  const { t } = useTranslator();
+  return (
+    <form method="post" action="/auth/logout" className="flex flex-wrap items-center gap-2">
+      {view.displayName === null ? null : (
+        <Text as="span" className="text-body text-sm">
+          {t('admin.shell.signed-in-as', { admin: view.displayName })}
+        </Text>
+      )}
+      <input type="hidden" name="csrf" value={view.csrf} />
+      <Button type="submit" variant="ghost" size="sm">
+        {t('admin.shell.sign-out')}
+      </Button>
+    </form>
   );
 }
 

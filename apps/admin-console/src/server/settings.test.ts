@@ -4,7 +4,14 @@ import type { AddressInfo } from 'node:net';
 import { serve } from 'srvx';
 import { describe, expect, it } from 'vitest';
 
-import { checkSessionSecret, MIN_SESSION_SECRET_LENGTH, parseTrustProxy } from './settings';
+import {
+  checkSessionSecret,
+  MIN_SESSION_SECRET_LENGTH,
+  parseClientKey,
+  parseTrustProxy,
+  type RawConsoleSettings,
+  readConsoleSettings,
+} from './settings';
 
 describe('checkSessionSecret', () => {
   it('takes a secret of 32 characters or more', () => {
@@ -31,6 +38,133 @@ describe('checkSessionSecret', () => {
  * proxy"; `true` and hop counts must never be accepted, because they let any
  * caller pick its own address. The rules are the developer portal's.
  */
+const KEY = {
+  kty: 'EC',
+  crv: 'P-256',
+  x: 'f83OJ3D2xF1Bg8vub9tLe1gHMzV76e8Tus9uPHvRVEU',
+  y: 'x_FEzRu9m36HLN_tue659LNpXW6pCyStikYjKIWI5a0',
+  d: 'jpsQnnGQmL-YBIffH1136cspYG6-0iY7X1fCE9-E9LI',
+  alg: 'ES256',
+};
+
+const RAW: RawConsoleSettings = {
+  sessionSecret: 's'.repeat(MIN_SESSION_SECRET_LENGTH),
+  issuer: 'https://operator.example',
+  clientId: undefined,
+  clientKeyFile: '/run/secrets/admin-console-key.json',
+  realmId: '0B9C4F6E-6C3E-4C84-9D0E-5F3B7D2A1C01',
+  publicUrl: 'https://admin.example',
+  adminApiUrl: 'https://admin-api.example/',
+};
+
+const read = (changes: Partial<RawConsoleSettings> = {}, file = JSON.stringify(KEY)) => {
+  const settings = readConsoleSettings({ ...RAW, ...changes }, () => file);
+  if (settings === undefined) throw new Error('sign-in is not set up');
+  return settings;
+};
+
+describe('readConsoleSettings', () => {
+  it('reads every setting, the client key from its file', () => {
+    const files: string[] = [];
+    const settings = readConsoleSettings(RAW, (path) => {
+      files.push(path);
+      return JSON.stringify(KEY);
+    });
+    expect(files).toEqual(['/run/secrets/admin-console-key.json']);
+    expect(settings).toEqual({
+      sessionSecret: RAW.sessionSecret,
+      issuer: 'https://operator.example',
+      clientId: 'admin-console',
+      clientKey: KEY,
+      realmId: '0b9c4f6e-6c3e-4c84-9d0e-5f3b7d2a1c01',
+      publicOrigin: 'https://admin.example',
+      adminApiUrl: 'https://admin-api.example',
+    });
+    expect(read({ clientId: 'console-2' }).clientId).toBe('console-2');
+  });
+
+  it('leaves sign-in not set up when none of its settings is given', () => {
+    const none = {
+      sessionSecret: RAW.sessionSecret,
+      issuer: undefined,
+      clientId: undefined,
+      clientKeyFile: undefined,
+      realmId: ' ',
+      publicUrl: '',
+      adminApiUrl: undefined,
+    };
+    expect(
+      readConsoleSettings(none, () => {
+        throw new Error('no file is read');
+      })
+    ).toBeUndefined();
+    // The session secret is checked first, sign-in or not.
+    expect(() => readConsoleSettings({ ...none, sessionSecret: undefined }, () => '')).toThrow(
+      /ADMIN_CONSOLE_SESSION_SECRET is not set/
+    );
+    // Some of them without the others is a mistake.
+    expect(() => readConsoleSettings({ ...none, issuer: RAW.issuer }, () => '')).toThrow(
+      /ADMIN_CONSOLE_URL is not set/
+    );
+  });
+
+  it('takes plain http on this machine alone', () => {
+    expect(
+      read({ issuer: 'http://127.0.0.1:4451', publicUrl: 'http://localhost:4450' })
+    ).toMatchObject({
+      issuer: 'http://127.0.0.1:4451',
+      publicOrigin: 'http://localhost:4450',
+    });
+    expect(() => read({ issuer: 'http://operator.example' })).toThrow(/must use https/);
+    expect(() => read({ adminApiUrl: 'http://10.0.0.5:8081' })).toThrow(/must use https/);
+  });
+
+  it('refuses a missing or malformed setting, naming it', () => {
+    expect(() => read({ issuer: undefined })).toThrow(/ADMIN_CONSOLE_ISSUER is not set/);
+    expect(() => read({ issuer: 'operator.example' })).toThrow(/ADMIN_CONSOLE_ISSUER is not a URL/);
+    expect(() => read({ issuer: 'https://user:pass@operator.example' })).toThrow(/no user/);
+    expect(() => read({ publicUrl: 'https://admin.example/console' })).toThrow(/with no path/);
+    expect(() => read({ realmId: 'operator' })).toThrow(/ADMIN_CONSOLE_REALM_ID/);
+    expect(() => read({ clientKeyFile: ' ' })).toThrow(/ADMIN_CONSOLE_CLIENT_KEY_FILE is not set/);
+    expect(() => read({ sessionSecret: 'short' })).toThrow(/is too short/);
+  });
+
+  it('says a key file it cannot read, without its content', () => {
+    expect(() =>
+      readConsoleSettings(RAW, () => {
+        throw new Error('EACCES: the content of /run/secrets');
+      })
+    ).toThrow(/^ADMIN_CONSOLE_CLIENT_KEY_FILE names a file the console cannot read\.$/);
+  });
+});
+
+describe('parseClientKey', () => {
+  it('takes one private JWK of an asymmetric key', () => {
+    expect(parseClientKey(JSON.stringify(KEY))).toEqual(KEY);
+  });
+
+  it('refuses anything else, and never quotes the key', () => {
+    const publicKey: Record<string, string> = { ...KEY };
+    delete publicKey['d'];
+    for (const [text, problem] of [
+      ['not json', /not JSON/],
+      ['[]', /holds no JWK/],
+      [JSON.stringify({ kty: 'oct', k: 'c2VjcmV0' }), /not an EC, OKP or RSA key/],
+      [JSON.stringify(publicKey), /no private part/],
+      [JSON.stringify({ ...KEY, alg: undefined }), /no alg/],
+      [JSON.stringify({ ...KEY, alg: 'HS256' }), /no alg, or one a client assertion/],
+    ] as const) {
+      expect(() => parseClientKey(text)).toThrow(problem);
+      try {
+        parseClientKey(text);
+      } catch (error) {
+        expect((error as Error).message).not.toContain(KEY.d);
+        expect((error as Error).message).not.toContain('c2VjcmV0');
+      }
+    }
+  });
+});
+
 describe('parseTrustProxy', () => {
   it('defaults to trusting no proxy', () => {
     for (const value of [undefined, '', '  ', 'false', ' , ']) {

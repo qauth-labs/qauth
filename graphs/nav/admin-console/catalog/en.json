@@ -1,0 +1,19 @@
+{
+  "Frame.bare": "The console's name alone",
+  "Frame.realm": "The realm's own pages",
+  "Frame.shell": "The admin console",
+  "Goal.operator-reaches-the-server-info": "An operator-realm admin sees the server info in one click",
+  "Nav.notFound": "Page not found",
+  "Nav.overview": "Overview",
+  "Nav.realmEndSession": "The realm's sign-out",
+  "Nav.realmSignIn": "The realm's sign-in page",
+  "Nav.serverInfo": "Server info",
+  "Nav.signIn": "Sign in",
+  "Nav.signInRoute": "Sign in",
+  "Nav.signOut": "Sign out",
+  "Nav.signOutRoute": "Sign out",
+  "Nav.signedOut": "Signed out",
+  "Nav.switchRealm": "Switch realm",
+  "Persona.operatorAdmin": "Operator-realm admin",
+  "Persona.realmLocalAdmin": "Realm-local admin"
+}

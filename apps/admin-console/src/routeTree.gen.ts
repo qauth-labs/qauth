@@ -12,6 +12,7 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as SignedInRouteImport } from './routes/_signed-in'
 import { Route as SignedOutRouteImport } from './routes/signed-out'
 import { Route as SignedInIndexRouteImport } from './routes/_signed-in/index'
+import { Route as SignedInServerInfoRouteImport } from './routes/_signed-in/server-info'
 
 const SignedInRoute = SignedInRouteImport.update({
   id: '/_signed-in',
@@ -27,27 +28,40 @@ const SignedInIndexRoute = SignedInIndexRouteImport.update({
   path: '/',
   getParentRoute: () => SignedInRoute,
 } as any)
+const SignedInServerInfoRoute = SignedInServerInfoRouteImport.update({
+  id: '/server-info',
+  path: '/server-info',
+  getParentRoute: () => SignedInRoute,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof SignedInIndexRoute
   '/signed-out': typeof SignedOutRoute
+  '/server-info': typeof SignedInServerInfoRoute
 }
 export interface FileRoutesByTo {
   '/signed-out': typeof SignedOutRoute
+  '/server-info': typeof SignedInServerInfoRoute
   '/': typeof SignedInIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/_signed-in': typeof SignedInRouteWithChildren
   '/signed-out': typeof SignedOutRoute
+  '/_signed-in/server-info': typeof SignedInServerInfoRoute
   '/_signed-in/': typeof SignedInIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/' | '/signed-out'
+  fullPaths: '/' | '/signed-out' | '/server-info'
   fileRoutesByTo: FileRoutesByTo
-  to: '/signed-out' | '/'
-  id: '__root__' | '/_signed-in' | '/signed-out' | '/_signed-in/'
+  to: '/signed-out' | '/server-info' | '/'
+  id:
+    | '__root__'
+    | '/_signed-in'
+    | '/signed-out'
+    | '/_signed-in/server-info'
+    | '/_signed-in/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -78,14 +92,23 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof SignedInIndexRouteImport
       parentRoute: typeof SignedInRoute
     }
+    '/_signed-in/server-info': {
+      id: '/_signed-in/server-info'
+      path: '/server-info'
+      fullPath: '/server-info'
+      preLoaderRoute: typeof SignedInServerInfoRouteImport
+      parentRoute: typeof SignedInRoute
+    }
   }
 }
 
 interface SignedInRouteChildren {
+  SignedInServerInfoRoute: typeof SignedInServerInfoRoute
   SignedInIndexRoute: typeof SignedInIndexRoute
 }
 
 const SignedInRouteChildren: SignedInRouteChildren = {
+  SignedInServerInfoRoute: SignedInServerInfoRoute,
   SignedInIndexRoute: SignedInIndexRoute,
 }
 

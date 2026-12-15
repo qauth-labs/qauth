@@ -1,0 +1,764 @@
+# The admin console's step-up function (#677; ADR-019 Decision 7): POST /actions/step-up, the one server function
+# that runs a security operation for the signed-in admin, from the admin API's approval_required through the approval
+# to the retry that runs it once.
+#
+# - Written with the code, so every state cites it (`source:`): the route's checks (runStepUp in
+#   apps/admin-console/src/server/handler.ts), the function (apps/admin-console/src/server/step-up.ts), the admin SDK
+#   that files and reads the approval and retries with it (libs/sdk/admin/src/lib/client.ts), and the browser side
+#   that posts to it (apps/admin-console/src/components/step-up.tsx).
+# - The admin API is an `external` effect: the console calls it over HTTP with the session's DPoP-bound token, and the
+#   domain graph holds no entity for it. Its own gates (the fresh sign-in of five minutes, the approval gate, the
+#   permission check) are its flows' (flows/admin/*); here each is the answer the console reads. The approval page the
+#   admin approves on is flows/core/approval.
+# - The request waits on the server, under the admin who filed it: `continue` names the approval alone, so the
+#   browser cannot swap the request between the approval and the retry, and another admin cannot continue it. Any
+#   session of that admin can, so the request outlives the fresh sign-in a retry may ask for; it is dropped once it
+#   ran or its approval closed. The function runs security operations alone: it is no proxy to the admin API.
+# - Exits are the answers the page reads. The route's own refusals are HTTP errors with a JSON body, named
+#   `<error>.<cause>` (graphs/README.md, "Protocol exits"); once the post passes them, every answer is 200 with a
+#   `kind` (done, approval, closed, refused, signInAgain, signedOut), and the exit is named after the kind and its
+#   cause. An admin API that cannot be reached, or answers what its document does not declare, is answered refused
+#   with 502 and logged by its name, so the page always reads JSON.
+# - No page of the console runs a security operation yet: ApprovalNotice and StepUpOutcome
+#   (apps/admin-console/src/components/step-up.tsx) are drawn by the first page that does, with its ui.yaml.
+schema: delurio-graph/0
+kind: flow
+id: admin.console-step-up
+status: captured
+title: Run a security operation from the admin console, through its approval
+summary: >-
+  A console page posts a security operation to the step-up function, with the page's check value and its own path.
+  The function sends it to the admin API as the signed-in admin. A security operation that has no approval yet is
+  answered 403 approval_required: the admin SDK files the approval of exactly that request, and the function answers
+  approval, with the realm's approval page, whether a second admin's approval is recommended or mandatory there, and
+  how many other admins could approve now. Nothing ran. The page then asks the function to continue: it waits up to
+  20 seconds for the decision and answers approval again while the approval is pending, or, once it is approved,
+  sends the same request again with QAuth-Approval, and the operation runs once. A declined, withdrawn, expired or
+  used approval closes it; an operation whose sign-in is older than five minutes asks for a fresh sign-in.
+
+scope:
+  shows: >-
+    one security operation posted from a console page, its approval filed, the page's continues, and the retry that
+    runs it
+  world: open # what is not drawn is not ruled out; only `outOfView` and `assertions` are binding
+  outOfView:
+    - "the console's rules before the route (handler.ts): a body declared larger than 1 MiB answers 413 and a POST to
+      any other path 405"
+    - "the admin API's own checks of each call (its token guard, the permission, the fresh sign-in, the approval
+      gate), drawn by the admin flows; here they are the answers the console reads"
+    - 'the approval page on the realm and its passkey ceremony (flows/core/approval)'
+    - "the browser's loop: runSecurityOperation posts continue at most 30 times, then reads the operation as closed
+      expired, and a page runs one operation at a time"
+    - 'the waiting requests the function keeps in this process: each for as long as its approval lives (5 minutes),
+      1000 at most across admins, the oldest dropped first; a continue while the retry of its approval is on its way
+      answers approval'
+    - "the refresh of the session's access token behind each call, which ends the session when the realm refuses
+      its refresh token"
+
+context:
+  setUp:
+    values: [true, false]
+    initial: any
+    say:
+      'true': 'the console is given its sign-in settings'
+      'false': 'it is not: no request is signed in'
+  origin:
+    values: [own, foreign]
+    initial: any
+    say:
+      own: "the post's Origin is the console's, or, from a browser that sends none, Sec-Fetch-Site says same-origin"
+      foreign: 'it comes from another site, or says neither'
+  contentType:
+    values: [json, other]
+    initial: any
+    say:
+      json: 'the post is application/json'
+      other: 'it is anything else, such as a form'
+  declaredSize:
+    values: [within, over]
+    initial: any
+    say:
+      within: 'its Content-Length is 64 KiB or less, or not given'
+      over: 'it declares more than 64 KiB'
+  session:
+    values: [live, none]
+    initial: any
+    say:
+      live: "the browser's session cookie names a live session of the console, with its DPoP key"
+      none: 'it names none'
+  readSize:
+    values: [within, over]
+    initial: any
+    say:
+      within: 'the body read is 64 KiB or less'
+      over: 'it is longer than it declared, past 64 KiB'
+  csrf:
+    values: [valid, wrong]
+    initial: any
+    say:
+      valid: "the JSON body's csrf is the session's check value"
+      wrong: 'it is missing or another value'
+  input:
+    values: [valid, invalid, notObject]
+    initial: any
+    say:
+      valid: >-
+        the body is a start (an operation id, its request with a path that names a realmId, and a reason of 500
+        characters at most) or a continue (an approval id)
+      invalid: 'it is neither'
+      notObject: 'the body is not JSON, or JSON that is no object'
+  action:
+    values: [start, continue]
+    initial: start
+    say:
+      start: 'the page asks to start an operation'
+      continue: 'it asks to continue one that waits for its approval'
+  operation:
+    values: [security, other]
+    initial: any
+    say:
+      security: 'the operation id is a security operation of the admin API'
+      other: 'it is another operation of the admin API, or none'
+  waitingCount:
+    values: [underCap, atCap]
+    initial: any
+    say:
+      underCap: 'the admin keeps fewer than 20 requests waiting'
+      atCap: 'they keep 20'
+  request:
+    values: [wellFormed, malformedPath]
+    initial: any
+    say:
+      wellFormed: "the operation's path parameters are all given, each in its form"
+      malformedPath: 'one is missing or malformed, such as a realmId that is no UUID, or a query parameter is no scalar'
+  waiting:
+    values: [thisAdmin, otherOrGone]
+    initial: any
+    say:
+      thisAdmin: 'the approval id names a request this admin filed, from any session of theirs, less than 5 minutes ago'
+      otherOrGone: 'it names one of another admin, one never filed, one that ran already or one long gone'
+
+guards:
+  notSetUp: 'not setUp'
+  foreignOrigin: "origin == 'foreign'"
+  notJson: "contentType != 'json'"
+  declaredTooLarge: "declaredSize == 'over'"
+  noSession: "session == 'none'"
+  readTooLarge: "readSize == 'over'"
+  notObject: "input == 'notObject'"
+  wrongCsrf: "csrf == 'wrong'"
+  badInput: "input == 'invalid'"
+  isStart: "action == 'start'"
+  notSecurityOperation: "operation != 'security'"
+  tooManyWaiting: "waitingCount == 'atCap'"
+  malformedRequest: "request == 'malformedPath'"
+  notThisAdmins: "waiting == 'otherOrGone'"
+
+effects:
+  askStart: { set: { action: start } }
+  askContinue: { set: { action: continue } }
+
+failures:
+  sendingOperation:
+    from: adminApi
+    approvalRequired: [approval_required]
+    freshSignIn: [insufficient_user_authentication]
+    refused: [forbidden, not_found, bad_request, conflict, precondition_failed, server_error]
+    session: [session_ended, session_not_found, unauthorized]
+    unanswered: [network, timeout, undeclared_answer]
+  filingApproval:
+    from: adminApi
+    closed: [denied, cancelled, expired, consumed, mismatch]
+    refused: [forbidden, bad_request, server_error]
+    session: [session_ended, session_not_found, unauthorized]
+    unanswered: [network, timeout, undeclared_answer]
+  waitingForDecision:
+    from: adminApi
+    pending: [timeout]
+    closed: [denied, cancelled, expired, consumed, mismatch]
+    refused: [not_found, forbidden, server_error]
+    session: [session_ended, session_not_found, unauthorized]
+    unanswered: [network, undeclared_answer]
+  retrying:
+    from: adminApi
+    closed: [mismatch, consumed, denied, cancelled, expired]
+    freshSignIn: [insufficient_user_authentication]
+    refused: [forbidden, not_found, bad_request, conflict, precondition_failed, server_error]
+    session: [session_ended, session_not_found, unauthorized]
+    unanswered: [network, timeout, undeclared_answer]
+
+# The main story: a page starts a security operation, its approval is filed, the admin approves it on the approval
+# page, and the page's continue runs it once.
+main:
+  given:
+    setUp: true
+    origin: own
+    contentType: json
+    declaredSize: within
+    session: live
+    readSize: within
+    csrf: valid
+    input: valid
+    operation: security
+    waitingCount: underCap
+    request: wellFormed
+    waiting: thisAdmin
+  events: [START, FAIL.approvalRequired, DONE, CONTINUE, DONE, DONE]
+
+initial: consolePage
+states:
+  consolePage:
+    title: A console page that runs a security operation
+    description: >-
+      The page runs one operation at a time through useSecurityOperation, which posts to the step-up function with
+      the page's check value and its own path, where a fresh sign-in comes back to.
+    source: apps/admin-console/src/components/step-up.tsx:42
+    on:
+      START:
+        target: checkingPost
+        effect: [askStart]
+        say: 'the page posts { action: start, operation, request, reason } to POST /actions/step-up'
+        source: apps/admin-console/src/components/step-up.tsx:58
+      CONTINUE:
+        target: checkingPost
+        effect: [askContinue]
+        say: 'a post of { action: continue, approvalId } that names an approval this page was not just told of'
+
+  checkingPost:
+    title: Check the post
+    description: >-
+      Only the console's own pages may post here, with JSON of 64 KiB at most and the check value of the session
+      they are signed in with. A body that is not a JSON object is refused before its check value is read.
+    source: apps/admin-console/src/server/handler.ts:343
+    always:
+      - guard: notSetUp
+        target: not_found.not_set_up
+        say: 'the console has no sign-in settings'
+        source: apps/admin-console/src/server/handler.ts:348
+      - guard: foreignOrigin
+        target: forbidden.foreign_origin
+        say: "the post is not from the console's own pages"
+        source: apps/admin-console/src/server/handler.ts:349
+      - guard: notJson
+        target: unsupported_media_type.not_json
+        say: 'the post is not JSON'
+        source: apps/admin-console/src/server/handler.ts:352
+      - guard: declaredTooLarge
+        target: payload_too_large.declared
+        say: 'it declares a body larger than 64 KiB'
+        source: apps/admin-console/src/server/handler.ts:355
+      - guard: noSession
+        target: signed_out.no_session
+        say: 'the browser is not signed in'
+        source: apps/admin-console/src/server/handler.ts:359
+      - guard: readTooLarge
+        target: payload_too_large.read
+        say: 'the body read is larger than 64 KiB'
+        source: apps/admin-console/src/server/handler.ts:361
+      - guard: notObject
+        target: bad_request.input
+        say: 'the body is not a JSON object'
+        source: apps/admin-console/src/server/handler.ts:370
+      - guard: wrongCsrf
+        target: forbidden.csrf
+        say: "the body's check value is not the session's"
+        source: apps/admin-console/src/server/handler.ts:374
+      - guard: badInput
+        target: bad_request.input
+        say: 'the body is neither a start nor a continue'
+        source: apps/admin-console/src/server/handler.ts:378
+      - guard: isStart
+        target: checkingOperation
+        say: 'a start'
+        source: apps/admin-console/src/server/step-up.ts:393
+      - target: findingWaiting
+        say: 'a continue'
+        source: apps/admin-console/src/server/step-up.ts:395
+
+  # A start.
+
+  checkingOperation:
+    title: Build the operation's request
+    description: 'The admin SDK builds the call from the operation id and its request before it sends anything.'
+    source: apps/admin-console/src/server/step-up.ts:299
+    always:
+      - guard: notSecurityOperation
+        target: refused.not_security_operation
+        say: 'the id is no security operation of the admin API: nothing is sent'
+        source: apps/admin-console/src/server/step-up.ts:288
+      - guard: tooManyWaiting
+        target: refused.too_many_waiting
+        say: 'the admin keeps 20 requests waiting already: nothing is sent, and no other request is dropped'
+        source: apps/admin-console/src/server/step-up.ts:291
+      - guard: malformedRequest
+        target: refused.bad_request
+        say: 'a parameter is missing or malformed: the SDK refuses to build the call, and sends nothing'
+        source: apps/admin-console/src/server/step-up.ts:309
+      - target: sendingOperation
+        say: 'the request is built'
+
+  sendingOperation:
+    title: Send the operation to the admin API as the admin
+    description: >-
+      With the session's DPoP-bound token and a fresh proof of its key. A security operation without an approval is
+      answered 403 approval_required, and nothing runs; any other operation answers at once.
+    source: apps/admin-console/src/server/step-up.ts:299
+    invoke: { external: adminApi }
+    on:
+      DONE:
+        target: done
+        say: 'the operation ran'
+        source: apps/admin-console/src/server/step-up.ts:314
+      FAIL.approvalRequired:
+        target: filingApproval
+        say: 'a security operation with no approval yet: the admin SDK files one'
+        source: libs/sdk/admin/src/lib/client.ts:310
+      FAIL.freshSignIn:
+        target: sign_in_again
+        say: 'the sign-in is older than five minutes: 401 insufficient_user_authentication'
+        source: apps/admin-console/src/server/step-up.ts:209
+      FAIL.refused:
+        target: refused.admin_api
+        say: 'any other answer of the admin API that refuses or fails it; a 5xx is logged'
+        source: apps/admin-console/src/server/step-up.ts:210
+      FAIL.session:
+        target: signed_out.session_ended
+        say: 'the session ended: its refresh token was refused, or the admin API refused its token with 401'
+        source: apps/admin-console/src/server/step-up.ts:197
+      FAIL.unanswered:
+        target: refused.unavailable
+        say: 'the admin API cannot be reached, or answers what its document does not declare: logged, and answered 502'
+        source: apps/admin-console/src/server/handler.ts:394
+
+  filingApproval:
+    title: File the approval of exactly this request
+    description: >-
+      approvals.create with the operation, its path parameters, its query, its body and the admin's reason. The
+      function keeps the request under this session until the approval expires.
+    source: libs/sdk/admin/src/lib/client.ts:398
+    invoke: { external: adminApi }
+    on:
+      DONE:
+        target: awaitingDecision
+        say: 'the approval is filed, pending'
+        source: apps/admin-console/src/server/step-up.ts:322
+      FAIL.closed:
+        target: closed.when_filed
+        say: 'the approval answered is not pending'
+        source: libs/sdk/admin/src/lib/client.ts:426
+      FAIL.refused:
+        target: refused.admin_api
+        say: 'the admin API refuses to file it'
+        source: apps/admin-console/src/server/step-up.ts:210
+      FAIL.session:
+        target: signed_out.session_ended
+        say: 'the session ended'
+        source: apps/admin-console/src/server/step-up.ts:197
+      FAIL.unanswered:
+        target: refused.unavailable
+        say: 'the admin API cannot be reached, or answers what its document does not declare: logged, and answered 502'
+        source: apps/admin-console/src/server/handler.ts:394
+
+  awaitingDecision:
+    title: Answer that the operation waits for its approval
+    description: >-
+      The page shows the approval page's link, where the admin approves with a passkey, whether a second admin's
+      approval is recommended or mandatory, and a warning when no other admin can approve now. Then it posts
+      continue with the approval's id.
+    source: apps/admin-console/src/server/step-up.ts:331
+    response:
+      status: 200
+      headers:
+        Content-Type: application/json; charset=utf-8
+        Cache-Control: no-store
+      body:
+        kind: approval
+        approval:
+          approvalId: the approval's id
+          approvalUrl: "the realm's approval page, <issuer>/approvals/<realmId>/<approvalId>"
+          twoAdmin: recommended or mandatory
+          approvalsRequired: 1 or 2
+          eligibleApprovers: how many other admins could approve now, or null
+          title: what the approvers see the operation as, or null
+          expiresAt: when the approval expires
+    on:
+      CONTINUE:
+        target: checkingPost
+        effect: [askContinue]
+        say: 'the page posts { action: continue, approvalId } with the approval it was told of'
+        source: apps/admin-console/src/components/step-up.tsx:61
+
+  # A continue.
+
+  findingWaiting:
+    title: Find the request this admin filed under the approval
+    description: >-
+      An approval another admin filed reads as unknown, the same as one never filed or long gone: no admin continues
+      another's request. A session of the same admin does, such as the new one of a fresh sign-in.
+    source: apps/admin-console/src/server/step-up.ts:339
+    always:
+      - guard: notThisAdmins
+        target: closed.unknown_approval
+        say: 'no request of this admin waits under it'
+        source: apps/admin-console/src/server/step-up.ts:344
+      - target: waitingForDecision
+        say: 'this admin filed it, less than 5 minutes ago'
+
+  waitingForDecision:
+    title: Wait for the decision
+    description: 'approvals.get every 2 seconds, for 20 seconds at most.'
+    source: apps/admin-console/src/server/step-up.ts:348
+    invoke: { external: adminApi }
+    on:
+      DONE:
+        target: retrying
+        say: 'the approval is approved: the function retries the waiting request, which it keeps until the retry ran or its approval closed'
+        source: apps/admin-console/src/server/step-up.ts:362
+      FAIL.pending:
+        target: awaitingDecision
+        say: 'still pending after 20 seconds: the function answers approval again, and keeps the request'
+        source: apps/admin-console/src/server/step-up.ts:355
+      FAIL.closed:
+        target: closed.decided
+        say: 'the approval was declined, withdrawn, expired or used'
+        source: libs/sdk/admin/src/lib/client.ts:482
+      FAIL.refused:
+        target: refused.admin_api
+        say: 'the admin API refuses the read'
+        source: apps/admin-console/src/server/step-up.ts:210
+      FAIL.session:
+        target: signed_out.session_ended
+        say: 'the session ended'
+        source: apps/admin-console/src/server/step-up.ts:197
+      FAIL.unanswered:
+        target: refused.unavailable
+        say: 'the admin API cannot be reached: logged, and answered 502'
+        source: apps/admin-console/src/server/handler.ts:394
+
+  retrying:
+    title: Send the same request again, with the approval
+    description: 'The request kept on the server, unchanged, with QAuth-Approval: the operation runs once.'
+    source: apps/admin-console/src/server/step-up.ts:364
+    invoke: { external: adminApi }
+    on:
+      DONE:
+        target: done
+        say: 'the operation ran'
+        source: apps/admin-console/src/server/step-up.ts:370
+      FAIL.closed:
+        target: closed.retry_refused
+        say: >-
+          the admin API refuses the approval for this request: approved, but the state the request read moved, or
+          used meanwhile by another request
+        source: libs/sdk/admin/src/lib/client.ts:418
+      FAIL.freshSignIn:
+        target: sign_in_again
+        say: >-
+          the sign-in grew older than five minutes while the approval waited: a refused retry uses no approval, so the
+          request stays, and a new session of the admin continues it
+        source: apps/admin-console/src/server/step-up.ts:209
+      FAIL.refused:
+        target: refused.admin_api
+        say: 'any other refusal, such as a precondition that no longer holds'
+        source: apps/admin-console/src/server/step-up.ts:210
+      FAIL.session:
+        target: signed_out.session_ended
+        say: 'the session ended'
+        source: apps/admin-console/src/server/step-up.ts:197
+      FAIL.unanswered:
+        target: refused.unavailable
+        say: 'the admin API cannot be reached: logged, and answered 502'
+        source: apps/admin-console/src/server/handler.ts:394
+
+  # The answers once the post passed the route's checks: 200 JSON, by kind.
+
+  done:
+    type: final
+    title: Answer the operation's result
+    source: apps/admin-console/src/server/step-up.ts:315
+    response:
+      status: 200
+      headers:
+        Content-Type: application/json; charset=utf-8
+        Cache-Control: no-store
+      body:
+        kind: done
+        status: "the admin API's success status, such as 201"
+        data: its answer
+        etag: its ETag, when it gave one
+
+  closed.when_filed:
+    type: final
+    title: Answer that the approval filed is not pending
+    source: apps/admin-console/src/server/step-up.ts:205
+    response:
+      status: 200
+      headers:
+        Content-Type: application/json; charset=utf-8
+        Cache-Control: no-store
+      body:
+        kind: closed
+        reason: denied, cancelled, expired or consumed as the approval says; mismatch for any other state
+
+  closed.unknown_approval:
+    type: final
+    title: Answer that no request of this session waits under the approval
+    source: apps/admin-console/src/server/step-up.ts:344
+    response:
+      status: 200
+      headers:
+        Content-Type: application/json; charset=utf-8
+        Cache-Control: no-store
+      body:
+        kind: closed
+        reason: unknown
+
+  closed.decided:
+    type: final
+    title: Answer that the approval ended without approving
+    source: apps/admin-console/src/server/step-up.ts:205
+    response:
+      status: 200
+      headers:
+        Content-Type: application/json; charset=utf-8
+        Cache-Control: no-store
+      body:
+        kind: closed
+        reason: denied, cancelled, expired or consumed as the approval says; mismatch for any other state
+
+  closed.retry_refused:
+    type: final
+    title: Answer that the approval did not let the retry run
+    source: apps/admin-console/src/server/step-up.ts:378
+    response:
+      status: 200
+      headers:
+        Content-Type: application/json; charset=utf-8
+        Cache-Control: no-store
+      body:
+        kind: closed
+        reason: mismatch, or consumed when another request used the approval first
+
+  refused.not_security_operation:
+    type: final
+    title: Refuse an operation that is no security operation
+    source: apps/admin-console/src/server/step-up.ts:289
+    response:
+      status: 200
+      headers:
+        Content-Type: application/json; charset=utf-8
+        Cache-Control: no-store
+      body:
+        kind: refused
+        status: 400
+        code: not_a_security_operation
+
+  refused.too_many_waiting:
+    type: final
+    title: Refuse a start past the requests one admin keeps waiting
+    source: apps/admin-console/src/server/step-up.ts:292
+    response:
+      status: 200
+      headers:
+        Content-Type: application/json; charset=utf-8
+        Cache-Control: no-store
+      body:
+        kind: refused
+        status: 429
+        code: too_many_waiting
+
+  refused.bad_request:
+    type: final
+    title: Refuse a start whose request the admin SDK cannot build
+    source: apps/admin-console/src/server/step-up.ts:310
+    response:
+      status: 200
+      headers:
+        Content-Type: application/json; charset=utf-8
+        Cache-Control: no-store
+      body:
+        kind: refused
+        status: 400
+        code: bad_request
+
+  refused.unavailable:
+    type: final
+    title: Answer that the admin API could not be reached or read
+    description: 'The cause goes to the log by its name, with the request trace id.'
+    source: apps/admin-console/src/server/handler.ts:394
+    response:
+      status: 200
+      headers:
+        Content-Type: application/json; charset=utf-8
+        Cache-Control: no-store
+      body:
+        kind: refused
+        status: 502
+        code: admin_api_unavailable, or bad_response for an answer the admin SDK cannot read
+
+  refused.admin_api:
+    type: final
+    title: Pass on the admin API's refusal
+    source: apps/admin-console/src/server/step-up.ts:210
+    response:
+      status: 200
+      headers:
+        Content-Type: application/json; charset=utf-8
+        Cache-Control: no-store
+      body:
+        kind: refused
+        status: "the admin API's status"
+        code: its problem code, or unknown
+        title: its problem title, when it gave one
+        traceId: its trace id, when it gave one
+
+  sign_in_again:
+    type: final
+    title: Ask for a fresh sign-in
+    description: 'The page links to the sign-in with ?fresh, which asks the realm for the passkey again (flows/admin/console-sign-in).'
+    source: apps/admin-console/src/server/step-up.ts:210
+    response:
+      status: 200
+      headers:
+        Content-Type: application/json; charset=utf-8
+        Cache-Control: no-store
+      body:
+        kind: signInAgain
+        url: "/auth/login?fresh&returnTo=<the page's path, percent-encoded; / when it is no path of the console>"
+        approvalId: the approval to continue after the new sign-in, when a continue's retry asked for it
+
+  signed_out.session_ended:
+    type: final
+    title: Answer that the session ended
+    source: apps/admin-console/src/server/step-up.ts:197
+    response:
+      status: 200
+      headers:
+        Content-Type: application/json; charset=utf-8
+        Cache-Control: no-store
+      body:
+        kind: signedOut
+
+  # The route's own refusals.
+
+  signed_out.no_session:
+    type: final
+    title: Refuse a post from a browser that is not signed in
+    source: apps/admin-console/src/server/handler.ts:359
+    response:
+      status: 401
+      headers:
+        Content-Type: application/json; charset=utf-8
+        Cache-Control: no-store
+      body:
+        kind: signedOut
+
+  not_found.not_set_up:
+    type: final
+    title: Answer the step-up function as missing while the console has no sign-in settings
+    source: apps/admin-console/src/server/handler.ts:348
+    response:
+      status: 404
+      headers:
+        Content-Type: application/json; charset=utf-8
+        Cache-Control: no-store
+      body:
+        kind: refused
+        status: 404
+        code: not_found
+
+  forbidden.foreign_origin:
+    type: final
+    title: Refuse a post that is not from the console's own pages
+    source: apps/admin-console/src/server/handler.ts:350
+    response:
+      status: 403
+      headers:
+        Content-Type: application/json; charset=utf-8
+        Cache-Control: no-store
+      body:
+        kind: refused
+        status: 403
+        code: forbidden
+
+  forbidden.csrf:
+    type: final
+    title: Refuse a post without the session's check value
+    source: apps/admin-console/src/server/handler.ts:375
+    response:
+      status: 403
+      headers:
+        Content-Type: application/json; charset=utf-8
+        Cache-Control: no-store
+      body:
+        kind: refused
+        status: 403
+        code: forbidden
+
+  unsupported_media_type.not_json:
+    type: final
+    title: Refuse a post that is not JSON
+    source: apps/admin-console/src/server/handler.ts:353
+    response:
+      status: 415
+      headers:
+        Content-Type: application/json; charset=utf-8
+        Cache-Control: no-store
+      body:
+        kind: refused
+        status: 415
+        code: unsupported_media_type
+
+  payload_too_large.declared:
+    type: final
+    title: Refuse a post that declares more than 64 KiB
+    source: apps/admin-console/src/server/handler.ts:356
+    response:
+      status: 413
+      headers:
+        Content-Type: application/json; charset=utf-8
+        Cache-Control: no-store
+      body:
+        kind: refused
+        status: 413
+        code: payload_too_large
+
+  payload_too_large.read:
+    type: final
+    title: Refuse a post whose body runs past 64 KiB
+    source: apps/admin-console/src/server/handler.ts:362
+    response:
+      status: 413
+      headers:
+        Content-Type: application/json; charset=utf-8
+        Cache-Control: no-store
+      body:
+        kind: refused
+        status: 413
+        code: payload_too_large
+
+  bad_request.input:
+    type: final
+    title: Refuse a body that is no JSON object, or neither a start nor a continue
+    source: apps/admin-console/src/server/handler.ts:379
+    response:
+      status: 400
+      headers:
+        Content-Type: application/json; charset=utf-8
+        Cache-Control: no-store
+      body:
+        kind: refused
+        status: 400
+        code: bad_request
+
+assertions:
+  - id: only-the-filing-admin-continues
+    never: "state == 'retrying' and waiting != 'thisAdmin'"
+    say: 'Only the admin who filed an approval runs the request it was filed for'
+    source: apps/admin-console/src/server/step-up.ts:342
+  - id: nothing-sent-without-the-checks
+    never: >-
+      state in ['sendingOperation', 'filingApproval', 'waitingForDecision', 'retrying'] and (origin == 'foreign' or
+      csrf == 'wrong' or session != 'live' or contentType != 'json')
+    say: "The admin API is called only for a JSON post from the console's own pages, with the session's check value"
+    source: apps/admin-console/src/server/handler.ts:374

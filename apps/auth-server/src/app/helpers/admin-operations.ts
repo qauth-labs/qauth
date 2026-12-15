@@ -96,6 +96,7 @@ import { RESOURCE_SERVER_OPERATION_DEFINITIONS } from '../admin/resource-servers
 import { ROLE_GROUP_OPERATION_DEFINITIONS } from '../admin/roles-groups/operations';
 import { SECRET_OPERATION_DEFINITIONS } from '../admin/secrets/operations';
 import { isSecretMemberPattern } from '../admin/secrets/secret-members';
+import { SERVER_INFO_OPERATION_DEFINITIONS } from '../admin/server-info/operations';
 import { ACCOUNT_OPERATION_DEFINITIONS } from '../admin/users/account-operations';
 import { CREDENTIAL_OPERATION_DEFINITIONS } from '../admin/users/credential-operations';
 import { USER_OPERATION_DEFINITIONS } from '../admin/users/operations';
@@ -1147,7 +1148,7 @@ export function createAdminOperationRegistry(
  * subscription operations (#537), the event read (#539), the realm
  * lifecycle, its hosts and its sandbox pairing (#694), and the
  * administration of admins: admin accounts and their grants, custom admin
- * roles and service accounts (#1320).
+ * roles and service accounts (#1320), and the server info (#677).
  */
 export const ADMIN_OPERATIONS: readonly AdminOperation[] = Object.freeze(
   [
@@ -1167,6 +1168,7 @@ export const ADMIN_OPERATIONS: readonly AdminOperation[] = Object.freeze(
     ...WEBHOOK_OPERATION_DEFINITIONS,
     ...EVENT_OPERATION_DEFINITIONS,
     ...ADMINISTRATION_OPERATION_DEFINITIONS,
+    ...SERVER_INFO_OPERATION_DEFINITIONS,
   ].map((operation) => defineOperation(operation))
 );
 

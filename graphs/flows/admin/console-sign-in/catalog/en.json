@@ -1,0 +1,12 @@
+{
+  "ConsoleSignIn.task": "Sign in to the admin console",
+  "ConsoleSignIn.console": "Admin console",
+  "ConsoleSignIn.heading": "You are signed out",
+  "ConsoleSignIn.failed": "The sign-in did not finish. Start it again.",
+  "ConsoleSignIn.status": "Sign in to manage your realm.",
+  "ConsoleSignIn.explanation": "The console signs you in on your realm's sign-in page, where you confirm with your passkey.",
+  "ConsoleSignIn.signIn": "Sign in",
+  "ConsoleSignIn.notSetUp.heading": "Sign-in is not set up yet",
+  "ConsoleSignIn.notSetUp.status": "You are signed out.",
+  "ConsoleSignIn.notSetUp.explanation": "This admin console has no sign-in settings yet, so none of its pages open. Its operator sets them in its deployment."
+}
