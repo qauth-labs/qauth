@@ -2,10 +2,14 @@
  * TEST SUPPORT: the administration of admins (#1320) as the fake operator
  * realm (`fake-operator-realm.ts`) answers it, for the console's
  * administration screens (#679): `admins.*`, `adminGrants.*`,
- * `adminRoles.*`, `serviceAccounts.*`, and the operator realm's
- * `admin.workloadIssuers` policy with its preview and its update. It holds a
- * few accounts, roles and service accounts per realm, with fixed dates, so a
- * screen reads the same on every run.
+ * `adminRoles.*`, `serviceAccounts.*`, the operator realm's
+ * `admin.workloadIssuers` policy and every realm's mandatory two-admin set
+ * (`admin.twoAdminMandatoryOperations`, #680) with their preview and their
+ * update, the security operations a set may name (`securityOperations.list`)
+ * and a passkey's removal (`users.passkeys.delete`), the operation an
+ * approval request of the approvals screen is for. It holds a few accounts,
+ * roles and service accounts per realm, with fixed dates, so a screen reads
+ * the same on every run.
  *
  * {@link FakeAdministration.route} names the operation a request is, and
  * whether it is a security operation: the fake realm then runs it only with
@@ -87,6 +91,26 @@ export interface FakeAdministration {
   accounts(realmId: string): readonly unknown[];
   /** What an approval page calls `operation`, or `undefined` for one of no administration. */
   titleOf(operation: string): string | undefined;
+  /**
+   * How many approvals one request of `operation` on `realmId` needs, by the
+   * two-admin rule as the admin API applies it (#521): 2 for an operation the
+   * realm's mandatory set lists, and for a change of the set that does more
+   * than add to it while it is not empty; 1 otherwise.
+   */
+  approvalsRequired(realmId: string, operation: string, body: unknown): 1 | 2;
+  /**
+   * Where the admin `accountId` stands towards approving on `realmId`: whether a live grant of
+   * theirs lets them approve there, and from when (`approvesFrom`), or `undefined` for no admin.
+   */
+  approverOf(
+    accountId: string,
+    realmId: string
+  ): { readonly approves: boolean; readonly approvesFrom: string | null } | undefined;
+  /** The approval page's lines of a request of `operation` with these path parameters. */
+  fieldsOf(
+    operation: string,
+    params: Readonly<Record<string, string>>
+  ): { readonly label: string; readonly value: string }[];
 }
 
 export interface FakeAdministrationOptions {
@@ -94,12 +118,14 @@ export interface FakeAdministrationOptions {
   readonly tenantRealmId: string;
   /** The signed-in admin's account, in the operator realm. */
   readonly adminSubject: string;
+  /** An operator-realm account whose grant names the tenant realm alone. */
+  readonly acmeAdminSubject: string;
   /** The realm's issuer, which an enrolment link is under. */
   readonly issuer: string;
 }
 
 /** The built-in roles, and whether each lets its holder approve (`approvals.approve`). */
-const BUILT_IN_ROLES: Readonly<Record<string, boolean>> = {
+export const BUILT_IN_ROLES: Readonly<Record<string, boolean>> = {
   viewer: false,
   editor: false,
   'security-admin': true,
@@ -151,6 +177,63 @@ const TITLES: Readonly<Record<string, string>> = {
   'serviceAccounts.disable': 'Disable a service account',
   'serviceAccounts.enable': 'Enable a service account',
   'realms.policies.update': 'Change the realm policies',
+  'users.passkeys.delete': 'Remove a passkey',
+  'users.totp.delete': 'Remove an authenticator app',
+};
+
+/**
+ * The security operations the fake lists (`securityOperations.list`): a few of
+ * the admin API's, each with its description and effects, in its order.
+ */
+const SECURITY_OPERATIONS: readonly {
+  readonly operation: string;
+  readonly description: string;
+  readonly effects: readonly string[];
+}[] = [
+  {
+    operation: 'realms.policies.update',
+    description: "Change a realm's policies.",
+    effects: ['credential-path', 'token-content', 'posture-loosening', 'administration'],
+  },
+  { operation: 'realms.delete', description: 'Delete a realm.', effects: ['realm-lifecycle'] },
+  { operation: 'users.delete', description: 'Delete an account.', effects: ['credential-path'] },
+  {
+    operation: 'users.passkeys.delete',
+    description: 'Remove a passkey from an account.',
+    effects: ['credential-path'],
+  },
+  {
+    operation: 'users.totp.delete',
+    description: "Remove an account's authenticator app.",
+    effects: ['credential-path'],
+  },
+  { operation: 'clients.create', description: 'Register a client.', effects: ['token-content'] },
+  {
+    operation: 'clients.secrets.create',
+    description: 'Add a secret to a client.',
+    effects: ['token-content'],
+  },
+  { operation: 'admins.create', description: 'Add an admin.', effects: ['administration'] },
+  {
+    operation: 'adminGrants.create',
+    description: 'Grant an admin a role.',
+    effects: ['administration'],
+  },
+  {
+    operation: 'adminGrants.delete',
+    description: "Remove an admin's role.",
+    effects: ['administration'],
+  },
+];
+
+/** The labels of the approval page's lines, by path parameter. */
+const FIELD_LABELS: Readonly<Record<string, string>> = {
+  userId: 'Account',
+  credentialId: 'Passkey',
+  accountId: 'Admin',
+  grantId: 'Role grant',
+  roleId: 'Role',
+  serviceAccountId: 'Service account',
 };
 
 /** The administration's state, seeded with fixed dates. */
@@ -192,6 +275,25 @@ export function createFakeAdministration(options: FakeAdministrationOptions): Fa
       ],
       // Granted a week before: it approves once the week is over.
       approvesFrom: '2030-01-01T09:00:00.000Z',
+    },
+    {
+      // A security admin of Acme alone, from the operator realm: the requester of the approvals
+      // screen's end-to-end test, whose request on Acme no page of the operator realm shows.
+      id: options.acmeAdminSubject,
+      realmId: operatorRealmId,
+      kind: 'person',
+      enabled: true,
+      createdAt: SEEDED,
+      credentials: [{ id: '6c4d5e6f-7a8b-4c9d-8e0f-2a3b4c5d6e7f', type: 'passkey' }],
+      grants: [
+        {
+          id: 'a1000000-0000-4000-8000-000000000006',
+          role: { builtIn: 'security-admin' },
+          targetRealmId: tenantRealmId,
+          createdAt: SEEDED,
+        },
+      ],
+      approvesFrom: '2026-11-08T00:00:00.000Z',
     },
     {
       id: '8e9f0a1b-2c3d-4e4f-8a5b-6c7d8e9f0a1b',
@@ -290,6 +392,12 @@ export function createFakeAdministration(options: FakeAdministrationOptions): Fa
     ],
     [tenantRealmId, []],
   ]);
+  // Deleting an account's passkey or authenticator app: ADR-019's first examples of an operation
+  // a realm makes two-admin.
+  const mandatorySets = new Map<string, string[]>([
+    [operatorRealmId, ['users.passkeys.delete', 'users.totp.delete']],
+    [tenantRealmId, []],
+  ]);
   const etags = new Map<string, number>();
 
   const etagOf = (realmId: string): string => `"realm-${realmId}-${etags.get(realmId) ?? 0}"`;
@@ -314,8 +422,11 @@ export function createFakeAdministration(options: FakeAdministrationOptions): Fa
     };
   }
 
-  /** The account as the admin API represents it. */
-  function representation(account: FakeAccount): Record<string, unknown> {
+  /**
+   * The account as the admin API represents it on the realm of the path: its `approvesFrom`
+   * only where a grant of it that approves covers that realm.
+   */
+  function representation(account: FakeAccount, pathRealmId: string): Record<string, unknown> {
     return {
       id: account.id,
       realmId: account.realmId,
@@ -329,7 +440,8 @@ export function createFakeAdministration(options: FakeAdministrationOptions): Fa
         targetRealmId: grant.targetRealmId,
         createdAt: grant.createdAt,
       })),
-      approvesFrom: account.approvesFrom,
+      approvesFrom:
+        approverOf(account.id, pathRealmId)?.approves === true ? account.approvesFrom : null,
     };
   }
 
@@ -402,7 +514,7 @@ export function createFakeAdministration(options: FakeAdministrationOptions): Fa
         listed(
           accounts
             .filter((account) => account.realmId === realmId && account.grants.length > 0)
-            .map(representation)
+            .map((account) => representation(account, realmId))
         )
       );
     }
@@ -426,7 +538,7 @@ export function createFakeAdministration(options: FakeAdministrationOptions): Fa
         };
         accounts.push(account);
         return json(201, {
-          admin: representation(account),
+          admin: representation(account, realmId),
           enrolment: {
             url: `${issuer}/enrol#token=fake-enrolment-${account.id}`,
             expiresAt: new Date(now + minutes * 60_000).toISOString(),
@@ -470,7 +582,7 @@ export function createFakeAdministration(options: FakeAdministrationOptions): Fa
           if (account.kind === 'person' && approves(grant.role)) {
             account.approvesFrom = new Date(Date.now() + APPROVAL_WAIT_MS).toISOString();
           }
-          return json(201, representation(account));
+          return json(201, representation(account, realmId));
         });
       }
       if (subId !== undefined && method === 'DELETE') {
@@ -630,12 +742,12 @@ export function createFakeAdministration(options: FakeAdministrationOptions): Fa
       }
     }
     if (resource === 'policies') {
-      const patch = ((body ?? {}) as { admin?: { workloadIssuers?: unknown[] } }).admin;
-      const before = workloadIssuers.get(realmId) ?? [];
-      const after = patch?.workloadIssuers;
+      const patch = ((body ?? {}) as { admin?: Record<string, unknown> }).admin ?? {};
+      const changes = policyChanges(realmId, patch);
       if (id === 'preview' && method === 'POST') {
         return read('realms.policies.preview', () => {
-          const changed = after !== undefined && JSON.stringify(after) !== JSON.stringify(before);
+          const changed = changes.length > 0;
+          const required = approvalsRequired(realmId, 'realms.policies.update', body);
           return json(200, {
             etag: etagOf(realmId),
             class: changed ? 'security' : 'write',
@@ -643,22 +755,9 @@ export function createFakeAdministration(options: FakeAdministrationOptions): Fa
             permissions: changed ? ['realms.policies.security'] : ['realms.policies.write'],
             scopes: changed ? ['qauth:admin:security'] : ['qauth:admin:write'],
             approvalRequired: changed,
-            twoAdmin: changed ? 'recommended' : null,
+            twoAdmin: changed ? (required === 2 ? 'mandatory' : 'recommended') : null,
             eligibleApprovers: changed ? 1 : null,
-            changes: changed
-              ? [
-                  {
-                    path: 'admin.workloadIssuers',
-                    before,
-                    after,
-                    direction:
-                      (after as unknown[]).length < before.length ? 'tightening' : 'loosening',
-                    class: 'security',
-                    effects: ['administration'],
-                    secret: false,
-                  },
-                ]
-              : [],
+            changes,
           });
         });
       }
@@ -668,7 +767,17 @@ export function createFakeAdministration(options: FakeAdministrationOptions): Fa
           if (ifMatch !== '*' && ifMatch !== etagOf(realmId)) {
             return problem(412, 'precondition_failed', 'Precondition Failed');
           }
-          if (after !== undefined) workloadIssuers.set(realmId, [...after]);
+          const issuers = patch['workloadIssuers'];
+          if (Array.isArray(issuers)) workloadIssuers.set(realmId, [...issuers]);
+          const mandatory = patch['twoAdminMandatoryOperations'];
+          if (mandatory === null) mandatorySets.set(realmId, []);
+          if (Array.isArray(mandatory)) {
+            const known = new Set(SECURITY_OPERATIONS.map((entry) => entry.operation));
+            if (!mandatory.every((entry) => typeof entry === 'string' && known.has(entry))) {
+              return problem(422, 'invalid_policy', 'Unprocessable Content');
+            }
+            mandatorySets.set(realmId, [...new Set(mandatory as string[])]);
+          }
           etags.set(realmId, (etags.get(realmId) ?? 0) + 1);
           return json(
             200,
@@ -678,15 +787,109 @@ export function createFakeAdministration(options: FakeAdministrationOptions): Fa
         });
       }
     }
+    if (resource === 'security-operations' && id === undefined && method === 'GET') {
+      return read('securityOperations.list', () => listed(SECURITY_OPERATIONS));
+    }
+    if (resource === 'users' && id !== undefined && sub === 'passkeys' && subId !== undefined) {
+      if (method === 'DELETE') {
+        return security('users.passkeys.delete', { userId: id, credentialId: subId }, () => {
+          const account = accounts.find(
+            (candidate) => candidate.id === id && candidate.realmId === realmId
+          );
+          if (account === undefined) return problem(404, 'not_found', 'Not Found');
+          const index = account.credentials.findIndex((credential) => credential.id === subId);
+          if (index === -1) return problem(404, 'not_found', 'Not Found');
+          account.credentials.splice(index, 1);
+          return json(200, { id: account.id, credentials: account.credentials });
+        });
+      }
+    }
     return undefined;
   }
 
   function policiesOf(realmId: string): Record<string, unknown> {
     return {
       admin: {
-        twoAdminMandatoryOperations: [],
+        twoAdminMandatoryOperations: [...(mandatorySets.get(realmId) ?? [])],
         workloadIssuers: [...(workloadIssuers.get(realmId) ?? [])],
       },
+    };
+  }
+
+  /** What a policy patch of the `admin` group changes, as the preview lists it. */
+  function policyChanges(realmId: string, patch: Record<string, unknown>): unknown[] {
+    const changes: unknown[] = [];
+    const issuersBefore = workloadIssuers.get(realmId) ?? [];
+    const issuersAfter = patch['workloadIssuers'];
+    if (
+      Array.isArray(issuersAfter) &&
+      JSON.stringify(issuersAfter) !== JSON.stringify(issuersBefore)
+    ) {
+      changes.push({
+        path: 'admin.workloadIssuers',
+        before: issuersBefore,
+        after: issuersAfter,
+        direction: issuersAfter.length < issuersBefore.length ? 'tightening' : 'loosening',
+        class: 'security',
+        effects: ['administration'],
+        secret: false,
+      });
+    }
+    const setBefore = mandatorySets.get(realmId) ?? [];
+    const setPatch = patch['twoAdminMandatoryOperations'];
+    const setAfter = setPatch === null ? [] : setPatch;
+    if (Array.isArray(setAfter)) {
+      const after = new Set(setAfter as string[]);
+      const before = new Set(setBefore);
+      const removes = setBefore.some((entry) => !after.has(entry));
+      const adds = [...after].some((entry) => !before.has(entry));
+      if (removes || adds) {
+        changes.push({
+          path: 'admin.twoAdminMandatoryOperations',
+          before: setBefore,
+          after: setAfter,
+          // A larger set is stricter: removing from it loosens.
+          direction: removes ? 'loosening' : 'tightening',
+          class: 'security',
+          effects: ['administration'],
+          secret: false,
+        });
+      }
+    }
+    return changes;
+  }
+
+  function approvalsRequired(realmId: string, operation: string, body: unknown): 1 | 2 {
+    const mandatory = mandatorySets.get(realmId) ?? [];
+    if (operation === 'realms.policies.update') {
+      const admin = (body as { admin?: Record<string, unknown> } | null | undefined)?.admin;
+      if (admin !== undefined && Object.hasOwn(admin, 'twoAdminMandatoryOperations')) {
+        const value = admin['twoAdminMandatoryOperations'];
+        const after = new Set(Array.isArray(value) ? (value as string[]) : []);
+        if (mandatory.some((entry) => !after.has(entry))) return 2;
+        if (Object.keys(admin).length === 1 && Object.keys(body as object).length === 1) return 1;
+      }
+    }
+    return mandatory.includes(operation) ? 2 : 1;
+  }
+
+  function approverOf(
+    accountId: string,
+    realmId: string
+  ): { readonly approves: boolean; readonly approvesFrom: string | null } | undefined {
+    const account = accounts.find((candidate) => candidate.id === accountId);
+    if (account === undefined) return undefined;
+    const covers = (grant: FakeGrant) =>
+      grant.targetRealmId === null ||
+      grant.targetRealmId === realmId ||
+      (grant.targetRealmId === account.realmId && account.realmId === realmId);
+    return {
+      approves:
+        account.kind === 'person' &&
+        account.enabled &&
+        account.approvesFrom !== null &&
+        account.grants.some((grant) => covers(grant) && approves(grant.role)),
+      approvesFrom: account.approvesFrom,
     };
   }
 
@@ -695,7 +898,16 @@ export function createFakeAdministration(options: FakeAdministrationOptions): Fa
     policiesOf,
     etagOf,
     accounts: (realmId) =>
-      accounts.filter((account) => account.realmId === realmId).map(representation),
+      accounts
+        .filter((account) => account.realmId === realmId)
+        .map((account) => representation(account, realmId)),
     titleOf: (operation) => (Object.hasOwn(TITLES, operation) ? TITLES[operation] : undefined),
+    approvalsRequired,
+    approverOf,
+    fieldsOf: (_operation, params) =>
+      Object.entries(params).map(([name, value]) => ({
+        label: FIELD_LABELS[name] ?? name,
+        value,
+      })),
   };
 }

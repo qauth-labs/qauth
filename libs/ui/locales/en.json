@@ -1951,6 +1951,14 @@
     "message": "Server info",
     "description": "A section of the admin console's navigation: what describes the whole deployment, for admins of the operator realm."
   },
+  "admin.nav.approvals": {
+    "message": "Approvals",
+    "description": "A section of the admin console's navigation: the approval requests of security operations, the admin's own and those waiting for their approval (#680)."
+  },
+  "admin.nav.two-admin": {
+    "message": "Two-admin rule",
+    "description": "A section of the admin console's navigation: the security operations the realm makes a second admin approve (#680)."
+  },
   "admin.nav.admins": {
     "message": "Admins",
     "description": "A section of the admin console's navigation: the admins of the realm the pages act on (#679)."
@@ -2874,5 +2882,325 @@
   "admin.service-accounts.issuers.saved": {
     "message": "Workload issuers saved.",
     "description": "Said once the workload issuers are changed."
+  },
+  "admin.approvals.title": {
+    "message": "Approvals",
+    "description": "The title of the approvals page."
+  },
+  "admin.approvals.heading": {
+    "message": "Approvals",
+    "description": "The heading of the approvals page."
+  },
+  "admin.approvals.body": {
+    "message": "Requests to run a security operation on {realm}: those you filed, and those waiting for your approval. You approve a request on its approval page, with your passkey.",
+    "description": "What the approvals page is for. {realm} is the name of the realm the pages act on."
+  },
+  "admin.approvals.refused": {
+    "message": "Your role does not let you read the approval requests of this realm.",
+    "description": "Said on the approvals page when the admin API refuses the list to this admin."
+  },
+  "admin.approvals.tabs": {
+    "message": "Approval requests",
+    "description": "The accessible name of the approvals page's two tabs."
+  },
+  "admin.approvals.tab.mine": {
+    "message": "My requests",
+    "description": "The tab of the approval requests the admin filed."
+  },
+  "admin.approvals.tab.waiting": {
+    "message": "Waiting for me",
+    "description": "The tab of the approval requests that wait for the admin's approval."
+  },
+  "admin.approvals.list.mine": {
+    "message": "Your requests",
+    "description": "The heading of the list of the admin's own approval requests."
+  },
+  "admin.approvals.list.waiting": {
+    "message": "Waiting for your approval",
+    "description": "The heading of the list of approval requests the admin may approve now."
+  },
+  "admin.approvals.none.mine": {
+    "message": "You have filed no approval request on this realm.",
+    "description": "Said when the admin has filed no approval request."
+  },
+  "admin.approvals.none.mine-status": {
+    "message": "None of your requests on this realm has this status.",
+    "description": "Said when none of the admin's requests has the status the filter picked."
+  },
+  "admin.approvals.none.waiting": {
+    "message": "No request waits for your approval.",
+    "description": "Said when no approval request waits for the admin's approval."
+  },
+  "admin.approvals.blocked.heading": {
+    "message": "Requests you cannot approve",
+    "description": "The heading of the other admins' requests that still wait, which the two-admin rule keeps this admin from approving."
+  },
+  "admin.approvals.blocked.body": {
+    "message": "These requests of other admins still wait for an approval, but the two-admin rule does not let you give it. Each says why.",
+    "description": "What the list of requests the admin cannot approve shows."
+  },
+  "admin.approvals.filter.status": {
+    "message": "Status",
+    "description": "The label of the status filter of the admin's own requests."
+  },
+  "admin.approvals.filter.any": {
+    "message": "Any status",
+    "description": "The status filter's choice that keeps every status."
+  },
+  "admin.approvals.filter.apply": {
+    "message": "Show",
+    "description": "The button that applies the status filter."
+  },
+  "admin.approvals.status.pending": {
+    "message": "Waiting for approval",
+    "description": "An approval request's status: it waits for its approvals."
+  },
+  "admin.approvals.status.approved": {
+    "message": "Approved, not run yet",
+    "description": "An approval request's status: approved, and its operation has not run yet."
+  },
+  "admin.approvals.status.denied": {
+    "message": "Declined",
+    "description": "An approval request's status: an approver declined it."
+  },
+  "admin.approvals.status.cancelled": {
+    "message": "Withdrawn",
+    "description": "An approval request's status: its requester withdrew it."
+  },
+  "admin.approvals.status.consumed": {
+    "message": "Approved and run",
+    "description": "An approval request's status: approved, and its operation ran with it."
+  },
+  "admin.approvals.status.expired": {
+    "message": "Expired",
+    "description": "An approval request's status: it expired before it was approved or used."
+  },
+  "admin.approvals.field.operation": {
+    "message": "Operation",
+    "description": "The label of an approval request's operation id."
+  },
+  "admin.approvals.field.status": {
+    "message": "Status",
+    "description": "The label of an approval request's status."
+  },
+  "admin.approvals.field.requester": {
+    "message": "Requested by",
+    "description": "The label of the account that filed an approval request."
+  },
+  "admin.approvals.field.requested": {
+    "message": "Requested",
+    "description": "The label of when an approval request was filed."
+  },
+  "admin.approvals.field.expires": {
+    "message": "Expires",
+    "description": "The label of when an approval request expires."
+  },
+  "admin.approvals.field.used": {
+    "message": "Ran",
+    "description": "The label of when the operation of an approval request ran."
+  },
+  "admin.approvals.field.approvals": {
+    "message": "Approvals",
+    "description": "The label of how many approvals an approval request holds of those it needs."
+  },
+  "admin.approvals.utc": {
+    "message": "{time} (UTC)",
+    "description": "A date and time in UTC. {time} is the date and time."
+  },
+  "admin.approvals.count": {
+    "message": "{given} of {required}",
+    "description": "How many approvals a request holds of those it needs. {given} is how many it holds, {required} how many it needs."
+  },
+  "admin.approvals.may-approve": {
+    "message": "You can approve this request.",
+    "description": "Said on a request the admin may approve now."
+  },
+  "admin.approvals.refusal.own-request": {
+    "message": "You filed this request, so you cannot give it another admin's approval.",
+    "description": "Why the admin cannot approve a request: they filed it."
+  },
+  "admin.approvals.refusal.already-approved": {
+    "message": "You approved this request already.",
+    "description": "Why the admin cannot approve a request: they gave it an approval already."
+  },
+  "admin.approvals.refusal.not-pending": {
+    "message": "This request waits for no approval any more.",
+    "description": "Why the admin cannot approve a request: it is approved, used, withdrawn, declined or expired."
+  },
+  "admin.approvals.refusal.recent-change": {
+    "message": "Your account was created, given a role, or had its credentials, sign-in or contact address changed in the 7 days before this request, so the two-admin rule does not let you approve it.",
+    "description": "Why the admin cannot approve a request: the two-admin rule's 7 days."
+  },
+  "admin.approvals.refusal.requester-passkey": {
+    "message": "Every passkey you could approve with is registered to the account that filed this request.",
+    "description": "Why the admin cannot approve a request: their passkeys are registered to the requester's account."
+  },
+  "admin.approvals.refusal.shared-passkey": {
+    "message": "None of your passkeys may approve this request: each gave it an approval already, or is registered to an account that did.",
+    "description": "Why the admin cannot approve a request: their passkeys already approved it, or belong to an account that did."
+  },
+  "admin.approvals.refusal.no-passkey": {
+    "message": "You have no passkey you could approve with.",
+    "description": "Why the admin cannot approve a request: they have no passkey the approval factor holds."
+  },
+  "admin.approvals.refusal.no-factor": {
+    "message": "This deployment takes no approval yet: it has no approval factor.",
+    "description": "Why the admin cannot approve a request: the deployment has no approval factor."
+  },
+  "admin.approvals.refusal.other": {
+    "message": "The two-admin rule does not let you approve this request.",
+    "description": "Why the admin cannot approve a request, when the reason given is one the console does not know."
+  },
+  "admin.approvals.approve": {
+    "message": "Approve on the approval page",
+    "description": "A link that opens a request's approval page, where the admin approves it with a passkey."
+  },
+  "admin.approvals.approve-label": {
+    "message": "Approve on the approval page: {operation}",
+    "description": "The accessible name of the same link, which starts with its visible text. {operation} is what the request does."
+  },
+  "admin.approvals.cancel.open": {
+    "message": "Withdraw",
+    "description": "A button that starts withdrawing one of the admin's own pending requests."
+  },
+  "admin.approvals.cancel.label": {
+    "message": "Withdraw the request {operation}",
+    "description": "The accessible name of the same button. {operation} is what the request does."
+  },
+  "admin.approvals.cancel.review": {
+    "message": "Review: withdraw a request",
+    "description": "The heading of the diff of withdrawing an approval request."
+  },
+  "admin.approvals.cancel.body": {
+    "message": "A withdrawn request can no longer be approved or run: {operation}. Withdrawing needs no approval, only a sign-in from the last five minutes.",
+    "description": "What withdrawing a request does. {operation} is what the request does."
+  },
+  "admin.approvals.cancelled": {
+    "message": "Request withdrawn.",
+    "description": "Said once a request is withdrawn."
+  },
+  "admin.approvals.details": {
+    "message": "Details",
+    "description": "The disclosure that shows a request's operation as rendered and the requester's note."
+  },
+  "admin.approvals.details.caption": {
+    "message": "What the request does",
+    "description": "The caption of the table of a request's rendered operation."
+  },
+  "admin.approvals.details.field": {
+    "message": "Field",
+    "description": "The column of each line's name in a request's rendered operation."
+  },
+  "admin.approvals.details.value": {
+    "message": "Value",
+    "description": "The column of each line's value in a request's rendered operation."
+  },
+  "admin.approvals.details.before": {
+    "message": "Replaces",
+    "description": "The column of the value each line replaces in a request's rendered operation."
+  },
+  "admin.approvals.details.no-before": {
+    "message": "—",
+    "description": "Shown where a line of a request's rendered operation replaces no value."
+  },
+  "admin.approvals.details.no-fields": {
+    "message": "The operation has no lines to show beyond its title.",
+    "description": "Said when a request's rendered operation has no lines."
+  },
+  "admin.approvals.details.closed": {
+    "message": "The operation is shown as rendered only while the request waits for approval.",
+    "description": "Said on a closed request, whose rendered operation the admin API no longer gives."
+  },
+  "admin.approvals.note": {
+    "message": "Note from the requester",
+    "description": "The caption of the requester's note, which is shown as quoted text."
+  },
+  "admin.approvers.title": {
+    "message": "Fewer than two admins can approve",
+    "description": "The title of the warning on a realm where fewer than two admins may approve another admin's request."
+  },
+  "admin.approvers.few": {
+    "message": "{count, plural, =0 {No admin can approve another admin's request on {realm} now.} one {Only one admin can approve another admin's request on {realm} now.} other {Only # admins can approve another admin's request on {realm} now.}} An operation the realm makes two-admin then cannot run until another admin is enrolled, and a new admin approves only 7 days later.",
+    "description": "The warning on a realm where fewer than two admins may approve. {count} is how many may, {realm} the realm's name."
+  },
+  "admin.approvers.runbook": {
+    "message": "Break-glass: enrol a new admin from the host",
+    "description": "A link to the break-glass runbook on docs.qauth.dev."
+  },
+  "admin.approvers.unknown": {
+    "message": "Your role does not let you read this realm's admins, so the console cannot say how many of them can approve.",
+    "description": "Said when the console cannot count the admins who may approve."
+  },
+  "admin.two-admin.title": {
+    "message": "Two-admin rule",
+    "description": "The title of the two-admin rule page."
+  },
+  "admin.two-admin.heading": {
+    "message": "Two-admin rule",
+    "description": "The heading of the two-admin rule page."
+  },
+  "admin.two-admin.body": {
+    "message": "A second admin's approval is recommended for every security operation. On {realm}, the operations picked below need it: one admin cannot run them alone.",
+    "description": "What the two-admin rule page is for. {realm} is the name of the realm the pages act on."
+  },
+  "admin.two-admin.rule": {
+    "message": "Adding an operation takes your own approval alone. Any other change of the operations takes a second admin's approval too, once any operation is picked.",
+    "description": "What a change of the two-admin rule takes."
+  },
+  "admin.two-admin.refused": {
+    "message": "Your role does not let you read this realm's two-admin rule.",
+    "description": "Said on the two-admin rule page when the admin API refuses the realm or its security operations to this admin."
+  },
+  "admin.two-admin.setting": {
+    "message": "Operations that need a second admin",
+    "description": "The name of the realm policy that lists the operations a second admin must approve."
+  },
+  "admin.two-admin.none": {
+    "message": "None",
+    "description": "Shown when the realm makes no operation two-admin."
+  },
+  "admin.two-admin.editor": {
+    "message": "Pick the operations",
+    "description": "The heading of the list of security operations to pick from."
+  },
+  "admin.two-admin.editor-body": {
+    "message": "Each is a security operation of this server, with what makes it one.",
+    "description": "What the list of security operations shows."
+  },
+  "admin.two-admin.effects": {
+    "message": "Effects: {effects}.",
+    "description": "What makes an operation a security operation. {effects} is its list of effects."
+  },
+  "admin.two-admin.retired": {
+    "message": "The realm still names it, but this server lists no such security operation.",
+    "description": "Said on an operation the realm's rule names that the server no longer lists."
+  },
+  "admin.two-admin.which.none": {
+    "message": "Nothing is changed yet.",
+    "description": "Said while the picked operations are the saved ones."
+  },
+  "admin.two-admin.which.one": {
+    "message": "This change only adds operations: your own approval is enough.",
+    "description": "Said when the change only adds operations to the rule."
+  },
+  "admin.two-admin.which.two": {
+    "message": "This change removes operations: a second admin must approve it too.",
+    "description": "Said when the change removes an operation from the rule, which takes a second admin."
+  },
+  "admin.two-admin.reset": {
+    "message": "Undo the changes",
+    "description": "A button that puts the picked operations back as saved."
+  },
+  "admin.two-admin.review-heading": {
+    "message": "Review: change the two-admin rule",
+    "description": "The heading of the diff of a change of the two-admin rule."
+  },
+  "admin.two-admin.saved": {
+    "message": "Two-admin rule saved.",
+    "description": "Said once the two-admin rule is changed."
+  },
+  "admin.two-admin.moved": {
+    "message": "Another admin changed the two-admin rule after this page loaded. Reload the page to see the rule as it is now, then make your change again.",
+    "description": "Said instead of the review when the rule the admin API previewed is not the one the page loaded: another admin changed it."
   }
 }

@@ -151,7 +151,7 @@ export const SERVICE_ACCOUNTS_OPERATIONS = [
 ] as const;
 
 /** A failed read, as a screen says it: the refusal, or the failure with its trace id. */
-function failureOf(error: unknown, what: string): ListFailure {
+export function failureOf(error: unknown, what: string): ListFailure {
   if (isSignedOut(error)) throw redirect({ to: SIGNED_OUT_PATH });
   logged(error, what);
   if (isRealmRefused(error)) return { kind: 'refused' };
@@ -162,7 +162,7 @@ function failureOf(error: unknown, what: string): ListFailure {
 }
 
 /** `read()`, or `null` when the admin API refuses it to this admin (403 or 404); anything else throws. */
-async function readable<T>(read: () => Promise<T>): Promise<T | null> {
+export async function readable<T>(read: () => Promise<T>): Promise<T | null> {
   try {
     return await read();
   } catch (error) {

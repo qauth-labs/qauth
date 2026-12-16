@@ -1,0 +1,450 @@
+# The admin console's approvals page (#680; ADR-019 Decision 7, ADR-020 §4), as the console draws it
+# (apps/admin-console/src/routes/_signed-in/approvals.tsx), with the request's card and the approvers' warning
+# (apps/admin-console/src/components/approvals.tsx) and the change review every administration screen shares
+# (apps/admin-console/src/components/administration.tsx), in the shell of every signed-in page (drawn by
+# flows/admin/server-info/ui.yaml).
+#
+# - The list renders on the server and works without JavaScript: the tabs and the next page are links, the status
+#   filter a GET form, Approve a link and Details a native disclosure. Withdraw and Save run in the page's script, so
+#   the page needs JavaScript for them (no `script`).
+# - Times are said in UTC, so the server and the browser agree on them.
+# - The requester's note is quoted text, apart from the operation: never the operation's words, never markup.
+# - The diff is the design system's DiffBeforeSave, drawn by flows/admin/settings-change/ui.yaml; here its table and
+#   its two buttons stand for it. A withdrawal needs no approval, so Save opens no step-up dialog.
+# - A card's nodes are drawn once per request (`repeat`). Which of them a request shows is the request's: Approve
+#   only where the admin may approve it and its approval page is a link the page may draw, the rendered operation
+#   only while it waits, the note only where it has one, Withdraw only on the admin's own pending request
+#   (approvals.own here).
+# - Not drawn: the shell (flows/admin/server-info/ui.yaml), the next-page link, a card's filing and expiry times, and
+#   the rendered operation's rows one by one.
+schema: delurio-graph/0
+kind: ui
+id: admin.approvals
+flow: admin.approvals
+status: captured
+title: The admin console's approvals page
+catalog: catalog/en.json
+locales: [en]
+task: { key: Approvals.task }
+changes: { key: Approvals.changes }
+samples:
+  realm: Acme
+  count: '1'
+  operation: Delete the realm Acme
+  traceId: 7f3a9c1e-2b4d-4e6f-8a0b-1c2d3e4f5a6b
+  reason: denied
+  errorCode: precondition_failed
+  approvals.rows:
+    - title: Delete the realm Acme
+      operation: realms.delete
+      status: Waiting for approval
+      requester: 9f0a1b2c-3d4e-4f5a-8b6c-7d8e9f0a1b2c
+      given: '0'
+      required: '1'
+      note: Closing the Acme tenant, ticket OPS-112.
+  approvals.own:
+    - title: Delete the realm Acme
+  approvals.blocked:
+    - title: Grant editor on Acme
+      operation: adminGrants.create
+      status: Waiting for approval
+      requester: 3c4d5e6f-7a8b-4c9d-8e0f-1a2b3c4d5e6f
+
+focus:
+  withdrawn: outcome
+
+nodes:
+  approvalsPage:
+    type: page
+    component: Page
+    in:
+      - listing
+      - reviewing
+      - steppingUp
+      - notMade
+      - withdrawn
+      - approvals_page.refused
+      - approvals_page.failed
+    frame: never
+    source: apps/admin-console/src/routes/_signed-in/approvals.tsx:58
+  heading:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: Approvals.heading }
+    in:
+      - listing
+      - reviewing
+      - steppingUp
+      - notMade
+      - withdrawn
+      - approvals_page.refused
+      - approvals_page.failed
+    source: apps/admin-console/src/components/administration.tsx:460
+  body:
+    type: text
+    component: Text
+    text: { key: Approvals.body, params: { realm: realm } }
+    in:
+      - listing
+      - reviewing
+      - steppingUp
+      - notMade
+      - withdrawn
+      - approvals_page.refused
+      - approvals_page.failed
+    source: apps/admin-console/src/routes/_signed-in/approvals.tsx:63
+  refusedNotice:
+    type: status
+    component: Status
+    role: status
+    tone: info
+    text: { key: Approvals.refused }
+    in: [approvals_page.refused]
+    source: apps/admin-console/src/components/administration.tsx:166
+  # With the admin API's trace id when it named the request.
+  failedAlert:
+    type: alert
+    component: Alert
+    role: alert
+    tone: danger
+    text: { oneOf: [Approvals.failedWithTrace, Approvals.failed] }
+    in: [approvals_page.failed]
+    source: apps/admin-console/src/components/administration.tsx:168
+
+  # The approvers' warning: fewer than two admins may approve now, or the console cannot count them.
+  approversWarning:
+    type: alert
+    component: Alert
+    role: alert
+    tone: warning
+    text: { key: Approvers.few, params: { count: count, realm: realm } }
+    when: "approvers == 'few'"
+    in: [listing, reviewing, steppingUp, notMade, withdrawn]
+    source: apps/admin-console/src/components/approvals.tsx:96
+  runbookLink:
+    type: action
+    component: LinkButton
+    role: link
+    name: { key: Approvers.runbook }
+    text: { key: Approvers.runbook }
+    emits: NAVIGATE
+    when: "approvers == 'few'"
+    in: [listing, reviewing, steppingUp, notMade, withdrawn]
+    source: apps/admin-console/src/components/approvals.tsx:98
+  approversUnknown:
+    type: status
+    component: Status
+    role: status
+    tone: info
+    text: { key: Approvers.unknown }
+    when: "approvers == 'unknown'"
+    in: [listing, reviewing, steppingUp, notMade, withdrawn]
+    source: apps/admin-console/src/components/approvals.tsx:88
+
+  # The tabs: links that load the page again, the current one marked aria-current="page".
+  tabMine:
+    type: action
+    component: LinkButton
+    role: link
+    name: { key: Approvals.tabMine }
+    text: { key: Approvals.tabMine }
+    emits: NAVIGATE
+    in: [listing, reviewing, steppingUp, notMade, withdrawn]
+    source: apps/admin-console/src/routes/_signed-in/approvals.tsx:156
+  tabWaiting:
+    type: action
+    component: LinkButton
+    role: link
+    name: { key: Approvals.tabWaiting }
+    text: { key: Approvals.tabWaiting }
+    emits: NAVIGATE
+    in: [listing, reviewing, steppingUp, notMade, withdrawn]
+    source: apps/admin-console/src/routes/_signed-in/approvals.tsx:156
+
+  # The status filter of the admin's own requests: a GET form.
+  statusSelect:
+    type: field
+    component: Select
+    role: combobox
+    text: { key: Approvals.filterStatus }
+    value: { key: Approvals.filterAny }
+    when: "tab == 'mine'"
+    in: [listing, reviewing, steppingUp, notMade, withdrawn]
+    source: apps/admin-console/src/routes/_signed-in/approvals.tsx:242
+  filterButton:
+    type: action
+    component: Button
+    role: button
+    name: { key: Approvals.filterApply }
+    text: { key: Approvals.filterApply }
+    emits: NAVIGATE
+    when: "tab == 'mine'"
+    in: [listing, reviewing, steppingUp, notMade, withdrawn]
+    source: apps/admin-console/src/routes/_signed-in/approvals.tsx:256
+
+  # A withdrawal's outcome.
+  outcome:
+    type: status
+    component: Status
+    role: status
+    tone: success
+    text: { key: Approvals.cancelled }
+    in: [withdrawn]
+    source: apps/admin-console/src/routes/_signed-in/approvals.tsx:171
+
+  # The review: the withdrawal's diff, then the step-up (flows/admin/settings-change/ui.yaml).
+  reviewHeading:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: Approvals.cancelReview }
+    in: [reviewing, steppingUp, notMade]
+    source: apps/admin-console/src/components/administration.tsx:138
+  reviewBody:
+    type: text
+    component: Text
+    text: { key: Approvals.cancelBody, params: { operation: operation } }
+    in: [reviewing, steppingUp, notMade]
+    source: apps/admin-console/src/routes/_signed-in/approvals.tsx:180
+  changesTable:
+    type: list
+    component: List
+    role: table
+    name: { key: Approvals.changesCaption }
+    in: [reviewing, steppingUp, notMade]
+    source: libs/ui/src/interactive/diff-before-save.tsx:176
+  saveButton:
+    type: action
+    component: Button
+    role: button
+    intent: confirm
+    name: { key: Approvals.save }
+    text: { key: Approvals.save }
+    emits: SAVE
+    in: [reviewing, steppingUp, notMade]
+    disabledIn: [steppingUp]
+    source: libs/ui/src/interactive/diff-before-save.tsx:266
+  backButton:
+    type: action
+    component: Button
+    role: button
+    intent: dismiss
+    name: { key: Approvals.back }
+    text: { key: Approvals.back }
+    emits: CANCEL
+    in: [reviewing, steppingUp, notMade]
+    disabledIn: [steppingUp]
+    source: libs/ui/src/interactive/diff-before-save.tsx:263
+  # Why the withdrawal did not run: the admin API refused it, a fresh sign-in, or the session ended.
+  notMadeAlert:
+    type: alert
+    component: Alert
+    role: alert
+    tone: warning
+    text: { oneOf: [Approvals.refusedChange, Approvals.signInAgain, Approvals.signedOut] }
+    in: [notMade]
+    source: apps/admin-console/src/components/administration.tsx:151
+
+  # The list of the tab.
+  listHeading:
+    type: text
+    component: Heading
+    role: heading
+    text: { oneOf: [Approvals.listMine, Approvals.listWaiting] }
+    in: [listing, reviewing, steppingUp, notMade, withdrawn]
+    source: apps/admin-console/src/routes/_signed-in/approvals.tsx:284
+  emptyText:
+    type: text
+    component: Text
+    text: { oneOf: [Approvals.noneMine, Approvals.noneMineStatus, Approvals.noneWaiting] }
+    when: "requests == 'none'"
+    in: [listing, reviewing, steppingUp, notMade, withdrawn]
+    source: apps/admin-console/src/routes/_signed-in/approvals.tsx:289
+  requestList:
+    type: list
+    component: List
+    role: list
+    name: { labelledBy: listHeading }
+    when: "requests != 'none'"
+    in: [listing, reviewing, steppingUp, notMade, withdrawn]
+    source: apps/admin-console/src/routes/_signed-in/approvals.tsx:291
+  cardHeading:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: Approvals.cardTitle, params: { title: row.title } }
+    repeat: approvals.rows
+    when: "requests != 'none'"
+    in: [listing, reviewing, steppingUp, notMade, withdrawn]
+    source: apps/admin-console/src/components/approvals.tsx:142
+  cardOperation:
+    type: text
+    component: Text
+    text: { key: Approvals.fieldOperation, params: { operation: row.operation } }
+    repeat: approvals.rows
+    when: "requests != 'none'"
+    in: [listing, reviewing, steppingUp, notMade, withdrawn]
+    source: apps/admin-console/src/components/approvals.tsx:149
+  cardStatus:
+    type: text
+    component: Text
+    text: { key: Approvals.fieldStatus, params: { status: row.status } }
+    repeat: approvals.rows
+    when: "requests != 'none'"
+    in: [listing, reviewing, steppingUp, notMade, withdrawn]
+    source: apps/admin-console/src/components/approvals.tsx:155
+  cardRequester:
+    type: text
+    component: Text
+    text: { key: Approvals.fieldRequester, params: { requester: row.requester } }
+    repeat: approvals.rows
+    when: "requests != 'none'"
+    in: [listing, reviewing, steppingUp, notMade, withdrawn]
+    source: apps/admin-console/src/components/approvals.tsx:160
+  cardApprovals:
+    type: text
+    component: Text
+    text: { key: Approvals.fieldApprovals, params: { given: row.given, required: row.required } }
+    repeat: approvals.rows
+    when: "requests != 'none'"
+    in: [listing, reviewing, steppingUp, notMade, withdrawn]
+    source: apps/admin-console/src/components/approvals.tsx:184
+  # Where the admin stands: that they may approve, or the two-admin rule's reason why not.
+  cardStanding:
+    type: text
+    component: Text
+    text:
+      oneOf:
+        [
+          Approvals.mayApprove,
+          Approvals.refusalOwnRequest,
+          Approvals.refusalAlreadyApproved,
+          Approvals.refusalNotPending,
+          Approvals.refusalRecentChange,
+          Approvals.refusalRequesterPasskey,
+          Approvals.refusalSharedPasskey,
+          Approvals.refusalNoPasskey,
+          Approvals.refusalNoFactor,
+          Approvals.refusalOther,
+        ]
+    repeat: approvals.rows
+    when: "requests != 'none'"
+    in: [listing, reviewing, steppingUp, notMade, withdrawn]
+    source: apps/admin-console/src/components/approvals.tsx:193
+  # Opens the request's approval page in a new tab (flows/core/approval); the console approves nothing.
+  approveLink:
+    type: action
+    component: LinkButton
+    role: link
+    name: { key: Approvals.approveLabel, params: { operation: row.title } }
+    text: { key: Approvals.approve }
+    emits: NAVIGATE
+    repeat: approvals.rows
+    when: "requests != 'none'"
+    in: [listing, reviewing, steppingUp, notMade, withdrawn]
+    source: apps/admin-console/src/components/approvals.tsx:196
+  # On the admin's own pending request; disabled while a review is open.
+  withdrawButton:
+    type: action
+    component: Button
+    role: button
+    intent: secondary
+    name: { key: Approvals.cancelLabel, params: { operation: row.title } }
+    text: { key: Approvals.cancelOpen }
+    emits: WITHDRAW
+    repeat: approvals.own
+    when: 'withdrawable'
+    in: [listing, reviewing, steppingUp, notMade]
+    disabledIn: [reviewing, steppingUp, notMade]
+    source: apps/admin-console/src/components/approvals.tsx:207
+  # A native <summary>: it opens and closes the card's details in place.
+  detailsSummary:
+    type: action
+    component: Button
+    native: summary
+    name: { key: Approvals.details }
+    text: { key: Approvals.details }
+    repeat: approvals.rows
+    when: "requests != 'none'"
+    in: [listing, reviewing, steppingUp, notMade, withdrawn]
+    source: apps/admin-console/src/components/approvals.tsx:220
+  # The operation as the admin API rendered it when the request was filed: typed lines, never HTML.
+  detailsTable:
+    type: list
+    component: List
+    role: table
+    name: { key: Approvals.detailsCaption }
+    repeat: approvals.rows
+    when: "requests != 'none'"
+    in: [listing, reviewing, steppingUp, notMade, withdrawn]
+    source: apps/admin-console/src/components/approvals.tsx:256
+  noteQuote:
+    type: text
+    component: Text
+    role: blockquote
+    text: { key: Approvals.noteText, params: { note: row.note } }
+    repeat: approvals.rows
+    when: "requests != 'none'"
+    in: [listing, reviewing, steppingUp, notMade, withdrawn]
+    source: apps/admin-console/src/components/approvals.tsx:234
+
+  # On the waiting tab: the other admins' pending requests this admin cannot approve, each with why.
+  blockedHeading:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: Approvals.blockedHeading }
+    when: "tab == 'waiting' and blocked == 'some'"
+    in: [listing, reviewing, steppingUp, notMade, withdrawn]
+    source: apps/admin-console/src/routes/_signed-in/approvals.tsx:211
+  blockedBody:
+    type: text
+    component: Text
+    text: { key: Approvals.blockedBody }
+    when: "tab == 'waiting' and blocked == 'some'"
+    in: [listing, reviewing, steppingUp, notMade, withdrawn]
+    source: apps/admin-console/src/routes/_signed-in/approvals.tsx:212
+  blockedHeadingRow:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: Approvals.cardTitle, params: { title: row.title } }
+    repeat: approvals.blocked
+    when: "tab == 'waiting' and blocked == 'some'"
+    in: [listing, reviewing, steppingUp, notMade, withdrawn]
+    source: apps/admin-console/src/components/approvals.tsx:142
+  blockedStanding:
+    type: text
+    component: Text
+    text:
+      oneOf:
+        [
+          Approvals.refusalAlreadyApproved,
+          Approvals.refusalRecentChange,
+          Approvals.refusalRequesterPasskey,
+          Approvals.refusalSharedPasskey,
+          Approvals.refusalNoPasskey,
+          Approvals.refusalNoFactor,
+          Approvals.refusalOther,
+        ]
+    repeat: approvals.blocked
+    when: "tab == 'waiting' and blocked == 'some'"
+    in: [listing, reviewing, steppingUp, notMade, withdrawn]
+    source: apps/admin-console/src/components/approvals.tsx:193
+
+rules:
+  - id: the-console-approves-nothing
+    rule: >-
+      No button of the console approves a request: Approve opens the request's approval page, where the admin
+      approves with a passkey (flows/core/approval).
+  - id: note-is-quoted
+    rule: >-
+      The requester's note is shown as quoted text under the operation, never as the operation's words and never as
+      markup, so a note cannot pass for what the request does.
+  - id: times-in-utc
+    rule: "A request's times are said with their date and time in UTC."
+  - id: withdraw-through-its-diff
+    rule: >-
+      Withdraw opens the withdrawal's diff first, and Save runs it through the step-up, on a sign-in from the last five
+      minutes.

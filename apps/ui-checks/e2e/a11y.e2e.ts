@@ -261,6 +261,61 @@ for (const [name, target, opener, shown] of [
   });
 }
 
+// #680: the approvals inbox and the two-admin rule, each part a press opens: a request's details,
+// with its rendered operation and the requester's note; the diff of withdrawing the admin's own
+// request; and the diff of a change of the mandatory set, which the admin API previews. Nothing is
+// saved, so the fake realm is left as it was.
+const CONSOLE_APPROVALS = TARGETS.find((target) => target.id === 'admin-console/approvals');
+const CONSOLE_WAITING = TARGETS.find((target) => target.id === 'admin-console/approvals/waiting');
+const CONSOLE_TWO_ADMIN = TARGETS.find((target) => target.id === 'admin-console/two-admin');
+
+test('admin-console, a waiting request’s details', async ({ page }) => {
+  test.skip(CONSOLE_WAITING === undefined, 'the admin console is not among the apps checked');
+  const target = CONSOLE_WAITING as NonNullable<typeof CONSOLE_WAITING>;
+  await checkPage(page, target.url, {
+    id: target.id,
+    prepare: async (loaded) => {
+      await loaded.getByText('Details', { exact: true }).first().click();
+      await expect(
+        loaded.getByRole('table', { name: 'What the request does' }).first()
+      ).toBeVisible();
+    },
+  });
+});
+
+test('admin-console, the diff of withdrawing a request', async ({ page }) => {
+  test.skip(CONSOLE_APPROVALS === undefined, 'the admin console is not among the apps checked');
+  const target = CONSOLE_APPROVALS as NonNullable<typeof CONSOLE_APPROVALS>;
+  await checkPage(page, target.url, {
+    id: target.id,
+    prepare: async (loaded) => {
+      await loaded
+        .getByRole('button', { name: /^Withdraw the request/ })
+        .first()
+        .click();
+      await expect(
+        loaded.getByRole('table', { name: 'The changes this save makes' })
+      ).toBeVisible();
+    },
+  });
+});
+
+test('admin-console, the diff of a two-admin rule change', async ({ page }) => {
+  test.skip(CONSOLE_TWO_ADMIN === undefined, 'the admin console is not among the apps checked');
+  const target = CONSOLE_TWO_ADMIN as NonNullable<typeof CONSOLE_TWO_ADMIN>;
+  await checkPage(page, target.url, {
+    id: target.id,
+    prepare: async (loaded) => {
+      await loaded.getByRole('checkbox', { name: 'realms.delete' }).check();
+      await expect(loaded.locator('[data-needs="one"]')).toBeVisible();
+      await loaded.getByRole('button', { name: 'Review the change' }).click();
+      await expect(
+        loaded.getByRole('table', { name: 'The changes this save makes' })
+      ).toBeVisible();
+    },
+  });
+});
+
 test('admin-console, a new admin’s diff and the step-up dialog over it', async ({ page }) => {
   test.skip(CONSOLE_ADMINS === undefined, 'the admin console is not among the apps checked');
   const target = CONSOLE_ADMINS as NonNullable<typeof CONSOLE_ADMINS>;

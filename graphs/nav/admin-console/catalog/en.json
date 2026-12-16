@@ -1,13 +1,20 @@
 {
   "Frame.bare": "The console's name alone",
+  "Frame.docs": "QAuth's documentation",
   "Frame.realm": "The realm's own pages",
   "Frame.shell": "The admin console",
   "Goal.admin-reaches-the-admin-roles": "An admin sees the realm's admin roles in one click",
   "Goal.admin-reaches-the-admins": "An admin sees the realm's admins, and from when each may approve, in one click",
+  "Goal.admin-reaches-the-approvals": "An admin sees the approval requests they filed, and those waiting for them, in one click",
+  "Goal.admin-reaches-the-two-admin-rule": "An admin sees the realm's two-admin rule in one click",
   "Goal.operator-reaches-the-server-info": "An operator-realm admin sees the server info in one click",
   "Goal.operator-reaches-the-service-accounts": "An operator-realm admin sees the service accounts in one click",
   "Nav.adminRoles": "Admin roles",
   "Nav.admins": "Admins",
+  "Nav.approvalPage": "The approval page",
+  "Nav.approvals": "Approvals",
+  "Nav.approve": "Approve on the approval page",
+  "Nav.breakGlassRunbook": "Break-glass: enrol a new admin from the host",
   "Nav.notFound": "Page not found",
   "Nav.overview": "Overview",
   "Nav.realmEndSession": "The realm's sign-out",
@@ -20,6 +27,7 @@
   "Nav.signOutRoute": "Sign out",
   "Nav.signedOut": "Signed out",
   "Nav.switchRealm": "Switch realm",
+  "Nav.twoAdmin": "Two-admin rule",
   "Persona.operatorAdmin": "Operator-realm admin",
   "Persona.realmLocalAdmin": "Realm-local admin"
 }

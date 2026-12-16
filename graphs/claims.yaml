@@ -91,10 +91,13 @@ routes:
     GET /signed-out: { flow: [console-sign-in] }
     GET /: { flow: [console-sign-in] }
     GET /admins: { flow: [console-sign-in, admins] }
+    GET /approvals: { flow: [console-sign-in, approvals] }
     GET /admin-roles: { flow: [console-sign-in, admin-roles] }
+    GET /two-admin: { flow: [console-sign-in, two-admin] }
     GET /service-accounts: { flow: [console-sign-in, service-accounts] }
     GET /server-info: { flow: [console-sign-in, server-info] }
-    POST /actions/step-up: { flow: [console-step-up, admins, admin-roles, service-accounts] }
+    POST /actions/step-up:
+      { flow: [console-step-up, approvals, admins, admin-roles, two-admin, service-accounts] }
   # The routes of the account console (apps/account-console, #684), by app, as the admin console's above: its paths are kept
   # apart from the auth server's operations, some of which they repeat (POST /auth/logout).
   account-console:

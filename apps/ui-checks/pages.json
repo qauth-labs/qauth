@@ -645,7 +645,7 @@
     },
     {
       "project": "admin-console",
-      "description": "The admin console (#573, #677, #679): an operator-realm admin's pages, which every link on them leads to: the overview (and with another realm picked), the admins, the admin roles, the service accounts with the workload issuers (and with another realm picked, which holds none), the server info, and the signed-out page (and after a sign-in that failed). Desktop first, and checked at 360 px like every page. Served from a production build behind a front that sends the session cookie of an admin the script signed in to a fake operator realm, whose admin API the console reads with DPoP; the console's own headers and script nonce come back unchanged (apps/admin-console/checks/serve.mts).",
+      "description": "The admin console (#573, #677, #679, #680): an operator-realm admin's pages, which every link on them leads to: the overview (and with another realm picked), the approvals inbox on the admin's own requests and on those waiting for their approval, the admins, the admin roles, the two-admin rule, the service accounts with the workload issuers (and with another realm picked, which holds none), the server info, and the signed-out page (and after a sign-in that failed). Desktop first, and checked at 360 px like every page. Served from a production build behind a front that sends the session cookie of an admin the script signed in to a fake operator realm, whose admin API the console reads with DPoP; the console's own headers and script nonce come back unchanged (apps/admin-console/checks/serve.mts).",
       "server": {
         "command": "pnpm exec vite build --logLevel warn && node checks/serve.mts",
         "cwd": "apps/admin-console",
@@ -659,8 +659,14 @@
             { "name": "other-realm", "path": "/?realm=7d1e2f3a-4b5c-4d6e-8f70-81a2b3c4d5e6" }
           ]
         },
+        {
+          "id": "approvals",
+          "path": "/approvals",
+          "states": [{ "name": "waiting", "path": "/approvals?tab=waiting" }]
+        },
         { "id": "admins", "path": "/admins" },
         { "id": "admin-roles", "path": "/admin-roles" },
+        { "id": "two-admin", "path": "/two-admin" },
         {
           "id": "service-accounts",
           "path": "/service-accounts",

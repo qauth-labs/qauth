@@ -9,6 +9,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **The admin console has an approvals inbox and a two-admin rule screen**
+  ([#680], ADR-019 Decision 7, ADR-020 §4). `/approvals` lists the realm's
+  approval requests in two tabs: the admin's own, by status, and those
+  waiting for their approval, under which come the other admins' requests
+  the two-admin rule keeps them from approving, each with why (their own
+  request, a role or credential change in the 7 days before it, or a passkey
+  registered to the requester). Each request shows its operation as the
+  admin API rendered it, its requester, status, expiry and approvals given of
+  those needed, and the requester's note as quoted text. Approve opens the
+  request's approval page in the ceremony app; the requester withdraws a
+  pending request through its diff and the step-up. `/two-admin` edits the
+  realm's mandatory two-admin set (`admin.twoAdminMandatoryOperations`) from
+  the server's security operations, says whether a change takes one admin or
+  two, and saves it through the admin API's preview and the step-up. Both
+  warn, with a link to the break-glass runbook, when fewer than two admins
+  may approve on the realm. The pages are registered in the UI checks, an
+  end-to-end test makes a passkey removal two-admin on a realm, has one admin
+  ask for one and give their own approval, and another give the second from
+  Waiting for me, and the `approvals` and `two-admin` graphs draw them.
+
 - **The admin console manages admins, admin roles and service accounts**
   ([#679], ADR-019 Decision 7, ADR-020 §3 and §4). Three pages join the
   console's navigation. `/admins` lists a realm's admin accounts, each with
@@ -8941,6 +8961,7 @@ token carries; see Changed.
 [#229]: https://github.com/qauth-labs/qauth/issues/229
 [#1320]: https://github.com/qauth-labs/qauth/issues/1320
 [#679]: https://github.com/qauth-labs/qauth/issues/679
+[#680]: https://github.com/qauth-labs/qauth/issues/680
 [#690]: https://github.com/qauth-labs/qauth/issues/690
 
 - **Schema**: migration 0012 drops the vestigial

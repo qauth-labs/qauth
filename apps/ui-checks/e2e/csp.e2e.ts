@@ -1661,3 +1661,158 @@ test.describe('the admin console’s admins screen', () => {
     expect(violations, describeViolations(violations)).toEqual([]);
   });
 });
+
+// #680: the two-admin rule and the approvals inbox, end to end with JavaScript on, under the
+// console's own policy. Two admins of the fake realm in two browsers (checks/serve.mts), on Acme.
+// Admin B, the first admin, makes the removal of a passkey two-admin on the two-admin rule page:
+// an addition, which their own approval alone carries. Admin A, a security admin of Acme, asks to
+// remove a passkey of one of Acme's admins through the console's step-up function (no console
+// screen removes a passkey yet) and gives their own approval on the approval page, one of the two
+// the request now needs. B finds it under Waiting for me, with its rendered operation and A's
+// note, presses Approve, and gives the second on the approval page. A then runs the approved
+// removal, and B's inbox no longer lists it. The approval page is the fake realm's, which takes
+// the approval of the admin the browser is signed in as once its button is pressed, as the
+// ceremony app's page does once that admin's passkey answered (#622). Each admin signs in first:
+// a security operation needs a sign-in of the last five minutes.
+const CONSOLE_APPROVALS = TARGETS.find((target) => target.id === 'admin-console/approvals');
+/** Admin A: an operator-realm security admin whose role covers Acme alone. */
+const ACME_ADMIN_SUBJECT = '2b3c4d5e-6f7a-4b8c-9d0e-1f2a3b4c5d6e';
+/** The Acme admin whose passkey A asks to remove, and the passkey. */
+const ACME_USER_ID = '9f0a1b2c-3d4e-4f5a-8b6c-7d8e9f0a1b2c';
+const ACME_PASSKEY_ID = '5b3c4d5e-6f7a-4b8c-9d0e-1f2a3b4c5d6e';
+
+test.describe('the admin console’s two-admin rule and approvals inbox', () => {
+  test.skip(CONSOLE_APPROVALS === undefined, 'the admin console is not among the apps checked');
+  const approvals = CONSOLE_APPROVALS as NonNullable<typeof CONSOLE_APPROVALS>;
+
+  test('admin B makes a passkey removal two-admin, admin A asks for one, and B approves it', async ({
+    page,
+    context,
+    browser,
+  }) => {
+    const origin = new URL(approvals.url).origin;
+    const acme = `realm=${ACME_REALM_ID}`;
+    expect((await page.request.post(`${origin}/__checks/sign-in`)).status()).toBe(204);
+    const policy = await watchPolicy(page);
+
+    // Admin B adds the operation to Acme's two-admin rule: one admin's approval, their own.
+    await page.goto(`${origin}/two-admin?${acme}`, { waitUntil: 'networkidle' });
+    await expect(page.getByRole('heading', { level: 1, name: 'Two-admin rule' })).toBeVisible();
+    await page.getByRole('checkbox', { name: 'users.passkeys.delete' }).check();
+    await expect(page.locator('[data-needs="one"]')).toContainText('only adds operations');
+    await page.getByRole('button', { name: 'Review the change' }).click();
+    const diff = page.getByRole('table', { name: 'The changes this save makes' });
+    await expect(diff.locator('tr[data-path="admin.twoAdminMandatoryOperations"]')).toHaveAttribute(
+      'data-direction',
+      'tightening'
+    );
+    await page.getByRole('button', { name: 'Save changes' }).click();
+    const dialog = page.getByRole('dialog', { name: 'Approve this change' });
+    await dialog.getByRole('button', { name: 'Continue to approval' }).click();
+    const ruleApproval = dialog.getByRole('link', { name: 'Open the approval page' });
+    const [rulePage] = await Promise.all([context.waitForEvent('page'), ruleApproval.click()]);
+    await rulePage.getByRole('button', { name: 'Approve with a passkey' }).click();
+    await expect(rulePage.getByRole('status')).toContainText('approved');
+    await rulePage.close();
+    await expect(dialog).toBeHidden({ timeout: 30_000 });
+    await expect(page.locator('[data-outcome]')).toContainText('Two-admin rule saved.');
+    await expect(page.locator('output[data-mandatory]')).toHaveAttribute(
+      'data-mandatory',
+      'users.passkeys.delete'
+    );
+
+    // Admin A, in a browser of their own, files the request through the step-up function and
+    // gives their own approval: one of the two it needs.
+    const requesterContext = await browser.newContext();
+    try {
+      const requester = await requesterContext.newPage();
+      const signedIn = await requester.request.post(
+        `${origin}/__checks/sign-in?as=${ACME_ADMIN_SUBJECT}`
+      );
+      expect(signedIn.status()).toBe(204);
+      await requester.goto(`${origin}/approvals?${acme}`, { waitUntil: 'networkidle' });
+      await expect(requester.getByRole('heading', { level: 1, name: 'Approvals' })).toBeVisible();
+      const csrf = await requester.locator('input[name="csrf"]').first().inputValue();
+      const stepUp = (body: Record<string, unknown>) =>
+        requester.evaluate(
+          async ([sent, token]) => {
+            const response = await fetch('/actions/step-up', {
+              method: 'POST',
+              headers: { 'content-type': 'application/json' },
+              body: JSON.stringify({ ...sent, csrf: token, returnTo: '/approvals' }),
+            });
+            return (await response.json()) as Record<string, unknown>;
+          },
+          [body, csrf] as const
+        );
+      const started = await stepUp({
+        action: 'start',
+        operation: 'users.passkeys.delete',
+        request: {
+          path: { realmId: ACME_REALM_ID, userId: ACME_USER_ID, credentialId: ACME_PASSKEY_ID },
+          headers: { 'if-match': '*' },
+        },
+        reason: 'The <i>old</i> security key was lost',
+      });
+      expect(started['kind'], JSON.stringify(started)).toBe('approval');
+      const filed = started['approval'] as { approvalId: string; approvalUrl: string };
+      const approvalId = filed.approvalId;
+      await requester.goto(filed.approvalUrl);
+      await requester.getByRole('button', { name: 'Approve with a passkey' }).click();
+      await expect(requester.getByRole('status')).toContainText('pending');
+
+      // A sees it among their own requests, and may not give it a second admin's approval.
+      await requester.goto(`${origin}/approvals?${acme}`, { waitUntil: 'networkidle' });
+      const own = requester.locator(`[data-approval="${approvalId}"]`);
+      await expect(own).toHaveAttribute('data-standing', 'own_request');
+      await expect(own).toContainText('Waiting for approval');
+      await expect(own).toContainText('1 of 2');
+      await expect(own.getByRole('link', { name: /approval page/ })).toHaveCount(0);
+
+      // Admin B finds it waiting for them on Acme.
+      await page.goto(`${origin}/approvals?${acme}&tab=waiting`, { waitUntil: 'networkidle' });
+      await expect(page.getByRole('link', { name: 'Waiting for me' })).toHaveAttribute(
+        'aria-current',
+        'page'
+      );
+      const waiting = page.locator(`[data-approval="${approvalId}"]`);
+      await expect(waiting).toHaveAttribute('data-standing', 'may-approve');
+      await expect(waiting.getByRole('heading', { name: 'Remove a passkey' })).toBeVisible();
+      await expect(waiting).toContainText(ACME_ADMIN_SUBJECT);
+      await expect(waiting).toContainText('1 of 2');
+
+      // Its details: the operation as rendered, and A's note as quoted text, not markup.
+      await waiting.getByText('Details', { exact: true }).click();
+      const rendered = waiting.getByRole('table', { name: 'What the request does' });
+      await expect(rendered.getByRole('row', { name: /Passkey/ })).toContainText(ACME_PASSKEY_ID);
+      await expect(waiting.locator('blockquote')).toHaveText(
+        'The <i>old</i> security key was lost'
+      );
+      await expect(waiting.locator('blockquote i')).toHaveCount(0);
+
+      // Approve opens the approval page in a tab of its own: B's approval is the second.
+      const approve = waiting.getByRole('link', {
+        name: 'Approve on the approval page: Remove a passkey',
+      });
+      const [approvalPage] = await Promise.all([context.waitForEvent('page'), approve.click()]);
+      await approvalPage.getByRole('button', { name: 'Approve with a passkey' }).click();
+      await expect(approvalPage.getByRole('status')).toContainText('approved');
+      await approvalPage.close();
+
+      // A runs the approved removal; it no longer waits for anyone.
+      const ran = await stepUp({ action: 'continue', approvalId });
+      expect(ran, JSON.stringify(ran)).toMatchObject({ kind: 'done', status: 200 });
+      await page.reload({ waitUntil: 'networkidle' });
+      await expect(page.locator(`[data-approval="${approvalId}"]`)).toHaveCount(0);
+      await requester.reload({ waitUntil: 'networkidle' });
+      await expect(requester.locator(`[data-approval="${approvalId}"]`)).toContainText(
+        'Approved and run'
+      );
+
+      const violations = await policy.read();
+      expect(violations, describeViolations(violations)).toEqual([]);
+    } finally {
+      await requesterContext.close();
+    }
+  });
+});

@@ -6,7 +6,8 @@
 #   links that load whole pages, the realm selector is a GET form, the sign-out a POST form.
 # - What each page does is its flow's: the sign-in, the sign-out and the gate of the signed-in pages are
 #   flows/admin/console-sign-in, the server info page is flows/admin/server-info, and the admins, admin roles and
-#   service accounts pages are flows/admin/admins, flows/admin/admin-roles and flows/admin/service-accounts (#679).
+#   service accounts pages are flows/admin/admins, flows/admin/admin-roles and flows/admin/service-accounts (#679), and
+#   the approvals and two-admin rule pages flows/admin/approvals and flows/admin/two-admin (#680).
 # - The personas are signed in: the console has no page for a signed-out visitor but the signed-out page, which every
 #   signed-in page sends a browser without a session to (byAddress).
 schema: delurio-graph/0
@@ -17,8 +18,8 @@ status: captured
 locale: en
 catalog: catalog/en.json
 summary: >-
-  The pages an admin manages a realm in: the overview, which names the realm the pages act on, the realm's admins and
-  its admin roles, and, for an admin of the operator realm, the service accounts and the server info of the whole
+  The pages an admin manages a realm in: the overview, which names the realm the pages act on, the approval requests,
+  the realm's admins, its admin roles and its two-admin rule, and, for an admin of the operator realm, the service accounts and the server info of the whole
   deployment. An operator-realm admin picks the realm the pages act
   on with the realm selector. The sign-in and the sign-out go through the realm's own pages.
 
@@ -31,12 +32,14 @@ frames:
   shell:
     title: Every signed-in page (the console's name, the sections, the realm selector, who is signed in and Sign out)
     menu: Sections
-    source: apps/admin-console/src/components/console-shell.tsx:71
+    source: apps/admin-console/src/components/console-shell.tsx:80
   bare:
     title: The console's name alone (the signed-out page and the error pages)
-    source: apps/admin-console/src/components/console-shell.tsx:88
+    source: apps/admin-console/src/components/console-shell.tsx:97
   realm:
     title: The realm's own pages, outside the console
+  docs:
+    title: QAuth's documentation, docs.qauth.dev
 
 facts:
   operator:
@@ -67,6 +70,12 @@ pages:
     kind: screen
     frame: shell
     source: apps/admin-console/src/routes/_signed-in/index.tsx:12
+  approvals:
+    route: /approvals
+    title: Nav.approvals
+    kind: screen
+    frame: shell
+    source: apps/admin-console/src/routes/_signed-in/approvals.tsx:43
   admins:
     route: /admins
     title: Nav.admins
@@ -79,6 +88,12 @@ pages:
     kind: screen
     frame: shell
     source: apps/admin-console/src/routes/_signed-in/admin-roles.tsx:55
+  twoAdmin:
+    route: /two-admin
+    title: Nav.twoAdmin
+    kind: screen
+    frame: shell
+    source: apps/admin-console/src/routes/_signed-in/two-admin.tsx:50
   serviceAccounts:
     route: /service-accounts
     title: Nav.serviceAccounts
@@ -124,6 +139,17 @@ pages:
     title: Nav.realmEndSession
     kind: external
     frame: realm
+  # An approval request's approval page (flows/core/approval), which Approve opens in a new tab.
+  approvalPage:
+    route: "the realm's /approvals/{realmId}/{approvalId}"
+    title: Nav.approvalPage
+    kind: external
+    frame: realm
+  breakGlassRunbook:
+    route: https://docs.qauth.dev/operate/break-glass/
+    title: Nav.breakGlassRunbook
+    kind: external
+    frame: docs
   notFound:
     route: /{...path}
     title: Nav.notFound
@@ -137,29 +163,39 @@ entries:
     to: start
     how: menu
     label: Nav.overview
-    source: apps/admin-console/src/components/console-shell.tsx:113
+    source: apps/admin-console/src/components/console-shell.tsx:122
+  - from: frame:shell
+    to: approvals
+    how: menu
+    label: Nav.approvals
+    source: apps/admin-console/src/components/console-shell.tsx:26
   - from: frame:shell
     to: admins
     how: menu
     label: Nav.admins
-    source: apps/admin-console/src/components/console-shell.tsx:23
+    source: apps/admin-console/src/components/console-shell.tsx:27
   - from: frame:shell
     to: adminRoles
     how: menu
     label: Nav.adminRoles
-    source: apps/admin-console/src/components/console-shell.tsx:24
+    source: apps/admin-console/src/components/console-shell.tsx:28
+  - from: frame:shell
+    to: twoAdmin
+    how: menu
+    label: Nav.twoAdmin
+    source: apps/admin-console/src/components/console-shell.tsx:29
   - from: frame:shell
     to: serviceAccounts
     how: menu
     label: Nav.serviceAccounts
     when: operatorAdmin
-    source: apps/admin-console/src/components/console-shell.tsx:26
+    source: apps/admin-console/src/components/console-shell.tsx:31
   - from: frame:shell
     to: serverInfo
     how: menu
     label: Nav.serverInfo
     when: operatorAdmin
-    source: apps/admin-console/src/components/console-shell.tsx:86
+    source: apps/admin-console/src/components/console-shell.tsx:95
   # The realm selector: the same page again, for the realm picked (?realm=<id>); the sections keep it picked.
   - from: start
     to: start
@@ -167,40 +203,67 @@ entries:
     label: Nav.switchRealm
     when: canPickRealm
     data: true
-    source: apps/admin-console/src/components/console-shell.tsx:98
+    source: apps/admin-console/src/components/console-shell.tsx:107
   - from: serverInfo
     to: serverInfo
     how: picker
     label: Nav.switchRealm
     when: canPickRealm
     data: true
-    source: apps/admin-console/src/components/console-shell.tsx:98
+    source: apps/admin-console/src/components/console-shell.tsx:107
   - from: admins
     to: admins
     how: picker
     label: Nav.switchRealm
     when: canPickRealm
     data: true
-    source: apps/admin-console/src/components/console-shell.tsx:98
+    source: apps/admin-console/src/components/console-shell.tsx:107
   - from: adminRoles
     to: adminRoles
     how: picker
     label: Nav.switchRealm
     when: canPickRealm
     data: true
-    source: apps/admin-console/src/components/console-shell.tsx:98
+    source: apps/admin-console/src/components/console-shell.tsx:107
   - from: serviceAccounts
     to: serviceAccounts
     how: picker
     label: Nav.switchRealm
     when: canPickRealm
     data: true
-    source: apps/admin-console/src/components/console-shell.tsx:98
+    source: apps/admin-console/src/components/console-shell.tsx:107
+  - from: approvals
+    to: approvals
+    how: picker
+    label: Nav.switchRealm
+    when: canPickRealm
+    data: true
+    source: apps/admin-console/src/components/console-shell.tsx:107
+  - from: twoAdmin
+    to: twoAdmin
+    how: picker
+    label: Nav.switchRealm
+    when: canPickRealm
+    data: true
+    source: apps/admin-console/src/components/console-shell.tsx:107
+  # Approve, on a request the admin may approve: its approval page, in a new tab.
+  - from: approvals
+    to: approvalPage
+    how: link
+    label: Nav.approve
+    data: true
+    source: apps/admin-console/src/components/approvals.tsx:196
+  # In the warning a realm shows when fewer than two of its admins may approve now.
+  - from: [approvals, twoAdmin]
+    to: breakGlassRunbook
+    how: link
+    label: Nav.breakGlassRunbook
+    source: apps/admin-console/src/components/approvals.tsx:98
   - from: frame:shell
     to: signOut
     how: user
     label: Nav.signOut
-    source: apps/admin-console/src/components/console-shell.tsx:162
+    source: apps/admin-console/src/components/console-shell.tsx:171
   - from: signOut
     to: realmEndSession
     how: auto
@@ -225,6 +288,16 @@ entries:
     source: apps/admin-console/src/server/console-auth.ts:214
 
 goals:
+  - id: admin-reaches-the-approvals
+    say: 'An admin sees the approval requests they filed, and those waiting for them, in one click'
+    page: approvals
+    for: [operatorAdmin, realmLocalAdmin]
+    within: 1
+  - id: admin-reaches-the-two-admin-rule
+    say: "An admin sees the realm's two-admin rule in one click"
+    page: twoAdmin
+    for: [operatorAdmin, realmLocalAdmin]
+    within: 1
   - id: admin-reaches-the-admins
     say: "An admin sees the realm's admins, and from when each may approve, in one click"
     page: admins
@@ -253,4 +326,6 @@ notModeled:
   - 'a realm-local admin opens /service-accounts only by its address: their navigation does not list it'
   - 'an operator-realm admin who picked another realm sees on /service-accounts that service accounts live in the
     operator realm, as the realm-local admin does'
+  - "the break-glass runbook is linked only where fewer than two of the realm's admins may approve now, and Approve
+    only on a request the admin may approve whose approval page the console may link"
   - 'the slot of the Sandbox/Live switch (ADM-06) in the shell, which nothing fills yet'

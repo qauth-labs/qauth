@@ -20,14 +20,16 @@ The app is a TanStack Start app that hydrates, on the developer portal's srvx en
 
 ## Pages
 
-| Path                | What it shows                                                                                                                                                                                                                                                                                                                    |
-| ------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `/signed-out`       | The signed-out page, with a button that starts the sign-in (`?failed=true`: after one that failed). With sign-in not set up (below) it says so and offers nothing.                                                                                                                                                               |
-| `/`                 | The overview: the realm the pages act on (`?realm=<id>`, an operator admin's pick), and whether it is the operator realm.                                                                                                                                                                                                        |
-| `/admins`           | The realm's admin accounts (`admins.list`): each one's kind, credentials, roles and where each applies, and from when it may approve another admin's request, in UTC. Add an admin, grant and remove a role, and delete an account that holds none.                                                                              |
-| `/admin-roles`      | The built-in roles, read-only, and the realm's custom roles (`adminRoles.list`) with the permission picker: create, edit, disable, enable and delete a custom role.                                                                                                                                                              |
-| `/service-accounts` | The operator realm's service accounts (`serviceAccounts.list`) with their roles, and the workload issuers (`admin.workloadIssuers`): create one with its public keys, grant it a role, disable, enable and delete it, and add or remove a workload issuer. On another realm it says service accounts live in the operator realm. |
-| `/server-info`      | The server info (`serverInfo.get`): the version, the deployment switches (read-only), the experimental features that are on, and empty states for the plugins and the role health. An admin of another realm than the operator realm is told it is not theirs.                                                                   |
+| Path                | What it shows                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| ------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `/signed-out`       | The signed-out page, with a button that starts the sign-in (`?failed=true`: after one that failed). With sign-in not set up (below) it says so and offers nothing.                                                                                                                                                                                                                                                                                                     |
+| `/`                 | The overview: the realm the pages act on (`?realm=<id>`, an operator admin's pick), and whether it is the operator realm.                                                                                                                                                                                                                                                                                                                                              |
+| `/approvals`        | The approval requests of the realm (`approvals.list`), in two tabs: the admin's own (`?tab=mine`, by `?status=`) and those waiting for their approval (`?tab=waiting`), under which come the other admins' requests the two-admin rule keeps them from approving, each with why. Each shows its operation as rendered when it was filed and the requester's note as quoted text. Approve opens the request's approval page; the requester withdraws a pending request. |
+| `/admins`           | The realm's admin accounts (`admins.list`): each one's kind, credentials, roles and where each applies, and from when it may approve another admin's request, in UTC. Add an admin, grant and remove a role, and delete an account that holds none.                                                                                                                                                                                                                    |
+| `/admin-roles`      | The built-in roles, read-only, and the realm's custom roles (`adminRoles.list`) with the permission picker: create, edit, disable, enable and delete a custom role.                                                                                                                                                                                                                                                                                                    |
+| `/two-admin`        | The realm's two-admin rule (`admin.twoAdminMandatoryOperations`): the security operations a second admin must approve, picked from `securityOperations.list`. It says before the review whether a change takes one admin (it only adds operations) or two (it removes any), and shows the admin API's preview.                                                                                                                                                         |
+| `/service-accounts` | The operator realm's service accounts (`serviceAccounts.list`) with their roles, and the workload issuers (`admin.workloadIssuers`): create one with its public keys, grant it a role, disable, enable and delete it, and add or remove a workload issuer. On another realm it says service accounts live in the operator realm.                                                                                                                                       |
+| `/server-info`      | The server info (`serverInfo.get`): the version, the deployment switches (read-only), the experimental features that are on, and empty states for the plugins and the role health. An admin of another realm than the operator realm is told it is not theirs.                                                                                                                                                                                                         |
 
 Every page under `src/routes/_signed-in` loads on the server alone (`src/server/console-data.ts`):
 the layout route reads the admin the session cookie names and their realm, and with no session, or
@@ -140,6 +142,31 @@ the preview read, so a realm changed since is refused, never overwritten.
   page first: a private key member is refused there and never sent.
 - The forms use native selects and checkboxes: React Aria's press handling adds a `<style>` element
   to the page, which the policy below (`style-src 'self'`) refuses.
+
+### Approvals and the two-admin rule
+
+The approvals and two-admin rule pages (#680, ADR-019 Decision 7, ADR-020 §4) load through
+`src/server/approvals.ts` and share `src/components/approvals.tsx`.
+
+- The console approves nothing. Approve links the request's approval page, the ceremony app's,
+  where the admin approves with a passkey; the page links it only over `https`, or `http` on a
+  loopback host.
+- A request's operation is shown as the admin API rendered it when the request was filed (its
+  `display`: a title and typed lines), never from its raw parameters; a closed request no longer
+  carries it. The requester's note is quoted text, never markup.
+- Withdrawing a request (`approvals.cancel`) shows its diff, then runs through the step-up: it
+  needs a sign-in of the last five minutes but no approval, and names the request's version as
+  the list read it (`If-Match: "<status>.<approvals given>"`), so a request that moved on since
+  is refused.
+- The two-admin rule's page says what a change takes before the review, by the rule's own
+  protection: only adding operations takes the admin's own approval; removing any takes a second
+  admin's too while the set holds any. The admin API's preview, which the diff shows, is what
+  decides.
+- Both pages warn when fewer than two admins may approve another admin's request on the realm
+  now, with a link to the break-glass runbook. The count reads `approvesFrom` from `admins.list`:
+  the realm's own admins, and on another realm the operator-realm admins whose grants cover it on
+  every realm or on that one. An operator-realm admin who approves on that realm alone is not
+  counted, so the warning may show where it could be spared, never the other way round.
 
 ## Request rules
 

@@ -8,8 +8,10 @@ import type { ConsoleView } from '../server/console-data';
 /** The console's sections, in the navigation's order. */
 export type ConsoleSection =
   | 'overview'
+  | 'approvals'
   | 'admins'
   | 'admin-roles'
+  | 'two-admin'
   | 'service-accounts'
   | 'server-info';
 
@@ -20,8 +22,11 @@ const SECTIONS: ReadonlyArray<{
   readonly operatorOnly: boolean;
 }> = [
   { id: 'overview', path: '/', operatorOnly: false },
+  // The approval requests, and the realm's two-admin rule (#680).
+  { id: 'approvals', path: '/approvals', operatorOnly: false },
   { id: 'admins', path: '/admins', operatorOnly: false },
   { id: 'admin-roles', path: '/admin-roles', operatorOnly: false },
+  { id: 'two-admin', path: '/two-admin', operatorOnly: false },
   // Service accounts live in the operator realm (#679).
   { id: 'service-accounts', path: '/service-accounts', operatorOnly: true },
   { id: 'server-info', path: '/server-info', operatorOnly: true },
@@ -32,10 +37,14 @@ function sectionName(t: Translator['t'], section: ConsoleSection): string {
   switch (section) {
     case 'overview':
       return t('admin.nav.overview');
+    case 'approvals':
+      return t('admin.nav.approvals');
     case 'admins':
       return t('admin.nav.admins');
     case 'admin-roles':
       return t('admin.nav.admin-roles');
+    case 'two-admin':
+      return t('admin.nav.two-admin');
     case 'service-accounts':
       return t('admin.nav.service-accounts');
     case 'server-info':

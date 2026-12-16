@@ -1,0 +1,332 @@
+# The realm's two-admin rule from the admin console (#680; ADR-019 Decision 7, ADR-020 §4): the two-admin rule page,
+# /two-admin, which shows the security operations the realm the pages act on makes two-admin and changes them through
+# the admin API's preview, the diff and the step-up.
+#
+# - Written with the console's code, so every state cites it (`source:`): the page
+#   (apps/admin-console/src/routes/_signed-in/two-admin.tsx), its loader (loadTwoAdminRule in
+#   apps/admin-console/src/server/approvals.ts), what a change takes and the approvers' warning
+#   (setChangeNeeds and ApproversNotice in apps/admin-console/src/components/approvals.tsx), ChangeReview
+#   (apps/admin-console/src/components/administration.tsx) and the preview the step-up function answers
+#   (previewOperation in apps/admin-console/src/components/step-up.tsx).
+# - The set is the realm's policy `admin.twoAdminMandatoryOperations`, changed with realms.policies.update. Its diff is
+#   the admin API's own (realms.policies.preview, through the step-up function's preview), and the save names the ETag
+#   the preview read: a realm changed since is refused, never overwritten.
+# - The rule protects itself (ADR-019 Decision 7): a change that only adds operations takes the admin's own approval;
+#   one that removes any takes a second admin's too. The page says which before it asks; the admin API decides it.
+# - The admin API and the step-up function are `external` effects: realms.get, securityOperations.list, admins.list
+#   and the policies' operations (#1320, #589) and their checks are the API's; the step-up dialog, its approval and
+#   the wait are flows/admin/settings-change and flows/admin/console-step-up.
+# - Exits are the page as it answers: its loader's answers are HTTP answers named `two_admin_page.<what it shows>` and
+#   `sign_in_required.<cause>`; a change's outcome is what the page says, named in camelCase.
+schema: delurio-graph/0
+kind: flow
+id: admin.two-admin
+status: captured
+title: Change which security operations need a second admin, from the admin console
+summary: >-
+  The two-admin rule page shows the realm's mandatory set, the security operations one admin cannot run alone, with
+  the setting's explanation, a link to its docs and a mark when it is not the default (none). Under it, a checkbox for
+  each security operation of the server, with its description and effects, and for any the set names that the server
+  no longer lists. As the admin ticks and unticks them, a line says what the change takes: one that only adds
+  operations takes their own approval; one that removes any takes a second admin's too. Review the change asks the
+  admin API for its preview and shows its diff; Save runs it through the step-up. A realm where fewer than two admins
+  may approve shows a warning that links the break-glass runbook.
+
+scope:
+  shows: "one opening of the console's two-admin rule page, and one change of the set made on it"
+  world: open # what is not drawn is not ruled out; only `outOfView` and `assertions` are binding
+  outOfView:
+    - "the console's gate and its read of the realm before the page's own loader runs (flows/admin/console-sign-in)"
+    - 'the step-up dialog, its note, the approval page and the wait for the decision (flows/admin/settings-change,
+      flows/admin/console-step-up, flows/core/approval); here they are the answers the page reads'
+    - "the admin API's own checks (#1320, #589): an operation id it does not know, the ETag of the policies, and the
+      second admin's approval a removal needs"
+    - 'which operation is ticked: the checkboxes change the page alone, and what the change takes (needs) stands for
+      them'
+
+context:
+  needs:
+    values: [none, one, two]
+    initial: any
+    say:
+      none: 'the operations ticked are the set as saved: nothing is changed yet'
+      one: "the change only adds operations: the admin's own approval is enough"
+      two: 'it removes an operation: a second admin must approve it too'
+  # Read by the screens alone (ui.yaml).
+  approvers:
+    values: [enough, few, unknown]
+    initial: any
+    say:
+      enough: "two or more of the realm's admins may approve another admin's request now"
+      few: 'fewer than two may'
+      unknown: "the admin may not read the realm's admins, so the console cannot count them"
+  retired:
+    values: [none, some]
+    initial: any
+    say:
+      none: 'the server lists every operation the set names'
+      some: 'the set names an operation the server no longer lists'
+
+guards:
+  changed: "needs != 'none'"
+
+effects:
+  undo: { set: { needs: none } }
+
+failures:
+  readingRule:
+    from: adminApi
+    signedOut: [session_ended, session_not_found, unauthorized]
+    refused: [forbidden, not_found]
+    failed: [server_error, network, timeout, undeclared_answer]
+  previewing:
+    from: stepUpFunction
+    refused: [forbidden, not_found, bad_request, server_error, bad_response, admin_api_unavailable]
+    session: [session_ended]
+    freshSignIn: [insufficient_user_authentication]
+    unanswered: [network, timeout]
+  steppingUp:
+    from: stepUpFunction
+    notRun:
+      [
+        denied,
+        cancelled,
+        expired,
+        consumed,
+        mismatch,
+        forbidden,
+        not_found,
+        bad_request,
+        conflict,
+        precondition_failed,
+        server_error,
+        bad_response,
+        insufficient_user_authentication,
+        session_ended,
+      ]
+
+# The main story: an admin adds an operation to the set, reviews the admin API's preview, and approves it.
+main:
+  given:
+    needs: one
+  events: [OPEN_PAGE, DONE, REVIEW, DONE, SAVE, DONE]
+
+initial: idle
+states:
+  idle:
+    title: Wait for the two-admin rule page to open
+    source: apps/admin-console/src/routes/_signed-in/two-admin.tsx:50
+    on:
+      OPEN_PAGE:
+        target: readingRule
+        say: "a signed-in admin opens the console's /two-admin"
+        source: apps/admin-console/src/routes/_signed-in/two-admin.tsx:51
+
+  readingRule:
+    title: Read the realm's two-admin rule through the admin API, as the admin
+    description: >-
+      realms.get on the realm the pages act on, for its policy admin.twoAdminMandatoryOperations; every security
+      operation of the server (securityOperations.list), page by page; and the realm's admins, to count those who may
+      approve now, where a refusal leaves the count unknown.
+    source: apps/admin-console/src/server/approvals.ts:302
+    invoke: { external: adminApi }
+    on:
+      DONE:
+        target: editing
+        say: 'the admin API answers the set and the operations'
+        source: apps/admin-console/src/server/approvals.ts:314
+      FAIL.signedOut:
+        target: sign_in_required.session_ended
+        say: 'the session ended, or the admin API refused its token with 401'
+        source: apps/admin-console/src/server/administration.ts:155
+      FAIL.refused:
+        target: two_admin_page.refused
+        say: "it refuses the realm with 403 for the admin's role or token, or 404 for a realm outside their grants"
+        source: apps/admin-console/src/server/administration.ts:157
+      FAIL.failed:
+        target: two_admin_page.failed
+        say: 'any other refusal or failure, logged by what it is'
+        source: apps/admin-console/src/server/administration.ts:158
+
+  editing:
+    title: Show the set, and let the admin pick the operations
+    description: >-
+      The approvers' warning when fewer than two admins may approve now; the rule in words; the set as saved, in its
+      setting row; and a checkbox for each security operation, ticked when the set names it. The line under them says
+      what the change takes. Review the change and Undo the changes wait until something changed.
+    source: apps/admin-console/src/routes/_signed-in/two-admin.tsx:207
+    on:
+      REVIEW:
+        target: previewing
+        guard: changed
+        say: 'the admin presses Review the change'
+        source: apps/admin-console/src/routes/_signed-in/two-admin.tsx:253
+      RESET:
+        target: editing
+        guard: changed
+        effect: [undo]
+        say: 'the admin presses Undo the changes: the boxes are ticked as the set is saved'
+        source: apps/admin-console/src/routes/_signed-in/two-admin.tsx:261
+
+  previewing:
+    title: Ask the step-up function for the change's preview
+    description: >-
+      The set as the boxes tick it, in the server's order and then the operations it no longer lists, as a change of
+      the realm's policies: the function asks the admin API's realms.policies.preview, which changes nothing and
+      answers the diff with the policies' ETag. While it is on its way, Review shows it is busy.
+    source: apps/admin-console/src/routes/_signed-in/two-admin.tsx:127
+    invoke: { external: stepUpFunction }
+    on:
+      DONE:
+        target: reviewing
+        say: "the function answers the admin API's preview"
+        source: apps/admin-console/src/routes/_signed-in/two-admin.tsx:147
+      FAIL.refused:
+        target: previewFailed
+        say: 'the function or the admin API refuses the preview, with its code'
+        source: apps/admin-console/src/routes/_signed-in/two-admin.tsx:143
+      FAIL.session:
+        target: previewFailed
+        say: 'the session ended'
+        source: apps/admin-console/src/routes/_signed-in/two-admin.tsx:135
+      FAIL.unanswered:
+        target: previewFailed
+        say: 'the console stops answering'
+        source: apps/admin-console/src/routes/_signed-in/two-admin.tsx:131
+      FAIL.freshSignIn:
+        target: signInAgain
+        say: 'the sign-in is older than five minutes'
+        source: apps/admin-console/src/routes/_signed-in/two-admin.tsx:139
+      FAIL.moved:
+        target: previewFailed
+        say: 'the preview read a rule another admin changed after the page loaded'
+        source: apps/admin-console/src/routes/_signed-in/two-admin.tsx:151
+
+  previewFailed:
+    title: Say the preview could not be had
+    description: >-
+      An error alert over the set: the refusal with its code, the session that ended, the console that stopped
+      answering, or a rule another admin changed since the page loaded, which the page does not review against the
+      set it shows. Nothing changed, and the boxes stay as ticked.
+    source: apps/admin-console/src/routes/_signed-in/two-admin.tsx:180
+    on:
+      REVIEW:
+        target: previewing
+        guard: changed
+        say: 'the admin presses Review the change again'
+        source: apps/admin-console/src/routes/_signed-in/two-admin.tsx:253
+      RESET:
+        target: previewFailed
+        guard: changed
+        effect: [undo]
+        say: 'the admin presses Undo the changes: the alert stays until the next review'
+        source: apps/admin-console/src/routes/_signed-in/two-admin.tsx:261
+
+  reviewing:
+    title: Review the change before saving it
+    description: >-
+      The admin API's own preview: the setting's row, the set before and after, marked as a security change, with
+      whether a second admin's approval is mandatory. The save names the ETag the preview read. Review and Undo wait
+      while the review is open.
+    source: apps/admin-console/src/routes/_signed-in/two-admin.tsx:182
+    on:
+      SAVE:
+        target: steppingUp
+        say: 'the admin presses Save changes: the step-up dialog opens, and its Continue files the approval'
+        source: apps/admin-console/src/components/administration.tsx:145
+      CANCEL:
+        target: editing
+        say: 'the admin presses Back to editing: nothing is sent, and the boxes stay as ticked'
+        source: apps/admin-console/src/routes/_signed-in/two-admin.tsx:186
+
+  steppingUp:
+    title: Run the change through the step-up
+    description: >-
+      The page's security operation posts realms.policies.update to the console's step-up function, which files its
+      approval; the admin approves it with a passkey on the approval page, and a second admin too where the change
+      removes an operation, and the change runs once.
+    source: apps/admin-console/src/components/administration.tsx:130
+    invoke: { external: stepUpFunction }
+    on:
+      DONE:
+        target: saved
+        say: "the change ran: the step-up function answers the admin API's answer"
+        source: apps/admin-console/src/components/administration.tsx:126
+      FAIL.notRun:
+        target: notMade
+        say: >-
+          the approval closed, the admin API refused the change (a realm's policies changed since the preview answer
+          412), the sign-in is older than five minutes, or the session ended
+        source: apps/admin-console/src/components/administration.tsx:151
+
+  notMade:
+    title: Say the change was not made
+    description: 'Under the diff, what the step-up answered. Nothing changed, and the diff stays.'
+    source: apps/admin-console/src/components/administration.tsx:151
+    on:
+      SAVE:
+        target: steppingUp
+        say: 'the admin presses Save changes again'
+        source: apps/admin-console/src/components/administration.tsx:145
+      CANCEL:
+        target: editing
+        say: 'the admin goes back'
+        source: apps/admin-console/src/routes/_signed-in/two-admin.tsx:186
+
+  # The outcome of a change, which takes the focus.
+
+  saved:
+    type: final
+    title: Say the two-admin rule was saved
+    source: apps/admin-console/src/routes/_signed-in/two-admin.tsx:179
+    response:
+      body:
+        outcome: 'saved: the setting row shows the set as saved, and the boxes are ticked as it is'
+
+  signInAgain:
+    type: final
+    title: Go to a fresh sign-in
+    description: "The page goes to the console's sign-in with ?fresh, which comes back to this page (flows/admin/console-sign-in)."
+    source: apps/admin-console/src/routes/_signed-in/two-admin.tsx:140
+    response:
+      body: { outcome: 'not previewed: the browser goes to the sign-in, and nothing changed' }
+
+  # The loader's answers.
+
+  two_admin_page.refused:
+    type: final
+    title: Tell an admin their role does not let them read the two-admin rule
+    source: apps/admin-console/src/routes/_signed-in/two-admin.tsx:75
+    response:
+      status: 200
+      headers:
+        Content-Type: text/html
+        Cache-Control: no-store
+      body: "the two-admin rule page with the notice that their role does not let them read the realm's two-admin rule"
+
+  two_admin_page.failed:
+    type: final
+    title: Say the two-admin rule could not be read
+    source: apps/admin-console/src/routes/_signed-in/two-admin.tsx:75
+    response:
+      status: 200
+      headers:
+        Content-Type: text/html
+        Cache-Control: no-store
+      body: "the two-admin rule page with an error alert, and the admin API's trace id to quote when it gave one"
+
+  sign_in_required.session_ended:
+    type: final
+    title: Send a browser whose session ended to the signed-out page
+    source: apps/admin-console/src/server/administration.ts:155
+    response:
+      status: 307
+      headers:
+        Location: /signed-out
+        Cache-Control: no-store
+
+assertions:
+  - id: nothing-previewed-unchanged
+    never: "state in ['previewing', 'reviewing', 'steppingUp'] and needs == 'none'"
+    say: 'A set the admin did not change is never previewed nor saved'
+    source: apps/admin-console/src/routes/_signed-in/two-admin.tsx:251
