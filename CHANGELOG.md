@@ -9,6 +9,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **The admin console changes how an account signs in and recovers**
+  ([#682], ADR-019 Decision 7, ADR-020 §3). An account's page has two tabs:
+  the overview, and `?tab=credentials`, which shows its sign-in methods,
+  recovery codes, set-up or reset link, email address and enterprise
+  subjects. It removes a passkey, the authenticator app or the recovery
+  codes and unlinks an upstream, wallet or enterprise account, each behind a
+  confirmation, its diff and the step-up; it mails a link to the account's
+  own contact address (a write, which the console's step-up function now
+  runs) or copies a one-time link, shown once and only to the admin who
+  copied it; it changes the account's email address; and it links an
+  enterprise ID-JAG subject ([#432]) for an issuer the server trusts. No
+  admin sets or removes a password, and nothing links an upstream or wallet
+  account. The tab is registered in the UI checks, an end-to-end test
+  removes an authenticator app through its diff and a passkey approval, and
+  graphs draw each change.
+
 - **The admin console lists, invites, edits, disables and deletes a realm's
   users** ([#681], ADR-020 §3). `/users` lists the accounts of the realm the
   pages act on, newest first, with a search box (names, sign-in address,
