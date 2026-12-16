@@ -32,7 +32,7 @@ import {
   pageAccountConsentsForAdmin,
   pageAccountSessionsForAdmin,
   pageLinkedAccountsForAdmin,
-  requireAccount,
+  requireEndableAccount,
 } from './account-data';
 import { ACCOUNT_DATA_OPERATION_IDS } from './account-data-operations';
 import { changeOf } from './credential-routes';
@@ -210,8 +210,8 @@ export function accountDataRoutes(fastify: FastifyInstance): void {
         ...common,
         summary: 'End one session of an account',
         description:
-          "Ends one session of the account (#699): its cookie signs nothing in any longer, its unredeemed authorization codes are spent, the refresh tokens its sign-in opened are revoked, and each client it signed in to with a backchannel_logout_uri is queued a logout token, in the same transaction. The account's other sessions stay. Recorded as user.session_revoked with the reason admin_revoked. A write, which takes one grant of access away, needing users.write. A session that is not the account's, or has ended, is 404, and so is an account the realm does not hold. It takes no body, or an empty object.",
-        'x-qauth-errors': [400, 401, 403, 404],
+          "Ends one session of the account (#699): its cookie signs nothing in any longer, its unredeemed authorization codes are spent, the refresh tokens its sign-in opened are revoked, and each client it signed in to with a backchannel_logout_uri is queued a logout token, in the same transaction. The account's other sessions stay. Recorded as user.session_revoked with the reason admin_revoked. A write, which takes one grant of access away, needing users.write. A session that is not the account's, or was ended already, is 404, and so is an account the realm does not hold. An account that holds an admin grant is refused 409: an admin is signed out through users.sessions.revokeAll, which needs an approval. It takes no body, or an empty object.",
+        'x-qauth-errors': [400, 401, 403, 404, 409],
         params: sessionParams,
         body: emptyBody('AdminUserSessionDeleteRequest'),
         response: { 204: z.null().meta({ description: 'The session ended.' }) },
@@ -222,10 +222,9 @@ export function accountDataRoutes(fastify: FastifyInstance): void {
       const realmId = caller.targetRealm.id;
       const { userId, sessionId } = request.params;
       const tx = adminTransaction(request);
-      const repositories = request.server.repositories;
-      await requireAccount(request.server, realmId, userId, tx);
+      await requireEndableAccount(request.server, realmId, userId, tx);
       // Only this account's session: another's is left as if the realm held none.
-      const ended = await repositories.sessions.revoke(
+      const ended = await request.server.repositories.sessions.revoke(
         realmId,
         sessionId,
         ADMIN_SESSION_REASON,
@@ -237,13 +236,13 @@ export function accountDataRoutes(fastify: FastifyInstance): void {
       // logout-only session's are linked to it (#1144), as the owner's own
       // end of a session finds them (`helpers/account-sessions.ts`). The
       // revocation spent the session's codes already.
-      await repositories.refreshTokens.revokeFamiliesOfSignIns(
+      await request.server.repositories.refreshTokens.revokeFamiliesOfSignIns(
         userId,
         [ended.session.authTime],
         SESSION_ENDED_REVOKE_REASON,
         tx
       );
-      await repositories.refreshTokens.revokeFamiliesOfSession(
+      await request.server.repositories.refreshTokens.revokeFamiliesOfSession(
         userId,
         ended.session.id,
         SESSION_ENDED_REVOKE_REASON,
@@ -295,13 +294,16 @@ export function accountDataRoutes(fastify: FastifyInstance): void {
       const caller = requestAdminCaller(request);
       const context = changeOf(request, operations.sessionsRevokeAll);
       const { realmId, userId, tx } = context;
-      const repositories = request.server.repositories;
       // Locked, and the version the call was approved against (412 otherwise).
       await lockedAccount(request, context);
       // Codes first, so none redeemed meanwhile opens a family after the revoke.
-      await repositories.authorizationCodes.invalidateForUser(userId, tx);
-      await repositories.refreshTokens.revokeAllForUser(userId, ADMIN_SIGN_OUT_REVOKE_REASON, tx);
-      const ended = await repositories.sessions.revokeForUser(
+      await request.server.repositories.authorizationCodes.invalidateForUser(userId, tx);
+      await request.server.repositories.refreshTokens.revokeAllForUser(
+        userId,
+        ADMIN_SIGN_OUT_REVOKE_REASON,
+        tx
+      );
+      const ended = await request.server.repositories.sessions.revokeForUser(
         realmId,
         userId,
         ADMIN_SESSION_REASON,
@@ -378,8 +380,8 @@ export function accountDataRoutes(fastify: FastifyInstance): void {
         ...common,
         summary: 'Revoke one consent of an account',
         description:
-          "Revokes one of the account's consents (#699): the client's unredeemed authorization codes and refresh tokens for the account are revoked in the same transaction, and the client asks for consent again at its next authorization request. Recorded as consent.revoked, with the admin as its actor. A write, which takes one grant of access away, needing users.write. A consent that is not the account's, or is no longer active, is 404, and so is an account the realm does not hold. It takes no body, or an empty object.",
-        'x-qauth-errors': [400, 401, 403, 404],
+          "Revokes one of the account's consents (#699): the client's unredeemed authorization codes and refresh tokens for the account are revoked in the same transaction, and the client asks for consent again at its next authorization request. Recorded as consent.revoked, with the admin as its actor. A write, which takes one grant of access away, needing users.write. A consent that is not the account's, or is no longer active, is 404, and so is an account the realm does not hold. An account that holds an admin grant is refused 409, as its sessions are. It takes no body, or an empty object.",
+        'x-qauth-errors': [400, 401, 403, 404, 409],
         params: consentParams,
         body: emptyBody('AdminUserConsentDeleteRequest'),
         response: { 204: z.null().meta({ description: 'The consent is revoked.' }) },
@@ -390,7 +392,7 @@ export function accountDataRoutes(fastify: FastifyInstance): void {
       const realmId = caller.targetRealm.id;
       const { userId, consentId } = request.params;
       const tx = adminTransaction(request);
-      await requireAccount(request.server, realmId, userId, tx);
+      await requireEndableAccount(request.server, realmId, userId, tx);
       const revoked = await revokeConsentForUser(
         request.server,
         request,

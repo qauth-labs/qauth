@@ -9081,7 +9081,7 @@
       "delete": {
         "operationId": "users.sessions.delete",
         "summary": "End one session of an account",
-        "description": "Ends one session of the account (#699): its cookie signs nothing in any longer, its unredeemed authorization codes are spent, the refresh tokens its sign-in opened are revoked, and each client it signed in to with a backchannel_logout_uri is queued a logout token, in the same transaction. The account's other sessions stay. Recorded as user.session_revoked with the reason admin_revoked. A write, which takes one grant of access away, needing users.write. A session that is not the account's, or has ended, is 404, and so is an account the realm does not hold. It takes no body, or an empty object.",
+        "description": "Ends one session of the account (#699): its cookie signs nothing in any longer, its unredeemed authorization codes are spent, the refresh tokens its sign-in opened are revoked, and each client it signed in to with a backchannel_logout_uri is queued a logout token, in the same transaction. The account's other sessions stay. Recorded as user.session_revoked with the reason admin_revoked. A write, which takes one grant of access away, needing users.write. A session that is not the account's, or was ended already, is 404, and so is an account the realm does not hold. An account that holds an admin grant is refused 409: an admin is signed out through users.sessions.revokeAll, which needs an approval. It takes no body, or an empty object.",
         "requestBody": {
           "required": false,
           "content": {
@@ -9168,6 +9168,16 @@
           },
           "404": {
             "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
             "content": {
               "application/problem+json": {
                 "schema": {
@@ -9544,7 +9554,7 @@
       "delete": {
         "operationId": "users.consents.delete",
         "summary": "Revoke one consent of an account",
-        "description": "Revokes one of the account's consents (#699): the client's unredeemed authorization codes and refresh tokens for the account are revoked in the same transaction, and the client asks for consent again at its next authorization request. Recorded as consent.revoked, with the admin as its actor. A write, which takes one grant of access away, needing users.write. A consent that is not the account's, or is no longer active, is 404, and so is an account the realm does not hold. It takes no body, or an empty object.",
+        "description": "Revokes one of the account's consents (#699): the client's unredeemed authorization codes and refresh tokens for the account are revoked in the same transaction, and the client asks for consent again at its next authorization request. Recorded as consent.revoked, with the admin as its actor. A write, which takes one grant of access away, needing users.write. A consent that is not the account's, or is no longer active, is 404, and so is an account the realm does not hold. An account that holds an admin grant is refused 409, as its sessions are. It takes no body, or an empty object.",
         "requestBody": {
           "required": false,
           "content": {
@@ -9631,6 +9641,16 @@
           },
           "404": {
             "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
             "content": {
               "application/problem+json": {
                 "schema": {

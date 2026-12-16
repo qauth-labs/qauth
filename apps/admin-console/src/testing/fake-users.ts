@@ -960,7 +960,7 @@ export function createFakeUsers(options: FakeUsersOptions): FakeUsers {
   /**
    * A request on the account's sessions, consents, linked accounts or export (#699), or
    * `undefined`. An account the realm does not hold is 404, as is a session or a consent that is
-   * not the account's. The sign-out everywhere refuses its classification (the account's version,
+   * not the account's; an admin's session or consent is not ended by a write (409). The sign-out everywhere refuses its classification (the account's version,
    * 428 or 412) before it asks an approval, as the admin API does.
    */
   function dataRoute(
@@ -1010,6 +1010,8 @@ export function createFakeUsers(options: FakeUsersOptions): FakeUsers {
       return write('users.sessions.delete', () => {
         if (user === undefined) return missing();
         if (!emptyBody(body)) return problem(400, 'invalid_request', 'Bad Request');
+        // An admin is signed out by the security operation alone.
+        if (user.admin) return problem(409, 'administrator_sessions', 'Conflict');
         const live = held(sessions);
         const index = live.findIndex((entry) => entry.sessionId === subId);
         if (index === -1) return missing();
@@ -1026,6 +1028,7 @@ export function createFakeUsers(options: FakeUsersOptions): FakeUsers {
       return write('users.consents.delete', () => {
         if (user === undefined) return missing();
         if (!emptyBody(body)) return problem(400, 'invalid_request', 'Bad Request');
+        if (user.admin) return problem(409, 'administrator_sessions', 'Conflict');
         const active = held(consents);
         const index = active.findIndex((entry) => entry.id === subId);
         if (index === -1) return missing();

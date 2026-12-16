@@ -25,6 +25,7 @@ import {
   pageAccountConsentsForAdmin,
   pageAccountSessionsForAdmin,
   pageLinkedAccountsForAdmin,
+  requireEndableAccount,
   USER_EXPORT_FORMAT,
 } from './account-data';
 import {
@@ -351,6 +352,7 @@ function serverWith(options: {
   readonly sessions?: ReturnType<typeof sessionRow>[];
   readonly consents?: ReturnType<typeof consentRow>[];
   readonly credentials?: Record<string, unknown>[];
+  readonly adminGrants?: { readonly revokedAt: Date | null }[];
 }) {
   const calls: { readonly method: string; readonly args: unknown[] }[] = [];
   const record =
@@ -366,6 +368,9 @@ function serverWith(options: {
         findById: record('users.findById', () =>
           options.user === false ? undefined : { id: USER }
         ),
+      },
+      adminGrants: {
+        listByUser: record('adminGrants.listByUser', () => options.adminGrants ?? []),
       },
       sessions: {
         listLiveForUser: record('sessions.listLiveForUser', (...args: never[]) => {
@@ -435,6 +440,28 @@ function expectEveryCallInTransaction(calls: readonly { method: string; args: un
   expect(calls.length).toBeGreaterThan(0);
   for (const call of calls) expect(call.args, call.method).toContain(TX);
 }
+
+describe('the account a write ends a session or a consent of (#699)', () => {
+  it('is the realm’s, and holds no live admin grant', async () => {
+    const plain = serverWith({});
+    await expect(requireEndableAccount(plain.server, REALM, USER, TX)).resolves.toBeUndefined();
+    expectEveryCallInTransaction(plain.calls);
+
+    const missing = serverWith({ user: false });
+    await expect(requireEndableAccount(missing.server, REALM, USER, TX)).rejects.toBeInstanceOf(
+      NotFoundError
+    );
+
+    const administrator = serverWith({ adminGrants: [{ revokedAt: null }] });
+    await expect(
+      requireEndableAccount(administrator.server, REALM, USER, TX)
+    ).rejects.toMatchObject({ statusCode: 409, refusal: 'administrator_sessions' });
+
+    // A revoked grant leaves an account an admin no longer.
+    const former = serverWith({ adminGrants: [{ revokedAt: new Date('2026-11-01T00:00:00Z') }] });
+    await expect(requireEndableAccount(former.server, REALM, USER, TX)).resolves.toBeUndefined();
+  });
+});
 
 describe('an account’s sessions in the admin API (#699)', () => {
   const page = {

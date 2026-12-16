@@ -6,6 +6,7 @@ import { z } from 'zod';
 import { readPage } from '../../api-conventions/cursor';
 import type { Page } from '../../api-conventions/paging';
 import { rfc3339 } from '../../api-conventions/time';
+import { AccountAdministrationConflictError } from '../../helpers/account-administration-errors';
 import { clientDisplay, type ClientDisplaySource } from '../../helpers/client-display';
 import {
   type ConsentTransaction,
@@ -202,6 +203,31 @@ export async function requireAccount(
 ): Promise<void> {
   if ((await server.repositories.users.findById(realmId, userId, tx)) === undefined) {
     throw new NotFoundError('User', userId);
+  }
+}
+
+/**
+ * The account `userId` of the realm, read in `tx`, as one of its sessions or
+ * consents is ended by a write: an account that holds a live admin grant is
+ * refused, as its switch and its credentials are (#1322, #1323). A write would
+ * let an admin with `users.write` alone sign a more trusted admin out with no
+ * approval; an admin is signed out by `users.sessions.revokeAll`, a security
+ * operation. A grant whose custom role is disabled counts, as the account's
+ * state counts it.
+ *
+ * @throws NotFoundError when the realm holds no such account
+ * @throws AccountAdministrationConflictError `administrator_sessions` for an admin's account
+ */
+export async function requireEndableAccount(
+  server: DataServer,
+  realmId: string,
+  userId: string,
+  tx: DataTransaction
+): Promise<void> {
+  await requireAccount(server, realmId, userId, tx);
+  const grants = await server.repositories.adminGrants.listByUser(realmId, userId, tx);
+  if (grants.some((grant) => grant.revokedAt === null)) {
+    throw new AccountAdministrationConflictError('administrator_sessions');
   }
 }
 

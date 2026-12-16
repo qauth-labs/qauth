@@ -507,6 +507,26 @@ describe('an account’s sessions, consents, linked accounts and export (#699, r
     expect(await sessionRow(other.id)).toMatchObject({ revoked_at: null });
   });
 
+  it('refuses with 409 a write that ends an admin’s session or consent: an admin is signed out by the security operation', async () => {
+    const realm = await defaultRealm();
+    const target = await adminWith('viewer', READ_SCOPES);
+    const live = await session(realm.id, target.userId, []);
+    const reports = await client(realm.id);
+    const granted = await consent(realm.id, target.userId, reports.id);
+    const writer = await adminWith('security-admin', WRITE_SCOPES);
+    const base = accountPath(realm.id, target.userId);
+
+    const ended = await send('DELETE', `${base}/sessions/${live.id}`, writer.token);
+    expect(ended.statusCode, ended.body).toBe(409);
+    expect(await sessionRow(live.id)).toMatchObject({ revoked_at: null });
+    const revoked = await send('DELETE', `${base}/consents/${granted.id}`, writer.token);
+    expect(revoked.statusCode, revoked.body).toBe(409);
+    const listed = await send('GET', `${base}/consents`, writer.token);
+    expect(listed.json<{ items: { id: string }[] }>().items.map((item) => item.id)).toEqual([
+      granted.id,
+    ]);
+  });
+
   it('signs an account out everywhere with qauth:admin:security once approved, against the account’s version', async () => {
     const realm = await defaultRealm();
     const userId = await passwordAccount();
@@ -668,6 +688,16 @@ describe('an account’s sessions, consents, linked accounts and export (#699, r
       const response = await send(method, url, editor.token);
       expect(response.statusCode, `${method} ${url}: ${response.body}`).toBe(404);
     }
+    // The sign-out everywhere, with the permission it needs: not found before any approval.
+    const security = await adminWith('security-admin', SECURITY_SCOPES);
+    const signOut = await send(
+      'POST',
+      `${base}/sessions/revoke-all`,
+      security.token,
+      {},
+      { 'if-match': '"any"' }
+    );
+    expect(signOut.statusCode, signOut.body).toBe(404);
     // A session and a consent of another account of this realm are not found either.
     const ownUser = await passwordAccount();
     const ownBase = accountPath(realm.id, ownUser);
