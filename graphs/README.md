@@ -264,6 +264,12 @@ had a form for a flow with no screen (0.23.0), so they do not meet it. `graphs:c
 schema findings from `bindings-baseline.sarif` and fails every other finding; #565 rewrites the
 bindings and deletes the file.
 
+`delurio.baseline.sarif` holds the same 412 findings for delurio's panel. The panel checks a folder
+with `--strict` before it makes a draft from it, and it reads that file as the folder's baseline, as
+`delurio check --baseline` does. `@delurio/cli` 0.25.0 wrote it with
+`delurio check graphs --strict --no-app --format sarif --output graphs/delurio.baseline.sarif`, so
+it also lists that version's 27 warnings. #565 deletes it too.
+
 ## Writing a graph
 
 A flow's pull request does not merge without its graph (ADR-021 Decision 4). The rules each graph
