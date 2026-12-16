@@ -151,6 +151,8 @@ export function RolesTab({
         </Heading>
         {access.roles === null ? (
           <Text>{t('admin.users.roles.unreadable')}</Text>
+        ) : access.roles.length === 0 ? (
+          <Text>{t('admin.users.roles.realm-none')}</Text>
         ) : offered.length === 0 ? (
           <Text>{t('admin.users.roles.all-held')}</Text>
         ) : (
@@ -243,6 +245,7 @@ export function GroupsTab({
       memberOf={memberOf}
       offered={offered}
       unreadable={access.groups === null}
+      realmHasNone={access.groups?.length === 0}
       rolesThrough={rolesThrough}
       carriedBy={carriedBy}
       href={href}
@@ -256,6 +259,7 @@ function GroupsTabBody({
   memberOf,
   offered,
   unreadable,
+  realmHasNone,
   rolesThrough,
   carriedBy,
   href,
@@ -265,6 +269,8 @@ function GroupsTabBody({
   readonly memberOf: AdminSchemas.AdminAccountAccess['groups'];
   readonly offered: readonly AdminSchemas.AdminGroup[];
   readonly unreadable: boolean;
+  /** Whether the realm holds no group at all. */
+  readonly realmHasNone: boolean;
   readonly rolesThrough: (groupId: string) => readonly AdminSchemas.AdminHeldRole[];
   readonly carriedBy: (groupId: string) => readonly AdminSchemas.AdminRealmRoleReference[] | null;
   readonly href: (path: string) => string;
@@ -327,6 +333,8 @@ function GroupsTabBody({
         </Heading>
         {unreadable ? (
           <Text>{t('admin.users.groups.unreadable')}</Text>
+        ) : realmHasNone ? (
+          <Text>{t('admin.users.groups.realm-none')}</Text>
         ) : offered.length === 0 ? (
           <Text>{t('admin.users.groups.all-joined')}</Text>
         ) : (

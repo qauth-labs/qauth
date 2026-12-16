@@ -84,12 +84,18 @@ export const SUPPORT_ROLE_ID = 'f1000000-0000-4000-8000-000000000001';
 export const BILLING_ROLE_ID = 'f1000000-0000-4000-8000-000000000002';
 /** The client role `editor` of the operator realm's client `docs-app`. */
 export const EDITOR_ROLE_ID = 'f1000000-0000-4000-8000-000000000003';
-/** Acme's realm role `analyst`, which no account holds and no group carries. */
+/** Acme's realm role `analyst`, which no account holds; Acme's group `Auditors` carries it. */
 export const ANALYST_ROLE_ID = 'f1000000-0000-4000-8000-000000000011';
 /** The operator realm's group `Support team`: Grace is its member, and it carries two roles. */
 export const SUPPORT_GROUP_ID = 'f2000000-0000-4000-8000-000000000001';
 /** The operator realm's default group `Everyone`, which every new account joins. */
 export const EVERYONE_GROUP_ID = 'f2000000-0000-4000-8000-000000000002';
+/**
+ * Acme's group `Auditors`, which carries `analyst` and has no member. Its name sorts before every
+ * group a check creates on Acme, so the group picker of an Acme account's Groups tab shows it first,
+ * whatever the checks created since.
+ */
+export const AUDITORS_GROUP_ID = 'f2000000-0000-4000-8000-000000000011';
 
 /** The clients of each realm a client role may name, by the realm's place. */
 const CLIENTS = { operator: ['docs-app'], tenant: ['acme-portal'] } as const;
@@ -239,6 +245,19 @@ export function createFakeRolesGroups(options: FakeRolesGroupsOptions): FakeRole
       roleIds: [],
       members: [],
       version: 1,
+      createdAt: SEEDED,
+      updatedAt: SEEDED,
+    },
+    {
+      id: AUDITORS_GROUP_ID,
+      realmId: tenantRealmId,
+      name: 'Auditors',
+      description: null,
+      attributes: {},
+      isDefault: false,
+      roleIds: [ANALYST_ROLE_ID],
+      members: [],
+      version: 2,
       createdAt: SEEDED,
       updatedAt: SEEDED,
     },

@@ -4707,6 +4707,14 @@
     "message": "It holds every role of the realm directly.",
     "description": "Shown when an account holds every role of the realm directly."
   },
+  "admin.users.roles.realm-none": {
+    "message": "The realm has no roles yet. Create one on the roles page first.",
+    "description": "Shown in place of a role picker when the realm holds no role."
+  },
+  "admin.users.groups.realm-none": {
+    "message": "The realm has no groups yet. Create one on the groups page first.",
+    "description": "Shown in place of the group picker on an account's Groups tab when the realm holds no group."
+  },
   "admin.users.roles.unreadable": {
     "message": "The console could not read the realm's roles, so it offers none to assign.",
     "description": "Shown when the role picker could not read the realm's roles."

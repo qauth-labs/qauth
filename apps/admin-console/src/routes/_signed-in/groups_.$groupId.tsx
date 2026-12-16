@@ -367,6 +367,8 @@ function GroupScreen({ data, view }: { readonly data: ShownGroup; readonly view:
         )}
         {data.roles === null ? (
           <Text>{t('admin.groups.roles.unreadable')}</Text>
+        ) : data.roles.length === 0 ? (
+          <Text>{t('admin.users.roles.realm-none')}</Text>
         ) : offered.length === 0 ? (
           <Text>{t('admin.groups.roles.all-carried')}</Text>
         ) : (

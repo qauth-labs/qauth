@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 import { csrfValue } from './server/csrf';
 import { userTabOf } from './server/users';
-import { OPERATOR_REALM_ID, TENANT_REALM_ID } from './testing/fake-operator-realm';
+import { EMPTY_REALM_ID, OPERATOR_REALM_ID, TENANT_REALM_ID } from './testing/fake-operator-realm';
 import {
   ANALYST_ROLE_ID,
   BILLING_ROLE_ID,
@@ -216,8 +216,8 @@ describe('the groups page', () => {
     expect(html).toContain(`href="/groups/${EVERYONE_GROUP_ID}"`);
     expect(html).toContain('billing, support');
     expect(html).toContain(en.t('admin.groups.default.yes'));
-    // Acme holds no group yet.
-    expect(await page(`/groups?realm=${TENANT_REALM_ID}`)).toContain(
+    // Globex holds no group yet.
+    expect(await page(`/groups?realm=${EMPTY_REALM_ID}`)).toContain(
       en.t('admin.groups.empty.heading')
     );
   });
