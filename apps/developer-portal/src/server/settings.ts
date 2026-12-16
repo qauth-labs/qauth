@@ -192,7 +192,7 @@ export function readPortalSettings(
 }
 
 /**
- * The portal settings removed in 0.3.0 (#710), each with what replaces it.
+ * The portal settings removed in 0.3.1 (#710), each with what replaces it.
  * The configuration registry lists them as removed too, which the auth server
  * refuses; the portal, which does not load the registry, refuses them itself,
  * so a deployment never runs believing a session lifetime it set still holds.
@@ -221,7 +221,7 @@ export function refuseRemovedPortalSettings(
     set
       .map(
         (name) =>
-          `${name} was removed in 0.3.0 and is set. ${REMOVED_PORTAL_SETTINGS[name]} Unset ${name}.`
+          `${name} was removed in 0.3.1 and is set. ${REMOVED_PORTAL_SETTINGS[name]} Unset ${name}.`
       )
       .join(' ')
   );

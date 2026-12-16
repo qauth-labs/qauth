@@ -557,7 +557,7 @@ services:
       PORTAL_CLIENT_KEY_FILE:
       PORTAL_URL:
       PORTAL_CLIENT_ID: ${SYSTEM_CLIENT_ID:-system}
-      # Removed in 0.3.0 (#710) and forwarded only so that a value left in
+      # Removed in 0.3.1 (#710) and forwarded only so that a value left in
       # .env stops the portal with a message naming what replaces it, instead
       # of being dropped here unnoticed. Blank is unset.
       PORTAL_SESSION_SECRET:

@@ -27,7 +27,7 @@ export const DEVELOPER_PORTAL_KEYS = defineKeys([
     digest: 'node',
     owner: 'developer-portal',
     default: null,
-    since: '0.3.0',
+    since: '0.3.1',
     docs: 'The issuer of the realm the developer portal signs developers in to, exactly as its discovery document names it, an `https` URL or `http` on a loopback host; set it with `PORTAL_CLIENT_KEY_FILE` and `PORTAL_URL`, or none of the three, and without them the portal signs nobody in and its sign-in page says so.',
   },
   {
@@ -37,7 +37,7 @@ export const DEVELOPER_PORTAL_KEYS = defineKeys([
     digest: 'node',
     owner: 'developer-portal',
     default: 'system',
-    since: '0.3.0',
+    since: '0.3.1',
     docs: "The `client_id` the developer portal signs in as: the system client, so the same value as the auth server's `SYSTEM_CLIENT_ID`.",
   },
   {
@@ -47,7 +47,7 @@ export const DEVELOPER_PORTAL_KEYS = defineKeys([
     digest: 'node',
     owner: 'key-custody',
     default: null,
-    since: '0.3.0',
+    since: '0.3.1',
     docs: "The file that holds the developer portal's client key, the private JWK with its `alg` whose public half the system client's row names, which signs the portal's client assertions (`private_key_jwt`) at the token and revocation endpoints; the file is a secret, its path is not.",
   },
   {
@@ -57,7 +57,7 @@ export const DEVELOPER_PORTAL_KEYS = defineKeys([
     digest: 'node',
     owner: 'developer-portal',
     default: null,
-    since: '0.3.0',
+    since: '0.3.1',
     docs: "The developer portal's public origin, such as `https://portal.example.com`, with no path: its callback is `<origin>/auth/callback` and a sign-out returns to `<origin>/login`, both of which the system client's row must list.",
   },
   {

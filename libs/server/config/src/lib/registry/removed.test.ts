@@ -143,7 +143,7 @@ describe('the developer portal session settings (#710)', () => {
     'refuses %s, naming what the portal does now',
     (name) => {
       const refuse = () => refuseRemovedKeys({ [name]: 'set' });
-      expect(refuse).toThrow(`${name} was removed in 0.3.0 and is set.`);
+      expect(refuse).toThrow(`${name} was removed in 0.3.1 and is set.`);
       expect(refuse).toThrow('developer portal');
       expect(refuse).toThrow(`Unset ${name}.`);
     }

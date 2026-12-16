@@ -115,7 +115,7 @@ describe('refuseRemovedPortalSettings (#710)', () => {
     'refuses %s, naming what replaces it',
     (name) => {
       const refuse = () => refuseRemovedPortalSettings({ [name]: '900' });
-      expect(refuse).toThrow(`${name} was removed in 0.3.0 and is set.`);
+      expect(refuse).toThrow(`${name} was removed in 0.3.1 and is set.`);
       expect(refuse).toThrow(`Unset ${name}.`);
     }
   );
