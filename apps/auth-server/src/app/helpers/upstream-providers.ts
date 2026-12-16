@@ -165,7 +165,9 @@ async function oidcContext(
 }
 
 /** The AuthMethod plugins this process loaded; none on a process that loads none. */
-function installedPlugins(fastify: UpstreamProviderServer): AuthMethodPluginRuntime['installed'] {
+function installedPlugins(
+  fastify: Pick<UpstreamProviderServer, 'authMethodPlugins'>
+): AuthMethodPluginRuntime['installed'] {
   return (fastify.authMethodPlugins as AuthMethodPluginRuntime | undefined)?.installed ?? [];
 }
 
@@ -222,6 +224,35 @@ export function upstreamProviderCatalog(fastify: UpstreamProviderServer): Upstre
       });
     },
   });
+}
+
+/**
+ * The name of each upstream provider type the realm knows, as a button shows
+ * it, switched on or off, hidden or listed: its generic OpenID Connect
+ * providers' display names, read in `tx`, and the names of the AuthMethod
+ * plugins this process holds (#699). An admin's list of an account's linked
+ * accounts names each link's provider by it; a type it does not hold, such
+ * as a provider since removed, is left out, and the list shows the type.
+ */
+export async function upstreamProviderNames(
+  fastify: Pick<UpstreamProviderServer, 'repositories' | 'authMethodPlugins'>,
+  realmId: string,
+  tx?: Parameters<FastifyInstance['repositories']['realmUpstreamProviders']['listByRealm']>[1]
+): Promise<ReadonlyMap<string, string>> {
+  const names = new Map<string, string>();
+  for (const plugin of installedPlugins(fastify)) {
+    const name = buttonName(plugin.method.display.name);
+    if (showable(name)) names.set(plugin.type, name);
+  }
+  const rows =
+    tx === undefined
+      ? await fastify.repositories.realmUpstreamProviders.listByRealm(realmId)
+      : await fastify.repositories.realmUpstreamProviders.listByRealm(realmId, tx);
+  for (const row of rows) {
+    const name = buttonName(row.displayName);
+    if (showable(name)) names.set(row.type, name);
+  }
+  return names;
 }
 
 /** The sign-in engine's provider directory (#639): the realm's listed providers. */

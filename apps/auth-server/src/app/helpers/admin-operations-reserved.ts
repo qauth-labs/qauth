@@ -1171,6 +1171,12 @@ export const RESERVED_OPERATIONS: readonly ReservedOperation[] = Object.freeze([
     'Revoke every session and refresh-token family of a client.'
   ),
   reserve(
+    'users.sessions.revokeAll',
+    ['bulk-revocation'],
+    `${ADR_020}, #699`,
+    'Sign an account out everywhere: end every session of the account and revoke its refresh tokens.'
+  ),
+  reserve(
     'realms.sessions.revokeAll',
     ['bulk-revocation'],
     `${ADR_020}, #550`,

@@ -8,6 +8,11 @@ import { OPERATOR_VERIFICATION_METHODS } from '@qauth-labs/shared-validation';
 import type { FastifyRequest } from 'fastify';
 import { describe, expect, it, vi } from 'vitest';
 
+// The routes name clients by the display rules (#699), whose badge window is a setting.
+vi.mock('../../../config/env', () => ({
+  env: { DYNAMIC_CLIENT_BADGE_DAYS: 30, SESSION_COOKIE_TTL: 86_400, NODE_ENV: 'test' },
+}));
+
 import { AccountDeletionConflictError } from '../../helpers/account-deletion-errors';
 import { AccountVerificationConflictError } from '../../helpers/account-verification-errors';
 import { OPERATION_REGISTRY } from '../../helpers/admin-operations';
@@ -722,6 +727,14 @@ describe('the account routes in the admin OpenAPI document (#1052)', () => {
         '/admin/v1-rc.0/realms/{realmId}/users/{userId}/id-jag-subjects/{credentialId}',
         '/admin/v1-rc.0/realms/{realmId}/id-jag-subjects/imports',
         '/admin/v1-rc.0/realms/{realmId}/id-jag-subjects/imports/apply',
+        // An account's sessions, consents and linked accounts, and its export (#699).
+        '/admin/v1-rc.0/realms/{realmId}/users/{userId}/sessions',
+        '/admin/v1-rc.0/realms/{realmId}/users/{userId}/sessions/{sessionId}',
+        '/admin/v1-rc.0/realms/{realmId}/users/{userId}/sessions/revoke-all',
+        '/admin/v1-rc.0/realms/{realmId}/users/{userId}/consents',
+        '/admin/v1-rc.0/realms/{realmId}/users/{userId}/consents/{consentId}',
+        '/admin/v1-rc.0/realms/{realmId}/users/{userId}/linked-accounts',
+        '/admin/v1-rc.0/realms/{realmId}/users/{userId}/export',
       ]);
       for (const [path, method, operationId] of [
         [
@@ -829,9 +842,46 @@ describe('the account routes in the admin OpenAPI document (#1052)', () => {
           });
         }
       }
+      // An account's sessions, consents, linked accounts and export (#699):
+      // the lists and the export reads, one session's end and one consent's
+      // revocation writes, and the sign-out everywhere a bulk revocation.
+      expect(operationsOf('/{userId}/sessions')).toEqual({ get: 'users.sessions.list' });
+      expect(operationsOf('/{userId}/sessions/{sessionId}')).toEqual({
+        delete: 'users.sessions.delete',
+      });
+      expect(operationsOf('/{userId}/sessions/revoke-all')).toEqual({
+        post: 'users.sessions.revokeAll',
+      });
+      expect(operationsOf('/{userId}/consents')).toEqual({ get: 'users.consents.list' });
+      expect(operationsOf('/{userId}/consents/{consentId}')).toEqual({
+        delete: 'users.consents.delete',
+      });
+      expect(operationsOf('/{userId}/linked-accounts')).toEqual({
+        get: 'users.linkedAccounts.list',
+      });
+      expect(operationsOf('/{userId}/export')).toEqual({ get: 'users.export' });
+      for (const path of ['/sessions', '/consents', '/linked-accounts', '/export']) {
+        expect(
+          paths[`/admin/v1-rc.0/realms/{realmId}/users/{userId}${path}`]['get'],
+          path
+        ).toMatchObject({ 'x-qauth-class': 'read', 'x-qauth-permission': 'users.read' });
+      }
+      for (const path of ['/sessions/{sessionId}', '/consents/{consentId}']) {
+        expect(
+          paths[`/admin/v1-rc.0/realms/{realmId}/users/{userId}${path}`]['delete'],
+          path
+        ).toMatchObject({ 'x-qauth-class': 'write', 'x-qauth-permission': 'users.write' });
+      }
+      expect(
+        paths['/admin/v1-rc.0/realms/{realmId}/users/{userId}/sessions/revoke-all']['post']
+      ).toMatchObject({
+        'x-qauth-class': 'security',
+        'x-qauth-permission': 'users.security',
+        'x-qauth-effects': ['bulk-revocation'],
+      });
       const report = checkApiConventions(document, { operations: OPERATION_REGISTRY });
       expect(report.violations).toEqual([]);
-      expect(report.checkedOperations).toBe(19);
+      expect(report.checkedOperations).toBe(26);
     } finally {
       await app.close();
     }

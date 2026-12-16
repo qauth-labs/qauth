@@ -19,6 +19,7 @@ import {
   recordAdminChange,
   requestAdminCaller,
 } from '../pipeline';
+import { accountDataRoutes } from './account-data-routes';
 import { accountRoutes } from './account-routes';
 import { credentialRoutes } from './credential-routes';
 import { deleteAccountOfRealm } from './deletion';
@@ -195,6 +196,8 @@ export const userRoutes: FastifyPluginAsync = async (fastify) => {
   credentialRoutes(fastify);
   // An account's enterprise ID-JAG subjects, one or many at once (#432).
   idJagSubjectRoutes(fastify);
+  // An account's sessions, consents and linked accounts, and its export (#699).
+  accountDataRoutes(fastify);
 };
 
 /** `users.verify`'s route (#1052). */
