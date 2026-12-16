@@ -29,6 +29,15 @@ import { currentRequest } from './request-context';
 /** The most items one page of a list holds: the admin API's largest page. */
 export const LIST_LIMIT = 200;
 
+/** A UUID, as the admin API names a role. */
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** The custom role the page opens the editor of (`?edit=<role id>`), or `null`. */
+function editedRoleOf(url: URL | undefined): string | null {
+  const id = url?.searchParams.get('edit');
+  return id !== null && id !== undefined && UUID_PATTERN.test(id) ? id.toLowerCase() : null;
+}
+
 /** A cursor as the admin API takes one, or `undefined`. */
 function cursorOf(url: URL | undefined): string | undefined {
   const cursor = url?.searchParams.get('cursor');
@@ -78,6 +87,11 @@ export type AdminRolesView =
   | {
       readonly kind: 'shown';
       readonly realm: RealmSummary;
+      /**
+       * The custom role whose editor the page opens (`?edit=<role id>`): Edit loads the page
+       * again, so the editor starts from the role as the admin API holds it now.
+       */
+      readonly edit: string | null;
       readonly roles: readonly AdminSchemas.AdminRole[];
       readonly nextCursor: string | null;
       readonly security: SecurityMap;
@@ -209,6 +223,7 @@ export async function loadAdminRoles(): Promise<AdminRolesView> {
       realm: view.selected,
       roles: page.data.items,
       nextCursor: page.data.nextCursor,
+      edit: editedRoleOf(url),
       security: securityOf(ADMIN_ROLES_OPERATIONS),
     };
   } catch (error) {

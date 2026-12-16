@@ -173,7 +173,11 @@ function RolesScreen({
   const time = useUtcTime();
   const realmId = data.realm.id;
   const [roles, setRoles] = useState<readonly AdminSchemas.AdminRole[]>(data.roles);
-  const [editing, setEditing] = useState<Editing | null>(null);
+  // The editor `?edit=<role id>` opened: Edit loads the page again for it (`openEditor`).
+  const [editing, setEditing] = useState<Editing | null>(() => {
+    const role = data.roles.find((entry) => entry.id === data.edit);
+    return role === undefined ? null : { kind: 'edit', role };
+  });
   const [outcome, setOutcome] = useState<string | null>(null);
   const listId = useId();
 
@@ -226,6 +230,18 @@ function RolesScreen({
         return t('admin.roles.created', { role: role.name });
       },
     });
+  };
+
+  /**
+   * Open a role's editor by loading the page again, with `?edit=<role id>`: an edit sends the
+   * role's whole permission list, and the admin API offers no role's ETag to send instead of `*`,
+   * so the editor and its diff start from the role as stored now, not as this page first read it.
+   * A change made since by another admin is then in the diff, never undone unseen.
+   */
+  const openEditor = (role: AdminSchemas.AdminRole) => {
+    const url = new URL(window.location.href);
+    url.searchParams.set('edit', role.id);
+    window.location.assign(`${url.pathname}${url.search}`);
   };
 
   const reviewEdit = (role: AdminSchemas.AdminRole, permissions: readonly string[]) => {
@@ -396,7 +412,7 @@ function RolesScreen({
                         size="sm"
                         disabled={editing !== null}
                         aria-label={t('admin.roles.edit.label', { role: role.name })}
-                        onClick={() => begin({ kind: 'edit', role })}
+                        onClick={() => openEditor(role)}
                       >
                         {t('admin.roles.edit.open')}
                       </Button>

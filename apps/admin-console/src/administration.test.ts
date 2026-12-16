@@ -36,6 +36,18 @@ const escaped = (text: string) =>
   text.replaceAll('&', '&amp;').replaceAll("'", '&#x27;').replaceAll('"', '&quot;');
 
 /** The admin API requests the realm saw. */
+/** The permissions a server-rendered picker has checked, in its order. */
+const pickedPermissions = (html: string) => {
+  const checked = new Set(
+    [...html.matchAll(/<input id="([^"]+)" type="checkbox"[^>]* checked=""/g)].map(
+      (match) => match[1]
+    )
+  );
+  return [...html.matchAll(/<label for="([^"]+)"[^>]*><code[^>]*>([^<]+)<\/code>/g)]
+    .filter((match) => checked.has(match[1]))
+    .map((match) => match[2]);
+};
+
 const adminRequests = (requests: readonly RecordedRequest[]) =>
   requests.filter((request) => request.url.startsWith(`${TEST_ADMIN_API_URL}/admin/`));
 
@@ -223,6 +235,23 @@ describe('the admin roles page', () => {
     // A role's permissions open without JavaScript.
     expect(html).toContain('<details');
     expect(html).toContain('approvals.read');
+  });
+
+  it('opens the editor of the role ?edit names, from the role as the admin API holds it now', async () => {
+    const { runApproved, page } = await signedIn();
+    const auditor = 'b2000000-0000-4000-8000-000000000001';
+    const heading = escaped(en.t('admin.roles.edit.heading', { role: 'auditor' }));
+    expect(await page('/admin-roles')).not.toContain(heading);
+    // Another admin takes a permission away after this page was first read.
+    await runApproved('adminRoles.update', {
+      path: { realmId: OPERATOR_REALM_ID, roleId: auditor },
+      headers: { 'if-match': '*' },
+      body: { permissions: ['realms.read', 'admins.read', 'approvals.read'] },
+    });
+    const html = await page(`/admin-roles?edit=${auditor.toUpperCase()}`);
+    expect(html).toContain(heading);
+    expect(pickedPermissions(html)).toEqual(['realms.read', 'admins.read', 'approvals.read']);
+    expect(await page('/admin-roles?edit=auditor')).not.toContain(heading);
   });
 
   it('creates a custom role, changes its permissions, disables it and deletes it, each once approved', async () => {
