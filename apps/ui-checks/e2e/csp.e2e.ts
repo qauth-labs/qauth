@@ -1980,6 +1980,37 @@ test.describe('the admin console’s credentials tab', () => {
 // a sign-in of the last five minutes.
 const CONSOLE_GROUPS = TARGETS.find((target) => target.id === 'admin-console/groups');
 
+const CONSOLE_ROLE_LIST = TARGETS.find((target) => target.id === 'admin-console/roles');
+
+test.describe('the admin console’s roles screens', () => {
+  test.skip(CONSOLE_ROLE_LIST === undefined, 'the admin console is not among the apps checked');
+  const roles = CONSOLE_ROLE_LIST as NonNullable<typeof CONSOLE_ROLE_LIST>;
+
+  // A client role's draft that comes back from its review to the form, then turns into a realm
+  // role, is reviewed as a realm role: the client typed before is not sent. Nothing is saved.
+  test('reviews a realm role after a client role’s draft came back to the form', async ({
+    page,
+  }) => {
+    const origin = new URL(roles.url).origin;
+    expect((await page.request.post(`${origin}/__checks/sign-in`)).status()).toBe(204);
+    await page.goto(roles.url, { waitUntil: 'networkidle' });
+    await page.getByRole('button', { name: 'New role', exact: true }).click();
+    const form = page.getByRole('form', { name: 'New role' });
+    await form.getByLabel('Name', { exact: true }).fill('auditor');
+    await form.getByLabel('Kind', { exact: true }).selectOption('client');
+    await form.getByLabel('Client', { exact: true }).fill('docs-app');
+    await form.getByRole('button', { name: 'Review the change' }).click();
+    const diff = page.getByRole('table', { name: 'The changes this save makes' });
+    await expect(diff).toContainText('docs-app');
+    await page.getByRole('button', { name: 'Back to editing' }).click();
+    await form.getByLabel('Kind', { exact: true }).selectOption('realm');
+    await expect(form.getByLabel('Client', { exact: true })).toHaveCount(0);
+    await form.getByRole('button', { name: 'Review the change' }).click();
+    await expect(diff).toContainText('auditor');
+    await expect(diff).not.toContainText('docs-app');
+  });
+});
+
 test.describe('the admin console’s groups screens', () => {
   test.skip(CONSOLE_GROUPS === undefined, 'the admin console is not among the apps checked');
   const groups = CONSOLE_GROUPS as NonNullable<typeof CONSOLE_GROUPS>;

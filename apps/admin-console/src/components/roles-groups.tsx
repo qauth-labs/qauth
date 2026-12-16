@@ -129,7 +129,8 @@ export function RoleForm({
     const typed = {
       name: name.trim(),
       description: description.trim(),
-      clientId: creating && kind === 'client' ? clientId.trim() : initial.clientId,
+      // A new realm role names no client, even after a client role's draft came back to the form.
+      clientId: creating ? (kind === 'client' ? clientId.trim() : '') : initial.clientId,
     };
     const found = {
       name:
@@ -341,9 +342,11 @@ export function GroupForm({
     if (locked) return;
     const typedName = name.trim();
     const typedDescription = description.trim();
+    // A value is kept as typed: the admin API stores the spaces at either end, so trimming one would
+    // change an attribute the admin did not touch.
     const attributes = rows
-      .map((row) => ({ name: row.name.trim(), value: row.value.trim() }))
-      .filter((row) => row.name !== '' || row.value !== '');
+      .map((row) => ({ name: row.name.trim(), value: row.value }))
+      .filter((row) => row.name !== '' || row.value.trim() !== '');
     const names = new Set(attributes.map((row) => row.name));
     const found = {
       name:
