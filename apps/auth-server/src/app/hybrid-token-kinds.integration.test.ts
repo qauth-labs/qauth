@@ -16,7 +16,7 @@ import {
   type FixtureNetwork,
   type FixtureServer,
 } from '@qauth-labs/fastify-plugin-ssf/src/testing/egress-network';
-import { requireDockerOrSkip, truncateDomainTablesStatement } from '@qauth-labs/shared-testing';
+import { requireDockerOrSkip, truncateDomainTables } from '@qauth-labs/shared-testing';
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
 import {
   decodeProtectedHeader,
@@ -237,7 +237,10 @@ describe('hybrid tokens of every kind, and their post-quantum half required (#12
     // key included, and an EdDSA key variable would be refused beside that
     // next key. Hybrid signing on accepts every state a boot here leaves.
     const throwaway = await bootAuthServer(keylessEnvironment(true));
-    await throwaway.app.dbPool.query(truncateDomainTablesStatement());
+    // The throwaway server's own background work may be reading the tables
+    // while they are emptied: a bare TRUNCATE could end in a deadlock
+    // (40P01); the helper gives way on a lock conflict and tries again.
+    await truncateDomainTables(throwaway.app.dbPool);
     await throwaway.app.redis.flushdb();
     await throwaway.close();
     await bootAgain(hybrid);
