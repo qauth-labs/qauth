@@ -26,6 +26,7 @@ import {
   createIdJagIssuerKeyResolver,
   ID_JAG_SIGNING_ALG_VALUES_SUPPORTED,
   isSupportedIdJagAlgorithm,
+  listedIdJagIssuer,
   resolveTrustedIdJagIssuer,
 } from './id-jag-issuer-keys';
 
@@ -138,6 +139,23 @@ describe('resolveTrustedIdJagIssuer', () => {
     expect(resolveTrustedIdJagIssuer(undefined)).toBeUndefined();
     expect(resolveTrustedIdJagIssuer('')).toBeUndefined();
     expect(resolveTrustedIdJagIssuer(`https://${'a'.repeat(4000)}.example.com`)).toBeUndefined();
+  });
+});
+
+describe('listedIdJagIssuer (an enterprise subject linked ahead of the switch, #432)', () => {
+  it('answers the canonical identifier of a listed issuer while ID_JAG_ENABLED is off', () => {
+    ENV.ID_JAG_ENABLED = false;
+    expect(listedIdJagIssuer(ISSUER)).toBe(ISSUER);
+    expect(listedIdJagIssuer(`${ISSUER}/`)).toBe(ISSUER);
+    // The grant itself still trusts none.
+    expect(resolveTrustedIdJagIssuer(ISSUER)).toBeUndefined();
+  });
+
+  it('refuses an issuer the allowlist does not hold, whatever the switch', () => {
+    expect(listedIdJagIssuer('https://evil.example.com')).toBeUndefined();
+    expect(listedIdJagIssuer('https://idp.example.com.evil.test')).toBeUndefined();
+    ENV.ID_JAG_TRUSTED_ISSUERS = [];
+    expect(listedIdJagIssuer(ISSUER)).toBeUndefined();
   });
 });
 

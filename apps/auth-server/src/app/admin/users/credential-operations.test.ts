@@ -112,12 +112,10 @@ describe('the credential operations (#1323)', () => {
     ).toBe('setup');
   });
 
-  it('counts every credential but a password, a passkey and the app as a linked account', () => {
-    expect(['password', 'webauthn', 'totp'].map(isLinkedCredentialType)).toEqual([
-      false,
-      false,
-      false,
-    ]);
+  it('counts every credential but a password, a passkey, the app and an enterprise subject as a linked account', () => {
+    expect(
+      ['password', 'webauthn', 'totp', 'oidc_https://idp.example.com'].map(isLinkedCredentialType)
+    ).toEqual([false, false, false, false]);
     expect(isLinkedCredentialType('wallet')).toBe(true);
     expect(isLinkedCredentialType('oidc_example')).toBe(true);
   });

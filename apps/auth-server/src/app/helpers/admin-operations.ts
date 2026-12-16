@@ -99,6 +99,7 @@ import { isSecretMemberPattern } from '../admin/secrets/secret-members';
 import { SERVER_INFO_OPERATION_DEFINITIONS } from '../admin/server-info/operations';
 import { ACCOUNT_OPERATION_DEFINITIONS } from '../admin/users/account-operations';
 import { CREDENTIAL_OPERATION_DEFINITIONS } from '../admin/users/credential-operations';
+import { ID_JAG_SUBJECT_OPERATION_DEFINITIONS } from '../admin/users/id-jag-subject-operations';
 import { USER_OPERATION_DEFINITIONS } from '../admin/users/operations';
 import { WEBHOOK_OPERATION_DEFINITIONS } from '../admin/webhooks/operations';
 import { classRank, isUnknownFieldError, strictestClass } from './admin-classification';
@@ -1160,6 +1161,7 @@ export const ADMIN_OPERATIONS: readonly AdminOperation[] = Object.freeze(
     ...USER_OPERATION_DEFINITIONS,
     ...ACCOUNT_OPERATION_DEFINITIONS,
     ...CREDENTIAL_OPERATION_DEFINITIONS,
+    ...ID_JAG_SUBJECT_OPERATION_DEFINITIONS,
     ...CLIENT_OPERATION_DEFINITIONS,
     ...RESOURCE_SERVER_OPERATION_DEFINITIONS,
     ...ROLE_GROUP_OPERATION_DEFINITIONS,

@@ -370,6 +370,16 @@ describe('the grants map (#498)', () => {
     ]);
   });
 
+  it("gives admin 0105's link and removal of an enterprise subject, never a table write (#432)", () => {
+    expect(FUNCTION_GRANTS['"users_link_id_jag_subject"(uuid, uuid, text, text)']).toEqual([
+      'admin',
+    ]);
+    expect(FUNCTION_GRANTS['"users_unlink_id_jag_subject"(uuid, uuid, uuid)']).toEqual(['admin']);
+    expect(
+      privilegesOf('admin', 'user_credentials').filter((privilege) => privilege !== 'SELECT')
+    ).toEqual([]);
+  });
+
   it("lets admin manage any client of a realm and revoke a client's tokens, never issue one (#632)", () => {
     expect(privilegesOf('admin', 'oauth_clients')).toEqual([
       'SELECT',

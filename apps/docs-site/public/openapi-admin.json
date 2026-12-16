@@ -8230,6 +8230,694 @@
         }
       }
     },
+    "/admin/v1-rc.0/realms/{realmId}/users/{userId}/id-jag-subjects": {
+      "post": {
+        "operationId": "users.idJagSubjects.create",
+        "summary": "Link an enterprise subject to an account",
+        "description": "Links an enterprise identity provider's subject to the account (ADR-011 gate 14): an ID-JAG that provider signs for that sub is redeemed, through the jwt-bearer grant, for a token whose subject is the account. The operator names the account: no address and no assertion is read, and nothing is matched by one. The issuer must be one ID_JAG_TRUSTED_ISSUERS lists (422 otherwise), whether ID_JAG_ENABLED is on or not; the link holds its canonical identifier, without a trailing slash. A subject another account of the realm holds is refused (409 id_jag_subject_taken): unlink it there first. A subject the account holds already changes nothing and answers the account as it is. The account shows the link among its credentials, its type oidc_<issuer> and its identifier the subject. Nothing else changes: the account signs in as before and its sessions stay. The account is told at its contact address. A security operation: it needs users.security and an approval, filed with approvals.create against the account as it stands; where the realm's mandatory set lists the operation, two admins approve. If-Match names the account's ETag (428 without it, 412 when it moved). A service account's account and an account that holds an admin grant are refused (409), and so are an unclaimed account, whose password created it and whose address neither a mailbox proved nor an operator verified, and an account whose mailed invitation is still open, which a link would leave unusable: link once it is used, or replace it with a copied link.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AdminUserIdJagSubjectLinkRequestInput"
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "in": "path",
+            "name": "realmId",
+            "required": true
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "in": "path",
+            "name": "userId",
+            "required": true
+          },
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "header",
+            "name": "if-match",
+            "required": true,
+            "description": "The ETag of the representation this update replaces (RFC 9110 §13.1.1)."
+          }
+        ],
+        "security": [
+          {
+            "dpopAuth": []
+          }
+        ],
+        "x-qauth-class": "security",
+        "x-qauth-permission": "users.security",
+        "x-qauth-effects": [
+          "credential-path"
+        ],
+        "x-qauth-two-admin": "recommended",
+        "x-qauth-stability": "experimental",
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminUser"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "412": {
+            "description": "Precondition Failed",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "421": {
+            "description": "Misdirected Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "428": {
+            "description": "Precondition Required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too Many Requests",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/admin/v1-rc.0/realms/{realmId}/users/{userId}/id-jag-subjects/{credentialId}": {
+      "delete": {
+        "operationId": "users.idJagSubjects.delete",
+        "summary": "Unlink an enterprise subject from an account",
+        "description": "Removes the link of an enterprise identity provider's subject from the account, whatever its issuer: one ID_JAG_TRUSTED_ISSUERS no longer lists, and a link written by hand, included. An ID-JAG for that subject is refused from then on (invalid_grant); an access token the grant issued before works until it expires. The account's sessions stay, and the account is told at its contact address. 404 for a link the account does not hold, by the credential id users.get shows. A security operation: it needs users.security and an approval, filed with approvals.create against the account as it stands; where the realm's mandatory set lists the operation, two admins approve. If-Match names the account's ETag (428 without it, 412 when it moved). A service account's account and an account that holds an admin grant are refused (409). It takes no body, or an empty object.",
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AdminUserIdJagSubjectUnlinkRequestInput"
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "in": "path",
+            "name": "realmId",
+            "required": true
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "in": "path",
+            "name": "userId",
+            "required": true
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "in": "path",
+            "name": "credentialId",
+            "required": true
+          },
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "header",
+            "name": "if-match",
+            "required": true,
+            "description": "The ETag of the representation this update replaces (RFC 9110 §13.1.1)."
+          }
+        ],
+        "security": [
+          {
+            "dpopAuth": []
+          }
+        ],
+        "x-qauth-class": "security",
+        "x-qauth-permission": "users.security",
+        "x-qauth-effects": [
+          "credential-path"
+        ],
+        "x-qauth-two-admin": "recommended",
+        "x-qauth-stability": "experimental",
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminUser"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "412": {
+            "description": "Precondition Failed",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "421": {
+            "description": "Misdirected Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "428": {
+            "description": "Precondition Required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too Many Requests",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/admin/v1-rc.0/realms/{realmId}/id-jag-subjects/imports": {
+      "post": {
+        "operationId": "idJagSubjects.imports.plan",
+        "summary": "Plan an import of enterprise subject links",
+        "description": "A dry run: answers the links importing the request would make, each an enterprise subject (issuer and sub) linked to an account of the realm as users.idJagSubjects.create links one, and those the realm holds already, without linking anything. Its digest, over the realm, the links and the version of each account they link, is what the apply names and its approval binds to. Each link is refused as a single link is (422, each error naming the link by its JSON Pointer, /links/<n>): an issuer ID_JAG_TRUSTED_ISSUERS does not list, the same subject twice, an account the realm does not hold, a service account's or an admin's account, an unclaimed account or one whose mailed invitation is open, a subject another account holds, and a link too long to show an approver whole. At most 40 links. It needs users.read: the plan shows the realm's accounts and their links.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AdminIdJagSubjectImportRequestInput"
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "in": "path",
+            "name": "realmId",
+            "required": true
+          }
+        ],
+        "security": [
+          {
+            "dpopAuth": []
+          }
+        ],
+        "x-qauth-class": "read",
+        "x-qauth-permission": "users.read",
+        "x-qauth-stability": "experimental",
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminIdJagSubjectImportPlan"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Unsupported Media Type",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "421": {
+            "description": "Misdirected Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too Many Requests",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/admin/v1-rc.0/realms/{realmId}/id-jag-subjects/imports/apply": {
+      "post": {
+        "operationId": "idJagSubjects.imports.apply",
+        "summary": "Apply an import of enterprise subject links",
+        "description": "Makes the links of the plan the dry run answered for the same links, which planDigest and If-Match name: the plan is made again against the realm as it stands, and when its digest differs (a link made or removed, an account changed) the answer is 409 plan_changed and nothing is linked. Every link is made in one transaction: a failure links nothing. A security operation, as a single link is: it needs users.read and users.security and one approval, filed with approvals.create for this request, which shows the approver every link whole and binds to the whole plan; where the realm's mandatory set lists users.idJagSubjects.create or this operation, a second admin's too. A plan whose every link is in place already is refused (422): there is nothing to apply. Each link records user.id_jag_subject_linked on its account, and each account is told at its contact address; the audit row holds every link made, with its account, issuer and subject.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AdminIdJagSubjectImportApplyRequestInput"
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "in": "path",
+            "name": "realmId",
+            "required": true
+          },
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "header",
+            "name": "if-match",
+            "required": true,
+            "description": "The plan digest, quoted as an entity-tag (\"<planDigest>\"): 428 without it, 412 when it names another plan than the body."
+          }
+        ],
+        "security": [
+          {
+            "dpopAuth": []
+          }
+        ],
+        "x-qauth-class": "security",
+        "x-qauth-permission": [
+          "users.read",
+          "users.security"
+        ],
+        "x-qauth-effects": [
+          "credential-path"
+        ],
+        "x-qauth-two-admin": "recommended",
+        "x-qauth-stability": "experimental",
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminIdJagSubjectImportResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "412": {
+            "description": "Precondition Failed",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Unsupported Media Type",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "421": {
+            "description": "Misdirected Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Entity",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "428": {
+            "description": "Precondition Required",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too Many Requests",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/admin/v1-rc.0/realms/{realmId}/clients": {
       "get": {
         "operationId": "clients.list",
@@ -20090,6 +20778,126 @@
         ],
         "additionalProperties": false
       },
+      "AdminUserIdJagSubjectLinkRequestInput": {
+        "type": "object",
+        "properties": {
+          "issuer": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2048,
+            "description": "The enterprise identity provider's issuer identifier, as ID_JAG_TRUSTED_ISSUERS lists it; a trailing slash is the same issuer. One the list does not hold is refused (422), whether ID_JAG_ENABLED is on or not."
+          },
+          "subject": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 255,
+            "pattern": "^[^\\p{Cc}\\p{Zl}\\p{Zp}]+$",
+            "description": "The subject: the `sub` the identity provider names the person by in an ID-JAG, matched exactly. No control character."
+          }
+        },
+        "required": [
+          "issuer",
+          "subject"
+        ],
+        "additionalProperties": false
+      },
+      "AdminUserIdJagSubjectUnlinkRequestInput": {
+        "description": "No body, or an empty object.",
+        "anyOf": [
+          {
+            "type": "object",
+            "properties": {},
+            "additionalProperties": false
+          },
+          {
+            "type": "null"
+          }
+        ]
+      },
+      "AdminIdJagSubjectImportLinkInput": {
+        "type": "object",
+        "properties": {
+          "userId": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+            "description": "The account of the realm the subject is linked to."
+          },
+          "issuer": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2048,
+            "description": "The enterprise identity provider's issuer identifier, as ID_JAG_TRUSTED_ISSUERS lists it; a trailing slash is the same issuer. One the list does not hold is refused (422), whether ID_JAG_ENABLED is on or not."
+          },
+          "subject": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 255,
+            "pattern": "^[^\\p{Cc}\\p{Zl}\\p{Zp}]+$",
+            "description": "The subject: the `sub` the identity provider names the person by in an ID-JAG, matched exactly. No control character."
+          }
+        },
+        "required": [
+          "userId",
+          "issuer",
+          "subject"
+        ],
+        "additionalProperties": false
+      },
+      "AdminIdJagSubjectImportRequestInput": {
+        "type": "object",
+        "properties": {
+          "mode": {
+            "type": "string",
+            "const": "dry-run",
+            "description": "dry-run: answer the plan and link nothing. An import is applied at /id-jag-subjects/imports/apply, with the digest of the plan this answers."
+          },
+          "links": {
+            "minItems": 1,
+            "maxItems": 40,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AdminIdJagSubjectImportLinkInput"
+            },
+            "description": "The links, 40 at most: each is one line of the approval, which shows every link whole."
+          }
+        },
+        "required": [
+          "mode",
+          "links"
+        ],
+        "additionalProperties": false
+      },
+      "AdminIdJagSubjectImportApplyRequestInput": {
+        "type": "object",
+        "properties": {
+          "mode": {
+            "type": "string",
+            "const": "apply",
+            "description": "apply: make the links of the plan whose digest planDigest names."
+          },
+          "planDigest": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9_-]{43}$",
+            "description": "The digest of the plan the dry run answered for the same links (AdminIdJagSubjectImportPlan's digest). When the plan of the links against the realm as it stands has another digest, the answer is 409 plan_changed and nothing is linked."
+          },
+          "links": {
+            "minItems": 1,
+            "maxItems": 40,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AdminIdJagSubjectImportLinkInput"
+            },
+            "description": "The links, 40 at most: each is one line of the approval, which shows every link whole."
+          }
+        },
+        "required": [
+          "mode",
+          "planDigest",
+          "links"
+        ],
+        "additionalProperties": false
+      },
       "AdminAccountVerificationRequestInput": {
         "type": "object",
         "properties": {},
@@ -20138,7 +20946,7 @@
               },
               {
                 "minItems": 1,
-                "maxItems": 80,
+                "maxItems": 82,
                 "type": "array",
                 "items": {
                   "type": "string",
@@ -20211,7 +21019,7 @@
                   },
                   {
                     "minItems": 1,
-                    "maxItems": 80,
+                    "maxItems": 82,
                     "type": "array",
                     "items": {
                       "type": "string",
@@ -23050,7 +23858,7 @@
           },
           "type": {
             "type": "string",
-            "description": "Its provider type: password, webauthn (a passkey), totp, or an upstream or wallet type. The set may grow."
+            "description": "Its provider type: password, webauthn (a passkey), totp, an upstream or wallet type, or `oidc_<issuer>` for an enterprise ID-JAG subject linked to the account. The set may grow."
           },
           "primary": {
             "type": "boolean",
@@ -23060,7 +23868,7 @@
             "type": "boolean"
           },
           "identifier": {
-            "description": "A password credential's address; null for any other type.",
+            "description": "A password credential's address, or an enterprise ID-JAG subject's `sub`; null for any other type.",
             "type": [
               "string",
               "null"
@@ -27170,6 +27978,181 @@
         "required": [
           "user",
           "link"
+        ],
+        "additionalProperties": false
+      },
+      "AdminIdJagSubjectPlannedLink": {
+        "type": "object",
+        "properties": {
+          "userId": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          },
+          "issuer": {
+            "type": "string",
+            "description": "The issuer's canonical identifier: the one the link holds."
+          },
+          "subject": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "userId",
+          "issuer",
+          "subject"
+        ],
+        "additionalProperties": false
+      },
+      "AdminIdJagSubjectHeldLink": {
+        "type": "object",
+        "properties": {
+          "userId": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          },
+          "issuer": {
+            "type": "string",
+            "description": "The issuer's canonical identifier: the one the link holds."
+          },
+          "subject": {
+            "type": "string"
+          },
+          "credentialId": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          }
+        },
+        "required": [
+          "userId",
+          "issuer",
+          "subject",
+          "credentialId"
+        ],
+        "additionalProperties": false
+      },
+      "AdminIdJagSubjectImportPlan": {
+        "type": "object",
+        "properties": {
+          "realmId": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          },
+          "digest": {
+            "type": "string",
+            "description": "The SHA-256 digest, base64url, of the realm, the links the import makes and the version of each account it links: what the apply names in planDigest and If-Match, and what its approval binds to. An account that changes since moves it."
+          },
+          "changes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AdminIdJagSubjectPlannedLink"
+            },
+            "description": "The links the import makes, by account, then issuer, then subject."
+          },
+          "unchanged": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AdminIdJagSubjectHeldLink"
+            },
+            "description": "The links of the request the realm holds already: they change nothing."
+          }
+        },
+        "required": [
+          "realmId",
+          "digest",
+          "changes",
+          "unchanged"
+        ],
+        "additionalProperties": false
+      },
+      "AdminIdJagSubjectMadeLink": {
+        "type": "object",
+        "properties": {
+          "userId": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          },
+          "issuer": {
+            "type": "string",
+            "description": "The issuer's canonical identifier: the one the link holds."
+          },
+          "subject": {
+            "type": "string"
+          },
+          "credentialId": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          }
+        },
+        "required": [
+          "userId",
+          "issuer",
+          "subject",
+          "credentialId"
+        ],
+        "additionalProperties": false
+      },
+      "AdminIdJagSubjectImportResult": {
+        "type": "object",
+        "properties": {
+          "realmId": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          },
+          "digest": {
+            "type": "string"
+          },
+          "linked": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AdminIdJagSubjectMadeLink"
+            },
+            "description": "The links made, with the id of each one's credential, which unlinks it."
+          },
+          "unchanged": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "userId": {
+                  "type": "string",
+                  "format": "uuid",
+                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                },
+                "issuer": {
+                  "type": "string",
+                  "description": "The issuer's canonical identifier: the one the link holds."
+                },
+                "subject": {
+                  "type": "string"
+                },
+                "credentialId": {
+                  "type": "string",
+                  "format": "uuid",
+                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                }
+              },
+              "required": [
+                "userId",
+                "issuer",
+                "subject",
+                "credentialId"
+              ],
+              "additionalProperties": false
+            }
+          }
+        },
+        "required": [
+          "realmId",
+          "digest",
+          "linked",
+          "unchanged"
         ],
         "additionalProperties": false
       },

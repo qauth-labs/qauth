@@ -8,7 +8,9 @@ export type AdminAccountChange =
   | 'link_copied'
   | 'identifier_changed'
   | 'recovery_codes_removed'
-  | 'wallet_unlinked';
+  | 'wallet_unlinked'
+  | 'id_jag_subject_linked'
+  | 'id_jag_subject_unlinked';
 
 export interface AdminAccountChangeEmailProps {
   readonly brand: MailBrand;
@@ -23,6 +25,8 @@ export const ADMIN_ACCOUNT_CHANGE_SUBJECTS: Readonly<Record<AdminAccountChange, 
     identifier_changed: 'The email address of your account was changed',
     recovery_codes_removed: 'Your recovery codes were removed',
     wallet_unlinked: 'A wallet was unlinked from your account',
+    id_jag_subject_linked: 'Your organization’s sign-in was linked to your account',
+    id_jag_subject_unlinked: 'Your organization’s sign-in was unlinked from your account',
   });
 
 /** Said when the person may not have asked for the change. */
@@ -80,6 +84,26 @@ function Body({
           address. It no longer signs in to the account.
         </Paragraph>
       );
+    case 'id_jag_subject_linked':
+      return (
+        <>
+          <Paragraph brand={brand}>
+            An administrator of this service linked your identity at your organization’s sign-in
+            service to the account that uses this email address. Apps your organization lets act for
+            you can now get access to this account in your name, without asking you to sign in here.
+            How you sign in to the account does not change.
+          </Paragraph>
+          <NotYou brand={brand} />
+        </>
+      );
+    case 'id_jag_subject_unlinked':
+      return (
+        <Paragraph brand={brand}>
+          An administrator of this service unlinked your identity at your organization’s sign-in
+          service from the account that uses this email address. Apps your organization lets act for
+          you no longer get access to this account in your name.
+        </Paragraph>
+      );
   }
 }
 
@@ -87,7 +111,8 @@ function Body({
  * The notices of what an administrator did to an account (#1323; ADR-020 §3
  * "Emails"): a sign-in link handed out by the administrator, a changed email
  * address (sent to the old one, which the mail never names the new one of),
- * removed recovery codes, an unlinked wallet. They carry no link and no
+ * removed recovery codes, an unlinked wallet, an enterprise identity linked
+ * or unlinked (#432). They carry no link and no
  * secret, and a realm cannot switch them off.
  */
 export function AdminAccountChangeEmail({ brand, baseUrl, change }: AdminAccountChangeEmailProps) {

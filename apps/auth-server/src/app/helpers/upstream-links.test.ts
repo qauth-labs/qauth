@@ -382,6 +382,25 @@ describe('unlinkUpstreamIdentity (#670)', () => {
     expect(sendUncounted).not.toHaveBeenCalled();
   });
 
+  it('counts no enterprise ID-JAG subject’s link as a way in (#432)', async () => {
+    const enterprise = {
+      ...upstream,
+      id: 'cred-enterprise',
+      providerType: 'oidc_https://idp.example.com',
+      externalSub: 'employee-1',
+      credentialData: { kind: 'id_jag' },
+    };
+    const { server, calls } = recordingServer({
+      'userCredentials.lockUser': async () => true,
+      'userCredentials.findAllByUserId': async () => [upstream, enterprise],
+    });
+
+    expect(await unlink(server, upstream.id, mailer().mailer)).toEqual({
+      kind: 'last_credential',
+    });
+    expect(calls.some((call) => call.name === 'userCredentials.deleteById')).toBe(false);
+  });
+
   it('counts neither a marked credential nor the identity of a provider switched off as a way in (#844)', async () => {
     const gone = { ...upstream, id: 'cred-gone', providerType: 'oidc_gone', externalSub: 'gone-1' };
     const marked = { ...password, disabledAt: 1_700_000_000_000 };

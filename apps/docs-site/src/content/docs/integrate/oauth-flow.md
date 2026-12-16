@@ -1088,6 +1088,12 @@ the client's ID-JAG targets, which an operator sets with `id_jag_targets` in the
 seed manifest; an empty list denies, and the client's `audience` does not count.
 See [Provisioning a client for ID-JAG](/operate/docker/#provisioning-a-client-for-id-jag).
 
+The token's subject is the account an operator linked the assertion's `iss`
+and `sub` to; QAuth never creates an account for an assertion and never finds
+one by an address. An assertion whose subject no account holds is refused with
+`invalid_grant`. See
+[Linking enterprise subjects to accounts](/operate/docker/#linking-enterprise-subjects-to-accounts).
+
 ```bash
 curl -s -X POST http://localhost:3000/oauth/token \
   -u "CLIENT_ID:CLIENT_SECRET" \

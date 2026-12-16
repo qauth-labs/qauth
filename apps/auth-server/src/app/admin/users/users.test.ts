@@ -717,7 +717,39 @@ describe('the account routes in the admin OpenAPI document (#1052)', () => {
         '/admin/v1-rc.0/realms/{realmId}/users/{userId}/totp',
         '/admin/v1-rc.0/realms/{realmId}/users/{userId}/linked-accounts/{credentialId}',
         '/admin/v1-rc.0/realms/{realmId}/users/{userId}/recovery-codes',
+        // An account's enterprise ID-JAG subjects (#432).
+        '/admin/v1-rc.0/realms/{realmId}/users/{userId}/id-jag-subjects',
+        '/admin/v1-rc.0/realms/{realmId}/users/{userId}/id-jag-subjects/{credentialId}',
+        '/admin/v1-rc.0/realms/{realmId}/id-jag-subjects/imports',
+        '/admin/v1-rc.0/realms/{realmId}/id-jag-subjects/imports/apply',
       ]);
+      for (const [path, method, operationId] of [
+        [
+          '/admin/v1-rc.0/realms/{realmId}/users/{userId}/id-jag-subjects',
+          'post',
+          'users.idJagSubjects.create',
+        ],
+        [
+          '/admin/v1-rc.0/realms/{realmId}/users/{userId}/id-jag-subjects/{credentialId}',
+          'delete',
+          'users.idJagSubjects.delete',
+        ],
+        [
+          '/admin/v1-rc.0/realms/{realmId}/id-jag-subjects/imports/apply',
+          'post',
+          'idJagSubjects.imports.apply',
+        ],
+      ] as const) {
+        // A security operation by effect: qauth:admin:write reaches none (#432).
+        expect(document.paths[path]?.[method], operationId).toMatchObject({
+          operationId,
+          'x-qauth-class': 'security',
+          'x-qauth-effects': ['credential-path'],
+        });
+      }
+      expect(
+        document.paths['/admin/v1-rc.0/realms/{realmId}/id-jag-subjects/imports']?.['post']
+      ).toMatchObject({ operationId: 'idJagSubjects.imports.plan', 'x-qauth-class': 'read' });
       const verify =
         document.paths['/admin/v1-rc.0/realms/{realmId}/users/{userId}/verification']['post'];
       expect(verify).toMatchObject({
@@ -799,7 +831,7 @@ describe('the account routes in the admin OpenAPI document (#1052)', () => {
       }
       const report = checkApiConventions(document, { operations: OPERATION_REGISTRY });
       expect(report.violations).toEqual([]);
-      expect(report.checkedOperations).toBe(15);
+      expect(report.checkedOperations).toBe(19);
     } finally {
       await app.close();
     }

@@ -46,6 +46,11 @@ export const SECURITY_CHANGE_EVENTS: Readonly<Record<string, SecurityChangeKind>
   'user.upstream_linked': 'credentials',
   'user.upstream_unlinked': 'credentials',
   'user.wallet_unlinked': 'credentials',
+  // An admin's account is never linked (#432); an unlink of a link written
+  // by hand before is refused there too. Listed all the same, as a source of
+  // the security log's linked and unlinked entries.
+  'user.id_jag_subject_linked': 'credentials',
+  'user.id_jag_subject_unlinked': 'credentials',
   'wallet.linked': 'credentials',
 });
 

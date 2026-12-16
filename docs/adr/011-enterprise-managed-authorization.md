@@ -39,6 +39,10 @@
 > **Amended 2026-12-03 (#1179):** `draft-ietf-oauth-rfc7523bis` was published as RFC 10070 in
 > November 2026, so §7 now cites the RFC for the issuer as the sole audience. The rule and the
 > code did not change.
+>
+> **Amended 2026-12-16 (#432):** the link behind gate 14 is built. The admin API links an
+> enterprise subject to an account, one at a time or as an import, and removes it. Gate 14 and its
+> paragraph now say how, and the consequence that nothing creates the link is replaced.
 
 ## Context
 
@@ -211,7 +215,7 @@ absent, malformed or unparseable input rejects; there is no lenient branch.
 | 11  | Replay                | `jti` required. It is recorded for `ID_JAG_MAX_ASSERTION_LIFETIME` plus twice the skew leeway. A second presentation of the same `(iss, jti)` is rejected. If the replay store is unavailable, the assertion is rejected.                                                                                                                                                                                                                                                                                                                                                                         | `invalid_grant`                                              |
 | 12  | Resource              | `resource` must be present and must appear in the client's ID-JAG targets (`oauth_clients.id_jag_targets`, #434). An empty list denies. The issued access token's `aud` is restricted to it (RFC 8707 §2, RFC 9068). A `resource` request parameter may only agree with the claim. **An assertion with no `resource` is denied** — a token that cannot be audience-restricted is exactly the token EMA exists to avoid.                                                                                                                                                                           | `invalid_target` (`invalid_grant` when the claim is missing) |
 | 13  | Scope                 | The assertion's `scope` is intersected with the client's server-side allowlist and never widened. A `scope` request parameter may only narrow it. Reserved `agent:*` scopes remain subject to the operator-set `max_agent_mode` cap; an over-cap scope rejects the **whole** request rather than being silently reduced.                                                                                                                                                                                                                                                                          | `invalid_scope`                                              |
-| 14  | Subject               | The `(iss, sub)` pair must match a `user_credentials` row in the realm with provider type `oidc_<issuer>` and `external_sub` equal to `sub`, and that user must be enabled. Email is never used to find or link a user. There is **no** just-in-time provisioning in this pass — an unresolvable subject is a deny, not an enrolment. An operator creates the row; see below.                                                                                                                                                                                                                     | `invalid_grant`                                              |
+| 14  | Subject               | The `(iss, sub)` pair must match a `user_credentials` row in the realm with provider type `oidc_<issuer>` and `external_sub` equal to `sub`, and that user must be enabled. Email is never used to find or link a user. There is **no** just-in-time provisioning in this pass — an unresolvable subject is a deny, not an enrolment. An operator creates the row through the admin API (`users.idJagSubjects.create`, #432); see below.                                                                                                                                                          | `invalid_grant`                                              |
 | 15  | Unknown constraints   | An assertion carrying `authorization_details` (RFC 9396) is **rejected**, not ignored. Silently dropping an authorization constraint you do not implement is a downgrade.                                                                                                                                                                                                                                                                                                                                                                                                                         | `invalid_grant`                                              |
 | 16  | Key binding           | A `cnf` claim may carry only `jkt`, the thumbprint of a DPoP key (RFC 9449 §6.1). Any other confirmation method, alone or beside `jkt`, is refused, not ignored: ignoring a key binding is a downgrade. With `cnf.jkt`, the request must carry a valid DPoP proof whose key thumbprint equals it exactly (`-04` §9.8.1.2). With DPoP off, no proof can be checked, so a bound assertion is refused. The access token is bound to that key (`cnf.jkt`, `token_type: DPoP`). Without `cnf`, the request's proof binds the token as on every grant, and without a proof the token is a Bearer token. | `invalid_grant`                                              |
 
@@ -227,8 +231,28 @@ operation by effect ([ADR-019](./019-deployment-topology-and-trust-boundaries.md
 writes the `oidc_<issuer>` credential row for a user and an issuer that is on the allowlist, in bulk
 if needed, and is audited with the operator, the user, `iss` and `sub`. Email is never consulted.
 This is the one exception to the rule that an admin never links an upstream account. The operator
-already chose to trust the issuer. The operation is not built yet (#432). Until it ships, the
-consume side cannot succeed in a real deployment.
+already chose to trust the issuer. Built in #432:
+
+- `users.idJagSubjects.create` links one subject. The issuer must be on `ID_JAG_TRUSTED_ISSUERS`,
+  in its canonical form (the trailing-slash strip gate 4 applies), so the row's type is the one
+  gate 14 looks up. The flag `ID_JAG_ENABLED` is not consulted, so subjects can be linked before
+  the grant is switched on. The unique index on `(realm, provider type, sub)` holds a subject to one
+  account; the operation refuses a service account's account and an admin's, as every credential
+  change of the admin API does. It also refuses an unclaimed account (ADR-017 Decision 8), to which
+  no factor binds, and an account whose mailed invitation is open, which the link would leave
+  unusable.
+- `users.idJagSubjects.delete` removes one, whatever its issuer, one that left the allowlist
+  included. It ends no session: the link signs nobody in, and an access token the grant issued
+  before works until it expires.
+- The bulk form is an import: `idJagSubjects.imports.plan` answers the diff and its digest, and
+  `idJagSubjects.imports.apply` applies it in one transaction under one approval bound to the whole
+  diff, with the second admin wherever the realm makes `users.idJagSubjects.create` mandatory
+  (ADR-019's import rule).
+- The admin role writes the row only through `SECURITY DEFINER` functions (migration 0105) that
+  write an `oidc_<http(s) URL>` type alone, which no upstream provider's type can take.
+- Each link and unlink is in the admin audit log with the operator, the user, `iss` and `sub`, and
+  records `user.id_jag_subject_linked` or `user.id_jag_subject_unlinked` on the account, whose owner
+  is told by email. No assertion is read or recorded.
 
 **No refresh token is issued** on this path. The client re-presents a fresh
 ID-JAG, which keeps the IdP's policy in the loop on every renewal — the point of
@@ -580,7 +604,9 @@ through `fastify.repositories.auditLogs.create`.)
   request QAuth access tokens that name it. The split removes that coupling. The price
   is a list only the seed manifest sets, which an operator must fill for every client
   that mints or redeems, including one provisioned before the change.
-- **The consume side needs a link that nothing creates.** See gate 14.
+- **The consume side needs a link an operator makes.** Until #432 nothing created it; now the
+  admin API does, one subject at a time or as an import. A deployment with many enterprise users
+  links each one before it can redeem their assertions. See gate 14.
 - **Three JWT shapes now circulate** — access token, ID token, ID-JAG — and a
   verifier that accepts the wrong one is a privilege bug. Mitigated by the `typ`
   header check, the existing access-token use marker, and explicit negative tests
@@ -664,7 +690,7 @@ Each new test was checked to fail when its fix is removed.
 - **An operator links the enterprise subject to the user.** The other options were a user
   proving the link by signing in to the issuer, which needs an upstream sign-in flow that does
   not exist and defeats the point of EMA for a large organisation, and shipping without a link.
-  See gate 14. Tracked as #432.
+  See gate 14. Built in #432.
 - **Every client names the issuer as the sole `aud` of its assertion.** See §7. The code
   refuses the token endpoint URL, and an `aud` array that holds the issuer next to another
   value, for every client at `/oauth/token`.

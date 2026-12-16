@@ -90,6 +90,14 @@ export {
 // methods the flow builds per configured provider and whose stored config it
 // opens with the signer. Re-exported for the same boundary reason.
 export type { UpstreamCredentialData } from '@qauth-labs/server-federation';
+// An enterprise ID-JAG subject's link (#432): the row the jwt-bearer grant
+// resolves a subject by, which no sign-in reads or counts.
+export {
+  ID_JAG_SUBJECT_CREDENTIAL_DATA,
+  idJagSubjectIssuer,
+  idJagSubjectType,
+  isIdJagSubjectType,
+} from '@qauth-labs/server-federation';
 export {
   isUpstreamCredentialData,
   UPSTREAM_CREDENTIAL_KIND,

@@ -832,6 +832,76 @@ Two client columns hold resource identifiers, and each does one job:
   copies nothing, so a client set up that way mints and redeems nothing until its
   targets are listed here.
 
+#### Linking enterprise subjects to accounts
+
+An ID-JAG names its person by the identity provider's `iss` and `sub`. QAuth
+redeems it only for the account an operator linked that pair to: it never
+creates an account for an assertion, and never finds one by an email address
+([ADR-011](/reference/records/adr/011-enterprise-managed-authorization/) gate 14).
+An assertion whose subject no account holds is refused with `invalid_grant`.
+
+Link a subject through the admin API
+([Admin API](/reference/admin-api/#accounts)). It is a security operation: it
+needs `users.security` and an approval, filed with `approvals.create` against
+the account as it stands, and a second admin's where the realm's mandatory set
+lists `users.idJagSubjects.create`. `qauth:admin:write` reaches none of these
+operations.
+
+```http
+POST /admin/v1-rc.0/realms/<realm id>/users/<user id>/id-jag-subjects
+If-Match: "<the account's etag>"
+QAuth-Approval: <approval id>
+Content-Type: application/json
+
+{ "issuer": "https://idp.example.com", "subject": "00u1a2b3c4" }
+```
+
+- The issuer must be one `ID_JAG_TRUSTED_ISSUERS` lists, as the admin node
+  reads it: set the list the same on every node. `ID_JAG_ENABLED` may still be
+  off, so subjects can be linked before the grant is switched on. The link
+  holds the issuer as the list canonicalizes it, without a trailing slash.
+- A subject maps to one account at most: a subject another account holds is
+  refused with `409`. A service account's account and an admin's are refused
+  too.
+- An unclaimed account is refused (`409`): one its password created, whose
+  address no mailbox proved and no operator verified. Verify it first
+  (`users.verify`), or link once its owner confirms the address.
+- So is an account whose mailed invitation is still open: a mailed set-up link
+  opens nothing for an account that holds any credential, the link included.
+  Link once the person has used it, or replace it with a copied link
+  (`users.links.copy`) first.
+- The account shows the link among its credentials (`users.get`): its type is
+  `oidc_<issuer>`, its identifier the `sub`. Nobody signs in with it, so it is
+  never the account's last way in and ends no session.
+- Unlink with `DELETE …/users/<user id>/id-jag-subjects/<credential id>`,
+  whatever the issuer: one the list no longer holds, and a link written by
+  hand before this release, included. An ID-JAG for that subject is refused
+  from then on; an access token the grant issued before works until it
+  expires.
+- Each link and unlink records `user.id_jag_subject_linked` or
+  `user.id_jag_subject_unlinked` on the account, writes the account, the
+  issuer and the subject to the admin audit log, never an assertion, and tells
+  the person at the account's contact address.
+
+To link many at once, plan an import and apply it. The dry run answers the
+links it would make, those already in place, and the digest its approval
+binds to; it changes nothing:
+
+```http
+POST /admin/v1-rc.0/realms/<realm id>/id-jag-subjects/imports
+Content-Type: application/json
+
+{ "mode": "dry-run",
+  "links": [{ "userId": "<user id>", "issuer": "https://idp.example.com", "subject": "00u1a2b3c4" }] }
+```
+
+The apply sends the same links with `"mode": "apply"` and the plan's `digest`
+as `planDigest` and in `If-Match`, under one approval that shows the approver
+every link whole. An import holds at most 40 links. It links all of them in one
+transaction or none, answers `409 plan_changed` when a link or an account
+changed since the dry run, and refuses each link a single link would refuse
+(`422`, naming the link at fault).
+
 ### First-party clients (ADR-017)
 
 A client is **first party** only when the operator says so

@@ -1,3 +1,4 @@
+import { isIdJagSubjectType } from '@qauth-labs/fastify-plugin-federation';
 import { NotFoundError } from '@qauth-labs/shared-errors';
 import { normalizeEmail } from '@qauth-labs/shared-validation';
 import type { FastifyRequest } from 'fastify';
@@ -53,12 +54,16 @@ export const CREDENTIAL_OPERATION_IDS = Object.freeze({
   deleteLinkedAccount: 'users.linkedAccounts.delete',
 } as const);
 
-/** The provider types that are no linked account: the rest are upstream identities or a wallet. */
+/**
+ * The provider types that are no linked account: the rest are upstream
+ * identities or a wallet, but for an enterprise ID-JAG subject's link, which
+ * signs nothing in and goes through `users.idJagSubjects.delete` (#432).
+ */
 const NOT_LINKED_TYPES: ReadonlySet<string> = new Set(['password', 'webauthn', 'totp']);
 
 /** Whether an account's credential, as its state shows it, is a linked account. */
 export function isLinkedCredentialType(type: string): boolean {
-  return !NOT_LINKED_TYPES.has(type);
+  return !NOT_LINKED_TYPES.has(type) && !isIdJagSubjectType(type);
 }
 
 /**
@@ -80,7 +85,7 @@ export function linkKindOf(state: AccountState): 'setup' | 'reset' {
 }
 
 /** The path parameters these operations read. */
-interface CredentialParams {
+export interface CredentialParams {
   readonly userId?: unknown;
   readonly credentialId?: unknown;
 }
@@ -92,7 +97,7 @@ interface CredentialParams {
  * refuses it; `holds` checks the account holds what the operation removes
  * (404 otherwise).
  */
-async function loadCredentialState(
+export async function loadCredentialState(
   request: FastifyRequest,
   input: ClassifyInput,
   holds?: (state: AccountState, params: CredentialParams) => boolean
@@ -135,7 +140,7 @@ const holdsLinkedAccount = (state: AccountState, params: CredentialParams) =>
 const MAX_RENDERED_CREDENTIALS = 40;
 
 /** The state an approval of `operation` was filed against. */
-function stateOf(input: RenderInput, operation: string): AccountState {
+export function stateOf(input: RenderInput, operation: string): AccountState {
   const state = input.state as AccountState | undefined;
   if (state === undefined) {
     throw new Error(`${operation} is shown against the account it was filed against`);
@@ -149,7 +154,7 @@ function shownAddress(address: string | null): string {
 }
 
 /** The account's first lines: who it is and how it stands. */
-function accountFields(state: AccountState): RenderedField[] {
+export function accountFields(state: AccountState): RenderedField[] {
   return [
     { label: 'account', value: state.userId },
     { label: 'created', value: rfc3339(state.createdAt) },
@@ -159,7 +164,7 @@ function accountFields(state: AccountState): RenderedField[] {
 }
 
 /** Each credential the account holds, its identifier masked, as they stood at filing. */
-function credentialFields(state: AccountState, removing?: string): RenderedField[] {
+export function credentialFields(state: AccountState, removing?: string): RenderedField[] {
   const shown = state.credentials.slice(0, MAX_RENDERED_CREDENTIALS);
   const fields = shown.map((credential): RenderedField => ({
     label: `credential ${credential.type}${credential.primary ? ' (primary)' : ''}${credential.disabled ? ' (disabled)' : ''}${credential.id === removing ? ' (removed)' : ''}`,
@@ -254,7 +259,7 @@ function renderRemoval(
   };
 }
 
-const ENDS_SESSIONS =
+export const ENDS_SESSIONS =
   'Every session and refresh token of the account ends, so does every sign-in in progress, and the account is told at its contact address.';
 
 /** What an approver is shown of the removal of the recovery codes. */

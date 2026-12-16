@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 
 import {
+  isIdJagSubjectType,
   PASSWORD_PROVIDER_TYPE,
   WEBAUTHN_PROVIDER_TYPE,
 } from '@qauth-labs/fastify-plugin-federation';
@@ -114,12 +115,17 @@ export function createServerRecoveryCodes(
       },
       // An account with no address and no password, whose credentials are
       // passkeys, is found by a code alone when its passkey is lost (#655).
+      // An enterprise ID-JAG subject's link (#432) signs nothing in, so it
+      // does not count either way.
       lookup: {
         digest: ({ realmId, code }) => recoveryCodeLookupDigest(realmId, code),
         findable: async ({ realmId, userId }) => {
           const credentials = (
             await fastify.repositories.userCredentials.findAllByUserId(userId)
-          ).filter((credential) => credential.realmId === realmId);
+          ).filter(
+            (credential) =>
+              credential.realmId === realmId && !isIdJagSubjectType(credential.providerType)
+          );
           return (
             credentials.length > 0 &&
             credentials.every((credential) => credential.providerType === WEBAUTHN_PROVIDER_TYPE)

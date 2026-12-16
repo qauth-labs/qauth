@@ -9,6 +9,31 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **An operator links an enterprise ID-JAG subject to an account** ([#432],
+  ADR-011 gate 14, ADR-019 Decisions 7 and 11). The `jwt-bearer` grant
+  redeems an ID-JAG for the account its `(iss, sub)` is linked to, and until
+  now nothing but a row written by hand made that link. The admin API makes
+  it: `users.idJagSubjects.create` links one subject to an account the
+  operator names, for an issuer `ID_JAG_TRUSTED_ISSUERS` lists (whether
+  `ID_JAG_ENABLED` is on or not), and `users.idJagSubjects.delete` removes one,
+  whatever its issuer. Many go in as one import: `idJagSubjects.imports.plan`
+  answers the diff and its digest, and `idJagSubjects.imports.apply` makes
+  every link of it in one transaction, under one approval that shows each
+  link whole. Each but the dry run is a security operation (`users.security`
+  and an approval), so `qauth:admin:write` reaches none of them. A link and an
+  unlink need a second admin where the realm's mandatory set lists their own
+  id; an import's apply needs one where it lists the apply's id or
+  `users.idJagSubjects.create`.
+  No address and no assertion is read; a subject maps to one account, and a
+  service account's or an admin's account, an unclaimed account and one whose
+  mailed invitation is open are refused. The admin audit log
+  names the operator, the account, the issuer and the `sub`; the account
+  records `user.id_jag_subject_linked` or `user.id_jag_subject_unlinked`, sees
+  it in its security log and is told by email. A link signs nobody in, so it
+  is never an account's last way in and ends no session. Migration 0105 adds
+  the two functions the `admin` role writes through; a deployment that grants
+  by hand grants them ([Upgrades](https://docs.qauth.dev/operate/upgrades/)).
+
 - **The account console signs people in, with its shell** ([#684], ADR-020
   §1, §5 and §6, ADR-019 Decisions 3 and 5). The console signs a person in
   through their realm's `/oauth/authorize` with `@qauth-labs/node`, as a
@@ -7888,6 +7913,7 @@ It adds migrations 0068 and 0069.
 
 [#359]: https://github.com/qauth-labs/qauth/issues/359
 [#410]: https://github.com/qauth-labs/qauth/issues/410
+[#432]: https://github.com/qauth-labs/qauth/issues/432
 [#433]: https://github.com/qauth-labs/qauth/issues/433
 [#434]: https://github.com/qauth-labs/qauth/issues/434
 [#435]: https://github.com/qauth-labs/qauth/issues/435

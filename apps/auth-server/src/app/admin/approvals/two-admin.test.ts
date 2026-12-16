@@ -560,6 +560,20 @@ describe('how many approvals a request needs (#521)', () => {
     expect(approvalRequirementOf(1)).toEqual({ approvalsRequired: 1, twoAdmin: 'recommended' });
   });
 
+  it('needs a second admin for an import of enterprise subjects wherever a single link needs one (#432)', () => {
+    const importApply = { id: 'idJagSubjects.imports.apply' };
+    expect(
+      approvalsRequiredFor({ operation: importApply, mandatory: ['users.idJagSubjects.create'] })
+    ).toBe(2);
+    expect(
+      approvalsRequiredFor({ operation: importApply, mandatory: ['idJagSubjects.imports.apply'] })
+    ).toBe(2);
+    expect(
+      approvalsRequiredFor({ operation: importApply, mandatory: ['users.idJagSubjects.delete'] })
+    ).toBe(1);
+    expect(approvalsRequiredFor({ operation: importApply, mandatory: [] })).toBe(1);
+  });
+
   it('names the manual key rotation as the key library binds its approvals (#544)', () => {
     // The operation id the canonical record of `rotateNow` carries is the one
     // the registry reserves and a realm lists to make a second admin mandatory.
