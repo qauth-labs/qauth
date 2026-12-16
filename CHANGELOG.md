@@ -1447,6 +1447,24 @@ in its first release. It has migrations 0085 to 0096. Read the
   framework at run time. It runs `pkce/s256`, `client/redirect-response`,
   `client/private-key-jwt` and the new `client/id-token` vectors.
 
+- **`@qauth-labs/node`: server-side sessions, refresh, logout and token
+  exchange** ([#676], ADR-018 §6). `createSessionManager` keeps an app's
+  sessions on the server: the browser holds only a random id in a cookie,
+  `__Host-qauth-session` by default, which changes at every sign-in, and the
+  access, refresh and ID tokens stay in a store, in memory or on Redis (an
+  ioredis-shaped `get` and `eval` suffice). A record names its issuer and
+  client, so apps that share a store never touch each other's sessions.
+  `getAccessToken` refreshes ahead of expiry, one refresh at a time per
+  session, across instances too, and ends the session on `invalid_grant`.
+  `logout` revokes the refresh token, drops the session and gives the
+  RP-initiated logout redirect; `backchannelLogout` validates a logout token and ends
+  the sessions of its `sid`. `exchangeToken` runs RFC 8693 token exchange
+  with typed errors, and `session.fetch` presents the session's token, as
+  `Bearer` or, with the optional DPoP key per sign-in, as `DPoP`. The client
+  gains `refresh`, `revoke`, `exchangeToken`, `endSessionUrl` and
+  `verifyLogoutToken`. The SDK still depends on `jose` alone, and now runs the
+  `client/logout-token` and `client/token-exchange-request` vectors.
+
 - **Realms and the paired sandbox on the admin API** ([#694], ADR-019
   Decisions 1 and 11). Operator-realm admins list, create, disable, enable and
   delete realms, add and remove a realm's endpoint hosts, and create and read a
@@ -8156,6 +8174,7 @@ It adds migrations 0068 and 0069.
 [#683]: https://github.com/qauth-labs/qauth/issues/683
 [#672]: https://github.com/qauth-labs/qauth/issues/672
 [#675]: https://github.com/qauth-labs/qauth/issues/675
+[#676]: https://github.com/qauth-labs/qauth/issues/676
 [#677]: https://github.com/qauth-labs/qauth/issues/677
 [#678]: https://github.com/qauth-labs/qauth/issues/678
 [#684]: https://github.com/qauth-labs/qauth/issues/684

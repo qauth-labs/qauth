@@ -401,7 +401,7 @@ a draft revision cannot silently change the wire shape:
 ### `v1-rc.1`: the hash-based second signature
 
 [ADR-022](/reference/records/adr/022-pqc-signature-delivery/) (the 2026-12-05
-amendment) gives every hybrid token a second detached post-quantum signature,
+amendment) gives a hybrid token a second detached post-quantum signature,
 SLH-DSA-SHA2-128f (FIPS 205), over the same JWS signing-input. SLH-DSA rests on
 its hash function alone, so a token holds while either post-quantum signature
 holds. `@qauth-labs/core-crypto` signs and verifies it since #1247; the server
