@@ -157,6 +157,12 @@ describe('the test locale', () => {
       count: 2,
       reason: 'denied',
       feature: 'F',
+      defaultValue: 'V',
+      state: 'S',
+      setting: 'S',
+      scope: 'Q',
+      phrase: 'P',
+      column: 'C',
     };
     // The text a reader sees, character references read as one character.
     const shownText = (translator: Translator, key: MessageKey) =>

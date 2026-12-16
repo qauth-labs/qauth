@@ -6,7 +6,11 @@
  * A page that never hydrates (the ceremony app) imports the static entry, `@qauth-labs/ui`, only.
  */
 export * from './checkbox';
+export * from './confirm-dialog';
 export * from './dialog';
+export * from './diff-before-save';
 export * from './secret-reveal';
 export * from './select';
+export * from './step-up-dialog';
 export * from './switch';
+export * from './tabs';
