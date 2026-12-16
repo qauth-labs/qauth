@@ -9,6 +9,32 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **The admin console manages admins, admin roles and service accounts**
+  ([#679], ADR-019 Decision 7, ADR-020 §3 and §4). Three pages join the
+  console's navigation. `/admins` lists a realm's admin accounts, each with
+  its kind, its credentials, its roles and where each applies, and from when
+  it may approve another admin's request (7 days after it was added or given
+  a role), in UTC; it adds an admin, grants and removes a role, and deletes an
+  account once it holds none. A new admin's one-time enrolment link is shown
+  once, in the outcome of the change that made it. `/admin-roles` shows the
+  built-in roles and edits the realm's custom roles with a permission picker,
+  the admin API's catalog by class, without retired permissions and, outside
+  the operator realm, without the permissions only an operator-realm admin
+  uses; `@qauth-labs/shared-admin-settings` now carries that catalog,
+  generated from the auth server's registry. `/service-accounts`, for an
+  operator-realm admin, lists the service accounts with the grants of their
+  own accounts, creates one from its public keys (pasted, from a file or a
+  JWKS URL; a private key member is refused in the page and never sent),
+  grants it a role, disables, enables and deletes it, and adds or removes the
+  workload issuers CI tokens are exchanged against. Every change shows its
+  diff and runs through the step-up with a passkey approval. A change of the
+  workload issuers shows the admin API's own preview, which the step-up
+  function now answers (`action: "preview"`, for the operations the admin API
+  previews alone), and its save names the ETag that preview read. The three
+  pages are registered in the UI checks, an end-to-end test adds a
+  realm-local admin through its diff and a passkey approval, and the
+  `admins`, `admin-roles` and `service-accounts` graphs draw them.
+
 - **An operator links an enterprise ID-JAG subject to an account** ([#432],
   ADR-011 gate 14, ADR-019 Decisions 7 and 11). The `jwt-bearer` grant
   redeems an ID-JAG for the account its `(iss, sub)` is linked to, and until
