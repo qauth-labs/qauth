@@ -1,4 +1,4 @@
-import type { Page } from '@playwright/test';
+import { test } from '@playwright/test';
 
 import {
   budgetProblems,
@@ -29,13 +29,17 @@ if (problems.length > 0) throw new Error(problems.join('\n'));
 export const CEREMONY = ceremonyPlan(APPS, FLOWS);
 
 /**
- * Asks for the target's language on every request the page makes from now on, as the browser's
- * `Accept-Language`; a target with none gets the browser's own back.
+ * Declares the tests `body` declares in a group whose browser context asks for the target's
+ * language: the context's own locale, which the browser sends as `Accept-Language` and shows as
+ * `navigator.language`. A target with none keeps the run's (`en-US`, playwright.config.ts). A
+ * header set on the page instead loses to the context's locale, so a page asked for so is shown
+ * in English.
  */
-export async function askForLocale(page: Page, target: PageTarget): Promise<void> {
-  await page.setExtraHTTPHeaders(
-    target.locale === undefined ? {} : { 'accept-language': target.locale }
-  );
+export function inLocaleOf(target: PageTarget, body: () => void): void {
+  test.describe(() => {
+    if (target.locale !== undefined) test.use({ locale: target.locale });
+    body();
+  });
 }
 
 /** The widths of the visual check: a phone and a desktop. */
