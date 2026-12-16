@@ -439,7 +439,8 @@ export function createFakeAdministration(options: FakeAdministrationOptions): Fa
         targetRealmId: grant.targetRealmId,
         createdAt: grant.createdAt,
       })),
-      approvesFrom: approverOf(account.id, pathRealmId)?.approves === true ? account.approvesFrom : null,
+      approvesFrom:
+        approverOf(account.id, pathRealmId)?.approves === true ? account.approvesFrom : null,
     };
   }
 

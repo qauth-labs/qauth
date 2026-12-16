@@ -115,10 +115,9 @@ function TwoAdminScreen({
   const startReview = async () => {
     setPreviewError(null);
     setOutcome(false);
-    const next = [
-      ...data.operations.map((entry) => entry.operation),
-      ...retired,
-    ].filter((operation) => chosen.has(operation));
+    const next = [...data.operations.map((entry) => entry.operation), ...retired].filter(
+      (operation) => chosen.has(operation)
+    );
     const request = { path: { realmId }, body: { admin: { twoAdminMandatoryOperations: next } } };
     setPreviewing(true);
     const answer = await previewOperation(

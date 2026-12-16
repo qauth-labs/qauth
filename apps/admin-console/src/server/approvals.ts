@@ -87,8 +87,7 @@ export type ApprovalsView =
   | ListFailure;
 
 /** A security operation, as a realm's mandatory set may name it. */
-export type SecurityOperationEntry =
-  OperationData<'securityOperations.list'>['items'][number];
+export type SecurityOperationEntry = OperationData<'securityOperations.list'>['items'][number];
 
 /** The admin's view of the realm's two-admin rule. */
 export type TwoAdminRuleView =
@@ -254,9 +253,7 @@ export async function loadApprovals(): Promise<ApprovalsView> {
               query: { limit: LIST_LIMIT, status: 'pending' },
             });
             return pending.data.items
-              .filter(
-                (item) => !item.caller.mayApprove && item.caller.refusal !== 'own_request'
-              )
+              .filter((item) => !item.caller.mayApprove && item.caller.refusal !== 'own_request')
               .map(rowOf);
           })
         : null;

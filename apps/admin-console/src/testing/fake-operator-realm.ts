@@ -683,8 +683,7 @@ export async function createFakeOperatorRealm(
   }
 
   /** The approval's version, as its ETag names it and a withdrawal's `If-Match` must. */
-  const versionOf = (approval: FakeApproval) =>
-    `"${approval.status}.${approval.approvals.length}"`;
+  const versionOf = (approval: FakeApproval) => `"${approval.status}.${approval.approvals.length}"`;
 
   function approvalBody(approval: FakeApproval): Record<string, unknown> {
     const status = shownStatus(approval);

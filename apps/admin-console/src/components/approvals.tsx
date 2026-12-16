@@ -189,9 +189,7 @@ export function ApprovalCard({
           },
         ]}
       />
-      <Text>
-        {refusal === null ? t('admin.approvals.may-approve') : refusalText(t, refusal)}
-      </Text>
+      <Text>{refusal === null ? t('admin.approvals.may-approve') : refusalText(t, refusal)}</Text>
       {refusal === null && row.approvalUrl !== null ? (
         <div>
           <Link
@@ -234,7 +232,7 @@ export function ApprovalCard({
               </figcaption>
               <blockquote
                 data-note
-                className="border-border text-foreground border-l-4 pl-3 text-sm whitespace-pre-wrap wrap-anywhere"
+                className="border-border text-foreground border-l-4 pl-3 text-sm wrap-anywhere whitespace-pre-wrap"
               >
                 {note}
               </blockquote>
@@ -247,11 +245,7 @@ export function ApprovalCard({
 }
 
 /** The operation as the admin API rendered it when the request was filed: typed lines, never HTML. */
-function RenderedOperation({
-  display,
-}: {
-  readonly display: NonNullable<ApprovalRow['display']>;
-}) {
+function RenderedOperation({ display }: { readonly display: NonNullable<ApprovalRow['display']> }) {
   const { t } = useTranslator();
   const captionId = useId();
   if (display.fields.length === 0) {
