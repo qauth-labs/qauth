@@ -2,6 +2,7 @@ import { idJagSubjectIssuer, isIdJagSubjectType } from '@qauth-labs/fastify-plug
 import { ForbiddenError } from '@qauth-labs/shared-errors';
 import type { FastifyRequest } from 'fastify';
 
+import { AccountAdministrationConflictError } from '../../helpers/account-administration-errors';
 import type {
   AdminOperationDefinition,
   ClassifyInput,
@@ -9,6 +10,8 @@ import type {
   RenderedOperation,
   RenderInput,
 } from '../../helpers/admin-operations';
+import { ADMIN_PERMISSIONS } from '../../helpers/admin-permissions';
+import { ADMIN_SCOPES, tokenScopeSet } from '../../helpers/admin-scopes';
 import { UnprocessableContentError } from '../../helpers/api-request-errors';
 import { fitsLine } from '../clients/approval-lines';
 import { PlanChangedError } from '../imports/errors';
@@ -27,6 +30,7 @@ import {
   ISSUER_REFUSALS,
   LINK_EFFECT,
   linkableIssuer,
+  linkRefusalOf,
   NOTHING_TO_APPLY_MESSAGE,
   planIdJagSubjectImport,
 } from './id-jag-subject-import';
@@ -108,6 +112,20 @@ async function loadLinkState(
   input: ClassifyInput
 ): Promise<IdJagLinkState> {
   const account = await loadCredentialState(request, input);
+  const pipeline = request.adminPipeline;
+  if (!pipeline?.authority) {
+    throw new Error(
+      'A link of an enterprise subject reads its account only behind the admin pipeline'
+    );
+  }
+  const refusal = await linkRefusalOf(
+    request.server,
+    pipeline.authority.targetRealm.id,
+    account,
+    Date.now(),
+    pipeline.transaction
+  );
+  if (refusal !== undefined) throw new AccountAdministrationConflictError(refusal);
   const body = (input.body ?? {}) as LinkBody;
   const issuer = typeof body.issuer === 'string' ? body.issuer : '';
   const subject = typeof body.subject === 'string' ? body.subject : '';
@@ -211,8 +229,27 @@ async function loadApplyState(
   }
   // The pipeline reads the state of a caller that holds any one declared
   // permission; one that lacks another learns nothing of the accounts here.
-  if (APPLY_PERMISSIONS.some((id) => !caller.permissions.has(id))) {
-    throw new ForbiddenError('The caller lacks a permission this admin operation needs');
+  // As the pipeline's own check answers: when the roles hold every missing
+  // permission, only the token's scopes withhold them, and the 403's
+  // insufficient_scope challenge names the scopes a wider token needs.
+  const missing = APPLY_PERMISSIONS.filter((id) => !caller.permissions.has(id));
+  if (missing.length > 0) {
+    const granted = tokenScopeSet(request.jwtPayload?.scope ?? '');
+    const scopes = missing.every((id) => caller.rolePermissions.has(id))
+      ? [
+          ...new Set(
+            missing
+              .map((id) => ADMIN_PERMISSIONS.find((permission) => permission.id === id)?.class)
+              .filter((permissionClass) => permissionClass !== undefined)
+              .map((permissionClass) => ADMIN_SCOPES[permissionClass])
+              .filter((scope) => !granted.has(scope))
+          ),
+        ]
+      : [];
+    throw new ForbiddenError(
+      'The caller lacks a permission this admin operation needs',
+      scopes.length > 0 ? { requiredScope: scopes } : {}
+    );
   }
   const body = input.body as ApplyBody;
   const { plan } = await planIdJagSubjectImport(

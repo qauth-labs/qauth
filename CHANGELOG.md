@@ -23,7 +23,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   and a second admin where the realm's mandatory set lists
   `users.idJagSubjects.create`), so `qauth:admin:write` reaches none of them.
   No address and no assertion is read; a subject maps to one account, and a
-  service account's or an admin's account is refused. The admin audit log
+  service account's or an admin's account, an unclaimed account and one whose
+  mailed invitation is open are refused. The admin audit log
   names the operator, the account, the issuer and the `sub`; the account
   records `user.id_jag_subject_linked` or `user.id_jag_subject_unlinked`, sees
   it in its security log and is told by email. A link signs nobody in, so it

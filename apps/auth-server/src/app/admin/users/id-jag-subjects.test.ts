@@ -2,9 +2,11 @@ import { NotFoundError } from '@qauth-labs/shared-errors';
 import type { FastifyRequest } from 'fastify';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const { readAccount, ENV } = vi.hoisted(() => ({
+const { readAccount, ENV, findProofsByUserId } = vi.hoisted(() => ({
   readAccount: vi.fn(),
   ENV: { ID_JAG_ENABLED: false, ID_JAG_TRUSTED_ISSUERS: [] as string[] },
+  /** The proofs of an account's credentials: by default its password's address is proved. */
+  findProofsByUserId: vi.fn(),
 }));
 vi.mock('./accounts', async (importOriginal) => ({
   ...(await importOriginal<typeof import('./accounts')>()),
@@ -94,12 +96,27 @@ function serverWith(
         .map((link) => ({ ...link, createdAt: 0 }))
   );
   return {
-    server: { repositories: { userCredentials: { findIdJagSubjectLinks } } } as never,
+    server: {
+      repositories: { userCredentials: { findIdJagSubjectLinks, findProofsByUserId } },
+    } as never,
     findIdJagSubjectLinks,
   };
 }
 
+const PROVED = [
+  {
+    id: 'pw',
+    providerType: 'password',
+    isPrimary: true,
+    disabledAt: null,
+    identifier: 'ada@example.com',
+    proofData: { email_verified: true },
+  },
+];
+
 beforeEach(() => {
+  findProofsByUserId.mockReset();
+  findProofsByUserId.mockResolvedValue(PROVED);
   ENV.ID_JAG_ENABLED = false;
   ENV.ID_JAG_TRUSTED_ISSUERS = [IDP];
   readAccount.mockReset();
@@ -253,6 +270,64 @@ describe('the plan of an import of enterprise subjects (#432)', () => {
     });
   });
 
+  it('refuses an unclaimed account, and one whose mailed invitation is open', async () => {
+    readAccount.mockImplementation(async (_server: unknown, _realm: string, userId: string) => {
+      if (userId === ADA) return { state: ADA_STATE, user: {} };
+      return {
+        state: stateOf(GRACE, {
+          credentials: [],
+          invitation: {
+            address: 'grace@example.com',
+            delivery: 'mail',
+            expiresAt: Date.now() + 60_000,
+            usedAt: null,
+          },
+        }),
+        user: {},
+      };
+    });
+    findProofsByUserId.mockResolvedValue([{ ...PROVED[0], proofData: { email_verified: false } }]);
+    const { server } = serverWith([]);
+    await expect(
+      planIdJagSubjectImport(server, REALM, [
+        { userId: ADA, issuer: IDP, subject: 'employee-5' },
+        { userId: GRACE, issuer: IDP, subject: 'employee-6' },
+      ])
+    ).rejects.toMatchObject({
+      statusCode: 422,
+      fields: [
+        { pointer: '/links/0/userId', message: expect.stringContaining('users.verify') },
+        { pointer: '/links/1/userId', message: expect.stringContaining('invitation') },
+      ],
+    });
+  });
+
+  it('links an unproved account an operator verified, and one whose invitation was copied', async () => {
+    readAccount.mockImplementation(async (_server: unknown, _realm: string, userId: string) => ({
+      state:
+        userId === ADA
+          ? { ...ADA_STATE, operatorVerifiedAt: Date.UTC(2026, 0, 3) }
+          : stateOf(GRACE, {
+              credentials: [],
+              invitation: {
+                address: null,
+                delivery: 'copy',
+                expiresAt: Date.now() + 60_000,
+                usedAt: null,
+              },
+            }),
+      user: {},
+    }));
+    findProofsByUserId.mockResolvedValue([{ ...PROVED[0], proofData: { email_verified: false } }]);
+    const { server } = serverWith([]);
+    const { plan } = await planIdJagSubjectImport(server, REALM, [
+      { userId: ADA, issuer: IDP, subject: 'employee-5' },
+      { userId: GRACE, issuer: IDP, subject: 'employee-6' },
+    ]);
+    expect(plan.changes).toHaveLength(2);
+    expect(findProofsByUserId).not.toHaveBeenCalled();
+  });
+
   it('shows the approver every link whole, within the display’s 50 lines', async () => {
     const { server } = serverWith([]);
     const links = Array.from({ length: MAX_IMPORT_LINKS }, (_, index) => ({
@@ -274,7 +349,7 @@ describe('the plan of an import of enterprise subjects (#432)', () => {
 
 describe('what the approver sees of a single link or unlink (#432)', () => {
   const request = {
-    server: {},
+    server: { repositories: { userCredentials: { findProofsByUserId } } },
     adminPipeline: { authority: { targetRealm: { id: REALM } }, transaction: undefined },
   } as unknown as FastifyRequest;
 
@@ -307,6 +382,18 @@ describe('what the approver sees of a single link or unlink (#432)', () => {
         body: { issuer: 'https://evil.example.com', subject: 'employee-4' },
       })
     ).rejects.toMatchObject({ statusCode: 422, fields: [{ pointer: '/issuer' }] });
+  });
+
+  it('refuses an unclaimed account before an approval can be filed for it', async () => {
+    findProofsByUserId.mockResolvedValue([{ ...PROVED[0], proofData: { email_verified: false } }]);
+    await expect(
+      definition(ID_JAG_SUBJECT_OPERATION_IDS.create).loadState?.(request, {
+        method: 'POST',
+        params: { userId: ADA },
+        query: {},
+        body: { issuer: IDP, subject: 'employee-4' },
+      })
+    ).rejects.toMatchObject({ statusCode: 409, refusal: 'account_unclaimed' });
   });
 
   it("refuses an admin's account before an approval can be filed for it", async () => {
@@ -344,5 +431,51 @@ describe('what the approver sees of a single link or unlink (#432)', () => {
     expect(shown['removes']?.value).toBe(LINK);
     expect(shown['issuer']?.value).toBe(IDP);
     expect(shown['subject']?.value).toBe('employee-1');
+  });
+});
+
+describe('the apply of an import refuses a caller that lacks a permission (#432)', () => {
+  const requestWith = (permissions: string[], rolePermissions: string[], scope: string) =>
+    ({
+      server: {},
+      jwtPayload: { scope },
+      adminPipeline: {
+        authority: {
+          targetRealm: { id: REALM },
+          permissions: new Set(permissions),
+          rolePermissions: new Set(rolePermissions),
+        },
+        transaction: undefined,
+      },
+    }) as unknown as FastifyRequest;
+  const input = {
+    method: 'POST',
+    params: {},
+    query: {},
+    body: { mode: 'apply', planDigest: 'A'.repeat(43), links: [] },
+  };
+
+  it('names the scope a wider token needs when only the token withholds the permission', async () => {
+    const apply = definition(ID_JAG_SUBJECT_OPERATION_IDS.applyImport);
+    await expect(
+      apply.loadState?.(
+        requestWith(
+          ['users.read'],
+          ['users.read', 'users.security'],
+          'qauth:admin:read qauth:admin:write'
+        ),
+        input
+      )
+    ).rejects.toMatchObject({ statusCode: 403, requiredScope: 'qauth:admin:security' });
+  });
+
+  it('names no scope when no role holds the permission, and reads no account', async () => {
+    const apply = definition(ID_JAG_SUBJECT_OPERATION_IDS.applyImport);
+    const refused = apply.loadState?.(
+      requestWith(['users.read'], ['users.read'], 'qauth:admin:read qauth:admin:security'),
+      input
+    );
+    await expect(refused).rejects.toMatchObject({ statusCode: 403, requiredScope: undefined });
+    expect(readAccount).not.toHaveBeenCalled();
   });
 });

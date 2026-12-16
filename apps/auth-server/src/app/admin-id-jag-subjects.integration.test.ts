@@ -552,7 +552,10 @@ describe('linking an enterprise ID-JAG subject to an account (#432, real contain
     expect((await link(realm.id, ada, securityAdmin, subject)).statusCode).toBe(200);
     const taken = await link(realm.id, grace, securityAdmin, subject);
     expect(taken.statusCode, taken.body).toBe(409);
-    expect(taken.json()).toMatchObject({ code: 'id_jag_subject_taken' });
+    expect(taken.json()).toMatchObject({
+      code: 'conflict',
+      detail: expect.stringContaining('unlink it there first'),
+    });
     // The subject stays the first account's.
     const row = await app().repositories.userCredentials.findByRealmProviderSub(
       realm.id,

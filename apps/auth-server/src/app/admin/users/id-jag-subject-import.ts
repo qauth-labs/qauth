@@ -1,10 +1,19 @@
 import { createHash } from 'node:crypto';
 
 import { canonicalizeJson } from '@qauth-labs/fastify-plugin-db';
-import { idJagSubjectIssuer, idJagSubjectType } from '@qauth-labs/fastify-plugin-federation';
+import {
+  idJagSubjectIssuer,
+  idJagSubjectType,
+  PASSWORD_PROVIDER_TYPE,
+  primaryIdentityKindOf,
+} from '@qauth-labs/fastify-plugin-federation';
 import { NotFoundError } from '@qauth-labs/shared-errors';
 import type { FastifyInstance } from 'fastify';
 
+import {
+  AccountAdministrationConflictError,
+  type AccountAdministrationRefusal,
+} from '../../helpers/account-administration-errors';
 import type { RenderedField } from '../../helpers/admin-operations';
 import {
   UnprocessableContentError,
@@ -39,8 +48,12 @@ export const MAX_ID_JAG_SUBJECT_LENGTH = 255;
  */
 export const MAX_IMPORT_LINKS = 40;
 
-/** A subject `sub`: no control character, which no display could show. */
-export const ID_JAG_SUBJECT_PATTERN = /^[^\p{Cc}]+$/u;
+/**
+ * A subject `sub`: no control character, which no display could show, and no
+ * line or paragraph separator, which migration 0105's function refuses as one
+ * (`[[:cntrl:]]` under a UTF-8 locale).
+ */
+export const ID_JAG_SUBJECT_PATTERN = /^[^\p{Cc}\p{Zl}\p{Zp}]+$/u;
 
 /**
  * The issuer identifier a link stands under: an `http` or `https` URL with no
@@ -48,6 +61,67 @@ export const ID_JAG_SUBJECT_PATTERN = /^[^\p{Cc}]+$/u;
  * what tells an enterprise subject's type from an upstream provider's.
  */
 const LINKABLE_ISSUER = /^https?:\/\/[^\s\p{Cc}]+$/u;
+
+/** The repositories a link's refusal reads, with the transaction it reads in. */
+type RefusalServer = Pick<FastifyInstance, 'repositories'>;
+type Transaction = Parameters<FastifyInstance['repositories']['users']['findById']>[2];
+
+/**
+ * Why no enterprise subject is linked to the account as it stands, beyond
+ * what every credential change refuses (a service account's account, an
+ * admin's), or `undefined`:
+ *
+ * - `invitation_open`: its mailed invitation is open. A mailed set-up link
+ *   opens nothing for an account that holds any credential, and
+ *   `user_invitations_redeem` refuses it, so a link would leave the person a
+ *   mailed invitation that no longer works.
+ * - `account_unclaimed` (#641; ADR-017 Decision 8): its password created it,
+ *   and neither a mailbox proved its address nor an operator verified it.
+ *   Another person's first mailbox proof ends such an account, and no factor
+ *   binds to it: nor does a subject, whose assertions would yield its tokens.
+ *   Read through `user_credential_proofs`, which shows the admin role no
+ *   secret, by the keys `accountUnclaimed` of the sign-in engine reads.
+ */
+export async function linkRefusalOf(
+  server: RefusalServer,
+  realmId: string,
+  state: AccountState,
+  now: number,
+  tx?: Transaction
+): Promise<AccountAdministrationRefusal | undefined> {
+  const invitation = state.invitation;
+  if (
+    invitation !== null &&
+    invitation.delivery === 'mail' &&
+    invitation.usedAt === null &&
+    invitation.expiresAt > now
+  ) {
+    return 'invitation_open';
+  }
+  if (state.operatorVerifiedAt !== null) return undefined;
+  const createdByPassword = state.credentials.some(
+    (credential) => credential.type === PASSWORD_PROVIDER_TYPE && credential.primary
+  );
+  if (!createdByPassword) return undefined;
+  const proofs = await server.repositories.userCredentials.findProofsByUserId(
+    realmId,
+    state.userId,
+    tx
+  );
+  const proved = proofs.every((row) => {
+    switch (
+      primaryIdentityKindOf({ providerType: row.providerType, credentialData: row.proofData })
+    ) {
+      case 'password':
+        return row.proofData.email_verified === true;
+      case 'upstream':
+        return row.proofData.verified === true;
+      default:
+        return true;
+    }
+  });
+  return proved ? undefined : 'account_unclaimed';
+}
 
 /** Why an issuer is refused, as a 422 says it. */
 export type IssuerRefusal = 'not_listed' | 'not_a_url';
@@ -123,7 +197,6 @@ export interface PlannedImport {
 }
 
 type PlanServer = Pick<FastifyInstance, 'repositories'>;
-type Transaction = Parameters<FastifyInstance['repositories']['users']['findById']>[2];
 
 /** Strings in UTF-16 code unit order. */
 const byCodeUnit = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
@@ -183,13 +256,21 @@ export async function planIdJagSubjectImport(
 
   // Each account once, in id order: the order the apply locks them in.
   const accounts = new Map<string, AccountState | undefined>();
+  const refusals = new Map<string, AccountAdministrationRefusal>();
+  const now = Date.now();
   for (const userId of [...new Set(entries.map(({ link }) => link.userId))].sort(byCodeUnit)) {
+    let state: AccountState;
     try {
-      accounts.set(userId, (await readAccount(server, realmId, userId, tx)).state);
+      state = (await readAccount(server, realmId, userId, tx)).state;
     } catch (error) {
       if (!(error instanceof NotFoundError)) throw error;
       accounts.set(userId, undefined);
+      continue;
     }
+    accounts.set(userId, state);
+    if (state.serviceAccount || state.administrator) continue;
+    const refusal = await linkRefusalOf(server, realmId, state, now, tx);
+    if (refusal !== undefined) refusals.set(userId, refusal);
   }
 
   const held = new Map(
@@ -232,6 +313,14 @@ export async function planIdJagSubjectImport(
         pointer: `/links/${index}/userId`,
         message:
           "names an account that holds an admin grant: an admin's credentials change through admins.credentials.update",
+      });
+      continue;
+    }
+    const refusal = refusals.get(link.userId);
+    if (refusal !== undefined) {
+      problems.push({
+        pointer: `/links/${index}/userId`,
+        message: new AccountAdministrationConflictError(refusal).message,
       });
       continue;
     }

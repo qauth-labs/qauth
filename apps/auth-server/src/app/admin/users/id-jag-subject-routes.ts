@@ -34,6 +34,7 @@ import {
   ID_JAG_SUBJECT_PATTERN,
   ISSUER_REFUSALS,
   linkableIssuer,
+  linkRefusalOf,
   MAX_ID_JAG_SUBJECT_LENGTH,
   MAX_IMPORT_LINKS,
   planIdJagSubjectImport,
@@ -267,7 +268,7 @@ export function idJagSubjectRoutes(fastify: FastifyInstance): void {
         ...common,
         summary: 'Link an enterprise subject to an account',
         description:
-          "Links an enterprise identity provider's subject to the account (ADR-011 gate 14): an ID-JAG that provider signs for that sub is redeemed, through the jwt-bearer grant, for a token whose subject is the account. The operator names the account: no address and no assertion is read, and nothing is matched by one. The issuer must be one ID_JAG_TRUSTED_ISSUERS lists (422 otherwise), whether ID_JAG_ENABLED is on or not; the link holds its canonical identifier, without a trailing slash. A subject another account of the realm holds is refused (409 id_jag_subject_taken): unlink it there first. A subject the account holds already changes nothing and answers the account as it is. The account shows the link among its credentials, its type oidc_<issuer> and its identifier the subject. Nothing else changes: the account signs in as before and its sessions stay. The account is told at its contact address. A security operation: it needs users.security and an approval, filed with approvals.create against the account as it stands; where the realm's mandatory set lists the operation, two admins approve. If-Match names the account's ETag (428 without it, 412 when it moved). A service account's account and an account that holds an admin grant are refused (409).",
+          "Links an enterprise identity provider's subject to the account (ADR-011 gate 14): an ID-JAG that provider signs for that sub is redeemed, through the jwt-bearer grant, for a token whose subject is the account. The operator names the account: no address and no assertion is read, and nothing is matched by one. The issuer must be one ID_JAG_TRUSTED_ISSUERS lists (422 otherwise), whether ID_JAG_ENABLED is on or not; the link holds its canonical identifier, without a trailing slash. A subject another account of the realm holds is refused (409 id_jag_subject_taken): unlink it there first. A subject the account holds already changes nothing and answers the account as it is. The account shows the link among its credentials, its type oidc_<issuer> and its identifier the subject. Nothing else changes: the account signs in as before and its sessions stay. The account is told at its contact address. A security operation: it needs users.security and an approval, filed with approvals.create against the account as it stands; where the realm's mandatory set lists the operation, two admins approve. If-Match names the account's ETag (428 without it, 412 when it moved). A service account's account and an account that holds an admin grant are refused (409), and so are an unclaimed account, whose password created it and whose address neither a mailbox proved nor an operator verified, and an account whose mailed invitation is still open, which a link would leave unusable: link once it is used, or replace it with a copied link.",
         'x-qauth-errors': [400, 401, 403, 404, 409, 412, 422, 428],
         params: accountParams,
         headers: ifMatchHeadersSchema,
@@ -282,6 +283,8 @@ export function idJagSubjectRoutes(fastify: FastifyInstance): void {
       const { userId, tx } = context;
       const before = await lockedAccount(request, context);
       refuseCredentialChange(before.state);
+      const refusal = await linkRefusalOf(request.server, realm.id, before.state, Date.now(), tx);
+      if (refusal !== undefined) throw new AccountAdministrationConflictError(refusal);
       const linkable = await linkableIssuer(request.body.issuer);
       if ('refusal' in linkable) {
         // The allowlist changed since the request was classified.
@@ -409,7 +412,7 @@ export function idJagSubjectRoutes(fastify: FastifyInstance): void {
         ...operationSchemaExtensions(operations.planImport),
         ...common,
         summary: 'Plan an import of enterprise subject links',
-        description: `A dry run: answers the links importing the request would make, each an enterprise subject (issuer and sub) linked to an account of the realm as users.idJagSubjects.create links one, and those the realm holds already, without linking anything. Its digest, over the realm, the links and the version of each account they link, is what the apply names and its approval binds to. Each link is refused as a single link is (422, each error naming the link by its JSON Pointer, /links/<n>): an issuer ID_JAG_TRUSTED_ISSUERS does not list, the same subject twice, an account the realm does not hold, a service account's or an admin's account, a subject another account holds, and a link too long to show an approver whole. At most ${String(MAX_IMPORT_LINKS)} links. It needs users.read: the plan shows the realm's accounts and their links.`,
+        description: `A dry run: answers the links importing the request would make, each an enterprise subject (issuer and sub) linked to an account of the realm as users.idJagSubjects.create links one, and those the realm holds already, without linking anything. Its digest, over the realm, the links and the version of each account they link, is what the apply names and its approval binds to. Each link is refused as a single link is (422, each error naming the link by its JSON Pointer, /links/<n>): an issuer ID_JAG_TRUSTED_ISSUERS does not list, the same subject twice, an account the realm does not hold, a service account's or an admin's account, an unclaimed account or one whose mailed invitation is open, a subject another account holds, and a link too long to show an approver whole. At most ${String(MAX_IMPORT_LINKS)} links. It needs users.read: the plan shows the realm's accounts and their links.`,
         'x-qauth-errors': [400, 401, 403, 404, 415, 422],
         params: realmParams,
         body: importPlanRequest,

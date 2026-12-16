@@ -1,6 +1,6 @@
+import { UPSTREAM_OIDC_TYPE_PATTERN } from '@qauth-labs/plugin-sdk';
 import { describe, expect, it } from 'vitest';
 
-import { UPSTREAM_OIDC_TYPE_PATTERN } from '@qauth-labs/plugin-sdk';
 import { idJagSubjectIssuer, idJagSubjectType, isIdJagSubjectType } from './id-jag-subject';
 
 describe('an enterprise ID-JAG subject’s link type (#432)', () => {

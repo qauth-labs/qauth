@@ -863,6 +863,13 @@ Content-Type: application/json
 - A subject maps to one account at most: a subject another account holds is
   refused with `409`. A service account's account and an admin's are refused
   too.
+- An unclaimed account is refused (`409`): one its password created, whose
+  address no mailbox proved and no operator verified. Verify it first
+  (`users.verify`), or link once its owner confirms the address.
+- So is an account whose mailed invitation is still open: a mailed set-up link
+  opens nothing for an account that holds any credential, the link included.
+  Link once the person has used it, or replace it with a copied link
+  (`users.links.copy`) first.
 - The account shows the link among its credentials (`users.get`): its type is
   `oidc_<issuer>`, its identifier the `sub`. Nobody signs in with it, so it is
   never the account's last way in and ends no session.

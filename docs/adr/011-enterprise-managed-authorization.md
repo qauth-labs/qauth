@@ -238,7 +238,9 @@ already chose to trust the issuer. Built in #432:
   gate 14 looks up. The flag `ID_JAG_ENABLED` is not consulted, so subjects can be linked before
   the grant is switched on. The unique index on `(realm, provider type, sub)` holds a subject to one
   account; the operation refuses a service account's account and an admin's, as every credential
-  change of the admin API does.
+  change of the admin API does. It also refuses an unclaimed account (ADR-017 Decision 8), to which
+  no factor binds, and an account whose mailed invitation is open, which the link would leave
+  unusable.
 - `users.idJagSubjects.delete` removes one, whatever its issuer, one that left the allowlist
   included. It ends no session: the link signs nobody in, and an access token the grant issued
   before works until it expires.
