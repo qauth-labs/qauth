@@ -223,12 +223,12 @@ states:
       RENAME_PASSKEY:
         target: checkingOrigin
         effect: [askRename]
-        say: 'POST /ui/account/passkeys/{passkeyId}/rename, with the new name'
+        say: 'POST /ui/account/passkeys/:passkeyId/rename, with the new name'
         source: apps/auth-server/src/app/routes/ui/account.ts:438
       REMOVE_PASSKEY:
         target: checkingOrigin
         effect: [askPasskeyRemoval]
-        say: 'POST /ui/account/passkeys/{passkeyId}/remove'
+        say: 'POST /ui/account/passkeys/:passkeyId/remove'
         source: apps/auth-server/src/app/routes/ui/account.ts:488
       REMOVE_TOTP:
         target: checkingOrigin
@@ -248,12 +248,12 @@ states:
       UNLINK:
         target: checkingOrigin
         effect: [askUnlink]
-        say: 'POST /ui/account/linked-accounts/{linkedAccountId}/unlink'
+        say: 'POST /ui/account/linked-accounts/:linkedAccountId/unlink'
         source: apps/auth-server/src/app/routes/ui/account.ts:765
       END_SESSION:
         target: checkingOrigin
         effect: [askSessionEnd]
-        say: 'POST /ui/account/sessions/{sessionId}/end'
+        say: 'POST /ui/account/sessions/:sessionId/end'
         source: apps/auth-server/src/app/routes/ui/account.ts:668
       END_ALL:
         target: checkingOrigin

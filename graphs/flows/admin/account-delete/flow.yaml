@@ -140,7 +140,7 @@ states:
     on:
       DELETE:
         target: checkingIfMatch
-        say: 'an admin or a service account sends DELETE /admin/v1-rc.0/realms/{realmId}/users/{userId}'
+        say: 'an admin or a service account sends DELETE /admin/v1-rc.0/realms/:realmId/users/:userId'
 
   checkingIfMatch:
     title: Check that the request names the state it was written against
