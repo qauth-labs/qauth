@@ -452,8 +452,7 @@ function AdminList({
             <li key={row.id}>
               <Card className="flex flex-col gap-3 p-4" data-admin={row.id}>
                 <Heading level={3} id={headingId} className="font-mono text-base break-all">
-                  {row.id}
-                  {row.id === view.subject ? ` ${t('admin.admins.you')}` : ''}
+                  {row.id === view.subject ? `${row.id} ${t('admin.admins.you')}` : row.id}
                 </Heading>
                 <KeyValueList
                   aria-labelledby={headingId}
