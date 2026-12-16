@@ -153,11 +153,16 @@ function rowOf(item: ApprovalItem): ApprovalRow {
   return { ...item, approvalUrl: approvalLinkOf(item.approvalUrl) };
 }
 
-/** Whether an admin may approve another admin's request now, as its `approvesFrom` says. */
+/**
+ * Whether an admin may approve another admin's request now, as its `approvesFrom` says. An
+ * account with no credential, one created whose enrolment link was never used, has no passkey
+ * to approve with, whatever its `approvesFrom`.
+ */
 function approvesNow(account: AdminSchemas.AdminAccount, now: number): boolean {
   return (
     account.kind === 'person' &&
     account.enabled &&
+    account.credentials.length > 0 &&
     account.approvesFrom !== null &&
     Date.parse(account.approvesFrom) <= now
   );
