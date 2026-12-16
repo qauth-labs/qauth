@@ -1967,3 +1967,100 @@ test.describe('the admin console’s credentials tab', () => {
     expect(violations, describeViolations(violations)).toEqual([]);
   });
 });
+
+// #683: the roles and groups screens, end to end with JavaScript on, under the console's own
+// policy, on Acme, whose groups no registered page lists: an Acme account's Groups tab offers them
+// in its picker, whose first choice is Acme's Auditors, before any group this test names. An
+// operator-realm admin creates a group,
+// makes it carry Acme's role `analyst` and adds Mary Jackson to it with the member picker. Each is a
+// security change: its diff, the step-up dialog and the approval page (the fake realm's, which
+// approves once its button is pressed, as the realm's does once the admin's passkey answered,
+// #622). After each, the page loads again and says what was done. Each run creates a group of its
+// own name, so a retry finds none taken. The admin signs in again first: a security operation needs
+// a sign-in of the last five minutes.
+const CONSOLE_GROUPS = TARGETS.find((target) => target.id === 'admin-console/groups');
+
+test.describe('the admin console’s groups screens', () => {
+  test.skip(CONSOLE_GROUPS === undefined, 'the admin console is not among the apps checked');
+  const groups = CONSOLE_GROUPS as NonNullable<typeof CONSOLE_GROUPS>;
+
+  test('creates a group, makes it carry a role and adds a member, each with a diff and a passkey', async ({
+    page,
+    context,
+  }) => {
+    test.setTimeout(120_000);
+    const origin = new URL(groups.url).origin;
+    expect((await page.request.post(`${origin}/__checks/sign-in`)).status()).toBe(204);
+    const policy = await watchPolicy(page);
+    const name = `Reviewers ${Date.now().toString(36)}`;
+    const diff = page.getByRole('table', { name: 'The changes this save makes' });
+
+    /** Save the change under review, approve it with the passkey, and wait for the page after it. */
+    const approve = async (done: string) => {
+      await page.getByRole('button', { name: 'Save changes' }).click();
+      const dialog = page.getByRole('dialog', { name: 'Approve this change' });
+      await dialog.getByRole('button', { name: 'Continue to approval' }).click();
+      const approvalLink = dialog.getByRole('link', { name: 'Open the approval page' });
+      await expect(approvalLink).toBeVisible();
+      const [approvalPage] = await Promise.all([
+        context.waitForEvent('page'),
+        approvalLink.click(),
+      ]);
+      await approvalPage.getByRole('button', { name: 'Approve with a passkey' }).click();
+      await expect(approvalPage.getByRole('status')).toContainText('approved');
+      await approvalPage.close();
+      await page.waitForURL(new RegExp(`[?&]done=${done}`), { timeout: 30_000 });
+      await page.waitForLoadState('networkidle');
+    };
+
+    // The group: its form, then its diff, a security change.
+    await page.goto(`${origin}/groups?realm=${ACME_REALM_ID}`, { waitUntil: 'networkidle' });
+    await expect(page.getByRole('heading', { level: 1, name: 'Groups' })).toBeVisible();
+    await page.getByRole('button', { name: 'New group', exact: true }).click();
+    const form = page.getByRole('form', { name: 'New group' });
+    await form.getByLabel('Name', { exact: true }).fill(name);
+    await form.getByLabel('Description', { exact: true }).fill('Review the quarterly reports');
+    await form.getByRole('button', { name: 'Review the change' }).click();
+    const created = diff.locator('tr[data-path="name"]');
+    await expect(created).toContainText(name);
+    await expect(created).toHaveAttribute('data-class', 'security');
+    await approve('created');
+    await expect(page.getByRole('heading', { level: 1, name })).toBeVisible();
+    await expect(page.locator('[data-outcome]')).toContainText('The group was created.');
+
+    // The role it carries: picked, then its diff, loosening: every member gains it.
+    const roles = page.getByRole('region', { name: 'Roles it carries' });
+    await roles.getByLabel('Add a role', { exact: true }).selectOption({ label: 'analyst' });
+    await roles.getByRole('button', { name: 'Review the change' }).click();
+    const carried = diff.locator('tr[data-path="roles"]');
+    await expect(carried).toContainText('analyst');
+    await expect(carried).toHaveAttribute('data-direction', 'loosening');
+    await expect(carried).toHaveAttribute('data-class', 'security');
+    await approve('role-added');
+    await expect(page.locator('[data-outcome]')).toContainText('The group carries the role.');
+    await expect(page.getByRole('link', { name: 'analyst', exact: true })).toBeVisible();
+
+    // The member: found with the picker's GET form, then its diff.
+    const picker = page.getByRole('search', { name: 'Search the accounts' });
+    await picker.getByRole('searchbox', { name: 'Name or address' }).fill('Jackson');
+    await Promise.all([
+      page.waitForURL(/[?&]q=Jackson/),
+      picker.getByRole('button', { name: 'Search', exact: true }).click(),
+    ]);
+    await page.waitForLoadState('networkidle');
+    await page.getByRole('button', { name: 'Add Mary Jackson' }).click();
+    const member = diff.locator('tr[data-path="member"]');
+    await expect(member).toContainText('Mary Jackson');
+    await expect(member).toHaveAttribute('data-direction', 'loosening');
+    await approve('member-added');
+    await expect(page.locator('[data-outcome]')).toContainText(
+      'The account was added to the group.'
+    );
+    await expect(
+      page.getByRole('region', { name: 'Members' }).getByRole('link', { name: 'Mary Jackson' })
+    ).toBeVisible();
+
+    const violations = await policy.read();
+    expect(violations, describeViolations(violations)).toEqual([]);
+  });
+});

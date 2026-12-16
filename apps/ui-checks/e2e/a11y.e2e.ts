@@ -463,3 +463,140 @@ test('admin-console, the credentials tab’s confirmations and reviews', async (
     },
   });
 });
+
+// #683: the roles and groups screens, each form, confirmation and review a press opens: the new
+// role's form (a client role) and its review, a write; a role's renaming with the step-up dialog
+// over its diff, and its deletion's confirmation; the new group's form with an attribute, and its
+// review with the step-up dialog; on a group's page, a role it carries, a member taken out, its
+// settings and its deletion's confirmation; on an account's Roles and Groups tabs, a role assigned
+// and a group left. Nothing is saved: the step-up dialog is scanned before Continue, and a write's
+// review before Save, so the fake realm is left as it was.
+const CONSOLE_REALM_ROLES = TARGETS.find((target) => target.id === 'admin-console/roles');
+const CONSOLE_REALM_ROLE = TARGETS.find((target) => target.id === 'admin-console/role');
+const CONSOLE_GROUP_LIST = TARGETS.find((target) => target.id === 'admin-console/groups');
+const CONSOLE_GROUP = TARGETS.find((target) => target.id === 'admin-console/group');
+const CONSOLE_USER_ROLES = TARGETS.find((target) => target.id === 'admin-console/user-roles');
+const CONSOLE_USER_GROUPS = TARGETS.find((target) => target.id === 'admin-console/user-groups');
+
+test('admin-console, the roles and groups screens’ forms, confirmations and reviews', async ({
+  page,
+}) => {
+  test.skip(CONSOLE_REALM_ROLES === undefined, 'the admin console is not among the apps checked');
+  const diff = (loaded: Page) => loaded.getByRole('table', { name: 'The changes this save makes' });
+  const stepUp = async (loaded: Page) => {
+    await expect(diff(loaded)).toBeVisible();
+    await loaded.getByRole('button', { name: 'Save changes' }).click();
+    await expect(loaded.getByRole('dialog', { name: 'Approve this change' })).toBeVisible();
+  };
+  const checks: ReadonlyArray<{
+    readonly target: (typeof TARGETS)[number] | undefined;
+    readonly steps: ReadonlyArray<(loaded: Page) => Promise<void>>;
+  }> = [
+    {
+      target: CONSOLE_REALM_ROLES,
+      steps: [
+        async (loaded) => {
+          await loaded.getByRole('button', { name: 'New role', exact: true }).click();
+          const form = loaded.getByRole('form', { name: 'New role' });
+          await form.getByLabel('Kind', { exact: true }).selectOption('client');
+          await expect(form.getByLabel('Client', { exact: true })).toBeVisible();
+        },
+        async (loaded) => {
+          await loaded.getByRole('button', { name: 'New role', exact: true }).click();
+          const form = loaded.getByRole('form', { name: 'New role' });
+          await form.getByLabel('Name', { exact: true }).fill('auditor');
+          await form.getByRole('button', { name: 'Review the change' }).click();
+          await expect(diff(loaded)).toBeVisible();
+        },
+      ],
+    },
+    {
+      target: CONSOLE_REALM_ROLE,
+      steps: [
+        async (loaded) => {
+          const form = loaded.getByRole('form', { name: 'Change the role' });
+          await form.getByLabel('Name', { exact: true }).fill('help-desk');
+          await form.getByRole('button', { name: 'Review the change' }).click();
+          await stepUp(loaded);
+        },
+        async (loaded) => {
+          await loaded.getByRole('button', { name: 'Delete role', exact: true }).click();
+          await expect(
+            loaded.getByRole('alertdialog', { name: 'Delete the role support?' })
+          ).toBeVisible();
+        },
+      ],
+    },
+    {
+      target: CONSOLE_GROUP_LIST,
+      steps: [
+        async (loaded) => {
+          await loaded.getByRole('button', { name: 'New group', exact: true }).click();
+          const form = loaded.getByRole('form', { name: 'New group' });
+          await form.getByLabel('Name', { exact: true }).fill('Reviewers');
+          await form.getByRole('button', { name: 'Add an attribute' }).click();
+          await form.getByLabel('Attribute 1 name', { exact: true }).fill('team');
+          await form.getByLabel('Attribute 1 value', { exact: true }).fill('review');
+          await expect(form.getByRole('button', { name: 'Remove attribute 1' })).toBeVisible();
+        },
+        async (loaded) => {
+          await loaded.getByRole('button', { name: 'New group', exact: true }).click();
+          const form = loaded.getByRole('form', { name: 'New group' });
+          await form.getByLabel('Name', { exact: true }).fill('Reviewers');
+          await form.getByRole('checkbox', { name: 'Default group' }).check();
+          await form.getByRole('button', { name: 'Review the change' }).click();
+          await stepUp(loaded);
+        },
+      ],
+    },
+    {
+      target: CONSOLE_GROUP,
+      steps: [
+        async (loaded) => {
+          await loaded.getByRole('button', { name: 'Review the change' }).first().click();
+          await stepUp(loaded);
+        },
+        async (loaded) => {
+          await loaded.getByRole('button', { name: 'Take out Grace Hopper' }).click();
+          await expect(diff(loaded)).toBeVisible();
+        },
+        async (loaded) => {
+          const form = loaded.getByRole('form', { name: 'Change the group' });
+          await form.getByLabel('Description', { exact: true }).fill('The help desk');
+          await form.getByRole('button', { name: 'Review the change' }).click();
+          await expect(diff(loaded)).toBeVisible();
+        },
+        async (loaded) => {
+          await loaded.getByRole('button', { name: 'Delete group', exact: true }).click();
+          await expect(
+            loaded.getByRole('alertdialog', { name: 'Delete the group Support team?' })
+          ).toBeVisible();
+        },
+      ],
+    },
+    {
+      target: CONSOLE_USER_ROLES,
+      steps: [
+        async (loaded) => {
+          await loaded.getByRole('button', { name: 'Review the change' }).click();
+          await stepUp(loaded);
+        },
+      ],
+    },
+    {
+      target: CONSOLE_USER_GROUPS,
+      steps: [
+        async (loaded) => {
+          await loaded.getByRole('button', { name: 'Leave Support team' }).click();
+          await expect(diff(loaded)).toBeVisible();
+        },
+      ],
+    },
+  ];
+  for (const { target, steps } of checks) {
+    const shown = target as NonNullable<typeof target>;
+    for (const prepare of steps) {
+      await checkPage(page, shown.url, { id: shown.id, prepare });
+    }
+  }
+});
