@@ -133,7 +133,13 @@ nodes:
     tone: success
     text:
       oneOf:
-        [AdminRoles.created, AdminRoles.updated, AdminRoles.disabled, AdminRoles.enabled, AdminRoles.deleted]
+        [
+          AdminRoles.created,
+          AdminRoles.updated,
+          AdminRoles.disabled,
+          AdminRoles.enabled,
+          AdminRoles.deleted,
+        ]
     in: [created, updated, toggled, deleted]
     source: apps/admin-console/src/components/administration.tsx:443
 
@@ -188,7 +194,8 @@ nodes:
     role: alert
     tone: warning
     text:
-      oneOf: [AdminRoles.closed, AdminRoles.refusedChange, AdminRoles.signInAgain, AdminRoles.signedOut]
+      oneOf:
+        [AdminRoles.closed, AdminRoles.refusedChange, AdminRoles.signInAgain, AdminRoles.signedOut]
     in: [notMade]
     source: apps/admin-console/src/components/administration.tsx:151
 

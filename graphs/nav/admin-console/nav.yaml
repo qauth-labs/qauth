@@ -251,6 +251,6 @@ notModeled:
   - 'a sign-in started from a security operation that needs a fresh one (/auth/login?fresh&returnTo=<the page>) comes back to the page that asked, not to the overview'
   - 'a realm-local admin opens /server-info only by its address: their navigation does not list it'
   - 'a realm-local admin opens /service-accounts only by its address: their navigation does not list it'
-  - "an operator-realm admin who picked another realm sees on /service-accounts that service accounts live in the
-    operator realm, as the realm-local admin does"
+  - 'an operator-realm admin who picked another realm sees on /service-accounts that service accounts live in the
+    operator realm, as the realm-local admin does'
   - 'the slot of the Sandbox/Live switch (ADM-06) in the shell, which nothing fills yet'

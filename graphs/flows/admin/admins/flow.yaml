@@ -38,8 +38,8 @@ scope:
   world: open # what is not drawn is not ruled out; only `outOfView` and `assertions` are binding
   outOfView:
     - "the console's gate and its read of the realm before the page's own loader runs (flows/admin/console-sign-in)"
-    - "the step-up dialog, its note, the approval page and the wait for the decision (flows/admin/settings-change,
-      flows/admin/console-step-up, flows/core/approval); here they are the answers the page reads"
+    - 'the step-up dialog, its note, the approval page and the wait for the decision (flows/admin/settings-change,
+      flows/admin/console-step-up, flows/core/approval); here they are the answers the page reads'
     - "the admin API's own checks of each change, drawn by its operations' tests (#1320): the permission, the fresh
       sign-in, the approval gate, the two-admin rule, and the refusal to delete an account that holds a role"
     - 'the enrolment the new admin does through the link, on the realm (flows/core/admin-enrolment)'
@@ -344,7 +344,7 @@ states:
       headers:
         Content-Type: text/html
         Cache-Control: no-store
-      body: 'the admins page with the notice that their role does not let them see the realm''s admins, and no account'
+      body: "the admins page with the notice that their role does not let them see the realm's admins, and no account"
 
   admins_page.failed:
     type: final

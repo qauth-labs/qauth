@@ -269,7 +269,8 @@ nodes:
     type: text
     component: Heading
     role: heading
-    text: { oneOf: [Admins.addReview, Admins.grantReview, Admins.removeReview, Admins.deleteReview] }
+    text:
+      { oneOf: [Admins.addReview, Admins.grantReview, Admins.removeReview, Admins.deleteReview] }
     in: [reviewing, steppingUp, notMade]
     source: apps/admin-console/src/components/administration.tsx:138
   changesTable:
