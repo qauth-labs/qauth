@@ -174,6 +174,10 @@ describe('the test locale', () => {
       serviceAccount: 'S',
       issuerUrl: 'I',
       subject: 'S',
+      operation: 'O',
+      given: 1,
+      required: 2,
+      effects: 'E',
     };
     // The text a reader sees, character references read as one character.
     const shownText = (translator: Translator, key: MessageKey) =>
