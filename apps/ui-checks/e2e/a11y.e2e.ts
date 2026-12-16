@@ -227,3 +227,57 @@ test('account-console/overview, switched by hand to the other mode', async ({ pa
     },
   });
 });
+
+// #679: the admin console's administration screens, each form and review that a press opens: the
+// form of a new admin, its diff and the step-up dialog over it; the role editor's permission
+// picker; and the forms of a new service account and a new workload issuer. Nothing is saved:
+// the dialog is scanned before Continue, so the fake realm is left as it was.
+const CONSOLE_ADMINS = TARGETS.find((target) => target.id === 'admin-console/admins');
+const CONSOLE_ROLES = TARGETS.find((target) => target.id === 'admin-console/admin-roles');
+const CONSOLE_SERVICE_ACCOUNTS = TARGETS.find(
+  (target) => target.id === 'admin-console/service-accounts'
+);
+for (const [name, target, opener, shown] of [
+  ['the new admin form', CONSOLE_ADMINS, 'Add an admin', 'Link valid for (minutes)'],
+  ['the permission picker', CONSOLE_ROLES, 'Create a role', 'Name'],
+  [
+    'the new service account form',
+    CONSOLE_SERVICE_ACCOUNTS,
+    'Create a service account',
+    'Client ID',
+  ],
+  ['the new workload issuer form', CONSOLE_SERVICE_ACCOUNTS, 'Add a workload issuer', 'Audience'],
+] as const) {
+  test(`admin-console, ${name}`, async ({ page }) => {
+    test.skip(target === undefined, 'the admin console is not among the apps checked');
+    const opened = target as NonNullable<typeof target>;
+    await checkPage(page, opened.url, {
+      id: opened.id,
+      prepare: async (loaded) => {
+        await loaded.getByRole('button', { name: opener, exact: true }).click();
+        await expect(loaded.getByLabel(shown, { exact: true })).toBeVisible();
+      },
+    });
+  });
+}
+
+test('admin-console, a new admin’s diff and the step-up dialog over it', async ({ page }) => {
+  test.skip(CONSOLE_ADMINS === undefined, 'the admin console is not among the apps checked');
+  const target = CONSOLE_ADMINS as NonNullable<typeof CONSOLE_ADMINS>;
+  for (const step of ['diff', 'dialog'] as const) {
+    await checkPage(page, target.url, {
+      id: target.id,
+      prepare: async (loaded) => {
+        await loaded.getByRole('button', { name: 'Add an admin', exact: true }).click();
+        await loaded.getByRole('button', { name: 'Review the change' }).click();
+        await expect(
+          loaded.getByRole('table', { name: 'The changes this save makes' })
+        ).toBeVisible();
+        if (step === 'dialog') {
+          await loaded.getByRole('button', { name: 'Save changes' }).click();
+          await expect(loaded.getByRole('dialog', { name: 'Approve this change' })).toBeVisible();
+        }
+      },
+    });
+  }
+});

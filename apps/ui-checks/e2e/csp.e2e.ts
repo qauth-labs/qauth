@@ -1595,3 +1595,69 @@ test.describe('the admin enrolment', () => {
     }
   });
 });
+
+// #679: the admin console's admins screen, end to end with JavaScript on, under the console's own
+// policy. An operator-realm admin picks the realm Acme and adds a realm-local admin: the form, the
+// diff of the change, the step-up dialog, the approval page (the fake realm's, which approves once
+// its button is pressed, as the realm's does once the admin's passkey answered: the ceremony app's
+// approval page and its passkey are checked above, #622), and the one-time enrolment link and
+// the date from which the new admin approves, which the console shows once the admin API ran the
+// change. The admin signs in again first: a security operation needs a sign-in of the last five
+// minutes (checks/serve.mts).
+const CONSOLE_ADMINS = TARGETS.find((target) => target.id === 'admin-console/admins');
+const ACME_REALM_ID = '7d1e2f3a-4b5c-4d6e-8f70-81a2b3c4d5e6';
+
+test.describe('the admin console’s admins screen', () => {
+  test.skip(CONSOLE_ADMINS === undefined, 'the admin console is not among the apps checked');
+  const admins = CONSOLE_ADMINS as NonNullable<typeof CONSOLE_ADMINS>;
+
+  test('adds a realm-local admin with a diff and a passkey approval', async ({ page, context }) => {
+    const origin = new URL(admins.url).origin;
+    expect((await page.request.post(`${origin}/__checks/sign-in`)).status()).toBe(204);
+    const policy = await watchPolicy(page);
+    await page.goto(`${origin}/admins?realm=${ACME_REALM_ID}`, { waitUntil: 'networkidle' });
+    await expect(page.getByRole('heading', { level: 1, name: 'Admins' })).toBeVisible();
+
+    // The form: a built-in role of the realm.
+    await page.getByRole('button', { name: 'Add an admin', exact: true }).click();
+    const form = page.getByRole('region', { name: 'Add an admin' });
+    await form.getByLabel('Role', { exact: true }).selectOption({ label: 'security-admin' });
+    await form.getByRole('button', { name: 'Review the change' }).click();
+
+    // The diff: a new account, its role on Acme, a security change.
+    const diff = page.getByRole('table', { name: 'The changes this save makes' });
+    await expect(diff).toBeVisible();
+    const grant = diff.locator('tr[data-path="grant"]');
+    await expect(grant).toContainText('security-admin on Acme');
+    await expect(grant).toHaveAttribute('data-direction', 'loosening');
+    await expect(grant).toHaveAttribute('data-class', 'security');
+
+    // The step-up: the approval is filed, and the dialog links to its page.
+    await page.getByRole('button', { name: 'Save changes' }).click();
+    const dialog = page.getByRole('dialog', { name: 'Approve this change' });
+    await dialog.getByLabel('Note to the approver (optional)').fill('Onboarding the Acme admin');
+    await dialog.getByRole('button', { name: 'Continue to approval' }).click();
+    const approvalLink = dialog.getByRole('link', { name: 'Open the approval page' });
+    await expect(approvalLink).toBeVisible();
+
+    // The approval page, in a tab of its own: approved with the passkey.
+    const [approvalPage] = await Promise.all([context.waitForEvent('page'), approvalLink.click()]);
+    await approvalPage.getByRole('button', { name: 'Approve with a passkey' }).click();
+    await expect(approvalPage.getByRole('status')).toContainText('approved');
+    await approvalPage.close();
+
+    // The change ran: the dialog closes, the link is shown once, with from when the admin approves.
+    await expect(dialog).toBeHidden({ timeout: 30_000 });
+    const outcome = page.locator('[data-outcome]');
+    await expect(outcome).toContainText('added');
+    await expect(outcome).toContainText(/Can approve from .+ \(UTC\)/);
+    const link = outcome.getByText(/\/enrol#token=/);
+    await expect(link).toBeVisible();
+    const added = /Admin ([0-9a-f-]{36}) added/.exec((await outcome.textContent()) ?? '')?.[1];
+    expect(added, 'the outcome names the new account').toBeDefined();
+    await expect(page.locator(`[data-admin="${added}"]`)).toContainText('security-admin on Acme');
+
+    const violations = await policy.read();
+    expect(violations, describeViolations(violations)).toEqual([]);
+  });
+});

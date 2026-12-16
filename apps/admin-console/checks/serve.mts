@@ -7,7 +7,11 @@
  *   sends it, and the console's answer comes back as it is. The checks open a
  *   URL and nothing more, so they cannot sign in themselves; the console's own
  *   pages and headers are what they read. It answers `502` until the sign-in
- *   is done, and Playwright waits for it.
+ *   is done, and Playwright waits for it. `POST /__checks/sign-in`, which the
+ *   front answers itself, signs the admin in again: a security operation
+ *   needs a sign-in of the last five minutes, and a check that runs one
+ *   (#679's end-to-end test) asks for it first. The earlier session stays
+ *   valid, so a page another check loaded keeps working.
  * - `127.0.0.1:4452`, the fake operator realm (`src/testing/fake-operator-realm.ts`):
  *   its OpenID endpoints and its admin API, which check the console's client
  *   key and a DPoP proof on every call as QAuth does.
@@ -133,7 +137,18 @@ async function signInOnceUp(): Promise<void> {
   stop();
 }
 
+/** The front's own path that signs the admin in again. */
+const FRESH_SIGN_IN_PATH = '/__checks/sign-in';
+
 const front = createServer((request, response) => {
+  if (request.method === 'POST' && request.url === FRESH_SIGN_IN_PATH) {
+    request.resume();
+    signIn().then(
+      () => response.writeHead(204).end(),
+      () => response.writeHead(502).end()
+    );
+    return;
+  }
   if (sessionCookie === undefined) {
     response.writeHead(502, { 'content-type': 'text/plain; charset=utf-8' });
     response.end('The admin console is not signed in yet.\n');
