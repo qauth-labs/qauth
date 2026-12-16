@@ -2,7 +2,7 @@ import type { AdminClient, AdminSchemas } from '@qauth-labs/admin';
 import { translatorFor } from '@qauth-labs/ui/i18n';
 import { describe, expect, it, vi } from 'vitest';
 
-import { setChangeNeeds } from './components/approvals';
+import { ruleMovedSince, setChangeNeeds } from './components/approvals';
 import { approvalLinkOf, loadApproverCount, statusOf, tabOf } from './server/approvals';
 import { csrfValue } from './server/csrf';
 import { ADMIN_SUBJECT, OPERATOR_REALM_ID, TENANT_REALM_ID } from './testing/fake-operator-realm';
@@ -410,7 +410,7 @@ describe('the approvals screens’ rules', () => {
     expect(statusOf(at('?status=toString'))).toBeNull();
   });
 
-  it('count an operator-realm admin on another realm only through a grant there whose role approves', async () => {
+  it('count an operator-realm admin on another realm only through a grant there whose role approves, and only one with a credential', async () => {
     const OPERATOR = { id: 'op', name: 'Operator', issuer: null, operator: true };
     const ACME = { id: 'acme', name: 'Acme', issuer: null, operator: false };
     const grant = (builtIn: string, targetRealmId: string | null) => ({
@@ -422,7 +422,8 @@ describe('the approvals screens’ rules', () => {
     const account = (
       id: string,
       grants: ReturnType<typeof grant>[],
-      approvesFrom: string | null
+      approvesFrom: string | null,
+      credentials = [{ id: `${id}-passkey`, type: 'webauthn' }]
     ): AdminSchemas.AdminAccount =>
       ({
         id,
@@ -430,7 +431,7 @@ describe('the approvals screens’ rules', () => {
         kind: 'person',
         enabled: true,
         createdAt: '2026-11-01T00:00:00.000Z',
-        credentials: [],
+        credentials,
         grants,
         approvesFrom,
       }) as AdminSchemas.AdminAccount;
@@ -446,6 +447,13 @@ describe('the approvals screens’ rules', () => {
         account('everywhere', [grant('security-admin', null)], '2026-11-08T00:00:00.000Z'),
         // Approves on every realm, but only from 2999.
         account('later', [grant('security-admin', null)], '2999-01-01T00:00:00.000Z'),
+        // Approves on every realm by its grant and its age, but never enrolled a passkey.
+        account(
+          'never-enrolled',
+          [grant('security-admin', null)],
+          '2026-11-08T00:00:00.000Z',
+          []
+        ),
       ],
       acme: [],
     };
@@ -467,5 +475,30 @@ describe('the approvals screens’ rules', () => {
     expect(setChangeNeeds(saved, new Set(['realms.delete']))).toBe('two');
     expect(setChangeNeeds(saved, new Set())).toBe('two');
     expect(setChangeNeeds([], new Set(['realms.delete']))).toBe('one');
+  });
+
+  it('tell a rule another admin changed since the page loaded from the one the page shows', () => {
+    const change = (before: unknown) => [
+      { path: 'admin.twoAdminMandatoryOperations', before },
+    ];
+    const saved = ['users.passkeys.delete'];
+    // The preview's set as stored is the page's: no other admin changed it.
+    expect(ruleMovedSince(saved, ['users.passkeys.delete', 'realms.delete'], change(saved))).toBe(
+      false
+    );
+    expect(ruleMovedSince([], ['realms.delete'], change(null))).toBe(false);
+    // Another admin added an operation: sending the page's set would remove it.
+    expect(
+      ruleMovedSince(
+        saved,
+        ['users.passkeys.delete', 'realms.delete'],
+        change(['users.passkeys.delete', 'keys.rotate'])
+      )
+    ).toBe(true);
+    // No change of the set: what is stored is the set sent, which is not the page's.
+    expect(ruleMovedSince(saved, ['realms.delete'], [])).toBe(true);
+    expect(ruleMovedSince(saved, saved, [])).toBe(false);
+    // A set the preview names in a shape the page does not know.
+    expect(ruleMovedSince(saved, saved, change('users.passkeys.delete'))).toBe(true);
   });
 });

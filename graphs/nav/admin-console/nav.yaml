@@ -93,7 +93,7 @@ pages:
     title: Nav.twoAdmin
     kind: screen
     frame: shell
-    source: apps/admin-console/src/routes/_signed-in/two-admin.tsx:46
+    source: apps/admin-console/src/routes/_signed-in/two-admin.tsx:50
   serviceAccounts:
     route: /service-accounts
     title: Nav.serviceAccounts

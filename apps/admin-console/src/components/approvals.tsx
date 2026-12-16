@@ -295,6 +295,28 @@ function RenderedOperation({ display }: { readonly display: NonNullable<Approval
   );
 }
 
+/** The realm policy that holds the two-admin rule's mandatory set, as the admin API's diff names it. */
+export const MANDATORY_SET_PATH = 'admin.twoAdminMandatoryOperations';
+
+/**
+ * Whether the mandatory set the admin API's preview read differs from `saved`, the set the
+ * page loaded: another admin changed the rule since. The preview's change of
+ * {@link MANDATORY_SET_PATH} holds the set as stored (`before`); with no such change, the set
+ * stored is already `next`. A `before` that is no list of operations counts as changed.
+ */
+export function ruleMovedSince(
+  saved: readonly string[],
+  next: readonly string[],
+  changes: readonly { readonly path: string; readonly before: unknown }[]
+): boolean {
+  const change = changes.find((entry) => entry.path === MANDATORY_SET_PATH);
+  const stored = change === undefined ? next : (change.before ?? []);
+  if (!Array.isArray(stored) || !stored.every((entry) => typeof entry === 'string')) return true;
+  const storedSet = new Set<string>(stored);
+  const savedSet = new Set(saved);
+  return storedSet.size !== savedSet.size || [...savedSet].some((entry) => !storedSet.has(entry));
+}
+
 /** What a change of the set takes, as the rule protects itself: `none` when nothing changed. */
 export type SetChangeNeeds = 'none' | 'one' | 'two';
 

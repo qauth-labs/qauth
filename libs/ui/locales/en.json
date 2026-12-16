@@ -3198,5 +3198,9 @@
   "admin.two-admin.saved": {
     "message": "Two-admin rule saved.",
     "description": "Said once the two-admin rule is changed."
+  },
+  "admin.two-admin.moved": {
+    "message": "Another admin changed the two-admin rule after this page loaded. Reload the page to see the rule as it is now, then make your change again.",
+    "description": "Said instead of the review when the rule the admin API previewed is not the one the page loaded: another admin changed it."
   }
 }

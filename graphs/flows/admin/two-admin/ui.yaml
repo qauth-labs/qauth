@@ -54,7 +54,7 @@ nodes:
       - two_admin_page.refused
       - two_admin_page.failed
     frame: never
-    source: apps/admin-console/src/routes/_signed-in/two-admin.tsx:61
+    source: apps/admin-console/src/routes/_signed-in/two-admin.tsx:65
   heading:
     type: text
     component: Heading
@@ -85,7 +85,7 @@ nodes:
       - saved
       - two_admin_page.refused
       - two_admin_page.failed
-    source: apps/admin-console/src/routes/_signed-in/two-admin.tsx:66
+    source: apps/admin-console/src/routes/_signed-in/two-admin.tsx:70
   refusedNotice:
     type: status
     component: Status
@@ -138,7 +138,7 @@ nodes:
     component: Text
     text: { key: TwoAdmin.rule }
     in: [editing, previewing, previewFailed, reviewing, steppingUp, notMade, saved]
-    source: apps/admin-console/src/routes/_signed-in/two-admin.tsx:167
+    source: apps/admin-console/src/routes/_signed-in/two-admin.tsx:178
 
   # A change's outcome.
   outcome:
@@ -148,16 +148,17 @@ nodes:
     tone: success
     text: { key: TwoAdmin.saved }
     in: [saved]
-    source: apps/admin-console/src/routes/_signed-in/two-admin.tsx:168
-  # Why the preview could not be had: the console stopped answering, the session ended, or a refusal.
+    source: apps/admin-console/src/routes/_signed-in/two-admin.tsx:179
+  # Why the preview could not be had: the console stopped answering, the session ended, a refusal, or a
+  # rule another admin changed since the page loaded.
   previewAlert:
     type: alert
     component: Alert
     role: alert
     tone: danger
-    text: { oneOf: [TwoAdmin.lost, TwoAdmin.signedOut, TwoAdmin.refusedChange] }
+    text: { oneOf: [TwoAdmin.lost, TwoAdmin.signedOut, TwoAdmin.refusedChange, TwoAdmin.moved] }
     in: [previewFailed]
-    source: apps/admin-console/src/routes/_signed-in/two-admin.tsx:169
+    source: apps/admin-console/src/routes/_signed-in/two-admin.tsx:180
 
   # The review: the admin API's preview, then the step-up (flows/admin/settings-change/ui.yaml).
   reviewHeading:
@@ -219,7 +220,7 @@ nodes:
     component: Text
     text: { oneOf: [TwoAdmin.none, TwoAdmin.operations] }
     in: [editing, previewing, previewFailed, reviewing, steppingUp, notMade, saved]
-    source: apps/admin-console/src/routes/_signed-in/two-admin.tsx:184
+    source: apps/admin-console/src/routes/_signed-in/two-admin.tsx:195
   settingSummary:
     type: text
     component: Text
@@ -243,13 +244,13 @@ nodes:
     role: heading
     text: { key: TwoAdmin.editor }
     in: [editing, previewing, previewFailed, reviewing, steppingUp, notMade, saved]
-    source: apps/admin-console/src/routes/_signed-in/two-admin.tsx:197
+    source: apps/admin-console/src/routes/_signed-in/two-admin.tsx:208
   editorBody:
     type: text
     component: Text
     text: { key: TwoAdmin.editorBody }
     in: [editing, previewing, previewFailed, reviewing, steppingUp, notMade, saved]
-    source: apps/admin-console/src/routes/_signed-in/two-admin.tsx:200
+    source: apps/admin-console/src/routes/_signed-in/two-admin.tsx:211
   # Ticked when the set names the operation.
   operationBox:
     type: field
@@ -259,7 +260,7 @@ nodes:
     checked: false
     repeat: twoAdmin.operations
     in: [editing, previewing, previewFailed, reviewing, steppingUp, notMade, saved]
-    source: apps/admin-console/src/routes/_signed-in/two-admin.tsx:204
+    source: apps/admin-console/src/routes/_signed-in/two-admin.tsx:215
   # An operation the set names that the server no longer lists, ticked, which the admin may untick.
   retiredBox:
     type: field
@@ -270,14 +271,14 @@ nodes:
     repeat: twoAdmin.retired
     when: "retired == 'some'"
     in: [editing, previewing, previewFailed, reviewing, steppingUp, notMade, saved]
-    source: apps/admin-console/src/routes/_signed-in/two-admin.tsx:218
+    source: apps/admin-console/src/routes/_signed-in/two-admin.tsx:229
   needsLine:
     type: status
     component: Status
     role: status
     text: { oneOf: [TwoAdmin.whichNone, TwoAdmin.whichOne, TwoAdmin.whichTwo] }
     in: [editing, previewing, previewFailed, reviewing, steppingUp, notMade, saved]
-    source: apps/admin-console/src/routes/_signed-in/two-admin.tsx:230
+    source: apps/admin-console/src/routes/_signed-in/two-admin.tsx:241
   reviewButton:
     type: action
     component: Button
@@ -289,7 +290,7 @@ nodes:
     in: [editing, previewing, previewFailed, reviewing, steppingUp, notMade]
     disabledIn: [previewing, reviewing, steppingUp, notMade]
     disabledWhen: "needs == 'none'"
-    source: apps/admin-console/src/routes/_signed-in/two-admin.tsx:238
+    source: apps/admin-console/src/routes/_signed-in/two-admin.tsx:249
   resetButton:
     type: action
     component: Button
@@ -301,7 +302,7 @@ nodes:
     in: [editing, previewing, previewFailed, reviewing, steppingUp, notMade]
     disabledIn: [previewing, reviewing, steppingUp, notMade]
     disabledWhen: "needs == 'none'"
-    source: apps/admin-console/src/routes/_signed-in/two-admin.tsx:246
+    source: apps/admin-console/src/routes/_signed-in/two-admin.tsx:257
 
 rules:
   - id: says-what-a-change-takes

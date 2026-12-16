@@ -132,13 +132,13 @@ states:
       realm's admins (admins.list), and for a realm other than the operator realm the operator-realm admins whose
       grants cover it with a built-in role that approves, to count those who may approve now; a refusal leaves the
       count unknown.
-    source: apps/admin-console/src/server/approvals.ts:249
+    source: apps/admin-console/src/server/approvals.ts:254
     invoke: { external: adminApi }
     on:
       DONE:
         target: listing
         say: 'the admin API answers the requests'
-        source: apps/admin-console/src/server/approvals.ts:271
+        source: apps/admin-console/src/server/approvals.ts:276
       FAIL.signedOut:
         target: sign_in_required.session_ended
         say: 'the session ended, or the admin API refused its token with 401'

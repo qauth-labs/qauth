@@ -14,6 +14,7 @@
   "TwoAdmin.lost": "The console stopped answering, so the operation may have run or not. Reload the page to see where it stands.",
   "TwoAdmin.signedOut": "Your session ended. Sign in again to go on.",
   "TwoAdmin.refusedChange": "The admin API refused the operation ({errorCode}).",
+  "TwoAdmin.moved": "Another admin changed the two-admin rule after this page loaded. Reload the page to see the rule as it is now, then make your change again.",
   "TwoAdmin.reviewHeading": "Review: change the two-admin rule",
   "TwoAdmin.changesCaption": "The changes this save makes",
   "TwoAdmin.save": "Save changes",

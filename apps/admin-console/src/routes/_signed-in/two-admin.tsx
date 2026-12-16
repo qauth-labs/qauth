@@ -12,7 +12,12 @@ import {
   type ProposedChange,
   ScreenHeading,
 } from '../../components/administration';
-import { ApproversNotice, setChangeNeeds } from '../../components/approvals';
+import {
+  ApproversNotice,
+  MANDATORY_SET_PATH,
+  ruleMovedSince,
+  setChangeNeeds,
+} from '../../components/approvals';
 import { ConsoleShell, headTranslator, pageTitle } from '../../components/console-shell';
 import { RealmSettingRow } from '../../components/settings';
 import { previewOperation } from '../../components/step-up';
@@ -23,7 +28,6 @@ import { useConsoleView } from '../_signed-in';
 const twoAdminRule = createServerOnlyFn(loadTwoAdminRule);
 
 /** The realm policy the screen edits. */
-const MANDATORY_SET_PATH = 'admin.twoAdminMandatoryOperations';
 
 /**
  * The two-admin rule page, `/two-admin` (#680, ADR-019 Decision 7, ADR-020
@@ -141,6 +145,13 @@ function TwoAdminScreen({
       return;
     }
     const { preview } = answer;
+    // The preview read the rule as it is stored now. A rule another admin changed since this
+    // page loaded would be replaced by a set made from the old one: the page says so, and
+    // reviews nothing, rather than describe the change against the set it shows.
+    if (ruleMovedSince(saved, next, preview.changes)) {
+      setPreviewError(t('admin.two-admin.moved'));
+      return;
+    }
     setReview({
       next,
       change: {
