@@ -509,14 +509,20 @@ function UserSearch({ data, view }: { readonly data: ShownUsers; readonly view: 
               ...methods.map((type) => ({ value: type, label: methodName(type) })),
             ]}
           />
-          {data.roles === null ? null : (
+          {data.roles === null && filters.role === undefined ? null : (
             <FilterSelect
               name="role"
               label={t('admin.users.filter.role')}
               value={filters.role}
               options={[
                 { value: '', label: t('admin.users.filter.any') },
-                ...data.roles.map((role) => ({ value: role.id, label: role.name })),
+                ...(data.roles ?? []).map((role) => ({ value: role.id, label: role.name })),
+                // A role the page could not name (past the roles it read, or none read) stays
+                // chosen by its id, so searching again keeps the filter the list shows.
+                ...(filters.role !== undefined &&
+                !(data.roles ?? []).some((role) => role.id === filters.role)
+                  ? [{ value: filters.role, label: filters.role }]
+                  : []),
               ]}
             />
           )}

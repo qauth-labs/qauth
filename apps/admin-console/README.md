@@ -157,14 +157,17 @@ The users pages (#681, ADR-020 §3) load through `src/server/users.ts` and share
   filtered list has an address. Each value is checked as the admin API takes it, and one it would
   refuse is left out rather than sent: a day is typed `YYYY-MM-DD` and sent as the start of that
   day in UTC, "on or before" as before the next day. The role filter offers the realm roles alone
-  (`roles.list`, `client_id` null); the admin API has no group filter.
+  (`roles.list`, `client_id` null, the first 1,000 roles of the realm and its clients); a role it
+  does not name stays chosen by its id, and a failed read of the roles hides the filter, not the
+  list. The admin API has no group filter.
 - Invite a user (`users.create`) asks for the names and a contact address, each optional, and shows
   its diff; Save runs it at once, as the write it is. The account has no password: the admin API
   mails one set-up link to the address given, and to no other, and no answer the console reads
   holds the link.
 - An account's page names the account's version as it read it (`If-Match`, the ETag of
   `users.get`) in an edit, a disable and an enable, so a change made since is refused, never
-  overwritten. Once a change ran the page loads again (`?done=<what it did>`): a disablement
+  overwritten: the page then says the account changed and changes nothing until it is loaded
+  again. Once a change ran the page loads again (`?done=<what it did>`): a disablement
   answers no ETag, so only a fresh read holds the next one.
 - Editing the names and disabling are writes. Enabling and deleting are security operations,
   through the step-up dialog. Deleting asks for the account's name, as the page heads it, in a

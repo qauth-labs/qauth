@@ -83,7 +83,7 @@ pages:
     title: Nav.user
     kind: screen
     frame: shell
-    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:55
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:56
   approvals:
     route: /approvals
     title: Nav.approvals
@@ -271,12 +271,12 @@ entries:
     how: link
     label: Nav.openAccount
     data: true
-    source: apps/admin-console/src/routes/_signed-in/users.tsx:626
+    source: apps/admin-console/src/routes/_signed-in/users.tsx:632
   - from: user
     to: users
     how: link
     label: Nav.backToUsers
-    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:73
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:74
   - from: twoAdmin
     to: twoAdmin
     how: picker

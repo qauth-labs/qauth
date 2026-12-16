@@ -61,7 +61,7 @@ nodes:
       - users_page.no_match
       - users_page.refused
       - users_page.failed
-    source: apps/admin-console/src/components/administration.tsx:460
+    source: apps/admin-console/src/components/administration.tsx:470
   body:
     type: text
     component: Text
@@ -80,7 +80,7 @@ nodes:
     tone: info
     text: { key: Users.refused }
     in: [users_page.refused]
-    source: apps/admin-console/src/components/administration.tsx:166
+    source: apps/admin-console/src/components/administration.tsx:176
   # With the admin API's trace id when it named the request.
   failedAlert:
     type: alert
@@ -89,7 +89,7 @@ nodes:
     tone: danger
     text: { oneOf: [Users.failedWithTrace, Users.failed] }
     in: [users_page.failed]
-    source: apps/admin-console/src/components/administration.tsx:168
+    source: apps/admin-console/src/components/administration.tsx:178
 
   # Opens the invitation form in place (flows/admin/user-invite).
   inviteButton:
@@ -154,7 +154,7 @@ nodes:
     component: Text
     text: { key: Users.daysHelp }
     in: [users_page.listed, users_page.no_match]
-    source: apps/admin-console/src/routes/_signed-in/users.tsx:562
+    source: apps/admin-console/src/routes/_signed-in/users.tsx:568
   searchButton:
     type: action
     component: Button
@@ -164,7 +164,7 @@ nodes:
     text: { key: Users.searchSubmit }
     emits: NAVIGATE
     in: [users_page.listed, users_page.no_match]
-    source: apps/admin-console/src/routes/_signed-in/users.tsx:568
+    source: apps/admin-console/src/routes/_signed-in/users.tsx:574
   # Shown while the address names a search or a filter: the list with neither.
   clearLink:
     type: action
@@ -174,7 +174,7 @@ nodes:
     text: { key: Users.clear }
     emits: NAVIGATE
     in: [users_page.listed, users_page.no_match]
-    source: apps/admin-console/src/routes/_signed-in/users.tsx:570
+    source: apps/admin-console/src/routes/_signed-in/users.tsx:576
 
   # The list.
   listHeading:
@@ -183,20 +183,20 @@ nodes:
     role: heading
     text: { key: Users.list }
     in: [users_page.listed, users_page.no_match]
-    source: apps/admin-console/src/routes/_signed-in/users.tsx:607
+    source: apps/admin-console/src/routes/_signed-in/users.tsx:613
   emptyText:
     type: text
     component: Text
     text: { oneOf: [Users.noMatch, Users.emptyPage] }
     in: [users_page.no_match]
-    source: apps/admin-console/src/routes/_signed-in/users.tsx:611
+    source: apps/admin-console/src/routes/_signed-in/users.tsx:617
   userList:
     type: list
     component: List
     role: list
     name: { labelledBy: listHeading }
     in: [users_page.listed]
-    source: apps/admin-console/src/routes/_signed-in/users.tsx:615
+    source: apps/admin-console/src/routes/_signed-in/users.tsx:621
   # The account's name, a link to its page.
   cardLink:
     type: action
@@ -207,14 +207,14 @@ nodes:
     emits: NAVIGATE
     repeat: users.rows
     in: [users_page.listed]
-    source: apps/admin-console/src/routes/_signed-in/users.tsx:625
+    source: apps/admin-console/src/routes/_signed-in/users.tsx:631
   cardId:
     type: text
     component: Text
     text: { key: Users.fieldId, params: { id: row.id } }
     repeat: users.rows
     in: [users_page.listed]
-    source: apps/admin-console/src/routes/_signed-in/users.tsx:635
+    source: apps/admin-console/src/routes/_signed-in/users.tsx:641
   # Said in words, never by colour alone.
   cardState:
     type: text
@@ -222,28 +222,28 @@ nodes:
     text: { key: Users.fieldState, params: { state: row.state } }
     repeat: users.rows
     in: [users_page.listed]
-    source: apps/admin-console/src/routes/_signed-in/users.tsx:637
+    source: apps/admin-console/src/routes/_signed-in/users.tsx:643
   cardMethods:
     type: text
     component: Text
     text: { key: Users.fieldMethods, params: { methods: row.methods } }
     repeat: users.rows
     in: [users_page.listed]
-    source: apps/admin-console/src/routes/_signed-in/users.tsx:650
+    source: apps/admin-console/src/routes/_signed-in/users.tsx:656
   cardCreated:
     type: text
     component: Text
     text: { key: Users.fieldCreated, params: { created: row.created } }
     repeat: users.rows
     in: [users_page.listed]
-    source: apps/admin-console/src/routes/_signed-in/users.tsx:667
+    source: apps/admin-console/src/routes/_signed-in/users.tsx:673
   cardLastSignIn:
     type: text
     component: Text
     text: { key: Users.fieldLastSignIn, params: { lastSignIn: row.lastSignIn } }
     repeat: users.rows
     in: [users_page.listed]
-    source: apps/admin-console/src/routes/_signed-in/users.tsx:672
+    source: apps/admin-console/src/routes/_signed-in/users.tsx:678
 
 rules:
   - id: search-without-javascript

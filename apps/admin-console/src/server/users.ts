@@ -8,7 +8,13 @@ import {
   type SecurityMap,
   securityOf,
 } from './administration';
-import { loadConsoleView, type RealmSummary, requireSignedIn } from './console-data';
+import {
+  isSignedOut,
+  loadConsoleView,
+  logged,
+  type RealmSummary,
+  requireSignedIn,
+} from './console-data';
 import { currentRequest } from './request-context';
 
 /**
@@ -212,17 +218,41 @@ function doneOf(url: URL | undefined): UsersDone | null {
   return done !== null && done !== undefined && DONE_VALUES.has(done) ? (done as UsersDone) : null;
 }
 
-/** The realm roles the role filter offers (`roles.list`): realm roles alone, never a client's. */
+/** The most pages of roles the role filter reads: 1,000 roles of a realm and its clients. */
+const ROLE_PAGES = 5;
+
+/**
+ * The realm roles the role filter offers (`roles.list`): realm roles alone, never a client's,
+ * read page by page, since the realm's and its clients' roles come mixed. `null` when the admin
+ * cannot read them, or the read fails: the list is shown without the role filter, never failed
+ * for it.
+ */
 async function realmRoles(
   admin: Awaited<ReturnType<typeof requireSignedIn>>['admin'],
   realmId: string
 ): Promise<readonly RoleOption[] | null> {
-  return readable(async () => {
-    const page = await admin.roles.list({ path: { realmId }, query: { limit: LIST_LIMIT } });
-    return page.data.items
-      .filter((role) => role.client_id === null)
-      .map((role) => ({ id: role.id, name: role.name }));
-  });
+  try {
+    return await readable(async () => {
+      const options: RoleOption[] = [];
+      let cursor: string | undefined;
+      for (let read = 0; read < ROLE_PAGES; read += 1) {
+        const page = await admin.roles.list({
+          path: { realmId },
+          query: { limit: LIST_LIMIT, ...(cursor === undefined ? {} : { cursor }) },
+        });
+        for (const role of page.data.items) {
+          if (role.client_id === null) options.push({ id: role.id, name: role.name });
+        }
+        if (page.data.nextCursor === null) break;
+        cursor = page.data.nextCursor;
+      }
+      return options;
+    });
+  } catch (error) {
+    if (isSignedOut(error)) throw error;
+    logged(error, 'the console could not read the realm roles');
+    return null;
+  }
 }
 
 /** The realm's accounts (`users.list`), newest first, as the page's filters narrow them. */

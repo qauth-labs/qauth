@@ -131,12 +131,12 @@ states:
       The invitation's diff, as the console describes it: the account, from none to a new account with no password,
       marked loosening; the names given; the contact address; and the set-up link, mailed to that address and good
       once for 72 hours, or none. users.create is a write, so the page says the save needs no approval.
-    source: apps/admin-console/src/components/administration.tsx:101
+    source: apps/admin-console/src/components/administration.tsx:104
     on:
       SAVE:
         target: saving
         say: 'the admin presses Save changes: no step-up dialog opens, and the invitation runs at once'
-        source: apps/admin-console/src/components/administration.tsx:145
+        source: apps/admin-console/src/components/administration.tsx:155
       CANCEL:
         target: inviting
         say: 'the admin presses Back to editing: the form again, with what they typed; nothing is sent'
@@ -148,7 +148,7 @@ states:
       The page posts users.create, with the names and the address given and nothing else, to the console's step-up
       function, which sends it to the admin API as the admin. A write files no approval: the admin API creates the
       account and mails the set-up link in the same call.
-    source: apps/admin-console/src/components/administration.tsx:130
+    source: apps/admin-console/src/components/administration.tsx:140
     invoke: { external: stepUpFunction }
     on:
       DONE:
@@ -164,19 +164,19 @@ states:
         say: >-
           the admin API refuses it, such as for a role that may not create accounts or a realm that cannot send mail;
           or the session ended
-        source: apps/admin-console/src/components/administration.tsx:151
+        source: apps/admin-console/src/components/administration.tsx:161
 
   notMade:
     title: Say the invitation was not made
     description: >-
       Under the diff, what the step-up function answered: the refusal with its code and trace id, or that the session
       ended. No account was created, and the diff stays.
-    source: apps/admin-console/src/components/administration.tsx:151
+    source: apps/admin-console/src/components/administration.tsx:161
     on:
       SAVE:
         target: saving
         say: 'the admin presses Save changes again'
-        source: apps/admin-console/src/components/administration.tsx:145
+        source: apps/admin-console/src/components/administration.tsx:155
       CANCEL:
         target: inviting
         say: 'the admin goes back to the form'

@@ -3539,6 +3539,14 @@
     "message": "The page holds no version of this account, so it changes nothing. Load the page again.",
     "description": "Shown when the admin API gave no version of the account, which every change names."
   },
+  "admin.users.moved": {
+    "message": "The account changed since this page loaded, so the change was not made. Load the page again to see the account as it is now, then make the change again.",
+    "description": "Shown on an account's page when the admin API refused a change because it named an older version of the account."
+  },
+  "admin.users.moved-action": {
+    "message": "Load the page again",
+    "description": "The link, after admin.users.moved, that loads the account's page again."
+  },
   "admin.users.attributes.heading": {
     "message": "Attributes",
     "description": "The heading of an account's attributes."

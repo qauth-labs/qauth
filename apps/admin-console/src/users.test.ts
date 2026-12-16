@@ -217,6 +217,28 @@ describe('the users page', () => {
     expect(failed).not.toContain('the database is down');
   });
 
+  it('shows the list without the role filter when the roles cannot be read', async () => {
+    const { page, realm } = await signedIn();
+    realm.failAdminApi('the roles table is locked', { route: 'GET roles', status: 503 });
+    const html = await page('/users');
+    expect(html).toContain('Grace Hopper');
+    expect(html).not.toContain('name="role"');
+    expect(html).not.toContain(en.t('admin.administration.failed'));
+    expect(html).not.toContain('the roles table is locked');
+  });
+
+  it('keeps a role filter it cannot name chosen, by its id', async () => {
+    const { page, realm } = await signedIn();
+    const unnamed = 'f1000000-0000-4000-8000-0000000000ff';
+    const html = await page(`/users?role=${unnamed}`);
+    expect(html).toMatch(new RegExp(`<option value="${unnamed}" selected="">${unnamed}</option>`));
+    realm.failAdminApi('the roles table is locked', { route: 'GET roles', status: 503 });
+    const unread = await page(`/users?role=${SUPPORT_ROLE_ID}`);
+    expect(unread).toMatch(
+      new RegExp(`<option value="${SUPPORT_ROLE_ID}" selected="">${SUPPORT_ROLE_ID}</option>`)
+    );
+  });
+
   it('says the account was deleted on the page a deletion leads to', async () => {
     const { page } = await signedIn();
     expect(await page('/users?done=deleted')).toContain(en.t('admin.users.done.deleted'));

@@ -84,13 +84,13 @@ states:
       the address names, each checked as the admin API takes it; a day is sent as the start of that day in UTC, and
       "on or before" as before the next day. Then the realm's roles, of which the role filter offers the realm roles
       alone, never a client's.
-    source: apps/admin-console/src/server/users.ts:237
+    source: apps/admin-console/src/server/users.ts:267
     invoke: { external: adminApi }
     on:
       DONE:
         target: choosingView
         say: 'the admin API answers a page of accounts'
-        source: apps/admin-console/src/server/users.ts:246
+        source: apps/admin-console/src/server/users.ts:276
       FAIL.signedOut:
         target: sign_in_required.session_ended
         say: 'the session ended, or the admin API refused its token with 401'
@@ -115,17 +115,17 @@ states:
       - guard: nothingMatches
         target: users_page.no_match
         say: 'no account matches the search and the filters, or the page is past the last'
-        source: apps/admin-console/src/routes/_signed-in/users.tsx:610
+        source: apps/admin-console/src/routes/_signed-in/users.tsx:616
       - target: users_page.listed
         say: 'accounts to list'
-        source: apps/admin-console/src/routes/_signed-in/users.tsx:615
+        source: apps/admin-console/src/routes/_signed-in/users.tsx:621
 
   # The loader's answers, as the page shows them.
 
   users_page.listed:
     type: final
     title: List the realm's accounts
-    source: apps/admin-console/src/routes/_signed-in/users.tsx:616
+    source: apps/admin-console/src/routes/_signed-in/users.tsx:622
     response:
       status: 200
       headers:
@@ -150,7 +150,7 @@ states:
   users_page.no_match:
     type: final
     title: Say no account matches the search and the filters
-    source: apps/admin-console/src/routes/_signed-in/users.tsx:612
+    source: apps/admin-console/src/routes/_signed-in/users.tsx:618
     response:
       status: 200
       headers:

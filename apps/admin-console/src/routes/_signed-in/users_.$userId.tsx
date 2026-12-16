@@ -13,6 +13,7 @@ import {
   type DescribedField,
   ListFailureNotice,
   type ProposedChange,
+  type RefusedResult,
   ScreenHeading,
   useUtcTime,
 } from '../../components/administration';
@@ -111,12 +112,15 @@ function UserScreen({ data, view }: { readonly data: ShownUser; readonly view: C
   const label = accountLabel(account);
   const [review, setReview] = useState<Review | null>(null);
   const [confirming, setConfirming] = useState(false);
+  // The admin API refused a change for naming an old version (412): the account changed since
+  // this page read it, so no change made here can run until the page reads it again.
+  const [moved, setMoved] = useState(false);
   const realmId = data.realm.id;
   const path = { realmId, userId: account.id };
   // A service account's account is its service account's to change: no admin edits, switches or
   // deletes it here (the admin API refuses each).
   const editable = !account.serviceAccount;
-  const versioned = etag !== null;
+  const versioned = etag !== null && !moved;
 
   const done = useCallback(() => {
     if (review === null) return;
@@ -127,6 +131,12 @@ function UserScreen({ data, view }: { readonly data: ShownUser; readonly view: C
         : usersHref(view, userPath(account.id), { done: review.done })
     );
   }, [review, view, account.id]);
+
+  const refused = useCallback((result: RefusedResult) => {
+    if (result.status !== 412) return;
+    setMoved(true);
+    setReview(null);
+  }, []);
 
   const reviewProfile = (firstName: string, lastName: string) => {
     const fields: DescribedField[] = [];
@@ -227,7 +237,14 @@ function UserScreen({ data, view }: { readonly data: ShownUser; readonly view: C
       {account.serviceAccount ? (
         <Alert variant="info">{t('admin.users.service-account.notice')}</Alert>
       ) : null}
-      {editable && !versioned ? <Alert variant="warning">{t('admin.users.stale')}</Alert> : null}
+      {moved ? (
+        <Alert variant="warning">
+          {t('admin.users.moved')}{' '}
+          <a href={usersHref(view, userPath(account.id))}>{t('admin.users.moved-action')}</a>
+        </Alert>
+      ) : editable && !versioned ? (
+        <Alert variant="warning">{t('admin.users.stale')}</Alert>
+      ) : null}
       {review === null ? null : (
         <ChangeReview
           heading={review.heading}
@@ -235,6 +252,7 @@ function UserScreen({ data, view }: { readonly data: ShownUser; readonly view: C
           csrf={view.csrf}
           onCancel={() => setReview(null)}
           onDone={done}
+          onRefused={refused}
         />
       )}
       <AccountDetails account={account} />
