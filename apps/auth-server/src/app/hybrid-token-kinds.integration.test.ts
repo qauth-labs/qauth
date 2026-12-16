@@ -752,6 +752,13 @@ describe('hybrid tokens of every kind, and their post-quantum half required (#12
       expect(await revokedReason(sid)).toBe('sign_out');
     }, 60_000);
 
+    /**
+     * The hint's lifetime. Its signatures are stored only while it lives, and
+     * a post-quantum signature can take more than a second on a busy CI
+     * runner: a one-second token could expire before it was stored.
+     */
+    const TOKEN_LIFETIME_SECONDS = 3;
+
     /** A hybrid ID token of {@link RP} for `sid`, once it has expired: its signatures are no longer kept. */
     async function expiredHint(sid: string): Promise<string> {
       // After the boot: the app's own instance of the module.
@@ -759,7 +766,7 @@ describe('hybrid tokens of every kind, and their post-quantum half required (#12
       const { token: expired } = await issueIdTokenWithSignature(
         app(),
         { id: await realmId() },
-        { sub: userId, audience: RP.id, sid, expiresInOverride: 1 }
+        { sub: userId, audience: RP.id, sid, expiresInOverride: TOKEN_LIFETIME_SECONDS }
       );
       expect(decodeProtectedHeader(expired)['pqc_alg']).toBe('ML-DSA-87');
       const exp = Number(decodeJwtClaims(expired)['exp']);
