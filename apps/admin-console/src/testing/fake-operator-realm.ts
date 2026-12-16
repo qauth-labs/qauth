@@ -60,6 +60,13 @@ export const SECOND_ADMIN_SUBJECT = '6c7d8e9f-0a1b-4c2d-8e3f-4a5b6c7d8e9f';
 /** An operator-realm security admin whose grant names the tenant realm alone. */
 export const ACME_ADMIN_SUBJECT = '2b3c4d5e-6f7a-4b8c-9d0e-1f2a3b4c5d6e';
 
+/**
+ * The cookie that names the admin a browser of the browser checks is signed in as
+ * (`checks/serve.mts`); the approval page gives its approval as that admin, as the realm's page
+ * gives it as the admin whose passkey answered. Without it, the approval is {@link ADMIN_SUBJECT}'s.
+ */
+export const APPROVER_COOKIE = 'qauth-checks-admin';
+
 /** Each admin's name in the ID token; any other account is {@link ADMIN_NAME}. */
 const ADMIN_NAMES: Readonly<Record<string, string>> = {
   [SECOND_ADMIN_SUBJECT]: 'Grace Second',
@@ -727,31 +734,51 @@ export async function createFakeOperatorRealm(
   }
 
   /**
-   * Where `caller` stands towards `approval`, as `approvals.list` says it: whether they may read
-   * it (its requester, an approver of it, or an admin who approves on its realm), and why they
-   * may not approve it, `null` when they may.
+   * Where `caller` stands towards `approval`, as the admin API's `approvalStanding` and
+   * `approvals.list` say it. The requester's own approval is one of those the request needs, so
+   * another admin may read it only once they gave an approval, or while it still waits for one
+   * from someone other than its requester and a grant of theirs approves on its realm.
+   * `refusal` is why they may not approve it, `null` when they may; `mayGive`, whether the
+   * approval page takes an approval from them now: the requester's own while it is missing, or
+   * another admin's the list offers them.
    */
   function standingOf(
     approval: FakeApproval,
     caller: string
-  ): { readonly readable: boolean; readonly refusal: FakeCallerRefusal | null } {
+  ): {
+    readonly readable: boolean;
+    readonly refusal: FakeCallerRefusal | null;
+    readonly mayGive: boolean;
+  } {
     const isRequester = approval.requester === caller;
     const hasApproved = approval.approvals.some((given) => given.accountId === caller);
     const approver = administration.approverOf(caller, approval.realmId);
-    const readable = isRequester || hasApproved || approver?.approves === true;
-    if (isRequester) return { readable, refusal: 'own_request' };
-    if (hasApproved) return { readable, refusal: 'already_approved' };
-    if (shownStatus(approval) !== 'pending') return { readable, refusal: 'not_pending' };
-    const forced = approval.refusalFor?.[caller];
-    if (forced !== undefined) return { readable, refusal: forced };
-    if (
-      approver?.approvesFrom === null ||
-      approver?.approvesFrom === undefined ||
-      Date.parse(approver.approvesFrom) > Date.parse(approval.createdAt)
-    ) {
-      return { readable, refusal: 'recent_change' };
+    const fromRequester = approval.approvals.filter(
+      (given) => given.accountId === approval.requester
+    ).length;
+    const othersGiven = approval.approvals.length - fromRequester;
+    const othersNeeded = approval.approvalsRequired - 1;
+    const pending = shownStatus(approval) === 'pending';
+    const readable =
+      isRequester || hasApproved || (approver?.approves === true && othersGiven < othersNeeded);
+    if (isRequester) {
+      return { readable, refusal: 'own_request', mayGive: pending && fromRequester === 0 };
     }
-    return { readable, refusal: null };
+    const refusal = ((): FakeCallerRefusal | null => {
+      if (hasApproved) return 'already_approved';
+      if (!pending) return 'not_pending';
+      const forced = approval.refusalFor?.[caller];
+      if (forced !== undefined) return forced;
+      if (
+        approver?.approvesFrom === null ||
+        approver?.approvesFrom === undefined ||
+        Date.parse(approver.approvesFrom) > Date.parse(approval.createdAt)
+      ) {
+        return 'recent_change';
+      }
+      return null;
+    })();
+    return { readable, refusal, mayGive: readable && refusal === null };
   }
 
   /** `approvals.list`: the requests `caller` may read on the realm, newest first, by view and status. */
@@ -873,6 +900,7 @@ export async function createFakeOperatorRealm(
           grantId: 'a1000000-0000-4000-8000-000000000003',
         },
         requester: SECOND_ADMIN_SUBJECT,
+        approvalsRequired: 2,
         createdAt: '2026-11-30T09:00:00.000Z',
         refusalFor: { [ADMIN_SUBJECT]: 'requester_passkey' },
       }),
@@ -926,10 +954,15 @@ export async function createFakeOperatorRealm(
   function approvalPage(request: Request, approvalId: string): Response {
     const approval = approvals.get(approvalId);
     if (approval === undefined) return new Response('not found', { status: 404 });
+    const approver = approverOf(request);
     if (request.method === 'POST' && shownStatus(approval) === 'pending') {
-      // One approval, as one admin's passkey gives it; approved once it holds as many as it needs.
+      // One approval, as the admin's passkey gives it, when the two-admin rule takes it from
+      // them; approved once it holds as many as it needs.
+      if (!standingOf(approval, approver).mayGive) {
+        return new Response('not yours to approve', { status: 403 });
+      }
       approval.approvals.push({
-        accountId: crypto.randomUUID(),
+        accountId: approver,
         credential: crypto.randomUUID(),
         approvedAt: new Date().toISOString(),
       });
@@ -939,14 +972,27 @@ export async function createFakeOperatorRealm(
       .replaceAll('&', '&amp;')
       .replaceAll('<', '&lt;')
       .replaceAll('>', '&gt;');
+    const status = shownStatus(approval);
+    const given = approval.approvals.some((entry) => entry.accountId === approver);
     const body =
-      shownStatus(approval) === 'pending'
-        ? `<p>Approve this request with your passkey.</p><form method="post"><button type="submit">Approve with a passkey</button></form>`
-        : `<p role="status">This request is ${shownStatus(approval)}. You may close this page.</p>`;
+      status !== 'pending'
+        ? `<p role="status">This request is ${status}. You may close this page.</p>`
+        : standingOf(approval, approver).mayGive
+          ? `<p>Approve this request with your passkey.</p><form method="post"><button type="submit">Approve with a passkey</button></form>`
+          : `<p role="status">This request is pending: ${given ? 'your approval is in, and it waits for another admin’s' : 'it is not yours to approve'}. You may close this page.</p>`;
     return new Response(
       `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>${title}</title></head><body><main><h1>${title}</h1>${body}</main></body></html>`,
       { status: 200, headers: { 'content-type': 'text/html; charset=utf-8' } }
     );
+  }
+
+  /** The admin the approval page's browser is signed in as: {@link APPROVER_COOKIE}'s, or the first. */
+  function approverOf(request: Request): string {
+    for (const pair of (request.headers.get('cookie') ?? '').split(';')) {
+      const [name, value] = pair.trim().split('=');
+      if (name === APPROVER_COOKIE && value !== undefined && value !== '') return value;
+    }
+    return ADMIN_SUBJECT;
   }
 
   async function handle(request: Request): Promise<Response> {

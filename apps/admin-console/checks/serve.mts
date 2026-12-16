@@ -46,6 +46,7 @@ import { join } from 'node:path';
 import {
   ACME_ADMIN_SUBJECT,
   ADMIN_SUBJECT,
+  APPROVER_COOKIE,
   createClientKeyPair,
   createFakeOperatorRealm,
   OPERATOR_REALM_ID,
@@ -112,8 +113,11 @@ const sessions = new Map<string, string>();
 /** The admins a check may sign in as: the first, and Acme's security admin (#680). */
 const ADMINS = new Set([ADMIN_SUBJECT, ACME_ADMIN_SUBJECT]);
 
-/** The cookie that names the admin a browser is signed in as, when it is not the first. */
-const ADMIN_COOKIE = 'qauth-checks-admin';
+/**
+ * The cookie that names the admin a browser is signed in as, when it is not the first. The fake
+ * realm's approval page reads it too, and gives its approval as that admin.
+ */
+const ADMIN_COOKIE = APPROVER_COOKIE;
 
 /** One request to the console, with the cookies given. */
 async function consoleFetch(path: string, cookie?: string): Promise<Response> {
