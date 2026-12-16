@@ -1,7 +1,6 @@
 import type { AdminSchemas } from '@qauth-labs/admin';
 import { Alert, Button, Card, Heading, Input, KeyValueList, Label, Text } from '@qauth-labs/ui';
 import { useTranslator } from '@qauth-labs/ui/i18n';
-import { Select } from '@qauth-labs/ui/interactive';
 import { createFileRoute } from '@tanstack/react-router';
 import { createServerOnlyFn } from '@tanstack/react-start';
 import { type ChangeEvent, type ReactNode, useCallback, useId, useState } from 'react';
@@ -15,6 +14,7 @@ import {
   GrantFields,
   grantRequestOf,
   ListFailureNotice,
+  NativeSelect,
   type ProposedChange,
   roleName,
   ScreenHeading,
@@ -643,7 +643,7 @@ function ServiceAccountForm({
           className="max-w-80 font-mono"
         />
       )}
-      <Select
+      <NativeSelect
         label={t('admin.service-accounts.keys.source')}
         options={[
           { value: 'jwks', label: t('admin.service-accounts.keys.source-jwks') },
@@ -829,10 +829,10 @@ function WorkloadIssuerForm({
   const [issuer, setIssuer] = useState('');
   const [audience, setAudience] = useState('');
   const [subject, setSubject] = useState('');
-  const [serviceAccount, setServiceAccount] = useState<string | null>(accounts[0]?.name ?? null);
+  const [serviceAccount, setServiceAccount] = useState<string>(accounts[0]?.name ?? '');
   const [error, setError] = useState<string | undefined>();
   const review = () => {
-    if (issuer === '' || audience === '' || subject === '' || serviceAccount === null) {
+    if (issuer === '' || audience === '' || subject === '' || serviceAccount === '') {
       setError(t('admin.service-accounts.issuers.incomplete'));
       return;
     }
@@ -894,12 +894,11 @@ function WorkloadIssuerForm({
         subject,
         setSubject
       )}
-      <Select
+      <NativeSelect
         label={t('admin.service-accounts.issuers.service-account')}
         options={accounts.map((account) => ({ value: account.name, label: account.name }))}
         value={serviceAccount}
         onChange={setServiceAccount}
-        required
       />
       {error === undefined ? null : (
         <p role="alert" className="text-destructive text-sm">

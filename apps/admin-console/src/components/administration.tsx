@@ -1,12 +1,11 @@
 import type { AdminSchemas } from '@qauth-labs/admin';
 import { ADMIN_PERMISSION_CATALOG } from '@qauth-labs/shared-admin-settings';
-import { Alert, Button, Heading, Text } from '@qauth-labs/ui';
+import { Alert, Button, Heading, Label, Text } from '@qauth-labs/ui';
 import { useTranslator } from '@qauth-labs/ui/i18n';
 import {
   type ChangeDirection,
   type ChangePreviewData,
   DiffBeforeSave,
-  Select,
 } from '@qauth-labs/ui/interactive';
 import { type ReactNode, useEffect, useId, useRef, useState } from 'react';
 
@@ -223,6 +222,105 @@ export function grantRequestOf(choice: GrantChoice, pathRealmId: string): Record
   };
 }
 
+/** One choice of a {@link NativeSelect}. */
+export interface NativeOption {
+  readonly value: string;
+  readonly label: string;
+  readonly disabled?: boolean;
+}
+
+/**
+ * A native `<select>` with its label, help and error. The administration
+ * screens use it, and {@link NativeCheckbox}, in place of the design
+ * system's React Aria select and checkbox: React Aria's press handling adds a
+ * `<style>` element to the page, which the console's policy (`style-src
+ * 'self'`) refuses (#679). The dialogs keep the design system's components.
+ */
+export function NativeSelect({
+  label,
+  options,
+  value,
+  onChange,
+  description,
+  error,
+}: {
+  readonly label: string;
+  readonly options: readonly NativeOption[];
+  readonly value: string;
+  readonly onChange: (value: string) => void;
+  readonly description?: string;
+  readonly error?: string;
+}) {
+  const id = useId();
+  const help = error ?? description;
+  return (
+    <div className="flex flex-col gap-1.5">
+      <Label htmlFor={id}>{label}</Label>
+      <select
+        id={id}
+        value={value}
+        onChange={(event) => onChange(event.target.value)}
+        aria-describedby={help === undefined ? undefined : `${id}-help`}
+        aria-invalid={error === undefined ? undefined : true}
+        className="rounded-control border-input bg-background text-foreground min-h-10 max-w-full border px-2 text-sm sm:max-w-96"
+      >
+        {options.map((option) => (
+          <option key={option.value} value={option.value} disabled={option.disabled}>
+            {option.label}
+          </option>
+        ))}
+      </select>
+      {help === undefined ? null : (
+        <p
+          id={`${id}-help`}
+          className={
+            error === undefined ? 'text-muted-foreground text-sm' : 'text-destructive text-sm'
+          }
+        >
+          {help}
+        </p>
+      )}
+    </div>
+  );
+}
+
+/** A native checkbox with its label and help: see {@link NativeSelect}. */
+export function NativeCheckbox({
+  checked,
+  onChange,
+  description,
+  children,
+}: {
+  readonly checked: boolean;
+  readonly onChange: (checked: boolean) => void;
+  readonly description?: string;
+  readonly children: ReactNode;
+}) {
+  const id = useId();
+  return (
+    <div className="flex items-start gap-2">
+      <input
+        id={id}
+        type="checkbox"
+        checked={checked}
+        onChange={(event) => onChange(event.target.checked)}
+        aria-describedby={description === undefined ? undefined : `${id}-help`}
+        className="accent-primary mt-0.5 size-5 shrink-0"
+      />
+      <div className="flex min-w-0 flex-col gap-0.5">
+        <label htmlFor={id} className="text-foreground text-sm font-medium wrap-anywhere">
+          {children}
+        </label>
+        {description === undefined ? null : (
+          <p id={`${id}-help`} className="text-muted-foreground text-sm">
+            {description}
+          </p>
+        )}
+      </div>
+    </div>
+  );
+}
+
 /** The value a role option carries. */
 const builtInValue = (name: string) => `built-in:${name}`;
 const customValue = (id: string) => `custom:${id}`;
@@ -251,10 +349,10 @@ export function GrantFields({
 }) {
   const { t } = useTranslator();
   const realm = view.selected;
-  const [role, setRole] = useState<string | null>(builtInValue('viewer'));
+  const [role, setRole] = useState<string>(builtInValue('viewer'));
   const [target, setTarget] = useState<string>(realm.id);
   const [error, setError] = useState<string | undefined>();
-  const custom = role?.startsWith('custom:') === true;
+  const custom = role.startsWith('custom:');
   const everyRealmAllowed = !custom && role !== builtInValue('account-closer');
   const roleOptions = [
     ...BUILT_IN_ROLES.map((entry) => ({ value: builtInValue(entry.name), label: entry.name })),
@@ -281,7 +379,7 @@ export function GrantFields({
     (entry) => builtInValue(entry.name) === role
   )?.description;
   const review = () => {
-    if (role === null) {
+    if (role === '') {
       setError(t('admin.administration.role-required'));
       return;
     }
@@ -299,21 +397,20 @@ export function GrantFields({
   return (
     <div className="flex flex-col gap-4">
       {children}
-      <Select
+      <NativeSelect
         label={t('admin.administration.role')}
         options={roleOptions}
         value={role}
         onChange={setRole}
-        required
         error={error}
         description={description}
       />
       {realm.operator ? (
-        <Select
+        <NativeSelect
           label={t('admin.administration.target')}
           options={targetOptions}
           value={custom ? realm.id : target}
-          onChange={(value) => setTarget(value ?? realm.id)}
+          onChange={setTarget}
           description={t('admin.administration.target-help')}
         />
       ) : null}

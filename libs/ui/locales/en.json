@@ -2504,7 +2504,7 @@
     "description": "A button that opens the permission picker of a custom role."
   },
   "admin.roles.edit.label": {
-    "message": "Edit the permissions of {role}",
+    "message": "Edit permissions of {role}",
     "description": "The accessible name of the same button. {role} is the role's name."
   },
   "admin.roles.edit.heading": {
@@ -2588,8 +2588,8 @@
     "description": "Shown when the admin API refuses the service accounts to the signed-in admin."
   },
   "admin.service-accounts.list": {
-    "message": "Service accounts",
-    "description": "The heading of the list of service accounts."
+    "message": "Accounts",
+    "description": "The heading of the list of service accounts, under the page heading."
   },
   "admin.service-accounts.none": {
     "message": "There is no service account yet.",

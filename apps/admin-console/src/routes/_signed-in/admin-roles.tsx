@@ -6,7 +6,6 @@ import {
 } from '@qauth-labs/shared-admin-settings';
 import { Button, Card, Heading, Input, KeyValueList, Label, Text } from '@qauth-labs/ui';
 import { useTranslator } from '@qauth-labs/ui/i18n';
-import { Checkbox } from '@qauth-labs/ui/interactive';
 import { createFileRoute } from '@tanstack/react-router';
 import { createServerOnlyFn } from '@tanstack/react-start';
 import { useCallback, useId, useState } from 'react';
@@ -19,6 +18,7 @@ import {
   type DescribedField,
   type DoneResult,
   ListFailureNotice,
+  NativeCheckbox,
   type ProposedChange,
   ScreenHeading,
   useUtcTime,
@@ -549,7 +549,7 @@ function RoleEditor({
               {className(permissionClass)}
             </legend>
             {permissions.map((permission) => (
-              <Checkbox
+              <NativeCheckbox
                 key={permission.id}
                 checked={chosen.has(permission.id)}
                 onChange={(on) => toggle(permission.id, on)}
@@ -562,7 +562,7 @@ function RoleEditor({
                 }
               >
                 <code className="font-mono">{permission.id}</code>
-              </Checkbox>
+              </NativeCheckbox>
             ))}
           </fieldset>
         );
