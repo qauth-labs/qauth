@@ -9,6 +9,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **The admin console manages a realm's roles and flat groups** ([#683],
+  ADR-020 §2 D). `/roles` lists the realm roles and client roles, narrowed
+  to one client's by a `GET` form, and creates one, a write, since no
+  account holds it yet; a role's page renames it and deletes it behind a
+  typed confirmation. `/groups` lists the groups with the roles each
+  carries and creates one with its attributes and its default flag; a
+  group's page changes its settings, adds and takes away the roles it
+  carries, lists its members, adds one with a member picker that searches
+  the realm's accounts, takes one out, and deletes the group. An account's
+  page has Roles and Groups tabs: every role it holds, directly or through
+  a group, the assignment and removal of a direct role, and joining and
+  leaving a group. Every change but a new role shows its diff and runs
+  through the step-up with a passkey approval; a role's and a group's
+  change name the version the page read. Roles and groups still reach no
+  token until the mapper engine ([#703]) carries them. The pages are
+  registered in the UI checks, an end-to-end test creates a group, makes it
+  carry a role and adds a member, each through its diff and a passkey
+  approval, and graphs draw each change.
+
 - **The admin console changes how an account signs in and recovers**
   ([#682], ADR-019 Decision 7, ADR-020 §3). An account's page has two tabs:
   the overview, and `?tab=credentials`, which shows its sign-in methods,
