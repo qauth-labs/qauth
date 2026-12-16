@@ -417,6 +417,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   strips (RFC 6265 §5.2), as the portal's own cookie code did before it moved
   to the SDK.
 
+### Fixed
+
+- **`keys:retire` reads a kid that starts with a dash** ([#551], ADR-019
+  Decision 9). A base64url kid starts with `-` about once in 64, and the
+  break-glass command refused `--kid -abc` as a usage error (exit 2), so an
+  operator retiring a compromised key had to know to write `--kid=-abc`. Both
+  forms now name the kid.
+
 ## [0.3.0] - 2026-12-16
 
 The admin API now manages a realm's accounts, how they sign in, and its roles

@@ -119,8 +119,21 @@ describe('parseKeysRetireArguments', () => {
     });
   });
 
+  // A base64url kid starts with '-' about once in 64; node's parseArgs reads
+  // `--kid -abc` as ambiguous on its own.
+  it.each([
+    [['--kid', '-abc', '--yes']],
+    [['--kid=-abc', '--yes']],
+    [['--yes', '--kid', '-abc']],
+    [['--kid', '-abc', '--realm', 'qauth', '--yes']],
+  ])('reads a kid that starts with a dash from %j', (argv) => {
+    expect(parseKeysRetireArguments(argv, 'qauth')).toEqual({ kid: '-abc', realmName: 'qauth' });
+  });
+
   it.each([
     [['--yes']],
+    [['--kid', '--yes']],
+    [['--kid', '--realm=acme', '--yes']],
     [['--kid', '', '--yes']],
     [['--kid', 'k'.repeat(MAX_KID_LENGTH + 1), '--yes']],
     [['--kid', 'ed-1']],

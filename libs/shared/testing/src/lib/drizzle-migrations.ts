@@ -167,3 +167,74 @@ export function truncateDomainTablesStatement(
 ): string {
   return `TRUNCATE TABLE ${tables.map((table) => `"${table}"`).join(', ')} RESTART IDENTITY CASCADE`;
 }
+
+/** Anything that runs one SQL statement: a `pg` pool or client. */
+export interface SqlStatementRunner {
+  query(statement: string): Promise<unknown>;
+}
+
+/** How {@link truncateDomainTables} waits for its locks. */
+export interface TruncateDomainTablesOptions {
+  /** The tables to empty. Default: {@link QAUTH_DOMAIN_TABLES}. */
+  readonly tables?: readonly string[];
+  /** How long one attempt waits for a table's lock, in milliseconds. Default: 500. */
+  readonly lockTimeoutMs?: number;
+  /** How many attempts are made before the error is thrown. Default: 5. */
+  readonly attempts?: number;
+}
+
+/** Postgres SQLSTATEs of a lock the statement did not get: `deadlock_detected`, `lock_not_available`. */
+const LOCK_CONFLICT_CODES: ReadonlySet<string> = new Set(['40P01', '55P03']);
+
+function isLockConflict(error: unknown): boolean {
+  if (typeof error !== 'object' || error === null || !('code' in error)) return false;
+  const { code } = error as { code: unknown };
+  return typeof code === 'string' && LOCK_CONFLICT_CODES.has(code);
+}
+
+/**
+ * Empty the domain tables of a migrated database, while a server may still
+ * be reading them.
+ *
+ * `TRUNCATE` takes an ACCESS EXCLUSIVE lock on every table, one by one. A
+ * booted server's own background work (a job, a sweep) holds ACCESS SHARE
+ * locks on some of them, so the two can wait on each other and Postgres ends
+ * one with `deadlock detected` (40P01). Each attempt therefore waits at most
+ * `lockTimeoutMs` for a lock, less than Postgres' one-second
+ * `deadlock_timeout`, so it gives way before the deadlock check ends the
+ * server's statement, and is made again after a short pause.
+ *
+ * The lock timeout is set for the statement's own transaction only: the
+ * statement is one `DO` block, so a pooled connection keeps its settings and
+ * is left idle whether the attempt succeeds or not.
+ *
+ * @throws the last error when every attempt met a lock conflict, and any
+ *   other error at once
+ */
+export async function truncateDomainTables(
+  db: SqlStatementRunner,
+  options: TruncateDomainTablesOptions = {}
+): Promise<void> {
+  const { tables = QAUTH_DOMAIN_TABLES, lockTimeoutMs = 500, attempts = 5 } = options;
+  if (!Number.isInteger(lockTimeoutMs) || lockTimeoutMs <= 0) {
+    throw new RangeError('truncateDomainTables: lockTimeoutMs is a positive whole number.');
+  }
+  if (!Number.isInteger(attempts) || attempts <= 0) {
+    throw new RangeError('truncateDomainTables: attempts is a positive whole number.');
+  }
+  const statement = [
+    'DO $truncate$ BEGIN',
+    `PERFORM set_config('lock_timeout', '${lockTimeoutMs}ms', true);`,
+    `${truncateDomainTablesStatement(tables)};`,
+    'END $truncate$',
+  ].join(' ');
+  for (let attempt = 1; ; attempt++) {
+    try {
+      await db.query(statement);
+      return;
+    } catch (error) {
+      if (attempt >= attempts || !isLockConflict(error)) throw error;
+      await new Promise((resolve) => setTimeout(resolve, 100 * attempt));
+    }
+  }
+}
