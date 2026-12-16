@@ -1,0 +1,328 @@
+# The admin console's diff before a save and its step-up dialog (#678; ADR-020 §5 criteria 1 and 2), as the design
+# system draws them: DiffBeforeSave (libs/ui/src/interactive/diff-before-save.tsx) and StepUpDialog
+# (libs/ui/src/interactive/step-up-dialog.tsx), on whichever settings page renders them.
+#
+# - The page hydrates: Save opens the step-up dialog or saves through the page's script, so the page needs JavaScript
+#   (no `script`).
+# - The table lists the preview's changes alone, one row each: the setting by its label, the current and the new
+#   value, and the change marked twice in words, its direction (Tightens, Loosens, Neither) and its class (Security
+#   change, Ordinary change), never by colour alone. A secret's values read Set or Not set.
+# - The step-up dialog is modal and labelled by its title; it traps the focus, and closing it gives the focus back to
+#   Save. While the approval is filed it cannot be closed, and the note is read-only; once it waits, Close takes the
+#   focus.
+# - Not drawn: the table's rows one by one (a row per change the preview lists; the gallery's /diff-before-save shows
+#   them), and the warning that no other admin can approve now, which the dialog and the save note show when the
+#   preview counts no eligible approver.
+schema: delurio-graph/0
+kind: ui
+id: admin.settings-change
+flow: admin.settings-change
+status: captured
+title: The diff before a save, and the step-up of a security change
+catalog: catalog/en.json
+locales: [en]
+task: { key: SettingsChange.task }
+changes: { key: SettingsChange.changes }
+samples:
+  scope: 'qauth:admin:security'
+  max: '500'
+
+focus:
+  waitingForApproval: closeButton
+  signInAgain: closeButton
+
+nodes:
+  settingsPage:
+    type: page
+    component: Page
+    in:
+      - reviewing
+      - saving
+      - saveFailed
+      - stepUpReady
+      - filingApproval
+      - waitingForApproval
+      - stepUpFailed
+      - signInAgain
+    source: libs/ui/src/interactive/diff-before-save.tsx:112
+
+  # The diff.
+  writeNote:
+    type: status
+    component: Status
+    role: status
+    tone: info
+    text: { key: SettingsChange.write }
+    when: 'not needsStepUp and not nothingChanged'
+    in: [reviewing, saving, saveFailed]
+    source: libs/ui/src/interactive/diff-before-save.tsx:138
+  securityNote:
+    type: status
+    component: Status
+    role: status
+    tone: info
+    text: { key: SettingsChange.security, params: { scope: scope } }
+    when: 'needsStepUp and not nothingChanged'
+    in:
+      [
+        reviewing,
+        saving,
+        saveFailed,
+        stepUpReady,
+        filingApproval,
+        waitingForApproval,
+        stepUpFailed,
+        signInAgain,
+      ]
+    source: libs/ui/src/interactive/diff-before-save.tsx:138
+  changesCaption:
+    type: text
+    component: Text
+    text: { key: SettingsChange.caption }
+    when: 'not nothingChanged'
+    in:
+      - reviewing
+      - saving
+      - saveFailed
+      - stepUpReady
+      - filingApproval
+      - waitingForApproval
+      - stepUpFailed
+      - signInAgain
+    source: libs/ui/src/interactive/diff-before-save.tsx:162
+  changesTable:
+    type: list
+    component: List
+    role: table
+    name: { labelledBy: changesCaption }
+    when: 'not nothingChanged'
+    in:
+      - reviewing
+      - saving
+      - saveFailed
+      - stepUpReady
+      - filingApproval
+      - waitingForApproval
+      - stepUpFailed
+      - signInAgain
+    source: libs/ui/src/interactive/diff-before-save.tsx:158
+  nothingText:
+    type: text
+    component: Text
+    text: { key: SettingsChange.none }
+    when: nothingChanged
+    in: [reviewing]
+    source: libs/ui/src/interactive/diff-before-save.tsx:135
+  saveError:
+    type: alert
+    component: Alert
+    role: alert
+    tone: danger
+    text: { key: SettingsChange.saveFailed }
+    in: [saveFailed]
+    source: libs/ui/src/interactive/diff-before-save.tsx:234
+  cancelButton:
+    type: action
+    component: Button
+    role: button
+    intent: secondary
+    name: { key: SettingsChange.cancel }
+    text: { key: SettingsChange.cancel }
+    emits: CANCEL
+    in:
+      - reviewing
+      - saving
+      - saveFailed
+      - stepUpReady
+      - filingApproval
+      - waitingForApproval
+      - stepUpFailed
+      - signInAgain
+    disabledIn: [saving]
+    source: libs/ui/src/interactive/diff-before-save.tsx:245
+  saveButton:
+    type: action
+    component: Button
+    role: button
+    intent: confirm
+    name: { key: SettingsChange.save }
+    text: { key: SettingsChange.save }
+    emits: SAVE
+    in:
+      - reviewing
+      - saving
+      - saveFailed
+      - stepUpReady
+      - filingApproval
+      - waitingForApproval
+      - stepUpFailed
+      - signInAgain
+    disabledIn: [saving]
+    disabledWhen: nothingChanged
+    source: libs/ui/src/interactive/diff-before-save.tsx:248
+
+  # The step-up dialog.
+  stepUpDialog:
+    type: page
+    component: Page
+    role: dialog
+    name: { labelledBy: stepUpTitle }
+    in: [stepUpReady, filingApproval, waitingForApproval, stepUpFailed, signInAgain]
+    source: libs/ui/src/interactive/step-up-dialog.tsx:97
+  stepUpTitle:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: SettingsChange.stepUpTitle }
+    in: [stepUpReady, filingApproval, waitingForApproval, stepUpFailed, signInAgain]
+    source: libs/ui/src/interactive/step-up-dialog.tsx:97
+  stepUpBody:
+    type: text
+    component: Text
+    text: { key: SettingsChange.stepUpBody, params: { scope: scope } }
+    in: [stepUpReady, filingApproval, waitingForApproval, stepUpFailed, signInAgain]
+    source: libs/ui/src/interactive/step-up-dialog.tsx:123
+  secondRecommended:
+    type: text
+    component: Text
+    text: { key: SettingsChange.recommended }
+    when: 'not secondMandatory'
+    in: [stepUpReady, filingApproval, waitingForApproval, stepUpFailed, signInAgain]
+    source: libs/ui/src/interactive/step-up-dialog.tsx:130
+  secondMandatory:
+    type: text
+    component: Text
+    text: { key: SettingsChange.mandatory }
+    when: secondMandatory
+    in: [stepUpReady, filingApproval, waitingForApproval, stepUpFailed, signInAgain]
+    source: libs/ui/src/interactive/step-up-dialog.tsx:130
+  noteField:
+    type: field
+    component: TextField
+    role: textbox
+    text: { key: SettingsChange.noteLabel }
+    value: { literal: '' }
+    in: [stepUpReady, filingApproval, waitingForApproval, stepUpFailed]
+    readOnlyIn: [filingApproval, waitingForApproval]
+    source: libs/ui/src/interactive/step-up-dialog.tsx:146
+  noteHelp:
+    type: text
+    component: Text
+    text: { key: SettingsChange.noteHelp, params: { max: max } }
+    in: [stepUpReady, filingApproval, waitingForApproval, stepUpFailed]
+    source: libs/ui/src/interactive/step-up-dialog.tsx:143
+  pendingStatus:
+    type: status
+    component: Status
+    role: status
+    text: { key: SettingsChange.pending }
+    in: [filingApproval]
+    source: libs/ui/src/interactive/step-up-dialog.tsx:168
+  waitingOwn:
+    type: status
+    component: Status
+    role: status
+    tone: info
+    text: { key: SettingsChange.waitingOwn }
+    when: 'not secondMandatory'
+    in: [waitingForApproval]
+    source: libs/ui/src/interactive/step-up-dialog.tsx:173
+  waitingSecond:
+    type: status
+    component: Status
+    role: status
+    tone: info
+    text: { key: SettingsChange.waitingSecond }
+    when: secondMandatory
+    in: [waitingForApproval]
+    source: libs/ui/src/interactive/step-up-dialog.tsx:173
+  approvalLink:
+    type: action
+    component: LinkButton
+    role: link
+    name: { key: SettingsChange.openApproval }
+    text: { key: SettingsChange.openApproval }
+    emits: NAVIGATE
+    in: [waitingForApproval]
+    source: libs/ui/src/interactive/step-up-dialog.tsx:178
+  stepUpError:
+    type: alert
+    component: Alert
+    role: alert
+    tone: danger
+    text: { key: SettingsChange.stepUpFailed }
+    in: [stepUpFailed]
+    source: libs/ui/src/interactive/step-up-dialog.tsx:185
+  signInAgainAlert:
+    type: alert
+    component: Alert
+    role: alert
+    tone: warning
+    text: { key: SettingsChange.signInAgain }
+    in: [signInAgain]
+    source: libs/ui/src/interactive/step-up-dialog.tsx:195
+  signInAgainLink:
+    type: action
+    component: LinkButton
+    role: link
+    name: { key: SettingsChange.signInAgainLink }
+    text: { key: SettingsChange.signInAgainLink }
+    emits: NAVIGATE
+    in: [signInAgain]
+    source: libs/ui/src/interactive/step-up-dialog.tsx:198
+  cancelStepUp:
+    type: action
+    component: Button
+    role: button
+    intent: dismiss
+    name: { key: SettingsChange.stepUpCancel }
+    text: { key: SettingsChange.stepUpCancel }
+    emits: CLOSE
+    in: [stepUpReady, filingApproval, stepUpFailed]
+    disabledIn: [filingApproval]
+    source: libs/ui/src/interactive/step-up-dialog.tsx:104
+  startButton:
+    type: action
+    component: Button
+    role: button
+    intent: confirm
+    name: { key: SettingsChange.start }
+    text: { key: SettingsChange.start }
+    emits: START
+    in: [stepUpReady, filingApproval]
+    disabledIn: [filingApproval]
+    whenGone: closeButton
+    source: libs/ui/src/interactive/step-up-dialog.tsx:107
+  retryButton:
+    type: action
+    component: Button
+    role: button
+    intent: confirm
+    name: { key: SettingsChange.retry }
+    text: { key: SettingsChange.retry }
+    emits: START
+    in: [stepUpFailed]
+    source: libs/ui/src/interactive/step-up-dialog.tsx:107
+  closeButton:
+    type: action
+    component: Button
+    role: button
+    intent: dismiss
+    name: { key: SettingsChange.close }
+    text: { key: SettingsChange.close }
+    emits: CLOSE
+    in: [waitingForApproval, signInAgain]
+    source: libs/ui/src/interactive/step-up-dialog.tsx:117
+
+edges:
+  - { labelledBy: [stepUpDialog, stepUpTitle] }
+  - { labelledBy: [changesTable, changesCaption] }
+  - { returnsFocus: [stepUpDialog, saveButton] }
+
+rules:
+  - id: the-server-decides-security
+    rule: >-
+      Whether a save needs the step-up is the preview's word alone (its class and approvalRequired); a component never
+      decides from a change's direction or its own list of settings what is a security change.
+  - id: no-secret-value
+    rule: 'A secret is shown as Set or Not set, before and after, never its value.'

@@ -1,0 +1,11 @@
+{
+  "TypedConfirmation.task": "Confirm a destructive action",
+  "TypedConfirmation.changes": "Confirming runs an action that cannot be undone, such as deleting a realm with its users, clients, keys and events. Nothing runs until you type the phrase and confirm; Cancel closes the dialog and changes nothing.",
+  "TypedConfirmation.open": "Delete realm",
+  "TypedConfirmation.title": "Delete the realm {realm}?",
+  "TypedConfirmation.body": "Its users, clients, keys and events are deleted. This cannot be undone.",
+  "TypedConfirmation.typeLabel": "Type {phrase} to confirm",
+  "TypedConfirmation.failed": "It was not done.",
+  "TypedConfirmation.cancel": "Cancel",
+  "TypedConfirmation.confirm": "Delete realm"
+}

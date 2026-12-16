@@ -1,0 +1,134 @@
+# A destructive admin action behind a typed confirmation (#678; ADR-020 §5, ADR-021's rule that a destructive action
+# passes through a confirm state): the design system's ConfirmDialog (libs/ui/src/interactive/confirm-dialog.tsx),
+# such as "Delete the realm example?", confirmed by typing the realm's name.
+#
+# - Written with the component, so every state cites it (`source:`). The page that opens it is the gallery's
+#   (libs/ui/gallery/src/registry.tsx, confirmState) until a console page does; the action it runs is the page's own,
+#   an `external` effect here (the admin API), whose flow says what it does (flows/admin/realm-delete and the others).
+# - Each state has a gallery page and a visual baseline (apps/ui-checks/pages.json, app ui): confirming is
+#   /confirm-dialog/ready, acting /confirm-dialog/pending, actFailed /confirm-dialog/failed.
+# - The exit is what the component hands back to its page, named in camelCase after the answer (graphs/README.md,
+#   "Protocol exits": a library's flow).
+schema: delurio-graph/0
+kind: flow
+id: admin.typed-confirmation
+status: captured
+title: Confirm a destructive action by typing its phrase
+summary: >-
+  A destructive action opens an alert dialog that says what it destroys and asks the admin to type a phrase, such as
+  the realm's name. Its button stays disabled until the phrase is typed exactly. Confirming runs the page's action;
+  while it runs, the dialog cannot be closed and the field is read-only. A refusal is said in the dialog, with its
+  trace id, and the admin may try again or cancel. Cancel, and Escape, close it and give the focus back to the button
+  that opened it.
+
+scope:
+  shows: 'one destructive action of a page, its typed confirmation, and its outcome'
+  world: open # what is not drawn is not ruled out; only `outOfView` and `assertions` are binding
+  outOfView:
+    - 'what the action does and its checks: the admin flow of the action the page runs, such as flows/admin/realm-delete'
+    - 'a security action, which goes through the step-up as well (flows/admin/settings-change)'
+
+context:
+  typed:
+    values: [false, true]
+    initial: false
+    say:
+      'false': 'the field does not hold the phrase'
+      'true': 'it holds the phrase exactly, but for spaces around it'
+
+guards:
+  phraseTyped: 'typed'
+
+effects:
+  typePhrase: { set: { typed: true } }
+  clearPhrase: { set: { typed: false } }
+
+failures:
+  acting:
+    from: adminApi
+    refused: [forbidden, not_found, conflict, precondition_failed, server_error]
+    unanswered: [network, timeout]
+
+# The main story: the admin opens the dialog, types the phrase and confirms; the action runs.
+main: [OPEN, TYPE, CONFIRM, DONE]
+
+initial: pageShown
+states:
+  pageShown:
+    title: Show the page with its destructive action
+    source: libs/ui/gallery/src/registry.tsx:601
+    on:
+      OPEN:
+        target: confirming
+        effect: [clearPhrase]
+        say: 'the admin presses the destructive action'
+        source: libs/ui/gallery/src/registry.tsx:607
+
+  confirming:
+    title: Ask for the phrase
+    description: >-
+      A modal alert dialog labelled by its title and described by its body, which says what the action destroys. The
+      field takes the focus; the confirm button is disabled until it holds the phrase.
+    source: libs/ui/src/interactive/confirm-dialog.tsx:45
+    on:
+      TYPE:
+        target: confirming
+        effect: [typePhrase]
+        say: 'the admin types the phrase'
+        source: libs/ui/src/interactive/confirm-dialog.tsx:101
+      CONFIRM:
+        target: acting
+        guard: phraseTyped
+        say: 'the admin presses the confirm button, or Enter in the field, with the phrase typed'
+        source: libs/ui/src/interactive/confirm-dialog.tsx:87
+      CANCEL:
+        target: pageShown
+        say: 'Cancel or Escape close the dialog: nothing ran'
+        source: libs/ui/src/interactive/confirm-dialog.tsx:71
+
+  acting:
+    title: Run the action
+    description: "The page's onConfirm runs it; the dialog cannot be closed, and the field is read-only."
+    source: libs/ui/src/interactive/confirm-dialog.tsx:74
+    invoke: { external: adminApi }
+    on:
+      DONE:
+        target: done
+        say: 'the action ran'
+      FAIL.refused:
+        target: actFailed
+        say: 'the admin API refuses it'
+      FAIL.unanswered:
+        target: actFailed
+        say: 'it does not answer'
+
+  actFailed:
+    title: Say it was not done
+    description: "An error alert in the dialog, with the page's message and the trace id when it has one."
+    source: libs/ui/src/interactive/confirm-dialog.tsx:114
+    on:
+      TYPE:
+        target: actFailed
+        effect: [typePhrase]
+        say: 'the admin types in the field again: the alert stays until the page clears it'
+        source: libs/ui/src/interactive/confirm-dialog.tsx:101
+      CONFIRM:
+        target: acting
+        say: 'the admin confirms again'
+        source: libs/ui/src/interactive/confirm-dialog.tsx:87
+      CANCEL:
+        target: pageShown
+        say: 'the admin cancels'
+        source: libs/ui/src/interactive/confirm-dialog.tsx:71
+
+  done:
+    type: final
+    title: Hand back the action done
+    description: 'The page closes the dialog and says what was done.'
+    response:
+      body: { outcome: 'done: the action ran once' }
+
+assertions:
+  - id: never-acts-untyped
+    never: "state == 'acting' and not typed"
+    say: 'the action never runs before the phrase is typed'

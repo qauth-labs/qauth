@@ -1,0 +1,109 @@
+# A destructive admin action's typed confirmation (#678), as the design system draws it: ConfirmDialog
+# (libs/ui/src/interactive/confirm-dialog.tsx), opened by a page's destructive button.
+#
+# - The dialog is an alert dialog, labelled by its title and described by its body; it traps the focus, gives it to
+#   the field when it opens, and gives it back to the button that opened it when it closes.
+# - The confirm button is disabled until the field holds the phrase; while the action runs, it is busy, Cancel is
+#   disabled, the field is read-only and Escape does nothing.
+schema: delurio-graph/0
+kind: ui
+id: admin.typed-confirmation
+flow: admin.typed-confirmation
+status: captured
+title: The typed confirmation of a destructive action
+catalog: catalog/en.json
+locales: [en]
+task: { key: TypedConfirmation.task }
+changes: { key: TypedConfirmation.changes }
+samples:
+  realm: example
+  phrase: example
+
+nodes:
+  page:
+    type: page
+    component: Page
+    in: [pageShown, confirming, acting, actFailed]
+    source: libs/ui/gallery/src/registry.tsx:601
+  destroyButton:
+    type: action
+    component: Button
+    role: button
+    intent: confirm
+    name: { key: TypedConfirmation.open }
+    text: { key: TypedConfirmation.open }
+    emits: OPEN
+    in: [pageShown, confirming, acting, actFailed]
+    source: libs/ui/gallery/src/registry.tsx:607
+
+  confirmDialog:
+    type: page
+    component: Page
+    role: alertdialog
+    name: { labelledBy: confirmTitle }
+    initialFocus: phraseField
+    in: [confirming, acting, actFailed]
+    source: libs/ui/src/interactive/confirm-dialog.tsx:64
+  confirmTitle:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: TypedConfirmation.title, params: { realm: realm } }
+    in: [confirming, acting, actFailed]
+    source: libs/ui/src/interactive/confirm-dialog.tsx:64
+  confirmBody:
+    type: text
+    component: Text
+    text: { key: TypedConfirmation.body }
+    in: [confirming, acting, actFailed]
+    source: libs/ui/src/interactive/confirm-dialog.tsx:85
+  phraseField:
+    type: field
+    component: TextField
+    role: textbox
+    text: { key: TypedConfirmation.typeLabel, params: { phrase: phrase } }
+    value: { literal: '' }
+    emits: TYPE
+    in: [confirming, acting, actFailed]
+    readOnlyIn: [acting]
+    source: libs/ui/src/interactive/confirm-dialog.tsx:101
+  failedAlert:
+    type: alert
+    component: Alert
+    role: alert
+    tone: danger
+    text: { key: TypedConfirmation.failed }
+    in: [actFailed]
+    source: libs/ui/src/interactive/confirm-dialog.tsx:114
+  cancelButton:
+    type: action
+    component: Button
+    role: button
+    intent: dismiss
+    name: { key: TypedConfirmation.cancel }
+    text: { key: TypedConfirmation.cancel }
+    emits: CANCEL
+    in: [confirming, acting, actFailed]
+    disabledIn: [acting]
+    source: libs/ui/src/interactive/confirm-dialog.tsx:71
+  confirmButton:
+    type: action
+    component: Button
+    role: button
+    intent: confirm
+    tone: danger
+    name: { key: TypedConfirmation.confirm }
+    text: { key: TypedConfirmation.confirm }
+    emits: CONFIRM
+    in: [confirming, acting, actFailed]
+    disabledIn: [acting]
+    disabledWhen: 'not typed'
+    source: libs/ui/src/interactive/confirm-dialog.tsx:74
+
+edges:
+  - { labelledBy: [confirmDialog, confirmTitle] }
+  - { returnsFocus: [confirmDialog, destroyButton] }
+
+rules:
+  - id: typed-before-destroyed
+    rule: 'A destructive action runs only once its phrase is typed: the confirm button and Enter do nothing before.'

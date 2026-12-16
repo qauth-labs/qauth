@@ -1,0 +1,297 @@
+# Saving a change of a realm's settings from the admin console, through the diff and, for a security change, the
+# step-up (#678; ADR-020 §5 criteria 1 and 2, ADR-019 Decision 7): the design system's DiffBeforeSave and
+# StepUpDialog (libs/ui/src/interactive), driven by the admin API's change preview (#589) and the console's step-up
+# function (#677, flows/admin/console-step-up).
+#
+# - Written with the components, so every state cites them (`source:`): DiffBeforeSave and needsStepUp
+#   (libs/ui/src/interactive/diff-before-save.tsx), StepUpDialog (libs/ui/src/interactive/step-up-dialog.tsx), and
+#   the console's glue that turns where its security operation stands into the dialog's state
+#   (apps/admin-console/src/components/settings.tsx, over useSecurityOperation in step-up.tsx).
+# - The components take plain data and decide nothing of security: the preview says whether the save is a security
+#   change (`class`, `approvalRequired`), which way each change goes and whether a second admin is recommended or
+#   mandatory. The graph reads those as the context the page was given.
+# - The admin API and the step-up function are `external` effects: the domain graph holds no entity for them. The save
+#   itself, its ETag and the admin API's checks are the API's flows; the approval's filing, the wait and the retry
+#   that runs the operation once are flows/admin/console-step-up, whose answers are the classes here.
+# - No console page saves settings yet: this graph is the components' behaviour, which the first settings page
+#   inherits. Each state has a gallery page and a visual baseline (apps/ui-checks/pages.json, app ui):
+#   reviewing is /diff-before-save (write, security, with a secret, nothing changed), saving its loading cell,
+#   saveFailed its failed cell; stepUpReady is /step-up-dialog/ready (and /mandatory, /single-admin),
+#   filingApproval /step-up-dialog/pending, waitingForApproval /step-up-dialog/waiting and
+#   /waiting-for-a-second-admin, stepUpFailed /step-up-dialog/failed, signInAgain /step-up-dialog/sign-in-again.
+# - The exits are what the component hands back to its page, named in camelCase after the answer (graphs/README.md,
+#   "Protocol exits": a library's flow).
+schema: delurio-graph/0
+kind: flow
+id: admin.settings-change
+status: captured
+title: Save a change of a realm's settings, after its diff and, for a security change, the step-up
+summary: >-
+  Before a save, the page shows the admin API's preview of it: each changed setting, its current and its new value
+  side by side, marked as tightening, loosening or neither and as a security change or an ordinary one, a secret only
+  as set or not set. Save sends an ordinary change at once. A change the preview calls a security change opens the
+  step-up dialog instead: it says the operation needs qauth:admin:security and a fresh passkey, whether a second
+  admin's approval is recommended or mandatory, and takes an optional note to the approvers. Continue files the
+  approval through the console's step-up function; the dialog then waits, says whether it waits for the admin's own
+  approval or a second admin's, and links the approval page. Once approved, the change runs once. A declined, expired
+  or refused one, or a sign-in older than five minutes, is said in the dialog.
+
+scope:
+  shows: 'one save of a realm settings change from its diff, the step-up of a security change, and the outcome'
+  world: open # what is not drawn is not ruled out; only `outOfView` and `assertions` are binding
+  outOfView:
+    - 'the settings form before the diff, and the preview call that computes it (realms.policies.preview, #589)'
+    - "the step-up function's own checks and its loop of continues (flows/admin/console-step-up)"
+    - 'the approval page on the realm and its passkey ceremony (flows/core/approval)'
+    - "what the page shows once the dialog is closed while the approval waits: the page's operation runs on, and the
+      page shows its outcome (StepUpOutcome, apps/admin-console/src/components/step-up.tsx)"
+    - 'the sign-in again, which leaves the page for the realm (flows/admin/console-sign-in)'
+
+context:
+  changes:
+    values: [some, none]
+    initial: any
+    say:
+      some: 'the preview lists at least one changed setting'
+      none: 'it lists none: nothing changed'
+  saveClass:
+    values: [write, security]
+    initial: any
+    say:
+      write: 'the preview calls the save an ordinary write: no approval, every change of class write'
+      security: 'it needs an approval, or it or one of its changes is of class security'
+  twoAdmin:
+    values: [recommended, mandatory]
+    initial: any
+    say:
+      recommended: "the preview says a second admin's approval is recommended, or says nothing of it"
+      mandatory: 'it says a second admin must approve too'
+
+guards:
+  nothingChanged: "changes == 'none'"
+  needsStepUp: "saveClass == 'security'"
+  secondMandatory: "twoAdmin == 'mandatory'"
+
+failures:
+  saving:
+    from: adminApi
+    refused: [precondition_failed, conflict, bad_request, forbidden, not_found, server_error]
+    unanswered: [network, timeout]
+  filingApproval:
+    from: stepUpFunction
+    refused:
+      [forbidden, not_found, bad_request, conflict, precondition_failed, server_error, bad_response]
+    freshSignIn: [insufficient_user_authentication]
+    session: [session_ended]
+  waitingForApproval:
+    from: stepUpFunction
+    closed: [denied, cancelled, expired, consumed, mismatch]
+    refused:
+      [forbidden, not_found, bad_request, conflict, precondition_failed, server_error, bad_response]
+    freshSignIn: [insufficient_user_authentication]
+    session: [session_ended]
+
+# The main story: a security change is saved through its step-up, approved, and runs once.
+main:
+  given:
+    changes: some
+    saveClass: security
+    twoAdmin: mandatory
+  events: [SAVE, START, DONE, DONE]
+
+initial: reviewing
+states:
+  reviewing:
+    title: Review the changes before saving
+    description: >-
+      The preview's changes in a table, one row each, the setting by its label, the current and the new value side by
+      side, each marked as tightening, loosening or neither and as a security change or an ordinary one; a secret's
+      values read set or not set. Above it, whether the save needs the step-up. With nothing changed, the page says so
+      and Save is disabled.
+    source: libs/ui/src/interactive/diff-before-save.tsx:112
+    on:
+      SAVE:
+        target: choosingSave
+        say: 'the admin presses Save changes'
+        source: libs/ui/src/interactive/diff-before-save.tsx:248
+      CANCEL:
+        target: backToEditing
+        say: 'the admin presses Back to editing'
+        source: libs/ui/src/interactive/diff-before-save.tsx:245
+
+  choosingSave:
+    title: Decide whether the save needs the step-up
+    description: >-
+      By the preview alone (needsStepUp): it needs an approval, or it or any of its changes is of class security. The
+      component never reads a change's direction to decide it.
+    source: libs/ui/src/interactive/diff-before-save.tsx:87
+    always:
+      - guard: needsStepUp
+        target: stepUpReady
+        say: 'a security change: the step-up dialog opens, and nothing is saved yet'
+        source: libs/ui/src/interactive/diff-before-save.tsx:128
+      - target: saving
+        say: 'an ordinary write: the page saves it at once'
+        source: libs/ui/src/interactive/diff-before-save.tsx:129
+
+  saving:
+    title: Save the change through the admin API
+    description: "The page's onSave sends the change; Save shows it is busy, and Back to editing is disabled."
+    source: libs/ui/src/interactive/diff-before-save.tsx:248
+    invoke: { external: adminApi }
+    on:
+      DONE:
+        target: saved
+        say: 'the admin API saves it'
+      FAIL.refused:
+        target: saveFailed
+        say: 'it refuses the save, such as for a realm changed since the preview'
+      FAIL.unanswered:
+        target: saveFailed
+        say: 'it does not answer'
+
+  saveFailed:
+    title: Say the change was not saved
+    description: "An error alert under the table, with the page's message and the trace id when it has one."
+    source: libs/ui/src/interactive/diff-before-save.tsx:234
+    on:
+      SAVE:
+        target: choosingSave
+        say: 'the admin presses Save changes again'
+        source: libs/ui/src/interactive/diff-before-save.tsx:248
+      CANCEL:
+        target: backToEditing
+        say: 'the admin goes back to editing'
+        source: libs/ui/src/interactive/diff-before-save.tsx:245
+
+  stepUpReady:
+    title: Ask for the step-up
+    description: >-
+      A modal dialog labelled "Approve this change": the operation needs qauth:admin:security and a fresh passkey,
+      whether a second admin's approval is recommended or mandatory, a warning when no other admin can approve now,
+      and an optional note to the approvers of 500 characters at most, which the approval page quotes.
+    source: libs/ui/src/interactive/step-up-dialog.tsx:75
+    on:
+      START:
+        target: filingApproval
+        say: 'the admin presses Continue to approval, with the note or none'
+        source: libs/ui/src/interactive/step-up-dialog.tsx:107
+      CLOSE:
+        target: reviewing
+        say: 'Cancel, Escape or the backdrop close the dialog: nothing was filed'
+        source: libs/ui/src/interactive/step-up-dialog.tsx:104
+
+  filingApproval:
+    title: File the approval through the step-up function
+    description: >-
+      The page starts its security operation with the note as its reason (useSecurityOperation). The dialog says the
+      approval is being filed, the note is read-only, and the dialog cannot be closed.
+    source: apps/admin-console/src/components/settings.tsx:67
+    invoke: { external: stepUpFunction }
+    on:
+      DONE:
+        target: waitingForApproval
+        say: 'the function answers approval: the approval is filed, and nothing ran'
+        source: apps/admin-console/src/components/settings.tsx:69
+      FAIL.refused:
+        target: stepUpFailed
+        say: 'the admin API or the function refuses the operation, with its code and trace id'
+        source: apps/admin-console/src/components/settings.tsx:81
+      FAIL.freshSignIn:
+        target: signInAgain
+        say: 'the sign-in is older than five minutes'
+        source: apps/admin-console/src/components/settings.tsx:87
+      FAIL.session:
+        target: stepUpFailed
+        say: 'the session ended'
+        source: apps/admin-console/src/components/settings.tsx:89
+
+  waitingForApproval:
+    title: Wait for the approval
+    description: >-
+      The dialog says it waits for a second admin when the preview makes one mandatory, and for the admin's own
+      approval otherwise, links the approval page in a new tab, and gives the focus to Close. The page's operation
+      asks the step-up function again until the decision is in.
+    source: libs/ui/src/interactive/step-up-dialog.tsx:173
+    invoke: { external: stepUpFunction }
+    on:
+      DONE:
+        target: saved
+        say: 'the approval is approved, and the function runs the change once'
+        source: apps/admin-console/src/components/settings.tsx:75
+      FAIL.closed:
+        target: stepUpFailed
+        say: 'the approval is declined, withdrawn, expired, used already or no longer fits'
+        source: apps/admin-console/src/components/settings.tsx:79
+      FAIL.refused:
+        target: stepUpFailed
+        say: 'the retry is refused'
+        source: apps/admin-console/src/components/settings.tsx:81
+      FAIL.freshSignIn:
+        target: signInAgain
+        say: 'the retry needs a sign-in of the last five minutes'
+        source: apps/admin-console/src/components/settings.tsx:87
+      FAIL.session:
+        target: stepUpFailed
+        say: 'the session ended meanwhile'
+        source: apps/admin-console/src/components/settings.tsx:89
+      CLOSE:
+        target: leftWaiting
+        say: 'the admin closes the dialog: the approval stays filed on its page'
+        source: libs/ui/src/interactive/step-up-dialog.tsx:117
+
+  stepUpFailed:
+    title: Say the change was not made
+    description: >-
+      An error alert in the dialog with the reason and the trace id when there is one. The note keeps what was typed,
+      and Try again files a new approval with it.
+    source: libs/ui/src/interactive/step-up-dialog.tsx:185
+    on:
+      START:
+        target: filingApproval
+        say: 'the admin presses Try again'
+        source: libs/ui/src/interactive/step-up-dialog.tsx:107
+      CLOSE:
+        target: reviewing
+        say: 'Cancel, Escape or the backdrop close the dialog'
+        source: libs/ui/src/interactive/step-up-dialog.tsx:104
+
+  signInAgain:
+    title: Ask for a fresh sign-in
+    description: 'A warning in the dialog with a link to sign in again; the note is gone, as the save starts over.'
+    source: libs/ui/src/interactive/step-up-dialog.tsx:195
+    on:
+      CLOSE:
+        target: reviewing
+        say: 'the admin closes the dialog'
+        source: libs/ui/src/interactive/step-up-dialog.tsx:117
+
+  saved:
+    type: final
+    title: Hand back the saved change
+    description: 'The page shows the outcome and the settings as saved.'
+    response:
+      body: { outcome: 'saved: the change ran once' }
+
+  backToEditing:
+    type: final
+    title: Go back to the settings form
+    response:
+      body: { outcome: 'not saved: the form, with what the admin typed' }
+
+  leftWaiting:
+    type: final
+    title: Close the dialog while the approval waits
+    response:
+      body:
+        {
+          outcome: 'pending: the approval stays filed on its page, and the change runs once it is approved',
+        }
+
+assertions:
+  - id: write-never-steps-up
+    never: "state == 'stepUpReady' and saveClass == 'write'"
+    say: 'an ordinary write never opens the step-up dialog'
+  - id: security-never-saves-unapproved
+    never: "state == 'saving' and saveClass == 'security'"
+    say: 'a security change is never saved without its approval: it goes through the step-up function alone'
