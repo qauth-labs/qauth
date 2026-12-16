@@ -44,11 +44,14 @@ import {
 } from 'jose';
 
 import { createFakeAdministration } from './fake-administration.ts';
+import type { FakeInvitationMail } from './fake-users.ts';
 
 /** The id of the operator realm the fake serves. */
 export const OPERATOR_REALM_ID = '0b9c4f6e-6c3e-4c84-9d0e-5f3b7d2a1c01';
 /** A second realm, which only an operator-realm admin sees. */
 export const TENANT_REALM_ID = '7d1e2f3a-4b5c-4d6e-8f70-81a2b3c4d5e6';
+/** A third realm, Globex, which holds no account (#681): only an operator-realm admin sees it. */
+export const EMPTY_REALM_ID = '3e4f5a6b-7c8d-4e9f-8a0b-1c2d3e4f5a6b';
 /** The console's client id at the fake realm. */
 export const FAKE_CLIENT_ID = 'admin-console';
 /** The signed-in admin's account. */
@@ -197,6 +200,10 @@ export interface FakeOperatorRealm {
   readonly createdClients: () => readonly unknown[];
   /** The admin accounts of `realmId`, as `admins.list` would show them and those with no grant. */
   readonly adminAccounts: (realmId: string) => readonly unknown[];
+  /** The accounts of a realm (`users.*`, #681), as `users.get` answers them. */
+  readonly userAccounts: (realmId: string) => readonly Record<string, unknown>[];
+  /** The set-up mails `users.create` sent, oldest first: whom to, never the link. */
+  readonly invitationMails: () => readonly FakeInvitationMail[];
   /** Sign `subject` in at the next sign-ins, as another admin of the realm. */
   signInAs(subject: string): void;
   /** Make the admin's sign-in older than five minutes, as a security operation refuses. */
@@ -312,6 +319,10 @@ export async function createFakeOperatorRealm(
       operator: false,
       issuer: operator ? 'https://acme.example' : issuer,
     },
+    // A realm with no account yet (#681): the users page's empty state.
+    ...(operator
+      ? [{ id: EMPTY_REALM_ID, name: 'Globex', operator: false, issuer: 'https://globex.example' }]
+      : []),
   ].map((realm) => ({
     ...realm,
     enabled: true,
@@ -603,7 +614,8 @@ export async function createFakeOperatorRealm(
       rest,
       pathRealm as string,
       body,
-      request.headers
+      request.headers,
+      url.searchParams
     );
     if (handled === undefined) return problem(404, 'not_found', 'Not Found');
     if (!handled.security) return handled.run();
@@ -1066,6 +1078,8 @@ export async function createFakeOperatorRealm(
       })),
     createdClients: () => [...createdClients],
     adminAccounts: (id) => administration.accounts(id),
+    userAccounts: (id) => administration.userAccounts(id),
+    invitationMails: () => administration.invitationMails(),
     issuedTokens: () => [...issued],
     signInAs(subject) {
       nextSubject = subject;
