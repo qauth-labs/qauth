@@ -4,7 +4,8 @@ import { useTranslator } from '@qauth-labs/ui/i18n';
 import { ConfirmDialog } from '@qauth-labs/ui/interactive';
 import { createFileRoute } from '@tanstack/react-router';
 import { createServerOnlyFn } from '@tanstack/react-start';
-import { useCallback, useId, useState } from 'react';
+import { useCallback, useEffect, useId, useRef, useState } from 'react';
+import { flushSync } from 'react-dom';
 
 import {
   ChangeOutcome,
@@ -128,6 +129,18 @@ function UserScreen({ data, view }: { readonly data: ShownUser; readonly view: C
   const [confirming, setConfirming] = useState(false);
   // A link the admin copied (#682): shown once, in this page's memory alone.
   const [copied, setCopied] = useState<AdminSchemas.AdminUserCopiedLink | null>(null);
+  // The review takes the focus when it opens: its button may be far below it, or in a dialog.
+  const reviewRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (review !== null) reviewRef.current?.focus();
+  }, [review]);
+  // A copied link leaves the page with it: a page kept for Back (bfcache) holds no link.
+  useEffect(() => {
+    if (copied === null) return;
+    const forget = () => flushSync(() => setCopied(null));
+    window.addEventListener('pagehide', forget);
+    return () => window.removeEventListener('pagehide', forget);
+  }, [copied]);
   const tab = data.tab;
   // The admin API refused a change for naming an old version (412): the account changed since
   // this page read it, so no change made here can run until the page reads it again.
@@ -294,22 +307,25 @@ function UserScreen({ data, view }: { readonly data: ShownUser; readonly view: C
         <Alert variant="warning">{t('admin.users.stale')}</Alert>
       ) : null}
       {review === null ? null : (
-        <ChangeReview
-          heading={review.heading}
-          change={review.change}
-          csrf={view.csrf}
-          onCancel={() => setReview(null)}
-          onDone={done}
-          onRefused={refused}
-        >
-          {review.note === undefined ? null : <Text>{review.note}</Text>}
-        </ChangeReview>
+        <div ref={reviewRef} tabIndex={-1} className="outline-none">
+          <ChangeReview
+            heading={review.heading}
+            change={review.change}
+            csrf={view.csrf}
+            onCancel={() => setReview(null)}
+            onDone={done}
+            onRefused={refused}
+          >
+            {review.note === undefined ? null : <Text>{review.note}</Text>}
+          </ChangeReview>
+        </div>
       )}
       {copied === null ? null : (
         <CopiedLink
           link={copied}
           onDone={() =>
-            window.location.assign(userHref(view, account.id, tab, { done: 'link-copied' }))
+            // Replaced, not pushed: Back does not lead to the page that showed the link.
+            window.location.replace(userHref(view, account.id, tab, { done: 'link-copied' }))
           }
         />
       )}

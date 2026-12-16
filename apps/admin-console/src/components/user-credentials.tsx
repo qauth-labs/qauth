@@ -119,6 +119,8 @@ export function CredentialsTab({
     (credential) => credentialKind(credential.type) === 'enterprise-subject'
   );
   const linkNow = invitationText(account.invitation) ?? t('admin.users.link.none');
+  // The admin API links no subject while a mailed invitation is open (`invitation_open`).
+  const invitationOpen = isMailedInvitationOpen(account.invitation);
 
   /** The review of a removal, behind its confirmation. */
   const confirmRemoval = (removal: PendingRemoval) => setPending(removal);
@@ -529,7 +531,11 @@ export function CredentialsTab({
             ))}
           </ul>
         )}
-        {editable ? <SubjectForm locked={locked} onReview={reviewLinkSubject} /> : null}
+        {!editable ? null : invitationOpen ? (
+          <Text>{t('admin.users.credentials.subject.invitation-open')}</Text>
+        ) : (
+          <SubjectForm locked={locked} onReview={reviewLinkSubject} />
+        )}
       </section>
 
       {pending === null ? null : (
@@ -785,25 +791,24 @@ function SubjectForm({
   const id = useId();
   const [issuer, setIssuer] = useState('');
   const [subject, setSubject] = useState('');
-  const [error, setError] = useState<string | undefined>();
+  // Each field's own error, so the field it names is the one marked invalid.
+  const [issuerError, setIssuerError] = useState<string | undefined>();
+  const [subjectError, setSubjectError] = useState<string | undefined>();
   const submit = (event: { preventDefault(): void }) => {
     event.preventDefault();
     if (locked) return;
     const typedIssuer = issuer.trim();
     const typedSubject = subject.trim();
-    if (!isIssuer(typedIssuer)) {
-      setError(t('admin.users.credentials.subject.issuer-invalid'));
-      return;
-    }
-    if (
-      typedSubject === '' ||
-      typedSubject.length > MAX_SUBJECT_LENGTH ||
-      CONTROL.test(typedSubject)
-    ) {
-      setError(t('admin.users.credentials.subject.subject-invalid'));
-      return;
-    }
-    setError(undefined);
+    const issuerWrong = isIssuer(typedIssuer)
+      ? undefined
+      : t('admin.users.credentials.subject.issuer-invalid');
+    const subjectWrong =
+      typedSubject === '' || typedSubject.length > MAX_SUBJECT_LENGTH || CONTROL.test(typedSubject)
+        ? t('admin.users.credentials.subject.subject-invalid')
+        : undefined;
+    setIssuerError(issuerWrong);
+    setSubjectError(subjectWrong);
+    if (issuerWrong !== undefined || subjectWrong !== undefined) return;
     onReview(typedIssuer, typedSubject);
   };
   return (
@@ -825,9 +830,17 @@ function SubjectForm({
           maxLength={MAX_ISSUER_LENGTH}
           value={issuer}
           onChange={(event) => setIssuer(event.target.value)}
-          aria-describedby={`${id}-issuer-help`}
+          aria-describedby={
+            issuerError === undefined ? `${id}-issuer-help` : `${id}-issuer-error ${id}-issuer-help`
+          }
+          aria-invalid={issuerError === undefined ? undefined : true}
           className="sm:max-w-96"
         />
+        {issuerError === undefined ? null : (
+          <p id={`${id}-issuer-error`} className="text-destructive text-sm">
+            {issuerError}
+          </p>
+        )}
         <p id={`${id}-issuer-help`} className="text-muted-foreground text-sm">
           {t('admin.users.credentials.subject.issuer-help')}
         </p>
@@ -840,22 +853,35 @@ function SubjectForm({
           maxLength={MAX_SUBJECT_LENGTH}
           value={subject}
           onChange={(event) => setSubject(event.target.value)}
-          aria-describedby={error === undefined ? undefined : `${id}-error`}
-          aria-invalid={error === undefined ? undefined : true}
+          aria-describedby={subjectError === undefined ? undefined : `${id}-subject-error`}
+          aria-invalid={subjectError === undefined ? undefined : true}
           className="sm:max-w-96"
         />
+        {subjectError === undefined ? null : (
+          <p id={`${id}-subject-error`} className="text-destructive text-sm">
+            {subjectError}
+          </p>
+        )}
       </div>
-      {error === undefined ? null : (
-        <p id={`${id}-error`} className="text-destructive text-sm">
-          {error}
-        </p>
-      )}
       <div>
         <Button type="submit" disabled={locked || issuer.trim() === '' || subject.trim() === ''}>
           {t('admin.administration.review')}
         </Button>
       </div>
     </form>
+  );
+}
+
+/**
+ * Whether `invitation` is a mailed set-up link still open: neither used nor expired. The admin API
+ * links no enterprise subject to such an account (`invitation_open`).
+ */
+function isMailedInvitationOpen(invitation: AdminSchemas.AdminUserDetail['invitation']): boolean {
+  return (
+    invitation !== null &&
+    invitation.delivery === 'mail' &&
+    invitation.usedAt === null &&
+    Date.parse(invitation.expiresAt) > Date.now()
   );
 }
 

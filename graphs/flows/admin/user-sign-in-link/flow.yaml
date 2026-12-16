@@ -164,56 +164,56 @@ states:
       and the contact address. On an enabled person's account, Mail a link with its help (where the link goes, or that
       the account has no contact address), the minutes field and Copy a one-time link; on a disabled one, a line that
       says it gets no link until it is enabled.
-    source: apps/admin-console/src/components/user-credentials.tsx:614
+    source: apps/admin-console/src/components/user-credentials.tsx:620
     on:
       SEND:
         target: reviewingSend
         guard: sendable
         say: 'the admin presses Mail a link'
-        source: apps/admin-console/src/components/user-credentials.tsx:655
+        source: apps/admin-console/src/components/user-credentials.tsx:661
       COPY:
         - guard: copyable and badMinutes
           target: minutesRefused
           say: 'the admin presses Copy a one-time link with minutes outside 5 to 1440, or no whole number'
-          source: apps/admin-console/src/components/user-credentials.tsx:603
+          source: apps/admin-console/src/components/user-credentials.tsx:609
         - guard: copyable
           target: reviewingCopy
           say: 'the admin presses Copy a one-time link'
-          source: apps/admin-console/src/components/user-credentials.tsx:612
+          source: apps/admin-console/src/components/user-credentials.tsx:618
       NAVIGATE:
         target: left
         say: 'the admin leaves the tab, by the Overview tab, All users or the navigation'
-        source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:268
+        source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:281
 
   minutesRefused:
     title: Say the minutes are not ones a link takes
     description: >-
       The help under the minutes field says to enter a whole number of minutes from 5 to 1440, and the field is marked
       invalid. Nothing is sent.
-    source: apps/admin-console/src/components/user-credentials.tsx:687
+    source: apps/admin-console/src/components/user-credentials.tsx:693
     on:
       TYPE:
         target: minutesRefused
         effect: [fixMinutes]
         say: 'the admin corrects the minutes'
-        source: apps/admin-console/src/components/user-credentials.tsx:676
+        source: apps/admin-console/src/components/user-credentials.tsx:682
       COPY:
         - guard: badMinutes
           target: minutesRefused
           say: 'the admin presses Copy a one-time link again, with the same minutes'
-          source: apps/admin-console/src/components/user-credentials.tsx:603
+          source: apps/admin-console/src/components/user-credentials.tsx:609
         - target: reviewingCopy
           say: 'the admin presses Copy a one-time link with minutes a link takes'
-          source: apps/admin-console/src/components/user-credentials.tsx:612
+          source: apps/admin-console/src/components/user-credentials.tsx:618
       SEND:
         target: reviewingSend
         guard: sendable
         say: 'the admin presses Mail a link instead'
-        source: apps/admin-console/src/components/user-credentials.tsx:655
+        source: apps/admin-console/src/components/user-credentials.tsx:661
       NAVIGATE:
         target: left
         say: 'the admin leaves the tab, by the Overview tab, All users or the navigation'
-        source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:268
+        source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:281
 
   # Mailing a link: a write.
 
@@ -232,7 +232,7 @@ states:
       CANCEL:
         target: tabShown
         say: 'the admin presses Back to editing: nothing is sent'
-        source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:301
+        source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:315
 
   sending:
     title: Send the link through the step-up function
@@ -246,7 +246,7 @@ states:
       DONE:
         target: linkSent
         say: 'the link was sent: the console loads the tab again with ?done=link-sent'
-        source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:156
+        source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:169
       FAIL.notRun:
         target: sendNotMade
         say: >-
@@ -268,7 +268,7 @@ states:
       CANCEL:
         target: tabShown
         say: 'the admin goes back'
-        source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:301
+        source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:315
 
   # Copying a link: a security operation, through the step-up.
 
@@ -288,7 +288,7 @@ states:
       CANCEL:
         target: tabShown
         say: 'the admin presses Back to editing: nothing is sent'
-        source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:301
+        source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:315
 
   steppingUp:
     title: Run the copy through the step-up
@@ -304,13 +304,13 @@ states:
           target: linkShown
           effect: [showLink]
           say: 'the copy ran: the review closes, and the page shows the link it answered'
-          source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:149
+          source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:162
         - target: linkCopied
           effect: [ranWithoutLink]
           say: >-
             the copy ran, but its answer holds no link the page can read: the console loads the tab again with
             ?done=link-copied, and no link was shown
-          source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:156
+          source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:169
       FAIL.notRun:
         target: copyNotMade
         say: >-
@@ -322,7 +322,7 @@ states:
         target: accountMoved
         effect: [markMoved]
         say: 'the admin API answers 412: the account changed since the page read its version, so the review closes'
-        source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:164
+        source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:177
 
   copyNotMade:
     title: Say the link was not copied
@@ -338,7 +338,7 @@ states:
       CANCEL:
         target: tabShown
         say: 'the admin goes back'
-        source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:301
+        source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:315
 
   linkShown:
     title: Show the copied link, once
@@ -346,18 +346,18 @@ states:
       A success alert that takes the focus: the link is shown only now, to copy and hand to the person; the link
       itself, with a copy button where the browser allows it; until when it works, in UTC; and Done. The page holds it
       in its memory alone, and the tab's changes are disabled while it is shown.
-    source: apps/admin-console/src/components/user-credentials.tsx:929
+    source: apps/admin-console/src/components/user-credentials.tsx:955
     on:
       CLOSE_LINK:
         target: linkCopied
         effect: [dropLink]
-        say: 'the admin presses Done: the console loads the tab again with ?done=link-copied, without the link'
-        source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:312
+        say: 'the admin presses Done: the console loads the tab again with ?done=link-copied, without the link, in place of the page that showed it, so Back does not lead to it'
+        source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:328
       NAVIGATE:
         target: left
         effect: [dropLink]
         say: 'the admin leaves the page: the link is gone with it'
-        source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:268
+        source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:281
 
   accountMoved:
     title: Say the account changed since the page loaded
@@ -365,29 +365,29 @@ states:
       The review is gone, and the page says the account changed since it loaded, so the change was not made, with a
       link that loads the tab again. Until then Copy a one-time link is disabled; Mail a link, which names no version,
       stays offered.
-    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:288
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:301
     on:
       RELOAD:
         target: tabShown
         effect: [readAgain]
         say: 'the admin follows Load the page again: the tab reads the account as it now stands, with its version'
-        source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:291
+        source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:304
       SEND:
         target: reviewingSend
         guard: sendable
         say: 'the admin presses Mail a link'
-        source: apps/admin-console/src/components/user-credentials.tsx:655
+        source: apps/admin-console/src/components/user-credentials.tsx:661
       NAVIGATE:
         target: left
         say: 'the admin leaves the tab, by the Overview tab, All users or the navigation'
-        source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:268
+        source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:281
 
   # The outcomes.
 
   linkSent:
     type: final
     title: Say the link was mailed, on the Credentials tab loaded again
-    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:393
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:409
     response:
       body:
         outcome: >-
@@ -398,7 +398,7 @@ states:
   linkCopied:
     type: final
     title: Say the link was copied, on the Credentials tab loaded again
-    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:395
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:411
     response:
       body:
         outcome: >-
@@ -415,24 +415,24 @@ assertions:
   - id: link-shown-only-after-the-step-up
     never: 'linkOnPage and not copyRan'
     say: 'A copied link is shown only once its copy ran through the step-up, with a fresh passkey and an approval'
-    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:146
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:159
   - id: link-gone-once-done
     never: "linkOnPage and state != 'linkShown'"
     say: 'A copied link is shown in one state alone: once the admin presses Done or leaves, no page holds it'
-    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:312
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:328
   - id: no-mail-without-a-contact-address
     never: "state in ['reviewingSend', 'sending', 'sendNotMade', 'linkSent'] and contact == 'none'"
     say: "A link is mailed only to the account's own contact address, and not at all to an account that has none"
-    source: apps/admin-console/src/components/user-credentials.tsx:654
+    source: apps/admin-console/src/components/user-credentials.tsx:660
   - id: no-link-for-a-disabled-account
     never: >-
       state in ['reviewingSend', 'sending', 'sendNotMade', 'linkSent', 'reviewingCopy', 'steppingUp', 'copyNotMade',
       'linkShown', 'linkCopied'] and not enabled
     say: 'A disabled account gets no link: the tab offers neither until it is enabled'
-    source: apps/admin-console/src/components/user-credentials.tsx:645
+    source: apps/admin-console/src/components/user-credentials.tsx:651
   - id: no-link-for-a-service-accounts-account
     never: >-
       state in ['reviewingSend', 'sending', 'sendNotMade', 'linkSent', 'reviewingCopy', 'steppingUp', 'copyNotMade',
       'linkShown', 'linkCopied'] and kind == 'serviceAccount'
     say: "The tab offers no link for a service account's account"
-    source: apps/admin-console/src/components/user-credentials.tsx:645
+    source: apps/admin-console/src/components/user-credentials.tsx:651

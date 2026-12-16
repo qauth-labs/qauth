@@ -3923,6 +3923,10 @@
     "message": "Unlink an enterprise subject",
     "description": "The heading of the review of unlinking an enterprise subject."
   },
+  "admin.users.credentials.subject.invitation-open": {
+    "message": "The account's mailed set-up link is still open: a subject is linked once the person has used it or it has expired, or after you copy a link instead.",
+    "description": "Said instead of the form that links an enterprise subject, on an account whose mailed invitation is open: the admin API refuses the link then."
+  },
   "admin.users.credentials.subject.link-heading": {
     "message": "Link an enterprise subject",
     "description": "The heading of the form that links an enterprise subject."

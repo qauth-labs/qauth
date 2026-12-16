@@ -8,6 +8,7 @@
   "UserEnterpriseSubjectLink.subjectsHeading": "Enterprise subjects",
   "UserEnterpriseSubjectLink.subjectsBody": "An enterprise identity provider names the person by a subject. Linked here, the provider's identity assertions (ID-JAG) obtain tokens for this account. It is the one link an admin makes, and only for an issuer the server trusts.",
   "UserEnterpriseSubjectLink.formHeading": "Link an enterprise subject",
+  "UserEnterpriseSubjectLink.invitationOpen": "The account's mailed set-up link is still open: a subject is linked once the person has used it or it has expired, or after you copy a link instead.",
   "UserEnterpriseSubjectLink.issuer": "Issuer",
   "UserEnterpriseSubjectLink.issuerHelp": "The provider's issuer URL, as the server's trusted issuers list it.",
   "UserEnterpriseSubjectLink.subject": "Subject",

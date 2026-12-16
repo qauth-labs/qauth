@@ -27,7 +27,8 @@ summary: >-
   from none to the subject at its issuer. Save opens the step-up: a fresh passkey and an approval, and the link runs
   once it is approved; from then on the provider's identity assertions for that subject obtain tokens for the account.
   The page then loads again on the Credentials tab and says the subject was linked. A service account's account
-  offers no link.
+  offers no link, and an account whose mailed set-up link is still open offers a note instead of the form: the admin
+  API links no subject to it until the link is used or has expired.
 
 scope:
   shows: "one enterprise subject linked on an account's Credentials tab, from its form to the tab the console loads after it"
@@ -39,8 +40,9 @@ scope:
     - 'the step-up dialog, its note, the approval page and the wait for the decision (flows/admin/settings-change,
       flows/admin/console-step-up, flows/core/approval); here they are the answers the page reads'
     - "the admin API's own checks of the link (#432): the permission users.security, the approval, the If-Match, an
-      issuer the server does not trust (refused 422), a subject linked to another account, an unclaimed account, an
-      account that holds an admin grant or an open invitation (each refused 409)"
+      issuer the server does not trust (refused 422), a subject linked to another account, an unclaimed account or an
+      account that holds an admin grant (each refused 409); the open mailed invitation it refuses too is drawn here,
+      where the tab offers no form"
     - 'how an identity assertion for the subject obtains tokens for the account, at the token endpoint (#432)'
 
 context:
@@ -56,6 +58,12 @@ context:
     say:
       held: 'the admin API answered the account with its version (ETag), which the page names in If-Match'
       none: 'it gave none: the page says it changes nothing, and Review the change is disabled'
+  invitation:
+    values: [closed, open]
+    initial: any
+    say:
+      closed: 'the account holds no mailed set-up link that is still open'
+      open: 'its mailed set-up link is neither used nor expired: the admin API links no subject to it (invitation_open)'
   moved:
     values: [false, true]
     initial: false
@@ -76,7 +84,7 @@ context:
       invalid: 'it holds anything else'
 
 guards:
-  changeable: "kind == 'person' and version == 'held' and not moved"
+  changeable: "kind == 'person' and invitation == 'closed' and version == 'held' and not moved"
   badIssuer: "issuer == 'invalid'"
   badSubject: "subject == 'invalid'"
 
@@ -113,6 +121,7 @@ failures:
 main:
   given:
     kind: person
+    invitation: closed
     version: held
     issuer: valid
     subject: valid
@@ -126,60 +135,62 @@ states:
       The enterprise subjects section: what a subject is for, each subject linked with its issuer and when it was
       added, or that none is linked; on a person's account, the Link an enterprise subject form, the Issuer field with
       its help and the Subject field, and Review the change, which stays disabled while a field is empty or the page
-      holds no current version of the account.
-    source: apps/admin-console/src/components/user-credentials.tsx:532
+      holds no current version of the account. While the account's mailed set-up link is open, a note says the
+      subject is linked once the link was used or has expired, or after a link is copied instead, and no form is
+      shown.
+    source: apps/admin-console/src/components/user-credentials.tsx:537
     on:
       REVIEW:
         - guard: changeable and badIssuer
           target: formRefused
           say: 'the admin presses Review the change with an issuer that is no http or https URL'
-          source: apps/admin-console/src/components/user-credentials.tsx:795
+          source: apps/admin-console/src/components/user-credentials.tsx:804
         - guard: changeable and badSubject
           target: formRefused
           say: 'the admin presses Review the change with a subject past 255 characters or with a control character'
-          source: apps/admin-console/src/components/user-credentials.tsx:803
+          source: apps/admin-console/src/components/user-credentials.tsx:807
         - guard: changeable
           target: reviewing
           say: 'the admin presses Review the change'
-          source: apps/admin-console/src/components/user-credentials.tsx:807
+          source: apps/admin-console/src/components/user-credentials.tsx:812
       NAVIGATE:
         target: left
         say: 'the admin leaves the tab, by the Overview tab, All users or the navigation'
-        source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:268
+        source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:281
 
   formRefused:
     title: Say the issuer or the subject is not one the link takes
     description: >-
-      Under the form, that the admin is to enter the issuer's URL, or the subject on one line of 255 characters at
-      most; the Subject field is marked invalid and described by it. Nothing is sent.
-    source: apps/admin-console/src/components/user-credentials.tsx:849
+      Under each field the form refuses, what the admin is to enter there: the issuer's URL, or the subject on one line
+      of 255 characters at most; that field is marked invalid and described by it. Nothing is sent.
+    source: apps/admin-console/src/components/user-credentials.tsx:811
     on:
       TYPE_ISSUER:
         target: formRefused
         effect: [fixIssuer]
         say: 'the admin corrects the issuer'
-        source: apps/admin-console/src/components/user-credentials.tsx:827
+        source: apps/admin-console/src/components/user-credentials.tsx:832
       TYPE_SUBJECT:
         target: formRefused
         effect: [fixSubject]
         say: 'the admin corrects the subject'
-        source: apps/admin-console/src/components/user-credentials.tsx:842
+        source: apps/admin-console/src/components/user-credentials.tsx:855
       REVIEW:
         - guard: badIssuer
           target: formRefused
           say: 'the admin presses Review the change again, with an issuer that is no URL'
-          source: apps/admin-console/src/components/user-credentials.tsx:795
+          source: apps/admin-console/src/components/user-credentials.tsx:804
         - guard: badSubject
           target: formRefused
           say: 'the admin presses Review the change again, with a subject the link does not take'
-          source: apps/admin-console/src/components/user-credentials.tsx:803
+          source: apps/admin-console/src/components/user-credentials.tsx:807
         - target: reviewing
           say: 'the admin presses Review the change with both corrected'
-          source: apps/admin-console/src/components/user-credentials.tsx:807
+          source: apps/admin-console/src/components/user-credentials.tsx:812
       NAVIGATE:
         target: left
         say: 'the admin leaves the tab, by the Overview tab, All users or the navigation'
-        source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:268
+        source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:281
 
   reviewing:
     title: Review the link before saving it
@@ -197,7 +208,7 @@ states:
       CANCEL:
         target: tabShown
         say: 'the admin presses Back to editing: the form again, with what they typed; nothing is sent'
-        source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:301
+        source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:315
 
   steppingUp:
     title: Run the link through the step-up
@@ -211,7 +222,7 @@ states:
       DONE:
         target: subjectLinked
         say: 'the link ran: the console loads the tab again with ?done=subject-linked'
-        source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:156
+        source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:169
       FAIL.notRun:
         target: notMade
         say: >-
@@ -223,24 +234,24 @@ states:
         target: accountMoved
         effect: [markMoved]
         say: 'the admin API answers 412: the account changed since the page read its version, so the review closes'
-        source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:164
+        source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:177
 
   accountMoved:
     title: Say the account changed since the page loaded
     description: >-
       The review is gone, and the page says the account changed since it loaded, so the change was not made, with a
       link that loads the tab again. Until then Review the change is disabled.
-    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:288
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:301
     on:
       RELOAD:
         target: tabShown
         effect: [readAgain]
         say: 'the admin follows Load the page again: the tab reads the account as it now stands, with its version'
-        source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:291
+        source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:304
       NAVIGATE:
         target: left
         say: 'the admin leaves the tab, by the Overview tab, All users or the navigation'
-        source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:268
+        source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:281
 
   notMade:
     title: Say the subject was not linked
@@ -256,14 +267,14 @@ states:
       CANCEL:
         target: tabShown
         say: 'the admin goes back'
-        source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:301
+        source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:315
 
   # The outcomes.
 
   subjectLinked:
     type: final
     title: Say the subject was linked, on the Credentials tab loaded again
-    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:407
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:423
     response:
       body:
         outcome: >-
@@ -280,8 +291,12 @@ assertions:
   - id: only-a-well-formed-link-is-reviewed
     never: "state in ['reviewing', 'steppingUp', 'notMade', 'subjectLinked'] and (issuer == 'invalid' or subject == 'invalid')"
     say: 'The link is reviewed, and run, only for an issuer that is an http or https URL and a subject on one line'
-    source: apps/admin-console/src/components/user-credentials.tsx:794
+    source: apps/admin-console/src/components/user-credentials.tsx:802
+  - id: no-link-while-the-invitation-is-open
+    never: "state in ['formRefused', 'reviewing', 'steppingUp', 'notMade', 'subjectLinked'] and invitation == 'open'"
+    say: 'The tab offers no enterprise subject link while the account’s mailed set-up link is open'
+    source: apps/admin-console/src/components/user-credentials.tsx:534
   - id: no-link-to-a-service-accounts-account
     never: "state in ['formRefused', 'reviewing', 'steppingUp', 'notMade', 'subjectLinked'] and kind == 'serviceAccount'"
     say: "The tab offers no enterprise subject link to a service account's account"
-    source: apps/admin-console/src/components/user-credentials.tsx:532
+    source: apps/admin-console/src/components/user-credentials.tsx:537

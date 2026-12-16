@@ -54,7 +54,7 @@ nodes:
       - linkSent
       - linkCopied
     frame: never
-    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:71
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:72
   # The way back to the list.
   backLink:
     type: action
@@ -76,7 +76,7 @@ nodes:
       - accountMoved
       - linkSent
       - linkCopied
-    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:74
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:75
   # What the change before this page load did: a success alert that takes the focus.
   doneNotice:
     type: status
@@ -85,7 +85,7 @@ nodes:
     tone: success
     text: { oneOf: [UserSignInLink.doneSent, UserSignInLink.doneCopied] }
     in: [linkSent, linkCopied]
-    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:284
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:297
   serviceAccountNotice:
     type: status
     component: Status
@@ -94,7 +94,7 @@ nodes:
     text: { key: UserSignInLink.serviceAccount }
     when: "kind == 'serviceAccount'"
     in: [tabShown]
-    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:286
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:299
 
   # The copied link, shown once.
   copiedNotice:
@@ -104,26 +104,26 @@ nodes:
     tone: success
     text: { key: UserSignInLink.copied }
     in: [linkShown]
-    source: apps/admin-console/src/components/user-credentials.tsx:931
+    source: apps/admin-console/src/components/user-credentials.tsx:957
   copiedLabel:
     type: text
     component: Text
     text: { key: UserSignInLink.copiedLabel }
     in: [linkShown]
-    source: apps/admin-console/src/components/user-credentials.tsx:932
+    source: apps/admin-console/src/components/user-credentials.tsx:958
   copiedUrl:
     type: text
     component: Text
     role: code
     text: { key: UserSignInLink.copiedUrl, params: { link: link } }
     in: [linkShown]
-    source: apps/admin-console/src/components/user-credentials.tsx:932
+    source: apps/admin-console/src/components/user-credentials.tsx:958
   copiedExpires:
     type: text
     component: Text
     text: { key: UserSignInLink.copiedExpires, params: { time: time } }
     in: [linkShown]
-    source: apps/admin-console/src/components/user-credentials.tsx:933
+    source: apps/admin-console/src/components/user-credentials.tsx:959
   copiedDone:
     type: action
     component: Button
@@ -133,7 +133,7 @@ nodes:
     text: { key: UserSignInLink.copiedDone }
     emits: CLOSE_LINK
     in: [linkShown]
-    source: apps/admin-console/src/components/user-credentials.tsx:935
+    source: apps/admin-console/src/components/user-credentials.tsx:961
 
   # The link section.
   linkHeading:
@@ -154,7 +154,7 @@ nodes:
       - accountMoved
       - linkSent
       - linkCopied
-    source: apps/admin-console/src/components/user-credentials.tsx:617
+    source: apps/admin-console/src/components/user-credentials.tsx:623
   linkBody:
     type: text
     component: Text
@@ -172,7 +172,7 @@ nodes:
       - accountMoved
       - linkSent
       - linkCopied
-    source: apps/admin-console/src/components/user-credentials.tsx:620
+    source: apps/admin-console/src/components/user-credentials.tsx:626
   # Where the link stands, where it went, and the contact address.
   linkFacts:
     type: list
@@ -192,14 +192,14 @@ nodes:
       - accountMoved
       - linkSent
       - linkCopied
-    source: apps/admin-console/src/components/user-credentials.tsx:622
+    source: apps/admin-console/src/components/user-credentials.tsx:628
   disabledText:
     type: text
     component: Text
     text: { key: UserSignInLink.disabled }
     when: "kind == 'person' and not enabled"
     in: [tabShown]
-    source: apps/admin-console/src/components/user-credentials.tsx:646
+    source: apps/admin-console/src/components/user-credentials.tsx:652
   # Mail a link: disabled while a review or a copied link is open, and for an account with no contact address.
   sendButton:
     type: action
@@ -226,7 +226,7 @@ nodes:
     disabledIn:
       [reviewingSend, sending, sendNotMade, reviewingCopy, steppingUp, copyNotMade, linkShown]
     disabledWhen: "contact == 'none'"
-    source: apps/admin-console/src/components/user-credentials.tsx:651
+    source: apps/admin-console/src/components/user-credentials.tsx:657
   sendHelp:
     type: text
     component: Text
@@ -245,7 +245,7 @@ nodes:
       - accountMoved
       - linkSent
       - linkCopied
-    source: apps/admin-console/src/components/user-credentials.tsx:661
+    source: apps/admin-console/src/components/user-credentials.tsx:667
   minutesField:
     type: field
     component: TextField
@@ -266,7 +266,7 @@ nodes:
       - accountMoved
       - linkSent
       - linkCopied
-    source: apps/admin-console/src/components/user-credentials.tsx:669
+    source: apps/admin-console/src/components/user-credentials.tsx:675
   # The field's description: the help, or why the minutes are refused.
   minutesHelp:
     type: text
@@ -285,13 +285,13 @@ nodes:
       - accountMoved
       - linkSent
       - linkCopied
-    source: apps/admin-console/src/components/user-credentials.tsx:687
+    source: apps/admin-console/src/components/user-credentials.tsx:693
   minutesInvalid:
     type: text
     component: Text
     text: { key: UserSignInLink.minutesInvalid, params: { min: min, max: max } }
     in: [minutesRefused]
-    source: apps/admin-console/src/components/user-credentials.tsx:687
+    source: apps/admin-console/src/components/user-credentials.tsx:693
   # Copy a one-time link: disabled while a review or a copied link is open, and while the page holds no current
   # version.
   copyButton:
@@ -328,7 +328,7 @@ nodes:
         accountMoved,
       ]
     disabledWhen: "version == 'none'"
-    source: apps/admin-console/src/components/user-credentials.tsx:690
+    source: apps/admin-console/src/components/user-credentials.tsx:696
 
   # The review: what the link does, its diff, then the save or the step-up (flows/admin/settings-change/ui.yaml).
   reviewHeading:
@@ -351,7 +351,7 @@ nodes:
           ],
       }
     in: [reviewingSend, sending, sendNotMade, reviewingCopy, steppingUp, copyNotMade]
-    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:305
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:319
   changesTable:
     type: list
     component: List
@@ -408,7 +408,7 @@ nodes:
     tone: warning
     text: { key: UserSignInLink.moved }
     in: [accountMoved]
-    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:289
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:302
   reloadLink:
     type: action
     component: LinkButton
@@ -417,7 +417,7 @@ nodes:
     text: { key: UserSignInLink.reload }
     emits: RELOAD
     in: [accountMoved]
-    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:291
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:304
 
 rules:
   - id: one-address-alone

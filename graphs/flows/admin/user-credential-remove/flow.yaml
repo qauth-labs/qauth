@@ -137,42 +137,42 @@ states:
       reset link, the email address and the enterprise subjects. On a person's account each passkey and the
       authenticator app has Remove, each linked account and enterprise subject Unlink, and the recovery codes Remove
       the recovery codes; each is disabled while the page holds no version of the account.
-    source: apps/admin-console/src/components/user-credentials.tsx:381
+    source: apps/admin-console/src/components/user-credentials.tsx:383
     on:
       REMOVE_PASSKEY:
         target: confirming
         guard: removable
         effect: [askPasskey]
         say: "the admin presses Remove on a passkey's row"
-        source: apps/admin-console/src/components/user-credentials.tsx:167
+        source: apps/admin-console/src/components/user-credentials.tsx:169
       REMOVE_TOTP:
         target: confirming
         guard: removable
         effect: [askTotp]
         say: "the admin presses Remove on the authenticator app's row"
-        source: apps/admin-console/src/components/user-credentials.tsx:188
+        source: apps/admin-console/src/components/user-credentials.tsx:190
       REMOVE_CODES:
         target: confirming
         guard: removable
         effect: [askCodes]
         say: 'the admin presses Remove the recovery codes'
-        source: apps/admin-console/src/components/user-credentials.tsx:458
+        source: apps/admin-console/src/components/user-credentials.tsx:460
       UNLINK_ACCOUNT:
         target: confirming
         guard: removable
         effect: [askLinked]
         say: "the admin presses Unlink on a linked upstream or wallet account's row"
-        source: apps/admin-console/src/components/user-credentials.tsx:209
+        source: apps/admin-console/src/components/user-credentials.tsx:211
       UNLINK_SUBJECT:
         target: confirming
         guard: removable
         effect: [askSubject]
         say: "the admin presses Unlink on an enterprise subject's row"
-        source: apps/admin-console/src/components/user-credentials.tsx:520
+        source: apps/admin-console/src/components/user-credentials.tsx:522
       NAVIGATE:
         target: left
         say: 'the admin leaves the tab, by the Overview tab, All users or the navigation'
-        source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:268
+        source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:281
 
   confirming:
     title: Ask the admin to confirm the removal
@@ -182,17 +182,17 @@ states:
       the removal ends: the credential no longer signs in or recovers the account, every session of the account ends,
       and the person is told; an enterprise subject's assertions no longer obtain tokens for it. Cancel, and the
       removal (Remove or Unlink).
-    source: apps/admin-console/src/components/user-credentials.tsx:536
+    source: apps/admin-console/src/components/user-credentials.tsx:542
     on:
       CONFIRM:
         target: reviewing
         effect: [confirm]
         say: 'the admin presses Remove or Unlink in the dialog: it closes, and nothing is sent yet'
-        source: apps/admin-console/src/components/user-credentials.tsx:543
+        source: apps/admin-console/src/components/user-credentials.tsx:549
       CANCEL:
         target: tabShown
         say: 'Cancel or Escape close the dialog: nothing is sent'
-        source: apps/admin-console/src/components/user-credentials.tsx:539
+        source: apps/admin-console/src/components/user-credentials.tsx:545
 
   reviewing:
     title: Review the removal before saving it
@@ -211,7 +211,7 @@ states:
       CANCEL:
         target: tabShown
         say: 'the admin presses Back to editing: nothing is sent'
-        source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:301
+        source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:315
 
   steppingUp:
     title: Run the removal through the step-up
@@ -225,7 +225,7 @@ states:
       DONE:
         target: removed
         say: 'the removal ran: the console loads the tab again with ?done= and what it removed'
-        source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:156
+        source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:169
       FAIL.notRun:
         target: notMade
         say: >-
@@ -238,24 +238,24 @@ states:
         effect: [markMoved]
         say: >-
           the admin API answers 412: the account changed since the page read its version, so the review closes
-        source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:164
+        source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:177
 
   accountMoved:
     title: Say the account changed since the page loaded
     description: >-
       The review is gone, and the page says the account changed since it loaded, so the change was not made, with a
       link that loads the tab again. Until then every removal is disabled.
-    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:288
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:301
     on:
       RELOAD:
         target: tabShown
         effect: [readAgain]
         say: 'the admin follows Load the page again: the tab reads the account as it now stands, with its version'
-        source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:291
+        source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:304
       NAVIGATE:
         target: left
         say: 'the admin leaves the tab, by the Overview tab, All users or the navigation'
-        source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:268
+        source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:281
 
   notMade:
     title: Say the credential was not removed
@@ -271,14 +271,14 @@ states:
       CANCEL:
         target: tabShown
         say: 'the admin goes back'
-        source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:301
+        source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:315
 
   # The outcomes.
 
   removed:
     type: final
     title: Say the credential was removed, on the Credentials tab loaded again
-    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:399
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:415
     response:
       body:
         outcome: >-
@@ -296,11 +296,11 @@ assertions:
   - id: never-removes-unconfirmed
     never: "state in ['reviewing', 'steppingUp', 'notMade', 'removed'] and not confirmed"
     say: 'A removal is reviewed, and run, only once the admin confirmed it in its dialog'
-    source: apps/admin-console/src/components/user-credentials.tsx:540
+    source: apps/admin-console/src/components/user-credentials.tsx:546
   - id: no-removal-of-a-service-accounts-credentials
     never: "state in ['confirming', 'reviewing', 'steppingUp', 'notMade', 'removed'] and kind == 'serviceAccount'"
     say: "The tab offers no removal of a service account's account's credentials"
-    source: apps/admin-console/src/components/user-credentials.tsx:394
+    source: apps/admin-console/src/components/user-credentials.tsx:396
   - id: no-removal-without-the-accounts-version
     never: "state in ['confirming', 'reviewing'] and (version == 'none' or moved)"
     say: 'No removal is asked while the page holds no current version of the account to name in If-Match'

@@ -33,7 +33,7 @@ nodes:
     component: Page
     in: [tabShown, formRefused, reviewing, steppingUp, notMade, accountMoved, subjectLinked]
     frame: never
-    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:71
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:72
   # The way back to the list.
   backLink:
     type: action
@@ -43,7 +43,7 @@ nodes:
     text: { key: UserEnterpriseSubjectLink.back }
     emits: NAVIGATE
     in: [tabShown, formRefused, reviewing, steppingUp, notMade, accountMoved, subjectLinked]
-    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:74
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:75
   # What the change before this page load did: a success alert that takes the focus.
   doneNotice:
     type: status
@@ -52,7 +52,7 @@ nodes:
     tone: success
     text: { key: UserEnterpriseSubjectLink.done }
     in: [subjectLinked]
-    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:284
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:297
   serviceAccountNotice:
     type: status
     component: Status
@@ -61,7 +61,7 @@ nodes:
     text: { key: UserEnterpriseSubjectLink.serviceAccount }
     when: "kind == 'serviceAccount'"
     in: [tabShown]
-    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:286
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:299
   # The page holds no version of the account: it changes nothing.
   staleNotice:
     type: alert
@@ -71,7 +71,7 @@ nodes:
     text: { key: UserEnterpriseSubjectLink.stale }
     when: "kind == 'person' and version == 'none'"
     in: [tabShown]
-    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:294
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:307
 
   # The enterprise subjects section.
   subjectsHeading:
@@ -80,55 +80,71 @@ nodes:
     role: heading
     text: { key: UserEnterpriseSubjectLink.subjectsHeading }
     in: [tabShown, formRefused, reviewing, steppingUp, notMade, accountMoved, subjectLinked]
-    source: apps/admin-console/src/components/user-credentials.tsx:494
+    source: apps/admin-console/src/components/user-credentials.tsx:496
   subjectsBody:
     type: text
     component: Text
     text: { key: UserEnterpriseSubjectLink.subjectsBody }
     in: [tabShown, formRefused, reviewing, steppingUp, notMade, accountMoved, subjectLinked]
-    source: apps/admin-console/src/components/user-credentials.tsx:496
+    source: apps/admin-console/src/components/user-credentials.tsx:498
+  # On an account whose mailed set-up link is open: a note instead of the form.
+  invitationOpenNote:
+    type: text
+    component: Text
+    text: { key: UserEnterpriseSubjectLink.invitationOpen }
+    when: "kind == 'person' and invitation == 'open'"
+    in: [tabShown]
+    source: apps/admin-console/src/components/user-credentials.tsx:535
   # The form, on a person's account.
   formHeading:
     type: text
     component: Heading
     role: heading
     text: { key: UserEnterpriseSubjectLink.formHeading }
-    when: "kind == 'person'"
+    when: "kind == 'person' and invitation == 'closed'"
     in: [tabShown, formRefused, reviewing, steppingUp, notMade, accountMoved, subjectLinked]
-    source: apps/admin-console/src/components/user-credentials.tsx:817
+    source: apps/admin-console/src/components/user-credentials.tsx:822
   issuerField:
     type: field
     component: TextField
     role: textbox
     text: { key: UserEnterpriseSubjectLink.issuer }
     value: { literal: '' }
-    when: "kind == 'person'"
+    when: "kind == 'person' and invitation == 'closed'"
     in: [tabShown, formRefused, reviewing, steppingUp, notMade, accountMoved, subjectLinked]
-    source: apps/admin-console/src/components/user-credentials.tsx:821
+    source: apps/admin-console/src/components/user-credentials.tsx:826
   issuerHelp:
     type: text
     component: Text
     text: { key: UserEnterpriseSubjectLink.issuerHelp }
-    when: "kind == 'person'"
+    when: "kind == 'person' and invitation == 'closed'"
     in: [tabShown, formRefused, reviewing, steppingUp, notMade, accountMoved, subjectLinked]
-    source: apps/admin-console/src/components/user-credentials.tsx:832
+    source: apps/admin-console/src/components/user-credentials.tsx:845
   subjectField:
     type: field
     component: TextField
     role: textbox
     text: { key: UserEnterpriseSubjectLink.subject }
     value: { literal: '' }
-    when: "kind == 'person'"
+    when: "kind == 'person' and invitation == 'closed'"
     in: [tabShown, formRefused, reviewing, steppingUp, notMade, accountMoved, subjectLinked]
-    source: apps/admin-console/src/components/user-credentials.tsx:837
-  # Why the link is refused: the issuer is no URL, or the subject is not one line of 255 characters at most.
-  formError:
+    source: apps/admin-console/src/components/user-credentials.tsx:850
+  # Why the link is refused, under the field it names: the issuer is no URL, or the subject is not one line of 255
+  # characters at most.
+  issuerError:
     type: text
     component: Text
-    text:
-      { oneOf: [UserEnterpriseSubjectLink.issuerInvalid, UserEnterpriseSubjectLink.subjectInvalid] }
+    text: { key: UserEnterpriseSubjectLink.issuerInvalid }
+    when: "issuer == 'invalid'"
     in: [formRefused]
-    source: apps/admin-console/src/components/user-credentials.tsx:849
+    source: apps/admin-console/src/components/user-credentials.tsx:840
+  subjectError:
+    type: text
+    component: Text
+    text: { key: UserEnterpriseSubjectLink.subjectInvalid }
+    when: "subject == 'invalid'"
+    in: [formRefused]
+    source: apps/admin-console/src/components/user-credentials.tsx:861
   # Disabled while a review is open, while the page holds no current version, and while a field is empty.
   reviewButton:
     type: action
@@ -138,11 +154,11 @@ nodes:
     name: { key: UserEnterpriseSubjectLink.review }
     text: { key: UserEnterpriseSubjectLink.review }
     emits: REVIEW
-    when: "kind == 'person'"
+    when: "kind == 'person' and invitation == 'closed'"
     in: [tabShown, formRefused, reviewing, steppingUp, notMade, accountMoved, subjectLinked]
     disabledIn: [reviewing, steppingUp, notMade, accountMoved]
     disabledWhen: "version == 'none'"
-    source: apps/admin-console/src/components/user-credentials.tsx:854
+    source: apps/admin-console/src/components/user-credentials.tsx:867
 
   # The review: what the link does, its diff, then the step-up (flows/admin/settings-change/ui.yaml).
   reviewHeading:
@@ -157,7 +173,7 @@ nodes:
     component: Text
     text: { key: UserEnterpriseSubjectLink.effect }
     in: [reviewing, steppingUp, notMade]
-    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:305
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:319
   changesTable:
     type: list
     component: List
@@ -213,7 +229,7 @@ nodes:
     tone: warning
     text: { key: UserEnterpriseSubjectLink.moved }
     in: [accountMoved]
-    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:289
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:302
   reloadLink:
     type: action
     component: LinkButton
@@ -222,7 +238,7 @@ nodes:
     text: { key: UserEnterpriseSubjectLink.reload }
     emits: RELOAD
     in: [accountMoved]
-    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:291
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:304
 
 rules:
   - id: link-through-the-step-up

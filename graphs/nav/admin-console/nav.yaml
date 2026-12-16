@@ -87,7 +87,7 @@ pages:
     title: Nav.user
     kind: screen
     frame: shell
-    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:56
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:57
   # The Credentials tab of an account's page (#682): how the account signs in and recovers, and its changes. Its title
   # is the overview's, Account.
   userCredentials:
@@ -95,7 +95,7 @@ pages:
     title: Nav.user
     kind: screen
     frame: shell
-    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:316
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:332
   approvals:
     route: /approvals
     title: Nav.approvals
@@ -288,18 +288,18 @@ entries:
     to: users
     how: link
     label: Nav.backToUsers
-    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:74
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:75
   # The tabs of an account's page.
   - from: user
     to: userCredentials
     how: link
     label: Nav.credentialsTab
-    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:268
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:281
   - from: userCredentials
     to: user
     how: link
     label: Nav.overviewTab
-    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:268
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:281
   - from: twoAdmin
     to: twoAdmin
     how: picker
