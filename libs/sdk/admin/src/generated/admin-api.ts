@@ -102,21 +102,29 @@ import type {
   AdminServiceAccountEnableRequestInput,
   AdminServiceAccountPage,
   AdminUser,
+  AdminUserConsent,
+  AdminUserConsentDeleteRequestInput,
   AdminUserCreateRequestInput,
   AdminUserDetail,
   AdminUserDisableRequestInput,
   AdminUserEnableRequestInput,
+  AdminUserExport,
   AdminUserIdentifierUpdateRequestInput,
   AdminUserIdJagSubjectLinkRequestInput,
   AdminUserIdJagSubjectUnlinkRequestInput,
   AdminUserLinkCopied,
   AdminUserLinkCopyRequestInput,
+  AdminUserLinkedAccount,
   AdminUserLinkedAccountDeleteRequestInput,
   AdminUserLinkSendRequestInput,
   AdminUserPage,
   AdminUserPasskeyDeleteRequestInput,
   AdminUserPatchInput,
   AdminUserRecoveryCodesDeleteRequestInput,
+  AdminUserSession,
+  AdminUserSessionDeleteRequestInput,
+  AdminUserSessionsRevocation,
+  AdminUserSessionsRevokeAllRequestInput,
   AdminUserTotpDeleteRequestInput,
   AdminWebhookDeliveryPage,
   AdminWebhookRedeliverRequestInput,
@@ -970,6 +978,76 @@ export interface AdminOperations {
     };
     data: AdminIdJagSubjectImportResult;
     security: true;
+  };
+  /** List an account's sessions */
+  'users.sessions.list': {
+    request: {
+      path: { realmId: string; userId: string };
+      query?: { limit?: number; cursor?: string };
+    };
+    data: {
+      items: AdminUserSession[];
+      nextCursor: string | null;
+    };
+    security: false;
+  };
+  /** End one session of an account */
+  'users.sessions.delete': {
+    request: {
+      path: { realmId: string; userId: string; sessionId: string };
+      body?: AdminUserSessionDeleteRequestInput;
+    };
+    data: undefined;
+    security: false;
+  };
+  /** Sign an account out everywhere */
+  'users.sessions.revokeAll': {
+    request: {
+      path: { realmId: string; userId: string };
+      headers: { 'if-match': string };
+      body?: AdminUserSessionsRevokeAllRequestInput;
+    };
+    data: AdminUserSessionsRevocation;
+    security: true;
+  };
+  /** List an account's consents */
+  'users.consents.list': {
+    request: {
+      path: { realmId: string; userId: string };
+      query?: { limit?: number; cursor?: string };
+    };
+    data: {
+      items: AdminUserConsent[];
+      nextCursor: string | null;
+    };
+    security: false;
+  };
+  /** Revoke one consent of an account */
+  'users.consents.delete': {
+    request: {
+      path: { realmId: string; userId: string; consentId: string };
+      body?: AdminUserConsentDeleteRequestInput;
+    };
+    data: undefined;
+    security: false;
+  };
+  /** List an account's linked accounts */
+  'users.linkedAccounts.list': {
+    request: {
+      path: { realmId: string; userId: string };
+      query?: { limit?: number; cursor?: string };
+    };
+    data: {
+      items: AdminUserLinkedAccount[];
+      nextCursor: string | null;
+    };
+    security: false;
+  };
+  /** Export an account's data */
+  'users.export': {
+    request: { path: { realmId: string; userId: string } };
+    data: AdminUserExport;
+    security: false;
   };
   /** List the clients of a realm */
   'clients.list': {
@@ -2392,6 +2470,136 @@ export const OPERATIONS = {
     headers: ['if-match'],
     bodyMediaType: 'application/json',
     security: true,
+    deprecated: false,
+    success: [200],
+    empty: [],
+  },
+  'users.sessions.list': {
+    method: 'GET',
+    path: '/admin/v1-rc.0/realms/{realmId}/users/{userId}/sessions',
+    pathParameters: ['realmId', 'userId'],
+    pathPatterns: {
+      realmId:
+        '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$',
+      userId:
+        '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$',
+    },
+    query: ['limit', 'cursor'],
+    headers: [],
+    bodyMediaType: undefined,
+    security: false,
+    deprecated: false,
+    success: [200],
+    empty: [],
+  },
+  'users.sessions.delete': {
+    method: 'DELETE',
+    path: '/admin/v1-rc.0/realms/{realmId}/users/{userId}/sessions/{sessionId}',
+    pathParameters: ['realmId', 'userId', 'sessionId'],
+    pathPatterns: {
+      realmId:
+        '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$',
+      userId:
+        '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$',
+      sessionId:
+        '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$',
+    },
+    query: [],
+    headers: [],
+    bodyMediaType: 'application/json',
+    security: false,
+    deprecated: false,
+    success: [204],
+    empty: [204],
+  },
+  'users.sessions.revokeAll': {
+    method: 'POST',
+    path: '/admin/v1-rc.0/realms/{realmId}/users/{userId}/sessions/revoke-all',
+    pathParameters: ['realmId', 'userId'],
+    pathPatterns: {
+      realmId:
+        '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$',
+      userId:
+        '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$',
+    },
+    query: [],
+    headers: ['if-match'],
+    bodyMediaType: 'application/json',
+    security: true,
+    deprecated: false,
+    success: [200],
+    empty: [],
+  },
+  'users.consents.list': {
+    method: 'GET',
+    path: '/admin/v1-rc.0/realms/{realmId}/users/{userId}/consents',
+    pathParameters: ['realmId', 'userId'],
+    pathPatterns: {
+      realmId:
+        '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$',
+      userId:
+        '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$',
+    },
+    query: ['limit', 'cursor'],
+    headers: [],
+    bodyMediaType: undefined,
+    security: false,
+    deprecated: false,
+    success: [200],
+    empty: [],
+  },
+  'users.consents.delete': {
+    method: 'DELETE',
+    path: '/admin/v1-rc.0/realms/{realmId}/users/{userId}/consents/{consentId}',
+    pathParameters: ['realmId', 'userId', 'consentId'],
+    pathPatterns: {
+      realmId:
+        '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$',
+      userId:
+        '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$',
+      consentId:
+        '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$',
+    },
+    query: [],
+    headers: [],
+    bodyMediaType: 'application/json',
+    security: false,
+    deprecated: false,
+    success: [204],
+    empty: [204],
+  },
+  'users.linkedAccounts.list': {
+    method: 'GET',
+    path: '/admin/v1-rc.0/realms/{realmId}/users/{userId}/linked-accounts',
+    pathParameters: ['realmId', 'userId'],
+    pathPatterns: {
+      realmId:
+        '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$',
+      userId:
+        '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$',
+    },
+    query: ['limit', 'cursor'],
+    headers: [],
+    bodyMediaType: undefined,
+    security: false,
+    deprecated: false,
+    success: [200],
+    empty: [],
+  },
+  'users.export': {
+    method: 'GET',
+    path: '/admin/v1-rc.0/realms/{realmId}/users/{userId}/export',
+    pathParameters: ['realmId', 'userId'],
+    pathPatterns: {
+      realmId:
+        '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$',
+      userId:
+        '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$',
+    },
+    query: [],
+    headers: [],
+    bodyMediaType: undefined,
+    security: false,
     deprecated: false,
     success: [200],
     empty: [],
@@ -3937,6 +4145,11 @@ export function operationFunctions(call: OperationCaller) {
           request: AdminOperations['users.linkedAccounts.delete']['request'],
           init?: SecurityCallInit
         ) => call('users.linkedAccounts.delete', request, init),
+        /**
+         * List an account's linked accounts: `users.linkedAccounts.list`.
+         */
+        list: (request: AdminOperations['users.linkedAccounts.list']['request'], init?: CallInit) =>
+          call('users.linkedAccounts.list', request, init),
       },
       recoveryCodes: {
         /**
@@ -3969,6 +4182,44 @@ export function operationFunctions(call: OperationCaller) {
           init?: SecurityCallInit
         ) => call('users.idJagSubjects.delete', request, init),
       },
+      sessions: {
+        /**
+         * List an account's sessions: `users.sessions.list`.
+         */
+        list: (request: AdminOperations['users.sessions.list']['request'], init?: CallInit) =>
+          call('users.sessions.list', request, init),
+        /**
+         * End one session of an account: `users.sessions.delete`.
+         */
+        delete: (request: AdminOperations['users.sessions.delete']['request'], init?: CallInit) =>
+          call('users.sessions.delete', request, init),
+        /**
+         * Sign an account out everywhere: `users.sessions.revokeAll`.
+         *
+         * A security operation: when the API answers that it waits for a human approval, the call resolves to a `pendingApproval` result.
+         */
+        revokeAll: (
+          request: AdminOperations['users.sessions.revokeAll']['request'],
+          init?: SecurityCallInit
+        ) => call('users.sessions.revokeAll', request, init),
+      },
+      consents: {
+        /**
+         * List an account's consents: `users.consents.list`.
+         */
+        list: (request: AdminOperations['users.consents.list']['request'], init?: CallInit) =>
+          call('users.consents.list', request, init),
+        /**
+         * Revoke one consent of an account: `users.consents.delete`.
+         */
+        delete: (request: AdminOperations['users.consents.delete']['request'], init?: CallInit) =>
+          call('users.consents.delete', request, init),
+      },
+      /**
+       * Export an account's data: `users.export`.
+       */
+      export: (request: AdminOperations['users.export']['request'], init?: CallInit) =>
+        call('users.export', request, init),
       roles: {
         /**
          * Read what an account holds: `users.roles.list`.
