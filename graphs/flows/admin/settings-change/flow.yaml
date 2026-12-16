@@ -187,25 +187,29 @@ states:
     description: >-
       The page starts its security operation with the note as its reason (useSecurityOperation). The dialog says the
       approval is being filed, the note is read-only, and the dialog cannot be closed.
-    source: apps/admin-console/src/components/settings.tsx:68
+    source: apps/admin-console/src/components/settings.tsx:69
     invoke: { external: stepUpFunction }
     on:
       DONE:
         target: waitingForApproval
         say: 'the function answers approval: the approval is filed, and nothing ran'
-        source: apps/admin-console/src/components/settings.tsx:70
+        source: apps/admin-console/src/components/settings.tsx:71
       FAIL.refused:
         target: stepUpFailed
         say: 'the admin API or the function refuses the operation, with its code and trace id'
-        source: apps/admin-console/src/components/settings.tsx:82
+        source: apps/admin-console/src/components/settings.tsx:85
       FAIL.freshSignIn:
         target: signInAgain
         say: 'the sign-in is older than five minutes'
-        source: apps/admin-console/src/components/settings.tsx:88
+        source: apps/admin-console/src/components/settings.tsx:91
       FAIL.session:
         target: stepUpFailed
         say: 'the session ended'
-        source: apps/admin-console/src/components/settings.tsx:90
+        source: apps/admin-console/src/components/settings.tsx:93
+      FAIL.unanswered:
+        target: stepUpFailed
+        say: 'the console stops answering: the approval may be filed or not'
+        source: apps/admin-console/src/components/settings.tsx:72
 
   waitingForApproval:
     title: Wait for the approval
@@ -219,33 +223,38 @@ states:
       DONE:
         target: saved
         say: 'the approval is approved, and the function runs the change once'
-        source: apps/admin-console/src/components/settings.tsx:76
+        source: apps/admin-console/src/components/settings.tsx:79
       FAIL.closed:
         target: stepUpFailed
         say: 'the approval is declined, withdrawn, expired, used already or no longer fits'
-        source: apps/admin-console/src/components/settings.tsx:80
+        source: apps/admin-console/src/components/settings.tsx:83
       FAIL.refused:
         target: stepUpFailed
         say: 'the retry is refused'
-        source: apps/admin-console/src/components/settings.tsx:82
+        source: apps/admin-console/src/components/settings.tsx:85
       FAIL.freshSignIn:
         target: signInAgain
         say: 'the retry needs a sign-in of the last five minutes'
-        source: apps/admin-console/src/components/settings.tsx:88
+        source: apps/admin-console/src/components/settings.tsx:91
       FAIL.session:
         target: stepUpFailed
         say: 'the session ended meanwhile'
-        source: apps/admin-console/src/components/settings.tsx:90
+        source: apps/admin-console/src/components/settings.tsx:93
+      FAIL.unanswered:
+        target: stepUpFailed
+        say: 'the console stops answering: the change may have run or not'
+        source: apps/admin-console/src/components/settings.tsx:72
       CLOSE:
         target: leftWaiting
         say: 'the admin closes the dialog: the approval stays filed on its page'
         source: libs/ui/src/interactive/step-up-dialog.tsx:117
 
   stepUpFailed:
-    title: Say the change was not made
+    title: Say the change was not made, or may not have been
     description: >-
-      An error alert in the dialog with the reason and the trace id when there is one. The note keeps what was typed,
-      and Try again files a new approval with it.
+      An error alert in the dialog with the reason and the trace id when there is one. When the console stopped
+      answering, it says the change may have run or not and to reload the page. The note keeps what was typed, and
+      Try again files a new approval with it.
     source: libs/ui/src/interactive/step-up-dialog.tsx:185
     on:
       START:

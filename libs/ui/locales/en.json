@@ -2115,6 +2115,10 @@
     "message": "The admin API refused the operation ({errorCode}).",
     "description": "The message when the admin API refused a security operation. {errorCode} is the API's error code."
   },
+  "admin.step-up.lost": {
+    "message": "The console stopped answering, so the operation may have run or not. Reload the page to see where it stands.",
+    "description": "The message when the console's step-up function stopped answering while a security operation was filed or waited."
+  },
   "admin.step-up.signed-out": {
     "message": "Your session ended. Sign in again to go on.",
     "description": "The message when the admin's session ended while a security operation waited."

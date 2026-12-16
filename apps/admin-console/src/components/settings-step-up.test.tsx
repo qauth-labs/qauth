@@ -62,6 +62,35 @@ describe('the step-up of a settings save', () => {
     act(() => root.unmount());
   });
 
+  it('fails, and stops waiting, when the console stops answering', async () => {
+    const { seen, root } = mount();
+    // A proxy's error page instead of the function's answer …
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => new Response('<html>Bad gateway</html>', { status: 502 }))
+    );
+    await act(async () => seen.current?.stepUp.onStart(undefined));
+    const lost = {
+      kind: 'failed',
+      message: expect.stringContaining('the operation may have run or not'),
+    };
+    expect(seen.current?.stepUp.state).toEqual(lost);
+    expect(seen.current?.result).toBeUndefined();
+
+    // … or no answer at all: Try again fails the same way, and Save still starts afresh.
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => {
+        throw new TypeError('Failed to fetch');
+      })
+    );
+    await act(async () => seen.current?.stepUp.onStart(undefined));
+    expect(seen.current?.stepUp.state).toEqual(lost);
+    act(() => seen.current?.stepUp.onOpen?.());
+    expect(seen.current?.stepUp.state).toEqual({ kind: 'ready' });
+    act(() => root.unmount());
+  });
+
   it('keeps a failure until Save opens a fresh step-up', async () => {
     const { seen, root } = mount();
     answer({ kind: 'closed', reason: 'denied' });
