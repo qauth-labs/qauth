@@ -12,7 +12,10 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as SignedInRouteImport } from './routes/_signed-in'
 import { Route as SignedOutRouteImport } from './routes/signed-out'
 import { Route as SignedInIndexRouteImport } from './routes/_signed-in/index'
+import { Route as SignedInAdminRolesRouteImport } from './routes/_signed-in/admin-roles'
+import { Route as SignedInAdminsRouteImport } from './routes/_signed-in/admins'
 import { Route as SignedInServerInfoRouteImport } from './routes/_signed-in/server-info'
+import { Route as SignedInServiceAccountsRouteImport } from './routes/_signed-in/service-accounts'
 
 const SignedInRoute = SignedInRouteImport.update({
   id: '/_signed-in',
@@ -28,39 +31,78 @@ const SignedInIndexRoute = SignedInIndexRouteImport.update({
   path: '/',
   getParentRoute: () => SignedInRoute,
 } as any)
+const SignedInAdminRolesRoute = SignedInAdminRolesRouteImport.update({
+  id: '/admin-roles',
+  path: '/admin-roles',
+  getParentRoute: () => SignedInRoute,
+} as any)
+const SignedInAdminsRoute = SignedInAdminsRouteImport.update({
+  id: '/admins',
+  path: '/admins',
+  getParentRoute: () => SignedInRoute,
+} as any)
 const SignedInServerInfoRoute = SignedInServerInfoRouteImport.update({
   id: '/server-info',
   path: '/server-info',
+  getParentRoute: () => SignedInRoute,
+} as any)
+const SignedInServiceAccountsRoute = SignedInServiceAccountsRouteImport.update({
+  id: '/service-accounts',
+  path: '/service-accounts',
   getParentRoute: () => SignedInRoute,
 } as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof SignedInIndexRoute
   '/signed-out': typeof SignedOutRoute
+  '/admin-roles': typeof SignedInAdminRolesRoute
+  '/admins': typeof SignedInAdminsRoute
   '/server-info': typeof SignedInServerInfoRoute
+  '/service-accounts': typeof SignedInServiceAccountsRoute
 }
 export interface FileRoutesByTo {
   '/signed-out': typeof SignedOutRoute
+  '/admin-roles': typeof SignedInAdminRolesRoute
+  '/admins': typeof SignedInAdminsRoute
   '/server-info': typeof SignedInServerInfoRoute
+  '/service-accounts': typeof SignedInServiceAccountsRoute
   '/': typeof SignedInIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/_signed-in': typeof SignedInRouteWithChildren
   '/signed-out': typeof SignedOutRoute
+  '/_signed-in/admin-roles': typeof SignedInAdminRolesRoute
+  '/_signed-in/admins': typeof SignedInAdminsRoute
   '/_signed-in/server-info': typeof SignedInServerInfoRoute
+  '/_signed-in/service-accounts': typeof SignedInServiceAccountsRoute
   '/_signed-in/': typeof SignedInIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/' | '/signed-out' | '/server-info'
+  fullPaths:
+    | '/'
+    | '/signed-out'
+    | '/admin-roles'
+    | '/admins'
+    | '/server-info'
+    | '/service-accounts'
   fileRoutesByTo: FileRoutesByTo
-  to: '/signed-out' | '/server-info' | '/'
+  to:
+    | '/signed-out'
+    | '/admin-roles'
+    | '/admins'
+    | '/server-info'
+    | '/service-accounts'
+    | '/'
   id:
     | '__root__'
     | '/_signed-in'
     | '/signed-out'
+    | '/_signed-in/admin-roles'
+    | '/_signed-in/admins'
     | '/_signed-in/server-info'
+    | '/_signed-in/service-accounts'
     | '/_signed-in/'
   fileRoutesById: FileRoutesById
 }
@@ -92,6 +134,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof SignedInIndexRouteImport
       parentRoute: typeof SignedInRoute
     }
+    '/_signed-in/admin-roles': {
+      id: '/_signed-in/admin-roles'
+      path: '/admin-roles'
+      fullPath: '/admin-roles'
+      preLoaderRoute: typeof SignedInAdminRolesRouteImport
+      parentRoute: typeof SignedInRoute
+    }
+    '/_signed-in/admins': {
+      id: '/_signed-in/admins'
+      path: '/admins'
+      fullPath: '/admins'
+      preLoaderRoute: typeof SignedInAdminsRouteImport
+      parentRoute: typeof SignedInRoute
+    }
     '/_signed-in/server-info': {
       id: '/_signed-in/server-info'
       path: '/server-info'
@@ -99,16 +155,29 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof SignedInServerInfoRouteImport
       parentRoute: typeof SignedInRoute
     }
+    '/_signed-in/service-accounts': {
+      id: '/_signed-in/service-accounts'
+      path: '/service-accounts'
+      fullPath: '/service-accounts'
+      preLoaderRoute: typeof SignedInServiceAccountsRouteImport
+      parentRoute: typeof SignedInRoute
+    }
   }
 }
 
 interface SignedInRouteChildren {
+  SignedInAdminRolesRoute: typeof SignedInAdminRolesRoute
+  SignedInAdminsRoute: typeof SignedInAdminsRoute
   SignedInServerInfoRoute: typeof SignedInServerInfoRoute
+  SignedInServiceAccountsRoute: typeof SignedInServiceAccountsRoute
   SignedInIndexRoute: typeof SignedInIndexRoute
 }
 
 const SignedInRouteChildren: SignedInRouteChildren = {
+  SignedInAdminRolesRoute: SignedInAdminRolesRoute,
+  SignedInAdminsRoute: SignedInAdminsRoute,
   SignedInServerInfoRoute: SignedInServerInfoRoute,
+  SignedInServiceAccountsRoute: SignedInServiceAccountsRoute,
   SignedInIndexRoute: SignedInIndexRoute,
 }
 

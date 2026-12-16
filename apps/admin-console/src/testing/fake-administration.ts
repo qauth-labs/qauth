@@ -118,6 +118,13 @@ const NAME_PATTERN = /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/;
 /** The JWK members a public key never has. */
 const PRIVATE_MEMBERS = ['d', 'p', 'q', 'dp', 'dq', 'qi', 'oth', 'k', 'priv'];
 
+/** An entry as the admin API shows it: without the realm, which its path names. */
+function withoutRealm<T extends { readonly realmId: string }>(entry: T): Omit<T, 'realmId'> {
+  return Object.fromEntries(
+    Object.entries(entry).filter(([member]) => member !== 'realmId')
+  ) as Omit<T, 'realmId'>;
+}
+
 const problem = (status: number, code: string, title: string): Response =>
   new Response(
     JSON.stringify({ type: 'about:blank', title, status, code, traceId: 'fake-trace-0002' }),
@@ -479,11 +486,7 @@ export function createFakeAdministration(options: FakeAdministrationOptions): Fa
     if (resource === 'admin-roles') {
       if (id === undefined && method === 'GET') {
         return read('adminRoles.list', () =>
-          listed(
-            roles
-              .filter((role) => role.realmId === realmId)
-              .map(({ realmId: _realm, ...role }) => role)
-          )
+          listed(roles.filter((role) => role.realmId === realmId).map(withoutRealm))
         );
       }
       if (id === undefined && method === 'POST') {
@@ -506,8 +509,7 @@ export function createFakeAdministration(options: FakeAdministrationOptions): Fa
             updatedAt: now,
           };
           roles.push(role);
-          const { realmId: _realm, ...shown } = role;
-          return json(201, shown, { etag: `"role-${role.id}-${role.updatedAt}"` });
+          return json(201, withoutRealm(role), { etag: `"role-${role.id}-${role.updatedAt}"` });
         });
       }
       const role = roles.find((candidate) => candidate.id === id && candidate.realmId === realmId);
@@ -518,8 +520,7 @@ export function createFakeAdministration(options: FakeAdministrationOptions): Fa
           if (patch.permissions !== undefined) role.permissions = [...patch.permissions];
           if (patch.disabled !== undefined) role.disabled = patch.disabled;
           role.updatedAt = new Date().toISOString();
-          const { realmId: _realm, ...shown } = role;
-          return json(200, shown);
+          return json(200, withoutRealm(role));
         });
       }
       if (id !== undefined && method === 'DELETE') {
@@ -542,9 +543,7 @@ export function createFakeAdministration(options: FakeAdministrationOptions): Fa
           realmId !== operatorRealmId
             ? operatorOnly()
             : listed(
-                serviceAccounts
-                  .filter((account) => account.realmId === realmId)
-                  .map(({ realmId: _realm, ...account }) => account)
+                serviceAccounts.filter((account) => account.realmId === realmId).map(withoutRealm)
               )
         );
       }
@@ -604,8 +603,7 @@ export function createFakeAdministration(options: FakeAdministrationOptions): Fa
             grants: [],
             approvesFrom: null,
           });
-          const { realmId: _realm, ...shown } = account;
-          return json(201, shown);
+          return json(201, withoutRealm(account));
         });
       }
       const account = serviceAccounts.find(
@@ -627,8 +625,7 @@ export function createFakeAdministration(options: FakeAdministrationOptions): Fa
           account.enabled = sub === 'enable';
           const held = accounts.find((candidate) => candidate.id === account.userId);
           if (held !== undefined) held.enabled = account.enabled;
-          const { realmId: _realm, ...shown } = account;
-          return json(200, shown);
+          return json(200, withoutRealm(account));
         });
       }
     }

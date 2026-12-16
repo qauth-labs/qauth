@@ -1951,6 +1951,18 @@
     "message": "Server info",
     "description": "A section of the admin console's navigation: what describes the whole deployment, for admins of the operator realm."
   },
+  "admin.nav.admins": {
+    "message": "Admins",
+    "description": "A section of the admin console's navigation: the admins of the realm the pages act on (#679)."
+  },
+  "admin.nav.admin-roles": {
+    "message": "Admin roles",
+    "description": "A section of the admin console's navigation: the built-in admin roles and the realm's custom admin roles."
+  },
+  "admin.nav.service-accounts": {
+    "message": "Service accounts",
+    "description": "A section of the admin console's navigation: the operator realm's service accounts and the workload issuers CI uses, for admins of the operator realm."
+  },
   "admin.overview.realm-name": {
     "message": "Realm",
     "description": "A label on the start page, before the name of the realm the pages act on."
@@ -2122,5 +2134,745 @@
   "admin.step-up.signed-out": {
     "message": "Your session ended. Sign in again to go on.",
     "description": "The message when the admin's session ended while a security operation waited."
+  },
+  "admin.administration.cancel": {
+    "message": "Cancel",
+    "description": "A button that closes a form of an administration screen without changing anything."
+  },
+  "admin.administration.review": {
+    "message": "Review the change",
+    "description": "A button under a form of an administration screen: it shows the change as a diff, before anything is saved."
+  },
+  "admin.administration.every-realm": {
+    "message": "Every realm",
+    "description": "Where an admin role applies: on every realm of the deployment. Only an admin account of the operator realm may hold a built-in role so."
+  },
+  "admin.administration.this-realm": {
+    "message": "{realm} (this realm)",
+    "description": "An option of the realm an admin role applies to: the realm the page acts on. {realm} is its name."
+  },
+  "admin.administration.failed": {
+    "message": "The admin API could not answer.",
+    "description": "Shown when the admin API failed while the console read a list on an administration screen."
+  },
+  "admin.administration.next-page": {
+    "message": "Next page",
+    "description": "A link to the next page of a list."
+  },
+  "admin.administration.role": {
+    "message": "Role",
+    "description": "The label of the field that picks an admin role, built-in or custom."
+  },
+  "admin.administration.role-disabled": {
+    "message": "{role} (disabled)",
+    "description": "An option for a custom admin role that is disabled, which cannot be granted. {role} is its name."
+  },
+  "admin.administration.role-required": {
+    "message": "Pick a role.",
+    "description": "The error of the role field when no role is picked."
+  },
+  "admin.administration.target": {
+    "message": "Applies to",
+    "description": "The label of the field that picks the realm an admin role applies to: this realm, another realm, or every realm."
+  },
+  "admin.administration.target-help": {
+    "message": "A custom role applies only to its own realm, and account-closer never to every realm.",
+    "description": "Help under the field that picks where a role applies."
+  },
+  "admin.admins.title": {
+    "message": "Admins",
+    "description": "The title of the admins page of the admin console."
+  },
+  "admin.admins.heading": {
+    "message": "Admins",
+    "description": "The heading of the same page."
+  },
+  "admin.admins.body": {
+    "message": "The admins of {realm}: each account, its roles, and from when it may approve another admin's request. A new or changed admin approves only 7 days after the change.",
+    "description": "The introduction of the admins page. {realm} is the realm's name. The 7 days are the two-admin rule's wait."
+  },
+  "admin.admins.refused": {
+    "message": "Your role does not let you see this realm's admins.",
+    "description": "Shown when the admin API refuses the admins list to the signed-in admin."
+  },
+  "admin.admins.list": {
+    "message": "Admin accounts",
+    "description": "The heading of the list of admin accounts."
+  },
+  "admin.admins.none": {
+    "message": "This realm has no admins.",
+    "description": "Shown when the realm has no admin account."
+  },
+  "admin.admins.you": {
+    "message": "(you)",
+    "description": "Marks the signed-in admin's own account in the list of admins."
+  },
+  "admin.admins.kind": {
+    "message": "Kind",
+    "description": "The name of an admin account's kind: a person or a service account."
+  },
+  "admin.admins.kind.person": {
+    "message": "Person",
+    "description": "An admin account a person signs in to with a passkey."
+  },
+  "admin.admins.kind.service-account": {
+    "message": "Service account",
+    "description": "An admin account a program uses, through its client's keys."
+  },
+  "admin.admins.credentials": {
+    "message": "Sign-in credentials",
+    "description": "The name of an admin account's credentials, such as passkeys."
+  },
+  "admin.admins.credentials.count": {
+    "message": "{count, plural, =0 {None enrolled yet} one {# credential} other {# credentials}}",
+    "description": "How many sign-in credentials an admin account holds. {count} is the number."
+  },
+  "admin.admins.approves": {
+    "message": "Approves",
+    "description": "The name of whether and from when an admin may approve another admin's request."
+  },
+  "admin.admins.approves.now": {
+    "message": "Can approve now",
+    "description": "The admin may approve another admin's request today."
+  },
+  "admin.admins.approves.from": {
+    "message": "Can approve from {time} (UTC)",
+    "description": "The admin may approve another admin's request only from {time}, a date and time in UTC: 7 days after it was added or given a role."
+  },
+  "admin.admins.approves.never": {
+    "message": "Approves no request on this realm",
+    "description": "The admin may approve nothing on this realm: no role of it gives that right, or the account is disabled or a service account."
+  },
+  "admin.admins.state": {
+    "message": "State",
+    "description": "The name of an admin account's state."
+  },
+  "admin.admins.disabled": {
+    "message": "Disabled",
+    "description": "An admin account that is disabled."
+  },
+  "admin.admins.roles": {
+    "message": "Roles",
+    "description": "The heading of an admin account's roles."
+  },
+  "admin.admins.grant-text": {
+    "message": "{role} on {target}",
+    "description": "One role an admin holds and where it applies. {role} is the role's name, {target} a realm's name or Every realm."
+  },
+  "admin.admins.add.open": {
+    "message": "Add an admin",
+    "description": "A button that opens the form to add an admin to the realm."
+  },
+  "admin.admins.add.heading": {
+    "message": "Add an admin",
+    "description": "The heading of the form that adds an admin."
+  },
+  "admin.admins.add.body": {
+    "message": "The new admin gets an account with this role and a one-time link through which its person enrols a passkey. The link is shown once, after the change is approved.",
+    "description": "The introduction of the form that adds an admin."
+  },
+  "admin.admins.add.minutes": {
+    "message": "Link valid for (minutes)",
+    "description": "The label of the field that says how long the enrolment link lives, from 1 to 1440 minutes."
+  },
+  "admin.admins.add.review": {
+    "message": "Review: add an admin",
+    "description": "The heading of the diff of adding an admin."
+  },
+  "admin.admins.field.account": {
+    "message": "Admin account",
+    "description": "A row of the diff: the admin account the change creates or deletes."
+  },
+  "admin.admins.field.grant": {
+    "message": "Role",
+    "description": "A row of the diff: the role the new admin is given."
+  },
+  "admin.admins.field.enrolment": {
+    "message": "Enrolment link",
+    "description": "A row of the diff: how long the new admin's enrolment link lives."
+  },
+  "admin.admins.field.grants": {
+    "message": "Roles of {accountId}",
+    "description": "A row of the diff: an admin account's roles before and after the change. {accountId} is the account's id."
+  },
+  "admin.admins.new-account": {
+    "message": "A new account",
+    "description": "The value of the diff's account row when the change creates an account."
+  },
+  "admin.admins.enrolment-minutes": {
+    "message": "{minutes, plural, one {Valid for # minute} other {Valid for # minutes}}",
+    "description": "The value of the diff's enrolment row. {minutes} is how long the link lives."
+  },
+  "admin.admins.added": {
+    "message": "Admin {accountId} added.",
+    "description": "Said once a new admin is added. {accountId} is its account id."
+  },
+  "admin.admins.enrolment-link": {
+    "message": "Enrolment link",
+    "description": "The name of the one-time link the new admin's person enrols a passkey through; the copy button's name too."
+  },
+  "admin.admins.enrolment-expires": {
+    "message": "Give this link to the person it is for. It works once and expires at {time} (UTC). This page shows it only now.",
+    "description": "Shown under the enrolment link. {time} is a date and time in UTC."
+  },
+  "admin.admins.grant.open": {
+    "message": "Grant a role",
+    "description": "A button that opens the form to give an admin account another role."
+  },
+  "admin.admins.grant.label": {
+    "message": "Grant a role to {accountId}",
+    "description": "The accessible name of the same button. {accountId} is the account's id."
+  },
+  "admin.admins.grant.heading": {
+    "message": "Grant a role",
+    "description": "The heading of the form that gives an admin account another role."
+  },
+  "admin.admins.grant.body": {
+    "message": "Grant {accountId} another role. The account approves another admin's request only 7 days after the grant.",
+    "description": "The introduction of the same form. {accountId} is the account's id."
+  },
+  "admin.admins.grant.review": {
+    "message": "Review: grant a role",
+    "description": "The heading of the diff of granting a role."
+  },
+  "admin.admins.granted": {
+    "message": "Role granted.",
+    "description": "Said once a role is granted."
+  },
+  "admin.admins.remove.open": {
+    "message": "Remove",
+    "description": "A button that removes one role from an admin account."
+  },
+  "admin.admins.remove.label": {
+    "message": "Remove {grant} from {accountId}",
+    "description": "The accessible name of the same button. {grant} is the role and where it applies, {accountId} the account's id."
+  },
+  "admin.admins.remove.review": {
+    "message": "Review: remove a role",
+    "description": "The heading of the diff of removing a role."
+  },
+  "admin.admins.removed": {
+    "message": "Role removed.",
+    "description": "Said once a role is removed."
+  },
+  "admin.admins.removed-last": {
+    "message": "{accountId} holds no role now, so it is no longer an admin. You may delete the account too.",
+    "description": "Said when the removed role was the account's last one. {accountId} is the account's id."
+  },
+  "admin.admins.delete.open": {
+    "message": "Delete the account",
+    "description": "A button that deletes an admin account that holds no role."
+  },
+  "admin.admins.delete.review": {
+    "message": "Review: delete an admin account",
+    "description": "The heading of the diff of deleting an admin account."
+  },
+  "admin.admins.deleted": {
+    "message": "Account deleted.",
+    "description": "Said once an admin account is deleted."
+  },
+  "admin.roles.title": {
+    "message": "Admin roles",
+    "description": "The title of the admin roles page."
+  },
+  "admin.roles.heading": {
+    "message": "Admin roles",
+    "description": "The heading of the same page."
+  },
+  "admin.roles.body": {
+    "message": "An admin role is a set of permissions. The built-in roles are defined by QAuth; a custom role of {realm} lists its own permissions from the catalog.",
+    "description": "The introduction of the admin roles page. {realm} is the realm's name."
+  },
+  "admin.roles.refused": {
+    "message": "Your role does not let you see this realm's custom roles.",
+    "description": "Shown when the admin API refuses the custom roles to the signed-in admin."
+  },
+  "admin.roles.built-in.heading": {
+    "message": "Built-in roles",
+    "description": "The heading of the built-in roles, which cannot be changed."
+  },
+  "admin.roles.built-in.body": {
+    "message": "These roles cannot be changed. viewer, editor and security-admin follow the catalog: a new permission of their classes joins them.",
+    "description": "The introduction of the built-in roles."
+  },
+  "admin.roles.holds": {
+    "message": "{count, plural, one {Holds # permission} other {Holds # permissions}}",
+    "description": "The summary of a role's permission list, which opens to show them. {count} is the number."
+  },
+  "admin.roles.custom.heading": {
+    "message": "Custom roles",
+    "description": "The heading of the realm's custom admin roles."
+  },
+  "admin.roles.none": {
+    "message": "This realm has no custom role.",
+    "description": "Shown when the realm has no custom admin role."
+  },
+  "admin.roles.field.name": {
+    "message": "Name",
+    "description": "The name of a custom role; the label of its field too."
+  },
+  "admin.roles.field.permissions": {
+    "message": "Permissions",
+    "description": "A row of the diff: the permissions a new role lists."
+  },
+  "admin.roles.field.state": {
+    "message": "State",
+    "description": "The name of a custom role's state: enabled or disabled."
+  },
+  "admin.roles.field.updated": {
+    "message": "Last changed",
+    "description": "When a custom role last changed."
+  },
+  "admin.roles.field.role": {
+    "message": "Custom role",
+    "description": "A row of the diff: the custom role the change deletes."
+  },
+  "admin.roles.state.enabled": {
+    "message": "Enabled",
+    "description": "A custom role that is enabled."
+  },
+  "admin.roles.state.disabled": {
+    "message": "Disabled: its grants give nothing",
+    "description": "A custom role that is disabled: whoever holds it gets nothing from it."
+  },
+  "admin.roles.held": {
+    "message": "Held",
+    "description": "The value of a diff row: the role holds this permission."
+  },
+  "admin.roles.not-held": {
+    "message": "Not held",
+    "description": "The value of a diff row: the role does not hold this permission."
+  },
+  "admin.roles.create.open": {
+    "message": "Create a role",
+    "description": "A button that opens the form to create a custom role."
+  },
+  "admin.roles.create.heading": {
+    "message": "Create a role",
+    "description": "The heading of the form that creates a custom role."
+  },
+  "admin.roles.create.review": {
+    "message": "Review: create a role",
+    "description": "The heading of the diff of creating a custom role."
+  },
+  "admin.roles.created": {
+    "message": "Role {role} created.",
+    "description": "Said once a custom role is created. {role} is its name."
+  },
+  "admin.roles.name-help": {
+    "message": "Lower-case letters and digits, words joined by single hyphens, such as release-manager.",
+    "description": "Help under the field of a custom role's name."
+  },
+  "admin.roles.name-invalid": {
+    "message": "Use lower-case letters and digits, words joined by single hyphens, starting with a letter.",
+    "description": "The error of a custom role's name that does not follow the rule."
+  },
+  "admin.roles.name-built-in": {
+    "message": "This is a built-in role's name.",
+    "description": "The error of a custom role's name that a built-in role has."
+  },
+  "admin.roles.pick-one": {
+    "message": "Pick at least one permission.",
+    "description": "The error of the permission picker when nothing is picked."
+  },
+  "admin.roles.picker.operator": {
+    "message": "Pick the permissions the role gives. Permissions marked for the operator realm work only for an admin of the operator realm.",
+    "description": "The introduction of the permission picker on the operator realm."
+  },
+  "admin.roles.picker.realm": {
+    "message": "Pick the permissions the role gives. The permissions only an admin of the operator realm uses are not offered here.",
+    "description": "The introduction of the permission picker on any other realm."
+  },
+  "admin.roles.class.read": {
+    "message": "Read",
+    "description": "The heading of the read permissions in the picker: they need the qauth:admin:read scope."
+  },
+  "admin.roles.class.write": {
+    "message": "Write",
+    "description": "The heading of the write permissions in the picker: they need the qauth:admin:write scope."
+  },
+  "admin.roles.class.security": {
+    "message": "Security: each use needs an approval",
+    "description": "The heading of the security permissions in the picker: they need the qauth:admin:security scope and an approval."
+  },
+  "admin.roles.permission.operator-only": {
+    "message": "{description} Operator realm only.",
+    "description": "The help of a permission only an admin of the operator realm uses. {description} is the permission's sentence."
+  },
+  "admin.roles.edit.open": {
+    "message": "Edit permissions",
+    "description": "A button that opens the permission picker of a custom role."
+  },
+  "admin.roles.edit.label": {
+    "message": "Edit the permissions of {role}",
+    "description": "The accessible name of the same button. {role} is the role's name."
+  },
+  "admin.roles.edit.heading": {
+    "message": "Edit {role}",
+    "description": "The heading of the form that changes a custom role's permissions. {role} is its name."
+  },
+  "admin.roles.edit.review": {
+    "message": "Review: change {role}",
+    "description": "The heading of the diff of changing a custom role's permissions. {role} is its name."
+  },
+  "admin.roles.updated": {
+    "message": "Role {role} changed.",
+    "description": "Said once a custom role's permissions changed. {role} is its name."
+  },
+  "admin.roles.disable.open": {
+    "message": "Disable",
+    "description": "A button that disables a custom role."
+  },
+  "admin.roles.disable.label": {
+    "message": "Disable {role}",
+    "description": "The accessible name of the same button. {role} is the role's name."
+  },
+  "admin.roles.disable.review": {
+    "message": "Review: disable {role}",
+    "description": "The heading of the diff of disabling a custom role. {role} is its name."
+  },
+  "admin.roles.disabled": {
+    "message": "Role {role} disabled.",
+    "description": "Said once a custom role is disabled. {role} is its name."
+  },
+  "admin.roles.enable.open": {
+    "message": "Enable",
+    "description": "A button that enables a disabled custom role."
+  },
+  "admin.roles.enable.label": {
+    "message": "Enable {role}",
+    "description": "The accessible name of the same button. {role} is the role's name."
+  },
+  "admin.roles.enable.review": {
+    "message": "Review: enable {role}",
+    "description": "The heading of the diff of enabling a custom role. {role} is its name."
+  },
+  "admin.roles.enabled": {
+    "message": "Role {role} enabled.",
+    "description": "Said once a custom role is enabled. {role} is its name."
+  },
+  "admin.roles.delete.open": {
+    "message": "Delete",
+    "description": "A button that deletes a custom role."
+  },
+  "admin.roles.delete.label": {
+    "message": "Delete {role}",
+    "description": "The accessible name of the same button. {role} is the role's name."
+  },
+  "admin.roles.delete.review": {
+    "message": "Review: delete {role}",
+    "description": "The heading of the diff of deleting a custom role. {role} is its name."
+  },
+  "admin.roles.deleted": {
+    "message": "Role {role} deleted.",
+    "description": "Said once a custom role is deleted. {role} is its name."
+  },
+  "admin.service-accounts.title": {
+    "message": "Service accounts",
+    "description": "The title of the service accounts page."
+  },
+  "admin.service-accounts.heading": {
+    "message": "Service accounts",
+    "description": "The heading of the same page."
+  },
+  "admin.service-accounts.body": {
+    "message": "A service account is an admin account a program uses, through its client's keys or a CI token. Service accounts live in the operator realm.",
+    "description": "The introduction of the service accounts page."
+  },
+  "admin.service-accounts.operator-only": {
+    "message": "Service accounts live in the operator realm. Pick the operator realm to see them.",
+    "description": "Shown when the realm the pages act on is not the operator realm."
+  },
+  "admin.service-accounts.refused": {
+    "message": "Your role does not let you see the service accounts.",
+    "description": "Shown when the admin API refuses the service accounts to the signed-in admin."
+  },
+  "admin.service-accounts.list": {
+    "message": "Service accounts",
+    "description": "The heading of the list of service accounts."
+  },
+  "admin.service-accounts.none": {
+    "message": "There is no service account yet.",
+    "description": "Shown when the operator realm has no service account."
+  },
+  "admin.service-accounts.enabled": {
+    "message": "Enabled",
+    "description": "A service account that is enabled."
+  },
+  "admin.service-accounts.disabled": {
+    "message": "Disabled",
+    "description": "A service account that is disabled: it cannot get a token."
+  },
+  "admin.service-accounts.field.name": {
+    "message": "Name",
+    "description": "The name of a service account; the label of its field too."
+  },
+  "admin.service-accounts.field.client-id": {
+    "message": "Client ID",
+    "description": "The OAuth client_id of a service account's client; the label of its field too."
+  },
+  "admin.service-accounts.field.state": {
+    "message": "State",
+    "description": "The name of a service account's state."
+  },
+  "admin.service-accounts.field.created": {
+    "message": "Created",
+    "description": "When a service account was created."
+  },
+  "admin.service-accounts.field.roles": {
+    "message": "Roles",
+    "description": "The roles a service account holds."
+  },
+  "admin.service-accounts.field.keys": {
+    "message": "Public keys (JWKS)",
+    "description": "The public keys of a new service account, as a JSON Web Key Set; the label of the field they are pasted into too."
+  },
+  "admin.service-accounts.field.jwks-uri": {
+    "message": "JWKS URL",
+    "description": "The label of the field of the https URL a service account's public keys are fetched from."
+  },
+  "admin.service-accounts.field.grants": {
+    "message": "Roles of {serviceAccount}",
+    "description": "A row of the diff: a service account's roles before and after. {serviceAccount} is its name."
+  },
+  "admin.service-accounts.field.service-account": {
+    "message": "Service account",
+    "description": "A row of the diff: the service account the change deletes."
+  },
+  "admin.service-accounts.no-grants": {
+    "message": "None",
+    "description": "A service account that holds no admin role."
+  },
+  "admin.service-accounts.grants-unknown": {
+    "message": "Your role does not let you see them.",
+    "description": "A service account whose roles the signed-in admin cannot read."
+  },
+  "admin.service-accounts.create.open": {
+    "message": "Create a service account",
+    "description": "A button that opens the form to create a service account."
+  },
+  "admin.service-accounts.create.heading": {
+    "message": "Create a service account",
+    "description": "The heading of the same form."
+  },
+  "admin.service-accounts.create.body": {
+    "message": "Give its name, the client_id of its client and its public keys. A private key is refused here and never sent.",
+    "description": "The introduction of the form that creates a service account."
+  },
+  "admin.service-accounts.create.review": {
+    "message": "Review: create a service account",
+    "description": "The heading of the diff of creating a service account."
+  },
+  "admin.service-accounts.created": {
+    "message": "Service account {serviceAccount} created. Grant it a role to let it act.",
+    "description": "Said once a service account is created. {serviceAccount} is its name."
+  },
+  "admin.service-accounts.name-help": {
+    "message": "Lower-case letters and digits, words joined by single hyphens, such as ci-deployer.",
+    "description": "Help under the field of a service account's name."
+  },
+  "admin.service-accounts.name-invalid": {
+    "message": "Use lower-case letters and digits, words joined by single hyphens, starting with a letter.",
+    "description": "The error of a service account name that does not follow the rule."
+  },
+  "admin.service-accounts.client-id-help": {
+    "message": "The OAuth client_id its client is registered under, not used yet in the realm.",
+    "description": "Help under the field of a service account's client_id."
+  },
+  "admin.service-accounts.client-id-invalid": {
+    "message": "Give a client_id, with no space before or after it.",
+    "description": "The error of an empty or padded client_id."
+  },
+  "admin.service-accounts.keys.source": {
+    "message": "Public keys from",
+    "description": "The label of the field that picks where a service account's keys come from: a key set given here, or a URL."
+  },
+  "admin.service-accounts.keys.source-jwks": {
+    "message": "A key set given here",
+    "description": "The option of giving the public keys here, pasted or from a file."
+  },
+  "admin.service-accounts.keys.source-uri": {
+    "message": "A JWKS URL",
+    "description": "The option of an https URL the public keys are fetched from."
+  },
+  "admin.service-accounts.keys.help": {
+    "message": "Paste the JSON Web Key Set, or choose its file below. Public keys only.",
+    "description": "Help under the field of a service account's key set."
+  },
+  "admin.service-accounts.keys.upload": {
+    "message": "Key set file",
+    "description": "The label of the file field a key set is uploaded from."
+  },
+  "admin.service-accounts.keys.json": {
+    "message": "This is not a JSON Web Key Set.",
+    "description": "The error of a key set that is not JSON, or whose keys are not objects."
+  },
+  "admin.service-accounts.keys.empty": {
+    "message": "The key set holds no key.",
+    "description": "The error of a key set with no keys."
+  },
+  "admin.service-accounts.keys.private": {
+    "message": "This key set holds a private key. Give the public keys only: nothing was sent.",
+    "description": "The error of a key set that holds a private key: the page refuses it before sending anything."
+  },
+  "admin.service-accounts.keys.too-large": {
+    "message": "This file is larger than a key set can be.",
+    "description": "The error of a key set file over 64 KiB."
+  },
+  "admin.service-accounts.keys.uri-help": {
+    "message": "An https URL that serves the public keys.",
+    "description": "Help under the JWKS URL field."
+  },
+  "admin.service-accounts.keys.uri-invalid": {
+    "message": "Give an https URL.",
+    "description": "The error of a JWKS URL that is not https."
+  },
+  "admin.service-accounts.keys.count": {
+    "message": "{count, plural, one {# public key} other {# public keys}}: {kids}",
+    "description": "The value of the diff's keys row. {count} is how many keys, {kids} their key ids."
+  },
+  "admin.service-accounts.grant.heading": {
+    "message": "Grant a role to {serviceAccount}",
+    "description": "The heading of the form that gives a service account a role. {serviceAccount} is its name."
+  },
+  "admin.service-accounts.grant.label": {
+    "message": "Grant a role to {serviceAccount}",
+    "description": "The accessible name of the button that opens the same form."
+  },
+  "admin.service-accounts.grant.review": {
+    "message": "Review: grant a role to {serviceAccount}",
+    "description": "The heading of the diff of granting a service account a role."
+  },
+  "admin.service-accounts.granted": {
+    "message": "Role granted to {serviceAccount}.",
+    "description": "Said once a service account is given a role."
+  },
+  "admin.service-accounts.disable.open": {
+    "message": "Disable",
+    "description": "A button that disables a service account."
+  },
+  "admin.service-accounts.disable.label": {
+    "message": "Disable {serviceAccount}",
+    "description": "The accessible name of the same button."
+  },
+  "admin.service-accounts.disable.review": {
+    "message": "Review: disable {serviceAccount}",
+    "description": "The heading of the diff of disabling a service account."
+  },
+  "admin.service-accounts.disabled-done": {
+    "message": "Service account {serviceAccount} disabled.",
+    "description": "Said once a service account is disabled."
+  },
+  "admin.service-accounts.enable.open": {
+    "message": "Enable",
+    "description": "A button that enables a service account."
+  },
+  "admin.service-accounts.enable.label": {
+    "message": "Enable {serviceAccount}",
+    "description": "The accessible name of the same button."
+  },
+  "admin.service-accounts.enable.review": {
+    "message": "Review: enable {serviceAccount}",
+    "description": "The heading of the diff of enabling a service account."
+  },
+  "admin.service-accounts.enabled-done": {
+    "message": "Service account {serviceAccount} enabled.",
+    "description": "Said once a service account is enabled."
+  },
+  "admin.service-accounts.delete.open": {
+    "message": "Delete",
+    "description": "A button that deletes a service account."
+  },
+  "admin.service-accounts.delete.label": {
+    "message": "Delete {serviceAccount}",
+    "description": "The accessible name of the same button."
+  },
+  "admin.service-accounts.delete.review": {
+    "message": "Review: delete {serviceAccount}",
+    "description": "The heading of the diff of deleting a service account."
+  },
+  "admin.service-accounts.deleted": {
+    "message": "Service account {serviceAccount} deleted.",
+    "description": "Said once a service account is deleted."
+  },
+  "admin.service-accounts.issuers.heading": {
+    "message": "Workload issuers",
+    "description": "The heading of the CI issuers whose tokens a service account exchanges for an admin token; the diff's row name too."
+  },
+  "admin.service-accounts.issuers.body": {
+    "message": "A CI job signs in as a service account with its own OIDC token, when the token's issuer, audience and subject match an entry here.",
+    "description": "The introduction of the workload issuers."
+  },
+  "admin.service-accounts.issuers.refused": {
+    "message": "Your role does not let you see the realm's policies, where the workload issuers are.",
+    "description": "Shown when the signed-in admin cannot read the operator realm's policies."
+  },
+  "admin.service-accounts.issuers.none": {
+    "message": "No workload issuer is trusted.",
+    "description": "Shown when the list of workload issuers is empty."
+  },
+  "admin.service-accounts.issuers.entry": {
+    "message": "Workload issuer {issuerUrl}",
+    "description": "The accessible name of one workload issuer's details. {issuerUrl} is its issuer URL."
+  },
+  "admin.service-accounts.issuers.issuer": {
+    "message": "Issuer",
+    "description": "The issuer URL of a CI system's tokens; the label of its field too."
+  },
+  "admin.service-accounts.issuers.issuer-help": {
+    "message": "The token's iss, an https URL, such as https://token.actions.githubusercontent.com.",
+    "description": "Help under the issuer field."
+  },
+  "admin.service-accounts.issuers.audience": {
+    "message": "Audience",
+    "description": "The audience a CI token must carry; the label of its field too."
+  },
+  "admin.service-accounts.issuers.audience-help": {
+    "message": "The aud value the CI job asks its token for.",
+    "description": "Help under the audience field."
+  },
+  "admin.service-accounts.issuers.subject": {
+    "message": "Subject",
+    "description": "The subject a CI token must carry; the label of its field too."
+  },
+  "admin.service-accounts.issuers.subject-help": {
+    "message": "The token's sub, or a prefix of at least two segments ending in : or / and then *.",
+    "description": "Help under the subject field."
+  },
+  "admin.service-accounts.issuers.service-account": {
+    "message": "Acts as",
+    "description": "The service account a matching CI token acts as; the label of its field too."
+  },
+  "admin.service-accounts.issuers.add-open": {
+    "message": "Add a workload issuer",
+    "description": "A button that opens the form to trust a new workload issuer."
+  },
+  "admin.service-accounts.issuers.add-heading": {
+    "message": "Add a workload issuer",
+    "description": "The heading of the same form."
+  },
+  "admin.service-accounts.issuers.add-review": {
+    "message": "Review: add a workload issuer",
+    "description": "The heading of the diff of adding a workload issuer."
+  },
+  "admin.service-accounts.issuers.incomplete": {
+    "message": "Fill in every field.",
+    "description": "The error of the workload issuer form when a field is empty."
+  },
+  "admin.service-accounts.issuers.remove-open": {
+    "message": "Remove",
+    "description": "A button that removes one workload issuer."
+  },
+  "admin.service-accounts.issuers.remove-label": {
+    "message": "Remove the workload issuer {issuerUrl} for {subject}",
+    "description": "The accessible name of the same button. {issuerUrl} is its issuer URL, {subject} its subject."
+  },
+  "admin.service-accounts.issuers.remove-review": {
+    "message": "Review: remove a workload issuer",
+    "description": "The heading of the diff of removing a workload issuer."
+  },
+  "admin.service-accounts.issuers.saved": {
+    "message": "Workload issuers saved.",
+    "description": "Said once the workload issuers are changed."
   }
 }
