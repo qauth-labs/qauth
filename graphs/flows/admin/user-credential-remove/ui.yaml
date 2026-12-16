@@ -1,0 +1,393 @@
+# The removals on an account's Credentials tab in the admin console (#682; ADR-020 §3 and §5), as the console draws
+# them (apps/admin-console/src/components/user-credentials.tsx, on the account's page
+# apps/admin-console/src/routes/_signed-in/users_.$userId.tsx), with the change review every administration screen
+# shares (apps/admin-console/src/components/administration.tsx).
+#
+# - The removals run in the page's script, so they need JavaScript (no `script`).
+# - The confirmation is the design system's Dialog as an alert dialog (libs/ui/src/interactive/dialog.tsx), labelled
+#   by its title and described by its body; it traps the focus, and gives it back to the button that opened it when it
+#   closes.
+# - The diff and the step-up dialog over it are the design system's DiffBeforeSave and StepUpDialog, drawn by
+#   flows/admin/settings-change/ui.yaml; here the diff's table and its two buttons stand for them.
+# - A row's button is drawn once per credential of its kind the account holds; here one button of each kind stands for
+#   them. Its name says which credential it removes: a passkey by when it was added, a linked account by its type, an
+#   enterprise subject by its subject.
+# - Not drawn: the shell (flows/admin/server-info/ui.yaml), the account's heading, the rows' text one by one, the
+#   tab's link, address and enterprise-subject forms (flows/admin/user-sign-in-link, flows/admin/user-address,
+#   flows/admin/user-enterprise-subject-link), and the Overview tab (flows/admin/user-delete).
+schema: delurio-graph/0
+kind: ui
+id: admin.user-credential-remove
+flow: admin.user-credential-remove
+status: captured
+title: The removals on an account's Credentials tab of the admin console
+catalog: catalog/en.json
+locales: [en]
+task: { key: UserCredentialRemove.task }
+changes: { key: UserCredentialRemove.changes }
+samples:
+  person: Grace Hopper
+  time: 'March 9, 2026 at 10:00 AM'
+  label: oidc_acme
+  subject: grace@acme.example
+  reason: denied
+  errorCode: conflict
+
+focus:
+  removed: doneNotice
+
+nodes:
+  accountPage:
+    type: page
+    component: Page
+    in: [tabShown, confirming, reviewing, steppingUp, notMade, accountMoved, removed]
+    frame: never
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:71
+  # The way back to the list.
+  backLink:
+    type: action
+    component: LinkButton
+    role: link
+    name: { key: UserCredentialRemove.back }
+    text: { key: UserCredentialRemove.back }
+    emits: NAVIGATE
+    in: [tabShown, confirming, reviewing, steppingUp, notMade, accountMoved, removed]
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:74
+  # The tabs: links that load the page again, the current one marked aria-current="page".
+  tabOverview:
+    type: action
+    component: LinkButton
+    role: link
+    name: { key: UserCredentialRemove.tabOverview }
+    text: { key: UserCredentialRemove.tabOverview }
+    emits: NAVIGATE
+    in: [tabShown, confirming, reviewing, steppingUp, notMade, accountMoved, removed]
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:267
+  tabCredentials:
+    type: action
+    component: LinkButton
+    role: link
+    name: { key: UserCredentialRemove.tabCredentials }
+    text: { key: UserCredentialRemove.tabCredentials }
+    emits: NAVIGATE
+    in: [tabShown, confirming, reviewing, steppingUp, notMade, accountMoved, removed]
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:267
+  # What the removal before this page load did: a success alert that takes the focus.
+  doneNotice:
+    type: status
+    component: Status
+    role: status
+    tone: success
+    text:
+      {
+        oneOf:
+          [
+            UserCredentialRemove.donePasskey,
+            UserCredentialRemove.doneTotp,
+            UserCredentialRemove.doneCodes,
+            UserCredentialRemove.doneLinked,
+            UserCredentialRemove.doneSubject,
+          ],
+      }
+    in: [removed]
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:284
+  serviceAccountNotice:
+    type: status
+    component: Status
+    role: status
+    tone: info
+    text: { key: UserCredentialRemove.serviceAccount }
+    when: "kind == 'serviceAccount'"
+    in: [tabShown]
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:286
+  # The page holds no version of the account: it changes nothing.
+  staleNotice:
+    type: alert
+    component: Alert
+    role: alert
+    tone: warning
+    text: { key: UserCredentialRemove.stale }
+    when: "kind == 'person' and version == 'none'"
+    in: [tabShown]
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:294
+
+  # The sign-in methods.
+  methodsHeading:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: UserCredentialRemove.methodsHeading }
+    in: [tabShown, confirming, reviewing, steppingUp, notMade, accountMoved, removed]
+    source: apps/admin-console/src/components/user-credentials.tsx:385
+  methodsBody:
+    type: text
+    component: Text
+    text: { key: UserCredentialRemove.methodsBody }
+    when: "kind == 'person'"
+    in: [tabShown, confirming, reviewing, steppingUp, notMade, accountMoved, removed]
+    source: apps/admin-console/src/components/user-credentials.tsx:387
+  # Disabled while a review is open, and while the page holds no current version.
+  removePasskey:
+    type: action
+    component: Button
+    role: button
+    intent: confirm
+    name: { key: UserCredentialRemove.removePasskeyLabel, params: { time: time } }
+    text: { key: UserCredentialRemove.remove }
+    emits: REMOVE_PASSKEY
+    when: "kind == 'person'"
+    in: [tabShown, confirming, reviewing, steppingUp, notMade, accountMoved, removed]
+    disabledIn: [reviewing, steppingUp, notMade, accountMoved]
+    disabledWhen: "version == 'none'"
+    source: apps/admin-console/src/components/user-credentials.tsx:419
+  removeTotp:
+    type: action
+    component: Button
+    role: button
+    intent: confirm
+    name: { key: UserCredentialRemove.removeTotpLabel }
+    text: { key: UserCredentialRemove.remove }
+    emits: REMOVE_TOTP
+    when: "kind == 'person'"
+    in: [tabShown, confirming, reviewing, steppingUp, notMade, accountMoved, removed]
+    disabledIn: [reviewing, steppingUp, notMade, accountMoved]
+    disabledWhen: "version == 'none'"
+    source: apps/admin-console/src/components/user-credentials.tsx:419
+  unlinkAccount:
+    type: action
+    component: Button
+    role: button
+    intent: confirm
+    name: { key: UserCredentialRemove.unlinkLinkedLabel, params: { label: label } }
+    text: { key: UserCredentialRemove.unlink }
+    emits: UNLINK_ACCOUNT
+    when: "kind == 'person'"
+    in: [tabShown, confirming, reviewing, steppingUp, notMade, accountMoved, removed]
+    disabledIn: [reviewing, steppingUp, notMade, accountMoved]
+    disabledWhen: "version == 'none'"
+    source: apps/admin-console/src/components/user-credentials.tsx:419
+
+  # The recovery codes.
+  codesHeading:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: UserCredentialRemove.codesHeading }
+    in: [tabShown, confirming, reviewing, steppingUp, notMade, accountMoved, removed]
+    source: apps/admin-console/src/components/user-credentials.tsx:440
+  removeCodes:
+    type: action
+    component: Button
+    role: button
+    intent: confirm
+    name: { key: UserCredentialRemove.removeCodes }
+    text: { key: UserCredentialRemove.removeCodes }
+    emits: REMOVE_CODES
+    when: "kind == 'person'"
+    in: [tabShown, confirming, reviewing, steppingUp, notMade, accountMoved, removed]
+    disabledIn: [reviewing, steppingUp, notMade, accountMoved]
+    disabledWhen: "version == 'none'"
+    source: apps/admin-console/src/components/user-credentials.tsx:454
+
+  # The enterprise subjects.
+  subjectsHeading:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: UserCredentialRemove.subjectsHeading }
+    in: [tabShown, confirming, reviewing, steppingUp, notMade, accountMoved, removed]
+    source: apps/admin-console/src/components/user-credentials.tsx:494
+  unlinkSubject:
+    type: action
+    component: Button
+    role: button
+    intent: confirm
+    name: { key: UserCredentialRemove.unlinkSubjectLabel, params: { subject: subject } }
+    text: { key: UserCredentialRemove.unlink }
+    emits: UNLINK_SUBJECT
+    when: "kind == 'person'"
+    in: [tabShown, confirming, reviewing, steppingUp, notMade, accountMoved, removed]
+    disabledIn: [reviewing, steppingUp, notMade, accountMoved]
+    disabledWhen: "version == 'none'"
+    source: apps/admin-console/src/components/user-credentials.tsx:516
+
+  # The confirmation.
+  confirmDialog:
+    type: page
+    component: Page
+    role: alertdialog
+    name: { labelledBy: confirmTitle }
+    in: [confirming]
+    source: apps/admin-console/src/components/user-credentials.tsx:894
+  confirmTitle:
+    type: text
+    component: Heading
+    role: heading
+    text:
+      {
+        oneOf:
+          [
+            UserCredentialRemove.confirmPasskey,
+            UserCredentialRemove.confirmTotp,
+            UserCredentialRemove.confirmCodes,
+            UserCredentialRemove.confirmLinked,
+            UserCredentialRemove.confirmSubject,
+          ],
+      }
+    in: [confirming]
+    source: apps/admin-console/src/components/user-credentials.tsx:896
+  confirmBody:
+    type: text
+    component: Text
+    text:
+      {
+        oneOf:
+          [
+            UserCredentialRemove.effectPasskey,
+            UserCredentialRemove.effectTotp,
+            UserCredentialRemove.effectCodes,
+            UserCredentialRemove.effectLinked,
+            UserCredentialRemove.effectSubject,
+          ],
+      }
+    in: [confirming]
+    source: apps/admin-console/src/components/user-credentials.tsx:909
+  cancelButton:
+    type: action
+    component: Button
+    role: button
+    intent: dismiss
+    name: { key: UserCredentialRemove.cancel }
+    text: { key: UserCredentialRemove.cancel }
+    emits: CANCEL
+    in: [confirming]
+    source: apps/admin-console/src/components/user-credentials.tsx:900
+  confirmButton:
+    type: action
+    component: Button
+    role: button
+    intent: confirm
+    tone: danger
+    name: { oneOf: [UserCredentialRemove.remove, UserCredentialRemove.unlink] }
+    text: { oneOf: [UserCredentialRemove.remove, UserCredentialRemove.unlink] }
+    emits: CONFIRM
+    in: [confirming]
+    source: apps/admin-console/src/components/user-credentials.tsx:903
+
+  # The review: what the removal does, its diff, then the step-up (flows/admin/settings-change/ui.yaml).
+  reviewHeading:
+    type: text
+    component: Heading
+    role: heading
+    text:
+      {
+        oneOf:
+          [
+            UserCredentialRemove.reviewPasskey,
+            UserCredentialRemove.reviewTotp,
+            UserCredentialRemove.reviewCodes,
+            UserCredentialRemove.reviewLinked,
+            UserCredentialRemove.reviewSubject,
+          ],
+      }
+    in: [reviewing, steppingUp, notMade]
+    source: apps/admin-console/src/components/administration.tsx:148
+  reviewNote:
+    type: text
+    component: Text
+    text:
+      {
+        oneOf:
+          [
+            UserCredentialRemove.effectPasskey,
+            UserCredentialRemove.effectTotp,
+            UserCredentialRemove.effectCodes,
+            UserCredentialRemove.effectLinked,
+            UserCredentialRemove.effectSubject,
+          ],
+      }
+    in: [reviewing, steppingUp, notMade]
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:305
+  changesTable:
+    type: list
+    component: List
+    role: table
+    name: { key: UserCredentialRemove.changesCaption }
+    in: [reviewing, steppingUp, notMade]
+    source: libs/ui/src/interactive/diff-before-save.tsx:176
+  saveButton:
+    type: action
+    component: Button
+    role: button
+    intent: confirm
+    name: { key: UserCredentialRemove.save }
+    text: { key: UserCredentialRemove.save }
+    emits: SAVE
+    in: [reviewing, steppingUp, notMade]
+    disabledIn: [steppingUp]
+    source: libs/ui/src/interactive/diff-before-save.tsx:266
+  backButton:
+    type: action
+    component: Button
+    role: button
+    intent: dismiss
+    name: { key: UserCredentialRemove.backToEditing }
+    text: { key: UserCredentialRemove.backToEditing }
+    emits: CANCEL
+    in: [reviewing, steppingUp, notMade]
+    disabledIn: [steppingUp]
+    source: libs/ui/src/interactive/diff-before-save.tsx:263
+  # Why the removal did not run: the approval closed, the admin API refused it, a fresh sign-in, or the session ended.
+  notMadeAlert:
+    type: alert
+    component: Alert
+    role: alert
+    tone: warning
+    text:
+      {
+        oneOf:
+          [
+            UserCredentialRemove.closed,
+            UserCredentialRemove.refusedChange,
+            UserCredentialRemove.signInAgain,
+            UserCredentialRemove.signedOut,
+          ],
+      }
+    in: [notMade]
+    source: apps/admin-console/src/components/administration.tsx:161
+  # The account changed since the page loaded (412): the review closed, and the page says so.
+  movedNotice:
+    type: alert
+    component: Alert
+    role: alert
+    tone: warning
+    text: { key: UserCredentialRemove.moved }
+    in: [accountMoved]
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:289
+  reloadLink:
+    type: action
+    component: LinkButton
+    role: link
+    name: { key: UserCredentialRemove.reload }
+    text: { key: UserCredentialRemove.reload }
+    emits: RELOAD
+    in: [accountMoved]
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:291
+
+edges:
+  - { labelledBy: [confirmDialog, confirmTitle] }
+  - { returnsFocus: [confirmDialog, opener] }
+
+rules:
+  - id: confirmed-before-reviewed
+    rule: >-
+      A removal's diff opens only once the admin confirmed the removal in its alert dialog; Cancel and Escape close the
+      dialog and send nothing.
+  - id: remove-through-the-step-up
+    rule: >-
+      Save runs the removal through the step-up, with a fresh passkey and an approval; nothing is removed before it is
+      approved.
+  - id: no-password-action
+    rule: 'A password has no action on the tab: no admin sets or removes a password, and a reset link is mailed or copied instead.'
+  - id: no-change-of-a-service-account
+    rule: "A service account's account shows its credentials and no action: its service account changes it."

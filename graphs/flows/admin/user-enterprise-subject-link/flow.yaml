@@ -1,0 +1,287 @@
+# Linking an enterprise ID-JAG subject to an account from the admin console (#682, #432; ADR-011 gate 14, ADR-020 §3
+# and §5): on an account's Credentials tab, Link an enterprise subject, by its issuer and its subject, through its diff
+# and the step-up. Unlinking one is flows/admin/user-credential-remove.
+#
+# - Written with the console's code, so every state cites it (`source:`): the account's page
+#   (apps/admin-console/src/routes/_signed-in/users_.$userId.tsx), the tab's enterprise-subject form
+#   (apps/admin-console/src/components/user-credentials.tsx), and ChangeReview, which shows a change's diff and runs it
+#   through the step-up (apps/admin-console/src/components/administration.tsx).
+# - users.idJagSubjects.create is a security operation of the admin API (#432): Save opens the step-up dialog, a fresh
+#   passkey and an approval; the dialog, its note, the approval and the wait are flows/admin/settings-change and
+#   flows/admin/console-step-up, whose answers are the classes here. The request names the account's version
+#   (If-Match): an account that changed since is refused with 412, and the page then offers no change until it loads
+#   again.
+# - It is the one link an admin makes: nothing on the tab links an upstream or wallet account, which a person links by
+#   signing in to the account.
+# - Exits are what the page says once the link ran, named in camelCase: the account's page, loaded again on its
+#   Credentials tab.
+schema: delurio-graph/0
+kind: flow
+id: admin.user-enterprise-subject-link
+status: captured
+title: Link an enterprise subject to an account from the admin console
+summary: >-
+  An account's Credentials tab lists its enterprise subjects, each by its subject at its issuer, and ends with Link an
+  enterprise subject: the issuer, an http or https URL as the server's trusted issuers list it, and the subject, on one
+  line of 255 characters at most. Review the change checks both and shows the link's diff: the enterprise subject,
+  from none to the subject at its issuer. Save opens the step-up: a fresh passkey and an approval, and the link runs
+  once it is approved; from then on the provider's identity assertions for that subject obtain tokens for the account.
+  The page then loads again on the Credentials tab and says the subject was linked. A service account's account
+  offers no link.
+
+scope:
+  shows: "one enterprise subject linked on an account's Credentials tab, from its form to the tab the console loads after it"
+  world: open # what is not drawn is not ruled out; only `outOfView` and `assertions` are binding
+  outOfView:
+    - "opening the account's page and its tabs: users.get on the realm the pages act on, and ?tab=credentials"
+    - "the tab's other changes: the removals and unlinks (flows/admin/user-credential-remove), the set-up or reset link
+      (flows/admin/user-sign-in-link) and the email address (flows/admin/user-address)"
+    - 'the step-up dialog, its note, the approval page and the wait for the decision (flows/admin/settings-change,
+      flows/admin/console-step-up, flows/core/approval); here they are the answers the page reads'
+    - "the admin API's own checks of the link (#432): the permission users.security, the approval, the If-Match, an
+      issuer the server does not trust (refused 422), a subject linked to another account, an unclaimed account, an
+      account that holds an admin grant or an open invitation (each refused 409)"
+    - 'how an identity assertion for the subject obtains tokens for the account, at the token endpoint (#432)'
+
+context:
+  kind:
+    values: [person, serviceAccount]
+    initial: any
+    say:
+      person: "the account is a person's"
+      serviceAccount: "it is a service account's: the tab changes nothing of it"
+  version:
+    values: [held, none]
+    initial: any
+    say:
+      held: 'the admin API answered the account with its version (ETag), which the page names in If-Match'
+      none: 'it gave none: the page says it changes nothing, and Review the change is disabled'
+  moved:
+    values: [false, true]
+    initial: false
+    say:
+      'false': 'no change made on the page was refused for naming an old version'
+      'true': 'the admin API refused one with 412: the account changed since the page loaded'
+  issuer:
+    values: [valid, invalid]
+    initial: any
+    say:
+      valid: 'the Issuer field holds an http or https URL with a host, of 255 characters at most and no control character'
+      invalid: 'it holds anything else'
+  subject:
+    values: [valid, invalid]
+    initial: any
+    say:
+      valid: 'the Subject field holds text of 255 characters at most, with no control character'
+      invalid: 'it holds anything else'
+
+guards:
+  changeable: "kind == 'person' and version == 'held' and not moved"
+  badIssuer: "issuer == 'invalid'"
+  badSubject: "subject == 'invalid'"
+
+effects:
+  fixIssuer: { set: { issuer: valid } }
+  fixSubject: { set: { subject: valid } }
+  markMoved: { set: { moved: true } }
+  readAgain: { set: { moved: false } }
+
+failures:
+  steppingUp:
+    from: stepUpFunction
+    notRun:
+      [
+        denied,
+        cancelled,
+        expired,
+        consumed,
+        mismatch,
+        forbidden,
+        not_found,
+        bad_request,
+        conflict,
+        unprocessable_content,
+        server_error,
+        bad_response,
+        insufficient_user_authentication,
+        session_ended,
+      ]
+    moved: [precondition_failed]
+
+# The main story: an admin links a person's subject at their company's identity provider, approves it with a passkey,
+# and the tab says the subject was linked.
+main:
+  given:
+    kind: person
+    version: held
+    issuer: valid
+    subject: valid
+  events: [REVIEW, SAVE, DONE]
+
+initial: tabShown
+states:
+  tabShown:
+    title: Show the account's enterprise subjects on its Credentials tab
+    description: >-
+      The enterprise subjects section: what a subject is for, each subject linked with its issuer and when it was
+      added, or that none is linked; on a person's account, the Link an enterprise subject form, the Issuer field with
+      its help and the Subject field, and Review the change, which stays disabled while a field is empty or the page
+      holds no current version of the account.
+    source: apps/admin-console/src/components/user-credentials.tsx:532
+    on:
+      REVIEW:
+        - guard: changeable and badIssuer
+          target: formRefused
+          say: 'the admin presses Review the change with an issuer that is no http or https URL'
+          source: apps/admin-console/src/components/user-credentials.tsx:795
+        - guard: changeable and badSubject
+          target: formRefused
+          say: 'the admin presses Review the change with a subject past 255 characters or with a control character'
+          source: apps/admin-console/src/components/user-credentials.tsx:803
+        - guard: changeable
+          target: reviewing
+          say: 'the admin presses Review the change'
+          source: apps/admin-console/src/components/user-credentials.tsx:807
+      NAVIGATE:
+        target: left
+        say: 'the admin leaves the tab, by the Overview tab, All users or the navigation'
+        source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:268
+
+  formRefused:
+    title: Say the issuer or the subject is not one the link takes
+    description: >-
+      Under the form, that the admin is to enter the issuer's URL, or the subject on one line of 255 characters at
+      most; the Subject field is marked invalid and described by it. Nothing is sent.
+    source: apps/admin-console/src/components/user-credentials.tsx:849
+    on:
+      TYPE_ISSUER:
+        target: formRefused
+        effect: [fixIssuer]
+        say: 'the admin corrects the issuer'
+        source: apps/admin-console/src/components/user-credentials.tsx:827
+      TYPE_SUBJECT:
+        target: formRefused
+        effect: [fixSubject]
+        say: 'the admin corrects the subject'
+        source: apps/admin-console/src/components/user-credentials.tsx:842
+      REVIEW:
+        - guard: badIssuer
+          target: formRefused
+          say: 'the admin presses Review the change again, with an issuer that is no URL'
+          source: apps/admin-console/src/components/user-credentials.tsx:795
+        - guard: badSubject
+          target: formRefused
+          say: 'the admin presses Review the change again, with a subject the link does not take'
+          source: apps/admin-console/src/components/user-credentials.tsx:803
+        - target: reviewing
+          say: 'the admin presses Review the change with both corrected'
+          source: apps/admin-console/src/components/user-credentials.tsx:807
+      NAVIGATE:
+        target: left
+        say: 'the admin leaves the tab, by the Overview tab, All users or the navigation'
+        source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:268
+
+  reviewing:
+    title: Review the link before saving it
+    description: >-
+      The link's diff, as the console describes it, under what it does (the provider's assertions for the subject
+      obtain tokens for the account from then on): the enterprise subject, from none to the subject at its issuer,
+      marked loosening and as a security change; the page says it needs the step-up. The tab's other changes are
+      disabled while the review is open.
+    source: apps/admin-console/src/components/administration.tsx:104
+    on:
+      SAVE:
+        target: steppingUp
+        say: 'the admin presses Save changes: the step-up dialog opens, and its Continue files the approval'
+        source: apps/admin-console/src/components/administration.tsx:155
+      CANCEL:
+        target: tabShown
+        say: 'the admin presses Back to editing: the form again, with what they typed; nothing is sent'
+        source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:301
+
+  steppingUp:
+    title: Run the link through the step-up
+    description: >-
+      The page's security operation posts users.idJagSubjects.create, with the issuer and the subject as typed but for
+      spaces around them and If-Match with the account's version, to the console's step-up function, which files its
+      approval; the admin approves it with a passkey on the approval page, and the link runs once.
+    source: apps/admin-console/src/components/administration.tsx:140
+    invoke: { external: stepUpFunction }
+    on:
+      DONE:
+        target: subjectLinked
+        say: 'the link ran: the console loads the tab again with ?done=subject-linked'
+        source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:156
+      FAIL.notRun:
+        target: notMade
+        say: >-
+          the approval is declined, withdrawn, expired or used, the account changed since the approval was filed, the
+          admin API refuses the link (an issuer the server does not trust, or a subject another account holds, among
+          them), the sign-in is older than five minutes, or the session ended
+        source: apps/admin-console/src/components/administration.tsx:161
+      FAIL.moved:
+        target: accountMoved
+        effect: [markMoved]
+        say: 'the admin API answers 412: the account changed since the page read its version, so the review closes'
+        source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:164
+
+  accountMoved:
+    title: Say the account changed since the page loaded
+    description: >-
+      The review is gone, and the page says the account changed since it loaded, so the change was not made, with a
+      link that loads the tab again. Until then Review the change is disabled.
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:288
+    on:
+      RELOAD:
+        target: tabShown
+        effect: [readAgain]
+        say: 'the admin follows Load the page again: the tab reads the account as it now stands, with its version'
+        source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:291
+      NAVIGATE:
+        target: left
+        say: 'the admin leaves the tab, by the Overview tab, All users or the navigation'
+        source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:268
+
+  notMade:
+    title: Say the subject was not linked
+    description: >-
+      Under the diff, what the step-up answered: the approval closed, the refusal with its code and trace id, a link
+      to sign in again, or that the session ended. Nothing changed, and the diff stays.
+    source: apps/admin-console/src/components/administration.tsx:161
+    on:
+      SAVE:
+        target: steppingUp
+        say: 'the admin presses Save changes again'
+        source: apps/admin-console/src/components/administration.tsx:155
+      CANCEL:
+        target: tabShown
+        say: 'the admin goes back'
+        source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:301
+
+  # The outcomes.
+
+  subjectLinked:
+    type: final
+    title: Say the subject was linked, on the Credentials tab loaded again
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:407
+    response:
+      body:
+        outcome: >-
+          linked: the tab loads again with ?tab=credentials&done=subject-linked, says the enterprise subject was linked,
+          and lists it with its issuer and when it was added
+
+  left:
+    type: final
+    title: Leave the Credentials tab with no subject linked
+    response:
+      body: { outcome: 'left: the account is as it was' }
+
+assertions:
+  - id: only-a-well-formed-link-is-reviewed
+    never: "state in ['reviewing', 'steppingUp', 'notMade', 'subjectLinked'] and (issuer == 'invalid' or subject == 'invalid')"
+    say: 'The link is reviewed, and run, only for an issuer that is an http or https URL and a subject on one line'
+    source: apps/admin-console/src/components/user-credentials.tsx:794
+  - id: no-link-to-a-service-accounts-account
+    never: "state in ['formRefused', 'reviewing', 'steppingUp', 'notMade', 'subjectLinked'] and kind == 'serviceAccount'"
+    say: "The tab offers no enterprise subject link to a service account's account"
+    source: apps/admin-console/src/components/user-credentials.tsx:532

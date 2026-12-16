@@ -5,7 +5,7 @@
 #   (apps/admin-console/src/routes/_signed-in/users.tsx), and ChangeReview, which shows a change's diff and runs it
 #   (apps/admin-console/src/components/administration.tsx).
 # - users.create is a write of the admin API (#1322): it asks for no approval and no fresh sign-in. The page posts it to
-#   the console's step-up function, which runs the users screens' three writes besides the security operations
+#   the console's step-up function, which runs the users screens' four writes besides the security operations
 #   (flows/admin/console-step-up), whose answers are the classes here; Save opens no step-up dialog.
 # - The set-up link: the admin API mails it to the address the invitation gives, and to no other, good once for 72
 #   hours; no answer the console reads holds it. An invitation with no address mails nothing.

@@ -1,0 +1,237 @@
+# The link of an enterprise subject on an account's Credentials tab in the admin console (#682, #432; ADR-020 §3 and
+# §5), as the console draws it (apps/admin-console/src/components/user-credentials.tsx, on the account's page
+# apps/admin-console/src/routes/_signed-in/users_.$userId.tsx), with the change review every administration screen
+# shares (apps/admin-console/src/components/administration.tsx).
+#
+# - The form, its review and the link run in the page's script, so they need JavaScript (no `script`). The form
+#   checks both fields itself (noValidate): the browser's own check does not run.
+# - The diff and the step-up dialog over it are the design system's DiffBeforeSave and StepUpDialog, drawn by
+#   flows/admin/settings-change/ui.yaml; here the diff's table and its two buttons stand for them.
+# - Not drawn: the shell (flows/admin/server-info/ui.yaml), the account's heading and tabs, the subjects already
+#   linked and their Unlink buttons (flows/admin/user-credential-remove), the tab's other sections
+#   (flows/admin/user-sign-in-link, flows/admin/user-address), and the Overview tab (flows/admin/user-delete).
+schema: delurio-graph/0
+kind: ui
+id: admin.user-enterprise-subject-link
+flow: admin.user-enterprise-subject-link
+status: captured
+title: The link of an enterprise subject on an account's Credentials tab of the admin console
+catalog: catalog/en.json
+locales: [en]
+task: { key: UserEnterpriseSubjectLink.task }
+changes: { key: UserEnterpriseSubjectLink.changes }
+samples:
+  reason: denied
+  errorCode: unprocessable_content
+
+focus:
+  subjectLinked: doneNotice
+
+nodes:
+  accountPage:
+    type: page
+    component: Page
+    in: [tabShown, formRefused, reviewing, steppingUp, notMade, accountMoved, subjectLinked]
+    frame: never
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:71
+  # The way back to the list.
+  backLink:
+    type: action
+    component: LinkButton
+    role: link
+    name: { key: UserEnterpriseSubjectLink.back }
+    text: { key: UserEnterpriseSubjectLink.back }
+    emits: NAVIGATE
+    in: [tabShown, formRefused, reviewing, steppingUp, notMade, accountMoved, subjectLinked]
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:74
+  # What the change before this page load did: a success alert that takes the focus.
+  doneNotice:
+    type: status
+    component: Status
+    role: status
+    tone: success
+    text: { key: UserEnterpriseSubjectLink.done }
+    in: [subjectLinked]
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:284
+  serviceAccountNotice:
+    type: status
+    component: Status
+    role: status
+    tone: info
+    text: { key: UserEnterpriseSubjectLink.serviceAccount }
+    when: "kind == 'serviceAccount'"
+    in: [tabShown]
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:286
+  # The page holds no version of the account: it changes nothing.
+  staleNotice:
+    type: alert
+    component: Alert
+    role: alert
+    tone: warning
+    text: { key: UserEnterpriseSubjectLink.stale }
+    when: "kind == 'person' and version == 'none'"
+    in: [tabShown]
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:294
+
+  # The enterprise subjects section.
+  subjectsHeading:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: UserEnterpriseSubjectLink.subjectsHeading }
+    in: [tabShown, formRefused, reviewing, steppingUp, notMade, accountMoved, subjectLinked]
+    source: apps/admin-console/src/components/user-credentials.tsx:494
+  subjectsBody:
+    type: text
+    component: Text
+    text: { key: UserEnterpriseSubjectLink.subjectsBody }
+    in: [tabShown, formRefused, reviewing, steppingUp, notMade, accountMoved, subjectLinked]
+    source: apps/admin-console/src/components/user-credentials.tsx:496
+  # The form, on a person's account.
+  formHeading:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: UserEnterpriseSubjectLink.formHeading }
+    when: "kind == 'person'"
+    in: [tabShown, formRefused, reviewing, steppingUp, notMade, accountMoved, subjectLinked]
+    source: apps/admin-console/src/components/user-credentials.tsx:817
+  issuerField:
+    type: field
+    component: TextField
+    role: textbox
+    text: { key: UserEnterpriseSubjectLink.issuer }
+    value: { literal: '' }
+    when: "kind == 'person'"
+    in: [tabShown, formRefused, reviewing, steppingUp, notMade, accountMoved, subjectLinked]
+    source: apps/admin-console/src/components/user-credentials.tsx:821
+  issuerHelp:
+    type: text
+    component: Text
+    text: { key: UserEnterpriseSubjectLink.issuerHelp }
+    when: "kind == 'person'"
+    in: [tabShown, formRefused, reviewing, steppingUp, notMade, accountMoved, subjectLinked]
+    source: apps/admin-console/src/components/user-credentials.tsx:832
+  subjectField:
+    type: field
+    component: TextField
+    role: textbox
+    text: { key: UserEnterpriseSubjectLink.subject }
+    value: { literal: '' }
+    when: "kind == 'person'"
+    in: [tabShown, formRefused, reviewing, steppingUp, notMade, accountMoved, subjectLinked]
+    source: apps/admin-console/src/components/user-credentials.tsx:837
+  # Why the link is refused: the issuer is no URL, or the subject is not one line of 255 characters at most.
+  formError:
+    type: text
+    component: Text
+    text:
+      { oneOf: [UserEnterpriseSubjectLink.issuerInvalid, UserEnterpriseSubjectLink.subjectInvalid] }
+    in: [formRefused]
+    source: apps/admin-console/src/components/user-credentials.tsx:849
+  # Disabled while a review is open, while the page holds no current version, and while a field is empty.
+  reviewButton:
+    type: action
+    component: Button
+    role: button
+    intent: confirm
+    name: { key: UserEnterpriseSubjectLink.review }
+    text: { key: UserEnterpriseSubjectLink.review }
+    emits: REVIEW
+    when: "kind == 'person'"
+    in: [tabShown, formRefused, reviewing, steppingUp, notMade, accountMoved, subjectLinked]
+    disabledIn: [reviewing, steppingUp, notMade, accountMoved]
+    disabledWhen: "version == 'none'"
+    source: apps/admin-console/src/components/user-credentials.tsx:854
+
+  # The review: what the link does, its diff, then the step-up (flows/admin/settings-change/ui.yaml).
+  reviewHeading:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: UserEnterpriseSubjectLink.reviewHeading }
+    in: [reviewing, steppingUp, notMade]
+    source: apps/admin-console/src/components/administration.tsx:148
+  reviewNote:
+    type: text
+    component: Text
+    text: { key: UserEnterpriseSubjectLink.effect }
+    in: [reviewing, steppingUp, notMade]
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:305
+  changesTable:
+    type: list
+    component: List
+    role: table
+    name: { key: UserEnterpriseSubjectLink.changesCaption }
+    in: [reviewing, steppingUp, notMade]
+    source: libs/ui/src/interactive/diff-before-save.tsx:176
+  saveButton:
+    type: action
+    component: Button
+    role: button
+    intent: confirm
+    name: { key: UserEnterpriseSubjectLink.save }
+    text: { key: UserEnterpriseSubjectLink.save }
+    emits: SAVE
+    in: [reviewing, steppingUp, notMade]
+    disabledIn: [steppingUp]
+    source: libs/ui/src/interactive/diff-before-save.tsx:266
+  backButton:
+    type: action
+    component: Button
+    role: button
+    intent: dismiss
+    name: { key: UserEnterpriseSubjectLink.backToEditing }
+    text: { key: UserEnterpriseSubjectLink.backToEditing }
+    emits: CANCEL
+    in: [reviewing, steppingUp, notMade]
+    disabledIn: [steppingUp]
+    source: libs/ui/src/interactive/diff-before-save.tsx:263
+  # Why the link did not run: the approval closed, the admin API refused it, a fresh sign-in, or the session ended.
+  notMadeAlert:
+    type: alert
+    component: Alert
+    role: alert
+    tone: warning
+    text:
+      {
+        oneOf:
+          [
+            UserEnterpriseSubjectLink.closed,
+            UserEnterpriseSubjectLink.refusedChange,
+            UserEnterpriseSubjectLink.signInAgain,
+            UserEnterpriseSubjectLink.signedOut,
+          ],
+      }
+    in: [notMade]
+    source: apps/admin-console/src/components/administration.tsx:161
+  # The account changed since the page loaded (412): the review closed, and the page says so.
+  movedNotice:
+    type: alert
+    component: Alert
+    role: alert
+    tone: warning
+    text: { key: UserEnterpriseSubjectLink.moved }
+    in: [accountMoved]
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:289
+  reloadLink:
+    type: action
+    component: LinkButton
+    role: link
+    name: { key: UserEnterpriseSubjectLink.reload }
+    text: { key: UserEnterpriseSubjectLink.reload }
+    emits: RELOAD
+    in: [accountMoved]
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:291
+
+rules:
+  - id: link-through-the-step-up
+    rule: >-
+      Save runs the link through the step-up, with a fresh passkey and an approval; no subject is linked before it is
+      approved.
+  - id: the-one-link-an-admin-makes
+    rule: >-
+      An enterprise subject is the one link an admin makes on the tab; an upstream or wallet account is linked only by
+      the person, signing in to the account.
+  - id: no-change-of-a-service-account
+    rule: "A service account's account shows no link form: its service account changes it."

@@ -7,8 +7,12 @@
 # - What each page does is its flow's: the sign-in, the sign-out and the gate of the signed-in pages are
 #   flows/admin/console-sign-in, the server info page is flows/admin/server-info, and the admins, admin roles and
 #   service accounts pages are flows/admin/admins, flows/admin/admin-roles and flows/admin/service-accounts (#679), and
-#   the approvals and two-admin rule pages flows/admin/approvals and flows/admin/two-admin (#680), and the users list and
-#   an account's page flows/admin/users, flows/admin/user-invite and flows/admin/user-delete (#681).
+#   the approvals and two-admin rule pages flows/admin/approvals and flows/admin/two-admin (#680), the users list and
+#   an account's page flows/admin/users, flows/admin/user-invite and flows/admin/user-delete (#681), and the
+#   Credentials tab of an account's page flows/admin/user-credential-remove, flows/admin/user-sign-in-link,
+#   flows/admin/user-address and flows/admin/user-enterprise-subject-link (#682).
+# - An account's page has two tabs, links that load the page again: the Overview (/users/{userId}) and the
+#   Credentials tab (?tab=credentials), each drawn as a page of its own.
 # - The personas are signed in: the console has no page for a signed-out visitor but the signed-out page, which every
 #   signed-in page sends a browser without a session to (byAddress).
 schema: delurio-graph/0
@@ -20,7 +24,7 @@ locale: en
 catalog: catalog/en.json
 summary: >-
   The pages an admin manages a realm in: the overview, which names the realm the pages act on, the realm's accounts
-  and each account's page, the approval requests,
+  and each account's page, with its overview and its credentials, the approval requests,
   the realm's admins, its admin roles and its two-admin rule, and, for an admin of the operator realm, the service accounts and the server info of the whole
   deployment. An operator-realm admin picks the realm the pages act
   on with the realm selector. The sign-in and the sign-out go through the realm's own pages.
@@ -84,6 +88,14 @@ pages:
     kind: screen
     frame: shell
     source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:56
+  # The Credentials tab of an account's page (#682): how the account signs in and recovers, and its changes. Its title
+  # is the overview's, Account.
+  userCredentials:
+    route: /users/{userId}?tab=credentials
+    title: Nav.user
+    kind: screen
+    frame: shell
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:316
   approvals:
     route: /approvals
     title: Nav.approvals
@@ -272,11 +284,22 @@ entries:
     label: Nav.openAccount
     data: true
     source: apps/admin-console/src/routes/_signed-in/users.tsx:632
-  - from: user
+  - from: [user, userCredentials]
     to: users
     how: link
     label: Nav.backToUsers
     source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:74
+  # The tabs of an account's page.
+  - from: user
+    to: userCredentials
+    how: link
+    label: Nav.credentialsTab
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:268
+  - from: userCredentials
+    to: user
+    how: link
+    label: Nav.overviewTab
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:268
   - from: twoAdmin
     to: twoAdmin
     how: picker
@@ -341,6 +364,11 @@ goals:
     page: user
     for: [operatorAdmin, realmLocalAdmin]
     within: 2
+  - id: admin-reaches-an-accounts-credentials
+    say: "An admin opens an account's Credentials tab from the list in three clicks"
+    page: userCredentials
+    for: [operatorAdmin, realmLocalAdmin]
+    within: 3
   - id: admin-reaches-the-two-admin-rule
     say: "An admin sees the realm's two-admin rule in one click"
     page: twoAdmin
@@ -379,6 +407,6 @@ notModeled:
   - 'the slot of the Sandbox/Live switch (ADM-06) in the shell, which nothing fills yet'
   - "the realm selector on an account's page opens the same address for the realm picked, where the account is not
     found unless that realm holds it; the page then links back to that realm's list"
-  - "after a change on an account's page, the page loads again with ?done=<what it did>, and after a deletion the
-    list loads with ?done=deleted"
+  - "after a change on an account's page, the page loads again on its tab with ?done=<what it did>, and after a
+    deletion the list loads with ?done=deleted"
   - 'the search, the filters and the next page of the users list are a GET form and a link to the same page'

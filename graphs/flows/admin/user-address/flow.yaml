@@ -1,0 +1,274 @@
+# Changing an account's email address from the admin console (#682; ADR-019 Decision 7, ADR-020 §3 and §5): on an
+# account's Credentials tab, a new address, its diff and the step-up.
+#
+# - Written with the console's code, so every state cites it (`source:`): the account's page
+#   (apps/admin-console/src/routes/_signed-in/users_.$userId.tsx), the tab's address form
+#   (apps/admin-console/src/components/user-credentials.tsx), and ChangeReview, which shows a change's diff and runs it
+#   through the step-up (apps/admin-console/src/components/administration.tsx).
+# - users.identifiers.update is a security operation of the admin API (#1323): Save opens the step-up dialog, a fresh
+#   passkey and an approval; the dialog, its note, the approval and the wait are flows/admin/settings-change and
+#   flows/admin/console-step-up, whose answers are the classes here. The request names the account's version
+#   (If-Match): an account that changed since is refused with 412, and the page then offers no change until it loads
+#   again.
+# - For an account with a password the address is the one the password signs in with, and the new one counts as
+#   unconfirmed until its mailbox proves it; for any other it is the contact address, and a new set-up link is mailed
+#   to it. Either way the old address is told.
+# - The change replaces the address rather than taking anything away, so it asks no confirmation before its diff.
+# - Exits are what the page says once the change ran, named in camelCase: the account's page, loaded again on its
+#   Credentials tab.
+schema: delurio-graph/0
+kind: flow
+id: admin.user-address
+status: captured
+title: Change an account's email address from the admin console
+summary: >-
+  An account's Credentials tab says the account's email address and what it is for: the address a password signs in
+  with and where reset links go, or the contact address where the set-up link goes. A New address field and Review
+  the change check the address the admin typed, one @ with something on each side and 254 characters at most, and
+  refuse the address the account has already. The change's diff follows: the address, from the old to the new. Save
+  opens the step-up: a fresh passkey and an approval, and the change runs once it is approved. The page then loads
+  again on the Credentials tab and says the address was changed and the old one told. A service account's account
+  shows its address and no form.
+
+scope:
+  shows: "one address change made on an account's Credentials tab, from its form to the tab the console loads after it"
+  world: open # what is not drawn is not ruled out; only `outOfView` and `assertions` are binding
+  outOfView:
+    - "opening the account's page and its tabs: users.get on the realm the pages act on, and ?tab=credentials"
+    - "the tab's other changes: the removals (flows/admin/user-credential-remove), the set-up or reset link
+      (flows/admin/user-sign-in-link) and the link of an enterprise subject (flows/admin/user-enterprise-subject-link)"
+    - 'the step-up dialog, its note, the approval page and the wait for the decision (flows/admin/settings-change,
+      flows/admin/console-step-up, flows/core/approval); here they are the answers the page reads'
+    - "the admin API's own checks of the change (#1323): the permission users.security, the approval, the If-Match, an
+      address another account's password signs in with, an account that holds an admin grant, a disabled account
+      with no password, a realm that cannot send mail (each refused 409), and the mails to the old and the new address"
+
+context:
+  kind:
+    values: [person, serviceAccount]
+    initial: any
+    say:
+      person: "the account is a person's"
+      serviceAccount: "it is a service account's: the tab changes nothing of it"
+  version:
+    values: [held, none]
+    initial: any
+    say:
+      held: 'the admin API answered the account with its version (ETag), which the page names in If-Match'
+      none: 'it gave none: the page says it changes nothing, and Review the change is disabled'
+  moved:
+    values: [false, true]
+    initial: false
+    say:
+      'false': 'no change made on the page was refused for naming an old version'
+      'true': 'the admin API refused one with 412: the account changed since the page loaded'
+  address:
+    values: [new, malformed, same]
+    initial: any
+    say:
+      new: 'the New address field holds an address, other than the one the account has'
+      malformed: 'it holds text that is no address (one @, something on each side, no space), or one past 254 characters'
+      same: "it holds the account's own address, whatever its case"
+
+guards:
+  changeable: "kind == 'person' and version == 'held' and not moved"
+  badAddress: "address == 'malformed'"
+  sameAddress: "address == 'same'"
+
+effects:
+  fixAddress: { set: { address: new } }
+  markMoved: { set: { moved: true } }
+  readAgain: { set: { moved: false } }
+
+failures:
+  steppingUp:
+    from: stepUpFunction
+    notRun:
+      [
+        denied,
+        cancelled,
+        expired,
+        consumed,
+        mismatch,
+        forbidden,
+        not_found,
+        bad_request,
+        conflict,
+        server_error,
+        bad_response,
+        insufficient_user_authentication,
+        session_ended,
+      ]
+    moved: [precondition_failed]
+
+# The main story: an admin gives a person's account a new address, approves the change with a passkey, and the tab
+# says the address was changed.
+main:
+  given:
+    kind: person
+    version: held
+    address: new
+  events: [REVIEW, SAVE, DONE]
+
+initial: tabShown
+states:
+  tabShown:
+    title: Show the account's email address on its Credentials tab
+    description: >-
+      The address section: what the address is for (the address a password signs in with and where reset links go,
+      or the contact address where the set-up link goes); on a person's account, the New address field and Review the
+      change, which stays disabled while the field is empty or the page holds no current version of the account.
+    source: apps/admin-console/src/components/user-credentials.tsx:734
+    on:
+      REVIEW:
+        - guard: changeable and badAddress
+          target: addressRefused
+          say: 'the admin presses Review the change with text that is no address'
+          source: apps/admin-console/src/components/user-credentials.tsx:724
+        - guard: changeable and sameAddress
+          target: addressRefused
+          say: "the admin presses Review the change with the account's own address"
+          source: apps/admin-console/src/components/user-credentials.tsx:728
+        - guard: changeable
+          target: reviewing
+          say: 'the admin presses Review the change with a new address'
+          source: apps/admin-console/src/components/user-credentials.tsx:732
+      NAVIGATE:
+        target: left
+        say: 'the admin leaves the tab, by the Overview tab, All users or the navigation'
+        source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:268
+
+  addressRefused:
+    title: Say the address is not one the change takes
+    description: >-
+      Under the field, that the admin is to enter an email address, or that it is the account's address already; the
+      field is marked invalid and described by it. Nothing is sent.
+    source: apps/admin-console/src/components/user-credentials.tsx:760
+    on:
+      TYPE:
+        target: addressRefused
+        effect: [fixAddress]
+        say: 'the admin corrects the address'
+        source: apps/admin-console/src/components/user-credentials.tsx:754
+      REVIEW:
+        - guard: badAddress
+          target: addressRefused
+          say: 'the admin presses Review the change again, with text that is no address'
+          source: apps/admin-console/src/components/user-credentials.tsx:724
+        - guard: sameAddress
+          target: addressRefused
+          say: "the admin presses Review the change again, with the account's own address"
+          source: apps/admin-console/src/components/user-credentials.tsx:728
+        - target: reviewing
+          say: 'the admin presses Review the change with a new address'
+          source: apps/admin-console/src/components/user-credentials.tsx:732
+      NAVIGATE:
+        target: left
+        say: 'the admin leaves the tab, by the Overview tab, All users or the navigation'
+        source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:268
+
+  reviewing:
+    title: Review the address change before saving it
+    description: >-
+      The change's diff, as the console describes it, under what it does (the password signs in with the new address,
+      and every link and sign-in in progress stops working; or a new set-up link goes to the new address; the old
+      address is told): the contact address, from the old one or none to the new one, marked loosening and as a
+      security change; the page says it needs the step-up. The tab's other changes are disabled while the review is
+      open.
+    source: apps/admin-console/src/components/administration.tsx:104
+    on:
+      SAVE:
+        target: steppingUp
+        say: 'the admin presses Save changes: the step-up dialog opens, and its Continue files the approval'
+        source: apps/admin-console/src/components/administration.tsx:155
+      CANCEL:
+        target: tabShown
+        say: 'the admin presses Back to editing: the form again, with what they typed; nothing is sent'
+        source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:301
+
+  steppingUp:
+    title: Run the address change through the step-up
+    description: >-
+      The page's security operation posts users.identifiers.update, with the new address and If-Match with the
+      account's version, to the console's step-up function, which files its approval; the admin approves it with a
+      passkey on the approval page, and the change runs once.
+    source: apps/admin-console/src/components/administration.tsx:140
+    invoke: { external: stepUpFunction }
+    on:
+      DONE:
+        target: addressChanged
+        say: 'the change ran: the console loads the tab again with ?done=address-changed'
+        source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:156
+      FAIL.notRun:
+        target: notMade
+        say: >-
+          the approval is declined, withdrawn, expired or used, the account changed since the approval was filed, the
+          admin API refuses the change (an address another account signs in with among them), the sign-in is older
+          than five minutes, or the session ended
+        source: apps/admin-console/src/components/administration.tsx:161
+      FAIL.moved:
+        target: accountMoved
+        effect: [markMoved]
+        say: 'the admin API answers 412: the account changed since the page read its version, so the review closes'
+        source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:164
+
+  accountMoved:
+    title: Say the account changed since the page loaded
+    description: >-
+      The review is gone, and the page says the account changed since it loaded, so the change was not made, with a
+      link that loads the tab again. Until then Review the change is disabled.
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:288
+    on:
+      RELOAD:
+        target: tabShown
+        effect: [readAgain]
+        say: 'the admin follows Load the page again: the tab reads the account as it now stands, with its version'
+        source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:291
+      NAVIGATE:
+        target: left
+        say: 'the admin leaves the tab, by the Overview tab, All users or the navigation'
+        source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:268
+
+  notMade:
+    title: Say the address was not changed
+    description: >-
+      Under the diff, what the step-up answered: the approval closed, the refusal with its code and trace id, a link
+      to sign in again, or that the session ended. Nothing changed, and the diff stays.
+    source: apps/admin-console/src/components/administration.tsx:161
+    on:
+      SAVE:
+        target: steppingUp
+        say: 'the admin presses Save changes again'
+        source: apps/admin-console/src/components/administration.tsx:155
+      CANCEL:
+        target: tabShown
+        say: 'the admin goes back'
+        source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:301
+
+  # The outcomes.
+
+  addressChanged:
+    type: final
+    title: Say the address was changed, on the Credentials tab loaded again
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:397
+    response:
+      body:
+        outcome: >-
+          changed: the tab loads again with ?tab=credentials&done=address-changed, says the address was changed and
+          the old address told, and shows the new address
+
+  left:
+    type: final
+    title: Leave the Credentials tab with the address as it was
+    response:
+      body: { outcome: 'left: the account is as it was' }
+
+assertions:
+  - id: only-a-new-address-is-reviewed
+    never: "state in ['reviewing', 'steppingUp', 'notMade', 'addressChanged'] and address != 'new'"
+    say: "The change is reviewed, and run, only for an address that is one, and not the account's own"
+    source: apps/admin-console/src/components/user-credentials.tsx:723
+  - id: no-change-of-a-service-accounts-address
+    never: "state in ['addressRefused', 'reviewing', 'steppingUp', 'notMade', 'addressChanged'] and kind == 'serviceAccount'"
+    say: "The tab offers no address change of a service account's account"
+    source: apps/admin-console/src/components/user-credentials.tsx:744

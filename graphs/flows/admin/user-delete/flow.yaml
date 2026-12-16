@@ -1,6 +1,6 @@
 # Deleting an account from the admin console (#681; ADR-020 §3 and §5, ADR-021's rule that a destructive action
-# passes through a confirm state): Delete the account, on an account's page, behind a typed confirmation, then the
-# deletion's diff and the step-up.
+# passes through a confirm state): Delete the account, on the Overview tab of an account's page, behind a typed
+# confirmation, then the deletion's diff and the step-up.
 #
 # - Written with the console's code, so every state cites it (`source:`): the account's page
 #   (apps/admin-console/src/routes/_signed-in/users_.$userId.tsx), the design system's ConfirmDialog
@@ -19,11 +19,11 @@ id: admin.user-delete
 status: captured
 title: Delete an account of a realm from the admin console
 summary: >-
-  An account's page ends with Delete the account, which says the deletion is immediate and cannot be undone. It opens
-  an alert dialog that asks the admin to type the account's name, as the page heads it; Review the deletion stays
-  disabled until it is typed. The dialog then gives way to the deletion's diff: the account, from its name to none.
-  Save opens the step-up: a fresh passkey and an approval, and the deletion runs once it is approved. The users page
-  then loads again and says the account was deleted. A service account's account offers no deletion.
+  An account's Overview tab ends with Delete the account, which says the deletion is immediate and cannot be undone.
+  It opens an alert dialog that asks the admin to type the account's name, as the page heads it; Review the deletion
+  stays disabled until it is typed. The dialog then gives way to the deletion's diff: the account, from its name to
+  none. Save opens the step-up: a fresh passkey and an approval, and the deletion runs once it is approved. The users
+  page then loads again and says the account was deleted. A service account's account offers no deletion.
 
 scope:
   shows: "one deletion made on an account's page, from its button to the list the console loads after it"
@@ -31,9 +31,13 @@ scope:
   outOfView:
     - "opening the account's page: users.get on the realm the pages act on, and a page that says the realm holds no
       account with that id"
-    - "the account page's other changes: the profile form (users.update, a write) and the enabled switch
+    - "the Overview tab's other changes: the profile form (users.update, a write) and the enabled switch
       (users.disable, a write; users.enable, a security operation), each through its diff, after which the page loads
       again and says what it did"
+    - 'the Credentials tab (?tab=credentials, #682), which shows how the account signs in and recovers, and its
+      changes: the removals and unlinks (flows/admin/user-credential-remove), the set-up or reset link
+      (flows/admin/user-sign-in-link), the email address (flows/admin/user-address) and the link of an enterprise
+      subject (flows/admin/user-enterprise-subject-link)'
     - 'the step-up dialog, its note, the approval page and the wait for the decision (flows/admin/settings-change,
       flows/admin/console-step-up, flows/core/approval); here they are the answers the page reads'
     - "the deletion itself and the admin API's checks of it (flows/admin/account-delete)"
@@ -91,22 +95,23 @@ main:
 initial: accountShown
 states:
   accountShown:
-    title: Show the account's page
+    title: Show the account's page on its Overview tab
     description: >-
-      What the account holds and its changes; for a person's account, the deletion's section last, which says the
-      deletion is immediate and cannot be undone. A service account's account shows a notice instead of its changes.
-    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:226
+      The account's name, its two tabs, and on the Overview tab its facts and attributes and its changes; for a
+      person's account, the deletion's section last, which says the deletion is immediate and cannot be undone. A
+      service account's account shows a notice instead of its changes.
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:253
     on:
       DELETE:
         target: confirming
         guard: deletable
         effect: [clearPhrase]
         say: "the admin presses Delete the account, on a person's account"
-        source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:288
+        source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:359
       NAVIGATE:
         target: left
-        say: 'the admin leaves the page, by All users or the navigation'
-        source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:74
+        say: 'the admin leaves the Overview tab, by the Credentials tab, All users or the navigation'
+        source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:268
 
   confirming:
     title: Ask for the account's name, typed
@@ -115,7 +120,7 @@ states:
       account's name, which says what the deletion removes and ends, and a field for the phrase: the account's name as
       the page heads it (its first and last name, or its sign-in address, its set-up address or its id). Review the
       deletion stays disabled until the field holds it.
-    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:297
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:368
     on:
       TYPE:
         target: confirming
@@ -126,11 +131,11 @@ states:
         target: reviewing
         guard: phraseTyped
         say: 'the admin presses Review the deletion with the name typed: the dialog closes, and nothing is sent yet'
-        source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:301
+        source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:372
       CANCEL:
         target: accountShown
         say: 'Cancel or Escape close the dialog: nothing is sent'
-        source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:302
+        source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:373
 
   reviewing:
     title: Review the deletion before saving it
@@ -147,7 +152,7 @@ states:
       CANCEL:
         target: accountShown
         say: 'the admin presses Back to editing: nothing is sent'
-        source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:253
+        source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:301
 
   steppingUp:
     title: Run the deletion through the step-up
@@ -160,7 +165,7 @@ states:
       DONE:
         target: deleted
         say: 'the deletion ran: the console loads the users page with ?done=deleted'
-        source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:128
+        source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:155
       FAIL.notRun:
         target: notMade
         say: >-
@@ -172,7 +177,7 @@ states:
         say: >-
           the admin API answers 412: the account changed between the approval's check and the deletion's own, so the
           review closes
-        source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:138
+        source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:165
 
   accountMoved:
     title: Say the account changed since the page loaded
@@ -180,22 +185,22 @@ states:
       The review is gone, and the page says the account changed since it loaded, so the change was not made, with a
       link that loads the page again. Until then the page offers no edit and no switch; the deletion, which names
       If-Match *, stays offered.
-    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:240
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:288
     on:
       RELOAD:
         target: accountShown
         say: 'the admin follows Load the page again: the page reads the account as it now stands'
-        source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:243
+        source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:291
       DELETE:
         target: confirming
         guard: deletable
         effect: [clearPhrase]
         say: 'the admin presses Delete the account again'
-        source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:288
+        source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:359
       NAVIGATE:
         target: left
-        say: 'the admin leaves the page, by All users or the navigation'
-        source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:74
+        say: 'the admin leaves the Overview tab, by the Credentials tab, All users or the navigation'
+        source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:268
 
   notMade:
     title: Say the account was not deleted
@@ -211,7 +216,7 @@ states:
       CANCEL:
         target: accountShown
         say: 'the admin goes back'
-        source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:253
+        source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:301
 
   # The outcomes.
 
@@ -238,4 +243,4 @@ assertions:
   - id: no-deletion-of-a-service-accounts-account
     never: "state in ['confirming', 'reviewing', 'steppingUp', 'notMade', 'deleted'] and kind == 'serviceAccount'"
     say: "The page offers no deletion of a service account's account"
-    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:261
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:332
