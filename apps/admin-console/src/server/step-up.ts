@@ -388,6 +388,16 @@ export function createStepUp(options: StepUpOptions = {}): StepUp {
       if (error instanceof TypeError && REQUEST_ERRORS.test(error.message)) {
         return { kind: 'refused', status: 400, code: 'bad_request' };
       }
+      // A write files no approval, and the SDK throws the answer that asks one of it: the
+      // admin API's document never gives it for a write, so it is no answer the console reads.
+      if (
+        !security &&
+        error instanceof AdminApiError &&
+        error.status === 403 &&
+        error.code === 'approval_required'
+      ) {
+        return { kind: 'refused', status: 502, code: 'bad_response' };
+      }
       throw error;
     }
     if (outcome.kind === 'done') {

@@ -74,12 +74,12 @@ failures:
         not_found,
         bad_request,
         conflict,
-        precondition_failed,
         server_error,
         bad_response,
         insufficient_user_authentication,
         session_ended,
       ]
+    moved: [precondition_failed]
 
 # The main story: an admin deletes a person's account, types its name, approves the deletion with a passkey, and the
 # users page says the account was deleted.
@@ -167,6 +167,35 @@ states:
           the approval is declined, withdrawn, expired or used, the account changed since the approval was filed, the
           admin API refuses the deletion, the sign-in is older than five minutes, or the session ended
         source: apps/admin-console/src/components/administration.tsx:161
+      FAIL.moved:
+        target: accountMoved
+        say: >-
+          the admin API answers 412: the account changed between the approval's check and the deletion's own, so the
+          review closes
+        source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:138
+
+  accountMoved:
+    title: Say the account changed since the page loaded
+    description: >-
+      The review is gone, and the page says the account changed since it loaded, so the change was not made, with a
+      link that loads the page again. Until then the page offers no edit and no switch; the deletion, which names
+      If-Match *, stays offered.
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:240
+    on:
+      RELOAD:
+        target: accountShown
+        say: 'the admin follows Load the page again: the page reads the account as it now stands'
+        source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:243
+      DELETE:
+        target: confirming
+        guard: deletable
+        effect: [clearPhrase]
+        say: 'the admin presses Delete the account again'
+        source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:288
+      NAVIGATE:
+        target: left
+        say: 'the admin leaves the page, by All users or the navigation'
+        source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:74
 
   notMade:
     title: Say the account was not deleted

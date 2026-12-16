@@ -509,6 +509,29 @@ describe('the step-up function’s writes', () => {
     expect(realm.requests.length).toBe(sent);
   });
 
+  it('answers a write the admin API asks an approval of as an answer it does not read', async () => {
+    const { post, realm } = await signedIn();
+    realm.failAdminApi('a write that asks an approval', {
+      route: `POST users/${GRACE_USER_ID}/disable`,
+      status: 403,
+      code: 'approval_required',
+    });
+    const sent = realm.requests.length;
+    const answer = await post({
+      action: 'start',
+      operation: 'users.disable',
+      request: {
+        path: { realmId: OPERATOR_REALM_ID, userId: GRACE_USER_ID },
+        headers: { 'if-match': '*' },
+      },
+    });
+    expect(answer.body).toEqual({ kind: 'refused', status: 502, code: 'bad_response' });
+    // No approval was filed for it.
+    expect(realm.requests.slice(sent).some((request) => request.url.includes('/approvals'))).toBe(
+      false
+    );
+  });
+
   it('runs a write even with as many security operations waiting as an admin may keep', async () => {
     const setup = await createSignedInApp({ maxWaitingPerAdmin: 1 });
     await setup.browser.signIn();

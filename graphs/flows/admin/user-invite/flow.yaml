@@ -147,14 +147,15 @@ states:
     description: >-
       The page posts users.create, with the names and the address given and nothing else, to the console's step-up
       function, which sends it to the admin API as the admin. A write files no approval: the admin API creates the
-      account and mails the set-up link in the same call.
+      account in the call, and sends the set-up link once the account is stored; a mail its transport refuses is
+      logged there, and the console is not told.
     source: apps/admin-console/src/components/administration.tsx:140
     invoke: { external: stepUpFunction }
     on:
       DONE:
         - guard: mailed
           target: invitedMailed
-          say: 'the account was created, and the set-up link mailed to the address given'
+          say: 'the account was created, and the page says the set-up link was mailed to the address given'
           source: apps/admin-console/src/routes/_signed-in/users.tsx:118
         - target: invitedWithoutMail
           say: 'the account was created, with no address: no mail was sent'
@@ -163,14 +164,16 @@ states:
         target: notMade
         say: >-
           the admin API refuses it, such as for a role that may not create accounts or a realm that cannot send mail;
-          or the session ended
+          it fails, or its answer cannot be read; or the session ended
         source: apps/admin-console/src/components/administration.tsx:161
 
   notMade:
     title: Say the invitation was not made
     description: >-
       Under the diff, what the step-up function answered: the refusal with its code and trace id, or that the session
-      ended. No account was created, and the diff stays.
+      ended. After a refusal no account was created. After a failure (server_error) or an answer the console could
+      not read (bad_response) the account may have been created all the same: the list shows it once the page loads
+      again. The diff stays.
     source: apps/admin-console/src/components/administration.tsx:161
     on:
       SAVE:
@@ -191,8 +194,9 @@ states:
     response:
       body:
         outcome: >-
-          invited: the account was created with no password, a set-up link was mailed to the address, good once for
-          72 hours, and a link opens the account's page; the new account heads the list
+          invited: the account was created with no password, the page says a set-up link, good once for 72 hours, was
+          mailed to the address (the admin API sends it once the account is stored), and a link opens the account's
+          page; the new account heads the list
 
   invitedWithoutMail:
     type: final

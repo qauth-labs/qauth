@@ -37,7 +37,10 @@ scope:
     - "inviting a user (flows/admin/user-invite), and an account's page (flows/admin/user-delete)"
     - "the admin API's own checks of the list, drawn by its operations' tests (#1322): the permission users.read, the
       realms the admin's grants cover, and the cursor"
-    - 'the realm roles the role filter offers: roles.list on the same realm, whose refusal leaves the role filter out'
+    - "the realm roles the role filter offers: roles.list on the same realm, up to 1,000 roles of the realm and its
+      clients. When it is refused or fails, the role filter is left out, unless the address names a role, which stays
+      chosen by its id, as does a role past the roles read; an answer there that the session ended signs the admin
+      out, as the list's own does"
 
 context:
   answer:

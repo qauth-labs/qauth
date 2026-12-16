@@ -23,13 +23,13 @@ samples:
   person: Grace Hopper
   phrase: Grace Hopper
   reason: denied
-  errorCode: precondition_failed
+  errorCode: conflict
 
 nodes:
   accountPage:
     type: page
     component: Page
-    in: [accountShown, confirming, reviewing, steppingUp, notMade]
+    in: [accountShown, confirming, reviewing, steppingUp, notMade, accountMoved]
     frame: never
     source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:71
   # The way back to the list.
@@ -40,14 +40,14 @@ nodes:
     name: { key: UserDelete.back }
     text: { key: UserDelete.back }
     emits: NAVIGATE
-    in: [accountShown, confirming, reviewing, steppingUp, notMade]
+    in: [accountShown, confirming, reviewing, steppingUp, notMade, accountMoved]
     source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:74
   heading:
     type: text
     component: Heading
     role: heading
     text: { key: UserDelete.heading, params: { person: person } }
-    in: [accountShown, confirming, reviewing, steppingUp, notMade]
+    in: [accountShown, confirming, reviewing, steppingUp, notMade, accountMoved]
     source: apps/admin-console/src/components/administration.tsx:470
   serviceAccountNotice:
     type: status
@@ -66,14 +66,14 @@ nodes:
     role: heading
     text: { key: UserDelete.sectionHeading }
     when: deletable
-    in: [accountShown, confirming, reviewing, steppingUp, notMade]
+    in: [accountShown, confirming, reviewing, steppingUp, notMade, accountMoved]
     source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:279
   deleteBody:
     type: text
     component: Text
     text: { key: UserDelete.body }
     when: deletable
-    in: [accountShown, confirming, reviewing, steppingUp, notMade]
+    in: [accountShown, confirming, reviewing, steppingUp, notMade, accountMoved]
     source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:282
   # Disabled while a review is open.
   deleteButton:
@@ -86,7 +86,7 @@ nodes:
     text: { key: UserDelete.open }
     emits: DELETE
     when: deletable
-    in: [accountShown, confirming, reviewing, steppingUp, notMade]
+    in: [accountShown, confirming, reviewing, steppingUp, notMade, accountMoved]
     disabledIn: [reviewing, steppingUp, notMade]
     source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:284
 
@@ -199,6 +199,24 @@ nodes:
       }
     in: [notMade]
     source: apps/admin-console/src/components/administration.tsx:161
+  # The account changed since the page loaded (412): the review closed, and the page says so.
+  movedNotice:
+    type: alert
+    component: Alert
+    role: alert
+    tone: warning
+    text: { key: UserDelete.moved }
+    in: [accountMoved]
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:241
+  reloadLink:
+    type: action
+    component: LinkButton
+    role: link
+    name: { key: UserDelete.reload }
+    text: { key: UserDelete.reload }
+    emits: RELOAD
+    in: [accountMoved]
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:243
 
 edges:
   - { labelledBy: [confirmDialog, confirmTitle] }
