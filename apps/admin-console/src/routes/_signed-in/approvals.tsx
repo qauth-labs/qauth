@@ -112,7 +112,10 @@ function ApprovalsScreen({
           // The request's version as the list read it: one that moved on since is refused.
           headers: { 'if-match': `"${row.status}.${row.approvals.length}"` },
         },
-        data.security,
+        // A withdrawal is a security operation, but no approval gates it, only a sign-in of the
+        // last five minutes, which the step-up function asks for: its review says it needs no
+        // approval, and Save runs it at once.
+        { 'approvals.cancel': false },
         [
           {
             path: 'status',

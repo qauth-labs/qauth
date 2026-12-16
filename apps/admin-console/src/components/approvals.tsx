@@ -130,7 +130,8 @@ export function ApprovalCard({
   const title = row.display?.title ?? row.operation;
   const own = subject !== null && row.requester.accountId === subject;
   const refusal = row.caller.refusal;
-  const note = row.display?.reason?.text ?? row.reason;
+  // The note as the admin API rendered it for display (ADR-019 Decision 6), never the raw text.
+  const note = row.display?.reason?.text ?? null;
   return (
     <Card
       className="flex flex-col gap-3 p-4"

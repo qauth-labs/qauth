@@ -1,4 +1,5 @@
 import type { AdminClient, AdminSchemas, OperationData } from '@qauth-labs/admin';
+import { ADMIN_PERMISSION_CATALOG } from '@qauth-labs/shared-admin-settings';
 
 import {
   failureOf,
@@ -24,7 +25,8 @@ import { currentRequest } from './request-context';
  * The admin approves nothing here: Approve opens the request's approval page,
  * the ceremony app's, where the admin approves with a passkey. Withdrawing a
  * request and changing the mandatory set are security operations the step-up
- * function runs (`step-up.ts`).
+ * function runs (`step-up.ts`); a withdrawal needs a fresh sign-in, not an
+ * approval.
  */
 
 /** The tabs of the approvals screen: the admin's own requests, and those waiting for their approval. */
@@ -82,7 +84,6 @@ export type ApprovalsView =
        */
       readonly blocked: readonly ApprovalRow[] | null;
       readonly approvers: ApproverCount;
-      readonly security: SecurityMap;
     }
   | ListFailure;
 
@@ -102,9 +103,6 @@ export type TwoAdminRuleView =
       readonly security: SecurityMap;
     }
   | ListFailure;
-
-/** The operations of the approvals screen. */
-export const APPROVALS_OPERATIONS = ['approvals.cancel'] as const;
 
 /** The operations of the two-admin rule screen. */
 export const TWO_ADMIN_OPERATIONS = ['realms.policies.update'] as const;
@@ -183,16 +181,25 @@ async function everyAdmin(
   return accounts;
 }
 
+/** The built-in roles that hold `approvals.approve`, as the generated catalog lists them. */
+const APPROVING_ROLES = new Set(
+  ADMIN_PERMISSION_CATALOG.builtInRoles
+    .filter((role) => role.permissionIds.includes('approvals.approve'))
+    .map((role) => role.name)
+);
+
 /**
  * {@link ApproverCount} of `realm`: its admins who may approve now, by the
  * `approvesFrom` the admin API answers for each (7 days after the account was
- * created or given a role, `null` for one that approves nothing there). On a
- * realm other than the operator realm, an operator-realm admin approves too
- * where a grant of theirs covers that realm (on every realm, or on that one);
- * their `approvesFrom` is the operator realm list's, which holds for every
- * realm their grants cover. An operator-realm admin whose only grant that
- * approves names that realm alone may be left out: the count may be too low,
- * which only shows the warning where it could be spared.
+ * created, given a role or had its credentials changed; `null` for one that
+ * approves nothing there). On a realm other than the operator realm, an
+ * operator-realm admin approves too where a grant of theirs covers that realm
+ * (on every realm, or on that one) with a built-in role that approves (a
+ * custom role applies to its own realm alone); their `approvesFrom` is the
+ * operator realm list's, which is the account's own. An operator-realm admin
+ * who approves on no realm but that one has no `approvesFrom` there and is
+ * left out: the count may be too low, which only shows the warning where it
+ * could be spared, never too high.
  */
 export async function loadApproverCount(
   admin: AdminClient,
@@ -209,7 +216,10 @@ export async function loadApproverCount(
       (account) =>
         approvesNow(account, now) &&
         account.grants.some(
-          (grant) => grant.targetRealmId === null || grant.targetRealmId === realm.id
+          (grant) =>
+            (grant.targetRealmId === null || grant.targetRealmId === realm.id) &&
+            'builtIn' in grant.role &&
+            APPROVING_ROLES.has(grant.role.builtIn)
         )
     ).length;
   }
@@ -267,7 +277,6 @@ export async function loadApprovals(): Promise<ApprovalsView> {
       nextCursor: page.data.nextCursor,
       blocked,
       approvers,
-      security: securityOf(APPROVALS_OPERATIONS),
     };
   } catch (error) {
     return failureOf(error, 'the console could not read the approval requests');

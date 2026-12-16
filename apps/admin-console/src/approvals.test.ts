@@ -1,8 +1,9 @@
+import type { AdminClient, AdminSchemas } from '@qauth-labs/admin';
 import { translatorFor } from '@qauth-labs/ui/i18n';
 import { describe, expect, it, vi } from 'vitest';
 
 import { setChangeNeeds } from './components/approvals';
-import { approvalLinkOf, statusOf, tabOf } from './server/approvals';
+import { approvalLinkOf, loadApproverCount, statusOf, tabOf } from './server/approvals';
 import { csrfValue } from './server/csrf';
 import { ADMIN_SUBJECT, OPERATOR_REALM_ID, TENANT_REALM_ID } from './testing/fake-operator-realm';
 import { readPage } from './testing/page-code';
@@ -407,6 +408,56 @@ describe('the approvals screens’ rules', () => {
     expect(tabOf(at('?tab=other'))).toBe('mine');
     expect(statusOf(at('?status=expired'))).toBe('expired');
     expect(statusOf(at('?status=toString'))).toBeNull();
+  });
+
+  it('count an operator-realm admin on another realm only through a grant there whose role approves', async () => {
+    const OPERATOR = { id: 'op', name: 'Operator', issuer: null, operator: true };
+    const ACME = { id: 'acme', name: 'Acme', issuer: null, operator: false };
+    const grant = (builtIn: string, targetRealmId: string | null) => ({
+      id: `${builtIn}-${targetRealmId}`,
+      role: { builtIn },
+      targetRealmId,
+      createdAt: '2026-11-01T00:00:00.000Z',
+    });
+    const account = (
+      id: string,
+      grants: ReturnType<typeof grant>[],
+      approvesFrom: string | null
+    ): AdminSchemas.AdminAccount =>
+      ({
+        id,
+        realmId: 'op',
+        kind: 'person',
+        enabled: true,
+        createdAt: '2026-11-01T00:00:00.000Z',
+        credentials: [],
+        grants,
+        approvesFrom,
+      }) as AdminSchemas.AdminAccount;
+    const lists: Record<string, AdminSchemas.AdminAccount[]> = {
+      op: [
+        // Approves on the operator realm, but on Acme holds a role that approves nothing.
+        account(
+          'viewer-on-acme',
+          [grant('security-admin', 'op'), grant('viewer', 'acme')],
+          '2026-11-08T00:00:00.000Z'
+        ),
+        // Approves on every realm.
+        account('everywhere', [grant('security-admin', null)], '2026-11-08T00:00:00.000Z'),
+        // Approves on every realm, but only from 2999.
+        account('later', [grant('security-admin', null)], '2999-01-01T00:00:00.000Z'),
+      ],
+      acme: [],
+    };
+    const admin = {
+      admins: {
+        list: async ({ path }: { path: { realmId: string } }) => ({
+          data: { items: lists[path.realmId] ?? [], nextCursor: null },
+        }),
+      },
+    } as unknown as AdminClient;
+    expect(await loadApproverCount(admin, ACME, OPERATOR)).toBe(1);
+    expect(await loadApproverCount(admin, OPERATOR, OPERATOR)).toBe(2);
   });
 
   it('say an addition takes one admin and any removal two', () => {

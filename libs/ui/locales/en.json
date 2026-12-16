@@ -3072,7 +3072,7 @@
     "description": "The heading of the diff of withdrawing an approval request."
   },
   "admin.approvals.cancel.body": {
-    "message": "A withdrawn request can no longer be approved or run: {operation}.",
+    "message": "A withdrawn request can no longer be approved or run: {operation}. Withdrawing needs no approval, only a sign-in from the last five minutes.",
     "description": "What withdrawing a request does. {operation} is what the request does."
   },
   "admin.approvals.cancelled": {
