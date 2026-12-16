@@ -18,6 +18,8 @@ import { Route as SignedInApprovalsRouteImport } from './routes/_signed-in/appro
 import { Route as SignedInServerInfoRouteImport } from './routes/_signed-in/server-info'
 import { Route as SignedInServiceAccountsRouteImport } from './routes/_signed-in/service-accounts'
 import { Route as SignedInTwoAdminRouteImport } from './routes/_signed-in/two-admin'
+import { Route as SignedInUsersRouteImport } from './routes/_signed-in/users'
+import { Route as SignedInUsersUserIdRouteImport } from './routes/_signed-in/users_.$userId'
 
 const SignedInRoute = SignedInRouteImport.update({
   id: '/_signed-in',
@@ -63,6 +65,16 @@ const SignedInTwoAdminRoute = SignedInTwoAdminRouteImport.update({
   path: '/two-admin',
   getParentRoute: () => SignedInRoute,
 } as any)
+const SignedInUsersRoute = SignedInUsersRouteImport.update({
+  id: '/users',
+  path: '/users',
+  getParentRoute: () => SignedInRoute,
+} as any)
+const SignedInUsersUserIdRoute = SignedInUsersUserIdRouteImport.update({
+  id: '/users_/$userId',
+  path: '/users/$userId',
+  getParentRoute: () => SignedInRoute,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof SignedInIndexRoute
@@ -73,6 +85,8 @@ export interface FileRoutesByFullPath {
   '/server-info': typeof SignedInServerInfoRoute
   '/service-accounts': typeof SignedInServiceAccountsRoute
   '/two-admin': typeof SignedInTwoAdminRoute
+  '/users': typeof SignedInUsersRoute
+  '/users/$userId': typeof SignedInUsersUserIdRoute
 }
 export interface FileRoutesByTo {
   '/signed-out': typeof SignedOutRoute
@@ -82,7 +96,9 @@ export interface FileRoutesByTo {
   '/server-info': typeof SignedInServerInfoRoute
   '/service-accounts': typeof SignedInServiceAccountsRoute
   '/two-admin': typeof SignedInTwoAdminRoute
+  '/users': typeof SignedInUsersRoute
   '/': typeof SignedInIndexRoute
+  '/users/$userId': typeof SignedInUsersUserIdRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -94,7 +110,9 @@ export interface FileRoutesById {
   '/_signed-in/server-info': typeof SignedInServerInfoRoute
   '/_signed-in/service-accounts': typeof SignedInServiceAccountsRoute
   '/_signed-in/two-admin': typeof SignedInTwoAdminRoute
+  '/_signed-in/users': typeof SignedInUsersRoute
   '/_signed-in/': typeof SignedInIndexRoute
+  '/_signed-in/users_/$userId': typeof SignedInUsersUserIdRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -107,6 +125,8 @@ export interface FileRouteTypes {
     | '/server-info'
     | '/service-accounts'
     | '/two-admin'
+    | '/users'
+    | '/users/$userId'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/signed-out'
@@ -116,7 +136,9 @@ export interface FileRouteTypes {
     | '/server-info'
     | '/service-accounts'
     | '/two-admin'
+    | '/users'
     | '/'
+    | '/users/$userId'
   id:
     | '__root__'
     | '/_signed-in'
@@ -127,7 +149,9 @@ export interface FileRouteTypes {
     | '/_signed-in/server-info'
     | '/_signed-in/service-accounts'
     | '/_signed-in/two-admin'
+    | '/_signed-in/users'
     | '/_signed-in/'
+    | '/_signed-in/users_/$userId'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -200,6 +224,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof SignedInTwoAdminRouteImport
       parentRoute: typeof SignedInRoute
     }
+    '/_signed-in/users': {
+      id: '/_signed-in/users'
+      path: '/users'
+      fullPath: '/users'
+      preLoaderRoute: typeof SignedInUsersRouteImport
+      parentRoute: typeof SignedInRoute
+    }
+    '/_signed-in/users_/$userId': {
+      id: '/_signed-in/users_/$userId'
+      path: '/users/$userId'
+      fullPath: '/users/$userId'
+      preLoaderRoute: typeof SignedInUsersUserIdRouteImport
+      parentRoute: typeof SignedInRoute
+    }
   }
 }
 
@@ -210,7 +248,9 @@ interface SignedInRouteChildren {
   SignedInServerInfoRoute: typeof SignedInServerInfoRoute
   SignedInServiceAccountsRoute: typeof SignedInServiceAccountsRoute
   SignedInTwoAdminRoute: typeof SignedInTwoAdminRoute
+  SignedInUsersRoute: typeof SignedInUsersRoute
   SignedInIndexRoute: typeof SignedInIndexRoute
+  SignedInUsersUserIdRoute: typeof SignedInUsersUserIdRoute
 }
 
 const SignedInRouteChildren: SignedInRouteChildren = {
@@ -220,7 +260,9 @@ const SignedInRouteChildren: SignedInRouteChildren = {
   SignedInServerInfoRoute: SignedInServerInfoRoute,
   SignedInServiceAccountsRoute: SignedInServiceAccountsRoute,
   SignedInTwoAdminRoute: SignedInTwoAdminRoute,
+  SignedInUsersRoute: SignedInUsersRoute,
   SignedInIndexRoute: SignedInIndexRoute,
+  SignedInUsersUserIdRoute: SignedInUsersUserIdRoute,
 }
 
 const SignedInRouteWithChildren = SignedInRoute._addFileChildren(

@@ -1971,6 +1971,10 @@
     "message": "Service accounts",
     "description": "A section of the admin console's navigation: the operator realm's service accounts and the workload issuers CI uses, for admins of the operator realm."
   },
+  "admin.nav.users": {
+    "message": "Users",
+    "description": "A section of the admin console's navigation: the accounts of the realm the pages act on (#681)."
+  },
   "admin.overview.realm-name": {
     "message": "Realm",
     "description": "A label on the start page, before the name of the realm the pages act on."
@@ -3202,5 +3206,433 @@
   "admin.two-admin.moved": {
     "message": "Another admin changed the two-admin rule after this page loaded. Reload the page to see the rule as it is now, then make your change again.",
     "description": "Said instead of the review when the rule the admin API previewed is not the one the page loaded: another admin changed it."
+  },
+  "admin.users.title": {
+    "message": "Users",
+    "description": "The title of the users page of the admin console (#681)."
+  },
+  "admin.users.heading": {
+    "message": "Users",
+    "description": "The heading of the same page."
+  },
+  "admin.users.body": {
+    "message": "The accounts of {realm}. Search and filter them, open one to edit it, and invite a new one. An admin never sets a password: the person sets up their own sign-in from a link mailed to the account's contact address.",
+    "description": "The introduction of the users page. {realm} is the realm's name."
+  },
+  "admin.users.refused": {
+    "message": "Your role does not let you see this realm's accounts.",
+    "description": "Shown when the admin API refuses the account list, or one account, to the signed-in admin."
+  },
+  "admin.users.search.label": {
+    "message": "Search the accounts",
+    "description": "The accessible name of the search form of the users page, which holds the search box and the filters."
+  },
+  "admin.users.search": {
+    "message": "Search",
+    "description": "The label of the search box of the users page."
+  },
+  "admin.users.search-help": {
+    "message": "A name, a sign-in address, a set-up link's address, or an account id.",
+    "description": "Help under the search box: what it finds an account by."
+  },
+  "admin.users.search.submit": {
+    "message": "Search",
+    "description": "The button that runs the search with the filters set."
+  },
+  "admin.users.filters": {
+    "message": "Filters",
+    "description": "The summary of the disclosure that holds the users page's filters."
+  },
+  "admin.users.filter.any": {
+    "message": "Any",
+    "description": "The option of a filter that keeps every account."
+  },
+  "admin.users.filter.enabled": {
+    "message": "State",
+    "description": "The label of the filter that keeps only enabled, or only disabled, accounts."
+  },
+  "admin.users.filter.method": {
+    "message": "Sign-in method",
+    "description": "The label of the filter that keeps only the accounts holding a sign-in method of one type."
+  },
+  "admin.users.filter.role": {
+    "message": "Role",
+    "description": "The label of the filter that keeps only the accounts holding one realm role."
+  },
+  "admin.users.filter.attribute": {
+    "message": "Attribute",
+    "description": "The label of the filter that keeps only the accounts holding an attribute of this key."
+  },
+  "admin.users.filter.attribute-value": {
+    "message": "Attribute value",
+    "description": "The label of the filter that, with an attribute, keeps only the accounts whose attribute holds this value."
+  },
+  "admin.users.filter.attribute-help": {
+    "message": "With an attribute named above, only the accounts whose attribute holds this value.",
+    "description": "Help under the attribute value filter."
+  },
+  "admin.users.filter.created-from": {
+    "message": "Created on or after",
+    "description": "The label of a day filter: accounts created on that day or later."
+  },
+  "admin.users.filter.created-to": {
+    "message": "Created on or before",
+    "description": "The label of a day filter: accounts created on that day or earlier."
+  },
+  "admin.users.filter.signed-in-from": {
+    "message": "Last signed in on or after",
+    "description": "The label of a day filter: accounts whose last sign-in was on that day or later."
+  },
+  "admin.users.filter.signed-in-to": {
+    "message": "Last signed in on or before",
+    "description": "The label of a day filter: accounts whose last sign-in was on that day or earlier."
+  },
+  "admin.users.filter.days-help": {
+    "message": "Days are in UTC.",
+    "description": "Help under the day filters: a day starts and ends at midnight UTC."
+  },
+  "admin.users.filter.clear": {
+    "message": "Clear the search and filters",
+    "description": "A link that shows the list again without any search or filter."
+  },
+  "admin.users.list": {
+    "message": "Accounts",
+    "description": "The heading of the list of accounts."
+  },
+  "admin.users.empty.heading": {
+    "message": "No accounts yet",
+    "description": "The heading of the users page when the realm holds no account."
+  },
+  "admin.users.empty.body": {
+    "message": "{realm} has no accounts. Invite the first one: the person gets a link to set up their own sign-in.",
+    "description": "The next step on the users page of a realm with no account. {realm} is the realm's name."
+  },
+  "admin.users.empty.filtered": {
+    "message": "No account matches this search and these filters.",
+    "description": "Shown when a search or a filter keeps no account."
+  },
+  "admin.users.empty.page": {
+    "message": "This page of the list holds no accounts.",
+    "description": "Shown on a later page of the list that holds no account."
+  },
+  "admin.users.account-id": {
+    "message": "Account id",
+    "description": "The label of an account's id."
+  },
+  "admin.users.state": {
+    "message": "State",
+    "description": "The label of whether an account may sign in."
+  },
+  "admin.users.enabled": {
+    "message": "Enabled",
+    "description": "An account's state: it may sign in."
+  },
+  "admin.users.disabled": {
+    "message": "Disabled",
+    "description": "An account's state: it may not sign in."
+  },
+  "admin.users.kind": {
+    "message": "Kind",
+    "description": "The label of what kind of account it is."
+  },
+  "admin.users.service-account": {
+    "message": "Service account",
+    "description": "An account that belongs to a service account, which no admin changes on these pages."
+  },
+  "admin.users.methods": {
+    "message": "Sign-in methods",
+    "description": "The label of an account's sign-in methods, and the heading of their list on its page."
+  },
+  "admin.users.methods.none": {
+    "message": "None yet",
+    "description": "An account's sign-in methods in the list, when it has none."
+  },
+  "admin.users.methods.empty": {
+    "message": "No sign-in method yet: the person sets one up from the set-up link.",
+    "description": "Shown on an account's page when it holds no sign-in method."
+  },
+  "admin.users.method.password": {
+    "message": "Password",
+    "description": "A sign-in method: a password."
+  },
+  "admin.users.method.webauthn": {
+    "message": "Passkey",
+    "description": "A sign-in method: a passkey."
+  },
+  "admin.users.method.totp": {
+    "message": "Authenticator app",
+    "description": "A sign-in method: one-time codes from an authenticator app."
+  },
+  "admin.users.method.added": {
+    "message": "Added {time}",
+    "description": "When a sign-in method was added. {time} is a date and time in UTC."
+  },
+  "admin.users.method.primary": {
+    "message": "The account's first",
+    "description": "Said of the sign-in method that created the account."
+  },
+  "admin.users.method.disabled": {
+    "message": "Disabled",
+    "description": "Said of a sign-in method that is turned off, such as a password disabled after too many failures."
+  },
+  "admin.users.invitation": {
+    "message": "Set-up link",
+    "description": "The label of where an account's set-up or reset link stands."
+  },
+  "admin.users.invitation.pending": {
+    "message": "Sent, good until {time}",
+    "description": "A set-up link not used yet. {time} is when it stops working, in UTC."
+  },
+  "admin.users.invitation.used": {
+    "message": "Used {time}",
+    "description": "A set-up link that was used. {time} is when, in UTC."
+  },
+  "admin.users.invitation.expired": {
+    "message": "Expired {time}",
+    "description": "A set-up link that ran out unused. {time} is when, in UTC."
+  },
+  "admin.users.invitation.address": {
+    "message": "Set-up link sent to",
+    "description": "The label of the address an account's set-up link went to."
+  },
+  "admin.users.invitation.password-address": {
+    "message": "The address of the account's password",
+    "description": "Where a reset link went when the account's password has an address."
+  },
+  "admin.users.invitation.copied": {
+    "message": "Copied by an admin, not mailed",
+    "description": "Where a set-up link went when an admin copied it rather than mail it."
+  },
+  "admin.users.created": {
+    "message": "Created",
+    "description": "The label of when an account was created."
+  },
+  "admin.users.last-sign-in": {
+    "message": "Last signed in",
+    "description": "The label of when an account last signed in."
+  },
+  "admin.users.never": {
+    "message": "Never",
+    "description": "Said of an account that has never signed in."
+  },
+  "admin.users.no": {
+    "message": "No",
+    "description": "A plain no."
+  },
+  "admin.users.operator-verified": {
+    "message": "Verified by an operator",
+    "description": "The label of when an operator verified the account."
+  },
+  "admin.users.recovery-codes": {
+    "message": "Recovery codes",
+    "description": "The label of an account's recovery codes."
+  },
+  "admin.users.recovery-codes.value": {
+    "message": "{count, plural, one {# unused code} other {# unused codes}}, issued {time}",
+    "description": "How many of an account's recovery codes are unused, and when they were issued. {time} is a date and time in UTC."
+  },
+  "admin.users.invite.open": {
+    "message": "Invite a user",
+    "description": "The button that opens the form of a new account."
+  },
+  "admin.users.invite.heading": {
+    "message": "Invite a user",
+    "description": "The heading of the form of a new account."
+  },
+  "admin.users.invite.body": {
+    "message": "The account is created with no password and no sign-in method. With a contact address, one set-up link is mailed to that address alone, good once for 72 hours. Without one, no mail is sent, as for an account that will sign in with a passkey alone.",
+    "description": "What inviting a user does, above its form."
+  },
+  "admin.users.field.first-name": {
+    "message": "First name",
+    "description": "The label of an account's first name."
+  },
+  "admin.users.field.last-name": {
+    "message": "Last name",
+    "description": "The label of an account's last name."
+  },
+  "admin.users.field.email": {
+    "message": "Contact address (optional)",
+    "description": "The label of the address a new account's set-up link is mailed to."
+  },
+  "admin.users.field.email-help": {
+    "message": "The set-up link goes to this address and to no other. No account is matched or merged by it.",
+    "description": "Help under the contact address of a new account."
+  },
+  "admin.users.field.email-invalid": {
+    "message": "Enter an email address, or leave the field empty.",
+    "description": "The error of the contact address field when it holds no email address."
+  },
+  "admin.users.invite.review": {
+    "message": "Review the invitation",
+    "description": "The heading of the review of a new account, before it is created."
+  },
+  "admin.users.diff.account": {
+    "message": "Account",
+    "description": "The label of the account in the review of a change."
+  },
+  "admin.users.diff.address": {
+    "message": "Contact address",
+    "description": "The label of a new account's contact address in the review."
+  },
+  "admin.users.diff.setup": {
+    "message": "Set-up link",
+    "description": "The label of what happens to a new account's set-up link, in the review."
+  },
+  "admin.users.new-account": {
+    "message": "A new account, with no password",
+    "description": "What the review of an invitation creates."
+  },
+  "admin.users.setup.mailed": {
+    "message": "Mailed to {address}, good once for 72 hours",
+    "description": "What happens to a new account's set-up link when it has a contact address. {address} is that address."
+  },
+  "admin.users.setup.none": {
+    "message": "None: no mail is sent",
+    "description": "What happens to a new account's set-up link when it has no contact address."
+  },
+  "admin.users.invited": {
+    "message": "{person} was invited: the account was created with no password.",
+    "description": "Said once a new account was created. {person} is its name, or its address or id when it has no name."
+  },
+  "admin.users.invited.mailed": {
+    "message": "A set-up link was mailed to {address}. It is good once, for 72 hours.",
+    "description": "Said once a new account with a contact address was created. {address} is that address."
+  },
+  "admin.users.invited.no-mail": {
+    "message": "No mail was sent: the account has no contact address.",
+    "description": "Said once a new account with no contact address was created."
+  },
+  "admin.users.open-account": {
+    "message": "Open the account",
+    "description": "A link to a new account's page."
+  },
+  "admin.users.account.title": {
+    "message": "Account",
+    "description": "The title of an account's page."
+  },
+  "admin.users.account.body": {
+    "message": "An account of {realm}, created {time}.",
+    "description": "The introduction of an account's page. {realm} is the realm's name, {time} a date and time in UTC."
+  },
+  "admin.users.back": {
+    "message": "All users",
+    "description": "A link back to the list of accounts."
+  },
+  "admin.users.not-found.heading": {
+    "message": "No such account",
+    "description": "The heading of an account's page when the realm holds no account with its id."
+  },
+  "admin.users.not-found.body": {
+    "message": "{realm} holds no account with this id. It may have been deleted, or it is another realm's.",
+    "description": "Shown when the realm holds no account with the page's id. {realm} is the realm's name."
+  },
+  "admin.users.details": {
+    "message": "Details",
+    "description": "The heading of an account's facts on its page."
+  },
+  "admin.users.service-account.notice": {
+    "message": "This account belongs to a service account: no admin edits, disables or deletes it here.",
+    "description": "Shown on the page of a service account's account."
+  },
+  "admin.users.stale": {
+    "message": "The page holds no version of this account, so it changes nothing. Load the page again.",
+    "description": "Shown when the admin API gave no version of the account, which every change names."
+  },
+  "admin.users.attributes.heading": {
+    "message": "Attributes",
+    "description": "The heading of an account's attributes."
+  },
+  "admin.users.attributes.body": {
+    "message": "What upstream providers, wallets and the account itself wrote. They are read-only here until the realm's profile schema says which an admin edits.",
+    "description": "The introduction of an account's attributes."
+  },
+  "admin.users.attributes.none": {
+    "message": "No attributes.",
+    "description": "Shown when an account holds no attribute."
+  },
+  "admin.users.attribute.source": {
+    "message": "Written by {label}",
+    "description": "What wrote an attribute. {label} is its source, such as an upstream provider's id."
+  },
+  "admin.users.attribute.verified": {
+    "message": "Written by {label}, verified",
+    "description": "What wrote a verified attribute. {label} is its source."
+  },
+  "admin.users.profile.heading": {
+    "message": "Profile",
+    "description": "The heading of the form of an account's fixed profile fields."
+  },
+  "admin.users.profile.body": {
+    "message": "The account's first and last name. An empty field clears the name.",
+    "description": "The introduction of the profile form."
+  },
+  "admin.users.profile.review": {
+    "message": "Review the profile change",
+    "description": "The heading of the review of a change of an account's names."
+  },
+  "admin.users.access.heading": {
+    "message": "Access",
+    "description": "The heading of the account's enabled switch."
+  },
+  "admin.users.switch": {
+    "message": "Enabled",
+    "description": "The label of the switch that says whether the account may sign in."
+  },
+  "admin.users.switch.on": {
+    "message": "The account may sign in. Turning it off ends its sessions and revokes its refresh tokens at once; turning it on again takes a fresh passkey and an approval.",
+    "description": "Help under the enabled switch of an enabled account."
+  },
+  "admin.users.switch.off": {
+    "message": "The account may not sign in. Turning it on takes a fresh passkey and an approval, and what it was issued before stays refused.",
+    "description": "Help under the enabled switch of a disabled account."
+  },
+  "admin.users.disable.review": {
+    "message": "Review disabling the account",
+    "description": "The heading of the review of disabling an account."
+  },
+  "admin.users.enable.review": {
+    "message": "Review enabling the account",
+    "description": "The heading of the review of enabling an account."
+  },
+  "admin.users.delete.heading": {
+    "message": "Delete the account",
+    "description": "The heading of the part of an account's page that deletes it."
+  },
+  "admin.users.delete.body": {
+    "message": "Deleting is immediate and cannot be undone: the account's sign-in methods, recovery codes, consents, attributes and upstream links are removed, and every session it holds ends.",
+    "description": "What deleting an account does."
+  },
+  "admin.users.delete.open": {
+    "message": "Delete the account",
+    "description": "The button that opens the typed confirmation of deleting an account."
+  },
+  "admin.users.delete.confirm-title": {
+    "message": "Delete {person}?",
+    "description": "The title of the typed confirmation of deleting an account. {person} is its name, or its address or id."
+  },
+  "admin.users.delete.confirm": {
+    "message": "Review the deletion",
+    "description": "The confirm button of the typed confirmation: it opens the review of the deletion."
+  },
+  "admin.users.delete.review": {
+    "message": "Review the deletion",
+    "description": "The heading of the review of deleting an account."
+  },
+  "admin.users.done.updated": {
+    "message": "The profile was saved.",
+    "description": "Said once an account's names were changed."
+  },
+  "admin.users.done.disabled": {
+    "message": "The account was disabled: its sessions ended and its refresh tokens were revoked.",
+    "description": "Said once an account was disabled."
+  },
+  "admin.users.done.enabled": {
+    "message": "The account was enabled. What it was issued before it was disabled stays refused.",
+    "description": "Said once an account was enabled."
+  },
+  "admin.users.done.deleted": {
+    "message": "The account was deleted.",
+    "description": "Said once an account was deleted."
   }
 }
