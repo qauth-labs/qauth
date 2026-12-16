@@ -160,9 +160,9 @@ states:
   opening:
     title: Open the account's page on one of its tabs
     description: >-
-      users.get, then the tab's list: users.sessions.list on the Sessions tab, users.consents.list on the Consents
-      tab, users.linkedAccounts.list on the Linked accounts tab, each a page of 50 newest first; the Overview reads
-      none of them.
+      users.get, then the tab's list, a page of 200: users.sessions.list on the Sessions tab, most recently used
+      first; users.consents.list on the Consents tab, newest first; users.linkedAccounts.list on the Linked accounts
+      tab. The Overview reads none of them.
     source: apps/admin-console/src/server/users.ts:432
     always:
       - guard: onSessions
@@ -345,7 +345,8 @@ states:
       FAIL.notRun:
         target: sendNotMade
         say: >-
-          the admin API refuses it, such as for a session or a consent that ended already (404); it fails, or its
+          the admin API refuses it, such as for a session or a consent that ended already (404) or an admin's
+          account (409); it fails, or its
           answer cannot be read; or the session ended
         source: apps/admin-console/src/components/administration.tsx:161
 

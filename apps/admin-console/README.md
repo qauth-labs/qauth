@@ -201,7 +201,7 @@ The users pages (#681, ADR-020 §3) load through `src/server/users.ts` and share
   through the admins page.
 - The Sessions, Consents and Linked accounts tabs (#699, ADR-020 §3) are links to the same page
   with `?tab=sessions`, `?tab=consents` and `?tab=linked-accounts`; `src/components/user-data.tsx`
-  draws them, each list 50 to a page with a next-page link (`?cursor=`). Ending one session
+  draws them, each list 200 to a page with a next-page link (`?cursor=`). Ending one session
   (`users.sessions.delete`) and revoking one consent (`users.consents.delete`) are writes; Sign
   out everywhere (`users.sessions.revokeAll`) is a security operation that names the account's
   version (`If-Match`). Each asks to confirm in an alert dialog first, then shows its diff. The
