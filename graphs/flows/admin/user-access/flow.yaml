@@ -1,0 +1,401 @@
+# Changing the roles an account holds and the groups it belongs to from the admin console (#683; ADR-020 §2 D and
+# §5): the Roles tab of an account's page (?tab=roles), which lists every role the account holds, directly or through
+# a group, assigns a role directly and removes a direct one, and the Groups tab (?tab=groups), which lists the groups
+# it belongs to, adds it to one and takes it out of one.
+#
+# - Written with the console's code, so every state cites it (`source:`): the account's page
+#   (apps/admin-console/src/routes/_signed-in/users_.$userId.tsx), its two tabs
+#   (apps/admin-console/src/components/user-access.tsx), the picker they share
+#   (apps/admin-console/src/components/roles-groups.tsx), and ChangeReview, which shows a change's diff and runs it
+#   through the step-up (apps/admin-console/src/components/administration.tsx).
+# - The four changes are security operations of the admin API: users.roles.assign and users.roles.remove
+#   (roles.security), groups.members.add and groups.members.remove (groups.security). Save opens the step-up dialog,
+#   a fresh passkey and an approval; the dialog, its note, the approval and the wait are flows/admin/settings-change
+#   and flows/admin/console-step-up, whose answers are the classes here.
+# - Each names If-Match *: the approval binds the state it was filed against, and the admin API refuses with 412 a
+#   state that moved before the change ran. The page then says the account changed, and the tabs' changes, which
+#   name no version, stay offered.
+# - A role held only through a group has no Remove: it is taken away on the group's page (flows/admin/groups).
+# - Exits are what the page says once the change ran, named in camelCase: the account's page, loaded again on its
+#   tab with ?done=.
+schema: delurio-graph/0
+kind: flow
+id: admin.user-access
+status: captured
+title: Assign and remove an account's roles, and add it to groups and take it out, from the admin console
+summary: >-
+  An account's Roles tab lists every role it holds, each linking to its page and saying whether it is held directly,
+  through which of its groups, or both; a role held directly has Remove, and Assign a role picks one of the realm's
+  roles the account does not hold directly. Its Groups tab lists the groups it belongs to, each linking to its page
+  with the roles it gives and Leave, and Add to a group picks another group of the realm. Each change opens its diff,
+  and Save runs it through the step-up: a fresh passkey and an approval. The page then loads again on its tab and says
+  what was done.
+
+scope:
+  shows: "one change made on an account's Roles or Groups tab, from its button to the tab the console loads after it"
+  world: open # what is not drawn is not ruled out; only `outOfView` and `assertions` are binding
+  outOfView:
+    - "opening the account's page: users.get on the realm the pages act on, ?tab=roles or ?tab=groups, and a page
+      that says the realm holds no account with that id"
+    - "what the tabs read (users.roles.list, and the realm's roles or groups for the picker) and their failures: a
+      refused or failed read of what the account holds says so in place of the tab, and a picker whose roles or
+      groups could not be read says it offers none"
+    - "the page's other tabs: the Overview (flows/admin/user-delete) and the Credentials tab
+      (flows/admin/user-credential-remove and the others), each a load of the page"
+    - 'the step-up dialog, its note, the approval page and the wait for the decision (flows/admin/settings-change,
+      flows/admin/console-step-up, flows/core/approval); here they are the answers the page reads'
+    - "the admin API's own checks (#683): the permissions roles.security and groups.security, a role or a group of
+      another realm (404), a role held directly already or a group the account belongs to, the approval and the
+      If-Match"
+
+context:
+  tab:
+    values: [roles, groups]
+    initial: any
+    say:
+      roles: 'the page is opened on its Roles tab'
+      groups: 'on its Groups tab'
+  held:
+    values: [direct, throughGroupOnly, none]
+    initial: any
+    say:
+      direct: 'the account holds a role directly, perhaps through a group too'
+      throughGroupOnly: 'it holds roles only through its groups'
+      none: 'it holds no role'
+  roleOffer:
+    values: [some, none]
+    initial: any
+    say:
+      some: 'Assign a role offers a role of the realm the account does not hold directly'
+      none: 'it offers none: the roles could not be read, the realm has none, or the account holds each directly'
+  memberOf:
+    values: [some, none]
+    initial: any
+    say:
+      some: 'the account belongs to a group'
+      none: 'it belongs to none'
+  groupOffer:
+    values: [some, none]
+    initial: any
+    say:
+      some: 'Add to a group offers a group of the realm the account does not belong to'
+      none: 'it offers none: the groups could not be read, the realm has none, or the account belongs to each'
+  moved:
+    values: [false, true]
+    initial: false
+    say:
+      'false': 'no change made on the page was refused for naming an old state'
+      'true': 'the admin API refused one with 412: what its approval was filed against moved before it ran'
+  change:
+    values: [none, assignRole, removeRole, joinGroup, leaveGroup]
+    initial: none
+    say:
+      none: 'no change is chosen yet'
+      assignRole: 'the admin assigns a role directly'
+      removeRole: 'they remove a role held directly'
+      joinGroup: 'they add the account to a group'
+      leaveGroup: 'they take it out of one'
+
+guards:
+  onRoles: "tab == 'roles'"
+  canRemoveRole: "tab == 'roles' and held == 'direct'"
+  canAssignRole: "tab == 'roles' and roleOffer == 'some'"
+  canLeaveGroup: "tab == 'groups' and memberOf == 'some'"
+  canJoinGroup: "tab == 'groups' and groupOffer == 'some'"
+  assigning: "change == 'assignRole'"
+  removing: "change == 'removeRole'"
+  joining: "change == 'joinGroup'"
+
+effects:
+  chooseAssign: { set: { change: assignRole } }
+  chooseRemove: { set: { change: removeRole } }
+  chooseJoin: { set: { change: joinGroup } }
+  chooseLeave: { set: { change: leaveGroup } }
+  markMoved: { set: { moved: true } }
+  readAgain: { set: { moved: false, change: none } }
+
+failures:
+  steppingUp:
+    from: stepUpFunction
+    notRun:
+      [
+        denied,
+        cancelled,
+        expired,
+        consumed,
+        mismatch,
+        forbidden,
+        not_found,
+        bad_request,
+        conflict,
+        server_error,
+        bad_response,
+        insufficient_user_authentication,
+        session_ended,
+      ]
+    moved: [precondition_failed]
+
+# The main story: an admin opens an account's Roles tab, assigns it a role, approves the change with a passkey, and the
+# tab says the role was assigned.
+main:
+  given:
+    tab: roles
+    roleOffer: some
+  events: [ASSIGN_ROLE, SAVE, DONE]
+
+initial: opening
+states:
+  opening:
+    title: Open the account's page on its Roles or Groups tab
+    description: >-
+      users.get, then users.roles.list: the groups the account belongs to and every role it holds, with where from;
+      and, for the tab's picker, the realm's roles or its groups.
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:340
+    always:
+      - guard: onRoles
+        target: rolesShown
+        say: 'the page is opened with ?tab=roles'
+        source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:341
+      - target: groupsShown
+        say: 'the page is opened with ?tab=groups'
+        source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:351
+
+  rolesShown:
+    title: Show the account's Roles tab
+    description: >-
+      Every role the account holds, realm roles first, each linking to its page and saying Held directly, Held through
+      its groups, or both; a role held directly has Remove, and one held only through a group has none. Then Assign a
+      role: the realm's roles the account does not hold directly, or why there is none to offer.
+    source: apps/admin-console/src/components/user-access.tsx:97
+    on:
+      REMOVE_ROLE:
+        target: reviewing
+        guard: canRemoveRole
+        effect: [chooseRemove]
+        say: 'the admin presses Remove on a role the account holds directly'
+        source: apps/admin-console/src/components/user-access.tsx:137
+      ASSIGN_ROLE:
+        target: reviewing
+        guard: canAssignRole
+        effect: [chooseAssign]
+        say: 'the admin picks a role under Assign a role and presses Review the change'
+        source: apps/admin-console/src/components/user-access.tsx:164
+      NAVIGATE:
+        target: left
+        say: "the admin leaves the tab, by another tab, a role's link, All users or the navigation"
+        source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:291
+
+  groupsShown:
+    title: Show the account's Groups tab
+    description: >-
+      The groups the account belongs to, by name, each linking to its page, with the roles it gives the account and
+      Leave. Then Add to a group: the realm's other groups, each with the roles it carries, or why there is none to
+      offer.
+    source: apps/admin-console/src/components/user-access.tsx:284
+    on:
+      LEAVE_GROUP:
+        target: reviewing
+        guard: canLeaveGroup
+        effect: [chooseLeave]
+        say: 'the admin presses Leave on a group the account belongs to'
+        source: apps/admin-console/src/components/user-access.tsx:319
+      JOIN_GROUP:
+        target: reviewing
+        guard: canJoinGroup
+        effect: [chooseJoin]
+        say: 'the admin picks a group under Add to a group and presses Review the change'
+        source: apps/admin-console/src/components/user-access.tsx:358
+      NAVIGATE:
+        target: left
+        say: "the admin leaves the tab, by another tab, a group's link, All users or the navigation"
+        source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:291
+
+  reviewing:
+    title: Review the change before saving it
+    description: >-
+      The change's diff, as the console describes it: the roles held directly, before and after, marked loosening
+      for a role assigned and tightening for one removed, with a note when the account keeps a removed role through a
+      group; or the groups it belongs to, before and after, the same way, with the roles the group gives or takes.
+      Each is a security operation, so the page says it needs the step-up. The tab's other changes are disabled while
+      the review is open.
+    source: apps/admin-console/src/components/administration.tsx:104
+    on:
+      SAVE:
+        target: steppingUp
+        say: 'the admin presses Save changes: the step-up dialog opens, and its Continue files the approval'
+        source: apps/admin-console/src/components/administration.tsx:155
+      CANCEL:
+        - guard: moved
+          target: accountMoved
+          say: 'the admin presses Back to editing: nothing is sent, and the notice that the account changed stays'
+          source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:323
+        - guard: onRoles
+          target: rolesShown
+          say: 'the admin presses Back to editing: nothing is sent'
+          source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:323
+        - target: groupsShown
+          say: 'the admin presses Back to editing: nothing is sent'
+          source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:323
+
+  steppingUp:
+    title: Run the change through the step-up
+    description: >-
+      The page's security operation posts users.roles.assign or users.roles.remove with the role, or
+      groups.members.add or groups.members.remove with the group, each with If-Match *, to the console's step-up
+      function, which files its approval; the admin approves it with a passkey on the approval page, and the change
+      runs once.
+    source: apps/admin-console/src/components/administration.tsx:140
+    invoke: { external: stepUpFunction }
+    on:
+      DONE:
+        - guard: assigning
+          target: roleAssigned
+          say: 'the role was assigned: the console loads the tab again with ?done=role-assigned'
+          source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:179
+        - guard: removing
+          target: roleRemoved
+          say: 'the role was removed: the tab loads again with ?done=role-removed'
+          source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:179
+        - guard: joining
+          target: groupJoined
+          say: 'the account was added to the group: the tab loads again with ?done=group-joined'
+          source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:179
+        - target: groupLeft
+          say: 'the account was taken out of the group: the tab loads again with ?done=group-left'
+          source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:179
+      FAIL.notRun:
+        target: notMade
+        say: >-
+          the approval is declined, withdrawn, expired or used, the account changed since the approval was filed, the
+          admin API refuses the change, the sign-in is older than five minutes, or the session ended
+        source: apps/admin-console/src/components/administration.tsx:161
+      FAIL.moved:
+        target: accountMoved
+        effect: [markMoved]
+        say: 'the admin API answers 412: what the approval was filed against moved before the change ran, so the review closes'
+        source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:186
+
+  notMade:
+    title: Say the change was not made
+    description: >-
+      Under the diff, what the step-up answered: the approval closed, the refusal with its code and trace id, a link
+      to sign in again, or that the session ended. Nothing changed, and the diff stays.
+    source: apps/admin-console/src/components/administration.tsx:161
+    on:
+      SAVE:
+        target: steppingUp
+        say: 'the admin presses Save changes again'
+        source: apps/admin-console/src/components/administration.tsx:155
+      CANCEL:
+        - guard: moved
+          target: accountMoved
+          say: 'the admin goes back: the notice that the account changed stays'
+          source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:323
+        - guard: onRoles
+          target: rolesShown
+          say: 'the admin goes back'
+          source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:323
+        - target: groupsShown
+          say: 'the admin goes back'
+          source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:323
+
+  accountMoved:
+    title: Say the account changed since the page loaded
+    description: >-
+      The review is gone, and the page says the account changed since it loaded, so the change was not made, with a
+      link that loads the tab again. The tab's changes name no version, so they stay offered.
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:309
+    on:
+      RELOAD:
+        target: opening
+        effect: [readAgain]
+        say: 'the admin follows Load the page again: the tab reads the account as it now stands'
+        source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:312
+      REMOVE_ROLE:
+        target: reviewing
+        guard: canRemoveRole
+        effect: [chooseRemove]
+        say: 'the admin presses Remove on a role the account holds directly'
+        source: apps/admin-console/src/components/user-access.tsx:137
+      ASSIGN_ROLE:
+        target: reviewing
+        guard: canAssignRole
+        effect: [chooseAssign]
+        say: 'the admin picks a role under Assign a role and presses Review the change'
+        source: apps/admin-console/src/components/user-access.tsx:164
+      LEAVE_GROUP:
+        target: reviewing
+        guard: canLeaveGroup
+        effect: [chooseLeave]
+        say: 'the admin presses Leave on a group the account belongs to'
+        source: apps/admin-console/src/components/user-access.tsx:319
+      JOIN_GROUP:
+        target: reviewing
+        guard: canJoinGroup
+        effect: [chooseJoin]
+        say: 'the admin picks a group under Add to a group and presses Review the change'
+        source: apps/admin-console/src/components/user-access.tsx:358
+      NAVIGATE:
+        target: left
+        say: 'the admin leaves the tab'
+        source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:291
+
+  # The outcomes, each of which takes the focus.
+
+  roleAssigned:
+    type: final
+    title: Say the role was assigned, on the Roles tab loaded again
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:470
+    response:
+      body:
+        outcome: >-
+          role assigned: the Roles tab loads again with ?done=role-assigned, says the role was assigned, and lists it
+          as held directly; the account holds it from its next token on
+
+  roleRemoved:
+    type: final
+    title: Say the role was removed, on the Roles tab loaded again
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:472
+    response:
+      body:
+        outcome: >-
+          role removed: the Roles tab loads again with ?done=role-removed and says the role was removed; it is no
+          longer held directly, and still listed as held through a group that gives it
+
+  groupJoined:
+    type: final
+    title: Say the account was added to the group, on the Groups tab loaded again
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:474
+    response:
+      body:
+        outcome: >-
+          group joined: the Groups tab loads again with ?done=group-joined, says the account was added to the group,
+          and lists it; the account holds every role the group carries from its next token on
+
+  groupLeft:
+    type: final
+    title: Say the account was taken out of the group, on the Groups tab loaded again
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:476
+    response:
+      body:
+        outcome: >-
+          group left: the Groups tab loads again with ?done=group-left, says the account was taken out of the group,
+          and no longer lists it; the account loses the roles it held only through it
+
+  left:
+    type: final
+    title: Leave the tab with nothing changed
+    response:
+      body: { outcome: 'left: what the account holds is as it was' }
+
+assertions:
+  - id: no-removal-of-a-role-held-only-through-a-group
+    never: "state in ['reviewing', 'steppingUp', 'notMade', 'roleRemoved'] and change == 'removeRole' and held != 'direct'"
+    say: "A role the account holds only through a group has no Remove: it is taken away on the group's page"
+    source: apps/admin-console/src/components/user-access.tsx:132
+  - id: each-change-on-its-own-tab
+    never: >-
+      state in ['reviewing', 'steppingUp', 'notMade'] and ((change in ['assignRole', 'removeRole'] and tab !=
+      'roles') or (change in ['joinGroup', 'leaveGroup'] and tab != 'groups'))
+    say: 'A role is assigned or removed on the Roles tab, and a group joined or left on the Groups tab'
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:340

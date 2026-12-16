@@ -1,0 +1,373 @@
+# The Roles and Groups tabs of an account's page in the admin console (#683; ADR-020 §2 D and §5), as the console draws
+# them (apps/admin-console/src/components/user-access.tsx, on the account's page
+# apps/admin-console/src/routes/_signed-in/users_.$userId.tsx), with the picker
+# (apps/admin-console/src/components/roles-groups.tsx) and the change review every administration screen shares
+# (apps/admin-console/src/components/administration.tsx).
+#
+# - The changes run in the page's script, so they need JavaScript (no `script`).
+# - The diff and the step-up dialog over it are the design system's DiffBeforeSave and StepUpDialog, drawn by
+#   flows/admin/settings-change/ui.yaml; here the diff's table and its two buttons stand for them.
+# - A row is drawn once per role held or group belonged to; here one row of each kind stands for them. A row's button
+#   is named by what it changes: Remove <role>, Leave <group>.
+# - Not drawn: the shell (flows/admin/server-info/ui.yaml), the account's heading and its four tabs (flows/admin/users
+#   and graphs/nav/admin-console), and what a tab says when the admin API refused or failed to read what the account
+#   holds.
+schema: delurio-graph/0
+kind: ui
+id: admin.user-access
+flow: admin.user-access
+status: captured
+title: The Roles and Groups tabs of an account's page in the admin console
+catalog: catalog/en.json
+locales: [en]
+task: { key: UserAccess.task }
+changes: { key: UserAccess.changes }
+samples:
+  role: billing.admin
+  group: Auditors
+  reason: denied
+  errorCode: conflict
+
+focus:
+  roleAssigned: doneNotice
+  roleRemoved: doneNotice
+  groupJoined: doneNotice
+  groupLeft: doneNotice
+
+nodes:
+  accountPage:
+    type: page
+    component: Page
+    in:
+      [
+        rolesShown,
+        groupsShown,
+        reviewing,
+        steppingUp,
+        notMade,
+        accountMoved,
+        roleAssigned,
+        roleRemoved,
+        groupJoined,
+        groupLeft,
+      ]
+    frame: never
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:83
+  # The way back to the list.
+  backLink:
+    type: action
+    component: LinkButton
+    role: link
+    name: { key: UserAccess.back }
+    text: { key: UserAccess.back }
+    emits: NAVIGATE
+    in:
+      [
+        rolesShown,
+        groupsShown,
+        reviewing,
+        steppingUp,
+        notMade,
+        accountMoved,
+        roleAssigned,
+        roleRemoved,
+        groupJoined,
+        groupLeft,
+      ]
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:85
+  # What the change before this page load did: a success alert that takes the focus.
+  doneNotice:
+    type: status
+    component: Status
+    role: status
+    tone: success
+    text:
+      {
+        oneOf:
+          [
+            UserAccess.doneRoleAssigned,
+            UserAccess.doneRoleRemoved,
+            UserAccess.doneGroupJoined,
+            UserAccess.doneGroupLeft,
+          ],
+      }
+    in: [roleAssigned, roleRemoved, groupJoined, groupLeft]
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:305
+  # What the account holds moved before a change ran (412): the review closed, and the page says so.
+  movedNotice:
+    type: alert
+    component: Alert
+    role: alert
+    tone: warning
+    text: { key: UserAccess.moved }
+    in: [accountMoved]
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:311
+  reloadLink:
+    type: action
+    component: LinkButton
+    role: link
+    name: { key: UserAccess.reload }
+    text: { key: UserAccess.reload }
+    emits: RELOAD
+    in: [accountMoved]
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:312
+
+  # The Roles tab. Its changes are disabled while a review is open.
+  rolesHeading:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: UserAccess.rolesHeading }
+    when: onRoles
+    in: [rolesShown, reviewing, steppingUp, notMade, accountMoved, roleAssigned, roleRemoved]
+    source: apps/admin-console/src/components/user-access.tsx:98
+  rolesBody:
+    type: text
+    component: Text
+    text: { key: UserAccess.rolesBody }
+    when: onRoles
+    in: [rolesShown, reviewing, steppingUp, notMade, accountMoved, roleAssigned, roleRemoved]
+    source: apps/admin-console/src/components/user-access.tsx:101
+  rolesNone:
+    type: text
+    component: Text
+    text: { key: UserAccess.rolesNone }
+    when: "tab == 'roles' and held == 'none'"
+    in: [rolesShown, reviewing, steppingUp, notMade, accountMoved]
+    source: apps/admin-console/src/components/user-access.tsx:103
+  # A role held: its page, and where it is held from.
+  roleLink:
+    type: action
+    component: LinkButton
+    role: link
+    name: { key: UserAccess.roleName, params: { role: role } }
+    text: { key: UserAccess.roleName, params: { role: role } }
+    emits: NAVIGATE
+    when: "tab == 'roles' and held != 'none'"
+    in: [rolesShown, reviewing, steppingUp, notMade, accountMoved]
+    source: apps/admin-console/src/components/user-access.tsx:115
+  roleFrom:
+    type: text
+    component: Text
+    text: { oneOf: [UserAccess.directly, UserAccess.through, UserAccess.directAndThrough] }
+    when: "tab == 'roles' and held != 'none'"
+    in: [rolesShown, reviewing, steppingUp, notMade, accountMoved]
+    source: apps/admin-console/src/components/user-access.tsx:121
+  # Only on a role held directly.
+  removeRoleButton:
+    type: action
+    component: Button
+    role: button
+    name: { key: UserAccess.removeLabel, params: { role: role } }
+    text: { key: UserAccess.remove }
+    emits: REMOVE_ROLE
+    when: canRemoveRole
+    in: [rolesShown, reviewing, steppingUp, notMade, accountMoved]
+    disabledIn: [reviewing, steppingUp, notMade]
+    source: apps/admin-console/src/components/user-access.tsx:133
+  assignHeading:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: UserAccess.assignHeading }
+    when: onRoles
+    in: [rolesShown, reviewing, steppingUp, notMade, accountMoved, roleAssigned, roleRemoved]
+    source: apps/admin-console/src/components/user-access.tsx:149
+  # Why no role is offered: the roles could not be read, the realm has none, or the account holds each directly.
+  assignNone:
+    type: text
+    component: Text
+    text: { oneOf: [UserAccess.rolesUnreadable, UserAccess.rolesRealmNone, UserAccess.allHeld] }
+    when: "tab == 'roles' and roleOffer == 'none'"
+    in: [rolesShown, reviewing, steppingUp, notMade, accountMoved]
+    source: apps/admin-console/src/components/user-access.tsx:152
+  assignSelect:
+    type: field
+    component: Select
+    role: combobox
+    text: { key: UserAccess.assign }
+    value: { key: UserAccess.roleName, params: { role: role } }
+    when: canAssignRole
+    in: [rolesShown, reviewing, steppingUp, notMade, accountMoved]
+    source: apps/admin-console/src/components/user-access.tsx:159
+  assignButton:
+    type: action
+    component: Button
+    role: button
+    intent: confirm
+    name: { key: UserAccess.review }
+    text: { key: UserAccess.review }
+    emits: ASSIGN_ROLE
+    when: canAssignRole
+    in: [rolesShown, reviewing, steppingUp, notMade, accountMoved]
+    disabledIn: [reviewing, steppingUp, notMade]
+    source: apps/admin-console/src/components/roles-groups.tsx:577
+
+  # The Groups tab.
+  groupsHeading:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: UserAccess.groupsHeading }
+    when: "tab == 'groups'"
+    in: [groupsShown, reviewing, steppingUp, notMade, accountMoved, groupJoined, groupLeft]
+    source: apps/admin-console/src/components/user-access.tsx:286
+  groupsBody:
+    type: text
+    component: Text
+    text: { key: UserAccess.groupsBody }
+    when: "tab == 'groups'"
+    in: [groupsShown, reviewing, steppingUp, notMade, accountMoved, groupJoined, groupLeft]
+    source: apps/admin-console/src/components/user-access.tsx:289
+  groupsNone:
+    type: text
+    component: Text
+    text: { key: UserAccess.groupsNone }
+    when: "tab == 'groups' and memberOf == 'none'"
+    in: [groupsShown, reviewing, steppingUp, notMade, accountMoved]
+    source: apps/admin-console/src/components/user-access.tsx:291
+  groupLink:
+    type: action
+    component: LinkButton
+    role: link
+    name: { key: UserAccess.groupName, params: { group: group } }
+    text: { key: UserAccess.groupName, params: { group: group } }
+    emits: NAVIGATE
+    when: canLeaveGroup
+    in: [groupsShown, reviewing, steppingUp, notMade, accountMoved]
+    source: apps/admin-console/src/components/user-access.tsx:304
+  groupGives:
+    type: text
+    component: Text
+    text: { oneOf: [UserAccess.groupRoles, UserAccess.groupNoRoles] }
+    when: canLeaveGroup
+    in: [groupsShown, reviewing, steppingUp, notMade, accountMoved]
+    source: apps/admin-console/src/components/user-access.tsx:310
+  leaveButton:
+    type: action
+    component: Button
+    role: button
+    name: { key: UserAccess.leaveLabel, params: { group: group } }
+    text: { key: UserAccess.leave }
+    emits: LEAVE_GROUP
+    when: canLeaveGroup
+    in: [groupsShown, reviewing, steppingUp, notMade, accountMoved]
+    disabledIn: [reviewing, steppingUp, notMade]
+    source: apps/admin-console/src/components/user-access.tsx:315
+  joinHeading:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: UserAccess.joinHeading }
+    when: "tab == 'groups'"
+    in: [groupsShown, reviewing, steppingUp, notMade, accountMoved, groupJoined, groupLeft]
+    source: apps/admin-console/src/components/user-access.tsx:331
+  # Why no group is offered: the groups could not be read, the realm has none, or the account belongs to each.
+  joinNone:
+    type: text
+    component: Text
+    text: { oneOf: [UserAccess.groupsUnreadable, UserAccess.groupsRealmNone, UserAccess.allJoined] }
+    when: "tab == 'groups' and groupOffer == 'none'"
+    in: [groupsShown, reviewing, steppingUp, notMade, accountMoved]
+    source: apps/admin-console/src/components/user-access.tsx:334
+  joinSelect:
+    type: field
+    component: Select
+    role: combobox
+    text: { key: UserAccess.join }
+    value: { key: UserAccess.groupName, params: { group: group } }
+    when: canJoinGroup
+    in: [groupsShown, reviewing, steppingUp, notMade, accountMoved]
+    source: apps/admin-console/src/components/user-access.tsx:341
+  joinButton:
+    type: action
+    component: Button
+    role: button
+    intent: confirm
+    name: { key: UserAccess.review }
+    text: { key: UserAccess.review }
+    emits: JOIN_GROUP
+    when: canJoinGroup
+    in: [groupsShown, reviewing, steppingUp, notMade, accountMoved]
+    disabledIn: [reviewing, steppingUp, notMade]
+    source: apps/admin-console/src/components/roles-groups.tsx:577
+
+  # The review, then the step-up (flows/admin/settings-change/ui.yaml).
+  reviewHeading:
+    type: text
+    component: Heading
+    role: heading
+    text:
+      {
+        oneOf:
+          [
+            UserAccess.assignReview,
+            UserAccess.removeReview,
+            UserAccess.joinReview,
+            UserAccess.leaveReview,
+          ],
+      }
+    in: [reviewing, steppingUp, notMade]
+    source: apps/admin-console/src/components/administration.tsx:148
+  # What the change does, where the page says it.
+  reviewNote:
+    type: text
+    component: Text
+    text: { oneOf: [UserAccess.stillHeld, UserAccess.joinEffect, UserAccess.leaveEffect] }
+    in: [reviewing, steppingUp, notMade]
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:327
+  changesTable:
+    type: list
+    component: List
+    role: table
+    name: { key: UserAccess.changesCaption }
+    in: [reviewing, steppingUp, notMade]
+    source: libs/ui/src/interactive/diff-before-save.tsx:176
+  saveButton:
+    type: action
+    component: Button
+    role: button
+    intent: confirm
+    name: { key: UserAccess.save }
+    text: { key: UserAccess.save }
+    emits: SAVE
+    in: [reviewing, steppingUp, notMade]
+    disabledIn: [steppingUp]
+    source: libs/ui/src/interactive/diff-before-save.tsx:266
+  backButton:
+    type: action
+    component: Button
+    role: button
+    intent: dismiss
+    name: { key: UserAccess.backToEditing }
+    text: { key: UserAccess.backToEditing }
+    emits: CANCEL
+    in: [reviewing, steppingUp, notMade]
+    disabledIn: [steppingUp]
+    source: libs/ui/src/interactive/diff-before-save.tsx:263
+  # Why the change did not run: the approval closed, the admin API refused it, a fresh sign-in, or the session ended.
+  notMadeAlert:
+    type: alert
+    component: Alert
+    role: alert
+    tone: warning
+    text:
+      {
+        oneOf:
+          [
+            UserAccess.closed,
+            UserAccess.refusedChange,
+            UserAccess.signInAgain,
+            UserAccess.signedOut,
+          ],
+      }
+    in: [notMade]
+    source: apps/admin-console/src/components/administration.tsx:161
+
+rules:
+  - id: change-through-the-step-up
+    rule: >-
+      Assigning or removing a role and adding the account to a group or taking it out each run through their diff and
+      the step-up, with a fresh passkey and an approval: each changes what the account's tokens may carry.
+  - id: a-group-role-is-removed-on-the-group
+    rule: "A role held only through a group has no Remove on the account's page: the group's page takes it away."

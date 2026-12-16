@@ -1,0 +1,534 @@
+# Managing a realm's roles from the admin console (#683; ADR-020 §2 D and §5, ADR-021's rule that a destructive action
+# passes through a confirm state): the roles page, /roles, which lists the realm roles and the client roles and creates
+# one, and a role's page, /roles/<id>, which renames it or changes its description and deletes it.
+#
+# - Written with the console's code, so every state cites it (`source:`): the roles page
+#   (apps/admin-console/src/routes/_signed-in/roles.tsx), a role's page
+#   (apps/admin-console/src/routes/_signed-in/roles_.$roleId.tsx), the role form they share
+#   (apps/admin-console/src/components/roles-groups.tsx), the design system's ConfirmDialog
+#   (libs/ui/src/interactive/confirm-dialog.tsx, drawn by flows/admin/typed-confirmation), and ChangeReview, which
+#   shows a change's diff and runs it (apps/admin-console/src/components/administration.tsx).
+# - roles.create is a write of the admin API (roles.write): a role no account holds asserts nothing in a token. The
+#   page posts it to the console's step-up function, which runs it at once (flows/admin/console-step-up); Save opens no
+#   step-up dialog. roles.update and roles.delete are security operations (roles.security): Save opens the step-up
+#   dialog, a fresh passkey and an approval; the dialog, its note, the approval and the wait are
+#   flows/admin/settings-change and flows/admin/console-step-up, whose answers are the classes here.
+# - A change and a deletion name the role's version as the page read it (If-Match): a role that changed since is
+#   refused with 412, and the page then offers neither until it loads again. A page that holds no version offers
+#   neither either.
+# - The role form checks its entry as the admin API takes it before anything is sent: a name of letters, digits, `.`,
+#   `_`, `:` and `-`, 100 at most, that starts with a letter or a digit; a description of one line, 500 at most; and,
+#   for a new client role, a client_id.
+# - Exits are what the console says once the change ran, named in camelCase: the role's page, or the roles page after a
+#   deletion, loaded again with ?done=.
+schema: delurio-graph/0
+kind: flow
+id: admin.roles
+status: captured
+title: Create, change and delete a realm's roles from the admin console
+summary: >-
+  The roles page lists the realm's roles, realm roles and client roles, newest first, each with its kind, its
+  description and when it last changed, and links each to its page. New role opens the role form: a name, a
+  description, and whether it is a realm role or a client role of one client. Review the change shows the new role's
+  diff, and Save creates it at once, as the write it is; the role's page then loads and says it was created. A role's
+  page shows its facts, links to the accounts that hold a realm role directly, and holds the form that renames it or
+  changes its description, and Delete role, behind the role's name typed. Both go through their diff and the step-up:
+  a fresh passkey and an approval.
+
+scope:
+  shows: 'one change of a role: a role created on the roles page, or a role changed or deleted on its page'
+  world: open # what is not drawn is not ruled out; only `outOfView` and `assertions` are binding
+  outOfView:
+    - "the console's gate and its read of the realm before the pages' own loaders run (flows/admin/console-sign-in)"
+    - "the loaders' reads (roles.list and roles.get on the realm the pages act on) and their failures: a refused read
+      says the admin's role does not let them see the realm's roles, any other failure that the admin API could not
+      answer, with its trace id"
+    - "the roles list's client filter (?client_id=, a GET form to the page) and its next page (?cursor=), each a load
+      of the page"
+    - 'the step-up dialog, its note, the approval page and the wait for the decision (flows/admin/settings-change,
+      flows/admin/console-step-up, flows/core/approval); here they are the answers the page reads'
+    - "the admin API's own checks (#683): the permissions roles.write and roles.security, a name taken in the realm
+      or by the client (409), a client the realm file does not name, a developer's, self-registered or service
+      account's client (422), the approval and the If-Match"
+    - 'the accounts that hold a realm role directly (/users?role=<id>, flows/admin/users), and the groups that carry
+      it (flows/admin/groups)'
+
+context:
+  found:
+    values: [true, false]
+    initial: any
+    say:
+      'true': "the realm holds the role a role's page is opened for"
+      'false': "it does not: the role was deleted since, or the id is another realm's"
+  version:
+    values: [held, none]
+    initial: any
+    say:
+      held: 'the admin API answered the role with its version (ETag), which the page names in If-Match'
+      none: 'it gave none: the page says it changes nothing, and offers no change and no deletion'
+  moved:
+    values: [false, true]
+    initial: false
+    say:
+      'false': 'no change made on the page was refused for naming an old version'
+      'true': 'the admin API refused one with 412: the role changed since the page loaded'
+  roleKind:
+    values: [realm, client]
+    initial: any
+    say:
+      realm: 'the role is a realm role'
+      client: 'it is a client role, of one client, which never changes'
+  entry:
+    values: [valid, invalid]
+    initial: any
+    say:
+      valid: "the role form's entry passes its checks"
+      invalid: "it does not: the name, the description or the new role's client_id is not one the admin API takes"
+  edit:
+    values: [changed, unchanged]
+    initial: any
+    say:
+      changed: "the role form's name or description differs from the role's"
+      unchanged: 'it holds the role as it is'
+  change:
+    values: [none, create, update, delete]
+    initial: none
+    say:
+      none: 'no change is chosen yet'
+      create: 'the admin creates a role'
+      update: 'they rename it or change its description'
+      delete: 'they delete it'
+  typed:
+    values: [false, true]
+    initial: false
+    say:
+      'false': "the deletion dialog's field does not hold the role's name"
+      'true': 'it holds it exactly, but for spaces around it'
+
+guards:
+  roleGone: 'not found'
+  changeable: "version == 'held' and not moved"
+  entryInvalid: "entry == 'invalid'"
+  nothingChanged: "edit == 'unchanged'"
+  refusedEdit: 'changeable and entryInvalid'
+  unchangedEdit: 'changeable and nothingChanged'
+  deleting: "change == 'delete'"
+  phraseTyped: 'typed'
+
+effects:
+  chooseCreate: { set: { change: create } }
+  chooseUpdate: { set: { change: update } }
+  chooseDelete: { set: { change: delete, typed: false } }
+  fixEntry: { set: { entry: valid } }
+  typePhrase: { set: { typed: true } }
+  markMoved: { set: { moved: true } }
+  readAgain: { set: { moved: false, change: none, typed: false } }
+
+failures:
+  savingRole:
+    from: stepUpFunction
+    notRun: [forbidden, not_found, bad_request, conflict, server_error, bad_response, session_ended]
+  steppingUp:
+    from: stepUpFunction
+    notRun:
+      [
+        denied,
+        cancelled,
+        expired,
+        consumed,
+        mismatch,
+        forbidden,
+        not_found,
+        bad_request,
+        conflict,
+        server_error,
+        bad_response,
+        insufficient_user_authentication,
+        session_ended,
+      ]
+    moved: [precondition_failed]
+
+# The main story: an admin creates a realm role, reviews it and saves it, and the new role's page says it was created.
+main:
+  given:
+    entry: valid
+  events: [CREATE, REVIEW, SAVE, DONE]
+
+initial: listShown
+states:
+  listShown:
+    title: Show the realm's roles
+    description: >-
+      The realm's roles, newest first, a page at a time: each its name, which links to its page, its kind (a realm
+      role, or a client role of its client), its description and when it last changed; the client filter above them,
+      and New role. A realm that holds no role says so, and what to do first.
+    source: apps/admin-console/src/routes/_signed-in/roles.tsx:145
+    on:
+      CREATE:
+        target: creating
+        effect: [chooseCreate]
+        say: 'the admin presses New role'
+        source: apps/admin-console/src/routes/_signed-in/roles.tsx:173
+      OPEN_ROLE:
+        target: openingRole
+        say: "the admin follows a role's name: its page loads"
+        source: apps/admin-console/src/routes/_signed-in/roles.tsx:271
+      NAVIGATE:
+        target: left
+        say: 'the admin leaves the roles page by the navigation'
+
+  # The roles page: a new role.
+
+  creating:
+    title: Ask for the new role
+    description: >-
+      The role form: the name, with its rule; the description, one line for admins that never reaches a token; and
+      the kind, a realm role or a client role, which asks for the client's client_id. Back from a review, the form
+      holds what the admin typed.
+    source: apps/admin-console/src/routes/_signed-in/roles.tsx:161
+    on:
+      REVIEW:
+        - guard: entryInvalid
+          target: createRefused
+          say: 'the admin presses Review the change with an entry the admin API would refuse'
+          source: apps/admin-console/src/components/roles-groups.tsx:150
+        - target: reviewingCreate
+          say: 'the admin presses Review the change'
+          source: apps/admin-console/src/routes/_signed-in/roles.tsx:125
+      CANCEL:
+        target: listShown
+        say: 'the admin presses Cancel: nothing is sent'
+        source: apps/admin-console/src/routes/_signed-in/roles.tsx:168
+
+  createRefused:
+    title: Say what the new role's entry lacks
+    description: >-
+      Under each field that does not pass, what it takes, and the field is marked invalid: the name's rule, one line
+      of 500 characters at most, or a client_id of a client of the realm. Nothing is sent.
+    source: apps/admin-console/src/components/roles-groups.tsx:263
+    on:
+      TYPE:
+        target: createRefused
+        effect: [fixEntry]
+        say: 'the admin corrects the entry'
+      REVIEW:
+        - guard: entryInvalid
+          target: createRefused
+          say: 'the admin presses Review the change again, with the same entry'
+          source: apps/admin-console/src/components/roles-groups.tsx:150
+        - target: reviewingCreate
+          say: 'the admin presses Review the change with an entry that passes'
+          source: apps/admin-console/src/routes/_signed-in/roles.tsx:125
+      CANCEL:
+        target: listShown
+        say: 'the admin presses Cancel: nothing is sent'
+        source: apps/admin-console/src/routes/_signed-in/roles.tsx:168
+
+  reviewingCreate:
+    title: Review the new role before saving it
+    description: >-
+      The new role's diff, as the console describes it: its name, its kind, and its description where it has one,
+      each from none. Above it, that no account holds the new role yet, so it changes no token. roles.create is a
+      write, so the page says the save needs no approval.
+    source: apps/admin-console/src/components/administration.tsx:104
+    on:
+      SAVE:
+        target: savingRole
+        say: 'the admin presses Save changes: no step-up dialog opens, and the role is created at once'
+        source: apps/admin-console/src/components/administration.tsx:155
+      CANCEL:
+        target: creating
+        say: 'the admin presses Back to editing: the form again, with what they typed; nothing is sent'
+        source: apps/admin-console/src/routes/_signed-in/roles.tsx:155
+
+  savingRole:
+    title: Create the role through the step-up function
+    description: >-
+      The page posts roles.create, with the name, the description where one is given and the client_id of a client
+      role, to the console's step-up function, which sends it to the admin API as the admin. A write files no
+      approval: the admin API creates the role in the call.
+    source: apps/admin-console/src/components/administration.tsx:140
+    invoke: { external: stepUpFunction }
+    on:
+      DONE:
+        target: created
+        say: "the role was created: the console loads the new role's page with ?done=created"
+        source: apps/admin-console/src/routes/_signed-in/roles.tsx:85
+      FAIL.notRun:
+        target: createNotMade
+        say: >-
+          the admin API refuses it, such as for a name the realm or the client holds already or a client it does not
+          take; it fails, or its answer cannot be read; or the session ended
+        source: apps/admin-console/src/components/administration.tsx:161
+
+  createNotMade:
+    title: Say the role was not created
+    description: >-
+      Under the diff, what the step-up function answered: the refusal with its code and trace id, or that the session
+      ended. The diff stays.
+    source: apps/admin-console/src/components/administration.tsx:161
+    on:
+      SAVE:
+        target: savingRole
+        say: 'the admin presses Save changes again'
+        source: apps/admin-console/src/components/administration.tsx:155
+      CANCEL:
+        target: creating
+        say: 'the admin goes back to the form'
+        source: apps/admin-console/src/routes/_signed-in/roles.tsx:155
+
+  # A role's page.
+
+  openingRole:
+    title: Open the role's page
+    description: "roles.get on the realm the pages act on, with the role's version."
+    source: apps/admin-console/src/routes/_signed-in/roles_.$roleId.tsx:65
+    always:
+      - guard: roleGone
+        target: roleNotFound
+        say: 'the realm holds no role with that id'
+        source: apps/admin-console/src/routes/_signed-in/roles_.$roleId.tsx:67
+      - target: roleShown
+        say: 'the admin API answers the role'
+        source: apps/admin-console/src/routes/_signed-in/roles_.$roleId.tsx:66
+
+  roleShown:
+    title: Show the role's page
+    description: >-
+      The role's name, as a client role with its client; its id, name, kind, description, and when it was created and
+      last changed; for a realm role, a link to the accounts that hold it directly. Then the form that renames it or
+      changes its description (a client role's client never changes), and Delete role, which says the deletion takes
+      the role from every account and group and cannot be undone. Both are disabled while the page holds no version
+      of the role.
+    source: apps/admin-console/src/routes/_signed-in/roles_.$roleId.tsx:189
+    on:
+      REVIEW:
+        - guard: refusedEdit
+          target: updateRefused
+          say: 'the admin presses Review the change with an entry the admin API would refuse'
+          source: apps/admin-console/src/components/roles-groups.tsx:150
+        - guard: unchangedEdit
+          target: roleShown
+          say: 'the admin presses Review the change with the role as it is: no review opens, and nothing is sent'
+          source: apps/admin-console/src/routes/_signed-in/roles_.$roleId.tsx:152
+        - guard: changeable
+          target: reviewing
+          effect: [chooseUpdate]
+          say: 'the admin presses Review the change'
+          source: apps/admin-console/src/routes/_signed-in/roles_.$roleId.tsx:153
+      DELETE:
+        target: confirmingDelete
+        guard: changeable
+        effect: [chooseDelete]
+        say: 'the admin presses Delete role'
+        source: apps/admin-console/src/routes/_signed-in/roles_.$roleId.tsx:278
+      NAVIGATE:
+        target: left
+        say: 'the admin leaves the page, by Back to the roles, the holders link or the navigation'
+        source: apps/admin-console/src/routes/_signed-in/roles_.$roleId.tsx:63
+
+  updateRefused:
+    title: Say what the role form's entry lacks
+    description: >-
+      Under each field that does not pass, what it takes, and the field is marked invalid. Nothing is sent.
+    source: apps/admin-console/src/components/roles-groups.tsx:263
+    on:
+      TYPE:
+        target: updateRefused
+        effect: [fixEntry]
+        say: 'the admin corrects the entry'
+      REVIEW:
+        - guard: entryInvalid
+          target: updateRefused
+          say: 'the admin presses Review the change again, with the same entry'
+          source: apps/admin-console/src/components/roles-groups.tsx:150
+        - guard: nothingChanged
+          target: roleShown
+          say: 'the entry passes and holds the role as it is: the errors go, and no review opens'
+          source: apps/admin-console/src/routes/_signed-in/roles_.$roleId.tsx:152
+        - target: reviewing
+          effect: [chooseUpdate]
+          say: 'the admin presses Review the change with an entry that passes'
+          source: apps/admin-console/src/routes/_signed-in/roles_.$roleId.tsx:153
+      DELETE:
+        target: confirmingDelete
+        effect: [chooseDelete]
+        say: 'the admin presses Delete role'
+        source: apps/admin-console/src/routes/_signed-in/roles_.$roleId.tsx:278
+      NAVIGATE:
+        target: left
+        say: 'the admin leaves the page'
+        source: apps/admin-console/src/routes/_signed-in/roles_.$roleId.tsx:63
+
+  confirmingDelete:
+    title: Ask for the role's name, typed
+    description: >-
+      The design system's typed confirmation (flows/admin/typed-confirmation): an alert dialog titled with the role's
+      name, which says the deletion takes it from every account that holds it and every group that carries it and
+      cannot be undone, and a field for the phrase, the role's name. Review the deletion stays disabled until the
+      field holds it.
+    source: apps/admin-console/src/routes/_signed-in/roles_.$roleId.tsx:285
+    on:
+      TYPE:
+        target: confirmingDelete
+        effect: [typePhrase]
+        say: "the admin types the role's name"
+        source: libs/ui/src/interactive/confirm-dialog.tsx:105
+      CONFIRM:
+        target: reviewing
+        guard: phraseTyped
+        say: 'the admin presses Review the deletion with the name typed: the dialog closes, and nothing is sent yet'
+        source: apps/admin-console/src/routes/_signed-in/roles_.$roleId.tsx:289
+      CANCEL:
+        target: roleShown
+        say: 'Cancel or Escape close the dialog: nothing is sent'
+        source: apps/admin-console/src/routes/_signed-in/roles_.$roleId.tsx:290
+
+  reviewing:
+    title: Review the change of the role, or its deletion, before saving it
+    description: >-
+      The change's diff, as the console describes it: the name and the description, each from what it is to what the
+      form holds, with a note that tokens issued from then on carry a new name; or the role, from its name to none,
+      marked tightening, under what the deletion does. Each is a security operation, so the page says it needs the
+      step-up. The page's form and Delete role are disabled while the review is open.
+    source: apps/admin-console/src/components/administration.tsx:104
+    on:
+      SAVE:
+        target: steppingUp
+        say: 'the admin presses Save changes: the step-up dialog opens, and its Continue files the approval'
+        source: apps/admin-console/src/components/administration.tsx:155
+      CANCEL:
+        target: roleShown
+        say: 'the admin presses Back to editing: nothing is sent'
+        source: apps/admin-console/src/routes/_signed-in/roles_.$roleId.tsx:211
+
+  steppingUp:
+    title: Run the change through the step-up
+    description: >-
+      The page's security operation posts roles.update, with the fields that changed, or roles.delete, each with
+      If-Match naming the role's version, to the console's step-up function, which files its approval; the admin
+      approves it with a passkey on the approval page, and the change runs once.
+    source: apps/admin-console/src/components/administration.tsx:140
+    invoke: { external: stepUpFunction }
+    on:
+      DONE:
+        - guard: deleting
+          target: deleted
+          say: 'the role was deleted: the console loads the roles page with ?done=deleted'
+          source: apps/admin-console/src/routes/_signed-in/roles_.$roleId.tsx:117
+        - target: updated
+          say: 'the role changed: the console loads its page again with ?done=updated'
+          source: apps/admin-console/src/routes/_signed-in/roles_.$roleId.tsx:118
+      FAIL.notRun:
+        target: notMade
+        say: >-
+          the approval is declined, withdrawn, expired or used, the role changed since the approval was filed, the
+          admin API refuses the change (a name another role holds among them), the sign-in is older than five minutes,
+          or the session ended
+        source: apps/admin-console/src/components/administration.tsx:161
+      FAIL.moved:
+        target: roleMoved
+        effect: [markMoved]
+        say: 'the admin API answers 412: the role changed since the page read its version, so the review closes'
+        source: apps/admin-console/src/routes/_signed-in/roles_.$roleId.tsx:123
+
+  notMade:
+    title: Say the change was not made
+    description: >-
+      Under the diff, what the step-up answered: the approval closed, the refusal with its code and trace id, a link
+      to sign in again, or that the session ended. Nothing changed, and the diff stays.
+    source: apps/admin-console/src/components/administration.tsx:161
+    on:
+      SAVE:
+        target: steppingUp
+        say: 'the admin presses Save changes again'
+        source: apps/admin-console/src/components/administration.tsx:155
+      CANCEL:
+        target: roleShown
+        say: 'the admin goes back'
+        source: apps/admin-console/src/routes/_signed-in/roles_.$roleId.tsx:211
+
+  roleMoved:
+    title: Say the role changed since the page loaded
+    description: >-
+      The review is gone, and the page says the role changed since it loaded, so the change was not made, with a link
+      that loads the page again. Until then the form and Delete role are disabled.
+    source: apps/admin-console/src/routes/_signed-in/roles_.$roleId.tsx:197
+    on:
+      RELOAD:
+        target: roleShown
+        effect: [readAgain]
+        say: 'the admin follows Load the page again: the page reads the role as it now stands, with its version'
+        source: apps/admin-console/src/routes/_signed-in/roles_.$roleId.tsx:200
+      NAVIGATE:
+        target: left
+        say: 'the admin leaves the page'
+        source: apps/admin-console/src/routes/_signed-in/roles_.$roleId.tsx:63
+
+  # The outcomes, each of which takes the focus.
+
+  created:
+    type: final
+    title: Say the role was created, on its page
+    source: apps/admin-console/src/routes/_signed-in/roles_.$roleId.tsx:304
+    response:
+      body:
+        outcome: >-
+          created: the new role's page loads with ?done=created and says the role was created; no account holds it
+          and no group carries it yet. An answer that names no id loads the roles page instead, with no notice
+
+  updated:
+    type: final
+    title: Say the role was changed, on its page loaded again
+    source: apps/admin-console/src/routes/_signed-in/roles_.$roleId.tsx:306
+    response:
+      body:
+        outcome: >-
+          updated: the role's page loads again with ?done=updated, says the role was changed, and shows its name and
+          description as saved, with its new version
+
+  deleted:
+    type: final
+    title: Say the role was deleted, on the roles page
+    source: apps/admin-console/src/routes/_signed-in/roles.tsx:148
+    response:
+      body:
+        outcome: >-
+          deleted: the roles page loads with ?done=deleted, says the role was deleted, and no longer lists it; no
+          account holds it and no group carries it any more
+
+  roleNotFound:
+    type: final
+    title: Say the realm holds no such role
+    source: apps/admin-console/src/routes/_signed-in/roles_.$roleId.tsx:69
+    response:
+      body:
+        outcome: >-
+          not found: the page says the realm has no role with this id, which may have been deleted, with the link back
+          to the roles
+
+  left:
+    type: final
+    title: Leave the roles pages with nothing changed
+    response:
+      body: { outcome: 'left: the roles are as they were' }
+
+assertions:
+  - id: never-deletes-untyped
+    never: "state in ['reviewing', 'steppingUp', 'notMade', 'deleted'] and change == 'delete' and not typed"
+    say: "A role's deletion is reviewed, and run, only once the role's name is typed"
+    source: libs/ui/src/interactive/confirm-dialog.tsx:91
+  - id: nothing-sent-for-a-refused-entry
+    never: >-
+      (state in ['reviewingCreate', 'savingRole', 'createNotMade', 'created'] or (state in ['reviewing', 'steppingUp',
+      'notMade', 'updated'] and change == 'update')) and entry == 'invalid'
+    say: "A role is created or changed only from an entry that passes the form's checks"
+    source: apps/admin-console/src/components/roles-groups.tsx:150
+  - id: no-change-without-the-roles-version
+    never: "state in ['confirmingDelete', 'reviewing'] and (version == 'none' or moved)"
+    say: 'No change or deletion of a role is asked while the page holds no current version of it to name in If-Match'
+    source: apps/admin-console/src/routes/_signed-in/roles_.$roleId.tsx:110
+  - id: creating-is-no-security-operation
+    never: "state in ['savingRole', 'createNotMade', 'created'] and change != 'create'"
+    say: 'Only a new role runs as a write, with no approval: a change or a deletion goes through the step-up'
+    source: apps/admin-console/src/server/step-up.ts:97

@@ -15,7 +15,8 @@
 # - Inviting a user from this page is flows/admin/user-invite; each account links to its page, whose Overview tab
 #   deletes it (flows/admin/user-delete) and whose Credentials tab changes how it signs in and recovers
 #   (flows/admin/user-credential-remove, flows/admin/user-sign-in-link, flows/admin/user-address and
-#   flows/admin/user-enterprise-subject-link).
+#   flows/admin/user-enterprise-subject-link), and whose Roles and Groups tabs change the roles it holds and the groups
+#   it belongs to (flows/admin/user-access, #683).
 # - Exits are the page as it answers: its loader's answers are HTTP answers named `users_page.<what it shows>` and
 #   `sign_in_required.<cause>`.
 schema: delurio-graph/0
@@ -36,9 +37,9 @@ scope:
   world: open # what is not drawn is not ruled out; only `outOfView` and `assertions` are binding
   outOfView:
     - "the console's gate and its read of the realm before the page's own loader runs (flows/admin/console-sign-in)"
-    - "inviting a user (flows/admin/user-invite), and an account's page and its two tabs (flows/admin/user-delete,
-      flows/admin/user-credential-remove, flows/admin/user-sign-in-link, flows/admin/user-address and
-      flows/admin/user-enterprise-subject-link)"
+    - "inviting a user (flows/admin/user-invite), and an account's page and its four tabs (flows/admin/user-delete,
+      flows/admin/user-credential-remove, flows/admin/user-sign-in-link, flows/admin/user-address,
+      flows/admin/user-enterprise-subject-link and flows/admin/user-access)"
     - "the admin API's own checks of the list, drawn by its operations' tests (#1322): the permission users.read, the
       realms the admin's grants cover, and the cursor"
     - "the realm roles the role filter offers: roles.list on the same realm, up to 1,000 roles of the realm and its
@@ -91,13 +92,13 @@ states:
       the address names, each checked as the admin API takes it; a day is sent as the start of that day in UTC, and
       "on or before" as before the next day. Then the realm's roles, of which the role filter offers the realm roles
       alone, never a client's.
-    source: apps/admin-console/src/server/users.ts:310
+    source: apps/admin-console/src/server/users.ts:327
     invoke: { external: adminApi }
     on:
       DONE:
         target: choosingView
         say: 'the admin API answers a page of accounts'
-        source: apps/admin-console/src/server/users.ts:319
+        source: apps/admin-console/src/server/users.ts:336
       FAIL.signedOut:
         target: sign_in_required.session_ended
         say: 'the session ended, or the admin API refused its token with 401'

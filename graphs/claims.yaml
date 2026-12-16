@@ -101,8 +101,13 @@ routes:
             user-sign-in-link,
             user-address,
             user-enterprise-subject-link,
+            user-access,
           ],
       }
+    GET /roles: { flow: [console-sign-in, roles] }
+    GET /roles/{roleId}: { flow: [console-sign-in, roles] }
+    GET /groups: { flow: [console-sign-in, groups] }
+    GET /groups/{groupId}: { flow: [console-sign-in, groups] }
     GET /admins: { flow: [console-sign-in, admins] }
     GET /approvals: { flow: [console-sign-in, approvals] }
     GET /admin-roles: { flow: [console-sign-in, admin-roles] }
@@ -125,6 +130,9 @@ routes:
             user-sign-in-link,
             user-address,
             user-enterprise-subject-link,
+            roles,
+            groups,
+            user-access,
           ],
       }
   # The routes of the account console (apps/account-console, #684), by app, as the admin console's above: its paths are kept

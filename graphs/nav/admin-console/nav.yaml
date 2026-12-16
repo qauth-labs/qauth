@@ -10,9 +10,11 @@
 #   the approvals and two-admin rule pages flows/admin/approvals and flows/admin/two-admin (#680), the users list and
 #   an account's page flows/admin/users, flows/admin/user-invite and flows/admin/user-delete (#681), and the
 #   Credentials tab of an account's page flows/admin/user-credential-remove, flows/admin/user-sign-in-link,
-#   flows/admin/user-address and flows/admin/user-enterprise-subject-link (#682).
-# - An account's page has two tabs, links that load the page again: the Overview (/users/{userId}) and the
-#   Credentials tab (?tab=credentials), each drawn as a page of its own.
+#   flows/admin/user-address and flows/admin/user-enterprise-subject-link (#682), and the roles and groups pages and the
+#   Roles and Groups tabs of an account's page flows/admin/roles, flows/admin/groups and flows/admin/user-access (#683).
+# - An account's page has four tabs, links that load the page again: the Overview (/users/{userId}), the Credentials
+#   tab (?tab=credentials), the Roles tab (?tab=roles) and the Groups tab (?tab=groups), each drawn as a page of its
+#   own.
 # - The personas are signed in: the console has no page for a signed-out visitor but the signed-out page, which every
 #   signed-in page sends a browser without a session to (byAddress).
 schema: delurio-graph/0
@@ -24,7 +26,8 @@ locale: en
 catalog: catalog/en.json
 summary: >-
   The pages an admin manages a realm in: the overview, which names the realm the pages act on, the realm's accounts
-  and each account's page, with its overview and its credentials, the approval requests,
+  and each account's page, with its overview, its credentials, its roles and its groups, the realm's roles and its
+  flat groups, each with its page, the approval requests,
   the realm's admins, its admin roles and its two-admin rule, and, for an admin of the operator realm, the service accounts and the server info of the whole
   deployment. An operator-realm admin picks the realm the pages act
   on with the realm selector. The sign-in and the sign-out go through the realm's own pages.
@@ -38,10 +41,10 @@ frames:
   shell:
     title: Every signed-in page (the console's name, the sections, the realm selector, who is signed in and Sign out)
     menu: Sections
-    source: apps/admin-console/src/components/console-shell.tsx:85
+    source: apps/admin-console/src/components/console-shell.tsx:94
   bare:
     title: The console's name alone (the signed-out page and the error pages)
-    source: apps/admin-console/src/components/console-shell.tsx:102
+    source: apps/admin-console/src/components/console-shell.tsx:111
   realm:
     title: The realm's own pages, outside the console
   docs:
@@ -87,7 +90,7 @@ pages:
     title: Nav.user
     kind: screen
     frame: shell
-    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:57
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:67
   # The Credentials tab of an account's page (#682): how the account signs in and recovers, and its changes. Its title
   # is the overview's, Account.
   userCredentials:
@@ -95,7 +98,46 @@ pages:
     title: Nav.user
     kind: screen
     frame: shell
-    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:332
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:360
+  # The Roles and Groups tabs of an account's page (#683): the roles it holds and the groups it belongs to, and their
+  # changes. Their title is the overview's, Account.
+  userRoles:
+    route: /users/{userId}?tab=roles
+    title: Nav.user
+    kind: screen
+    frame: shell
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:340
+  userGroups:
+    route: /users/{userId}?tab=groups
+    title: Nav.user
+    kind: screen
+    frame: shell
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:350
+  # The realm's roles and flat groups (#683), and the page of each.
+  roles:
+    route: /roles
+    title: Nav.roles
+    kind: screen
+    frame: shell
+    source: apps/admin-console/src/routes/_signed-in/roles.tsx:35
+  role:
+    route: /roles/{roleId}
+    title: Nav.role
+    kind: screen
+    frame: shell
+    source: apps/admin-console/src/routes/_signed-in/roles_.$roleId.tsx:43
+  groups:
+    route: /groups
+    title: Nav.groups
+    kind: screen
+    frame: shell
+    source: apps/admin-console/src/routes/_signed-in/groups.tsx:40
+  group:
+    route: /groups/{groupId}
+    title: Nav.group
+    kind: screen
+    frame: shell
+    source: apps/admin-console/src/routes/_signed-in/groups_.$groupId.tsx:56
   approvals:
     route: /approvals
     title: Nav.approvals
@@ -189,44 +231,54 @@ entries:
     to: start
     how: menu
     label: Nav.overview
-    source: apps/admin-console/src/components/console-shell.tsx:127
+    source: apps/admin-console/src/components/console-shell.tsx:136
   - from: frame:shell
     to: users
     how: menu
     label: Nav.users
-    source: apps/admin-console/src/components/console-shell.tsx:27
+    source: apps/admin-console/src/components/console-shell.tsx:29
+  - from: frame:shell
+    to: roles
+    how: menu
+    label: Nav.roles
+    source: apps/admin-console/src/components/console-shell.tsx:31
+  - from: frame:shell
+    to: groups
+    how: menu
+    label: Nav.groups
+    source: apps/admin-console/src/components/console-shell.tsx:32
   - from: frame:shell
     to: approvals
     how: menu
     label: Nav.approvals
-    source: apps/admin-console/src/components/console-shell.tsx:29
+    source: apps/admin-console/src/components/console-shell.tsx:34
   - from: frame:shell
     to: admins
     how: menu
     label: Nav.admins
-    source: apps/admin-console/src/components/console-shell.tsx:30
+    source: apps/admin-console/src/components/console-shell.tsx:35
   - from: frame:shell
     to: adminRoles
     how: menu
     label: Nav.adminRoles
-    source: apps/admin-console/src/components/console-shell.tsx:31
+    source: apps/admin-console/src/components/console-shell.tsx:36
   - from: frame:shell
     to: twoAdmin
     how: menu
     label: Nav.twoAdmin
-    source: apps/admin-console/src/components/console-shell.tsx:32
+    source: apps/admin-console/src/components/console-shell.tsx:37
   - from: frame:shell
     to: serviceAccounts
     how: menu
     label: Nav.serviceAccounts
     when: operatorAdmin
-    source: apps/admin-console/src/components/console-shell.tsx:34
+    source: apps/admin-console/src/components/console-shell.tsx:39
   - from: frame:shell
     to: serverInfo
     how: menu
     label: Nav.serverInfo
     when: operatorAdmin
-    source: apps/admin-console/src/components/console-shell.tsx:100
+    source: apps/admin-console/src/components/console-shell.tsx:109
   # The realm selector: the same page again, for the realm picked (?realm=<id>); the sections keep it picked.
   - from: start
     to: start
@@ -234,49 +286,63 @@ entries:
     label: Nav.switchRealm
     when: canPickRealm
     data: true
-    source: apps/admin-console/src/components/console-shell.tsx:112
+    source: apps/admin-console/src/components/console-shell.tsx:121
   - from: serverInfo
     to: serverInfo
     how: picker
     label: Nav.switchRealm
     when: canPickRealm
     data: true
-    source: apps/admin-console/src/components/console-shell.tsx:112
+    source: apps/admin-console/src/components/console-shell.tsx:121
   - from: admins
     to: admins
     how: picker
     label: Nav.switchRealm
     when: canPickRealm
     data: true
-    source: apps/admin-console/src/components/console-shell.tsx:112
+    source: apps/admin-console/src/components/console-shell.tsx:121
   - from: adminRoles
     to: adminRoles
     how: picker
     label: Nav.switchRealm
     when: canPickRealm
     data: true
-    source: apps/admin-console/src/components/console-shell.tsx:112
+    source: apps/admin-console/src/components/console-shell.tsx:121
   - from: serviceAccounts
     to: serviceAccounts
     how: picker
     label: Nav.switchRealm
     when: canPickRealm
     data: true
-    source: apps/admin-console/src/components/console-shell.tsx:112
+    source: apps/admin-console/src/components/console-shell.tsx:121
   - from: approvals
     to: approvals
     how: picker
     label: Nav.switchRealm
     when: canPickRealm
     data: true
-    source: apps/admin-console/src/components/console-shell.tsx:112
+    source: apps/admin-console/src/components/console-shell.tsx:121
   - from: users
     to: users
     how: picker
     label: Nav.switchRealm
     when: canPickRealm
     data: true
-    source: apps/admin-console/src/components/console-shell.tsx:112
+    source: apps/admin-console/src/components/console-shell.tsx:121
+  - from: roles
+    to: roles
+    how: picker
+    label: Nav.switchRealm
+    when: canPickRealm
+    data: true
+    source: apps/admin-console/src/components/console-shell.tsx:121
+  - from: groups
+    to: groups
+    how: picker
+    label: Nav.switchRealm
+    when: canPickRealm
+    data: true
+    source: apps/admin-console/src/components/console-shell.tsx:121
   # An account's page: each account of the list, and the account an invitation created, open it.
   - from: users
     to: user
@@ -284,29 +350,94 @@ entries:
     label: Nav.openAccount
     data: true
     source: apps/admin-console/src/routes/_signed-in/users.tsx:632
-  - from: [user, userCredentials]
+  - from: [user, userCredentials, userRoles, userGroups]
     to: users
     how: link
     label: Nav.backToUsers
-    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:75
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:85
   # The tabs of an account's page.
-  - from: user
+  - from: [user, userRoles, userGroups]
     to: userCredentials
     how: link
     label: Nav.credentialsTab
-    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:281
-  - from: userCredentials
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:291
+  - from: [userCredentials, userRoles, userGroups]
     to: user
     how: link
     label: Nav.overviewTab
-    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:281
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:291
+  - from: [user, userCredentials, userGroups]
+    to: userRoles
+    how: link
+    label: Nav.rolesTab
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:291
+  - from: [user, userCredentials, userRoles]
+    to: userGroups
+    how: link
+    label: Nav.groupsTab
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:291
+  # A role's page: each role of the list, each role a group carries and each role an account holds open it.
+  - from: roles
+    to: role
+    how: link
+    label: Nav.openRole
+    data: true
+    source: apps/admin-console/src/routes/_signed-in/roles.tsx:271
+  - from: group
+    to: role
+    how: link
+    label: Nav.openRole
+    data: true
+    source: apps/admin-console/src/routes/_signed-in/groups_.$groupId.tsx:350
+  - from: userRoles
+    to: role
+    how: link
+    label: Nav.openRole
+    data: true
+    source: apps/admin-console/src/components/user-access.tsx:115
+  - from: role
+    to: roles
+    how: link
+    label: Nav.backToRoles
+    source: apps/admin-console/src/routes/_signed-in/roles_.$roleId.tsx:63
+  # A realm role's holders: the users list, filtered by the role (?role=<id>).
+  - from: role
+    to: users
+    how: link
+    label: Nav.roleHolders
+    source: apps/admin-console/src/routes/_signed-in/roles_.$roleId.tsx:249
+  # A group's page: each group of the list and each group an account belongs to open it.
+  - from: groups
+    to: group
+    how: link
+    label: Nav.openGroup
+    data: true
+    source: apps/admin-console/src/routes/_signed-in/groups.tsx:199
+  - from: userGroups
+    to: group
+    how: link
+    label: Nav.openGroup
+    data: true
+    source: apps/admin-console/src/components/user-access.tsx:304
+  - from: group
+    to: groups
+    how: link
+    label: Nav.backToGroups
+    source: apps/admin-console/src/routes/_signed-in/groups_.$groupId.tsx:74
+  # A member of a group: its account's page, on the Groups tab.
+  - from: group
+    to: userGroups
+    how: link
+    label: Nav.openMember
+    data: true
+    source: apps/admin-console/src/routes/_signed-in/groups_.$groupId.tsx:466
   - from: twoAdmin
     to: twoAdmin
     how: picker
     label: Nav.switchRealm
     when: canPickRealm
     data: true
-    source: apps/admin-console/src/components/console-shell.tsx:112
+    source: apps/admin-console/src/components/console-shell.tsx:121
   # Approve, on a request the admin may approve: its approval page, in a new tab.
   - from: approvals
     to: approvalPage
@@ -324,7 +455,7 @@ entries:
     to: signOut
     how: user
     label: Nav.signOut
-    source: apps/admin-console/src/components/console-shell.tsx:176
+    source: apps/admin-console/src/components/console-shell.tsx:185
   - from: signOut
     to: realmEndSession
     how: auto
@@ -369,6 +500,36 @@ goals:
     page: userCredentials
     for: [operatorAdmin, realmLocalAdmin]
     within: 3
+  - id: admin-reaches-the-roles
+    say: "An admin sees the realm's roles in one click"
+    page: roles
+    for: [operatorAdmin, realmLocalAdmin]
+    within: 1
+  - id: admin-reaches-a-role
+    say: "An admin opens a role's page from the roles in two clicks"
+    page: role
+    for: [operatorAdmin, realmLocalAdmin]
+    within: 2
+  - id: admin-reaches-the-groups
+    say: "An admin sees the realm's groups in one click"
+    page: groups
+    for: [operatorAdmin, realmLocalAdmin]
+    within: 1
+  - id: admin-reaches-a-group
+    say: "An admin opens a group's page from the groups in two clicks"
+    page: group
+    for: [operatorAdmin, realmLocalAdmin]
+    within: 2
+  - id: admin-reaches-an-accounts-roles
+    say: "An admin opens an account's Roles tab from the list in three clicks"
+    page: userRoles
+    for: [operatorAdmin, realmLocalAdmin]
+    within: 3
+  - id: admin-reaches-an-accounts-groups
+    say: "An admin opens an account's Groups tab from the list in three clicks"
+    page: userGroups
+    for: [operatorAdmin, realmLocalAdmin]
+    within: 3
   - id: admin-reaches-the-two-admin-rule
     say: "An admin sees the realm's two-admin rule in one click"
     page: twoAdmin
@@ -410,3 +571,13 @@ notModeled:
   - "after a change on an account's page, the page loads again on its tab with ?done=<what it did>, and after a
     deletion the list loads with ?done=deleted"
   - 'the search, the filters and the next page of the users list are a GET form and a link to the same page'
+  - "the roles list's client filter (?client_id=) and its next page, the groups list's next page, a group's members'
+    next page and its member picker (?q=) are GET forms and links to the same page"
+  - "after a change on a role's or a group's page, the page loads again with ?done=<what it did>, a group's with its
+    member search kept; after a new role or group, its page loads with ?done=created; after a deletion, the list
+    loads with ?done=deleted"
+  - "the realm selector on a role's or a group's page opens the same address for the realm picked, where the role or
+    the group is not found unless that realm holds it; the page then links back to that realm's list"
+  - "the holders link is on a realm role's page alone: a client role's page has none"
+  - "the roles and groups pages, and an account's Roles and Groups tabs, say so in place of their content when the
+    admin's role does not let them read the realm's roles or groups"
