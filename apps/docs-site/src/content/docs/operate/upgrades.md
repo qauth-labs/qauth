@@ -3025,7 +3025,7 @@ the log says `permission denied`, and nothing changes.
 The admin API now links an enterprise ID-JAG subject to an account, removes
 the link, and imports many links at once
 ([#432](https://github.com/qauth-labs/qauth/issues/432),
-[Enterprise-managed authorization](/operate/enterprise-managed-authorization/#link-enterprise-subjects-to-accounts)).
+[Linking enterprise subjects to accounts](/operate/docker/#linking-enterprise-subjects-to-accounts)).
 Migration 0105 adds two functions, `users_link_id_jag_subject` and
 `users_unlink_id_jag_subject`, which run as their owner and which only the
 `admin` role executes: the role still writes nothing of `user_credentials`

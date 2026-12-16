@@ -411,6 +411,16 @@ finish), and the account is told. A notice the realm cannot mail is logged. An a
 already issued works until it expires. No admin operation links an account to
 an upstream or wallet account.
 
+**Link an enterprise subject** (`users.idJagSubjects.create`,
+`users.idJagSubjects.delete`, and many at once with `idJagSubjects.imports.plan`
+and `idJagSubjects.imports.apply`; `users.security`). The one link an admin
+makes: an enterprise identity provider's issuer and `sub`, which the
+`jwt-bearer` grant redeems an ID-JAG for as the account
+([Linking enterprise subjects to accounts](/operate/docker/#linking-enterprise-subjects-to-accounts)).
+Nobody signs in with it: it is never the account's last way in, and neither a
+link nor an unlink ends a session. The account is told, and records
+`user.id_jag_subject_linked` or `user.id_jag_subject_unlinked`.
+
 Each of these but the send is a security operation, filed and approved as an
 enable is; where the realm's mandatory set lists the operation, a second
 admin approves, and without one it is refused. Each records its event on the

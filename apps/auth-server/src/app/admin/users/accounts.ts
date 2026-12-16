@@ -53,14 +53,15 @@ export const adminUserCredentialSchema = z
     id: z.uuid(),
     type: z.string().meta({
       description:
-        'Its provider type: password, webauthn (a passkey), totp, or an upstream or wallet type. The set may grow.',
+        'Its provider type: password, webauthn (a passkey), totp, an upstream or wallet type, or `oidc_<issuer>` for an enterprise ID-JAG subject linked to the account. The set may grow.',
     }),
     primary: z.boolean().meta({
       description: 'Whether it is the primary identity: the credential that created the account.',
     }),
     disabled: z.boolean(),
     identifier: z.string().nullable().meta({
-      description: "A password credential's address; null for any other type.",
+      description:
+        "A password credential's address, or an enterprise ID-JAG subject's `sub`; null for any other type.",
     }),
     createdAt: timestamp,
   })
