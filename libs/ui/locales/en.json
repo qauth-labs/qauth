@@ -1971,6 +1971,18 @@
     "message": "Service accounts",
     "description": "A section of the admin console's navigation: the operator realm's service accounts and the workload issuers CI uses, for admins of the operator realm."
   },
+  "admin.nav.users": {
+    "message": "Users",
+    "description": "A section of the admin console's navigation: the accounts of the realm the pages act on (#681)."
+  },
+  "admin.nav.roles": {
+    "message": "Roles",
+    "description": "A section of the admin console's navigation: the realm's roles, realm roles and client roles (#683)."
+  },
+  "admin.nav.groups": {
+    "message": "Groups",
+    "description": "A section of the admin console's navigation: the realm's flat groups (#683)."
+  },
   "admin.overview.realm-name": {
     "message": "Realm",
     "description": "A label on the start page, before the name of the realm the pages act on."
@@ -3202,5 +3214,1609 @@
   "admin.two-admin.moved": {
     "message": "Another admin changed the two-admin rule after this page loaded. Reload the page to see the rule as it is now, then make your change again.",
     "description": "Said instead of the review when the rule the admin API previewed is not the one the page loaded: another admin changed it."
+  },
+  "admin.users.title": {
+    "message": "Users",
+    "description": "The title of the users page of the admin console (#681)."
+  },
+  "admin.users.heading": {
+    "message": "Users",
+    "description": "The heading of the same page."
+  },
+  "admin.users.body": {
+    "message": "The accounts of {realm}. Search and filter them, open one to edit it, and invite a new one. An admin never sets a password: the person sets up their own sign-in from a link mailed to the account's contact address.",
+    "description": "The introduction of the users page. {realm} is the realm's name."
+  },
+  "admin.users.refused": {
+    "message": "Your role does not let you see this realm's accounts.",
+    "description": "Shown when the admin API refuses the account list, or one account, to the signed-in admin."
+  },
+  "admin.users.search.label": {
+    "message": "Search the accounts",
+    "description": "The accessible name of the search form of the users page, which holds the search box and the filters."
+  },
+  "admin.users.search": {
+    "message": "Search",
+    "description": "The label of the search box of the users page."
+  },
+  "admin.users.search-help": {
+    "message": "A name, a sign-in address, a set-up link's address, or an account id.",
+    "description": "Help under the search box: what it finds an account by."
+  },
+  "admin.users.search.submit": {
+    "message": "Search",
+    "description": "The button that runs the search with the filters set."
+  },
+  "admin.users.filters": {
+    "message": "Filters",
+    "description": "The summary of the disclosure that holds the users page's filters."
+  },
+  "admin.users.filter.any": {
+    "message": "Any",
+    "description": "The option of a filter that keeps every account."
+  },
+  "admin.users.filter.enabled": {
+    "message": "State",
+    "description": "The label of the filter that keeps only enabled, or only disabled, accounts."
+  },
+  "admin.users.filter.method": {
+    "message": "Sign-in method",
+    "description": "The label of the filter that keeps only the accounts holding a sign-in method of one type."
+  },
+  "admin.users.filter.role": {
+    "message": "Role",
+    "description": "The label of the filter that keeps only the accounts holding one realm role."
+  },
+  "admin.users.filter.attribute": {
+    "message": "Attribute",
+    "description": "The label of the filter that keeps only the accounts holding an attribute of this key."
+  },
+  "admin.users.filter.attribute-value": {
+    "message": "Attribute value",
+    "description": "The label of the filter that, with an attribute, keeps only the accounts whose attribute holds this value."
+  },
+  "admin.users.filter.attribute-help": {
+    "message": "With an attribute named above, only the accounts whose attribute holds this value.",
+    "description": "Help under the attribute value filter."
+  },
+  "admin.users.filter.created-from": {
+    "message": "Created on or after",
+    "description": "The label of a day filter: accounts created on that day or later."
+  },
+  "admin.users.filter.created-to": {
+    "message": "Created on or before",
+    "description": "The label of a day filter: accounts created on that day or earlier."
+  },
+  "admin.users.filter.signed-in-from": {
+    "message": "Last signed in on or after",
+    "description": "The label of a day filter: accounts whose last sign-in was on that day or later."
+  },
+  "admin.users.filter.signed-in-to": {
+    "message": "Last signed in on or before",
+    "description": "The label of a day filter: accounts whose last sign-in was on that day or earlier."
+  },
+  "admin.users.filter.days-help": {
+    "message": "Write a day as YYYY-MM-DD, such as 2026-11-30. Days are in UTC.",
+    "description": "Help under the day filters, which each read it: a day is typed as year-month-day, and starts and ends at midnight UTC. Keep YYYY-MM-DD as it is: the field takes that form alone."
+  },
+  "admin.users.filter.clear": {
+    "message": "Clear the search and filters",
+    "description": "A link that shows the list again without any search or filter."
+  },
+  "admin.users.list": {
+    "message": "Accounts",
+    "description": "The heading of the list of accounts."
+  },
+  "admin.users.empty.heading": {
+    "message": "No accounts yet",
+    "description": "The heading of the users page when the realm holds no account."
+  },
+  "admin.users.empty.body": {
+    "message": "{realm} has no accounts. Invite the first one: the person gets a link to set up their own sign-in.",
+    "description": "The next step on the users page of a realm with no account. {realm} is the realm's name."
+  },
+  "admin.users.empty.filtered": {
+    "message": "No account matches this search and these filters.",
+    "description": "Shown when a search or a filter keeps no account."
+  },
+  "admin.users.empty.page": {
+    "message": "This page of the list holds no accounts.",
+    "description": "Shown on a later page of the list that holds no account."
+  },
+  "admin.users.account-id": {
+    "message": "Account id",
+    "description": "The label of an account's id."
+  },
+  "admin.users.state": {
+    "message": "State",
+    "description": "The label of whether an account may sign in."
+  },
+  "admin.users.enabled": {
+    "message": "Enabled",
+    "description": "An account's state: it may sign in."
+  },
+  "admin.users.disabled": {
+    "message": "Disabled",
+    "description": "An account's state: it may not sign in."
+  },
+  "admin.users.kind": {
+    "message": "Kind",
+    "description": "The label of what kind of account it is."
+  },
+  "admin.users.service-account": {
+    "message": "Service account",
+    "description": "An account that belongs to a service account, which no admin changes on these pages."
+  },
+  "admin.users.methods": {
+    "message": "Sign-in methods",
+    "description": "The label of an account's sign-in methods, and the heading of their list on its page."
+  },
+  "admin.users.methods.none": {
+    "message": "None yet",
+    "description": "An account's sign-in methods in the list, when it has none."
+  },
+  "admin.users.methods.empty": {
+    "message": "No sign-in method yet: the person sets one up from the set-up link.",
+    "description": "Shown on an account's page when it holds no sign-in method."
+  },
+  "admin.users.method.password": {
+    "message": "Password",
+    "description": "A sign-in method: a password."
+  },
+  "admin.users.method.webauthn": {
+    "message": "Passkey",
+    "description": "A sign-in method: a passkey."
+  },
+  "admin.users.method.totp": {
+    "message": "Authenticator app",
+    "description": "A sign-in method: one-time codes from an authenticator app."
+  },
+  "admin.users.method.added": {
+    "message": "Added {time}",
+    "description": "When a sign-in method was added. {time} is a date and time in UTC."
+  },
+  "admin.users.method.primary": {
+    "message": "The account's first",
+    "description": "Said of the sign-in method that created the account."
+  },
+  "admin.users.method.disabled": {
+    "message": "Disabled",
+    "description": "Said of a sign-in method that is turned off, such as a password disabled after too many failures."
+  },
+  "admin.users.invitation": {
+    "message": "Set-up link",
+    "description": "The label of where an account's set-up or reset link stands."
+  },
+  "admin.users.invitation.pending": {
+    "message": "Sent, good until {time}",
+    "description": "A set-up link not used yet. {time} is when it stops working, in UTC."
+  },
+  "admin.users.invitation.used": {
+    "message": "Used {time}",
+    "description": "A set-up link that was used. {time} is when, in UTC."
+  },
+  "admin.users.invitation.expired": {
+    "message": "Expired {time}",
+    "description": "A set-up link that ran out unused. {time} is when, in UTC."
+  },
+  "admin.users.invitation.address": {
+    "message": "Set-up link sent to",
+    "description": "The label of the address an account's set-up link went to."
+  },
+  "admin.users.invitation.password-address": {
+    "message": "The address of the account's password",
+    "description": "Where a reset link went when the account's password has an address."
+  },
+  "admin.users.invitation.copied": {
+    "message": "Copied by an admin, not mailed",
+    "description": "Where a set-up link went when an admin copied it rather than mail it."
+  },
+  "admin.users.created": {
+    "message": "Created",
+    "description": "The label of when an account was created."
+  },
+  "admin.users.last-sign-in": {
+    "message": "Last signed in",
+    "description": "The label of when an account last signed in."
+  },
+  "admin.users.never": {
+    "message": "Never",
+    "description": "Said of an account that has never signed in."
+  },
+  "admin.users.no": {
+    "message": "No",
+    "description": "A plain no."
+  },
+  "admin.users.operator-verified": {
+    "message": "Verified by an operator",
+    "description": "The label of when an operator verified the account."
+  },
+  "admin.users.recovery-codes": {
+    "message": "Recovery codes",
+    "description": "The label of an account's recovery codes."
+  },
+  "admin.users.recovery-codes.value": {
+    "message": "{count, plural, one {# unused code} other {# unused codes}}, issued {time}",
+    "description": "How many of an account's recovery codes are unused, and when they were issued. {time} is a date and time in UTC."
+  },
+  "admin.users.invite.open": {
+    "message": "Invite a user",
+    "description": "The button that opens the form of a new account."
+  },
+  "admin.users.invite.heading": {
+    "message": "Invite a user",
+    "description": "The heading of the form of a new account."
+  },
+  "admin.users.invite.body": {
+    "message": "The account is created with no password and no sign-in method. With a contact address, one set-up link is mailed to that address alone, good once for 72 hours. Without one, no mail is sent, as for an account that will sign in with a passkey alone.",
+    "description": "What inviting a user does, above its form."
+  },
+  "admin.users.field.first-name": {
+    "message": "First name",
+    "description": "The label of an account's first name."
+  },
+  "admin.users.field.last-name": {
+    "message": "Last name",
+    "description": "The label of an account's last name."
+  },
+  "admin.users.field.email": {
+    "message": "Contact address (optional)",
+    "description": "The label of the address a new account's set-up link is mailed to."
+  },
+  "admin.users.field.email-help": {
+    "message": "The set-up link goes to this address and to no other. No account is matched or merged by it.",
+    "description": "Help under the contact address of a new account."
+  },
+  "admin.users.field.email-invalid": {
+    "message": "Enter an email address, or leave the field empty.",
+    "description": "The error of the contact address field when it holds no email address."
+  },
+  "admin.users.invite.review": {
+    "message": "Review the invitation",
+    "description": "The heading of the review of a new account, before it is created."
+  },
+  "admin.users.diff.account": {
+    "message": "Account",
+    "description": "The label of the account in the review of a change."
+  },
+  "admin.users.diff.address": {
+    "message": "Contact address",
+    "description": "The label of a new account's contact address in the review."
+  },
+  "admin.users.diff.setup": {
+    "message": "Set-up link",
+    "description": "The label of what happens to a new account's set-up link, in the review."
+  },
+  "admin.users.new-account": {
+    "message": "A new account, with no password",
+    "description": "What the review of an invitation creates."
+  },
+  "admin.users.setup.mailed": {
+    "message": "Mailed to {address}, good once for 72 hours",
+    "description": "What happens to a new account's set-up link when it has a contact address. {address} is that address."
+  },
+  "admin.users.setup.none": {
+    "message": "None: no mail is sent",
+    "description": "What happens to a new account's set-up link when it has no contact address."
+  },
+  "admin.users.invited": {
+    "message": "{person} was invited: the account was created with no password.",
+    "description": "Said once a new account was created. {person} is its name, or its address or id when it has no name."
+  },
+  "admin.users.invited.mailed": {
+    "message": "A set-up link was mailed to {address}. It is good once, for 72 hours.",
+    "description": "Said once a new account with a contact address was created. {address} is that address."
+  },
+  "admin.users.invited.no-mail": {
+    "message": "No mail was sent: the account has no contact address.",
+    "description": "Said once a new account with no contact address was created."
+  },
+  "admin.users.open-account": {
+    "message": "Open the account",
+    "description": "A link to a new account's page."
+  },
+  "admin.users.account.title": {
+    "message": "Account",
+    "description": "The title of an account's page."
+  },
+  "admin.users.account.body": {
+    "message": "An account of {realm}, created {time}.",
+    "description": "The introduction of an account's page. {realm} is the realm's name, {time} a date and time in UTC."
+  },
+  "admin.users.back": {
+    "message": "All users",
+    "description": "A link back to the list of accounts."
+  },
+  "admin.users.not-found.heading": {
+    "message": "No such account",
+    "description": "The heading of an account's page when the realm holds no account with its id."
+  },
+  "admin.users.not-found.body": {
+    "message": "{realm} holds no account with this id. It may have been deleted, or it is another realm's.",
+    "description": "Shown when the realm holds no account with the page's id. {realm} is the realm's name."
+  },
+  "admin.users.details": {
+    "message": "Details",
+    "description": "The heading of an account's facts on its page."
+  },
+  "admin.users.service-account.notice": {
+    "message": "This account belongs to a service account: no admin edits, disables or deletes it here.",
+    "description": "Shown on the page of a service account's account."
+  },
+  "admin.users.stale": {
+    "message": "The page holds no version of this account, so it changes nothing. Load the page again.",
+    "description": "Shown when the admin API gave no version of the account, which every change names."
+  },
+  "admin.users.moved": {
+    "message": "The account changed since this page loaded, so the change was not made. Load the page again to see the account as it is now, then make the change again.",
+    "description": "Shown on an account's page when the admin API refused a change because it named an older version of the account."
+  },
+  "admin.users.moved-action": {
+    "message": "Load the page again",
+    "description": "The link, after admin.users.moved, that loads the account's page again."
+  },
+  "admin.users.attributes.heading": {
+    "message": "Attributes",
+    "description": "The heading of an account's attributes."
+  },
+  "admin.users.attributes.body": {
+    "message": "What upstream providers, wallets and the account itself wrote. They are read-only here until the realm's profile schema says which an admin edits.",
+    "description": "The introduction of an account's attributes."
+  },
+  "admin.users.attributes.none": {
+    "message": "No attributes.",
+    "description": "Shown when an account holds no attribute."
+  },
+  "admin.users.attribute.source": {
+    "message": "Written by {label}",
+    "description": "What wrote an attribute. {label} is its source, such as an upstream provider's id."
+  },
+  "admin.users.attribute.verified": {
+    "message": "Written by {label}, verified",
+    "description": "What wrote a verified attribute. {label} is its source."
+  },
+  "admin.users.profile.heading": {
+    "message": "Profile",
+    "description": "The heading of the form of an account's fixed profile fields."
+  },
+  "admin.users.profile.body": {
+    "message": "The account's first and last name. An empty field clears the name.",
+    "description": "The introduction of the profile form."
+  },
+  "admin.users.profile.review": {
+    "message": "Review the profile change",
+    "description": "The heading of the review of a change of an account's names."
+  },
+  "admin.users.access.heading": {
+    "message": "Access",
+    "description": "The heading of the account's enabled switch."
+  },
+  "admin.users.switch": {
+    "message": "Enabled",
+    "description": "The label of the switch that says whether the account may sign in."
+  },
+  "admin.users.switch.on": {
+    "message": "The account may sign in. Turning it off ends its sessions and revokes its refresh tokens at once; turning it on again takes a fresh passkey and an approval.",
+    "description": "Help under the enabled switch of an enabled account."
+  },
+  "admin.users.switch.off": {
+    "message": "The account may not sign in. Turning it on takes a fresh passkey and an approval, and what it was issued before stays refused.",
+    "description": "Help under the enabled switch of a disabled account."
+  },
+  "admin.users.disable.review": {
+    "message": "Review disabling the account",
+    "description": "The heading of the review of disabling an account."
+  },
+  "admin.users.enable.review": {
+    "message": "Review enabling the account",
+    "description": "The heading of the review of enabling an account."
+  },
+  "admin.users.delete.heading": {
+    "message": "Delete the account",
+    "description": "The heading of the part of an account's page that deletes it."
+  },
+  "admin.users.delete.body": {
+    "message": "Deleting is immediate and cannot be undone: the account's sign-in methods, recovery codes, consents, attributes and upstream links are removed, and every session it holds ends.",
+    "description": "What deleting an account does."
+  },
+  "admin.users.delete.open": {
+    "message": "Delete the account",
+    "description": "The button that opens the typed confirmation of deleting an account."
+  },
+  "admin.users.delete.confirm-title": {
+    "message": "Delete {person}?",
+    "description": "The title of the typed confirmation of deleting an account. {person} is its name, or its address or id."
+  },
+  "admin.users.delete.confirm": {
+    "message": "Review the deletion",
+    "description": "The confirm button of the typed confirmation: it opens the review of the deletion."
+  },
+  "admin.users.delete.review": {
+    "message": "Review the deletion",
+    "description": "The heading of the review of deleting an account."
+  },
+  "admin.users.done.updated": {
+    "message": "The profile was saved.",
+    "description": "Said once an account's names were changed."
+  },
+  "admin.users.done.disabled": {
+    "message": "The account was disabled: its sessions ended and its refresh tokens were revoked.",
+    "description": "Said once an account was disabled."
+  },
+  "admin.users.done.enabled": {
+    "message": "The account was enabled. What it was issued before it was disabled stays refused.",
+    "description": "Said once an account was enabled."
+  },
+  "admin.users.done.deleted": {
+    "message": "The account was deleted.",
+    "description": "Said once an account was deleted."
+  },
+  "admin.users.tabs": {
+    "message": "The account",
+    "description": "The accessible name of the tabs of an account's page in the admin console (#682): its overview and its credentials."
+  },
+  "admin.users.tab.overview": {
+    "message": "Overview",
+    "description": "The tab of an account's page with its facts, attributes, names, switch and deletion."
+  },
+  "admin.users.tab.credentials": {
+    "message": "Credentials",
+    "description": "The tab of an account's page with how it signs in and recovers, and the changes of each (#682)."
+  },
+  "admin.users.tab.roles": {
+    "message": "Roles",
+    "description": "The tab of an account's page with every role it holds, directly or through a group, and the assignment and removal of its direct roles (#683)."
+  },
+  "admin.users.tab.groups": {
+    "message": "Groups",
+    "description": "The tab of an account's page with the groups it belongs to, and joining and leaving one (#683)."
+  },
+  "admin.users.credentials.methods-body": {
+    "message": "Remove a passkey or the authenticator app the person lost, or unlink an upstream or wallet account. An admin never sets or removes a password: send or copy a reset link instead. Each removal ends every session of the account, and the person is told.",
+    "description": "The introduction of the sign-in methods on an account's credentials tab."
+  },
+  "admin.users.credentials.remove": {
+    "message": "Remove",
+    "description": "The button that removes one of an account's credentials, after a confirmation and its diff."
+  },
+  "admin.users.credentials.unlink": {
+    "message": "Unlink",
+    "description": "The button that unlinks an upstream, wallet or enterprise account from an account, after a confirmation and its diff."
+  },
+  "admin.users.credentials.passkey.remove-label": {
+    "message": "Remove the passkey added {time}",
+    "description": "The accessible name of the button that removes a passkey: which one, by when it was added. {time} is a date and time in UTC."
+  },
+  "admin.users.credentials.passkey.confirm-title": {
+    "message": "Remove this passkey?",
+    "description": "The title of the dialog that asks the admin to confirm the removal of a passkey."
+  },
+  "admin.users.credentials.passkey.effect": {
+    "message": "The passkey no longer signs in. Every session of the account ends, and the person is told at the account's contact address.",
+    "description": "What removing a passkey does: said in its confirmation and above its diff."
+  },
+  "admin.users.credentials.passkey.review": {
+    "message": "Remove a passkey",
+    "description": "The heading of the review of a passkey's removal."
+  },
+  "admin.users.credentials.totp.remove-label": {
+    "message": "Remove the authenticator app",
+    "description": "The accessible name of the button that removes the account's authenticator app (TOTP)."
+  },
+  "admin.users.credentials.totp.confirm-title": {
+    "message": "Remove the authenticator app?",
+    "description": "The title of the dialog that asks the admin to confirm the removal of the authenticator app."
+  },
+  "admin.users.credentials.totp.effect": {
+    "message": "The authenticator app no longer proves the account's second factor. Every session of the account ends, and the person is told at the account's contact address.",
+    "description": "What removing the authenticator app does: said in its confirmation and above its diff."
+  },
+  "admin.users.credentials.totp.review": {
+    "message": "Remove the authenticator app",
+    "description": "The heading of the review of the authenticator app's removal."
+  },
+  "admin.users.credentials.linked.name": {
+    "message": "Linked account ({label})",
+    "description": "A linked upstream or wallet account among the sign-in methods. {label} is its provider type, such as oidc_acme."
+  },
+  "admin.users.credentials.linked.field": {
+    "message": "Linked account",
+    "description": "The label of a linked upstream or wallet account in a diff."
+  },
+  "admin.users.credentials.linked.unlink-label": {
+    "message": "Unlink the account linked through {label}",
+    "description": "The accessible name of the button that unlinks an upstream or wallet account. {label} is its provider type."
+  },
+  "admin.users.credentials.linked.confirm-title": {
+    "message": "Unlink the account linked through {label}?",
+    "description": "The title of the dialog that asks the admin to confirm unlinking an upstream or wallet account. {label} is its provider type."
+  },
+  "admin.users.credentials.linked.effect": {
+    "message": "The account no longer signs in through it. Every session of the account ends, and the person is told at the account's contact address. Only the person links it again, by signing in to this account.",
+    "description": "What unlinking an upstream or wallet account does: said in its confirmation and above its diff."
+  },
+  "admin.users.credentials.linked.review": {
+    "message": "Unlink an upstream or wallet account",
+    "description": "The heading of the review of unlinking an upstream or wallet account."
+  },
+  "admin.users.credentials.codes.none": {
+    "message": "The account holds no recovery codes.",
+    "description": "Said on the credentials tab of an account that holds none."
+  },
+  "admin.users.credentials.codes.remove": {
+    "message": "Remove the recovery codes",
+    "description": "The button that removes an account's recovery codes, after a confirmation and its diff."
+  },
+  "admin.users.credentials.codes.confirm-title": {
+    "message": "Remove the recovery codes?",
+    "description": "The title of the dialog that asks the admin to confirm the removal of the recovery codes."
+  },
+  "admin.users.credentials.codes.effect": {
+    "message": "None of the codes signs in or recovers the account any more. Every session of the account ends, and the person is told at the account's contact address.",
+    "description": "What removing the recovery codes does: said in its confirmation and above its diff."
+  },
+  "admin.users.credentials.codes.review": {
+    "message": "Remove the recovery codes",
+    "description": "The heading of the review of the recovery codes' removal."
+  },
+  "admin.users.link.heading": {
+    "message": "Set-up or reset link",
+    "description": "The heading of the section of an account's credentials tab about its one-time link."
+  },
+  "admin.users.link.body-reset": {
+    "message": "A reset link lets the person choose a new password. Mail it to the account's own contact address, or copy a one-time link to hand over yourself. A new link replaces the earlier one.",
+    "description": "The introduction of the link section for an account with a password."
+  },
+  "admin.users.link.body-setup": {
+    "message": "A set-up link lets the person choose how the account signs in. Mail it to the account's own contact address, or copy a one-time link to hand over yourself. A new link replaces the earlier one.",
+    "description": "The introduction of the link section for an account with no password."
+  },
+  "admin.users.link.field": {
+    "message": "Link",
+    "description": "The label of the account's current link, and of the link in a diff."
+  },
+  "admin.users.link.none": {
+    "message": "None",
+    "description": "Said when the account has no set-up or reset link."
+  },
+  "admin.users.link.delivery": {
+    "message": "Went to",
+    "description": "The label of where the account's current link went: an address, or copied by an admin."
+  },
+  "admin.users.link.disabled": {
+    "message": "The account is disabled: enable it before it gets a link.",
+    "description": "Said instead of the link actions on a disabled account."
+  },
+  "admin.users.link.send.open": {
+    "message": "Mail a link",
+    "description": "The button that reviews mailing a set-up or reset link to the account's contact address."
+  },
+  "admin.users.link.send.help": {
+    "message": "It goes to {address}, the account's contact address, and nowhere else.",
+    "description": "The help of the mail button. {address} is the account's contact address."
+  },
+  "admin.users.link.send.no-address": {
+    "message": "The account has no contact address: copy a link instead, or give it an address below.",
+    "description": "The help of the mail button when the account has no contact address."
+  },
+  "admin.users.link.send.stronger-factor": {
+    "message": "The account holds a passkey or an authenticator app, and a mailed reset link does not replace a password that another factor guards: copy a one-time link and hand it to the person instead.",
+    "description": "The help of the mail button, disabled, on an account with a password and a passkey or an authenticator app: the auth server refuses a mailed reset link for it."
+  },
+  "admin.users.link.send.holds-credential": {
+    "message": "The account already signs in without a password, and a mailed set-up link adds nothing to it: copy a one-time link and hand it to the person instead.",
+    "description": "The help of the mail button, disabled, on an account with no password that holds another credential: the admin API mails no set-up link to it."
+  },
+  "admin.users.link.send.review": {
+    "message": "Mail a link",
+    "description": "The heading of the review of mailing a link."
+  },
+  "admin.users.link.send.after": {
+    "message": "Mailed to {address}",
+    "description": "The link after it was mailed, in a diff. {address} is the account's contact address."
+  },
+  "admin.users.link.send.effect-reset": {
+    "message": "A reset link goes to the account's contact address. Any earlier link stops working.",
+    "description": "What mailing a link does to an account with a password: said above its diff."
+  },
+  "admin.users.link.send.effect-setup": {
+    "message": "A set-up link goes to the account's contact address. Any earlier link stops working.",
+    "description": "What mailing a link does to an account with no password: said above its diff."
+  },
+  "admin.users.link.copy.minutes": {
+    "message": "Copied link valid for (minutes)",
+    "description": "The label of the field that sets how long a copied link works."
+  },
+  "admin.users.link.copy.help": {
+    "message": "From 5 minutes to a day. The link is shown to you once, after the approval.",
+    "description": "The help of the minutes field."
+  },
+  "admin.users.link.copy.minutes-invalid": {
+    "message": "Enter a whole number of minutes from {min} to {max}.",
+    "description": "Said when the minutes field holds anything else. {min} and {max} are numbers."
+  },
+  "admin.users.link.copy.open": {
+    "message": "Copy a one-time link",
+    "description": "The button that reviews copying a one-time set-up or reset link."
+  },
+  "admin.users.link.copy.review": {
+    "message": "Copy a one-time link",
+    "description": "The heading of the review of copying a link."
+  },
+  "admin.users.link.copy.after": {
+    "message": "Shown to you once, valid for {minutes} minutes",
+    "description": "The link after it was copied, in a diff. {minutes} is a number."
+  },
+  "admin.users.link.copy.effect": {
+    "message": "Whoever opens the link chooses how the account signs in, so hand it only to the person. Any earlier link stops working, and the person is told at the account's contact address.",
+    "description": "What copying a link does: said above its diff."
+  },
+  "admin.users.link.copied": {
+    "message": "Here is the one-time link. It is shown only now: copy it and hand it to the person.",
+    "description": "Said once a copied link ran, above the link."
+  },
+  "admin.users.link.copied-label": {
+    "message": "One-time link",
+    "description": "The label of the copied link, and the name of its copy button."
+  },
+  "admin.users.link.copied-expires": {
+    "message": "It works once, until {time} (UTC).",
+    "description": "Until when the copied link works. {time} is a date and time in UTC."
+  },
+  "admin.users.link.copied-done": {
+    "message": "Done",
+    "description": "The button that closes the copied link: the page loads again, and the link is gone from it."
+  },
+  "admin.users.address.heading": {
+    "message": "Email address",
+    "description": "The heading of the section of an account's credentials tab about its address."
+  },
+  "admin.users.address.body-password": {
+    "message": "The address the password signs in with, and where reset links go. A change needs an approval; the new address is unconfirmed until its mailbox proves it, and the old address is told.",
+    "description": "The introduction of the address section for an account with a password."
+  },
+  "admin.users.address.body-contact": {
+    "message": "The contact address, where the set-up link goes. A change needs an approval; a new set-up link goes to the new address, and the old address is told.",
+    "description": "The introduction of the address section for an account with no password."
+  },
+  "admin.users.address.field": {
+    "message": "Contact address",
+    "description": "The label of the account's contact address, and of the address in a diff."
+  },
+  "admin.users.address.none": {
+    "message": "None",
+    "description": "Said when the account has no contact address."
+  },
+  "admin.users.address.new": {
+    "message": "New address",
+    "description": "The label of the field of the new address."
+  },
+  "admin.users.address.invalid": {
+    "message": "Enter an email address.",
+    "description": "Said when the new address field holds no email address."
+  },
+  "admin.users.address.same": {
+    "message": "This is the account's address already.",
+    "description": "Said when the new address is the one the account holds."
+  },
+  "admin.users.address.review": {
+    "message": "Change the email address",
+    "description": "The heading of the review of an address change."
+  },
+  "admin.users.address.effect-password": {
+    "message": "The password signs in with the new address from then on. Any set-up or reset link and every sign-in in progress stop working, and the old address is told.",
+    "description": "What an address change does to an account with a password: said above its diff."
+  },
+  "admin.users.address.effect-contact": {
+    "message": "A new set-up link goes to the new address, and the earlier one stops working. The old address is told.",
+    "description": "What an address change does to an account with no password: said above its diff."
+  },
+  "admin.users.credentials.subjects.heading": {
+    "message": "Enterprise subjects",
+    "description": "The heading of the section of an account's credentials tab about its enterprise ID-JAG subjects (#432)."
+  },
+  "admin.users.credentials.subjects.body": {
+    "message": "An enterprise identity provider names the person by a subject. Linked here, the provider's identity assertions (ID-JAG) obtain tokens for this account. It is the one link an admin makes, and only for an issuer the server trusts.",
+    "description": "The introduction of the enterprise subjects section."
+  },
+  "admin.users.credentials.subjects.none": {
+    "message": "No enterprise subject is linked.",
+    "description": "Said when the account has no enterprise subject."
+  },
+  "admin.users.credentials.subject.value": {
+    "message": "{subject} at {issuerUrl}",
+    "description": "An enterprise subject: its subject at its issuer. {subject} is the subject; {issuerUrl} is the issuer's URL."
+  },
+  "admin.users.credentials.subject.field": {
+    "message": "Enterprise subject",
+    "description": "The label of an enterprise subject in a diff."
+  },
+  "admin.users.credentials.subject.unlink-label": {
+    "message": "Unlink the enterprise subject {subject} of {issuer}",
+    "description": "The accessible name of the button that unlinks an enterprise subject. {subject} is the subject, {issuer} its identity provider's issuer, so that two subjects of the same name read apart."
+  },
+  "admin.users.credentials.subject.confirm-title": {
+    "message": "Unlink this enterprise subject?",
+    "description": "The title of the dialog that asks the admin to confirm unlinking an enterprise subject."
+  },
+  "admin.users.credentials.subject.unlink-effect": {
+    "message": "The provider's assertions for this subject no longer obtain tokens for the account.",
+    "description": "What unlinking an enterprise subject does: said in its confirmation and above its diff."
+  },
+  "admin.users.credentials.subject.unlink-review": {
+    "message": "Unlink an enterprise subject",
+    "description": "The heading of the review of unlinking an enterprise subject."
+  },
+  "admin.users.credentials.subject.invitation-open": {
+    "message": "The account's mailed set-up link is still open: a subject is linked once the person has used it or it has expired, or after you copy a link instead.",
+    "description": "Said instead of the form that links an enterprise subject, on an account whose mailed invitation is open: the admin API refuses the link then."
+  },
+  "admin.users.credentials.subject.link-heading": {
+    "message": "Link an enterprise subject",
+    "description": "The heading of the form that links an enterprise subject."
+  },
+  "admin.users.credentials.subject.issuer": {
+    "message": "Issuer",
+    "description": "The label of the field of the enterprise identity provider's issuer."
+  },
+  "admin.users.credentials.subject.issuer-help": {
+    "message": "The provider's issuer URL, as the server's trusted issuers list it.",
+    "description": "The help of the issuer field."
+  },
+  "admin.users.credentials.subject.subject": {
+    "message": "Subject",
+    "description": "The label of the field of the subject the provider names the person by."
+  },
+  "admin.users.credentials.subject.issuer-invalid": {
+    "message": "Enter the issuer's URL, starting with https://.",
+    "description": "Said when the issuer field holds no URL."
+  },
+  "admin.users.credentials.subject.subject-invalid": {
+    "message": "Enter the subject, on one line, of at most 255 characters.",
+    "description": "Said when the subject field is empty or holds what no subject holds."
+  },
+  "admin.users.credentials.subject.link-review": {
+    "message": "Link an enterprise subject",
+    "description": "The heading of the review of linking an enterprise subject."
+  },
+  "admin.users.credentials.subject.link-effect": {
+    "message": "The provider's assertions for this subject obtain tokens for the account from then on.",
+    "description": "What linking an enterprise subject does: said above its diff."
+  },
+  "admin.users.done.link-sent": {
+    "message": "A link was mailed to the account's contact address.",
+    "description": "Said once a set-up or reset link was mailed."
+  },
+  "admin.users.done.link-copied": {
+    "message": "The link was copied. It is not shown again.",
+    "description": "Said once the admin closed a copied link."
+  },
+  "admin.users.done.address-changed": {
+    "message": "The email address was changed, and the old address was told.",
+    "description": "Said once the account's address was changed."
+  },
+  "admin.users.done.passkey-removed": {
+    "message": "The passkey was removed.",
+    "description": "Said once a passkey was removed."
+  },
+  "admin.users.done.totp-removed": {
+    "message": "The authenticator app was removed.",
+    "description": "Said once the authenticator app was removed."
+  },
+  "admin.users.done.recovery-codes-removed": {
+    "message": "The recovery codes were removed.",
+    "description": "Said once the recovery codes were removed."
+  },
+  "admin.users.done.account-unlinked": {
+    "message": "The linked account was unlinked.",
+    "description": "Said once an upstream or wallet account was unlinked."
+  },
+  "admin.users.done.subject-linked": {
+    "message": "The enterprise subject was linked.",
+    "description": "Said once an enterprise subject was linked."
+  },
+  "admin.users.done.subject-unlinked": {
+    "message": "The enterprise subject was unlinked.",
+    "description": "Said once an enterprise subject was unlinked."
+  },
+  "admin.users.done.role-assigned": {
+    "message": "The role was assigned.",
+    "description": "Said once a role was assigned to the account directly."
+  },
+  "admin.users.done.role-removed": {
+    "message": "The role was removed.",
+    "description": "Said once a role the account held directly was removed."
+  },
+  "admin.users.done.group-joined": {
+    "message": "The account was added to the group.",
+    "description": "Said once the account was added to a group."
+  },
+  "admin.users.done.group-left": {
+    "message": "The account was taken out of the group.",
+    "description": "Said once the account was taken out of a group."
+  },
+  "admin.realm-roles.title": {
+    "message": "Roles",
+    "description": "The title of the roles page (#683)."
+  },
+  "admin.realm-roles.heading": {
+    "message": "Roles",
+    "description": "The heading of the roles page."
+  },
+  "admin.realm-roles.body": {
+    "message": "The roles of {realm}: realm roles, and client roles, each of one client. A role reaches a token only through a mapper. No role holds another.",
+    "description": "Under the heading of the roles page. {realm} is the realm's name."
+  },
+  "admin.realm-roles.refused": {
+    "message": "Your role does not let you see this realm's roles.",
+    "description": "Shown when the admin API refuses the role list, or one role, to the signed-in admin."
+  },
+  "admin.realm-roles.list": {
+    "message": "Roles of this realm",
+    "description": "The heading of the list of the realm's roles."
+  },
+  "admin.realm-roles.empty.heading": {
+    "message": "No roles yet",
+    "description": "The heading shown when the realm has no role."
+  },
+  "admin.realm-roles.empty.body": {
+    "message": "{realm} has no roles yet. Create one, then assign it to an account or make a group carry it.",
+    "description": "Shown when the realm has no role. {realm} is the realm's name."
+  },
+  "admin.realm-roles.empty.page": {
+    "message": "No roles on this page.",
+    "description": "Shown when a page of the role list holds no role."
+  },
+  "admin.realm-roles.empty.filtered": {
+    "message": "The client {client} has no roles.",
+    "description": "Shown when the client filter finds no role. {client} is the client_id the admin typed."
+  },
+  "admin.realm-roles.filter.label": {
+    "message": "Filter the roles",
+    "description": "The accessible name of the role list's filter form."
+  },
+  "admin.realm-roles.filter.client": {
+    "message": "Client",
+    "description": "The label of the role list's client filter."
+  },
+  "admin.realm-roles.filter.help": {
+    "message": "A client_id: only that client's roles are shown. Leave it empty for every role.",
+    "description": "The help of the role list's client filter."
+  },
+  "admin.realm-roles.filter.submit": {
+    "message": "Show roles",
+    "description": "The button that applies the role list's client filter."
+  },
+  "admin.realm-roles.filter.clear": {
+    "message": "Show every role",
+    "description": "The link that clears the role list's client filter."
+  },
+  "admin.realm-roles.field.id": {
+    "message": "Role ID",
+    "description": "A role's id."
+  },
+  "admin.realm-roles.field.name": {
+    "message": "Name",
+    "description": "A role's name."
+  },
+  "admin.realm-roles.field.kind": {
+    "message": "Kind",
+    "description": "Whether a role is a realm role or a client role."
+  },
+  "admin.realm-roles.field.client": {
+    "message": "Client",
+    "description": "The client_id of a client role's client."
+  },
+  "admin.realm-roles.field.description": {
+    "message": "Description",
+    "description": "A role's or a group's description, shown to admins only."
+  },
+  "admin.realm-roles.field.created": {
+    "message": "Created",
+    "description": "When the role was created."
+  },
+  "admin.realm-roles.field.updated": {
+    "message": "Last changed",
+    "description": "When the role last changed."
+  },
+  "admin.realm-roles.description.none": {
+    "message": "No description",
+    "description": "Shown in place of a role's or a group's description when it has none."
+  },
+  "admin.realm-roles.kind.realm": {
+    "message": "Realm role",
+    "description": "A role of the realm, of no client."
+  },
+  "admin.realm-roles.kind.client": {
+    "message": "Client role of {client}",
+    "description": "A role of one client. {client} is its client_id."
+  },
+  "admin.realm-roles.kind.client-option": {
+    "message": "Client role",
+    "description": "The choice of a client role in the new role's form."
+  },
+  "admin.realm-roles.kind-help": {
+    "message": "A client role is a role of one client of the realm, and keeps that client. The client cannot change later.",
+    "description": "The help of the kind choice in the new role's form."
+  },
+  "admin.realm-roles.client-role-label": {
+    "message": "{role} (client role of {client})",
+    "description": "How a client role is named among others. {role} is its name, {client} its client_id."
+  },
+  "admin.realm-roles.name-help": {
+    "message": "Letters, digits, dots, underscores, colons and hyphens, up to 100, starting with a letter or a digit. A mapper may carry the name into tokens.",
+    "description": "The help of a role's name field."
+  },
+  "admin.realm-roles.name-invalid": {
+    "message": "Enter a name of letters, digits, dots, underscores, colons and hyphens, up to 100, that starts with a letter or a digit.",
+    "description": "Shown when a role's name is one the admin API would refuse."
+  },
+  "admin.realm-roles.description-help": {
+    "message": "One line, up to 500 characters, for admins. It never reaches a token.",
+    "description": "The help of a role's description field."
+  },
+  "admin.realm-roles.description-invalid": {
+    "message": "Enter one line of up to 500 characters, without control characters.",
+    "description": "Shown when a role's or a group's description is one the admin API would refuse."
+  },
+  "admin.realm-roles.client-help": {
+    "message": "The client_id of a client of this realm that its realm file names.",
+    "description": "The help of the new client role's client field."
+  },
+  "admin.realm-roles.client-invalid": {
+    "message": "Enter the client_id of a client of this realm.",
+    "description": "Shown when the new client role's client field is empty or holds a value the admin API would refuse."
+  },
+  "admin.realm-roles.create.open": {
+    "message": "New role",
+    "description": "The button that opens the new role's form."
+  },
+  "admin.realm-roles.create.heading": {
+    "message": "New role",
+    "description": "The heading of the new role's form."
+  },
+  "admin.realm-roles.create.review": {
+    "message": "Review the new role",
+    "description": "The heading of the new role's review."
+  },
+  "admin.realm-roles.create.effect": {
+    "message": "No account holds the new role yet, so it changes no token. Assigning it is a change of its own, with an approval.",
+    "description": "Above the new role's diff: what creating a role does."
+  },
+  "admin.realm-roles.back": {
+    "message": "Back to the roles",
+    "description": "The link from a role's page back to the role list."
+  },
+  "admin.realm-roles.role.title": {
+    "message": "Role",
+    "description": "The title of a role's page."
+  },
+  "admin.realm-roles.role.body": {
+    "message": "A role of {realm}. Each change here needs an approval.",
+    "description": "Under the heading of a role's page. {realm} is the realm's name."
+  },
+  "admin.realm-roles.not-found.heading": {
+    "message": "No such role",
+    "description": "The heading shown when the realm holds no role with the page's id."
+  },
+  "admin.realm-roles.not-found.body": {
+    "message": "{realm} has no role with this ID. It may have been deleted.",
+    "description": "Shown when the realm holds no role with the page's id. {realm} is the realm's name."
+  },
+  "admin.realm-roles.details": {
+    "message": "Details",
+    "description": "The heading of a role's facts."
+  },
+  "admin.realm-roles.holders": {
+    "message": "Accounts that hold this role directly",
+    "description": "The link from a realm role's page to the accounts that hold it directly."
+  },
+  "admin.realm-roles.stale": {
+    "message": "The page holds no version of this role, so it changes nothing. Load the page again.",
+    "description": "Shown when the admin API gave no version of the role, which every change names."
+  },
+  "admin.realm-roles.moved": {
+    "message": "The role changed since this page loaded, so the change was not made. Load the page again to see the role as it is now, then make the change again.",
+    "description": "Shown on a role's page when the admin API refused a change because it named an older version of the role."
+  },
+  "admin.realm-roles.update.heading": {
+    "message": "Change the role",
+    "description": "The heading of a role's form on its page."
+  },
+  "admin.realm-roles.update.review": {
+    "message": "Review the change of the role",
+    "description": "The heading of a role's change review."
+  },
+  "admin.realm-roles.update.rename-effect": {
+    "message": "A role reaches a token only through a mapper. Where one carries this role, tokens issued after the rename carry the new name; tokens issued before keep the old one.",
+    "description": "Above the diff of a role's renaming."
+  },
+  "admin.realm-roles.delete.heading": {
+    "message": "Delete the role",
+    "description": "The heading of a role's deletion."
+  },
+  "admin.realm-roles.delete.body": {
+    "message": "Deleting the role takes it from every account that holds it and every group that carries it. It cannot be undone.",
+    "description": "What deleting a role does, on its page, in its confirmation and above its diff."
+  },
+  "admin.realm-roles.delete.open": {
+    "message": "Delete role",
+    "description": "The button that opens a role's deletion."
+  },
+  "admin.realm-roles.delete.confirm-title": {
+    "message": "Delete the role {role}?",
+    "description": "The title of a role's deletion confirmation. {role} is its name."
+  },
+  "admin.realm-roles.delete.confirm": {
+    "message": "Review the deletion",
+    "description": "The button that confirms a role's deletion and opens its diff."
+  },
+  "admin.realm-roles.delete.review": {
+    "message": "Review the deletion of the role",
+    "description": "The heading of a role's deletion review."
+  },
+  "admin.realm-roles.diff.role": {
+    "message": "Role",
+    "description": "The diff's row of a deleted role."
+  },
+  "admin.realm-roles.done.created": {
+    "message": "The role was created.",
+    "description": "Said once a role was created."
+  },
+  "admin.realm-roles.done.updated": {
+    "message": "The role was changed.",
+    "description": "Said once a role was changed."
+  },
+  "admin.realm-roles.done.deleted": {
+    "message": "The role was deleted.",
+    "description": "Said once a role was deleted."
+  },
+  "admin.groups.title": {
+    "message": "Groups",
+    "description": "The title of the groups page (#683)."
+  },
+  "admin.groups.heading": {
+    "message": "Groups",
+    "description": "The heading of the groups page."
+  },
+  "admin.groups.body": {
+    "message": "The groups of {realm}. Every member of a group holds the roles it carries. Groups are flat: no group holds another.",
+    "description": "Under the heading of the groups page. {realm} is the realm's name."
+  },
+  "admin.groups.refused": {
+    "message": "Your role does not let you see this realm's groups.",
+    "description": "Shown when the admin API refuses the group list, or one group, to the signed-in admin."
+  },
+  "admin.groups.list": {
+    "message": "Groups of this realm",
+    "description": "The heading of the list of the realm's groups."
+  },
+  "admin.groups.empty.heading": {
+    "message": "No groups yet",
+    "description": "The heading shown when the realm has no group."
+  },
+  "admin.groups.empty.body": {
+    "message": "{realm} has no groups yet. Create one, make it carry roles, then add accounts to it.",
+    "description": "Shown when the realm has no group. {realm} is the realm's name."
+  },
+  "admin.groups.empty.page": {
+    "message": "No groups on this page.",
+    "description": "Shown when a page of the group list holds no group."
+  },
+  "admin.groups.field.id": {
+    "message": "Group ID",
+    "description": "A group's id."
+  },
+  "admin.groups.field.name": {
+    "message": "Name",
+    "description": "A group's name."
+  },
+  "admin.groups.field.description": {
+    "message": "Description",
+    "description": "A group's description, shown to admins only."
+  },
+  "admin.groups.field.default": {
+    "message": "Default group",
+    "description": "Whether every account created in the realm joins the group."
+  },
+  "admin.groups.field.attributes": {
+    "message": "Attributes",
+    "description": "A group's attributes."
+  },
+  "admin.groups.field.roles": {
+    "message": "Roles it carries",
+    "description": "The roles a group carries, which every member holds."
+  },
+  "admin.groups.field.member": {
+    "message": "Member",
+    "description": "The diff's row of an account added to or taken out of a group."
+  },
+  "admin.groups.field.created": {
+    "message": "Created",
+    "description": "When the group was created."
+  },
+  "admin.groups.field.updated": {
+    "message": "Last changed",
+    "description": "When the group or the roles it carries last changed."
+  },
+  "admin.groups.default.yes": {
+    "message": "Yes: every new account but a service account joins it",
+    "description": "A default group's flag."
+  },
+  "admin.groups.default.no": {
+    "message": "No",
+    "description": "A group that is not a default group."
+  },
+  "admin.groups.default-help": {
+    "message": "Every account created in the realm from then on joins it, a service account's aside. Accounts that exist already do not.",
+    "description": "The help of a group's default checkbox."
+  },
+  "admin.groups.name-help": {
+    "message": "Words of letters, digits, dots, underscores, colons and hyphens, joined by single spaces, up to 100 characters. Unique in the realm.",
+    "description": "The help of a group's name field."
+  },
+  "admin.groups.name-invalid": {
+    "message": "Enter a name of words of letters, digits, dots, underscores, colons and hyphens, joined by single spaces, up to 100 characters.",
+    "description": "Shown when a group's name is one the admin API would refuse."
+  },
+  "admin.groups.attributes-help": {
+    "message": "Each a name and one value, at most {count}. A mapper may carry one into the tokens of the group's members.",
+    "description": "The help of a group's attributes. {count} is the most attributes a group holds."
+  },
+  "admin.groups.attributes-invalid": {
+    "message": "Each attribute needs its own name, a letter then letters, digits, dots, underscores, colons or hyphens, and a value of one line up to 255 characters. At most {count}.",
+    "description": "Shown when a group's attributes hold one the admin API would refuse. {count} is the most attributes a group holds."
+  },
+  "admin.groups.attributes.none": {
+    "message": "No attributes",
+    "description": "Shown when a group has no attribute."
+  },
+  "admin.groups.attribute.name": {
+    "message": "Attribute {count} name",
+    "description": "The label of an attribute's name field. {count} is its place in the list."
+  },
+  "admin.groups.attribute.value": {
+    "message": "Attribute {count} value",
+    "description": "The label of an attribute's value field. {count} is its place in the list."
+  },
+  "admin.groups.attribute.add": {
+    "message": "Add an attribute",
+    "description": "The button that adds an attribute row to a group's form."
+  },
+  "admin.groups.attribute.remove": {
+    "message": "Remove",
+    "description": "The button that removes an attribute row from a group's form."
+  },
+  "admin.groups.attribute.remove-label": {
+    "message": "Remove attribute {count}",
+    "description": "The accessible name of the button that removes an attribute row. {count} is its place in the list."
+  },
+  "admin.groups.attribute.field": {
+    "message": "Attribute {attribute}",
+    "description": "The diff's row of one attribute. {attribute} is its name."
+  },
+  "admin.groups.create.open": {
+    "message": "New group",
+    "description": "The button that opens the new group's form."
+  },
+  "admin.groups.create.heading": {
+    "message": "New group",
+    "description": "The heading of the new group's form."
+  },
+  "admin.groups.create.review": {
+    "message": "Review the new group",
+    "description": "The heading of the new group's review."
+  },
+  "admin.groups.create.effect": {
+    "message": "The new group has no members and carries no roles yet.",
+    "description": "Above the new group's diff."
+  },
+  "admin.groups.create.default-effect": {
+    "message": "Every account created in the realm from then on, a service account aside, joins the new group and holds every role it will carry.",
+    "description": "Above the diff of a new default group."
+  },
+  "admin.groups.back": {
+    "message": "Back to the groups",
+    "description": "The link from a group's page back to the group list."
+  },
+  "admin.groups.group.title": {
+    "message": "Group",
+    "description": "The title of a group's page."
+  },
+  "admin.groups.group.body": {
+    "message": "A group of {realm}. Each change here needs an approval.",
+    "description": "Under the heading of a group's page. {realm} is the realm's name."
+  },
+  "admin.groups.not-found.heading": {
+    "message": "No such group",
+    "description": "The heading shown when the realm holds no group with the page's id."
+  },
+  "admin.groups.not-found.body": {
+    "message": "{realm} has no group with this ID. It may have been deleted.",
+    "description": "Shown when the realm holds no group with the page's id. {realm} is the realm's name."
+  },
+  "admin.groups.details": {
+    "message": "Details",
+    "description": "The heading of a group's facts."
+  },
+  "admin.groups.stale": {
+    "message": "The page holds no version of this group, so its settings and deletion change nothing. Load the page again.",
+    "description": "Shown when the admin API gave no version of the group."
+  },
+  "admin.groups.moved": {
+    "message": "The group, or what it holds, changed since this page loaded, so the change was not made. Load the page again to see the group as it is now, then make the change again.",
+    "description": "Shown on a group's page when the admin API refused a change because it named an older version of the group."
+  },
+  "admin.groups.roles.heading": {
+    "message": "Roles it carries",
+    "description": "The heading of the roles a group carries."
+  },
+  "admin.groups.roles.body": {
+    "message": "Every member holds the roles the group carries.",
+    "description": "Under the heading of the roles a group carries."
+  },
+  "admin.groups.roles.none": {
+    "message": "It carries no roles.",
+    "description": "Shown when a group carries no role."
+  },
+  "admin.groups.roles.remove": {
+    "message": "Stop carrying",
+    "description": "The button that opens the review of a group no longer carrying a role."
+  },
+  "admin.groups.roles.remove-label": {
+    "message": "Stop carrying {role}",
+    "description": "The accessible name of the button that stops a group carrying a role. {role} is the role."
+  },
+  "admin.groups.roles.add": {
+    "message": "Add a role",
+    "description": "The label of the role picker on a group's page."
+  },
+  "admin.groups.roles.add-help": {
+    "message": "A role of this realm, realm role or client role. Every member holds it once the change runs.",
+    "description": "The help of the role picker on a group's page."
+  },
+  "admin.groups.roles.all-carried": {
+    "message": "It carries every role of the realm.",
+    "description": "Shown when a group carries every role the realm holds."
+  },
+  "admin.groups.roles.unreadable": {
+    "message": "The console could not read the realm's roles, so it offers none to add.",
+    "description": "Shown when the role picker could not read the realm's roles."
+  },
+  "admin.groups.roles.add-review": {
+    "message": "Review the role the group carries",
+    "description": "The heading of the review of a role a group carries."
+  },
+  "admin.groups.roles.remove-review": {
+    "message": "Review the role the group stops carrying",
+    "description": "The heading of the review of a role a group stops carrying."
+  },
+  "admin.groups.roles.add-effect": {
+    "message": "Every member of the group holds {role} once the change runs.",
+    "description": "Above the diff of a role a group carries. {role} is the role."
+  },
+  "admin.groups.roles.remove-effect": {
+    "message": "The members no longer hold {role} through this group. One that holds it directly or through another group keeps it.",
+    "description": "Above the diff of a role a group stops carrying. {role} is the role."
+  },
+  "admin.groups.members.heading": {
+    "message": "Members",
+    "description": "The heading of a group's members."
+  },
+  "admin.groups.members.none": {
+    "message": "The group has no members.",
+    "description": "Shown when a group has no member."
+  },
+  "admin.groups.members.page-empty": {
+    "message": "No members on this page.",
+    "description": "Shown when a page of a group's members holds none."
+  },
+  "admin.groups.members.unreadable": {
+    "message": "The console could not read the group's members.",
+    "description": "Shown when the members of a group could not be read."
+  },
+  "admin.groups.members.added": {
+    "message": "Added {time}",
+    "description": "When an account joined the group. {time} is the time, in UTC."
+  },
+  "admin.groups.members.remove": {
+    "message": "Take out",
+    "description": "The button that opens the review of an account taken out of a group."
+  },
+  "admin.groups.members.remove-label": {
+    "message": "Take out {person}",
+    "description": "The accessible name of the button that takes an account out of a group. {person} is the account."
+  },
+  "admin.groups.members.add-review": {
+    "message": "Review the new member",
+    "description": "The heading of the review of an account added to a group."
+  },
+  "admin.groups.members.remove-review": {
+    "message": "Review the member taken out",
+    "description": "The heading of the review of an account taken out of a group."
+  },
+  "admin.groups.members.add-effect": {
+    "message": "The account holds what the group carries once the change runs: {role}.",
+    "description": "Above the diff of an account added to a group that carries roles. {role} is the list of roles."
+  },
+  "admin.groups.members.remove-effect": {
+    "message": "The account no longer holds what this group carries: {role}, unless it holds a role directly or through another group.",
+    "description": "Above the diff of an account taken out of a group that carries roles. {role} is the list of roles."
+  },
+  "admin.groups.picker.heading": {
+    "message": "Add a member",
+    "description": "The heading of the member picker on a group's page."
+  },
+  "admin.groups.picker.label": {
+    "message": "Search the accounts",
+    "description": "The accessible name of the member picker's search form."
+  },
+  "admin.groups.picker.query": {
+    "message": "Name or address",
+    "description": "The label of the member picker's search field."
+  },
+  "admin.groups.picker.help": {
+    "message": "Part of a name or an address of an account of this realm.",
+    "description": "The help of the member picker's search field."
+  },
+  "admin.groups.picker.submit": {
+    "message": "Search",
+    "description": "The member picker's search button."
+  },
+  "admin.groups.picker.results": {
+    "message": "Accounts found",
+    "description": "The accessible name of the member picker's results."
+  },
+  "admin.groups.picker.none": {
+    "message": "No account matches “{phrase}”.",
+    "description": "Shown when the member picker found no account. {phrase} is what the admin searched for."
+  },
+  "admin.groups.picker.more": {
+    "message": "More accounts match. Search for more of the name or the address to narrow them.",
+    "description": "Shown when more accounts matched than the member picker shows."
+  },
+  "admin.groups.picker.member": {
+    "message": "Already a member",
+    "description": "Shown in place of the add button for an account that belongs to the group."
+  },
+  "admin.groups.picker.add": {
+    "message": "Add",
+    "description": "The button that opens the review of an account added to a group."
+  },
+  "admin.groups.picker.add-label": {
+    "message": "Add {person}",
+    "description": "The accessible name of the button that adds an account to a group. {person} is the account."
+  },
+  "admin.groups.update.heading": {
+    "message": "Change the group",
+    "description": "The heading of a group's settings form on its page."
+  },
+  "admin.groups.update.review": {
+    "message": "Review the change of the group",
+    "description": "The heading of a group's settings review."
+  },
+  "admin.groups.update.default-effect": {
+    "message": "Every account created in the realm from then on, a service account aside, joins the group and holds every role it carries. Accounts that exist already do not join.",
+    "description": "Above the diff of a group made a default group."
+  },
+  "admin.groups.delete.heading": {
+    "message": "Delete the group",
+    "description": "The heading of a group's deletion."
+  },
+  "admin.groups.delete.body": {
+    "message": "Deleting the group takes the roles it carries from its members, unless they hold them otherwise. The accounts stay. It cannot be undone.",
+    "description": "What deleting a group does, on its page, in its confirmation and above its diff."
+  },
+  "admin.groups.delete.open": {
+    "message": "Delete group",
+    "description": "The button that opens a group's deletion."
+  },
+  "admin.groups.delete.confirm-title": {
+    "message": "Delete the group {group}?",
+    "description": "The title of a group's deletion confirmation. {group} is its name."
+  },
+  "admin.groups.delete.confirm": {
+    "message": "Review the deletion",
+    "description": "The button that confirms a group's deletion and opens its diff."
+  },
+  "admin.groups.delete.review": {
+    "message": "Review the deletion of the group",
+    "description": "The heading of a group's deletion review."
+  },
+  "admin.groups.diff.group": {
+    "message": "Group",
+    "description": "The diff's row of a deleted group."
+  },
+  "admin.groups.done.created": {
+    "message": "The group was created.",
+    "description": "Said once a group was created."
+  },
+  "admin.groups.done.updated": {
+    "message": "The group was changed.",
+    "description": "Said once a group's settings were changed."
+  },
+  "admin.groups.done.deleted": {
+    "message": "The group was deleted.",
+    "description": "Said once a group was deleted."
+  },
+  "admin.groups.done.role-added": {
+    "message": "The group carries the role.",
+    "description": "Said once a group was made to carry a role."
+  },
+  "admin.groups.done.role-removed": {
+    "message": "The group no longer carries the role.",
+    "description": "Said once a group stopped carrying a role."
+  },
+  "admin.groups.done.member-added": {
+    "message": "The account was added to the group.",
+    "description": "Said once an account was added to the group."
+  },
+  "admin.groups.done.member-removed": {
+    "message": "The account was taken out of the group.",
+    "description": "Said once an account was taken out of the group."
+  },
+  "admin.users.roles.heading": {
+    "message": "Roles it holds",
+    "description": "The heading of the roles an account holds, on its Roles tab."
+  },
+  "admin.users.roles.body": {
+    "message": "Every role the account holds, directly or through one of its groups. A role held through a group is taken away on the group's page.",
+    "description": "Under the heading of an account's Roles tab."
+  },
+  "admin.users.roles.refused": {
+    "message": "Your role does not let you see what this account holds.",
+    "description": "Shown when the admin API refuses an account's roles and groups to the signed-in admin."
+  },
+  "admin.users.roles.none": {
+    "message": "It holds no roles.",
+    "description": "Shown when an account holds no role."
+  },
+  "admin.users.roles.directly": {
+    "message": "Held directly",
+    "description": "How an account holds a role it was assigned."
+  },
+  "admin.users.roles.through": {
+    "message": "Held through {group}",
+    "description": "How an account holds a role one of its groups carries. {group} is the list of those groups."
+  },
+  "admin.users.roles.direct-and-through": {
+    "message": "Held directly, and through {group}",
+    "description": "How an account holds a role it was assigned that one of its groups also carries. {group} is the list of those groups."
+  },
+  "admin.users.roles.remove": {
+    "message": "Remove",
+    "description": "The button that opens the review of a direct role's removal."
+  },
+  "admin.users.roles.remove-label": {
+    "message": "Remove {role}",
+    "description": "The accessible name of the button that removes a direct role. {role} is the role."
+  },
+  "admin.users.roles.assign-heading": {
+    "message": "Assign a role",
+    "description": "The heading of a direct role's assignment on an account's Roles tab."
+  },
+  "admin.users.roles.assign": {
+    "message": "Role",
+    "description": "The label of the role picker on an account's Roles tab."
+  },
+  "admin.users.roles.assign-help": {
+    "message": "A realm role or a client role of this realm, assigned to the account directly.",
+    "description": "The help of the role picker on an account's Roles tab."
+  },
+  "admin.users.roles.all-held": {
+    "message": "It holds every role of the realm directly.",
+    "description": "Shown when an account holds every role of the realm directly."
+  },
+  "admin.realm-roles.unchanged": {
+    "message": "Nothing changed: change a value first.",
+    "description": "Under a role's or a group's form when Review was pressed with nothing changed."
+  },
+  "admin.groups.picker.failed": {
+    "message": "The console could not search the accounts. Search again.",
+    "description": "Shown when the member picker's search failed."
+  },
+  "admin.users.access-moved": {
+    "message": "What the account holds changed since this page loaded, so the change was not made. Load the page again to see it as it is now, then make the change again.",
+    "description": "Shown on an account's Roles or Groups tab when the admin API refused a change because the state it was filed against moved."
+  },
+  "admin.users.roles.realm-none": {
+    "message": "The realm has no roles yet. Create one on the roles page first.",
+    "description": "Shown in place of a role picker when the realm holds no role."
+  },
+  "admin.users.groups.realm-none": {
+    "message": "The realm has no groups yet. Create one on the groups page first.",
+    "description": "Shown in place of the group picker on an account's Groups tab when the realm holds no group."
+  },
+  "admin.users.roles.unreadable": {
+    "message": "The console could not read the realm's roles, so it offers none to assign.",
+    "description": "Shown when the role picker could not read the realm's roles."
+  },
+  "admin.users.roles.direct": {
+    "message": "Roles held directly",
+    "description": "The diff's row of an account's direct roles."
+  },
+  "admin.users.roles.assign-review": {
+    "message": "Review the role assigned",
+    "description": "The heading of a direct role's assignment review."
+  },
+  "admin.users.roles.remove-review": {
+    "message": "Review the role removed",
+    "description": "The heading of a direct role's removal review."
+  },
+  "admin.users.roles.still-held": {
+    "message": "The account keeps the role through {group}.",
+    "description": "Above the diff of a direct role's removal, when one of the account's groups carries it too. {group} is the list of those groups."
+  },
+  "admin.users.groups.heading": {
+    "message": "Groups it belongs to",
+    "description": "The heading of the groups an account belongs to, on its Groups tab."
+  },
+  "admin.users.groups.body": {
+    "message": "The account holds every role its groups carry.",
+    "description": "Under the heading of an account's Groups tab."
+  },
+  "admin.users.groups.none": {
+    "message": "It belongs to no group.",
+    "description": "Shown when an account belongs to no group."
+  },
+  "admin.users.groups.roles": {
+    "message": "Gives it {role}",
+    "description": "Under a group the account belongs to: the roles it holds through it. {role} is the list of roles."
+  },
+  "admin.users.groups.no-roles": {
+    "message": "Gives it no role",
+    "description": "Under a group the account belongs to that carries no role."
+  },
+  "admin.users.groups.leave": {
+    "message": "Leave",
+    "description": "The button that opens the review of an account taken out of a group."
+  },
+  "admin.users.groups.leave-label": {
+    "message": "Leave {group}",
+    "description": "The accessible name of the button that takes the account out of a group. {group} is the group's name."
+  },
+  "admin.users.groups.join-heading": {
+    "message": "Add to a group",
+    "description": "The heading of the group picker on an account's Groups tab."
+  },
+  "admin.users.groups.join": {
+    "message": "Group",
+    "description": "The label of the group picker on an account's Groups tab."
+  },
+  "admin.users.groups.join-help": {
+    "message": "A group of this realm. The account holds every role it carries once the change runs.",
+    "description": "The help of the group picker on an account's Groups tab."
+  },
+  "admin.users.groups.option": {
+    "message": "{group} (carries {role})",
+    "description": "A group the picker offers that carries roles. {group} is its name, {role} the list of its roles."
+  },
+  "admin.users.groups.all-joined": {
+    "message": "It belongs to every group of the realm.",
+    "description": "Shown when an account belongs to every group of the realm."
+  },
+  "admin.users.groups.unreadable": {
+    "message": "The console could not read the realm's groups, so it offers none to join.",
+    "description": "Shown when the group picker could not read the realm's groups."
+  },
+  "admin.users.groups.field": {
+    "message": "Groups",
+    "description": "The diff's row of the groups an account belongs to."
+  },
+  "admin.users.groups.join-review": {
+    "message": "Review the group joined",
+    "description": "The heading of the review of an account added to a group."
+  },
+  "admin.users.groups.leave-review": {
+    "message": "Review the group left",
+    "description": "The heading of the review of an account taken out of a group."
+  },
+  "admin.users.groups.join-effect": {
+    "message": "The account holds what the group carries once the change runs: {role}.",
+    "description": "Above the diff of an account added to a group that carries roles. {role} is the list of roles."
+  },
+  "admin.users.groups.leave-effect": {
+    "message": "The account no longer holds what this group gives it: {role}, unless it holds a role directly or through another group.",
+    "description": "Above the diff of an account taken out of a group that gives it roles. {role} is the list of roles."
   }
 }

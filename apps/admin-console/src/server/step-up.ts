@@ -44,6 +44,16 @@ import { LOGIN_PATH } from './console-auth';
  * would change, for the diff the page shows before the step-up (#679,
  * ADR-020 §5 criterion 1): only an operation {@link PREVIEW_OPERATIONS} names,
  * through its preview operation, which changes nothing.
+ *
+ * `start` also runs the few write operations the console's screens make
+ * ({@link WRITE_OPERATIONS}, #681, #682, #683): the admin API answers them at once,
+ * with no approval and no fresh sign-in, so they never wait here. Any other
+ * operation is refused before anything is sent: the function is no proxy to
+ * the admin API.
+ *
+ * What an operation answers goes to the page that ran it and nowhere else:
+ * a copied set-up or reset link (`users.links.copy`, #682) is in the answer
+ * once, and no log line of the function carries an answer.
  */
 
 /** How long an approval lives, and a waiting request with it. */
@@ -70,6 +80,22 @@ export const MAX_WAITING_PER_ADMIN = 20;
 export const PREVIEW_OPERATIONS: Readonly<Record<string, AdminOperationId>> = Object.freeze({
   'realms.policies.update': 'realms.policies.preview',
 });
+
+/**
+ * The write operations the console's screens run: an account's invitation,
+ * its names and its disablement (#681), a set-up or reset link mailed to
+ * the account's own contact address (#682), and a new role (#683), which no
+ * account holds yet and so asserts nothing in a token. Each is a write of the admin API
+ * (`qauth:admin:write`, no approval), which answers it at once; the function
+ * takes these and the security operations, and no other operation.
+ */
+export const WRITE_OPERATIONS: ReadonlySet<AdminOperationId> = new Set<AdminOperationId>([
+  'users.create',
+  'users.update',
+  'users.disable',
+  'users.links.send',
+  'roles.create',
+]);
 
 /** The request of an operation, as the browser sends it: what the admin SDK's `call` takes. */
 export interface OperationRequestInput {
@@ -342,15 +368,17 @@ export function createStepUp(options: StepUpOptions = {}): StepUp {
     owner: string,
     input: Extract<StepUpInput, { action: 'start' }>
   ): Promise<StepUpResult> {
-    // The function steps a security operation up, nothing else: any other
-    // operation is no business of a proxy the page can post to.
-    if (!isSecurityOperation(input.operation)) {
+    // The function steps a security operation up, and runs the console's own
+    // writes; any other operation is no business of a proxy the page can post to.
+    const security = isSecurityOperation(input.operation);
+    if (!security && !WRITE_OPERATIONS.has(input.operation as AdminOperationId)) {
       return { kind: 'refused', status: 400, code: 'not_a_security_operation' };
     }
-    if (waitingOf(owner) >= maxPerAdmin) {
+    if (security && waitingOf(owner) >= maxPerAdmin) {
       return { kind: 'refused', status: 429, code: 'too_many_waiting' };
     }
-    const operation = input.operation;
+    // Either set names operations of the admin API's document alone.
+    const operation = input.operation as AdminOperationId;
     let outcome: AdminResult<unknown> | PendingApproval<unknown>;
     try {
       // The operation is the page's: a security operation may wait for its
@@ -368,6 +396,16 @@ export function createStepUp(options: StepUpOptions = {}): StepUp {
       if (error instanceof TypeError && REQUEST_ERRORS.test(error.message)) {
         return { kind: 'refused', status: 400, code: 'bad_request' };
       }
+      // A write files no approval, and the SDK throws the answer that asks one of it: the
+      // admin API's document never gives it for a write, so it is no answer the console reads.
+      if (
+        !security &&
+        error instanceof AdminApiError &&
+        error.status === 403 &&
+        error.code === 'approval_required'
+      ) {
+        return { kind: 'refused', status: 502, code: 'bad_response' };
+      }
       throw error;
     }
     if (outcome.kind === 'done') {
@@ -378,6 +416,8 @@ export function createStepUp(options: StepUpOptions = {}): StepUp {
         ...(outcome.etag === undefined ? {} : { etag: outcome.etag }),
       };
     }
+    // A write files no approval: an answer that asks for one is not the admin API's.
+    if (!security) return { kind: 'refused', status: 502, code: 'bad_response' };
     const view = viewOf(outcome.approval as FiledApproval);
     keep(view.approvalId, {
       owner,

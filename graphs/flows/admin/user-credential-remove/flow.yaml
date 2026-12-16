@@ -1,0 +1,309 @@
+# Removing a sign-in or recovery credential of an account from the admin console (#682; ADR-019 Decision 7, ADR-020
+# §3 and §5, ADR-021's rule that a destructive action passes through a confirm state): on an account's Credentials
+# tab, Remove a passkey or the authenticator app, Remove the recovery codes, Unlink an upstream or wallet account, or
+# Unlink an enterprise subject (#432), each behind a confirmation, then its diff and the step-up.
+#
+# - Written with the console's code, so every state cites it (`source:`): the account's page
+#   (apps/admin-console/src/routes/_signed-in/users_.$userId.tsx), its Credentials tab and the confirmation each
+#   removal asks (apps/admin-console/src/components/user-credentials.tsx), and ChangeReview, which shows a change's
+#   diff and runs it through the step-up (apps/admin-console/src/components/administration.tsx).
+# - The five removals are security operations of the admin API (#1323, #432): users.passkeys.delete, users.totp.delete,
+#   users.recoveryCodes.delete, users.linkedAccounts.delete and users.idJagSubjects.delete. Save opens the step-up
+#   dialog, a fresh passkey and an approval, which a realm may make a second admin's too; the dialog, its note, the
+#   approval and the wait are flows/admin/settings-change and flows/admin/console-step-up, whose answers are the
+#   classes here.
+# - Each request names the account's version as the page read it (If-Match): an account that changed since is
+#   refused with 412, and the page then offers no removal until it loads again. A page that holds no version offers
+#   none either.
+# - The confirmation is an alert dialog with Cancel and the removal; no phrase is typed. Confirming sends nothing: it
+#   opens the removal's diff.
+# - Exits are what the page says once the removal ran, named in camelCase: the account's page, loaded again on its
+#   Credentials tab.
+schema: delurio-graph/0
+kind: flow
+id: admin.user-credential-remove
+status: captured
+title: Remove a credential of an account, or unlink one, from the admin console
+summary: >-
+  An account's Credentials tab lists its sign-in methods, its recovery codes and its enterprise subjects. A passkey and
+  the authenticator app have Remove, a linked upstream or wallet account and an enterprise subject Unlink, and the
+  recovery codes Remove the recovery codes; a password has no action. Each opens an alert dialog that says what the
+  removal ends, with Cancel and the removal. Confirming opens the removal's diff: the credential, from what it is to
+  none. Save opens the step-up: a fresh passkey and an approval, and the removal runs once it is approved. The page
+  then loads again on the Credentials tab and says what was removed. A service account's account shows its
+  credentials and no action.
+
+scope:
+  shows: "one removal made on an account's Credentials tab, from its button to the tab the console loads after it"
+  world: open # what is not drawn is not ruled out; only `outOfView` and `assertions` are binding
+  outOfView:
+    - "opening the account's page and its tabs: users.get on the realm the pages act on, ?tab=credentials, and a page
+      that says the realm holds no account with that id"
+    - 'which credentials the account holds: the tab draws one row per sign-in method, the recovery codes while the
+      account holds them, and one row per enterprise subject; a row the account does not hold has no button'
+    - "the tab's other changes: the set-up or reset link (flows/admin/user-sign-in-link), the email address
+      (flows/admin/user-address) and the link of an enterprise subject (flows/admin/user-enterprise-subject-link)"
+    - 'the step-up dialog, its note, the approval page and the wait for the decision (flows/admin/settings-change,
+      flows/admin/console-step-up, flows/core/approval); here they are the answers the page reads'
+    - "the admin API's own checks of each removal (#1323, #432): the permission users.security, the approval, the
+      If-Match, an account that holds an admin grant (refused 409: an admin's credentials change through
+      admins.credentials.update), the credential's id, and the mail that tells the person"
+
+context:
+  kind:
+    values: [person, serviceAccount]
+    initial: any
+    say:
+      person: "the account is a person's"
+      serviceAccount: "it is a service account's: the tab changes nothing of it"
+  version:
+    values: [held, none]
+    initial: any
+    say:
+      held: 'the admin API answered the account with its version (ETag), which the page names in If-Match'
+      none: 'it gave none: the page says it changes nothing, and offers no removal'
+  moved:
+    values: [false, true]
+    initial: false
+    say:
+      'false': 'no change made on the page was refused for naming an old version'
+      'true': 'the admin API refused one with 412: the account changed since the page loaded'
+  target:
+    values: [none, passkey, totp, recoveryCodes, linkedAccount, enterpriseSubject]
+    initial: none
+    say:
+      none: 'no removal is asked yet'
+      passkey: 'the admin removes a passkey (users.passkeys.delete)'
+      totp: 'the authenticator app (users.totp.delete)'
+      recoveryCodes: 'the recovery codes (users.recoveryCodes.delete)'
+      linkedAccount: 'they unlink an upstream or wallet account (users.linkedAccounts.delete)'
+      enterpriseSubject: 'an enterprise ID-JAG subject (users.idJagSubjects.delete)'
+  confirmed:
+    values: [false, true]
+    initial: false
+    say:
+      'false': 'the removal asked last is not confirmed in its dialog'
+      'true': 'it is'
+
+guards:
+  removable: "kind == 'person' and version == 'held' and not moved"
+
+effects:
+  askPasskey: { set: { target: passkey, confirmed: false } }
+  askTotp: { set: { target: totp, confirmed: false } }
+  askCodes: { set: { target: recoveryCodes, confirmed: false } }
+  askLinked: { set: { target: linkedAccount, confirmed: false } }
+  askSubject: { set: { target: enterpriseSubject, confirmed: false } }
+  confirm: { set: { confirmed: true } }
+  markMoved: { set: { moved: true } }
+  readAgain: { set: { moved: false, target: none, confirmed: false } }
+
+failures:
+  steppingUp:
+    from: stepUpFunction
+    notRun:
+      [
+        denied,
+        cancelled,
+        expired,
+        consumed,
+        mismatch,
+        forbidden,
+        not_found,
+        bad_request,
+        conflict,
+        server_error,
+        bad_response,
+        insufficient_user_authentication,
+        session_ended,
+      ]
+    moved: [precondition_failed]
+
+# The main story: an admin removes the authenticator app a person lost, confirms it, approves the removal with a
+# passkey, and the tab says the authenticator app was removed.
+main:
+  given:
+    kind: person
+    version: held
+  events: [REMOVE_TOTP, CONFIRM, SAVE, DONE]
+
+initial: tabShown
+states:
+  tabShown:
+    title: Show the account's Credentials tab
+    description: >-
+      The sign-in methods, each with its kind, its identifier where it has one, when it was added, and whether it is
+      the primary one or disabled; the recovery codes, how many are unused and when they were issued; the set-up or
+      reset link, the email address and the enterprise subjects. On a person's account each passkey and the
+      authenticator app has Remove, each linked account and enterprise subject Unlink, and the recovery codes Remove
+      the recovery codes; each is disabled while the page holds no version of the account.
+    source: apps/admin-console/src/components/user-credentials.tsx:384
+    on:
+      REMOVE_PASSKEY:
+        target: confirming
+        guard: removable
+        effect: [askPasskey]
+        say: "the admin presses Remove on a passkey's row"
+        source: apps/admin-console/src/components/user-credentials.tsx:170
+      REMOVE_TOTP:
+        target: confirming
+        guard: removable
+        effect: [askTotp]
+        say: "the admin presses Remove on the authenticator app's row"
+        source: apps/admin-console/src/components/user-credentials.tsx:191
+      REMOVE_CODES:
+        target: confirming
+        guard: removable
+        effect: [askCodes]
+        say: 'the admin presses Remove the recovery codes'
+        source: apps/admin-console/src/components/user-credentials.tsx:461
+      UNLINK_ACCOUNT:
+        target: confirming
+        guard: removable
+        effect: [askLinked]
+        say: "the admin presses Unlink on a linked upstream or wallet account's row"
+        source: apps/admin-console/src/components/user-credentials.tsx:212
+      UNLINK_SUBJECT:
+        target: confirming
+        guard: removable
+        effect: [askSubject]
+        say: "the admin presses Unlink on an enterprise subject's row"
+        source: apps/admin-console/src/components/user-credentials.tsx:524
+      NAVIGATE:
+        target: left
+        say: 'the admin leaves the tab, by the Overview tab, All users or the navigation'
+        source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:291
+
+  confirming:
+    title: Ask the admin to confirm the removal
+    description: >-
+      An alert dialog titled with what is removed (Remove this passkey?, Remove the authenticator app?, Remove the
+      recovery codes?, Unlink the account linked through its type?, Unlink this enterprise subject?), which says what
+      the removal ends: the credential no longer signs in or recovers the account, every session of the account ends,
+      and the person is told; an enterprise subject's assertions no longer obtain tokens for it, the account's
+      sessions and the tokens it already holds stay, and the person is told. Cancel, and the
+      removal (Remove or Unlink).
+    source: apps/admin-console/src/components/user-credentials.tsx:545
+    on:
+      CONFIRM:
+        target: reviewing
+        effect: [confirm]
+        say: 'the admin presses Remove or Unlink in the dialog: it closes, and nothing is sent yet'
+        source: apps/admin-console/src/components/user-credentials.tsx:552
+      CANCEL:
+        target: tabShown
+        say: 'Cancel or Escape close the dialog: nothing is sent'
+        source: apps/admin-console/src/components/user-credentials.tsx:548
+
+  reviewing:
+    title: Review the removal before saving it
+    description: >-
+      The removal's diff, as the console describes it, under what the removal does: the credential, from what it is
+      (a passkey or the authenticator app by when it was added, the recovery codes by how many are unused, a linked
+      account by its type and identifier, an enterprise subject by its subject and issuer) to none, marked tightening
+      and as a security change; the page says it needs the step-up. The tab's other changes are disabled while the
+      review is open.
+    source: apps/admin-console/src/components/administration.tsx:104
+    on:
+      SAVE:
+        target: steppingUp
+        say: 'the admin presses Save changes: the step-up dialog opens, and its Continue files the approval'
+        source: apps/admin-console/src/components/administration.tsx:155
+      CANCEL:
+        target: tabShown
+        say: 'the admin presses Back to editing: nothing is sent'
+        source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:325
+
+  steppingUp:
+    title: Run the removal through the step-up
+    description: >-
+      The page's security operation posts the removal, the credential's id where it names one, and If-Match with the
+      account's version to the console's step-up function, which files its approval; the admin approves it with a
+      passkey on the approval page, and the removal runs once.
+    source: apps/admin-console/src/components/administration.tsx:140
+    invoke: { external: stepUpFunction }
+    on:
+      DONE:
+        target: removed
+        say: 'the removal ran: the console loads the tab again with ?done= and what it removed'
+        source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:179
+      FAIL.notRun:
+        target: notMade
+        say: >-
+          the approval is declined, withdrawn, expired or used, the account changed since the approval was filed, the
+          admin API refuses the removal (an account that holds an admin grant among them), the sign-in is older than
+          five minutes, or the session ended
+        source: apps/admin-console/src/components/administration.tsx:161
+      FAIL.moved:
+        target: accountMoved
+        effect: [markMoved]
+        say: >-
+          the admin API answers 412: the account changed since the page read its version, so the review closes
+        source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:187
+
+  accountMoved:
+    title: Say the account changed since the page loaded
+    description: >-
+      The review is gone, and the page says the account changed since it loaded, so the change was not made, with a
+      link that loads the tab again. Until then every removal is disabled.
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:309
+    on:
+      RELOAD:
+        target: tabShown
+        effect: [readAgain]
+        say: 'the admin follows Load the page again: the tab reads the account as it now stands, with its version'
+        source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:314
+      NAVIGATE:
+        target: left
+        say: 'the admin leaves the tab, by the Overview tab, All users or the navigation'
+        source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:291
+
+  notMade:
+    title: Say the credential was not removed
+    description: >-
+      Under the diff, what the step-up answered: the approval closed, the refusal with its code and trace id, a link
+      to sign in again, or that the session ended. Nothing changed, and the diff stays.
+    source: apps/admin-console/src/components/administration.tsx:161
+    on:
+      SAVE:
+        target: steppingUp
+        say: 'the admin presses Save changes again'
+        source: apps/admin-console/src/components/administration.tsx:155
+      CANCEL:
+        target: tabShown
+        say: 'the admin goes back'
+        source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:325
+
+  # The outcomes.
+
+  removed:
+    type: final
+    title: Say the credential was removed, on the Credentials tab loaded again
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:460
+    response:
+      body:
+        outcome: >-
+          removed: the tab loads again with ?tab=credentials and ?done=passkey-removed, totp-removed,
+          recovery-codes-removed, account-unlinked or subject-unlinked, says what was removed, and no longer lists it;
+          every session of the account ended, save after an enterprise subject's unlinking, which leaves the account's
+          sessions and the tokens it holds; in every case the person was told at the account's contact address
+
+  left:
+    type: final
+    title: Leave the Credentials tab with nothing removed
+    response:
+      body: { outcome: 'left: the account is as it was' }
+
+assertions:
+  - id: never-removes-unconfirmed
+    never: "state in ['reviewing', 'steppingUp', 'notMade', 'removed'] and not confirmed"
+    say: 'A removal is reviewed, and run, only once the admin confirmed it in its dialog'
+    source: apps/admin-console/src/components/user-credentials.tsx:549
+  - id: no-removal-of-a-service-accounts-credentials
+    never: "state in ['confirming', 'reviewing', 'steppingUp', 'notMade', 'removed'] and kind == 'serviceAccount'"
+    say: "The tab offers no removal of a service account's account's credentials"
+    source: apps/admin-console/src/components/user-credentials.tsx:397
+  - id: no-removal-without-the-accounts-version
+    never: "state in ['confirming', 'reviewing'] and (version == 'none' or moved)"
+    say: 'No removal is asked while the page holds no current version of the account to name in If-Match'
+    source: apps/admin-console/src/components/user-credentials.tsx:111
