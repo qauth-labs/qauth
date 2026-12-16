@@ -1816,3 +1816,80 @@ test.describe('the admin console’s two-admin rule and approvals inbox', () => 
     }
   });
 });
+
+// #681: the admin console's users screens, end to end with JavaScript on, under the console's own
+// policy, on Acme. An operator-realm admin invites a user with a contact address: the form, the
+// diff of the invitation (a write, which runs with no approval) and its outcome, which says where
+// the set-up link was mailed. The admin then finds the new account by searching the list, a GET
+// form, opens it, and disables it through the enabled switch and its diff: the page loads again
+// and shows the account disabled. Each run invites a user of its own name, so a retry finds one.
+const CONSOLE_USERS = TARGETS.find((target) => target.id === 'admin-console/users');
+
+test.describe('the admin console’s users screens', () => {
+  test.skip(CONSOLE_USERS === undefined, 'the admin console is not among the apps checked');
+  const users = CONSOLE_USERS as NonNullable<typeof CONSOLE_USERS>;
+
+  test('invites a user, finds them by search and disables them', async ({ page }) => {
+    const origin = new URL(users.url).origin;
+    const policy = await watchPolicy(page);
+    const lastName = `Vaughan${Date.now().toString(36)}`;
+    const address = `dorothy.${lastName.toLowerCase()}@acme.example`;
+    await page.goto(`${origin}/users?realm=${ACME_REALM_ID}`, { waitUntil: 'networkidle' });
+    await expect(page.getByRole('heading', { level: 1, name: 'Users' })).toBeVisible();
+
+    // The invitation: the names and the contact address, then its diff, a write.
+    await page.getByRole('button', { name: 'Invite a user', exact: true }).click();
+    const form = page.getByRole('region', { name: 'Invite a user' });
+    await form.getByLabel('First name', { exact: true }).fill('Dorothy');
+    await form.getByLabel('Last name', { exact: true }).fill(lastName);
+    await form.getByLabel('Contact address (optional)', { exact: true }).fill(address);
+    await form.getByRole('button', { name: 'Review the change' }).click();
+    const diff = page.getByRole('table', { name: 'The changes this save makes' });
+    await expect(diff).toBeVisible();
+    const setup = diff.locator('tr[data-path="setup"]');
+    await expect(setup).toContainText(`Mailed to ${address}`);
+    await expect(setup).toHaveAttribute('data-class', 'write');
+
+    // Saved at once: no step-up dialog, and the outcome says where the link went.
+    await page.getByRole('button', { name: 'Save changes' }).click();
+    const outcome = page.locator('[data-outcome]');
+    await expect(outcome).toContainText(`Dorothy ${lastName} was invited`);
+    await expect(outcome).toContainText(`A set-up link was mailed to ${address}`);
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+
+    // Found by search: the list's GET form loads the page for the search.
+    const search = page.getByRole('search', { name: 'Search the accounts' });
+    await search.getByRole('searchbox', { name: 'Search' }).fill(lastName);
+    await Promise.all([
+      page.waitForURL(/[?&]q=/),
+      search.getByRole('button', { name: 'Search', exact: true }).click(),
+    ]);
+    const found = page.locator('[data-user]');
+    await expect(found).toHaveCount(1);
+    await Promise.all([
+      page.waitForURL(/\/users\/[0-9a-f-]{36}/),
+      found.getByRole('link', { name: `Dorothy ${lastName}` }).click(),
+    ]);
+    await page.waitForLoadState('networkidle');
+
+    // Disabled through the enabled switch and its diff: the page loads again, the switch off.
+    const enabled = page.getByRole('switch', { name: 'Enabled' });
+    await expect(enabled).toBeChecked();
+    await enabled.click();
+    const disabling = page.getByRole('table', { name: 'The changes this save makes' });
+    await expect(disabling.locator('tr[data-path="enabled"]')).toHaveAttribute(
+      'data-direction',
+      'tightening'
+    );
+    await Promise.all([
+      page.waitForURL(/[?&]done=disabled/),
+      page.getByRole('button', { name: 'Save changes' }).click(),
+    ]);
+    await page.waitForLoadState('networkidle');
+    await expect(page.locator('[data-outcome]')).toContainText('The account was disabled');
+    await expect(page.getByRole('switch', { name: 'Enabled' })).not.toBeChecked();
+
+    const violations = await policy.read();
+    expect(violations, describeViolations(violations)).toEqual([]);
+  });
+});
