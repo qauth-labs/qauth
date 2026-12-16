@@ -498,8 +498,9 @@ describe('deleting an account', () => {
 });
 
 describe('the step-up function’s writes', () => {
-  it('are the users screens’ four writes alone: any other write is still refused', async () => {
+  it('are the users screens’ four writes and a new role alone: any other write is still refused', async () => {
     expect([...WRITE_OPERATIONS].sort()).toEqual([
+      'roles.create',
       'users.create',
       'users.disable',
       'users.links.send',
@@ -507,7 +508,7 @@ describe('the step-up function’s writes', () => {
     ]);
     const { post, realm } = await signedIn();
     const sent = realm.requests.length;
-    for (const operation of ['roles.create', 'users.list', 'users.get']) {
+    for (const operation of ['realms.hosts.add', 'users.list', 'users.get']) {
       expect(
         (
           await post({

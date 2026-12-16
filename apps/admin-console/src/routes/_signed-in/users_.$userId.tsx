@@ -19,10 +19,17 @@ import {
   useUtcTime,
 } from '../../components/administration';
 import { ConsoleShell, headTranslator, pageTitle } from '../../components/console-shell';
+import { GroupsTab, RolesTab } from '../../components/user-access';
 import { CopiedLink, CredentialsTab, type UserReview } from '../../components/user-credentials';
 import { accountLabel, userPath, usersHref } from '../../components/users';
 import type { ConsoleView } from '../../server/console-data';
-import { loadUser, type UsersDone, type UserTab, type UserView } from '../../server/users';
+import {
+  loadUser,
+  USER_TABS,
+  type UsersDone,
+  type UserTab,
+  type UserView,
+} from '../../server/users';
 import { useConsoleView } from '../_signed-in';
 
 const user = createServerOnlyFn(loadUser);
@@ -31,12 +38,15 @@ const user = createServerOnlyFn(loadUser);
 const MAX_NAME_LENGTH = 255;
 
 /**
- * An account's page, `/users/<id>` (#681, ADR-020 §3), in two tabs: the
- * overview, and the credentials tab (`?tab=credentials`, #682), which shows
+ * An account's page, `/users/<id>` (#681, ADR-020 §3), in four tabs: the
+ * overview; the credentials tab (`?tab=credentials`, #682), which shows
  * how the account signs in and recovers (its sign-in methods without a
  * secret, its recovery codes, its set-up or reset link without the link, its
  * address and its enterprise subjects) and runs the changes of each
- * (`components/user-credentials.tsx`). The overview shows the account's facts
+ * (`components/user-credentials.tsx`); and the Roles and Groups tabs
+ * (`?tab=roles`, `?tab=groups`, #683), which show the roles it holds, directly
+ * or through a group, and the groups it belongs to, and assign or remove one
+ * (`components/user-access.tsx`). The overview shows the account's facts
  * and attributes and its three changes, each through its diff:
  *
  * - the profile form, the fixed profile fields (first and last name) until
@@ -107,7 +117,7 @@ function userHref(
   query: Readonly<Record<string, string>> = {}
 ): string {
   return usersHref(view, userPath(userId), {
-    ...(tab === 'credentials' ? { tab } : {}),
+    ...(tab === 'overview' ? {} : { tab }),
     ...query,
   });
 }
@@ -275,7 +285,7 @@ function UserScreen({ data, view }: { readonly data: ShownUser; readonly view: C
       />
       <nav aria-label={t('admin.users.tabs')}>
         <ul className="border-border flex flex-wrap gap-x-6 gap-y-2 border-b">
-          {(['overview', 'credentials'] as const).map((entry) => (
+          {USER_TABS.map((entry) => (
             <li key={entry}>
               <a
                 href={userHref(view, account.id, entry)}
@@ -286,9 +296,7 @@ function UserScreen({ data, view }: { readonly data: ShownUser; readonly view: C
                     : 'text-primary-text inline-block pb-2 underline underline-offset-4'
                 }
               >
-                {entry === 'overview'
-                  ? t('admin.users.tab.overview')
-                  : t('admin.users.tab.credentials')}
+                <TabName tab={entry} />
               </a>
             </li>
           ))}
@@ -329,7 +337,27 @@ function UserScreen({ data, view }: { readonly data: ShownUser; readonly view: C
           }
         />
       )}
-      {tab === 'credentials' ? (
+      {tab === 'roles' && data.access !== null ? (
+        <RolesTab
+          access={data.access}
+          security={data.security}
+          realmId={realmId}
+          userId={account.id}
+          href={(target) => usersHref(view, target)}
+          busy={review !== null}
+          onReview={setReview}
+        />
+      ) : tab === 'groups' && data.access !== null ? (
+        <GroupsTab
+          access={data.access}
+          security={data.security}
+          realmId={realmId}
+          userId={account.id}
+          href={(target) => usersHref(view, target)}
+          busy={review !== null}
+          onReview={setReview}
+        />
+      ) : tab === 'credentials' ? (
         <CredentialsTab
           account={account}
           security={data.security}
@@ -395,6 +423,21 @@ function UserScreen({ data, view }: { readonly data: ShownUser; readonly view: C
   );
 }
 
+/** A tab's name. Each key is written out, so the catalog check reads it. */
+function TabName({ tab }: { readonly tab: UserTab }) {
+  const { t } = useTranslator();
+  switch (tab) {
+    case 'overview':
+      return t('admin.users.tab.overview');
+    case 'credentials':
+      return t('admin.users.tab.credentials');
+    case 'roles':
+      return t('admin.users.tab.roles');
+    case 'groups':
+      return t('admin.users.tab.groups');
+  }
+}
+
 /** What the change before this page load did. Each key is written out, so the catalog check reads it. */
 function DoneNotice({ done }: { readonly done: Exclude<UsersDone, 'deleted'> }) {
   const { t } = useTranslator();
@@ -423,6 +466,14 @@ function DoneNotice({ done }: { readonly done: Exclude<UsersDone, 'deleted'> }) 
       return <ChangeOutcome>{t('admin.users.done.subject-linked')}</ChangeOutcome>;
     case 'subject-unlinked':
       return <ChangeOutcome>{t('admin.users.done.subject-unlinked')}</ChangeOutcome>;
+    case 'role-assigned':
+      return <ChangeOutcome>{t('admin.users.done.role-assigned')}</ChangeOutcome>;
+    case 'role-removed':
+      return <ChangeOutcome>{t('admin.users.done.role-removed')}</ChangeOutcome>;
+    case 'group-joined':
+      return <ChangeOutcome>{t('admin.users.done.group-joined')}</ChangeOutcome>;
+    case 'group-left':
+      return <ChangeOutcome>{t('admin.users.done.group-left')}</ChangeOutcome>;
   }
 }
 

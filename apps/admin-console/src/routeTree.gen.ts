@@ -15,10 +15,14 @@ import { Route as SignedInIndexRouteImport } from './routes/_signed-in/index'
 import { Route as SignedInAdminRolesRouteImport } from './routes/_signed-in/admin-roles'
 import { Route as SignedInAdminsRouteImport } from './routes/_signed-in/admins'
 import { Route as SignedInApprovalsRouteImport } from './routes/_signed-in/approvals'
+import { Route as SignedInGroupsRouteImport } from './routes/_signed-in/groups'
+import { Route as SignedInRolesRouteImport } from './routes/_signed-in/roles'
 import { Route as SignedInServerInfoRouteImport } from './routes/_signed-in/server-info'
 import { Route as SignedInServiceAccountsRouteImport } from './routes/_signed-in/service-accounts'
 import { Route as SignedInTwoAdminRouteImport } from './routes/_signed-in/two-admin'
 import { Route as SignedInUsersRouteImport } from './routes/_signed-in/users'
+import { Route as SignedInGroupsGroupIdRouteImport } from './routes/_signed-in/groups_.$groupId'
+import { Route as SignedInRolesRoleIdRouteImport } from './routes/_signed-in/roles_.$roleId'
 import { Route as SignedInUsersUserIdRouteImport } from './routes/_signed-in/users_.$userId'
 
 const SignedInRoute = SignedInRouteImport.update({
@@ -50,6 +54,16 @@ const SignedInApprovalsRoute = SignedInApprovalsRouteImport.update({
   path: '/approvals',
   getParentRoute: () => SignedInRoute,
 } as any)
+const SignedInGroupsRoute = SignedInGroupsRouteImport.update({
+  id: '/groups',
+  path: '/groups',
+  getParentRoute: () => SignedInRoute,
+} as any)
+const SignedInRolesRoute = SignedInRolesRouteImport.update({
+  id: '/roles',
+  path: '/roles',
+  getParentRoute: () => SignedInRoute,
+} as any)
 const SignedInServerInfoRoute = SignedInServerInfoRouteImport.update({
   id: '/server-info',
   path: '/server-info',
@@ -70,6 +84,16 @@ const SignedInUsersRoute = SignedInUsersRouteImport.update({
   path: '/users',
   getParentRoute: () => SignedInRoute,
 } as any)
+const SignedInGroupsGroupIdRoute = SignedInGroupsGroupIdRouteImport.update({
+  id: '/groups_/$groupId',
+  path: '/groups/$groupId',
+  getParentRoute: () => SignedInRoute,
+} as any)
+const SignedInRolesRoleIdRoute = SignedInRolesRoleIdRouteImport.update({
+  id: '/roles_/$roleId',
+  path: '/roles/$roleId',
+  getParentRoute: () => SignedInRoute,
+} as any)
 const SignedInUsersUserIdRoute = SignedInUsersUserIdRouteImport.update({
   id: '/users_/$userId',
   path: '/users/$userId',
@@ -82,10 +106,14 @@ export interface FileRoutesByFullPath {
   '/admin-roles': typeof SignedInAdminRolesRoute
   '/admins': typeof SignedInAdminsRoute
   '/approvals': typeof SignedInApprovalsRoute
+  '/groups': typeof SignedInGroupsRoute
+  '/roles': typeof SignedInRolesRoute
   '/server-info': typeof SignedInServerInfoRoute
   '/service-accounts': typeof SignedInServiceAccountsRoute
   '/two-admin': typeof SignedInTwoAdminRoute
   '/users': typeof SignedInUsersRoute
+  '/groups/$groupId': typeof SignedInGroupsGroupIdRoute
+  '/roles/$roleId': typeof SignedInRolesRoleIdRoute
   '/users/$userId': typeof SignedInUsersUserIdRoute
 }
 export interface FileRoutesByTo {
@@ -93,11 +121,15 @@ export interface FileRoutesByTo {
   '/admin-roles': typeof SignedInAdminRolesRoute
   '/admins': typeof SignedInAdminsRoute
   '/approvals': typeof SignedInApprovalsRoute
+  '/groups': typeof SignedInGroupsRoute
+  '/roles': typeof SignedInRolesRoute
   '/server-info': typeof SignedInServerInfoRoute
   '/service-accounts': typeof SignedInServiceAccountsRoute
   '/two-admin': typeof SignedInTwoAdminRoute
   '/users': typeof SignedInUsersRoute
   '/': typeof SignedInIndexRoute
+  '/groups/$groupId': typeof SignedInGroupsGroupIdRoute
+  '/roles/$roleId': typeof SignedInRolesRoleIdRoute
   '/users/$userId': typeof SignedInUsersUserIdRoute
 }
 export interface FileRoutesById {
@@ -107,11 +139,15 @@ export interface FileRoutesById {
   '/_signed-in/admin-roles': typeof SignedInAdminRolesRoute
   '/_signed-in/admins': typeof SignedInAdminsRoute
   '/_signed-in/approvals': typeof SignedInApprovalsRoute
+  '/_signed-in/groups': typeof SignedInGroupsRoute
+  '/_signed-in/roles': typeof SignedInRolesRoute
   '/_signed-in/server-info': typeof SignedInServerInfoRoute
   '/_signed-in/service-accounts': typeof SignedInServiceAccountsRoute
   '/_signed-in/two-admin': typeof SignedInTwoAdminRoute
   '/_signed-in/users': typeof SignedInUsersRoute
   '/_signed-in/': typeof SignedInIndexRoute
+  '/_signed-in/groups_/$groupId': typeof SignedInGroupsGroupIdRoute
+  '/_signed-in/roles_/$roleId': typeof SignedInRolesRoleIdRoute
   '/_signed-in/users_/$userId': typeof SignedInUsersUserIdRoute
 }
 export interface FileRouteTypes {
@@ -122,10 +158,14 @@ export interface FileRouteTypes {
     | '/admin-roles'
     | '/admins'
     | '/approvals'
+    | '/groups'
+    | '/roles'
     | '/server-info'
     | '/service-accounts'
     | '/two-admin'
     | '/users'
+    | '/groups/$groupId'
+    | '/roles/$roleId'
     | '/users/$userId'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -133,11 +173,15 @@ export interface FileRouteTypes {
     | '/admin-roles'
     | '/admins'
     | '/approvals'
+    | '/groups'
+    | '/roles'
     | '/server-info'
     | '/service-accounts'
     | '/two-admin'
     | '/users'
     | '/'
+    | '/groups/$groupId'
+    | '/roles/$roleId'
     | '/users/$userId'
   id:
     | '__root__'
@@ -146,11 +190,15 @@ export interface FileRouteTypes {
     | '/_signed-in/admin-roles'
     | '/_signed-in/admins'
     | '/_signed-in/approvals'
+    | '/_signed-in/groups'
+    | '/_signed-in/roles'
     | '/_signed-in/server-info'
     | '/_signed-in/service-accounts'
     | '/_signed-in/two-admin'
     | '/_signed-in/users'
     | '/_signed-in/'
+    | '/_signed-in/groups_/$groupId'
+    | '/_signed-in/roles_/$roleId'
     | '/_signed-in/users_/$userId'
   fileRoutesById: FileRoutesById
 }
@@ -203,6 +251,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof SignedInApprovalsRouteImport
       parentRoute: typeof SignedInRoute
     }
+    '/_signed-in/groups': {
+      id: '/_signed-in/groups'
+      path: '/groups'
+      fullPath: '/groups'
+      preLoaderRoute: typeof SignedInGroupsRouteImport
+      parentRoute: typeof SignedInRoute
+    }
+    '/_signed-in/roles': {
+      id: '/_signed-in/roles'
+      path: '/roles'
+      fullPath: '/roles'
+      preLoaderRoute: typeof SignedInRolesRouteImport
+      parentRoute: typeof SignedInRoute
+    }
     '/_signed-in/server-info': {
       id: '/_signed-in/server-info'
       path: '/server-info'
@@ -231,6 +293,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof SignedInUsersRouteImport
       parentRoute: typeof SignedInRoute
     }
+    '/_signed-in/groups_/$groupId': {
+      id: '/_signed-in/groups_/$groupId'
+      path: '/groups/$groupId'
+      fullPath: '/groups/$groupId'
+      preLoaderRoute: typeof SignedInGroupsGroupIdRouteImport
+      parentRoute: typeof SignedInRoute
+    }
+    '/_signed-in/roles_/$roleId': {
+      id: '/_signed-in/roles_/$roleId'
+      path: '/roles/$roleId'
+      fullPath: '/roles/$roleId'
+      preLoaderRoute: typeof SignedInRolesRoleIdRouteImport
+      parentRoute: typeof SignedInRoute
+    }
     '/_signed-in/users_/$userId': {
       id: '/_signed-in/users_/$userId'
       path: '/users/$userId'
@@ -245,11 +321,15 @@ interface SignedInRouteChildren {
   SignedInAdminRolesRoute: typeof SignedInAdminRolesRoute
   SignedInAdminsRoute: typeof SignedInAdminsRoute
   SignedInApprovalsRoute: typeof SignedInApprovalsRoute
+  SignedInGroupsRoute: typeof SignedInGroupsRoute
+  SignedInRolesRoute: typeof SignedInRolesRoute
   SignedInServerInfoRoute: typeof SignedInServerInfoRoute
   SignedInServiceAccountsRoute: typeof SignedInServiceAccountsRoute
   SignedInTwoAdminRoute: typeof SignedInTwoAdminRoute
   SignedInUsersRoute: typeof SignedInUsersRoute
   SignedInIndexRoute: typeof SignedInIndexRoute
+  SignedInGroupsGroupIdRoute: typeof SignedInGroupsGroupIdRoute
+  SignedInRolesRoleIdRoute: typeof SignedInRolesRoleIdRoute
   SignedInUsersUserIdRoute: typeof SignedInUsersUserIdRoute
 }
 
@@ -257,11 +337,15 @@ const SignedInRouteChildren: SignedInRouteChildren = {
   SignedInAdminRolesRoute: SignedInAdminRolesRoute,
   SignedInAdminsRoute: SignedInAdminsRoute,
   SignedInApprovalsRoute: SignedInApprovalsRoute,
+  SignedInGroupsRoute: SignedInGroupsRoute,
+  SignedInRolesRoute: SignedInRolesRoute,
   SignedInServerInfoRoute: SignedInServerInfoRoute,
   SignedInServiceAccountsRoute: SignedInServiceAccountsRoute,
   SignedInTwoAdminRoute: SignedInTwoAdminRoute,
   SignedInUsersRoute: SignedInUsersRoute,
   SignedInIndexRoute: SignedInIndexRoute,
+  SignedInGroupsGroupIdRoute: SignedInGroupsGroupIdRoute,
+  SignedInRolesRoleIdRoute: SignedInRolesRoleIdRoute,
   SignedInUsersUserIdRoute: SignedInUsersUserIdRoute,
 }
 
