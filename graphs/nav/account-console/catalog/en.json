@@ -1,0 +1,22 @@
+{
+  "Frame.bare": "The console's name alone",
+  "Frame.realm": "The realm's own pages",
+  "Frame.shell": "The account console",
+  "Goal.person-reaches-the-security": "A signed-in person reaches the security section in one click",
+  "Goal.person-reaches-the-sessions": "A signed-in person reaches their sessions in one click",
+  "Nav.connectedApps": "Connected apps",
+  "Nav.notFound": "Page not found",
+  "Nav.overview": "Overview",
+  "Nav.profile": "Profile",
+  "Nav.realmEndSession": "The realm's sign-out",
+  "Nav.realmSignIn": "The realm's sign-in page",
+  "Nav.security": "Sign-in and security",
+  "Nav.securityLog": "Security log",
+  "Nav.sessions": "Sessions",
+  "Nav.signIn": "Sign in",
+  "Nav.signInRoute": "Sign in",
+  "Nav.signOut": "Sign out",
+  "Nav.signOutRoute": "Sign out",
+  "Nav.signedOut": "Signed out",
+  "Persona.signedInPerson": "Signed-in person"
+}

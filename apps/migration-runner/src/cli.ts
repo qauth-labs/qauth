@@ -20,7 +20,15 @@ import {
   runMigrations,
 } from '@qauth-labs/infra-db/migrations';
 import {
+  ACCOUNT_CONSOLE_CLIENT_ENV,
+  accountConsoleClientConfigFromEnv,
+  DEFAULT_REALM_NAME,
+  DEFAULT_SYSTEM_CLIENT_ID,
+  describeAccountConsoleClientResult,
   describeSystemClientResult,
+  type OperatorClientResult,
+  operatorEnvValue,
+  provisionAccountConsoleClientAt,
   provisionSystemClientAt,
   SYSTEM_CLIENT_ENV,
   systemClientConfigFromEnv,
@@ -65,6 +73,13 @@ export const RUNNER_EXIT = Object.freeze({
    * disabled. Nothing was changed.
    */
   accountRefused: 6,
+  /**
+   * Every migration is applied, but the account console's client configured
+   * by the `ACCOUNT_CONSOLE_CLIENT_*` environment could not be provisioned
+   * (#684). {@link RUNNER_EXIT.grantsFailed} and
+   * {@link RUNNER_EXIT.systemClientFailed} win over it; stderr names each.
+   */
+  accountConsoleClientFailed: 7,
 } as const);
 
 export const RUNNER_USAGE =
@@ -87,6 +102,15 @@ export const RUNNER_USAGE =
   '       auth server. A realm the auth server has not created yet is reported and\n' +
   '       skipped. Exits 4 when the migrations are applied but the system client could\n' +
   '       not be provisioned.\n' +
+  '\n' +
+  '       With ACCOUNT_CONSOLE_CLIENT_JWKS_URI or ACCOUNT_CONSOLE_CLIENT_JWKS set (one of them,\n' +
+  "       the account console's public keys), a run also provisions the account console's\n" +
+  '       client: private_key_jwt, the first-party profile web_redirect, the callback and the\n' +
+  '       signed-out page under ACCOUNT_CONSOLE_URL (required with them), and the account\n' +
+  "       API's audience and scopes. ACCOUNT_CONSOLE_CLIENT_ID (default account-console)\n" +
+  '       names the row, as on the console, in the realm ACCOUNT_CONSOLE_REALM (default\n' +
+  '       DEFAULT_REALM_NAME, or master). Exits 7 when the migrations are applied but that\n' +
+  '       client could not be provisioned.\n' +
   '\n' +
   '       With DB_USER_WEB, DB_USER_API, DB_USER_ADMIN, DB_USER_SIGNER and DB_USER_DELIVERY\n' +
   '       set (the database users the operator created for the service roles), a run also\n' +
@@ -226,6 +250,42 @@ export async function runRunner(
     );
     return RUNNER_EXIT.usage;
   }
+  // The account console's client (#684), read before anything runs too.
+  const accountConsoleClient = accountConsoleClientConfigFromEnv(env);
+  if (accountConsoleClient.configured === 'invalid') {
+    for (const problem of accountConsoleClient.problems) {
+      io.err(`Account console client: ${problem}`);
+    }
+    io.err(
+      `Set ${ACCOUNT_CONSOLE_CLIENT_ENV.url} with exactly one of ${ACCOUNT_CONSOLE_CLIENT_ENV.jwksUri} ` +
+        `and ${ACCOUNT_CONSOLE_CLIENT_ENV.jwks}, or neither key. Nothing was done.`
+    );
+    return RUNNER_EXIT.usage;
+  }
+  // One row cannot be both clients: the console's provisioning would rewrite
+  // the system client, a run that provisions it too would rewrite it twice,
+  // and each rewrite of its profile revokes its tokens. The system client is
+  // named the same whether or not this run provisions it.
+  const systemClientId =
+    systemClient.configured === true
+      ? systemClient.spec.client_id
+      : (operatorEnvValue(env, SYSTEM_CLIENT_ENV.clientId) ?? DEFAULT_SYSTEM_CLIENT_ID);
+  const systemClientRealm =
+    systemClient.configured === true
+      ? systemClient.realm
+      : (operatorEnvValue(env, SYSTEM_CLIENT_ENV.realm) ?? DEFAULT_REALM_NAME);
+  if (
+    accountConsoleClient.configured === true &&
+    accountConsoleClient.realm === systemClientRealm &&
+    accountConsoleClient.spec.client_id === systemClientId
+  ) {
+    io.err(
+      `Account console client: ${ACCOUNT_CONSOLE_CLIENT_ENV.clientId} names the system client ` +
+        `"${systemClientId}" in realm "${systemClientRealm}". Give the account ` +
+        'console a client id of its own. Nothing was done.'
+    );
+    return RUNNER_EXIT.usage;
+  }
   // The roles' database users (#498), read before anything runs too.
   const databaseUsers = databaseUsersFromEnv(env);
   if (databaseUsers.configured === 'invalid') {
@@ -285,10 +345,24 @@ export async function runRunner(
     return RUNNER_EXIT.cannotRun;
   }
 
-  const provisioned =
+  const systemClientProvisioned =
     systemClient.configured === true
       ? await provisionTheSystemClient(connectionString, systemClient.realm, systemClient.spec, io)
       : RUNNER_EXIT.current;
+  // Provisioned whether or not the system client was: each is its own row.
+  const consoleClientProvisioned =
+    accountConsoleClient.configured === true
+      ? await provisionTheAccountConsoleClient(
+          connectionString,
+          accountConsoleClient.realm,
+          accountConsoleClient.spec,
+          io
+        )
+      : RUNNER_EXIT.current;
+  const provisioned =
+    systemClientProvisioned === RUNNER_EXIT.current
+      ? consoleClientProvisioned
+      : systemClientProvisioned;
   // Granted whether or not the system client was provisioned: the grants are
   // what lets the roles reach a table this run added.
   if (databaseUsers.configured !== true) return provisioned;
@@ -404,4 +478,35 @@ async function provisionTheSystemClient(
     );
     return RUNNER_EXIT.systemClientFailed;
   }
+}
+
+/**
+ * #684: provision the account console's client from the
+ * `ACCOUNT_CONSOLE_CLIENT_*` environment, once the migrations are applied. A
+ * realm that does not exist yet is reported and skipped, as for the system
+ * client.
+ */
+async function provisionTheAccountConsoleClient(
+  connectionString: string,
+  realm: string,
+  spec: Parameters<typeof provisionAccountConsoleClientAt>[2],
+  io: RunnerIo
+): Promise<number> {
+  let result: OperatorClientResult;
+  try {
+    result = await provisionAccountConsoleClientAt(connectionString, realm, spec);
+  } catch (error) {
+    io.err(
+      `The migrations are applied, but the account console's client could not be provisioned: ${describeDatabaseError(error)}`
+    );
+    return RUNNER_EXIT.accountConsoleClientFailed;
+  }
+  const line = describeAccountConsoleClientResult(result);
+  if (result.status === 'refused') {
+    io.err(line);
+    return RUNNER_EXIT.accountConsoleClientFailed;
+  }
+  if (result.status === 'realm_not_found') io.err(line);
+  else io.out(line);
+  return RUNNER_EXIT.current;
 }

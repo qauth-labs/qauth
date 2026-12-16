@@ -9,6 +9,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **The account console signs people in, with its shell** ([#684], ADR-020
+  §1, §5 and §6, ADR-019 Decisions 3 and 5). The console signs a person in
+  through their realm's `/oauth/authorize` with `@qauth-labs/node`, as a
+  `private_key_jwt` client with the `web_redirect` profile and a key file of
+  its own (`ACCOUNT_CONSOLE_CLIENT_KEY_FILE`), asking for the account API's
+  audience; the tokens stay in its server-side session store and the browser
+  holds an opaque session id in an `HttpOnly` cookie. Signing out revokes the
+  refresh token and sends the browser to the realm's end-session endpoint. The
+  shell, phone first, gains the navigation of the account's sections (Profile,
+  Sign-in and security, Sessions, Security log, Connected apps), the slot of
+  the Authority Tree section, a dark mode that follows the system or the
+  person's choice, and each section's empty, loading and error states, the
+  error with its trace id. A section's change runs through `POST
+  /actions/account`: when the account API asks for a fresh sign-in, the
+  console keeps the change for that person, sends them to sign in again with
+  the `max_age` asked for, and runs it once they are back. The migration
+  runner provisions the console's client from `ACCOUNT_CONSOLE_CLIENT_JWKS_URI`
+  or `ACCOUNT_CONSOLE_CLIENT_JWKS` and `ACCOUNT_CONSOLE_URL`, and exits `7`
+  when it cannot, or `2`, before it touches the database, when the console's
+  client id names the system client of the same realm. Without its three sign-in settings the console starts with
+  sign-in not set up, as before.
+
 - **The admin console signs admins in and shows the server info** ([#677],
   ADR-020 §1, §3 and §6, ADR-019 Decisions 5 and 7). The console signs an
   admin in through the operator realm's `/oauth/authorize` with
@@ -7993,6 +8015,7 @@ It adds migrations 0068 and 0069.
 [#672]: https://github.com/qauth-labs/qauth/issues/672
 [#675]: https://github.com/qauth-labs/qauth/issues/675
 [#677]: https://github.com/qauth-labs/qauth/issues/677
+[#684]: https://github.com/qauth-labs/qauth/issues/684
 [#681]: https://github.com/qauth-labs/qauth/issues/681
 [#689]: https://github.com/qauth-labs/qauth/issues/689
 [#694]: https://github.com/qauth-labs/qauth/issues/694

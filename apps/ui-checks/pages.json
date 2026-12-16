@@ -584,13 +584,32 @@
     },
     {
       "project": "account-console",
-      "description": "The account console (#573): its signed-out page, where every protected route sends a browser with no session. Phone first. Served from a production build by its own server, under its own headers and script nonce (apps/account-console/checks/serve.mts).",
+      "description": "The account console (#573, #684): a signed-in person's pages, which every link on them leads to: the overview and each section (empty until it is built, and the profile's loading and error states, which the checks' build shows by ?state=), and the signed-out page (and after a sign-in that failed). Phone first. Served from a production build in the checks' mode, behind a front that sends the session cookie of a person the script signed in to a fake realm; the console's own headers and script nonce come back unchanged (apps/account-console/checks/serve.mts).",
       "server": {
-        "command": "pnpm exec vite build --logLevel warn && node checks/serve.mts",
+        "command": "pnpm exec vite build --mode checks --logLevel warn && node checks/serve.mts",
         "cwd": "apps/account-console",
         "url": "http://127.0.0.1:4440"
       },
-      "pages": [{ "id": "signed-out", "path": "/signed-out" }]
+      "pages": [
+        { "id": "overview", "path": "/" },
+        {
+          "id": "profile",
+          "path": "/profile",
+          "states": [
+            { "name": "loading", "path": "/profile?state=loading" },
+            { "name": "error", "path": "/profile?state=error" }
+          ]
+        },
+        { "id": "security", "path": "/security" },
+        { "id": "sessions", "path": "/sessions" },
+        { "id": "security-log", "path": "/security-log" },
+        { "id": "connected-apps", "path": "/connected-apps" },
+        {
+          "id": "signed-out",
+          "path": "/signed-out",
+          "states": [{ "name": "failed", "path": "/signed-out?failed=true" }]
+        }
+      ]
     },
     {
       "project": "admin-console",

@@ -1,35 +1,26 @@
 import { PSEUDO_LOCALE, translatorFor } from '@qauth-labs/ui/i18n';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 
 import { securityHeaders } from '../server/headers';
 import { readPage } from '../testing/page-code';
 import { CONSOLE_ORIGIN, createTestApp, NONCE, TRACE_ID } from '../testing/render';
+import { createSignedInApp } from '../testing/signed-in';
 
 // Vitest builds no stylesheet and reads a CSS import as an empty string, so
 // the pages get the URL the build gives it: a file under /assets/ named by a
 // hash of its content.
 vi.mock('../styles/stylesheet', () => ({ STYLESHEET_URL: '/assets/app-T3sTHa5h.css' }));
-
-// Whether the test's browser has a session. The console has none to give yet
-// (src/session.ts); a test sets this only to show what the guard keeps shut.
-const session = vi.hoisted(() => ({ signedIn: false, fails: false }));
-vi.mock('../session', () => ({
-  hasSession: () => {
-    if (session.fails) throw new Error('the session store is down: SECRET-DETAIL');
-    return session.signedIn;
-  },
+// The same for the theme script, which Vitest serves from its source.
+vi.mock('../theme/script', () => ({
+  THEME_SCRIPT_URL: '/assets/theme-T3sTHa5h.js',
+  THEME_STORAGE_KEY: 'qauth-ui-theme',
 }));
 
 /** The console's English, the one locale it ships. */
 const en = translatorFor('en');
 
-afterEach(() => {
-  session.signedIn = false;
-  session.fails = false;
-});
-
 describe('the signed-out page', () => {
-  it('says sign-in is not set up, with nothing to navigate', async () => {
+  it('says sign-in is not set up when the console has no sign-in settings, with nothing to navigate', async () => {
     const response = await createTestApp().fetch('/signed-out');
     expect(response.status).toBe(200);
     expect(response.headers.get('content-type')).toMatch(/^text\/html; charset=utf-8$/i);
@@ -37,7 +28,9 @@ describe('the signed-out page', () => {
     const html = await response.text();
     expect(html.startsWith('<!DOCTYPE html><html lang="en" dir="ltr">')).toBe(true);
     expect(html).toContain('<title>Signed out · Account</title>');
-    expect(html).toContain(en.t('account.signed-out.heading'));
+    expect(html).toContain(en.t('account.signed-out.not-set-up.heading'));
+    expect(html).toContain('Sign-in is not set up yet');
+    expect(html).not.toContain('action="/auth/login"');
     expect(html).toContain('data-layout="phone-first"');
     expect(html).toContain('<main id="main-content"');
     expect(html).not.toContain('<nav');
@@ -70,8 +63,9 @@ describe('a protected route', () => {
   });
 
   it('opens once a session exists: the guard alone keeps it shut', async () => {
-    session.signedIn = true;
-    const response = await createTestApp().fetch('/');
+    const { browser } = await createSignedInApp();
+    await browser.signIn();
+    const response = await browser.fetch('/');
     expect(response.status).toBe(200);
     expect(await response.text()).toContain(en.t('account.overview.heading'));
   });
@@ -79,9 +73,12 @@ describe('a protected route', () => {
 
 describe('a route that fails', () => {
   it('gets the console’s error page in the document, and its cause stays in the log', async () => {
-    session.fails = true;
-    const app = createTestApp();
-    const response = await app.fetch('/');
+    const { app, browser, store } = await createSignedInApp();
+    await browser.signIn();
+    (store as { get: unknown }).get = async () => {
+      throw new Error('the session store is down: SECRET-DETAIL');
+    };
+    const response = await browser.fetch('/');
     expect(response.status).toBe(500);
     expect(response.headers.get('cache-control')).toBe('no-store');
     const html = await response.text();
@@ -161,8 +158,8 @@ describe('the page’s language', () => {
       console: pseudo.t('account.name'),
     });
     expect(html).toContain(`<title>${title}</title>`);
-    expect(html).toContain(pseudo.t('account.signed-out.heading'));
-    expect(html).not.toContain(en.t('account.signed-out.status'));
+    expect(html).toContain(pseudo.t('account.signed-out.not-set-up.heading'));
+    expect(html).not.toContain(en.t('account.signed-out.not-set-up.explanation'));
 
     const missing = await (await app.fetch('/somewhere/else', { headers })).text();
     expect(missing).toContain(`<title>${pseudo.t('account.error.not-found.title')}</title>`);

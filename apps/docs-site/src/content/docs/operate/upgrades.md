@@ -64,10 +64,11 @@ for the first, then finds nothing to do.
 | --------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `0`       | The database is current: the run applied the pending migrations, or there were none.                                                                                                             |
 | `1`       | A migration failed. The error names it, and the whole run rolled back: no migration of the run was applied. With `--check`: migrations are pending.                                              |
-| `2`       | Usage error: an unknown flag, `DATABASE_URL` is not set, or the system-client or `DB_USER_*` variables are incomplete or invalid. Nothing was done.                                              |
+| `2`       | Usage error: an unknown flag, `DATABASE_URL` is not set, or the system-client, account-console-client or `DB_USER_*` variables are incomplete or invalid. Nothing was done.                      |
 | `3`       | The run could not start: the database is unreachable, or the migrations folder cannot be read.                                                                                                   |
 | `4`       | Every migration is applied, but the system client set by `SYSTEM_CLIENT_REDIRECT_URI` could not be provisioned. The error names why.                                                             |
 | `5`       | Every migration is applied, but the grants of the roles' database users named by `DB_USER_*` could not be applied. They are as they were. It wins over `4` when both fail; the errors name both. |
+| `7`       | Every migration is applied, but the account console's client set by `ACCOUNT_CONSOLE_CLIENT_JWKS_URI` or `ACCOUNT_CONSOLE_CLIENT_JWKS` could not be provisioned. `4` and `5` win over it.        |
 
 `--check` reports the pending migrations and changes nothing: it takes no lock
 and creates nothing, so a read-only database role can run it.

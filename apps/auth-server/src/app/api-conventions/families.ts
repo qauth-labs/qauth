@@ -13,7 +13,11 @@
  * `openapi-conventions.ts` enforces them over the generated OpenAPI document.
  */
 
-import { ADMIN_API_AUDIENCE, DEVELOPER_API_AUDIENCE } from '@qauth-labs/shared-validation';
+import {
+  ACCOUNT_API_AUDIENCE,
+  ADMIN_API_AUDIENCE,
+  DEVELOPER_API_AUDIENCE,
+} from '@qauth-labs/shared-validation';
 
 /** The callers of ADR-019 Decision 7: operators, end users, developers. */
 export const API_FAMILIES = ['admin', 'account', 'developer'] as const;
@@ -42,7 +46,7 @@ export const API_FAMILY_PREFIXES: Readonly<Record<ApiFamily, string>> = {
  */
 export const API_FAMILY_AUDIENCES: Readonly<Record<ApiFamily, string>> = {
   admin: ADMIN_API_AUDIENCE,
-  account: 'urn:qauth:aud:account:v1-rc.1',
+  account: ACCOUNT_API_AUDIENCE,
   developer: DEVELOPER_API_AUDIENCE,
 };
 

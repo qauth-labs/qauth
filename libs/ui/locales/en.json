@@ -1383,6 +1383,42 @@
     "message": "{page} · {console}",
     "description": "The title of an account console page in the browser tab. {page} is the page's own title, {console} the console's name (\"Account\")."
   },
+  "account.nav.overview": {
+    "message": "Overview",
+    "description": "The account console's navigation: the link to its start page."
+  },
+  "account.nav.profile": {
+    "message": "Profile",
+    "description": "The account console's navigation, and the heading of its section: the person's name and addresses."
+  },
+  "account.nav.security": {
+    "message": "Sign-in and security",
+    "description": "The account console's navigation, and the heading of its section: the password, passkeys, authenticator app and recovery codes."
+  },
+  "account.nav.sessions": {
+    "message": "Sessions",
+    "description": "The account console's navigation, and the heading of its section: where the person is signed in."
+  },
+  "account.nav.security-log": {
+    "message": "Security log",
+    "description": "The account console's navigation, and the heading of its section: the account's recent sign-ins and changes."
+  },
+  "account.nav.connected-apps": {
+    "message": "Connected apps",
+    "description": "The account console's navigation, and the heading of its section: the apps the person let use their account."
+  },
+  "account.shell.signed-in-as": {
+    "message": "Signed in as {person}",
+    "description": "In the header of every signed-in page of the account console. {person} is the person's name, as their sign-in gave it."
+  },
+  "account.shell.sign-out": {
+    "message": "Sign out",
+    "description": "The button in the header of every signed-in page that signs the person out of the account console."
+  },
+  "account.shell.dark-mode": {
+    "message": "Dark mode",
+    "description": "A toggle button in the header of every page of the account console: pressed, the pages are dark; not pressed, light. Shown only when JavaScript runs; without it the pages follow the system."
+  },
   "account.overview.title": {
     "message": "Overview",
     "description": "The title of the account console's start page."
@@ -1392,23 +1428,119 @@
     "description": "The heading of the account console's start page."
   },
   "account.overview.body": {
-    "message": "The sections of your account come in a later version.",
-    "description": "The start page's text while the console has no sections yet."
+    "message": "Manage how you sign in, where you are signed in, and the apps that use your account.",
+    "description": "The start page's text, above the list of the console's sections."
+  },
+  "account.section.profile.intro": {
+    "message": "Your name and the addresses your account uses.",
+    "description": "The first line of the profile section, and its line on the start page."
+  },
+  "account.section.security.intro": {
+    "message": "How you sign in: your password, passkeys, authenticator app and recovery codes.",
+    "description": "The first line of the sign-in and security section, and its line on the start page."
+  },
+  "account.section.sessions.intro": {
+    "message": "The browsers and devices where you are signed in.",
+    "description": "The first line of the sessions section, and its line on the start page."
+  },
+  "account.section.security-log.intro": {
+    "message": "Recent sign-ins and changes to your account.",
+    "description": "The first line of the security log section, and its line on the start page."
+  },
+  "account.section.connected-apps.intro": {
+    "message": "The apps you let use your account, and what each of them may do.",
+    "description": "The first line of the connected apps section, and its line on the start page."
+  },
+  "account.section.empty.heading": {
+    "message": "Nothing to show yet",
+    "description": "The heading of a section of the account console that has nothing to show."
+  },
+  "account.section.empty.body": {
+    "message": "When there is something here, you will see it on this page.",
+    "description": "The text under the same heading."
+  },
+  "account.section.loading": {
+    "message": "Loading…",
+    "description": "What a section of the account console says while it loads. Read out by screen readers."
+  },
+  "account.section.error.title": {
+    "message": "This section could not be loaded",
+    "description": "The heading of a section of the account console that failed to load. Name no cause an attacker could use."
+  },
+  "account.section.error.description": {
+    "message": "Your account is unchanged. The account console could not read this section's details.",
+    "description": "What happened, under the same heading."
+  },
+  "account.section.error.action": {
+    "message": "Reload the page in a few minutes. If it keeps happening, give the trace ID below to support.",
+    "description": "What to do, under the same heading. The trace ID is printed under this text."
+  },
+  "account.action.working": {
+    "message": "Working…",
+    "description": "What a page of the account console says while a change the person asked for is being made. Read out by screen readers."
+  },
+  "account.action.resuming": {
+    "message": "Finishing the change you started…",
+    "description": "What a page says when the person comes back from signing in again, while the change they had started is being made."
+  },
+  "account.action.done": {
+    "message": "Done. Your change is saved.",
+    "description": "What a page says once a change the person asked for is made."
+  },
+  "account.action.closed": {
+    "message": "That change was not made: it waited too long, or it was already made. Start it again.",
+    "description": "What a page says when the person comes back from signing in again to a change that is no longer waiting."
+  },
+  "account.action.sign-in-again": {
+    "message": "For this change, sign in again: it needs a recent sign-in.",
+    "description": "What a page says when a change needs the person to sign in again. The link to do so follows."
+  },
+  "account.action.sign-in-again-link": {
+    "message": "Sign in again",
+    "description": "The link after the same sentence. It opens the account's sign-in page and comes back to finish the change."
+  },
+  "account.action.signed-out": {
+    "message": "You were signed out. Sign in again to go on.",
+    "description": "What a page says when a change could not be made because the person's sign-in ended."
+  },
+  "account.action.refused": {
+    "message": "The change was not made ({errorCode}).",
+    "description": "What a page says when the account refused a change. {errorCode} is the refusal's code, such as not_found."
   },
   "account.signed-out.title": {
     "message": "Signed out",
     "description": "The title of the page a person sees when they are not signed in to the account console."
   },
   "account.signed-out.heading": {
-    "message": "Sign-in is not set up yet",
-    "description": "The heading of the same page, which says why nothing else opens."
+    "message": "You are signed out",
+    "description": "The heading of the page a person sees when they are not signed in to the account console."
   },
   "account.signed-out.status": {
-    "message": "You are signed out.",
+    "message": "Sign in to manage your account.",
     "description": "The first line of the same page."
   },
   "account.signed-out.explanation": {
-    "message": "This version of the account console cannot sign you in, so none of its pages open yet.",
+    "message": "You sign in on your account's sign-in page, then come back here.",
+    "description": "The second line of the same page, above the button."
+  },
+  "account.signed-out.sign-in": {
+    "message": "Sign in",
+    "description": "The button of the same page. It opens the account's sign-in page."
+  },
+  "account.signed-out.failed": {
+    "message": "The sign-in did not finish. Try again.",
+    "description": "An error alert on the same page, after a sign-in that failed or was cancelled."
+  },
+  "account.signed-out.not-set-up.heading": {
+    "message": "Sign-in is not set up yet",
+    "description": "The heading of the signed-out page of an account console whose operator has not set up its sign-in."
+  },
+  "account.signed-out.not-set-up.status": {
+    "message": "You are signed out.",
+    "description": "The first line of the same page."
+  },
+  "account.signed-out.not-set-up.explanation": {
+    "message": "This account console cannot sign you in yet, so none of its pages open.",
     "description": "The second line of the same page."
   },
   "account.error.not-found.title": {

@@ -1,12 +1,14 @@
 import { AsyncLocalStorage } from 'node:async_hooks';
 
+import type { SignedInPerson } from './console-auth';
 import type { Logger } from './log';
+import type { ConsoleSettings } from './settings';
 
 /**
  * What the server knows of the request it is answering, for the code that
  * TanStack Start runs on its behalf (the router's creation and the route
  * loaders): the request's trace id, its locale, the script nonce of its
- * answer, and the log.
+ * answer, the log, and the person its session cookie names.
  *
  * It lives in an AsyncLocalStorage that the request handler (`handler.ts`)
  * opens around each request, because Start creates the router itself and
@@ -29,6 +31,16 @@ export interface RequestContext {
   readonly nonce: string;
   /** Where the request's events are logged; each line names `traceId` itself. */
   readonly log: Logger;
+  /** The request's URL, as srvx gives it. */
+  readonly url?: URL;
+  /**
+   * The person the request's session cookie names, found on the first call
+   * and kept for the request; `undefined` when it names none, or when the
+   * console has no sign-in set up.
+   */
+  readonly signedIn?: () => Promise<SignedInPerson | undefined>;
+  /** The console's settings, when it signs people in. */
+  readonly settings?: ConsoleSettings;
 }
 
 const storage = new AsyncLocalStorage<RequestContext>();

@@ -195,3 +195,35 @@ for (const [name, opener, typed] of [
     });
   });
 }
+
+// #684: the account console's dark mode switch. The pages follow the system (the scans above), and
+// the person can pick the other mode by hand: pressed, the page turns to it, keeps it across a
+// reload, and is scanned so, in light and dark.
+const ACCOUNT_OVERVIEW = TARGETS.find((target) => target.id === 'account-console/overview');
+test('account-console/overview, switched by hand to the other mode', async ({ page }) => {
+  test.skip(ACCOUNT_OVERVIEW === undefined, 'the account console is not among the apps checked');
+  const target = ACCOUNT_OVERVIEW as NonNullable<typeof ACCOUNT_OVERVIEW>;
+  await checkPage(page, target.url, {
+    id: target.id,
+    prepare: async (loaded) => {
+      // Each scheme starts from no choice: the light run's would carry into the dark one.
+      await loaded.evaluate(() => localStorage.clear());
+      await loaded.reload();
+      const toggle = loaded.getByRole('button', { name: 'Dark mode' });
+      const systemDark = await loaded.evaluate(
+        () => matchMedia('(prefers-color-scheme: dark)').matches
+      );
+      await expect(toggle).toHaveAttribute('aria-pressed', String(systemDark));
+      await toggle.click();
+      const chosen = systemDark ? 'light' : 'dark';
+      await expect(loaded.locator('html')).toHaveAttribute('data-theme', chosen);
+      await expect(toggle).toHaveAttribute('aria-pressed', String(!systemDark));
+      await loaded.reload();
+      await expect(loaded.locator('html')).toHaveAttribute('data-theme', chosen);
+      await expect(loaded.getByRole('button', { name: 'Dark mode' })).toHaveAttribute(
+        'aria-pressed',
+        String(!systemDark)
+      );
+    },
+  });
+});

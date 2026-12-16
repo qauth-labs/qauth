@@ -1,0 +1,171 @@
+// @vitest-environment jsdom
+import { I18nProvider, translatorFor } from '@qauth-labs/ui/i18n';
+import { act } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+import type { ActionResult } from '../server/account-actions';
+import {
+  type ActionPost,
+  type ActionState,
+  postAction,
+  ResumedAction,
+  UNREACHABLE,
+  useAccountAction,
+} from './account-action';
+
+// Opt into React's act() environment so effects flush synchronously.
+(globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+const en = translatorFor('en');
+const CSRF = 'check-value';
+
+let container: HTMLDivElement;
+let root: Root;
+
+beforeEach(() => {
+  container = document.createElement('div');
+  document.body.append(container);
+  root = createRoot(container);
+});
+
+afterEach(() => {
+  act(() => root.unmount());
+  container.remove();
+  window.history.replaceState(null, '', '/');
+  vi.unstubAllGlobals();
+});
+
+async function render(node: React.ReactNode) {
+  await act(async () => {
+    root.render(<I18nProvider locale="en">{node}</I18nProvider>);
+  });
+}
+
+describe('the resumed action (the shell, back from a new sign-in)', () => {
+  it('asks the server once to repeat the kept action, takes the id out of the address, and says how it went', async () => {
+    window.history.replaceState(null, '', '/security?tab=password&resume=AAAAAAAAAAAAAAAAAAAAAA');
+    const post = vi.fn<ActionPost>(async () => ({ kind: 'done', data: null }));
+    await render(<ResumedAction csrf={CSRF} post={post} />);
+    await render(<ResumedAction csrf={CSRF} post={post} />);
+
+    expect(post).toHaveBeenCalledTimes(1);
+    expect(post).toHaveBeenCalledWith({
+      csrf: CSRF,
+      returnTo: '/security?tab=password',
+      action: 'resume',
+      id: 'AAAAAAAAAAAAAAAAAAAAAA',
+    });
+    expect(`${window.location.pathname}${window.location.search}`).toBe('/security?tab=password');
+    expect(container.textContent).toContain(en.t('account.action.done'));
+  });
+
+  it('does nothing on a page that came back with no action to resume', async () => {
+    window.history.replaceState(null, '', '/security');
+    const post = vi.fn<ActionPost>();
+    await render(<ResumedAction csrf={CSRF} post={post} />);
+    expect(post).not.toHaveBeenCalled();
+    expect(container.innerHTML).toBe('');
+  });
+
+  it('says the console could not be reached when the post fails', async () => {
+    window.history.replaceState(null, '', '/?resume=AAAAAAAAAAAAAAAAAAAAAA');
+    const post = vi.fn<ActionPost>(async () => {
+      throw new TypeError('network');
+    });
+    await render(<ResumedAction csrf={CSRF} post={post} />);
+    expect(container.textContent).toContain(
+      en.t('account.action.refused', { errorCode: 'account_console_unreachable' })
+    );
+  });
+});
+
+describe('a section’s action', () => {
+  function Probe(props: {
+    readonly post: ActionPost;
+    readonly navigate: (url: string) => void;
+    readonly seen: ActionState[];
+    readonly results: ActionResult[];
+  }) {
+    const { state, run } = useAccountAction(CSRF, { post: props.post, navigate: props.navigate });
+    props.seen.push(state);
+    return (
+      <button
+        type="button"
+        onClick={() => void run('test.change', { note: 'n' }).then((r) => props.results.push(r))}
+      >
+        run
+      </button>
+    );
+  }
+
+  async function press() {
+    await act(async () => {
+      container.querySelector('button')?.click();
+    });
+  }
+
+  it('follows a fresh-authentication challenge to the sign-in it names, coming back to this page', async () => {
+    window.history.replaceState(null, '', '/security?tab=password');
+    const url = '/auth/login?maxAge=300&returnTo=%2Fsecurity%3Ftab%3Dpassword%26resume%3Dx';
+    const post = vi.fn<ActionPost>(async () => ({ kind: 'signInAgain', url }));
+    const navigate = vi.fn();
+    const seen: ActionState[] = [];
+    await render(<Probe post={post} navigate={navigate} seen={seen} results={[]} />);
+    await press();
+    expect(post).toHaveBeenCalledWith({
+      csrf: CSRF,
+      returnTo: '/security?tab=password',
+      action: 'run',
+      name: 'test.change',
+      input: { note: 'n' },
+    });
+    expect(navigate).toHaveBeenCalledWith(url);
+  });
+
+  it('finishes, refused, when the post fails, instead of running for ever', async () => {
+    const post = vi.fn<ActionPost>(async () => {
+      throw new TypeError('network');
+    });
+    const seen: ActionState[] = [];
+    const results: ActionResult[] = [];
+    await render(<Probe post={post} navigate={vi.fn()} seen={seen} results={results} />);
+    await press();
+    expect(seen.at(-1)).toEqual({ kind: 'finished', result: UNREACHABLE });
+    expect(results).toEqual([UNREACHABLE]);
+  });
+});
+
+describe('the post to the action route', () => {
+  const answer = (body: BodyInit | null, init: ResponseInit) =>
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => new Response(body, init))
+    );
+
+  it('reads the route’s JSON', async () => {
+    answer(JSON.stringify({ kind: 'closed' }), {
+      status: 200,
+      headers: { 'content-type': 'application/json' },
+    });
+    expect(await postAction({ action: 'resume', id: 'x' })).toEqual({ kind: 'closed' });
+  });
+
+  it('reads a 401 as signed out, and an answer that is not the route’s as the console unreachable', async () => {
+    answer(null, { status: 401 });
+    expect(await postAction({})).toEqual({ kind: 'signedOut' });
+    answer('<html>error</html>', { status: 500, headers: { 'content-type': 'text/html' } });
+    expect(await postAction({})).toEqual({ ...UNREACHABLE, status: 500 });
+    answer('Payload too large', { status: 413, headers: { 'content-type': 'text/plain' } });
+    expect(await postAction({})).toEqual({ ...UNREACHABLE, status: 413 });
+    answer('{', { status: 200, headers: { 'content-type': 'application/json' } });
+    expect(await postAction({})).toEqual(UNREACHABLE);
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => {
+        throw new TypeError('network');
+      })
+    );
+    expect(await postAction({})).toEqual(UNREACHABLE);
+  });
+});

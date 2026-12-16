@@ -1,0 +1,108 @@
+import type { Session } from '@qauth-labs/node';
+import { describe, expect, it } from 'vitest';
+
+import { AccountApiError, accountApiOf } from './account-api';
+
+/** A session whose `fetch` answers `response` and records what it was asked. */
+function sessionAnswering(response: Response) {
+  const calls: { url: string; init: RequestInit | undefined }[] = [];
+  const session = {
+    fetch: async (url: string | URL, init?: RequestInit) => {
+      calls.push({ url: String(url), init });
+      return response.clone();
+    },
+  } as unknown as Session;
+  return { session, calls };
+}
+
+const problem = (status: number, body: unknown, headers: Record<string, string> = {}) =>
+  new Response(JSON.stringify(body), {
+    status,
+    headers: { 'content-type': 'application/problem+json', ...headers },
+  });
+
+describe('the account API, as the console calls it', () => {
+  it('sends JSON under its base path and reads JSON back', async () => {
+    const { session, calls } = sessionAnswering(
+      new Response(JSON.stringify({ ok: true }), { status: 200 })
+    );
+    const api = accountApiOf(session, 'https://id.example/account/v1-rc.1');
+    expect(await api.call('PUT', '/profile', { name: 'A' })).toEqual({
+      status: 200,
+      data: { ok: true },
+    });
+    expect(calls[0]?.url).toBe('https://id.example/account/v1-rc.1/profile');
+    expect(calls[0]?.init?.method).toBe('PUT');
+    expect(calls[0]?.init?.body).toBe('{"name":"A"}');
+    expect(calls[0]?.init?.redirect).toBe('manual');
+  });
+
+  it('reads an empty answer as no data', async () => {
+    const { session } = sessionAnswering(new Response(null, { status: 204 }));
+    const api = accountApiOf(session, 'https://id.example/account/v1-rc.1');
+    expect(await api.call('DELETE', '/passkeys/1')).toEqual({ status: 204, data: undefined });
+  });
+
+  it('refuses a path that leaves the base path', async () => {
+    const { session, calls } = sessionAnswering(new Response(null, { status: 204 }));
+    const api = accountApiOf(session, 'https://id.example/account/v1-rc.1');
+    await expect(api.call('GET', '//attacker.example/x')).rejects.toThrow(TypeError);
+    await expect(api.call('GET', 'profile')).rejects.toThrow(TypeError);
+    expect(calls).toEqual([]);
+  });
+
+  it('never leaves the API’s base path, however the path is written', async () => {
+    const { session, calls } = sessionAnswering(new Response(null, { status: 204 }));
+    const api = accountApiOf(session, 'https://id.example/account/v1-rc.1');
+    for (const path of [
+      '/../admin/v1-rc.0/realms',
+      '/sessions/..',
+      '/sessions/%2e%2e/x',
+      '/sessions/%2E%2E',
+      '/./profile',
+      '/sessions/a%2Fb',
+      '/sessions/a%5Cb',
+      '/sessions/a\\b',
+      '/sessions/%zz',
+    ]) {
+      await expect(api.call('GET', path), path).rejects.toThrow(TypeError);
+    }
+    expect(calls).toEqual([]);
+    await api.call('GET', '/sessions/abc%20def?cursor=..%2F');
+    expect(calls[0]?.url).toBe(
+      'https://id.example/account/v1-rc.1/sessions/abc%20def?cursor=..%2F'
+    );
+  });
+
+  it('reads the fresh-authentication challenge from the problem, or from the header alone', async () => {
+    for (const response of [
+      problem(401, { code: 'insufficient_user_authentication', trace_id: 't-1', max_age: 0 }),
+      problem(
+        401,
+        { code: 'insufficient_user_authentication', trace_id: 't-1' },
+        { 'www-authenticate': 'Bearer error="insufficient_user_authentication", max_age="0"' }
+      ),
+    ]) {
+      const { session } = sessionAnswering(response);
+      const error = await accountApiOf(session, 'https://id.example/account/v1-rc.1')
+        .call('POST', '/password')
+        .catch((caught: unknown) => caught);
+      expect(error).toBeInstanceOf(AccountApiError);
+      expect(error).toMatchObject({ status: 401, code: 'insufficient_user_authentication' });
+      expect((error as AccountApiError).maxAge).toBe(0);
+      expect((error as AccountApiError).traceId).toBe('t-1');
+      expect((error as AccountApiError).isFreshAuthenticationChallenge).toBe(true);
+    }
+  });
+
+  it('reads a refusal with no problem document by its status alone', async () => {
+    const { session } = sessionAnswering(new Response('<html>bad gateway</html>', { status: 502 }));
+    const error = (await accountApiOf(session, 'https://id.example/account/v1-rc.1')
+      .call('GET', '/profile')
+      .catch((caught: unknown) => caught)) as AccountApiError;
+    expect(error).toBeInstanceOf(AccountApiError);
+    expect(error.status).toBe(502);
+    expect(error.code).toBeUndefined();
+    expect(error.isFreshAuthenticationChallenge).toBe(false);
+  });
+});

@@ -1,0 +1,100 @@
+# The outcome of an account change, as the console tells it (#684; ACC-02, ADR-020 §3 and §5): what a section's page
+# says once an action it ran has an answer, and what the shell of every signed-in page says once the action that a new
+# sign-in came back to finish has one (apps/account-console/src/components/account-action.tsx, ActionOutcome and
+# ResumedAction).
+#
+# - One alert per kind of answer: the change is saved (done), it was not made because it waited too long or was made
+#   already (closed), it needs a recent sign-in (signInAgain), the person was signed out (signedOut), or the account
+#   API or the console refused it (refused, with the code, never a cause). Every refusal of the route reads as the
+#   last: the page shows its code in the same alert.
+# - The sign-in again alert carries a link to the console's sign-in for the max_age the account API asked for
+#   (flows/account/console-sign-in); the page also goes there on its own the moment the answer comes, so the link is the
+#   way on where the script could not.
+# - Not drawn: the status that says the change is being finished while the resume's post is on its way (an info Alert,
+#   "Finishing the change you started…"), which is a moment of the page, not an answer of the route, and the sections'
+#   own forms, which each section's flow draws as it is built (ACC-04 to ACC-12).
+schema: delurio-graph/0
+kind: ui
+id: account.console-fresh-authentication
+flow: account.console-fresh-authentication
+status: captured
+title: The account console's outcome of a change
+catalog: catalog/en.json
+locales: [en]
+task: { key: AccountAction.task }
+changes: { key: AccountAction.changes }
+samples:
+  errorCode: unknown_action
+
+nodes:
+  doneAlert:
+    type: status
+    component: Status
+    role: status
+    tone: success
+    text: { key: AccountAction.done }
+    in: [done]
+    source: apps/account-console/src/components/account-action.tsx:118
+  closedAlert:
+    type: alert
+    component: Alert
+    role: alert
+    tone: warning
+    text: { key: AccountAction.closed }
+    in: [closed.gone]
+    source: apps/account-console/src/components/account-action.tsx:120
+  signInAgainAlert:
+    type: alert
+    component: Alert
+    role: alert
+    tone: warning
+    text: { key: AccountAction.signInAgain }
+    in: [sign_in_again]
+    source: apps/account-console/src/components/account-action.tsx:123
+  signInAgainLink:
+    type: action
+    component: LinkButton
+    role: link
+    name: { key: AccountAction.signInAgainLink }
+    text: { key: AccountAction.signInAgainLink }
+    emits: NAVIGATE
+    in: [sign_in_again]
+    source: apps/account-console/src/components/account-action.tsx:125
+  signedOutAlert:
+    type: alert
+    component: Alert
+    role: alert
+    tone: warning
+    text: { key: AccountAction.signedOut }
+    in: [signed_out.session_ended, signed_out.no_session]
+    source: apps/account-console/src/components/account-action.tsx:129
+  refusedAlert:
+    type: alert
+    component: Alert
+    role: alert
+    tone: danger
+    text: { key: AccountAction.refused, params: { errorCode: errorCode } }
+    in:
+      - refused.unknown_action
+      - refused.input_too_large
+      - refused.bad_input
+      - refused.account_api
+      - refused.unavailable
+      - not_found.not_set_up
+      - forbidden.foreign_origin
+      - forbidden.csrf
+      - unsupported_media_type.not_json
+      - payload_too_large.declared
+      - payload_too_large.read
+      - bad_request.input
+    source: apps/account-console/src/components/account-action.tsx:132
+
+rules:
+  - id: no-cause-in-the-page
+    rule: >-
+      A refusal shows its code and nothing else of what went wrong: no status text, no problem detail and no trace of
+      the account API; the cause goes to the log (ADR-020 §3).
+  - id: the-change-runs-once
+    rule: >-
+      A change that waited for a new sign-in runs once: a second resume of the same id, another person's, or one past
+      10 minutes is answered closed, and nothing runs.

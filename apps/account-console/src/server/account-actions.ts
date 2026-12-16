@@ -1,0 +1,234 @@
+import { randomBytes } from 'node:crypto';
+
+import { SessionError } from '@qauth-labs/node';
+
+import { type AccountApi, AccountApiError } from './account-api';
+import { LOGIN_PATH } from './console-auth';
+
+/**
+ * THE CONSOLE'S ACTIONS AND THE FRESH-AUTHENTICATION CHALLENGE (#684, ACC-02).
+ *
+ * A section that changes something (a password, a passkey, an address)
+ * registers a named action here, which calls the account API on the server.
+ * The page posts the action's name and its input to `POST /actions/account`
+ * (`handler.ts`), and gets JSON back: never the token, never the API.
+ *
+ * An operation that needs a recent sign-in with the account's strongest
+ * factor answers `401 insufficient_user_authentication` with a `max_age`
+ * (RFC 9470 §3; `docs/integrate/account-api-backend`). Then:
+ *
+ * 1. The runner keeps the action and its input on the server, under a random
+ *    id, for the person who started it (their subject), for 10 minutes, and
+ *    answers `signInAgain`: the console's sign-in with that `max_age`, which
+ *    comes back to the page with `?resume=<id>`.
+ * 2. The page sends the person there; the realm asks them to sign in again.
+ * 3. Back on the page, it posts `resume` with the id, and the runner repeats
+ *    the action once, with the new session's token.
+ *
+ * The browser names the kept action by its id alone, so it cannot change the
+ * action or its input between the challenge and the repeat; another person
+ * cannot resume it, and it runs at most once.
+ */
+
+/** How long an action waits for its sign-in: the realm's sign-in pages take minutes, not hours. */
+export const PENDING_LIFETIME_MS = 10 * 60_000;
+
+/** The most actions one person keeps waiting; past it, the oldest of theirs goes. */
+export const MAX_PENDING_PER_PERSON = 10;
+
+/** The most actions the process keeps waiting, across people. */
+const MAX_PENDING = 2_000;
+
+/**
+ * The largest input an action takes, as JSON: 8 KiB. A section's change is a
+ * few fields; the bound keeps what a challenge holds for a person small
+ * (at most {@link MAX_PENDING} of them).
+ */
+export const MAX_ACTION_INPUT_BYTES = 8 * 1024;
+
+/** The size of `input` as JSON, in bytes. */
+function inputBytes(input: unknown): number {
+  return input === undefined ? 0 : Buffer.byteLength(JSON.stringify(input), 'utf8');
+}
+
+/** The query parameter that names the kept action on the page a sign-in comes back to. */
+export const RESUME_PARAMETER = 'resume';
+
+/** One action a section registers: what it does with the account API, given its input. */
+export interface AccountAction {
+  /**
+   * The input, checked: `undefined` refuses it (`400 bad_request`) before
+   * anything is called. Without it, the action takes no input.
+   */
+  readonly input?: (value: unknown) => unknown;
+  /** Do it. What it returns is the page's, as JSON. */
+  readonly run: (api: AccountApi, input: unknown) => Promise<unknown>;
+}
+
+/** The actions of the console's sections, by name, such as `password.change`. */
+export type AccountActions = Readonly<Record<string, AccountAction>>;
+
+/** What the page posts, checked. */
+export type ActionInput =
+  | { readonly action: 'run'; readonly name: string; readonly input: unknown }
+  | { readonly action: 'resume'; readonly id: string };
+
+/** What the runner answers. */
+export type ActionResult =
+  | { readonly kind: 'done'; readonly data: unknown }
+  | {
+      /** The account API asks for a recent sign-in: the console's sign-in, coming back to resume. */
+      readonly kind: 'signInAgain';
+      readonly url: string;
+    }
+  | {
+      /** The action the page asked to resume is gone: never kept, already done, another's or expired. */
+      readonly kind: 'closed';
+    }
+  | {
+      readonly kind: 'refused';
+      readonly status: number;
+      readonly code: string;
+      readonly traceId?: string;
+    }
+  | { readonly kind: 'signedOut' };
+
+/** A kept action's id: 16 random bytes, base64url. */
+const PENDING_ID = /^[A-Za-z0-9_-]{22}$/;
+
+/** An action's name: dotted lower camel case, as the account API names its operations. */
+const ACTION_NAME = /^[a-z][a-zA-Z0-9]{0,31}(?:\.[a-z][a-zA-Z0-9]{0,31}){0,3}$/;
+
+/** The page's post, checked: `undefined` for anything else. */
+export function actionInputOf(value: unknown): ActionInput | undefined {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) return undefined;
+  const body = value as Record<string, unknown>;
+  if (body['action'] === 'resume') {
+    const id = body['id'];
+    return typeof id === 'string' && PENDING_ID.test(id) ? { action: 'resume', id } : undefined;
+  }
+  if (body['action'] !== 'run') return undefined;
+  const name = body['name'];
+  if (typeof name !== 'string' || !ACTION_NAME.test(name)) return undefined;
+  return { action: 'run', name, input: body['input'] };
+}
+
+/**
+ * `returnTo`, a path of the console, with `?resume=<id>` set: where the
+ * sign-in that answers the challenge comes back to.
+ */
+export function resumePath(returnTo: string, id: string): string {
+  const url = new URL(returnTo, 'http://console.invalid');
+  url.searchParams.set(RESUME_PARAMETER, id);
+  return `${url.pathname}${url.search}`;
+}
+
+/** A kept action. */
+interface Pending {
+  /** The person who started it: theirs from any session of theirs, so it outlives the new sign-in. */
+  readonly owner: string;
+  readonly name: string;
+  readonly input: unknown;
+  readonly until: number;
+}
+
+/** The runner of one process: the kept actions live in its memory. */
+export interface ActionRunner {
+  /**
+   * Run `input` with `api` for the person `owner` names (their subject).
+   * `returnTo` is the console page a new sign-in comes back to.
+   */
+  run(api: AccountApi, owner: string, input: ActionInput, returnTo: string): Promise<ActionResult>;
+}
+
+export interface ActionRunnerOptions {
+  readonly actions: AccountActions;
+  readonly now?: () => number;
+  /** The kept action's id; random by default. */
+  readonly newId?: () => string;
+}
+
+export function createActionRunner(options: ActionRunnerOptions): ActionRunner {
+  const { actions } = options;
+  const now = options.now ?? Date.now;
+  const newId = options.newId ?? (() => randomBytes(16).toString('base64url'));
+  const pending = new Map<string, Pending>();
+
+  function keep(entry: Pending): string {
+    const at = now();
+    for (const [id, other] of pending) if (other.until <= at) pending.delete(id);
+    // One person's kept actions are bounded: the oldest of theirs goes first.
+    const theirs = [...pending].filter(([, other]) => other.owner === entry.owner);
+    for (const [id] of theirs.slice(0, Math.max(0, theirs.length - MAX_PENDING_PER_PERSON + 1))) {
+      pending.delete(id);
+    }
+    const id = newId();
+    pending.set(id, entry);
+    if (pending.size > MAX_PENDING) {
+      const oldest = pending.keys().next().value;
+      if (oldest !== undefined) pending.delete(oldest);
+    }
+    return id;
+  }
+
+  /** Run `name` once, and read what the account API answered. */
+  async function attempt(
+    api: AccountApi,
+    owner: string,
+    name: string,
+    input: unknown,
+    returnTo: string
+  ): Promise<ActionResult> {
+    const action = Object.hasOwn(actions, name) ? actions[name] : undefined;
+    if (action === undefined) return { kind: 'refused', status: 404, code: 'unknown_action' };
+    try {
+      return { kind: 'done', data: await action.run(api, input) };
+    } catch (error) {
+      if (error instanceof SessionError) return { kind: 'signedOut' };
+      if (!(error instanceof AccountApiError)) throw error;
+      if (error.isFreshAuthenticationChallenge) {
+        // Nothing changed: the action waits for the sign-in the API asks for.
+        const id = keep({ owner, name, input, until: now() + PENDING_LIFETIME_MS });
+        const back = encodeURIComponent(resumePath(returnTo, id));
+        return {
+          kind: 'signInAgain',
+          url: `${LOGIN_PATH}?maxAge=${error.maxAge ?? 0}&returnTo=${back}`,
+        };
+      }
+      // Any other 401: the token is no longer good, as the pages read it.
+      if (error.status === 401) return { kind: 'signedOut' };
+      return {
+        kind: 'refused',
+        status: error.status,
+        code: error.code ?? 'unknown',
+        ...(error.traceId === undefined ? {} : { traceId: error.traceId }),
+      };
+    }
+  }
+
+  return {
+    async run(api, owner, input, returnTo) {
+      if (input.action === 'run') {
+        const action = Object.hasOwn(actions, input.name) ? actions[input.name] : undefined;
+        if (action === undefined) return { kind: 'refused', status: 404, code: 'unknown_action' };
+        if (inputBytes(input.input) > MAX_ACTION_INPUT_BYTES) {
+          return { kind: 'refused', status: 413, code: 'payload_too_large' };
+        }
+        const checked = action.input === undefined ? undefined : action.input(input.input);
+        if (action.input !== undefined && checked === undefined) {
+          return { kind: 'refused', status: 400, code: 'bad_request' };
+        }
+        return attempt(api, owner, input.name, checked, returnTo);
+      }
+      const entry = pending.get(input.id);
+      // Another person's kept action reads as gone, the same as one never kept.
+      if (entry === undefined || entry.owner !== owner || entry.until <= now()) {
+        if (entry !== undefined && entry.until <= now()) pending.delete(input.id);
+        return { kind: 'closed' };
+      }
+      // Once: a second resume of the same id finds nothing.
+      pending.delete(input.id);
+      return attempt(api, owner, entry.name, entry.input, returnTo);
+    },
+  };
+}

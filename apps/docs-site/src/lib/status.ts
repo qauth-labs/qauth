@@ -427,6 +427,13 @@ export const FEATURE_STATUS: FeatureStatus[] = [
       "The design-system admin console and the admin API operations its screens need. Admins sign in through the operator realm with a passkey; the console keeps their DPoP-bound tokens on its server and the browser holds a session id alone. The shell with its navigation and an operator admin's realm selector, the server info screen (`serverInfo.get`, operator-realm admins alone) and the step-up function that files a security operation's approval and retries it once approved ship (#677). Open: the epic's other screens (#581).",
   },
   {
+    id: 'account-console',
+    feature: 'Account console',
+    state: 'partial',
+    summary:
+      "The design-system account console, phone first, where a person manages their own account through the account API. It signs the person in through the realm's `/oauth/authorize` as a `private_key_jwt` client with the `web_redirect` profile, keeps the tokens on its server and leaves the browser a session id alone; it signs out through the end-session endpoint, revoking the refresh token. The shell with its navigation, dark mode, the sections' empty, loading and error states, the re-authentication the account API asks of a change, and the migration runner's provisioning of its client ship (#684). Open: the sections: the sign-in methods and password (#685), passkeys (#686), the authenticator app and recovery codes (#687), sessions (#688), the security log (#689), the sign-in and contact addresses (#690), connected apps (#691), account deletion (#692) and the profile (#698).",
+  },
+  {
     id: 'my-number-card',
     feature: 'My Number Card sign-in',
     state: 'planned',
