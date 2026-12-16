@@ -1,6 +1,6 @@
 {
   "UserCredentialRemove.task": "Remove a credential of an account, or unlink one",
-  "UserCredentialRemove.changes": "Removing a passkey, the authenticator app or the recovery codes, or unlinking an upstream or wallet account, takes it away from the account: every session of the account ends, and the person is told. Unlinking an enterprise subject stops its assertions from obtaining tokens, and leaves the account's sessions and the tokens it holds. It asks for a confirmation, your passkey and an approval first.",
+  "UserCredentialRemove.changes": "Removing a passkey, the authenticator app or the recovery codes, or unlinking an upstream or wallet account, takes it away from the account: every session of the account ends, and the person is told. Unlinking an enterprise subject stops its assertions from obtaining tokens and leaves the account's sessions and the tokens it holds; the person is told too. It asks for a confirmation, your passkey and an approval first.",
   "UserCredentialRemove.back": "All users",
   "UserCredentialRemove.tabOverview": "Overview",
   "UserCredentialRemove.tabCredentials": "Credentials",

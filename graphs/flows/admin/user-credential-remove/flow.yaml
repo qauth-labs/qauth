@@ -180,8 +180,8 @@ states:
       An alert dialog titled with what is removed (Remove this passkey?, Remove the authenticator app?, Remove the
       recovery codes?, Unlink the account linked through its type?, Unlink this enterprise subject?), which says what
       the removal ends: the credential no longer signs in or recovers the account, every session of the account ends,
-      and the person is told; an enterprise subject's assertions no longer obtain tokens for it, and the account's
-      sessions and the tokens it already holds stay. Cancel, and the
+      and the person is told; an enterprise subject's assertions no longer obtain tokens for it, the account's
+      sessions and the tokens it already holds stay, and the person is told. Cancel, and the
       removal (Remove or Unlink).
     source: apps/admin-console/src/components/user-credentials.tsx:545
     on:
@@ -285,8 +285,8 @@ states:
         outcome: >-
           removed: the tab loads again with ?tab=credentials and ?done=passkey-removed, totp-removed,
           recovery-codes-removed, account-unlinked or subject-unlinked, says what was removed, and no longer lists it;
-          every session of the account ended, and the person was told, save for an enterprise subject, whose unlinking
-          leaves the account's sessions and tokens
+          every session of the account ended, save after an enterprise subject's unlinking, which leaves the account's
+          sessions and the tokens it holds; in every case the person was told at the account's contact address
 
   left:
     type: final
