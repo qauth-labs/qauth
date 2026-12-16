@@ -181,6 +181,48 @@ describe('the review of a change', () => {
     act(() => root.unmount());
   });
 
+  it('keeps Back disabled while the change waits for its approval, with the approval page under the diff, and reports it done once approved', async () => {
+    const onDone = vi.fn();
+    const { container, root } = mountReview(onDone);
+    act(() => button('Save changes').click());
+    let approve: (result: StepUpResult) => void = () => undefined;
+    const approval = {
+      approvalId: 'ap-1',
+      approvalUrl: 'https://operator.example/approvals/ap-1',
+      twoAdmin: 'recommended' as const,
+      approvalsRequired: 1,
+      eligibleApprovers: 1,
+      title: null,
+      expiresAt: '2026-12-16T10:05:00Z',
+    };
+    vi.stubGlobal(
+      'fetch',
+      vi
+        .fn()
+        .mockResolvedValueOnce(
+          new Response(JSON.stringify({ kind: 'approval', approval }), { status: 200 })
+        )
+        .mockReturnValueOnce(
+          new Promise<Response>((resolve) => {
+            approve = (result) => resolve(new Response(JSON.stringify(result), { status: 200 }));
+          })
+        )
+    );
+    await act(async () => button('Continue to approval').click());
+    // The change can still run: going back would drop its answer.
+    expect(button('Back to editing').disabled).toBe(true);
+    const link = [...container.querySelectorAll('a')].find(
+      (anchor) => anchor.textContent === 'Open the approval page'
+    );
+    expect(link?.getAttribute('href')).toBe(approval.approvalUrl);
+    expect(onDone).not.toHaveBeenCalled();
+
+    await act(async () => approve({ kind: 'done', status: 204, data: undefined }));
+    expect(onDone).toHaveBeenCalledTimes(1);
+    expect(button('Back to editing').disabled).toBe(false);
+    act(() => root.unmount());
+  });
+
   it('keeps a refused operation on the page, and reports nothing done', async () => {
     const onDone = vi.fn();
     const { container, root } = mountReview(onDone);

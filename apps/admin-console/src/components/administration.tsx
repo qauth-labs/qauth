@@ -13,7 +13,7 @@ import type { ListFailure, SecurityMap } from '../server/administration';
 import type { ConsoleView } from '../server/console-data';
 import type { OperationRequestInput, StepUpResult } from '../server/step-up';
 import { useStepUpState } from './settings';
-import { StepUpOutcome, useSecurityOperation } from './step-up';
+import { ApprovalNotice, StepUpOutcome, useSecurityOperation } from './step-up';
 
 /**
  * THE ADMINISTRATION SCREENS' GLUE (#679): the admins, admin roles and
@@ -92,7 +92,11 @@ export type DoneResult = Extract<StepUpResult, { readonly kind: 'done' }>;
  * The review of a proposed change: its diff, then Save, which opens the
  * step-up dialog for a security operation. `onDone` is called once, with the
  * admin API's answer, when the operation ran; any other ending stays on the
- * page, in the dialog and under the diff.
+ * page, in the dialog and under the diff. While the operation runs or waits
+ * for its approval, Back stays disabled and the approval's notice stays under
+ * the diff, with its link, once the dialog is closed: the change can still
+ * run, and its answer (a new admin's one-time enrolment link) is shown only
+ * once the review is still there to take it.
  */
 export function ChangeReview({
   heading,
@@ -114,6 +118,7 @@ export function ChangeReview({
   const { state, run, reset } = useSecurityOperation(csrf);
   const stepUpState = useStepUpState(state);
   const result = state.kind === 'finished' ? state.result : undefined;
+  const waiting = state.kind === 'waiting' ? state.approval : undefined;
   const reported = useRef(false);
   useEffect(() => {
     if (result?.kind === 'done' && !reported.current) {
@@ -139,9 +144,10 @@ export function ChangeReview({
         labelOf={(path) => change.labels[path]}
         onSave={() => start()}
         onCancel={onCancel}
-        saving={state.kind === 'running'}
+        saving={state.kind === 'running' || waiting !== undefined}
         stepUp={{ state: stepUpState, onStart: start, onOpen: reset }}
       />
+      {waiting === undefined ? null : <ApprovalNotice approval={waiting} />}
       {result !== undefined && result.kind !== 'done' ? <StepUpOutcome result={result} /> : null}
     </section>
   );
