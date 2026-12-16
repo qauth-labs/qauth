@@ -252,7 +252,7 @@ entries:
     how: link
     label: Nav.approve
     data: true
-    source: apps/admin-console/src/components/approvals.tsx:195
+    source: apps/admin-console/src/components/approvals.tsx:196
   # In the warning a realm shows when fewer than two of its admins may approve now.
   - from: [approvals, twoAdmin]
     to: breakGlassRunbook
