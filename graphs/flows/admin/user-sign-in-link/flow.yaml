@@ -30,7 +30,9 @@ summary: >-
   operation, which Save runs through the step-up, a fresh passkey and an approval. Once it ran, the page shows the
   link once, with a copy button and until when it works; Done loads the tab again, which says the link was copied and
   no longer holds it. A disabled account gets no link, an account with no contact address can only be copied one, and
-  a service account's account shows no action.
+  so can an account a mailed link does nothing for: one with a password and a passkey or an authenticator app, whose
+  password a mailbox alone does not reset, or one with no password that holds another credential. A service account's
+  account shows no action.
 
 scope:
   shows: "one link mailed or copied on an account's Credentials tab, from its button to the tab the console loads after it"
@@ -67,6 +69,17 @@ context:
     say:
       present: "the account has a contact address: its password's address, or the one its set-up link went to"
       none: 'it has none: Mail a link is disabled, and its help says to copy a link instead'
+  reach:
+    values: [mailbox, strongerFactor, holdsCredential]
+    initial: any
+    say:
+      mailbox: 'a mailed link serves the account: it holds a password and no other factor, or no credential at all'
+      strongerFactor: >-
+        it holds a password and a passkey or an authenticator app: the auth server refuses a mailed reset link for it
+        when it is opened, so Mail a link is disabled, and its help says to copy a link instead
+      holdsCredential: >-
+        it holds no password but another credential: the admin API mails no set-up link to it, so Mail a link is
+        disabled, and its help says to copy a link instead
   version:
     values: [held, none]
     initial: any
@@ -105,7 +118,7 @@ context:
       'true': 'one ran'
 
 guards:
-  sendable: "kind == 'person' and enabled and contact == 'present'"
+  sendable: "kind == 'person' and enabled and contact == 'present' and reach == 'mailbox'"
   copyable: "kind == 'person' and enabled and version == 'held' and not moved"
   badMinutes: "minutes == 'invalid'"
   linkInAnswer: "answer == 'link'"
@@ -149,6 +162,7 @@ main:
     kind: person
     enabled: true
     contact: present
+    reach: mailbox
     version: held
     minutes: valid
     answer: link
@@ -164,22 +178,22 @@ states:
       and the contact address. On an enabled person's account, Mail a link with its help (where the link goes, or that
       the account has no contact address), the minutes field and Copy a one-time link; on a disabled one, a line that
       says it gets no link until it is enabled.
-    source: apps/admin-console/src/components/user-credentials.tsx:620
+    source: apps/admin-console/src/components/user-credentials.tsx:625
     on:
       SEND:
         target: reviewingSend
         guard: sendable
         say: 'the admin presses Mail a link'
-        source: apps/admin-console/src/components/user-credentials.tsx:661
+        source: apps/admin-console/src/components/user-credentials.tsx:666
       COPY:
         - guard: copyable and badMinutes
           target: minutesRefused
           say: 'the admin presses Copy a one-time link with minutes outside 5 to 1440, or no whole number'
-          source: apps/admin-console/src/components/user-credentials.tsx:609
+          source: apps/admin-console/src/components/user-credentials.tsx:614
         - guard: copyable
           target: reviewingCopy
           say: 'the admin presses Copy a one-time link'
-          source: apps/admin-console/src/components/user-credentials.tsx:618
+          source: apps/admin-console/src/components/user-credentials.tsx:623
       NAVIGATE:
         target: left
         say: 'the admin leaves the tab, by the Overview tab, All users or the navigation'
@@ -190,26 +204,26 @@ states:
     description: >-
       The help under the minutes field says to enter a whole number of minutes from 5 to 1440, and the field is marked
       invalid. Nothing is sent.
-    source: apps/admin-console/src/components/user-credentials.tsx:693
+    source: apps/admin-console/src/components/user-credentials.tsx:702
     on:
       TYPE:
         target: minutesRefused
         effect: [fixMinutes]
         say: 'the admin corrects the minutes'
-        source: apps/admin-console/src/components/user-credentials.tsx:682
+        source: apps/admin-console/src/components/user-credentials.tsx:691
       COPY:
         - guard: badMinutes
           target: minutesRefused
           say: 'the admin presses Copy a one-time link again, with the same minutes'
-          source: apps/admin-console/src/components/user-credentials.tsx:609
+          source: apps/admin-console/src/components/user-credentials.tsx:614
         - target: reviewingCopy
           say: 'the admin presses Copy a one-time link with minutes a link takes'
-          source: apps/admin-console/src/components/user-credentials.tsx:618
+          source: apps/admin-console/src/components/user-credentials.tsx:623
       SEND:
         target: reviewingSend
         guard: sendable
         say: 'the admin presses Mail a link instead'
-        source: apps/admin-console/src/components/user-credentials.tsx:661
+        source: apps/admin-console/src/components/user-credentials.tsx:666
       NAVIGATE:
         target: left
         say: 'the admin leaves the tab, by the Overview tab, All users or the navigation'
@@ -346,7 +360,7 @@ states:
       A success alert that takes the focus: the link is shown only now, to copy and hand to the person; the link
       itself, with a copy button where the browser allows it; until when it works, in UTC; and Done. The page holds it
       in its memory alone, and the tab's changes are disabled while it is shown.
-    source: apps/admin-console/src/components/user-credentials.tsx:955
+    source: apps/admin-console/src/components/user-credentials.tsx:986
     on:
       CLOSE_LINK:
         target: linkCopied
@@ -376,7 +390,7 @@ states:
         target: reviewingSend
         guard: sendable
         say: 'the admin presses Mail a link'
-        source: apps/admin-console/src/components/user-credentials.tsx:661
+        source: apps/admin-console/src/components/user-credentials.tsx:666
       NAVIGATE:
         target: left
         say: 'the admin leaves the tab, by the Overview tab, All users or the navigation'
@@ -423,16 +437,22 @@ assertions:
   - id: no-mail-without-a-contact-address
     never: "state in ['reviewingSend', 'sending', 'sendNotMade', 'linkSent'] and contact == 'none'"
     say: "A link is mailed only to the account's own contact address, and not at all to an account that has none"
-    source: apps/admin-console/src/components/user-credentials.tsx:660
+    source: apps/admin-console/src/components/user-credentials.tsx:665
+  - id: no-mail-a-mailbox-cannot-redeem
+    never: "state in ['reviewingSend', 'sending', 'sendNotMade', 'linkSent'] and reach != 'mailbox'"
+    say: >-
+      No link is mailed that the account cannot use: not a reset to a password a passkey or an authenticator app
+      guards, and not a set-up link to an account that already signs in without a password
+    source: apps/admin-console/src/components/user-credentials.tsx:665
   - id: no-link-for-a-disabled-account
     never: >-
       state in ['reviewingSend', 'sending', 'sendNotMade', 'linkSent', 'reviewingCopy', 'steppingUp', 'copyNotMade',
       'linkShown', 'linkCopied'] and not enabled
     say: 'A disabled account gets no link: the tab offers neither until it is enabled'
-    source: apps/admin-console/src/components/user-credentials.tsx:651
+    source: apps/admin-console/src/components/user-credentials.tsx:656
   - id: no-link-for-a-service-accounts-account
     never: >-
       state in ['reviewingSend', 'sending', 'sendNotMade', 'linkSent', 'reviewingCopy', 'steppingUp', 'copyNotMade',
       'linkShown', 'linkCopied'] and kind == 'serviceAccount'
     say: "The tab offers no link for a service account's account"
-    source: apps/admin-console/src/components/user-credentials.tsx:651
+    source: apps/admin-console/src/components/user-credentials.tsx:656

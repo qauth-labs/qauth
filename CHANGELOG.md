@@ -17,7 +17,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   codes and unlinks an upstream, wallet or enterprise account, each behind a
   confirmation, its diff and the step-up; it mails a link to the account's
   own contact address (a write, which the console's step-up function now
-  runs) or copies a one-time link, shown once and only to the admin who
+  runs), save to an account a mailed link cannot serve (a password guarded
+  by a passkey or an authenticator app), or copies a one-time link, shown
+  once and only to the admin who
   copied it; it changes the account's email address; and it links an
   enterprise ID-JAG subject ([#432]) for an issuer the server trusts. No
   admin sets or removes a password, and nothing links an upstream or wallet

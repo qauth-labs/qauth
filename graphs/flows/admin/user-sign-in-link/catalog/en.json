@@ -17,6 +17,8 @@
   "UserSignInLink.sendOpen": "Mail a link",
   "UserSignInLink.sendHelp": "It goes to {address}, the account's contact address, and nowhere else.",
   "UserSignInLink.sendNoAddress": "The account has no contact address: copy a link instead, or give it an address below.",
+  "UserSignInLink.sendStrongerFactor": "The account holds a passkey or an authenticator app, and a mailed reset link does not replace a password that another factor guards: copy a one-time link and hand it to the person instead.",
+  "UserSignInLink.sendHoldsCredential": "The account already signs in without a password, and a mailed set-up link adds nothing to it: copy a one-time link and hand it to the person instead.",
   "UserSignInLink.minutes": "Copied link valid for (minutes)",
   "UserSignInLink.minutesHelp": "From 5 minutes to a day. The link is shown to you once, after the approval.",
   "UserSignInLink.minutesInvalid": "Enter a whole number of minutes from {min} to {max}.",

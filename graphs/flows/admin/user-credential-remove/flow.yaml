@@ -137,38 +137,38 @@ states:
       reset link, the email address and the enterprise subjects. On a person's account each passkey and the
       authenticator app has Remove, each linked account and enterprise subject Unlink, and the recovery codes Remove
       the recovery codes; each is disabled while the page holds no version of the account.
-    source: apps/admin-console/src/components/user-credentials.tsx:383
+    source: apps/admin-console/src/components/user-credentials.tsx:384
     on:
       REMOVE_PASSKEY:
         target: confirming
         guard: removable
         effect: [askPasskey]
         say: "the admin presses Remove on a passkey's row"
-        source: apps/admin-console/src/components/user-credentials.tsx:169
+        source: apps/admin-console/src/components/user-credentials.tsx:170
       REMOVE_TOTP:
         target: confirming
         guard: removable
         effect: [askTotp]
         say: "the admin presses Remove on the authenticator app's row"
-        source: apps/admin-console/src/components/user-credentials.tsx:190
+        source: apps/admin-console/src/components/user-credentials.tsx:191
       REMOVE_CODES:
         target: confirming
         guard: removable
         effect: [askCodes]
         say: 'the admin presses Remove the recovery codes'
-        source: apps/admin-console/src/components/user-credentials.tsx:460
+        source: apps/admin-console/src/components/user-credentials.tsx:461
       UNLINK_ACCOUNT:
         target: confirming
         guard: removable
         effect: [askLinked]
         say: "the admin presses Unlink on a linked upstream or wallet account's row"
-        source: apps/admin-console/src/components/user-credentials.tsx:211
+        source: apps/admin-console/src/components/user-credentials.tsx:212
       UNLINK_SUBJECT:
         target: confirming
         guard: removable
         effect: [askSubject]
         say: "the admin presses Unlink on an enterprise subject's row"
-        source: apps/admin-console/src/components/user-credentials.tsx:522
+        source: apps/admin-console/src/components/user-credentials.tsx:524
       NAVIGATE:
         target: left
         say: 'the admin leaves the tab, by the Overview tab, All users or the navigation'
@@ -183,17 +183,17 @@ states:
       and the person is told; an enterprise subject's assertions no longer obtain tokens for it, and the account's
       sessions and the tokens it already holds stay. Cancel, and the
       removal (Remove or Unlink).
-    source: apps/admin-console/src/components/user-credentials.tsx:543
+    source: apps/admin-console/src/components/user-credentials.tsx:545
     on:
       CONFIRM:
         target: reviewing
         effect: [confirm]
         say: 'the admin presses Remove or Unlink in the dialog: it closes, and nothing is sent yet'
-        source: apps/admin-console/src/components/user-credentials.tsx:550
+        source: apps/admin-console/src/components/user-credentials.tsx:552
       CANCEL:
         target: tabShown
         say: 'Cancel or Escape close the dialog: nothing is sent'
-        source: apps/admin-console/src/components/user-credentials.tsx:546
+        source: apps/admin-console/src/components/user-credentials.tsx:548
 
   reviewing:
     title: Review the removal before saving it
@@ -298,11 +298,11 @@ assertions:
   - id: never-removes-unconfirmed
     never: "state in ['reviewing', 'steppingUp', 'notMade', 'removed'] and not confirmed"
     say: 'A removal is reviewed, and run, only once the admin confirmed it in its dialog'
-    source: apps/admin-console/src/components/user-credentials.tsx:547
+    source: apps/admin-console/src/components/user-credentials.tsx:549
   - id: no-removal-of-a-service-accounts-credentials
     never: "state in ['confirming', 'reviewing', 'steppingUp', 'notMade', 'removed'] and kind == 'serviceAccount'"
     say: "The tab offers no removal of a service account's account's credentials"
-    source: apps/admin-console/src/components/user-credentials.tsx:396
+    source: apps/admin-console/src/components/user-credentials.tsx:397
   - id: no-removal-without-the-accounts-version
     never: "state in ['confirming', 'reviewing'] and (version == 'none' or moved)"
     say: 'No removal is asked while the page holds no current version of the account to name in If-Match'

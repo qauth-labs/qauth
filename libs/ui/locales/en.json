@@ -3783,6 +3783,14 @@
     "message": "The account has no contact address: copy a link instead, or give it an address below.",
     "description": "The help of the mail button when the account has no contact address."
   },
+  "admin.users.link.send.stronger-factor": {
+    "message": "The account holds a passkey or an authenticator app, and a mailed reset link does not replace a password that another factor guards: copy a one-time link and hand it to the person instead.",
+    "description": "The help of the mail button, disabled, on an account with a password and a passkey or an authenticator app: the auth server refuses a mailed reset link for it."
+  },
+  "admin.users.link.send.holds-credential": {
+    "message": "The account already signs in without a password, and a mailed set-up link adds nothing to it: copy a one-time link and hand it to the person instead.",
+    "description": "The help of the mail button, disabled, on an account with no password that holds another credential: the admin API mails no set-up link to it."
+  },
   "admin.users.link.send.review": {
     "message": "Mail a link",
     "description": "The heading of the review of mailing a link."

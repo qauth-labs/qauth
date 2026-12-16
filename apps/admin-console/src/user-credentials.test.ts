@@ -111,10 +111,23 @@ describe('the credentials tab', () => {
     expect(html).toContain('10 unused codes');
     expect(html).toContain(en.t('admin.users.credentials.codes.remove'));
     expect(html).toContain(en.t('admin.users.link.copy.open'));
-    expect(html).toContain(
-      escaped(en.t('admin.users.link.send.help', { address: 'annie@acme.example' }))
+    // A mailed reset does not replace a password a passkey or an authenticator app guards.
+    expect(html).toContain(escaped(en.t('admin.users.link.send.stronger-factor')));
+    expect(html).toMatch(
+      new RegExp(`<button[^>]*disabled=""[^>]*>${en.t('admin.users.link.send.open')}`)
     );
     expect(html).toContain(en.t('admin.users.address.new'));
+  });
+
+  it('offers a mailed link to an account a mailbox can serve, to its contact address', async () => {
+    const { tab } = await signedIn();
+    const html = await tab(OPERATOR_REALM_ID, KATHERINE_USER_ID);
+    expect(html).toContain(
+      escaped(en.t('admin.users.link.send.help', { address: 'katherine@example.com' }))
+    );
+    expect(html).not.toMatch(
+      new RegExp(`<button[^>]*disabled=""[^>]*>${en.t('admin.users.link.send.open')}`)
+    );
   });
 
   it('offers no mailed link to an account with no contact address, and copies one instead', async () => {

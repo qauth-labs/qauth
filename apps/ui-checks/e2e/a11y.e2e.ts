@@ -406,6 +406,11 @@ test('admin-console, an account’s reviews and its typed confirmation', async (
 const CONSOLE_CREDENTIALS = TARGETS.find(
   (target) => target.id === 'admin-console/user-credentials'
 );
+// An invited account's tab, whose link a mailbox can redeem: Annie's holds a passkey and an
+// authenticator app, which a mailed reset does not replace, so her tab offers no mailed link.
+const CONSOLE_CREDENTIALS_INVITED = TARGETS.find(
+  (target) => target.id === 'admin-console/user-credentials/invited'
+);
 
 test('admin-console, the credentials tab’s confirmations and reviews', async ({ page }) => {
   test.skip(CONSOLE_CREDENTIALS === undefined, 'the admin console is not among the apps checked');
@@ -425,10 +430,6 @@ test('admin-console, the credentials tab’s confirmations and reviews', async (
       await expect(diff(loaded)).toBeVisible();
       await loaded.getByRole('button', { name: 'Save changes' }).click();
       await expect(loaded.getByRole('dialog', { name: 'Approve this change' })).toBeVisible();
-    },
-    mailed: async (loaded) => {
-      await loaded.getByRole('button', { name: 'Mail a link', exact: true }).click();
-      await expect(diff(loaded)).toBeVisible();
     },
     copied: async (loaded) => {
       await loaded.getByRole('button', { name: 'Copy a one-time link', exact: true }).click();
@@ -453,4 +454,12 @@ test('admin-console, the credentials tab’s confirmations and reviews', async (
   for (const prepare of Object.values(steps)) {
     await checkPage(page, target.url, { id: target.id, prepare });
   }
+  const invited = CONSOLE_CREDENTIALS_INVITED as NonNullable<typeof CONSOLE_CREDENTIALS_INVITED>;
+  await checkPage(page, invited.url, {
+    id: invited.id,
+    prepare: async (loaded) => {
+      await loaded.getByRole('button', { name: 'Mail a link', exact: true }).click();
+      await expect(diff(loaded)).toBeVisible();
+    },
+  });
 });

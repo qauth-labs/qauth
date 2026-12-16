@@ -118,21 +118,21 @@ states:
       The address section: what the address is for (the address a password signs in with and where reset links go,
       or the contact address where the set-up link goes); on a person's account, the New address field and Review the
       change, which stays disabled while the field is empty or the page holds no current version of the account.
-    source: apps/admin-console/src/components/user-credentials.tsx:741
+    source: apps/admin-console/src/components/user-credentials.tsx:749
     on:
       REVIEW:
         - guard: changeable and badAddress
           target: addressRefused
           say: 'the admin presses Review the change with text that is no address'
-          source: apps/admin-console/src/components/user-credentials.tsx:731
+          source: apps/admin-console/src/components/user-credentials.tsx:739
         - guard: changeable and sameAddress
           target: addressRefused
           say: "the admin presses Review the change with the account's own address"
-          source: apps/admin-console/src/components/user-credentials.tsx:735
+          source: apps/admin-console/src/components/user-credentials.tsx:743
         - guard: changeable
           target: reviewing
           say: 'the admin presses Review the change with a new address'
-          source: apps/admin-console/src/components/user-credentials.tsx:739
+          source: apps/admin-console/src/components/user-credentials.tsx:747
       NAVIGATE:
         target: left
         say: 'the admin leaves the tab, by the Overview tab, All users or the navigation'
@@ -143,25 +143,25 @@ states:
     description: >-
       Under the field, that the admin is to enter an email address, or that it is the account's address already; the
       field is marked invalid and described by it. Nothing is sent.
-    source: apps/admin-console/src/components/user-credentials.tsx:767
+    source: apps/admin-console/src/components/user-credentials.tsx:775
     on:
       TYPE:
         target: addressRefused
         effect: [fixAddress]
         say: 'the admin corrects the address'
-        source: apps/admin-console/src/components/user-credentials.tsx:761
+        source: apps/admin-console/src/components/user-credentials.tsx:769
       REVIEW:
         - guard: badAddress
           target: addressRefused
           say: 'the admin presses Review the change again, with text that is no address'
-          source: apps/admin-console/src/components/user-credentials.tsx:731
+          source: apps/admin-console/src/components/user-credentials.tsx:739
         - guard: sameAddress
           target: addressRefused
           say: "the admin presses Review the change again, with the account's own address"
-          source: apps/admin-console/src/components/user-credentials.tsx:735
+          source: apps/admin-console/src/components/user-credentials.tsx:743
         - target: reviewing
           say: 'the admin presses Review the change with a new address'
-          source: apps/admin-console/src/components/user-credentials.tsx:739
+          source: apps/admin-console/src/components/user-credentials.tsx:747
       NAVIGATE:
         target: left
         say: 'the admin leaves the tab, by the Overview tab, All users or the navigation'
@@ -267,8 +267,8 @@ assertions:
   - id: only-a-new-address-is-reviewed
     never: "state in ['reviewing', 'steppingUp', 'notMade', 'addressChanged'] and address != 'new'"
     say: "The change is reviewed, and run, only for an address that is one, and not the account's own"
-    source: apps/admin-console/src/components/user-credentials.tsx:730
+    source: apps/admin-console/src/components/user-credentials.tsx:738
   - id: no-change-of-a-service-accounts-address
     never: "state in ['addressRefused', 'reviewing', 'steppingUp', 'notMade', 'addressChanged'] and kind == 'serviceAccount'"
     say: "The tab offers no address change of a service account's account"
-    source: apps/admin-console/src/components/user-credentials.tsx:751
+    source: apps/admin-console/src/components/user-credentials.tsx:759

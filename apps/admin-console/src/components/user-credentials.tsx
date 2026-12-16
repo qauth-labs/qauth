@@ -111,6 +111,7 @@ export function CredentialsTab({
   const locked = busy || !versioned;
   const contact = contactAddress(account);
   const hasPassword = account.credentials.some((credential) => credential.type === 'password');
+  const mailReach = mailReachOf(account);
   // An enterprise subject signs nothing in: it has a section of its own.
   const signInMethods = account.credentials.filter(
     (credential) => credentialKind(credential.type) !== 'enterprise-subject'
@@ -295,7 +296,7 @@ export function CredentialsTab({
     );
 
   const reviewSend = () => {
-    if (contact === null) return;
+    if (contact === null || mailReach !== 'mailbox') return;
     onReview({
       heading: t('admin.users.link.send.review'),
       done: 'link-sent',
@@ -474,6 +475,7 @@ export function CredentialsTab({
       <LinkSection
         account={account}
         contact={contact}
+        mailReach={mailReach}
         hasPassword={hasPassword}
         linkNow={linkNow}
         editable={editable}
@@ -577,6 +579,7 @@ export function CredentialsTab({
 function LinkSection({
   account,
   contact,
+  mailReach,
   hasPassword,
   linkNow,
   editable,
@@ -587,6 +590,7 @@ function LinkSection({
 }: {
   readonly account: AdminSchemas.AdminUserDetail;
   readonly contact: string | null;
+  readonly mailReach: MailReach;
   readonly hasPassword: boolean;
   readonly linkNow: string;
   readonly editable: boolean;
@@ -658,7 +662,7 @@ function LinkSection({
               <Button
                 type="button"
                 variant="outline"
-                disabled={busy || contact === null}
+                disabled={busy || contact === null || mailReach !== 'mailbox'}
                 onClick={onSend}
                 aria-describedby={`${id}-send-help`}
               >
@@ -668,7 +672,11 @@ function LinkSection({
             <p id={`${id}-send-help`} className="text-muted-foreground text-sm">
               {contact === null
                 ? t('admin.users.link.send.no-address')
-                : t('admin.users.link.send.help', { address: contact })}
+                : mailReach === 'stronger-factor'
+                  ? t('admin.users.link.send.stronger-factor')
+                  : mailReach === 'holds-credential'
+                    ? t('admin.users.link.send.holds-credential')
+                    : t('admin.users.link.send.help', { address: contact })}
             </p>
           </div>
           <div className="flex flex-col gap-1.5">
@@ -871,6 +879,28 @@ function SubjectForm({
       </div>
     </form>
   );
+}
+
+/**
+ * Whether a mailed link can do anything for the account, as the auth server decides when the
+ * link is mailed and when it is opened (ADR-017 Decision 8, ADR-019 Decision 7), or why not:
+ *
+ * - `stronger-factor`: it holds a password and a passkey or an authenticator app, disabled or
+ *   not. A mailbox alone does not reset a password that another factor guards
+ *   (`resetOwesFactorBeyondPassword`), so a mailed reset link is refused when opened. The console
+ *   cannot see a factor still new enough not to count, so it is stricter than the server there; a
+ *   copied link still serves.
+ * - `holds-credential`: it holds no password but a credential of another kind, so a mailed set-up
+ *   link adds nothing to it, and the admin API refuses to mail one.
+ */
+type MailReach = 'mailbox' | 'stronger-factor' | 'holds-credential';
+
+function mailReachOf(account: AdminSchemas.AdminUserDetail): MailReach {
+  const types = account.credentials.map((credential) => credential.type);
+  if (types.includes('password')) {
+    return types.includes('webauthn') || types.includes('totp') ? 'stronger-factor' : 'mailbox';
+  }
+  return types.length > 0 ? 'holds-credential' : 'mailbox';
 }
 
 /**

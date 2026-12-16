@@ -119,14 +119,14 @@ nodes:
     role: heading
     text: { key: UserCredentialRemove.methodsHeading }
     in: [tabShown, confirming, reviewing, steppingUp, notMade, accountMoved, removed]
-    source: apps/admin-console/src/components/user-credentials.tsx:387
+    source: apps/admin-console/src/components/user-credentials.tsx:388
   methodsBody:
     type: text
     component: Text
     text: { key: UserCredentialRemove.methodsBody }
     when: "kind == 'person'"
     in: [tabShown, confirming, reviewing, steppingUp, notMade, accountMoved, removed]
-    source: apps/admin-console/src/components/user-credentials.tsx:389
+    source: apps/admin-console/src/components/user-credentials.tsx:390
   # Disabled while a review is open, and while the page holds no current version.
   removePasskey:
     type: action
@@ -140,7 +140,7 @@ nodes:
     in: [tabShown, confirming, reviewing, steppingUp, notMade, accountMoved, removed]
     disabledIn: [reviewing, steppingUp, notMade, accountMoved]
     disabledWhen: "version == 'none'"
-    source: apps/admin-console/src/components/user-credentials.tsx:421
+    source: apps/admin-console/src/components/user-credentials.tsx:422
   removeTotp:
     type: action
     component: Button
@@ -153,7 +153,7 @@ nodes:
     in: [tabShown, confirming, reviewing, steppingUp, notMade, accountMoved, removed]
     disabledIn: [reviewing, steppingUp, notMade, accountMoved]
     disabledWhen: "version == 'none'"
-    source: apps/admin-console/src/components/user-credentials.tsx:421
+    source: apps/admin-console/src/components/user-credentials.tsx:422
   unlinkAccount:
     type: action
     component: Button
@@ -166,7 +166,7 @@ nodes:
     in: [tabShown, confirming, reviewing, steppingUp, notMade, accountMoved, removed]
     disabledIn: [reviewing, steppingUp, notMade, accountMoved]
     disabledWhen: "version == 'none'"
-    source: apps/admin-console/src/components/user-credentials.tsx:421
+    source: apps/admin-console/src/components/user-credentials.tsx:422
 
   # The recovery codes.
   codesHeading:
@@ -175,7 +175,7 @@ nodes:
     role: heading
     text: { key: UserCredentialRemove.codesHeading }
     in: [tabShown, confirming, reviewing, steppingUp, notMade, accountMoved, removed]
-    source: apps/admin-console/src/components/user-credentials.tsx:442
+    source: apps/admin-console/src/components/user-credentials.tsx:443
   removeCodes:
     type: action
     component: Button
@@ -188,7 +188,7 @@ nodes:
     in: [tabShown, confirming, reviewing, steppingUp, notMade, accountMoved, removed]
     disabledIn: [reviewing, steppingUp, notMade, accountMoved]
     disabledWhen: "version == 'none'"
-    source: apps/admin-console/src/components/user-credentials.tsx:456
+    source: apps/admin-console/src/components/user-credentials.tsx:457
 
   # The enterprise subjects.
   subjectsHeading:
@@ -197,7 +197,7 @@ nodes:
     role: heading
     text: { key: UserCredentialRemove.subjectsHeading }
     in: [tabShown, confirming, reviewing, steppingUp, notMade, accountMoved, removed]
-    source: apps/admin-console/src/components/user-credentials.tsx:496
+    source: apps/admin-console/src/components/user-credentials.tsx:498
   unlinkSubject:
     type: action
     component: Button
@@ -211,7 +211,7 @@ nodes:
     in: [tabShown, confirming, reviewing, steppingUp, notMade, accountMoved, removed]
     disabledIn: [reviewing, steppingUp, notMade, accountMoved]
     disabledWhen: "version == 'none'"
-    source: apps/admin-console/src/components/user-credentials.tsx:518
+    source: apps/admin-console/src/components/user-credentials.tsx:520
 
   # The confirmation.
   confirmDialog:
@@ -220,7 +220,7 @@ nodes:
     role: alertdialog
     name: { labelledBy: confirmTitle }
     in: [confirming]
-    source: apps/admin-console/src/components/user-credentials.tsx:921
+    source: apps/admin-console/src/components/user-credentials.tsx:951
   confirmTitle:
     type: text
     component: Heading
@@ -237,7 +237,7 @@ nodes:
           ],
       }
     in: [confirming]
-    source: apps/admin-console/src/components/user-credentials.tsx:923
+    source: apps/admin-console/src/components/user-credentials.tsx:953
   confirmBody:
     type: text
     component: Text
@@ -253,7 +253,7 @@ nodes:
           ],
       }
     in: [confirming]
-    source: apps/admin-console/src/components/user-credentials.tsx:936
+    source: apps/admin-console/src/components/user-credentials.tsx:966
   cancelButton:
     type: action
     component: Button
@@ -263,7 +263,7 @@ nodes:
     text: { key: UserCredentialRemove.cancel }
     emits: CANCEL
     in: [confirming]
-    source: apps/admin-console/src/components/user-credentials.tsx:927
+    source: apps/admin-console/src/components/user-credentials.tsx:957
   confirmButton:
     type: action
     component: Button
@@ -274,7 +274,7 @@ nodes:
     text: { oneOf: [UserCredentialRemove.remove, UserCredentialRemove.unlink] }
     emits: CONFIRM
     in: [confirming]
-    source: apps/admin-console/src/components/user-credentials.tsx:930
+    source: apps/admin-console/src/components/user-credentials.tsx:960
 
   # The review: what the removal does, its diff, then the step-up (flows/admin/settings-change/ui.yaml).
   reviewHeading:
