@@ -2,7 +2,12 @@ import { Alert, Heading, Link, Text } from '@qauth-labs/ui';
 import { useTranslator } from '@qauth-labs/ui/i18n';
 import { useCallback, useId, useRef, useState } from 'react';
 
-import type { ApprovalView, OperationRequestInput, StepUpResult } from '../server/step-up';
+import type {
+  ApprovalView,
+  OperationRequestInput,
+  PreviewResult,
+  StepUpResult,
+} from '../server/step-up';
 
 /**
  * THE STEP-UP IN THE BROWSER (#677): a page that runs a security operation
@@ -30,6 +35,38 @@ export const postStepUp: StepUpPost = async (body) => {
   if (response.status === 401) return { kind: 'signedOut' };
   return (await response.json()) as StepUpResult;
 };
+
+/**
+ * Ask the step-up function what a security operation would change, through
+ * the admin API's preview of it (`realms.policies.update`'s, #589): the diff
+ * a page shows before its step-up. Resolves `undefined` when the console
+ * stopped answering.
+ */
+export async function previewOperation(
+  operation: { readonly operation: string; readonly request: OperationRequestInput },
+  options: { readonly csrf: string; readonly returnTo: string; readonly post?: StepUpPost }
+): Promise<PreviewResult | undefined> {
+  const post = options.post ?? postStepUp;
+  try {
+    const result = (await post({
+      csrf: options.csrf,
+      returnTo: options.returnTo,
+      action: 'preview',
+      ...operation,
+    })) as StepUpResult | PreviewResult;
+    switch (result.kind) {
+      case 'preview':
+      case 'refused':
+      case 'signedOut':
+      case 'signInAgain':
+        return result;
+      default:
+        return undefined;
+    }
+  } catch {
+    return undefined;
+  }
+}
 
 /** The most `continue` calls one operation makes: past an approval's 5 minutes, it has expired. */
 const MAX_CONTINUES = 30;

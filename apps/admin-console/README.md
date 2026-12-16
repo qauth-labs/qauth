@@ -20,11 +20,14 @@ The app is a TanStack Start app that hydrates, on the developer portal's srvx en
 
 ## Pages
 
-| Path           | What it shows                                                                                                                                                                                                                                                  |
-| -------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `/signed-out`  | The signed-out page, with a button that starts the sign-in (`?failed=true`: after one that failed). With sign-in not set up (below) it says so and offers nothing.                                                                                             |
-| `/`            | The overview: the realm the pages act on (`?realm=<id>`, an operator admin's pick), and whether it is the operator realm.                                                                                                                                      |
-| `/server-info` | The server info (`serverInfo.get`): the version, the deployment switches (read-only), the experimental features that are on, and empty states for the plugins and the role health. An admin of another realm than the operator realm is told it is not theirs. |
+| Path                | What it shows                                                                                                                                                                                                                                                                                                                    |
+| ------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `/signed-out`       | The signed-out page, with a button that starts the sign-in (`?failed=true`: after one that failed). With sign-in not set up (below) it says so and offers nothing.                                                                                                                                                               |
+| `/`                 | The overview: the realm the pages act on (`?realm=<id>`, an operator admin's pick), and whether it is the operator realm.                                                                                                                                                                                                        |
+| `/admins`           | The realm's admin accounts (`admins.list`): each one's kind, credentials, roles and where each applies, and from when it may approve another admin's request, in UTC. Add an admin, grant and remove a role, and delete an account that holds none.                                                                              |
+| `/admin-roles`      | The built-in roles, read-only, and the realm's custom roles (`adminRoles.list`) with the permission picker: create, edit, disable, enable and delete a custom role.                                                                                                                                                              |
+| `/service-accounts` | The operator realm's service accounts (`serviceAccounts.list`) with their roles, and the workload issuers (`admin.workloadIssuers`): create one with its public keys, grant it a role, disable, enable and delete it, and add or remove a workload issuer. On another realm it says service accounts live in the operator realm. |
+| `/server-info`      | The server info (`serverInfo.get`): the version, the deployment switches (read-only), the experimental features that are on, and empty states for the plugins and the role health. An admin of another realm than the operator realm is told it is not theirs.                                                                   |
 
 Every page under `src/routes/_signed-in` loads on the server alone (`src/server/console-data.ts`):
 the layout route reads the admin the session cookie names and their realm, and with no session, or
@@ -32,8 +35,8 @@ one that ended, it redirects (`307`) to `/signed-out`. The browser keeps what th
 and the navigation's links load whole pages, so no loader runs in the browser and no token,
 key or API client leaves the server.
 
-The shell (`src/components/console-shell.tsx`) carries the navigation by section (the server info
-only for an operator-realm admin), the realm selector of an operator-realm admin, the slot of the
+The shell (`src/components/console-shell.tsx`) carries the navigation by section (the service
+accounts and the server info only for an operator-realm admin), the realm selector of an operator-realm admin, the slot of the
 Sandbox/Live switch (ADM-06; `environmentSwitch`), who is signed in and the sign-out form. Each
 control is a native link, button or select in a form: it works by keyboard alone and without
 JavaScript.
@@ -93,6 +96,13 @@ from the console's own pages, with the check value:
   admin continues it. It is kept until it ran or its approval closed, so a retry the admin API
   refuses (which uses no approval) can be continued again, after the fresh sign-in it may ask for.
 
+- `{ "action": "preview", "operation": "<operation id>", "request": { "path": {…}, "body": … } }`
+  asks the admin API for the preview of a change before the page starts it, and answers
+  `{ "kind": "preview", "preview": … }`: each change, its class, what the save needs and the ETag
+  the save names. Only an operation whose change the admin API previews is taken
+  (`realms.policies.update`, through `realms.policies.preview`); any other is refused `400
+  bad_request` and nothing is sent. A preview runs nothing and files no approval.
+
 It answers `signInAgain` with a `/auth/login?fresh` URL when the admin API wants a fresh sign-in
 (and, from a continue, the `approvalId` to continue after it),
 `signedOut` when it no longer takes the session's token (any other `401`), as the pages read it,
@@ -101,6 +111,35 @@ parameter: nothing is sent), `refused` with `502` when the admin API cannot be r
 what its document does not declare (logged), and `refused` with the API's code otherwise. A body
 that is not a JSON object is refused `400` before its check value is read. `src/components/step-up.tsx` is the browser side:
 `useSecurityOperation` and the notice that shows the approval.
+
+## Administration
+
+The admins, admin roles and service accounts pages (#679) share `src/components/administration.tsx`
+and their loaders, `src/server/administration.ts`. Every change on them is a security operation:
+it shows its diff first (`libs/ui`'s `DiffBeforeSave`), and Save runs it through the step-up
+function, with a fresh passkey and an approval. These operations have no preview in the admin
+API, so the page describes each change itself and takes its class from the admin API's document;
+a change of the workload issuers shows the admin API's own preview, and its save names the ETag
+the preview read, so a realm changed since is refused, never overwritten.
+
+- While a change runs or waits for its approval, Back to editing stays disabled and the
+  approval's notice, with its link, stays under the diff once the dialog is closed: the change can
+  still run, and its answer (a new admin's enrolment link) is shown only while its review is there.
+- Edit permissions loads the page again (`?edit=<role id>`), so the role editor and its diff start
+  from the role as the admin API holds it now: an edit sends the role's whole permission list, and
+  the admin API answers no single role's ETag to send in place of `*`.
+- From when an admin may approve (`approvesFrom`: 7 days after it was added or given a role) is
+  shown in words and in UTC, so the server and the browser agree on it.
+- A new admin's enrolment link is in the change's answer alone: the page shows it once, in the
+  outcome, and no list or server-rendered page holds it.
+- The role editor's picker is the permission catalog of `@qauth-labs/shared-admin-settings`,
+  generated from the auth server's registry, by class and without retired permissions. A
+  permission only an operator-realm admin uses (`operatorRealmOnly`) is offered on the operator
+  realm alone, unless the role already lists it.
+- A service account's roles are its own account's grants (its `userId`). Its key set is read in the
+  page first: a private key member is refused there and never sent.
+- The forms use native selects and checkboxes: React Aria's press handling adds a `<style>` element
+  to the page, which the policy below (`style-src 'self'`) refuses.
 
 ## Request rules
 
@@ -178,11 +217,16 @@ tests (`src/console.test.ts`) sign in to a fake operator realm (`src/testing/fak
 through both SDKs as they ship: its token endpoint checks the client assertion and binds the
 tokens to the session's DPoP key, and its admin API refuses a call without the token and a proof
 of that key. They cover the sign-in, the pages, the tokens kept out of every page and cookie,
-sign-out and the step-up through to the retry. The realm signs the admin in at once: the passkey
+sign-out and the step-up through to the retry; `src/administration.test.ts` covers the
+administration pages and their changes, the fake realm answering their operations and serving an
+approval page (`src/testing/fake-administration.ts`). The realm signs the admin in at once: the passkey
 ceremony is the realm's and the ceremony app's, and their own suites test it.
 
 The browser checks build the app and serve it with `checks/serve.mts`: the console signed in to
-the fake realm, behind a front that sends that session's cookie.
+the fake realm, behind a front that sends that session's cookie. The front also answers
+`POST /__checks/sign-in`, which signs the console in again: a security operation needs a sign-in
+of the last five minutes, and the end-to-end test of the admins page runs one, through its diff,
+the step-up dialog and the fake realm's approval page.
 CI's `console-smoke` job builds the image and checks its answers.
 
 In `docker-compose.yml` the `admin-console` service sits behind the `consoles` profile, on port 3004:

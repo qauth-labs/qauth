@@ -26,6 +26,8 @@ export interface RealmSummary {
 export interface ConsoleView {
   /** What the console calls the admin, from the ID token; `null` when it gives no name. */
   readonly displayName: string | null;
+  /** The admin's account id (the ID token's `sub`), which a list of admins marks as theirs; `null` when the session has none. */
+  readonly subject: string | null;
   /** The check value of the page's posts: the sign-out form and the step-up function. */
   readonly csrf: string;
   /** The realm the console signs admins in to. */
@@ -48,7 +50,7 @@ const REALM_LIST_LIMIT = 200;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 /** Whether `error` is the admin API refusing a realm to this admin: 403, or 404 for one no grant covers. */
-function isRealmRefused(error: unknown): boolean {
+export function isRealmRefused(error: unknown): boolean {
   return error instanceof AdminApiError && (error.status === 403 || error.status === 404);
 }
 
@@ -67,7 +69,7 @@ function summaryOf(
  * The signed-in admin of the request, or a redirect to the signed-out page.
  * A session whose refresh token was refused has ended: it reads as none.
  */
-async function requireSignedIn(): Promise<SignedInAdmin> {
+export async function requireSignedIn(): Promise<SignedInAdmin> {
   const { signedIn } = currentRequest();
   const admin = signedIn === undefined ? undefined : await signedIn();
   if (admin === undefined) throw redirect({ to: SIGNED_OUT_PATH });
@@ -75,7 +77,7 @@ async function requireSignedIn(): Promise<SignedInAdmin> {
 }
 
 /** Whether `error` says the admin is signed out: the session ended, or the admin API refused its token. */
-function isSignedOut(error: unknown): boolean {
+export function isSignedOut(error: unknown): boolean {
   return (
     (error instanceof SessionError &&
       (error.code === 'session_ended' || error.code === 'session_not_found')) ||
@@ -84,7 +86,7 @@ function isSignedOut(error: unknown): boolean {
 }
 
 /** Log `error` under the request's trace id, by what it is, never by its message, which may quote a server. */
-function logged(error: unknown, what: string): unknown {
+export function logged(error: unknown, what: string): unknown {
   const { log, traceId } = currentRequest();
   log('error', what, {
     traceId,
@@ -165,6 +167,7 @@ async function readConsoleView(): Promise<ConsoleView> {
     selected ??= realm;
     return {
       displayName: signedIn.displayName,
+      subject: signedIn.session.sub ?? null,
       csrf: signedIn.csrf,
       realm,
       operator: realm.operator,

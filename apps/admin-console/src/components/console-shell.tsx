@@ -6,7 +6,12 @@ import { type ReactNode, useId } from 'react';
 import type { ConsoleView } from '../server/console-data';
 
 /** The console's sections, in the navigation's order. */
-export type ConsoleSection = 'overview' | 'server-info';
+export type ConsoleSection =
+  | 'overview'
+  | 'admins'
+  | 'admin-roles'
+  | 'service-accounts'
+  | 'server-info';
 
 /** Each section's page, and whether only an operator-realm admin sees it (ADR-020 §3). */
 const SECTIONS: ReadonlyArray<{
@@ -15,8 +20,28 @@ const SECTIONS: ReadonlyArray<{
   readonly operatorOnly: boolean;
 }> = [
   { id: 'overview', path: '/', operatorOnly: false },
+  { id: 'admins', path: '/admins', operatorOnly: false },
+  { id: 'admin-roles', path: '/admin-roles', operatorOnly: false },
+  // Service accounts live in the operator realm (#679).
+  { id: 'service-accounts', path: '/service-accounts', operatorOnly: true },
   { id: 'server-info', path: '/server-info', operatorOnly: true },
 ];
+
+/** A section's name in the navigation. Each key is written out, so the catalog check reads it. */
+function sectionName(t: Translator['t'], section: ConsoleSection): string {
+  switch (section) {
+    case 'overview':
+      return t('admin.nav.overview');
+    case 'admins':
+      return t('admin.nav.admins');
+    case 'admin-roles':
+      return t('admin.nav.admin-roles');
+    case 'service-accounts':
+      return t('admin.nav.service-accounts');
+    case 'server-info':
+      return t('admin.nav.server-info');
+  }
+}
 
 /** The path of a section's page for the realm the pages act on: the realm stays picked across sections. */
 export function sectionHref(path: string, view: ConsoleView): string {
@@ -89,7 +114,7 @@ export function ConsoleShell({
                   href={sectionHref(section.path, view)}
                   aria-current={section.id === current ? 'page' : undefined}
                 >
-                  {section.id === 'overview' ? t('admin.nav.overview') : t('admin.nav.server-info')}
+                  {sectionName(t, section.id)}
                 </a>
               </li>
             ))}

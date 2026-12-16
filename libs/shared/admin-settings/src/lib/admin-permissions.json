@@ -1,0 +1,415 @@
+{
+  "description": "The admin permission catalog and the built-in admin roles, for the admin console. Generated from apps/auth-server/src/app/helpers/admin-permissions.ts and admin-roles.ts; never edited by hand.",
+  "permissions": [
+    {
+      "id": "realms.read",
+      "class": "read",
+      "resource": "realms",
+      "description": "Read a realm's representation, with its settings and policies.",
+      "operatorRealmOnly": false,
+      "retiredIn": null
+    },
+    {
+      "id": "realms.write",
+      "class": "write",
+      "resource": "realms",
+      "description": "Disable and enable a realm, and add and remove its endpoint hosts; never its issuer host, which is permanent (#694).",
+      "operatorRealmOnly": true,
+      "retiredIn": null
+    },
+    {
+      "id": "realms.security",
+      "class": "security",
+      "resource": "realms",
+      "description": "Create a realm on its permanent issuer host, create a live realm's paired sandbox realm, and delete a realm with everything in it (#694).",
+      "operatorRealmOnly": true,
+      "retiredIn": null
+    },
+    {
+      "id": "realms.export",
+      "class": "read",
+      "resource": "realms",
+      "description": "Export a realm's configuration as a realm file, which holds no secret value.",
+      "operatorRealmOnly": false,
+      "retiredIn": null
+    },
+    {
+      "id": "realms.import.plan",
+      "class": "read",
+      "resource": "realms",
+      "description": "Compute the dry-run plan of a realm-file import: every change it would make and the permissions each needs. It applies nothing.",
+      "operatorRealmOnly": false,
+      "retiredIn": null
+    },
+    {
+      "id": "realms.policies.write",
+      "class": "write",
+      "resource": "realms.policies",
+      "description": "Change a realm policy whose change is not a security operation, such as a token lifespan.",
+      "operatorRealmOnly": false,
+      "retiredIn": null
+    },
+    {
+      "id": "realms.policies.security",
+      "class": "security",
+      "resource": "realms.policies",
+      "description": "Change a realm policy whose change is a security operation, such as loosening the sign-in methods or the password policy.",
+      "operatorRealmOnly": false,
+      "retiredIn": null
+    },
+    {
+      "id": "plugins.read",
+      "class": "read",
+      "resource": "plugins",
+      "description": "Read the AuthMethod plugins installed in the deployment and a realm's state of each, never a secret value (#600).",
+      "operatorRealmOnly": false,
+      "retiredIn": null
+    },
+    {
+      "id": "plugins.write",
+      "class": "write",
+      "resource": "plugins",
+      "description": "Seal a value for an AuthMethod plugin's secret member (#600); secrets.seal, which seals for every security operation, took its place (#984).",
+      "operatorRealmOnly": false,
+      "retiredIn": "v0.3.0"
+    },
+    {
+      "id": "plugins.security",
+      "class": "security",
+      "resource": "plugins",
+      "description": "Enable, configure and disable an AuthMethod plugin in a realm, and import and switch its provider-issued client-assertion key: each changes which upstream credentials sign users in (#600, #1073).",
+      "operatorRealmOnly": false,
+      "retiredIn": null
+    },
+    {
+      "id": "secrets.seal",
+      "class": "write",
+      "resource": "secrets",
+      "description": "Seal a value for a security operation's secret member in a realm: it changes nothing, and the operation that sets the value still needs its own permission and an approval (#984).",
+      "operatorRealmOnly": false,
+      "retiredIn": null
+    },
+    {
+      "id": "users.read",
+      "class": "read",
+      "resource": "users",
+      "description": "List, search and read a realm's accounts, each with its credentials (never a secret), its invitation (never its link) and its attributes (#1322).",
+      "operatorRealmOnly": false,
+      "retiredIn": null
+    },
+    {
+      "id": "users.write",
+      "class": "write",
+      "resource": "users",
+      "description": "Create an account by invitation, with no password; edit its names; and disable it, which ends its sessions and refresh tokens (#1322); and mail a set-up or reset link to its own contact address (#1323). Never a service account's account, nor an admin's switch or credentials.",
+      "operatorRealmOnly": false,
+      "retiredIn": null
+    },
+    {
+      "id": "users.security",
+      "class": "security",
+      "resource": "users",
+      "description": "Verify an account as the operator, so it counts as verified for sign-in and for owning an agent and an unclaimed account is claimed (#1052); enable a disabled account, whose credentials authenticate it again (#1322); copy a one-time set-up or reset link, change an account's address, and remove its passkeys, authenticator app, recovery codes and linked accounts (#1323); link an enterprise ID-JAG subject to an account, or unlink one, alone or many as one import (#432).",
+      "operatorRealmOnly": false,
+      "retiredIn": null
+    },
+    {
+      "id": "users.delete",
+      "class": "security",
+      "resource": "users",
+      "description": "Delete an account at once, with its credentials, consents and sessions, each session ending with its back-channel logouts; never a service account or an admin (#681).",
+      "operatorRealmOnly": false,
+      "retiredIn": null
+    },
+    {
+      "id": "admins.read",
+      "class": "read",
+      "resource": "admins",
+      "description": "List a realm's admins: each account of the realm that holds an admin grant, with its grants, the id and type of each credential, and from when it may approve; never an enrolment link (#1320).",
+      "operatorRealmOnly": false,
+      "retiredIn": null
+    },
+    {
+      "id": "admins.security",
+      "class": "security",
+      "resource": "admins",
+      "description": "Create and delete an admin account, change its credentials (remove one, or issue a new one-time enrolment link), and grant and remove admin roles: each changes who administers (#1320).",
+      "operatorRealmOnly": false,
+      "retiredIn": null
+    },
+    {
+      "id": "adminRoles.read",
+      "class": "read",
+      "resource": "adminRoles",
+      "description": "List a realm's custom admin roles and the permissions each lists (#1320).",
+      "operatorRealmOnly": false,
+      "retiredIn": null
+    },
+    {
+      "id": "adminRoles.security",
+      "class": "security",
+      "resource": "adminRoles",
+      "description": "Create, change, disable and delete a realm's custom admin roles: a role's permissions decide what every grant of it gives (#1320).",
+      "operatorRealmOnly": false,
+      "retiredIn": null
+    },
+    {
+      "id": "serviceAccounts.read",
+      "class": "read",
+      "resource": "serviceAccounts",
+      "description": "List the operator realm's service accounts, each with its client and whether it is enabled, never a key (#1320).",
+      "operatorRealmOnly": true,
+      "retiredIn": null
+    },
+    {
+      "id": "serviceAccounts.security",
+      "class": "security",
+      "resource": "serviceAccounts",
+      "description": "Create a service account for the admin API from public keys alone, and disable, enable and delete one: each changes who administers (#1320).",
+      "operatorRealmOnly": true,
+      "retiredIn": null
+    },
+    {
+      "id": "clients.read",
+      "class": "read",
+      "resource": "clients",
+      "description": "List and read every client of a realm, whoever owns it, and preview a change of one; never a client's secret (#632).",
+      "operatorRealmOnly": false,
+      "retiredIn": null
+    },
+    {
+      "id": "clients.write",
+      "class": "write",
+      "resource": "clients",
+      "description": "Change a client's settings whose change is not a security operation, such as its name or a shorter token lifetime, and suspend a client (#632).",
+      "operatorRealmOnly": false,
+      "retiredIn": null
+    },
+    {
+      "id": "clients.security",
+      "class": "security",
+      "resource": "clients",
+      "description": "Register and delete a client, lift a suspension, and change a client's settings whose change is a security operation, such as its redirect URIs, its authentication method or first-party trust (#632).",
+      "operatorRealmOnly": false,
+      "retiredIn": null
+    },
+    {
+      "id": "resourceServers.read",
+      "class": "read",
+      "resource": "resourceServers",
+      "description": "List and read the resource servers (protected resources) of a realm, with their scopes, consent texts and who may ask for them, and preview a change of one (#1087).",
+      "operatorRealmOnly": false,
+      "retiredIn": null
+    },
+    {
+      "id": "resourceServers.security",
+      "class": "security",
+      "resource": "resourceServers",
+      "description": "Register, change and delete a resource server of a realm: its scopes, their consent texts and who may ask for them decide what a token for it asserts (#1087).",
+      "operatorRealmOnly": false,
+      "retiredIn": null
+    },
+    {
+      "id": "roles.read",
+      "class": "read",
+      "resource": "roles",
+      "description": "List and read the roles of a realm, realm roles and client roles, and read what an account holds, directly and through its groups (#1324).",
+      "operatorRealmOnly": false,
+      "retiredIn": null
+    },
+    {
+      "id": "roles.write",
+      "class": "write",
+      "resource": "roles",
+      "description": "Create a realm role or a client role of a client of the realm: a role no account holds asserts nothing in a token (#1324).",
+      "operatorRealmOnly": false,
+      "retiredIn": null
+    },
+    {
+      "id": "roles.security",
+      "class": "security",
+      "resource": "roles",
+      "description": "Change and delete a role, and assign a role to an account or take it away: a role an account holds reaches its tokens as a claim (#1324).",
+      "operatorRealmOnly": false,
+      "retiredIn": null
+    },
+    {
+      "id": "groups.read",
+      "class": "read",
+      "resource": "groups",
+      "description": "List and read the groups of a realm, with their attributes and the roles they carry, and list their members (#1324).",
+      "operatorRealmOnly": false,
+      "retiredIn": null
+    },
+    {
+      "id": "groups.security",
+      "class": "security",
+      "resource": "groups",
+      "description": "Create, change and delete a group, make it carry a role or stop, and add or remove its members: a group and its roles reach its members’ tokens as claims, and a default group decides what every new account holds (#1324).",
+      "operatorRealmOnly": false,
+      "retiredIn": null
+    },
+    {
+      "id": "webhooks.read",
+      "class": "read",
+      "resource": "webhooks",
+      "description": "List and read the webhook subscriptions of a realm: each destination URL, the events it receives, whether it is enabled and its delivery failures, never a signing secret (#537), and each delivery's attempts, status codes, error classes and the start of each answer, never a whole answer (#538).",
+      "operatorRealmOnly": false,
+      "retiredIn": null
+    },
+    {
+      "id": "webhooks.security",
+      "class": "security",
+      "resource": "webhooks",
+      "description": "Add, change and delete a webhook subscription of a realm, rotate its signing secret, send it a test event and send one of its deliveries again: a subscription receives the realm's events at a destination its admin chooses (#537, #538).",
+      "operatorRealmOnly": false,
+      "retiredIn": null
+    },
+    {
+      "id": "events.read",
+      "class": "read",
+      "resource": "events",
+      "description": "Read a realm's events from a cursor, in order: user events with their request IP and user agent, and admin events with their diff, every secret masked (#539).",
+      "operatorRealmOnly": false,
+      "retiredIn": null
+    },
+    {
+      "id": "serverInfo.read",
+      "class": "read",
+      "resource": "serverInfo",
+      "description": "Read what describes the whole deployment: the QAuth release it runs, its deployment switches and the experimental features it turns on (#677).",
+      "operatorRealmOnly": true,
+      "retiredIn": null
+    },
+    {
+      "id": "approvals.read",
+      "class": "read",
+      "resource": "approvals",
+      "description": "Read the approval requests of security operations and where each one stands.",
+      "operatorRealmOnly": false,
+      "retiredIn": null
+    },
+    {
+      "id": "approvals.approve",
+      "class": "security",
+      "resource": "approvals",
+      "description": "Approve another admin's security operation, with a fresh passkey.",
+      "operatorRealmOnly": false,
+      "retiredIn": null
+    }
+  ],
+  "builtInRoles": [
+    {
+      "name": "viewer",
+      "description": "Reads everything an admin can read.",
+      "classes": [
+        "read"
+      ],
+      "permissionIds": [
+        "realms.read",
+        "realms.export",
+        "realms.import.plan",
+        "plugins.read",
+        "users.read",
+        "admins.read",
+        "adminRoles.read",
+        "serviceAccounts.read",
+        "clients.read",
+        "resourceServers.read",
+        "roles.read",
+        "groups.read",
+        "webhooks.read",
+        "events.read",
+        "serverInfo.read",
+        "approvals.read"
+      ]
+    },
+    {
+      "name": "editor",
+      "description": "Reads, and makes every change that is not a security operation.",
+      "classes": [
+        "read",
+        "write"
+      ],
+      "permissionIds": [
+        "realms.read",
+        "realms.write",
+        "realms.export",
+        "realms.import.plan",
+        "realms.policies.write",
+        "plugins.read",
+        "secrets.seal",
+        "users.read",
+        "users.write",
+        "admins.read",
+        "adminRoles.read",
+        "serviceAccounts.read",
+        "clients.read",
+        "clients.write",
+        "resourceServers.read",
+        "roles.read",
+        "roles.write",
+        "groups.read",
+        "webhooks.read",
+        "events.read",
+        "serverInfo.read",
+        "approvals.read"
+      ]
+    },
+    {
+      "name": "security-admin",
+      "description": "Reads, makes every change, and performs security operations.",
+      "classes": [
+        "read",
+        "write",
+        "security"
+      ],
+      "permissionIds": [
+        "realms.read",
+        "realms.write",
+        "realms.security",
+        "realms.export",
+        "realms.import.plan",
+        "realms.policies.write",
+        "realms.policies.security",
+        "plugins.read",
+        "plugins.security",
+        "secrets.seal",
+        "users.read",
+        "users.write",
+        "users.security",
+        "users.delete",
+        "admins.read",
+        "admins.security",
+        "adminRoles.read",
+        "adminRoles.security",
+        "serviceAccounts.read",
+        "serviceAccounts.security",
+        "clients.read",
+        "clients.write",
+        "clients.security",
+        "resourceServers.read",
+        "resourceServers.security",
+        "roles.read",
+        "roles.write",
+        "roles.security",
+        "groups.read",
+        "groups.security",
+        "webhooks.read",
+        "webhooks.security",
+        "events.read",
+        "serverInfo.read",
+        "approvals.read",
+        "approvals.approve"
+      ]
+    },
+    {
+      "name": "account-closer",
+      "description": "Deletes the realm's accounts, and nothing else. A service account that holds it on one realm deletes there with no approval, unless the realm makes a second admin mandatory for users.delete; for anyone else every deletion needs its approval (#1090).",
+      "classes": [],
+      "permissionIds": [
+        "users.delete"
+      ]
+    }
+  ]
+}

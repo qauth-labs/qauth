@@ -1,0 +1,1030 @@
+# The admin console's service accounts page (#679; ADR-020 §3 and §4), as the console draws it
+# (apps/admin-console/src/routes/_signed-in/service-accounts.tsx), with the grant form and the change review every
+# administration screen shares (apps/admin-console/src/components/administration.tsx), in the shell of every
+# signed-in page (drawn by flows/admin/server-info/ui.yaml).
+#
+# - The page hydrates: every button runs in the page's script, so the page needs JavaScript (no `script`). The lists
+#   render on the server. The navigation lists the page only for an operator-realm admin.
+# - The form's controls are native (`<select>`, `<textarea>`, `<input type="file">`): the design system's React Aria
+#   select adds a `<style>` element to the page, which the console's policy (`style-src 'self'`) refuses.
+# - The key set is read in the page before anything is sent: a private key member is refused there, with the field's
+#   error, and never leaves the browser.
+# - The diff and the step-up dialog over it are the design system's DiffBeforeSave and StepUpDialog, drawn by
+#   flows/admin/settings-change/ui.yaml; here the diff's table and its two buttons stand for them.
+# - Not drawn: the shell (flows/admin/server-info/ui.yaml), the notes that there is no service account or workload
+#   issuer yet, the list's next-page link, the file chooser beside the key set, the JWKS URL field a JWKS URL source
+#   shows in its place, and the help under each field.
+schema: delurio-graph/0
+kind: ui
+id: admin.service-accounts
+flow: admin.service-accounts
+status: captured
+title: The admin console's service accounts page
+catalog: catalog/en.json
+locales: [en]
+task: { key: ServiceAccounts.task }
+changes: { key: ServiceAccounts.changes }
+samples:
+  realm: Operator
+  serviceAccount: ci-deployer
+  traceId: 7f3a9c1e-2b4d-4e6f-8a0b-1c2d3e4f5a6b
+  reason: denied
+  errorCode: conflict
+  accounts:
+    - name: ci-deployer
+      clientId: ci-deployer
+      state: enabled
+      time: November 1, 2026 at 12:00 AM
+      roles: editor on Acme
+  issuers.list:
+    - issuer: https://token.actions.githubusercontent.com
+      audience: qauth-admin
+      subject: repo:acme/infra:ref:refs/heads/main
+      serviceAccount: ci-deployer
+
+focus:
+  created: outcome
+  granted: outcome
+  toggled: outcome
+  deleted: outcome
+  issuersSaved: outcome
+
+nodes:
+  serviceAccountsPage:
+    type: page
+    component: Page
+    in:
+      - listing
+      - editingAccount
+      - entryRefused
+      - choosingGrant
+      - editingIssuer
+      - issuerRefused
+      - previewing
+      - issuerPreviewFailed
+      - removalPreviewFailed
+      - reviewing
+      - steppingUp
+      - notMade
+      - created
+      - granted
+      - toggled
+      - deleted
+      - issuersSaved
+      - service_accounts_page.operator_only
+      - service_accounts_page.refused
+      - service_accounts_page.failed
+    frame: never
+    source: apps/admin-console/src/routes/_signed-in/service-accounts.tsx:74
+
+  heading:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: ServiceAccounts.heading }
+    in:
+      - listing
+      - editingAccount
+      - entryRefused
+      - choosingGrant
+      - editingIssuer
+      - issuerRefused
+      - previewing
+      - issuerPreviewFailed
+      - removalPreviewFailed
+      - reviewing
+      - steppingUp
+      - notMade
+      - created
+      - granted
+      - toggled
+      - deleted
+      - issuersSaved
+      - service_accounts_page.operator_only
+      - service_accounts_page.refused
+      - service_accounts_page.failed
+    source: apps/admin-console/src/components/administration.tsx:460
+
+  body:
+    type: text
+    component: Text
+    text: { key: ServiceAccounts.body }
+    in:
+      - listing
+      - editingAccount
+      - entryRefused
+      - choosingGrant
+      - editingIssuer
+      - issuerRefused
+      - previewing
+      - issuerPreviewFailed
+      - removalPreviewFailed
+      - reviewing
+      - steppingUp
+      - notMade
+      - created
+      - granted
+      - toggled
+      - deleted
+      - issuersSaved
+      - service_accounts_page.operator_only
+      - service_accounts_page.refused
+      - service_accounts_page.failed
+    source: apps/admin-console/src/routes/_signed-in/service-accounts.tsx:79
+
+  operatorOnlyNotice:
+    type: status
+    component: Status
+    role: status
+    tone: info
+    text: { key: ServiceAccounts.operatorOnly }
+    in: [service_accounts_page.operator_only]
+    source: apps/admin-console/src/routes/_signed-in/service-accounts.tsx:84
+
+  refusedNotice:
+    type: status
+    component: Status
+    role: status
+    tone: info
+    text: { key: ServiceAccounts.refused }
+    in: [service_accounts_page.refused]
+    source: apps/admin-console/src/components/administration.tsx:166
+
+  failedAlert:
+    type: alert
+    component: Alert
+    role: alert
+    tone: danger
+    text: { oneOf: [ServiceAccounts.failedWithTrace, ServiceAccounts.failed] }
+    in: [service_accounts_page.failed]
+    source: apps/admin-console/src/components/administration.tsx:168
+
+  # A change's outcome.
+
+  outcome:
+    type: status
+    component: Status
+    role: status
+    tone: success
+    text:
+      oneOf:
+        [
+          ServiceAccounts.created,
+          ServiceAccounts.granted,
+          ServiceAccounts.disabledDone,
+          ServiceAccounts.enabledDone,
+          ServiceAccounts.deleted,
+          ServiceAccounts.issuersSaved,
+        ]
+    in: [created, granted, toggled, deleted, issuersSaved]
+    source: apps/admin-console/src/components/administration.tsx:443
+
+  # Why the preview of a workload issuer change could not be had.
+
+  previewError:
+    type: alert
+    component: Alert
+    role: alert
+    tone: danger
+    text:
+      { oneOf: [ServiceAccounts.refusedChange, ServiceAccounts.signedOut, ServiceAccounts.lost] }
+    in: [issuerPreviewFailed, removalPreviewFailed]
+    source: apps/admin-console/src/routes/_signed-in/service-accounts.tsx:337
+
+  # The review: the change's diff, then the step-up (flows/admin/settings-change/ui.yaml).
+
+  reviewHeading:
+    type: text
+    component: Heading
+    role: heading
+    text:
+      oneOf:
+        [
+          ServiceAccounts.createReview,
+          ServiceAccounts.grantReview,
+          ServiceAccounts.disableReview,
+          ServiceAccounts.enableReview,
+          ServiceAccounts.deleteReview,
+          ServiceAccounts.addIssuerReview,
+          ServiceAccounts.removeIssuerReview,
+        ]
+    in: [reviewing, steppingUp, notMade]
+    source: apps/admin-console/src/components/administration.tsx:138
+
+  changesTable:
+    type: list
+    component: List
+    role: table
+    name: { key: ServiceAccounts.changesCaption }
+    in: [reviewing, steppingUp, notMade]
+    source: libs/ui/src/interactive/diff-before-save.tsx:176
+
+  saveButton:
+    type: action
+    component: Button
+    role: button
+    intent: confirm
+    name: { key: ServiceAccounts.save }
+    text: { key: ServiceAccounts.save }
+    emits: SAVE
+    in: [reviewing, steppingUp, notMade]
+    disabledIn: [steppingUp]
+    source: libs/ui/src/interactive/diff-before-save.tsx:266
+
+  backButton:
+    type: action
+    component: Button
+    role: button
+    intent: dismiss
+    name: { key: ServiceAccounts.back }
+    text: { key: ServiceAccounts.back }
+    emits: CANCEL
+    in: [reviewing, steppingUp, notMade]
+    disabledIn: [steppingUp]
+    source: libs/ui/src/interactive/diff-before-save.tsx:263
+
+  notMadeAlert:
+    type: alert
+    component: Alert
+    role: alert
+    tone: warning
+    text:
+      oneOf:
+        [
+          ServiceAccounts.closed,
+          ServiceAccounts.refusedChange,
+          ServiceAccounts.signInAgain,
+          ServiceAccounts.signedOut,
+        ]
+    in: [notMade]
+    source: apps/admin-console/src/components/administration.tsx:151
+
+  # A new service account.
+
+  createHeading:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: ServiceAccounts.createHeading }
+    in: [editingAccount, entryRefused]
+    source: apps/admin-console/src/routes/_signed-in/service-accounts.tsx:615
+
+  createBody:
+    type: text
+    component: Text
+    text: { key: ServiceAccounts.createBody }
+    in: [editingAccount, entryRefused]
+    source: apps/admin-console/src/routes/_signed-in/service-accounts.tsx:617
+
+  nameField:
+    type: field
+    component: TextField
+    role: textbox
+    text: { key: ServiceAccounts.name }
+    value: { literal: '' }
+    in: [editingAccount, entryRefused]
+    source: apps/admin-console/src/routes/_signed-in/service-accounts.tsx:620
+
+  clientIdField:
+    type: field
+    component: TextField
+    role: textbox
+    text: { key: ServiceAccounts.clientId }
+    value: { literal: '' }
+    in: [editingAccount, entryRefused]
+    source: apps/admin-console/src/routes/_signed-in/service-accounts.tsx:637
+
+  keysSource:
+    type: field
+    component: Select
+    role: combobox
+    text: { key: ServiceAccounts.keysSource }
+    value: { key: ServiceAccounts.sourceJwks }
+    in: [editingAccount, entryRefused]
+    source: apps/admin-console/src/routes/_signed-in/service-accounts.tsx:651
+
+  # The key set, pasted; a file of 64 KiB at most may fill it. With a JWKS URL picked, a URL field takes its place.
+
+  keysField:
+    type: field
+    component: TextField
+    role: textbox
+    text: { key: ServiceAccounts.keys }
+    value: { literal: '' }
+    in: [editingAccount, entryRefused]
+    source: apps/admin-console/src/routes/_signed-in/service-accounts.tsx:667
+
+  # Under the field that does not pass; a private key is refused here, and nothing is sent.
+
+  fieldError:
+    type: text
+    component: Text
+    text:
+      oneOf:
+        [
+          ServiceAccounts.nameInvalid,
+          ServiceAccounts.clientIdInvalid,
+          ServiceAccounts.keysJson,
+          ServiceAccounts.keysEmpty,
+          ServiceAccounts.keysPrivate,
+          ServiceAccounts.keysTooLarge,
+          ServiceAccounts.uriInvalid,
+        ]
+    in: [entryRefused]
+    source: apps/admin-console/src/routes/_signed-in/service-accounts.tsx:578
+
+  accountReview:
+    type: action
+    component: Button
+    role: button
+    intent: confirm
+    name: { key: ServiceAccounts.review }
+    text: { key: ServiceAccounts.review }
+    emits: REVIEW
+    in: [editingAccount, entryRefused]
+    source: apps/admin-console/src/routes/_signed-in/service-accounts.tsx:709
+
+  accountCancel:
+    type: action
+    component: Button
+    role: button
+    intent: dismiss
+    name: { key: ServiceAccounts.cancel }
+    text: { key: ServiceAccounts.cancel }
+    emits: CANCEL
+    in: [editingAccount, entryRefused]
+    source: apps/admin-console/src/routes/_signed-in/service-accounts.tsx:712
+
+  # A role for a service account: the grant form the admins page uses (flows/admin/admins/ui.yaml).
+
+  grantHeading:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: ServiceAccounts.grantHeading, params: { serviceAccount: serviceAccount } }
+    in: [choosingGrant]
+    source: apps/admin-console/src/routes/_signed-in/service-accounts.tsx:356
+
+  roleSelect:
+    type: field
+    component: Select
+    role: combobox
+    text: { key: ServiceAccounts.role }
+    value: { literal: viewer }
+    in: [choosingGrant]
+    source: apps/admin-console/src/components/administration.tsx:406
+
+  targetSelect:
+    type: field
+    component: Select
+    role: combobox
+    text: { key: ServiceAccounts.target }
+    value: { key: ServiceAccounts.thisRealm, params: { realm: realm } }
+    in: [choosingGrant]
+    source: apps/admin-console/src/components/administration.tsx:415
+
+  grantReviewButton:
+    type: action
+    component: Button
+    role: button
+    intent: confirm
+    name: { key: ServiceAccounts.review }
+    text: { key: ServiceAccounts.review }
+    emits: REVIEW
+    in: [choosingGrant]
+    source: apps/admin-console/src/components/administration.tsx:424
+
+  grantCancel:
+    type: action
+    component: Button
+    role: button
+    intent: dismiss
+    name: { key: ServiceAccounts.cancel }
+    text: { key: ServiceAccounts.cancel }
+    emits: CANCEL
+    in: [choosingGrant]
+    source: apps/admin-console/src/components/administration.tsx:427
+
+  # A new workload issuer; while its preview is on its way, Review shows it is busy and Cancel waits.
+
+  issuerHeading:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: ServiceAccounts.addIssuerHeading }
+    in: [editingIssuer, issuerRefused, previewing, issuerPreviewFailed]
+    when: addingIssuer
+    source: apps/admin-console/src/routes/_signed-in/service-accounts.tsx:881
+
+  issuerField:
+    type: field
+    component: TextField
+    role: textbox
+    text: { key: ServiceAccounts.issuer }
+    value: { literal: '' }
+    in: [editingIssuer, issuerRefused, previewing, issuerPreviewFailed]
+    when: addingIssuer
+    source: apps/admin-console/src/routes/_signed-in/service-accounts.tsx:885
+
+  audienceField:
+    type: field
+    component: TextField
+    role: textbox
+    text: { key: ServiceAccounts.audience }
+    value: { literal: '' }
+    in: [editingIssuer, issuerRefused, previewing, issuerPreviewFailed]
+    when: addingIssuer
+    source: apps/admin-console/src/routes/_signed-in/service-accounts.tsx:893
+
+  subjectField:
+    type: field
+    component: TextField
+    role: textbox
+    text: { key: ServiceAccounts.subject }
+    value: { literal: '' }
+    in: [editingIssuer, issuerRefused, previewing, issuerPreviewFailed]
+    when: addingIssuer
+    source: apps/admin-console/src/routes/_signed-in/service-accounts.tsx:900
+
+  actsAsSelect:
+    type: field
+    component: Select
+    role: combobox
+    text: { key: ServiceAccounts.actsAs }
+    value: { key: ServiceAccounts.accountName, params: { serviceAccount: serviceAccount } }
+    in: [editingIssuer, issuerRefused, previewing, issuerPreviewFailed]
+    when: addingIssuer
+    source: apps/admin-console/src/routes/_signed-in/service-accounts.tsx:905
+
+  incompleteAlert:
+    type: alert
+    component: Alert
+    role: alert
+    tone: danger
+    text: { key: ServiceAccounts.incomplete }
+    in: [issuerRefused]
+    source: apps/admin-console/src/routes/_signed-in/service-accounts.tsx:912
+
+  issuerReview:
+    type: action
+    component: Button
+    role: button
+    intent: confirm
+    name: { key: ServiceAccounts.review }
+    text: { key: ServiceAccounts.review }
+    emits: REVIEW
+    in: [editingIssuer, issuerRefused, previewing, issuerPreviewFailed]
+    when: addingIssuer
+    disabledIn: [previewing]
+    source: apps/admin-console/src/routes/_signed-in/service-accounts.tsx:917
+
+  issuerCancel:
+    type: action
+    component: Button
+    role: button
+    intent: dismiss
+    name: { key: ServiceAccounts.cancel }
+    text: { key: ServiceAccounts.cancel }
+    emits: CANCEL
+    in: [editingIssuer, issuerRefused, previewing, issuerPreviewFailed]
+    when: addingIssuer
+    disabledIn: [previewing]
+    source: apps/admin-console/src/routes/_signed-in/service-accounts.tsx:920
+
+  # The service accounts.
+
+  accountsHeading:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: ServiceAccounts.list }
+    in:
+      - listing
+      - editingAccount
+      - entryRefused
+      - choosingGrant
+      - editingIssuer
+      - issuerRefused
+      - previewing
+      - issuerPreviewFailed
+      - removalPreviewFailed
+      - reviewing
+      - steppingUp
+      - notMade
+      - created
+      - granted
+      - toggled
+      - deleted
+      - issuersSaved
+    source: apps/admin-console/src/routes/_signed-in/service-accounts.tsx:380
+
+  createButton:
+    type: action
+    component: Button
+    role: button
+    name: { key: ServiceAccounts.createOpen }
+    text: { key: ServiceAccounts.createOpen }
+    emits: CREATE
+    in: [listing, removalPreviewFailed, created, granted, toggled, deleted, issuersSaved]
+    source: apps/admin-console/src/routes/_signed-in/service-accounts.tsx:384
+
+  accountName:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: ServiceAccounts.accountName, params: { serviceAccount: row.name } }
+    repeat: accounts
+    in:
+      - listing
+      - editingAccount
+      - entryRefused
+      - choosingGrant
+      - editingIssuer
+      - issuerRefused
+      - previewing
+      - issuerPreviewFailed
+      - removalPreviewFailed
+      - reviewing
+      - steppingUp
+      - notMade
+      - created
+      - granted
+      - toggled
+      - deleted
+      - issuersSaved
+    source: apps/admin-console/src/routes/_signed-in/service-accounts.tsx:399
+
+  accountClientId:
+    type: text
+    component: Text
+    text: { key: ServiceAccounts.clientIdValue, params: { clientId: row.clientId } }
+    repeat: accounts
+    in:
+      - listing
+      - editingAccount
+      - entryRefused
+      - choosingGrant
+      - editingIssuer
+      - issuerRefused
+      - previewing
+      - issuerPreviewFailed
+      - removalPreviewFailed
+      - reviewing
+      - steppingUp
+      - notMade
+      - created
+      - granted
+      - toggled
+      - deleted
+      - issuersSaved
+    source: apps/admin-console/src/routes/_signed-in/service-accounts.tsx:405
+
+  accountState:
+    type: text
+    component: Text
+    text: { key: ServiceAccounts.state, params: { state: row.state } }
+    repeat: accounts
+    in:
+      - listing
+      - editingAccount
+      - entryRefused
+      - choosingGrant
+      - editingIssuer
+      - issuerRefused
+      - previewing
+      - issuerPreviewFailed
+      - removalPreviewFailed
+      - reviewing
+      - steppingUp
+      - notMade
+      - created
+      - granted
+      - toggled
+      - deleted
+      - issuersSaved
+    source: apps/admin-console/src/routes/_signed-in/service-accounts.tsx:411
+
+  accountCreated:
+    type: text
+    component: Text
+    text: { key: ServiceAccounts.createdAt, params: { time: row.time } }
+    repeat: accounts
+    in:
+      - listing
+      - editingAccount
+      - entryRefused
+      - choosingGrant
+      - editingIssuer
+      - issuerRefused
+      - previewing
+      - issuerPreviewFailed
+      - removalPreviewFailed
+      - reviewing
+      - steppingUp
+      - notMade
+      - created
+      - granted
+      - toggled
+      - deleted
+      - issuersSaved
+    source: apps/admin-console/src/routes/_signed-in/service-accounts.tsx:416
+
+  accountRoles:
+    type: text
+    component: Text
+    text: { key: ServiceAccounts.roles, params: { roles: row.roles } }
+    repeat: accounts
+    in:
+      - listing
+      - editingAccount
+      - entryRefused
+      - choosingGrant
+      - editingIssuer
+      - issuerRefused
+      - previewing
+      - issuerPreviewFailed
+      - removalPreviewFailed
+      - reviewing
+      - steppingUp
+      - notMade
+      - created
+      - granted
+      - toggled
+      - deleted
+      - issuersSaved
+    source: apps/admin-console/src/routes/_signed-in/service-accounts.tsx:421
+
+  # Disabled while another change is being made, or a preview is on its way.
+
+  grantButton:
+    type: action
+    component: Button
+    role: button
+    intent: secondary
+    name: { key: ServiceAccounts.grantLabel, params: { serviceAccount: row.name } }
+    text: { key: ServiceAccounts.grantOpen }
+    emits: GRANT
+    repeat: accounts
+    in:
+      - listing
+      - editingAccount
+      - entryRefused
+      - choosingGrant
+      - editingIssuer
+      - issuerRefused
+      - previewing
+      - issuerPreviewFailed
+      - removalPreviewFailed
+      - reviewing
+      - steppingUp
+      - notMade
+      - created
+      - granted
+      - toggled
+      - deleted
+      - issuersSaved
+    disabledIn:
+      - editingAccount
+      - entryRefused
+      - choosingGrant
+      - editingIssuer
+      - issuerRefused
+      - previewing
+      - issuerPreviewFailed
+      - reviewing
+      - steppingUp
+      - notMade
+    source: apps/admin-console/src/routes/_signed-in/service-accounts.tsx:441
+
+  toggleButton:
+    type: action
+    component: Button
+    role: button
+    intent: secondary
+    name:
+      { key: ServiceAccounts.toggleLabel, params: { state: row.state, serviceAccount: row.name } }
+    text: { key: ServiceAccounts.toggleOpen, params: { state: row.state } }
+    emits: TOGGLE
+    repeat: accounts
+    in:
+      - listing
+      - editingAccount
+      - entryRefused
+      - choosingGrant
+      - editingIssuer
+      - issuerRefused
+      - previewing
+      - issuerPreviewFailed
+      - removalPreviewFailed
+      - reviewing
+      - steppingUp
+      - notMade
+      - created
+      - granted
+      - toggled
+      - deleted
+      - issuersSaved
+    disabledIn:
+      - editingAccount
+      - entryRefused
+      - choosingGrant
+      - editingIssuer
+      - issuerRefused
+      - previewing
+      - issuerPreviewFailed
+      - reviewing
+      - steppingUp
+      - notMade
+    source: apps/admin-console/src/routes/_signed-in/service-accounts.tsx:459
+
+  deleteButton:
+    type: action
+    component: Button
+    role: button
+    intent: secondary
+    name: { key: ServiceAccounts.deleteLabel, params: { serviceAccount: row.name } }
+    text: { key: ServiceAccounts.deleteOpen }
+    emits: DELETE
+    repeat: accounts
+    in:
+      - listing
+      - editingAccount
+      - entryRefused
+      - choosingGrant
+      - editingIssuer
+      - issuerRefused
+      - previewing
+      - issuerPreviewFailed
+      - removalPreviewFailed
+      - reviewing
+      - steppingUp
+      - notMade
+      - created
+      - granted
+      - toggled
+      - deleted
+      - issuersSaved
+    disabledIn:
+      - editingAccount
+      - entryRefused
+      - choosingGrant
+      - editingIssuer
+      - issuerRefused
+      - previewing
+      - issuerPreviewFailed
+      - reviewing
+      - steppingUp
+      - notMade
+    source: apps/admin-console/src/routes/_signed-in/service-accounts.tsx:473
+
+  # The workload issuers.
+
+  issuersHeading:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: ServiceAccounts.issuersHeading }
+    in:
+      - listing
+      - editingAccount
+      - entryRefused
+      - choosingGrant
+      - editingIssuer
+      - issuerRefused
+      - previewing
+      - issuerPreviewFailed
+      - removalPreviewFailed
+      - reviewing
+      - steppingUp
+      - notMade
+      - created
+      - granted
+      - toggled
+      - deleted
+      - issuersSaved
+    source: apps/admin-console/src/routes/_signed-in/service-accounts.tsx:741
+
+  issuersBody:
+    type: text
+    component: Text
+    text: { key: ServiceAccounts.issuersBody }
+    in:
+      - listing
+      - editingAccount
+      - entryRefused
+      - choosingGrant
+      - editingIssuer
+      - issuerRefused
+      - previewing
+      - issuerPreviewFailed
+      - removalPreviewFailed
+      - reviewing
+      - steppingUp
+      - notMade
+      - created
+      - granted
+      - toggled
+      - deleted
+      - issuersSaved
+    source: apps/admin-console/src/routes/_signed-in/service-accounts.tsx:743
+
+  issuersRefused:
+    type: status
+    component: Status
+    role: status
+    tone: info
+    text: { key: ServiceAccounts.issuersRefused }
+    in:
+      - listing
+      - editingAccount
+      - entryRefused
+      - choosingGrant
+      - editingIssuer
+      - issuerRefused
+      - previewing
+      - issuerPreviewFailed
+      - removalPreviewFailed
+      - reviewing
+      - steppingUp
+      - notMade
+      - created
+      - granted
+      - toggled
+      - deleted
+      - issuersSaved
+    when: 'not issuersReadable'
+    source: apps/admin-console/src/routes/_signed-in/service-accounts.tsx:745
+
+  addIssuerButton:
+    type: action
+    component: Button
+    role: button
+    name: { key: ServiceAccounts.addIssuerOpen }
+    text: { key: ServiceAccounts.addIssuerOpen }
+    emits: ADD_ISSUER
+    in: [listing, removalPreviewFailed, created, granted, toggled, deleted, issuersSaved]
+    when: issuersReadable
+    source: apps/admin-console/src/routes/_signed-in/service-accounts.tsx:750
+
+  issuerUrl:
+    type: text
+    component: Text
+    text: { key: ServiceAccounts.issuerValue, params: { issuerUrl: row.issuer } }
+    repeat: issuers.list
+    in:
+      - listing
+      - editingAccount
+      - entryRefused
+      - choosingGrant
+      - editingIssuer
+      - issuerRefused
+      - previewing
+      - issuerPreviewFailed
+      - removalPreviewFailed
+      - reviewing
+      - steppingUp
+      - notMade
+      - created
+      - granted
+      - toggled
+      - deleted
+      - issuersSaved
+    when: issuersReadable
+    source: apps/admin-console/src/routes/_signed-in/service-accounts.tsx:768
+
+  issuerAudience:
+    type: text
+    component: Text
+    text: { key: ServiceAccounts.audienceValue, params: { audience: row.audience } }
+    repeat: issuers.list
+    in:
+      - listing
+      - editingAccount
+      - entryRefused
+      - choosingGrant
+      - editingIssuer
+      - issuerRefused
+      - previewing
+      - issuerPreviewFailed
+      - removalPreviewFailed
+      - reviewing
+      - steppingUp
+      - notMade
+      - created
+      - granted
+      - toggled
+      - deleted
+      - issuersSaved
+    when: issuersReadable
+    source: apps/admin-console/src/routes/_signed-in/service-accounts.tsx:774
+
+  issuerSubject:
+    type: text
+    component: Text
+    text: { key: ServiceAccounts.subjectValue, params: { subject: row.subject } }
+    repeat: issuers.list
+    in:
+      - listing
+      - editingAccount
+      - entryRefused
+      - choosingGrant
+      - editingIssuer
+      - issuerRefused
+      - previewing
+      - issuerPreviewFailed
+      - removalPreviewFailed
+      - reviewing
+      - steppingUp
+      - notMade
+      - created
+      - granted
+      - toggled
+      - deleted
+      - issuersSaved
+    when: issuersReadable
+    source: apps/admin-console/src/routes/_signed-in/service-accounts.tsx:780
+
+  issuerActsAs:
+    type: text
+    component: Text
+    text: { key: ServiceAccounts.accountName, params: { serviceAccount: row.serviceAccount } }
+    repeat: issuers.list
+    in:
+      - listing
+      - editingAccount
+      - entryRefused
+      - choosingGrant
+      - editingIssuer
+      - issuerRefused
+      - previewing
+      - issuerPreviewFailed
+      - removalPreviewFailed
+      - reviewing
+      - steppingUp
+      - notMade
+      - created
+      - granted
+      - toggled
+      - deleted
+      - issuersSaved
+    when: issuersReadable
+    source: apps/admin-console/src/routes/_signed-in/service-accounts.tsx:786
+
+  removeIssuerButton:
+    type: action
+    component: Button
+    role: button
+    intent: secondary
+    name:
+      {
+        key: ServiceAccounts.removeIssuerLabel,
+        params: { issuerUrl: row.issuer, subject: row.subject },
+      }
+    text: { key: ServiceAccounts.removeIssuerOpen }
+    emits: REMOVE_ISSUER
+    repeat: issuers.list
+    in:
+      - listing
+      - editingAccount
+      - entryRefused
+      - choosingGrant
+      - editingIssuer
+      - issuerRefused
+      - previewing
+      - issuerPreviewFailed
+      - removalPreviewFailed
+      - reviewing
+      - steppingUp
+      - notMade
+      - created
+      - granted
+      - toggled
+      - deleted
+      - issuersSaved
+    when: issuersReadable
+    disabledIn:
+      - editingAccount
+      - entryRefused
+      - choosingGrant
+      - editingIssuer
+      - issuerRefused
+      - previewing
+      - issuerPreviewFailed
+      - reviewing
+      - steppingUp
+      - notMade
+    source: apps/admin-console/src/routes/_signed-in/service-accounts.tsx:803
+
+rules:
+  - id: operator-realm-only
+    rule: >-
+      Service accounts live in the operator realm: on any other realm the page says so and shows no account, and the
+      navigation does not list it for a realm-local admin.
+  - id: public-keys-only
+    rule: >-
+      A key set that holds a private key member is refused in the page, with the field's error, and nothing is sent
+      (#679; the admin API refuses one too).
+  - id: issuers-diff-from-the-admin-api
+    rule: >-
+      A change of the workload issuers shows the admin API's own preview, and its save names the ETag that preview
+      read: a realm whose policies changed since is refused, never overwritten.

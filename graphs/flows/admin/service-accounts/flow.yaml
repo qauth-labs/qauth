@@ -1,0 +1,616 @@
+# Managing the service accounts and the workload issuers from the admin console (#679; ADR-019 Decision 7, ADR-020 §3
+# and §4): the service accounts page, /service-accounts, which lists the operator realm's service accounts with their
+# roles, creates one with its public keys, grants it a role, disables, enables and deletes it, and edits the workload
+# issuers a CI job's token is exchanged against. Each change goes through its diff and the step-up.
+#
+# - Written with the console's code, so every state cites it (`source:`): the page
+#   (apps/admin-console/src/routes/_signed-in/service-accounts.tsx), with its forms, its loader (loadServiceAccounts in
+#   apps/admin-console/src/server/administration.ts), the shared grant form and ChangeReview
+#   (apps/admin-console/src/components/administration.tsx), the private-key check
+#   (apps/admin-console/src/components/public-keys.ts) and the preview the step-up function answers
+#   (previewOperation in apps/admin-console/src/components/step-up.tsx).
+# - Service accounts live in the operator realm: on any other realm the page says so and asks the admin API nothing.
+#   A service account's roles are the grants of its own account (its userId), which admins.list names; the console
+#   never relaxes the token endpoint's rule that a client_credentials token carries no admin authority (#884).
+# - The workload issuers are the realm's `admin.workloadIssuers` policy, changed with realms.policies.update. Their
+#   diff is the admin API's own (realms.policies.preview, through the step-up function's preview), and the save names
+#   the ETag the preview read: a realm changed since is refused, never overwritten.
+# - The admin API and the step-up function are `external` effects: serviceAccounts.*, adminGrants.create and the
+#   policies' operations (#1320, #589) and their checks are the API's; the step-up is flows/admin/console-step-up.
+# - Exits are the page as it answers: its loader's answers are HTTP answers named
+#   `service_accounts_page.<what it shows>` and `sign_in_required.<cause>`; a change's outcome is what the page says.
+schema: delurio-graph/0
+kind: flow
+id: admin.service-accounts
+status: captured
+title: Manage the service accounts and the workload issuers from the admin console
+summary: >-
+  The service accounts page lists the operator realm's service accounts: each one's name, its client_id, its state,
+  when it was created and its roles. Create a service account asks for its name, its client_id and its public keys,
+  pasted or chosen as a file, or a JWKS URL; a key set that holds a private key is refused in the page and never sent.
+  Grant a role, Disable, Enable and Delete act on an account. Under them, the workload issuers: each trusted CI token
+  issuer, its audience, the subject it matches and the account it acts as, with Remove, and Add a workload issuer.
+  Every change shows its diff and runs through the step-up; a change of the workload issuers shows the admin API's
+  own preview.
+
+scope:
+  shows: "one opening of the console's service accounts page, and one change made on it"
+  world: open # what is not drawn is not ruled out; only `outOfView` and `assertions` are binding
+  outOfView:
+    - "the console's gate and its read of the realm before the page's own loader runs (flows/admin/console-sign-in)"
+    - 'the step-up dialog, its note, the approval page and the wait for the decision (flows/admin/settings-change,
+      flows/admin/console-step-up, flows/core/approval); here they are the answers the page reads'
+    - "the admin API's own checks (#1320): a client_id in use, a private key member, a JWKS URL it refuses, a
+      workload issuer entry's form, at most 20 entries, and the ETag of the policies"
+    - 'the exchange of a CI token for an admin token, which the workload issuers allow (flows/admin/* of the API)'
+    - 'the service accounts past the first 200: the page shows the first page of the list'
+
+context:
+  pageRealm:
+    values: [operator, other]
+    initial: any
+    say:
+      operator: 'the realm the pages act on is the operator realm'
+      other: 'it is another realm'
+  change:
+    values: [none, create, grant, toggle, delete, addIssuer, removeIssuer]
+    initial: none
+    say:
+      none: 'no change is chosen yet'
+      create: 'the admin creates a service account'
+      grant: 'they grant one a role'
+      toggle: 'they disable an enabled one, or enable a disabled one'
+      delete: 'they delete one'
+      addIssuer: 'they add a workload issuer'
+      removeIssuer: 'they remove one'
+  entry:
+    values: [valid, invalid, privateKey]
+    initial: any
+    say:
+      valid: "the form's entry passes the page's checks"
+      invalid: >-
+        it does not: a name that is no name, a client_id missing or with spaces around it, a key set that is no JSON
+        Web Key Set or holds no key, a file over 64 KiB, a JWKS URL that is not https, or a workload issuer's field
+        left empty
+      privateKey: 'the key set holds a private key member (d, p, q, dp, dq, qi, oth, k or priv)'
+  # Read by the screens alone (ui.yaml).
+  issuers:
+    values: [readable, refused]
+    initial: any
+    say:
+      readable: "the admin API answered the realm's policies, where the workload issuers are"
+      refused: 'it refused them to the admin: the page says so, and offers no workload issuer change'
+
+guards:
+  notOperatorRealm: "pageRealm == 'other'"
+  creating: "change == 'create'"
+  granting: "change == 'grant'"
+  toggling: "change == 'toggle'"
+  deleting: "change == 'delete'"
+  privateKeyGiven: "entry == 'privateKey'"
+  entryNotValid: "entry != 'valid'"
+  addingIssuer: "change == 'addIssuer'"
+  issuersReadable: "issuers == 'readable'"
+
+effects:
+  chooseCreate: { set: { change: create } }
+  chooseGrant: { set: { change: grant } }
+  chooseToggle: { set: { change: toggle } }
+  chooseDelete: { set: { change: delete } }
+  chooseAddIssuer: { set: { change: addIssuer } }
+  chooseRemoveIssuer: { set: { change: removeIssuer } }
+
+failures:
+  readingAccounts:
+    from: adminApi
+    signedOut: [session_ended, session_not_found, unauthorized]
+    refused: [forbidden, not_found]
+    failed: [server_error, network, timeout, undeclared_answer]
+  previewing:
+    from: stepUpFunction
+    refused: [forbidden, not_found, bad_request, server_error, bad_response, admin_api_unavailable]
+    session: [session_ended]
+    freshSignIn: [insufficient_user_authentication]
+    unanswered: [network, timeout]
+  steppingUp:
+    from: stepUpFunction
+    notRun:
+      [
+        denied,
+        cancelled,
+        expired,
+        consumed,
+        mismatch,
+        forbidden,
+        not_found,
+        bad_request,
+        conflict,
+        precondition_failed,
+        server_error,
+        bad_response,
+        insufficient_user_authentication,
+        session_ended,
+      ]
+
+# The main story: an operator-realm admin adds a workload issuer from its preview, and approves it.
+main:
+  given:
+    pageRealm: operator
+    entry: valid
+  events: [OPEN_PAGE, DONE, ADD_ISSUER, REVIEW, DONE, SAVE, DONE]
+
+initial: idle
+states:
+  idle:
+    title: Wait for the service accounts page to open
+    source: apps/admin-console/src/routes/_signed-in/service-accounts.tsx:57
+    on:
+      OPEN_PAGE:
+        target: choosingCall
+        say: "a signed-in admin opens the console's /service-accounts"
+        source: apps/admin-console/src/routes/_signed-in/service-accounts.tsx:58
+
+  choosingCall:
+    title: Decide whether to ask for the service accounts
+    description: 'Service accounts live in the operator realm: the loader asks for them only when the pages act on it.'
+    source: apps/admin-console/src/server/administration.ts:241
+    always:
+      - guard: notOperatorRealm
+        target: service_accounts_page.operator_only
+        say: 'another realm: no call is made'
+        source: apps/admin-console/src/server/administration.ts:243
+      - target: readingAccounts
+        say: 'the operator realm'
+
+  readingAccounts:
+    title: Read the service accounts, their roles and the workload issuers, as the admin
+    description: >-
+      serviceAccounts.list, 200 at a time; then, side by side, the grants of each account from admins.list (up to ten
+      pages), the realm's policies for its workload issuers (realms.get) and its custom roles. A refusal of any of the
+      three leaves its part unknown and says so; the list itself must be read.
+    source: apps/admin-console/src/server/administration.ts:249
+    invoke: { external: adminApi }
+    on:
+      DONE:
+        target: listing
+        say: 'the admin API answers the service accounts'
+        source: apps/admin-console/src/server/administration.ts:277
+      FAIL.signedOut:
+        target: sign_in_required.session_ended
+        say: 'the session ended, or the admin API refused its token with 401'
+        source: apps/admin-console/src/server/administration.ts:155
+      FAIL.refused:
+        target: service_accounts_page.refused
+        say: "it refuses the list with 403 for the admin's role or token, or 404 for a realm outside their grants"
+        source: apps/admin-console/src/server/administration.ts:157
+      FAIL.failed:
+        target: service_accounts_page.failed
+        say: 'any other refusal or failure, logged by what it is'
+        source: apps/admin-console/src/server/administration.ts:158
+
+  listing:
+    title: Show the service accounts and the workload issuers
+    description: >-
+      A card for each service account: its name, its client_id, its state, when it was created and its roles (or that
+      the admin's role does not let them see them), with Grant a role, Disable or Enable, and Delete; Create a service
+      account. Then the workload issuers: a card for each, its issuer, audience, subject and the account it acts as,
+      with Remove; Add a workload issuer; or the notice that the admin's role does not let them read the policies.
+    source: apps/admin-console/src/routes/_signed-in/service-accounts.tsx:104
+    on:
+      CREATE:
+        target: editingAccount
+        effect: [chooseCreate]
+        say: 'the admin presses Create a service account'
+        source: apps/admin-console/src/routes/_signed-in/service-accounts.tsx:384
+      GRANT:
+        target: choosingGrant
+        effect: [chooseGrant]
+        say: "the admin presses an account's Grant a role"
+        source: apps/admin-console/src/routes/_signed-in/service-accounts.tsx:441
+      TOGGLE:
+        target: reviewing
+        effect: [chooseToggle]
+        say: "the admin presses an account's Disable, or a disabled one's Enable"
+        source: apps/admin-console/src/routes/_signed-in/service-accounts.tsx:459
+      DELETE:
+        target: reviewing
+        effect: [chooseDelete]
+        say: "the admin presses an account's Delete"
+        source: apps/admin-console/src/routes/_signed-in/service-accounts.tsx:473
+      ADD_ISSUER:
+        target: editingIssuer
+        effect: [chooseAddIssuer]
+        say: 'the admin presses Add a workload issuer'
+        source: apps/admin-console/src/routes/_signed-in/service-accounts.tsx:489
+      REMOVE_ISSUER:
+        target: previewing
+        effect: [chooseRemoveIssuer]
+        say: "the admin presses a workload issuer's Remove"
+        source: apps/admin-console/src/routes/_signed-in/service-accounts.tsx:803
+
+  # A new service account.
+
+  editingAccount:
+    title: Give the new service account
+    description: >-
+      Its name, with its rule; the client_id of its client; where its public keys come from: a key set given here,
+      pasted or chosen as a file of 64 KiB at most, or a JWKS URL.
+    source: apps/admin-console/src/routes/_signed-in/service-accounts.tsx:514
+    on:
+      REVIEW:
+        target: checkingAccount
+        say: 'the admin presses Review the change'
+        source: apps/admin-console/src/routes/_signed-in/service-accounts.tsx:709
+      CANCEL:
+        target: listing
+        say: 'the admin presses Cancel: nothing is sent'
+        source: apps/admin-console/src/routes/_signed-in/service-accounts.tsx:712
+
+  checkingAccount:
+    title: Check the new service account in the page
+    description: >-
+      Before anything is sent: the name, the client_id, and the key set, read as JSON, which must hold keys and no
+      private member; a JWKS URL must be https.
+    source: apps/admin-console/src/routes/_signed-in/service-accounts.tsx:545
+    always:
+      - guard: privateKeyGiven
+        target: entryRefused
+        say: 'the key set holds a private key: nothing is sent, and the field says to give the public keys only'
+        source: apps/admin-console/src/routes/_signed-in/service-accounts.tsx:559
+      - guard: entryNotValid
+        target: entryRefused
+        say: 'a field does not pass'
+        source: apps/admin-console/src/routes/_signed-in/service-accounts.tsx:579
+      - target: reviewing
+        say: 'it passes'
+        source: apps/admin-console/src/routes/_signed-in/service-accounts.tsx:580
+
+  entryRefused:
+    title: Say what the new service account lacks
+    description: 'Each field that does not pass says why, under it, and is marked invalid.'
+    source: apps/admin-console/src/routes/_signed-in/service-accounts.tsx:578
+    on:
+      REVIEW:
+        target: checkingAccount
+        say: 'the admin corrects it and presses Review the change again'
+        source: apps/admin-console/src/routes/_signed-in/service-accounts.tsx:709
+      CANCEL:
+        target: listing
+        say: 'the admin presses Cancel'
+        source: apps/admin-console/src/routes/_signed-in/service-accounts.tsx:712
+
+  # A role for a service account.
+
+  choosingGrant:
+    title: Choose the role and where it applies
+    description: >-
+      The grant form the admins page uses: a built-in or custom role, and where it applies. The grant is made on the
+      service account's own account (its userId).
+    source: apps/admin-console/src/components/administration.tsx:340
+    on:
+      REVIEW:
+        target: reviewing
+        say: 'the admin presses Review the change'
+        source: apps/admin-console/src/components/administration.tsx:424
+      CANCEL:
+        target: listing
+        say: 'the admin presses Cancel'
+        source: apps/admin-console/src/components/administration.tsx:427
+
+  # The workload issuers.
+
+  editingIssuer:
+    title: Give the new workload issuer
+    description: >-
+      The token's issuer, an https URL; the audience the CI job asks its token for; the subject it matches, exactly or
+      as a prefix of at least two segments ending in : or / and then *; and the service account it acts as.
+    source: apps/admin-console/src/routes/_signed-in/service-accounts.tsx:820
+    on:
+      REVIEW:
+        target: checkingIssuer
+        say: 'the admin presses Review the change'
+        source: apps/admin-console/src/routes/_signed-in/service-accounts.tsx:917
+      CANCEL:
+        target: listing
+        say: 'the admin presses Cancel'
+        source: apps/admin-console/src/routes/_signed-in/service-accounts.tsx:920
+
+  checkingIssuer:
+    title: Check every field is given
+    source: apps/admin-console/src/routes/_signed-in/service-accounts.tsx:842
+    always:
+      - guard: entryNotValid
+        target: issuerRefused
+        say: 'a field is empty'
+        source: apps/admin-console/src/routes/_signed-in/service-accounts.tsx:844
+      - target: previewing
+        say: 'every field is given: the page asks for the preview of the list with the new entry'
+        source: apps/admin-console/src/routes/_signed-in/service-accounts.tsx:848
+
+  issuerRefused:
+    title: Ask for every field
+    source: apps/admin-console/src/routes/_signed-in/service-accounts.tsx:844
+    on:
+      REVIEW:
+        target: checkingIssuer
+        say: 'the admin fills them in and presses Review the change again'
+        source: apps/admin-console/src/routes/_signed-in/service-accounts.tsx:917
+      CANCEL:
+        target: listing
+        say: 'the admin presses Cancel'
+        source: apps/admin-console/src/routes/_signed-in/service-accounts.tsx:920
+
+  previewing:
+    title: Ask the step-up function for the change's preview
+    description: >-
+      The workload issuers as they would be, as a change of the realm's policies: the function asks the admin API's
+      realms.policies.preview, which changes nothing and answers the diff with the policies' ETag. While it is on its
+      way, the page's other buttons wait, and the form's Review shows it is busy.
+    source: apps/admin-console/src/routes/_signed-in/service-accounts.tsx:296
+    invoke: { external: stepUpFunction }
+    on:
+      DONE:
+        target: reviewing
+        say: "the function answers the admin API's preview"
+        source: apps/admin-console/src/routes/_signed-in/service-accounts.tsx:316
+      FAIL.refused:
+        target: choosingPreviewFailure
+        say: 'the function or the admin API refuses the preview, with its code'
+        source: apps/admin-console/src/routes/_signed-in/service-accounts.tsx:312
+      FAIL.session:
+        target: choosingPreviewFailure
+        say: 'the session ended'
+        source: apps/admin-console/src/routes/_signed-in/service-accounts.tsx:304
+      FAIL.unanswered:
+        target: choosingPreviewFailure
+        say: 'the console stops answering'
+        source: apps/admin-console/src/routes/_signed-in/service-accounts.tsx:300
+      FAIL.freshSignIn:
+        target: signInAgain
+        say: 'the sign-in is older than five minutes'
+        source: apps/admin-console/src/routes/_signed-in/service-accounts.tsx:308
+
+  choosingPreviewFailure:
+    title: Say the preview could not be had
+    description: >-
+      An error alert above the lists: the refusal with its code, the session that ended, or the console that stopped
+      answering. Nothing changed.
+    source: apps/admin-console/src/routes/_signed-in/service-accounts.tsx:337
+    always:
+      - guard: addingIssuer
+        target: issuerPreviewFailed
+        say: 'an issuer was being added: its form stays'
+      - target: removalPreviewFailed
+        say: 'an issuer was being removed: the lists stay as they were'
+
+  issuerPreviewFailed:
+    title: Keep the new workload issuer's form under the alert
+    source: apps/admin-console/src/routes/_signed-in/service-accounts.tsx:337
+    on:
+      REVIEW:
+        target: checkingIssuer
+        say: 'the admin presses Review the change again'
+        source: apps/admin-console/src/routes/_signed-in/service-accounts.tsx:917
+      CANCEL:
+        target: listing
+        say: 'the admin presses Cancel'
+        source: apps/admin-console/src/routes/_signed-in/service-accounts.tsx:920
+
+  removalPreviewFailed:
+    title: Keep the lists under the alert
+    source: apps/admin-console/src/routes/_signed-in/service-accounts.tsx:337
+    on:
+      CREATE:
+        target: editingAccount
+        effect: [chooseCreate]
+        say: 'the admin presses Create a service account'
+        source: apps/admin-console/src/routes/_signed-in/service-accounts.tsx:384
+      GRANT:
+        target: choosingGrant
+        effect: [chooseGrant]
+        say: "the admin presses an account's Grant a role"
+        source: apps/admin-console/src/routes/_signed-in/service-accounts.tsx:441
+      TOGGLE:
+        target: reviewing
+        effect: [chooseToggle]
+        say: "the admin presses an account's Disable or Enable"
+        source: apps/admin-console/src/routes/_signed-in/service-accounts.tsx:459
+      DELETE:
+        target: reviewing
+        effect: [chooseDelete]
+        say: "the admin presses an account's Delete"
+        source: apps/admin-console/src/routes/_signed-in/service-accounts.tsx:473
+      ADD_ISSUER:
+        target: editingIssuer
+        effect: [chooseAddIssuer]
+        say: 'the admin presses Add a workload issuer'
+        source: apps/admin-console/src/routes/_signed-in/service-accounts.tsx:489
+      REMOVE_ISSUER:
+        target: previewing
+        effect: [chooseRemoveIssuer]
+        say: "the admin presses a workload issuer's Remove again"
+        source: apps/admin-console/src/routes/_signed-in/service-accounts.tsx:803
+
+  # Every change: its diff, then the step-up.
+
+  reviewing:
+    title: Review the change before saving it
+    description: >-
+      The change's diff. Creating: the name, the client_id and the public keys (their count and key ids) or the JWKS
+      URL. Granting: the account's roles before and after. Disabling or enabling: its state. Deleting: the account.
+      The workload issuers: the admin API's own preview, its row the list before and after, and the save names the
+      ETag the preview read. Each is a security operation, so the page says it needs the step-up.
+    source: apps/admin-console/src/components/administration.tsx:101
+    on:
+      SAVE:
+        target: steppingUp
+        say: 'the admin presses Save changes: the step-up dialog opens, and its Continue files the approval'
+        source: apps/admin-console/src/components/administration.tsx:145
+      CANCEL:
+        target: listing
+        say: 'the admin presses Back to editing: nothing is sent'
+        source: apps/admin-console/src/components/administration.tsx:146
+
+  steppingUp:
+    title: Run the change through the step-up
+    description: >-
+      The page's security operation posts the change to the console's step-up function, which files its approval; the
+      admin approves it with a passkey on the approval page, and the change runs once.
+    source: apps/admin-console/src/components/administration.tsx:130
+    invoke: { external: stepUpFunction }
+    on:
+      DONE:
+        target: choosingOutcome
+        say: "the change ran: the step-up function answers the admin API's answer"
+        source: apps/admin-console/src/components/administration.tsx:126
+      FAIL.notRun:
+        target: notMade
+        say: >-
+          the approval closed, the admin API refused the change (a realm's policies changed since the preview answer
+          412), the sign-in is older than five minutes, or the session ended
+        source: apps/admin-console/src/components/administration.tsx:151
+
+  notMade:
+    title: Say the change was not made
+    description: 'Under the diff, what the step-up answered. Nothing changed, and the diff stays.'
+    source: apps/admin-console/src/components/administration.tsx:151
+    on:
+      SAVE:
+        target: steppingUp
+        say: 'the admin presses Save changes again'
+        source: apps/admin-console/src/components/administration.tsx:145
+      CANCEL:
+        target: listing
+        say: 'the admin goes back'
+        source: apps/admin-console/src/components/administration.tsx:146
+
+  choosingOutcome:
+    title: Say what the change did
+    source: apps/admin-console/src/routes/_signed-in/service-accounts.tsx:130
+    always:
+      - guard: creating
+        target: created
+        say: 'a service account was created'
+        source: apps/admin-console/src/routes/_signed-in/service-accounts.tsx:186
+      - guard: granting
+        target: granted
+        say: 'a role was granted'
+        source: apps/admin-console/src/routes/_signed-in/service-accounts.tsx:224
+      - guard: toggling
+        target: toggled
+        say: 'an account was disabled or enabled'
+        source: apps/admin-console/src/routes/_signed-in/service-accounts.tsx:257
+      - guard: deleting
+        target: deleted
+        say: 'an account was deleted'
+        source: apps/admin-console/src/routes/_signed-in/service-accounts.tsx:284
+      - target: issuersSaved
+        say: 'the workload issuers were saved'
+        source: apps/admin-console/src/routes/_signed-in/service-accounts.tsx:327
+
+  # The outcomes of a change, which take the focus.
+
+  created:
+    type: final
+    title: Say the service account was created
+    source: apps/admin-console/src/routes/_signed-in/service-accounts.tsx:186
+    response:
+      body:
+        {
+          outcome: 'created: the list shows the account, with no role yet; the outcome says to grant it one',
+        }
+
+  granted:
+    type: final
+    title: Say the role was granted
+    source: apps/admin-console/src/routes/_signed-in/service-accounts.tsx:224
+    response:
+      body: { outcome: "granted: the account's card shows the role" }
+
+  toggled:
+    type: final
+    title: Say the account was disabled or enabled
+    source: apps/admin-console/src/routes/_signed-in/service-accounts.tsx:257
+    response:
+      body: { outcome: "toggled: the account's card shows its new state" }
+
+  deleted:
+    type: final
+    title: Say the account was deleted
+    source: apps/admin-console/src/routes/_signed-in/service-accounts.tsx:284
+    response:
+      body: { outcome: 'deleted: the list no longer shows the account' }
+
+  issuersSaved:
+    type: final
+    title: Say the workload issuers were saved
+    source: apps/admin-console/src/routes/_signed-in/service-accounts.tsx:327
+    response:
+      body: { outcome: 'saved: the workload issuers show the list as saved' }
+
+  signInAgain:
+    type: final
+    title: Go to a fresh sign-in
+    description: "The page goes to the console's sign-in with ?fresh, which comes back to this page (flows/admin/console-sign-in)."
+    source: apps/admin-console/src/routes/_signed-in/service-accounts.tsx:309
+    response:
+      body: { outcome: 'not previewed: the browser goes to the sign-in, and nothing changed' }
+
+  # The loader's answers.
+
+  service_accounts_page.operator_only:
+    type: final
+    title: Tell an admin service accounts live in the operator realm
+    source: apps/admin-console/src/routes/_signed-in/service-accounts.tsx:84
+    response:
+      status: 200
+      headers:
+        Content-Type: text/html
+        Cache-Control: no-store
+      body: 'the service accounts page with the notice that they live in the operator realm, and no account'
+
+  service_accounts_page.refused:
+    type: final
+    title: Tell an admin their role does not let them see the service accounts
+    source: apps/admin-console/src/routes/_signed-in/service-accounts.tsx:86
+    response:
+      status: 200
+      headers:
+        Content-Type: text/html
+        Cache-Control: no-store
+      body: 'the service accounts page with the notice that their role does not let them see the service accounts'
+
+  service_accounts_page.failed:
+    type: final
+    title: Say the service accounts could not be read
+    source: apps/admin-console/src/routes/_signed-in/service-accounts.tsx:86
+    response:
+      status: 200
+      headers:
+        Content-Type: text/html
+        Cache-Control: no-store
+      body: "the service accounts page with an error alert, and the admin API's trace id to quote when it gave one"
+
+  sign_in_required.session_ended:
+    type: final
+    title: Send a browser whose session ended to the signed-out page
+    source: apps/admin-console/src/server/administration.ts:155
+    response:
+      status: 307
+      headers:
+        Location: /signed-out
+        Cache-Control: no-store
+
+assertions:
+  - id: no-call-outside-the-operator-realm
+    never: "state == 'readingAccounts' and pageRealm == 'other'"
+    say: 'The console asks the admin API for service accounts only on the operator realm'
+    source: apps/admin-console/src/server/administration.ts:243
+  - id: private-keys-never-sent
+    never: "state in ['reviewing', 'steppingUp'] and change == 'create' and entry != 'valid'"
+    say: 'A key set that holds a private key, or any entry the page refuses, is never sent'
+    source: apps/admin-console/src/routes/_signed-in/service-accounts.tsx:579
+  - id: issuers-previewed-when-complete
+    never: "state in ['previewing', 'reviewing'] and change == 'addIssuer' and entry != 'valid'"
+    say: 'A workload issuer with an empty field is never previewed nor saved'
+    source: apps/admin-console/src/routes/_signed-in/service-accounts.tsx:844
