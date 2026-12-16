@@ -8,6 +8,9 @@ import type { ConsoleView } from '../server/console-data';
 /** The console's sections, in the navigation's order. */
 export type ConsoleSection =
   | 'overview'
+  | 'users'
+  | 'roles'
+  | 'groups'
   | 'approvals'
   | 'admins'
   | 'admin-roles'
@@ -22,6 +25,11 @@ const SECTIONS: ReadonlyArray<{
   readonly operatorOnly: boolean;
 }> = [
   { id: 'overview', path: '/', operatorOnly: false },
+  // The realm's accounts (#681).
+  { id: 'users', path: '/users', operatorOnly: false },
+  // The realm's roles and flat groups (#683).
+  { id: 'roles', path: '/roles', operatorOnly: false },
+  { id: 'groups', path: '/groups', operatorOnly: false },
   // The approval requests, and the realm's two-admin rule (#680).
   { id: 'approvals', path: '/approvals', operatorOnly: false },
   { id: 'admins', path: '/admins', operatorOnly: false },
@@ -37,6 +45,12 @@ function sectionName(t: Translator['t'], section: ConsoleSection): string {
   switch (section) {
     case 'overview':
       return t('admin.nav.overview');
+    case 'users':
+      return t('admin.nav.users');
+    case 'roles':
+      return t('admin.nav.roles');
+    case 'groups':
+      return t('admin.nav.groups');
     case 'approvals':
       return t('admin.nav.approvals');
     case 'admins':

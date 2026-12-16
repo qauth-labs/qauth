@@ -224,22 +224,26 @@ describe('GET /pqc/signature serves a hybrid token signature by reference (#1232
     });
 
     it('answers 404 once the token has expired', async () => {
+      // Its signatures are stored only while it lives, and a post-quantum
+      // signature can take more than a second on a busy CI runner: a
+      // one-second token could expire before it was stored.
+      const lifetimeSeconds = 3;
       const { issueAccessToken } = await import('./helpers/hybrid-token');
       const token = await issueAccessToken(app(), await realm(), {
         sub: MACHINE_ID,
         clientId: MACHINE_ID,
         scope: 'reports:read',
-        expiresInOverride: 1,
+        expiresInOverride: lifetimeSeconds,
       });
       const digest = jwsSigningInputDigest(token);
       const exp = Number(decodeJwtClaims(token)['exp']);
 
       // While it lives, a cache may keep the answer only until its `exp`. The
-      // token lives a second at most, so it may be gone already.
+      // token lives a few seconds at most, so it may be gone already.
       const live = await reference(digest);
       if (Date.now() / 1000 < exp - 0.1) {
         expect(live.statusCode, live.body).toBe(200);
-        expect(maxAgeOf(live)).toBeLessThanOrEqual(1);
+        expect(maxAgeOf(live)).toBeLessThanOrEqual(lifetimeSeconds);
       }
 
       // Past its `exp`, nothing is served, whether or not the entry is gone yet.

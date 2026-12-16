@@ -7,11 +7,6 @@
       "issue": "#582"
     },
     {
-      "operation": "GET /",
-      "reason": "A greeting that carries no contract a client relies on. No area issue owns its wire test, so it stays with the wire conformance epic.",
-      "issue": "#440"
-    },
-    {
       "operation": "POST /auth/login",
       "reason": "ADR-017 removes it, in #711. The error-format suite checks only that it answers a body the schema refuses with a problem document (errors/no-legacy-shape); no test checks a sign-in through it.",
       "issue": "#711"

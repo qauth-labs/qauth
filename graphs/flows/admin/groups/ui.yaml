@@ -1,0 +1,827 @@
+# The groups page and a group's page of the admin console (#683; ADR-020 §2 D and §5), as the console draws them
+# (apps/admin-console/src/routes/_signed-in/groups.tsx and apps/admin-console/src/routes/_signed-in/groups_.$groupId.tsx),
+# with the group form and the role picker (apps/admin-console/src/components/roles-groups.tsx), the design system's
+# typed confirmation (libs/ui/src/interactive/confirm-dialog.tsx, drawn by flows/admin/typed-confirmation/ui.yaml) and
+# the change review every administration screen shares (apps/admin-console/src/components/administration.tsx).
+#
+# - The changes run in the page's script, so they need JavaScript (no `script`); the member picker is a GET form.
+# - The diff and the step-up dialog over it are the design system's DiffBeforeSave and StepUpDialog, drawn by
+#   flows/admin/settings-change/ui.yaml; here the diff's table and its two buttons stand for them.
+# - A row's button is drawn once per role carried, member or account found; here one button of each kind stands for
+#   them. Its name says which: Stop carrying <role>, Take out <person>, Add <person>.
+# - The confirmation is an alert dialog, labelled by its title; it traps the focus and gives it to the field when it
+#   opens.
+# - The member picker's Search is disabled while a review is open or runs, so the field's Enter searches nothing
+#   then either: a search loads the page again, which would take the review away.
+# - A Review the change that finds the settings as they are opens no review: a status under the form says nothing
+#   changed, until a Review the change opens one. The new group's form never says it: a new group is always a change.
+# - Not drawn: the shell (flows/admin/server-info/ui.yaml); the groups list's next page, the members' next page (the
+#   search kept) and what a realm with no group says; the list under the new group's form and review, whose links
+#   leave the page; the attribute rows of the group form, with Add an attribute and each row's Remove; the errors of
+#   the settings form; and the focus as a review opens, which goes to the region around it, a node with no role or
+#   name of its own.
+schema: delurio-graph/0
+kind: ui
+id: admin.groups
+flow: admin.groups
+status: captured
+title: The groups page and a group's page of the admin console
+catalog: catalog/en.json
+locales: [en]
+task: { key: Groups.task }
+changes: { key: Groups.changes }
+samples:
+  realm: acme
+  group: Auditors
+  phrase: Auditors
+  role: billing.admin
+  person: Grace Hopper
+  time: 'March 9, 2026 at 10:00 AM'
+  description: Read-only access for the audit team
+  count: '20'
+  reason: denied
+  errorCode: conflict
+
+focus:
+  created: doneNotice
+  updated: doneNotice
+  roleAdded: doneNotice
+  roleRemoved: doneNotice
+  memberAdded: doneNotice
+  memberRemoved: doneNotice
+  deleted: deletedNotice
+
+nodes:
+  # The groups page.
+  groupsPage:
+    type: page
+    component: Page
+    in:
+      [
+        listShown,
+        creating,
+        createRefused,
+        reviewingCreate,
+        steppingUpCreate,
+        createNotMade,
+        deleted,
+      ]
+    frame: never
+    source: apps/admin-console/src/routes/_signed-in/groups.tsx:56
+  groupsHeading:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: Groups.pageHeading }
+    in:
+      [
+        listShown,
+        creating,
+        createRefused,
+        reviewingCreate,
+        steppingUpCreate,
+        createNotMade,
+        deleted,
+      ]
+    source: apps/admin-console/src/components/administration.tsx:470
+  groupsBody:
+    type: text
+    component: Text
+    text: { key: Groups.pageBody, params: { realm: realm } }
+    in:
+      [
+        listShown,
+        creating,
+        createRefused,
+        reviewingCreate,
+        steppingUpCreate,
+        createNotMade,
+        deleted,
+      ]
+    source: apps/admin-console/src/components/administration.tsx:473
+  # The deletion before this page load: a success alert that takes the focus.
+  deletedNotice:
+    type: status
+    component: Status
+    role: status
+    tone: success
+    text: { key: Groups.doneDeleted }
+    in: [deleted]
+    source: apps/admin-console/src/routes/_signed-in/groups.tsx:125
+  # Shown while no form and no review is open.
+  newGroupButton:
+    type: action
+    component: Button
+    role: button
+    name: { key: Groups.open }
+    text: { key: Groups.open }
+    emits: CREATE
+    in: [listShown, deleted]
+    source: apps/admin-console/src/routes/_signed-in/groups.tsx:155
+  listHeading:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: Groups.listHeading }
+    in: [listShown, deleted]
+    source: apps/admin-console/src/routes/_signed-in/groups.tsx:186
+  groupLink:
+    type: action
+    component: LinkButton
+    role: link
+    name: { key: Groups.groupName, params: { group: group } }
+    text: { key: Groups.groupName, params: { group: group } }
+    emits: OPEN_GROUP
+    in: [listShown]
+    source: apps/admin-console/src/routes/_signed-in/groups.tsx:200
+
+  # The new group's form.
+  createHeading:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: Groups.createHeading }
+    in: [creating, createRefused]
+    source: apps/admin-console/src/components/roles-groups.tsx:385
+  createNameField:
+    type: field
+    component: TextField
+    role: textbox
+    text: { key: Groups.name }
+    value: { literal: '' }
+    in: [creating, createRefused]
+    source: apps/admin-console/src/components/roles-groups.tsx:388
+  createDescriptionField:
+    type: field
+    component: TextField
+    role: textbox
+    text: { key: Groups.description }
+    value: { literal: '' }
+    in: [creating, createRefused]
+    source: apps/admin-console/src/components/roles-groups.tsx:397
+  createDefaultCheckbox:
+    type: field
+    component: Checkbox
+    role: checkbox
+    text: { key: Groups.default }
+    checked: false
+    in: [creating, createRefused]
+    source: apps/admin-console/src/components/roles-groups.tsx:405
+  createAttributesLegend:
+    type: text
+    component: Text
+    text: { key: Groups.attributes }
+    in: [creating, createRefused]
+    source: apps/admin-console/src/components/roles-groups.tsx:413
+  # Under the field that does not pass, what it takes; for the attributes, in place of their help.
+  createError:
+    type: text
+    component: Text
+    text: { oneOf: [Groups.nameInvalid, Groups.descriptionInvalid, Groups.attributesInvalid] }
+    in: [createRefused]
+    source: apps/admin-console/src/components/roles-groups.tsx:372
+  createReviewButton:
+    type: action
+    component: Button
+    role: button
+    intent: confirm
+    name: { key: Groups.review }
+    text: { key: Groups.review }
+    emits: REVIEW
+    in: [creating, createRefused]
+    source: apps/admin-console/src/components/roles-groups.tsx:481
+  createCancelButton:
+    type: action
+    component: Button
+    role: button
+    intent: dismiss
+    name: { key: Groups.cancel }
+    text: { key: Groups.cancel }
+    emits: CANCEL
+    in: [creating, createRefused]
+    source: apps/admin-console/src/components/roles-groups.tsx:485
+
+  # The new group's review.
+  createReviewHeading:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: Groups.createReview }
+    in: [reviewingCreate, steppingUpCreate, createNotMade]
+    source: apps/admin-console/src/components/administration.tsx:148
+  createEffect:
+    type: text
+    component: Text
+    text: { oneOf: [Groups.createEffect, Groups.createDefaultEffect] }
+    in: [reviewingCreate, steppingUpCreate, createNotMade]
+    source: apps/admin-console/src/routes/_signed-in/groups.tsx:137
+
+  # A group's page.
+  groupPage:
+    type: page
+    component: Page
+    in:
+      [
+        groupShown,
+        confirmingDelete,
+        reviewing,
+        steppingUp,
+        notMade,
+        groupMoved,
+        created,
+        updated,
+        roleAdded,
+        roleRemoved,
+        memberAdded,
+        memberRemoved,
+        groupNotFound,
+      ]
+    frame: never
+    source: apps/admin-console/src/routes/_signed-in/groups_.$groupId.tsx:72
+  # The way back to the list.
+  backLink:
+    type: action
+    component: LinkButton
+    role: link
+    name: { key: Groups.back }
+    text: { key: Groups.back }
+    emits: NAVIGATE
+    in:
+      [
+        groupShown,
+        confirmingDelete,
+        reviewing,
+        steppingUp,
+        notMade,
+        groupMoved,
+        created,
+        updated,
+        roleAdded,
+        roleRemoved,
+        memberAdded,
+        memberRemoved,
+        groupNotFound,
+      ]
+    source: apps/admin-console/src/routes/_signed-in/groups_.$groupId.tsx:74
+  notFoundHeading:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: Groups.notFoundHeading }
+    in: [groupNotFound]
+    source: apps/admin-console/src/routes/_signed-in/groups_.$groupId.tsx:82
+  notFoundBody:
+    type: text
+    component: Text
+    text: { key: Groups.notFoundBody, params: { realm: realm } }
+    in: [groupNotFound]
+    source: apps/admin-console/src/routes/_signed-in/groups_.$groupId.tsx:83
+  groupHeading:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: Groups.groupName, params: { group: group } }
+    in:
+      [
+        groupShown,
+        confirmingDelete,
+        reviewing,
+        steppingUp,
+        notMade,
+        groupMoved,
+        created,
+        updated,
+        roleAdded,
+        roleRemoved,
+        memberAdded,
+        memberRemoved,
+      ]
+    source: apps/admin-console/src/routes/_signed-in/groups_.$groupId.tsx:270
+  # What the change before this page load did: a success alert that takes the focus.
+  doneNotice:
+    type: status
+    component: Status
+    role: status
+    tone: success
+    text:
+      {
+        oneOf:
+          [
+            Groups.doneCreated,
+            Groups.doneUpdated,
+            Groups.doneRoleAdded,
+            Groups.doneRoleRemoved,
+            Groups.doneMemberAdded,
+            Groups.doneMemberRemoved,
+          ],
+      }
+    in: [created, updated, roleAdded, roleRemoved, memberAdded, memberRemoved]
+    source: apps/admin-console/src/routes/_signed-in/groups_.$groupId.tsx:273
+  # The page holds no version of the group: its settings and deletion change nothing.
+  staleNotice:
+    type: alert
+    component: Alert
+    role: alert
+    tone: warning
+    text: { key: Groups.stale }
+    when: "version == 'none'"
+    in: [groupShown]
+    source: apps/admin-console/src/routes/_signed-in/groups_.$groupId.tsx:279
+  # The group changed since the page loaded (412): the review closed, and the page says so.
+  movedNotice:
+    type: alert
+    component: Alert
+    role: alert
+    tone: warning
+    text: { key: Groups.moved }
+    in: [groupMoved]
+    source: apps/admin-console/src/routes/_signed-in/groups_.$groupId.tsx:276
+  reloadLink:
+    type: action
+    component: LinkButton
+    role: link
+    name: { key: Groups.reload }
+    text: { key: Groups.reload }
+    emits: RELOAD
+    in: [groupMoved]
+    source: apps/admin-console/src/routes/_signed-in/groups_.$groupId.tsx:276
+  detailsHeading:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: Groups.details }
+    in:
+      [
+        groupShown,
+        confirmingDelete,
+        reviewing,
+        steppingUp,
+        notMade,
+        groupMoved,
+        created,
+        updated,
+        roleAdded,
+        roleRemoved,
+        memberAdded,
+        memberRemoved,
+      ]
+    source: apps/admin-console/src/routes/_signed-in/groups_.$groupId.tsx:297
+
+  # The roles it carries. Each change is disabled while a review is open.
+  rolesHeading:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: Groups.rolesHeading }
+    in:
+      [
+        groupShown,
+        confirmingDelete,
+        reviewing,
+        steppingUp,
+        notMade,
+        groupMoved,
+        created,
+        updated,
+        roleAdded,
+        roleRemoved,
+        memberAdded,
+        memberRemoved,
+      ]
+    source: apps/admin-console/src/routes/_signed-in/groups_.$groupId.tsx:337
+  rolesNone:
+    type: text
+    component: Text
+    text: { key: Groups.rolesNone }
+    when: "carried == 'none'"
+    in: [groupShown, confirmingDelete, reviewing, steppingUp, notMade, groupMoved]
+    source: apps/admin-console/src/routes/_signed-in/groups_.$groupId.tsx:341
+  carriedRoleLink:
+    type: action
+    component: LinkButton
+    role: link
+    name: { key: Groups.roleName, params: { role: role } }
+    text: { key: Groups.roleName, params: { role: role } }
+    emits: NAVIGATE
+    when: carriesRole
+    in: [groupShown, confirmingDelete, reviewing, steppingUp, notMade, groupMoved]
+    source: apps/admin-console/src/routes/_signed-in/groups_.$groupId.tsx:350
+  stopCarryingButton:
+    type: action
+    component: Button
+    role: button
+    name: { key: Groups.stopCarryingLabel, params: { role: role } }
+    text: { key: Groups.stopCarrying }
+    emits: STOP_CARRYING
+    when: carriesRole
+    in: [groupShown, confirmingDelete, reviewing, steppingUp, notMade, groupMoved]
+    disabledIn: [reviewing, steppingUp, notMade]
+    source: apps/admin-console/src/routes/_signed-in/groups_.$groupId.tsx:356
+  # Why no role is offered: the roles could not be read, the realm has none, or the group carries every one.
+  rolesOfferNone:
+    type: text
+    component: Text
+    text: { oneOf: [Groups.rolesUnreadable, Groups.rolesRealmNone, Groups.rolesAllCarried] }
+    when: "offered == 'none'"
+    in: [groupShown, confirmingDelete, reviewing, steppingUp, notMade, groupMoved]
+    source: apps/admin-console/src/routes/_signed-in/groups_.$groupId.tsx:369
+  addRoleSelect:
+    type: field
+    component: Select
+    role: combobox
+    text: { key: Groups.addRole }
+    value: { key: Groups.roleName, params: { role: role } }
+    when: rolesOffered
+    in: [groupShown, confirmingDelete, reviewing, steppingUp, notMade, groupMoved]
+    source: apps/admin-console/src/routes/_signed-in/groups_.$groupId.tsx:376
+  addRoleButton:
+    type: action
+    component: Button
+    role: button
+    intent: confirm
+    name: { key: Groups.review }
+    text: { key: Groups.review }
+    emits: ADD_ROLE
+    when: rolesOffered
+    in: [groupShown, confirmingDelete, reviewing, steppingUp, notMade, groupMoved]
+    disabledIn: [reviewing, steppingUp, notMade]
+    source: apps/admin-console/src/components/roles-groups.tsx:598
+
+  # The members, a page at a time.
+  membersHeading:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: Groups.membersHeading }
+    in:
+      [
+        groupShown,
+        confirmingDelete,
+        reviewing,
+        steppingUp,
+        notMade,
+        groupMoved,
+        created,
+        updated,
+        roleAdded,
+        roleRemoved,
+        memberAdded,
+        memberRemoved,
+      ]
+    source: apps/admin-console/src/routes/_signed-in/groups_.$groupId.tsx:448
+  membersNone:
+    type: text
+    component: Text
+    text: { oneOf: [Groups.membersUnreadable, Groups.membersNone] }
+    when: "members == 'none'"
+    in: [groupShown, confirmingDelete, reviewing, steppingUp, notMade, groupMoved]
+    source: apps/admin-console/src/routes/_signed-in/groups_.$groupId.tsx:450
+  # A member's name: its account's page, on the Groups tab.
+  memberLink:
+    type: action
+    component: LinkButton
+    role: link
+    name: { key: Groups.person, params: { person: person } }
+    text: { key: Groups.person, params: { person: person } }
+    emits: NAVIGATE
+    when: hasMembers
+    in: [groupShown, confirmingDelete, reviewing, steppingUp, notMade, groupMoved]
+    source: apps/admin-console/src/routes/_signed-in/groups_.$groupId.tsx:470
+  memberAddedAt:
+    type: text
+    component: Text
+    text: { key: Groups.memberAddedAt, params: { time: time } }
+    when: hasMembers
+    in: [groupShown, confirmingDelete, reviewing, steppingUp, notMade, groupMoved]
+    source: apps/admin-console/src/routes/_signed-in/groups_.$groupId.tsx:476
+  takeOutButton:
+    type: action
+    component: Button
+    role: button
+    name: { key: Groups.takeOutLabel, params: { person: person } }
+    text: { key: Groups.takeOut }
+    emits: TAKE_OUT
+    when: hasMembers
+    in: [groupShown, confirmingDelete, reviewing, steppingUp, notMade, groupMoved]
+    disabledIn: [reviewing, steppingUp, notMade]
+    source: apps/admin-console/src/routes/_signed-in/groups_.$groupId.tsx:479
+
+  # The member picker: a GET form to the page, and the accounts it found.
+  pickerHeading:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: Groups.pickerHeading }
+    in:
+      [
+        groupShown,
+        confirmingDelete,
+        reviewing,
+        steppingUp,
+        notMade,
+        groupMoved,
+        created,
+        updated,
+        roleAdded,
+        roleRemoved,
+        memberAdded,
+        memberRemoved,
+      ]
+    source: apps/admin-console/src/routes/_signed-in/groups_.$groupId.tsx:524
+  searchField:
+    type: field
+    component: TextField
+    role: searchbox
+    text: { key: Groups.pickerQuery }
+    value: { literal: '' }
+    in: [groupShown, confirmingDelete, reviewing, steppingUp, notMade, groupMoved]
+    source: apps/admin-console/src/routes/_signed-in/groups_.$groupId.tsx:538
+  searchButton:
+    type: action
+    component: Button
+    role: button
+    name: { key: Groups.pickerSubmit }
+    text: { key: Groups.pickerSubmit }
+    emits: SEARCH
+    in: [groupShown, confirmingDelete, reviewing, steppingUp, notMade, groupMoved]
+    disabledIn: [reviewing, steppingUp, notMade]
+    source: apps/admin-console/src/routes/_signed-in/groups_.$groupId.tsx:555
+  # The search failed: no account is shown, and none is said to match.
+  searchFailed:
+    type: text
+    component: Text
+    text: { key: Groups.pickerFailed }
+    when: "search == 'failed'"
+    in: [groupShown, confirmingDelete, reviewing, steppingUp, notMade, groupMoved]
+    source: apps/admin-console/src/routes/_signed-in/groups_.$groupId.tsx:561
+  noMatch:
+    type: text
+    component: Text
+    text: { key: Groups.pickerNone, params: { phrase: phrase } }
+    when: "search == 'noMatch'"
+    in: [groupShown, confirmingDelete, reviewing, steppingUp, notMade, groupMoved]
+    source: apps/admin-console/src/routes/_signed-in/groups_.$groupId.tsx:563
+  alreadyMember:
+    type: text
+    component: Text
+    text: { key: Groups.pickerMember }
+    when: "search == 'onlyMembers'"
+    in: [groupShown, confirmingDelete, reviewing, steppingUp, notMade, groupMoved]
+    source: apps/admin-console/src/routes/_signed-in/groups_.$groupId.tsx:578
+  addMemberButton:
+    type: action
+    component: Button
+    role: button
+    name: { key: Groups.addLabel, params: { person: person } }
+    text: { key: Groups.add }
+    emits: ADD_MEMBER
+    when: accountFound
+    in: [groupShown, confirmingDelete, reviewing, steppingUp, notMade, groupMoved]
+    disabledIn: [reviewing, steppingUp, notMade]
+    source: apps/admin-console/src/routes/_signed-in/groups_.$groupId.tsx:581
+
+  # The form of the group's settings: disabled while a review is open, and while the page holds no current version.
+  updateHeading:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: Groups.updateHeading }
+    in:
+      [
+        groupShown,
+        confirmingDelete,
+        reviewing,
+        steppingUp,
+        notMade,
+        groupMoved,
+        created,
+        updated,
+        roleAdded,
+        roleRemoved,
+        memberAdded,
+        memberRemoved,
+      ]
+    source: apps/admin-console/src/components/roles-groups.tsx:385
+  updateNameField:
+    type: field
+    component: TextField
+    role: textbox
+    text: { key: Groups.name }
+    value: { key: Groups.groupName, params: { group: group } }
+    in: [groupShown, confirmingDelete, reviewing, steppingUp, notMade, groupMoved]
+    source: apps/admin-console/src/components/roles-groups.tsx:388
+  updateDescriptionField:
+    type: field
+    component: TextField
+    role: textbox
+    text: { key: Groups.description }
+    value: { key: Groups.descriptionValue, params: { description: description } }
+    in: [groupShown, confirmingDelete, reviewing, steppingUp, notMade, groupMoved]
+    source: apps/admin-console/src/components/roles-groups.tsx:397
+  updateDefaultCheckbox:
+    type: field
+    component: Checkbox
+    role: checkbox
+    text: { key: Groups.default }
+    in: [groupShown, confirmingDelete, reviewing, steppingUp, notMade, groupMoved]
+    source: apps/admin-console/src/components/roles-groups.tsx:405
+  # The last Review the change found the settings as they are. A review of another change leaves it standing.
+  unchangedStatus:
+    type: status
+    component: Status
+    role: status
+    tone: neutral
+    text: { key: Groups.unchanged }
+    when: saidUnchanged
+    in: [groupShown, confirmingDelete, reviewing, steppingUp, notMade, groupMoved]
+    source: apps/admin-console/src/components/roles-groups.tsx:476
+  updateReviewButton:
+    type: action
+    component: Button
+    role: button
+    intent: confirm
+    name: { key: Groups.review }
+    text: { key: Groups.review }
+    emits: REVIEW
+    in: [groupShown, confirmingDelete, reviewing, steppingUp, notMade, groupMoved]
+    disabledIn: [reviewing, steppingUp, notMade, groupMoved]
+    disabledWhen: "version == 'none'"
+    source: apps/admin-console/src/components/roles-groups.tsx:481
+
+  # The deletion's section.
+  deleteHeading:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: Groups.deleteHeading }
+    in: [groupShown, confirmingDelete, reviewing, steppingUp, notMade, groupMoved]
+    source: apps/admin-console/src/routes/_signed-in/groups_.$groupId.tsx:395
+  deleteBody:
+    type: text
+    component: Text
+    text: { key: Groups.deleteBody }
+    in: [groupShown, confirmingDelete, reviewing, steppingUp, notMade, groupMoved]
+    source: apps/admin-console/src/routes/_signed-in/groups_.$groupId.tsx:397
+  deleteButton:
+    type: action
+    component: Button
+    role: button
+    intent: confirm
+    tone: danger
+    name: { key: Groups.deleteOpen }
+    text: { key: Groups.deleteOpen }
+    emits: DELETE
+    in: [groupShown, confirmingDelete, reviewing, steppingUp, notMade, groupMoved]
+    disabledIn: [reviewing, steppingUp, notMade, groupMoved]
+    disabledWhen: "version == 'none'"
+    source: apps/admin-console/src/routes/_signed-in/groups_.$groupId.tsx:399
+
+  # The typed confirmation.
+  confirmDialog:
+    type: page
+    component: Page
+    role: alertdialog
+    name: { labelledBy: confirmTitle }
+    initialFocus: phraseField
+    in: [confirmingDelete]
+    source: libs/ui/src/interactive/confirm-dialog.tsx:68
+  confirmTitle:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: Groups.confirmTitle, params: { group: group } }
+    in: [confirmingDelete]
+    source: apps/admin-console/src/routes/_signed-in/groups_.$groupId.tsx:411
+  confirmBody:
+    type: text
+    component: Text
+    text: { key: Groups.deleteBody }
+    in: [confirmingDelete]
+    source: apps/admin-console/src/routes/_signed-in/groups_.$groupId.tsx:417
+  phraseField:
+    type: field
+    component: TextField
+    role: textbox
+    text: { key: Groups.typeLabel, params: { phrase: phrase } }
+    value: { literal: '' }
+    emits: TYPE
+    in: [confirmingDelete]
+    source: libs/ui/src/interactive/confirm-dialog.tsx:105
+  cancelButton:
+    type: action
+    component: Button
+    role: button
+    intent: dismiss
+    name: { key: Groups.cancel }
+    text: { key: Groups.cancel }
+    emits: CANCEL
+    in: [confirmingDelete]
+    source: libs/ui/src/interactive/confirm-dialog.tsx:75
+  confirmButton:
+    type: action
+    component: Button
+    role: button
+    intent: confirm
+    tone: danger
+    name: { key: Groups.confirm }
+    text: { key: Groups.confirm }
+    emits: CONFIRM
+    in: [confirmingDelete]
+    disabledWhen: 'not typed'
+    source: libs/ui/src/interactive/confirm-dialog.tsx:78
+
+  # The review of a change of the group, then the step-up (flows/admin/settings-change/ui.yaml).
+  reviewHeading:
+    type: text
+    component: Heading
+    role: heading
+    text:
+      {
+        oneOf:
+          [
+            Groups.updateReview,
+            Groups.addRoleReview,
+            Groups.stopCarryingReview,
+            Groups.addMemberReview,
+            Groups.takeOutReview,
+            Groups.deleteReview,
+          ],
+      }
+    in: [reviewing, steppingUp, notMade]
+    source: apps/admin-console/src/components/administration.tsx:148
+  # What the change does, where the page says it.
+  reviewNote:
+    type: text
+    component: Text
+    text:
+      {
+        oneOf:
+          [
+            Groups.updateDefaultEffect,
+            Groups.addRoleEffect,
+            Groups.stopCarryingEffect,
+            Groups.addMemberEffect,
+            Groups.takeOutEffect,
+            Groups.deleteBody,
+          ],
+      }
+    in: [reviewing, steppingUp, notMade]
+    source: apps/admin-console/src/routes/_signed-in/groups_.$groupId.tsx:291
+
+  # What both reviews share: the diff and its two buttons.
+  changesTable:
+    type: list
+    component: List
+    role: table
+    name: { key: Groups.changesCaption }
+    in: [reviewingCreate, steppingUpCreate, createNotMade, reviewing, steppingUp, notMade]
+    source: libs/ui/src/interactive/diff-before-save.tsx:176
+  saveButton:
+    type: action
+    component: Button
+    role: button
+    intent: confirm
+    name: { key: Groups.save }
+    text: { key: Groups.save }
+    emits: SAVE
+    in: [reviewingCreate, steppingUpCreate, createNotMade, reviewing, steppingUp, notMade]
+    disabledIn: [steppingUpCreate, steppingUp]
+    source: libs/ui/src/interactive/diff-before-save.tsx:266
+  backButton:
+    type: action
+    component: Button
+    role: button
+    intent: dismiss
+    name: { key: Groups.backToEditing }
+    text: { key: Groups.backToEditing }
+    emits: CANCEL
+    in: [reviewingCreate, steppingUpCreate, createNotMade, reviewing, steppingUp, notMade]
+    disabledIn: [steppingUpCreate, steppingUp]
+    source: libs/ui/src/interactive/diff-before-save.tsx:263
+  # Why the change did not run: the approval closed, the admin API refused it, a fresh sign-in, or the session ended.
+  notMadeAlert:
+    type: alert
+    component: Alert
+    role: alert
+    tone: warning
+    text: { oneOf: [Groups.closed, Groups.refusedChange, Groups.signInAgain, Groups.signedOut] }
+    in: [createNotMade, notMade]
+    source: apps/admin-console/src/components/administration.tsx:161
+
+edges:
+  - { labelledBy: [confirmDialog, confirmTitle] }
+
+rules:
+  - id: every-change-through-the-step-up
+    rule: >-
+      Creating a group, changing its settings, the roles it carries or its members, and deleting it each run through
+      their diff and the step-up, with a fresh passkey and an approval: a group gives every member the roles it
+      carries, and a default group every account created from then on, a service account aside.
+  - id: typed-before-deleted
+    rule: >-
+      A group's deletion opens its diff only once the group's name is typed in the dialog: Review the deletion and
+      Enter do nothing before.
+  - id: flat-groups
+    rule: 'No group holds another: the pages offer no way to make one.'
+  - id: a-member-is-marked
+    rule: 'An account the member picker finds that is a member already says so, and offers no Add.'

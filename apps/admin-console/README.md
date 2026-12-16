@@ -20,16 +20,22 @@ The app is a TanStack Start app that hydrates, on the developer portal's srvx en
 
 ## Pages
 
-| Path                | What it shows                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
-| ------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `/signed-out`       | The signed-out page, with a button that starts the sign-in (`?failed=true`: after one that failed). With sign-in not set up (below) it says so and offers nothing.                                                                                                                                                                                                                                                                                                     |
-| `/`                 | The overview: the realm the pages act on (`?realm=<id>`, an operator admin's pick), and whether it is the operator realm.                                                                                                                                                                                                                                                                                                                                              |
-| `/approvals`        | The approval requests of the realm (`approvals.list`), in two tabs: the admin's own (`?tab=mine`, by `?status=`) and those waiting for their approval (`?tab=waiting`), under which come the other admins' requests the two-admin rule keeps them from approving, each with why. Each shows its operation as rendered when it was filed and the requester's note as quoted text. Approve opens the request's approval page; the requester withdraws a pending request. |
-| `/admins`           | The realm's admin accounts (`admins.list`): each one's kind, credentials, roles and where each applies, and from when it may approve another admin's request, in UTC. Add an admin, grant and remove a role, and delete an account that holds none.                                                                                                                                                                                                                    |
-| `/admin-roles`      | The built-in roles, read-only, and the realm's custom roles (`adminRoles.list`) with the permission picker: create, edit, disable, enable and delete a custom role.                                                                                                                                                                                                                                                                                                    |
-| `/two-admin`        | The realm's two-admin rule (`admin.twoAdminMandatoryOperations`): the security operations a second admin must approve, picked from `securityOperations.list`. It says before the review whether a change takes one admin (it only adds operations) or two (it removes any), and shows the admin API's preview.                                                                                                                                                         |
-| `/service-accounts` | The operator realm's service accounts (`serviceAccounts.list`) with their roles, and the workload issuers (`admin.workloadIssuers`): create one with its public keys, grant it a role, disable, enable and delete it, and add or remove a workload issuer. On another realm it says service accounts live in the operator realm.                                                                                                                                       |
-| `/server-info`      | The server info (`serverInfo.get`): the version, the deployment switches (read-only), the experimental features that are on, and empty states for the plugins and the role health. An admin of another realm than the operator realm is told it is not theirs.                                                                                                                                                                                                         |
+| Path                | What it shows                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `/signed-out`       | The signed-out page, with a button that starts the sign-in (`?failed=true`: after one that failed). With sign-in not set up (below) it says so and offers nothing.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
+| `/`                 | The overview: the realm the pages act on (`?realm=<id>`, an operator admin's pick), and whether it is the operator realm.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| `/users`            | The realm's accounts (`users.list`), newest first, with a search box and filters (state, sign-in method, realm role, attribute, created and last signed in), all a `GET` form, and an empty state for a realm with none. Invite a user creates an account with no password, and the admin API mails one set-up link to the contact address given.                                                                                                                                                                                                                                                                                                                                                                              |
+| `/users/<id>`       | An account (`users.get`), in four tabs. The overview: its facts and attributes, never a secret; edit its first and last name, disable or enable it with the switch, and delete it behind a typed confirmation. The credentials tab (`?tab=credentials`): its sign-in methods, recovery codes, set-up or reset link, email address and enterprise subjects; remove or unlink each, mail or copy a link, change the address and link an enterprise subject. The Roles tab (`?tab=roles`): every role it holds, directly or through a group (`users.roles.list`); assign a role and remove a direct one. The Groups tab (`?tab=groups`): the groups it belongs to; join or leave one. An id the realm does not hold is not found. |
+| `/roles`            | The realm's roles (`roles.list`), realm roles and client roles, newest first, narrowed to one client's (`?client_id=`) by a `GET` form, and an empty state for a realm with none. New role creates one, a write: no account holds it yet.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| `/roles/<id>`       | A role (`roles.get`): its facts, a link to the accounts that hold a realm role directly, its name and description, and its deletion behind a typed confirmation. A client role keeps its client. An id the realm does not hold is not found.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| `/groups`           | The realm's flat groups (`groups.list`), newest first, each with the roles it carries and whether it is a default group. New group creates one with its attributes and its default flag.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| `/groups/<id>`      | A group (`groups.get`): its settings, the roles it carries (add one from the realm's roles, take one away), its members a page at a time (`groups.members.list`, each named from `users.get`; take one out), the member picker (`?q=`, a `GET` form: `users.list`, each account marked when it belongs already), and its deletion behind a typed confirmation.                                                                                                                                                                                                                                                                                                                                                                 |
+| `/approvals`        | The approval requests of the realm (`approvals.list`), in two tabs: the admin's own (`?tab=mine`, by `?status=`) and those waiting for their approval (`?tab=waiting`), under which come the other admins' requests the two-admin rule keeps them from approving, each with why. Each shows its operation as rendered when it was filed and the requester's note as quoted text. Approve opens the request's approval page; the requester withdraws a pending request.                                                                                                                                                                                                                                                         |
+| `/admins`           | The realm's admin accounts (`admins.list`): each one's kind, credentials, roles and where each applies, and from when it may approve another admin's request, in UTC. Add an admin, grant and remove a role, and delete an account that holds none.                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| `/admin-roles`      | The built-in roles, read-only, and the realm's custom roles (`adminRoles.list`) with the permission picker: create, edit, disable, enable and delete a custom role.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| `/two-admin`        | The realm's two-admin rule (`admin.twoAdminMandatoryOperations`): the security operations a second admin must approve, picked from `securityOperations.list`. It says before the review whether a change takes one admin (it only adds operations) or two (it removes any), and shows the admin API's preview.                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| `/service-accounts` | The operator realm's service accounts (`serviceAccounts.list`) with their roles, and the workload issuers (`admin.workloadIssuers`): create one with its public keys, grant it a role, disable, enable and delete it, and add or remove a workload issuer. On another realm it says service accounts live in the operator realm.                                                                                                                                                                                                                                                                                                                                                                                               |
+| `/server-info`      | The server info (`serverInfo.get`): the version, the deployment switches (read-only), the experimental features that are on, and empty states for the plugins and the role health. An admin of another realm than the operator realm is told it is not theirs.                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
 
 Every page under `src/routes/_signed-in` loads on the server alone (`src/server/console-data.ts`):
 the layout route reads the admin the session cookie names and their realm, and with no session, or
@@ -80,9 +86,13 @@ key, so no call leaves without a proof.
 ## The step-up function
 
 `POST /actions/step-up` (`src/server/step-up.ts`) runs a security operation for the signed-in
-admin, and nothing else: an operation that takes no approval is refused `400
-not_a_security_operation`, so it is no proxy to the admin API. It takes JSON of 64 KiB at most,
-from the console's own pages, with the check value:
+admin, and the writes of the console's screens (`WRITE_OPERATIONS`: `users.create`,
+`users.update` and `users.disable`, #681, `users.links.send`, #682, and `roles.create`, #683),
+and nothing else: any other operation is refused `400
+not_a_security_operation`, so it is no proxy to the admin API. A write asks for no approval: the
+admin API runs it at once and the answer is `done` or `refused`; it keeps no request waiting and
+is not counted against the 20 below. It takes JSON of 64 KiB at most, from the console's own
+pages, with the check value:
 
 - `{ "action": "start", "operation": "<operation id>", "request": { "path": {…}, "body": … }, "reason"?: "…" }`
   sends the operation. When the admin API answers `403 approval_required`, the admin SDK files the
@@ -142,6 +152,82 @@ the preview read, so a realm changed since is refused, never overwritten.
   page first: a private key member is refused there and never sent.
 - The forms use native selects and checkboxes: React Aria's press handling adds a `<style>` element
   to the page, which the policy below (`style-src 'self'`) refuses.
+
+### Users
+
+The users pages (#681, ADR-020 §3) load through `src/server/users.ts` and share
+`src/components/users.tsx`.
+
+- The search and the filters are a `GET` form to `/users`, so they work without JavaScript and a
+  filtered list has an address. Each value is checked as the admin API takes it, and one it would
+  refuse is left out rather than sent: a day is typed `YYYY-MM-DD` and sent as the start of that
+  day in UTC, "on or before" as before the next day. The role filter offers the realm roles alone
+  (`roles.list`, `client_id` null, the first 1,000 roles of the realm and its clients); a role it
+  does not name stays chosen by its id, and a failed read of the roles hides the filter, not the
+  list. The admin API has no group filter.
+- Invite a user (`users.create`) asks for the names and a contact address, each optional, and shows
+  its diff; Save runs it at once, as the write it is. The account has no password: the admin API
+  mails one set-up link to the address given, and to no other, and no answer the console reads
+  holds the link.
+- An account's page names the account's version as it read it (`If-Match`, the ETag of
+  `users.get`) in an edit, a disable and an enable, so a change made since is refused, never
+  overwritten: the page then says the account changed and changes nothing until it is loaded
+  again. Once a change ran the page loads again (`?done=<what it did>`): a disablement
+  answers no ETag, so only a fresh read holds the next one.
+- Editing the names and disabling are writes. Enabling and deleting are security operations,
+  through the step-up dialog. Deleting asks for the account's name, as the page heads it, in a
+  typed confirmation first, then shows its diff; it names `If-Match: *`, since the approval binds
+  the account as it stood when it was filed, and the users page then loads with `?done=deleted`.
+- The attributes are read-only, and the profile form edits the first and last name alone, until
+  the realm's profile schema says what an admin edits (#697). A service account's account shows a
+  notice and no change: its service account changes it.
+- The enabled switch is a native checkbox with the `switch` role: pressing it opens the review, and
+  it shows the new state only once the change ran.
+- The credentials tab (#682, ADR-019 Decision 7, ADR-020 §3) is a link to the same page with
+  `?tab=credentials`, so it works without JavaScript; `src/components/user-credentials.tsx` draws
+  it. Removing a passkey, the authenticator app or the recovery codes, and unlinking an upstream,
+  wallet or enterprise account, ask to confirm in an alert dialog first, then show their diff and
+  run through the step-up. No admin sets or removes a password, and nothing links an upstream or
+  wallet account: a person links one by signing in.
+- Mail a link (`users.links.send`) is a write: the admin API mails the set-up or reset link to the
+  account's own contact address, and the console sends no address. Copy a one-time link
+  (`users.links.copy`) is a security operation; its answer holds the link once, which the page
+  shows from its memory alone, never in its address or a log line, and Done loads the page again
+  without it.
+- Every change of the tab but the mailed link names the account's version (`If-Match`). Once one
+  ran the page loads again on the tab (`?tab=credentials&done=<what it did>`). An admin's account
+  is refused by the admin API, and the page shows the refusal: an admin's credentials change
+  through the admins page.
+
+### Roles and groups
+
+The roles and groups pages and the Roles and Groups tabs (#683, ADR-020 §2 D) load through
+`src/server/roles-groups.ts` and share `src/components/roles-groups.tsx`; the tabs are drawn by
+`src/components/user-access.tsx`. Roles and groups are flat: no role holds another, no group
+another group. They reach a token only through a mapper (#703), which the console does not set.
+
+- A new role is a write (`roles.create`): no account holds it, so it asserts nothing in a token,
+  and Save runs it at once. Every other change is a security operation, through its diff and the
+  step-up: renaming or deleting a role, assigning or removing one, and every change of a group,
+  its roles and its members.
+- A role's and a group's change and deletion name the version the page read (`If-Match`, the ETag
+  of `roles.get` or `groups.get`), so a change made since is refused, never overwritten: the page
+  then says the role or group changed and changes nothing until it is loaded again. An assignment
+  (a role given or taken, a member added or taken out) names the state as it is (`If-Match: *`):
+  its approval binds the state it was filed against.
+- Each form checks its values as the admin API takes them (names, descriptions, attributes), so a
+  value it would refuse never reaches a review. A group's attributes are sent whole once any of
+  them changes, as merge-patch replaces them.
+- The diff of an assignment shows the set it changes, before and after: the roles a group carries,
+  an account's direct roles, an account's groups; one member added or taken out shows the member.
+  Giving a role, or a group that carries roles, loosens; taking one away tightens.
+- A role held through a group is shown with the groups that give it, and is taken away on the
+  group's page: the Roles tab removes direct roles alone.
+- The member picker is a `GET` form to the group's page (`?q=`), so it works without JavaScript and
+  its results have an address. It shows the first 10 accounts `users.list` finds, each marked when
+  `users.roles.list` says it belongs to the group already.
+- Once a change ran the page loads again (`?done=<what it did>`), on the tab or with the picker's
+  search it was made from.
 
 ### Approvals and the two-admin rule
 

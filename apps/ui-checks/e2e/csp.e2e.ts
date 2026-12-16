@@ -1828,3 +1828,282 @@ test.describe('the admin console’s two-admin rule and approvals inbox', () => 
     }
   });
 });
+
+// #681: the admin console's users screens, end to end with JavaScript on, under the console's own
+// policy, on Acme. An operator-realm admin invites a user with a contact address: the form, the
+// diff of the invitation (a write, which runs with no approval) and its outcome, which says where
+// the set-up link was mailed. The admin then finds the new account by searching the list, a GET
+// form, opens it, and disables it through the enabled switch and its diff: the page loads again
+// and shows the account disabled. Each run invites a user of its own name, so a retry finds one.
+const CONSOLE_USERS = TARGETS.find((target) => target.id === 'admin-console/users');
+
+test.describe('the admin console’s users screens', () => {
+  test.skip(CONSOLE_USERS === undefined, 'the admin console is not among the apps checked');
+  const users = CONSOLE_USERS as NonNullable<typeof CONSOLE_USERS>;
+
+  test('invites a user, finds them by search and disables them', async ({ page }) => {
+    const origin = new URL(users.url).origin;
+    const policy = await watchPolicy(page);
+    const lastName = `Vaughan${Date.now().toString(36)}`;
+    const address = `dorothy.${lastName.toLowerCase()}@acme.example`;
+    await page.goto(`${origin}/users?realm=${ACME_REALM_ID}`, { waitUntil: 'networkidle' });
+    await expect(page.getByRole('heading', { level: 1, name: 'Users' })).toBeVisible();
+
+    // The invitation: the names and the contact address, then its diff, a write.
+    await page.getByRole('button', { name: 'Invite a user', exact: true }).click();
+    const form = page.getByRole('region', { name: 'Invite a user' });
+    await form.getByLabel('First name', { exact: true }).fill('Dorothy');
+    await form.getByLabel('Last name', { exact: true }).fill(lastName);
+    await form.getByLabel('Contact address (optional)', { exact: true }).fill(address);
+    await form.getByRole('button', { name: 'Review the change' }).click();
+    const diff = page.getByRole('table', { name: 'The changes this save makes' });
+    await expect(diff).toBeVisible();
+    const setup = diff.locator('tr[data-path="setup"]');
+    await expect(setup).toContainText(`Mailed to ${address}`);
+    await expect(setup).toHaveAttribute('data-class', 'write');
+
+    // Saved at once: no step-up dialog, and the outcome says where the link went.
+    await page.getByRole('button', { name: 'Save changes' }).click();
+    const outcome = page.locator('[data-outcome]');
+    await expect(outcome).toContainText(`Dorothy ${lastName} was invited`);
+    await expect(outcome).toContainText(`A set-up link was mailed to ${address}`);
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+
+    // Found by search: the list's GET form loads the page for the search.
+    const search = page.getByRole('search', { name: 'Search the accounts' });
+    await search.getByRole('searchbox', { name: 'Search' }).fill(lastName);
+    await Promise.all([
+      page.waitForURL(/[?&]q=/),
+      search.getByRole('button', { name: 'Search', exact: true }).click(),
+    ]);
+    const found = page.locator('[data-user]');
+    await expect(found).toHaveCount(1);
+    await Promise.all([
+      page.waitForURL(/\/users\/[0-9a-f-]{36}/),
+      found.getByRole('link', { name: `Dorothy ${lastName}` }).click(),
+    ]);
+    await page.waitForLoadState('networkidle');
+
+    // Disabled through the enabled switch and its diff: the page loads again, the switch off.
+    const enabled = page.getByRole('switch', { name: 'Enabled' });
+    await expect(enabled).toBeChecked();
+    await enabled.click();
+    const disabling = page.getByRole('table', { name: 'The changes this save makes' });
+    await expect(disabling.locator('tr[data-path="enabled"]')).toHaveAttribute(
+      'data-direction',
+      'tightening'
+    );
+    await Promise.all([
+      page.waitForURL(/[?&]done=disabled/),
+      page.getByRole('button', { name: 'Save changes' }).click(),
+    ]);
+    await page.waitForLoadState('networkidle');
+    await expect(page.locator('[data-outcome]')).toContainText('The account was disabled');
+    await expect(page.getByRole('switch', { name: 'Enabled' })).not.toBeChecked();
+
+    const violations = await policy.read();
+    expect(violations, describeViolations(violations)).toEqual([]);
+  });
+});
+
+// #682: an account's credentials tab, end to end with JavaScript on, under the console's own
+// policy, on Acme: an operator-realm admin removes the authenticator app (TOTP) of Christine
+// Darden, Acme's account that no registered page shows: the confirmation, the diff of the
+// removal (a security change), the step-up dialog and the approval page (the fake realm's, which
+// approves once its button is pressed, as the realm's does once the admin's passkey answered,
+// #622). Acme's two-admin rule does not list the removal, so the admin's own approval is the one
+// it needs. The page then loads again on its tab, says the app was removed, and lists it no more.
+// The admin signs in again first: a security operation needs a sign-in of the last five minutes.
+const CONSOLE_CREDENTIALS = TARGETS.find(
+  (target) => target.id === 'admin-console/user-credentials'
+);
+const CHRISTINE_USER_ID = 'e1000000-0000-4000-8000-000000000013';
+
+test.describe('the admin console’s credentials tab', () => {
+  test.skip(CONSOLE_CREDENTIALS === undefined, 'the admin console is not among the apps checked');
+  const credentials = CONSOLE_CREDENTIALS as NonNullable<typeof CONSOLE_CREDENTIALS>;
+
+  test('removes an authenticator app with a diff and a passkey approval', async ({
+    page,
+    context,
+  }) => {
+    const origin = new URL(credentials.url).origin;
+    expect((await page.request.post(`${origin}/__checks/sign-in`)).status()).toBe(204);
+    const policy = await watchPolicy(page);
+    await page.goto(`${origin}/users/${CHRISTINE_USER_ID}?realm=${ACME_REALM_ID}&tab=credentials`, {
+      waitUntil: 'networkidle',
+    });
+    await expect(page.getByRole('heading', { level: 1, name: 'Christine Darden' })).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Credentials', exact: true })).toHaveAttribute(
+      'aria-current',
+      'page'
+    );
+    await expect(page.locator('[data-credential="totp"]')).toHaveCount(1);
+
+    // The confirmation first: nothing is sent yet.
+    await page.getByRole('button', { name: 'Remove the authenticator app' }).click();
+    const confirm = page.getByRole('alertdialog', { name: 'Remove the authenticator app?' });
+    await expect(confirm).toContainText('Every session of the account ends');
+    await confirm.getByRole('button', { name: 'Remove', exact: true }).click();
+
+    // The diff: the app, from when it was added to none, tightening, a security change.
+    const diff = page.getByRole('table', { name: 'The changes this save makes' });
+    const totp = diff.locator('tr[data-path="totp"]');
+    await expect(totp).toContainText('Added');
+    await expect(totp).toHaveAttribute('data-direction', 'tightening');
+    await expect(totp).toHaveAttribute('data-class', 'security');
+
+    // The step-up: the approval is filed, and the dialog links to its page.
+    await page.getByRole('button', { name: 'Save changes' }).click();
+    const dialog = page.getByRole('dialog', { name: 'Approve this change' });
+    await dialog.getByRole('button', { name: 'Continue to approval' }).click();
+    const approvalLink = dialog.getByRole('link', { name: 'Open the approval page' });
+    await expect(approvalLink).toBeVisible();
+
+    // The approval page, in a tab of its own: approved with the passkey.
+    const [approvalPage] = await Promise.all([context.waitForEvent('page'), approvalLink.click()]);
+    await approvalPage.getByRole('button', { name: 'Approve with a passkey' }).click();
+    await expect(approvalPage.getByRole('status')).toContainText('approved');
+    await approvalPage.close();
+
+    // The removal ran: the page loads again on the credentials tab, without the app.
+    await page.waitForURL(/[?&]done=totp-removed/, { timeout: 30_000 });
+    await page.waitForLoadState('networkidle');
+    await expect(page.locator('[data-outcome]')).toContainText(
+      'The authenticator app was removed.'
+    );
+    await expect(page.locator('[data-credential="totp"]')).toHaveCount(0);
+    await expect(page.locator('[data-credential="password"]')).toHaveCount(1);
+
+    const violations = await policy.read();
+    expect(violations, describeViolations(violations)).toEqual([]);
+  });
+});
+
+// #683: the roles and groups screens, end to end with JavaScript on, under the console's own
+// policy, on Acme, whose groups no registered page lists: an Acme account's Groups tab offers them
+// in its picker, whose first choice is Acme's Auditors, before any group this test names. An
+// operator-realm admin creates a group,
+// makes it carry Acme's role `analyst` and adds Mary Jackson to it with the member picker. Each is a
+// security change: its diff, the step-up dialog and the approval page (the fake realm's, which
+// approves once its button is pressed, as the realm's does once the admin's passkey answered,
+// #622). After each, the page loads again and says what was done. Each run creates a group of its
+// own name, so a retry finds none taken. The admin signs in again first: a security operation needs
+// a sign-in of the last five minutes.
+const CONSOLE_GROUPS = TARGETS.find((target) => target.id === 'admin-console/groups');
+
+const CONSOLE_ROLE_LIST = TARGETS.find((target) => target.id === 'admin-console/roles');
+
+test.describe('the admin console’s roles screens', () => {
+  test.skip(CONSOLE_ROLE_LIST === undefined, 'the admin console is not among the apps checked');
+  const roles = CONSOLE_ROLE_LIST as NonNullable<typeof CONSOLE_ROLE_LIST>;
+
+  // A client role's draft that comes back from its review to the form, then turns into a realm
+  // role, is reviewed as a realm role: the client typed before is not sent. Nothing is saved.
+  test('reviews a realm role after a client role’s draft came back to the form', async ({
+    page,
+  }) => {
+    const origin = new URL(roles.url).origin;
+    expect((await page.request.post(`${origin}/__checks/sign-in`)).status()).toBe(204);
+    await page.goto(roles.url, { waitUntil: 'networkidle' });
+    await page.getByRole('button', { name: 'New role', exact: true }).click();
+    const form = page.getByRole('form', { name: 'New role' });
+    await form.getByLabel('Name', { exact: true }).fill('auditor');
+    await form.getByLabel('Kind', { exact: true }).selectOption('client');
+    await form.getByLabel('Client', { exact: true }).fill('docs-app');
+    await form.getByRole('button', { name: 'Review the change' }).click();
+    const diff = page.getByRole('table', { name: 'The changes this save makes' });
+    await expect(diff).toContainText('docs-app');
+    await page.getByRole('button', { name: 'Back to editing' }).click();
+    await form.getByLabel('Kind', { exact: true }).selectOption('realm');
+    await expect(form.getByLabel('Client', { exact: true })).toHaveCount(0);
+    await form.getByRole('button', { name: 'Review the change' }).click();
+    await expect(diff).toContainText('auditor');
+    await expect(diff).not.toContainText('docs-app');
+  });
+});
+
+test.describe('the admin console’s groups screens', () => {
+  test.skip(CONSOLE_GROUPS === undefined, 'the admin console is not among the apps checked');
+  const groups = CONSOLE_GROUPS as NonNullable<typeof CONSOLE_GROUPS>;
+
+  test('creates a group, makes it carry a role and adds a member, each with a diff and a passkey', async ({
+    page,
+    context,
+  }) => {
+    test.setTimeout(120_000);
+    const origin = new URL(groups.url).origin;
+    expect((await page.request.post(`${origin}/__checks/sign-in`)).status()).toBe(204);
+    const policy = await watchPolicy(page);
+    const name = `Reviewers ${Date.now().toString(36)}`;
+    const diff = page.getByRole('table', { name: 'The changes this save makes' });
+
+    /** Save the change under review, approve it with the passkey, and wait for the page after it. */
+    const approve = async (done: string) => {
+      await page.getByRole('button', { name: 'Save changes' }).click();
+      const dialog = page.getByRole('dialog', { name: 'Approve this change' });
+      await dialog.getByRole('button', { name: 'Continue to approval' }).click();
+      const approvalLink = dialog.getByRole('link', { name: 'Open the approval page' });
+      await expect(approvalLink).toBeVisible();
+      const [approvalPage] = await Promise.all([
+        context.waitForEvent('page'),
+        approvalLink.click(),
+      ]);
+      await approvalPage.getByRole('button', { name: 'Approve with a passkey' }).click();
+      await expect(approvalPage.getByRole('status')).toContainText('approved');
+      await approvalPage.close();
+      await page.waitForURL(new RegExp(`[?&]done=${done}`), { timeout: 30_000 });
+      await page.waitForLoadState('networkidle');
+    };
+
+    // The group: its form, then its diff, a security change.
+    await page.goto(`${origin}/groups?realm=${ACME_REALM_ID}`, { waitUntil: 'networkidle' });
+    await expect(page.getByRole('heading', { level: 1, name: 'Groups' })).toBeVisible();
+    await page.getByRole('button', { name: 'New group', exact: true }).click();
+    const form = page.getByRole('form', { name: 'New group' });
+    await form.getByLabel('Name', { exact: true }).fill(name);
+    await form.getByLabel('Description', { exact: true }).fill('Review the quarterly reports');
+    await form.getByRole('button', { name: 'Review the change' }).click();
+    const created = diff.locator('tr[data-path="name"]');
+    await expect(created).toContainText(name);
+    await expect(created).toHaveAttribute('data-class', 'security');
+    await approve('created');
+    await expect(page.getByRole('heading', { level: 1, name })).toBeVisible();
+    await expect(page.locator('[data-outcome]')).toContainText('The group was created.');
+
+    // The role it carries: picked, then its diff, loosening: every member gains it.
+    const roles = page.getByRole('region', { name: 'Roles it carries' });
+    await roles.getByLabel('Add a role', { exact: true }).selectOption({ label: 'analyst' });
+    await roles.getByRole('button', { name: 'Review the change' }).click();
+    const carried = diff.locator('tr[data-path="roles"]');
+    await expect(carried).toContainText('analyst');
+    await expect(carried).toHaveAttribute('data-direction', 'loosening');
+    await expect(carried).toHaveAttribute('data-class', 'security');
+    await approve('role-added');
+    await expect(page.locator('[data-outcome]')).toContainText('The group carries the role.');
+    await expect(page.getByRole('link', { name: 'analyst', exact: true })).toBeVisible();
+
+    // The member: found with the picker's GET form, then its diff.
+    const picker = page.getByRole('search', { name: 'Search the accounts' });
+    await picker.getByRole('searchbox', { name: 'Name or address' }).fill('Jackson');
+    await Promise.all([
+      page.waitForURL(/[?&]q=Jackson/),
+      picker.getByRole('button', { name: 'Search', exact: true }).click(),
+    ]);
+    await page.waitForLoadState('networkidle');
+    await page.getByRole('button', { name: 'Add Mary Jackson' }).click();
+    const member = diff.locator('tr[data-path="member"]');
+    await expect(member).toContainText('Mary Jackson');
+    await expect(member).toHaveAttribute('data-direction', 'loosening');
+    await approve('member-added');
+    await expect(page.locator('[data-outcome]')).toContainText(
+      'The account was added to the group.'
+    );
+    await expect(
+      page.getByRole('region', { name: 'Members' }).getByRole('link', { name: 'Mary Jackson' })
+    ).toBeVisible();
+
+    const violations = await policy.read();
+    expect(violations, describeViolations(violations)).toEqual([]);
+  });
+});

@@ -1,0 +1,225 @@
+# The invitation on the admin console's users page (#681; ADR-020 §3), as the console draws it
+# (apps/admin-console/src/routes/_signed-in/users.tsx), with the change review every administration screen shares
+# (apps/admin-console/src/components/administration.tsx).
+#
+# - The form, its review and its outcome run in the page's script, so they need JavaScript (no `script`).
+# - The diff is the design system's DiffBeforeSave, drawn by flows/admin/settings-change/ui.yaml; here its table and
+#   its two buttons stand for it. An invitation is a write, so Save opens no step-up dialog.
+# - The outcome is a success alert that takes the focus, so a screen reader reads it.
+# - Not drawn: the shell (flows/admin/server-info/ui.yaml) and the list under the form (flows/admin/users/ui.yaml).
+schema: delurio-graph/0
+kind: ui
+id: admin.user-invite
+flow: admin.user-invite
+status: captured
+title: The invitation on the admin console's users page
+catalog: catalog/en.json
+locales: [en]
+task: { key: UserInvite.task }
+changes: { key: UserInvite.changes }
+samples:
+  person: Dorothy Vaughan
+  address: dorothy@acme.example
+  errorCode: mail_unavailable
+
+focus:
+  invitedMailed: outcome
+  invitedWithoutMail: outcome
+
+nodes:
+  usersPage:
+    type: page
+    component: Page
+    in:
+      - listShown
+      - inviting
+      - addressRefused
+      - reviewing
+      - saving
+      - notMade
+      - invitedMailed
+      - invitedWithoutMail
+    frame: never
+    source: apps/admin-console/src/routes/_signed-in/users.tsx:66
+  heading:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: UserInvite.pageHeading }
+    in:
+      - listShown
+      - inviting
+      - addressRefused
+      - reviewing
+      - saving
+      - notMade
+      - invitedMailed
+      - invitedWithoutMail
+    source: apps/admin-console/src/components/administration.tsx:470
+
+  # Shown while no form and no review is open.
+  inviteButton:
+    type: action
+    component: Button
+    role: button
+    name: { key: UserInvite.open }
+    text: { key: UserInvite.open }
+    emits: INVITE
+    in: [listShown, invitedMailed, invitedWithoutMail]
+    source: apps/admin-console/src/routes/_signed-in/users.tsx:212
+
+  # The outcome of an invitation.
+  outcome:
+    type: status
+    component: Status
+    role: status
+    tone: success
+    text: { key: UserInvite.invited, params: { person: person } }
+    in: [invitedMailed, invitedWithoutMail]
+    source: apps/admin-console/src/routes/_signed-in/users.tsx:349
+  outcomeMail:
+    type: text
+    component: Text
+    text: { oneOf: [UserInvite.mailed, UserInvite.noMail] }
+    in: [invitedMailed, invitedWithoutMail]
+    source: apps/admin-console/src/routes/_signed-in/users.tsx:351
+  openAccount:
+    type: action
+    component: LinkButton
+    role: link
+    name: { key: UserInvite.openAccount }
+    text: { key: UserInvite.openAccount }
+    emits: NAVIGATE
+    in: [invitedMailed, invitedWithoutMail]
+    source: apps/admin-console/src/routes/_signed-in/users.tsx:356
+
+  # The form.
+  formHeading:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: UserInvite.heading }
+    in: [inviting, addressRefused]
+    source: apps/admin-console/src/routes/_signed-in/users.tsx:275
+  formBody:
+    type: text
+    component: Text
+    text: { key: UserInvite.body }
+    in: [inviting, addressRefused]
+    source: apps/admin-console/src/routes/_signed-in/users.tsx:278
+  firstNameField:
+    type: field
+    component: TextField
+    role: textbox
+    text: { key: UserInvite.firstName }
+    value: { literal: '' }
+    in: [inviting, addressRefused]
+    source: apps/admin-console/src/routes/_signed-in/users.tsx:281
+  lastNameField:
+    type: field
+    component: TextField
+    role: textbox
+    text: { key: UserInvite.lastName }
+    value: { literal: '' }
+    in: [inviting, addressRefused]
+    source: apps/admin-console/src/routes/_signed-in/users.tsx:292
+  emailField:
+    type: field
+    component: TextField
+    role: textbox
+    text: { key: UserInvite.email }
+    value: { literal: '' }
+    in: [inviting, addressRefused]
+    source: apps/admin-console/src/routes/_signed-in/users.tsx:303
+  # The field's description: the help, or why the address is refused.
+  emailHelp:
+    type: text
+    component: Text
+    text: { key: UserInvite.emailHelp }
+    in: [inviting]
+    source: apps/admin-console/src/routes/_signed-in/users.tsx:314
+  emailInvalid:
+    type: text
+    component: Text
+    text: { key: UserInvite.emailInvalid }
+    in: [addressRefused]
+    source: apps/admin-console/src/routes/_signed-in/users.tsx:314
+  reviewButton:
+    type: action
+    component: Button
+    role: button
+    intent: confirm
+    name: { key: UserInvite.review }
+    text: { key: UserInvite.review }
+    emits: REVIEW
+    in: [inviting, addressRefused]
+    source: apps/admin-console/src/routes/_signed-in/users.tsx:324
+  formCancel:
+    type: action
+    component: Button
+    role: button
+    intent: dismiss
+    name: { key: UserInvite.cancel }
+    text: { key: UserInvite.cancel }
+    emits: CANCEL
+    in: [inviting, addressRefused]
+    source: apps/admin-console/src/routes/_signed-in/users.tsx:327
+
+  # The review: the invitation's diff, a write.
+  reviewHeading:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: UserInvite.reviewHeading }
+    in: [reviewing, saving, notMade]
+    source: apps/admin-console/src/components/administration.tsx:148
+  changesTable:
+    type: list
+    component: List
+    role: table
+    name: { key: UserInvite.changesCaption }
+    in: [reviewing, saving, notMade]
+    source: libs/ui/src/interactive/diff-before-save.tsx:176
+  saveButton:
+    type: action
+    component: Button
+    role: button
+    intent: confirm
+    name: { key: UserInvite.save }
+    text: { key: UserInvite.save }
+    emits: SAVE
+    in: [reviewing, saving, notMade]
+    disabledIn: [saving]
+    source: libs/ui/src/interactive/diff-before-save.tsx:266
+  backButton:
+    type: action
+    component: Button
+    role: button
+    intent: dismiss
+    name: { key: UserInvite.back }
+    text: { key: UserInvite.back }
+    emits: CANCEL
+    in: [reviewing, saving, notMade]
+    disabledIn: [saving]
+    source: libs/ui/src/interactive/diff-before-save.tsx:263
+  # Why the invitation was not made: the admin API refused it, or the session ended.
+  notMadeAlert:
+    type: alert
+    component: Alert
+    role: alert
+    tone: warning
+    text: { oneOf: [UserInvite.refusedChange, UserInvite.signedOut] }
+    in: [notMade]
+    source: apps/admin-console/src/components/administration.tsx:161
+
+rules:
+  - id: no-password-set-by-an-admin
+    rule: >-
+      The invitation creates an account with no password and no sign-in method: the person sets up their own from the
+      link, and no admin sees or sets a secret.
+  - id: one-address-alone
+    rule: >-
+      The set-up link goes to the contact address the invitation gives and to no other; no account is matched or
+      merged by it.
+  - id: invite-through-its-diff
+    rule: 'Review the change shows the invitation as a diff first; Save runs it, with no approval, as the write it is.'

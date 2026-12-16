@@ -16,7 +16,7 @@ import {
   type FixtureNetwork,
   type FixtureServer,
 } from '@qauth-labs/fastify-plugin-ssf/src/testing/egress-network';
-import { requireDockerOrSkip, truncateDomainTablesStatement } from '@qauth-labs/shared-testing';
+import { requireDockerOrSkip, truncateDomainTables } from '@qauth-labs/shared-testing';
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
 import {
   decodeProtectedHeader,
@@ -237,7 +237,10 @@ describe('hybrid tokens of every kind, and their post-quantum half required (#12
     // key included, and an EdDSA key variable would be refused beside that
     // next key. Hybrid signing on accepts every state a boot here leaves.
     const throwaway = await bootAuthServer(keylessEnvironment(true));
-    await throwaway.app.dbPool.query(truncateDomainTablesStatement());
+    // The throwaway server's own background work may be reading the tables
+    // while they are emptied: a bare TRUNCATE could end in a deadlock
+    // (40P01); the helper gives way on a lock conflict and tries again.
+    await truncateDomainTables(throwaway.app.dbPool);
     await throwaway.app.redis.flushdb();
     await throwaway.close();
     await bootAgain(hybrid);
@@ -752,6 +755,13 @@ describe('hybrid tokens of every kind, and their post-quantum half required (#12
       expect(await revokedReason(sid)).toBe('sign_out');
     }, 60_000);
 
+    /**
+     * The hint's lifetime. Its signatures are stored only while it lives, and
+     * a post-quantum signature can take more than a second on a busy CI
+     * runner: a one-second token could expire before it was stored.
+     */
+    const TOKEN_LIFETIME_SECONDS = 3;
+
     /** A hybrid ID token of {@link RP} for `sid`, once it has expired: its signatures are no longer kept. */
     async function expiredHint(sid: string): Promise<string> {
       // After the boot: the app's own instance of the module.
@@ -759,7 +769,7 @@ describe('hybrid tokens of every kind, and their post-quantum half required (#12
       const { token: expired } = await issueIdTokenWithSignature(
         app(),
         { id: await realmId() },
-        { sub: userId, audience: RP.id, sid, expiresInOverride: 1 }
+        { sub: userId, audience: RP.id, sid, expiresInOverride: TOKEN_LIFETIME_SECONDS }
       );
       expect(decodeProtectedHeader(expired)['pqc_alg']).toBe('ML-DSA-87');
       const exp = Number(decodeJwtClaims(expired)['exp']);
