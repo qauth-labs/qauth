@@ -1829,7 +1829,7 @@ entries again in their new shape once every node runs the new release.
 
 This note applies to a deployment that runs with hybrid signing on. In 0.2.10,
 the release it came with, hybrid signing was off by default. Since 0.2.11 it
-is on by default, and only `HYBRID_SIGNING_ENABLED=false` turns it off
+is on by default, and only setting `HYBRID_SIGNING_ENABLED` to false turns it off
 ([Hybrid signing is on by default](#hybrid-signing-is-on-by-default)). With it
 off, nothing here changes.
 

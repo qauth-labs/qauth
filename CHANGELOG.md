@@ -1441,15 +1441,15 @@ in its first release. It has migrations 0085 to 0096. Read the
 
 - **`@qauth-labs/node`: server-side sessions, refresh, logout and token
   exchange** ([#676], ADR-018 §6). `createSessionManager` keeps an app's
-  sessions on the server: the browser holds only a random id in a
-  `__Host-qauth-session` cookie, which changes at every sign-in, and the
+  sessions on the server: the browser holds only a random id in a cookie,
+  `__Host-qauth-session` by default, which changes at every sign-in, and the
   access, refresh and ID tokens stay in a store, in memory or on Redis (an
   ioredis-shaped `get` and `eval` suffice). A record names its issuer and
   client, so apps that share a store never touch each other's sessions.
   `getAccessToken` refreshes ahead of expiry, one refresh at a time per
   session, across instances too, and ends the session on `invalid_grant`.
-  `logout` revokes the refresh token, drops the session and redirects through
-  RP-initiated logout; `backchannelLogout` validates a logout token and ends
+  `logout` revokes the refresh token, drops the session and gives the
+  RP-initiated logout redirect; `backchannelLogout` validates a logout token and ends
   the sessions of its `sid`. `exchangeToken` runs RFC 8693 token exchange
   with typed errors, and `session.fetch` presents the session's token, as
   `Bearer` or, with the optional DPoP key per sign-in, as `DPoP`. The client
