@@ -242,7 +242,7 @@ file's `$id` is its URL. The envelope's own schema accepts an event of any type.
 | [`urn:qauth:event:user.agent_ownership_refused:v1-rc.0`](#useragent_ownership_refused-v1-rc0)           | user     | warning  | v0.2.0  |
 | [`urn:qauth:event:user.verified:v1-rc.0`](#userverified-v1-rc0)                                         | admin    | warning  | v0.2.3  |
 | [`urn:qauth:event:user.deleted:v1-rc.0`](#userdeleted-v1-rc0)                                           | admin    | warning  | v0.2.8  |
-| [`urn:qauth:event:user.unclaimed_ended:v1-rc.0`](#userunclaimed_ended-v1-rc0)                           | user     | warning  | v0.3.0  |
+| [`urn:qauth:event:user.unclaimed_ended:v1-rc.0`](#userunclaimed_ended-v1-rc0)                           | user     | warning  | v0.3.1  |
 | [`urn:qauth:event:authorization.completed:v1-rc.0`](#authorizationcompleted-v1-rc0)                     | user     | info     | v0.2.0  |
 | [`urn:qauth:event:authorization.failed:v1-rc.0`](#authorizationfailed-v1-rc0)                           | user     | warning  | v0.2.0  |
 | [`urn:qauth:event:step_up.required:v1-rc.0`](#step_uprequired-v1-rc0)                                   | user     | info     | v0.2.0  |
@@ -264,9 +264,9 @@ file's `$id` is its URL. The envelope's own schema accepts an event of any type.
 | [`urn:qauth:event:client.updated:v1-rc.0`](#clientupdated-v1-rc0)                                       | user     | info     | v0.2.0  |
 | [`urn:qauth:event:client.deleted:v1-rc.0`](#clientdeleted-v1-rc0)                                       | user     | info     | v0.2.0  |
 | [`urn:qauth:event:client.secret_rotated:v1-rc.0`](#clientsecret_rotated-v1-rc0)                         | user     | info     | v0.2.0  |
-| [`urn:qauth:event:client.secret_added:v1-rc.0`](#clientsecret_added-v1-rc0)                             | user     | info     | v0.3.0  |
-| [`urn:qauth:event:client.secret_retired:v1-rc.0`](#clientsecret_retired-v1-rc0)                         | user     | info     | v0.3.0  |
-| [`urn:qauth:event:client.access_revoked:v1-rc.0`](#clientaccess_revoked-v1-rc0)                         | user     | warning  | v0.3.0  |
+| [`urn:qauth:event:client.secret_added:v1-rc.0`](#clientsecret_added-v1-rc0)                             | user     | info     | v0.3.1  |
+| [`urn:qauth:event:client.secret_retired:v1-rc.0`](#clientsecret_retired-v1-rc0)                         | user     | info     | v0.3.1  |
+| [`urn:qauth:event:client.access_revoked:v1-rc.0`](#clientaccess_revoked-v1-rc0)                         | user     | warning  | v0.3.1  |
 | [`urn:qauth:event:client.suspended:v1-rc.0`](#clientsuspended-v1-rc0)                                   | admin    | warning  | v0.2.0  |
 | [`urn:qauth:event:client.suspension_lifted:v1-rc.0`](#clientsuspension_lifted-v1-rc0)                   | admin    | info     | v0.2.0  |
 | [`urn:qauth:event:client.first_party_changed:v1-rc.0`](#clientfirst_party_changed-v1-rc0)               | admin    | warning  | v0.2.0  |
@@ -759,7 +759,7 @@ An admin deleted an account, at once: the account and everything that hangs off 
 Someone proved the mailbox of an address in a registration or a password reset on the hosted pages, and the unclaimed account that held the address was ended: an account its password created, whose address nobody had proved and that no operator had verified. The account and everything keyed to it are gone, its credentials of every kind, recovery codes, consents, refresh tokens and sessions, and the clients and API keys it owned as a developer, each with a `client.deleted`; each client a session had signed in to with a registered `backchannel_logout_uri` was queued a logout token. The owner of the address had set a new password, which passed the realm’s policy, before the account was ended; the new account is then created under `successor`, with a `user.registered`, and a registration abandoned before the password ends nothing. The actor is the person who proved the mailbox, named by `successor`; the subject is the ended account.
 
 - Identifier: `urn:qauth:event:user.unclaimed_ended:v1-rc.0`
-- Category: `user` · Severity: `warning` · Since: v0.3.0
+- Category: `user` · Severity: `warning` · Since: v0.3.1
 - Subject: `user`, when known
 - Schema: [user.unclaimed_ended.v1-rc.0.json](/schemas/events/user.unclaimed_ended.v1-rc.0.json)
 - Security type · SSF: `https://schemas.openid.net/secevent/risc/event-type/account-purged` ([SSF events](/reference/ssf-events/))
@@ -1085,7 +1085,7 @@ A developer replaced a client's secret. The old secret stopped working.
 A developer or an admin added a secret to a client (#606). A client holds at most two: both authenticate it until one is retired, so the secret rotates with no downtime.
 
 - Identifier: `urn:qauth:event:client.secret_added:v1-rc.0`
-- Category: `user` · Severity: `info` · Since: v0.3.0
+- Category: `user` · Severity: `info` · Since: v0.3.1
 - Subject: `client`, when known
 - Schema: [client.secret_added.v1-rc.0.json](/schemas/events/client.secret_added.v1-rc.0.json)
 - Security type · SSF: `https://schemas.openid.net/secevent/caep/event-type/credential-change` ([SSF events](/reference/ssf-events/))
@@ -1099,7 +1099,7 @@ A developer or an admin added a secret to a client (#606). A client holds at mos
 A developer or an admin retired one of a client's secrets (#606). It stopped working; the client's other secret still authenticates it.
 
 - Identifier: `urn:qauth:event:client.secret_retired:v1-rc.0`
-- Category: `user` · Severity: `info` · Since: v0.3.0
+- Category: `user` · Severity: `info` · Since: v0.3.1
 - Subject: `client`, when known
 - Schema: [client.secret_retired.v1-rc.0.json](/schemas/events/client.secret_retired.v1-rc.0.json)
 - Security type · SSF: `https://schemas.openid.net/secevent/caep/event-type/credential-change` ([SSF events](/reference/ssf-events/))
@@ -1113,7 +1113,7 @@ A developer or an admin retired one of a client's secrets (#606). It stopped wor
 A developer or an admin revoked what users had granted a client, from the client's sessions screen (#625): one refresh family, one user's session with the client, or every refresh family and session of the client at once. The users stay signed in to QAuth and to every other client; each session that ended for the client also wrote it a `user.client_session_ended` when it has a `backchannel_logout_uri`.
 
 - Identifier: `urn:qauth:event:client.access_revoked:v1-rc.0`
-- Category: `user` · Severity: `warning` · Since: v0.3.0
+- Category: `user` · Severity: `warning` · Since: v0.3.1
 - Subject: `client`, when known
 - Schema: [client.access_revoked.v1-rc.0.json](/schemas/events/client.access_revoked.v1-rc.0.json)
 - Security type · SSF: none ([SSF events](/reference/ssf-events/))
