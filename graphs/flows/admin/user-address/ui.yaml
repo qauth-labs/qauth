@@ -80,13 +80,13 @@ nodes:
     role: heading
     text: { key: UserAddress.heading }
     in: [tabShown, addressRefused, reviewing, steppingUp, notMade, accountMoved, addressChanged]
-    source: apps/admin-console/src/components/user-credentials.tsx:743
+    source: apps/admin-console/src/components/user-credentials.tsx:744
   addressBody:
     type: text
     component: Text
     text: { oneOf: [UserAddress.bodyPassword, UserAddress.bodyContact] }
     in: [tabShown, addressRefused, reviewing, steppingUp, notMade, accountMoved, addressChanged]
-    source: apps/admin-console/src/components/user-credentials.tsx:746
+    source: apps/admin-console/src/components/user-credentials.tsx:747
   addressField:
     type: field
     component: TextField
@@ -95,14 +95,14 @@ nodes:
     value: { literal: '' }
     when: "kind == 'person'"
     in: [tabShown, addressRefused, reviewing, steppingUp, notMade, accountMoved, addressChanged]
-    source: apps/admin-console/src/components/user-credentials.tsx:754
+    source: apps/admin-console/src/components/user-credentials.tsx:755
   # Why the address is refused: no address, or the account's own.
   addressError:
     type: text
     component: Text
     text: { oneOf: [UserAddress.invalid, UserAddress.same] }
     in: [addressRefused]
-    source: apps/admin-console/src/components/user-credentials.tsx:766
+    source: apps/admin-console/src/components/user-credentials.tsx:767
   # Disabled while a review is open, while the page holds no current version, and while the field is empty.
   reviewButton:
     type: action
@@ -116,7 +116,7 @@ nodes:
     in: [tabShown, addressRefused, reviewing, steppingUp, notMade, accountMoved, addressChanged]
     disabledIn: [reviewing, steppingUp, notMade, accountMoved]
     disabledWhen: "version == 'none'"
-    source: apps/admin-console/src/components/user-credentials.tsx:772
+    source: apps/admin-console/src/components/user-credentials.tsx:773
 
   # The review: what the change does, its diff, then the step-up (flows/admin/settings-change/ui.yaml).
   reviewHeading:

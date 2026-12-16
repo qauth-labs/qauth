@@ -30,6 +30,7 @@ samples:
   time: 'March 9, 2026 at 10:00 AM'
   label: oidc_acme
   subject: grace@acme.example
+  issuer: https://idp.acme.example
   reason: denied
   errorCode: conflict
 
@@ -202,7 +203,8 @@ nodes:
     component: Button
     role: button
     intent: confirm
-    name: { key: UserCredentialRemove.unlinkSubjectLabel, params: { subject: subject } }
+    name:
+      { key: UserCredentialRemove.unlinkSubjectLabel, params: { subject: subject, issuer: issuer } }
     text: { key: UserCredentialRemove.unlink }
     emits: UNLINK_SUBJECT
     when: "kind == 'person'"
@@ -218,7 +220,7 @@ nodes:
     role: alertdialog
     name: { labelledBy: confirmTitle }
     in: [confirming]
-    source: apps/admin-console/src/components/user-credentials.tsx:920
+    source: apps/admin-console/src/components/user-credentials.tsx:921
   confirmTitle:
     type: text
     component: Heading
@@ -235,7 +237,7 @@ nodes:
           ],
       }
     in: [confirming]
-    source: apps/admin-console/src/components/user-credentials.tsx:922
+    source: apps/admin-console/src/components/user-credentials.tsx:923
   confirmBody:
     type: text
     component: Text
@@ -251,7 +253,7 @@ nodes:
           ],
       }
     in: [confirming]
-    source: apps/admin-console/src/components/user-credentials.tsx:935
+    source: apps/admin-console/src/components/user-credentials.tsx:936
   cancelButton:
     type: action
     component: Button
@@ -261,7 +263,7 @@ nodes:
     text: { key: UserCredentialRemove.cancel }
     emits: CANCEL
     in: [confirming]
-    source: apps/admin-console/src/components/user-credentials.tsx:926
+    source: apps/admin-console/src/components/user-credentials.tsx:927
   confirmButton:
     type: action
     component: Button
@@ -272,7 +274,7 @@ nodes:
     text: { oneOf: [UserCredentialRemove.remove, UserCredentialRemove.unlink] }
     emits: CONFIRM
     in: [confirming]
-    source: apps/admin-console/src/components/user-credentials.tsx:929
+    source: apps/admin-console/src/components/user-credentials.tsx:930
 
   # The review: what the removal does, its diff, then the step-up (flows/admin/settings-change/ui.yaml).
   reviewHeading:

@@ -522,6 +522,7 @@ export function CredentialsTab({
                     onClick={() => removeCredential(credential)}
                     aria-label={t('admin.users.credentials.subject.unlink-label', {
                       subject: credential.identifier ?? '',
+                      issuer: enterpriseIssuer(credential.type) ?? credential.type,
                     })}
                   >
                     {t('admin.users.credentials.unlink')}

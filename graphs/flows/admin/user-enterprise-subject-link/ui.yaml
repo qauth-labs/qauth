@@ -94,7 +94,7 @@ nodes:
     text: { key: UserEnterpriseSubjectLink.invitationOpen }
     when: "kind == 'person' and invitation == 'open'"
     in: [tabShown]
-    source: apps/admin-console/src/components/user-credentials.tsx:535
+    source: apps/admin-console/src/components/user-credentials.tsx:536
   # The form, on a person's account.
   formHeading:
     type: text
@@ -103,7 +103,7 @@ nodes:
     text: { key: UserEnterpriseSubjectLink.formHeading }
     when: "kind == 'person' and invitation == 'closed'"
     in: [tabShown, formRefused, reviewing, steppingUp, notMade, accountMoved, subjectLinked]
-    source: apps/admin-console/src/components/user-credentials.tsx:822
+    source: apps/admin-console/src/components/user-credentials.tsx:823
   issuerField:
     type: field
     component: TextField
@@ -112,14 +112,14 @@ nodes:
     value: { literal: '' }
     when: "kind == 'person' and invitation == 'closed'"
     in: [tabShown, formRefused, reviewing, steppingUp, notMade, accountMoved, subjectLinked]
-    source: apps/admin-console/src/components/user-credentials.tsx:826
+    source: apps/admin-console/src/components/user-credentials.tsx:827
   issuerHelp:
     type: text
     component: Text
     text: { key: UserEnterpriseSubjectLink.issuerHelp }
     when: "kind == 'person' and invitation == 'closed'"
     in: [tabShown, formRefused, reviewing, steppingUp, notMade, accountMoved, subjectLinked]
-    source: apps/admin-console/src/components/user-credentials.tsx:845
+    source: apps/admin-console/src/components/user-credentials.tsx:846
   subjectField:
     type: field
     component: TextField
@@ -128,7 +128,7 @@ nodes:
     value: { literal: '' }
     when: "kind == 'person' and invitation == 'closed'"
     in: [tabShown, formRefused, reviewing, steppingUp, notMade, accountMoved, subjectLinked]
-    source: apps/admin-console/src/components/user-credentials.tsx:850
+    source: apps/admin-console/src/components/user-credentials.tsx:851
   # Why the link is refused, under the field it names: the issuer is no URL, or the subject is not one line of 255
   # characters at most.
   issuerError:
@@ -137,14 +137,14 @@ nodes:
     text: { key: UserEnterpriseSubjectLink.issuerInvalid }
     when: "issuer == 'invalid'"
     in: [formRefused]
-    source: apps/admin-console/src/components/user-credentials.tsx:840
+    source: apps/admin-console/src/components/user-credentials.tsx:841
   subjectError:
     type: text
     component: Text
     text: { key: UserEnterpriseSubjectLink.subjectInvalid }
     when: "subject == 'invalid'"
     in: [formRefused]
-    source: apps/admin-console/src/components/user-credentials.tsx:861
+    source: apps/admin-console/src/components/user-credentials.tsx:862
   # Disabled while a review is open, while the page holds no current version, and while a field is empty.
   reviewButton:
     type: action
@@ -158,7 +158,7 @@ nodes:
     in: [tabShown, formRefused, reviewing, steppingUp, notMade, accountMoved, subjectLinked]
     disabledIn: [reviewing, steppingUp, notMade, accountMoved]
     disabledWhen: "version == 'none'"
-    source: apps/admin-console/src/components/user-credentials.tsx:867
+    source: apps/admin-console/src/components/user-credentials.tsx:868
 
   # The review: what the link does, its diff, then the step-up (flows/admin/settings-change/ui.yaml).
   reviewHeading:

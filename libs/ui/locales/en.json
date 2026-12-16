@@ -3908,8 +3908,8 @@
     "description": "The label of an enterprise subject in a diff."
   },
   "admin.users.credentials.subject.unlink-label": {
-    "message": "Unlink the enterprise subject {subject}",
-    "description": "The accessible name of the button that unlinks an enterprise subject. {subject} is the subject."
+    "message": "Unlink the enterprise subject {subject} of {issuer}",
+    "description": "The accessible name of the button that unlinks an enterprise subject. {subject} is the subject, {issuer} its identity provider's issuer, so that two subjects of the same name read apart."
   },
   "admin.users.credentials.subject.confirm-title": {
     "message": "Unlink this enterprise subject?",
