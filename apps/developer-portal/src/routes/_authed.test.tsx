@@ -14,19 +14,13 @@ vi.mock('../server/actions/current-user', () => ({
   currentUserFn: vi.fn(),
 }));
 
-vi.mock('../server/actions/logout', () => ({
-  logoutFn: vi.fn(),
-}));
-
 vi.mock('@tanstack/react-router', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@tanstack/react-router')>();
   return {
     ...actual,
     redirect: mockRedirect,
-    // useRouter is mocked for the component's direct useRouter() call (navigate).
     // Route.useRouteContext() goes through the internal ./useRouter.js which reads React context
     // — that is provided by RouterContextProvider below.
-    useRouter: vi.fn(() => ({ navigate: vi.fn() })),
     Outlet: () => null,
     // The header gained navigation links in #366. A real `Link` calls
     // `router.buildLocation()`, which `fakeRouter` below deliberately does not
@@ -98,6 +92,16 @@ describe('AuthedLayout component', () => {
     expect(html).toContain('QAuth Developer Portal');
     expect(html).toContain('dev@example.com');
     expect(html).toContain('Log out');
+  });
+
+  it('signs out with a form post to the server route, not from browser code (#710)', () => {
+    const html = renderToString(
+      <RouterContextProvider router={fakeRouter}>
+        <PageComponent />
+      </RouterContextProvider>
+    );
+    expect(html).toContain('action="/auth/logout"');
+    expect(html).toContain('method="post"');
   });
 
   it('renders navigation to clients and the consent screen (#366)', () => {

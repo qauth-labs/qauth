@@ -785,10 +785,8 @@ describe('the developer portal, end to end (#625, real containers)', () => {
   async function portalClient(): Promise<PortalClient> {
     saved = {
       AUTH_SERVER_URL: process.env['AUTH_SERVER_URL'],
-      PORTAL_SESSION_SECRET: process.env['PORTAL_SESSION_SECRET'],
     };
     process.env['AUTH_SERVER_URL'] = origin;
-    process.env['PORTAL_SESSION_SECRET'] = 'portal-e2e-session-secret-of-32-characters';
     const path = join(
       REPO_ROOT,
       'apps',
@@ -807,11 +805,14 @@ describe('the developer portal, end to end (#625, real containers)', () => {
     const portal = await portalClient();
     const email = `sessions-${Date.now()}@example.com`;
     const owner = await registerPasswordAccount(app(), email);
-    const login = (await portal['login'](email, E2E_PASSWORD)) as PortalResult<{
-      access_token: string;
-    }>;
-    expect(login.ok, JSON.stringify(login.error)).toBe(true);
-    const token = login.data?.access_token as string;
+    // A developer token, as the portal's session holds one.
+    const login = await app().inject({
+      method: 'POST',
+      url: '/auth/login',
+      payload: { email, password: E2E_PASSWORD },
+    });
+    expect(login.statusCode, login.body).toBe(200);
+    const token = login.json<{ access_token: string }>().access_token;
     const reports = await client(owner);
     const first = await account({ firstName: 'Ada' });
     const second = await account();

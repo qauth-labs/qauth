@@ -45,6 +45,20 @@ export const REMOVED_CONFIG_KEYS: readonly RemovedConfigKey[] = Object.freeze([
     replacement:
       "A hybrid token's ML-DSA-65 signature reaches a verifier through every way at once, and no setting chooses among them: introspection returns it as pqc_signature, and GET /pqc/signature on the realm's issuer serves it by the digest of the token's JWS Signing Input (ADR-022).",
   },
+  {
+    // #710 (ADR-019 Decision 3): the portal keeps its sessions on its server,
+    // and its cookie carries a session id, signed by nothing.
+    name: 'PORTAL_SESSION_SECRET',
+    removedIn: '0.3.1',
+    replacement:
+      'The developer portal keeps its sessions on its own server and its cookie holds a session id alone, so no secret signs it; the portal signs in as the system client with PORTAL_ISSUER, PORTAL_CLIENT_ID, PORTAL_CLIENT_KEY_FILE and PORTAL_URL.',
+  },
+  {
+    name: 'PORTAL_SESSION_TTL',
+    removedIn: '0.3.1',
+    replacement:
+      "A developer portal session lasts eight hours at most and no setting changes it, while the access token inside it is refreshed on the portal's server as it falls due.",
+  },
 ]);
 
 /**

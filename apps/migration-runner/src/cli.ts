@@ -97,11 +97,13 @@ export const RUNNER_USAGE =
   "       With SYSTEM_CLIENT_REDIRECT_URI set (the developer portal's callback), a run also\n" +
   '       provisions the system client once the migrations are applied: private_key_jwt\n' +
   "       with the portal's public keys, SYSTEM_CLIENT_JWKS_URI or SYSTEM_CLIENT_JWKS (one\n" +
-  '       of them), the first-party profile web_redirect and that callback. SYSTEM_CLIENT_ID\n' +
-  '       (default system) and DEFAULT_REALM_NAME (default master) name the row, as on the\n' +
-  '       auth server. A realm the auth server has not created yet is reported and\n' +
-  '       skipped. Exits 4 when the migrations are applied but the system client could\n' +
-  '       not be provisioned.\n' +
+  "       of them), the first-party profile web_redirect, that callback, the portal's\n" +
+  "       sign-in page on the callback's origin as the post-logout redirect URI, and the\n" +
+  "       developer API's audience and scopes. SYSTEM_CLIENT_ID (default system) and\n" +
+  '       DEFAULT_REALM_NAME (default master) name the row, as on the auth server. A realm\n' +
+  '       the auth server has not created yet is reported and skipped.\n' +
+  '       Exits 4 when the migrations are applied but the system client could not be\n' +
+  '       provisioned.\n' +
   '\n' +
   '       With ACCOUNT_CONSOLE_CLIENT_JWKS_URI or ACCOUNT_CONSOLE_CLIENT_JWKS set (one of them,\n' +
   "       the account console's public keys), a run also provisions the account console's\n" +

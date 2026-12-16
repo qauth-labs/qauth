@@ -3,102 +3,123 @@ title: Portal guide
 description: The developer portal's session model, required environment variables, and every flow it implements, each traced to its route and server action.
 sidebar:
   order: 1
-lastVerified: '2026-12-14'
+lastVerified: '2026-12-15'
 ---
 
 `apps/developer-portal` (Nx project `developer-portal`) is a TanStack Start + React 19
-application. It is where a developer registers an account, verifies their email, logs in, and
+application. It is where a developer registers an account, verifies their email, signs in, and
 manages the OAuth clients they use against the auth-server. This page describes what is in the
 tree today; there is no prior prose on this app to lean on, so every claim below is traced to a
 file.
 
 ## The session model
 
-The portal owns its own session — it does not reuse the auth-server's hosted-UI session cookie
-(see [the consents page](#the-consents-page) below, where that distinction used to break a page). The session lives in an `HttpOnly`, signed, `__Host-` prefixed cookie,
-and the property worth understanding before extending this app is that **tokens never reach the
-browser**: every call to the auth-server is made from a TanStack Start server function, running
-on the server, and the browser only ever holds the signed cookie.
+The portal signs developers in through its realm's `/oauth/authorize`, as the system client
+(#710; ADR-017 phase F0 and Decision 12). The system client is a `private_key_jwt` client with
+the `web_redirect` first-party profile, so the realm shows no consent screen for it. The portal
+is a backend for frontend (ADR-019 Decision 3): **the access and refresh tokens never reach the
+browser**. They stay in the portal server's session store, and the browser holds only an HttpOnly
+cookie with a session id. The ID token passes through the browser once, as the `id_token_hint` of
+the sign-out redirect to the realm's end-session endpoint, in a `Location` header no page script
+reads. The flow is
+`@qauth-labs/node`'s (`apps/developer-portal/src/server/portal-auth.ts:218`,
+`createPortalAuth`):
 
-- **Cookie name**: `__Host-qauth_portal_session`
-  (`apps/developer-portal/src/server/session-cookie.ts:5`).
-- **Payload**: `{ accessToken, refreshToken, expiresAt }`
-  (`apps/developer-portal/src/server/session-cookie.ts:7`, the `PortalSessionPayload` interface).
-- **Signing**: HMAC-SHA256 over the base64url-encoded payload, compared with `timingSafeEqual`
-  on verification — `createHmac('sha256', secret).update(value).digest('base64url')`
-  (`apps/developer-portal/src/server/session-cookie.ts:25`) and the constant-time comparison at
-  `apps/developer-portal/src/server/session-cookie.ts:45`. The signature is not encryption: the
-  payload is base64url, not encrypted, so it is unreadable-by-accident but not confidential
-  against anyone who can read the cookie value directly (nobody but the browser and the portal's
-  own server should be able to).
-- **Cookie attributes**: `Path=/`, `HttpOnly`, `Secure`, `SameSite=Lax`, and
-  `Max-Age=<PORTAL_SESSION_TTL>`, set in `setSessionCookieHeader`
-  (`apps/developer-portal/src/server/session-cookie.ts:61`, the `Max-Age` line itself is
-  `apps/developer-portal/src/server/session-cookie.ts:69`).
-  `Secure` is always emitted regardless of environment — the code comment at
-  `apps/developer-portal/src/server/session-cookie.ts:56` notes that the `__Host-` prefix
-  requires it per RFC 6265bis §4.1.3.2, and browsers reject the `Set-Cookie` header outright
-  without it, even on `localhost`. Developing over plain HTTP therefore requires looping back
-  through `localhost` (which browsers treat as a secure context) or a TLS-terminating proxy.
-- **TTL**: `PORTAL_SESSION_TTL`, an environment variable defaulting to `900` seconds
-  (`apps/developer-portal/src/server/config.ts:3`) — this is the cookie's `Max-Age`, i.e. how
-  long the browser keeps the cookie at all.
+- **Start** (`GET /auth/login`, `apps/developer-portal/src/routes/auth/login.ts`): the server
+  sends the browser to the `authorization_endpoint` of the realm's discovery document, with PKCE
+  (S256), `state` and `nonce` (`apps/developer-portal/src/server/portal-auth.ts:266`). It asks
+  for `openid`, `email` and both developer scopes, and no `resource`, so the token's audience is
+  the system client's own: the developer API's. A short-lived login cookie, `__Host-qauth-login`,
+  carries what the callback needs. One address may start twenty sign-ins a minute; more get `429`.
+- **Callback** (`GET /auth/callback`): the server checks `state` and the `iss` of the response,
+  redeems the code at `/oauth/token` with a client assertion signed by the portal's client key,
+  and checks the ID token and its `nonce`
+  (`apps/developer-portal/src/server/portal-auth.ts:281`). It then starts a session
+  (`apps/developer-portal/src/server/portal-auth.ts:297`), ending the one the browser held
+  before, and sends the browser to where the sign-in started (`/dashboard` by default; only a
+  path of the portal is followed). A callback that fails sends the browser to
+  `/login?failed=true`.
+- **The cookie**: `__Host-qauth_portal_session`
+  (`apps/developer-portal/src/server/portal-auth.ts:65`), `Path=/`, `HttpOnly`, `Secure`,
+  `SameSite=Lax`. Its value is the session id, 32 random bytes in base64url, and nothing else.
+  On a loopback URL over plain `http` (development), the cookie is `qauth_portal_session`,
+  without `Secure`. The session lasts 8 hours at most
+  (`apps/developer-portal/src/server/portal-auth.ts:75`).
+- **The access token**: a server function takes it from the session
+  (`apps/developer-portal/src/server/actions/session.server.ts:14`). When it is due, the server
+  refreshes it with a client assertion; one refresh runs at a time per session. When the realm
+  refuses the refresh (the refresh token was revoked, the browser session behind it ended), the
+  session ends, and the next page goes to `/login`.
+- **Sign-out** (`POST /auth/logout`, a form in the signed-in header): only a same-origin post is
+  taken (`apps/developer-portal/src/server/portal-auth.ts:304`); any other gets `403`. The
+  server revokes the refresh token at `/oauth/revoke` with a client assertion, drops the session,
+  clears the cookie, and sends the browser to the realm's end-session endpoint with the ID token
+  as `id_token_hint` (`apps/developer-portal/src/server/portal-auth.ts:325`). The realm ends its
+  own session there at once and sends the browser back to `/login`, so the next sign-in asks for
+  the password again. A sign-out with no session left in the portal (it lapsed, or the portal
+  restarted) still sends the browser to the end-session endpoint, without a hint: the realm asks
+  it to confirm, then ends its sign-in. A session store that cannot be read fails the sign-out
+  rather than clearing the cookie.
 
-That TTL is a separate number from the `expiresAt` field inside the payload. `expiresAt` is
-computed at login as `Date.now() + result.data.expires_in * 1000`
-(`apps/developer-portal/src/server/actions/login.server.ts:16`) — the auth-server's own access
-token lifetime, not `PORTAL_SESSION_TTL`. Every server function that needs the current user reads
-the cookie and separately checks `Date.now() >= session.expiresAt`
-(e.g. `apps/developer-portal/src/server/actions/current-user.server.ts:14`) before trusting the
-access token inside it, so a cookie that outlives the token it carries is still treated as
-expired.
+The session store is in memory. A restart signs every developer out, and a portal of more than
+one instance needs sticky sessions.
 
-The payload also carries a `refreshToken`, but nothing in the portal currently reads it back out
-to refresh an expired access token. The comment directly above that expiry check says so:
-
-> Refresh-token rotation lives in Phase 2.x; for now an expired session bounces the user to
-> `/login`.
-> — `apps/developer-portal/src/server/actions/current-user.server.ts:12`
-
-So today, once `expiresAt` passes, the developer is signed out and has to log in again — the
-stored `refreshToken` is inert.
-
-**Login** (`apps/developer-portal/src/server/actions/login.server.ts`) calls
-`authServerClient.login` (`apps/developer-portal/src/server/actions/login.server.ts:13`), a JSON
-`fetch` to the auth-server's `/auth/login`, and on success sets the session cookie via
-`setSessionCookieHeader` (`apps/developer-portal/src/server/actions/login.server.ts:20`).
-**Logout** (`apps/developer-portal/src/server/actions/logout.server.ts`) reads the current
-session, calls the auth-server's `/auth/logout` with the access token
-(`apps/developer-portal/src/server/actions/logout.server.ts:11`), and always clears the cookie
-(`apps/developer-portal/src/server/actions/logout.server.ts:14`) — even if the upstream call
-fails, the developer's browser stops holding a session.
-
-Every route under `_authed` (`apps/developer-portal/src/routes/_authed.tsx`) gates on this same
-cookie: `beforeLoad` calls `currentUserFn` and redirects to `/login` when it returns `null`
+Every route under `_authed` (`apps/developer-portal/src/routes/_authed.tsx`) gates on this
+session: `beforeLoad` calls `currentUserFn`, which asks the realm's userinfo with the session's
+access token, and redirects to `/login` when it returns `null`
 (`apps/developer-portal/src/routes/_authed.tsx:9`).
+
+### The start-up check
+
+With sign-in set up, the portal checks the system client's row before it listens
+(`apps/developer-portal/src/node-entry.ts:77`; `checkClientRow` at
+`apps/developer-portal/src/server/portal-auth.ts:346`). It reads the realm's discovery document,
+which must name a revocation and an end-session endpoint, and then revokes a random token with a
+client assertion. The realm answers `200` for a token it does not know, and `invalid_client` when
+the row does not take the portal's key: another key, another authentication method, or no such
+client. Last, it asks the authorization endpoint for a sign-in to its callback,
+`<PORTAL_URL>/auth/callback`, with `prompt=none` and no browser session: the realm checks the
+client, the redirect URI and the grant before it looks for a person, and answers a request it
+takes with `login_required` on the callback. On `invalid_client`, or on any other answer to the
+sign-in request (a callback the row does not list, for one), the portal logs why and exits. A
+realm it cannot reach yet, or that answers `429` or a `5xx`, is retried every 2 seconds for a
+minute (`apps/developer-portal/src/server/startup-check.ts:25`). The check proves the row is a
+`private_key_jwt` client that holds the portal's public key and lists its callback. It cannot see
+the row's scopes, which the realm reads only once a person is signed in, or its first-party
+profile; the migration runner sets both (`web_redirect`), and a row without the profile shows the
+consent screen at sign-in.
 
 ## Environment variables
 
-Four environment variables are required or configurable server-side
-(`apps/developer-portal/src/server/config.ts`; `PORTAL_TRUST_PROXY` in
+The portal's server reads these (`apps/developer-portal/src/server/config.ts`, the sign-in
+settings in `apps/developer-portal/src/server/settings.ts`, `PORTAL_TRUST_PROXY` in
 `apps/developer-portal/src/server/trust-proxy.ts`):
 
-| Variable                | Required | Default | What it does                                                                                                                                                                                                                               |
-| ----------------------- | -------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `AUTH_SERVER_URL`       | Yes      | —       | Base URL of the auth-server the portal's server functions call. Read at `apps/developer-portal/src/server/config.ts:1`.                                                                                                                    |
-| `PORTAL_SESSION_SECRET` | Yes      | —       | HMAC-SHA256 key used to sign and verify the session cookie. Read at `apps/developer-portal/src/server/config.ts:2`.                                                                                                                        |
-| `PORTAL_SESSION_TTL`    | No       | `900`   | Session cookie `Max-Age` in seconds. Parsed at `apps/developer-portal/src/server/config.ts:3`.                                                                                                                                             |
-| `PORTAL_TRUST_PROXY`    | No       | —       | Proxy addresses (single IPs, comma-separated) allowed to report the client address. Parsed at `apps/developer-portal/src/server/trust-proxy.ts`; an invalid value stops the server at startup (`apps/developer-portal/src/node-entry.ts`). |
+| Variable                 | Required | Default  | What it does                                                                                                                                                                                                                               |
+| ------------------------ | -------- | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `AUTH_SERVER_URL`        | Yes      | —        | Base URL of the auth-server the portal's server functions call. Read at `apps/developer-portal/src/server/config.ts:1`.                                                                                                                    |
+| `PORTAL_ISSUER`          | Sign-in  | —        | The issuer of the realm the system client is in, exactly as its discovery document names it: `https`, or `http` on a loopback host.                                                                                                        |
+| `PORTAL_CLIENT_KEY_FILE` | Sign-in  | —        | The file holding the system client's private JWK, with its `alg`. The realm holds the public half.                                                                                                                                         |
+| `PORTAL_URL`             | Sign-in  | —        | The portal's public origin, with no path: the callback is `<origin>/auth/callback`, and a sign-out returns to `<origin>/login`.                                                                                                            |
+| `PORTAL_CLIENT_ID`       | No       | `system` | The system client's `client_id`: the auth server's `SYSTEM_CLIENT_ID`.                                                                                                                                                                     |
+| `PORTAL_TRUST_PROXY`     | No       | —        | Proxy addresses (single IPs, comma-separated) allowed to report the client address. Parsed at `apps/developer-portal/src/server/trust-proxy.ts`; an invalid value stops the server at startup (`apps/developer-portal/src/node-entry.ts`). |
 
-`AUTH_SERVER_URL` and `PORTAL_SESSION_SECRET` are enforced at startup: `config.ts` throws if
-either is missing, but only when running server-side (`import.meta.env.SSR`,
-`apps/developer-portal/src/server/config.ts:9`) — the comment there explains why: this
-module can be pulled into a client bundle chunk via the server actions, where `process.env` is
-always empty, so the check is scoped to avoid a false failure in the browser.
+`AUTH_SERVER_URL` is enforced at startup: `config.ts` throws if it is missing, but only when
+running server-side (`import.meta.env.SSR`) — this module can be pulled into a client bundle
+chunk via the server actions, where `process.env` is always empty, so the check is scoped to
+avoid a false failure in the browser.
+
+The three sign-in variables go together, all or none
+(`apps/developer-portal/src/server/settings.ts:161`). With none, the portal starts with sign-in
+not set up: its sign-in page says so, and `/auth/login` answers `404`. Some but not all, or a key
+file that holds no private key or no `alg`, stops the server at startup. The migration runner
+provisions the system client the portal signs in as (`SYSTEM_CLIENT_REDIRECT_URI` with
+`SYSTEM_CLIENT_JWKS` or `SYSTEM_CLIENT_JWKS_URI`): the callback, the sign-out page of each
+callback's origin, the developer API's audience and the portal's scopes.
 
 ## Flows
 
-### Register → verify → login → logout
+### Register → verify → sign in → sign out
 
 - **Register** (`/register`, `apps/developer-portal/src/routes/register.tsx`) submits email and
   password through `registerFn` → `registerHandler`
@@ -116,19 +137,15 @@ always empty, so the check is scoped to avoid a false failure in the browser.
   the registrant, so the owner of an address cannot verify an account someone else registered
   with it by following the link. The page does not verify on load, so a link scanner or a
   prefetch cannot either. A wrong password keeps the form open, and the token is not consumed.
-- **Login** (`/login`, `apps/developer-portal/src/routes/login.tsx`) — see the session model
-  above. On failure the page always shows the same generic "Invalid email or password" message
-  regardless of the underlying error code, an explicit anti-enumeration choice
-  (`apps/developer-portal/src/routes/login.tsx:43`). The message also asks a developer who has
-  just signed up to confirm the address first: while the realm requires verified accounts
-  (`accounts.requireVerifiedAccount`, the default) the auth-server refuses an unverified account with the same `401` as a wrong password. The page
-  also has a "Forgot password? Coming soon." line
-  (`apps/developer-portal/src/routes/login.tsx:79`) — there is no
-  password-reset endpoint anywhere in `apps/auth-server`, so that line is accurate as written,
-  not a stale claim.
-- **Logout** is a button in the authed layout's header
-  (`apps/developer-portal/src/routes/_authed.tsx:35`) that calls `logoutFn` and navigates
-  to `/login`.
+- **Sign in** (`/login`, `apps/developer-portal/src/routes/login.tsx`) — see the session model
+  above. The page has one button, a form that starts the sign-in at `/auth/login`
+  (`apps/developer-portal/src/routes/login.tsx:62`); the realm's own sign-in page takes the
+  password. After a sign-in that did not finish, the page says so without saying why. While the
+  realm requires verified accounts (`accounts.requireVerifiedAccount`, the default), it refuses an
+  unverified account at its own sign-in page. The "Create account" link to `/register` stays until
+  the realm hosts sign-up (`apps/developer-portal/src/routes/login.tsx:74`).
+- **Sign out** is a form in the authed layout's header
+  (`apps/developer-portal/src/routes/_authed.tsx:55`) that posts to `/auth/logout`.
 
 ### OAuth client management
 
@@ -272,9 +289,9 @@ line labelled as declared (`apps/developer-portal/src/components/consent-client.
 the developer API's `client` member; the page computes none of it.
 
 It reaches the auth-server the same way every other authenticated page does: through TanStack
-Start server functions (`apps/developer-portal/src/server/actions/consents.server.ts`), which read
-the developer's access token from the signed, HttpOnly `__Host-qauth_portal_session` cookie and
-attach it as `Authorization: Bearer <token>`. No token or session cookie reaches the browser, and
+Start server functions (`apps/developer-portal/src/server/actions/consents.server.ts`), which take
+the developer's access token from the server-side session that the HttpOnly
+`__Host-qauth_portal_session` cookie names, and attach it as `Authorization: Bearer <token>`. No token reaches the page, the session cookie is HttpOnly, and
 the page sits under the `_authed` layout, so an anonymous visitor is redirected to `/login` rather
 than shown a network `401`.
 
@@ -304,7 +321,7 @@ the account console ships (v0.4).
 > straight from the browser with `credentials: 'include'`, expecting the auth-server's
 > `__Host-qauth_session` cookie. Three independent blockers made that impossible for a
 > portal-authenticated developer: that cookie is set only by the auth-server's own `POST /ui/login`
-> (`apps/auth-server/src/app/routes/ui/login.ts:449`), which the portal's login flow never visits;
+> (`apps/auth-server/src/app/routes/ui/login.ts:449`), which the portal's login flow did not visit then;
 > it is `SameSite=Lax` (`apps/auth-server/src/app/helpers/session-cookie.ts:371`), so it is
 > withheld from cross-site `fetch()` subresource requests whatever `credentials: 'include'` says;
 > and CORS `origin` resolves to `false` in production unless an operator sets `CORS_ORIGIN`

@@ -1178,10 +1178,8 @@ describe('the account and developer APIs under versioned prefixes (#524, real co
     async function portalClient(): Promise<PortalClient> {
       saved = {
         AUTH_SERVER_URL: process.env['AUTH_SERVER_URL'],
-        PORTAL_SESSION_SECRET: process.env['PORTAL_SESSION_SECRET'],
       };
       process.env['AUTH_SERVER_URL'] = origin;
-      process.env['PORTAL_SESSION_SECRET'] = 'portal-e2e-session-secret-of-32-characters';
       const path = join(
         REPO_ROOT,
         'apps',
@@ -1196,10 +1194,12 @@ describe('the account and developer APIs under versioned prefixes (#524, real co
       return module.authServerClient;
     }
 
-    it('signs in, manages a client, its keys and a consent, and signs out, never calling /api', async () => {
+    it('manages a client, its keys and a consent with a developer token, never calling /api', async () => {
       const portal = await portalClient();
-      const email = `portal-${Date.now()}@example.com`;
-      const userId = await registerPasswordAccount(app(), email);
+      // The portal signs in through /oauth/authorize now
+      // (`developer-portal-sign-in.integration.test.ts`); its session holds a
+      // developer token like this one.
+      const { userId, token } = await developer();
       const requested: string[] = [];
       const realFetch = globalThis.fetch;
       globalThis.fetch = (input: Parameters<typeof fetch>[0], init?: RequestInit) => {
@@ -1207,11 +1207,6 @@ describe('the account and developer APIs under versioned prefixes (#524, real co
         return realFetch(input, init);
       };
       try {
-        const login = (await portal['login'](email, E2E_PASSWORD)) as PortalResult<{
-          access_token: string;
-        }>;
-        expect(login.ok).toBe(true);
-        const token = login.data?.access_token as string;
         expect((await portal['userinfo'](token)).ok).toBe(true);
 
         const created = (await portal['createClient'](token, {
@@ -1286,11 +1281,6 @@ describe('the account and developer APIs under versioned prefixes (#524, real co
 
         expect((await portal['deleteClient'](token, id)).ok).toBe(true);
         expect((await portal['getClient'](token, id)).error).toMatchObject({ code: 'NOT_FOUND' });
-
-        expect((await portal['logout'](token)).ok).toBe(true);
-        expect((await portal['listClients'](token)).error).toMatchObject({
-          code: 'UNAUTHENTICATED',
-        });
       } finally {
         globalThis.fetch = realFetch;
       }

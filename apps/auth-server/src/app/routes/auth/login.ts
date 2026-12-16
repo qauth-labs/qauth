@@ -314,9 +314,9 @@ export default async function (fastify: FastifyInstance) {
           amr: null,
           upstream: null,
           expiresAt: refreshExpiresAt,
-          // No scope, not even the developer API's (#933): the system client's
-          // row lists none, so a refresh could not carry them, and the portal
-          // never redeems this token (`SYSTEM_CLIENT_SCOPES`).
+          // No scope, not even the developer API's (#933): an unprovisioned row
+          // lists none, so a refresh could not carry them, and the portal signs
+          // in at `/oauth/authorize` (#710), never redeeming this token.
           scopes: [],
         });
 

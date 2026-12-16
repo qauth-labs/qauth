@@ -18,7 +18,7 @@ QAuth uses Docker Compose to orchestrate the following services:
 | **redis**            | `redis:7-alpine`     | Session cache and rate limiting                          |
 | **migration-runner** | Custom               | Applies the pending database migrations, then exits      |
 | **auth-server**      | Custom               | Main authentication API server                           |
-| **developer-portal** | Custom               | TanStack Start web UI for registration/login/consents    |
+| **developer-portal** | Custom               | TanStack Start web UI for registration/sign-in/consents  |
 
 Compose builds the three custom images from source. Each release also
 publishes the `migration-runner` and `auth-server` images, signed and
@@ -260,10 +260,13 @@ migration runner, and every run provisions it once the migrations are applied:
   alone. A key variable set without it, or the callback without exactly one key
   variable, is a usage error (exit `2`) and the runner does nothing at all.
 - The runner rewrites only the authentication method, the keys, the redirect
-  URI, the `authorization_code` and `refresh_token` grants, PKCE and the
-  profile. The row keeps its id, name, scopes, audience and an operator's
-  suspension, so tokens issued under it before stay valid. A second run with
-  the same values changes nothing.
+  URI, the `authorization_code` and `refresh_token` grants, PKCE, the profile,
+  and what the portal's sign-in needs: the sign-out page, the developer API's
+  audience and the portal's scopes. The row keeps its id, name and an
+  operator's suspension. Its audience becomes the developer API's alone: the
+  one the portal's tokens carried before, so those stay valid, while any other
+  audience an operator gave the row is dropped. A second run with the same
+  values changes nothing.
 - A new deployment has no realm yet when the runner first runs: the auth server
   creates it at its first boot. The runner reports that and still exits `0`;
   run it once more after that boot, or provision through the seed manifest's
@@ -273,9 +276,17 @@ migration runner, and every run provisions it once the migrations are applied:
   dynamic or CIMD registration can never be first party: the runner names it,
   changes nothing and exits `4`.
 
-Until the system client is provisioned, the portal's sign-in still works: the
-auth server creates a placeholder that holds no secret and no key, and so
-authenticates nowhere.
+The runner also gives the system client the portal's sign-out page,
+`<origin>/login` of each callback's origin, the developer API's audience
+(`urn:qauth:aud:developer:v1-rc.0`) and the scopes the portal signs in with
+(`openid`, `email`, `qauth:developer:read`, `qauth:developer:write`).
+
+The portal signs in as the system client only once it is provisioned and the
+portal has its sign-in settings (see [Developer Portal](#developer-portal-1)
+under Environment Variables). With them, it checks the row before it listens
+and refuses to start when the row does not take its key. Until the system
+client is provisioned, the auth server creates a placeholder that holds no
+secret and no key, and so authenticates nowhere.
 
 #### The account console's client
 
@@ -406,11 +417,11 @@ separate `pnpm deploy` step is needed (`apps/developer-portal/Dockerfile`).
 > prefers over the root file when present. No action is needed — this is wired
 > up already.
 
-Open the portal at `http://localhost:3001` once the stack is up. Set a
-`PORTAL_SESSION_SECRET` in `.env` first (see Environment Variables). A
-developer who signs up there can log in only after confirming the address from
-the emailed link, so the stack needs a mail provider that delivers (see the
-note under Environment Variables).
+Open the portal at `http://localhost:3001` once the stack is up. Without its
+sign-in settings it starts with sign-in not set up (see Environment
+Variables). A developer who signs up there can sign in only after confirming
+the address from the emailed link, so the stack needs a mail provider that
+delivers (see the note under Environment Variables).
 
 ## Common Operations
 
@@ -528,16 +539,23 @@ See `.env.docker.example` for all available variables. Key variables:
 
 #### Developer Portal
 
-| Variable                 | Required | Default                   | Description                                                                           |
-| ------------------------ | -------- | ------------------------- | ------------------------------------------------------------------------------------- |
-| `PORTAL_SESSION_SECRET`  | Yes      | —                         | 32+ char secret signing the portal session cookie                                     |
-| `PORTAL_SESSION_TTL`     | No       | `900`                     | Session cookie lifetime in seconds                                                    |
-| `PORTAL_AUTH_SERVER_URL` | No       | `http://auth-server:3000` | Base URL the portal uses (server-side) to reach auth-server                           |
-| `QAUTH_NETWORK_PREFIX`   | No       | `172.30.80`               | Compose network `/24` (first three octets); the portal is `<prefix>.10`               |
-| `PORTAL_TRUST_PROXY`     | No       | _(unset)_                 | Address of a reverse proxy in front of the portal (single addresses, comma-separated) |
+| Variable                 | Required | Default                   | Description                                                                                   |
+| ------------------------ | -------- | ------------------------- | --------------------------------------------------------------------------------------------- |
+| `PORTAL_ISSUER`          | Sign-in  | _(unset)_                 | The issuer of the realm the system client is in: `https`, or `http` on a loopback host        |
+| `PORTAL_CLIENT_KEY_FILE` | Sign-in  | _(unset)_                 | File, mounted into the container, holding the system client's private JWK with its `alg`      |
+| `PORTAL_URL`             | Sign-in  | _(unset)_                 | The portal's public origin: callback `<origin>/auth/callback`, sign-out page `<origin>/login` |
+| `SYSTEM_CLIENT_ID`       | No       | `system`                  | Passed to the portal as `PORTAL_CLIENT_ID`                                                    |
+| `PORTAL_AUTH_SERVER_URL` | No       | `http://auth-server:3000` | Base URL the portal uses (server-side) to reach auth-server                                   |
+| `QAUTH_NETWORK_PREFIX`   | No       | `172.30.80`               | Compose network `/24` (first three octets); the portal is `<prefix>.10`                       |
+| `PORTAL_TRUST_PROXY`     | No       | _(unset)_                 | Address of a reverse proxy in front of the portal (single addresses, comma-separated)         |
 
-Generate a secret with `openssl rand -hex 32`. The portal will not start without
-`PORTAL_SESSION_SECRET`.
+The three sign-in settings go together, all or none. With none, the portal
+starts with sign-in not set up, and its sign-in page says so. The portal signs
+developers in through the realm's `/oauth/authorize` and keeps their tokens on
+its server; its cookie holds a session id only. The issuer must be `https`, so
+the portal cannot sign in over `PORTAL_AUTH_SERVER_URL`'s plain `http` on the
+Compose network: give it the realm's public `https` issuer, behind the reverse
+proxy that terminates TLS.
 
 For **development** with `docker-compose.dev.yml`, set `NODE_ENV=development` and `LOG_LEVEL=debug` in `.env`.
 

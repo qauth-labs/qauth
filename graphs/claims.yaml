@@ -106,3 +106,15 @@ routes:
     GET /security-log: { flow: [console-sign-in] }
     GET /connected-apps: { flow: [console-sign-in] }
     POST /actions/account: { flow: [console-fresh-authentication] }
+  # The routes of the developer portal (apps/developer-portal, #710), by app, as the consoles' above: its paths are kept
+  # apart from the auth server's operations, some of which they repeat (POST /auth/logout).
+  developer-portal:
+    GET /auth/login: { flow: [portal-sign-in] }
+    GET /auth/callback: { flow: [portal-sign-in] }
+    POST /auth/logout: { flow: [portal-sign-in] }
+    GET /login: { flow: [portal-sign-in] }
+    GET /dashboard: { flow: [portal-sign-in] }
+    GET /clients: { flow: [portal-sign-in] }
+    GET /clients/new: { flow: [portal-sign-in] }
+    GET /clients/{clientId}: { flow: [portal-sign-in, client-sessions] }
+    GET /consents: { flow: [portal-sign-in] }

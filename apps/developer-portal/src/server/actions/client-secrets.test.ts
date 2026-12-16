@@ -3,8 +3,6 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 vi.mock('../config', () => ({
   env: {
     AUTH_SERVER_URL: 'http://localhost:3001',
-    PORTAL_SESSION_SECRET: 'test-secret-minimum-32-chars-long!!',
-    PORTAL_SESSION_TTL: 900,
   },
 }));
 
@@ -20,23 +18,21 @@ vi.mock('../auth-server-client', async (importOriginal) => {
   };
 });
 
-vi.mock('../session-cookie', () => ({
-  SESSION_COOKIE_NAME: '__Host-qauth_portal_session',
-  readSessionCookie: vi.fn(),
+// #710: the token comes from the server-side session store, which these
+// tests stand in for.
+vi.mock('./session.server', () => ({
+  readAccessToken: vi.fn(),
 }));
 
-const { mockGetRequestHeader, mockSetResponseHeader } = vi.hoisted(() => ({
-  mockGetRequestHeader: vi.fn(),
+const { mockSetResponseHeader } = vi.hoisted(() => ({
   mockSetResponseHeader: vi.fn(),
 }));
 
 vi.mock('@tanstack/react-start/server', () => ({
-  getRequestHeader: mockGetRequestHeader,
   setResponseHeader: mockSetResponseHeader,
 }));
 
 import { authServerClient } from '../auth-server-client';
-import { readSessionCookie } from '../session-cookie';
 import {
   normalizeAddClientSecretInput,
   normalizeRetireClientSecretInput,
@@ -47,22 +43,17 @@ import {
   listClientSecretsHandler,
   retireClientSecretHandler,
 } from './client-secrets.server';
+import { readAccessToken } from './session.server';
 
-const validSession = {
-  accessToken: 'dev-token',
-  refreshToken: 'rt',
-  expiresAt: Date.now() + 60_000,
-};
-const expiredSession = { accessToken: 'old', refreshToken: 'rt', expiresAt: Date.now() - 1000 };
+const validSession = { accessToken: 'dev-token' };
 
 beforeEach(() => {
   vi.clearAllMocks();
-  mockGetRequestHeader.mockReturnValue('cookie-header');
 });
 
 describe('client secret handlers (#606)', () => {
   it('lists with the session token and marks the answer non-cacheable', async () => {
-    vi.mocked(readSessionCookie).mockReturnValue(validSession);
+    vi.mocked(readAccessToken).mockResolvedValue(validSession.accessToken);
     vi.mocked(authServerClient.listClientSecrets).mockResolvedValue({
       ok: true,
       data: { secrets: [] },
@@ -73,7 +64,7 @@ describe('client secret handlers (#606)', () => {
   });
 
   it('adds with the session token and marks the one-time value non-cacheable', async () => {
-    vi.mocked(readSessionCookie).mockReturnValue(validSession);
+    vi.mocked(readAccessToken).mockResolvedValue(validSession.accessToken);
     vi.mocked(authServerClient.addClientSecret).mockResolvedValue({
       ok: true,
       data: { id: 's', label: 'l', createdAt: 1, lastUsedAt: null, clientSecret: 'v' },
@@ -89,14 +80,14 @@ describe('client secret handlers (#606)', () => {
   });
 
   it('retires with the session token', async () => {
-    vi.mocked(readSessionCookie).mockReturnValue(validSession);
+    vi.mocked(readAccessToken).mockResolvedValue(validSession.accessToken);
     vi.mocked(authServerClient.retireClientSecret).mockResolvedValue({ ok: true, data: null });
     await retireClientSecretHandler({ data: { clientId: 'row-1', secretId: 's-1' } });
     expect(authServerClient.retireClientSecret).toHaveBeenCalledWith('dev-token', 'row-1', 's-1');
   });
 
-  it('answers UNAUTHENTICATED with no network call when the session has expired', async () => {
-    vi.mocked(readSessionCookie).mockReturnValue(expiredSession);
+  it('answers UNAUTHENTICATED with no network call when the session has ended', async () => {
+    vi.mocked(readAccessToken).mockResolvedValue(null);
     const results = [
       await listClientSecretsHandler({ data: { clientId: 'row-1' } }),
       await addClientSecretHandler({ data: { clientId: 'row-1', input: {} } }),

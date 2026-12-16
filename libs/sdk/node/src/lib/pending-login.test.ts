@@ -103,6 +103,17 @@ describe('the login cookie', () => {
   it('is not read when the header names it twice', () => {
     expect(readCookie('__Host-qauth-login=a; __Host-qauth-login=b', cookie.name)).toBeUndefined();
   });
+
+  it('reads a name as the browser sent it, stripping SP and HTAB alone', () => {
+    // Only SP and HTAB are stripped: a name a browser sent with 0xA0 before it
+    // (which Node decodes as U+00A0) is another cookie, one a sibling host may
+    // set, never the `__Host-` one.
+    expect(readCookie('a=1;\u00a0__Host-qauth-login=planted', cookie.name)).toBeUndefined();
+    expect(
+      readCookie('\u00a0__Host-qauth-login=planted; __Host-qauth-login=key', cookie.name)
+    ).toBe('key');
+    expect(readCookie('a=1;\t__Host-qauth-login=key\t', cookie.name)).toBe('key');
+  });
 });
 
 describe('PKCE S256', () => {

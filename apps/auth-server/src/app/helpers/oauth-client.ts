@@ -12,7 +12,7 @@ export function systemClientId(): string {
 
 /**
  * The `audience` of the system client: the developer API's (ADR-019 Decision
- * 7, #524). `/auth/login` mints the developer portal's token for this client,
+ * 7, #524). The portal signs in as it at `/oauth/authorize` (#710), no `resource`,
  * so the token carries exactly the developer audience, which the developer
  * API's guard (`requireFamilyToken('developer')`) requires and the
  * deprecated `/api/*` routes (`assertManagementToken`) accept.

@@ -1,0 +1,171 @@
+# The developer portal's pages around its sign-in (#710; ADR-017 phase F0): the sign-in page, /login, where every
+# signed-in page sends a browser that has no session, where a sign-out ends and where a sign-in the portal could not
+# finish lands (?failed=true), and the header of every signed-in page, as the portal draws them
+# (apps/developer-portal/src/routes/login.tsx and apps/developer-portal/src/routes/_authed.tsx).
+#
+# - Every control is a native link, or a submit button inside a form, so the controls work without JavaScript
+#   (script: optional): Sign in is the submit button of a GET form to /auth/login, a route of the server, not a page,
+#   so it starts the sign-in on the realm's sign-in page with or without a script, and sends returnTo=/dashboard as a
+#   hidden field; Log out is a POST form to /auth/logout. A control that leaves the page sends NAVIGATE, unless the
+#   flow takes it up with an event of its own.
+# - The portal takes no password itself: the sign-in page's one sign-in control sends the browser to the realm. Its
+#   Create account link stays on every state of the page until the realm hosts its own sign-up (ADR-017 phase F2a).
+# - A portal whose sign-in is not set up says so and offers no sign-in; the ?failed alert is not drawn there.
+# - The header of the signed-in pages carries the portal's name, its two links, the developer's address (their
+#   subject when the realm's userinfo names no address) and Log out. Not drawn: the body of each signed-in page, which
+#   is the page's own (the dashboard, the clients, the authorized apps), and the not-found page.
+schema: delurio-graph/0
+kind: ui
+id: developer.portal-sign-in
+flow: developer.portal-sign-in
+status: captured
+title: The developer portal's sign-in page and the header of its signed-in pages
+catalog: catalog/en.json
+locales: [en]
+task: { key: PortalSignIn.task }
+samples:
+  person: dev@example.com
+
+nodes:
+  signInPage:
+    type: page
+    component: Page
+    script: optional
+    frame: never
+    in: [login_page, login_page.failed, login_page.not_set_up]
+    source: apps/developer-portal/src/routes/login.tsx:40
+  shellPage:
+    type: page
+    component: Page
+    script: optional
+    frame: never
+    in: [page_shown]
+    source: apps/developer-portal/src/routes/_authed.tsx:18
+
+  # The header of every signed-in page.
+  portalName:
+    type: text
+    component: Text
+    text: { key: PortalSignIn.portal }
+    in: [page_shown]
+    source: apps/developer-portal/src/routes/_authed.tsx:26
+  navigation:
+    type: list
+    component: List
+    role: navigation
+    name: { key: PortalSignIn.portal }
+    in: [page_shown]
+    source: apps/developer-portal/src/routes/_authed.tsx:29
+  navClients:
+    type: action
+    component: LinkButton
+    role: link
+    name: { key: PortalSignIn.nav.clients }
+    text: { key: PortalSignIn.nav.clients }
+    emits: NAVIGATE
+    in: [page_shown]
+    source: apps/developer-portal/src/routes/_authed.tsx:30
+  navAuthorizedApps:
+    type: action
+    component: LinkButton
+    role: link
+    name: { key: PortalSignIn.nav.authorizedApps }
+    text: { key: PortalSignIn.nav.authorizedApps }
+    emits: NAVIGATE
+    in: [page_shown]
+    source: apps/developer-portal/src/routes/_authed.tsx:39
+  signedInAs:
+    type: text
+    component: Text
+    text: { key: PortalSignIn.signedInAs, params: { person: person } }
+    in: [page_shown]
+    source: apps/developer-portal/src/routes/_authed.tsx:45
+  logOutButton:
+    type: action
+    component: Button
+    role: button
+    intent: secondary
+    name: { key: PortalSignIn.logOut }
+    text: { key: PortalSignIn.logOut }
+    emits: SIGN_OUT
+    in: [page_shown]
+    source: apps/developer-portal/src/routes/_authed.tsx:56
+
+  # The sign-in page.
+  heading:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: PortalSignIn.heading }
+    in: [login_page, login_page.failed, login_page.not_set_up]
+    source: apps/developer-portal/src/routes/login.tsx:44
+
+  # An error alert: read at once.
+  failedAlert:
+    type: alert
+    component: Alert
+    role: alert
+    tone: danger
+    text: { key: PortalSignIn.failed }
+    in: [login_page.failed]
+    source: apps/developer-portal/src/routes/login.tsx:53
+  explanation:
+    type: text
+    component: Text
+    text: { key: PortalSignIn.explanation }
+    in: [login_page, login_page.failed]
+    source: apps/developer-portal/src/routes/login.tsx:58
+  signInButton:
+    type: action
+    component: Button
+    role: button
+    intent: confirm
+    name: { key: PortalSignIn.signIn }
+    text: { key: PortalSignIn.signIn }
+    emits: SIGN_IN
+    in: [login_page, login_page.failed]
+    source: apps/developer-portal/src/routes/login.tsx:64
+  notSetUpStatus:
+    type: status
+    component: Status
+    role: status
+    tone: info
+    text: { key: PortalSignIn.notSetUp }
+    in: [login_page.not_set_up]
+    source: apps/developer-portal/src/routes/login.tsx:47
+  noAccount:
+    type: text
+    component: Text
+    text: { key: PortalSignIn.noAccount }
+    in: [login_page, login_page.failed, login_page.not_set_up]
+    source: apps/developer-portal/src/routes/login.tsx:71
+  createAccount:
+    type: action
+    component: LinkButton
+    role: link
+    name: { key: PortalSignIn.createAccount }
+    text: { key: PortalSignIn.createAccount }
+    emits: NAVIGATE
+    in: [login_page, login_page.failed, login_page.not_set_up]
+    source: apps/developer-portal/src/routes/login.tsx:73
+
+edges:
+  - { triggers: [signInButton, startingSignIn] }
+  - { triggers: [logOutButton, checkingSignOut] }
+
+rules:
+  - id: works-without-javascript
+    rule: >-
+      Sign in and Log out are a plain GET form and a plain POST form, and the header's links are plain links: the
+      sign-in and the sign-out work without JavaScript.
+  - id: nothing-from-the-query-but-failed
+    rule: >-
+      The sign-in page reads one thing from its query, whether failed is there, and says only that the sign-in did not
+      finish: no cause, no code and nothing the realm answered.
+  - id: no-password-on-the-portal
+    rule: >-
+      The sign-in page asks for no address and no password: its one sign-in control sends the browser to the realm's
+      sign-in page.
+  - id: no-header-without-a-session
+    rule: >-
+      The sign-in page draws no navigation and no Log out: nothing of a signed-in developer.

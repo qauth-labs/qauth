@@ -466,10 +466,8 @@ describe('client secret rotation with two active secrets (#606, real containers)
     async function portalClient(): Promise<PortalClient> {
       saved = {
         AUTH_SERVER_URL: process.env['AUTH_SERVER_URL'],
-        PORTAL_SESSION_SECRET: process.env['PORTAL_SESSION_SECRET'],
       };
       process.env['AUTH_SERVER_URL'] = origin;
-      process.env['PORTAL_SESSION_SECRET'] = 'portal-e2e-session-secret-of-32-characters';
       const path = join(
         REPO_ROOT,
         'apps',
@@ -488,10 +486,7 @@ describe('client secret rotation with two active secrets (#606, real containers)
       const portal = await portalClient();
       const owner = await developer();
       const client = await machine(owner);
-      const login = (await portal['login'](owner.email, E2E_PASSWORD)) as PortalResult<{
-        access_token: string;
-      }>;
-      const token = login.data?.access_token as string;
+      const { token } = owner;
       // The app runs on its first secret.
       await expectAccepted(client, client.secret);
 

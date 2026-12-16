@@ -1,8 +1,8 @@
-import { getRequestHeader, setResponseHeader } from '@tanstack/react-start/server';
+import { setResponseHeader } from '@tanstack/react-start/server';
 
 import { authServerClient, type ConsentListData, type Result } from '../auth-server-client';
-import { readSessionCookie } from '../session-cookie';
 import { UNAUTHENTICATED } from './consents';
+import { readAccessToken } from './session.server';
 
 /**
  * Server-only half of the consent screen (issue #366).
@@ -13,16 +13,10 @@ import { UNAUTHENTICATED } from './consents';
  * cross-origin anyway, behind a production CORS policy that refuses the request
  * outright. Routing it through a server function puts consents on the same
  * footing as every other portal feature: the developer's access token is read
- * from the signed, HttpOnly portal session here and never reaches the browser.
+ * from the portal's server-side session here and never reaches the browser.
  */
-function readAccessToken(): string | null {
-  const session = readSessionCookie(getRequestHeader('cookie'));
-  if (!session || Date.now() >= session.expiresAt) return null;
-  return session.accessToken;
-}
-
 export async function listConsentsHandler(): Promise<Result<ConsentListData>> {
-  const token = readAccessToken();
+  const token = await readAccessToken();
   if (!token) return UNAUTHENTICATED;
   // Which applications a developer has authorized is per-user data; keep it out
   // of any shared or proxy cache, matching the client-management handlers.
@@ -35,7 +29,7 @@ export async function revokeConsentHandler({
 }: {
   data: { id: string };
 }): Promise<Result<null>> {
-  const token = readAccessToken();
+  const token = await readAccessToken();
   if (!token) return UNAUTHENTICATED;
   setResponseHeader('Cache-Control', 'no-store');
   return authServerClient.revokeConsent(token, data.id);

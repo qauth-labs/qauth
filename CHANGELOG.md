@@ -224,6 +224,38 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **The developer portal signs in through `/oauth/authorize` and keeps the
+  tokens on its server** ([#710], ADR-017 phase F0 and Decision 12, ADR-019
+  Decision 3). The portal no longer posts a password to `/auth/login` or
+  keeps tokens in its cookie. It signs a developer in through the realm's
+  `/oauth/authorize` with `@qauth-labs/node`, as the system client, a
+  `private_key_jwt` client with the `web_redirect` profile, with PKCE,
+  `state` and `nonce`; its callback checks `state` and `iss` and redeems the
+  code with a client assertion. The tokens stay in the portal's server-side
+  session store, the access token is refreshed there, and
+  `__Host-qauth_portal_session` holds a session id and nothing else. Signing
+  out (now a same-origin `POST /auth/logout`) revokes the refresh token at
+  `/oauth/revoke`, clears the cookie and sends the browser to the realm's
+  end-session endpoint, so the next sign-in asks for the password. The
+  migration runner's system client now also gets the sign-out page
+  `<origin>/login` of each callback's origin, the developer API's audience
+  and the scopes the portal asks for (`openid`, `email`,
+  `qauth:developer:read`, `qauth:developer:write`); a row provisioned before
+  keeps its scopes until the runner runs again. **Upgrade:** set
+  `PORTAL_ISSUER` (the realm's `https` issuer), `PORTAL_CLIENT_KEY_FILE` (the
+  private JWK whose public half the system client's row names) and
+  `PORTAL_URL` (the portal's public origin) on the portal, and
+  `PORTAL_CLIENT_ID` if `SYSTEM_CLIENT_ID` is not `system`; run the migration
+  runner with the system client's settings. Without the three settings the
+  portal starts with sign-in not set up. With them, it checks the system
+  client's row before it listens and refuses to start when the row does not
+  take its key or does not list its callback. `PORTAL_SESSION_SECRET` and
+  `PORTAL_SESSION_TTL` are removed: unset them, as the portal, and an auth
+  server whose environment sets either, refuses to start, naming it. A portal session
+  lasts 8 hours at most, and every developer signs in once more after the
+  upgrade. The session store is in memory: a
+  portal of more than one instance needs sticky sessions.
+
 - **An unclaimed account ends at the first mailbox proof** ([#641], ADR-017
   Decision 8). Owners of unverified accounts, developers first, should sign
   in and confirm their address before anyone resets it: an unclaimed account
@@ -283,6 +315,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `invalid_target`), and an account with no passkey is pointed to its
   one-time admin enrolment. A refresh asks for no new passkey. Service
   accounts keep their own rule. See _Upgrades_.
+
+- **`@qauth-labs/node` reads a `__Host-` cookie only under its exact name**
+  ([#710]). The SDK stripped a cookie name with `trim()`, which also removes
+  U+00A0, the character Node decodes the byte 0xA0 into. A browser keeps that
+  byte as part of the name, so it does not treat the cookie as a `__Host-`
+  one, and a sibling host may set it with `Domain=`. The SDK read such a
+  cookie as its session or login cookie, so a sibling host could plant its own
+  session id in an app that signs in with the SDK, such as the account console
+  and the developer portal. It now strips only the spaces and tabs a browser
+  strips (RFC 6265 §5.2), as the portal's own cookie code did before it moved
+  to the SDK.
 
 ## [0.3.0] - 2026-12-16
 
@@ -8024,6 +8067,7 @@ It adds migrations 0068 and 0069.
 [#703]: https://github.com/qauth-labs/qauth/issues/703
 [#708]: https://github.com/qauth-labs/qauth/issues/708
 [#709]: https://github.com/qauth-labs/qauth/issues/709
+[#710]: https://github.com/qauth-labs/qauth/issues/710
 [#714]: https://github.com/qauth-labs/qauth/issues/714
 [#740]: https://github.com/qauth-labs/qauth/issues/740
 [#741]: https://github.com/qauth-labs/qauth/issues/741

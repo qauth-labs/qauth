@@ -1,0 +1,15 @@
+{
+  "PortalSignIn.task": "Sign in to the developer portal",
+  "PortalSignIn.heading": "Sign in to the developer portal",
+  "PortalSignIn.failed": "The sign-in did not finish. Try again.",
+  "PortalSignIn.explanation": "You sign in on your QAuth sign-in page, then come back here.",
+  "PortalSignIn.signIn": "Sign in",
+  "PortalSignIn.notSetUp": "Sign-in is not set up on this portal yet. Its operator gives it its sign-in settings.",
+  "PortalSignIn.noAccount": "Don't have an account?",
+  "PortalSignIn.createAccount": "Create account",
+  "PortalSignIn.portal": "QAuth Developer Portal",
+  "PortalSignIn.nav.clients": "Clients",
+  "PortalSignIn.nav.authorizedApps": "Authorized apps",
+  "PortalSignIn.signedInAs": "{person}",
+  "PortalSignIn.logOut": "Log out"
+}

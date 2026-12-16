@@ -3,8 +3,6 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 vi.mock('../config', () => ({
   env: {
     AUTH_SERVER_URL: 'http://localhost:3001',
-    PORTAL_SESSION_SECRET: 'test-secret-minimum-32-chars-long!!',
-    PORTAL_SESSION_TTL: 900,
   },
 }));
 
@@ -18,23 +16,21 @@ vi.mock('../auth-server-client', () => ({
   },
 }));
 
-vi.mock('../session-cookie', () => ({
-  SESSION_COOKIE_NAME: '__Host-qauth_portal_session',
-  readSessionCookie: vi.fn(),
+// #710: the token comes from the server-side session store, which these
+// tests stand in for.
+vi.mock('./session.server', () => ({
+  readAccessToken: vi.fn(),
 }));
 
-const { mockGetRequestHeader, mockSetResponseHeader } = vi.hoisted(() => ({
-  mockGetRequestHeader: vi.fn(),
+const { mockSetResponseHeader } = vi.hoisted(() => ({
   mockSetResponseHeader: vi.fn(),
 }));
 
 vi.mock('@tanstack/react-start/server', () => ({
-  getRequestHeader: mockGetRequestHeader,
   setResponseHeader: mockSetResponseHeader,
 }));
 
 import { authServerClient } from '../auth-server-client';
-import { readSessionCookie } from '../session-cookie';
 import { normalizeCreateInput, normalizeUpdateInput } from './clients';
 import {
   createClientHandler,
@@ -43,22 +39,17 @@ import {
   listClientsHandler,
   updateClientHandler,
 } from './clients.server';
+import { readAccessToken } from './session.server';
 
-const validSession = {
-  accessToken: 'dev-token',
-  refreshToken: 'rt',
-  expiresAt: Date.now() + 60_000,
-};
-const expiredSession = { accessToken: 'old', refreshToken: 'rt', expiresAt: Date.now() - 1000 };
+const validSession = { accessToken: 'dev-token' };
 
 beforeEach(() => {
   vi.clearAllMocks();
-  mockGetRequestHeader.mockReturnValue('cookie-header');
 });
 
 describe('listClientsHandler', () => {
   it('forwards the bearer token from the session cookie', async () => {
-    vi.mocked(readSessionCookie).mockReturnValue(validSession);
+    vi.mocked(readAccessToken).mockResolvedValue(validSession.accessToken);
     vi.mocked(authServerClient.listClients).mockResolvedValue({ ok: true, data: { clients: [] } });
 
     const result = await listClientsHandler();
@@ -67,7 +58,7 @@ describe('listClientsHandler', () => {
   });
 
   it('returns UNAUTHENTICATED without a network call when no session exists', async () => {
-    vi.mocked(readSessionCookie).mockReturnValue(null);
+    vi.mocked(readAccessToken).mockResolvedValue(null);
 
     const result = await listClientsHandler();
     expect(result.ok).toBe(false);
@@ -75,8 +66,8 @@ describe('listClientsHandler', () => {
     expect(authServerClient.listClients).not.toHaveBeenCalled();
   });
 
-  it('returns UNAUTHENTICATED when the session is past its expiry', async () => {
-    vi.mocked(readSessionCookie).mockReturnValue(expiredSession);
+  it('returns UNAUTHENTICATED when the session has ended', async () => {
+    vi.mocked(readAccessToken).mockResolvedValue(null);
 
     const result = await listClientsHandler();
     expect(result.ok).toBe(false);
@@ -87,7 +78,7 @@ describe('listClientsHandler', () => {
 
 describe('getClientHandler', () => {
   it('passes the id through to the client', async () => {
-    vi.mocked(readSessionCookie).mockReturnValue(validSession);
+    vi.mocked(readAccessToken).mockResolvedValue(validSession.accessToken);
     vi.mocked(authServerClient.getClient).mockResolvedValue({
       ok: false,
       error: { code: 'NOT_FOUND', message: 'x', status: 404 },
@@ -101,7 +92,7 @@ describe('getClientHandler', () => {
 
 describe('createClientHandler', () => {
   it('sets Cache-Control: no-store on a successful (secret-bearing) response', async () => {
-    vi.mocked(readSessionCookie).mockReturnValue(validSession);
+    vi.mocked(readAccessToken).mockResolvedValue(validSession.accessToken);
     vi.mocked(authServerClient.createClient).mockResolvedValue({
       ok: true,
       data: { clientId: 'c', clientSecret: 's' } as never,
@@ -113,7 +104,7 @@ describe('createClientHandler', () => {
   });
 
   it('does not set no-store on a failed create', async () => {
-    vi.mocked(readSessionCookie).mockReturnValue(validSession);
+    vi.mocked(readAccessToken).mockResolvedValue(validSession.accessToken);
     vi.mocked(authServerClient.createClient).mockResolvedValue({
       ok: false,
       error: { code: 'VALIDATION_ERROR', message: 'bad', status: 400 },
@@ -126,7 +117,7 @@ describe('createClientHandler', () => {
 
 describe('updateClientHandler', () => {
   it('forwards id and patch', async () => {
-    vi.mocked(readSessionCookie).mockReturnValue(validSession);
+    vi.mocked(readAccessToken).mockResolvedValue(validSession.accessToken);
     vi.mocked(authServerClient.updateClient).mockResolvedValue({
       ok: true,
       data: { name: 'New' } as never,
@@ -142,7 +133,7 @@ describe('updateClientHandler', () => {
   });
 
   it('forwards the ETag the form was filled from as If-Match (#524)', async () => {
-    vi.mocked(readSessionCookie).mockReturnValue(validSession);
+    vi.mocked(readAccessToken).mockResolvedValue(validSession.accessToken);
     vi.mocked(authServerClient.updateClient).mockResolvedValue({
       ok: true,
       data: { name: 'New' } as never,
@@ -162,7 +153,7 @@ describe('updateClientHandler', () => {
 
 describe('deleteClientHandler', () => {
   it('returns ok on a successful delete', async () => {
-    vi.mocked(readSessionCookie).mockReturnValue(validSession);
+    vi.mocked(readAccessToken).mockResolvedValue(validSession.accessToken);
     vi.mocked(authServerClient.deleteClient).mockResolvedValue({ ok: true, data: null });
 
     const result = await deleteClientHandler({ data: { id: 'row-1' } });
@@ -171,7 +162,7 @@ describe('deleteClientHandler', () => {
   });
 
   it('returns UNAUTHENTICATED when not logged in', async () => {
-    vi.mocked(readSessionCookie).mockReturnValue(null);
+    vi.mocked(readAccessToken).mockResolvedValue(null);
     const result = await deleteClientHandler({ data: { id: 'row-1' } });
     expect(result.ok).toBe(false);
     if (!result.ok) expect(result.error.code).toBe('UNAUTHENTICATED');
@@ -181,23 +172,23 @@ describe('deleteClientHandler', () => {
 
 describe('GET handlers set no-store', () => {
   it('listClientsHandler marks the list non-cacheable', async () => {
-    vi.mocked(readSessionCookie).mockReturnValue(validSession);
+    vi.mocked(readAccessToken).mockResolvedValue(validSession.accessToken);
     vi.mocked(authServerClient.listClients).mockResolvedValue({ ok: true, data: { clients: [] } });
     await listClientsHandler();
     expect(mockSetResponseHeader).toHaveBeenCalledWith('Cache-Control', 'no-store');
   });
 
   it('getClientHandler marks the response non-cacheable', async () => {
-    vi.mocked(readSessionCookie).mockReturnValue(validSession);
+    vi.mocked(readAccessToken).mockResolvedValue(validSession.accessToken);
     vi.mocked(authServerClient.getClient).mockResolvedValue({ ok: true, data: {} as never });
     await getClientHandler({ data: { id: 'row-1' } });
     expect(mockSetResponseHeader).toHaveBeenCalledWith('Cache-Control', 'no-store');
   });
 });
 
-describe('expired-session short-circuit applies to mutations too', () => {
+describe('ended-session short-circuit applies to mutations too', () => {
   it('updateClientHandler returns UNAUTHENTICATED without a network call', async () => {
-    vi.mocked(readSessionCookie).mockReturnValue(expiredSession);
+    vi.mocked(readAccessToken).mockResolvedValue(null);
     const result = await updateClientHandler({ data: { id: 'row-1', patch: { name: 'x' } } });
     expect(result.ok).toBe(false);
     if (!result.ok) expect(result.error.code).toBe('UNAUTHENTICATED');

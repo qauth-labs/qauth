@@ -17,15 +17,17 @@
  *   and `refresh_token` grants, the `code` response type and PKCE;
  * - the `web_redirect` profile, no policy, and the written reason;
  * - `provisioned_by_operator`, since the operator now vouches for the redirect
- *   URIs.
+ *   URIs;
+ * - what the portal's redirect sign-in needs (#710): the scopes it asks for
+ *   ({@link SYSTEM_CLIENT_SIGN_IN_SCOPES}), the developer API's audience
+ *   (#524), and a post-logout redirect URI on each callback's origin, the
+ *   portal's sign-in page ({@link PORTAL_SIGNED_OUT_PATH}), where the realm's
+ *   end-session endpoint sends the browser back.
  *
- * It never changes the row's name, description, scopes, audience, `enabled`
- * or `suspended`, so an operator's suspension and the audience the auth
- * server gives the system client survive a run. A row it creates gets that
- * audience from the start, the developer API's (#524), so the portal's first
- * token is accepted without waiting for the auth server's next boot. A row that the profile's
- * CHECKs would refuse (a developer's, an agent, a dynamic or CIMD
- * registration) is refused here first, by name, and left as it is.
+ * It never changes the row's name, description, `enabled` or `suspended`, so
+ * an operator's suspension survives a run. A row that the profile's CHECKs
+ * would refuse (a developer's, an agent, a dynamic or CIMD registration) is
+ * refused here first, by name, and left as it is.
  *
  * The module reaches only `pg`, `drizzle-orm`, the event contract and the
  * shared validation rules, so the migration runner bundles it
@@ -67,6 +69,28 @@ export const DEFAULT_SYSTEM_CLIENT_REASON =
 
 /** The grants the portal's redirect flow uses. */
 const SYSTEM_CLIENT_GRANT_TYPES = ['authorization_code', 'refresh_token'] as const;
+
+/**
+ * The scopes the developer portal asks for when it signs a developer in
+ * through `/oauth/authorize` (#710): `openid`, without which the realm issues
+ * no ID token, `email`, for the developer's address, and the developer API's
+ * read and write scopes (#933). The authorization endpoint grants a client
+ * only the scopes its row lists, and the developer API's are reserved values
+ * no developer gives a client: only this provisioner writes them here.
+ */
+export const SYSTEM_CLIENT_SIGN_IN_SCOPES: readonly string[] = Object.freeze([
+  'openid',
+  'email',
+  'qauth:developer:read',
+  'qauth:developer:write',
+]);
+
+/**
+ * The portal's page a sign-out ends on (`apps/developer-portal`, its sign-in
+ * page): the post-logout redirect URI the provisioner registers on the origin
+ * of each of the portal's callbacks (#710).
+ */
+export const PORTAL_SIGNED_OUT_PATH = '/login';
 
 /**
  * The portal's callback: a URI the consent screen can describe, on `https`,
@@ -219,6 +243,24 @@ function refusalOf(row: {
 }
 
 /**
+ * The columns a run writes on the system client, from its spec: the
+ * {@link webRedirectColumns}, and what the portal's redirect sign-in needs
+ * (#710): its scopes, the developer API's audience, and the portal's sign-in
+ * page on each callback's origin as a post-logout redirect URI.
+ */
+export function systemClientColumns(spec: SystemClientSpec): OperatorClientColumns {
+  const signedOut = [
+    ...new Set(spec.redirect_uris.map((uri) => `${new URL(uri).origin}${PORTAL_SIGNED_OUT_PATH}`)),
+  ];
+  return {
+    ...webRedirectColumns(spec),
+    postLogoutRedirectUris: signedOut,
+    audience: [DEVELOPER_API_AUDIENCE],
+    scopes: [...SYSTEM_CLIENT_SIGN_IN_SCOPES],
+  };
+}
+
+/**
  * Provision the system client in the realm named `realm`: create it, or
  * rewrite the columns this module owns, in one transaction that also records
  * a change of its profile (`client.first_party_changed`). Idempotent: a row
@@ -233,7 +275,7 @@ export async function provisionSystemClient(
   realm: string,
   spec: SystemClientSpec
 ): Promise<SystemClientResult> {
-  return provisionOperatorClient(db, realm, spec.client_id, webRedirectColumns(spec), {
+  return provisionOperatorClient(db, realm, spec.client_id, systemClientColumns(spec), {
     name: 'System Client',
     // As the auth server's getOrCreateSystemClient creates it (#524): the
     // portal's token carries exactly the developer API's audience.
@@ -521,9 +563,9 @@ export function describeSystemClientResult(result: SystemClientResult): string {
         'Nothing was changed. Set SYSTEM_CLIENT_ID to an unused client id, on this tool and on the auth server alike.'
       );
     case 'created':
-      return `Provisioned the system client "${result.clientId}" in realm "${result.realm}": private_key_jwt, first-party profile web_redirect.`;
+      return `Provisioned the system client "${result.clientId}" in realm "${result.realm}": private_key_jwt, first-party profile web_redirect, the developer API's audience and scopes.`;
     case 'updated':
-      return `Re-provisioned the system client "${result.clientId}" in realm "${result.realm}": private_key_jwt, first-party profile web_redirect.`;
+      return `Re-provisioned the system client "${result.clientId}" in realm "${result.realm}": private_key_jwt, first-party profile web_redirect, the developer API's audience and scopes.`;
     case 'unchanged':
       return `The system client "${result.clientId}" in realm "${result.realm}" is already provisioned as configured.`;
   }

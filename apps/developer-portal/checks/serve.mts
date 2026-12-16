@@ -1,58 +1,97 @@
 /**
  * Serves the built developer portal for the browser checks of apps/ui-checks
- * (`pages.json`), signed in, reading a stub developer API (#625):
+ * (`pages.json`), signed in to a fake realm through the portal's own redirect
+ * sign-in (#625, #710), reading a stub developer API:
  *
- * - `127.0.0.1:4460`, the front: every request goes to the portal with a
- *   session cookie the portal signed for this run alone, as a browser signed
- *   in to it sends one, and the portal's answer comes back as it is. The
- *   checks open a URL and nothing more, so they cannot sign in themselves;
- *   the portal's own pages, headers and server functions are what they read.
+ * - `127.0.0.1:4460`, the front: every request goes to the portal with the
+ *   session cookie of a developer this script signed in, as that developer's
+ *   browser sends it, and the portal's answer comes back as it is. The checks
+ *   open a URL and nothing more, so they cannot sign in themselves; the
+ *   portal's own pages, headers and server functions are what they read. It
+ *   answers `502` until the sign-in is done, and Playwright waits for it.
+ *   Every answer is inspected on its way: one that carries a token the realm
+ *   issued, in a header or its body, stops the run.
+ * - `127.0.0.1:4463`, the fake realm (`src/testing/fake-realm.ts`): its
+ *   OpenID endpoints, which check the system client's key, PKCE and the code
+ *   as QAuth does.
  * - `127.0.0.1:4462`, the stub developer API the portal reads
- *   (`AUTH_SERVER_URL`): a developer with no consents, and two public clients
- *   of theirs.
- *   `demo` has two users signed in and three refresh tokens, one of the users
- *   with no name on their profile; `empty` has neither. A revocation answers
- *   as the API does and changes nothing, so every check, in any order, reads
- *   the same page.
+ *   (`AUTH_SERVER_URL`): it answers only a live access token of the realm,
+ *   which the portal's server sends from the session. A developer with no
+ *   consents, and two public clients of theirs. `demo` has two users signed
+ *   in and three refresh tokens, one of the users with no name on their
+ *   profile; `empty` has neither. A revocation answers as the API does and
+ *   changes nothing, so every check, in any order, reads the same page.
  * - `127.0.0.1:4461`, the portal: `dist/apps/developer-portal/server/index.mjs`,
- *   which the command in `pages.json` builds first.
+ *   which the command in `pages.json` builds first, with a client key made
+ *   for this run alone. Its public URL is the front's. Before it starts, the
+ *   browser's code (`dist/apps/developer-portal/public/assets/`) is read: the
+ *   sign-in's code, which holds the client key and the tokens, must not be in
+ *   it.
  *
- * Node built-ins only, run with Node's type stripping: `node checks/serve.mts`
- * from apps/developer-portal. It stops the portal and its servers on SIGTERM
- * or SIGINT, and exits when the portal does.
+ * Node built-ins and jose (through the fake realm), run with Node's type
+ * stripping: `node checks/serve.mts` from apps/developer-portal. It stops the
+ * portal and its servers on SIGTERM or SIGINT, removes the key file, and
+ * exits when the portal does.
  */
 import { spawn } from 'node:child_process';
-import { createHmac, randomBytes } from 'node:crypto';
+import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import {
   createServer,
   type IncomingMessage,
   request as httpRequest,
   type ServerResponse,
 } from 'node:http';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+
+import { createClientKeyPair, createFakeRealm } from '../src/testing/fake-realm.ts';
 
 const HOST = '127.0.0.1';
 const FRONT_PORT = 4460;
 const PORTAL_PORT = 4461;
 const API_PORT = 4462;
+const REALM_PORT = 4463;
+const FRONT = `http://${HOST}:${FRONT_PORT}`;
+const PORTAL = `http://${HOST}:${PORTAL_PORT}`;
+const REALM = `http://${HOST}:${REALM_PORT}`;
 const DEVELOPER = '/developer/v1-rc.0';
-const SESSION_COOKIE = '__Host-qauth_portal_session';
-const SECRET = randomBytes(48).toString('base64url');
+/** The session cookie on a plain-http loopback origin (`src/server/portal-auth.ts`). */
+const SESSION_COOKIE = 'qauth_portal_session';
+const DIST = join(import.meta.dirname, '../../../dist/apps/developer-portal');
 
-/** The session cookie's value, as `src/server/session-cookie.ts` signs it. */
-function sessionCookie(): string {
-  const payload = Buffer.from(
-    JSON.stringify({
-      accessToken: 'ui-checks-access-token',
-      refreshToken: 'ui-checks-refresh-token',
-      expiresAt: Date.now() + 7 * 24 * 3_600_000,
-    })
-  ).toString('base64url');
-  const signature = createHmac('sha256', SECRET).update(payload).digest('base64url');
-  return `${SESSION_COOKIE}=${payload}.${signature}`;
+/**
+ * What only the sign-in's code holds: the client assertion, the PKCE
+ * verifier, the end-session hint, the session cookie's name and the key
+ * file's setting. None of it may be in the browser's code.
+ */
+const SERVER_ONLY_MARKERS = [
+  'client_assertion',
+  'code_verifier',
+  'id_token_hint',
+  SESSION_COOKIE,
+  'PORTAL_CLIENT_KEY_FILE',
+];
+
+const assetsDirectory = join(DIST, 'public/assets');
+for (const file of readdirSync(assetsDirectory).filter((name) => name.endsWith('.js'))) {
+  const code = readFileSync(join(assetsDirectory, file), 'utf8');
+  const found = SERVER_ONLY_MARKERS.filter((marker) => code.includes(marker));
+  if (found.length > 0) {
+    process.stderr.write(
+      `The browser's code holds the sign-in's (${file}: ${found.join(', ')}).\n`
+    );
+    process.exit(1);
+  }
 }
 
-const COOKIE = sessionCookie();
+const { privateJwk, publicJwk } = await createClientKeyPair();
+const realm = await createFakeRealm({ issuer: REALM, clientKey: publicJwk });
+
+// The portal reads its client key from a file, as a deployment's secret
+// mount gives it; this one lives as long as the run.
+const keyDirectory = mkdtempSync(join(tmpdir(), 'developer-portal-checks-'));
+const keyFile = join(keyDirectory, 'client-key.json');
+writeFileSync(keyFile, JSON.stringify(privateJwk), { mode: 0o600 });
 
 // ── The stub developer API ──────────────────────────────────────────────────
 
@@ -211,6 +250,13 @@ async function answerClient(
 
 const api = createServer((request, response) => {
   const path = new URL(request.url ?? '/', `http://${HOST}`).pathname;
+  // The portal's server calls with the session's access token, as the
+  // developer API takes it: anything else is refused.
+  const [scheme, token] = (request.headers.authorization ?? '').split(' ');
+  if (scheme !== 'Bearer' || realm.liveAccessToken(token ?? '') === undefined) {
+    problem(response, 401, 'invalid_token', 'Unauthorized');
+    return;
+  }
   if (path === '/oauth/userinfo' && request.method === 'GET') {
     json(response, 200, {
       sub: '0190b9f2-6a1e-7c3d-9a40-2b7d5e1f0a01',
@@ -240,25 +286,120 @@ const api = createServer((request, response) => {
   problem(response, 404, 'not_found', 'Not Found');
 });
 
-// ── The front ───────────────────────────────────────────────────────────────
+// ── The fake realm, over HTTP ───────────────────────────────────────────────
+
+async function requestOf(incoming: IncomingMessage, origin: string): Promise<Request> {
+  const chunks: Buffer[] = [];
+  for await (const chunk of incoming) chunks.push(chunk as Buffer);
+  const headers = new Headers();
+  for (const [name, value] of Object.entries(incoming.headers)) {
+    if (typeof value === 'string') headers.set(name, value);
+    else if (Array.isArray(value)) for (const item of value) headers.append(name, item);
+  }
+  const method = incoming.method ?? 'GET';
+  return new Request(new URL(incoming.url ?? '/', origin), {
+    method,
+    headers,
+    ...(method === 'GET' || method === 'HEAD' ? {} : { body: Buffer.concat(chunks) }),
+  });
+}
+
+const realmServer = createServer((incoming, response) => {
+  requestOf(incoming, REALM)
+    .then((request) => realm.handle(request))
+    .then(async (answer) => {
+      response.writeHead(answer.status, Object.fromEntries(answer.headers));
+      response.end(Buffer.from(await answer.arrayBuffer()));
+    })
+    .catch(() => {
+      response.writeHead(500).end();
+    });
+});
+
+// ── The sign-in this script does, and the front ─────────────────────────────
+
+let sessionCookie: string | undefined;
+
+/** One request to the portal, with the cookies given. */
+async function portalFetch(path: string, cookie?: string): Promise<Response> {
+  return fetch(`${PORTAL}${path}`, {
+    redirect: 'manual',
+    headers: cookie === undefined ? {} : { cookie },
+  });
+}
+
+/** The `name=value` pairs of a response's cookies. */
+const pairsOf = (response: Response): string[] =>
+  response.headers.getSetCookie().map((cookie) => cookie.split(';')[0] ?? '');
+
+/** Sign the developer in through the portal's own routes, as a browser would. */
+async function signIn(): Promise<void> {
+  const start = await portalFetch('/auth/login?returnTo=%2Fclients');
+  const location = start.headers.get('location');
+  if (start.status !== 302 || location === null) throw new Error(`sign-in: ${start.status}`);
+  const login = pairsOf(start).join('; ');
+  const callback = new URL(realm.authorize(location));
+  const done = await portalFetch(`${callback.pathname}${callback.search}`, login);
+  const session = pairsOf(done).find((pair) => pair.startsWith(`${SESSION_COOKIE}=`));
+  if (done.status !== 303 || session === undefined) throw new Error(`callback: ${done.status}`);
+  sessionCookie = session;
+}
+
+async function signInOnceUp(): Promise<void> {
+  for (let attempt = 0; attempt < 600; attempt += 1) {
+    try {
+      await signIn();
+      return;
+    } catch {
+      await new Promise((resolve) => setTimeout(resolve, 200));
+    }
+  }
+  process.stderr.write('The checks could not sign in to the developer portal.\n');
+  stop();
+}
+
+/** The realm's tokens an answer carries, in a header or its body. */
+function tokensIn(headers: IncomingMessage['headers'], body: Buffer): string[] {
+  const text = `${JSON.stringify(headers)}\n${body.toString('latin1')}`;
+  return realm.issuedTokens().filter((token) => text.includes(token));
+}
 
 const front = createServer((request, response) => {
-  const headers = { ...request.headers, cookie: COOKIE };
+  if (sessionCookie === undefined) {
+    response.writeHead(502, { 'content-type': 'text/plain; charset=utf-8' });
+    response.end('The developer portal is not signed in yet.\n');
+    request.resume();
+    return;
+  }
+  const headers = { ...request.headers, cookie: sessionCookie };
   const upstream = httpRequest(
     { host: HOST, port: PORTAL_PORT, method: request.method, path: request.url, headers },
     (answer) => {
-      response.writeHead(answer.statusCode ?? 502, answer.headers);
-      answer.pipe(response);
+      const chunks: Buffer[] = [];
+      answer.on('data', (chunk: Buffer) => chunks.push(chunk));
+      answer.on('end', () => {
+        const body = Buffer.concat(chunks);
+        // #710: no token the realm issued reaches the browser.
+        if (tokensIn(answer.headers, body).length > 0) {
+          process.stderr.write(`The portal's answer to ${request.url} carries a token.\n`);
+          response.writeHead(500).end();
+          process.exitCode = 1;
+          stop();
+          return;
+        }
+        response.writeHead(answer.statusCode ?? 502, answer.headers);
+        response.end(body);
+      });
     }
   );
   upstream.on('error', () => {
-    // Until the portal listens: Playwright waits for the front's URL to answer.
     response.writeHead(502, { 'content-type': 'text/plain; charset=utf-8' });
     response.end('The developer portal did not answer.\n');
   });
   request.pipe(upstream);
 });
 
+realmServer.listen(REALM_PORT, HOST);
 api.listen(API_PORT, HOST);
 front.listen(FRONT_PORT, HOST);
 
@@ -269,18 +410,24 @@ const portal = spawn(process.execPath, ['../../dist/apps/developer-portal/server
     PORT: String(PORTAL_PORT),
     HOST,
     AUTH_SERVER_URL: `http://${HOST}:${API_PORT}`,
-    PORTAL_SESSION_SECRET: SECRET,
+    PORTAL_ISSUER: REALM,
+    PORTAL_CLIENT_KEY_FILE: keyFile,
+    PORTAL_URL: FRONT,
   },
   stdio: ['ignore', 'inherit', 'inherit'],
 });
 
-const stop = (): void => {
+function stop(): void {
   portal.kill('SIGTERM');
-};
+}
 process.on('SIGTERM', stop);
 process.on('SIGINT', stop);
 portal.on('exit', (code, signal) => {
+  rmSync(keyDirectory, { recursive: true, force: true });
+  realmServer.close();
   api.close();
   front.close();
-  process.exitCode = code ?? (signal === 'SIGTERM' ? 0 : 1);
+  process.exitCode ||= code ?? (signal === 'SIGTERM' ? 0 : 1);
 });
+
+void signInOnceUp();

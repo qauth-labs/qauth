@@ -5,8 +5,9 @@ import { defineKeys } from '../types';
  * (`apps/developer-portal/src`). The portal is a separate process, so these
  * are set on its container, not the auth server's.
  *
- * Advanced for now: ADR-020 moves the portal's sign-in to `/oauth/authorize`,
- * which changes its session configuration.
+ * The portal signs developers in through `/oauth/authorize` as the system
+ * client and keeps their tokens on its server (#710; ADR-017 phase F0,
+ * ADR-019 Decision 3).
  */
 export const DEVELOPER_PORTAL_KEYS = defineKeys([
   {
@@ -20,24 +21,44 @@ export const DEVELOPER_PORTAL_KEYS = defineKeys([
     docs: "The base URL the developer portal's server uses to reach the auth server.",
   },
   {
-    name: 'PORTAL_SESSION_SECRET',
-    tier: 'advanced',
-    role: 'deployment',
-    owner: 'key-custody',
-    default: { required: true },
-    since: '0.1.0',
-    secret: true,
-    docs: "The random secret that signs the developer portal's session cookie; use at least 32 characters.",
-  },
-  {
-    name: 'PORTAL_SESSION_TTL',
+    name: 'PORTAL_ISSUER',
     tier: 'advanced',
     role: 'deployment',
     digest: 'node',
     owner: 'developer-portal',
-    default: '900',
-    since: '0.1.0',
-    docs: 'The developer portal session lifetime, in seconds.',
+    default: null,
+    since: '0.3.1',
+    docs: 'The issuer of the realm the developer portal signs developers in to, exactly as its discovery document names it, an `https` URL or `http` on a loopback host; set it with `PORTAL_CLIENT_KEY_FILE` and `PORTAL_URL`, or none of the three, and without them the portal signs nobody in and its sign-in page says so.',
+  },
+  {
+    name: 'PORTAL_CLIENT_ID',
+    tier: 'advanced',
+    role: 'deployment',
+    digest: 'node',
+    owner: 'developer-portal',
+    default: 'system',
+    since: '0.3.1',
+    docs: "The `client_id` the developer portal signs in as: the system client, so the same value as the auth server's `SYSTEM_CLIENT_ID`.",
+  },
+  {
+    name: 'PORTAL_CLIENT_KEY_FILE',
+    tier: 'advanced',
+    role: 'deployment',
+    digest: 'node',
+    owner: 'key-custody',
+    default: null,
+    since: '0.3.1',
+    docs: "The file that holds the developer portal's client key, the private JWK with its `alg` whose public half the system client's row names, which signs the portal's client assertions (`private_key_jwt`) at the token and revocation endpoints; the file is a secret, its path is not.",
+  },
+  {
+    name: 'PORTAL_URL',
+    tier: 'advanced',
+    role: 'deployment',
+    digest: 'node',
+    owner: 'developer-portal',
+    default: null,
+    since: '0.3.1',
+    docs: "The developer portal's public origin, such as `https://portal.example.com`, with no path: its callback is `<origin>/auth/callback` and a sign-out returns to `<origin>/login`, both of which the system client's row must list.",
   },
   {
     name: 'PORTAL_TRUST_PROXY',

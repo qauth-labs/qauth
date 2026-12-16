@@ -3,8 +3,6 @@ import { describe, expect, it, vi } from 'vitest';
 vi.mock('../config', () => ({
   env: {
     AUTH_SERVER_URL: 'http://localhost:3001',
-    PORTAL_SESSION_SECRET: 'test-secret-minimum-32-chars-long!!',
-    PORTAL_SESSION_TTL: 900,
   },
 }));
 

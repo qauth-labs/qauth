@@ -3,8 +3,6 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 vi.mock('../config', () => ({
   env: {
     AUTH_SERVER_URL: 'http://localhost:3001',
-    PORTAL_SESSION_SECRET: 'test-secret-minimum-32-chars-long!!',
-    PORTAL_SESSION_TTL: 900,
   },
 }));
 
@@ -22,23 +20,21 @@ vi.mock('../auth-server-client', async (importOriginal) => {
   };
 });
 
-vi.mock('../session-cookie', () => ({
-  SESSION_COOKIE_NAME: '__Host-qauth_portal_session',
-  readSessionCookie: vi.fn(),
+// #710: the token comes from the server-side session store, which these
+// tests stand in for.
+vi.mock('./session.server', () => ({
+  readAccessToken: vi.fn(),
 }));
 
-const { mockGetRequestHeader, mockSetResponseHeader } = vi.hoisted(() => ({
-  mockGetRequestHeader: vi.fn(),
+const { mockSetResponseHeader } = vi.hoisted(() => ({
   mockSetResponseHeader: vi.fn(),
 }));
 
 vi.mock('@tanstack/react-start/server', () => ({
-  getRequestHeader: mockGetRequestHeader,
   setResponseHeader: mockSetResponseHeader,
 }));
 
 import { authServerClient } from '../auth-server-client';
-import { readSessionCookie } from '../session-cookie';
 import {
   normalizeEndSessionInput,
   normalizeListInput,
@@ -52,23 +48,18 @@ import {
   revokeAllClientAccessHandler,
   revokeClientRefreshFamilyHandler,
 } from './client-sessions.server';
+import { readAccessToken } from './session.server';
 
-const validSession = {
-  accessToken: 'dev-token',
-  refreshToken: 'rt',
-  expiresAt: Date.now() + 60_000,
-};
-const expiredSession = { accessToken: 'old', refreshToken: 'rt', expiresAt: Date.now() - 1000 };
+const validSession = { accessToken: 'dev-token' };
 const EMPTY_PAGE = { ok: true as const, data: { items: [], nextCursor: null } };
 
 beforeEach(() => {
   vi.clearAllMocks();
-  mockGetRequestHeader.mockReturnValue('cookie-header');
 });
 
 describe('client sessions handlers (#625)', () => {
   it('lists families and sessions with the session token, a page at a time, never cached', async () => {
-    vi.mocked(readSessionCookie).mockReturnValue(validSession);
+    vi.mocked(readAccessToken).mockResolvedValue(validSession.accessToken);
     vi.mocked(authServerClient.listClientRefreshFamilies).mockResolvedValue(EMPTY_PAGE);
     vi.mocked(authServerClient.listClientSessions).mockResolvedValue(EMPTY_PAGE);
 
@@ -90,7 +81,7 @@ describe('client sessions handlers (#625)', () => {
   });
 
   it('revokes a family, ends a session and revokes all with the session token', async () => {
-    vi.mocked(readSessionCookie).mockReturnValue(validSession);
+    vi.mocked(readAccessToken).mockResolvedValue(validSession.accessToken);
     vi.mocked(authServerClient.revokeClientRefreshFamily).mockResolvedValue({
       ok: true,
       data: null,
@@ -118,8 +109,8 @@ describe('client sessions handlers (#625)', () => {
     );
   });
 
-  it('answers UNAUTHENTICATED with no network call when the session has expired', async () => {
-    vi.mocked(readSessionCookie).mockReturnValue(expiredSession);
+  it('answers UNAUTHENTICATED with no network call when the session has ended', async () => {
+    vi.mocked(readAccessToken).mockResolvedValue(null);
     const results = [
       await listClientRefreshFamiliesHandler({ data: { clientId: 'row-1' } }),
       await listClientSessionsHandler({ data: { clientId: 'row-1' } }),

@@ -498,8 +498,8 @@ two-admin rule refuses, write a `denied` row of `approvals.approve`.
   resolve the client with the rest; neither stores those members. The seed manifest refuses it in
   a `cimd_clients` entry, the one place it would be stored. The rule is `isReservedAudience` in
   `@qauth-labs/shared-validation`.
-- The developer portal's token, which `/auth/login` mints for the system client, carries the
-  developer audience since #524, and both developer scopes since #933. The system client lists the
+- The system client's token, which the developer portal gets through `/oauth/authorize` since
+  #710 and `/auth/login` still mints, carries the developer audience since #524, and both developer scopes since #933. The system client lists the
   audience from its creation, and one created before is given it the next time a node boots or
   reads it. The deprecated `/api/clients` and `/api/consents`, and `/auth/logout`
   (`assertManagementToken`), accept a system-client token with exactly that audience, and no longer
@@ -515,10 +515,10 @@ two-admin rule refuses, write a `denied` row of `approvals.approve`.
   system-client token that names no scope at all, the portal token a node of the previous release
   mints, as carrying both developer scopes (`isPortalTokenBeforeScopes`). A developer whose portal
   session began before the upgrade, or on a node the rolling upgrade has not reached, keeps working.
-  The next release removes it: expand, then contract (ADR-018 §5). The portal's refresh token
-  carries no scope, as the system client's row lists none; once that grace is gone a token
-  refreshed from it reaches no developer operation, and the portal, which never refreshes, signs
-  its developer in again.
+  The next release removes it: expand, then contract (ADR-018 §5). Since #710 the migration
+  runner gives the system client's row the portal's scopes, and the portal refreshes its tokens on
+  its server; a token refreshed under a row that lists no scope reaches no developer operation once
+  that grace is gone.
 
 ### Served routes
 

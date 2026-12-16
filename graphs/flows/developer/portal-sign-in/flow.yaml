@@ -1,0 +1,922 @@
+# The developer portal's sign-in, its sign-out and the gate of its signed-in pages (#710; ADR-017 phase F0 and
+# Decision 12, ADR-019 Decision 3): the portal is a backend-for-frontend that signs the developer in through its realm's
+# /oauth/authorize as the system client, a private_key_jwt client with the web_redirect first-party profile, and keeps
+# every token in its own session store, in this process's memory. The browser holds the session cookie alone.
+#
+# - Written with the code, so every state cites it (`source:`): the portal's sign-in and sessions
+#   (apps/developer-portal/src/server/portal-auth.ts), the answers of its sign-in routes
+#   (apps/developer-portal/src/server/sign-in-routes.ts and src/routes/auth/), the gate of its signed-in pages
+#   (apps/developer-portal/src/routes/_authed.tsx and src/server/actions/current-user.server.ts), its sign-in page
+#   (apps/developer-portal/src/routes/login.tsx), and the node SDK it signs in with (libs/sdk/node/src/lib/client.ts and
+#   sessions.ts).
+# - The realm's own steps are out of view: its authorization endpoint, its sign-in page and its end-session endpoint
+#   have their flows (flows/core/authorize, flows/core/logout). Here the realm is the place the browser is sent to and
+#   comes back from, and the endpoints the portal calls are `external` effects: the domain graph holds no entity for
+#   them. Like the account console (flows/account/console-sign-in) the portal asks for no DPoP-bound token; unlike it,
+#   it asks for no resource and no max_age, and its sign-out form carries no check value: the origin check alone guards
+#   it.
+# - The start-up check of the system client's row (apps/developer-portal/src/server/startup-check.ts, run by
+#   apps/developer-portal/src/node-entry.ts before the server listens) is not drawn: it answers no browser, and a portal
+#   that fails it never serves a request of this flow. It is in `outOfView` below.
+# - The sign-in page's screens and the signed-in pages' header are ui.yaml beside this file.
+# - Exits are the HTTP answers the browser gets, named `<error>.<cause>` (graphs/README.md, "Protocol exits"). A
+#   redirect that carries no code is named for what it tells the browser: `sign_in_failed.<cause>` for a sign-in the
+#   portal could not finish, `sign_in_required.<cause>` for a signed-in page that sends the browser to the sign-in page.
+schema: delurio-graph/0
+kind: flow
+id: developer.portal-sign-in
+status: captured
+title: Sign in to the developer portal, sign out, and open a signed-in page
+summary: >-
+  The developer presses Sign in on the portal's sign-in page. The portal sends the browser to its realm's
+  authorization endpoint as the system client, with PKCE (S256), a state and a nonce. The realm signs the developer in
+  and sends the browser back with a code; the portal checks the answer belongs to the sign-in it started, redeems the
+  code with a client assertion (private_key_jwt), validates the ID token, ends the session the browser held if it held
+  one, starts a session and sends the browser to the page it came from, /dashboard by default, with a session cookie
+  that holds a random id alone. Anything that fails on the way lands on the sign-in page, which says the sign-in did
+  not finish. Every signed-in page needs that session and the realm's userinfo for its token: without them the browser
+  is sent to the sign-in page. The sign-out form, posted from the portal's own pages, asks the realm to revoke the
+  refresh token, drops the session and sends the browser to the realm's end-session endpoint when the realm publishes
+  one, or else straight to the sign-in page; the realm's endpoint ends its own session and sends the browser back.
+
+scope:
+  shows: >-
+    one browser at the portal: the start of a sign-in, the realm's answer, a signed-in page, the sign-out, and the
+    sign-in page
+  world: open # what is not drawn is not ruled out; only `outOfView` and `assertions` are binding
+  outOfView:
+    - "the realm's authorization endpoint, its sign-in page and its authentication, and its end-session endpoint,
+      which have their own flows"
+    - 'the rules every request of the portal meets first (node-entry.ts): a body declared larger than 1 MiB answers
+      413, and the asset and server-function paths'
+    - "the pending sign-in the node SDK keeps under the login cookie (in this process's memory), which a callback takes
+      once, before any check of the answer"
+    - "the refresh of a session's access token, on the server, when it is due: a refresh the realm refuses ends the
+      session, which the gate reads as none; one that fails for a reason that may pass fails the page"
+    - 'what a signed-in page shows once the gate let it through: the dashboard, the clients (whose sections have their
+      flows, such as flows/developer/client-sessions) and the authorized apps'
+    - "the start-up check (startup-check.ts, node-entry.ts): before the server listens, the realm's discovery document
+      must name a revocation and an end-session endpoint and, if it lists the client authentication methods,
+      private_key_jwt, the realm must accept the portal's client assertion on a revocation of a random token, and its
+      authorization endpoint, asked for a sign-in to the portal's callback with prompt=none and no session, must answer
+      login_required on that callback. A realm that cannot be asked, or answers 429 or a 5xx, is asked again every 2
+      seconds for 60 seconds; a refusal, or no answer by then, is
+      logged and the process exits with 1. A portal without sign-in settings starts, logs that sign-in is not set up,
+      and signs nobody in"
+    - 'the registration page (/register) that the sign-in page links to, and the verification of a new address'
+
+context:
+  setUp:
+    values: [true, false]
+    initial: any
+    say:
+      'true': 'the portal is given its sign-in settings: PORTAL_ISSUER, PORTAL_CLIENT_KEY_FILE and PORTAL_URL'
+      'false': 'it is given none of them: nobody can sign in, and the sign-in routes answer 404'
+  starts:
+    values: [withinLimit, overLimit]
+    initial: any
+    say:
+      withinLimit: 'the browser address has started fewer than 20 sign-ins this minute'
+      overLimit: 'it has started 20 (an IPv6 address counts by its /64)'
+  returnTo:
+    values: [ownPath, foreign]
+    initial: any
+    say:
+      ownPath: "the sign-in's returnTo is a path of the portal, or none, which is /dashboard"
+      foreign: 'it names another site, a protocol-relative URL, or a path a browser reads as one'
+  callback:
+    values: [answered, noLoginCookie, noPendingLogin, expired, forged, realmError, noCode]
+    initial: any
+    say:
+      answered: "the realm's answer to the sign-in this browser started: its state and its issuer, and a code"
+      noLoginCookie: 'the browser sends no login cookie, or two of that name'
+      noPendingLogin: 'the login cookie names no sign-in the portal keeps: used already, or never started here'
+      expired: 'the sign-in it names was started more than ten minutes ago'
+      forged: "the answer's state is not the sign-in's, its issuer is not the realm's, or a parameter is repeated"
+      realmError: 'the realm answered an error, such as access_denied, instead of a code'
+      noCode: 'the answer carries neither an error nor a code'
+  session:
+    values: [live, none]
+    initial: any
+    say:
+      live: "the browser's session cookie names a live session of the portal"
+      none: >-
+        it names none: no cookie, a session that ended or expired, one whose refresh token the realm refused, or one
+        the store cannot read
+  origin:
+    values: [own, foreign]
+    initial: any
+    say:
+      own: >-
+        the browser's Sec-Fetch-Site says same-origin, or, from a browser that sends none, the post's Origin is the
+        portal's
+      foreign: "Sec-Fetch-Site says anything else, or, without it, Origin is not the portal's or is missing"
+  failedQuery:
+    values: [false, true]
+    initial: any
+    say:
+      'false': 'the sign-in page is asked for as /login'
+      'true': 'it is asked for with ?failed, where a sign-in that did not finish sends the browser'
+  endSessionFound: { values: [false, true], initial: false }
+
+guards:
+  notSetUp: 'not setUp'
+  tooManyStarts: "starts == 'overLimit'"
+  foreignReturnTo: "returnTo == 'foreign'"
+  noLoginCookie: "callback == 'noLoginCookie'"
+  noPendingLogin: "callback == 'noPendingLogin'"
+  pendingExpired: "callback == 'expired'"
+  forgedAnswer: "callback == 'forged'"
+  realmAnsweredError: "callback == 'realmError'"
+  noCode: "callback == 'noCode'"
+  noSession: "session == 'none'"
+  heldSession: "session == 'live'"
+  foreignOrigin: "origin == 'foreign'"
+  askedFailed: 'failedQuery'
+  hasEndSession: 'endSessionFound'
+
+effects:
+  foundEndSession: { set: { endSessionFound: true } }
+
+failures:
+  readingDiscovery: { from: realmDiscovery, unavailable: [discovery_failed, network_error] }
+  readingCallbackDiscovery: { from: realmDiscovery, unavailable: [discovery_failed, network_error] }
+  redeemingCode:
+    from: realmTokenEndpoint
+    refused: [token_error, invalid_token_response, network_error]
+  validatingIdToken:
+    from: realmKeys
+    invalid: [id_token_invalid, jwks_unavailable, invalid_token_response, discovery_failed]
+  revokingReplaced:
+    from: realmRevocation
+    refused: [revocation_failed, network_error]
+  startingSession: { from: sessionStore, server: [server_error] }
+  readingUserinfo:
+    from: realmUserinfo
+    refused: [invalid_token, insufficient_scope, server_error, network_error]
+  checkingSignedIn:
+    from: realmUserinfo
+    refused: [invalid_token, insufficient_scope, server_error, network_error]
+  findingEndSessionWithoutSession:
+    { from: realmDiscovery, unavailable: [discovery_failed, network_error] }
+  findingEndSession: { from: realmDiscovery, unavailable: [discovery_failed, network_error] }
+  revokingTokens: { from: realmRevocation, refused: [revocation_failed, network_error] }
+  droppingSession: { from: sessionStore, server: [server_error] }
+
+# The main story: the developer starts a sign-in on the sign-in page, the realm signs them in, and they land on the
+# dashboard, signed in.
+main:
+  given:
+    setUp: true
+    starts: withinLimit
+    returnTo: ownPath
+    callback: answered
+    session: none
+  events: [SIGN_IN, DONE, CALLBACK, DONE, DONE, DONE, DONE]
+
+initial: browser
+states:
+  browser:
+    title: A browser at the developer portal
+    description: 'Every request of this flow is the browser at the portal: a page, the sign-in routes or the sign-out form.'
+    source: apps/developer-portal/src/node-entry.ts:112
+    on:
+      SIGN_IN:
+        target: startingSignIn
+        say: >-
+          the browser sends GET /auth/login: the sign-in page's Sign in (?returnTo=/dashboard), or the address itself
+        source: apps/developer-portal/src/routes/auth/login.ts:11
+      CALLBACK:
+        target: takingCallback
+        say: 'the browser comes to GET /auth/callback with an answer that this browser did not get from the realm just now'
+        source: apps/developer-portal/src/routes/auth/callback.ts:11
+      OPEN_PAGE:
+        target: gatingPage
+        say: 'the browser asks for a signed-in page of the portal, such as /dashboard, /clients or /consents'
+        source: apps/developer-portal/src/routes/_authed.tsx:8
+      SIGN_OUT:
+        target: checkingSignOut
+        say: "the developer presses Log out in the portal's header: the form posts to POST /auth/logout"
+        source: apps/developer-portal/src/routes/auth/logout.ts:12
+      OPEN_SIGN_IN_PAGE:
+        target: showingSignInPage
+        say: 'the browser asks for /login'
+        source: apps/developer-portal/src/routes/login.tsx:17
+
+  # The sign-in's start.
+
+  startingSignIn:
+    title: Check the sign-in can start
+    description: >-
+      A sign-in that names no returnTo ends on /dashboard. The SDK takes a returnTo from the query, a path of the
+      portal only, and refuses anything a Location header would read as another site (an absolute or
+      protocol-relative URL, a backslash, a control character).
+    source: apps/developer-portal/src/server/portal-auth.ts:252
+    always:
+      - guard: notSetUp
+        target: not_found.sign_in_not_set_up
+        say: 'the portal has no sign-in settings'
+        source: apps/developer-portal/src/server/sign-in-routes.ts:13
+      - guard: tooManyStarts
+        target: too_many_requests.sign_in_starts
+        say: 'the browser started 20 sign-ins this minute: no pending login is kept, so none of the developers is pushed out'
+        source: apps/developer-portal/src/server/portal-auth.ts:256
+      - guard: foreignReturnTo
+        target: sign_in_failed.return_to
+        say: 'returnTo is no path of the portal: the SDK refuses it, and the portal logs that the sign-in could not start'
+        source: libs/sdk/node/src/lib/client.ts:775
+      - target: readingDiscovery
+        say: 'returnTo is a path of the portal, or none'
+        source: apps/developer-portal/src/server/portal-auth.ts:266
+
+  readingDiscovery:
+    title: "Read the realm's authorization endpoint"
+    description: "The SDK reads the realm's discovery document, which it caches, for the authorization endpoint."
+    source: libs/sdk/node/src/lib/client.ts:797
+    invoke: { external: realmDiscovery }
+    on:
+      DONE:
+        target: atRealm
+        say: 'the SDK keeps the pending sign-in (state, nonce, PKCE verifier, returnTo) under a new login cookie'
+        source: libs/sdk/node/src/lib/client.ts:813
+      FAIL.unavailable:
+        target: sign_in_failed.discovery
+        say: 'the discovery document cannot be read'
+        source: apps/developer-portal/src/server/portal-auth.ts:274
+
+  atRealm:
+    title: Send the browser to the realm's authorization endpoint
+    description: >-
+      302 to the realm's /oauth/authorize, with the login cookie. The query asks for a code (response_type=code) for
+      the client PORTAL_CLIENT_ID (system by default) at <portal>/auth/callback, the scopes openid email
+      qauth:developer:read qauth:developer:write, a state, a nonce and a PKCE challenge (code_challenge_method=S256).
+      The realm signs the developer in on its own pages, then sends the browser back.
+    source: libs/sdk/node/src/lib/client.ts:815
+    response:
+      status: 302
+      headers:
+        Location: "the realm's authorization endpoint, with the query above"
+        Set-Cookie: '__Host-qauth-login=<a random key>; Path=/; Max-Age=600; HttpOnly; SameSite=Lax; Secure (qauth-login, without Secure, on an http origin)'
+        Cache-Control: no-store
+    on:
+      CALLBACK:
+        target: takingCallback
+        say: 'the realm sends the browser back to GET /auth/callback with its answer and the state'
+        source: apps/developer-portal/src/server/portal-auth.ts:281
+
+  # The realm's answer.
+
+  takingCallback:
+    title: Take the realm's answer
+    source: libs/sdk/node/src/lib/client.ts:877
+    always:
+      - guard: notSetUp
+        target: not_found.sign_in_not_set_up
+        say: 'the portal has no sign-in settings'
+        source: apps/developer-portal/src/server/sign-in-routes.ts:13
+      - guard: noLoginCookie
+        target: sign_in_failed.no_login_cookie
+        say: 'no single login cookie names a sign-in'
+        source: libs/sdk/node/src/lib/client.ts:880
+      - target: readingCallbackDiscovery
+        say: 'the login cookie names a sign-in'
+
+  readingCallbackDiscovery:
+    title: "Read the realm's metadata for the answer"
+    description: "The realm's issuer, its token endpoint and its keys, from the SDK's cached discovery document."
+    source: libs/sdk/node/src/lib/client.ts:881
+    invoke: { external: realmDiscovery }
+    on:
+      DONE:
+        target: checkingAnswer
+        say: 'the SDK takes the pending sign-in the cookie names, once, before any check'
+        source: libs/sdk/node/src/lib/client.ts:884
+      FAIL.unavailable:
+        target: sign_in_failed.callback_discovery
+        say: 'the discovery document cannot be read'
+        source: apps/developer-portal/src/server/portal-auth.ts:287
+
+  checkingAnswer:
+    title: Check the answer belongs to the sign-in this browser started
+    source: libs/sdk/node/src/lib/client.ts:885
+    always:
+      - guard: noPendingLogin
+        target: sign_in_failed.no_pending_login
+        say: 'the portal keeps no sign-in under that cookie'
+        source: libs/sdk/node/src/lib/client.ts:885
+      - guard: pendingExpired
+        target: sign_in_failed.expired
+        say: 'the sign-in it keeps has expired'
+        source: libs/sdk/node/src/lib/client.ts:886
+      - guard: forgedAnswer
+        target: sign_in_failed.forged_answer
+        say: "the state is not the sign-in's (RFC 6749 §10.12), or the issuer is not the realm's (RFC 9207)"
+        source: libs/sdk/node/src/lib/client.ts:895
+      - guard: realmAnsweredError
+        target: sign_in_failed.realm_error
+        say: 'the realm answered an error'
+        source: libs/sdk/node/src/lib/client.ts:905
+      - guard: noCode
+        target: sign_in_failed.no_code
+        say: 'the answer carries no code'
+        source: libs/sdk/node/src/lib/client.ts:908
+      - target: redeemingCode
+        say: "the answer is the sign-in's, with a code"
+
+  redeemingCode:
+    title: Redeem the code for tokens
+    description: >-
+      The portal authenticates with private_key_jwt, a client assertion signed with the key in PORTAL_CLIENT_KEY_FILE,
+      sends the PKCE verifier, and takes the tokens the realm answers: bearer tokens, as the portal asks for no
+      sender-constraint.
+    source: libs/sdk/node/src/lib/client.ts:914
+    invoke: { external: realmTokenEndpoint }
+    on:
+      DONE:
+        target: validatingIdToken
+        say: 'the token endpoint answers tokens, with an ID token'
+      FAIL.refused:
+        target: sign_in_failed.code_refused
+        say: 'the token endpoint refuses the code, answers something else, or cannot be reached'
+        source: libs/sdk/node/src/lib/client.ts:862
+
+  validatingIdToken:
+    title: Validate the ID token
+    description: "Its signature under the realm's keys, its issuer, its audience and the sign-in's nonce."
+    source: libs/sdk/node/src/lib/client.ts:919
+    invoke: { external: realmKeys }
+    on:
+      DONE:
+        target: checkingHeldSession
+        say: 'the ID token is valid'
+      FAIL.invalid:
+        target: sign_in_failed.id_token_invalid
+        say: "the ID token is missing or invalid, or the realm's keys cannot be read"
+        source: apps/developer-portal/src/server/portal-auth.ts:287
+
+  checkingHeldSession:
+    title: Find the session the browser held
+    description: >-
+      A sign-in the browser makes while signed in replaces its session: the session the cookie names is read, and a
+      failure to read it reads as none.
+    source: apps/developer-portal/src/server/portal-auth.ts:292
+    always:
+      - guard: heldSession
+        target: revokingReplaced
+        say: 'the browser holds a live session of the portal'
+        source: apps/developer-portal/src/server/portal-auth.ts:293
+      - target: startingSession
+        say: 'it holds none'
+
+  revokingReplaced:
+    title: Revoke the replaced session's refresh token
+    description: >-
+      The old session's refresh token is revoked, which revokes its whole family at the realm, and the session is
+      dropped from the store: it is not left live with no cookie to use it.
+    source: apps/developer-portal/src/server/portal-auth.ts:294
+    invoke: { external: realmRevocation }
+    on:
+      DONE:
+        target: startingSession
+        say: 'the old refresh token is revoked'
+      FAIL.refused:
+        target: startingSession
+        say: 'the revocation fails: the new session starts all the same, and the portal logs that it could not revoke'
+        source: apps/developer-portal/src/server/portal-auth.ts:295
+
+  startingSession:
+    title: Start the portal session
+    description: >-
+      The session holds the tokens and the ID token's claims, for eight hours; the cookie holds its random id alone. A
+      session id from before the sign-in never survives it.
+    source: apps/developer-portal/src/server/portal-auth.ts:297
+    invoke: { external: sessionStore }
+    on:
+      DONE:
+        target: signed_in
+        say: 'the session is kept'
+      FAIL.server:
+        target: server_error.session_store
+        say: 'the session cannot be kept: the route throws, and the request fails'
+        source: apps/developer-portal/src/server/portal-auth.ts:297
+
+  # A signed-in page.
+
+  gatingPage:
+    title: Find the signed-in developer of the request
+    description: >-
+      The gate of every signed-in page (the _authed layout's beforeLoad) asks the server for the signed-in developer:
+      the access token of the session the cookie names, refreshed on the server when it is due. It fails closed: no
+      sign-in settings or no live session sends the browser to the sign-in page.
+    source: apps/developer-portal/src/server/actions/current-user.server.ts:11
+    always:
+      - guard: notSetUp
+        target: sign_in_required.not_set_up
+        say: 'the portal has no sign-in settings: no request is signed in'
+        source: apps/developer-portal/src/server/actions/session.server.ts:16
+      - guard: noSession
+        target: sign_in_required.no_session
+        say: 'no live session'
+        source: apps/developer-portal/src/server/actions/current-user.server.ts:13
+      - target: readingUserinfo
+        say: 'a live session, with its access token'
+        source: apps/developer-portal/src/server/actions/current-user.server.ts:15
+
+  readingUserinfo:
+    title: "Read the developer from the realm's userinfo"
+    description: "The server calls the realm's /oauth/userinfo with the session's access token, for the header's address."
+    source: apps/developer-portal/src/server/actions/current-user.server.ts:15
+    invoke: { external: realmUserinfo }
+    on:
+      DONE:
+        target: page_shown
+        say: 'the realm answers who the token is for'
+      FAIL.refused:
+        target: sign_in_required.userinfo_refused
+        say: 'the realm refuses the token, answers an error, or cannot be reached: the gate reads it as no developer'
+        source: apps/developer-portal/src/server/actions/current-user.server.ts:16
+
+  # The sign-out.
+
+  checkingSignOut:
+    title: Check the sign-out post
+    description: >-
+      It must come from the portal's own pages: another site cannot sign the developer out. A session store that
+      cannot be read fails the request, rather than clearing the cookie while the session stays live.
+    source: apps/developer-portal/src/server/portal-auth.ts:301
+    always:
+      - guard: notSetUp
+        target: not_found.sign_in_not_set_up
+        say: 'the portal has no sign-in settings'
+        source: apps/developer-portal/src/server/sign-in-routes.ts:13
+      - guard: foreignOrigin
+        target: forbidden.foreign_origin
+        say: "the post is not from the portal's own pages"
+        source: apps/developer-portal/src/server/portal-auth.ts:304
+      - guard: noSession
+        target: findingEndSessionWithoutSession
+        say: 'no session to end here'
+        source: apps/developer-portal/src/server/portal-auth.ts:310
+      - target: findingEndSession
+        say: "the post is from the portal's own pages, with a live session"
+        source: apps/developer-portal/src/server/portal-auth.ts:320
+
+  findingEndSessionWithoutSession:
+    title: "Find the realm's end-session endpoint for a sign-out with no session"
+    description: >-
+      No session here to end (it lapsed, or the portal restarted), but the realm's own sign-in may be live: the browser
+      goes to the realm's end_session_endpoint with the client and <portal>/login as post_logout_redirect_uri, and no
+      id_token_hint, so the realm asks it to confirm before it ends anything.
+    source: apps/developer-portal/src/server/portal-auth.ts:315
+    invoke: { external: realmDiscovery }
+    on:
+      DONE:
+        target: signed_out.no_session
+        say: 'the realm publishes an end-session endpoint'
+      FAIL.unavailable:
+        target: signed_out.no_session_no_end_session
+        say: 'the realm publishes none, or its discovery document cannot be read: the portal logs it'
+        source: apps/developer-portal/src/server/portal-auth.ts:317
+
+  findingEndSession:
+    title: "Find the realm's end-session endpoint"
+    description: >-
+      The URL first, before anything is revoked or dropped: the realm's end_session_endpoint with the session's ID
+      token as id_token_hint, the client and <portal>/login as post_logout_redirect_uri.
+    source: libs/sdk/node/src/lib/sessions.ts:592
+    invoke: { external: realmDiscovery }
+    on:
+      DONE:
+        target: revokingTokens
+        effect: [foundEndSession]
+        say: 'the realm publishes an end-session endpoint'
+      FAIL.unavailable:
+        target: revokingTokens
+        say: 'the realm publishes none, or its discovery document cannot be read: the SDK logs it and goes on'
+        source: libs/sdk/node/src/lib/sessions.ts:601
+
+  revokingTokens:
+    title: Revoke the session's refresh token
+    description: 'Revoking the refresh token revokes its whole family at the realm.'
+    source: libs/sdk/node/src/lib/sessions.ts:608
+    invoke: { external: realmRevocation }
+    on:
+      DONE:
+        target: droppingSession
+        say: 'the refresh token is revoked'
+      FAIL.refused:
+        target: droppingSession
+        say: 'the revocation fails: the session ends all the same, and the portal logs that it could not revoke'
+        source: apps/developer-portal/src/server/portal-auth.ts:321
+
+  droppingSession:
+    title: Drop the session
+    source: libs/sdk/node/src/lib/sessions.ts:618
+    invoke: { external: sessionStore }
+    on:
+      DONE:
+        target: answeringSignOut
+        say: 'the session is gone from the store'
+      FAIL.server:
+        target: server_error.session_store_sign_out
+        say: 'the store cannot drop it: the route throws, and the request fails'
+        source: apps/developer-portal/src/server/portal-auth.ts:320
+
+  answeringSignOut:
+    title: Send the browser on, signed out
+    source: apps/developer-portal/src/server/portal-auth.ts:325
+    always:
+      - guard: hasEndSession
+        target: signed_out.end_session
+        say: "to the realm's end-session endpoint"
+      - target: signed_out.no_end_session
+        say: "to the portal's sign-in page"
+
+  # The sign-in page.
+
+  showingSignInPage:
+    title: Show the sign-in page, or send a signed-in developer on
+    description: >-
+      The page's beforeLoad asks the server for the signed-in developer, as the gate does: a developer who is signed
+      in is sent to the dashboard.
+    source: apps/developer-portal/src/routes/login.tsx:20
+    always:
+      - guard: notSetUp
+        target: login_page.not_set_up
+        say: 'the portal has no sign-in settings: the page says so and offers no sign-in'
+        source: apps/developer-portal/src/routes/login.tsx:46
+      - guard: heldSession
+        target: checkingSignedIn
+        say: 'the browser holds a live session'
+        source: apps/developer-portal/src/routes/login.tsx:21
+      - target: choosingSignInPage
+        say: 'no live session'
+        source: apps/developer-portal/src/server/actions/current-user.server.ts:13
+
+  checkingSignedIn:
+    title: "Read the developer from the realm's userinfo"
+    source: apps/developer-portal/src/server/actions/current-user.server.ts:15
+    invoke: { external: realmUserinfo }
+    on:
+      DONE:
+        target: already_signed_in
+        say: 'the realm answers who the token is for: the developer is signed in'
+        source: apps/developer-portal/src/routes/login.tsx:22
+      FAIL.refused:
+        target: choosingSignInPage
+        say: 'the realm refuses the token, answers an error, or cannot be reached: the page reads it as no developer'
+        source: apps/developer-portal/src/server/actions/current-user.server.ts:16
+
+  choosingSignInPage:
+    title: Show the sign-in page
+    source: apps/developer-portal/src/routes/login.tsx:40
+    always:
+      - guard: askedFailed
+        target: login_page.failed
+        say: 'the page says the sign-in did not finish'
+        source: apps/developer-portal/src/routes/login.tsx:52
+      - target: login_page
+        say: 'the page offers the sign-in'
+
+  # The answers.
+
+  signed_in:
+    type: final
+    title: Send the signed-in developer to the page they came from
+    source: apps/developer-portal/src/server/portal-auth.ts:298
+    response:
+      status: 303
+      headers:
+        Location: "the sign-in's returnTo, a path of the portal; /dashboard by default"
+        Set-Cookie: >-
+          the login cookie cleared, and __Host-qauth_portal_session=<the session's random id>; Path=/;
+          Max-Age=28800; HttpOnly; SameSite=Lax; Secure (qauth_portal_session, without Secure, on an http origin)
+        Cache-Control: no-store
+
+  page_shown:
+    type: final
+    title: Show the signed-in page
+    description: >-
+      The page asked for, under the portal's header: the portal's name, the links to Clients and Authorized apps, the
+      developer's address (or their subject when the realm names none) and the Log out form.
+    source: apps/developer-portal/src/routes/_authed.tsx:18
+    response:
+      status: 200
+      headers:
+        Content-Type: text/html
+      body: "the page, under the portal's header"
+
+  already_signed_in:
+    type: final
+    title: Send a signed-in developer from the sign-in page to the dashboard
+    source: apps/developer-portal/src/routes/login.tsx:23
+    response:
+      status: 307
+      headers:
+        Location: /dashboard
+
+  sign_in_failed.return_to:
+    type: final
+    title: Refuse a sign-in that would come back to another site
+    source: apps/developer-portal/src/server/portal-auth.ts:274
+    response:
+      status: 303
+      headers:
+        Location: /login?failed=true
+        Cache-Control: no-store
+
+  sign_in_failed.discovery:
+    type: final
+    title: "Give up a sign-in whose realm's metadata cannot be read"
+    source: apps/developer-portal/src/server/portal-auth.ts:274
+    response:
+      status: 303
+      headers:
+        Location: /login?failed=true
+        Cache-Control: no-store
+
+  sign_in_failed.no_login_cookie:
+    type: final
+    title: Refuse an answer the browser brings no login cookie for
+    source: apps/developer-portal/src/server/portal-auth.ts:287
+    response:
+      status: 303
+      headers:
+        Location: /login?failed=true
+        Set-Cookie: the login cookie cleared
+        Cache-Control: no-store
+
+  sign_in_failed.callback_discovery:
+    type: final
+    title: "Give up an answer whose realm's metadata cannot be read"
+    source: apps/developer-portal/src/server/portal-auth.ts:287
+    response:
+      status: 303
+      headers:
+        Location: /login?failed=true
+        Set-Cookie: the login cookie cleared
+        Cache-Control: no-store
+
+  sign_in_failed.no_pending_login:
+    type: final
+    title: Refuse an answer to a sign-in the portal does not keep
+    source: apps/developer-portal/src/server/portal-auth.ts:287
+    response:
+      status: 303
+      headers:
+        Location: /login?failed=true
+        Set-Cookie: the login cookie cleared
+        Cache-Control: no-store
+
+  sign_in_failed.expired:
+    type: final
+    title: Refuse an answer to a sign-in that expired
+    source: apps/developer-portal/src/server/portal-auth.ts:287
+    response:
+      status: 303
+      headers:
+        Location: /login?failed=true
+        Set-Cookie: the login cookie cleared
+        Cache-Control: no-store
+
+  sign_in_failed.forged_answer:
+    type: final
+    title: Refuse an answer that is not the realm's to this sign-in
+    source: apps/developer-portal/src/server/portal-auth.ts:287
+    response:
+      status: 303
+      headers:
+        Location: /login?failed=true
+        Set-Cookie: the login cookie cleared
+        Cache-Control: no-store
+
+  sign_in_failed.realm_error:
+    type: final
+    title: Give up a sign-in the realm answered with an error
+    source: apps/developer-portal/src/server/portal-auth.ts:287
+    response:
+      status: 303
+      headers:
+        Location: /login?failed=true
+        Set-Cookie: the login cookie cleared
+        Cache-Control: no-store
+
+  sign_in_failed.no_code:
+    type: final
+    title: Refuse an answer without a code
+    source: apps/developer-portal/src/server/portal-auth.ts:287
+    response:
+      status: 303
+      headers:
+        Location: /login?failed=true
+        Set-Cookie: the login cookie cleared
+        Cache-Control: no-store
+
+  sign_in_failed.code_refused:
+    type: final
+    title: Give up a sign-in whose code the token endpoint refused
+    source: apps/developer-portal/src/server/portal-auth.ts:287
+    response:
+      status: 303
+      headers:
+        Location: /login?failed=true
+        Set-Cookie: the login cookie cleared
+        Cache-Control: no-store
+
+  sign_in_failed.id_token_invalid:
+    type: final
+    title: Give up a sign-in whose ID token is not valid
+    source: apps/developer-portal/src/server/portal-auth.ts:287
+    response:
+      status: 303
+      headers:
+        Location: /login?failed=true
+        Set-Cookie: the login cookie cleared
+        Cache-Control: no-store
+
+  sign_in_required.not_set_up:
+    type: final
+    title: Send a browser to the sign-in page while the portal cannot sign anyone in
+    source: apps/developer-portal/src/routes/_authed.tsx:11
+    response:
+      status: 307
+      headers:
+        Location: /login
+
+  sign_in_required.no_session:
+    type: final
+    title: Send a browser without a session to the sign-in page
+    source: apps/developer-portal/src/routes/_authed.tsx:11
+    response:
+      status: 307
+      headers:
+        Location: /login
+
+  sign_in_required.userinfo_refused:
+    type: final
+    title: "Send a browser whose session's token the realm's userinfo refused to the sign-in page"
+    source: apps/developer-portal/src/routes/_authed.tsx:11
+    response:
+      status: 307
+      headers:
+        Location: /login
+
+  signed_out.end_session:
+    type: final
+    title: "Send the signed-out browser to the realm's end-session endpoint"
+    source: apps/developer-portal/src/server/portal-auth.ts:325
+    response:
+      status: 303
+      headers:
+        Location: >-
+          the realm's end_session_endpoint, with id_token_hint, client_id=<PORTAL_CLIENT_ID, system by default> and
+          post_logout_redirect_uri=<portal>/login
+        Set-Cookie: the session cookie cleared
+        Cache-Control: no-store
+
+  signed_out.no_end_session:
+    type: final
+    title: Send the signed-out browser to the sign-in page
+    description: 'The realm publishes no end-session endpoint: its own session is left as it is.'
+    source: apps/developer-portal/src/server/portal-auth.ts:325
+    response:
+      status: 303
+      headers:
+        Location: /login
+        Set-Cookie: the session cookie cleared
+        Cache-Control: no-store
+
+  signed_out.no_session:
+    type: final
+    title: "Send a sign-out with no session to end to the realm's end-session endpoint"
+    source: apps/developer-portal/src/server/portal-auth.ts:318
+    response:
+      status: 303
+      headers:
+        Location: >-
+          the realm's end_session_endpoint, with client_id=<PORTAL_CLIENT_ID, system by default> and
+          post_logout_redirect_uri=<portal>/login, and no id_token_hint
+        Set-Cookie: the session cookie cleared
+        Cache-Control: no-store
+
+  signed_out.no_session_no_end_session:
+    type: final
+    title: Send a sign-out with no session to end to the sign-in page
+    description: 'The realm publishes no end-session endpoint, or cannot be asked: its own session is left as it is.'
+    source: apps/developer-portal/src/server/portal-auth.ts:318
+    response:
+      status: 303
+      headers:
+        Location: /login
+        Set-Cookie: the session cookie cleared
+        Cache-Control: no-store
+
+  forbidden.foreign_origin:
+    type: final
+    title: Refuse a sign-out that is not from the portal's own pages
+    source: apps/developer-portal/src/server/portal-auth.ts:305
+    response:
+      status: 403
+      headers:
+        Content-Type: text/plain; charset=utf-8
+        Cache-Control: no-store
+      body: A sign-out is posted from the portal itself.
+
+  too_many_requests.sign_in_starts:
+    type: final
+    title: Refuse a browser that started too many sign-ins
+    source: apps/developer-portal/src/server/portal-auth.ts:258
+    response:
+      status: 429
+      headers:
+        Content-Type: text/plain; charset=utf-8
+        Cache-Control: no-store
+        Retry-After: "the seconds until the browser's window ends"
+      body: 'Too many sign-ins started. Try again in a minute.'
+
+  not_found.sign_in_not_set_up:
+    type: final
+    title: Answer the sign-in routes as missing while the portal has no sign-in settings
+    source: apps/developer-portal/src/server/sign-in-routes.ts:14
+    response:
+      status: 404
+      headers:
+        Content-Type: text/plain; charset=utf-8
+        Cache-Control: no-store
+      body: Sign-in is not set up on this portal.
+
+  server_error.session_store:
+    type: final
+    title: Fail a sign-in whose session cannot be kept
+    description: 'The route throws; the server answers 500 Internal Server Error with no body and logs the error.'
+    source: apps/developer-portal/src/server/portal-auth.ts:297
+    response:
+      status: 500
+      headers: {}
+      body: 'no body'
+
+  server_error.session_store_sign_out:
+    type: final
+    title: Fail a sign-out whose session cannot be dropped
+    description: 'The route throws; the server answers 500 Internal Server Error with no body and logs the error.'
+    source: apps/developer-portal/src/server/portal-auth.ts:320
+    response:
+      status: 500
+      headers: {}
+      body: 'no body'
+
+  login_page:
+    type: final
+    title: Show the sign-in page, with its sign-in
+    source: apps/developer-portal/src/routes/login.tsx:40
+    response:
+      status: 200
+      headers:
+        Content-Type: text/html
+      body: >-
+        the sign-in page: Sign in to the developer portal, a Sign in form that sends GET /auth/login with
+        returnTo=/dashboard, and the Create account link
+
+  login_page.failed:
+    type: final
+    title: Show the sign-in page, saying the sign-in did not finish
+    source: apps/developer-portal/src/routes/login.tsx:53
+    response:
+      status: 200
+      headers:
+        Content-Type: text/html
+      body: 'the sign-in page with the alert The sign-in did not finish, the Sign in form and the Create account link'
+
+  login_page.not_set_up:
+    type: final
+    title: Show the sign-in page of a portal that cannot sign anyone in
+    source: apps/developer-portal/src/routes/login.tsx:47
+    response:
+      status: 200
+      headers:
+        Content-Type: text/html
+      body: 'the sign-in page: Sign-in is not set up on this portal yet, with no Sign in, and the Create account link'
+
+assertions:
+  - id: a-session-only-from-the-realms-answer
+    never: "state == 'signed_in' and callback != 'answered'"
+    say: "A session starts only from the realm's answer to the sign-in this browser started"
+    source: libs/sdk/node/src/lib/client.ts:895
+  - id: never-back-to-another-site
+    never: "state == 'atRealm' and returnTo == 'foreign'"
+    say: 'No sign-in starts that would send the browser to another site afterwards'
+    source: libs/sdk/node/src/lib/client.ts:775
+  - id: no-page-without-a-session
+    never: "state == 'page_shown' and session != 'live'"
+    say: 'A signed-in page is shown only for a live session of the portal'
+    source: apps/developer-portal/src/routes/_authed.tsx:11
+  - id: no-dashboard-redirect-without-a-session
+    never: "state == 'already_signed_in' and session != 'live'"
+    say: 'The sign-in page sends on to the dashboard only a browser with a live session'
+    source: apps/developer-portal/src/routes/login.tsx:22
+  - id: sign-out-only-from-the-portal
+    never: >-
+      state in ['signed_out.end_session', 'signed_out.no_end_session', 'signed_out.no_session',
+      'signed_out.no_session_no_end_session'] and origin == 'foreign'
+    say: "A session ends only by a post from the portal's own pages"
+    source: apps/developer-portal/src/server/portal-auth.ts:304

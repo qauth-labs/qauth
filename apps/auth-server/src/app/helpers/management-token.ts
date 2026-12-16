@@ -31,7 +31,7 @@ const uuidSubjectSchema = z.uuid();
 
 /**
  * Assert that a verified access token is a developer-management token: the
- * token `/auth/login` mints for the developer portal.
+ * system client's, from `/oauth/authorize` (the portal, #710) or `/auth/login`.
  *
  * `requireJwt` proves only that this server issued the token and that it is
  * not revoked. Every user access token passes that check — a token issued to

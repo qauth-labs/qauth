@@ -342,7 +342,7 @@ describe('migration runner (built program, testcontainers Postgres)', () => {
       expect(provisioned.stderr).toBe('');
       expect(provisioned.code).toBe(0);
       expect(provisioned.stdout.trimEnd().split('\n').at(-1)).toBe(
-        'Provisioned the system client "system" in realm "master": private_key_jwt, first-party profile web_redirect.'
+        'Provisioned the system client "system" in realm "master": private_key_jwt, first-party profile web_redirect, the developer API\'s audience and scopes.'
       );
       expect(await systemClient(url)).toEqual([
         {
