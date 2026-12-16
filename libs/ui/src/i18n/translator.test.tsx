@@ -179,6 +179,9 @@ describe('the test locale', () => {
       required: 2,
       effects: 'E',
       address: 'A',
+      group: 'G',
+      client: 'C',
+      attribute: 'A',
     };
     // The text a reader sees, character references read as one character.
     const shownText = (translator: Translator, key: MessageKey) =>

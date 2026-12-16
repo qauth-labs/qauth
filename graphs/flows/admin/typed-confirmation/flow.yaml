@@ -4,7 +4,8 @@
 #
 # - Written with the component, so every state cites it (`source:`). The page that opens it is the gallery's
 #   (libs/ui/gallery/src/registry.tsx, confirmState); in the console, an account's page opens it to delete the
-#   account (flows/admin/user-delete, #681), where confirming opens the deletion's diff. The action it runs is the
+#   account (flows/admin/user-delete, #681), and a role's and a group's page to delete the role or the group
+#   (flows/admin/roles, flows/admin/groups, #683), where confirming opens the deletion's diff. The action it runs is the
 #   page's own, an `external` effect here (the admin API), whose flow says what it does (flows/admin/realm-delete and
 #   the others).
 # - Each state has a gallery page and a visual baseline (apps/ui-checks/pages.json, app ui): confirming is

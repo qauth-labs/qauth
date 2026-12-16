@@ -16,6 +16,7 @@ import {
   requireSignedIn,
 } from './console-data';
 import { currentRequest } from './request-context';
+import { ACCESS_OPERATIONS, type AccessView, loadAccess } from './roles-groups';
 
 /**
  * WHAT THE USERS SCREENS LOAD (#681, ADR-020 §3), on the server only, as the
@@ -48,6 +49,8 @@ export const USERS_OPERATIONS = [
   'users.linkedAccounts.delete',
   'users.idJagSubjects.create',
   'users.idJagSubjects.delete',
+  // The Roles and Groups tabs (#683).
+  ...ACCESS_OPERATIONS,
 ] as const;
 
 /** A UUID, as the admin API names an account and a role. */
@@ -117,21 +120,33 @@ const DONE_VALUES = [
   'account-unlinked',
   'subject-linked',
   'subject-unlinked',
+  // The Roles and Groups tabs (#683).
+  'role-assigned',
+  'role-removed',
+  'group-joined',
+  'group-left',
 ] as const;
 
 const DONE_SET: ReadonlySet<string> = new Set(DONE_VALUES);
 
 /**
- * The tabs of an account's page (#682): the overview (`/users/<id>`), with its
- * facts, attributes, names, switch and deletion, and the credentials tab
+ * The tabs of an account's page (#682, #683): the overview (`/users/<id>`),
+ * with its facts, attributes, names, switch and deletion; the credentials tab
  * (`?tab=credentials`), with its sign-in methods, recovery codes, set-up or
- * reset link, address and enterprise subjects, and the changes of each.
+ * reset link, address and enterprise subjects, and the changes of each; the
+ * Roles tab (`?tab=roles`), every role it holds, directly or through a group,
+ * and its direct roles' assignment and removal; and the Groups tab
+ * (`?tab=groups`), the groups it belongs to, and joining and leaving one.
  */
-export type UserTab = 'overview' | 'credentials';
+export type UserTab = 'overview' | 'credentials' | 'roles' | 'groups';
 
-/** The tab `?tab=` names: the overview unless it names the credentials tab. */
+/** The tabs, in the page's order. */
+export const USER_TABS: readonly UserTab[] = ['overview', 'credentials', 'roles', 'groups'];
+
+/** The tab `?tab=` names: the overview unless it names another tab. */
 export function userTabOf(url: URL | undefined): UserTab {
-  return url?.searchParams.get('tab') === 'credentials' ? 'credentials' : 'overview';
+  const tab = url?.searchParams.get('tab');
+  return tab === 'credentials' || tab === 'roles' || tab === 'groups' ? tab : 'overview';
 }
 
 /** A realm role the role filter offers. */
@@ -171,6 +186,8 @@ export type UserView =
       readonly etag: string | null;
       /** The tab the page shows. */
       readonly tab: UserTab;
+      /** What the account holds, on the Roles and Groups tabs; `null` on the others. */
+      readonly access: AccessView | null;
       /** What the change before this page load did. */
       readonly done: Exclude<UsersDone, 'deleted'> | null;
       readonly security: SecurityMap;
@@ -349,12 +366,18 @@ export async function loadUser(userId: string): Promise<UserView> {
       path: { realmId: view.selected.id, userId: userId.toLowerCase() },
     });
     const done = doneOf(url);
+    const tab = userTabOf(url);
+    const access =
+      tab === 'roles' || tab === 'groups'
+        ? await loadAccess(admin, view.selected.id, answer.data.id, tab)
+        : null;
     return {
       kind: 'shown',
       realm: view.selected,
       user: answer.data,
       etag: answer.etag ?? null,
-      tab: userTabOf(url),
+      tab,
+      access,
       done: done === 'deleted' ? null : done,
       security: securityOf(USERS_OPERATIONS),
     };

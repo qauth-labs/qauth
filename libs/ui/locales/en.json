@@ -1975,6 +1975,14 @@
     "message": "Users",
     "description": "A section of the admin console's navigation: the accounts of the realm the pages act on (#681)."
   },
+  "admin.nav.roles": {
+    "message": "Roles",
+    "description": "A section of the admin console's navigation: the realm's roles, realm roles and client roles (#683)."
+  },
+  "admin.nav.groups": {
+    "message": "Groups",
+    "description": "A section of the admin console's navigation: the realm's flat groups (#683)."
+  },
   "admin.overview.realm-name": {
     "message": "Realm",
     "description": "A label on the start page, before the name of the realm the pages act on."
@@ -3655,6 +3663,14 @@
     "message": "Credentials",
     "description": "The tab of an account's page with how it signs in and recovers, and the changes of each (#682)."
   },
+  "admin.users.tab.roles": {
+    "message": "Roles",
+    "description": "The tab of an account's page with every role it holds, directly or through a group, and the assignment and removal of its direct roles (#683)."
+  },
+  "admin.users.tab.groups": {
+    "message": "Groups",
+    "description": "The tab of an account's page with the groups it belongs to, and joining and leaving one (#683)."
+  },
   "admin.users.credentials.methods-body": {
     "message": "Remove a passkey or the authenticator app the person lost, or unlink an upstream or wallet account. An admin never sets or removes a password: send or copy a reset link instead. Each removal ends every session of the account, and the person is told.",
     "description": "The introduction of the sign-in methods on an account's credentials tab."
@@ -4002,5 +4018,805 @@
   "admin.users.done.subject-unlinked": {
     "message": "The enterprise subject was unlinked.",
     "description": "Said once an enterprise subject was unlinked."
+  },
+  "admin.users.done.role-assigned": {
+    "message": "The role was assigned.",
+    "description": "Said once a role was assigned to the account directly."
+  },
+  "admin.users.done.role-removed": {
+    "message": "The role was removed.",
+    "description": "Said once a role the account held directly was removed."
+  },
+  "admin.users.done.group-joined": {
+    "message": "The account was added to the group.",
+    "description": "Said once the account was added to a group."
+  },
+  "admin.users.done.group-left": {
+    "message": "The account was taken out of the group.",
+    "description": "Said once the account was taken out of a group."
+  },
+  "admin.realm-roles.title": {
+    "message": "Roles",
+    "description": "The title of the roles page (#683)."
+  },
+  "admin.realm-roles.heading": {
+    "message": "Roles",
+    "description": "The heading of the roles page."
+  },
+  "admin.realm-roles.body": {
+    "message": "The roles of {realm}: realm roles, and client roles, each of one client. A role reaches a token only through a mapper. No role holds another.",
+    "description": "Under the heading of the roles page. {realm} is the realm's name."
+  },
+  "admin.realm-roles.refused": {
+    "message": "Your role does not let you see this realm's roles.",
+    "description": "Shown when the admin API refuses the role list, or one role, to the signed-in admin."
+  },
+  "admin.realm-roles.list": {
+    "message": "Roles of this realm",
+    "description": "The heading of the list of the realm's roles."
+  },
+  "admin.realm-roles.empty.heading": {
+    "message": "No roles yet",
+    "description": "The heading shown when the realm has no role."
+  },
+  "admin.realm-roles.empty.body": {
+    "message": "{realm} has no roles yet. Create one, then assign it to an account or make a group carry it.",
+    "description": "Shown when the realm has no role. {realm} is the realm's name."
+  },
+  "admin.realm-roles.empty.page": {
+    "message": "No roles on this page.",
+    "description": "Shown when a page of the role list holds no role."
+  },
+  "admin.realm-roles.empty.filtered": {
+    "message": "The client {client} has no roles.",
+    "description": "Shown when the client filter finds no role. {client} is the client_id the admin typed."
+  },
+  "admin.realm-roles.filter.label": {
+    "message": "Filter the roles",
+    "description": "The accessible name of the role list's filter form."
+  },
+  "admin.realm-roles.filter.client": {
+    "message": "Client",
+    "description": "The label of the role list's client filter."
+  },
+  "admin.realm-roles.filter.help": {
+    "message": "A client_id: only that client's roles are shown. Leave it empty for every role.",
+    "description": "The help of the role list's client filter."
+  },
+  "admin.realm-roles.filter.submit": {
+    "message": "Show roles",
+    "description": "The button that applies the role list's client filter."
+  },
+  "admin.realm-roles.filter.clear": {
+    "message": "Show every role",
+    "description": "The link that clears the role list's client filter."
+  },
+  "admin.realm-roles.field.id": {
+    "message": "Role ID",
+    "description": "A role's id."
+  },
+  "admin.realm-roles.field.name": {
+    "message": "Name",
+    "description": "A role's name."
+  },
+  "admin.realm-roles.field.kind": {
+    "message": "Kind",
+    "description": "Whether a role is a realm role or a client role."
+  },
+  "admin.realm-roles.field.client": {
+    "message": "Client",
+    "description": "The client_id of a client role's client."
+  },
+  "admin.realm-roles.field.description": {
+    "message": "Description",
+    "description": "A role's or a group's description, shown to admins only."
+  },
+  "admin.realm-roles.field.created": {
+    "message": "Created",
+    "description": "When the role was created."
+  },
+  "admin.realm-roles.field.updated": {
+    "message": "Last changed",
+    "description": "When the role last changed."
+  },
+  "admin.realm-roles.description.none": {
+    "message": "No description",
+    "description": "Shown in place of a role's or a group's description when it has none."
+  },
+  "admin.realm-roles.kind.realm": {
+    "message": "Realm role",
+    "description": "A role of the realm, of no client."
+  },
+  "admin.realm-roles.kind.client": {
+    "message": "Client role of {client}",
+    "description": "A role of one client. {client} is its client_id."
+  },
+  "admin.realm-roles.kind.client-option": {
+    "message": "Client role",
+    "description": "The choice of a client role in the new role's form."
+  },
+  "admin.realm-roles.kind-help": {
+    "message": "A client role is a role of one client of the realm, and keeps that client. The client cannot change later.",
+    "description": "The help of the kind choice in the new role's form."
+  },
+  "admin.realm-roles.client-role-label": {
+    "message": "{role} (client role of {client})",
+    "description": "How a client role is named among others. {role} is its name, {client} its client_id."
+  },
+  "admin.realm-roles.name-help": {
+    "message": "Letters, digits, dots, underscores, colons and hyphens, up to 100, starting with a letter or a digit. A mapper may carry the name into tokens.",
+    "description": "The help of a role's name field."
+  },
+  "admin.realm-roles.name-invalid": {
+    "message": "Enter a name of letters, digits, dots, underscores, colons and hyphens, up to 100, that starts with a letter or a digit.",
+    "description": "Shown when a role's name is one the admin API would refuse."
+  },
+  "admin.realm-roles.description-help": {
+    "message": "One line, up to 500 characters, for admins. It never reaches a token.",
+    "description": "The help of a role's description field."
+  },
+  "admin.realm-roles.description-invalid": {
+    "message": "Enter one line of up to 500 characters, without control characters.",
+    "description": "Shown when a role's or a group's description is one the admin API would refuse."
+  },
+  "admin.realm-roles.client-help": {
+    "message": "The client_id of a client of this realm that its realm file names.",
+    "description": "The help of the new client role's client field."
+  },
+  "admin.realm-roles.client-invalid": {
+    "message": "Enter the client_id of a client of this realm.",
+    "description": "Shown when the new client role's client field is empty or holds a value the admin API would refuse."
+  },
+  "admin.realm-roles.create.open": {
+    "message": "New role",
+    "description": "The button that opens the new role's form."
+  },
+  "admin.realm-roles.create.heading": {
+    "message": "New role",
+    "description": "The heading of the new role's form."
+  },
+  "admin.realm-roles.create.review": {
+    "message": "Review the new role",
+    "description": "The heading of the new role's review."
+  },
+  "admin.realm-roles.create.effect": {
+    "message": "No account holds the new role yet, so it changes no token. Assigning it is a change of its own, with an approval.",
+    "description": "Above the new role's diff: what creating a role does."
+  },
+  "admin.realm-roles.back": {
+    "message": "Back to the roles",
+    "description": "The link from a role's page back to the role list."
+  },
+  "admin.realm-roles.role.title": {
+    "message": "Role",
+    "description": "The title of a role's page."
+  },
+  "admin.realm-roles.role.body": {
+    "message": "A role of {realm}. Each change here needs an approval.",
+    "description": "Under the heading of a role's page. {realm} is the realm's name."
+  },
+  "admin.realm-roles.not-found.heading": {
+    "message": "No such role",
+    "description": "The heading shown when the realm holds no role with the page's id."
+  },
+  "admin.realm-roles.not-found.body": {
+    "message": "{realm} has no role with this ID. It may have been deleted.",
+    "description": "Shown when the realm holds no role with the page's id. {realm} is the realm's name."
+  },
+  "admin.realm-roles.details": {
+    "message": "Details",
+    "description": "The heading of a role's facts."
+  },
+  "admin.realm-roles.holders": {
+    "message": "Accounts that hold this role directly",
+    "description": "The link from a realm role's page to the accounts that hold it directly."
+  },
+  "admin.realm-roles.stale": {
+    "message": "The page holds no version of this role, so it changes nothing. Load the page again.",
+    "description": "Shown when the admin API gave no version of the role, which every change names."
+  },
+  "admin.realm-roles.moved": {
+    "message": "The role changed since this page loaded, so the change was not made. Load the page again to see the role as it is now, then make the change again.",
+    "description": "Shown on a role's page when the admin API refused a change because it named an older version of the role."
+  },
+  "admin.realm-roles.update.heading": {
+    "message": "Change the role",
+    "description": "The heading of a role's form on its page."
+  },
+  "admin.realm-roles.update.review": {
+    "message": "Review the change of the role",
+    "description": "The heading of a role's change review."
+  },
+  "admin.realm-roles.update.rename-effect": {
+    "message": "A role reaches a token only through a mapper. Where one carries this role, tokens issued after the rename carry the new name; tokens issued before keep the old one.",
+    "description": "Above the diff of a role's renaming."
+  },
+  "admin.realm-roles.delete.heading": {
+    "message": "Delete the role",
+    "description": "The heading of a role's deletion."
+  },
+  "admin.realm-roles.delete.body": {
+    "message": "Deleting the role takes it from every account that holds it and every group that carries it. It cannot be undone.",
+    "description": "What deleting a role does, on its page, in its confirmation and above its diff."
+  },
+  "admin.realm-roles.delete.open": {
+    "message": "Delete role",
+    "description": "The button that opens a role's deletion."
+  },
+  "admin.realm-roles.delete.confirm-title": {
+    "message": "Delete the role {role}?",
+    "description": "The title of a role's deletion confirmation. {role} is its name."
+  },
+  "admin.realm-roles.delete.confirm": {
+    "message": "Review the deletion",
+    "description": "The button that confirms a role's deletion and opens its diff."
+  },
+  "admin.realm-roles.delete.review": {
+    "message": "Review the deletion of the role",
+    "description": "The heading of a role's deletion review."
+  },
+  "admin.realm-roles.diff.role": {
+    "message": "Role",
+    "description": "The diff's row of a deleted role."
+  },
+  "admin.realm-roles.done.created": {
+    "message": "The role was created.",
+    "description": "Said once a role was created."
+  },
+  "admin.realm-roles.done.updated": {
+    "message": "The role was changed.",
+    "description": "Said once a role was changed."
+  },
+  "admin.realm-roles.done.deleted": {
+    "message": "The role was deleted.",
+    "description": "Said once a role was deleted."
+  },
+  "admin.groups.title": {
+    "message": "Groups",
+    "description": "The title of the groups page (#683)."
+  },
+  "admin.groups.heading": {
+    "message": "Groups",
+    "description": "The heading of the groups page."
+  },
+  "admin.groups.body": {
+    "message": "The groups of {realm}. Every member of a group holds the roles it carries. Groups are flat: no group holds another.",
+    "description": "Under the heading of the groups page. {realm} is the realm's name."
+  },
+  "admin.groups.refused": {
+    "message": "Your role does not let you see this realm's groups.",
+    "description": "Shown when the admin API refuses the group list, or one group, to the signed-in admin."
+  },
+  "admin.groups.list": {
+    "message": "Groups of this realm",
+    "description": "The heading of the list of the realm's groups."
+  },
+  "admin.groups.empty.heading": {
+    "message": "No groups yet",
+    "description": "The heading shown when the realm has no group."
+  },
+  "admin.groups.empty.body": {
+    "message": "{realm} has no groups yet. Create one, make it carry roles, then add accounts to it.",
+    "description": "Shown when the realm has no group. {realm} is the realm's name."
+  },
+  "admin.groups.empty.page": {
+    "message": "No groups on this page.",
+    "description": "Shown when a page of the group list holds no group."
+  },
+  "admin.groups.field.id": {
+    "message": "Group ID",
+    "description": "A group's id."
+  },
+  "admin.groups.field.name": {
+    "message": "Name",
+    "description": "A group's name."
+  },
+  "admin.groups.field.description": {
+    "message": "Description",
+    "description": "A group's description, shown to admins only."
+  },
+  "admin.groups.field.default": {
+    "message": "Default group",
+    "description": "Whether every account created in the realm joins the group."
+  },
+  "admin.groups.field.attributes": {
+    "message": "Attributes",
+    "description": "A group's attributes."
+  },
+  "admin.groups.field.roles": {
+    "message": "Roles it carries",
+    "description": "The roles a group carries, which every member holds."
+  },
+  "admin.groups.field.member": {
+    "message": "Member",
+    "description": "The diff's row of an account added to or taken out of a group."
+  },
+  "admin.groups.field.created": {
+    "message": "Created",
+    "description": "When the group was created."
+  },
+  "admin.groups.field.updated": {
+    "message": "Last changed",
+    "description": "When the group or the roles it carries last changed."
+  },
+  "admin.groups.default.yes": {
+    "message": "Yes: every new account but a service account joins it",
+    "description": "A default group's flag."
+  },
+  "admin.groups.default.no": {
+    "message": "No",
+    "description": "A group that is not a default group."
+  },
+  "admin.groups.default-help": {
+    "message": "Every account created in the realm from then on joins it, a service account's aside. Accounts that exist already do not.",
+    "description": "The help of a group's default checkbox."
+  },
+  "admin.groups.name-help": {
+    "message": "Words of letters, digits, dots, underscores, colons and hyphens, joined by single spaces, up to 100 characters. Unique in the realm.",
+    "description": "The help of a group's name field."
+  },
+  "admin.groups.name-invalid": {
+    "message": "Enter a name of words of letters, digits, dots, underscores, colons and hyphens, joined by single spaces, up to 100 characters.",
+    "description": "Shown when a group's name is one the admin API would refuse."
+  },
+  "admin.groups.attributes-help": {
+    "message": "Each a name and one value, at most {count}. A mapper may carry one into the tokens of the group's members.",
+    "description": "The help of a group's attributes. {count} is the most attributes a group holds."
+  },
+  "admin.groups.attributes-invalid": {
+    "message": "Each attribute needs its own name, a letter then letters, digits, dots, underscores, colons or hyphens, and a value of one line up to 255 characters. At most {count}.",
+    "description": "Shown when a group's attributes hold one the admin API would refuse. {count} is the most attributes a group holds."
+  },
+  "admin.groups.attributes.none": {
+    "message": "No attributes",
+    "description": "Shown when a group has no attribute."
+  },
+  "admin.groups.attribute.name": {
+    "message": "Attribute {count} name",
+    "description": "The label of an attribute's name field. {count} is its place in the list."
+  },
+  "admin.groups.attribute.value": {
+    "message": "Attribute {count} value",
+    "description": "The label of an attribute's value field. {count} is its place in the list."
+  },
+  "admin.groups.attribute.add": {
+    "message": "Add an attribute",
+    "description": "The button that adds an attribute row to a group's form."
+  },
+  "admin.groups.attribute.remove": {
+    "message": "Remove",
+    "description": "The button that removes an attribute row from a group's form."
+  },
+  "admin.groups.attribute.remove-label": {
+    "message": "Remove attribute {count}",
+    "description": "The accessible name of the button that removes an attribute row. {count} is its place in the list."
+  },
+  "admin.groups.attribute.field": {
+    "message": "Attribute {attribute}",
+    "description": "The diff's row of one attribute. {attribute} is its name."
+  },
+  "admin.groups.create.open": {
+    "message": "New group",
+    "description": "The button that opens the new group's form."
+  },
+  "admin.groups.create.heading": {
+    "message": "New group",
+    "description": "The heading of the new group's form."
+  },
+  "admin.groups.create.review": {
+    "message": "Review the new group",
+    "description": "The heading of the new group's review."
+  },
+  "admin.groups.create.effect": {
+    "message": "The new group has no members and carries no roles yet.",
+    "description": "Above the new group's diff."
+  },
+  "admin.groups.create.default-effect": {
+    "message": "Every account created in the realm from then on, a service account aside, joins the new group and holds every role it will carry.",
+    "description": "Above the diff of a new default group."
+  },
+  "admin.groups.back": {
+    "message": "Back to the groups",
+    "description": "The link from a group's page back to the group list."
+  },
+  "admin.groups.group.title": {
+    "message": "Group",
+    "description": "The title of a group's page."
+  },
+  "admin.groups.group.body": {
+    "message": "A group of {realm}. Each change here needs an approval.",
+    "description": "Under the heading of a group's page. {realm} is the realm's name."
+  },
+  "admin.groups.not-found.heading": {
+    "message": "No such group",
+    "description": "The heading shown when the realm holds no group with the page's id."
+  },
+  "admin.groups.not-found.body": {
+    "message": "{realm} has no group with this ID. It may have been deleted.",
+    "description": "Shown when the realm holds no group with the page's id. {realm} is the realm's name."
+  },
+  "admin.groups.details": {
+    "message": "Details",
+    "description": "The heading of a group's facts."
+  },
+  "admin.groups.stale": {
+    "message": "The page holds no version of this group, so its settings and deletion change nothing. Load the page again.",
+    "description": "Shown when the admin API gave no version of the group."
+  },
+  "admin.groups.moved": {
+    "message": "The group, or what it holds, changed since this page loaded, so the change was not made. Load the page again to see the group as it is now, then make the change again.",
+    "description": "Shown on a group's page when the admin API refused a change because it named an older version of the group."
+  },
+  "admin.groups.roles.heading": {
+    "message": "Roles it carries",
+    "description": "The heading of the roles a group carries."
+  },
+  "admin.groups.roles.body": {
+    "message": "Every member holds the roles the group carries.",
+    "description": "Under the heading of the roles a group carries."
+  },
+  "admin.groups.roles.none": {
+    "message": "It carries no roles.",
+    "description": "Shown when a group carries no role."
+  },
+  "admin.groups.roles.remove": {
+    "message": "Stop carrying",
+    "description": "The button that opens the review of a group no longer carrying a role."
+  },
+  "admin.groups.roles.remove-label": {
+    "message": "Stop carrying {role}",
+    "description": "The accessible name of the button that stops a group carrying a role. {role} is the role."
+  },
+  "admin.groups.roles.add": {
+    "message": "Add a role",
+    "description": "The label of the role picker on a group's page."
+  },
+  "admin.groups.roles.add-help": {
+    "message": "A role of this realm, realm role or client role. Every member holds it once the change runs.",
+    "description": "The help of the role picker on a group's page."
+  },
+  "admin.groups.roles.all-carried": {
+    "message": "It carries every role of the realm.",
+    "description": "Shown when a group carries every role the realm holds."
+  },
+  "admin.groups.roles.unreadable": {
+    "message": "The console could not read the realm's roles, so it offers none to add.",
+    "description": "Shown when the role picker could not read the realm's roles."
+  },
+  "admin.groups.roles.add-review": {
+    "message": "Review the role the group carries",
+    "description": "The heading of the review of a role a group carries."
+  },
+  "admin.groups.roles.remove-review": {
+    "message": "Review the role the group stops carrying",
+    "description": "The heading of the review of a role a group stops carrying."
+  },
+  "admin.groups.roles.add-effect": {
+    "message": "Every member of the group holds {role} once the change runs.",
+    "description": "Above the diff of a role a group carries. {role} is the role."
+  },
+  "admin.groups.roles.remove-effect": {
+    "message": "The members no longer hold {role} through this group. One that holds it directly or through another group keeps it.",
+    "description": "Above the diff of a role a group stops carrying. {role} is the role."
+  },
+  "admin.groups.members.heading": {
+    "message": "Members",
+    "description": "The heading of a group's members."
+  },
+  "admin.groups.members.none": {
+    "message": "The group has no members.",
+    "description": "Shown when a group has no member."
+  },
+  "admin.groups.members.page-empty": {
+    "message": "No members on this page.",
+    "description": "Shown when a page of a group's members holds none."
+  },
+  "admin.groups.members.unreadable": {
+    "message": "The console could not read the group's members.",
+    "description": "Shown when the members of a group could not be read."
+  },
+  "admin.groups.members.added": {
+    "message": "Added {time}",
+    "description": "When an account joined the group. {time} is the time, in UTC."
+  },
+  "admin.groups.members.remove": {
+    "message": "Take out",
+    "description": "The button that opens the review of an account taken out of a group."
+  },
+  "admin.groups.members.remove-label": {
+    "message": "Take out {person}",
+    "description": "The accessible name of the button that takes an account out of a group. {person} is the account."
+  },
+  "admin.groups.members.add-review": {
+    "message": "Review the new member",
+    "description": "The heading of the review of an account added to a group."
+  },
+  "admin.groups.members.remove-review": {
+    "message": "Review the member taken out",
+    "description": "The heading of the review of an account taken out of a group."
+  },
+  "admin.groups.members.add-effect": {
+    "message": "The account holds what the group carries once the change runs: {role}.",
+    "description": "Above the diff of an account added to a group that carries roles. {role} is the list of roles."
+  },
+  "admin.groups.members.remove-effect": {
+    "message": "The account no longer holds what this group carries: {role}, unless it holds a role directly or through another group.",
+    "description": "Above the diff of an account taken out of a group that carries roles. {role} is the list of roles."
+  },
+  "admin.groups.picker.heading": {
+    "message": "Add a member",
+    "description": "The heading of the member picker on a group's page."
+  },
+  "admin.groups.picker.label": {
+    "message": "Search the accounts",
+    "description": "The accessible name of the member picker's search form."
+  },
+  "admin.groups.picker.query": {
+    "message": "Name or address",
+    "description": "The label of the member picker's search field."
+  },
+  "admin.groups.picker.help": {
+    "message": "Part of a name or an address of an account of this realm.",
+    "description": "The help of the member picker's search field."
+  },
+  "admin.groups.picker.submit": {
+    "message": "Search",
+    "description": "The member picker's search button."
+  },
+  "admin.groups.picker.results": {
+    "message": "Accounts found",
+    "description": "The accessible name of the member picker's results."
+  },
+  "admin.groups.picker.none": {
+    "message": "No account matches “{phrase}”.",
+    "description": "Shown when the member picker found no account. {phrase} is what the admin searched for."
+  },
+  "admin.groups.picker.more": {
+    "message": "More accounts match. Search for more of the name or the address to narrow them.",
+    "description": "Shown when more accounts matched than the member picker shows."
+  },
+  "admin.groups.picker.member": {
+    "message": "Already a member",
+    "description": "Shown in place of the add button for an account that belongs to the group."
+  },
+  "admin.groups.picker.add": {
+    "message": "Add",
+    "description": "The button that opens the review of an account added to a group."
+  },
+  "admin.groups.picker.add-label": {
+    "message": "Add {person}",
+    "description": "The accessible name of the button that adds an account to a group. {person} is the account."
+  },
+  "admin.groups.update.heading": {
+    "message": "Change the group",
+    "description": "The heading of a group's settings form on its page."
+  },
+  "admin.groups.update.review": {
+    "message": "Review the change of the group",
+    "description": "The heading of a group's settings review."
+  },
+  "admin.groups.update.default-effect": {
+    "message": "Every account created in the realm from then on, a service account aside, joins the group and holds every role it carries. Accounts that exist already do not join.",
+    "description": "Above the diff of a group made a default group."
+  },
+  "admin.groups.delete.heading": {
+    "message": "Delete the group",
+    "description": "The heading of a group's deletion."
+  },
+  "admin.groups.delete.body": {
+    "message": "Deleting the group takes the roles it carries from its members, unless they hold them otherwise. The accounts stay. It cannot be undone.",
+    "description": "What deleting a group does, on its page, in its confirmation and above its diff."
+  },
+  "admin.groups.delete.open": {
+    "message": "Delete group",
+    "description": "The button that opens a group's deletion."
+  },
+  "admin.groups.delete.confirm-title": {
+    "message": "Delete the group {group}?",
+    "description": "The title of a group's deletion confirmation. {group} is its name."
+  },
+  "admin.groups.delete.confirm": {
+    "message": "Review the deletion",
+    "description": "The button that confirms a group's deletion and opens its diff."
+  },
+  "admin.groups.delete.review": {
+    "message": "Review the deletion of the group",
+    "description": "The heading of a group's deletion review."
+  },
+  "admin.groups.diff.group": {
+    "message": "Group",
+    "description": "The diff's row of a deleted group."
+  },
+  "admin.groups.done.created": {
+    "message": "The group was created.",
+    "description": "Said once a group was created."
+  },
+  "admin.groups.done.updated": {
+    "message": "The group was changed.",
+    "description": "Said once a group's settings were changed."
+  },
+  "admin.groups.done.deleted": {
+    "message": "The group was deleted.",
+    "description": "Said once a group was deleted."
+  },
+  "admin.groups.done.role-added": {
+    "message": "The group carries the role.",
+    "description": "Said once a group was made to carry a role."
+  },
+  "admin.groups.done.role-removed": {
+    "message": "The group no longer carries the role.",
+    "description": "Said once a group stopped carrying a role."
+  },
+  "admin.groups.done.member-added": {
+    "message": "The account was added to the group.",
+    "description": "Said once an account was added to the group."
+  },
+  "admin.groups.done.member-removed": {
+    "message": "The account was taken out of the group.",
+    "description": "Said once an account was taken out of the group."
+  },
+  "admin.users.roles.heading": {
+    "message": "Roles it holds",
+    "description": "The heading of the roles an account holds, on its Roles tab."
+  },
+  "admin.users.roles.body": {
+    "message": "Every role the account holds, directly or through one of its groups. A role held through a group is taken away on the group's page.",
+    "description": "Under the heading of an account's Roles tab."
+  },
+  "admin.users.roles.refused": {
+    "message": "Your role does not let you see what this account holds.",
+    "description": "Shown when the admin API refuses an account's roles and groups to the signed-in admin."
+  },
+  "admin.users.roles.none": {
+    "message": "It holds no roles.",
+    "description": "Shown when an account holds no role."
+  },
+  "admin.users.roles.directly": {
+    "message": "Held directly",
+    "description": "How an account holds a role it was assigned."
+  },
+  "admin.users.roles.through": {
+    "message": "Held through {group}",
+    "description": "How an account holds a role one of its groups carries. {group} is the list of those groups."
+  },
+  "admin.users.roles.direct-and-through": {
+    "message": "Held directly, and through {group}",
+    "description": "How an account holds a role it was assigned that one of its groups also carries. {group} is the list of those groups."
+  },
+  "admin.users.roles.remove": {
+    "message": "Remove",
+    "description": "The button that opens the review of a direct role's removal."
+  },
+  "admin.users.roles.remove-label": {
+    "message": "Remove {role}",
+    "description": "The accessible name of the button that removes a direct role. {role} is the role."
+  },
+  "admin.users.roles.assign-heading": {
+    "message": "Assign a role",
+    "description": "The heading of a direct role's assignment on an account's Roles tab."
+  },
+  "admin.users.roles.assign": {
+    "message": "Role",
+    "description": "The label of the role picker on an account's Roles tab."
+  },
+  "admin.users.roles.assign-help": {
+    "message": "A realm role or a client role of this realm, assigned to the account directly.",
+    "description": "The help of the role picker on an account's Roles tab."
+  },
+  "admin.users.roles.all-held": {
+    "message": "It holds every role of the realm directly.",
+    "description": "Shown when an account holds every role of the realm directly."
+  },
+  "admin.realm-roles.unchanged": {
+    "message": "Nothing changed: change a value first.",
+    "description": "Under a role's or a group's form when Review was pressed with nothing changed."
+  },
+  "admin.groups.picker.failed": {
+    "message": "The console could not search the accounts. Search again.",
+    "description": "Shown when the member picker's search failed."
+  },
+  "admin.users.access-moved": {
+    "message": "What the account holds changed since this page loaded, so the change was not made. Load the page again to see it as it is now, then make the change again.",
+    "description": "Shown on an account's Roles or Groups tab when the admin API refused a change because the state it was filed against moved."
+  },
+  "admin.users.roles.realm-none": {
+    "message": "The realm has no roles yet. Create one on the roles page first.",
+    "description": "Shown in place of a role picker when the realm holds no role."
+  },
+  "admin.users.groups.realm-none": {
+    "message": "The realm has no groups yet. Create one on the groups page first.",
+    "description": "Shown in place of the group picker on an account's Groups tab when the realm holds no group."
+  },
+  "admin.users.roles.unreadable": {
+    "message": "The console could not read the realm's roles, so it offers none to assign.",
+    "description": "Shown when the role picker could not read the realm's roles."
+  },
+  "admin.users.roles.direct": {
+    "message": "Roles held directly",
+    "description": "The diff's row of an account's direct roles."
+  },
+  "admin.users.roles.assign-review": {
+    "message": "Review the role assigned",
+    "description": "The heading of a direct role's assignment review."
+  },
+  "admin.users.roles.remove-review": {
+    "message": "Review the role removed",
+    "description": "The heading of a direct role's removal review."
+  },
+  "admin.users.roles.still-held": {
+    "message": "The account keeps the role through {group}.",
+    "description": "Above the diff of a direct role's removal, when one of the account's groups carries it too. {group} is the list of those groups."
+  },
+  "admin.users.groups.heading": {
+    "message": "Groups it belongs to",
+    "description": "The heading of the groups an account belongs to, on its Groups tab."
+  },
+  "admin.users.groups.body": {
+    "message": "The account holds every role its groups carry.",
+    "description": "Under the heading of an account's Groups tab."
+  },
+  "admin.users.groups.none": {
+    "message": "It belongs to no group.",
+    "description": "Shown when an account belongs to no group."
+  },
+  "admin.users.groups.roles": {
+    "message": "Gives it {role}",
+    "description": "Under a group the account belongs to: the roles it holds through it. {role} is the list of roles."
+  },
+  "admin.users.groups.no-roles": {
+    "message": "Gives it no role",
+    "description": "Under a group the account belongs to that carries no role."
+  },
+  "admin.users.groups.leave": {
+    "message": "Leave",
+    "description": "The button that opens the review of an account taken out of a group."
+  },
+  "admin.users.groups.leave-label": {
+    "message": "Leave {group}",
+    "description": "The accessible name of the button that takes the account out of a group. {group} is the group's name."
+  },
+  "admin.users.groups.join-heading": {
+    "message": "Add to a group",
+    "description": "The heading of the group picker on an account's Groups tab."
+  },
+  "admin.users.groups.join": {
+    "message": "Group",
+    "description": "The label of the group picker on an account's Groups tab."
+  },
+  "admin.users.groups.join-help": {
+    "message": "A group of this realm. The account holds every role it carries once the change runs.",
+    "description": "The help of the group picker on an account's Groups tab."
+  },
+  "admin.users.groups.option": {
+    "message": "{group} (carries {role})",
+    "description": "A group the picker offers that carries roles. {group} is its name, {role} the list of its roles."
+  },
+  "admin.users.groups.all-joined": {
+    "message": "It belongs to every group of the realm.",
+    "description": "Shown when an account belongs to every group of the realm."
+  },
+  "admin.users.groups.unreadable": {
+    "message": "The console could not read the realm's groups, so it offers none to join.",
+    "description": "Shown when the group picker could not read the realm's groups."
+  },
+  "admin.users.groups.field": {
+    "message": "Groups",
+    "description": "The diff's row of the groups an account belongs to."
+  },
+  "admin.users.groups.join-review": {
+    "message": "Review the group joined",
+    "description": "The heading of the review of an account added to a group."
+  },
+  "admin.users.groups.leave-review": {
+    "message": "Review the group left",
+    "description": "The heading of the review of an account taken out of a group."
+  },
+  "admin.users.groups.join-effect": {
+    "message": "The account holds what the group carries once the change runs: {role}.",
+    "description": "Above the diff of an account added to a group that carries roles. {role} is the list of roles."
+  },
+  "admin.users.groups.leave-effect": {
+    "message": "The account no longer holds what this group gives it: {role}, unless it holds a role directly or through another group.",
+    "description": "Above the diff of an account taken out of a group that gives it roles. {role} is the list of roles."
   }
 }

@@ -645,7 +645,7 @@
     },
     {
       "project": "admin-console",
-      "description": "The admin console (#573, #677, #679, #680, #681, #682): an operator-realm admin's pages, which every link on them leads to: the overview (and with another realm picked), the users list (with a filter open, and on a realm with no account), an account's page (each account the list links to: an invited one, a disabled one, one with a passkey alone, the admin's own and a service account's; Acme's account that holds a credential of each kind; and an id the realm does not hold), an account's credentials tab (that account's, with each change; an invited account's, a passkey-only account's with no contact address, and a service account's, which changes nothing), the approvals inbox on the admin's own requests and on those waiting for their approval, the admins, the admin roles, the two-admin rule, the service accounts with the workload issuers (and with another realm picked, which holds none), the server info, and the signed-out page (and after a sign-in that failed). Desktop first, and checked at 360 px like every page. Served from a production build behind a front that sends the session cookie of an admin the script signed in to a fake operator realm, whose admin API the console reads with DPoP; the console's own headers and script nonce come back unchanged (apps/admin-console/checks/serve.mts).",
+      "description": "The admin console (#573, #677, #679, #680, #681, #682, #683): an operator-realm admin's pages, which every link on them leads to: the overview (and with another realm picked), the users list (with a filter open, and on a realm with no account), an account's page (each account the list links to: an invited one, a disabled one, one with a passkey alone, the admin's own and a service account's; Acme's account that holds a credential of each kind; and an id the realm does not hold), an account's credentials tab (that account's, with each change; an invited account's, a passkey-only account's with no contact address, and a service account's, which changes nothing), an account's Roles and Groups tabs (an account that holds roles directly and through a group, one that holds none, and Acme's account that holds a credential of each kind), the roles (and narrowed to one client's, and on a realm with none), a role's page (a realm role, one a group carries, a client role, and another realm's role, which the realm does not hold), the groups (and on a realm with none), a group's page (one with members and roles, the default group, with the member picker's results, and an id the realm does not hold), the approvals inbox on the admin's own requests and on those waiting for their approval, the admins, the admin roles, the two-admin rule, the service accounts with the workload issuers (and with another realm picked, which holds none), the server info, and the signed-out page (and after a sign-in that failed). Desktop first, and checked at 360 px like every page. Served from a production build behind a front that sends the session cookie of an admin the script signed in to a fake operator realm, whose admin API the console reads with DPoP; the console's own headers and script nonce come back unchanged (apps/admin-console/checks/serve.mts).",
       "server": {
         "command": "pnpm exec vite build --logLevel warn && node checks/serve.mts",
         "cwd": "apps/admin-console",
@@ -704,6 +704,61 @@
               "name": "service-account",
               "path": "/users/c3000000-0000-4000-8000-0000000000a1?tab=credentials"
             }
+          ]
+        },
+        {
+          "id": "user-roles",
+          "path": "/users/e1000000-0000-4000-8000-000000000001?tab=roles",
+          "states": [
+            { "name": "none", "path": "/users/e1000000-0000-4000-8000-000000000002?tab=roles" },
+            {
+              "name": "other-realm",
+              "path": "/users/e1000000-0000-4000-8000-000000000012?realm=7d1e2f3a-4b5c-4d6e-8f70-81a2b3c4d5e6&tab=roles"
+            }
+          ]
+        },
+        {
+          "id": "user-groups",
+          "path": "/users/e1000000-0000-4000-8000-000000000001?tab=groups",
+          "states": [
+            { "name": "none", "path": "/users/e1000000-0000-4000-8000-000000000002?tab=groups" },
+            {
+              "name": "other-realm",
+              "path": "/users/e1000000-0000-4000-8000-000000000012?realm=7d1e2f3a-4b5c-4d6e-8f70-81a2b3c4d5e6&tab=groups"
+            }
+          ]
+        },
+        {
+          "id": "roles",
+          "path": "/roles",
+          "states": [
+            { "name": "client", "path": "/roles?client_id=docs-app" },
+            { "name": "empty", "path": "/roles?realm=3e4f5a6b-7c8d-4e9f-8a0b-1c2d3e4f5a6b" }
+          ]
+        },
+        {
+          "id": "role",
+          "path": "/roles/f1000000-0000-4000-8000-000000000001",
+          "states": [
+            { "name": "through-group", "path": "/roles/f1000000-0000-4000-8000-000000000002" },
+            { "name": "client-role", "path": "/roles/f1000000-0000-4000-8000-000000000003" },
+            { "name": "not-found", "path": "/roles/f1000000-0000-4000-8000-000000000011" }
+          ]
+        },
+        {
+          "id": "groups",
+          "path": "/groups",
+          "states": [
+            { "name": "empty", "path": "/groups?realm=3e4f5a6b-7c8d-4e9f-8a0b-1c2d3e4f5a6b" }
+          ]
+        },
+        {
+          "id": "group",
+          "path": "/groups/f2000000-0000-4000-8000-000000000001",
+          "states": [
+            { "name": "default-group", "path": "/groups/f2000000-0000-4000-8000-000000000002" },
+            { "name": "picker", "path": "/groups/f2000000-0000-4000-8000-000000000001?q=a" },
+            { "name": "not-found", "path": "/groups/f2000000-0000-4000-8000-0000000000ff" }
           ]
         },
         { "id": "admins", "path": "/admins" },

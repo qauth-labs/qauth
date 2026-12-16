@@ -7,8 +7,9 @@
  * (`admin.twoAdminMandatoryOperations`, #680) with their preview and their
  * update, the security operations a set may name (`securityOperations.list`)
  * and a passkey's removal (`users.passkeys.delete`), the operation an
- * approval request of the approvals screen is for, and a realm's accounts
- * (`users.*` and `roles.list`, #681: `fake-users.ts`). It holds a few accounts,
+ * approval request of the approvals screen is for, a realm's accounts
+ * (`users.*`, #681: `fake-users.ts`), and its roles and groups (`roles.*`,
+ * `users.roles.*` and `groups.*`, #683: `fake-roles-groups.ts`). It holds a few accounts,
  * roles and service accounts per realm, with fixed dates, so a screen reads
  * the same on every run.
  *
@@ -19,7 +20,8 @@
  * answers. Erasable TypeScript only, for Node's type stripping. Never shipped.
  */
 
-import { createFakeUsers, type FakeInvitationMail } from './fake-users.ts';
+import { createFakeRolesGroups, rolesGroupsTitleOf } from './fake-roles-groups.ts';
+import { createFakeUsers, type FakeInvitationMail, type FakeUsers } from './fake-users.ts';
 
 /** A role, as a grant names it. */
 type FakeRoleReference = { readonly builtIn: string } | { readonly customRoleId: string };
@@ -255,6 +257,7 @@ const FIELD_LABELS: Readonly<Record<string, string>> = {
   accountId: 'Admin',
   grantId: 'Role grant',
   roleId: 'Role',
+  groupId: 'Group',
   serviceAccountId: 'Service account',
 };
 
@@ -421,7 +424,19 @@ export function createFakeAdministration(options: FakeAdministrationOptions): Fa
     [tenantRealmId, []],
   ]);
   const etags = new Map<string, number>();
-  const users = createFakeUsers({ operatorRealmId, tenantRealmId, adminSubject, issuer });
+  // The roles and groups read the accounts, and the accounts them: each reads the other lazily.
+  const rolesGroups = createFakeRolesGroups({
+    operatorRealmId,
+    tenantRealmId,
+    accountExists: (realmId, userId) => users.exists(realmId, userId),
+  });
+  const users: FakeUsers = createFakeUsers({
+    operatorRealmId,
+    tenantRealmId,
+    adminSubject,
+    issuer,
+    rolesGroups: () => rolesGroups,
+  });
 
   const etagOf = (realmId: string): string => `"realm-${realmId}-${etags.get(realmId) ?? 0}"`;
 
@@ -839,8 +854,11 @@ export function createFakeAdministration(options: FakeAdministrationOptions): Fa
         });
       }
     }
-    // A realm's accounts and its realm roles (#681).
-    return users.route(method, rest, realmId, body, headers, query);
+    // A realm's roles and groups (#683), then its accounts (#681).
+    return (
+      rolesGroups.route(method, rest, realmId, body, headers, query) ??
+      users.route(method, rest, realmId, body, headers, query)
+    );
   }
 
   function policiesOf(realmId: string): Record<string, unknown> {
@@ -939,7 +957,8 @@ export function createFakeAdministration(options: FakeAdministrationOptions): Fa
         .map((account) => representation(account, realmId)),
     userAccounts: (realmId) => users.accounts(realmId),
     invitationMails: () => users.mails(),
-    titleOf: (operation) => (Object.hasOwn(TITLES, operation) ? TITLES[operation] : undefined),
+    titleOf: (operation) =>
+      Object.hasOwn(TITLES, operation) ? TITLES[operation] : rolesGroupsTitleOf(operation),
     approvalsRequired,
     approverOf,
     fieldsOf: (operation, params) =>
