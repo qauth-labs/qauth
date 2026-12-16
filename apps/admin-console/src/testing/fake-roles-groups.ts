@@ -244,8 +244,8 @@ export function createFakeRolesGroups(options: FakeRolesGroupsOptions): FakeRole
     },
   ];
 
-  const roleEtag = (held: FakeRole) => `"${held.version}"`;
-  const groupEtag = (group: FakeGroup) => `"${group.version}"`;
+  const roleEtag = (held: FakeRole) => `"role-${held.id}-${held.version}"`;
+  const groupEtag = (group: FakeGroup) => `"group-${group.id}-${group.version}"`;
   const clientsOf = (realmId: string): readonly string[] =>
     realmId === operatorRealmId
       ? CLIENTS.operator
