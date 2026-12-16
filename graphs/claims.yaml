@@ -91,7 +91,18 @@ routes:
     GET /signed-out: { flow: [console-sign-in] }
     GET /: { flow: [console-sign-in] }
     GET /users: { flow: [console-sign-in, users, user-invite] }
-    GET /users/{userId}: { flow: [console-sign-in, user-delete] }
+    GET /users/{userId}:
+      {
+        flow:
+          [
+            console-sign-in,
+            user-delete,
+            user-credential-remove,
+            user-sign-in-link,
+            user-address,
+            user-enterprise-subject-link,
+          ],
+      }
     GET /admins: { flow: [console-sign-in, admins] }
     GET /approvals: { flow: [console-sign-in, approvals] }
     GET /admin-roles: { flow: [console-sign-in, admin-roles] }
@@ -110,6 +121,10 @@ routes:
             service-accounts,
             user-invite,
             user-delete,
+            user-credential-remove,
+            user-sign-in-link,
+            user-address,
+            user-enterprise-subject-link,
           ],
       }
   # The routes of the account console (apps/account-console, #684), by app, as the admin console's above: its paths are kept

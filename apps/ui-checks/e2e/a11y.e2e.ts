@@ -397,3 +397,69 @@ test('admin-console, an account’s reviews and its typed confirmation', async (
     await checkPage(page, target.url, { id: target.id, prepare });
   }
 });
+
+// #682: an account's credentials tab, each confirmation, form and review a press opens: the
+// confirmation of a removal, its diff with the step-up dialog over it, the review of a mailed and
+// of a copied link, of an address change and of an enterprise subject's link. Nothing is saved:
+// the step-up dialog is scanned before Continue, and a write's review before Save, so the fake
+// realm is left as it was.
+const CONSOLE_CREDENTIALS = TARGETS.find(
+  (target) => target.id === 'admin-console/user-credentials'
+);
+// An invited account's tab, whose link a mailbox can redeem: Annie's holds a passkey and an
+// authenticator app, which a mailed reset does not replace, so her tab offers no mailed link.
+const CONSOLE_CREDENTIALS_INVITED = TARGETS.find(
+  (target) => target.id === 'admin-console/user-credentials/invited'
+);
+
+test('admin-console, the credentials tab’s confirmations and reviews', async ({ page }) => {
+  test.skip(CONSOLE_CREDENTIALS === undefined, 'the admin console is not among the apps checked');
+  const target = CONSOLE_CREDENTIALS as NonNullable<typeof CONSOLE_CREDENTIALS>;
+  const diff = (loaded: Page) => loaded.getByRole('table', { name: 'The changes this save makes' });
+  const steps: Record<string, (loaded: Page) => Promise<void>> = {
+    confirmation: async (loaded) => {
+      await loaded.getByRole('button', { name: 'Remove the authenticator app' }).click();
+      await expect(
+        loaded.getByRole('alertdialog', { name: 'Remove the authenticator app?' })
+      ).toBeVisible();
+    },
+    removal: async (loaded) => {
+      await loaded.getByRole('button', { name: /^Remove the passkey added/ }).click();
+      const dialog = loaded.getByRole('alertdialog', { name: 'Remove this passkey?' });
+      await dialog.getByRole('button', { name: 'Remove', exact: true }).click();
+      await expect(diff(loaded)).toBeVisible();
+      await loaded.getByRole('button', { name: 'Save changes' }).click();
+      await expect(loaded.getByRole('dialog', { name: 'Approve this change' })).toBeVisible();
+    },
+    copied: async (loaded) => {
+      await loaded.getByRole('button', { name: 'Copy a one-time link', exact: true }).click();
+      await expect(diff(loaded)).toBeVisible();
+    },
+    address: async (loaded) => {
+      await loaded.getByLabel('New address', { exact: true }).fill('annie.easley@acme.example');
+      await loaded
+        .locator('form', { has: loaded.getByLabel('New address', { exact: true }) })
+        .getByRole('button', { name: 'Review the change' })
+        .click();
+      await expect(diff(loaded)).toBeVisible();
+    },
+    subject: async (loaded) => {
+      const form = loaded.getByRole('form', { name: 'Link an enterprise subject' });
+      await form.getByLabel('Issuer', { exact: true }).fill('https://idp.acme.example');
+      await form.getByLabel('Subject', { exact: true }).fill('00u9z8y7x6w5');
+      await form.getByRole('button', { name: 'Review the change' }).click();
+      await expect(diff(loaded)).toBeVisible();
+    },
+  };
+  for (const prepare of Object.values(steps)) {
+    await checkPage(page, target.url, { id: target.id, prepare });
+  }
+  const invited = CONSOLE_CREDENTIALS_INVITED as NonNullable<typeof CONSOLE_CREDENTIALS_INVITED>;
+  await checkPage(page, invited.url, {
+    id: invited.id,
+    prepare: async (loaded) => {
+      await loaded.getByRole('button', { name: 'Mail a link', exact: true }).click();
+      await expect(diff(loaded)).toBeVisible();
+    },
+  });
+});

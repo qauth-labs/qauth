@@ -1893,3 +1893,77 @@ test.describe('the admin console’s users screens', () => {
     expect(violations, describeViolations(violations)).toEqual([]);
   });
 });
+
+// #682: an account's credentials tab, end to end with JavaScript on, under the console's own
+// policy, on Acme: an operator-realm admin removes the authenticator app (TOTP) of Christine
+// Darden, Acme's account that no registered page shows: the confirmation, the diff of the
+// removal (a security change), the step-up dialog and the approval page (the fake realm's, which
+// approves once its button is pressed, as the realm's does once the admin's passkey answered,
+// #622). Acme's two-admin rule does not list the removal, so the admin's own approval is the one
+// it needs. The page then loads again on its tab, says the app was removed, and lists it no more.
+// The admin signs in again first: a security operation needs a sign-in of the last five minutes.
+const CONSOLE_CREDENTIALS = TARGETS.find(
+  (target) => target.id === 'admin-console/user-credentials'
+);
+const CHRISTINE_USER_ID = 'e1000000-0000-4000-8000-000000000013';
+
+test.describe('the admin console’s credentials tab', () => {
+  test.skip(CONSOLE_CREDENTIALS === undefined, 'the admin console is not among the apps checked');
+  const credentials = CONSOLE_CREDENTIALS as NonNullable<typeof CONSOLE_CREDENTIALS>;
+
+  test('removes an authenticator app with a diff and a passkey approval', async ({
+    page,
+    context,
+  }) => {
+    const origin = new URL(credentials.url).origin;
+    expect((await page.request.post(`${origin}/__checks/sign-in`)).status()).toBe(204);
+    const policy = await watchPolicy(page);
+    await page.goto(`${origin}/users/${CHRISTINE_USER_ID}?realm=${ACME_REALM_ID}&tab=credentials`, {
+      waitUntil: 'networkidle',
+    });
+    await expect(page.getByRole('heading', { level: 1, name: 'Christine Darden' })).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Credentials', exact: true })).toHaveAttribute(
+      'aria-current',
+      'page'
+    );
+    await expect(page.locator('[data-credential="totp"]')).toHaveCount(1);
+
+    // The confirmation first: nothing is sent yet.
+    await page.getByRole('button', { name: 'Remove the authenticator app' }).click();
+    const confirm = page.getByRole('alertdialog', { name: 'Remove the authenticator app?' });
+    await expect(confirm).toContainText('Every session of the account ends');
+    await confirm.getByRole('button', { name: 'Remove', exact: true }).click();
+
+    // The diff: the app, from when it was added to none, tightening, a security change.
+    const diff = page.getByRole('table', { name: 'The changes this save makes' });
+    const totp = diff.locator('tr[data-path="totp"]');
+    await expect(totp).toContainText('Added');
+    await expect(totp).toHaveAttribute('data-direction', 'tightening');
+    await expect(totp).toHaveAttribute('data-class', 'security');
+
+    // The step-up: the approval is filed, and the dialog links to its page.
+    await page.getByRole('button', { name: 'Save changes' }).click();
+    const dialog = page.getByRole('dialog', { name: 'Approve this change' });
+    await dialog.getByRole('button', { name: 'Continue to approval' }).click();
+    const approvalLink = dialog.getByRole('link', { name: 'Open the approval page' });
+    await expect(approvalLink).toBeVisible();
+
+    // The approval page, in a tab of its own: approved with the passkey.
+    const [approvalPage] = await Promise.all([context.waitForEvent('page'), approvalLink.click()]);
+    await approvalPage.getByRole('button', { name: 'Approve with a passkey' }).click();
+    await expect(approvalPage.getByRole('status')).toContainText('approved');
+    await approvalPage.close();
+
+    // The removal ran: the page loads again on the credentials tab, without the app.
+    await page.waitForURL(/[?&]done=totp-removed/, { timeout: 30_000 });
+    await page.waitForLoadState('networkidle');
+    await expect(page.locator('[data-outcome]')).toContainText(
+      'The authenticator app was removed.'
+    );
+    await expect(page.locator('[data-credential="totp"]')).toHaveCount(0);
+    await expect(page.locator('[data-credential="password"]')).toHaveCount(1);
+
+    const violations = await policy.read();
+    expect(violations, describeViolations(violations)).toEqual([]);
+  });
+});

@@ -3642,5 +3642,365 @@
   "admin.users.done.deleted": {
     "message": "The account was deleted.",
     "description": "Said once an account was deleted."
+  },
+  "admin.users.tabs": {
+    "message": "The account",
+    "description": "The accessible name of the tabs of an account's page in the admin console (#682): its overview and its credentials."
+  },
+  "admin.users.tab.overview": {
+    "message": "Overview",
+    "description": "The tab of an account's page with its facts, attributes, names, switch and deletion."
+  },
+  "admin.users.tab.credentials": {
+    "message": "Credentials",
+    "description": "The tab of an account's page with how it signs in and recovers, and the changes of each (#682)."
+  },
+  "admin.users.credentials.methods-body": {
+    "message": "Remove a passkey or the authenticator app the person lost, or unlink an upstream or wallet account. An admin never sets or removes a password: send or copy a reset link instead. Each removal ends every session of the account, and the person is told.",
+    "description": "The introduction of the sign-in methods on an account's credentials tab."
+  },
+  "admin.users.credentials.remove": {
+    "message": "Remove",
+    "description": "The button that removes one of an account's credentials, after a confirmation and its diff."
+  },
+  "admin.users.credentials.unlink": {
+    "message": "Unlink",
+    "description": "The button that unlinks an upstream, wallet or enterprise account from an account, after a confirmation and its diff."
+  },
+  "admin.users.credentials.passkey.remove-label": {
+    "message": "Remove the passkey added {time}",
+    "description": "The accessible name of the button that removes a passkey: which one, by when it was added. {time} is a date and time in UTC."
+  },
+  "admin.users.credentials.passkey.confirm-title": {
+    "message": "Remove this passkey?",
+    "description": "The title of the dialog that asks the admin to confirm the removal of a passkey."
+  },
+  "admin.users.credentials.passkey.effect": {
+    "message": "The passkey no longer signs in. Every session of the account ends, and the person is told at the account's contact address.",
+    "description": "What removing a passkey does: said in its confirmation and above its diff."
+  },
+  "admin.users.credentials.passkey.review": {
+    "message": "Remove a passkey",
+    "description": "The heading of the review of a passkey's removal."
+  },
+  "admin.users.credentials.totp.remove-label": {
+    "message": "Remove the authenticator app",
+    "description": "The accessible name of the button that removes the account's authenticator app (TOTP)."
+  },
+  "admin.users.credentials.totp.confirm-title": {
+    "message": "Remove the authenticator app?",
+    "description": "The title of the dialog that asks the admin to confirm the removal of the authenticator app."
+  },
+  "admin.users.credentials.totp.effect": {
+    "message": "The authenticator app no longer proves the account's second factor. Every session of the account ends, and the person is told at the account's contact address.",
+    "description": "What removing the authenticator app does: said in its confirmation and above its diff."
+  },
+  "admin.users.credentials.totp.review": {
+    "message": "Remove the authenticator app",
+    "description": "The heading of the review of the authenticator app's removal."
+  },
+  "admin.users.credentials.linked.name": {
+    "message": "Linked account ({label})",
+    "description": "A linked upstream or wallet account among the sign-in methods. {label} is its provider type, such as oidc_acme."
+  },
+  "admin.users.credentials.linked.field": {
+    "message": "Linked account",
+    "description": "The label of a linked upstream or wallet account in a diff."
+  },
+  "admin.users.credentials.linked.unlink-label": {
+    "message": "Unlink the account linked through {label}",
+    "description": "The accessible name of the button that unlinks an upstream or wallet account. {label} is its provider type."
+  },
+  "admin.users.credentials.linked.confirm-title": {
+    "message": "Unlink the account linked through {label}?",
+    "description": "The title of the dialog that asks the admin to confirm unlinking an upstream or wallet account. {label} is its provider type."
+  },
+  "admin.users.credentials.linked.effect": {
+    "message": "The account no longer signs in through it. Every session of the account ends, and the person is told at the account's contact address. Only the person links it again, by signing in to this account.",
+    "description": "What unlinking an upstream or wallet account does: said in its confirmation and above its diff."
+  },
+  "admin.users.credentials.linked.review": {
+    "message": "Unlink an upstream or wallet account",
+    "description": "The heading of the review of unlinking an upstream or wallet account."
+  },
+  "admin.users.credentials.codes.none": {
+    "message": "The account holds no recovery codes.",
+    "description": "Said on the credentials tab of an account that holds none."
+  },
+  "admin.users.credentials.codes.remove": {
+    "message": "Remove the recovery codes",
+    "description": "The button that removes an account's recovery codes, after a confirmation and its diff."
+  },
+  "admin.users.credentials.codes.confirm-title": {
+    "message": "Remove the recovery codes?",
+    "description": "The title of the dialog that asks the admin to confirm the removal of the recovery codes."
+  },
+  "admin.users.credentials.codes.effect": {
+    "message": "None of the codes signs in or recovers the account any more. Every session of the account ends, and the person is told at the account's contact address.",
+    "description": "What removing the recovery codes does: said in its confirmation and above its diff."
+  },
+  "admin.users.credentials.codes.review": {
+    "message": "Remove the recovery codes",
+    "description": "The heading of the review of the recovery codes' removal."
+  },
+  "admin.users.link.heading": {
+    "message": "Set-up or reset link",
+    "description": "The heading of the section of an account's credentials tab about its one-time link."
+  },
+  "admin.users.link.body-reset": {
+    "message": "A reset link lets the person choose a new password. Mail it to the account's own contact address, or copy a one-time link to hand over yourself. A new link replaces the earlier one.",
+    "description": "The introduction of the link section for an account with a password."
+  },
+  "admin.users.link.body-setup": {
+    "message": "A set-up link lets the person choose how the account signs in. Mail it to the account's own contact address, or copy a one-time link to hand over yourself. A new link replaces the earlier one.",
+    "description": "The introduction of the link section for an account with no password."
+  },
+  "admin.users.link.field": {
+    "message": "Link",
+    "description": "The label of the account's current link, and of the link in a diff."
+  },
+  "admin.users.link.none": {
+    "message": "None",
+    "description": "Said when the account has no set-up or reset link."
+  },
+  "admin.users.link.delivery": {
+    "message": "Went to",
+    "description": "The label of where the account's current link went: an address, or copied by an admin."
+  },
+  "admin.users.link.disabled": {
+    "message": "The account is disabled: enable it before it gets a link.",
+    "description": "Said instead of the link actions on a disabled account."
+  },
+  "admin.users.link.send.open": {
+    "message": "Mail a link",
+    "description": "The button that reviews mailing a set-up or reset link to the account's contact address."
+  },
+  "admin.users.link.send.help": {
+    "message": "It goes to {address}, the account's contact address, and nowhere else.",
+    "description": "The help of the mail button. {address} is the account's contact address."
+  },
+  "admin.users.link.send.no-address": {
+    "message": "The account has no contact address: copy a link instead, or give it an address below.",
+    "description": "The help of the mail button when the account has no contact address."
+  },
+  "admin.users.link.send.stronger-factor": {
+    "message": "The account holds a passkey or an authenticator app, and a mailed reset link does not replace a password that another factor guards: copy a one-time link and hand it to the person instead.",
+    "description": "The help of the mail button, disabled, on an account with a password and a passkey or an authenticator app: the auth server refuses a mailed reset link for it."
+  },
+  "admin.users.link.send.holds-credential": {
+    "message": "The account already signs in without a password, and a mailed set-up link adds nothing to it: copy a one-time link and hand it to the person instead.",
+    "description": "The help of the mail button, disabled, on an account with no password that holds another credential: the admin API mails no set-up link to it."
+  },
+  "admin.users.link.send.review": {
+    "message": "Mail a link",
+    "description": "The heading of the review of mailing a link."
+  },
+  "admin.users.link.send.after": {
+    "message": "Mailed to {address}",
+    "description": "The link after it was mailed, in a diff. {address} is the account's contact address."
+  },
+  "admin.users.link.send.effect-reset": {
+    "message": "A reset link goes to the account's contact address. Any earlier link stops working.",
+    "description": "What mailing a link does to an account with a password: said above its diff."
+  },
+  "admin.users.link.send.effect-setup": {
+    "message": "A set-up link goes to the account's contact address. Any earlier link stops working.",
+    "description": "What mailing a link does to an account with no password: said above its diff."
+  },
+  "admin.users.link.copy.minutes": {
+    "message": "Copied link valid for (minutes)",
+    "description": "The label of the field that sets how long a copied link works."
+  },
+  "admin.users.link.copy.help": {
+    "message": "From 5 minutes to a day. The link is shown to you once, after the approval.",
+    "description": "The help of the minutes field."
+  },
+  "admin.users.link.copy.minutes-invalid": {
+    "message": "Enter a whole number of minutes from {min} to {max}.",
+    "description": "Said when the minutes field holds anything else. {min} and {max} are numbers."
+  },
+  "admin.users.link.copy.open": {
+    "message": "Copy a one-time link",
+    "description": "The button that reviews copying a one-time set-up or reset link."
+  },
+  "admin.users.link.copy.review": {
+    "message": "Copy a one-time link",
+    "description": "The heading of the review of copying a link."
+  },
+  "admin.users.link.copy.after": {
+    "message": "Shown to you once, valid for {minutes} minutes",
+    "description": "The link after it was copied, in a diff. {minutes} is a number."
+  },
+  "admin.users.link.copy.effect": {
+    "message": "Whoever opens the link chooses how the account signs in, so hand it only to the person. Any earlier link stops working, and the person is told at the account's contact address.",
+    "description": "What copying a link does: said above its diff."
+  },
+  "admin.users.link.copied": {
+    "message": "Here is the one-time link. It is shown only now: copy it and hand it to the person.",
+    "description": "Said once a copied link ran, above the link."
+  },
+  "admin.users.link.copied-label": {
+    "message": "One-time link",
+    "description": "The label of the copied link, and the name of its copy button."
+  },
+  "admin.users.link.copied-expires": {
+    "message": "It works once, until {time} (UTC).",
+    "description": "Until when the copied link works. {time} is a date and time in UTC."
+  },
+  "admin.users.link.copied-done": {
+    "message": "Done",
+    "description": "The button that closes the copied link: the page loads again, and the link is gone from it."
+  },
+  "admin.users.address.heading": {
+    "message": "Email address",
+    "description": "The heading of the section of an account's credentials tab about its address."
+  },
+  "admin.users.address.body-password": {
+    "message": "The address the password signs in with, and where reset links go. A change needs an approval; the new address is unconfirmed until its mailbox proves it, and the old address is told.",
+    "description": "The introduction of the address section for an account with a password."
+  },
+  "admin.users.address.body-contact": {
+    "message": "The contact address, where the set-up link goes. A change needs an approval; a new set-up link goes to the new address, and the old address is told.",
+    "description": "The introduction of the address section for an account with no password."
+  },
+  "admin.users.address.field": {
+    "message": "Contact address",
+    "description": "The label of the account's contact address, and of the address in a diff."
+  },
+  "admin.users.address.none": {
+    "message": "None",
+    "description": "Said when the account has no contact address."
+  },
+  "admin.users.address.new": {
+    "message": "New address",
+    "description": "The label of the field of the new address."
+  },
+  "admin.users.address.invalid": {
+    "message": "Enter an email address.",
+    "description": "Said when the new address field holds no email address."
+  },
+  "admin.users.address.same": {
+    "message": "This is the account's address already.",
+    "description": "Said when the new address is the one the account holds."
+  },
+  "admin.users.address.review": {
+    "message": "Change the email address",
+    "description": "The heading of the review of an address change."
+  },
+  "admin.users.address.effect-password": {
+    "message": "The password signs in with the new address from then on. Any set-up or reset link and every sign-in in progress stop working, and the old address is told.",
+    "description": "What an address change does to an account with a password: said above its diff."
+  },
+  "admin.users.address.effect-contact": {
+    "message": "A new set-up link goes to the new address, and the earlier one stops working. The old address is told.",
+    "description": "What an address change does to an account with no password: said above its diff."
+  },
+  "admin.users.credentials.subjects.heading": {
+    "message": "Enterprise subjects",
+    "description": "The heading of the section of an account's credentials tab about its enterprise ID-JAG subjects (#432)."
+  },
+  "admin.users.credentials.subjects.body": {
+    "message": "An enterprise identity provider names the person by a subject. Linked here, the provider's identity assertions (ID-JAG) obtain tokens for this account. It is the one link an admin makes, and only for an issuer the server trusts.",
+    "description": "The introduction of the enterprise subjects section."
+  },
+  "admin.users.credentials.subjects.none": {
+    "message": "No enterprise subject is linked.",
+    "description": "Said when the account has no enterprise subject."
+  },
+  "admin.users.credentials.subject.value": {
+    "message": "{subject} at {issuerUrl}",
+    "description": "An enterprise subject: its subject at its issuer. {subject} is the subject; {issuerUrl} is the issuer's URL."
+  },
+  "admin.users.credentials.subject.field": {
+    "message": "Enterprise subject",
+    "description": "The label of an enterprise subject in a diff."
+  },
+  "admin.users.credentials.subject.unlink-label": {
+    "message": "Unlink the enterprise subject {subject} of {issuer}",
+    "description": "The accessible name of the button that unlinks an enterprise subject. {subject} is the subject, {issuer} its identity provider's issuer, so that two subjects of the same name read apart."
+  },
+  "admin.users.credentials.subject.confirm-title": {
+    "message": "Unlink this enterprise subject?",
+    "description": "The title of the dialog that asks the admin to confirm unlinking an enterprise subject."
+  },
+  "admin.users.credentials.subject.unlink-effect": {
+    "message": "The provider's assertions for this subject no longer obtain tokens for the account.",
+    "description": "What unlinking an enterprise subject does: said in its confirmation and above its diff."
+  },
+  "admin.users.credentials.subject.unlink-review": {
+    "message": "Unlink an enterprise subject",
+    "description": "The heading of the review of unlinking an enterprise subject."
+  },
+  "admin.users.credentials.subject.invitation-open": {
+    "message": "The account's mailed set-up link is still open: a subject is linked once the person has used it or it has expired, or after you copy a link instead.",
+    "description": "Said instead of the form that links an enterprise subject, on an account whose mailed invitation is open: the admin API refuses the link then."
+  },
+  "admin.users.credentials.subject.link-heading": {
+    "message": "Link an enterprise subject",
+    "description": "The heading of the form that links an enterprise subject."
+  },
+  "admin.users.credentials.subject.issuer": {
+    "message": "Issuer",
+    "description": "The label of the field of the enterprise identity provider's issuer."
+  },
+  "admin.users.credentials.subject.issuer-help": {
+    "message": "The provider's issuer URL, as the server's trusted issuers list it.",
+    "description": "The help of the issuer field."
+  },
+  "admin.users.credentials.subject.subject": {
+    "message": "Subject",
+    "description": "The label of the field of the subject the provider names the person by."
+  },
+  "admin.users.credentials.subject.issuer-invalid": {
+    "message": "Enter the issuer's URL, starting with https://.",
+    "description": "Said when the issuer field holds no URL."
+  },
+  "admin.users.credentials.subject.subject-invalid": {
+    "message": "Enter the subject, on one line, of at most 255 characters.",
+    "description": "Said when the subject field is empty or holds what no subject holds."
+  },
+  "admin.users.credentials.subject.link-review": {
+    "message": "Link an enterprise subject",
+    "description": "The heading of the review of linking an enterprise subject."
+  },
+  "admin.users.credentials.subject.link-effect": {
+    "message": "The provider's assertions for this subject obtain tokens for the account from then on.",
+    "description": "What linking an enterprise subject does: said above its diff."
+  },
+  "admin.users.done.link-sent": {
+    "message": "A link was mailed to the account's contact address.",
+    "description": "Said once a set-up or reset link was mailed."
+  },
+  "admin.users.done.link-copied": {
+    "message": "The link was copied. It is not shown again.",
+    "description": "Said once the admin closed a copied link."
+  },
+  "admin.users.done.address-changed": {
+    "message": "The email address was changed, and the old address was told.",
+    "description": "Said once the account's address was changed."
+  },
+  "admin.users.done.passkey-removed": {
+    "message": "The passkey was removed.",
+    "description": "Said once a passkey was removed."
+  },
+  "admin.users.done.totp-removed": {
+    "message": "The authenticator app was removed.",
+    "description": "Said once the authenticator app was removed."
+  },
+  "admin.users.done.recovery-codes-removed": {
+    "message": "The recovery codes were removed.",
+    "description": "Said once the recovery codes were removed."
+  },
+  "admin.users.done.account-unlinked": {
+    "message": "The linked account was unlinked.",
+    "description": "Said once an upstream or wallet account was unlinked."
+  },
+  "admin.users.done.subject-linked": {
+    "message": "The enterprise subject was linked.",
+    "description": "Said once an enterprise subject was linked."
+  },
+  "admin.users.done.subject-unlinked": {
+    "message": "The enterprise subject was unlinked.",
+    "description": "Said once an enterprise subject was unlinked."
   }
 }

@@ -73,6 +73,12 @@ export interface AdministrationRoute {
   readonly params: Readonly<Record<string, string>>;
   /** What its approval page calls it. */
   readonly title: string;
+  /**
+   * What the admin API refuses of a security operation before it asks an approval: its
+   * classification (a body it refuses, the account's version, what the operation may not change).
+   * `undefined` when it passes, or when there is no such check.
+   */
+  readonly check?: () => Response | undefined;
   /** Run it: the admin API's answer. */
   run(): Response;
 }
@@ -189,6 +195,12 @@ const TITLES: Readonly<Record<string, string>> = {
   'users.enable': 'Enable an account',
   'users.delete': 'Delete an account',
   'users.totp.delete': 'Remove an authenticator app',
+  'users.links.copy': 'Copy a set-up or reset link',
+  'users.identifiers.update': "Change an account's email address",
+  'users.recoveryCodes.delete': "Remove an account's recovery codes",
+  'users.linkedAccounts.delete': 'Unlink an upstream or wallet account',
+  'users.idJagSubjects.create': 'Link an enterprise subject',
+  'users.idJagSubjects.delete': 'Unlink an enterprise subject',
 };
 
 /**
@@ -409,7 +421,7 @@ export function createFakeAdministration(options: FakeAdministrationOptions): Fa
     [tenantRealmId, []],
   ]);
   const etags = new Map<string, number>();
-  const users = createFakeUsers({ operatorRealmId, tenantRealmId, adminSubject });
+  const users = createFakeUsers({ operatorRealmId, tenantRealmId, adminSubject, issuer });
 
   const etagOf = (realmId: string): string => `"realm-${realmId}-${etags.get(realmId) ?? 0}"`;
 
@@ -802,7 +814,18 @@ export function createFakeAdministration(options: FakeAdministrationOptions): Fa
     if (resource === 'security-operations' && id === undefined && method === 'GET') {
       return read('securityOperations.list', () => listed(SECURITY_OPERATIONS));
     }
-    if (resource === 'users' && id !== undefined && sub === 'passkeys' && subId !== undefined) {
+    // An admin's passkey, as the approvals screen's requests remove it (#680); any other account's
+    // passkey is the users screens' (#682, `fake-users.ts`).
+    const adminAccount = accounts.some(
+      (candidate) => candidate.id === id && candidate.realmId === realmId
+    );
+    if (
+      resource === 'users' &&
+      id !== undefined &&
+      sub === 'passkeys' &&
+      subId !== undefined &&
+      adminAccount
+    ) {
       if (method === 'DELETE') {
         return security('users.passkeys.delete', { userId: id, credentialId: subId }, () => {
           const account = accounts.find(
@@ -919,9 +942,13 @@ export function createFakeAdministration(options: FakeAdministrationOptions): Fa
     titleOf: (operation) => (Object.hasOwn(TITLES, operation) ? TITLES[operation] : undefined),
     approvalsRequired,
     approverOf,
-    fieldsOf: (_operation, params) =>
+    fieldsOf: (operation, params) =>
       Object.entries(params).map(([name, value]) => ({
-        label: FIELD_LABELS[name] ?? name,
+        // The credential a removal names: a passkey's, or another's (#682).
+        label:
+          name === 'credentialId' && operation !== 'users.passkeys.delete'
+            ? 'Credential'
+            : (FIELD_LABELS[name] ?? name),
         value,
       })),
   };
