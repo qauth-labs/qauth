@@ -17,6 +17,8 @@ import { consoleLogger, type Logger } from './log';
 import { runInRequest } from './request-context';
 import { createSignInLimit, type SignInLimit } from './sign-in-limit';
 import { createStepUp, previewInputOf, type StepUp, stepUpInputOf } from './step-up';
+import { answerUserExport } from './user-export';
+import { exportedUserOf } from './user-export-path';
 
 /** Where the client build's files are served: each one named by a hash of its content. */
 export const ASSET_PREFIX = '/assets/';
@@ -178,7 +180,10 @@ const plain = (status: number, body: string, headers: Record<string, string> = {
  *    64 KiB at most, from the console's own pages, with the session's check
  *    value; it answers JSON. It starts and continues a security operation,
  *    and previews the change of one whose preview the admin API offers.
- * 8. Everything else is a page: `render` answers it, `no-store`. A signed-in
+ * 8. `GET /users/<id>/export`, an account's data as a JSON file
+ *    (`user-export.ts`, #699), made from the console's own pages or typed by
+ *    the admin (`Sec-Fetch-Site`), for a signed-in admin.
+ * 9. Everything else is a page: `render` answers it, `no-store`. A signed-in
  *    page redirects to the signed-out page while the request has no session.
  *    A page that fails gets a `500` error page and a log line.
  *
@@ -297,6 +302,9 @@ export function createConsoleHandler(
       }
       return auth.callback(request);
     }
+
+    const exported = exportedUserOf(pathname);
+    if (exported !== undefined) return answerUserExport(request, exported, traceId, locale);
 
     let response: Response;
     try {

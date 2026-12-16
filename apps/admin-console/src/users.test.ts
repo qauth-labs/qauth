@@ -498,12 +498,15 @@ describe('deleting an account', () => {
 });
 
 describe('the step-up function’s writes', () => {
-  it('are the users screens’ four writes and a new role alone: any other write is still refused', async () => {
+  it('are the users screens’ writes and a new role alone: any other write is still refused', async () => {
     expect([...WRITE_OPERATIONS].sort()).toEqual([
       'roles.create',
+      // One of an account's consents revoked, one of its sessions ended (#699).
+      'users.consents.delete',
       'users.create',
       'users.disable',
       'users.links.send',
+      'users.sessions.delete',
       'users.update',
     ]);
     const { post, realm } = await signedIn();

@@ -13,7 +13,12 @@
  * `users.links.copy` (which answers a link once and keeps it nowhere),
  * `users.identifiers.update`, `users.passkeys.delete`, `users.totp.delete`,
  * `users.recoveryCodes.delete`, `users.linkedAccounts.delete` and
- * `users.idJagSubjects.create` and `.delete` (#432). It holds a few accounts
+ * `users.idJagSubjects.create` and `.delete` (#432). For the Sessions, Consents
+ * and Linked accounts tabs and the export (#699), `users.sessions.list`, the
+ * write `users.sessions.delete`, the security operation
+ * `users.sessions.revokeAll`, `users.consents.list`, the write
+ * `users.consents.delete`, `users.linkedAccounts.list` and `users.export`,
+ * each client named as the admin API's display rules name it. It holds a few accounts
  * per realm, with fixed dates, so a screen reads the same on every run; the
  * third realm holds none.
  *
@@ -148,6 +153,19 @@ export const ANNIE_SUBJECT_ID = 'e2000000-0000-4000-8000-000000000016';
  * whose authenticator app the end-to-end check removes (#682): no registered page shows her.
  */
 export const CHRISTINE_USER_ID = 'e1000000-0000-4000-8000-000000000013';
+/** Grace's two sessions (#699): one signed in to two apps, one a registration left. */
+export const GRACE_SESSION_ID = 'e3000000-0000-4000-8000-000000000001';
+export const GRACE_LOGOUT_SESSION_ID = 'e3000000-0000-4000-8000-000000000002';
+/** Grace's consents (#699): to an app an admin registered, and to one nothing verified. */
+export const GRACE_CONSENT_ID = 'e4000000-0000-4000-8000-000000000001';
+export const GRACE_UNVERIFIED_CONSENT_ID = 'e4000000-0000-4000-8000-000000000002';
+/** Christine's session and consents (#699): the end-to-end check revokes the first consent. */
+export const CHRISTINE_SESSION_ID = 'e3000000-0000-4000-8000-000000000013';
+export const CHRISTINE_CONSENT_ID = 'e4000000-0000-4000-8000-000000000013';
+export const CHRISTINE_OTHER_CONSENT_ID = 'e4000000-0000-4000-8000-000000000014';
+/** Annie's session and consent (#699). */
+export const ANNIE_SESSION_ID = 'e3000000-0000-4000-8000-000000000012';
+export const ANNIE_CONSENT_ID = 'e4000000-0000-4000-8000-000000000012';
 /** The enterprise identity provider the fake's ID_JAG_TRUSTED_ISSUERS lists. */
 export const TRUSTED_ID_JAG_ISSUER = 'https://idp.acme.example';
 
@@ -175,7 +193,82 @@ const SECURITY_TITLES: Readonly<Record<string, string>> = {
   'users.linkedAccounts.delete': 'Unlink an upstream or wallet account',
   'users.idJagSubjects.create': 'Link an enterprise subject',
   'users.idJagSubjects.delete': 'Unlink an enterprise subject',
+  'users.sessions.revokeAll': 'Sign an account out everywhere',
 };
+
+/** A client as the admin API's display rules name it (#699). */
+interface FakeClient {
+  readonly client_id: string;
+  readonly kind: 'cimd' | 'admin_registered' | 'federation' | 'unverified';
+  readonly verifiedDomain?: {
+    readonly host: string;
+    readonly registrableDomain: string;
+    readonly sharedHosting: boolean;
+  };
+  readonly declaredName?: string;
+  readonly newClient: boolean;
+}
+
+/** An account's live session, as `users.sessions.list` answers it (#699). */
+interface FakeSession {
+  readonly sessionId: string;
+  readonly kind: 'browser' | 'registration' | 'reset';
+  readonly signedInAt: string;
+  readonly createdAt: string;
+  readonly lastSeenAt: string;
+  readonly expiresAt: string;
+  readonly methods: readonly string[];
+  readonly assuranceLevel: 'substantial' | 'high' | null;
+  readonly ipAddress: string | null;
+  readonly userAgent: string | null;
+  readonly clients: readonly (FakeClient & { readonly firstSeenAt: string })[];
+}
+
+/** An account's active consent, as `users.consents.list` answers it (#699). */
+interface FakeConsent {
+  readonly id: string;
+  readonly client: FakeClient;
+  readonly scopes: readonly string[];
+  readonly resourceScopes: Readonly<Record<string, readonly string[]>>;
+  readonly grantedAt: string;
+}
+
+/** The notes app an admin registered, with the domain it set. */
+const NOTES_CLIENT: FakeClient = {
+  client_id: 'notes',
+  kind: 'admin_registered',
+  verifiedDomain: {
+    host: 'notes.example.com',
+    registrableDomain: 'example.com',
+    sharedHosting: false,
+  },
+  declaredName: 'Notes',
+  newClient: false,
+};
+
+/** An app whose metadata document the server fetched, on a shared hosting service. */
+const PAGES_CLIENT: FakeClient = {
+  client_id: 'https://tools.pages.example/client.json',
+  kind: 'cimd',
+  verifiedDomain: {
+    host: 'tools.pages.example',
+    registrableDomain: 'tools.pages.example',
+    sharedHosting: true,
+  },
+  declaredName: 'Team Tools',
+  newClient: false,
+};
+
+/** An app that registered itself, which nothing verified: its name is only declared. */
+const DECLARED_CLIENT: FakeClient = {
+  client_id: '0190f0a0-0000-7000-8000-0000000000d9',
+  kind: 'unverified',
+  declaredName: 'Bank of Example',
+  newClient: true,
+};
+
+/** The upstream providers' button names the fake's realms set. */
+const PROVIDER_NAMES: Readonly<Record<string, string>> = { 'oidc_acme-sso': 'Acme SSO' };
 
 /** An address as the fake takes one: one `@`, something on each side. */
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -426,6 +519,155 @@ export function createFakeUsers(options: FakeUsersOptions): FakeUsers {
     }),
   ];
   const mails: FakeInvitationMail[] = [];
+
+  const session = (
+    sessionId: string,
+    fields: Partial<FakeSession> & Pick<FakeSession, 'signedInAt'>
+  ): FakeSession => ({
+    sessionId,
+    kind: 'browser',
+    createdAt: fields.signedInAt,
+    lastSeenAt: fields.signedInAt,
+    expiresAt: '2026-12-31T00:00:00.000Z',
+    methods: ['pwd'],
+    assuranceLevel: null,
+    ipAddress: '192.0.2.10',
+    userAgent: 'Mozilla/5.0 (X11; Linux x86_64) Firefox/146.0',
+    clients: [],
+    ...fields,
+  });
+  /** Each account's live sessions, most recently used first (#699). */
+  const sessions = new Map<string, FakeSession[]>([
+    [
+      GRACE_USER_ID,
+      [
+        session(GRACE_SESSION_ID, {
+          signedInAt: '2026-11-20T09:30:00.000Z',
+          lastSeenAt: '2026-11-20T11:45:00.000Z',
+          methods: ['pwd', 'otp'],
+          clients: [
+            { ...NOTES_CLIENT, firstSeenAt: '2026-11-20T09:31:00.000Z' },
+            { ...DECLARED_CLIENT, firstSeenAt: '2026-11-20T10:02:00.000Z' },
+          ],
+        }),
+        session(GRACE_LOGOUT_SESSION_ID, {
+          kind: 'registration',
+          signedInAt: '2026-11-10T08:00:00.000Z',
+          expiresAt: '2026-11-24T08:00:00.000Z',
+          methods: [],
+          ipAddress: null,
+          userAgent: null,
+        }),
+      ],
+    ],
+    [
+      ANNIE_USER_ID,
+      [
+        session(ANNIE_SESSION_ID, {
+          signedInAt: '2026-11-21T07:00:00.000Z',
+          methods: ['hwk', 'user'],
+          assuranceLevel: 'substantial',
+          clients: [{ ...PAGES_CLIENT, firstSeenAt: '2026-11-21T07:01:00.000Z' }],
+        }),
+      ],
+    ],
+    [
+      CHRISTINE_USER_ID,
+      [
+        session(CHRISTINE_SESSION_ID, {
+          signedInAt: '2026-11-22T13:00:00.000Z',
+          clients: [{ ...NOTES_CLIENT, firstSeenAt: '2026-11-22T13:01:00.000Z' }],
+        }),
+      ],
+    ],
+  ]);
+  /** Each account's active consents, newest first (#699). */
+  const consents = new Map<string, FakeConsent[]>([
+    [
+      GRACE_USER_ID,
+      [
+        {
+          id: GRACE_CONSENT_ID,
+          client: NOTES_CLIENT,
+          scopes: ['openid', 'profile', 'email'],
+          resourceScopes: { 'https://api.notes.example.com': ['notes:read'] },
+          grantedAt: '2026-11-20T09:31:00.000Z',
+        },
+        {
+          id: GRACE_UNVERIFIED_CONSENT_ID,
+          client: DECLARED_CLIENT,
+          scopes: ['openid'],
+          resourceScopes: {},
+          grantedAt: '2026-11-20T10:02:00.000Z',
+        },
+      ],
+    ],
+    [
+      ANNIE_USER_ID,
+      [
+        {
+          id: ANNIE_CONSENT_ID,
+          client: PAGES_CLIENT,
+          scopes: ['openid', 'profile'],
+          resourceScopes: {},
+          grantedAt: '2026-11-21T07:01:00.000Z',
+        },
+      ],
+    ],
+    [
+      CHRISTINE_USER_ID,
+      [
+        {
+          id: CHRISTINE_CONSENT_ID,
+          client: NOTES_CLIENT,
+          scopes: ['openid', 'profile'],
+          resourceScopes: {},
+          grantedAt: '2026-11-22T13:01:00.000Z',
+        },
+        {
+          id: CHRISTINE_OTHER_CONSENT_ID,
+          client: DECLARED_CLIENT,
+          scopes: ['openid'],
+          resourceScopes: {},
+          grantedAt: '2026-11-22T12:00:00.000Z',
+        },
+      ],
+    ],
+  ]);
+
+  /** The account's upstream and wallet accounts, by id, as `users.linkedAccounts.list` answers them. */
+  function linkedAccountsOf(user: FakeUser): Record<string, unknown>[] {
+    return user.credentials
+      .filter(
+        (credential) => !NOT_LINKED_TYPES.has(credential.type) && !ID_JAG_TYPE.test(credential.type)
+      )
+      .sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
+      .map((credential) => ({
+        id: credential.id,
+        kind: credential.type === 'wallet' ? 'wallet' : 'upstream',
+        provider: credential.type,
+        providerName: PROVIDER_NAMES[credential.type] ?? null,
+        primary: credential.primary,
+        disabled: credential.disabled,
+        createdAt: credential.createdAt,
+      }));
+  }
+
+  /** One page of `items`, at the offset `cursor` names, as the admin API pages a list. */
+  function pageOf(items: readonly unknown[], query: URLSearchParams): Response {
+    const limit = Number(query.get('limit') ?? '50');
+    const offset = Number(/^o:(\d+)$/.exec(query.get('cursor') ?? '')?.[1] ?? '0');
+    return json(200, {
+      items: items.slice(offset, offset + limit),
+      nextCursor: offset + limit < items.length ? `o:${offset + limit}` : null,
+    });
+  }
+
+  /** Whether a body is absent or an empty object, as the admin API's empty bodies take it. */
+  const emptyBody = (body: unknown) =>
+    body === undefined ||
+    body === null ||
+    (typeof body === 'object' && !Array.isArray(body) && Object.keys(body).length === 0);
 
   const etagOf = (user: FakeUser) => `"user-${user.id}-${user.version}"`;
 
@@ -709,7 +951,108 @@ export function createFakeUsers(options: FakeUsersOptions): FakeUsers {
         return new Response(null, { status: 204 });
       });
     }
-    return credentialRoute(method, sub, subId, id, user, body, headers, security);
+    return (
+      dataRoute(method, sub, subId, id, user, body, headers, query, write, security) ??
+      credentialRoute(method, sub, subId, id, user, body, headers, security)
+    );
+  }
+
+  /**
+   * A request on the account's sessions, consents, linked accounts or export (#699), or
+   * `undefined`. An account the realm does not hold is 404, as is a session or a consent that is
+   * not the account's. The sign-out everywhere refuses its classification (the account's version,
+   * 428 or 412) before it asks an approval, as the admin API does.
+   */
+  function dataRoute(
+    method: string,
+    sub: string | undefined,
+    subId: string | undefined,
+    id: string,
+    user: FakeUser | undefined,
+    body: unknown,
+    headers: Headers,
+    query: URLSearchParams,
+    write: (operation: string, run: () => Response) => AdministrationRoute,
+    security: (operation: string, userId: string, run: () => Response) => AdministrationRoute
+  ): AdministrationRoute | undefined {
+    const missing = () => problem(404, 'not_found', 'Not Found');
+    const held = <T>(map: Map<string, T[]>): T[] => {
+      const found = map.get(id);
+      if (found !== undefined) return found;
+      const fresh: T[] = [];
+      map.set(id, fresh);
+      return fresh;
+    };
+    if (sub === 'sessions' && subId === undefined && method === 'GET') {
+      return write('users.sessions.list', () =>
+        user === undefined ? missing() : pageOf(held(sessions), query)
+      );
+    }
+    if (sub === 'sessions' && subId === 'revoke-all' && method === 'POST') {
+      const check = () => {
+        if (user === undefined) return missing();
+        if (!emptyBody(body)) return problem(400, 'invalid_request', 'Bad Request');
+        return ifMatch(headers, user);
+      };
+      return {
+        ...security('users.sessions.revokeAll', id, () => {
+          const refused = check();
+          if (refused !== undefined) return refused;
+          const live = held(sessions);
+          const endedSessions = live.length;
+          live.length = 0;
+          return json(200, { endedSessions });
+        }),
+        check,
+      };
+    }
+    if (sub === 'sessions' && subId !== undefined && method === 'DELETE') {
+      return write('users.sessions.delete', () => {
+        if (user === undefined) return missing();
+        if (!emptyBody(body)) return problem(400, 'invalid_request', 'Bad Request');
+        const live = held(sessions);
+        const index = live.findIndex((entry) => entry.sessionId === subId);
+        if (index === -1) return missing();
+        live.splice(index, 1);
+        return new Response(null, { status: 204 });
+      });
+    }
+    if (sub === 'consents' && subId === undefined && method === 'GET') {
+      return write('users.consents.list', () =>
+        user === undefined ? missing() : pageOf(held(consents), query)
+      );
+    }
+    if (sub === 'consents' && subId !== undefined && method === 'DELETE') {
+      return write('users.consents.delete', () => {
+        if (user === undefined) return missing();
+        if (!emptyBody(body)) return problem(400, 'invalid_request', 'Bad Request');
+        const active = held(consents);
+        const index = active.findIndex((entry) => entry.id === subId);
+        if (index === -1) return missing();
+        active.splice(index, 1);
+        return new Response(null, { status: 204 });
+      });
+    }
+    if (sub === 'linked-accounts' && subId === undefined && method === 'GET') {
+      return write('users.linkedAccounts.list', () =>
+        user === undefined ? missing() : pageOf(linkedAccountsOf(user), query)
+      );
+    }
+    if (sub === 'export' && subId === undefined && method === 'GET') {
+      return write('users.export', () =>
+        user === undefined
+          ? missing()
+          : json(200, {
+              format: 'qauth-user-export/1-rc.0',
+              exportedAt: new Date().toISOString(),
+              realmId: user.realmId,
+              account: detail(user),
+              consents: held(consents),
+              linkedAccounts: linkedAccountsOf(user),
+            })
+      );
+    }
+    return undefined;
   }
 
   /**

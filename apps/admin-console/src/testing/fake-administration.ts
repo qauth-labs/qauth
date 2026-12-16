@@ -203,6 +203,7 @@ const TITLES: Readonly<Record<string, string>> = {
   'users.linkedAccounts.delete': 'Unlink an upstream or wallet account',
   'users.idJagSubjects.create': 'Link an enterprise subject',
   'users.idJagSubjects.delete': 'Unlink an enterprise subject',
+  'users.sessions.revokeAll': 'Sign an account out everywhere',
 };
 
 /**
