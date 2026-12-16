@@ -12,7 +12,10 @@ export interface ConfirmDialogProps {
   title: string;
   /** What the action does and what cannot be undone. */
   children: ReactNode;
-  /** The text the admin types to confirm, such as the realm's name. */
+  /**
+   * The text the admin types to confirm, such as the realm's name. Spaces around it are ignored;
+   * an empty phrase keeps the button off, so the dialog never confirms with nothing typed.
+   */
   phrase: string;
   /** The confirm button, such as "Delete realm". */
   confirmLabel: string;
@@ -56,7 +59,8 @@ export function ConfirmDialog({
   const { t, rich } = useTranslator();
   const id = useId();
   const [typed, setTyped] = useState('');
-  const matches = typed.trim() === phrase;
+  const expected = phrase.trim();
+  const matches = expected !== '' && typed.trim() === expected;
   const confirm = () => {
     if (matches && !pending) onConfirm();
   };

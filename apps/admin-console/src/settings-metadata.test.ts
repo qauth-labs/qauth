@@ -19,7 +19,8 @@ import {
 describe('the realm policy settings the admin console renders', () => {
   const extraction = extractRenderedSettings(
     [import.meta.dirname],
-    join(import.meta.dirname, '../../..')
+    join(import.meta.dirname, '../../..'),
+    { glue: ['apps/admin-console/src/components/settings.tsx'] }
   );
 
   it('each have an explanation and a docs link in the metadata', () => {
@@ -28,6 +29,10 @@ describe('the realm policy settings the admin console renders', () => {
 
   it('each have a literal path, so the check can read it', () => {
     expect(extraction.dynamic).toEqual([]);
+  });
+
+  it('each go through RealmSettingRow, whose metadata the check reads', () => {
+    expect(extraction.bare).toEqual([]);
   });
 
   it('can be any of the metadata, which explains and links each one', () => {
@@ -103,6 +108,32 @@ describe('the settings check', () => {
       'routes/password.tsx:4: password.maxLength is not a setting of the metadata',
       'routes/password.tsx:5: name the setting with a literal path, not {path}',
       'routes/password.tsx:6: name the setting with a literal path, not RealmSettingRow {...spread}',
+    ]);
+  });
+
+  it('fails it for a spread beside a literal path, an aliased import, and a bare SettingRow', () => {
+    const { extraction } = screens({
+      'routes/mail.tsx': `import { SettingRow as Row } from '@qauth-labs/ui';
+import { RealmSettingRow as Setting, realmPolicySetting as lookUp } from '../components/settings';
+import * as settings from '../components/settings';
+export function Mail(props) {
+  return (
+    <>
+      <Setting path="mail.fromName" label="" value="" control={control} />
+      <settings.RealmSettingRow path="password.minLength" {...props} />
+      <Row setting={{ path: 'mail.fromName', summary: '', docs: '' }} label="" value="" />
+      {lookUp('accounts.allowSignUp').summary}
+    </>
+  );
+}`,
+    });
+    expect(checkRenderedSettings(extraction, METADATA)).toEqual([
+      'routes/mail.tsx:7: mail.fromName: the metadata gives it no one-sentence explanation',
+      'routes/mail.tsx:7: mail.fromName: the metadata gives it no https://docs.qauth.dev/ link',
+      'routes/mail.tsx:10: accounts.allowSignUp: the metadata gives it no one-sentence explanation',
+      'routes/mail.tsx:10: accounts.allowSignUp: the metadata gives it no https://docs.qauth.dev/ link',
+      'routes/mail.tsx:8: name the setting with a literal path, not settings.RealmSettingRow {...spread}',
+      'routes/mail.tsx:9: render a realm policy setting with RealmSettingRow, not Row',
     ]);
   });
 

@@ -143,7 +143,7 @@ export function DataTable<Row>({
         <form
           role="search"
           method="get"
-          action={filter.action}
+          action={filter.action === undefined ? undefined : safeHref(filter.action)}
           className="flex flex-wrap items-end gap-2"
         >
           <div className="flex min-w-0 flex-1 flex-col gap-1.5">

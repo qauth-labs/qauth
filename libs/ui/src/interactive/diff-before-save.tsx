@@ -45,6 +45,10 @@ export interface DiffBeforeSaveProps {
   /** A field's label, by its path; the path is shown where it gives none. */
   labelOf?: (path: string) => string | undefined;
   /** Save a change that needs no approval. A security change goes through `stepUp` instead. */
+  /**
+   * Save an ordinary change. The page saves exactly what the preview showed: it sends the
+   * preview's ETag in `If-Match`, so a realm changed since the preview is refused, not overwritten.
+   */
   onSave: () => void;
   /** Back to editing. */
   onCancel: () => void;

@@ -69,6 +69,18 @@ describe('ConfirmDialog', () => {
     expect(onConfirm).toHaveBeenCalledOnce();
   });
 
+  it('never confirms with an empty phrase, and ignores spaces around one', async () => {
+    const onConfirm = vi.fn();
+    const { user } = await openDialog({ onConfirm, phrase: '  ' });
+    const confirm = () =>
+      screen.getAllByRole('button', { name: 'Delete realm' }).at(-1) as HTMLButtonElement;
+    expect(confirm().disabled).toBe(true);
+    await user.keyboard('{Enter}');
+    await user.type(screen.getByRole('textbox'), '   {Enter}');
+    expect(onConfirm).not.toHaveBeenCalled();
+    expect(confirm().disabled).toBe(true);
+  });
+
   it('traps the focus, and returns it to the opener on Cancel', async () => {
     const { user, opener } = await openDialog();
     const dialog = screen.getByRole('alertdialog');
