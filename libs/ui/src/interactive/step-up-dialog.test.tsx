@@ -117,6 +117,16 @@ describe('StepUpDialog', () => {
     expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Close' }));
   });
 
+  it('gives the focus to Close once the approval it filed waits, not to the page', async () => {
+    const { user, view } = await openDialog();
+    await user.click(screen.getByRole('button', { name: 'Continue to approval' }));
+    view.rerender(<Page state={{ kind: 'pending' }} />);
+    view.rerender(
+      <Page state={{ kind: 'waiting', approvalUrl: 'https://auth.example.com/approvals/r/a1' }} />
+    );
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Close' }));
+  });
+
   it('shows "waiting for a second admin" when the preview says a second admin is mandatory', async () => {
     await openDialog({
       approval: MANDATORY,
