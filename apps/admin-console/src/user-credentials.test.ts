@@ -5,6 +5,7 @@ import { csrfValue } from './server/csrf';
 import { userTabOf } from './server/users';
 import { ADMIN_SUBJECT, OPERATOR_REALM_ID, TENANT_REALM_ID } from './testing/fake-operator-realm';
 import {
+  ALAN_USER_ID,
   ANNIE_LINKED_ID,
   ANNIE_PASSKEY_ID,
   ANNIE_SUBJECT_ID,
@@ -175,6 +176,41 @@ describe('the set-up or reset link', () => {
     expect(await tab(OPERATOR_REALM_ID, GRACE_USER_ID)).not.toMatch(/pass=|token=/);
   });
 
+  it('refuses an address in the request: the admin API takes none, and mails nobody', async () => {
+    const { post, realm } = await signedIn();
+    const refused = await post({
+      action: 'start',
+      operation: 'users.links.send',
+      request: {
+        path: { realmId: OPERATOR_REALM_ID, userId: GRACE_USER_ID },
+        body: { address: 'someone@elsewhere.example' },
+      },
+    });
+    expect(refused).toMatchObject({ kind: 'refused', status: 400 });
+    expect(realm.invitationMails()).toEqual([]);
+  });
+
+  it('refuses to mail an address no mailbox proved', async () => {
+    const { post, runApproved, etagOf, realm } = await signedIn();
+    // A changed address is unconfirmed until its mailbox proves it.
+    expect(
+      await runApproved('users.identifiers.update', {
+        path: { realmId: OPERATOR_REALM_ID, userId: GRACE_USER_ID },
+        headers: { 'if-match': await etagOf(OPERATOR_REALM_ID, GRACE_USER_ID) },
+        body: { email: 'grace.hopper@example.com' },
+      })
+    ).toMatchObject({ kind: 'done' });
+    const sent = realm.invitationMails().length;
+    expect(
+      await post({
+        action: 'start',
+        operation: 'users.links.send',
+        request: { path: { realmId: OPERATOR_REALM_ID, userId: GRACE_USER_ID } },
+      })
+    ).toMatchObject({ kind: 'refused', status: 409, code: 'address_unproved' });
+    expect(realm.invitationMails()).toHaveLength(sent);
+  });
+
   it('copies a one-time link only once approved, and answers it once: no later read holds it', async () => {
     const { post, runApproved, etagOf, realm, tab, page } = await signedIn();
     const request = {
@@ -227,11 +263,12 @@ describe('the email address', () => {
     expect(credentials.find((credential) => credential.type === 'password')?.identifier).toBe(
       'grace.hopper@example.com'
     );
-    // The version it named moved: approved again, it is refused.
-    expect(await runApproved('users.identifiers.update', request)).toMatchObject({
-      kind: 'refused',
-      status: 412,
-    });
+    // The version it named moved: it is refused at once, and no approval is asked.
+    const asked = realm.approvals().length;
+    expect(
+      await post({ action: 'start', operation: 'users.identifiers.update', request })
+    ).toMatchObject({ kind: 'refused', status: 412 });
+    expect(realm.approvals()).toHaveLength(asked);
   });
 });
 
@@ -257,10 +294,33 @@ describe('removing a credential', () => {
       '"totp"'
     );
     expect(await tab(TENANT_REALM_ID, CHRISTINE_USER_ID)).not.toContain('data-credential="totp"');
-    expect(await runApproved('users.totp.delete', request)).toMatchObject({
+    // The version it named moved: it is refused at once, and no approval is asked.
+    const asked = realm.approvals().length;
+    expect(await post({ action: 'start', operation: 'users.totp.delete', request })).toMatchObject({
       kind: 'refused',
       status: 412,
     });
+    expect(realm.approvals()).toHaveLength(asked);
+  });
+
+  it('refuses at once a credential the account does not hold', async () => {
+    const { post, etagOf, realm } = await signedIn();
+    const asked = realm.approvals().length;
+    expect(
+      await post({
+        action: 'start',
+        operation: 'users.passkeys.delete',
+        request: {
+          path: {
+            realmId: TENANT_REALM_ID,
+            userId: CHRISTINE_USER_ID,
+            credentialId: ANNIE_PASSKEY_ID,
+          },
+          headers: { 'if-match': await etagOf(TENANT_REALM_ID, CHRISTINE_USER_ID) },
+        },
+      })
+    ).toMatchObject({ kind: 'refused', status: 404 });
+    expect(realm.approvals()).toHaveLength(asked);
   });
 
   it('waits for a second admin where the realm makes the removal mandatory', async () => {
@@ -309,7 +369,7 @@ describe('removing a credential', () => {
   });
 
   it('refuses a change of an admin’s credentials: they change through the admin operations', async () => {
-    const { post, etagOf } = await signedIn();
+    const { post, etagOf, realm } = await signedIn();
     const started = await post({
       action: 'start',
       operation: 'users.links.send',
@@ -320,28 +380,78 @@ describe('removing a credential', () => {
       status: 409,
       code: 'administrator_credentials',
     });
-    expect(await etagOf(OPERATOR_REALM_ID, ADMIN_SUBJECT)).toMatch(/^"user-/);
+    expect(realm.invitationMails()).toEqual([]);
+    // A security operation is refused before it asks an approval.
+    const asked = realm.approvals().length;
+    expect(
+      await post({
+        action: 'start',
+        operation: 'users.recoveryCodes.delete',
+        request: {
+          path: { realmId: OPERATOR_REALM_ID, userId: ADMIN_SUBJECT },
+          headers: { 'if-match': await etagOf(OPERATOR_REALM_ID, ADMIN_SUBJECT) },
+        },
+      })
+    ).toMatchObject({ kind: 'refused', status: 409, code: 'administrator_credentials' });
+    expect(realm.approvals()).toHaveLength(asked);
   });
 });
 
 describe('an enterprise subject', () => {
   it('is linked once approved, for an issuer the server trusts alone', async () => {
-    const { runApproved, etagOf, realm } = await signedIn();
-    const path = { realmId: OPERATOR_REALM_ID, userId: KATHERINE_USER_ID };
-    const link = async (issuer: string) =>
-      runApproved('users.idJagSubjects.create', {
-        path,
-        headers: { 'if-match': await etagOf(OPERATOR_REALM_ID, KATHERINE_USER_ID) },
-        body: { issuer, subject: 'katherine-0042' },
-      });
-    expect(await link('https://idp.elsewhere.example')).toMatchObject({
-      kind: 'refused',
-      status: 422,
+    const { post, runApproved, etagOf, realm } = await signedIn();
+    const request = async (issuer: string) => ({
+      path: { realmId: OPERATOR_REALM_ID, userId: GRACE_USER_ID },
+      headers: { 'if-match': await etagOf(OPERATOR_REALM_ID, GRACE_USER_ID) },
+      body: { issuer, subject: 'grace-0042' },
     });
-    expect(await link(TRUSTED_ID_JAG_ISSUER)).toMatchObject({ kind: 'done', status: 200 });
-    expect(JSON.stringify(account(realm, KATHERINE_USER_ID))).toContain(
+    // An issuer the server does not trust is refused at once, before any approval.
+    expect(
+      await post({
+        action: 'start',
+        operation: 'users.idJagSubjects.create',
+        request: await request('https://idp.elsewhere.example'),
+      })
+    ).toMatchObject({ kind: 'refused', status: 422 });
+    expect(
+      await runApproved('users.idJagSubjects.create', await request(TRUSTED_ID_JAG_ISSUER))
+    ).toMatchObject({ kind: 'done', status: 200 });
+    expect(JSON.stringify(account(realm, GRACE_USER_ID))).toContain(
       `"type":"oidc_${TRUSTED_ID_JAG_ISSUER}"`
     );
+  });
+
+  it('is refused to an account whose mailed invitation is open, and to one no mailbox claimed', async () => {
+    const { post, etagOf, realm } = await signedIn();
+    const asked = realm.approvals().length;
+    const start = async (userId: string) =>
+      post({
+        action: 'start',
+        operation: 'users.idJagSubjects.create',
+        request: {
+          path: { realmId: OPERATOR_REALM_ID, userId },
+          headers: { 'if-match': await etagOf(OPERATOR_REALM_ID, userId) },
+          body: { issuer: TRUSTED_ID_JAG_ISSUER, subject: 'someone-0042' },
+        },
+      });
+    expect(await start(KATHERINE_USER_ID)).toMatchObject({
+      kind: 'refused',
+      status: 409,
+      code: 'invitation_open',
+    });
+    expect(await start(ALAN_USER_ID)).toMatchObject({
+      kind: 'refused',
+      status: 409,
+      code: 'account_unclaimed',
+    });
+    expect(realm.approvals()).toHaveLength(asked);
+  });
+
+  it('is offered no link on an account whose mailed invitation is open', async () => {
+    const { tab } = await signedIn();
+    const html = await tab(OPERATOR_REALM_ID, KATHERINE_USER_ID);
+    expect(html).toContain(escaped(en.t('admin.users.credentials.subject.invitation-open')));
+    expect(html).not.toContain(en.t('admin.users.credentials.subject.link-heading'));
   });
 });
 

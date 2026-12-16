@@ -73,6 +73,12 @@ export interface AdministrationRoute {
   readonly params: Readonly<Record<string, string>>;
   /** What its approval page calls it. */
   readonly title: string;
+  /**
+   * What the admin API refuses of a security operation before it asks an approval: its
+   * classification (a body it refuses, the account's version, what the operation may not change).
+   * `undefined` when it passes, or when there is no such check.
+   */
+  readonly check?: () => Response | undefined;
   /** Run it: the admin API's answer. */
   run(): Response;
 }

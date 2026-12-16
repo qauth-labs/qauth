@@ -626,7 +626,8 @@ export async function createFakeOperatorRealm(
       handled.operation,
       text,
       handled.params,
-      handled.run
+      handled.run,
+      handled.check
     );
   }
 
@@ -638,11 +639,15 @@ export async function createFakeOperatorRealm(
     operation: string,
     text: string,
     params: Readonly<Record<string, string>>,
-    run: () => Response
+    run: () => Response,
+    check?: () => Response | undefined
   ): Response {
     if (Math.floor(Date.now() / 1000) - held.authTime > 300) {
       return problem(401, 'insufficient_user_authentication', 'Unauthorized');
     }
+    // The operation's classification refuses before the approval gate, as the admin API's does.
+    const refused = check?.();
+    if (refused !== undefined) return refused;
     const approvalId = request.headers.get('qauth-approval');
     const approval = approvalId === null ? undefined : approvals.get(approvalId);
     if (approval === undefined || approval.status !== 'approved') {

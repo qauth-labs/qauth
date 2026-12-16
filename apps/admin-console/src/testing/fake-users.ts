@@ -66,6 +66,11 @@ interface FakeUser {
   }[];
   readonly roles: string[];
   recoveryCodes: { readonly issuedAt: string; readonly unused: number } | null;
+  /**
+   * Whether a mailbox proved its password's address (`email_verified`), which no answer of the
+   * admin API holds: a mailed link and an enterprise subject's link read it.
+   */
+  addressProved: boolean;
   /** Raised by one with every change: the account's ETag names it. */
   version: number;
 }
@@ -203,6 +208,7 @@ export function createFakeUsers(options: FakeUsersOptions): FakeUsers {
     attributes: [],
     roles: [],
     recoveryCodes: null,
+    addressProved: true,
     version: 1,
     ...fields,
   });
@@ -249,6 +255,8 @@ export function createFakeUsers(options: FakeUsersOptions): FakeUsers {
       id: ALAN_USER_ID,
       realmId: operatorRealmId,
       enabled: false,
+      // His password created the account, and no mailbox proved its address.
+      addressProved: false,
       firstName: 'Alan',
       lastName: 'Turing',
       createdAt: '2026-11-05T08:00:00.000Z',
@@ -651,6 +659,7 @@ export function createFakeUsers(options: FakeUsersOptions): FakeUsers {
           attributes: [],
           roles: [],
           recoveryCodes: null,
+          addressProved: false,
           version: 1,
         };
         users.push(user);
@@ -735,7 +744,12 @@ export function createFakeUsers(options: FakeUsersOptions): FakeUsers {
   /**
    * A request on the account's credentials (#682, as the admin API serves them since #1323 and
    * #432), or `undefined`. Each refuses a service account's account and an admin's (409), as the
-   * admin API does: an admin's credentials change through `admins.credentials.update`.
+   * admin API does: an admin's credentials change through `admins.credentials.update`. As the
+   * admin API does, a security operation refuses what its classification reads (the request's
+   * body, the account's version, a service account's or an admin's account, a credential the
+   * account does not hold, an enterprise subject's link the account takes none of) before it asks
+   * an approval (`check`), and again once approved; what only its handler reads (a disabled
+   * account, an address another account signs in with) only once approved.
    */
   function credentialRoute(
     method: string,
@@ -764,16 +778,40 @@ export function createFakeUsers(options: FakeUsersOptions): FakeUsers {
       if (user.admin) return problem(409, 'administrator_credentials', 'Conflict');
       return user;
     };
-    /** Remove the credential `holds` picks, and answer the account. */
-    const remove = (holds: (credential: FakeCredential) => boolean) => () => {
+    /** The refusal of the account's classification, or `undefined` when it passes. */
+    const classified = (): Response | undefined => {
       const account = changeable(true);
-      if (account instanceof Response) return account;
-      const index = account.credentials.findIndex(holds);
-      if (index === -1) return missing();
-      account.credentials.splice(index, 1);
-      changed(account);
-      return json(200, summary(account), { etag: etagOf(account) });
+      return account instanceof Response ? account : undefined;
     };
+    /**
+     * A security operation whose classification `check` makes before the approval, and again
+     * before `run`, which then holds the account.
+     */
+    const guarded = (
+      operation: string,
+      check: () => Response | undefined,
+      run: (account: FakeUser) => Response,
+      credentialId?: string
+    ): AdministrationRoute => ({
+      ...security(operation, id, () => check() ?? run(user as FakeUser), credentialId),
+      check,
+    });
+    /** Remove the credential `holds` picks, and answer the account. */
+    const remove = (
+      operation: string,
+      holds: (credential: FakeCredential) => boolean,
+      credentialId?: string
+    ) =>
+      guarded(
+        operation,
+        () => classified() ?? ((user as FakeUser).credentials.some(holds) ? undefined : missing()),
+        (account) => {
+          account.credentials.splice(account.credentials.findIndex(holds), 1);
+          changed(account);
+          return json(200, summary(account), { etag: etagOf(account) });
+        },
+        credentialId
+      );
     if (sub === 'links' && subId === 'send' && method === 'POST') {
       return {
         operation: 'users.links.send',
@@ -781,10 +819,28 @@ export function createFakeUsers(options: FakeUsersOptions): FakeUsers {
         params: {},
         title: 'users.links.send',
         run: () => {
+          // It takes no body but an empty object: an address in it is refused, never sent to.
+          if (
+            body !== undefined &&
+            (typeof body !== 'object' || body === null || Object.keys(body).length > 0)
+          ) {
+            return problem(400, 'invalid_request', 'Bad Request');
+          }
           const account = changeable(false);
           if (account instanceof Response) return account;
           if (!account.enabled) return problem(409, 'account_disabled', 'Conflict');
           if (contactOf(account) === null) return problem(409, 'no_contact_address', 'Conflict');
+          // Mailed to the account's own address only when a mailbox proved it, or as the invitation
+          // of an account that holds no credential yet (migration 0100).
+          const hasPassword = account.credentials.some(
+            (credential) => credential.type === 'password'
+          );
+          if (
+            !(hasPassword && account.addressProved) &&
+            !(!hasPassword && account.credentials.length === 0)
+          ) {
+            return problem(409, 'address_unproved', 'Conflict');
+          }
           newLink(account, 'mail', INVITATION_MS / 60_000);
           changed(account);
           return json(200, summary(account), { etag: etagOf(account) });
@@ -792,21 +848,17 @@ export function createFakeUsers(options: FakeUsersOptions): FakeUsers {
       };
     }
     if (sub === 'links' && subId === 'copy' && method === 'POST') {
-      return security('users.links.copy', id, () => {
-        const account = changeable(true);
-        if (account instanceof Response) return account;
+      const asked = (body as { expiresInMinutes?: unknown } | null | undefined)?.expiresInMinutes;
+      const minutes = asked ?? COPIED_LINK_MINUTES.default;
+      const valid =
+        typeof minutes === 'number' &&
+        Number.isInteger(minutes) &&
+        minutes >= COPIED_LINK_MINUTES.min &&
+        minutes <= COPIED_LINK_MINUTES.max;
+      const check = () => (valid ? classified() : problem(400, 'invalid_request', 'Bad Request'));
+      return guarded('users.links.copy', check, (account) => {
         if (!account.enabled) return problem(409, 'account_disabled', 'Conflict');
-        const asked = (body as { expiresInMinutes?: unknown } | null | undefined)?.expiresInMinutes;
-        const minutes = asked ?? COPIED_LINK_MINUTES.default;
-        if (
-          typeof minutes !== 'number' ||
-          !Number.isInteger(minutes) ||
-          minutes < COPIED_LINK_MINUTES.min ||
-          minutes > COPIED_LINK_MINUTES.max
-        ) {
-          return problem(400, 'invalid_request', 'Bad Request');
-        }
-        newLink(account, 'copy', minutes);
+        newLink(account, 'copy', minutes as number);
         changed(account);
         // The link's one copy: the fake keeps no token, as the admin API keeps only its hash.
         const token = crypto.randomUUID().replaceAll('-', '');
@@ -824,14 +876,13 @@ export function createFakeUsers(options: FakeUsersOptions): FakeUsers {
       });
     }
     if (sub === 'identifiers' && subId === undefined && method === 'PUT') {
-      return security('users.identifiers.update', id, () => {
-        const account = changeable(true);
-        if (account instanceof Response) return account;
-        const email = (body as { email?: unknown } | null | undefined)?.email;
-        if (typeof email !== 'string' || !EMAIL.test(email.trim())) {
-          return problem(400, 'invalid_request', 'Bad Request');
-        }
-        const address = email.trim().toLowerCase();
+      const email = (body as { email?: unknown } | null | undefined)?.email;
+      const check = () =>
+        typeof email === 'string' && EMAIL.test(email.trim())
+          ? classified()
+          : problem(400, 'invalid_request', 'Bad Request');
+      return guarded('users.identifiers.update', check, (account) => {
+        const address = (email as string).trim().toLowerCase();
         const taken = users.some(
           (other) =>
             other !== account &&
@@ -845,6 +896,7 @@ export function createFakeUsers(options: FakeUsersOptions): FakeUsers {
           (credential) => credential.type === 'password'
         );
         if (password === -1) {
+          if (!account.enabled) return problem(409, 'account_disabled', 'Conflict');
           // An account with no password: its contact address, and a new set-up link mailed there.
           account.invitation = {
             address,
@@ -856,7 +908,12 @@ export function createFakeUsers(options: FakeUsersOptions): FakeUsers {
           mails.push({ realmId: account.realmId, userId: account.id, to: address });
         } else {
           const held = account.credentials[password] as FakeCredential;
+          if (held.identifier === address) {
+            return json(200, summary(account), { etag: etagOf(account) });
+          }
           account.credentials[password] = { ...held, identifier: address };
+          // The new address is unconfirmed until its mailbox proves it.
+          account.addressProved = false;
           // Any set-up or reset link stops working.
           account.invitation = null;
         }
@@ -865,54 +922,48 @@ export function createFakeUsers(options: FakeUsersOptions): FakeUsers {
       });
     }
     if (sub === 'passkeys' && subId !== undefined && method === 'DELETE') {
-      return security(
+      return remove(
         'users.passkeys.delete',
-        id,
-        remove((credential) => credential.id === subId && credential.type === 'webauthn'),
+        (credential) => credential.id === subId && credential.type === 'webauthn',
         subId
       );
     }
     if (sub === 'totp' && subId === undefined && method === 'DELETE') {
-      return security(
-        'users.totp.delete',
-        id,
-        remove((credential) => credential.type === 'totp')
-      );
+      return remove('users.totp.delete', (credential) => credential.type === 'totp');
     }
     if (sub === 'recovery-codes' && subId === undefined && method === 'DELETE') {
-      return security('users.recoveryCodes.delete', id, () => {
-        const account = changeable(true);
-        if (account instanceof Response) return account;
-        if (account.recoveryCodes === null) return missing();
+      const check = () =>
+        classified() ?? ((user as FakeUser).recoveryCodes === null ? missing() : undefined);
+      return guarded('users.recoveryCodes.delete', check, (account) => {
         account.recoveryCodes = null;
         changed(account);
         return json(200, summary(account), { etag: etagOf(account) });
       });
     }
     if (sub === 'linked-accounts' && subId !== undefined && method === 'DELETE') {
-      return security(
+      return remove(
         'users.linkedAccounts.delete',
-        id,
-        remove(
-          (credential) =>
-            credential.id === subId &&
-            !NOT_LINKED_TYPES.has(credential.type) &&
-            !ID_JAG_TYPE.test(credential.type)
-        ),
+        (credential) =>
+          credential.id === subId &&
+          !NOT_LINKED_TYPES.has(credential.type) &&
+          !ID_JAG_TYPE.test(credential.type),
         subId
       );
     }
     if (sub === 'id-jag-subjects' && subId === undefined && method === 'POST') {
-      return security('users.idJagSubjects.create', id, () => {
-        const account = changeable(true);
-        if (account instanceof Response) return account;
-        const link = (body ?? {}) as { issuer?: unknown; subject?: unknown };
-        const issuer = typeof link.issuer === 'string' ? link.issuer.replace(/\/$/, '') : '';
-        const subject = typeof link.subject === 'string' ? link.subject : '';
+      const link = (body ?? {}) as { issuer?: unknown; subject?: unknown };
+      const issuer = typeof link.issuer === 'string' ? link.issuer.replace(/\/$/, '') : '';
+      const subject = typeof link.subject === 'string' ? link.subject : '';
+      const check = () => {
+        const refused = classified() ?? linkRefusal(user as FakeUser);
+        if (refused !== undefined) return refused;
         // The issuer must be one ID_JAG_TRUSTED_ISSUERS lists; the subject, one line of text.
         if (issuer !== TRUSTED_ID_JAG_ISSUER || subject === '' || /\p{Cc}/u.test(subject)) {
           return problem(422, 'unprocessable_content', 'Unprocessable Content');
         }
+        return undefined;
+      };
+      return guarded('users.idJagSubjects.create', check, (account) => {
         const type = `oidc_${issuer}`;
         const holder = users.find(
           (other) =>
@@ -936,14 +987,36 @@ export function createFakeUsers(options: FakeUsersOptions): FakeUsers {
       });
     }
     if (sub === 'id-jag-subjects' && subId !== undefined && method === 'DELETE') {
-      return security(
+      return remove(
         'users.idJagSubjects.delete',
-        id,
-        remove((credential) => credential.id === subId && ID_JAG_TYPE.test(credential.type)),
+        (credential) => credential.id === subId && ID_JAG_TYPE.test(credential.type),
         subId
       );
     }
     return undefined;
+  }
+
+  /**
+   * Why no enterprise subject is linked to `account` as it stands, as the admin API's
+   * `linkRefusalOf` says it, or `undefined`: its mailed invitation is open, or its password created
+   * it and no mailbox proved its address (#641).
+   */
+  function linkRefusal(account: FakeUser): Response | undefined {
+    const invitation = account.invitation;
+    if (
+      invitation !== null &&
+      invitation.delivery === 'mail' &&
+      invitation.usedAt === null &&
+      Date.parse(invitation.expiresAt) > Date.now()
+    ) {
+      return problem(409, 'invitation_open', 'Conflict');
+    }
+    const createdByPassword = account.credentials.some(
+      (credential) => credential.type === 'password' && credential.primary
+    );
+    return createdByPassword && !account.addressProved
+      ? problem(409, 'account_unclaimed', 'Conflict')
+      : undefined;
   }
 
   return {
