@@ -178,6 +178,7 @@ const TITLES: Readonly<Record<string, string>> = {
   'serviceAccounts.enable': 'Enable a service account',
   'realms.policies.update': 'Change the realm policies',
   'users.passkeys.delete': 'Remove a passkey',
+  'users.totp.delete': 'Remove an authenticator app',
 };
 
 /**

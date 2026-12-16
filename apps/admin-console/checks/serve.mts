@@ -12,6 +12,13 @@
  *   needs a sign-in of the last five minutes, and a check that runs one
  *   (#679's end-to-end test) asks for it first. The earlier session stays
  *   valid, so a page another check loaded keeps working.
+ * - A second admin (#680): `POST /__checks/sign-in?as=<account>` signs in
+ *   one of the fake realm's other security admins instead, and answers a
+ *   cookie, `qauth-checks-admin`, by which the front sends that browser
+ *   the other admin's session from then on. Two browser contexts are then
+ *   two admins, as the approvals end-to-end test needs: one files a
+ *   request, the other approves it. A browser without the cookie is the
+ *   first admin, as every other check is.
  * - `127.0.0.1:4452`, the fake operator realm (`src/testing/fake-operator-realm.ts`):
  *   its OpenID endpoints and its admin API, which check the console's client
  *   key and a DPoP proof on every call as QAuth does.
@@ -37,6 +44,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import {
+  ACME_ADMIN_SUBJECT,
+  ADMIN_SUBJECT,
   createClientKeyPair,
   createFakeOperatorRealm,
   OPERATOR_REALM_ID,
@@ -97,7 +106,14 @@ const realmServer = createServer((incoming, response) => {
 
 // ── The sign-in this script does, and the front ──────────────────────────────
 
-let sessionCookie: string | undefined;
+/** Each signed-in admin's session cookie, by account. */
+const sessions = new Map<string, string>();
+
+/** The admins a check may sign in as: the first, and Acme's security admin (#680). */
+const ADMINS = new Set([ADMIN_SUBJECT, ACME_ADMIN_SUBJECT]);
+
+/** The cookie that names the admin a browser is signed in as, when it is not the first. */
+const ADMIN_COOKIE = 'qauth-checks-admin';
 
 /** One request to the console, with the cookies given. */
 async function consoleFetch(path: string, cookie?: string): Promise<Response> {
@@ -111,17 +127,30 @@ async function consoleFetch(path: string, cookie?: string): Promise<Response> {
 const pairsOf = (response: Response): string[] =>
   response.headers.getSetCookie().map((cookie) => cookie.split(';')[0] ?? '');
 
-/** Sign the admin in through the console's own routes, as a browser would. */
-async function signIn(): Promise<void> {
+/** Sign `subject` in through the console's own routes, as a browser would. */
+async function signIn(subject: string = ADMIN_SUBJECT): Promise<void> {
   const start = await consoleFetch('/auth/login');
   const location = start.headers.get('location');
   if (start.status !== 302 || location === null) throw new Error(`sign-in: ${start.status}`);
   const login = pairsOf(start).join('; ');
-  const callback = new URL(realm.authorize(location));
+  // The realm issues its code to the admin it signs in next; nothing awaits in between.
+  realm.signInAs(subject);
+  const authorized = realm.authorize(location);
+  realm.signInAs(ADMIN_SUBJECT);
+  const callback = new URL(authorized);
   const done = await consoleFetch(`${callback.pathname}${callback.search}`, login);
   const session = pairsOf(done).find((pair) => pair.startsWith('qauth-session='));
   if (done.status !== 303 || session === undefined) throw new Error(`callback: ${done.status}`);
-  sessionCookie = session;
+  sessions.set(subject, session);
+}
+
+/** The admin a browser's request is signed in as: the one its cookie names, or the first. */
+function adminOf(request: IncomingMessage): string {
+  for (const pair of (request.headers.cookie ?? '').split(';')) {
+    const [name, value] = pair.trim().split('=');
+    if (name === ADMIN_COOKIE && value !== undefined && sessions.has(value)) return value;
+  }
+  return ADMIN_SUBJECT;
 }
 
 async function signInOnceUp(): Promise<void> {
@@ -141,14 +170,26 @@ async function signInOnceUp(): Promise<void> {
 const FRESH_SIGN_IN_PATH = '/__checks/sign-in';
 
 const front = createServer((request, response) => {
-  if (request.method === 'POST' && request.url === FRESH_SIGN_IN_PATH) {
+  const url = new URL(request.url ?? '/', FRONT);
+  if (request.method === 'POST' && url.pathname === FRESH_SIGN_IN_PATH) {
     request.resume();
-    signIn().then(
-      () => response.writeHead(204).end(),
+    const subject = url.searchParams.get('as') ?? adminOf(request);
+    if (!ADMINS.has(subject)) {
+      response.writeHead(400).end();
+      return;
+    }
+    signIn(subject).then(
+      () =>
+        response
+          .writeHead(204, {
+            'set-cookie': `${ADMIN_COOKIE}=${subject}; Path=/; HttpOnly; SameSite=Strict`,
+          })
+          .end(),
       () => response.writeHead(502).end()
     );
     return;
   }
+  const sessionCookie = sessions.get(adminOf(request));
   if (sessionCookie === undefined) {
     response.writeHead(502, { 'content-type': 'text/plain; charset=utf-8' });
     response.end('The admin console is not signed in yet.\n');

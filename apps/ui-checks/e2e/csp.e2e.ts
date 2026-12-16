@@ -1661,3 +1661,123 @@ test.describe('the admin console’s admins screen', () => {
     expect(violations, describeViolations(violations)).toEqual([]);
   });
 });
+
+// #680: the approvals inbox, end to end with JavaScript on, under the console's own policy. Two
+// admins of the fake realm in two browsers (checks/serve.mts): admin A, a security admin of Acme,
+// asks to remove a passkey of one of Acme's admins through the console's step-up function, which
+// files the approval request (no console screen removes a passkey yet); admin B finds it under
+// Waiting for me on Acme, with its rendered operation and A's note, presses Approve, and approves
+// it on the approval page (the fake realm's, which approves once its button is pressed, as the
+// ceremony app's page does once the passkey answered, #622). A then runs the approved removal,
+// and B's inbox no longer lists it. Each admin signs in first: a security operation needs a
+// sign-in of the last five minutes.
+const CONSOLE_APPROVALS = TARGETS.find((target) => target.id === 'admin-console/approvals');
+/** Admin A: an operator-realm security admin whose role covers Acme alone. */
+const ACME_ADMIN_SUBJECT = '2b3c4d5e-6f7a-4b8c-9d0e-1f2a3b4c5d6e';
+/** The Acme admin whose passkey A asks to remove, and the passkey. */
+const ACME_USER_ID = '9f0a1b2c-3d4e-4f5a-8b6c-7d8e9f0a1b2c';
+const ACME_PASSKEY_ID = '5b3c4d5e-6f7a-4b8c-9d0e-1f2a3b4c5d6e';
+
+test.describe('the admin console’s approvals inbox', () => {
+  test.skip(CONSOLE_APPROVALS === undefined, 'the admin console is not among the apps checked');
+  const approvals = CONSOLE_APPROVALS as NonNullable<typeof CONSOLE_APPROVALS>;
+
+  test('admin A asks to remove a passkey, admin B finds it waiting and approves it', async ({
+    page,
+    context,
+    browser,
+  }) => {
+    const origin = new URL(approvals.url).origin;
+    const inbox = `${origin}/approvals?realm=${ACME_REALM_ID}`;
+
+    // Admin A, in a browser of their own, files the request through the step-up function.
+    const requesterContext = await browser.newContext();
+    try {
+      const requester = await requesterContext.newPage();
+      const signedIn = await requester.request.post(
+        `${origin}/__checks/sign-in?as=${ACME_ADMIN_SUBJECT}`
+      );
+      expect(signedIn.status()).toBe(204);
+      await requester.goto(inbox, { waitUntil: 'networkidle' });
+      await expect(requester.getByRole('heading', { level: 1, name: 'Approvals' })).toBeVisible();
+      const csrf = await requester.locator('input[name="csrf"]').first().inputValue();
+      const stepUp = (body: Record<string, unknown>) =>
+        requester.evaluate(
+          async ([sent, token]) => {
+            const response = await fetch('/actions/step-up', {
+              method: 'POST',
+              headers: { 'content-type': 'application/json' },
+              body: JSON.stringify({ ...sent, csrf: token, returnTo: '/approvals' }),
+            });
+            return (await response.json()) as Record<string, unknown>;
+          },
+          [body, csrf] as const
+        );
+      const started = await stepUp({
+        action: 'start',
+        operation: 'users.passkeys.delete',
+        request: {
+          path: { realmId: ACME_REALM_ID, userId: ACME_USER_ID, credentialId: ACME_PASSKEY_ID },
+          headers: { 'if-match': '*' },
+        },
+        reason: 'The <i>old</i> security key was lost',
+      });
+      expect(started['kind'], JSON.stringify(started)).toBe('approval');
+      const approvalId = (started['approval'] as { approvalId: string }).approvalId;
+
+      // A sees it among their own requests, and may not approve it themselves.
+      await requester.reload({ waitUntil: 'networkidle' });
+      const own = requester.locator(`[data-approval="${approvalId}"]`);
+      await expect(own).toHaveAttribute('data-standing', 'own_request');
+      await expect(own).toContainText('Waiting for approval');
+      await expect(own.getByRole('link', { name: /approval page/ })).toHaveCount(0);
+
+      // Admin B, the first admin, finds it waiting for them on Acme.
+      expect((await page.request.post(`${origin}/__checks/sign-in`)).status()).toBe(204);
+      const policy = await watchPolicy(page);
+      await page.goto(`${inbox}&tab=waiting`, { waitUntil: 'networkidle' });
+      await expect(page.getByRole('link', { name: 'Waiting for me' })).toHaveAttribute(
+        'aria-current',
+        'page'
+      );
+      const waiting = page.locator(`[data-approval="${approvalId}"]`);
+      await expect(waiting).toHaveAttribute('data-standing', 'may-approve');
+      await expect(waiting.getByRole('heading', { name: 'Remove a passkey' })).toBeVisible();
+      await expect(waiting).toContainText(ACME_ADMIN_SUBJECT);
+      await expect(waiting).toContainText('0 of 1');
+
+      // Its details: the operation as rendered, and A's note as quoted text, not markup.
+      await waiting.getByText('Details', { exact: true }).click();
+      const rendered = waiting.getByRole('table', { name: 'What the request does' });
+      await expect(rendered.getByRole('row', { name: /Passkey/ })).toContainText(ACME_PASSKEY_ID);
+      await expect(waiting.locator('blockquote')).toHaveText(
+        'The <i>old</i> security key was lost'
+      );
+      await expect(waiting.locator('blockquote i')).toHaveCount(0);
+
+      // Approve opens the approval page in a tab of its own: approved with the passkey.
+      const approve = waiting.getByRole('link', {
+        name: 'Approve on the approval page: Remove a passkey',
+      });
+      const [approvalPage] = await Promise.all([context.waitForEvent('page'), approve.click()]);
+      await approvalPage.getByRole('button', { name: 'Approve with a passkey' }).click();
+      await expect(approvalPage.getByRole('status')).toContainText('approved');
+      await approvalPage.close();
+
+      // A runs the approved removal; it no longer waits for anyone.
+      const ran = await stepUp({ action: 'continue', approvalId });
+      expect(ran, JSON.stringify(ran)).toMatchObject({ kind: 'done', status: 200 });
+      await page.reload({ waitUntil: 'networkidle' });
+      await expect(page.locator(`[data-approval="${approvalId}"]`)).toHaveCount(0);
+      await requester.reload({ waitUntil: 'networkidle' });
+      await expect(requester.locator(`[data-approval="${approvalId}"]`)).toContainText(
+        'Approved and run'
+      );
+
+      const violations = await policy.read();
+      expect(violations, describeViolations(violations)).toEqual([]);
+    } finally {
+      await requesterContext.close();
+    }
+  });
+});
