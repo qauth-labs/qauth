@@ -93,7 +93,7 @@ states:
     on:
       UNLINK:
         target: checkingToken
-        say: 'DELETE /account/v1-rc.1/linked-accounts/{linkedAccountId}, past the token guard'
+        say: 'DELETE /account/v1-rc.1/linked-accounts/:linkedAccountId, past the token guard'
         source: apps/auth-server/src/app/routes/account/linked-accounts.ts:111
 
   checkingToken:

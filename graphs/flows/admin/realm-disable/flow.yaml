@@ -78,10 +78,10 @@ states:
     on:
       DISABLE:
         target: preauthorizingDisable
-        say: 'an admin sends POST /admin/v1-rc.0/realms/{realmId}/disable'
+        say: 'an admin sends POST /admin/v1-rc.0/realms/:realmId/disable'
       ENABLE:
         target: preauthorizingEnable
-        say: 'an admin sends POST /admin/v1-rc.0/realms/{realmId}/enable'
+        say: 'an admin sends POST /admin/v1-rc.0/realms/:realmId/enable'
       REQUEST:
         target: resolvingHost
         say: "a client or a browser sends a request to one of the realm's hosts"

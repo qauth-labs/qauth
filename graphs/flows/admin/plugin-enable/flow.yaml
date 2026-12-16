@@ -119,7 +119,7 @@ states:
     on:
       ENABLE:
         target: authorizingEnable
-        say: 'an admin sends POST /admin/v1-rc.0/realms/{realmId}/plugins/{plugin}/enable'
+        say: 'an admin sends POST /admin/v1-rc.0/realms/:realmId/plugins/:plugin/enable'
       ROUTE_REQUEST:
         target: not_found.plugin_off
         say: "a browser requests one of the plugin's routes under /upstream/<type> on the realm host"
@@ -184,7 +184,7 @@ states:
       DISABLE:
         target: authorizingDisable
         effect: [disableRequest]
-        say: 'an admin sends POST /admin/v1-rc.0/realms/{realmId}/plugins/{plugin}/disable'
+        say: 'an admin sends POST /admin/v1-rc.0/realms/:realmId/plugins/:plugin/disable'
 
   authorizingDisable:
     title: Check the permission and the approval of the disable
