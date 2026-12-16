@@ -44,6 +44,30 @@ function server() {
         async () => undefined
       ),
     },
+    // The clients a listed session served, as the display rules read them (#699).
+    oauthClients: {
+      findById: vi.fn(async (_realmId: string, id: string) =>
+        id === 'row-notes'
+          ? {
+              clientId: 'notes',
+              name: 'Notes',
+              metadata: null,
+              dynamicRegisteredAt: null,
+              provisionedByOperator: true,
+              verifiedDomain: 'notes.example.com',
+            }
+          : id === 'row-bank'
+            ? {
+                clientId: '0190f0a0-0000-7000-8000-0000000000d9',
+                name: 'Bank of Example',
+                metadata: { registrationType: 'dynamic' },
+                dynamicRegisteredAt: Date.now(),
+                provisionedByOperator: false,
+                verifiedDomain: null,
+              }
+            : undefined
+      ),
+    },
   };
   const fastify = {
     sessionService: sessions.service,
@@ -95,6 +119,45 @@ describe('pageAccountSessions (#1110)', () => {
       userId: USER_ID,
       page: { limit: 7, cursor: 'abc' },
     });
+  });
+
+  it('names each client a session served by what the server verified, never by its declared name alone (#699)', async () => {
+    const { fastify, sessions, signIn } = server();
+    const sid = signIn({});
+    const [listed] = (
+      await sessions.service.listLiveForUser({
+        realmId: REALM_ID,
+        userId: USER_ID,
+        page: { limit: 1 },
+      })
+    ).items;
+    const client = (oauthClientId: string, clientId: string, name: string) => ({
+      oauthClientId,
+      clientId,
+      name,
+      firstSeenAt: 0,
+    });
+    sessions.service.listLiveForUser.mockResolvedValueOnce({
+      items: [
+        {
+          ...(listed as NonNullable<typeof listed>),
+          clients: [
+            client('row-notes', 'notes', 'Notes'),
+            client('row-bank', '0190f0a0-0000-7000-8000-0000000000d9', 'Bank of Example'),
+            client('row-gone', 'gone', 'Gone Bank'),
+          ],
+        },
+      ],
+      nextCursor: null,
+    });
+
+    const page = await pageAccountSessions(fastify, OWNER, { limit: 1, currentSid: sid });
+
+    expect(page.items[0]?.clients).toEqual([
+      'notes.example.com',
+      'An unverified app that calls itself “Bank of Example”',
+      'An unverified app that calls itself “Gone Bank”',
+    ]);
   });
 
   it('answers a cursor the list did not issue with invalid_cursor, and passes other failures on', async () => {
