@@ -3288,8 +3288,8 @@
     "description": "The label of a day filter: accounts whose last sign-in was on that day or earlier."
   },
   "admin.users.filter.days-help": {
-    "message": "Days are in UTC.",
-    "description": "Help under the day filters: a day starts and ends at midnight UTC."
+    "message": "Write a day as YYYY-MM-DD, such as 2026-11-30. Days are in UTC.",
+    "description": "Help under the day filters, which each read it: a day is typed as year-month-day, and starts and ends at midnight UTC. Keep YYYY-MM-DD as it is: the field takes that form alone."
   },
   "admin.users.filter.clear": {
     "message": "Clear the search and filters",

@@ -394,32 +394,46 @@ function FilterSelect({
   );
 }
 
-/** A field of the search form: text or a day, sent as `name`. */
+/** The days the day filters take, as the console reads them: `YYYY-MM-DD`. */
+const DAY_PATTERN = '[0-9]{4}-[0-9]{2}-[0-9]{2}';
+
+/**
+ * A field of the search form, sent as `name`: text, the search, or a day typed as
+ * `YYYY-MM-DD`. A day is a text field, not the browser's date picker: its
+ * parts each hold Tab, so the keyboard check finds focus kept there.
+ */
 function FilterField({
   name,
   label,
   value,
-  type = 'text',
+  kind = 'text',
   description,
+  describedBy,
 }: {
   readonly name: keyof UserFilters;
   readonly label: string;
   readonly value: string | undefined;
-  readonly type?: 'text' | 'date' | 'search';
+  readonly kind?: 'text' | 'search' | 'day';
   readonly description?: string;
+  /** The id of help the field shares with others, such as the days' format. */
+  readonly describedBy?: string;
 }) {
   const id = useId();
+  const help = description === undefined ? describedBy : `${id}-help`;
   return (
     <div className="flex flex-col gap-1.5">
       <Label htmlFor={id}>{label}</Label>
       <Input
         id={id}
         name={name}
-        type={type}
+        type={kind === 'search' ? 'search' : 'text'}
         defaultValue={value ?? ''}
         autoComplete="off"
         spellCheck={false}
-        aria-describedby={description === undefined ? undefined : `${id}-help`}
+        inputMode={kind === 'day' ? 'numeric' : undefined}
+        pattern={kind === 'day' ? DAY_PATTERN : undefined}
+        maxLength={kind === 'day' ? 10 : undefined}
+        aria-describedby={help}
         className="sm:max-w-96"
       />
       {description === undefined ? null : (
@@ -441,6 +455,7 @@ function UserSearch({ data, view }: { readonly data: ShownUsers; readonly view: 
   const methodName = useMethodName();
   const { filters } = data;
   const filtered = Object.keys(filters).some((name) => name !== 'q');
+  const daysHelp = useId();
   const methods = [
     ...KNOWN_METHODS,
     ...(filters.credentialType !== undefined &&
@@ -463,7 +478,7 @@ function UserSearch({ data, view }: { readonly data: ShownUsers; readonly view: 
         <div className="min-w-0 grow sm:grow-0">
           <FilterField
             name="q"
-            type="search"
+            kind="search"
             label={t('admin.users.search')}
             value={filters.q}
             description={t('admin.users.search-help')}
@@ -518,29 +533,35 @@ function UserSearch({ data, view }: { readonly data: ShownUsers; readonly view: 
           />
           <FilterField
             name="createdFrom"
-            type="date"
+            kind="day"
             label={t('admin.users.filter.created-from')}
             value={filters.createdFrom}
+            describedBy={daysHelp}
           />
           <FilterField
             name="createdTo"
-            type="date"
+            kind="day"
             label={t('admin.users.filter.created-to')}
             value={filters.createdTo}
+            describedBy={daysHelp}
           />
           <FilterField
             name="signedInFrom"
-            type="date"
+            kind="day"
             label={t('admin.users.filter.signed-in-from')}
             value={filters.signedInFrom}
+            describedBy={daysHelp}
           />
           <FilterField
             name="signedInTo"
-            type="date"
+            kind="day"
             label={t('admin.users.filter.signed-in-to')}
             value={filters.signedInTo}
-            description={t('admin.users.filter.days-help')}
+            describedBy={daysHelp}
           />
+          <p id={daysHelp} className="text-muted-foreground text-sm">
+            {t('admin.users.filter.days-help')}
+          </p>
         </div>
       </details>
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
