@@ -70,8 +70,9 @@ describe('ErrorPage', () => {
     expect(button?.hidden).toBe(true);
     expect(button?.type).toBe('button');
     expect(button?.textContent).toBe('Copy');
-    // Its name holds its visible text (WCAG 2.5.3), and says what it copies.
-    expect(button?.getAttribute('aria-label')).toBe('Copy Trace ID');
+    // Its name is its visible text, then what it copies (WCAG 2.5.3): never a message of its own,
+    // which a translation could word without the visible text.
+    expect(button?.hasAttribute('aria-label')).toBe(false);
     expect(button?.dataset['copied']).toBe('Trace ID copied');
     // The trace id it copies is on the same line, and the status beside it is empty.
     const line = button?.parentElement;
@@ -79,11 +80,15 @@ describe('ErrorPage', () => {
     const status = line?.querySelector('[data-copy-status]');
     expect(status?.getAttribute('role')).toBe('status');
     expect(status?.textContent).toBe('');
+    // Shown, as the app's script shows it, it is named so.
+    if (button) button.hidden = false;
+    expect(screen.getByRole('button', { name: 'Copy Trace ID' })).toBe(button);
   });
 
   it('names the copy button after a translated trace id label', () => {
     const { container } = render(<ErrorPage {...PAGE} copyable traceIdLabel="Reference" />);
-    const button = container.querySelector('button[data-copy-trace-id]');
-    expect(button?.getAttribute('aria-label')).toBe('Copy Reference');
+    const button = container.querySelector<HTMLButtonElement>('button[data-copy-trace-id]');
+    if (button) button.hidden = false;
+    expect(screen.getByRole('button', { name: 'Copy Reference' })).toBe(button);
   });
 });
