@@ -883,7 +883,9 @@ async function decideAnswer(
   let notice: StepNotice | undefined;
   if (result.kind === 'step' && result.recoveryCodeUsed === true) {
     // The answer took a recovery code (#650): the next step says so once,
-    // above it. The port's mail has told the account.
+    // above it. The port's mail has told the account. A code that completes
+    // the sign-in leaves the notice to the request's next interaction, such
+    // as the consent (`answerInteraction`'s continuation).
     notice = 'recovery_code_used';
   } else if (result.kind === 'refused' && result.reason === 'transaction_ended') {
     // The engine ended its transaction: the fifth wrong code burned it,

@@ -857,7 +857,10 @@ function assertExecuted(results: [Error | null, unknown][] | null): unknown[] {
  * Store a new interaction, its first turn (revision 0) and its member of the
  * expiry index, in one `MULTI`, all three with the short deadline of an
  * unanswered interaction ({@link interactionDeadline}). `SET NX`: an id is
- * never reused, so a record that exists is a failure.
+ * never reused, so a record that exists is a failure. A record that starts
+ * with a notice, which the interaction it continues left (#650), gives its
+ * one read a turn of its own in the same `MULTI`, as
+ * {@link writeInteractionState} does.
  */
 export async function insertInteraction(
   redis: Redis,
@@ -866,18 +869,19 @@ export async function insertInteraction(
 ): Promise<void> {
   const serialized = serialize(record);
   const deadline = redisDeadline(record);
-  const [stored] = assertExecuted(
-    await redis
-      .multi()
-      .set(recordKey(record.realmId, idHash), serialized, 'PXAT', deadline, 'NX')
-      .set(turnKey(record.realmId, idHash), String(record.revision), 'PXAT', deadline)
-      .zadd(
-        REDIS_KEYS.INTERACTION_EXPIRY_INDEX(),
-        interactionDeadline(record),
-        indexMember(record, idHash)
-      )
-      .exec()
-  );
+  const transaction = redis
+    .multi()
+    .set(recordKey(record.realmId, idHash), serialized, 'PXAT', deadline, 'NX')
+    .set(turnKey(record.realmId, idHash), String(record.revision), 'PXAT', deadline)
+    .zadd(
+      REDIS_KEYS.INTERACTION_EXPIRY_INDEX(),
+      interactionDeadline(record),
+      indexMember(record, idHash)
+    );
+  if (record.restartNotice !== undefined) {
+    transaction.set(noticeKey(record.realmId, idHash), String(record.revision), 'PXAT', deadline);
+  }
+  const [stored] = assertExecuted(await transaction.exec());
   if (stored !== 'OK') throw new Error('an interaction with this id already exists');
 }
 

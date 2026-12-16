@@ -7,7 +7,11 @@ import {
   type RestartNotice,
   stepUrn,
 } from '@qauth-labs/shared-interaction-contract';
-import Fastify, { type FastifyInstance, type LightMyRequestResponse } from 'fastify';
+import Fastify, {
+  type FastifyInstance,
+  type FastifyRequest,
+  type LightMyRequestResponse,
+} from 'fastify';
 import { serializerCompiler, validatorCompiler } from 'fastify-type-provider-zod';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -142,6 +146,8 @@ type DecisionSpec =
       /** Absent: the sign-in finishes the interaction (#616). */
       step?: InteractionStep;
       personal?: Record<string, unknown>;
+      /** The sign-in took a recovery code (#650, #663). */
+      recoveryCodeUsed?: boolean;
     }
   /** A registration (#640) or a reset (#642) finished the interaction. */
   | { kind: 'registered'; userId: string; sessionEpoch: number }
@@ -282,7 +288,14 @@ async function buildHarness(): Promise<Harness> {
       if (decision.kind === 'authenticated') {
         return {
           kind: 'authenticated',
-          signIn: { userId: decision.userId, amr: decision.amr, identifier: 'alice@example.com' },
+          signIn: {
+            userId: decision.userId,
+            amr: decision.amr,
+            identifier: 'alice@example.com',
+            ...(decision.recoveryCodeUsed === undefined
+              ? {}
+              : { recoveryCodeUsed: decision.recoveryCodeUsed }),
+          },
           ...(decision.step === undefined ? {} : { step: decision.step }),
           ...(decision.personal === undefined ? {} : { personal: decision.personal }),
         };
@@ -317,13 +330,16 @@ async function buildHarness(): Promise<Harness> {
     })
   );
   // As the authorization request goes on after a finish (#628): the next
-  // interaction of the request, from what the finish left.
+  // interaction of the request, from what the finish left. The finishing
+  // decision is `finished`, or the one the body names (a sign-in, #650).
+  const finishingOf = (request: FastifyRequest): DecisionSpec =>
+    (request.body as { decision?: DecisionSpec } | undefined)?.decision ?? { kind: 'finished' };
   app.post(`${INTERACTION_API_PREFIX}/:id/finish-and-continue`, async (request, reply) => {
     const result = await answerInteraction(
       request,
       reply,
       { id: (request.params as { id: string }).id, revision: 0 },
-      decideBy({ kind: 'finished' })
+      decideBy(finishingOf(request))
     );
     if (result.kind !== 'finished' || result.purpose !== 'authorization') return result;
     const next = await continueInteraction(request, reply, result.continuation, {
@@ -340,7 +356,7 @@ async function buildHarness(): Promise<Harness> {
       request,
       reply,
       { id: (request.params as { id: string }).id, revision: 0 },
-      decideBy({ kind: 'finished' })
+      decideBy(finishingOf(request))
     );
     if (
       result.kind !== 'finished' ||
@@ -1674,6 +1690,93 @@ describe('the restart notice (#1081)', () => {
     const finished = await owner.answer(other, 1, { kind: 'finished' });
     expect(finished.statusCode, finished.body).toBe(200);
     expect(harness.redis.strings.has(noticeKeyOf(other))).toBe(false);
+  });
+});
+
+describe('the notice a finish leaves for the next interaction (#650)', () => {
+  const noticeKeyOf = (id: string) =>
+    REDIS_KEYS.INTERACTION_NOTICE(REALM.id, interactionIdHash(id));
+  const recordOf = (id: string) =>
+    readInteractionRecord(
+      harness.redis as unknown as FastifyInstance['redis'],
+      harness.app.log,
+      REALM.id,
+      interactionIdHash(id)
+    );
+  const signIn = (recoveryCodeUsed?: boolean): DecisionSpec => ({
+    kind: 'authenticated',
+    userId: USER_A,
+    amr: ['pwd'],
+    ...(recoveryCodeUsed === undefined ? {} : { recoveryCodeUsed }),
+  });
+
+  it('shows recovery_code_used once on the request’s next interaction, a consent, when a recovery code completed the sign-in', async () => {
+    const owner = new Browser();
+    const id = await owner.start();
+    const continued = await owner.request(
+      'POST',
+      `${INTERACTION_API_PREFIX}/${id}/finish-and-continue`,
+      { decision: signIn(true) }
+    );
+    expect(continued.statusCode, continued.body).toBe(200);
+    const { finished, next } = continued.json() as {
+      finished: { continuation: { notice?: string } };
+      next: { id: string };
+    };
+    expect(finished.continuation.notice).toBe('recovery_code_used');
+    expect(await recordOf(next.id)).toMatchObject({
+      revision: 0,
+      restartNotice: 'recovery_code_used',
+    });
+    // A read that does not take it leaves it for the one that does.
+    const plain = await owner.request('GET', `${INTERACTION_API_PREFIX}/${next.id}`);
+    expect(plain.json()).not.toHaveProperty('notice');
+    const first = await new Browser().request(
+      'GET',
+      `${INTERACTION_API_PREFIX}/${next.id}/noticed`
+    );
+    expect(first.statusCode, first.body).toBe(200);
+    expect(first.json()).toMatchObject({ notice: 'recovery_code_used', revision: 0 });
+    const second = await owner.request('GET', `${INTERACTION_API_PREFIX}/${next.id}/noticed`);
+    expect(second.statusCode, second.body).toBe(200);
+    expect(second.json()).not.toHaveProperty('notice');
+    expect(harness.redis.strings.has(noticeKeyOf(next.id))).toBe(false);
+  });
+
+  it('leaves none after a sign-in without a recovery code, nor after a finish with no sign-in', async () => {
+    for (const decision of [signIn(), signIn(false), { kind: 'finished' } as const]) {
+      const owner = new Browser();
+      const id = await owner.start();
+      const continued = await owner.request(
+        'POST',
+        `${INTERACTION_API_PREFIX}/${id}/finish-and-continue`,
+        decision.kind === 'finished' ? {} : { decision }
+      );
+      expect(continued.statusCode, continued.body).toBe(200);
+      const { finished, next } = continued.json() as {
+        finished: { continuation: Record<string, unknown> };
+        next: { id: string };
+      };
+      expect(finished.continuation).not.toHaveProperty('notice');
+      expect(await recordOf(next.id)).not.toHaveProperty('restartNotice');
+      expect(harness.redis.strings.has(noticeKeyOf(next.id))).toBe(false);
+      const read = await owner.request('GET', `${INTERACTION_API_PREFIX}/${next.id}/noticed`);
+      expect(read.json()).not.toHaveProperty('notice');
+    }
+  });
+
+  it('carries it to the step a refused link continues at', async () => {
+    const owner = new Browser();
+    const id = await owner.start();
+    const at = await owner.request(
+      'POST',
+      `${INTERACTION_API_PREFIX}/${id}/finish-and-continue-at`,
+      { step: { name: IDENTIFIER_STEP, params: {}, alternatives: [] }, decision: signIn(true) }
+    );
+    expect(at.statusCode, at.body).toBe(200);
+    const next = new URL((at.json() as { location: string }).location).pathname.split('/').at(-1);
+    const read = await owner.request('GET', `${INTERACTION_API_PREFIX}/${next as string}/noticed`);
+    expect(read.json()).toMatchObject({ notice: 'recovery_code_used' });
   });
 });
 
