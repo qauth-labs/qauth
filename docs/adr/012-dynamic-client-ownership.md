@@ -169,6 +169,6 @@ non-standard claim flow in the meantime.
 ## Related
 
 - Issue #374 — the report this record settles
-- [ADR-007 §2](./007-mcp-first-positioning.md) — MCP-first positioning; CIMD as the primary registration path
+- [ADR-007 §1](./007-mcp-first-positioning.md) — MCP-first positioning; CIMD as the primary registration path
 - [RFC 7591](https://datatracker.ietf.org/doc/html/rfc7591) — Dynamic Client Registration
 - [RFC 7592](https://datatracker.ietf.org/doc/html/rfc7592) — Dynamic Client Registration Management (the unimplemented future path)
