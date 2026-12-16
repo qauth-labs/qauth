@@ -5,7 +5,7 @@ import { safeHref } from '../lib/href';
 import { cn } from '../lib/utils';
 import { Label } from './label';
 import { Link } from './link';
-import { formatSettingValue, sameSettingValue, secretText } from './setting-value';
+import { formatSettingValue, isSetDirection, sameSettingValue, secretText } from './setting-value';
 
 /**
  * What a screen knows of a setting: the settings metadata the admin API generates from its schema
@@ -23,6 +23,11 @@ export interface SettingMetadata {
   readonly default: unknown;
   /** A secret is write-only: only whether it is set is shown. */
   readonly secret: boolean;
+  /**
+   * Which way is stricter, as the metadata says. A `subset-is-stricter` or `superset-is-stricter`
+   * setting holds a set, so a list in another order is still the default.
+   */
+  readonly direction?: string;
 }
 
 /** What the row hands its control, so the label names it and the explanation describes it. */
@@ -75,7 +80,8 @@ export function SettingRow({ setting, label, value, control, error, className }:
   const summaryId = `${id}-summary`;
   const markId = `${id}-mark`;
   const errorId = `${id}-error`;
-  const notDefault = !setting.secret && !sameSettingValue(value, setting.default);
+  const notDefault =
+    !setting.secret && !sameSettingValue(value, setting.default, isSetDirection(setting.direction));
   const marked = setting.secret || notDefault;
   const href = docsHref(setting.docs);
   const describedBy = [summaryId, marked ? markId : null, error ? errorId : null]

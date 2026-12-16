@@ -26,8 +26,23 @@ function canonical(value: unknown): string {
   );
 }
 
-/** Whether two values of a setting are the same value. `undefined` reads as `null`. */
-export function sameSettingValue(a: unknown, b: unknown): boolean {
+/** The directions whose values are sets: their order means nothing, as the admin API's diff reads them. */
+const SET_DIRECTIONS = new Set(['subset-is-stricter', 'superset-is-stricter']);
+
+/** Whether a setting of `direction` holds a set. */
+export function isSetDirection(direction: string | undefined): boolean {
+  return direction !== undefined && SET_DIRECTIONS.has(direction);
+}
+
+/**
+ * Whether two values of a setting are the same value. `undefined` reads as `null`. Two lists of a
+ * set (`unordered`) are the same when they hold the same items in any order.
+ */
+export function sameSettingValue(a: unknown, b: unknown, unordered = false): boolean {
+  if (unordered && Array.isArray(a) && Array.isArray(b)) {
+    const items = (list: unknown[]) => list.map(canonical).sort();
+    return canonical(items(a)) === canonical(items(b));
+  }
   return canonical(a) === canonical(b);
 }
 

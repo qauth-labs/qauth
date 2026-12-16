@@ -43,20 +43,20 @@ nodes:
     name: { labelledBy: confirmTitle }
     initialFocus: phraseField
     in: [confirming, acting, actFailed]
-    source: libs/ui/src/interactive/confirm-dialog.tsx:64
+    source: libs/ui/src/interactive/confirm-dialog.tsx:68
   confirmTitle:
     type: text
     component: Heading
     role: heading
     text: { key: TypedConfirmation.title, params: { realm: realm } }
     in: [confirming, acting, actFailed]
-    source: libs/ui/src/interactive/confirm-dialog.tsx:64
+    source: libs/ui/src/interactive/confirm-dialog.tsx:68
   confirmBody:
     type: text
     component: Text
     text: { key: TypedConfirmation.body }
     in: [confirming, acting, actFailed]
-    source: libs/ui/src/interactive/confirm-dialog.tsx:85
+    source: libs/ui/src/interactive/confirm-dialog.tsx:89
   phraseField:
     type: field
     component: TextField
@@ -66,7 +66,7 @@ nodes:
     emits: TYPE
     in: [confirming, acting, actFailed]
     readOnlyIn: [acting]
-    source: libs/ui/src/interactive/confirm-dialog.tsx:101
+    source: libs/ui/src/interactive/confirm-dialog.tsx:105
   failedAlert:
     type: alert
     component: Alert
@@ -74,7 +74,7 @@ nodes:
     tone: danger
     text: { key: TypedConfirmation.failed }
     in: [actFailed]
-    source: libs/ui/src/interactive/confirm-dialog.tsx:114
+    source: libs/ui/src/interactive/confirm-dialog.tsx:118
   cancelButton:
     type: action
     component: Button
@@ -85,7 +85,7 @@ nodes:
     emits: CANCEL
     in: [confirming, acting, actFailed]
     disabledIn: [acting]
-    source: libs/ui/src/interactive/confirm-dialog.tsx:71
+    source: libs/ui/src/interactive/confirm-dialog.tsx:75
   confirmButton:
     type: action
     component: Button
@@ -98,7 +98,7 @@ nodes:
     in: [confirming, acting, actFailed]
     disabledIn: [acting]
     disabledWhen: 'not typed'
-    source: libs/ui/src/interactive/confirm-dialog.tsx:74
+    source: libs/ui/src/interactive/confirm-dialog.tsx:78
 
 edges:
   - { labelledBy: [confirmDialog, confirmTitle] }

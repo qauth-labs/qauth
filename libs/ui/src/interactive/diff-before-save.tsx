@@ -1,4 +1,4 @@
-import { useId, useState } from 'react';
+import { useEffect, useId, useState } from 'react';
 
 import { useTranslator } from '../i18n/context';
 import { type Translator } from '../i18n/translator';
@@ -44,9 +44,8 @@ export interface DiffBeforeSaveProps {
   preview: ChangePreviewData;
   /** A field's label, by its path; the path is shown where it gives none. */
   labelOf?: (path: string) => string | undefined;
-  /** Save a change that needs no approval. A security change goes through `stepUp` instead. */
   /**
-   * Save an ordinary change. The page saves exactly what the preview showed: it sends the
+   * Save an ordinary change; a security change goes through `stepUp` instead. The page saves exactly what the preview showed: it sends the
    * preview's ETag in `If-Match`, so a realm changed since the preview is refused, not overwritten.
    */
   onSave: () => void;
@@ -56,10 +55,16 @@ export interface DiffBeforeSaveProps {
   saving?: boolean;
   /** Why the last save failed. */
   error?: { readonly message: string; readonly traceId?: string };
-  /** The step-up of a save that needs an approval: its state, and how it starts and closes. */
+  /**
+   * The step-up of a save that needs an approval. `state` is where it stands, or `null` once the
+   * operation ran: the dialog then closes. `onOpen` is called as Save opens the dialog, so the page
+   * starts a fresh step-up (ready) rather than show the last one's outcome; `onClose` when the
+   * admin closes it.
+   */
   stepUp: {
-    readonly state: StepUpState;
+    readonly state: StepUpState | null;
     readonly onStart: (note: string | undefined) => void;
+    readonly onOpen?: () => void;
     readonly onClose?: () => void;
   };
   className?: string;
@@ -129,9 +134,18 @@ export function DiffBeforeSave({
   const security = needsStepUp(preview);
   const empty = preview.changes.length === 0;
   const save = () => {
-    if (security) setStepUpOpen(true);
-    else onSave();
+    if (!security) {
+      onSave();
+      return;
+    }
+    stepUp.onOpen?.();
+    setStepUpOpen(true);
   };
+  // The operation ran: the dialog closes, and stays closed until Save opens a fresh step-up.
+  const ran = stepUp.state === null;
+  useEffect(() => {
+    if (ran) setStepUpOpen(false);
+  }, [ran]);
 
   return (
     <div className={cn('flex flex-col gap-4', className)}>
@@ -254,7 +268,7 @@ export function DiffBeforeSave({
         </Button>
       </div>
 
-      {stepUpOpen ? (
+      {stepUpOpen && stepUp.state !== null ? (
         <StepUpDialog
           approval={{ twoAdmin: preview.twoAdmin, eligibleApprovers: preview.eligibleApprovers }}
           state={stepUp.state}

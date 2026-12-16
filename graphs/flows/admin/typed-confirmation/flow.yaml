@@ -69,27 +69,27 @@ states:
     description: >-
       A modal alert dialog labelled by its title and described by its body, which says what the action destroys. The
       field takes the focus; the confirm button is disabled until it holds the phrase.
-    source: libs/ui/src/interactive/confirm-dialog.tsx:45
+    source: libs/ui/src/interactive/confirm-dialog.tsx:48
     on:
       TYPE:
         target: confirming
         effect: [typePhrase]
         say: 'the admin types the phrase'
-        source: libs/ui/src/interactive/confirm-dialog.tsx:101
+        source: libs/ui/src/interactive/confirm-dialog.tsx:105
       CONFIRM:
         target: acting
         guard: phraseTyped
         say: 'the admin presses the confirm button, or Enter in the field, with the phrase typed'
-        source: libs/ui/src/interactive/confirm-dialog.tsx:87
+        source: libs/ui/src/interactive/confirm-dialog.tsx:91
       CANCEL:
         target: pageShown
         say: 'Cancel or Escape close the dialog: nothing ran'
-        source: libs/ui/src/interactive/confirm-dialog.tsx:71
+        source: libs/ui/src/interactive/confirm-dialog.tsx:75
 
   acting:
     title: Run the action
     description: "The page's onConfirm runs it; the dialog cannot be closed, and the field is read-only."
-    source: libs/ui/src/interactive/confirm-dialog.tsx:74
+    source: libs/ui/src/interactive/confirm-dialog.tsx:78
     invoke: { external: adminApi }
     on:
       DONE:
@@ -105,21 +105,21 @@ states:
   actFailed:
     title: Say it was not done
     description: "An error alert in the dialog, with the page's message and the trace id when it has one."
-    source: libs/ui/src/interactive/confirm-dialog.tsx:114
+    source: libs/ui/src/interactive/confirm-dialog.tsx:118
     on:
       TYPE:
         target: actFailed
         effect: [typePhrase]
         say: 'the admin types in the field again: the alert stays until the page clears it'
-        source: libs/ui/src/interactive/confirm-dialog.tsx:101
+        source: libs/ui/src/interactive/confirm-dialog.tsx:105
       CONFIRM:
         target: acting
         say: 'the admin confirms again'
-        source: libs/ui/src/interactive/confirm-dialog.tsx:87
+        source: libs/ui/src/interactive/confirm-dialog.tsx:91
       CANCEL:
         target: pageShown
         say: 'the admin cancels'
-        source: libs/ui/src/interactive/confirm-dialog.tsx:71
+        source: libs/ui/src/interactive/confirm-dialog.tsx:75
 
   done:
     type: final

@@ -67,6 +67,22 @@ describe('SettingRow', () => {
     expect(screen.queryByText('Not the default')).toBeNull();
   });
 
+  it('reads a set in any order as the default, and an ordered list only in its own', () => {
+    const scopes = ['openid', 'profile', 'email'];
+    const { unmount } = renderRow(
+      { ...MIN_LENGTH, default: scopes, direction: 'subset-is-stricter' },
+      ['email', 'openid', 'profile']
+    );
+    expect(screen.queryByText('Not the default')).toBeNull();
+    unmount();
+    renderRow({ ...MIN_LENGTH, default: scopes, direction: 'ordered' }, [
+      'email',
+      'openid',
+      'profile',
+    ]);
+    expect(screen.getByText('Not the default')).toBeTruthy();
+  });
+
   it('labels the control and describes it by the explanation and the mark', () => {
     renderRow(MIN_LENGTH, 12);
     const input = screen.getByRole('textbox', { name: 'Minimum password length' });

@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { useState } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 
 import {
@@ -161,7 +162,7 @@ describe('DiffBeforeSave', () => {
     expect(screen.queryByRole('dialog')).toBeNull();
   });
 
-  it('takes the server’s word: a security change of any kind steps up, a direction alone does not', async () => {
+  it('takes the server’s word: a security change of any direction steps up, a loosening write does not', async () => {
     // A tightening the server classes as security (an any-change setting) steps up …
     const first = renderDiff({
       ...TIGHTENING,
@@ -173,6 +174,55 @@ describe('DiffBeforeSave', () => {
     await first.user.click(screen.getByRole('button', { name: 'Save changes' }));
     expect(screen.getByRole('dialog')).toBeTruthy();
     expect(first.onSave).not.toHaveBeenCalled();
+    cleanup();
+
+    // … and a loosening the server classes as an ordinary write saves at once.
+    const second = renderDiff({
+      ...TIGHTENING,
+      changes: [{ ...TIGHTENING.changes[0], direction: 'loosening' }],
+    });
+    await second.user.click(screen.getByRole('button', { name: 'Save changes' }));
+    expect(second.onSave).toHaveBeenCalledOnce();
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('closes the dialog once the operation ran, and opens a fresh step-up on the next Save', async () => {
+    const user = userEvent.setup();
+    const onOpen = vi.fn();
+    function Page() {
+      // The last step-up failed: the page starts a fresh one when Save opens the dialog.
+      const [state, setState] = useState<StepUpState | null>({
+        kind: 'failed',
+        message: 'The approval was declined.',
+      });
+      return (
+        <DiffBeforeSave
+          preview={LOOSENING}
+          onSave={() => undefined}
+          onCancel={() => undefined}
+          stepUp={{
+            state,
+            onStart: () => setState(null),
+            onOpen: () => {
+              onOpen();
+              setState({ kind: 'ready' });
+            },
+          }}
+        />
+      );
+    }
+    render(<Page />);
+    const save = screen.getByRole('button', { name: 'Save changes' });
+    save.focus();
+    await user.click(save);
+    expect(onOpen).toHaveBeenCalledOnce();
+    expect(screen.queryByRole('alert')).toBeNull();
+    await user.click(screen.getByRole('button', { name: 'Continue to approval' }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    await waitFor(() => expect(document.activeElement).toBe(save));
+    await user.click(save);
+    expect(onOpen).toHaveBeenCalledTimes(2);
+    expect(screen.getByRole('button', { name: 'Continue to approval' })).toBeTruthy();
   });
 
   it('starts the step-up with the note, and gives the focus back to Save when it closes', async () => {

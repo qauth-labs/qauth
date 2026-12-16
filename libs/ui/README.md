@@ -503,7 +503,7 @@ import { DiffBeforeSave, StepUpDialog } from '@qauth-labs/ui/interactive';
   onCancel={backToEditing}
   saving={saving}
   error={error}
-  stepUp={{ state, onStart: (note) => run(operation, request, note), onClose }}
+  stepUp={stepUp} // { state, onStart(note), onOpen, onClose }: the admin console's useSettingsStepUp
 />;
 ```
 
@@ -511,7 +511,8 @@ import { DiffBeforeSave, StepUpDialog } from '@qauth-labs/ui/interactive';
 tightening, loosening or neutral and as a security change or an ordinary one. Save opens
 `StepUpDialog` when the preview says the save needs an approval (`needsStepUp(preview)`: the
 preview needs one, or it or a change of it is of class `security`); otherwise it calls `onSave`.
-`StepUpDialog` says the operation needs `qauth:admin:security` and a fresh passkey, takes an
+Save calls `stepUp.onOpen` first, so the page starts a fresh step-up, and a `null` state, once the
+operation ran, closes the dialog. `StepUpDialog` says the operation needs `qauth:admin:security` and a fresh passkey, takes an
 optional note to the approvers (at most `STEP_UP_NOTE_MAX_LENGTH`, 500, characters; the approval
 page quotes it), and follows the step-up through `state`: `ready`, `pending`, `waiting` (with
 "Waiting for a second admin" when the preview makes a second admin mandatory), `failed` and

@@ -70,10 +70,14 @@ export type SecurityOperationState =
   | { readonly kind: 'waiting'; readonly approval: ApprovalView }
   | { readonly kind: 'finished'; readonly result: StepUpResult };
 
-/** Run security operations from a page, and follow where the last one stands. */
+/**
+ * Run security operations from a page, and follow where the last one stands. `reset` forgets a
+ * finished one, so the next starts from idle; it does nothing while one runs.
+ */
 export function useSecurityOperation(csrf: string): {
   readonly state: SecurityOperationState;
   run(operation: string, request: OperationRequestInput, reason?: string): Promise<StepUpResult>;
+  reset(): void;
 } {
   const [state, setState] = useState<SecurityOperationState>({ kind: 'idle' });
   const running = useRef(false);
@@ -99,7 +103,10 @@ export function useSecurityOperation(csrf: string): {
     },
     [csrf]
   );
-  return { state, run };
+  const reset = useCallback(() => {
+    if (!running.current) setState({ kind: 'idle' });
+  }, []);
+  return { state, run, reset };
 }
 
 /**

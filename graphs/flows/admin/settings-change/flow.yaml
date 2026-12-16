@@ -5,8 +5,9 @@
 #
 # - Written with the components, so every state cites them (`source:`): DiffBeforeSave and needsStepUp
 #   (libs/ui/src/interactive/diff-before-save.tsx), StepUpDialog (libs/ui/src/interactive/step-up-dialog.tsx), and
-#   the console's glue that turns where its security operation stands into the dialog's state
-#   (apps/admin-console/src/components/settings.tsx, over useSecurityOperation in step-up.tsx).
+#   the console's glue that turns where its security operation stands into the dialog's state, starts a fresh one
+#   each time Save opens the dialog and closes it once the operation ran (useStepUpState and useSettingsStepUp in
+#   apps/admin-console/src/components/settings.tsx, over useSecurityOperation in step-up.tsx).
 # - The components take plain data and decide nothing of security: the preview says whether the save is a security
 #   change (`class`, `approvalRequired`), which way each change goes and whether a second admin is recommended or
 #   mandatory. The graph reads those as the context the page was given.
@@ -108,36 +109,36 @@ states:
       side, each marked as tightening, loosening or neither and as a security change or an ordinary one; a secret's
       values read set or not set. Above it, whether the save needs the step-up. With nothing changed, the page says so
       and Save is disabled.
-    source: libs/ui/src/interactive/diff-before-save.tsx:112
+    source: libs/ui/src/interactive/diff-before-save.tsx:121
     on:
       SAVE:
         target: choosingSave
         say: 'the admin presses Save changes'
-        source: libs/ui/src/interactive/diff-before-save.tsx:248
+        source: libs/ui/src/interactive/diff-before-save.tsx:266
       CANCEL:
         target: backToEditing
         say: 'the admin presses Back to editing'
-        source: libs/ui/src/interactive/diff-before-save.tsx:245
+        source: libs/ui/src/interactive/diff-before-save.tsx:263
 
   choosingSave:
     title: Decide whether the save needs the step-up
     description: >-
       By the preview alone (needsStepUp): it needs an approval, or it or any of its changes is of class security. The
       component never reads a change's direction to decide it.
-    source: libs/ui/src/interactive/diff-before-save.tsx:87
+    source: libs/ui/src/interactive/diff-before-save.tsx:96
     always:
       - guard: needsStepUp
         target: stepUpReady
-        say: 'a security change: the step-up dialog opens, and nothing is saved yet'
-        source: libs/ui/src/interactive/diff-before-save.tsx:128
+        say: 'a security change: the page starts a fresh step-up (onOpen) and the dialog opens; nothing is saved yet'
+        source: libs/ui/src/interactive/diff-before-save.tsx:142
       - target: saving
         say: 'an ordinary write: the page saves it at once'
-        source: libs/ui/src/interactive/diff-before-save.tsx:129
+        source: libs/ui/src/interactive/diff-before-save.tsx:138
 
   saving:
     title: Save the change through the admin API
     description: "The page's onSave sends the change; Save shows it is busy, and Back to editing is disabled."
-    source: libs/ui/src/interactive/diff-before-save.tsx:248
+    source: libs/ui/src/interactive/diff-before-save.tsx:266
     invoke: { external: adminApi }
     on:
       DONE:
@@ -153,16 +154,16 @@ states:
   saveFailed:
     title: Say the change was not saved
     description: "An error alert under the table, with the page's message and the trace id when it has one."
-    source: libs/ui/src/interactive/diff-before-save.tsx:234
+    source: libs/ui/src/interactive/diff-before-save.tsx:252
     on:
       SAVE:
         target: choosingSave
         say: 'the admin presses Save changes again'
-        source: libs/ui/src/interactive/diff-before-save.tsx:248
+        source: libs/ui/src/interactive/diff-before-save.tsx:266
       CANCEL:
         target: backToEditing
         say: 'the admin goes back to editing'
-        source: libs/ui/src/interactive/diff-before-save.tsx:245
+        source: libs/ui/src/interactive/diff-before-save.tsx:263
 
   stepUpReady:
     title: Ask for the step-up
@@ -186,25 +187,25 @@ states:
     description: >-
       The page starts its security operation with the note as its reason (useSecurityOperation). The dialog says the
       approval is being filed, the note is read-only, and the dialog cannot be closed.
-    source: apps/admin-console/src/components/settings.tsx:67
+    source: apps/admin-console/src/components/settings.tsx:68
     invoke: { external: stepUpFunction }
     on:
       DONE:
         target: waitingForApproval
         say: 'the function answers approval: the approval is filed, and nothing ran'
-        source: apps/admin-console/src/components/settings.tsx:69
+        source: apps/admin-console/src/components/settings.tsx:70
       FAIL.refused:
         target: stepUpFailed
         say: 'the admin API or the function refuses the operation, with its code and trace id'
-        source: apps/admin-console/src/components/settings.tsx:81
+        source: apps/admin-console/src/components/settings.tsx:82
       FAIL.freshSignIn:
         target: signInAgain
         say: 'the sign-in is older than five minutes'
-        source: apps/admin-console/src/components/settings.tsx:87
+        source: apps/admin-console/src/components/settings.tsx:88
       FAIL.session:
         target: stepUpFailed
         say: 'the session ended'
-        source: apps/admin-console/src/components/settings.tsx:89
+        source: apps/admin-console/src/components/settings.tsx:90
 
   waitingForApproval:
     title: Wait for the approval
@@ -218,23 +219,23 @@ states:
       DONE:
         target: saved
         say: 'the approval is approved, and the function runs the change once'
-        source: apps/admin-console/src/components/settings.tsx:75
+        source: apps/admin-console/src/components/settings.tsx:76
       FAIL.closed:
         target: stepUpFailed
         say: 'the approval is declined, withdrawn, expired, used already or no longer fits'
-        source: apps/admin-console/src/components/settings.tsx:79
+        source: apps/admin-console/src/components/settings.tsx:80
       FAIL.refused:
         target: stepUpFailed
         say: 'the retry is refused'
-        source: apps/admin-console/src/components/settings.tsx:81
+        source: apps/admin-console/src/components/settings.tsx:82
       FAIL.freshSignIn:
         target: signInAgain
         say: 'the retry needs a sign-in of the last five minutes'
-        source: apps/admin-console/src/components/settings.tsx:87
+        source: apps/admin-console/src/components/settings.tsx:88
       FAIL.session:
         target: stepUpFailed
         say: 'the session ended meanwhile'
-        source: apps/admin-console/src/components/settings.tsx:89
+        source: apps/admin-console/src/components/settings.tsx:90
       CLOSE:
         target: leftWaiting
         say: 'the admin closes the dialog: the approval stays filed on its page'
@@ -258,7 +259,7 @@ states:
 
   signInAgain:
     title: Ask for a fresh sign-in
-    description: 'A warning in the dialog with a link to sign in again; the note is gone, as the save starts over.'
+    description: 'A warning in the dialog with a link to sign in again; the note field is not shown, as the save starts over.'
     source: libs/ui/src/interactive/step-up-dialog.tsx:195
     on:
       CLOSE:
@@ -269,7 +270,7 @@ states:
   saved:
     type: final
     title: Hand back the saved change
-    description: 'The page shows the outcome and the settings as saved.'
+    description: 'The step-up dialog, where it was open, closes (its state is null once the operation ran); the page shows the outcome and the settings as saved.'
     response:
       body: { outcome: 'saved: the change ran once' }
 

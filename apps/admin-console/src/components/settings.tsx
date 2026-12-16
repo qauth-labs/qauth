@@ -1,10 +1,11 @@
 import { REALM_POLICY_SETTINGS, type RealmPolicySetting } from '@qauth-labs/shared-admin-settings';
 import { type SettingControlProps, SettingRow } from '@qauth-labs/ui';
 import { useTranslator } from '@qauth-labs/ui/i18n';
-import { type StepUpState } from '@qauth-labs/ui/interactive';
+import { type DiffBeforeSaveProps, type StepUpState } from '@qauth-labs/ui/interactive';
 import type { ReactNode } from 'react';
 
-import type { SecurityOperationState } from './step-up';
+import type { OperationRequestInput, StepUpResult } from '../server/step-up';
+import { type SecurityOperationState, useSecurityOperation } from './step-up';
 
 /**
  * THE SETTINGS SCREENS' GLUE (#678): the realm policy settings metadata the
@@ -89,4 +90,29 @@ export function useStepUpState(state: SecurityOperationState): StepUpState | nul
     case 'signedOut':
       return { kind: 'failed', message: t('admin.step-up.signed-out') };
   }
+}
+
+/**
+ * The step-up of a settings save, as DiffBeforeSave takes it (`stepUp`): Continue runs `operation`
+ * with `request` through the console's step-up function, with the note as its reason; Save starts
+ * a fresh one each time it opens the dialog; the dialog closes once the operation ran. `result`
+ * is the last operation's answer, for the page to show (StepUpOutcome).
+ */
+export function useSettingsStepUp(
+  csrf: string,
+  operation: string,
+  request: OperationRequestInput
+): { readonly stepUp: DiffBeforeSaveProps['stepUp']; readonly result: StepUpResult | undefined } {
+  const { state, run, reset } = useSecurityOperation(csrf);
+  const stepUpState = useStepUpState(state);
+  return {
+    stepUp: {
+      state: stepUpState,
+      onStart: (note) => {
+        void run(operation, request, note);
+      },
+      onOpen: reset,
+    },
+    result: state.kind === 'finished' ? state.result : undefined,
+  };
 }
