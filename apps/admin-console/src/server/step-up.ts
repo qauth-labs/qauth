@@ -46,10 +46,14 @@ import { LOGIN_PATH } from './console-auth';
  * through its preview operation, which changes nothing.
  *
  * `start` also runs the few write operations the console's screens make
- * ({@link WRITE_OPERATIONS}, #681): the admin API answers them at once, with
- * no approval and no fresh sign-in, so they never wait here. Any other
+ * ({@link WRITE_OPERATIONS}, #681, #682): the admin API answers them at once,
+ * with no approval and no fresh sign-in, so they never wait here. Any other
  * operation is refused before anything is sent: the function is no proxy to
  * the admin API.
+ *
+ * What an operation answers goes to the page that ran it and nowhere else:
+ * a copied set-up or reset link (`users.links.copy`, #682) is in the answer
+ * once, and no log line of the function carries an answer.
  */
 
 /** How long an approval lives, and a waiting request with it. */
@@ -78,8 +82,9 @@ export const PREVIEW_OPERATIONS: Readonly<Record<string, AdminOperationId>> = Ob
 });
 
 /**
- * The write operations the console's screens run (#681): an account's
- * invitation, its names and its disablement. Each is a write of the admin API
+ * The write operations the console's screens run: an account's invitation,
+ * its names and its disablement (#681), and a set-up or reset link mailed to
+ * the account's own contact address (#682). Each is a write of the admin API
  * (`qauth:admin:write`, no approval), which answers it at once; the function
  * takes these and the security operations, and no other operation.
  */
@@ -87,6 +92,7 @@ export const WRITE_OPERATIONS: ReadonlySet<AdminOperationId> = new Set<AdminOper
   'users.create',
   'users.update',
   'users.disable',
+  'users.links.send',
 ]);
 
 /** The request of an operation, as the browser sends it: what the admin SDK's `call` takes. */

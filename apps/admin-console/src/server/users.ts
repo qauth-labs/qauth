@@ -38,6 +38,16 @@ export const USERS_OPERATIONS = [
   'users.disable',
   'users.enable',
   'users.delete',
+  // The credentials tab (#682).
+  'users.links.send',
+  'users.links.copy',
+  'users.identifiers.update',
+  'users.passkeys.delete',
+  'users.totp.delete',
+  'users.recoveryCodes.delete',
+  'users.linkedAccounts.delete',
+  'users.idJagSubjects.create',
+  'users.idJagSubjects.delete',
 ] as const;
 
 /** A UUID, as the admin API names an account and a role. */
@@ -89,9 +99,40 @@ export const FILTER_NAMES = [
 ] as const satisfies readonly (keyof UserFilters)[];
 
 /** What a change on the users screens did, as a page loaded after it says (`?done=`). */
-export type UsersDone = 'updated' | 'disabled' | 'enabled' | 'deleted';
+export type UsersDone = (typeof DONE_VALUES)[number];
 
-const DONE_VALUES: ReadonlySet<string> = new Set(['updated', 'disabled', 'enabled', 'deleted']);
+/** Every `?done=` the pages say something for: what the overview's and the credentials tab's changes did. */
+const DONE_VALUES = [
+  'updated',
+  'disabled',
+  'enabled',
+  'deleted',
+  // The credentials tab (#682).
+  'link-sent',
+  'link-copied',
+  'address-changed',
+  'passkey-removed',
+  'totp-removed',
+  'recovery-codes-removed',
+  'account-unlinked',
+  'subject-linked',
+  'subject-unlinked',
+] as const;
+
+const DONE_SET: ReadonlySet<string> = new Set(DONE_VALUES);
+
+/**
+ * The tabs of an account's page (#682): the overview (`/users/<id>`), with its
+ * facts, attributes, names, switch and deletion, and the credentials tab
+ * (`?tab=credentials`), with its sign-in methods, recovery codes, set-up or
+ * reset link, address and enterprise subjects, and the changes of each.
+ */
+export type UserTab = 'overview' | 'credentials';
+
+/** The tab `?tab=` names: the overview unless it names the credentials tab. */
+export function userTabOf(url: URL | undefined): UserTab {
+  return url?.searchParams.get('tab') === 'credentials' ? 'credentials' : 'overview';
+}
 
 /** A realm role the role filter offers. */
 export interface RoleOption {
@@ -126,8 +167,10 @@ export type UserView =
       readonly kind: 'shown';
       readonly realm: RealmSummary;
       readonly user: AdminSchemas.AdminUserDetail;
-      /** The account's version, which an edit, a disable and an enable name; `null` when the admin API gave none. */
+      /** The account's version, which an edit, a disable, an enable and a credential change name; `null` when the admin API gave none. */
       readonly etag: string | null;
+      /** The tab the page shows. */
+      readonly tab: UserTab;
       /** What the change before this page load did. */
       readonly done: Exclude<UsersDone, 'deleted'> | null;
       readonly security: SecurityMap;
@@ -215,7 +258,7 @@ function cursorOf(url: URL | undefined): string | undefined {
 /** What `?done=` says the change before this page load did, or `null`. */
 function doneOf(url: URL | undefined): UsersDone | null {
   const done = url?.searchParams.get('done');
-  return done !== null && done !== undefined && DONE_VALUES.has(done) ? (done as UsersDone) : null;
+  return done !== null && done !== undefined && DONE_SET.has(done) ? (done as UsersDone) : null;
 }
 
 /** The most pages of roles the role filter reads: 1,000 roles of a realm and its clients. */
@@ -291,9 +334,10 @@ export async function loadUsers(): Promise<UsersView> {
 
 /**
  * One account of the realm (`users.get`) with its version, the ETag an edit,
- * a disable and an enable name in `If-Match`, so a change made since the page
- * loaded is refused, never overwritten. An id the realm does not hold is
- * not found, as the admin API answers it: another realm's account included.
+ * a disable, an enable and a change of its credentials name in `If-Match`, so
+ * a change made since the page loaded is refused, never overwritten, and the
+ * tab `?tab=` names. An id the realm does not hold is not found, as the admin
+ * API answers it: another realm's account included.
  */
 export async function loadUser(userId: string): Promise<UserView> {
   const view = await loadConsoleView();
@@ -310,6 +354,7 @@ export async function loadUser(userId: string): Promise<UserView> {
       realm: view.selected,
       user: answer.data,
       etag: answer.etag ?? null,
+      tab: userTabOf(url),
       done: done === 'deleted' ? null : done,
       security: securityOf(USERS_OPERATIONS),
     };

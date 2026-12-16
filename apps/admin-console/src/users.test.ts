@@ -272,28 +272,36 @@ describe('the list’s filters', () => {
 });
 
 describe('an account’s page', () => {
-  it('shows what the account holds: its sign-in methods, attributes and recovery codes, never a secret', async () => {
+  it('shows what the account holds: its attributes on the overview, its sign-in methods and recovery codes on the credentials tab, never a secret', async () => {
     const { page } = await signedIn();
     const html = await page(`/users/${GRACE_USER_ID}`);
     expect(html).toContain('<title>Account · Admin console</title>');
     expect(html).toMatch(/<a href="\/users" aria-current="page">Users<\/a>/);
     expect(html).toMatch(/<h1[^>]*id="user-heading"/);
     expect(html).toContain('Grace Hopper');
-    expect(html).toContain('grace@example.com');
-    expect(html).toContain('data-credential="webauthn"');
     expect(html).toContain('department');
     expect(html).toContain('Engineering');
     expect(html).toContain(en.t('admin.users.attribute.verified', { label: 'upstream:acme-sso' }));
-    expect(html).toContain('8 unused codes');
     // The profile form, the enabled switch and the deletion.
     expect(html).toContain('role="switch"');
     expect(html).toMatch(/role="switch" [^>]*checked=""/);
     expect(html).toContain(en.t('admin.users.delete.open'));
+    // The overview is the tab shown; the credentials are the other tab's.
+    expect(html).toContain(
+      `<a href="/users/${GRACE_USER_ID}" aria-current="page" class="border-primary`
+    );
+    expect(html).toContain(`href="/users/${GRACE_USER_ID}?tab=credentials"`);
+    expect(html).not.toContain('data-credential="webauthn"');
+    const credentials = await page(`/users/${GRACE_USER_ID}?tab=credentials`);
+    expect(credentials).toContain('grace@example.com');
+    expect(credentials).toContain('data-credential="webauthn"');
+    expect(credentials).toContain('8 unused codes');
+    expect(credentials).not.toContain('role="switch"');
   });
 
   it('shows an invited account’s set-up link by where it went and until when, never the link', async () => {
     const { page } = await signedIn();
-    const html = await page(`/users/${KATHERINE_USER_ID}`);
+    const html = await page(`/users/${KATHERINE_USER_ID}?tab=credentials`);
     expect(html).toContain('katherine@example.com');
     expect(html).toContain('Sent, good until January 1, 2099 at 12:00 AM');
     expect(html).toContain(en.t('admin.users.methods.empty'));
@@ -490,11 +498,16 @@ describe('deleting an account', () => {
 });
 
 describe('the step-up function’s writes', () => {
-  it('are the users screens’ three writes alone: any other write is still refused', async () => {
-    expect([...WRITE_OPERATIONS].sort()).toEqual(['users.create', 'users.disable', 'users.update']);
+  it('are the users screens’ four writes alone: any other write is still refused', async () => {
+    expect([...WRITE_OPERATIONS].sort()).toEqual([
+      'users.create',
+      'users.disable',
+      'users.links.send',
+      'users.update',
+    ]);
     const { post, realm } = await signedIn();
     const sent = realm.requests.length;
-    for (const operation of ['users.links.send', 'roles.create', 'users.list', 'users.get']) {
+    for (const operation of ['roles.create', 'users.list', 'users.get']) {
       expect(
         (
           await post({

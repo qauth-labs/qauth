@@ -11,22 +11,17 @@ import {
   ChangeReview,
   describedChange,
   type DescribedField,
+  type DoneResult,
   ListFailureNotice,
-  type ProposedChange,
   type RefusedResult,
   ScreenHeading,
   useUtcTime,
 } from '../../components/administration';
 import { ConsoleShell, headTranslator, pageTitle } from '../../components/console-shell';
-import {
-  accountLabel,
-  useInvitationText,
-  useMethodName,
-  userPath,
-  usersHref,
-} from '../../components/users';
+import { CopiedLink, CredentialsTab, type UserReview } from '../../components/user-credentials';
+import { accountLabel, userPath, usersHref } from '../../components/users';
 import type { ConsoleView } from '../../server/console-data';
-import { loadUser, type UsersDone, type UserView } from '../../server/users';
+import { loadUser, type UsersDone, type UserTab, type UserView } from '../../server/users';
 import { useConsoleView } from '../_signed-in';
 
 const user = createServerOnlyFn(loadUser);
@@ -35,10 +30,13 @@ const user = createServerOnlyFn(loadUser);
 const MAX_NAME_LENGTH = 255;
 
 /**
- * An account's page, `/users/<id>` (#681, ADR-020 §3): what the account
- * holds (its sign-in methods without a secret, its set-up link without the
- * link, its recovery codes, its attributes) and its three changes, each
- * through its diff:
+ * An account's page, `/users/<id>` (#681, ADR-020 §3), in two tabs: the
+ * overview, and the credentials tab (`?tab=credentials`, #682), which shows
+ * how the account signs in and recovers (its sign-in methods without a
+ * secret, its recovery codes, its set-up or reset link without the link, its
+ * address and its enterprise subjects) and runs the changes of each
+ * (`components/user-credentials.tsx`). The overview shows the account's facts
+ * and attributes and its three changes, each through its diff:
  *
  * - the profile form, the fixed profile fields (first and last name) until
  *   the realm's profile schema says what an admin edits (#697): a write;
@@ -48,10 +46,12 @@ const MAX_NAME_LENGTH = 255;
  * - delete, behind a typed confirmation, then its diff and the step-up: a
  *   security operation, immediate.
  *
- * An edit, a disable and an enable name the account's version as the page
- * read it (`If-Match`), so a change made since is refused, never overwritten.
- * Once a change ran, the page loads again (`?done=`), so it shows the account
- * as the admin API now holds it, with its new version.
+ * An edit, a disable, an enable and every change of the credentials tab but
+ * the mailed link name the account's version as the page read it
+ * (`If-Match`), so a change made since is refused, never overwritten. Once a
+ * change ran, the page loads again on its tab (`?done=`), so it shows the
+ * account as the admin API now holds it, with its new version; a copied link
+ * is shown once first, and Done loads the page again.
  */
 export const Route = createFileRoute('/_signed-in/users_/$userId')({
   loader: ({ params }) => user(params.userId),
@@ -98,11 +98,25 @@ function UserPage() {
 
 type ShownUser = Extract<UserView, { readonly kind: 'shown' }>;
 
-/** A change the page reviews: its heading, the change, and what the page says once it ran. */
-interface Review {
-  readonly heading: string;
-  readonly change: ProposedChange;
-  readonly done: UsersDone;
+/** The address of an account's page on `tab`, with `query`. */
+function userHref(
+  view: ConsoleView,
+  userId: string,
+  tab: UserTab,
+  query: Readonly<Record<string, string>> = {}
+): string {
+  return usersHref(view, userPath(userId), {
+    ...(tab === 'credentials' ? { tab } : {}),
+    ...query,
+  });
+}
+
+/** The link a copied link's answer holds, or `null` when the answer is not one. */
+function copiedLinkOf(result: DoneResult): AdminSchemas.AdminUserCopiedLink | null {
+  const link = (result.data as { link?: unknown } | null | undefined)?.link;
+  if (typeof link !== 'object' || link === null) return null;
+  const { url, expiresAt } = link as Record<string, unknown>;
+  return typeof url === 'string' && typeof expiresAt === 'string' ? { url, expiresAt } : null;
 }
 
 function UserScreen({ data, view }: { readonly data: ShownUser; readonly view: ConsoleView }) {
@@ -110,8 +124,11 @@ function UserScreen({ data, view }: { readonly data: ShownUser; readonly view: C
   const time = useUtcTime();
   const { user: account, etag } = data;
   const label = accountLabel(account);
-  const [review, setReview] = useState<Review | null>(null);
+  const [review, setReview] = useState<UserReview | null>(null);
   const [confirming, setConfirming] = useState(false);
+  // A link the admin copied (#682): shown once, in this page's memory alone.
+  const [copied, setCopied] = useState<AdminSchemas.AdminUserCopiedLink | null>(null);
+  const tab = data.tab;
   // The admin API refused a change for naming an old version (412): the account changed since
   // this page read it, so no change made here can run until the page reads it again.
   const [moved, setMoved] = useState(false);
@@ -122,15 +139,25 @@ function UserScreen({ data, view }: { readonly data: ShownUser; readonly view: C
   const editable = !account.serviceAccount;
   const versioned = etag !== null && !moved;
 
-  const done = useCallback(() => {
-    if (review === null) return;
-    // The page loads again: the account as it now stands, its new version, and what was done.
-    window.location.assign(
-      review.done === 'deleted'
-        ? usersHref(view, '/users', { done: 'deleted' })
-        : usersHref(view, userPath(account.id), { done: review.done })
-    );
-  }, [review, view, account.id]);
+  const done = useCallback(
+    (result: DoneResult) => {
+      if (review === null) return;
+      // A copied link is shown once before the page loads again, which forgets it.
+      const link = review.done === 'link-copied' ? copiedLinkOf(result) : null;
+      if (link !== null) {
+        setReview(null);
+        setCopied(link);
+        return;
+      }
+      // The page loads again: the account as it now stands, its new version, and what was done.
+      window.location.assign(
+        review.done === 'deleted'
+          ? usersHref(view, '/users', { done: 'deleted' })
+          : userHref(view, account.id, tab, { done: review.done })
+      );
+    },
+    [review, view, account.id, tab]
+  );
 
   const refused = useCallback((result: RefusedResult) => {
     if (result.status !== 412) return;
@@ -233,6 +260,27 @@ function UserScreen({ data, view }: { readonly data: ShownUser; readonly view: C
           time: time(account.createdAt),
         })}
       />
+      <nav aria-label={t('admin.users.tabs')}>
+        <ul className="border-border flex flex-wrap gap-x-6 gap-y-2 border-b">
+          {(['overview', 'credentials'] as const).map((entry) => (
+            <li key={entry}>
+              <a
+                href={userHref(view, account.id, entry)}
+                aria-current={tab === entry ? 'page' : undefined}
+                className={
+                  tab === entry
+                    ? 'border-primary text-foreground -mb-px inline-block border-b-2 pb-2 font-semibold'
+                    : 'text-primary-text inline-block pb-2 underline underline-offset-4'
+                }
+              >
+                {entry === 'overview'
+                  ? t('admin.users.tab.overview')
+                  : t('admin.users.tab.credentials')}
+              </a>
+            </li>
+          ))}
+        </ul>
+      </nav>
       {data.done === null ? null : <DoneNotice done={data.done} />}
       {account.serviceAccount ? (
         <Alert variant="info">{t('admin.users.service-account.notice')}</Alert>
@@ -240,7 +288,7 @@ function UserScreen({ data, view }: { readonly data: ShownUser; readonly view: C
       {moved ? (
         <Alert variant="warning">
           {t('admin.users.moved')}{' '}
-          <a href={usersHref(view, userPath(account.id))}>{t('admin.users.moved-action')}</a>
+          <a href={userHref(view, account.id, tab)}>{t('admin.users.moved-action')}</a>
         </Alert>
       ) : editable && !versioned ? (
         <Alert variant="warning">{t('admin.users.stale')}</Alert>
@@ -253,12 +301,35 @@ function UserScreen({ data, view }: { readonly data: ShownUser; readonly view: C
           onCancel={() => setReview(null)}
           onDone={done}
           onRefused={refused}
+        >
+          {review.note === undefined ? null : <Text>{review.note}</Text>}
+        </ChangeReview>
+      )}
+      {copied === null ? null : (
+        <CopiedLink
+          link={copied}
+          onDone={() =>
+            window.location.assign(userHref(view, account.id, tab, { done: 'link-copied' }))
+          }
         />
       )}
-      <AccountDetails account={account} />
-      <Credentials account={account} />
-      <Attributes account={account} />
-      {editable ? (
+      {tab === 'credentials' ? (
+        <CredentialsTab
+          account={account}
+          security={data.security}
+          realmId={realmId}
+          etag={etag}
+          versioned={versioned}
+          busy={review !== null || copied !== null}
+          onReview={setReview}
+        />
+      ) : (
+        <>
+          <AccountDetails account={account} />
+          <Attributes account={account} />
+        </>
+      )}
+      {tab === 'overview' && editable ? (
         <>
           <ProfileForm
             account={account}
@@ -318,15 +389,34 @@ function DoneNotice({ done }: { readonly done: Exclude<UsersDone, 'deleted'> }) 
       return <ChangeOutcome>{t('admin.users.done.disabled')}</ChangeOutcome>;
     case 'enabled':
       return <ChangeOutcome>{t('admin.users.done.enabled')}</ChangeOutcome>;
+    case 'link-sent':
+      return <ChangeOutcome>{t('admin.users.done.link-sent')}</ChangeOutcome>;
+    case 'link-copied':
+      return <ChangeOutcome>{t('admin.users.done.link-copied')}</ChangeOutcome>;
+    case 'address-changed':
+      return <ChangeOutcome>{t('admin.users.done.address-changed')}</ChangeOutcome>;
+    case 'passkey-removed':
+      return <ChangeOutcome>{t('admin.users.done.passkey-removed')}</ChangeOutcome>;
+    case 'totp-removed':
+      return <ChangeOutcome>{t('admin.users.done.totp-removed')}</ChangeOutcome>;
+    case 'recovery-codes-removed':
+      return <ChangeOutcome>{t('admin.users.done.recovery-codes-removed')}</ChangeOutcome>;
+    case 'account-unlinked':
+      return <ChangeOutcome>{t('admin.users.done.account-unlinked')}</ChangeOutcome>;
+    case 'subject-linked':
+      return <ChangeOutcome>{t('admin.users.done.subject-linked')}</ChangeOutcome>;
+    case 'subject-unlinked':
+      return <ChangeOutcome>{t('admin.users.done.subject-unlinked')}</ChangeOutcome>;
   }
 }
 
-/** The account's facts: its id, its state, when it was created and last signed in. */
+/**
+ * The account's facts: its id, its state, when it was created and last signed in. How it signs in
+ * and recovers is the credentials tab's.
+ */
 function AccountDetails({ account }: { readonly account: AdminSchemas.AdminUserDetail }) {
   const { t } = useTranslator();
   const time = useUtcTime();
-  const invitationText = useInvitationText();
-  const invitation = account.invitation;
   return (
     <section aria-labelledby="user-details-heading" className="flex flex-col gap-3">
       <Heading level={2} id="user-details-heading">
@@ -369,79 +459,8 @@ function AccountDetails({ account }: { readonly account: AdminSchemas.AdminUserD
                 ? t('admin.users.no')
                 : time(account.operatorVerifiedAt),
           },
-          ...(invitation === null
-            ? []
-            : [
-                {
-                  key: 'invitation',
-                  label: t('admin.users.invitation'),
-                  value: invitationText(invitation),
-                },
-                {
-                  key: 'invitation-address',
-                  label: t('admin.users.invitation.address'),
-                  value:
-                    invitation.address ??
-                    (invitation.delivery === 'copy'
-                      ? t('admin.users.invitation.copied')
-                      : t('admin.users.invitation.password-address')),
-                },
-              ]),
-          ...(account.recoveryCodes === null
-            ? []
-            : [
-                {
-                  key: 'recovery-codes',
-                  label: t('admin.users.recovery-codes'),
-                  value: t('admin.users.recovery-codes.value', {
-                    count: account.recoveryCodes.unused,
-                    time: time(account.recoveryCodes.issuedAt),
-                  }),
-                },
-              ]),
         ]}
       />
-    </section>
-  );
-}
-
-/** The account's sign-in methods: each one's type, its address where it has one, and its state. */
-function Credentials({ account }: { readonly account: AdminSchemas.AdminUserDetail }) {
-  const { t } = useTranslator();
-  const time = useUtcTime();
-  const methodName = useMethodName();
-  return (
-    <section aria-labelledby="user-methods-heading" className="flex flex-col gap-3">
-      <Heading level={2} id="user-methods-heading">
-        {t('admin.users.methods')}
-      </Heading>
-      {account.credentials.length === 0 ? (
-        <Text>{t('admin.users.methods.empty')}</Text>
-      ) : (
-        <ul className="flex flex-col gap-2">
-          {account.credentials.map((credential) => (
-            <li
-              key={credential.id}
-              className="flex flex-col gap-0.5"
-              data-credential={credential.type}
-            >
-              <Text as="span" className="font-semibold">
-                {methodName(credential.type)}
-                {credential.identifier === null ? null : (
-                  <span className="font-normal break-all"> · {credential.identifier}</span>
-                )}
-              </Text>
-              <Text as="span" size="sm" tone="muted">
-                {[
-                  t('admin.users.method.added', { time: time(credential.createdAt) }),
-                  ...(credential.primary ? [t('admin.users.method.primary')] : []),
-                  ...(credential.disabled ? [t('admin.users.method.disabled')] : []),
-                ].join(' · ')}
-              </Text>
-            </li>
-          ))}
-        </ul>
-      )}
     </section>
   );
 }
