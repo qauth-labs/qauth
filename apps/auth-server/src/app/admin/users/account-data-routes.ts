@@ -21,6 +21,7 @@ import {
   recordAdminChange,
   requestAdminCaller,
 } from '../pipeline';
+import { lockedAccount } from './account-changes';
 import {
   adminUserConsentSchema,
   adminUserExportSchema,
@@ -34,7 +35,6 @@ import {
   requireAccount,
 } from './account-data';
 import { ACCOUNT_DATA_OPERATION_IDS } from './account-data-operations';
-import { lockedAccount } from './account-changes';
 import { changeOf } from './credential-routes';
 
 /**
