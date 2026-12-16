@@ -2744,6 +2744,41 @@ GRANT EXECUTE ON FUNCTION "user_invitations_redeem_reset"(uuid, uuid, uuid, bigi
 Nothing checks the grants at boot. Without them a set-up link fails with
 `500` and logs `permission denied`, and spends nothing.
 
+### Client secrets need migration 0102's grants
+
+A confidential client now holds one or two secrets, so it can move to a new
+one before the old one is retired
+([#606](https://github.com/qauth-labs/qauth/issues/606)). Migration 0102 adds
+the `oauth_client_secrets` table and copies into it the secret of every client
+that authenticates with one (`client_secret_basic` or `client_secret_post`);
+a client of another method gets no row. The token, introspection and
+revocation endpoints read a client's secrets from that table from this
+release. `oauth_clients.client_secret_hash` stays for now, and a trigger on
+`oauth_clients` keeps the table in step with it, so a node of the previous
+release authenticates a client as before during a rolling upgrade, and a
+secret it replaces replaces the client's secrets here.
+
+The migration reads `oauth_clients` once for the copy. The trigger and the
+table's foreign keys take a lock that holds back writes to `oauth_clients`,
+and to `realms`, until the migration run commits; reads go on. We have not
+measured the pause.
+
+A deployment whose migration runner grants the roles' database users
+([above](#each-role-can-connect-as-a-database-user-of-its-own)), or whose
+roles connect as the one user that owns the tables, needs nothing. One that
+applies the grants by hand applies, before the new version starts:
+
+```sql
+GRANT SELECT, INSERT, UPDATE, DELETE ON oauth_client_secrets TO <api_role>;
+GRANT SELECT, INSERT, UPDATE, DELETE ON oauth_client_secrets TO <admin_role>;
+```
+
+Nothing checks the grants at boot. Without them the `api` role cannot read a
+client's secrets: every request that authenticates a client with its secret,
+at the token, introspection and revocation endpoints, fails and logs
+`permission denied`, and so do the secret operations of the developer and
+admin APIs. The trigger runs as the table's owner and needs no grant.
+
 ### CIMD clients are read by draft `-03`
 
 QAuth now reads a client's metadata document by draft `-03` of the Client ID
