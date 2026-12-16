@@ -484,7 +484,7 @@ An operator or an admin enabled a disabled account again. The person signs in ag
 
 ### user.session_revoked v1-rc.0
 
-An operator's or an admin's action on an account ended one of its sessions, not the person's own sign-out: the operator tool disabled the account, an admin deleted it, or an admin removed credentials of an admin's account, and ended each session it held, a sign-up's or a reset's logout-only session included. One event per session ended, in the transaction that ended it.
+An operator's or an admin's action on an account ended one of its sessions, not the person's own sign-out: the operator tool disabled the account, an admin deleted it, or an admin removed credentials of an admin's account, and ended each session it held, a sign-up's or a reset's logout-only session included; or an admin ended one session of the account, or signed it out everywhere. One event per session ended, in the transaction that ended it.
 
 - Identifier: `urn:qauth:event:user.session_revoked:v1-rc.0`
 - Category: `admin` · Severity: `info` · Since: v0.2.4
@@ -492,10 +492,10 @@ An operator's or an admin's action on an account ended one of its sessions, not 
 - Schema: [user.session_revoked.v1-rc.0.json](/schemas/events/user.session_revoked.v1-rc.0.json)
 - Security type · SSF: `https://schemas.openid.net/secevent/caep/event-type/session-revoked` ([SSF events](/reference/ssf-events/))
 
-| Member   | Type                                                                                  | Required | Meaning                                                                                                                                                                                                         |
-| -------- | ------------------------------------------------------------------------------------- | -------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `sid`    | UUID                                                                                  | yes      | The session that ended: the `sid` its ID tokens carry (#549).                                                                                                                                                   |
-| `reason` | one of `account_disabled`, `account_deleted`, `credentials_removed`, or a later value | yes      | `account_disabled`: the account was disabled. `account_deleted`: an admin deleted the account. `credentials_removed`: an admin removed credentials of the account (#1320). The set may grow in a minor release. |
+| Member   | Type                                                                                                                       | Required | Meaning                                                                                                                                                                                                                                                                                                                                                                       |
+| -------- | -------------------------------------------------------------------------------------------------------------------------- | -------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `sid`    | UUID                                                                                                                       | yes      | The session that ended: the `sid` its ID tokens carry (#549).                                                                                                                                                                                                                                                                                                                 |
+| `reason` | one of `account_disabled`, `account_deleted`, `credentials_removed`, `admin_revoked`, `admin_signed_out`, or a later value | yes      | `account_disabled`: the account was disabled. `account_deleted`: an admin deleted the account. `credentials_removed`: an admin removed credentials of the account (#1320). `admin_revoked`: an admin ended this one session (#699). `admin_signed_out`: an admin signed the account out everywhere, ending every session it held (#699). The set may grow in a minor release. |
 
 ### user.upstream_linked v1-rc.0
 
@@ -876,7 +876,7 @@ Consent was not given: the user declined, or the request did not match what the 
 
 ### consent.revoked v1-rc.0
 
-A user withdrew a client's consent. QAuth revoked the refresh tokens the consent covered.
+A user withdrew a client's consent, or an admin revoked it (#699). QAuth revoked the refresh tokens the consent covered.
 
 - Identifier: `urn:qauth:event:consent.revoked:v1-rc.0`
 - Category: `user` · Severity: `info` · Since: v0.2.0
