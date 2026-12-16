@@ -29,10 +29,10 @@ frames:
   shell:
     title: Every signed-in page (the console's name, the sections, the realm selector, who is signed in and Sign out)
     menu: Sections
-    source: apps/admin-console/src/components/console-shell.tsx:46
+    source: apps/admin-console/src/components/console-shell.tsx:71
   bare:
     title: The console's name alone (the signed-out page and the error pages)
-    source: apps/admin-console/src/components/console-shell.tsx:63
+    source: apps/admin-console/src/components/console-shell.tsx:88
   realm:
     title: The realm's own pages, outside the console
 
@@ -115,13 +115,13 @@ entries:
     to: start
     how: menu
     label: Nav.overview
-    source: apps/admin-console/src/components/console-shell.tsx:88
+    source: apps/admin-console/src/components/console-shell.tsx:113
   - from: frame:shell
     to: serverInfo
     how: menu
     label: Nav.serverInfo
     when: operatorAdmin
-    source: apps/admin-console/src/components/console-shell.tsx:61
+    source: apps/admin-console/src/components/console-shell.tsx:86
   # The realm selector: the same page again, for the realm picked (?realm=<id>); the sections keep it picked.
   - from: start
     to: start
@@ -129,19 +129,19 @@ entries:
     label: Nav.switchRealm
     when: canPickRealm
     data: true
-    source: apps/admin-console/src/components/console-shell.tsx:73
+    source: apps/admin-console/src/components/console-shell.tsx:98
   - from: serverInfo
     to: serverInfo
     how: picker
     label: Nav.switchRealm
     when: canPickRealm
     data: true
-    source: apps/admin-console/src/components/console-shell.tsx:73
+    source: apps/admin-console/src/components/console-shell.tsx:98
   - from: frame:shell
     to: signOut
     how: user
     label: Nav.signOut
-    source: apps/admin-console/src/components/console-shell.tsx:137
+    source: apps/admin-console/src/components/console-shell.tsx:162
   - from: signOut
     to: realmEndSession
     how: auto
