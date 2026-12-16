@@ -130,25 +130,25 @@ states:
     description: >-
       admins.list on the realm the pages act on, 200 accounts at a time, and the realm's custom roles, which a grant
       may name; a refusal of the roles alone leaves the built-in roles to pick.
-    source: apps/admin-console/src/server/administration.ts:168
+    source: apps/admin-console/src/server/administration.ts:182
     invoke: { external: adminApi }
     on:
       DONE:
         target: listing
         say: 'the admin API answers the accounts'
-        source: apps/admin-console/src/server/administration.ts:180
+        source: apps/admin-console/src/server/administration.ts:194
       FAIL.signedOut:
         target: sign_in_required.session_ended
         say: 'the session ended, or the admin API refused its token with 401'
-        source: apps/admin-console/src/server/administration.ts:141
+        source: apps/admin-console/src/server/administration.ts:155
       FAIL.refused:
         target: admins_page.refused
         say: "it refuses the list with 403 for the admin's role or token, or 404 for a realm outside their grants"
-        source: apps/admin-console/src/server/administration.ts:143
+        source: apps/admin-console/src/server/administration.ts:157
       FAIL.failed:
         target: admins_page.failed
         say: 'any other refusal or failure, logged by what it is'
-        source: apps/admin-console/src/server/administration.ts:144
+        source: apps/admin-console/src/server/administration.ts:158
 
   listing:
     title: Show the realm's admins
@@ -183,16 +183,16 @@ states:
       not offered. On the operator realm, where it applies: this realm, another realm or every realm; a custom role
       applies only to its own realm, and account-closer never to every realm. A realm-local admin's grant applies to
       their own realm. Adding an admin also asks how long the enrolment link lives, 1 to 1440 minutes, 60 by default.
-    source: apps/admin-console/src/components/administration.tsx:334
+    source: apps/admin-console/src/components/administration.tsx:340
     on:
       REVIEW:
         target: reviewing
         say: 'the admin presses Review the change'
-        source: apps/admin-console/src/components/administration.tsx:418
+        source: apps/admin-console/src/components/administration.tsx:424
       CANCEL:
         target: listing
         say: 'the admin presses Cancel: nothing is sent'
-        source: apps/admin-console/src/components/administration.tsx:421
+        source: apps/admin-console/src/components/administration.tsx:427
 
   reviewing:
     title: Review the change before saving it
@@ -201,51 +201,51 @@ states:
       change. Adding: the new account, its role and where it applies, and how long its link lives. Granting: the
       account's roles before and after. Removing: the account's roles before and after. Deleting: the account. Each
       is a security operation of the admin API, so the page says it needs the step-up.
-    source: apps/admin-console/src/components/administration.tsx:97
+    source: apps/admin-console/src/components/administration.tsx:101
     on:
       SAVE:
         target: steppingUp
         say: 'the admin presses Save changes: the step-up dialog opens, and its Continue files the approval'
-        source: apps/admin-console/src/components/administration.tsx:140
+        source: apps/admin-console/src/components/administration.tsx:145
       CANCEL:
         target: listing
         say: 'the admin presses Back to editing: nothing is sent'
-        source: apps/admin-console/src/components/administration.tsx:141
+        source: apps/admin-console/src/components/administration.tsx:146
 
   steppingUp:
     title: Run the change through the step-up
     description: >-
       The page's security operation (useSecurityOperation) posts the change to the console's step-up function, which
       files its approval; the admin approves it with a passkey on the approval page, and the change runs once.
-    source: apps/admin-console/src/components/administration.tsx:125
+    source: apps/admin-console/src/components/administration.tsx:130
     invoke: { external: stepUpFunction }
     on:
       DONE:
         target: choosingOutcome
         say: 'the change ran: the step-up function answers the admin API answer'
-        source: apps/admin-console/src/components/administration.tsx:121
+        source: apps/admin-console/src/components/administration.tsx:126
       FAIL.notRun:
         target: notMade
         say: >-
           the approval is declined, withdrawn, expired or used, the admin API refuses the change, the sign-in is older
           than five minutes, or the session ended
-        source: apps/admin-console/src/components/administration.tsx:145
+        source: apps/admin-console/src/components/administration.tsx:151
 
   notMade:
     title: Say the change was not made
     description: >-
       Under the diff, what the step-up answered: the approval closed, the refusal with its code and trace id, a link
       to sign in again, or that the session ended. Nothing changed, and the diff stays.
-    source: apps/admin-console/src/components/administration.tsx:145
+    source: apps/admin-console/src/components/administration.tsx:151
     on:
       SAVE:
         target: steppingUp
         say: 'the admin presses Save changes again'
-        source: apps/admin-console/src/components/administration.tsx:140
+        source: apps/admin-console/src/components/administration.tsx:145
       CANCEL:
         target: listing
         say: 'the admin goes back'
-        source: apps/admin-console/src/components/administration.tsx:141
+        source: apps/admin-console/src/components/administration.tsx:146
 
   choosingOutcome:
     title: Say what the change did
@@ -360,7 +360,7 @@ states:
   sign_in_required.session_ended:
     type: final
     title: Send a browser whose session ended to the signed-out page
-    source: apps/admin-console/src/server/administration.ts:141
+    source: apps/admin-console/src/server/administration.ts:155
     response:
       status: 307
       headers:
@@ -375,4 +375,4 @@ assertions:
   - id: a-change-only-through-the-step-up
     never: "state in ['added', 'granted', 'removed', 'removedLast', 'deleted'] and change == 'none'"
     say: 'Every outcome is of a change the admin chose, reviewed and ran through the step-up'
-    source: apps/admin-console/src/components/administration.tsx:121
+    source: apps/admin-console/src/components/administration.tsx:126

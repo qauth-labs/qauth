@@ -103,7 +103,7 @@ nodes:
     - service_accounts_page.operator_only
     - service_accounts_page.refused
     - service_accounts_page.failed
-    source: apps/admin-console/src/components/administration.tsx:454
+    source: apps/admin-console/src/components/administration.tsx:460
 
   body:
     type: text
@@ -148,7 +148,7 @@ nodes:
     tone: info
     text: { key: ServiceAccounts.refused }
     in: [service_accounts_page.refused]
-    source: apps/admin-console/src/components/administration.tsx:160
+    source: apps/admin-console/src/components/administration.tsx:166
 
   failedAlert:
     type: alert
@@ -157,7 +157,7 @@ nodes:
     tone: danger
     text: { oneOf: [ServiceAccounts.failedWithTrace, ServiceAccounts.failed] }
     in: [service_accounts_page.failed]
-    source: apps/admin-console/src/components/administration.tsx:162
+    source: apps/admin-console/src/components/administration.tsx:168
 
   # A change's outcome.
 
@@ -177,7 +177,7 @@ nodes:
           ServiceAccounts.issuersSaved,
         ]
     in: [created, granted, toggled, deleted, issuersSaved]
-    source: apps/admin-console/src/components/administration.tsx:437
+    source: apps/admin-console/src/components/administration.tsx:443
 
   # Why the preview of a workload issuer change could not be had.
 
@@ -208,7 +208,7 @@ nodes:
           ServiceAccounts.removeIssuerReview,
         ]
     in: [reviewing, steppingUp, notMade]
-    source: apps/admin-console/src/components/administration.tsx:133
+    source: apps/admin-console/src/components/administration.tsx:138
 
   changesTable:
     type: list
@@ -256,7 +256,7 @@ nodes:
           ServiceAccounts.signedOut,
         ]
     in: [notMade]
-    source: apps/admin-console/src/components/administration.tsx:145
+    source: apps/admin-console/src/components/administration.tsx:151
 
   # A new service account.
 
@@ -371,7 +371,7 @@ nodes:
     text: { key: ServiceAccounts.role }
     value: { literal: viewer }
     in: [choosingGrant]
-    source: apps/admin-console/src/components/administration.tsx:400
+    source: apps/admin-console/src/components/administration.tsx:406
 
   targetSelect:
     type: field
@@ -380,7 +380,7 @@ nodes:
     text: { key: ServiceAccounts.target }
     value: { key: ServiceAccounts.thisRealm, params: { realm: realm } }
     in: [choosingGrant]
-    source: apps/admin-console/src/components/administration.tsx:409
+    source: apps/admin-console/src/components/administration.tsx:415
 
   grantReviewButton:
     type: action
@@ -391,7 +391,7 @@ nodes:
     text: { key: ServiceAccounts.review }
     emits: REVIEW
     in: [choosingGrant]
-    source: apps/admin-console/src/components/administration.tsx:418
+    source: apps/admin-console/src/components/administration.tsx:424
 
   grantCancel:
     type: action
@@ -402,7 +402,7 @@ nodes:
     text: { key: ServiceAccounts.cancel }
     emits: CANCEL
     in: [choosingGrant]
-    source: apps/admin-console/src/components/administration.tsx:421
+    source: apps/admin-console/src/components/administration.tsx:427
 
   # A new workload issuer; while its preview is on its way, Review shows it is busy and Cancel waits.
 

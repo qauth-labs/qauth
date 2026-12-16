@@ -122,6 +122,12 @@ API, so the page describes each change itself and takes its class from the admin
 a change of the workload issuers shows the admin API's own preview, and its save names the ETag
 the preview read, so a realm changed since is refused, never overwritten.
 
+- While a change runs or waits for its approval, Back to editing stays disabled and the
+  approval's notice, with its link, stays under the diff once the dialog is closed: the change can
+  still run, and its answer (a new admin's enrolment link) is shown only while its review is there.
+- Edit permissions loads the page again (`?edit=<role id>`), so the role editor and its diff start
+  from the role as the admin API holds it now: an edit sends the role's whole permission list, and
+  the admin API answers no single role's ETag to send in place of `*`.
 - From when an admin may approve (`approvesFrom`: 7 days after it was added or given a role) is
   shown in words and in UTC, so the server and the browser agree on it.
 - A new admin's enrolment link is in the change's answer alone: the page shows it once, in the

@@ -43,7 +43,7 @@ scope:
     - "the admin API's own checks (#1320): a client_id in use, a private key member, a JWKS URL it refuses, a
       workload issuer entry's form, at most 20 entries, and the ETag of the policies"
     - 'the exchange of a CI token for an admin token, which the workload issuers allow (flows/admin/* of the API)'
-    - 'the next page of the service accounts, a link to the same page with the cursor the admin API answered'
+    - 'the service accounts past the first 200: the page shows the first page of the list'
 
 context:
   pageRealm:
@@ -153,12 +153,12 @@ states:
   choosingCall:
     title: Decide whether to ask for the service accounts
     description: 'Service accounts live in the operator realm: the loader asks for them only when the pages act on it.'
-    source: apps/admin-console/src/server/administration.ts:226
+    source: apps/admin-console/src/server/administration.ts:241
     always:
       - guard: notOperatorRealm
         target: service_accounts_page.operator_only
         say: 'another realm: no call is made'
-        source: apps/admin-console/src/server/administration.ts:228
+        source: apps/admin-console/src/server/administration.ts:243
       - target: readingAccounts
         say: 'the operator realm'
 
@@ -168,25 +168,25 @@ states:
       serviceAccounts.list, 200 at a time; then, side by side, the grants of each account from admins.list (up to ten
       pages), the realm's policies for its workload issuers (realms.get) and its custom roles. A refusal of any of the
       three leaves its part unknown and says so; the list itself must be read.
-    source: apps/admin-console/src/server/administration.ts:234
+    source: apps/admin-console/src/server/administration.ts:249
     invoke: { external: adminApi }
     on:
       DONE:
         target: listing
         say: 'the admin API answers the service accounts'
-        source: apps/admin-console/src/server/administration.ts:262
+        source: apps/admin-console/src/server/administration.ts:277
       FAIL.signedOut:
         target: sign_in_required.session_ended
         say: 'the session ended, or the admin API refused its token with 401'
-        source: apps/admin-console/src/server/administration.ts:141
+        source: apps/admin-console/src/server/administration.ts:155
       FAIL.refused:
         target: service_accounts_page.refused
         say: "it refuses the list with 403 for the admin's role or token, or 404 for a realm outside their grants"
-        source: apps/admin-console/src/server/administration.ts:143
+        source: apps/admin-console/src/server/administration.ts:157
       FAIL.failed:
         target: service_accounts_page.failed
         say: 'any other refusal or failure, logged by what it is'
-        source: apps/admin-console/src/server/administration.ts:144
+        source: apps/admin-console/src/server/administration.ts:158
 
   listing:
     title: Show the service accounts and the workload issuers
@@ -286,16 +286,16 @@ states:
     description: >-
       The grant form the admins page uses: a built-in or custom role, and where it applies. The grant is made on the
       service account's own account (its userId).
-    source: apps/admin-console/src/components/administration.tsx:334
+    source: apps/admin-console/src/components/administration.tsx:340
     on:
       REVIEW:
         target: reviewing
         say: 'the admin presses Review the change'
-        source: apps/admin-console/src/components/administration.tsx:418
+        source: apps/admin-console/src/components/administration.tsx:424
       CANCEL:
         target: listing
         say: 'the admin presses Cancel'
-        source: apps/admin-console/src/components/administration.tsx:421
+        source: apps/admin-console/src/components/administration.tsx:427
 
   # The workload issuers.
 
@@ -440,49 +440,49 @@ states:
       URL. Granting: the account's roles before and after. Disabling or enabling: its state. Deleting: the account.
       The workload issuers: the admin API's own preview, its row the list before and after, and the save names the
       ETag the preview read. Each is a security operation, so the page says it needs the step-up.
-    source: apps/admin-console/src/components/administration.tsx:97
+    source: apps/admin-console/src/components/administration.tsx:101
     on:
       SAVE:
         target: steppingUp
         say: 'the admin presses Save changes: the step-up dialog opens, and its Continue files the approval'
-        source: apps/admin-console/src/components/administration.tsx:140
+        source: apps/admin-console/src/components/administration.tsx:145
       CANCEL:
         target: listing
         say: 'the admin presses Back to editing: nothing is sent'
-        source: apps/admin-console/src/components/administration.tsx:141
+        source: apps/admin-console/src/components/administration.tsx:146
 
   steppingUp:
     title: Run the change through the step-up
     description: >-
       The page's security operation posts the change to the console's step-up function, which files its approval; the
       admin approves it with a passkey on the approval page, and the change runs once.
-    source: apps/admin-console/src/components/administration.tsx:125
+    source: apps/admin-console/src/components/administration.tsx:130
     invoke: { external: stepUpFunction }
     on:
       DONE:
         target: choosingOutcome
         say: "the change ran: the step-up function answers the admin API's answer"
-        source: apps/admin-console/src/components/administration.tsx:121
+        source: apps/admin-console/src/components/administration.tsx:126
       FAIL.notRun:
         target: notMade
         say: >-
           the approval closed, the admin API refused the change (a realm's policies changed since the preview answer
           412), the sign-in is older than five minutes, or the session ended
-        source: apps/admin-console/src/components/administration.tsx:145
+        source: apps/admin-console/src/components/administration.tsx:151
 
   notMade:
     title: Say the change was not made
     description: 'Under the diff, what the step-up answered. Nothing changed, and the diff stays.'
-    source: apps/admin-console/src/components/administration.tsx:145
+    source: apps/admin-console/src/components/administration.tsx:151
     on:
       SAVE:
         target: steppingUp
         say: 'the admin presses Save changes again'
-        source: apps/admin-console/src/components/administration.tsx:140
+        source: apps/admin-console/src/components/administration.tsx:145
       CANCEL:
         target: listing
         say: 'the admin goes back'
-        source: apps/admin-console/src/components/administration.tsx:141
+        source: apps/admin-console/src/components/administration.tsx:146
 
   choosingOutcome:
     title: Say what the change did
@@ -591,7 +591,7 @@ states:
   sign_in_required.session_ended:
     type: final
     title: Send a browser whose session ended to the signed-out page
-    source: apps/admin-console/src/server/administration.ts:141
+    source: apps/admin-console/src/server/administration.ts:155
     response:
       status: 307
       headers:
@@ -602,7 +602,7 @@ assertions:
   - id: no-call-outside-the-operator-realm
     never: "state == 'readingAccounts' and pageRealm == 'other'"
     say: 'The console asks the admin API for service accounts only on the operator realm'
-    source: apps/admin-console/src/server/administration.ts:228
+    source: apps/admin-console/src/server/administration.ts:243
   - id: private-keys-never-sent
     never: "state in ['reviewing', 'steppingUp'] and change == 'create' and entry != 'valid'"
     say: 'A key set that holds a private key, or any entry the page refuses, is never sent'
