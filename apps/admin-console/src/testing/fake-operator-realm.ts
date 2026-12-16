@@ -10,9 +10,14 @@
  * - The admin API: `realms.get`, `realms.list`, `serverInfo.get`, the
  *   security operation `clients.create`, which answers `403
  *   approval_required` until an approval it names is approved, and
- *   `approvals.create` and `approvals.get`. Every call must carry the
- *   DPoP-bound token and a proof of its key (RFC 9449 §7); a call without
- *   one is answered `401`.
+ *   `approvals.create` and `approvals.get`; and the administration of
+ *   admins, admin roles, service accounts and workload issuers
+ *   (`fake-administration.ts`, #679), whose every change is a security
+ *   operation too. Every call must carry the DPoP-bound token and a proof of
+ *   its key (RFC 9449 §7); a call without one is answered `401`.
+ * - The approval page an approval links to: a form whose one button
+ *   approves it, as the realm's page does once the admin's passkey answered
+ *   (the passkey ceremony is the ceremony app's, tested in its own suite).
  *
  * It records every request it is sent. {@link FakeOperatorRealm.handle}
  * answers a `Request`, so `checks/serve.mts` serves it over HTTP with Node
@@ -31,6 +36,8 @@ import {
   jwtVerify,
   SignJWT,
 } from 'jose';
+
+import { createFakeAdministration } from './fake-administration.ts';
 
 /** The id of the operator realm the fake serves. */
 export const OPERATOR_REALM_ID = '0b9c4f6e-6c3e-4c84-9d0e-5f3b7d2a1c01';
@@ -59,6 +66,8 @@ interface FakeApproval {
   readonly id: string;
   readonly realmId: string;
   readonly operation: string;
+  /** The path parameters it names, other than the realm. */
+  readonly params: Readonly<Record<string, string>>;
   readonly body: unknown;
   status: 'pending' | 'approved' | 'denied' | 'cancelled' | 'consumed' | 'expired';
   readonly createdAt: string;
@@ -121,6 +130,8 @@ export interface FakeOperatorRealm {
   readonly approvals: () => readonly { readonly id: string; readonly status: string }[];
   /** The clients `clients.create` made: an operation runs only once approved. */
   readonly createdClients: () => readonly unknown[];
+  /** The admin accounts of `realmId`, as `admins.list` would show them and those with no grant. */
+  readonly adminAccounts: (realmId: string) => readonly unknown[];
   /** Sign `subject` in at the next sign-ins, as another admin of the realm. */
   signInAs(subject: string): void;
   /** Make the admin's sign-in older than five minutes, as a security operation refuses. */
@@ -211,6 +222,12 @@ export async function createFakeOperatorRealm(
   let adminFailure: (AdminFailureOptions & { readonly detail: string }) | undefined;
   let signInAge = 0;
   let counter = 0;
+  const administration = createFakeAdministration({
+    operatorRealmId: OPERATOR_REALM_ID,
+    tenantRealmId: TENANT_REALM_ID,
+    adminSubject: ADMIN_SUBJECT,
+    issuer,
+  });
 
   const realms = [
     {
@@ -234,8 +251,12 @@ export async function createFakeOperatorRealm(
     sandboxOf: null,
     sandbox: null,
     policySchemaVersion: '1',
-    policies: {},
   }));
+  /** A realm as the admin API represents it, its policies as they stand. */
+  const realmOf = (realm: (typeof realms)[number]) => ({
+    ...realm,
+    policies: administration.policiesOf(realm.id),
+  });
 
   /** Whether the token request carries a valid assertion of the console's key. */
   async function clientAuthenticated(body: URLSearchParams): Promise<boolean> {
@@ -431,14 +452,14 @@ export async function createFakeOperatorRealm(
     const route = `${request.method} ${rest.join('/')}`;
     if (adminFailure !== undefined && adminFailure.route === route) return failed(adminFailure);
     if (route === 'GET ') {
-      return json(
-        200,
-        realms.find((realm) => realm.id === pathRealm)
-      );
+      const realm = realms.find((candidate) => candidate.id === pathRealm);
+      return json(200, realm === undefined ? undefined : realmOf(realm), {
+        etag: administration.etagOf(pathRealm as string),
+      });
     }
     if (route === 'GET realms') {
       const items = operator ? realms : realms.filter((realm) => realm.id === realmId);
-      return json(200, { items, nextCursor: null });
+      return json(200, { items: items.map(realmOf), nextCursor: null });
     }
     if (route === 'GET server-info') {
       if (!operator) return problem(403, 'forbidden', 'Forbidden');
@@ -477,18 +498,55 @@ export async function createFakeOperatorRealm(
       return json(200, approvalBody(approval));
     }
     if (route === 'POST clients') {
-      return securityOperation(request, held, pathRealm as string, 'clients.create', text);
+      return securityOperation(
+        request,
+        held,
+        pathRealm as string,
+        'clients.create',
+        text,
+        {},
+        () => {
+          const created = { id: crypto.randomUUID(), ...(JSON.parse(text) as object) };
+          createdClients.push(created);
+          return json(201, created);
+        }
+      );
     }
-    return problem(404, 'not_found', 'Not Found');
+    let body: unknown;
+    try {
+      body = text === '' ? undefined : JSON.parse(text);
+    } catch {
+      return problem(400, 'invalid_request', 'Bad Request');
+    }
+    const handled = administration.route(
+      request.method,
+      rest,
+      pathRealm as string,
+      body,
+      request.headers
+    );
+    if (handled === undefined) return problem(404, 'not_found', 'Not Found');
+    if (!handled.security) return handled.run();
+    return securityOperation(
+      request,
+      held,
+      pathRealm as string,
+      handled.operation,
+      text,
+      handled.params,
+      handled.run
+    );
   }
 
-  /** A security operation: the approval it names, approved, lets it run once. */
+  /** A security operation: the approval it names, approved, lets `run` run once. */
   function securityOperation(
     request: Request,
     held: IssuedToken,
     pathRealm: string,
     operation: string,
-    text: string
+    text: string,
+    params: Readonly<Record<string, string>>,
+    run: () => Response
   ): Response {
     if (Math.floor(Date.now() / 1000) - held.authTime > 300) {
       return problem(401, 'insufficient_user_authentication', 'Unauthorized');
@@ -501,24 +559,28 @@ export async function createFakeOperatorRealm(
     if (
       approval.realmId !== pathRealm ||
       approval.operation !== operation ||
+      JSON.stringify(approval.params) !== JSON.stringify(params) ||
       JSON.stringify(approval.body) !== JSON.stringify(text === '' ? undefined : JSON.parse(text))
     ) {
       return problem(403, 'approval_mismatch', 'Approval mismatch');
     }
     approval.status = 'consumed';
-    const created = { id: crypto.randomUUID(), ...(JSON.parse(text) as object) };
-    createdClients.push(created);
-    return json(201, created);
+    return run();
   }
 
   function fileApproval(pathRealm: string, text: string): Response {
-    const body = JSON.parse(text) as { operation: string; body?: unknown };
+    const body = JSON.parse(text) as {
+      operation: string;
+      params?: Record<string, string>;
+      body?: unknown;
+    };
     const id = crypto.randomUUID();
     const now = Date.now();
     const approval: FakeApproval = {
       id,
       realmId: pathRealm,
       operation: body.operation,
+      params: body.params ?? {},
       body: body.body,
       status: 'pending',
       createdAt: new Date(now).toISOString(),
@@ -536,7 +598,7 @@ export async function createFakeOperatorRealm(
       status: approval.status,
       operation: approval.operation,
       method: 'POST',
-      params: {},
+      params: approval.params,
       query: {},
       reason: null,
       requester: { kind: 'human', realmId, accountId: ADMIN_SUBJECT },
@@ -548,11 +610,38 @@ export async function createFakeOperatorRealm(
       approvalUrl: `${issuer}/approvals/${approval.realmId}/${approval.id}`,
       display:
         approval.status === 'pending'
-          ? { operation: approval.operation, title: 'Create a client', fields: [], reason: null }
+          ? { operation: approval.operation, title: titleOf(approval), fields: [], reason: null }
           : null,
       twoAdmin,
       eligibleApprovers: options.eligibleApprovers ?? 1,
     };
+  }
+
+  /** What the approval page calls the approval's operation. */
+  function titleOf(approval: FakeApproval): string {
+    return administration.titleOf(approval.operation) ?? 'Create a client';
+  }
+
+  /**
+   * The approval page at `approvalUrl`: a form whose one button approves the
+   * approval, as the realm's page does once the admin's passkey answered.
+   */
+  function approvalPage(request: Request, approvalId: string): Response {
+    const approval = approvals.get(approvalId);
+    if (approval === undefined) return new Response('not found', { status: 404 });
+    if (request.method === 'POST' && approval.status === 'pending') approval.status = 'approved';
+    const title = titleOf(approval)
+      .replaceAll('&', '&amp;')
+      .replaceAll('<', '&lt;')
+      .replaceAll('>', '&gt;');
+    const body =
+      approval.status === 'pending'
+        ? `<p>Approve this request with your passkey.</p><form method="post"><button type="submit">Approve with a passkey</button></form>`
+        : `<p role="status">This request is ${approval.status}. You may close this page.</p>`;
+    return new Response(
+      `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>${title}</title></head><body><main><h1>${title}</h1>${body}</main></body></html>`,
+      { status: 200, headers: { 'content-type': 'text/html; charset=utf-8' } }
+    );
   }
 
   async function handle(request: Request): Promise<Response> {
@@ -569,6 +658,12 @@ export async function createFakeOperatorRealm(
       return admin(request, text);
     }
     if (href === `${issuer}/.well-known/openid-configuration`) return json(200, metadata);
+    if (href.startsWith(`${issuer}/approvals/`)) {
+      const [, approvalId] = href.slice(`${issuer}/approvals/`.length).split('/');
+      if (approvalId !== undefined && (request.method === 'GET' || request.method === 'POST')) {
+        return approvalPage(request, approvalId);
+      }
+    }
     if (href === metadata.jwks_uri) return json(200, { keys: [signingJwk] });
     if (href === metadata.authorization_endpoint && request.method === 'GET') {
       return new Response(null, { status: 302, headers: { location: authorize(request.url) } });
@@ -606,6 +701,7 @@ export async function createFakeOperatorRealm(
     },
     approvals: () => [...approvals.values()].map(({ id, status }) => ({ id, status })),
     createdClients: () => [...createdClients],
+    adminAccounts: (id) => administration.accounts(id),
     issuedTokens: () => [...issued],
     signInAs(subject) {
       nextSubject = subject;
