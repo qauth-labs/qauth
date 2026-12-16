@@ -4,6 +4,7 @@ import {
   type AdminOperationId,
   AdminResponseError,
   type AdminResult,
+  type AdminSchemas,
   AdminTokenError,
   ApprovalError,
   type FiledApproval,
@@ -38,6 +39,11 @@ import { LOGIN_PATH } from './console-auth';
  * A security call whose sign-in is older than 5 minutes is refused `401
  * insufficient_user_authentication`: the function answers `signInAgain`,
  * the sign-in that asks the realm for the passkey again.
+ *
+ * Before the start, `preview` asks the admin API what a security operation
+ * would change, for the diff the page shows before the step-up (#679,
+ * ADR-020 §5 criterion 1): only an operation {@link PREVIEW_OPERATIONS} names,
+ * through its preview operation, which changes nothing.
  */
 
 /** How long an approval lives, and a waiting request with it. */
@@ -54,6 +60,16 @@ const MAX_WAITING = 1_000;
 
 /** The most requests one admin keeps waiting; past it, a start is refused, not another's dropped. */
 export const MAX_WAITING_PER_ADMIN = 20;
+
+/**
+ * The preview operation of each security operation whose change the admin
+ * API previews (#589): the page shows its answer, the diff, before the
+ * step-up. Nothing else is previewed, so `preview` is no way to call any
+ * other operation of the admin API.
+ */
+export const PREVIEW_OPERATIONS: Readonly<Record<string, AdminOperationId>> = Object.freeze({
+  'realms.policies.update': 'realms.policies.preview',
+});
 
 /** The request of an operation, as the browser sends it: what the admin SDK's `call` takes. */
 export interface OperationRequestInput {
@@ -73,6 +89,24 @@ export type StepUpInput =
       readonly reason?: string;
     }
   | { readonly action: 'continue'; readonly approvalId: string };
+
+/** What the browser asks the function before it starts a security operation: its preview. */
+export interface PreviewInput {
+  readonly action: 'preview';
+  /** The security operation whose change is previewed, such as `realms.policies.update`. */
+  readonly operation: string;
+  /** Its request: the path and the body the start will send. */
+  readonly request: OperationRequestInput;
+}
+
+/** What `preview` answers. */
+export type PreviewResult =
+  | {
+      readonly kind: 'preview';
+      /** The admin API's preview: each change, its class, and what the save needs, with the ETag the save names. */
+      readonly preview: AdminSchemas.AdminChangePreview;
+    }
+  | Extract<StepUpResult, { readonly kind: 'refused' | 'signedOut' | 'signInAgain' }>;
 
 /** The approval a security operation waits for, as the console shows it. */
 export interface ApprovalView {
@@ -128,6 +162,31 @@ interface Waiting {
   readonly until: number;
 }
 
+/** Whether `record` is an object of strings alone. */
+function isStrings(record: unknown): record is Record<string, string> {
+  return (
+    typeof record === 'object' &&
+    record !== null &&
+    !Array.isArray(record) &&
+    Object.values(record).every((entry) => typeof entry === 'string')
+  );
+}
+
+/**
+ * A preview request, checked: an operation {@link PREVIEW_OPERATIONS} names,
+ * a path with the realm, and a body; `undefined` for anything else.
+ */
+export function previewInputOf(value: unknown): PreviewInput | undefined {
+  if (typeof value !== 'object' || value === null) return undefined;
+  const { action, operation, request } = value as Record<string, unknown>;
+  if (action !== 'preview' || typeof operation !== 'string') return undefined;
+  if (!Object.hasOwn(PREVIEW_OPERATIONS, operation)) return undefined;
+  if (typeof request !== 'object' || request === null) return undefined;
+  const { path, body } = request as Record<string, unknown>;
+  if (!isStrings(path) || typeof path['realmId'] !== 'string') return undefined;
+  return { action, operation, request: { path, ...(body === undefined ? {} : { body }) } };
+}
+
 /** The input the function takes, checked: `undefined` for anything else. */
 export function stepUpInputOf(value: unknown): StepUpInput | undefined {
   if (typeof value !== 'object' || value === null) return undefined;
@@ -149,13 +208,8 @@ export function stepUpInputOf(value: unknown): StepUpInput | undefined {
   if (reason !== undefined && (typeof reason !== 'string' || reason.length > 500)) return undefined;
   if (typeof request !== 'object' || request === null) return undefined;
   const { path, query, headers, body } = request as Record<string, unknown>;
-  const strings = (record: unknown): record is Record<string, string> =>
-    typeof record === 'object' &&
-    record !== null &&
-    !Array.isArray(record) &&
-    Object.values(record).every((entry) => typeof entry === 'string');
-  if (!strings(path) || typeof path['realmId'] !== 'string') return undefined;
-  if (headers !== undefined && !strings(headers)) return undefined;
+  if (!isStrings(path) || typeof path['realmId'] !== 'string') return undefined;
+  if (headers !== undefined && !isStrings(headers)) return undefined;
   if (
     query !== undefined &&
     (typeof query !== 'object' || query === null || Array.isArray(query))
@@ -237,6 +291,11 @@ export interface StepUp {
     input: StepUpInput,
     returnTo: string
   ): Promise<StepUpResult>;
+  /**
+   * Ask the admin API what `input`'s operation would change, through its
+   * preview operation: nothing runs and nothing waits. `returnTo` as for `run`.
+   */
+  preview(admin: AdminClient, input: PreviewInput, returnTo: string): Promise<PreviewResult>;
 }
 
 export interface StepUpOptions {
@@ -387,7 +446,46 @@ export function createStepUp(options: StepUpOptions = {}): StepUp {
     }
   }
 
+  async function preview(admin: AdminClient, input: PreviewInput): Promise<PreviewResult> {
+    const operation = PREVIEW_OPERATIONS[input.operation];
+    if (operation === undefined) {
+      return { kind: 'refused', status: 400, code: 'not_previewable' };
+    }
+    let outcome: AdminResult<unknown> | PendingApproval<unknown>;
+    try {
+      outcome = (await admin.call(
+        operation,
+        input.request as unknown as OperationRequest<typeof operation>
+      )) as AdminResult<unknown> | PendingApproval<unknown>;
+    } catch (error) {
+      if (error instanceof TypeError && REQUEST_ERRORS.test(error.message)) {
+        return { kind: 'refused', status: 400, code: 'bad_request' };
+      }
+      throw error;
+    }
+    // A preview changes nothing, so the admin API never asks for its approval.
+    if (outcome.kind !== 'done') return { kind: 'refused', status: 502, code: 'bad_response' };
+    return { kind: 'preview', preview: outcome.data as AdminSchemas.AdminChangePreview };
+  }
+
   return {
+    async preview(admin, input, returnTo) {
+      try {
+        return await preview(admin, input);
+      } catch (error) {
+        const refusal = refusalOf(error, returnTo);
+        if (refusal === undefined) throw error;
+        switch (refusal.kind) {
+          case 'refused':
+          case 'signedOut':
+          case 'signInAgain':
+            return refusal;
+          default:
+            // An approval never closes on a preview, which files none.
+            return { kind: 'refused', status: 502, code: 'bad_response' };
+        }
+      }
+    },
     async run(admin, owner, input, returnTo) {
       try {
         return input.action === 'start'

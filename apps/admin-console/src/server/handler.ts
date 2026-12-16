@@ -16,7 +16,7 @@ import { newNonce, withHeaders, withSecurityHeaders } from './headers';
 import { consoleLogger, type Logger } from './log';
 import { runInRequest } from './request-context';
 import { createSignInLimit, type SignInLimit } from './sign-in-limit';
-import { createStepUp, type StepUp, stepUpInputOf } from './step-up';
+import { createStepUp, previewInputOf, type StepUp, stepUpInputOf } from './step-up';
 
 /** Where the client build's files are served: each one named by a hash of its content. */
 export const ASSET_PREFIX = '/assets/';
@@ -176,7 +176,8 @@ const plain = (status: number, body: string, headers: Record<string, string> = {
  *    console's own pages (`Origin`) and carry the session's check value.
  * 7. `POST /actions/step-up`, the step-up function (`step-up.ts`): JSON of
  *    64 KiB at most, from the console's own pages, with the session's check
- *    value; it answers JSON.
+ *    value; it answers JSON. It starts and continues a security operation,
+ *    and previews the change of one whose preview the admin API offers.
  * 8. Everything else is a page: `render` answers it, `no-store`. A signed-in
  *    page redirects to the signed-out page while the request has no session.
  *    A page that fails gets a `500` error page and a log line.
@@ -374,11 +375,26 @@ export function createConsoleHandler(
     if (!isCsrfValue(auth.settings.sessionSecret, admin.session.id, csrf)) {
       return json(403, { kind: 'refused', status: 403, code: 'forbidden' });
     }
+    // The page sends its own path: it sends no Referer (`Referrer-Policy: no-referrer`).
+    const returnTo = returnPathOf((body as Record<string, unknown>)['returnTo']);
+    if ((body as Record<string, unknown>)['action'] === 'preview') {
+      const previewInput = previewInputOf(body);
+      if (previewInput === undefined) {
+        return json(400, { kind: 'refused', status: 400, code: 'bad_request' });
+      }
+      try {
+        return json(200, await stepUp.preview(admin.admin, previewInput, returnTo));
+      } catch (error) {
+        log('error', 'a preview could not reach the admin API', {
+          traceId,
+          error: error instanceof Error ? error.name : 'a non-error value',
+        });
+        return json(200, { kind: 'refused', status: 502, code: 'admin_api_unavailable' });
+      }
+    }
     const input = stepUpInputOf(body);
     if (input === undefined)
       return json(400, { kind: 'refused', status: 400, code: 'bad_request' });
-    // The page sends its own path: it sends no Referer (`Referrer-Policy: no-referrer`).
-    const returnTo = returnPathOf((body as Record<string, unknown>)['returnTo']);
     let result: Awaited<ReturnType<StepUp['run']>>;
     try {
       // The request is the admin's, whichever of their sessions continues it.
