@@ -89,10 +89,10 @@ states:
     on:
       ADD:
         target: preauthorizingAddition
-        say: 'an admin sends POST /admin/v1-rc.0/realms/{realmId}/hosts with a host'
+        say: 'an admin sends POST /admin/v1-rc.0/realms/:realmId/hosts with a host'
       REMOVE:
         target: preauthorizingRemoval
-        say: 'an admin sends DELETE /admin/v1-rc.0/realms/{realmId}/hosts/{host}'
+        say: 'an admin sends DELETE /admin/v1-rc.0/realms/:realmId/hosts/:host'
 
   preauthorizingAddition:
     title: Check the permission of the addition

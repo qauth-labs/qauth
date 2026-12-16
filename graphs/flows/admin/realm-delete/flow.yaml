@@ -121,7 +121,7 @@ states:
     on:
       DELETE:
         target: checkingIfMatch
-        say: 'an admin sends DELETE /admin/v1-rc.0/realms/{realmId}'
+        say: 'an admin sends DELETE /admin/v1-rc.0/realms/:realmId'
 
   checkingIfMatch:
     title: Check that the request names the state it was written against

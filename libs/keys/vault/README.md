@@ -100,6 +100,18 @@ a schedule the same way. The key check reads every version from `min_decryption_
 reads at most 1 MiB, some tens of thousands of versions: with a short `auto_rotate_period`, raise
 `min_decryption_version` once the rows are re-wrapped, so the key's settings stay small.
 
+If `min_decryption_version` was raised before the rows were re-wrapped, the KEK rotation refuses to
+start (`FROM_KEK_NOT_HELD`): the node no longer opens the old version, and `KEK_PREVIOUS` does not
+help, because it belongs to the default provider. Lower the minimum again to the version the
+refused `kekRef` names (the number after `#v`), run the rotation, and raise it after that:
+
+```console
+vault write transit/keys/qauth-kek/config min_decryption_version=1
+```
+
+A `kekRef` that names another key, mount or namespace, or the default provider, does not open on
+this node at all: the provider opens only the versions of the key it wraps under.
+
 ## Vault policy for the signer role
 
 Only the signer role talks to Vault. In a single deployment the auth server is the signer; give its

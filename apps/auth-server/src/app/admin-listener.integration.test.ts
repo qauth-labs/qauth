@@ -56,6 +56,12 @@ import { ADMIN_SCOPE_LIST } from './helpers/admin-scopes';
 const ADMIN = API_FAMILY_AUDIENCES.admin;
 const ALL_ADMIN_SCOPES = ADMIN_SCOPE_LIST.join(' ');
 
+/**
+ * The name of the pipeline's stage 8 (`inTransaction` in `./admin/pipeline.ts`),
+ * which opens the handler's transaction: a stack that holds it is that call's.
+ */
+const ADMIN_TRANSACTION_STAGE = 'adminTransactionStage';
+
 /** What the fixture handlers saw, for the assertions. */
 const runs: string[] = [];
 const handlerTransactions: unknown[] = [];
@@ -1239,9 +1245,22 @@ describe('the admin listener and its pipeline (#511, real containers)', () => {
       const realmId = await tenant('alpha');
       const { token } = await adminWith(realmId, 'editor');
       // The handler's transaction cannot open; the row's own, after it, can.
-      vi.spyOn(app().db, 'transaction').mockRejectedValueOnce(new Error('the pool is exhausted'));
+      // Only the pipeline's call is refused: a background job that opens a
+      // transaction meanwhile would otherwise take the failure, and the
+      // handler would run and succeed.
+      const db = app().db;
+      const open = db.transaction.bind(db);
+      let refused = 0;
+      vi.spyOn(db, 'transaction').mockImplementation((...args) => {
+        if (refused === 0 && new Error().stack?.includes(ADMIN_TRANSACTION_STAGE)) {
+          refused += 1;
+          return Promise.reject(new Error('the pool is exhausted'));
+        }
+        return open(...args);
+      });
 
       const response = await call('POST', realmPath(realmId, '/fixture-accounts'), token);
+      expect(refused).toBe(1);
       expect(response.statusCode).toBe(500);
       expect(runs).toEqual([]);
       expect(await accountsIn(realmId)).toBe(0);
