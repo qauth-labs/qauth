@@ -184,7 +184,7 @@ export default async function (fastify: FastifyInstance) {
     security: BEARER,
   };
 
-  // The transmitter's own JWKS (d-1026-09): the realm's published SET keys
+  // The transmitter's own JWKS (#865): the realm's published SET keys
   // (`event_signing`, ADR-019 Decision 9), a next key before it signs, the
   // active one and the retired ones until their retention ends (#542), never
   // a compromised one. They are published apart from the realm JWKS, so a

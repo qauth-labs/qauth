@@ -73,7 +73,7 @@ export function issuerBase(issuer: string): string {
  * - `default_subjects` is `NONE`: a stream receives events only about the
  *   subjects its receiver adds.
  * - `jwks_uri` is the transmitter's own JWKS, which holds only the SET keys,
- *   not the realm JWKS of the token keys (d-1026-09).
+ *   not the realm JWKS of the token keys (#865).
  *
  * @param issuer - The realm's issuer.
  * @param options - The members beside the SSF ones.

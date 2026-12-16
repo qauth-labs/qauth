@@ -11,7 +11,7 @@
  *
  * The protection reaches as far as the verifier checks `typ`. QAuth's own
  * verifiers resolve access tokens against `token_signing` keys only, and the
- * two purposes are published apart (d-1026-09): the realm JWKS holds only
+ * two purposes are published apart (#865): the realm JWKS holds only
  * `token_signing` keys ({@link REALM_JWKS_PURPOSES}), and the SSF transmitter
  * serves the `event_signing` keys at its own `jwks_uri`. A relying party that
  * reads the realm JWKS and skips the `typ` check therefore still cannot take a
@@ -109,7 +109,7 @@ export function idTokenAlgorithm(activeAlgorithms: Iterable<string>): 'RS256' | 
  * (Back-Channel Logout 1.0 §2.6, #624), plain ML-DSA ones among them
  * (`ml_dsa_token_signing`, #1241). The
  * `event_signing` keys are published apart, at the SSF transmitter's own JWKS
- * (`getJwks` for `event_signing`, d-1026-09), so a token of one purpose never
+ * (`getJwks` for `event_signing`, #865), so a token of one purpose never
  * verifies against the key set of the other. The other published purposes appear
  * elsewhere too: the federation keys in the entity configuration, the OID4VP
  * keys in the request object and its certificate, and an upstream

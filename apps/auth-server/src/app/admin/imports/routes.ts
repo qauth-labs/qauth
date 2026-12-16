@@ -60,7 +60,7 @@ export { REALM_FILE_REFUSED_MESSAGE } from './request-plan';
  * the dry run answered (`planDigest`), also as its `If-Match`: it applies
  * that plan (`./apply.ts`), in one transaction, and answers it with the
  * secret of each client it created that authenticates with one, once. Each
- * is its own operation (decided with the owner, d-1203-61): an operation
+ * is its own operation (decided on #531, 2026-12-03): an operation
  * that reads state takes `If-Match`, which the dry run does not need.
  *
  * A file the format refuses, one with a section the import does not plan
