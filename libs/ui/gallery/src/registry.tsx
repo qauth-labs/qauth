@@ -23,20 +23,42 @@ import {
   contrastFailures,
   contrastRatio,
   CopyField,
+  DataTable,
+  type DataTableColumn,
   ErrorPage,
   FormField,
   Heading,
   Input,
+  isSecretSet,
+  KeyValueList,
   Label,
   Link,
   oklchToRgb,
   PageShell,
   parseHex,
+  SecretValue,
+  type SettingMetadata,
+  SettingRow,
   STATIC_TOKENS,
   Text,
   VisuallyHidden,
 } from '../../src/index';
-import { Checkbox, Dialog, SecretReveal, Select, Switch } from '../../src/interactive/index';
+import {
+  type ChangePreviewData,
+  Checkbox,
+  ConfirmDialog,
+  Dialog,
+  DiffBeforeSave,
+  needsStepUp,
+  SecretReveal,
+  Select,
+  STEP_UP_NOTE_MAX_LENGTH,
+  type StepUpApproval,
+  StepUpDialog,
+  type StepUpState,
+  Switch,
+  Tabs,
+} from '../../src/interactive/index';
 
 /** The entry point an export comes from. */
 export type EntryPoint = 'static' | 'interactive';
@@ -310,6 +332,289 @@ function BrandSample() {
       </pre>
     </div>
   );
+}
+
+/** Settings metadata as the admin API generates it (#589): the samples the admin pages use. */
+const MIN_LENGTH: SettingMetadata = {
+  path: 'password.minLength',
+  summary:
+    'The fewest characters (Unicode code points, after NFC normalisation) a new password may have.',
+  docs: 'https://docs.qauth.dev/reference/realm-policies/#password',
+  default: 15,
+  secret: false,
+};
+
+const SMTP_PASSWORD: SettingMetadata = {
+  path: 'mail.smtp.password',
+  summary: 'The password the smtp transport signs in with.',
+  docs: 'https://docs.qauth.dev/reference/realm-policies/#mail',
+  default: null,
+  secret: true,
+};
+
+function SettingRowSample({
+  setting = MIN_LENGTH,
+  label = 'Minimum password length',
+  value,
+  error,
+  disabled,
+}: {
+  setting?: SettingMetadata;
+  label?: string;
+  value: unknown;
+  error?: string;
+  disabled?: boolean;
+}) {
+  return (
+    <div className="max-w-xl">
+      <SettingRow
+        setting={setting}
+        label={label}
+        value={value}
+        error={error}
+        control={(field) => (
+          <Input
+            {...field}
+            type={setting.secret ? 'password' : 'number'}
+            autoComplete={setting.secret ? 'new-password' : undefined}
+            defaultValue={setting.secret ? '' : String(value)}
+            aria-invalid={error ? 'true' : undefined}
+            disabled={disabled}
+          />
+        )}
+      />
+    </div>
+  );
+}
+
+interface SampleUser {
+  id: string;
+  email: string;
+  verified: boolean;
+  lastSignIn: string;
+  totpSecret: string | null;
+}
+
+const USERS: readonly SampleUser[] = [
+  {
+    id: 'u1',
+    email: 'ada@example.com',
+    verified: true,
+    lastSignIn: '2026-12-15 09:12',
+    totpSecret: 'JBSWY3DPEHPK3PXP',
+  },
+  {
+    id: 'u2',
+    email: 'grace.hopper@example.com',
+    verified: false,
+    lastSignIn: '2026-12-02 17:40',
+    totpSecret: null,
+  },
+  {
+    id: 'u3',
+    email: 'katherine@example.com',
+    verified: true,
+    lastSignIn: '2026-11-28 08:03',
+    totpSecret: 'KRSXG5CTMVRXEZLU',
+  },
+];
+
+const USER_COLUMNS: readonly DataTableColumn<SampleUser>[] = [
+  {
+    key: 'email',
+    header: 'Email',
+    sortable: true,
+    rowHeader: true,
+    cell: (user) => <Link href={`#user-${user.id}`}>{user.email}</Link>,
+  },
+  { key: 'verified', header: 'Verified', sortable: true },
+  { key: 'lastSignIn', header: 'Last sign-in', sortable: true },
+  { key: 'totpSecret', header: 'Authenticator', secret: true },
+];
+
+function DataTableSample({
+  rows = USERS,
+  state,
+  filter = '',
+}: {
+  rows?: readonly SampleUser[];
+  state?: 'ready' | 'loading' | 'failed';
+  filter?: string;
+}) {
+  return (
+    <DataTable
+      caption="Users"
+      columns={USER_COLUMNS}
+      rows={rows}
+      rowKey={(user) => user.id}
+      sort={{ column: 'email', direction: 'ascending' }}
+      sortHref={({ column, direction }) => `?sort=${column}&order=${direction}`}
+      filter={{ label: 'Filter by email', name: 'q', value: filter, keep: { sort: 'email' } }}
+      pages={{ previous: '?cursor=cHJldg', next: '?cursor=bmV4dA' }}
+      state={state}
+      error={{
+        message: 'The admin API did not answer.',
+        traceId: '4bf92f3577b34da6',
+        retryHref: '?',
+      }}
+    />
+  );
+}
+
+/** A preview as the admin API answers it (#589). */
+function preview(
+  changes: ChangePreviewData['changes'],
+  twoAdmin: ChangePreviewData['twoAdmin'] = null,
+  eligibleApprovers: number | null = null
+): ChangePreviewData {
+  const security = changes.some((change) => change.class === 'security');
+  return {
+    class: security ? 'security' : 'write',
+    approvalRequired: security,
+    twoAdmin: security ? (twoAdmin ?? 'recommended') : null,
+    eligibleApprovers: security ? (eligibleApprovers ?? 2) : null,
+    changes,
+  };
+}
+
+const TIGHTENING = preview([
+  {
+    path: 'password.minLength',
+    before: 15,
+    after: 20,
+    direction: 'tightening',
+    class: 'write',
+    secret: false,
+  },
+  {
+    path: 'mail.fromName',
+    before: 'QAuth',
+    after: 'Example Inc.',
+    direction: 'neutral',
+    class: 'write',
+    secret: false,
+  },
+]);
+
+const LOOSENING = preview([
+  {
+    path: 'password.minLength',
+    before: 15,
+    after: 10,
+    direction: 'loosening',
+    class: 'security',
+    secret: false,
+  },
+  {
+    path: 'accounts.allowSignUp',
+    before: false,
+    after: true,
+    direction: 'loosening',
+    class: 'security',
+    secret: false,
+  },
+]);
+
+const WITH_SECRET = preview(
+  [
+    {
+      path: 'mail.smtp.host',
+      before: 'smtp.example.com',
+      after: 'mail.example.net',
+      direction: 'neutral',
+      class: 'security',
+      secret: false,
+    },
+    {
+      path: 'mail.smtp.password',
+      before: 'set',
+      after: 'set',
+      direction: 'neutral',
+      class: 'security',
+      secret: true,
+    },
+  ],
+  'mandatory',
+  0
+);
+
+const SETTING_LABELS: Record<string, string> = {
+  'password.minLength': 'Minimum password length',
+  'mail.fromName': 'Sender name',
+  'accounts.allowSignUp': 'Let people sign up',
+  'mail.smtp.host': 'SMTP server',
+  'mail.smtp.password': 'SMTP password',
+};
+
+function DiffBeforeSaveSample({
+  value,
+  saving,
+  failed,
+}: {
+  value: ChangePreviewData;
+  saving?: boolean;
+  failed?: boolean;
+}) {
+  const [stepUp, setStepUp] = useState<StepUpState>({ kind: 'ready' });
+  return (
+    <div className="max-w-2xl">
+      <DiffBeforeSave
+        preview={value}
+        labelOf={(path) => SETTING_LABELS[path]}
+        onSave={() => undefined}
+        onCancel={() => undefined}
+        saving={saving}
+        error={
+          failed
+            ? {
+                message: 'The realm changed since the preview: review it again.',
+                traceId: '00f067aa0ba902b7',
+              }
+            : undefined
+        }
+        stepUp={{
+          state: stepUp,
+          onStart: () => setStepUp({ kind: 'waiting', approvalUrl: '#diff-before-save' }),
+          onClose: () => setStepUp({ kind: 'ready' }),
+        }}
+      />
+    </div>
+  );
+}
+
+const RECOMMENDED: StepUpApproval = { twoAdmin: 'recommended', eligibleApprovers: 2 };
+const MANDATORY: StepUpApproval = { twoAdmin: 'mandatory', eligibleApprovers: 2 };
+
+function stepUpState(
+  name: string,
+  label: string,
+  approval: StepUpApproval,
+  state: StepUpState
+): GalleryState {
+  return overlayState(name, label, (close) => (
+    <StepUpDialog approval={approval} state={state} onStart={() => undefined} onClose={close}>
+      <Text size="sm">Minimum password length: from 15 to 10, which loosens it.</Text>
+    </StepUpDialog>
+  ));
+}
+
+function confirmState(
+  name: string,
+  label: string,
+  props: { pending?: boolean; error?: { message: string; traceId?: string } }
+): GalleryState {
+  return overlayState(name, label, (close) => (
+    <ConfirmDialog
+      title="Delete the realm example?"
+      phrase="example"
+      confirmLabel="Delete realm"
+      onConfirm={close}
+      onCancel={close}
+      {...props}
+    >
+      <p>Its users, clients, keys and events are deleted. This cannot be undone.</p>
+    </ConfirmDialog>
+  ));
 }
 
 export const REGISTRY: readonly GalleryEntry[] = [
@@ -654,6 +959,111 @@ export const REGISTRY: readonly GalleryEntry[] = [
     states: [{ name: 'default', render: () => <BrandSample /> }],
   },
 
+  {
+    id: 'data-table',
+    title: 'DataTable',
+    entry: 'static',
+    exports: ['DataTable'],
+    notes:
+      'Sorting, filtering and paging are links and a GET form, so a state is a page address: there is no disabled or invalid state, and the focus ring is the browser’s own on each link.',
+    states: [
+      { name: 'default', render: () => <DataTableSample /> },
+      { name: 'filtered', render: () => <DataTableSample rows={USERS.slice(0, 1)} filter="ada" /> },
+      { name: 'empty', render: () => <DataTableSample rows={[]} filter="nobody" /> },
+      { name: 'loading', render: () => <DataTableSample rows={[]} state="loading" /> },
+      { name: 'failed', render: () => <DataTableSample rows={[]} state="failed" /> },
+    ],
+  },
+  {
+    id: 'key-value-list',
+    title: 'KeyValueList',
+    entry: 'static',
+    exports: ['KeyValueList'],
+    notes: 'Read-only facts: no focus, disabled, invalid or loading state.',
+    states: [
+      {
+        name: 'default',
+        render: () => (
+          <KeyValueList
+            aria-label="Client"
+            items={[
+              { key: 'id', label: 'Client ID', value: 'app-7d1f0c', mono: true },
+              { key: 'type', label: 'Type', value: 'Web app with a backend' },
+              {
+                key: 'issuer',
+                label: 'Issuer',
+                value: 'https://auth.example.com/realms/example',
+                mono: true,
+              },
+            ]}
+          />
+        ),
+      },
+      {
+        name: 'with a secret',
+        render: () => (
+          <KeyValueList
+            aria-label="Mail transport"
+            items={[
+              { key: 'host', label: 'SMTP server', value: 'smtp.example.com', mono: true },
+              { key: 'password', label: 'SMTP password', value: 'set', secret: true },
+              { key: 'key', label: 'Resend API key', value: 'not set', secret: true },
+            ]}
+          />
+        ),
+      },
+    ],
+  },
+  {
+    id: 'secret-value',
+    title: 'SecretValue',
+    entry: 'static',
+    exports: ['SecretValue', 'isSecretSet'],
+    notes: 'Text: no focus, disabled, invalid or loading state. It never shows a value.',
+    states: [
+      {
+        name: 'set',
+        render: () => (
+          <Text size="sm">
+            SMTP password: <SecretValue value="set" /> (isSecretSet: {String(isSecretSet('set'))})
+          </Text>
+        ),
+      },
+      {
+        name: 'not set',
+        render: () => (
+          <Text size="sm">
+            Resend API key: <SecretValue value="not set" /> (isSecretSet:{' '}
+            {String(isSecretSet('not set'))})
+          </Text>
+        ),
+      },
+    ],
+  },
+  {
+    id: 'setting-row',
+    title: 'SettingRow',
+    entry: 'static',
+    exports: ['SettingRow'],
+    notes: `Loading belongs to the screen, and focus to the control. ${FOCUS_NOTE}`,
+    states: [
+      { name: 'default', render: () => <SettingRowSample value={15} /> },
+      { name: 'not the default', render: () => <SettingRowSample value={10} /> },
+      {
+        name: 'secret',
+        render: () => (
+          <SettingRowSample setting={SMTP_PASSWORD} label="SMTP password" value="set" />
+        ),
+      },
+      { name: 'focus', render: () => <SettingRowSample value={12} /> },
+      { name: 'disabled', render: () => <SettingRowSample value={15} disabled /> },
+      {
+        name: 'invalid',
+        render: () => <SettingRowSample value={4} error="A minimum length must be 8 or more." />,
+      },
+    ],
+  },
+
   // The interactive entry: @qauth-labs/ui/interactive.
   {
     id: 'checkbox',
@@ -859,6 +1269,126 @@ export const REGISTRY: readonly GalleryEntry[] = [
       overlayState('public client', 'Show a public client', (close) => (
         <SecretReveal title="Client created" clientId="app-7d1f0c" onDone={close} />
       )),
+    ],
+  },
+  {
+    id: 'tabs',
+    title: 'Tabs',
+    entry: 'interactive',
+    exports: ['Tabs'],
+    notes: `Tabs have no invalid or loading state. ${FOCUS_NOTE}`,
+    states: [
+      {
+        name: 'default',
+        render: () => (
+          <Tabs
+            label="Client"
+            tabs={[
+              { id: 'settings', label: 'Settings', content: <Text>The client’s settings.</Text> },
+              { id: 'secrets', label: 'Secrets', content: <Text>Its secrets.</Text> },
+              { id: 'sessions', label: 'Sessions', content: <Text>Its sessions.</Text> },
+            ]}
+          />
+        ),
+      },
+      {
+        name: 'focus',
+        render: () => (
+          <Tabs
+            label="Realm"
+            defaultSelected="hosts"
+            tabs={[
+              { id: 'policies', label: 'Policies', content: <Text>The realm’s policies.</Text> },
+              { id: 'hosts', label: 'Hosts', content: <Text>The realm’s hosts.</Text> },
+            ]}
+          />
+        ),
+      },
+      {
+        name: 'disabled',
+        render: () => (
+          <Tabs
+            label="Client with a disabled tab"
+            tabs={[
+              { id: 'settings', label: 'Settings', content: <Text>The client’s settings.</Text> },
+              {
+                id: 'secrets',
+                label: 'Secrets',
+                content: <Text>A public client has no secret.</Text>,
+                disabled: true,
+              },
+            ]}
+          />
+        ),
+      },
+    ],
+  },
+  {
+    id: 'diff-before-save',
+    title: 'DiffBeforeSave',
+    entry: 'interactive',
+    exports: ['DiffBeforeSave', 'needsStepUp'],
+    notes: `Save opens the step-up dialog for a security change (needsStepUp: ${String(needsStepUp(LOOSENING))} for the loosening sample, ${String(needsStepUp(TIGHTENING))} for the tightening one); its states are on the StepUpDialog page. It has no invalid state, and its focus belongs to its buttons.`,
+    states: [
+      { name: 'write', render: () => <DiffBeforeSaveSample value={TIGHTENING} /> },
+      { name: 'security', render: () => <DiffBeforeSaveSample value={LOOSENING} /> },
+      { name: 'with a secret', render: () => <DiffBeforeSaveSample value={WITH_SECRET} /> },
+      {
+        name: 'nothing changed',
+        render: () => <DiffBeforeSaveSample value={preview([])} />,
+      },
+      { name: 'loading', render: () => <DiffBeforeSaveSample value={TIGHTENING} saving /> },
+      { name: 'failed', render: () => <DiffBeforeSaveSample value={TIGHTENING} failed /> },
+    ],
+  },
+  {
+    id: 'step-up-dialog',
+    title: 'StepUpDialog',
+    entry: 'interactive',
+    exports: ['StepUpDialog', 'STEP_UP_NOTE_MAX_LENGTH'],
+    notes: `Each state has a page of its own that shows it open, in light or dark (the links under it). The note takes at most ${STEP_UP_NOTE_MAX_LENGTH} characters. Focus, disabled and invalid belong to the controls inside it.`,
+    states: [
+      stepUpState('ready', 'Open, ready', RECOMMENDED, { kind: 'ready' }),
+      stepUpState('mandatory', 'Open, second admin mandatory', MANDATORY, { kind: 'ready' }),
+      stepUpState(
+        'single admin',
+        'Open, no other admin',
+        { twoAdmin: 'mandatory', eligibleApprovers: 0 },
+        { kind: 'ready' }
+      ),
+      stepUpState('pending', 'Open, filing', RECOMMENDED, { kind: 'pending' }),
+      stepUpState('waiting', 'Open, waiting', RECOMMENDED, {
+        kind: 'waiting',
+        approvalUrl: '#step-up-dialog',
+      }),
+      stepUpState('waiting for a second admin', 'Open, waiting for a second admin', MANDATORY, {
+        kind: 'waiting',
+        approvalUrl: '#step-up-dialog',
+      }),
+      stepUpState('failed', 'Open, failed', RECOMMENDED, {
+        kind: 'failed',
+        message: 'The approval was declined.',
+        traceId: '4bf92f3577b34da6',
+      }),
+      stepUpState('sign in again', 'Open, sign in again', RECOMMENDED, {
+        kind: 'signInAgain',
+        url: '#step-up-dialog',
+      }),
+    ],
+  },
+  {
+    id: 'confirm-dialog',
+    title: 'ConfirmDialog',
+    entry: 'interactive',
+    exports: ['ConfirmDialog'],
+    notes:
+      'Each state has a page of its own that shows it open, in light or dark (the links under it). The confirm button is disabled until the phrase is typed; focus and invalid belong to the controls inside it.',
+    states: [
+      confirmState('ready', 'Open a typed confirmation', {}),
+      confirmState('pending', 'Open, deleting', { pending: true }),
+      confirmState('failed', 'Open, failed', {
+        error: { message: 'The realm still has live sessions.', traceId: '00f067aa0ba902b7' },
+      }),
     ],
   },
 ];

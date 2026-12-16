@@ -19,10 +19,12 @@ them, and the React primitives styled with them.
   stylesheet with them applied.
 - **Static components** (`@qauth-labs/ui`) — native elements only: `Button`, the `Card` family,
   `Input`, `Label`, `FormField`, `Alert`, `ErrorPage`, `Link`, `VisuallyHidden`, `Heading`,
-  `Text`, `PageShell`, `AppShell` and `CopyField`.
+  `Text`, `PageShell`, `AppShell` and `CopyField`; for the admin screens (#678), `SettingRow`,
+  `DataTable`, `KeyValueList` and `SecretValue`.
 - **Interactive components** (`@qauth-labs/ui/interactive`) — built on
   [React Aria Components](https://react-spectrum.adobe.com/react-aria/): `Checkbox`, `Switch`,
-  `Select`, `Dialog` and `SecretReveal`.
+  `Select`, `Dialog` and `SecretReveal`; for the admin screens, `DiffBeforeSave`, `StepUpDialog`,
+  `ConfirmDialog` and `Tabs`.
 - **Translation** (`@qauth-labs/ui/i18n`) — the message catalog every page takes its text from
   (`locales/en.json`), the locale a request is shown in, realm overrides and `LanguagePicker`.
   See [Translation](#translation).
@@ -469,6 +471,59 @@ page behind it from screen readers, and returns focus to the opener when it clos
 body and never closes on the backdrop. `SecretReveal` shows a client's id and its one-time secret
 in a dialog that cannot be dismissed. A dialog renders nothing on the server.
 
+### Admin screens: settings, diff, step-up and lists
+
+The admin console's settings screens (ADR-020 §5 criteria 1 and 2, #678). Each takes plain data:
+the settings metadata the admin API generates (#589) and the change preview it answers. The server
+computes the diff and its class, so no component decides what is a security change. Every one of
+them shows a secret as "Set" or "Not set", never its value (`SecretValue`, `isSecretSet`).
+
+```tsx
+import { SettingRow } from '@qauth-labs/ui';
+
+<SettingRow
+  setting={setting} // { path, summary, docs, default, secret } from the settings metadata
+  label="Minimum password length"
+  value={policies.password.minLength}
+  control={(field) => <Input {...field} name="minLength" type="number" />}
+/>;
+```
+
+`SettingRow` shows the label, the control, the one-sentence explanation, a "Learn more" link to
+docs.qauth.dev (an `https://` link only) and a "Not the default" mark, with the default, when the
+value differs from it. The control gets the row's `id` and `aria-describedby`.
+
+```tsx
+import { DiffBeforeSave, StepUpDialog } from '@qauth-labs/ui/interactive';
+
+<DiffBeforeSave
+  preview={preview} // the admin API's realms.policies.preview answer
+  labelOf={(path) => labels[path]}
+  onSave={save}
+  onCancel={backToEditing}
+  saving={saving}
+  error={error}
+  stepUp={stepUp} // { state, onStart(note), onOpen, onClose }: the admin console's useSettingsStepUp
+/>;
+```
+
+`DiffBeforeSave` lists the preview's changes, old and new value side by side, each marked as
+tightening, loosening or neutral and as a security change or an ordinary one. Save opens
+`StepUpDialog` when the preview says the save needs an approval (`needsStepUp(preview)`: the
+preview needs one, or it or a change of it is of class `security`); otherwise it calls `onSave`.
+Save calls `stepUp.onOpen` first, so the page starts a fresh step-up, and a `null` state, once the
+operation ran, closes the dialog. `StepUpDialog` says the operation needs `qauth:admin:security` and a fresh passkey, takes an
+optional note to the approvers (at most `STEP_UP_NOTE_MAX_LENGTH`, 500, characters; the approval
+page quotes it), and follows the step-up through `state`: `ready`, `pending`, `waiting` (with
+"Waiting for a second admin" when the preview makes a second admin mandatory), `failed` and
+`signInAgain`.
+
+`ConfirmDialog` asks the admin to type a phrase, such as the realm's name, before a destructive
+action; its button stays disabled until the phrase matches. `DataTable` sorts, filters and pages
+by links and a `GET` form, so a page that never hydrates works the same; a `secret` column shows
+only whether a value is set, and never calls its `cell`. `Tabs` and `KeyValueList` complete the
+set.
+
 ## Keyboard and states
 
 Each component's TSDoc says its role, its keyboard behaviour and its states. In short:
@@ -481,8 +536,13 @@ Each component's TSDoc says its role, its keyboard behaviour and its states. In 
 | `CopyField`                                                                              | Tab to the button; Enter or Space copies                              | yes   | —        | —       | —       |
 | `Checkbox`, `Switch`                                                                     | Tab; Space turns it on or off                                         | yes   | yes      | yes     | —       |
 | `Select`                                                                                 | Tab; Enter, Space or the arrows open; arrows, a letter, Enter, Escape | yes   | yes      | yes     | —       |
-| `Dialog`, `SecretReveal`                                                                 | Tab and Shift+Tab cycle inside; Escape closes while dismissible       | —     | —        | —       | —       |
+| `Dialog`, `SecretReveal`, `StepUpDialog`, `ConfirmDialog`                                | Tab and Shift+Tab cycle inside; Escape closes while dismissible       | —     | —        | —       | —       |
+| `Tabs`                                                                                   | Tab to the selected tab; arrows move between tabs                     | yes   | yes      | —       | —       |
+| `DataTable`                                                                              | Tab through its sort links, filter and page links                     | yes   | —        | —       | yes     |
+| `DiffBeforeSave`                                                                         | Tab to its buttons; Save opens the step-up dialog when needed         | yes   | yes      | —       | yes     |
+| `SettingRow`                                                                             | The control's own; Tab reaches its docs link                          | yes   | yes      | yes     | —       |
 | `Alert`, `ErrorPage`, `Heading`, `Text`, `VisuallyHidden`, `PageShell`, `Card*`, `Label` | none: not focusable                                                   | —     | —        | —       | —       |
+| `KeyValueList`, `SecretValue`                                                            | none: not focusable                                                   | —     | —        | —       | —       |
 | `AppShell`                                                                               | Tab reaches its skip link first; Enter moves focus to the content     | —     | —        | —       | —       |
 
 ## Gallery
@@ -539,16 +599,29 @@ a click handler with no keyboard.
 | `applyBrand`, `BrandError`, `BRAND_FONTS`                           | function  | A realm's brand stylesheet; see Brand settings    |
 | `COLOR_TOKENS`, `STATIC_TOKENS`, `contrastFailures`                 | data      | The tokens, flattened, and the contrast check     |
 | `contrastRatio`, `oklchToRgb`, `parseHex`                           | function  | The colour maths the contrast check uses          |
+| `SettingRow`, `SettingRowProps`, `SettingMetadata`                  | component | A setting with its explanation, docs link, mark   |
+| `SettingControlProps`                                               | type      | The `id` and `aria-describedby` of its control    |
+| `DataTable`, `DataTableProps`, `DataTableColumn`                    | component | Sort, filter and cursor paging by links           |
+| `DataTableSort`, `DataTableFilter`                                  | type      | A table's sort order and its filter form          |
+| `KeyValueList`, `KeyValueListProps`, `KeyValueItem`                 | component | A `<dl>` of names and values; masks a secret      |
+| `SecretValue`, `SecretValueProps`, `isSecretSet`                    | component | "Set" or "Not set", never the value               |
 
 `@qauth-labs/ui/interactive`, the React Aria entry:
 
-| Export                                  | Kind      | Notes                                                    |
-| --------------------------------------- | --------- | -------------------------------------------------------- |
-| `Checkbox`, `CheckboxProps`             | component | A real checkbox input; label, help, error                |
-| `Switch`, `SwitchProps`                 | component | A real `role="switch"` input; label, help, error         |
-| `Select`, `SelectProps`, `SelectOption` | component | A button and a list box, with a hidden native `<select>` |
-| `Dialog`, `DialogProps`                 | component | Modal `dialog` or `alertdialog`; open while mounted      |
-| `SecretReveal`, `SecretRevealProps`     | component | A client's id and one-time secret, in a dialog           |
+| Export                                                           | Kind      | Notes                                                    |
+| ---------------------------------------------------------------- | --------- | -------------------------------------------------------- |
+| `Checkbox`, `CheckboxProps`                                      | component | A real checkbox input; label, help, error                |
+| `Switch`, `SwitchProps`                                          | component | A real `role="switch"` input; label, help, error         |
+| `Select`, `SelectProps`, `SelectOption`                          | component | A button and a list box, with a hidden native `<select>` |
+| `Dialog`, `DialogProps`                                          | component | Modal `dialog` or `alertdialog`; open while mounted      |
+| `SecretReveal`, `SecretRevealProps`                              | component | A client's id and one-time secret, in a dialog           |
+| `DiffBeforeSave`, `DiffBeforeSaveProps`                          | component | The preview's changes before a save; opens the step-up   |
+| `ChangePreviewData`, `ChangePreviewEntryData`, `ChangeDirection` | type      | The admin API's change preview, as plain data            |
+| `needsStepUp`                                                    | function  | Whether a preview's save needs the step-up               |
+| `StepUpDialog`, `StepUpDialogProps`                              | component | The step-up of a security operation, with a note         |
+| `StepUpState`, `StepUpApproval`, `STEP_UP_NOTE_MAX_LENGTH`       | type      | Where the step-up stands; what the preview says          |
+| `ConfirmDialog`, `ConfirmDialogProps`                            | component | An `alertdialog` with a typed confirmation               |
+| `Tabs`, `TabsProps`, `TabItem`                                   | component | A tab list and its panels                                |
 
 The stylesheets: `styles.css`, which imports `fonts.css`, `theme.css`, `tailwind.css` (with
 `tailwind-theme.css`), `base.css` and `interactive.css`; and `tokens.json`.

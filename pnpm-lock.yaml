@@ -547,6 +547,9 @@ importers:
       '@qauth-labs/node':
         specifier: workspace:*
         version: link:../../libs/sdk/node
+      '@qauth-labs/shared-admin-settings':
+        specifier: workspace:*
+        version: link:../../libs/shared/admin-settings
       '@qauth-labs/ui':
         specifier: workspace:*
         version: link:../../libs/ui

@@ -68,12 +68,27 @@ export type SecurityOperationState =
   | { readonly kind: 'idle' }
   | { readonly kind: 'running' }
   | { readonly kind: 'waiting'; readonly approval: ApprovalView }
-  | { readonly kind: 'finished'; readonly result: StepUpResult };
+  | { readonly kind: 'finished'; readonly result: StepUpResult }
+  /**
+   * The console stopped answering before the operation's end (a failed request, or an answer that
+   * is not the function's, such as a proxy's error page): it may have run or not.
+   */
+  | { readonly kind: 'lost' };
 
-/** Run security operations from a page, and follow where the last one stands. */
+/**
+ * Run security operations from a page, and follow where the last one stands. `reset` forgets a
+ * finished one, so the next starts from idle; it does nothing while one runs. `run` resolves with
+ * the function's last answer, or `undefined` when the console stopped answering (`lost`): it never
+ * rejects, so the page is never left waiting on an operation that stopped.
+ */
 export function useSecurityOperation(csrf: string): {
   readonly state: SecurityOperationState;
-  run(operation: string, request: OperationRequestInput, reason?: string): Promise<StepUpResult>;
+  run(
+    operation: string,
+    request: OperationRequestInput,
+    reason?: string
+  ): Promise<StepUpResult | undefined>;
+  reset(): void;
 } {
   const [state, setState] = useState<SecurityOperationState>({ kind: 'idle' });
   const running = useRef(false);
@@ -93,13 +108,19 @@ export function useSecurityOperation(csrf: string): {
         );
         setState({ kind: 'finished', result });
         return result;
+      } catch {
+        setState({ kind: 'lost' });
+        return undefined;
       } finally {
         running.current = false;
       }
     },
     [csrf]
   );
-  return { state, run };
+  const reset = useCallback(() => {
+    if (!running.current) setState({ kind: 'idle' });
+  }, []);
+  return { state, run, reset };
 }
 
 /**

@@ -56,6 +56,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   client id names the system client of the same realm. Without its three sign-in settings the console starts with
   sign-in not set up, as before.
 
+- **The admin console's settings components** ([#678], ADR-020 §5
+  criteria 1 and 2, ADR-019 Decision 7). `@qauth-labs/ui` adds `SettingRow`
+  (a setting with its one-sentence explanation, its docs.qauth.dev link and a
+  mark, with the default, when the value is not the default),
+  `DiffBeforeSave` (the admin API's change preview: each changed setting's
+  current and new value side by side, marked as tightening, loosening or
+  neither and as a security change or an ordinary one), `StepUpDialog` (the
+  step-up of a security change, with an optional note the approval page
+  quotes, and "waiting for a second admin" when the preview makes one
+  mandatory), `ConfirmDialog` with a typed confirmation, a `DataTable` sorted,
+  filtered and paged by links and a GET form, `Tabs` and `KeyValueList`.
+  Every one shows a secret as set or not set, never its value. Save opens the
+  step-up only when the preview says the save needs an approval: a component
+  never decides what is a security change. The admin console renders a
+  realm policy setting from the generated settings metadata (#589), and its
+  tests fail when a setting a screen renders has no explanation or docs link
+  there. The gallery shows every component in every state, with visual
+  baselines, and the `admin.settings-change` and `admin.typed-confirmation`
+  graphs draw their pending, failed and waiting-for-approval states.
 - **The admin console signs admins in and shows the server info** ([#677],
   ADR-020 §1, §3 and §6, ADR-019 Decisions 5 and 7). The console signs an
   admin in through the operator realm's `/oauth/authorize` with
@@ -8084,6 +8103,7 @@ It adds migrations 0068 and 0069.
 [#672]: https://github.com/qauth-labs/qauth/issues/672
 [#675]: https://github.com/qauth-labs/qauth/issues/675
 [#677]: https://github.com/qauth-labs/qauth/issues/677
+[#678]: https://github.com/qauth-labs/qauth/issues/678
 [#684]: https://github.com/qauth-labs/qauth/issues/684
 [#681]: https://github.com/qauth-labs/qauth/issues/681
 [#689]: https://github.com/qauth-labs/qauth/issues/689

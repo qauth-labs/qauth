@@ -67,6 +67,250 @@
     "message": "I've stored the secret",
     "description": "The button that closes the dialog once the developer has copied the secret somewhere safe."
   },
+  "ui.secret-value.set": {
+    "message": "Set",
+    "description": "Shown in an admin screen in place of a secret, such as a mail server's password, that is stored. The secret itself is never shown."
+  },
+  "ui.secret-value.not-set": {
+    "message": "Not set",
+    "description": "Shown in place of a secret that is not stored."
+  },
+  "ui.setting-value.on": {
+    "message": "On",
+    "description": "A setting that is switched on, as an admin screen shows its value."
+  },
+  "ui.setting-value.off": {
+    "message": "Off",
+    "description": "A setting that is switched off, as an admin screen shows its value."
+  },
+  "ui.setting-value.none": {
+    "message": "None",
+    "description": "A setting that has no value, or an empty list, as an admin screen shows it."
+  },
+  "ui.setting-row.not-default": {
+    "message": "Not the default",
+    "description": "A mark beside an admin setting whose value differs from QAuth's default for it."
+  },
+  "ui.setting-row.default": {
+    "message": "The default is {defaultValue}.",
+    "description": "Under a setting marked as not the default: what the default is. {defaultValue} is the default value, such as \"15\" or \"On\"."
+  },
+  "ui.setting-row.secret": {
+    "message": "Secret: {state}",
+    "description": "Beside a secret setting, such as a mail server's password: whether one is stored. {state} is \"Set\" or \"Not set\" (ui.secret-value.*); the value itself is never shown."
+  },
+  "ui.setting-row.docs": {
+    "message": "Learn more",
+    "description": "A link after a setting's one-sentence explanation, to the page of docs.qauth.dev that explains the setting."
+  },
+  "ui.setting-row.docs-label": {
+    "message": "Learn more about {setting}",
+    "description": "The name screen readers give the same link. {setting} is the setting's label, such as \"Minimum password length\". Keep the link's visible words (ui.setting-row.docs) at its start."
+  },
+  "ui.failure.trace-id": {
+    "message": "Trace ID: {traceId}",
+    "description": "Under a message that an admin action failed: the code support uses to find the request. {traceId} is the code."
+  },
+  "ui.diff-before-save.caption": {
+    "message": "The changes this save makes",
+    "description": "The name of the table that shows each setting a save changes, with its current and its new value, before the admin saves."
+  },
+  "ui.diff-before-save.setting": {
+    "message": "Setting",
+    "description": "The heading of the table's first column: the setting that changes."
+  },
+  "ui.diff-before-save.before": {
+    "message": "Current value",
+    "description": "The heading of the column with each setting's value as it is stored now."
+  },
+  "ui.diff-before-save.after": {
+    "message": "New value",
+    "description": "The heading of the column with each setting's value after the save."
+  },
+  "ui.diff-before-save.change": {
+    "message": "Change",
+    "description": "The heading of the column that says whether each change makes the realm stricter or laxer, and whether it is a security change."
+  },
+  "ui.diff-before-save.direction.tightening": {
+    "message": "Tightens",
+    "description": "A change that makes the realm stricter, such as a longer minimum password."
+  },
+  "ui.diff-before-save.direction.loosening": {
+    "message": "Loosens",
+    "description": "A change that makes the realm laxer, such as a shorter minimum password."
+  },
+  "ui.diff-before-save.direction.neutral": {
+    "message": "Neither",
+    "description": "A change that makes the realm neither stricter nor laxer, such as a new sender name for its mail."
+  },
+  "ui.diff-before-save.class.security": {
+    "message": "Security change",
+    "description": "A change that needs the admin's security permission, a fresh passkey and an approval."
+  },
+  "ui.diff-before-save.class.write": {
+    "message": "Ordinary change",
+    "description": "A change that needs no approval."
+  },
+  "ui.diff-before-save.none": {
+    "message": "Nothing to save: no setting changed.",
+    "description": "Shown in place of the table when the admin changed nothing."
+  },
+  "ui.diff-before-save.security": {
+    "message": "This save is a security change. It needs <code>{scope}</code>, a fresh passkey and an approval, and runs once it is approved.",
+    "description": "Above the table, for a save that needs an approval. {scope} is the admin permission's name, qauth:admin:security: keep the <code> tags around it."
+  },
+  "ui.diff-before-save.write": {
+    "message": "This save needs no approval.",
+    "description": "Above the table, for a save that is not a security change."
+  },
+  "ui.diff-before-save.two-admin.mandatory": {
+    "message": "A second admin must approve it too.",
+    "description": "For a security save in a realm where a second admin's approval is mandatory."
+  },
+  "ui.diff-before-save.two-admin.recommended": {
+    "message": "A second admin's approval is recommended.",
+    "description": "For a security save in a realm where a second admin's approval is recommended, not mandatory."
+  },
+  "ui.diff-before-save.single-admin": {
+    "message": "No other admin can approve it now.",
+    "description": "A warning for a security save when the admin is the only one who holds the right to approve it."
+  },
+  "ui.diff-before-save.save": {
+    "message": "Save changes",
+    "description": "The button that saves the changes in the table. For a security change it opens the approval dialog first."
+  },
+  "ui.diff-before-save.cancel": {
+    "message": "Back to editing",
+    "description": "The button that closes the review and goes back to the settings, keeping what the admin typed."
+  },
+  "ui.diff-before-save.failed": {
+    "message": "The changes were not saved.",
+    "description": "The first line of an error under the table when a save failed. The reason follows it."
+  },
+  "ui.step-up-dialog.title": {
+    "message": "Approve this change",
+    "description": "The title of the dialog that asks an admin to approve a security change with a passkey."
+  },
+  "ui.step-up-dialog.body": {
+    "message": "This is a security operation: it needs <code>{scope}</code> and a fresh passkey. You approve it with your passkey on the approval page, and it runs once it is approved.",
+    "description": "The dialog's explanation. {scope} is the admin permission's name, qauth:admin:security: keep the <code> tags around it."
+  },
+  "ui.step-up-dialog.two-admin.mandatory": {
+    "message": "A second admin must approve it too.",
+    "description": "In the same dialog, in a realm where a second admin's approval is mandatory for this operation."
+  },
+  "ui.step-up-dialog.two-admin.recommended": {
+    "message": "A second admin's approval is recommended.",
+    "description": "In the same dialog, in a realm where a second admin's approval is recommended, not mandatory."
+  },
+  "ui.step-up-dialog.single-admin": {
+    "message": "No other admin can approve it now.",
+    "description": "A warning in the same dialog when the admin is the only one who holds the right to approve the operation."
+  },
+  "ui.step-up-dialog.note-label": {
+    "message": "Note to the approver (optional)",
+    "description": "The label of a text field in which the admin may say why they ask for the change."
+  },
+  "ui.step-up-dialog.note-help": {
+    "message": "The approvers see it beside the change, as a quote. At most {max} characters.",
+    "description": "The help under the note. {max} is the most characters it may hold, such as 500."
+  },
+  "ui.step-up-dialog.start": {
+    "message": "Continue to approval",
+    "description": "The dialog's button that files the approval and leads to the approval page."
+  },
+  "ui.step-up-dialog.cancel": {
+    "message": "Cancel",
+    "description": "The dialog's button that closes it without asking for an approval."
+  },
+  "ui.step-up-dialog.close": {
+    "message": "Close",
+    "description": "The dialog's button that closes it once the approval is filed or the change failed."
+  },
+  "ui.step-up-dialog.pending": {
+    "message": "Filing the approval…",
+    "description": "Shown while the console files the approval of the change."
+  },
+  "ui.step-up-dialog.waiting-own": {
+    "message": "Waiting for your approval. Approve it with your passkey on the approval page; the change runs once it is approved.",
+    "description": "Shown while the change waits for the admin's own approval, in a realm where a second admin's is not mandatory."
+  },
+  "ui.step-up-dialog.waiting-second": {
+    "message": "Waiting for a second admin. Approve it with your passkey on the approval page; the change runs once a second admin approves it too.",
+    "description": "Shown while the change waits for its approvals, in a realm where a second admin's is mandatory."
+  },
+  "ui.step-up-dialog.open": {
+    "message": "Open the approval page",
+    "description": "A link, opened in a new tab, to the page where the admin approves the change with a passkey."
+  },
+  "ui.step-up-dialog.failed": {
+    "message": "The change was not made.",
+    "description": "The first line of an error in the dialog when the change failed or its approval was refused. The reason follows it."
+  },
+  "ui.step-up-dialog.retry": {
+    "message": "Try again",
+    "description": "The dialog's button that asks for the approval again after a failure."
+  },
+  "ui.step-up-dialog.sign-in-again": {
+    "message": "Your sign-in is more than five minutes old. Sign in again with your passkey, then save the change again.",
+    "description": "Shown when a security change needs a fresh sign-in."
+  },
+  "ui.step-up-dialog.sign-in-again-action": {
+    "message": "Sign in again",
+    "description": "The link that starts the fresh sign-in."
+  },
+  "ui.confirm-dialog.type-label": {
+    "message": "Type <code>{phrase}</code> to confirm",
+    "description": "The label of a text field in a dialog that confirms an action that cannot be undone, such as deleting a realm. {phrase} is the text to type, such as the realm's name: keep the <code> tags around it."
+  },
+  "ui.confirm-dialog.cancel": {
+    "message": "Cancel",
+    "description": "The button that closes the confirmation without doing the action."
+  },
+  "ui.confirm-dialog.failed": {
+    "message": "It was not done.",
+    "description": "The first line of an error in the confirmation dialog when the action failed. The reason follows it."
+  },
+  "ui.data-table.filter": {
+    "message": "Filter",
+    "description": "The button beside a list's search field that shows only the rows that match it."
+  },
+  "ui.data-table.sort-ascending": {
+    "message": "{column}, sort in ascending order",
+    "description": "The name screen readers give a column heading's link that sorts the list by that column, A to Z or smallest first. {column} is the column's heading, such as \"Name\": keep it at the start."
+  },
+  "ui.data-table.sort-descending": {
+    "message": "{column}, sort in descending order",
+    "description": "The same link when it sorts Z to A or largest first. {column} is the column's heading: keep it at the start."
+  },
+  "ui.data-table.loading": {
+    "message": "Loading…",
+    "description": "Shown in a list while its rows load."
+  },
+  "ui.data-table.empty": {
+    "message": "Nothing to show.",
+    "description": "Shown in a list that has no rows, or none that match its filter."
+  },
+  "ui.data-table.failed": {
+    "message": "The list could not be loaded.",
+    "description": "The first line of an error in place of a list's rows. The reason follows it."
+  },
+  "ui.data-table.retry": {
+    "message": "Try again",
+    "description": "The link that loads the list again after it failed."
+  },
+  "ui.data-table.pages": {
+    "message": "Pages",
+    "description": "The name screen readers give the links that move between pages of a list."
+  },
+  "ui.data-table.previous": {
+    "message": "Previous page",
+    "description": "The link to the page of rows before this one."
+  },
+  "ui.data-table.next": {
+    "message": "Next page",
+    "description": "The link to the page of rows after this one."
+  },
   "ceremony.title": {
     "message": "Sign in",
     "description": "The heading of a sign-in page, and the title of its browser tab."
@@ -1870,6 +2114,10 @@
   "admin.step-up.refused": {
     "message": "The admin API refused the operation ({errorCode}).",
     "description": "The message when the admin API refused a security operation. {errorCode} is the API's error code."
+  },
+  "admin.step-up.lost": {
+    "message": "The console stopped answering, so the operation may have run or not. Reload the page to see where it stands.",
+    "description": "The message when the console's step-up function stopped answering while a security operation was filed or waited."
   },
   "admin.step-up.signed-out": {
     "message": "Your session ended. Sign in again to go on.",

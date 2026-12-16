@@ -27,6 +27,10 @@
         { "id": "visually-hidden", "path": "/visually-hidden" },
         { "id": "tokens", "path": "/tokens" },
         { "id": "brand", "path": "/brand" },
+        { "id": "data-table", "path": "/data-table" },
+        { "id": "key-value-list", "path": "/key-value-list" },
+        { "id": "secret-value", "path": "/secret-value" },
+        { "id": "setting-row", "path": "/setting-row" },
         { "id": "checkbox", "path": "/checkbox" },
         { "id": "switch", "path": "/switch" },
         { "id": "select", "path": "/select" },
@@ -45,6 +49,34 @@
           "states": [
             { "name": "with-a-secret", "path": "/secret-reveal/with-a-secret" },
             { "name": "public-client", "path": "/secret-reveal/public-client" }
+          ]
+        },
+        { "id": "tabs", "path": "/tabs" },
+        { "id": "diff-before-save", "path": "/diff-before-save" },
+        {
+          "id": "step-up-dialog",
+          "path": "/step-up-dialog",
+          "states": [
+            { "name": "ready", "path": "/step-up-dialog/ready" },
+            { "name": "mandatory", "path": "/step-up-dialog/mandatory" },
+            { "name": "single-admin", "path": "/step-up-dialog/single-admin" },
+            { "name": "pending", "path": "/step-up-dialog/pending" },
+            { "name": "waiting", "path": "/step-up-dialog/waiting" },
+            {
+              "name": "waiting-for-a-second-admin",
+              "path": "/step-up-dialog/waiting-for-a-second-admin"
+            },
+            { "name": "failed", "path": "/step-up-dialog/failed" },
+            { "name": "sign-in-again", "path": "/step-up-dialog/sign-in-again" }
+          ]
+        },
+        {
+          "id": "confirm-dialog",
+          "path": "/confirm-dialog",
+          "states": [
+            { "name": "ready", "path": "/confirm-dialog/ready" },
+            { "name": "pending", "path": "/confirm-dialog/pending" },
+            { "name": "failed", "path": "/confirm-dialog/failed" }
           ]
         }
       ]
