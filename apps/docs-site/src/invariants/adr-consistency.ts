@@ -25,10 +25,22 @@ export interface AdrRecord {
   readonly date: string;
   /** The numbers a reference may cite as `§N` or `Decision N`. */
   readonly parts: ReadonlySet<number>;
-  /** The record's paragraphs, blockquote markers removed and lines joined. */
-  readonly paragraphs: readonly string[];
+  /** The record's paragraphs, in order. */
+  readonly paragraphs: readonly AdrParagraph[];
   /** All of the record's text, flattened as the paragraphs are. */
   readonly flat: string;
+}
+
+/** A paragraph of a record, and the amendment it belongs to. */
+export interface AdrParagraph {
+  /** The text, blockquote markers removed and lines joined. */
+  readonly text: string;
+  /**
+   * The date of the amendment the paragraph is part of: the paragraph opens
+   * with an amendment marker (`**Amended D**`, `**Amendment (D…`,
+   * `_Amended D`), or it continues one in the same blockquote.
+   */
+  readonly amendment: string | undefined;
 }
 
 export interface AdrViolation {
@@ -67,14 +79,39 @@ function numberedParts(content: string): Set<number> {
   return new Set([...decision[1].matchAll(/^(\d+)\.\s/gm)].map((m) => Number(m[1])));
 }
 
+/**
+ * Splits a record into paragraphs and dates each one that is part of an
+ * amendment. An amendment opens with its marker and may run over several
+ * paragraphs of one blockquote (ADR-022's amendments do); it ends at the
+ * blockquote's end or at the next paragraph that opens with a dated marker
+ * of its own (`**Status (D)…`, `**Correction (D)…`, another amendment).
+ */
+function splitParagraphs(content: string): AdrParagraph[] {
+  const paragraphs: AdrParagraph[] = [];
+  let amendment: string | undefined;
+  for (const raw of content.split(/\n[ \t]*>?[ \t]*\n/)) {
+    const text = flatten(raw);
+    if (text.length === 0) continue;
+    const quoted = raw
+      .split('\n')
+      .filter((line) => line.trim().length > 0)
+      .every((line) => /^\s*>/.test(line));
+    const opening = text.match(
+      new RegExp(String.raw`^(?:\*\*|_)(?:(Amended|Amendment)\s+\(?(${DATE})|[^*_]{0,60}?${DATE})`)
+    );
+    if (opening) amendment = opening[1] ? opening[2] : undefined;
+    else if (!quoted) amendment = undefined;
+    paragraphs.push({ text, amendment });
+    if (!quoted) amendment = undefined;
+  }
+  return paragraphs;
+}
+
 export function parseAdr(file: string, content: string): AdrRecord {
   const heading = content.match(/^# ADR-(\d{3}):\s*(.+?)\s*$/m);
   const status = content.match(/^\*\*Status:\*\*\s*(.+?)\s*$/m);
   const date = content.match(new RegExp(String.raw`^\*\*Date:\*\*\s*(${DATE})`, 'm'));
-  const paragraphs = content
-    .split(/\n[ \t]*>?[ \t]*\n/)
-    .map(flatten)
-    .filter((paragraph) => paragraph.length > 0);
+  const paragraphs = splitParagraphs(content);
   return {
     number: Number(file.slice(0, 3)),
     file,
@@ -84,7 +121,7 @@ export function parseAdr(file: string, content: string): AdrRecord {
     date: date ? date[1] : '',
     parts: numberedParts(content),
     paragraphs,
-    flat: paragraphs.join(' '),
+    flat: paragraphs.map((paragraph) => paragraph.text).join(' '),
   };
 }
 
@@ -104,21 +141,23 @@ function byNumber(adrs: readonly AdrRecord[]): Map<number, AdrRecord> {
 /**
  * Whether a record carries an amendment (or update) dated `date`: an
  * `Amended <date>`, `amended <date>`, `amended on <date>`,
- * `Amendment (<date>`, `Updated <date>` or `Changed <date>` marker.
+ * `Amendment (<date>`, `Updated <date>` or `Changed <date>` marker of its
+ * own. A marker in a clause that cites another record ("ADR-005, as amended
+ * on D", "(ADR-009 §2, amended D)") is that record's amendment, not this
+ * one's, and does not count.
  */
 export function carriesAmendment(adr: AdrRecord, date: string): boolean {
   const marker = new RegExp(
-    String.raw`(?:\b(?:Amended|amended|Updated|Changed)(?::\*\*)?(?:\s+on)?\s+|\bAmendment \()${date}\b`
+    String.raw`(?:\b(?:Amended|amended|Updated|Changed)(?::\*\*)?(?:\s+on)?\s+|\bAmendment \()${date}\b`,
+    'g'
   );
-  return marker.test(adr.flat);
-}
-
-/** The date of the amendment a paragraph opens with (`**Amended D**`, `**Amendment (D…`, `_Amended D`). */
-function amendmentDate(paragraph: string): string | undefined {
-  const match = paragraph.match(
-    new RegExp(String.raw`^(?:\*\*|_)(?:Amended|Amendment)\s+\(?(${DATE})`)
-  );
-  return match ? match[1] : undefined;
+  for (const match of adr.flat.matchAll(marker)) {
+    const clause = adr.flat
+      .slice(Math.max(0, match.index - 120), match.index)
+      .replace(/\]\([^)]*\)/g, ']');
+    if (!/ADR-\d{3}[^.;:()]*$/.test(clause)) return true;
+  }
+  return false;
 }
 
 function numbersIn(spec: string): number[] {
@@ -175,8 +214,8 @@ export function findCrossReferenceViolations(adrs: readonly AdrRecord[]): {
  *
  * - "the D amendment to ADR-N", "ADR-N's amendment of D";
  * - "ADR-N §M, amended D", "ADR-N, as amended on D";
- * - "ADR-N's amendment of that date", inside a paragraph that opens with an
- *   amendment dated D.
+ * - "ADR-N's amendment of that date" (or "of that day"), and "ADR-N §M,
+ *   amended the same day", inside an amendment dated D.
  */
 export function findAmendmentClaimViolations(adrs: readonly AdrRecord[]): {
   violations: AdrViolation[];
@@ -208,6 +247,10 @@ export function findAmendmentClaimViolations(adrs: readonly AdrRecord[]): {
       date: 2,
     },
   ];
+  const sameDay = new RegExp(
+    String.raw`ADR-(\d{3})${LINK}(?:'s amendment of that (?:date|day)|(?: (?:§\s*|Decisions? )[\d.]+)?,? amended the same day)`,
+    'g'
+  );
   const check = (adr: AdrRecord, statement: string, targetNumber: number, date: string) => {
     const target = records.get(targetNumber);
     if (!target || target.number === adr.number) return;
@@ -226,13 +269,10 @@ export function findAmendmentClaimViolations(adrs: readonly AdrRecord[]): {
         check(adr, match[0], Number(match[adrGroup]), match[dateGroup]);
       }
     }
-    for (const paragraph of adr.paragraphs) {
-      const date = amendmentDate(paragraph);
-      if (!date) continue;
-      for (const match of paragraph.matchAll(
-        new RegExp(String.raw`ADR-(\d{3})${LINK}'s amendment of that date`, 'g')
-      )) {
-        check(adr, match[0], Number(match[1]), date);
+    for (const { text, amendment } of adr.paragraphs) {
+      if (!amendment) continue;
+      for (const match of text.matchAll(sameDay)) {
+        check(adr, match[0], Number(match[1]), amendment);
       }
     }
   }
@@ -262,9 +302,8 @@ export function findQuoteViolations(adrs: readonly AdrRecord[]): {
     'g'
   );
   for (const adr of adrs) {
-    for (const paragraph of adr.paragraphs) {
-      const date = amendmentDate(paragraph);
-      for (const match of paragraph.matchAll(quote)) {
+    for (const { text, amendment: date } of adr.paragraphs) {
+      for (const match of text.matchAll(quote)) {
         const target = records.get(Number(match[1]));
         if (!target || target.number === adr.number) continue;
         checked += 1;

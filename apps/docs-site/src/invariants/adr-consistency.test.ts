@@ -84,12 +84,46 @@ describe('findAmendmentClaimViolations — fixtures', () => {
         'ADR-001 §1, amended 2026-05-01, holds.',
         "ADR-001's amendment of 2026-05-01 applies.",
         '',
-        "> **Amended 2026-05-01:** this record follows ADR-001's amendment of that date.",
+        "> **Amended 2026-05-01:** this record follows ADR-001's amendment of that date",
+        "> and [ADR-001](./001-record.md)'s amendment of that day.",
+        '>',
+        '> - A later paragraph of the same amendment: ADR-001 §1, amended the same day.',
       ].join('\n')
     );
     const { violations, checked } = findAmendmentClaimViolations([amended, citing]);
     expect(violations).toEqual([]);
-    expect(checked).toBe(4);
+    expect(checked).toBe(6);
+  });
+
+  it('MUTATION: fails a claim whose only match in the cited record is that record citing another', () => {
+    const citingOnly = adr(
+      1,
+      'See ADR-003, as amended on 2026-05-01, and (ADR-003 §1, amended 2026-05-01).'
+    );
+    const { violations } = findAmendmentClaimViolations([
+      citingOnly,
+      adr(2, 'ADR-001, as amended on 2026-05-01, holds.'),
+      adr(3, `> **Amended 2026-05-01:** §1 changes.\n\n${DECISIONS}`),
+    ]);
+    expect(violations).toEqual([
+      expect.objectContaining({
+        file: '002-record.md',
+        reason: '001-record.md carries no amendment dated 2026-05-01',
+      }),
+    ]);
+  });
+
+  it("MUTATION: fails 'the same day' in a later paragraph of an amendment the cited record lacks", () => {
+    const { violations } = findAmendmentClaimViolations([
+      amended,
+      adr(
+        2,
+        '> **Amended 2026-07-01** with these decisions:\n>\n> - ADR-001 Decision 1, amended the same day.'
+      ),
+    ]);
+    expect(violations).toEqual([
+      expect.objectContaining({ reason: '001-record.md carries no amendment dated 2026-07-01' }),
+    ]);
   });
 
   it('MUTATION: fails a claim of an amendment the cited record does not carry', () => {
@@ -137,6 +171,28 @@ describe('findQuoteViolations — fixtures', () => {
       '> **Amended 2026-05-01:** ADR-001 Decision 5\'s "console holds no keys" is about the signer.'
     );
     expect(findQuoteViolations([answered, reading]).violations).toEqual([]);
+  });
+
+  it('MUTATION: fails a rereading in a later paragraph of the amendment, and not after the blockquote ends', () => {
+    const { violations } = findQuoteViolations([
+      quoted,
+      adr(
+        2,
+        [
+          '> **Amended 2026-05-01** with two changes.',
+          '>',
+          '> **Keys.** ADR-001 Decision 5\'s "console holds no keys" is about the signer.',
+          '',
+          'Body text: ADR-001 Decision 5\'s "console holds no keys" is quoted again.',
+        ].join('\n')
+      ),
+    ]);
+    expect(violations).toEqual([
+      expect.objectContaining({
+        reason:
+          'the amendment of 2026-05-01 reads 001-record.md anew, and 001-record.md carries no amendment dated 2026-05-01',
+      }),
+    ]);
   });
 
   it('MUTATION: fails a quote of words the quoted record no longer holds', () => {
