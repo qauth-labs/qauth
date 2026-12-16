@@ -10,14 +10,20 @@
  * - The admin API: `realms.get`, `realms.list`, `serverInfo.get`, the
  *   security operation `clients.create`, which answers `403
  *   approval_required` until an approval it names is approved, and
- *   `approvals.create` and `approvals.get`; and the administration of
- *   admins, admin roles, service accounts and workload issuers
- *   (`fake-administration.ts`, #679), whose every change is a security
- *   operation too. Every call must carry the DPoP-bound token and a proof of
+ *   `approvals.create`, `approvals.get`, `approvals.list` (each request with
+ *   where the caller stands towards it) and `approvals.cancel` (#680); and
+ *   the administration of admins, admin roles, service accounts, workload
+ *   issuers and the mandatory two-admin set (`fake-administration.ts`, #679,
+ *   #680), whose every change is a security operation too. A request's
+ *   requester is the admin the token was issued to. Every call must carry the DPoP-bound token and a proof of
  *   its key (RFC 9449 §7); a call without one is answered `401`.
  * - The approval page an approval links to: a form whose one button
  *   approves it, as the realm's page does once the admin's passkey answered
  *   (the passkey ceremony is the ceremony app's, tested in its own suite).
+ *   Each press is one approval; the request is approved once it holds as
+ *   many as it needs.
+ * - A few approval requests of the operator realm, filed before the run with
+ *   fixed dates (#680): the approvals screen reads the same on every run.
  *
  * It records every request it is sent. {@link FakeOperatorRealm.handle}
  * answers a `Request`, so `checks/serve.mts` serves it over HTTP with Node
@@ -49,6 +55,27 @@ export const FAKE_CLIENT_ID = 'admin-console';
 export const ADMIN_SUBJECT = '5a2b3c4d-1e2f-4a3b-8c4d-5e6f7a8b9c0d';
 /** The admin's name in the ID token. */
 export const ADMIN_NAME = 'Ada Operator';
+/** A second security admin of the operator realm, granted a week before 2030: it approves nothing yet. */
+export const SECOND_ADMIN_SUBJECT = '6c7d8e9f-0a1b-4c2d-8e3f-4a5b6c7d8e9f';
+/** An operator-realm security admin whose grant names the tenant realm alone. */
+export const ACME_ADMIN_SUBJECT = '2b3c4d5e-6f7a-4b8c-9d0e-1f2a3b4c5d6e';
+
+/** Each admin's name in the ID token; any other account is {@link ADMIN_NAME}. */
+const ADMIN_NAMES: Readonly<Record<string, string>> = {
+  [SECOND_ADMIN_SUBJECT]: 'Grace Second',
+  [ACME_ADMIN_SUBJECT]: 'Ines Acme',
+};
+
+/** Why a caller may not approve a request, as `approvals.list` names it. */
+export type FakeCallerRefusal =
+  | 'own_request'
+  | 'already_approved'
+  | 'not_pending'
+  | 'recent_change'
+  | 'requester_passkey'
+  | 'shared_passkey'
+  | 'no_passkey'
+  | 'no_factor';
 
 /** The admin API's prefix. */
 const ADMIN_PREFIX = '/admin/v1-rc.0/realms/';
@@ -61,17 +88,36 @@ export interface RecordedRequest {
   readonly body: string;
 }
 
+/** One approval a request holds. */
+interface FakeGivenApproval {
+  readonly accountId: string;
+  readonly credential: string;
+  readonly approvedAt: string;
+}
+
 /** An approval as the fake files it. */
 interface FakeApproval {
   readonly id: string;
   readonly realmId: string;
   readonly operation: string;
+  readonly method: string;
   /** The path parameters it names, other than the realm. */
   readonly params: Readonly<Record<string, string>>;
   readonly body: unknown;
+  /** The account that filed it. */
+  readonly requester: string;
+  /** The requester's note, as they typed it. */
+  readonly reason: string | null;
+  readonly approvalsRequired: number;
+  readonly approvals: FakeGivenApproval[];
   status: 'pending' | 'approved' | 'denied' | 'cancelled' | 'consumed' | 'expired';
   readonly createdAt: string;
   readonly expiresAt: string;
+  usedAt: string | null;
+  /** Filed before the run (#680): {@link FakeOperatorRealm.approvals} leaves it out. */
+  readonly seeded?: true;
+  /** A refusal the rules here cannot reach (a passkey's), by caller. */
+  readonly refusalFor?: Readonly<Record<string, FakeCallerRefusal>>;
 }
 
 interface IssuedCode {
@@ -84,6 +130,8 @@ interface IssuedCode {
 }
 
 interface IssuedToken {
+  /** The admin it was issued to. */
+  readonly subject: string;
   readonly jkt: string;
   readonly authTime: number;
   readonly expiresAt: number;
@@ -126,8 +174,18 @@ export interface FakeOperatorRealm {
   authorize(authorizationUrl: string): string;
   /** Decide the approval `approvalId`, as an admin would on its approval page. */
   decide(approvalId: string, decision: 'approved' | 'denied'): void;
-  /** The approvals filed so far. */
+  /** The approvals filed so far, those filed before the run left out. */
   readonly approvals: () => readonly { readonly id: string; readonly status: string }[];
+  /** The approvals of every kind, as the fake holds them: who filed each and how many it holds. */
+  readonly approvalRecords: () => readonly {
+    readonly id: string;
+    readonly realmId: string;
+    readonly operation: string;
+    readonly requester: string;
+    readonly reason: string | null;
+    readonly status: string;
+    readonly approvals: number;
+  }[];
   /** The clients `clients.create` made: an operation runs only once approved. */
   readonly createdClients: () => readonly unknown[];
   /** The admin accounts of `realmId`, as `admins.list` would show them and those with no grant. */
@@ -213,7 +271,10 @@ export async function createFakeOperatorRealm(
   // Who the next sign-in signs in: the admin, unless a test asks for another.
   let nextSubject = ADMIN_SUBJECT;
   const accessTokens = new Map<string, IssuedToken>();
-  const refreshTokens = new Map<string, { jkt: string; authTime: number; used: boolean }>();
+  const refreshTokens = new Map<
+    string,
+    { subject: string; jkt: string; authTime: number; used: boolean }
+  >();
   const usedProofs = new Set<string>();
   const usedAssertions = new Set<string>();
   const approvals = new Map<string, FakeApproval>();
@@ -226,8 +287,10 @@ export async function createFakeOperatorRealm(
     operatorRealmId: OPERATOR_REALM_ID,
     tenantRealmId: TENANT_REALM_ID,
     adminSubject: ADMIN_SUBJECT,
+    acmeAdminSubject: ACME_ADMIN_SUBJECT,
     issuer,
   });
+  for (const seeded of seededApprovals()) approvals.set(seeded.id, seeded);
 
   const realms = [
     {
@@ -316,16 +379,17 @@ export async function createFakeOperatorRealm(
     }
   }
 
-  function issueTokens(jkt: string, authTime: number): Record<string, unknown> {
+  function issueTokens(subject: string, jkt: string, authTime: number): Record<string, unknown> {
     counter += 1;
     const accessToken = `fake-access-token-${counter}-${crypto.randomUUID()}`;
     const refreshToken = `fake-refresh-token-${counter}-${crypto.randomUUID()}`;
     accessTokens.set(accessToken, {
+      subject,
       jkt,
       authTime,
       expiresAt: Math.floor(Date.now() / 1000) + 900,
     });
-    refreshTokens.set(refreshToken, { jkt, authTime, used: false });
+    refreshTokens.set(refreshToken, { subject, jkt, authTime, used: false });
     issued.push(accessToken, refreshToken);
     return {
       access_token: accessToken,
@@ -347,7 +411,7 @@ export async function createFakeOperatorRealm(
         return json(400, { error: 'invalid_grant' });
       }
       presented.used = true;
-      return json(200, issueTokens(jkt, presented.authTime));
+      return json(200, issueTokens(presented.subject, jkt, presented.authTime));
     }
     const code = codes.get(body.get('code') ?? '');
     const verifier = body.get('code_verifier') ?? '';
@@ -369,7 +433,7 @@ export async function createFakeOperatorRealm(
       nonce: code.nonce,
       auth_time: authTime,
       sid: `fake-session-${counter}`,
-      name: ADMIN_NAME,
+      name: ADMIN_NAMES[code.subject] ?? ADMIN_NAME,
       amr: ['hwk', 'user'],
     })
       .setProtectedHeader({ alg: 'ES256', typ: 'JWT', kid: 'fake-realm-key' })
@@ -380,7 +444,7 @@ export async function createFakeOperatorRealm(
       .setExpirationTime(now + 900)
       .sign(privateKey);
     issued.push(idToken);
-    return json(200, { ...issueTokens(jkt, authTime), id_token: idToken });
+    return json(200, { ...issueTokens(code.subject, jkt, authTime), id_token: idToken });
   }
 
   function authorize(authorizationUrl: string): string {
@@ -489,13 +553,22 @@ export async function createFakeOperatorRealm(
         ],
       });
     }
-    if (route === 'POST approvals') return fileApproval(pathRealm as string, text);
+    if (route === 'POST approvals') return fileApproval(pathRealm as string, text, held.subject);
+    if (route === 'GET approvals') return listApprovals(pathRealm as string, url, held.subject);
     if (request.method === 'GET' && rest[0] === 'approvals' && rest.length === 2) {
       const approval = approvals.get(rest[1] as string);
       if (approval === undefined || approval.realmId !== pathRealm) {
         return problem(404, 'not_found', 'Not Found');
       }
-      return json(200, approvalBody(approval));
+      return json(200, approvalBody(approval), { etag: versionOf(approval) });
+    }
+    if (
+      request.method === 'POST' &&
+      rest[0] === 'approvals' &&
+      rest.length === 3 &&
+      rest[2] === 'cancel'
+    ) {
+      return cancelApproval(request, held, pathRealm as string, rest[1] as string);
     }
     if (route === 'POST clients') {
       return securityOperation(
@@ -565,56 +638,281 @@ export async function createFakeOperatorRealm(
       return problem(403, 'approval_mismatch', 'Approval mismatch');
     }
     approval.status = 'consumed';
+    approval.usedAt = new Date().toISOString();
     return run();
   }
 
-  function fileApproval(pathRealm: string, text: string): Response {
+  function fileApproval(pathRealm: string, text: string, requester: string): Response {
     const body = JSON.parse(text) as {
       operation: string;
       params?: Record<string, string>;
       body?: unknown;
+      reason?: string;
     };
     const id = crypto.randomUUID();
     const now = Date.now();
+    const required =
+      options.twoAdmin === 'mandatory'
+        ? 2
+        : administration.approvalsRequired(pathRealm, body.operation, body.body);
     const approval: FakeApproval = {
       id,
       realmId: pathRealm,
       operation: body.operation,
+      method: 'POST',
       params: body.params ?? {},
       body: body.body,
+      requester,
+      reason: typeof body.reason === 'string' && body.reason !== '' ? body.reason : null,
+      approvalsRequired: required,
+      approvals: [],
       status: 'pending',
       createdAt: new Date(now).toISOString(),
       expiresAt: new Date(now + 5 * 60_000).toISOString(),
+      usedAt: null,
     };
     approvals.set(id, approval);
     return json(201, approvalBody(approval));
   }
 
+  /** The approval's status as shown: one still pending past its expiry has expired. */
+  function shownStatus(approval: FakeApproval): FakeApproval['status'] {
+    return approval.status === 'pending' && Date.parse(approval.expiresAt) <= Date.now()
+      ? 'expired'
+      : approval.status;
+  }
+
+  /** The approval's version, as its ETag names it and a withdrawal's `If-Match` must. */
+  const versionOf = (approval: FakeApproval) =>
+    `"${approval.status}.${approval.approvals.length}"`;
+
   function approvalBody(approval: FakeApproval): Record<string, unknown> {
-    const twoAdmin = options.twoAdmin ?? 'recommended';
+    const status = shownStatus(approval);
     return {
       id: approval.id,
       realmId: approval.realmId,
-      status: approval.status,
+      status,
       operation: approval.operation,
-      method: 'POST',
+      method: approval.method,
       params: approval.params,
       query: {},
-      reason: null,
-      requester: { kind: 'human', realmId, accountId: ADMIN_SUBJECT },
-      approvalsRequired: twoAdmin === 'mandatory' ? 2 : 1,
-      approvals: [],
+      reason: approval.reason,
+      requester: { kind: 'human', realmId, accountId: approval.requester },
+      approvalsRequired: approval.approvalsRequired,
+      approvals: approval.approvals.map((given) => ({
+        realmId,
+        accountId: given.accountId,
+        credential: given.credential,
+        factor: 'passkey',
+        approvedAt: given.approvedAt,
+      })),
       createdAt: approval.createdAt,
       expiresAt: approval.expiresAt,
-      usedAt: null,
+      usedAt: approval.usedAt,
       approvalUrl: `${issuer}/approvals/${approval.realmId}/${approval.id}`,
       display:
-        approval.status === 'pending'
-          ? { operation: approval.operation, title: titleOf(approval), fields: [], reason: null }
+        status === 'pending'
+          ? {
+              operation: approval.operation,
+              title: titleOf(approval),
+              fields: administration.fieldsOf(approval.operation, approval.params),
+              reason:
+                approval.reason === null
+                  ? null
+                  : { type: 'quote', source: 'requester', text: approval.reason },
+            }
           : null,
-      twoAdmin,
+      twoAdmin: approval.approvalsRequired === 2 ? 'mandatory' : 'recommended',
       eligibleApprovers: options.eligibleApprovers ?? 1,
     };
+  }
+
+  /**
+   * Where `caller` stands towards `approval`, as `approvals.list` says it: whether they may read
+   * it (its requester, an approver of it, or an admin who approves on its realm), and why they
+   * may not approve it, `null` when they may.
+   */
+  function standingOf(
+    approval: FakeApproval,
+    caller: string
+  ): { readonly readable: boolean; readonly refusal: FakeCallerRefusal | null } {
+    const isRequester = approval.requester === caller;
+    const hasApproved = approval.approvals.some((given) => given.accountId === caller);
+    const approver = administration.approverOf(caller, approval.realmId);
+    const readable = isRequester || hasApproved || approver?.approves === true;
+    if (isRequester) return { readable, refusal: 'own_request' };
+    if (hasApproved) return { readable, refusal: 'already_approved' };
+    if (shownStatus(approval) !== 'pending') return { readable, refusal: 'not_pending' };
+    const forced = approval.refusalFor?.[caller];
+    if (forced !== undefined) return { readable, refusal: forced };
+    if (
+      approver?.approvesFrom === null ||
+      approver?.approvesFrom === undefined ||
+      Date.parse(approver.approvesFrom) > Date.parse(approval.createdAt)
+    ) {
+      return { readable, refusal: 'recent_change' };
+    }
+    return { readable, refusal: null };
+  }
+
+  /** `approvals.list`: the requests `caller` may read on the realm, newest first, by view and status. */
+  function listApprovals(pathRealm: string, url: URL, caller: string): Response {
+    const view = url.searchParams.get('view');
+    const status = url.searchParams.get('status');
+    const items = [...approvals.values()]
+      .filter((approval) => approval.realmId === pathRealm)
+      .sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt))
+      .flatMap((approval) => {
+        const standing = standingOf(approval, caller);
+        if (!standing.readable) return [];
+        if (view === 'mine' && approval.requester !== caller) return [];
+        if (view === 'waiting' && standing.refusal !== null) return [];
+        if (status !== null && shownStatus(approval) !== status) return [];
+        const body = approvalBody(approval);
+        delete body['twoAdmin'];
+        delete body['eligibleApprovers'];
+        return [
+          {
+            ...body,
+            caller: { mayApprove: standing.refusal === null, refusal: standing.refusal },
+          },
+        ];
+      });
+    return json(200, { items, nextCursor: null });
+  }
+
+  /**
+   * `approvals.cancel`: its requester withdraws a pending request, on a fresh sign-in and with
+   * `If-Match` naming its version. It needs no approval of its own.
+   */
+  function cancelApproval(
+    request: Request,
+    held: IssuedToken,
+    pathRealm: string,
+    approvalId: string
+  ): Response {
+    const approval = approvals.get(approvalId);
+    if (
+      approval === undefined ||
+      approval.realmId !== pathRealm ||
+      !standingOf(approval, held.subject).readable
+    ) {
+      return problem(404, 'not_found', 'Not Found');
+    }
+    if (Math.floor(Date.now() / 1000) - held.authTime > 300) {
+      return problem(401, 'insufficient_user_authentication', 'Unauthorized');
+    }
+    if (approval.requester !== held.subject) return problem(403, 'forbidden', 'Forbidden');
+    const ifMatch = request.headers.get('if-match');
+    if (ifMatch === null) return problem(428, 'precondition_required', 'Precondition Required');
+    if (ifMatch !== '*' && ifMatch !== versionOf(approval)) {
+      return problem(412, 'precondition_failed', 'Precondition Failed');
+    }
+    if (shownStatus(approval) !== 'pending') return problem(409, 'approval_closed', 'Conflict');
+    approval.status = 'cancelled';
+    return json(200, approvalBody(approval), { etag: versionOf(approval) });
+  }
+
+  /**
+   * The approval requests of the operator realm filed before the run, with fixed dates and an
+   * expiry years ahead, so the approvals screen reads the same on every run: one the signed-in
+   * admin may approve, with a note in markup; one the two-admin rule keeps them from approving
+   * (their role changed in the week before it), and one whose every passkey they could approve
+   * with is registered to its requester; and two of their own, one waiting for a second admin
+   * and one used.
+   */
+  function seededApprovals(): FakeApproval[] {
+    const FAR = '2030-01-01T09:00:00.000Z';
+    const seeded = (
+      id: string,
+      fields: Partial<FakeApproval> &
+        Pick<FakeApproval, 'operation' | 'params' | 'requester' | 'createdAt'>
+    ): FakeApproval => ({
+      id,
+      realmId: OPERATOR_REALM_ID,
+      method: 'DELETE',
+      body: undefined,
+      reason: null,
+      approvalsRequired: 1,
+      approvals: [],
+      status: 'pending',
+      expiresAt: FAR,
+      usedAt: null,
+      seeded: true,
+      ...fields,
+    });
+    return [
+      seeded('e6000000-0000-4000-8000-000000000001', {
+        operation: 'users.passkeys.delete',
+        params: {
+          userId: '8e9f0a1b-2c3d-4e4f-8a5b-6c7d8e9f0a1b',
+          credentialId: '7d5e6f7a-8b9c-4d0e-8f1a-3b4c5d6e7f80',
+        },
+        requester: SECOND_ADMIN_SUBJECT,
+        reason: 'Lost the <b>security key</b> on the train',
+        approvalsRequired: 2,
+        approvals: [
+          {
+            accountId: SECOND_ADMIN_SUBJECT,
+            credential: '4a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d',
+            approvedAt: '2026-12-01T09:01:00.000Z',
+          },
+        ],
+        createdAt: '2026-12-01T09:00:00.000Z',
+      }),
+      seeded('e6000000-0000-4000-8000-000000000002', {
+        operation: 'users.totp.delete',
+        params: { userId: '8e9f0a1b-2c3d-4e4f-8a5b-6c7d8e9f0a1b' },
+        requester: SECOND_ADMIN_SUBJECT,
+        approvalsRequired: 2,
+        createdAt: '2026-11-05T09:00:00.000Z',
+      }),
+      seeded('e6000000-0000-4000-8000-000000000003', {
+        operation: 'adminGrants.delete',
+        params: {
+          accountId: '8e9f0a1b-2c3d-4e4f-8a5b-6c7d8e9f0a1b',
+          grantId: 'a1000000-0000-4000-8000-000000000003',
+        },
+        requester: SECOND_ADMIN_SUBJECT,
+        createdAt: '2026-11-30T09:00:00.000Z',
+        refusalFor: { [ADMIN_SUBJECT]: 'requester_passkey' },
+      }),
+      seeded('e6000000-0000-4000-8000-000000000004', {
+        operation: 'realms.policies.update',
+        method: 'PATCH',
+        params: {},
+        body: { admin: { twoAdminMandatoryOperations: ['users.passkeys.delete'] } },
+        requester: ADMIN_SUBJECT,
+        reason: 'The authenticator app is not used on this realm any more',
+        approvalsRequired: 2,
+        approvals: [
+          {
+            accountId: ADMIN_SUBJECT,
+            credential: '3f1e2d3c-4b5a-4968-8776-655443322110',
+            approvedAt: '2026-12-02T10:01:00.000Z',
+          },
+        ],
+        createdAt: '2026-12-02T10:00:00.000Z',
+      }),
+      seeded('e6000000-0000-4000-8000-000000000005', {
+        operation: 'adminGrants.create',
+        method: 'POST',
+        params: { accountId: SECOND_ADMIN_SUBJECT },
+        body: { role: { builtIn: 'security-admin' } },
+        requester: ADMIN_SUBJECT,
+        approvals: [
+          {
+            accountId: ADMIN_SUBJECT,
+            credential: '3f1e2d3c-4b5a-4968-8776-655443322110',
+            approvedAt: '2026-11-25T09:01:00.000Z',
+          },
+        ],
+        status: 'consumed',
+        createdAt: '2026-11-25T09:00:00.000Z',
+        expiresAt: '2026-11-25T09:05:00.000Z',
+        usedAt: '2026-11-25T09:02:00.000Z',
+      }),
+    ];
   }
 
   /** What the approval page calls the approval's operation. */
@@ -629,15 +927,23 @@ export async function createFakeOperatorRealm(
   function approvalPage(request: Request, approvalId: string): Response {
     const approval = approvals.get(approvalId);
     if (approval === undefined) return new Response('not found', { status: 404 });
-    if (request.method === 'POST' && approval.status === 'pending') approval.status = 'approved';
+    if (request.method === 'POST' && shownStatus(approval) === 'pending') {
+      // One approval, as one admin's passkey gives it; approved once it holds as many as it needs.
+      approval.approvals.push({
+        accountId: crypto.randomUUID(),
+        credential: crypto.randomUUID(),
+        approvedAt: new Date().toISOString(),
+      });
+      if (approval.approvals.length >= approval.approvalsRequired) approval.status = 'approved';
+    }
     const title = titleOf(approval)
       .replaceAll('&', '&amp;')
       .replaceAll('<', '&lt;')
       .replaceAll('>', '&gt;');
     const body =
-      approval.status === 'pending'
+      shownStatus(approval) === 'pending'
         ? `<p>Approve this request with your passkey.</p><form method="post"><button type="submit">Approve with a passkey</button></form>`
-        : `<p role="status">This request is ${approval.status}. You may close this page.</p>`;
+        : `<p role="status">This request is ${shownStatus(approval)}. You may close this page.</p>`;
     return new Response(
       `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>${title}</title></head><body><main><h1>${title}</h1>${body}</main></body></html>`,
       { status: 200, headers: { 'content-type': 'text/html; charset=utf-8' } }
@@ -699,7 +1005,20 @@ export async function createFakeOperatorRealm(
       if (approval === undefined) throw new Error(`no approval ${approvalId}`);
       approval.status = decision;
     },
-    approvals: () => [...approvals.values()].map(({ id, status }) => ({ id, status })),
+    approvals: () =>
+      [...approvals.values()]
+        .filter((approval) => approval.seeded !== true)
+        .map(({ id, status }) => ({ id, status })),
+    approvalRecords: () =>
+      [...approvals.values()].map((approval) => ({
+        id: approval.id,
+        realmId: approval.realmId,
+        operation: approval.operation,
+        requester: approval.requester,
+        reason: approval.reason,
+        status: shownStatus(approval),
+        approvals: approval.approvals.length,
+      })),
     createdClients: () => [...createdClients],
     adminAccounts: (id) => administration.accounts(id),
     issuedTokens: () => [...issued],
