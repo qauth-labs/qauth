@@ -52,7 +52,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   admin's token as `auth: { method: 'access_token', accessToken }` with the
   session's `dpopKey`. Without its five sign-in settings the console starts
   with sign-in not set up, as before.
-
 - **`@qauth-labs/admin`, a typed client of the admin API** ([#669], ADR-018
   §6, ADR-019 Decision 7). The operations, their requests and their answers
   are generated from the admin API's published OpenAPI document
@@ -72,7 +71,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   It runs the `client/private-key-jwt` vectors and the new `client/dpop-proof`
   family, and `examples/ci-realm-import` is a CI job that applies a realm file
   and waits for the approval.
-
 - **A client's sessions and refresh families, listed and revoked** ([#625],
   ADR-020 §3, ADR-019 Decisions 3 and 7). The developer API adds `GET`
   under `/clients/{clientId}/refresh-families` and `/clients/{clientId}/sessions`
@@ -103,7 +101,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   needs the client ID typed before the revocation of all, and the portal's
   signed-in pages join the UI checks. The flow graph
   `developer.client-sessions` draws it.
-
 - **Client secret rotation with two active secrets** ([#606], ADR-020 §3,
   ADR-012). A confidential client holds one or two secrets, and the token,
   introspection and revocation endpoints accept either, checking each stored
@@ -127,6 +124,246 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `oauth_clients.client_secret_hash` in step with a trigger while nodes of the
   previous release run; the column goes in a later release. The flow graph
   `developer.client-secret-rotation` draws it.
+- **The ceremony app's approval and admin enrolment pages** ([#622], ADR-020
+  §3, ADR-019 Decision 7). The approval step shows the operation as its
+  renderer showed it when the approval was filed: its headline, each line
+  with the value it replaces, and the operation's name, all set as text from
+  the personal read. It says whether the reader filed the request or another
+  admin or a service account did, quotes the requester's note apart from the
+  operation, says how many approvals the operation needs, and counts down to
+  its expiry. "Approve with a passkey" stays disabled until the operation is
+  on the page and once the request has expired; "Decline" and "Decide later"
+  are plain forms that work without JavaScript. `/ui/admin-enrolment`, the
+  page the break-glass CLI's link opens, takes the token out of the fragment
+  and the address bar and posts it to the auth server's start only when the
+  person presses Continue; it and the step's page, which registers the
+  passkey, say first that the account cannot approve another admin's request
+  for 7 days. `/ui/error` gets a page for each way an approval or an
+  enrolment ends. The flows `core.approval` and `core.admin-enrolment` get
+  their UI graphs.
+- **The account chooser for `prompt=select_account`** ([#657], ADR-019
+  Decision 3, ADR-020 §3). With `INTERACTION_UI_ENABLED` and the new
+  experimental switch `ACCOUNT_CHOOSER_ENABLED` on, the
+  authorization endpoint answers `prompt=select_account` with an interaction
+  at the `select_account` step, which lists every account the browser holds
+  a live session for, one or several, the one it acts as first. The list is
+  the step's personal data, read only with the flow cookie and as the
+  browser holds its accounts at that read: each account by
+  its sign-in identifier (else its `sub`), whether the browser acts as it,
+  and an opaque reference derived from the session id under the
+  interaction's own key, never a session id or a token. An answer names a
+  reference, which the server resolves against the sessions the browser's
+  session cookie lists when the answer arrives: the account's session is
+  used, with no password asked, the request goes on for it, and the browser
+  acts as it from then on; a reference the list never held, or an account
+  signed out since, shows the chooser again with `account_unavailable` while
+  the browser holds another account; with none left, it starts the sign-in.
+  "Use another account" is the step's `identifier` alternative, the switch
+  to the request's sign-in, which ends no session. A browser with no account
+  starts at the sign-in. Discovery's `prompt_values_supported` lists
+  `select_account` while the chooser is served. The server-rendered
+  pages still lead `prompt=select_account` to the sign-in page. The switch
+  is off by default, and the prompt then starts the sign-in as before: the
+  bundled ceremony app has no screen for this step until its chooser
+  ([#658]) ships, which removes the switch. Turn it on only with a ceremony
+  app of your own that shows the step. The flow graph `core.select-account`
+  draws it.
+- **`@qauth-labs/resource-guard` accepts DPoP-bound tokens and reads the
+  `act` chain** ([#667], ADR-018 §6, ADR-014 §3). A new `dpop` option:
+  `off`, the default, refuses every bound token and the `DPoP` scheme as
+  before; `accept` takes a DPoP-bound token under the `DPoP` scheme once the
+  request's proof verifies under the token's `cnf.jkt` (RFC 9449 §4.3), and
+  refuses one sent as `Bearer` (§7.2), while bearer tokens pass; `required`
+  refuses the `Bearer` scheme. A certificate-bound token is refused in every
+  mode. The guard has its own proof verifier, as the SDK depends on `jose`
+  alone; it and the server's pass the same `dpop/proof` vectors. A replayed
+  proof is refused through a pluggable store (`dpopReplayStore`), bounded and
+  in memory by default; the README shows the Redis pattern for several
+  instances. `dpopNonces` requires a nonce of the resource's own, answered
+  `401 use_dpop_nonce` with a `DPoP-Nonce` header (§9). The challenge names
+  both schemes in `accept` mode and `DPoP` alone in `required` mode, with
+  `algs`, and the metadata document lists `dpop_signing_alg_values_supported`,
+  and `dpop_bound_access_tokens_required` in `required` mode. A validated token
+  carries `cnf` once its proof verified, and `actors`, its RFC 8693 `act`
+  chain, the current actor first; `maxActDepth` (default 4, what the server
+  mints) and `allowDelegation` bound it, and a link that names no actor is
+  refused. The `dpop/proof` vectors gain cases with the key an access token
+  is bound to, and move to `qauth-vectors/1-rc.1`.
+- **`qauth_upstream`: the upstream provider of a sign-in, on its tokens**
+  ([#1176], ADR-017 as amended 2026-12-15, ADR-020 §3). A sign-in completed
+  with an upstream provider's proof now gives an ID token and a JWT access
+  token that name the provider's type in `qauth_upstream`, with the value the
+  authorization request's `qauth_upstream` parameter takes (`oidc_<alias>`
+  for a generic OpenID Connect provider, or an AuthMethod plugin's type), so
+  a relying party that routes its users to a provider can require it: route
+  with the parameter, then check the claim. The browser session stores the
+  provider, the code copies it at mint time and the refresh family at the
+  code exchange (new columns `sessions.upstream`,
+  `authorization_codes.upstream` and `refresh_tokens.upstream`, migration
+  0103), and every refresh keeps it. A second client served by the same
+  session gets it too. Every other sign-in names none, and so does one routed
+  to a provider but cancelled there and finished another way. `amr` does not
+  change: the provider's sign-in adds no value, and a passkey given after it
+  adds `["pop","mfa"]` beside the claim. Discovery lists `qauth_upstream` in
+  `claims_supported`, and an event token never carries it. The session
+  cache's entries change layout, so an entry of the previous release is read
+  once from Postgres. During a rolling upgrade, a session, a code or a
+  refresh that a node of the previous release serves names no provider.
+- **Security operations are approved with a passkey** ([#623], ADR-019
+  Decision 7, ADR-014 §14). While passkeys are on (`WEBAUTHN_ENABLED`), the
+  approval page verifies an approver with the passkey factor: the
+  challenge is derived from the approval's `op_hash`, its id, the approver
+  and a server nonce; the answer must come from a passkey of the
+  approver's own account in its own realm, under that realm's RP ID, with
+  the user verified; each challenge is answered once, never after the
+  approval expires. The approval and its `approvals.approve` audit row
+  name the passkey's credential id. An admin with no passkey cannot
+  approve (`no_passkey` on `approvals.list`). The WebAuthn provider gains
+  an `approval` ceremony for it. The image no longer carries `src/testing`,
+  the test support with the test-only approval factor.
+
+### Changed
+
+- **The developer portal signs in through `/oauth/authorize` and keeps the
+  tokens on its server** ([#710], ADR-017 phase F0 and Decision 12, ADR-019
+  Decision 3). The portal no longer posts a password to `/auth/login` or
+  keeps tokens in its cookie. It signs a developer in through the realm's
+  `/oauth/authorize` with `@qauth-labs/node`, as the system client, a
+  `private_key_jwt` client with the `web_redirect` profile, with PKCE,
+  `state` and `nonce`; its callback checks `state` and `iss` and redeems the
+  code with a client assertion. The tokens stay in the portal's server-side
+  session store, the access token is refreshed there, and
+  `__Host-qauth_portal_session` holds a session id and nothing else. Signing
+  out (now a same-origin `POST /auth/logout`) revokes the refresh token at
+  `/oauth/revoke`, clears the cookie and sends the browser to the realm's
+  end-session endpoint, so the next sign-in asks for the password. The
+  migration runner's system client now also gets the sign-out page
+  `<origin>/login` of each callback's origin, the developer API's audience
+  and the scopes the portal asks for (`openid`, `email`,
+  `qauth:developer:read`, `qauth:developer:write`); a row provisioned before
+  keeps its scopes until the runner runs again. **Upgrade:** set
+  `PORTAL_ISSUER` (the realm's `https` issuer), `PORTAL_CLIENT_KEY_FILE` (the
+  private JWK whose public half the system client's row names) and
+  `PORTAL_URL` (the portal's public origin) on the portal, and
+  `PORTAL_CLIENT_ID` if `SYSTEM_CLIENT_ID` is not `system`; run the migration
+  runner with the system client's settings. Without the three settings the
+  portal starts with sign-in not set up. With them, it checks the system
+  client's row before it listens and refuses to start when the row does not
+  take its key or does not list its callback. `PORTAL_SESSION_SECRET` and
+  `PORTAL_SESSION_TTL` are removed: unset them, as the portal, and an auth
+  server whose environment sets either, refuses to start, naming it. A portal session
+  lasts 8 hours at most, and every developer signs in once more after the
+  upgrade. The session store is in memory: a
+  portal of more than one instance needs sticky sessions.
+
+- **An unclaimed account ends at the first mailbox proof** ([#641], ADR-017
+  Decision 8). Owners of unverified accounts, developers first, should sign
+  in and confirm their address before anyone resets it: an unclaimed account
+  is a password account whose address nobody ever proved and that no operator
+  verified, and the right code of a registration or a password reset of its
+  address on the hosted pages now ends it, once the new password that follows
+  passes, just before the new account is written. In one transaction the end
+  revokes every session of the account, which queues a back-channel logout for its
+  `sub` to each app it signed in to, then deletes the account with its
+  credentials of every kind, recovery codes, consents, refresh tokens,
+  sessions, and the clients and API keys it owns as a developer, and records
+  `client.deleted` for each client and the new `user.unclaimed_ended`, which
+  names the ended account and the id of its successor (RISC `account-purged`
+  over SSF). The registration or the reset goes on as the registration of a
+  new address, whatever the realm's sign-up switch says: a new password, and a
+  new account with a new `sub`, never linked to the old one. A person who
+  leaves before the password ends nothing. A reset now mails the code to an
+  unclaimed account's address, where it mailed nothing. An
+  account an admin made, or a wallet, a passkey or an upstream provider
+  created, is never unclaimed, and an operator's verification claims one. Until
+  its address is proved, an unclaimed account gets `403` from `/ui/account`,
+  and a passkey binding refuses it as the authenticator app's already did.
+  Migration 0104 drops the foreign key of `audit_logs.user_id`, so an audit row
+  keeps its account's id after any deletion, and adds the functions
+  `users_lock_unclaimed` and `users_end_unclaimed`, executed by the `web`
+  role's database user; a deployment that grants by hand applies the two
+  `GRANT EXECUTE` lines in the upgrade guide.
+- **`@qauth-labs/resource-guard` checks the `act` chain in every mode**
+  ([#667]). A token whose chain is deeper than `maxActDepth` (4 by default),
+  or has a link that is not an object naming its actor in `sub`, is refused
+  with `401 invalid_token`, with `dpop: 'off'` too and by the standalone
+  `JwtValidator` and `IntrospectionValidator`, where 0.2 accepted it; QAuth
+  mints neither. In introspection mode, an answer that names another chain
+  than the token carries is refused. `ValidatedToken` gains a required
+  `actors` list, so code that builds one itself adds `actors: []`, and
+  `BearerErrorCode` gains `invalid_dpop_proof` and `use_dpop_nonce`.
+- **`regenerate-secret` can keep the old secret** ([#606]).
+  `POST /developer/v1-rc.0/clients/{clientId}/regenerate-secret` and the
+  deprecated `POST /api/clients/:id/regenerate-secret` still replace the
+  secret in one step: the new one is added and the client's others are
+  retired in the same transaction. A body of `{"retireOlder": false}` adds the
+  new secret beside the old one instead, which keeps working; a client that
+  holds two secrets is then refused (409). The developer API's route is
+  deprecated (`Deprecation: @1797206400`): use
+  `POST /developer/v1-rc.0/clients/{clientId}/secrets` and `DELETE` on the
+  old secret. It records `client.secret_added` and `client.secret_retired`
+  instead of `client.secret_rotated`.
+
+### Security
+
+- **An admin token needs a passkey sign-in** ([#623], ADR-019 Decision 7).
+  A person's token gets a `qauth:admin:*` scope or the admin API's audience
+  only when its code or refresh family records `pop` in `amr`, which only
+  a passkey assertion with the user-verification flag adds. A password
+  sign-in gets the token without them; a request left with only admin
+  scopes, or one for the admin audience, is refused (`invalid_scope` or
+  `invalid_target`), and an account with no passkey is pointed to its
+  one-time admin enrolment. A refresh asks for no new passkey. Service
+  accounts keep their own rule. See _Upgrades_.
+
+- **`@qauth-labs/node` reads a `__Host-` cookie only under its exact name**
+  ([#710]). The SDK stripped a cookie name with `trim()`, which also removes
+  U+00A0, the character Node decodes the byte 0xA0 into. A browser keeps that
+  byte as part of the name, so it does not treat the cookie as a `__Host-`
+  one, and a sibling host may set it with `Domain=`. The SDK read such a
+  cookie as its session or login cookie, so a sibling host could plant its own
+  session id in an app that signs in with the SDK, such as the account console
+  and the developer portal. It now strips only the spaces and tabs a browser
+  strips (RFC 6265 §5.2), as the portal's own cookie code did before it moved
+  to the SDK.
+
+## [0.3.0] - 2026-12-16
+
+The admin API now manages a realm's accounts, how they sign in, and its roles
+and groups, and lists approvals and the security operations. The reference
+ceremony app gets its screens for sign-in, sign-up, consent, sign-out,
+passkeys, the authenticator app, recovery codes and password reset, and an
+interaction can be shown in a language chosen for it. It has migrations 0097
+to 0101. Read the
+[upgrade guide](https://docs.qauth.dev/operate/upgrades/) before you upgrade:
+
+- **Breaking**: the account API moves to `/account/v1-rc.1` and the audience
+  `urn:qauth:aud:account:v1-rc.1`; nothing is served at `/account/v1-rc.0`.
+  An account console's backend calls the new path, and the operator puts the
+  new audience in its client's `audience`: no migration rewrites it.
+- Replace `site/bot-challenge.conf` of the reference proxy: nginx refuses to
+  start with a copy from 0.2. A hosted bot challenge now runs on a challenge
+  host of its own, which `CEREMONY_CHALLENGE_ORIGIN` names.
+- Migration 0097 locks `sessions`, 0098 holds back writes to `users`, and
+  0099 holds back reads of `oauth_clients`, each until the migration run
+  commits: with many rows, run it at a quiet hour. Migration 0099 fails where
+  a realm has two roles of one name: rename one first.
+- A deployment that applies grants by hand adds, before the new version
+  starts, the grants of migrations 0098, 0099, 0100 and 0101 that the guide
+  lists. The migration runner applies them for every other deployment.
+- The Redis client is ioredis 6, which opens each connection with `HELLO 3`.
+  A proxy in front of Redis that refuses `HELLO` with an error other than
+  `NOPROTO` or an unknown command fails the connection.
+- A session ended because its account is disabled or gone records
+  `account_disabled`, not `admin`, and the `reason` of
+  `user.client_session_ended` carries it.
+- A page built on the Interaction API gets a new recovery-code set's codes
+  once: a second read answers `410` with `already_shown`.
+- A realm that sets `ceremonyApp.errorPage` gets a `303` to that page, in
+  place of the JSON error or the `429`, for an authorization request that is
+  refused before any sign-in and cannot be answered to the client.
+
+### Added
 
 - **The ceremony app's sign-in screens: identifier first, then the
   password** ([#619], ADR-020 §3, ADR-017 Decision 4). The identifier step
@@ -214,23 +451,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   frame, an error's raw message, SQL, a client secret, a private key or a
   token. The error and unknown-step pages' size budget allows 1,440 bytes of
   script (the theme switch and the copy button).
-- **The ceremony app's approval and admin enrolment pages** ([#622], ADR-020
-  §3, ADR-019 Decision 7). The approval step shows the operation as its
-  renderer showed it when the approval was filed: its headline, each line
-  with the value it replaces, and the operation's name, all set as text from
-  the personal read. It says whether the reader filed the request or another
-  admin or a service account did, quotes the requester's note apart from the
-  operation, says how many approvals the operation needs, and counts down to
-  its expiry. "Approve with a passkey" stays disabled until the operation is
-  on the page and once the request has expired; "Decline" and "Decide later"
-  are plain forms that work without JavaScript. `/ui/admin-enrolment`, the
-  page the break-glass CLI's link opens, takes the token out of the fragment
-  and the address bar and posts it to the auth server's start only when the
-  person presses Continue; it and the step's page, which registers the
-  passkey, say first that the account cannot approve another admin's request
-  for 7 days. `/ui/error` gets a page for each way an approval or an
-  enrolment ends. The flows `core.approval` and `core.admin-enrolment` get
-  their UI graphs.
 - **The ceremony app's recovery-code screens** ([#650], ADR-020 §3, ADR-017
   Decision 8). "Use a recovery code" asks for one code in one field, with its
   format under it (four groups of four letters and digits; capitals, spaces
@@ -337,34 +557,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   factor succeeds neither depends on the account, so the alternatives are
   the same for everyone. The identifier step's published answer schema
   accepts the switch answer, which carries no `login_hint`.
-
-- **The account chooser for `prompt=select_account`** ([#657], ADR-019
-  Decision 3, ADR-020 §3). With `INTERACTION_UI_ENABLED` and the new
-  experimental switch `ACCOUNT_CHOOSER_ENABLED` on, the
-  authorization endpoint answers `prompt=select_account` with an interaction
-  at the `select_account` step, which lists every account the browser holds
-  a live session for, one or several, the one it acts as first. The list is
-  the step's personal data, read only with the flow cookie and as the
-  browser holds its accounts at that read: each account by
-  its sign-in identifier (else its `sub`), whether the browser acts as it,
-  and an opaque reference derived from the session id under the
-  interaction's own key, never a session id or a token. An answer names a
-  reference, which the server resolves against the sessions the browser's
-  session cookie lists when the answer arrives: the account's session is
-  used, with no password asked, the request goes on for it, and the browser
-  acts as it from then on; a reference the list never held, or an account
-  signed out since, shows the chooser again with `account_unavailable` while
-  the browser holds another account; with none left, it starts the sign-in.
-  "Use another account" is the step's `identifier` alternative, the switch
-  to the request's sign-in, which ends no session. A browser with no account
-  starts at the sign-in. Discovery's `prompt_values_supported` lists
-  `select_account` while the chooser is served. The server-rendered
-  pages still lead `prompt=select_account` to the sign-in page. The switch
-  is off by default, and the prompt then starts the sign-in as before: the
-  bundled ceremony app has no screen for this step until its chooser
-  ([#658]) ships, which removes the switch. Turn it on only with a ceremony
-  app of your own that shows the step. The flow graph `core.select-account`
-  draws it.
 
 - **QAuth logs the TLS key exchange each realm's SMTP relay negotiates**
   ([#1210], ADR-005). Since [#1188] an SMTP connection offers the hybrid
@@ -550,141 +742,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   rolling upgrade, a node from before this release reads an interaction that
   holds a choice as ended, as it does a record with the other optional
   fields that joined version 2.
-- **`@qauth-labs/resource-guard` accepts DPoP-bound tokens and reads the
-  `act` chain** ([#667], ADR-018 §6, ADR-014 §3). A new `dpop` option:
-  `off`, the default, refuses every bound token and the `DPoP` scheme as
-  before; `accept` takes a DPoP-bound token under the `DPoP` scheme once the
-  request's proof verifies under the token's `cnf.jkt` (RFC 9449 §4.3), and
-  refuses one sent as `Bearer` (§7.2), while bearer tokens pass; `required`
-  refuses the `Bearer` scheme. A certificate-bound token is refused in every
-  mode. The guard has its own proof verifier, as the SDK depends on `jose`
-  alone; it and the server's pass the same `dpop/proof` vectors. A replayed
-  proof is refused through a pluggable store (`dpopReplayStore`), bounded and
-  in memory by default; the README shows the Redis pattern for several
-  instances. `dpopNonces` requires a nonce of the resource's own, answered
-  `401 use_dpop_nonce` with a `DPoP-Nonce` header (§9). The challenge names
-  both schemes in `accept` mode and `DPoP` alone in `required` mode, with
-  `algs`, and the metadata document lists `dpop_signing_alg_values_supported`,
-  and `dpop_bound_access_tokens_required` in `required` mode. A validated token
-  carries `cnf` once its proof verified, and `actors`, its RFC 8693 `act`
-  chain, the current actor first; `maxActDepth` (default 4, what the server
-  mints) and `allowDelegation` bound it, and a link that names no actor is
-  refused. The `dpop/proof` vectors gain cases with the key an access token
-  is bound to, and move to `qauth-vectors/1-rc.1`.
-- **`qauth_upstream`: the upstream provider of a sign-in, on its tokens**
-  ([#1176], ADR-017 as amended 2026-12-15, ADR-020 §3). A sign-in completed
-  with an upstream provider's proof now gives an ID token and a JWT access
-  token that name the provider's type in `qauth_upstream`, with the value the
-  authorization request's `qauth_upstream` parameter takes (`oidc_<alias>`
-  for a generic OpenID Connect provider, or an AuthMethod plugin's type), so
-  a relying party that routes its users to a provider can require it: route
-  with the parameter, then check the claim. The browser session stores the
-  provider, the code copies it at mint time and the refresh family at the
-  code exchange (new columns `sessions.upstream`,
-  `authorization_codes.upstream` and `refresh_tokens.upstream`, migration
-  0103), and every refresh keeps it. A second client served by the same
-  session gets it too. Every other sign-in names none, and so does one routed
-  to a provider but cancelled there and finished another way. `amr` does not
-  change: the provider's sign-in adds no value, and a passkey given after it
-  adds `["pop","mfa"]` beside the claim. Discovery lists `qauth_upstream` in
-  `claims_supported`, and an event token never carries it. The session
-  cache's entries change layout, so an entry of the previous release is read
-  once from Postgres. During a rolling upgrade, a session, a code or a
-  refresh that a node of the previous release serves names no provider.
-- **Security operations are approved with a passkey** ([#623], ADR-019
-  Decision 7, ADR-014 §14). While passkeys are on (`WEBAUTHN_ENABLED`), the
-  approval page verifies an approver with the passkey factor: the
-  challenge is derived from the approval's `op_hash`, its id, the approver
-  and a server nonce; the answer must come from a passkey of the
-  approver's own account in its own realm, under that realm's RP ID, with
-  the user verified; each challenge is answered once, never after the
-  approval expires. The approval and its `approvals.approve` audit row
-  name the passkey's credential id. An admin with no passkey cannot
-  approve (`no_passkey` on `approvals.list`). The WebAuthn provider gains
-  an `approval` ceremony for it. The image no longer carries `src/testing`,
-  the test support with the test-only approval factor.
 
 ### Changed
 
-- **The developer portal signs in through `/oauth/authorize` and keeps the
-  tokens on its server** ([#710], ADR-017 phase F0 and Decision 12, ADR-019
-  Decision 3). The portal no longer posts a password to `/auth/login` or
-  keeps tokens in its cookie. It signs a developer in through the realm's
-  `/oauth/authorize` with `@qauth-labs/node`, as the system client, a
-  `private_key_jwt` client with the `web_redirect` profile, with PKCE,
-  `state` and `nonce`; its callback checks `state` and `iss` and redeems the
-  code with a client assertion. The tokens stay in the portal's server-side
-  session store, the access token is refreshed there, and
-  `__Host-qauth_portal_session` holds a session id and nothing else. Signing
-  out (now a same-origin `POST /auth/logout`) revokes the refresh token at
-  `/oauth/revoke`, clears the cookie and sends the browser to the realm's
-  end-session endpoint, so the next sign-in asks for the password. The
-  migration runner's system client now also gets the sign-out page
-  `<origin>/login` of each callback's origin, the developer API's audience
-  and the scopes the portal asks for (`openid`, `email`,
-  `qauth:developer:read`, `qauth:developer:write`); a row provisioned before
-  keeps its scopes until the runner runs again. **Upgrade:** set
-  `PORTAL_ISSUER` (the realm's `https` issuer), `PORTAL_CLIENT_KEY_FILE` (the
-  private JWK whose public half the system client's row names) and
-  `PORTAL_URL` (the portal's public origin) on the portal, and
-  `PORTAL_CLIENT_ID` if `SYSTEM_CLIENT_ID` is not `system`; run the migration
-  runner with the system client's settings. Without the three settings the
-  portal starts with sign-in not set up. With them, it checks the system
-  client's row before it listens and refuses to start when the row does not
-  take its key or does not list its callback. `PORTAL_SESSION_SECRET` and
-  `PORTAL_SESSION_TTL` are removed: unset them, as the portal, and an auth
-  server whose environment sets either, refuses to start, naming it. A portal session
-  lasts 8 hours at most, and every developer signs in once more after the
-  upgrade. The session store is in memory: a
-  portal of more than one instance needs sticky sessions.
-
-- **An unclaimed account ends at the first mailbox proof** ([#641], ADR-017
-  Decision 8). Owners of unverified accounts, developers first, should sign
-  in and confirm their address before anyone resets it: an unclaimed account
-  is a password account whose address nobody ever proved and that no operator
-  verified, and the right code of a registration or a password reset of its
-  address on the hosted pages now ends it, once the new password that follows
-  passes, just before the new account is written. In one transaction the end
-  revokes every session of the account, which queues a back-channel logout for its
-  `sub` to each app it signed in to, then deletes the account with its
-  credentials of every kind, recovery codes, consents, refresh tokens,
-  sessions, and the clients and API keys it owns as a developer, and records
-  `client.deleted` for each client and the new `user.unclaimed_ended`, which
-  names the ended account and the id of its successor (RISC `account-purged`
-  over SSF). The registration or the reset goes on as the registration of a
-  new address, whatever the realm's sign-up switch says: a new password, and a
-  new account with a new `sub`, never linked to the old one. A person who
-  leaves before the password ends nothing. A reset now mails the code to an
-  unclaimed account's address, where it mailed nothing. An
-  account an admin made, or a wallet, a passkey or an upstream provider
-  created, is never unclaimed, and an operator's verification claims one. Until
-  its address is proved, an unclaimed account gets `403` from `/ui/account`,
-  and a passkey binding refuses it as the authenticator app's already did.
-  Migration 0104 drops the foreign key of `audit_logs.user_id`, so an audit row
-  keeps its account's id after any deletion, and adds the functions
-  `users_lock_unclaimed` and `users_end_unclaimed`, executed by the `web`
-  role's database user; a deployment that grants by hand applies the two
-  `GRANT EXECUTE` lines in the upgrade guide.
-- **`@qauth-labs/resource-guard` checks the `act` chain in every mode**
-  ([#667]). A token whose chain is deeper than `maxActDepth` (4 by default),
-  or has a link that is not an object naming its actor in `sub`, is refused
-  with `401 invalid_token`, with `dpop: 'off'` too and by the standalone
-  `JwtValidator` and `IntrospectionValidator`, where 0.2 accepted it; QAuth
-  mints neither. In introspection mode, an answer that names another chain
-  than the token carries is refused. `ValidatedToken` gains a required
-  `actors` list, so code that builds one itself adds `actors: []`, and
-  `BearerErrorCode` gains `invalid_dpop_proof` and `use_dpop_nonce`.
-- **`regenerate-secret` can keep the old secret** ([#606]).
-  `POST /developer/v1-rc.0/clients/{clientId}/regenerate-secret` and the
-  deprecated `POST /api/clients/:id/regenerate-secret` still replace the
-  secret in one step: the new one is added and the client's others are
-  retired in the same transaction. A body of `{"retireOlder": false}` adds the
-  new secret beside the old one instead, which keeps working; a client that
-  holds two secrets is then refused (409). The developer API's route is
-  deprecated (`Deprecation: @1797206400`): use
-  `POST /developer/v1-rc.0/clients/{clientId}/secrets` and `DELETE` on the
-  old secret. It records `client.secret_added` and `client.secret_retired`
-  instead of `client.secret_rotated`.
 - **`graphs:check` enforces all five structural rules** ([#560], ADR-021).
   `@delurio/cli` moves from 0.11.0 to 0.24.0, which also fails, under
   `--strict`, a transition no situation takes (`transition-never-taken`), a
@@ -883,17 +943,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Security
 
-- **`@qauth-labs/node` reads a `__Host-` cookie only under its exact name**
-  ([#710]). The SDK stripped a cookie name with `trim()`, which also removes
-  U+00A0, the character Node decodes the byte 0xA0 into. A browser keeps that
-  byte as part of the name, so it does not treat the cookie as a `__Host-`
-  one, and a sibling host may set it with `Domain=`. The SDK read such a
-  cookie as its session or login cookie, so a sibling host could plant its own
-  session id in an app that signs in with the SDK, such as the account console
-  and the developer portal. It now strips only the spaces and tabs a browser
-  strips (RFC 6265 §5.2), as the portal's own cookie code did before it moved
-  to the SDK.
-
 - **A hosted bot challenge's script runs on a challenge host of its own,
   never where a secret is typed** ([#1021], ADR-019 Decision 5, ADR-017
   Decision 7). Since [#643] the reference proxy added a hosted provider's
@@ -955,15 +1004,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   inflating a JWE at its output limit, and SimpleWebAuthn checks an
   android-key attestation's root before its chain. The two release-age
   exceptions that have matured leave `pnpm-workspace.yaml`.
-- **An admin token needs a passkey sign-in** ([#623], ADR-019 Decision 7).
-  A person's token gets a `qauth:admin:*` scope or the admin API's audience
-  only when its code or refresh family records `pop` in `amr`, which only
-  a passkey assertion with the user-verification flag adds. A password
-  sign-in gets the token without them; a request left with only admin
-  scopes, or one for the admin audience, is refused (`invalid_scope` or
-  `invalid_target`), and an account with no passkey is pointed to its
-  one-time admin enrolment. A refresh asks for no new passkey. Service
-  accounts keep their own rule. See _Upgrades_.
 
 ## [0.2.11] - 2026-12-11
 
@@ -9011,7 +9051,8 @@ token carries; see Changed.
   (`redirect_uri not permitted for this environment`). Re-register a native
   app that used a scheme without a period under a reverse-domain scheme.
 
-[Unreleased]: https://github.com/qauth-labs/qauth/compare/v0.2.11...HEAD
+[Unreleased]: https://github.com/qauth-labs/qauth/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/qauth-labs/qauth/compare/v0.2.11...v0.3.0
 [0.2.11]: https://github.com/qauth-labs/qauth/compare/v0.2.10...v0.2.11
 [0.2.10]: https://github.com/qauth-labs/qauth/compare/v0.2.9...v0.2.10
 [0.2.9]: https://github.com/qauth-labs/qauth/compare/v0.2.8...v0.2.9
