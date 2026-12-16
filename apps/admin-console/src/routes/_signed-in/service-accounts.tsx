@@ -117,6 +117,9 @@ function ServiceAccountsScreen({
   const [editing, setEditing] = useState<Editing | null>(null);
   const [outcome, setOutcome] = useState<string | null>(null);
   const [previewError, setPreviewError] = useState<string | null>(null);
+  // While a preview is on its way, nothing else may start: its answer opens the review.
+  const [previewing, setPreviewing] = useState(false);
+  const busy = editing !== null || previewing;
   const listId = useId();
 
   const begin = (next: Editing | null) => {
@@ -289,10 +292,11 @@ function ServiceAccountsScreen({
   const reviewIssuers = async (next: readonly WorkloadIssuer[], heading: string) => {
     setPreviewError(null);
     const request = { path: { realmId }, body: { admin: { workloadIssuers: [...next] } } };
+    setPreviewing(true);
     const answer = await previewOperation(
       { operation: 'realms.policies.update', request },
       { csrf: view.csrf, returnTo: `${window.location.pathname}${window.location.search}` }
-    );
+    ).finally(() => setPreviewing(false));
     if (answer === undefined) {
       setPreviewError(t('admin.step-up.lost'));
       return;
@@ -363,6 +367,7 @@ function ServiceAccountsScreen({
       {editing?.kind === 'issuer' && issuers !== null ? (
         <WorkloadIssuerForm
           accounts={accounts}
+          previewing={previewing}
           onCancel={() => setEditing(null)}
           onReview={(issuer) =>
             void reviewIssuers([...issuers, issuer], t('admin.service-accounts.issuers.add-review'))
@@ -376,7 +381,7 @@ function ServiceAccountsScreen({
         </Heading>
         {editing === null ? (
           <div>
-            <Button type="button" onClick={() => begin({ kind: 'create' })}>
+            <Button type="button" disabled={previewing} onClick={() => begin({ kind: 'create' })}>
               {t('admin.service-accounts.create.open')}
             </Button>
           </div>
@@ -429,7 +434,7 @@ function ServiceAccountsScreen({
                         type="button"
                         variant="outline"
                         size="sm"
-                        disabled={editing !== null}
+                        disabled={busy}
                         aria-label={t('admin.service-accounts.grant.label', {
                           serviceAccount: account.name,
                         })}
@@ -441,7 +446,7 @@ function ServiceAccountsScreen({
                         type="button"
                         variant="outline"
                         size="sm"
-                        disabled={editing !== null}
+                        disabled={busy}
                         aria-label={
                           account.enabled
                             ? t('admin.service-accounts.disable.label', {
@@ -461,7 +466,7 @@ function ServiceAccountsScreen({
                         type="button"
                         variant="outline"
                         size="sm"
-                        disabled={editing !== null}
+                        disabled={busy}
                         aria-label={t('admin.service-accounts.delete.label', {
                           serviceAccount: account.name,
                         })}
@@ -480,7 +485,7 @@ function ServiceAccountsScreen({
 
       <WorkloadIssuers
         issuers={issuers}
-        busy={editing !== null}
+        busy={busy}
         onAdd={() => begin({ kind: 'issuer' })}
         onRemove={(index) => {
           if (issuers === null) return;
@@ -814,10 +819,13 @@ function WorkloadIssuers({
 /** The form of a new workload issuer: the admin API checks each field, and its preview says what fails. */
 function WorkloadIssuerForm({
   accounts,
+  previewing,
   onReview,
   onCancel,
 }: {
   readonly accounts: readonly ServiceAccountRow[];
+  /** Whether the preview of this entry is on its way: Review waits for it. */
+  readonly previewing: boolean;
   readonly onReview: (issuer: WorkloadIssuer) => void;
   readonly onCancel: () => void;
 }) {
@@ -906,10 +914,10 @@ function WorkloadIssuerForm({
         </p>
       )}
       <div className="flex flex-wrap gap-2">
-        <Button type="button" onClick={review}>
+        <Button type="button" loading={previewing} onClick={review}>
           {t('admin.administration.review')}
         </Button>
-        <Button type="button" variant="outline" onClick={onCancel}>
+        <Button type="button" variant="outline" disabled={previewing} onClick={onCancel}>
           {t('admin.administration.cancel')}
         </Button>
       </div>
