@@ -3020,6 +3020,34 @@ Without them, a registration or a reset of an unclaimed account's address
 fails once its new password passes: the page says the service is unavailable,
 the log says `permission denied`, and nothing changes.
 
+### Linking an enterprise subject needs migration 0105's grants
+
+The admin API now links an enterprise ID-JAG subject to an account, removes
+the link, and imports many links at once
+([#432](https://github.com/qauth-labs/qauth/issues/432),
+[Enterprise-managed authorization](/operate/enterprise-managed-authorization/#link-enterprise-subjects-to-accounts)).
+Migration 0105 adds two functions, `users_link_id_jag_subject` and
+`users_unlink_id_jag_subject`, which run as their owner and which only the
+`admin` role executes: the role still writes nothing of `user_credentials`
+itself. The migration rewrites no row.
+
+A link written by hand before the upgrade, as the only way to make the
+jwt-bearer grant succeed until now, keeps working, and the admin API removes
+it like any other.
+
+A deployment whose migration runner grants the roles' database users
+([above](#each-role-can-connect-as-a-database-user-of-its-own)), or whose
+roles connect as the one user that owns the tables, needs nothing. One that
+applies the grants by hand applies, before the new version starts:
+
+```sql
+GRANT EXECUTE ON FUNCTION "users_link_id_jag_subject"(uuid, uuid, text, text) TO <admin_role>;
+GRANT EXECUTE ON FUNCTION "users_unlink_id_jag_subject"(uuid, uuid, uuid) TO <admin_role>;
+```
+
+Without them these operations fail with `500` and log `permission denied`, and
+change nothing.
+
 ## Upgrading within 1.x
 
 :::caution[Back up first]

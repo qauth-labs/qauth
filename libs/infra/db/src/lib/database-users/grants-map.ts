@@ -479,6 +479,14 @@ export const FUNCTION_GRANTS: FunctionGrants = Object.freeze({
   '"users_remove_credential"(uuid, uuid, uuid)': ['admin'],
   '"users_delete_recovery_codes"(uuid, uuid)': ['admin'],
   '"users_change_password_identifier"(uuid, uuid, varchar)': ['admin'],
+  // An operator's link of an enterprise ID-JAG subject to an account, and its
+  // removal (migration 0105, #432; ADR-011 gate 14): the one row the
+  // jwt-bearer grant resolves the subject by, of an enterprise subject's type
+  // alone, so no upstream or wallet account is linked or removed through it.
+  // Each refuses a service account's account and an admin's. `admin` still
+  // holds no write on `user_credentials`.
+  '"users_link_id_jag_subject"(uuid, uuid, text, text)': ['admin'],
+  '"users_unlink_id_jag_subject"(uuid, uuid, uuid)': ['admin'],
   // The set-up step a set-up link opens (migration 0101, #1388): whether a
   // token may still be redeemed, read when the link is opened, and its one
   // redemption, in the transaction that stores the account's first password

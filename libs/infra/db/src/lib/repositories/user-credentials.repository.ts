@@ -11,6 +11,7 @@ import type {
   CredentialProofRow,
   CredentialRemovalRow,
   CredentialSummaryRow,
+  IdJagSubjectLinkRow,
   NewUserCredential,
   UserCredential,
   UserCredentialsRepository,
@@ -24,6 +25,18 @@ const PASSWORD_PROVIDER_TYPE = 'password';
 
 /** The textual form of a PostgreSQL `uuid`: an id of another shape names no account. */
 const UUID_SHAPE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/**
+ * The `provider_type` of an enterprise ID-JAG subject's link (#432;
+ * `isIdJagSubjectType` of `@qauth-labs/server-federation`): `oidc_` and the
+ * issuer identifier, an `http` or `https` URL. No upstream provider's type
+ * holds a `:` (migration 0060), so the two never meet. Migration 0105's
+ * functions hold the same rule.
+ */
+const ID_JAG_SUBJECT_TYPE = /^oidc_https?:\/\//;
+
+/** The unique index that maps a `(realm, provider_type, external_sub)` to one account. */
+const PROVIDER_SUB_INDEX = 'idx_user_credentials_realm_provider_sub_unique';
 
 /**
  * The `provider_type` of a TOTP credential (#653; `TOTP_PROVIDER_TYPE` of
@@ -302,8 +315,81 @@ export function createUserCredentialsRepository(defaultDb: DbClient): UserCreden
         .orderBy(asc(userCredentials.userId), asc(userCredentials.id));
       return rows.map(({ externalSub, ...row }) => ({
         ...row,
-        identifier: row.providerType === PASSWORD_PROVIDER_TYPE ? externalSub : null,
+        identifier:
+          row.providerType === PASSWORD_PROVIDER_TYPE || ID_JAG_SUBJECT_TYPE.test(row.providerType)
+            ? externalSub
+            : null,
       }));
+    },
+
+    async linkIdJagSubject(realmId, userId, issuer, subject, tx) {
+      if (!UUID_SHAPE.test(userId)) return undefined;
+      let rows: { id: string; created_at: string | number }[];
+      try {
+        ({ rows } = await tx.execute<{ id: string; created_at: string | number }>(
+          sql`select "id", "created_at" from "users_link_id_jag_subject"(${realmId}::uuid, ${userId}::uuid, ${issuer}::text, ${subject}::text)`
+        ));
+      } catch (error) {
+        if (isUniqueConstraintError(error)) {
+          throw new UniqueConstraintError(PROVIDER_SUB_INDEX, error);
+        }
+        throw error;
+      }
+      const [row] = rows;
+      // node-postgres reads a bigint as a string.
+      return row === undefined ? undefined : { id: row.id, createdAt: Number(row.created_at) };
+    },
+
+    async unlinkIdJagSubject(realmId, userId, credentialId, tx) {
+      if (!UUID_SHAPE.test(userId) || !UUID_SHAPE.test(credentialId)) return undefined;
+      const { rows } = await tx.execute<{
+        id: string;
+        provider_type: string;
+        external_sub: string;
+      }>(
+        sql`select "id", "provider_type", "external_sub" from "users_unlink_id_jag_subject"(${realmId}::uuid, ${userId}::uuid, ${credentialId}::uuid)`
+      );
+      const [row] = rows;
+      return row === undefined
+        ? undefined
+        : { id: row.id, providerType: row.provider_type, externalSub: row.external_sub };
+    },
+
+    /**
+     * The links of `pairs` the realm holds, whichever account holds each:
+     * the columns the admin role may read (`COLUMN_GRANTS`), never
+     * `credential_data`. One read per provider type.
+     */
+    async findIdJagSubjectLinks(realmId, pairs, tx) {
+      const subjectsOf = new Map<string, string[]>();
+      for (const { providerType, externalSub } of pairs) {
+        if (!ID_JAG_SUBJECT_TYPE.test(providerType)) continue;
+        const subjects = subjectsOf.get(providerType) ?? [];
+        subjects.push(externalSub);
+        subjectsOf.set(providerType, subjects);
+      }
+      const found: IdJagSubjectLinkRow[] = [];
+      for (const [providerType, subjects] of subjectsOf) {
+        const rows = await (tx ?? defaultDb)
+          .select({
+            id: userCredentials.id,
+            userId: userCredentials.userId,
+            providerType: userCredentials.providerType,
+            externalSub: userCredentials.externalSub,
+            createdAt: userCredentials.createdAt,
+          })
+          .from(userCredentials)
+          .where(
+            and(
+              eq(userCredentials.realmId, realmId),
+              eq(userCredentials.providerType, providerType),
+              inArray(userCredentials.externalSub, [...new Set(subjects)])
+            )
+          )
+          .orderBy(asc(userCredentials.id));
+        found.push(...rows);
+      }
+      return found;
     },
 
     async removeAdminCredential(realmId, userId, credentialId, tx) {

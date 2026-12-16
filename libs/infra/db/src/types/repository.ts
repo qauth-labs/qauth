@@ -334,7 +334,8 @@ export interface UserCredentialsRepository {
    * The credentials of the realm's accounts `userIds`, each as the admin
    * API's user list and read show it (#1322), by user and then id: the
    * columns the admin role may read, never `credential_data`.
-   * `identifier` is a password's address alone, `null` for any other type.
+   * `identifier` is a password's address, or an enterprise ID-JAG subject's
+   * `sub` (#432), and `null` for any other type.
    * Ids that are not UUIDs, and accounts of another realm, hold none.
    */
   listSummariesByUserIds(
@@ -402,6 +403,51 @@ export interface UserCredentialsRepository {
     credentialId: string,
     tx: DbClient
   ): Promise<{ readonly id: string; readonly providerType: string } | undefined>;
+  /**
+   * Link the enterprise ID-JAG subject `subject` of the issuer `issuer` (the
+   * identifier the allowlist canonicalised) to the realm's account `userId`
+   * (`users.idJagSubjects.create`, #432), through `users_link_id_jag_subject`
+   * (migration 0105): the row the jwt-bearer grant resolves the subject by,
+   * its type `oidc_<issuer>`, never the account's primary identity, and only
+   * while the account is a person's that holds no admin grant not revoked.
+   * `undefined` when the account does not pass that guard.
+   *
+   * @throws UniqueConstraintError when the realm links the pair already, to
+   *   this account or another
+   */
+  linkIdJagSubject(
+    realmId: string,
+    userId: string,
+    issuer: string,
+    subject: string,
+    tx: DbClient
+  ): Promise<{ readonly id: string; readonly createdAt: number } | undefined>;
+  /**
+   * Remove the enterprise ID-JAG subject's link `credentialId` of the realm's
+   * account `userId` (`users.idJagSubjects.delete`, #432), through
+   * `users_unlink_id_jag_subject` (migration 0105), whatever its issuer, under
+   * the same guard as {@link linkIdJagSubject}. `undefined` when nothing was
+   * removed.
+   */
+  unlinkIdJagSubject(
+    realmId: string,
+    userId: string,
+    credentialId: string,
+    tx: DbClient
+  ): Promise<
+    { readonly id: string; readonly providerType: string; readonly externalSub: string } | undefined
+  >;
+  /**
+   * The realm's links of the enterprise ID-JAG subjects `pairs`, each
+   * `(provider_type, external_sub)`, whichever account holds one (#432): the
+   * columns the admin role may read, never `credential_data`. A pair whose
+   * type is not an enterprise subject's is skipped. By provider type, then id.
+   */
+  findIdJagSubjectLinks(
+    realmId: string,
+    pairs: readonly { readonly providerType: string; readonly externalSub: string }[],
+    tx?: DbClient
+  ): Promise<IdJagSubjectLinkRow[]>;
   /**
    * Change the address the password of the realm's account `userId` signs in
    * with (`users.identifiers.update`, #1323), through
@@ -565,8 +611,22 @@ export interface CredentialSummaryRow {
   readonly isPrimary: boolean;
   readonly disabledAt: number | null;
   readonly createdAt: number;
-  /** A password's address; `null` for any other type. */
+  /** A password's address, an enterprise ID-JAG subject's `sub` (#432); `null` for any other type. */
   readonly identifier: string | null;
+}
+
+/**
+ * One enterprise ID-JAG subject's link
+ * ({@link UserCredentialsRepository.findIdJagSubjectLinks}, #432).
+ */
+export interface IdJagSubjectLinkRow {
+  readonly id: string;
+  readonly userId: string;
+  /** `oidc_<issuer>`. */
+  readonly providerType: string;
+  /** The subject's `sub` at its issuer. */
+  readonly externalSub: string;
+  readonly createdAt: number;
 }
 
 /**
