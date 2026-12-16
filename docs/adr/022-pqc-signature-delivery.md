@@ -4,7 +4,7 @@
 **Date:** 2026-12-05
 **Authors:** QAuth Team
 
-> **Amendment (2026-12-05, #1247, #1248, #1249): every hybrid token carries a second post-quantum signature, a hash-based one (SLH-DSA-SHA2-128f).** The maintainer decided on 2026-12-05 that every token the server signs hybrid also gets an SLH-DSA signature ([FIPS 205](https://csrc.nist.gov/pubs/fips/205/final)), and that a verifier requires both post-quantum signatures. With the ES384 and ML-DSA-87 amendment of [ADR-005](./005-pqc-hybrid-signing.md) of the same day (#1245, #1198), a new token carries three signatures: `ES384` in the compact JWS, and two detached signatures over the same JWS Signing Input, ML-DSA-87 and SLH-DSA-SHA2-128f. The hash-based signature goes on by default with #1195, in the same key migration.
+> **Amendment (2026-12-05, #1247, #1248, #1249): a hybrid token carries a second post-quantum signature by default, a hash-based one (SLH-DSA-SHA2-128f).** The maintainer decided on 2026-12-05 that a token the server signs hybrid also gets an SLH-DSA signature by default ([FIPS 205](https://csrc.nist.gov/pubs/fips/205/final)), and that a verifier requires both post-quantum signatures. With the ES384 and ML-DSA-87 amendment of [ADR-005](./005-pqc-hybrid-signing.md) of the same day (#1245, #1198), a new token carries three signatures: `ES384`, or `RS256` for the RS256 sets, in the compact JWS, and two detached signatures over the same JWS Signing Input, ML-DSA-87 and SLH-DSA-SHA2-128f. The hash-based signature goes on by default with #1195, in the same key migration. `SIGNING_ALGORITHM_MODE` set to `ecdsa-p384+ml-dsa-87` or `ecdsa-p384+ml-dsa-65` opts out for a realm that has no SLH-DSA key yet: the sets made for it have none, and their tokens carry the ML-DSA signature alone. A realm whose set already has an SLH-DSA key keeps one through every rotation, whatever the mode. `ed25519+ml-dsa-65`, the hybrid value from before 0.2.11, is read as the default mode and does not opt out.
 >
 > **Why.**
 >
@@ -130,7 +130,7 @@
 > 3. #1249: `@qauth-labs/resource-guard`.
 > 4. #1195 turns it on by default, in the same migration as P-384 and ML-DSA-87. All three issues block it.
 >
-> **The Internet-Draft.** §8 says that the draft's `-00` defines every way of this record. Whether `-00` also defines the hash-based signature is the maintainer's open decision, and this amendment does not decide it.
+> **The Internet-Draft.** §8 says that the draft's `-00` defines every way of this record. The maintainer decided on 2026-12-05 that `-00` defines the hash-based signature too, and the draft defines it beside the ML-DSA one.
 >
 > **Alternatives considered.**
 >
