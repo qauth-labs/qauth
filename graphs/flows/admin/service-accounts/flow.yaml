@@ -286,16 +286,16 @@ states:
     description: >-
       The grant form the admins page uses: a built-in or custom role, and where it applies. The grant is made on the
       service account's own account (its userId).
-    source: apps/admin-console/src/components/administration.tsx:340
+    source: apps/admin-console/src/components/administration.tsx:350
     on:
       REVIEW:
         target: reviewing
         say: 'the admin presses Review the change'
-        source: apps/admin-console/src/components/administration.tsx:424
+        source: apps/admin-console/src/components/administration.tsx:434
       CANCEL:
         target: listing
         say: 'the admin presses Cancel'
-        source: apps/admin-console/src/components/administration.tsx:427
+        source: apps/admin-console/src/components/administration.tsx:437
 
   # The workload issuers.
 
@@ -440,49 +440,49 @@ states:
       URL. Granting: the account's roles before and after. Disabling or enabling: its state. Deleting: the account.
       The workload issuers: the admin API's own preview, its row the list before and after, and the save names the
       ETag the preview read. Each is a security operation, so the page says it needs the step-up.
-    source: apps/admin-console/src/components/administration.tsx:101
+    source: apps/admin-console/src/components/administration.tsx:104
     on:
       SAVE:
         target: steppingUp
         say: 'the admin presses Save changes: the step-up dialog opens, and its Continue files the approval'
-        source: apps/admin-console/src/components/administration.tsx:145
+        source: apps/admin-console/src/components/administration.tsx:155
       CANCEL:
         target: listing
         say: 'the admin presses Back to editing: nothing is sent'
-        source: apps/admin-console/src/components/administration.tsx:146
+        source: apps/admin-console/src/components/administration.tsx:156
 
   steppingUp:
     title: Run the change through the step-up
     description: >-
       The page's security operation posts the change to the console's step-up function, which files its approval; the
       admin approves it with a passkey on the approval page, and the change runs once.
-    source: apps/admin-console/src/components/administration.tsx:130
+    source: apps/admin-console/src/components/administration.tsx:140
     invoke: { external: stepUpFunction }
     on:
       DONE:
         target: choosingOutcome
         say: "the change ran: the step-up function answers the admin API's answer"
-        source: apps/admin-console/src/components/administration.tsx:126
+        source: apps/admin-console/src/components/administration.tsx:132
       FAIL.notRun:
         target: notMade
         say: >-
           the approval closed, the admin API refused the change (a realm's policies changed since the preview answer
           412), the sign-in is older than five minutes, or the session ended
-        source: apps/admin-console/src/components/administration.tsx:151
+        source: apps/admin-console/src/components/administration.tsx:161
 
   notMade:
     title: Say the change was not made
     description: 'Under the diff, what the step-up answered. Nothing changed, and the diff stays.'
-    source: apps/admin-console/src/components/administration.tsx:151
+    source: apps/admin-console/src/components/administration.tsx:161
     on:
       SAVE:
         target: steppingUp
         say: 'the admin presses Save changes again'
-        source: apps/admin-console/src/components/administration.tsx:145
+        source: apps/admin-console/src/components/administration.tsx:155
       CANCEL:
         target: listing
         say: 'the admin goes back'
-        source: apps/admin-console/src/components/administration.tsx:146
+        source: apps/admin-console/src/components/administration.tsx:156
 
   choosingOutcome:
     title: Say what the change did

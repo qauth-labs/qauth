@@ -5,7 +5,12 @@ import { createRoot } from 'react-dom/client';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import type { StepUpResult } from '../server/step-up';
-import { ChangeReview, describedChange, type DoneResult } from './administration';
+import {
+  ChangeReview,
+  describedChange,
+  type DoneResult,
+  type RefusedResult,
+} from './administration';
 import { publicKeysOf } from './public-keys';
 import { previewOperation } from './step-up';
 
@@ -95,7 +100,10 @@ describe('a change the console describes itself', () => {
 });
 
 /** The review in a page, as a screen shows it. */
-function mountReview(onDone: (result: DoneResult) => void) {
+function mountReview(
+  onDone: (result: DoneResult) => void,
+  onRefused?: (result: RefusedResult) => void
+) {
   const container = document.createElement('div');
   document.body.append(container);
   const root = createRoot(container);
@@ -125,6 +133,7 @@ function mountReview(onDone: (result: DoneResult) => void) {
           csrf="csrf-1"
           onCancel={() => undefined}
           onDone={onDone}
+          {...(onRefused === undefined ? {} : { onRefused })}
         />
       </I18nProvider>
     );
@@ -231,6 +240,23 @@ describe('the review of a change', () => {
     await act(async () => button('Continue to approval').click());
     expect(onDone).not.toHaveBeenCalled();
     expect(container.textContent).toContain('admin_has_grants');
+    act(() => root.unmount());
+  });
+
+  it('tells the page of a refusal once, with its status', async () => {
+    const onDone = vi.fn();
+    const onRefused = vi.fn();
+    const { root } = mountReview(onDone, onRefused);
+    act(() => button('Save changes').click());
+    answer({ kind: 'refused', status: 412, code: 'precondition_failed' });
+    await act(async () => button('Continue to approval').click());
+    expect(onDone).not.toHaveBeenCalled();
+    expect(onRefused).toHaveBeenCalledTimes(1);
+    expect(onRefused).toHaveBeenCalledWith({
+      kind: 'refused',
+      status: 412,
+      code: 'precondition_failed',
+    });
     act(() => root.unmount());
   });
 });

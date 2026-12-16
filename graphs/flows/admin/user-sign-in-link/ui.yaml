@@ -1,0 +1,445 @@
+# The set-up or reset link on an account's Credentials tab in the admin console (#682; ADR-020 §3 and §5), as the
+# console draws it (apps/admin-console/src/components/user-credentials.tsx, on the account's page
+# apps/admin-console/src/routes/_signed-in/users_.$userId.tsx), with the change review every administration screen
+# shares (apps/admin-console/src/components/administration.tsx).
+#
+# - The mail, the copy and the copied link run in the page's script, so they need JavaScript (no `script`).
+# - The diff and the step-up dialog over it are the design system's DiffBeforeSave and StepUpDialog, drawn by
+#   flows/admin/settings-change/ui.yaml; here the diff's table and its two buttons stand for them. A mailed link is a
+#   write, so its Save opens no step-up dialog.
+# - The copied link is a success alert that takes the focus, so a screen reader reads it; the link is a CopyField,
+#   the link as code with a copy button where the browser allows it.
+# - Not drawn: the shell (flows/admin/server-info/ui.yaml), the account's heading, the tab's other sections
+#   (flows/admin/user-credential-remove, flows/admin/user-address, flows/admin/user-enterprise-subject-link), and the
+#   Overview tab (flows/admin/user-delete).
+schema: delurio-graph/0
+kind: ui
+id: admin.user-sign-in-link
+flow: admin.user-sign-in-link
+status: captured
+title: The set-up or reset link on an account's Credentials tab of the admin console
+catalog: catalog/en.json
+locales: [en]
+task: { key: UserSignInLink.task }
+changes: { key: UserSignInLink.changes }
+samples:
+  address: grace@acme.example
+  link: 'https://auth.acme.example/ui/setup/3f7c9a…'
+  time: 'March 9, 2026 at 11:00 AM'
+  min: '5'
+  max: '1440'
+  reason: denied
+  errorCode: conflict
+
+focus:
+  linkShown: copiedNotice
+  linkSent: doneNotice
+  linkCopied: doneNotice
+
+nodes:
+  accountPage:
+    type: page
+    component: Page
+    in:
+      - tabShown
+      - minutesRefused
+      - reviewingSend
+      - sending
+      - sendNotMade
+      - reviewingCopy
+      - steppingUp
+      - copyNotMade
+      - linkShown
+      - accountMoved
+      - linkSent
+      - linkCopied
+    frame: never
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:82
+  # The way back to the list.
+  backLink:
+    type: action
+    component: LinkButton
+    role: link
+    name: { key: UserSignInLink.back }
+    text: { key: UserSignInLink.back }
+    emits: NAVIGATE
+    in:
+      - tabShown
+      - minutesRefused
+      - reviewingSend
+      - sending
+      - sendNotMade
+      - reviewingCopy
+      - steppingUp
+      - copyNotMade
+      - linkShown
+      - accountMoved
+      - linkSent
+      - linkCopied
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:85
+  # What the change before this page load did: a success alert that takes the focus.
+  doneNotice:
+    type: status
+    component: Status
+    role: status
+    tone: success
+    text: { oneOf: [UserSignInLink.doneSent, UserSignInLink.doneCopied] }
+    in: [linkSent, linkCopied]
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:305
+  serviceAccountNotice:
+    type: status
+    component: Status
+    role: status
+    tone: info
+    text: { key: UserSignInLink.serviceAccount }
+    when: "kind == 'serviceAccount'"
+    in: [tabShown]
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:307
+
+  # The copied link, shown once.
+  copiedNotice:
+    type: status
+    component: Status
+    role: status
+    tone: success
+    text: { key: UserSignInLink.copied }
+    in: [linkShown]
+    source: apps/admin-console/src/components/user-credentials.tsx:988
+  copiedLabel:
+    type: text
+    component: Text
+    text: { key: UserSignInLink.copiedLabel }
+    in: [linkShown]
+    source: apps/admin-console/src/components/user-credentials.tsx:989
+  copiedUrl:
+    type: text
+    component: Text
+    role: code
+    text: { key: UserSignInLink.copiedUrl, params: { link: link } }
+    in: [linkShown]
+    source: apps/admin-console/src/components/user-credentials.tsx:989
+  copiedExpires:
+    type: text
+    component: Text
+    text: { key: UserSignInLink.copiedExpires, params: { time: time } }
+    in: [linkShown]
+    source: apps/admin-console/src/components/user-credentials.tsx:990
+  copiedDone:
+    type: action
+    component: Button
+    role: button
+    intent: confirm
+    name: { key: UserSignInLink.copiedDone }
+    text: { key: UserSignInLink.copiedDone }
+    emits: CLOSE_LINK
+    in: [linkShown]
+    source: apps/admin-console/src/components/user-credentials.tsx:992
+
+  # The link section.
+  linkHeading:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: UserSignInLink.heading }
+    in:
+      - tabShown
+      - minutesRefused
+      - reviewingSend
+      - sending
+      - sendNotMade
+      - reviewingCopy
+      - steppingUp
+      - copyNotMade
+      - linkShown
+      - accountMoved
+      - linkSent
+      - linkCopied
+    source: apps/admin-console/src/components/user-credentials.tsx:628
+  linkBody:
+    type: text
+    component: Text
+    text: { oneOf: [UserSignInLink.bodyReset, UserSignInLink.bodySetup] }
+    in:
+      - tabShown
+      - minutesRefused
+      - reviewingSend
+      - sending
+      - sendNotMade
+      - reviewingCopy
+      - steppingUp
+      - copyNotMade
+      - linkShown
+      - accountMoved
+      - linkSent
+      - linkCopied
+    source: apps/admin-console/src/components/user-credentials.tsx:631
+  # Where the link stands, where it went, and the contact address.
+  linkFacts:
+    type: list
+    component: List
+    role: list
+    name: { key: UserSignInLink.heading }
+    in:
+      - tabShown
+      - minutesRefused
+      - reviewingSend
+      - sending
+      - sendNotMade
+      - reviewingCopy
+      - steppingUp
+      - copyNotMade
+      - linkShown
+      - accountMoved
+      - linkSent
+      - linkCopied
+    source: apps/admin-console/src/components/user-credentials.tsx:633
+  disabledText:
+    type: text
+    component: Text
+    text: { key: UserSignInLink.disabled }
+    when: "kind == 'person' and not enabled"
+    in: [tabShown]
+    source: apps/admin-console/src/components/user-credentials.tsx:657
+  # Mail a link: disabled while a review or a copied link is open, and for an account with no contact address.
+  sendButton:
+    type: action
+    component: Button
+    role: button
+    intent: confirm
+    name: { key: UserSignInLink.sendOpen }
+    text: { key: UserSignInLink.sendOpen }
+    emits: SEND
+    when: "kind == 'person' and enabled"
+    in:
+      - tabShown
+      - minutesRefused
+      - reviewingSend
+      - sending
+      - sendNotMade
+      - reviewingCopy
+      - steppingUp
+      - copyNotMade
+      - linkShown
+      - accountMoved
+      - linkSent
+      - linkCopied
+    disabledIn:
+      [reviewingSend, sending, sendNotMade, reviewingCopy, steppingUp, copyNotMade, linkShown]
+    disabledWhen: "contact == 'none' or reach != 'mailbox'"
+    source: apps/admin-console/src/components/user-credentials.tsx:662
+  sendHelp:
+    type: text
+    component: Text
+    text:
+      {
+        oneOf:
+          [
+            UserSignInLink.sendHelp,
+            UserSignInLink.sendNoAddress,
+            UserSignInLink.sendStrongerFactor,
+            UserSignInLink.sendHoldsCredential,
+          ],
+      }
+    when: "kind == 'person' and enabled"
+    in:
+      - tabShown
+      - minutesRefused
+      - reviewingSend
+      - sending
+      - sendNotMade
+      - reviewingCopy
+      - steppingUp
+      - copyNotMade
+      - linkShown
+      - accountMoved
+      - linkSent
+      - linkCopied
+    source: apps/admin-console/src/components/user-credentials.tsx:672
+  minutesField:
+    type: field
+    component: TextField
+    role: spinbutton
+    text: { key: UserSignInLink.minutes }
+    value: { literal: '60' }
+    when: "kind == 'person' and enabled"
+    in:
+      - tabShown
+      - minutesRefused
+      - reviewingSend
+      - sending
+      - sendNotMade
+      - reviewingCopy
+      - steppingUp
+      - copyNotMade
+      - linkShown
+      - accountMoved
+      - linkSent
+      - linkCopied
+    source: apps/admin-console/src/components/user-credentials.tsx:684
+  # The field's description: the help, or why the minutes are refused.
+  minutesHelp:
+    type: text
+    component: Text
+    text: { key: UserSignInLink.minutesHelp }
+    when: "kind == 'person' and enabled"
+    in:
+      - tabShown
+      - reviewingSend
+      - sending
+      - sendNotMade
+      - reviewingCopy
+      - steppingUp
+      - copyNotMade
+      - linkShown
+      - accountMoved
+      - linkSent
+      - linkCopied
+    source: apps/admin-console/src/components/user-credentials.tsx:702
+  minutesInvalid:
+    type: text
+    component: Text
+    text: { key: UserSignInLink.minutesInvalid, params: { min: min, max: max } }
+    in: [minutesRefused]
+    source: apps/admin-console/src/components/user-credentials.tsx:702
+  # Copy a one-time link: disabled while a review or a copied link is open, and while the page holds no current
+  # version.
+  copyButton:
+    type: action
+    component: Button
+    role: button
+    intent: confirm
+    name: { key: UserSignInLink.copyOpen }
+    text: { key: UserSignInLink.copyOpen }
+    emits: COPY
+    when: "kind == 'person' and enabled"
+    in:
+      - tabShown
+      - minutesRefused
+      - reviewingSend
+      - sending
+      - sendNotMade
+      - reviewingCopy
+      - steppingUp
+      - copyNotMade
+      - linkShown
+      - accountMoved
+      - linkSent
+      - linkCopied
+    disabledIn:
+      [
+        reviewingSend,
+        sending,
+        sendNotMade,
+        reviewingCopy,
+        steppingUp,
+        copyNotMade,
+        linkShown,
+        accountMoved,
+      ]
+    disabledWhen: "version == 'none'"
+    source: apps/admin-console/src/components/user-credentials.tsx:705
+
+  # The review: what the link does, its diff, then the save or the step-up (flows/admin/settings-change/ui.yaml).
+  reviewHeading:
+    type: text
+    component: Heading
+    role: heading
+    text: { oneOf: [UserSignInLink.sendReview, UserSignInLink.copyReview] }
+    in: [reviewingSend, sending, sendNotMade, reviewingCopy, steppingUp, copyNotMade]
+    source: apps/admin-console/src/components/administration.tsx:148
+  reviewNote:
+    type: text
+    component: Text
+    text:
+      {
+        oneOf:
+          [
+            UserSignInLink.sendEffectReset,
+            UserSignInLink.sendEffectSetup,
+            UserSignInLink.copyEffect,
+          ],
+      }
+    in: [reviewingSend, sending, sendNotMade, reviewingCopy, steppingUp, copyNotMade]
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:329
+  changesTable:
+    type: list
+    component: List
+    role: table
+    name: { key: UserSignInLink.changesCaption }
+    in: [reviewingSend, sending, sendNotMade, reviewingCopy, steppingUp, copyNotMade]
+    source: libs/ui/src/interactive/diff-before-save.tsx:176
+  saveButton:
+    type: action
+    component: Button
+    role: button
+    intent: confirm
+    name: { key: UserSignInLink.save }
+    text: { key: UserSignInLink.save }
+    emits: SAVE
+    in: [reviewingSend, sending, sendNotMade, reviewingCopy, steppingUp, copyNotMade]
+    disabledIn: [sending, steppingUp]
+    source: libs/ui/src/interactive/diff-before-save.tsx:266
+  backButton:
+    type: action
+    component: Button
+    role: button
+    intent: dismiss
+    name: { key: UserSignInLink.backToEditing }
+    text: { key: UserSignInLink.backToEditing }
+    emits: CANCEL
+    in: [reviewingSend, sending, sendNotMade, reviewingCopy, steppingUp, copyNotMade]
+    disabledIn: [sending, steppingUp]
+    source: libs/ui/src/interactive/diff-before-save.tsx:263
+  # Why the link was not sent or copied: the approval closed, the admin API refused it, a fresh sign-in, or the
+  # session ended.
+  notMadeAlert:
+    type: alert
+    component: Alert
+    role: alert
+    tone: warning
+    text:
+      {
+        oneOf:
+          [
+            UserSignInLink.closed,
+            UserSignInLink.refusedChange,
+            UserSignInLink.signInAgain,
+            UserSignInLink.signedOut,
+          ],
+      }
+    in: [sendNotMade, copyNotMade]
+    source: apps/admin-console/src/components/administration.tsx:161
+  # The account changed since the page loaded (412): the review closed, and the page says so.
+  movedNotice:
+    type: alert
+    component: Alert
+    role: alert
+    tone: warning
+    text: { key: UserSignInLink.moved }
+    in: [accountMoved]
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:310
+  reloadLink:
+    type: action
+    component: LinkButton
+    role: link
+    name: { key: UserSignInLink.reload }
+    text: { key: UserSignInLink.reload }
+    emits: RELOAD
+    in: [accountMoved]
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:314
+
+rules:
+  - id: one-address-alone
+    rule: >-
+      A mailed link goes to the account's own contact address and to no other: the page sends no address, and the
+      admin API takes none.
+  - id: copy-through-the-step-up
+    rule: >-
+      Save runs a copy through the step-up, with a fresh passkey and an approval; no link is made, or shown, before it
+      is approved.
+  - id: copied-link-shown-once
+    rule: >-
+      The copied link is shown once, from the page's memory alone, until Done or leaving the page; the tab loaded
+      again does not hold it, and no later read does.
+  - id: no-password-set-by-an-admin
+    rule: 'No admin sets a password: the link lets the person choose one, or how the account signs in.'

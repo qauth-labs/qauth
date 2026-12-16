@@ -9,6 +9,63 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **The admin console manages a realm's roles and flat groups** ([#683],
+  ADR-020 §2 D). `/roles` lists the realm roles and client roles, narrowed
+  to one client's by a `GET` form, and creates one, a write, since no
+  account holds it yet; a role's page renames it and deletes it behind a
+  typed confirmation. `/groups` lists the groups with the roles each
+  carries and creates one with its attributes and its default flag; a
+  group's page changes its settings, adds and takes away the roles it
+  carries, lists its members, adds one with a member picker that searches
+  the realm's accounts, takes one out, and deletes the group. An account's
+  page has Roles and Groups tabs: every role it holds, directly or through
+  a group, the assignment and removal of a direct role, and joining and
+  leaving a group. Every change but a new role shows its diff and runs
+  through the step-up with a passkey approval; a role's and a group's
+  change name the version the page read. Roles and groups still reach no
+  token until the mapper engine ([#703]) carries them. The pages are
+  registered in the UI checks, an end-to-end test creates a group, makes it
+  carry a role and adds a member, each through its diff and a passkey
+  approval, and graphs draw each change.
+
+- **The admin console changes how an account signs in and recovers**
+  ([#682], ADR-019 Decision 7, ADR-020 §3). An account's page has two tabs:
+  the overview, and `?tab=credentials`, which shows its sign-in methods,
+  recovery codes, set-up or reset link, email address and enterprise
+  subjects. It removes a passkey, the authenticator app or the recovery
+  codes and unlinks an upstream, wallet or enterprise account, each behind a
+  confirmation, its diff and the step-up; it mails a link to the account's
+  own contact address (a write, which the console's step-up function now
+  runs), save to an account a mailed link cannot serve (a password guarded
+  by a passkey or an authenticator app), or copies a one-time link, shown
+  once and only to the admin who
+  copied it; it changes the account's email address; and it links an
+  enterprise ID-JAG subject ([#432]) for an issuer the server trusts. No
+  admin sets or removes a password, and nothing links an upstream or wallet
+  account. The tab is registered in the UI checks, an end-to-end test
+  removes an authenticator app through its diff and a passkey approval, and
+  graphs draw each change.
+
+- **The admin console lists, invites, edits, disables and deletes a realm's
+  users** ([#681], ADR-020 §3). `/users` lists the accounts of the realm the
+  pages act on, newest first, with a search box (names, sign-in address,
+  set-up address or id) and filters (state, sign-in method, realm role,
+  attribute, and the days an account was created and last signed in), all a
+  `GET` form that works without JavaScript, and an empty state for a realm
+  with none. Invite a user creates an account with no password through its
+  diff, a write that needs no approval, and the admin API mails one set-up
+  link to the contact address given. `/users/<id>` shows an account's sign-in
+  methods, set-up link, recovery codes and attributes without a secret; it
+  edits the first and last name, disables the account with the enabled
+  switch (enabling it is a security operation, with an approval) and deletes
+  it behind a typed confirmation, its diff and the step-up. An edit names the
+  account's ETag, so a change made since is refused. The console's step-up
+  function now runs these three writes (`users.create`, `users.update`,
+  `users.disable`) besides the security operations, and still refuses any
+  other operation. The pages are registered in the UI checks, an end-to-end
+  test invites a user, finds them by search and disables them, and the
+  `users`, `user-invite` and `user-delete` graphs draw them.
+
 - **The admin console has an approvals inbox and a two-admin rule screen**
   ([#680], ADR-019 Decision 7, ADR-020 §4). `/approvals` lists the realm's
   approval requests in two tabs: the admin's own, by status, and those
@@ -416,6 +473,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   and the developer portal. It now strips only the spaces and tabs a browser
   strips (RFC 6265 §5.2), as the portal's own cookie code did before it moved
   to the SDK.
+
+### Fixed
+
+- **`keys:retire` reads a kid that starts with a dash** ([#551], ADR-019
+  Decision 9). A base64url kid starts with `-` about once in 64, and the
+  break-glass command refused `--kid -abc` as a usage error (exit 2), so an
+  operator retiring a compromised key had to know to write `--kid=-abc`. Both
+  forms now name the kid.
 
 ## [0.3.0] - 2026-12-16
 
@@ -1438,6 +1503,24 @@ in its first release. It has migrations 0085 to 0096. Read the
   (`/fastify`) and an Express (`/express`) adapter that import neither
   framework at run time. It runs `pkce/s256`, `client/redirect-response`,
   `client/private-key-jwt` and the new `client/id-token` vectors.
+
+- **`@qauth-labs/node`: server-side sessions, refresh, logout and token
+  exchange** ([#676], ADR-018 §6). `createSessionManager` keeps an app's
+  sessions on the server: the browser holds only a random id in a cookie,
+  `__Host-qauth-session` by default, which changes at every sign-in, and the
+  access, refresh and ID tokens stay in a store, in memory or on Redis (an
+  ioredis-shaped `get` and `eval` suffice). A record names its issuer and
+  client, so apps that share a store never touch each other's sessions.
+  `getAccessToken` refreshes ahead of expiry, one refresh at a time per
+  session, across instances too, and ends the session on `invalid_grant`.
+  `logout` revokes the refresh token, drops the session and gives the
+  RP-initiated logout redirect; `backchannelLogout` validates a logout token and ends
+  the sessions of its `sid`. `exchangeToken` runs RFC 8693 token exchange
+  with typed errors, and `session.fetch` presents the session's token, as
+  `Bearer` or, with the optional DPoP key per sign-in, as `DPoP`. The client
+  gains `refresh`, `revoke`, `exchangeToken`, `endSessionUrl` and
+  `verifyLogoutToken`. The SDK still depends on `jose` alone, and now runs the
+  `client/logout-token` and `client/token-exchange-request` vectors.
 
 - **Realms and the paired sandbox on the admin API** ([#694], ADR-019
   Decisions 1 and 11). Operator-realm admins list, create, disable, enable and
@@ -8148,6 +8231,7 @@ It adds migrations 0068 and 0069.
 [#683]: https://github.com/qauth-labs/qauth/issues/683
 [#672]: https://github.com/qauth-labs/qauth/issues/672
 [#675]: https://github.com/qauth-labs/qauth/issues/675
+[#676]: https://github.com/qauth-labs/qauth/issues/676
 [#677]: https://github.com/qauth-labs/qauth/issues/677
 [#678]: https://github.com/qauth-labs/qauth/issues/678
 [#684]: https://github.com/qauth-labs/qauth/issues/684

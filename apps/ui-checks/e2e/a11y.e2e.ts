@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, type Page, test } from '@playwright/test';
 
 import { checkPage } from '../src/axe.js';
 import { HOSTED_HCAPTCHA, standInProviders } from '../src/hosted-challenge.js';
@@ -335,5 +335,269 @@ test('admin-console, a new admin’s diff and the step-up dialog over it', async
         }
       },
     });
+  }
+});
+
+// #681: the users screens, each form, review and dialog a press opens: the invitation form and
+// its diff; on an account's page, the diff of a profile change, the diff of disabling the account,
+// the typed confirmation of its deletion, and the deletion's diff with the step-up dialog over it.
+// Nothing is saved, so the fake realm is left as it was.
+const CONSOLE_USERS = TARGETS.find((target) => target.id === 'admin-console/users');
+const CONSOLE_USER = TARGETS.find((target) => target.id === 'admin-console/user');
+
+test('admin-console, the invitation form and its diff', async ({ page }) => {
+  test.skip(CONSOLE_USERS === undefined, 'the admin console is not among the apps checked');
+  const target = CONSOLE_USERS as NonNullable<typeof CONSOLE_USERS>;
+  for (const step of ['form', 'diff'] as const) {
+    await checkPage(page, target.url, {
+      id: target.id,
+      prepare: async (loaded) => {
+        await loaded.getByRole('button', { name: 'Invite a user', exact: true }).click();
+        await loaded.getByLabel('First name', { exact: true }).fill('Dorothy');
+        await loaded.getByLabel('Contact address (optional)').fill('dorothy@example.com');
+        if (step === 'diff') {
+          await loaded.getByRole('button', { name: 'Review the change' }).click();
+          await expect(
+            loaded.getByRole('table', { name: 'The changes this save makes' })
+          ).toBeVisible();
+        }
+      },
+    });
+  }
+});
+
+test('admin-console, an account’s reviews and its typed confirmation', async ({ page }) => {
+  test.skip(CONSOLE_USER === undefined, 'the admin console is not among the apps checked');
+  const target = CONSOLE_USER as NonNullable<typeof CONSOLE_USER>;
+  const diff = (loaded: Page) => loaded.getByRole('table', { name: 'The changes this save makes' });
+  const steps: Record<string, (loaded: Page) => Promise<void>> = {
+    profile: async (loaded) => {
+      await loaded.getByLabel('First name', { exact: true }).fill('Grace B.');
+      await loaded.getByRole('button', { name: 'Review the change' }).click();
+      await expect(diff(loaded)).toBeVisible();
+    },
+    disabling: async (loaded) => {
+      await loaded.getByRole('switch', { name: 'Enabled' }).click();
+      await expect(diff(loaded)).toBeVisible();
+    },
+    confirmation: async (loaded) => {
+      await loaded.getByRole('button', { name: 'Delete the account' }).click();
+      await expect(loaded.getByRole('alertdialog', { name: 'Delete Grace Hopper?' })).toBeVisible();
+    },
+    deletion: async (loaded) => {
+      await loaded.getByRole('button', { name: 'Delete the account' }).click();
+      const dialog = loaded.getByRole('alertdialog', { name: 'Delete Grace Hopper?' });
+      await dialog.getByRole('textbox').fill('Grace Hopper');
+      await dialog.getByRole('button', { name: 'Review the deletion' }).click();
+      await expect(diff(loaded)).toBeVisible();
+      await loaded.getByRole('button', { name: 'Save changes' }).click();
+      await expect(loaded.getByRole('dialog', { name: 'Approve this change' })).toBeVisible();
+    },
+  };
+  for (const prepare of Object.values(steps)) {
+    await checkPage(page, target.url, { id: target.id, prepare });
+  }
+});
+
+// #682: an account's credentials tab, each confirmation, form and review a press opens: the
+// confirmation of a removal, its diff with the step-up dialog over it, the review of a mailed and
+// of a copied link, of an address change and of an enterprise subject's link. Nothing is saved:
+// the step-up dialog is scanned before Continue, and a write's review before Save, so the fake
+// realm is left as it was.
+const CONSOLE_CREDENTIALS = TARGETS.find(
+  (target) => target.id === 'admin-console/user-credentials'
+);
+// An invited account's tab, whose link a mailbox can redeem: Annie's holds a passkey and an
+// authenticator app, which a mailed reset does not replace, so her tab offers no mailed link.
+const CONSOLE_CREDENTIALS_INVITED = TARGETS.find(
+  (target) => target.id === 'admin-console/user-credentials/invited'
+);
+
+test('admin-console, the credentials tab’s confirmations and reviews', async ({ page }) => {
+  test.skip(CONSOLE_CREDENTIALS === undefined, 'the admin console is not among the apps checked');
+  const target = CONSOLE_CREDENTIALS as NonNullable<typeof CONSOLE_CREDENTIALS>;
+  const diff = (loaded: Page) => loaded.getByRole('table', { name: 'The changes this save makes' });
+  const steps: Record<string, (loaded: Page) => Promise<void>> = {
+    confirmation: async (loaded) => {
+      await loaded.getByRole('button', { name: 'Remove the authenticator app' }).click();
+      await expect(
+        loaded.getByRole('alertdialog', { name: 'Remove the authenticator app?' })
+      ).toBeVisible();
+    },
+    removal: async (loaded) => {
+      await loaded.getByRole('button', { name: /^Remove the passkey added/ }).click();
+      const dialog = loaded.getByRole('alertdialog', { name: 'Remove this passkey?' });
+      await dialog.getByRole('button', { name: 'Remove', exact: true }).click();
+      await expect(diff(loaded)).toBeVisible();
+      await loaded.getByRole('button', { name: 'Save changes' }).click();
+      await expect(loaded.getByRole('dialog', { name: 'Approve this change' })).toBeVisible();
+    },
+    copied: async (loaded) => {
+      await loaded.getByRole('button', { name: 'Copy a one-time link', exact: true }).click();
+      await expect(diff(loaded)).toBeVisible();
+    },
+    address: async (loaded) => {
+      await loaded.getByLabel('New address', { exact: true }).fill('annie.easley@acme.example');
+      await loaded
+        .locator('form', { has: loaded.getByLabel('New address', { exact: true }) })
+        .getByRole('button', { name: 'Review the change' })
+        .click();
+      await expect(diff(loaded)).toBeVisible();
+    },
+    subject: async (loaded) => {
+      const form = loaded.getByRole('form', { name: 'Link an enterprise subject' });
+      await form.getByLabel('Issuer', { exact: true }).fill('https://idp.acme.example');
+      await form.getByLabel('Subject', { exact: true }).fill('00u9z8y7x6w5');
+      await form.getByRole('button', { name: 'Review the change' }).click();
+      await expect(diff(loaded)).toBeVisible();
+    },
+  };
+  for (const prepare of Object.values(steps)) {
+    await checkPage(page, target.url, { id: target.id, prepare });
+  }
+  const invited = CONSOLE_CREDENTIALS_INVITED as NonNullable<typeof CONSOLE_CREDENTIALS_INVITED>;
+  await checkPage(page, invited.url, {
+    id: invited.id,
+    prepare: async (loaded) => {
+      await loaded.getByRole('button', { name: 'Mail a link', exact: true }).click();
+      await expect(diff(loaded)).toBeVisible();
+    },
+  });
+});
+
+// #683: the roles and groups screens, each form, confirmation and review a press opens: the new
+// role's form (a client role) and its review, a write; a role's renaming with the step-up dialog
+// over its diff, and its deletion's confirmation; the new group's form with an attribute, and its
+// review with the step-up dialog; on a group's page, a role it carries, a member taken out, its
+// settings and its deletion's confirmation; on an account's Roles and Groups tabs, a role assigned
+// and a group left. Nothing is saved: the step-up dialog is scanned before Continue, and a write's
+// review before Save, so the fake realm is left as it was.
+const CONSOLE_REALM_ROLES = TARGETS.find((target) => target.id === 'admin-console/roles');
+const CONSOLE_REALM_ROLE = TARGETS.find((target) => target.id === 'admin-console/role');
+const CONSOLE_GROUP_LIST = TARGETS.find((target) => target.id === 'admin-console/groups');
+const CONSOLE_GROUP = TARGETS.find((target) => target.id === 'admin-console/group');
+const CONSOLE_USER_ROLES = TARGETS.find((target) => target.id === 'admin-console/user-roles');
+const CONSOLE_USER_GROUPS = TARGETS.find((target) => target.id === 'admin-console/user-groups');
+
+test('admin-console, the roles and groups screens’ forms, confirmations and reviews', async ({
+  page,
+}) => {
+  test.skip(CONSOLE_REALM_ROLES === undefined, 'the admin console is not among the apps checked');
+  const diff = (loaded: Page) => loaded.getByRole('table', { name: 'The changes this save makes' });
+  const stepUp = async (loaded: Page) => {
+    await expect(diff(loaded)).toBeVisible();
+    await loaded.getByRole('button', { name: 'Save changes' }).click();
+    await expect(loaded.getByRole('dialog', { name: 'Approve this change' })).toBeVisible();
+  };
+  const checks: ReadonlyArray<{
+    readonly target: (typeof TARGETS)[number] | undefined;
+    readonly steps: ReadonlyArray<(loaded: Page) => Promise<void>>;
+  }> = [
+    {
+      target: CONSOLE_REALM_ROLES,
+      steps: [
+        async (loaded) => {
+          await loaded.getByRole('button', { name: 'New role', exact: true }).click();
+          const form = loaded.getByRole('form', { name: 'New role' });
+          await form.getByLabel('Kind', { exact: true }).selectOption('client');
+          await expect(form.getByLabel('Client', { exact: true })).toBeVisible();
+        },
+        async (loaded) => {
+          await loaded.getByRole('button', { name: 'New role', exact: true }).click();
+          const form = loaded.getByRole('form', { name: 'New role' });
+          await form.getByLabel('Name', { exact: true }).fill('auditor');
+          await form.getByRole('button', { name: 'Review the change' }).click();
+          await expect(diff(loaded)).toBeVisible();
+        },
+      ],
+    },
+    {
+      target: CONSOLE_REALM_ROLE,
+      steps: [
+        async (loaded) => {
+          const form = loaded.getByRole('form', { name: 'Change the role' });
+          await form.getByLabel('Name', { exact: true }).fill('help-desk');
+          await form.getByRole('button', { name: 'Review the change' }).click();
+          await stepUp(loaded);
+        },
+        async (loaded) => {
+          await loaded.getByRole('button', { name: 'Delete role', exact: true }).click();
+          await expect(
+            loaded.getByRole('alertdialog', { name: 'Delete the role support?' })
+          ).toBeVisible();
+        },
+      ],
+    },
+    {
+      target: CONSOLE_GROUP_LIST,
+      steps: [
+        async (loaded) => {
+          await loaded.getByRole('button', { name: 'New group', exact: true }).click();
+          const form = loaded.getByRole('form', { name: 'New group' });
+          await form.getByLabel('Name', { exact: true }).fill('Reviewers');
+          await form.getByRole('button', { name: 'Add an attribute' }).click();
+          await form.getByLabel('Attribute 1 name', { exact: true }).fill('team');
+          await form.getByLabel('Attribute 1 value', { exact: true }).fill('review');
+          await expect(form.getByRole('button', { name: 'Remove attribute 1' })).toBeVisible();
+        },
+        async (loaded) => {
+          await loaded.getByRole('button', { name: 'New group', exact: true }).click();
+          const form = loaded.getByRole('form', { name: 'New group' });
+          await form.getByLabel('Name', { exact: true }).fill('Reviewers');
+          await form.getByRole('checkbox', { name: 'Default group' }).check();
+          await form.getByRole('button', { name: 'Review the change' }).click();
+          await stepUp(loaded);
+        },
+      ],
+    },
+    {
+      target: CONSOLE_GROUP,
+      steps: [
+        async (loaded) => {
+          await loaded.getByRole('button', { name: 'Review the change' }).first().click();
+          await stepUp(loaded);
+        },
+        async (loaded) => {
+          await loaded.getByRole('button', { name: 'Take out Grace Hopper' }).click();
+          await expect(diff(loaded)).toBeVisible();
+        },
+        async (loaded) => {
+          const form = loaded.getByRole('form', { name: 'Change the group' });
+          await form.getByLabel('Description', { exact: true }).fill('The help desk');
+          await form.getByRole('button', { name: 'Review the change' }).click();
+          await expect(diff(loaded)).toBeVisible();
+        },
+        async (loaded) => {
+          await loaded.getByRole('button', { name: 'Delete group', exact: true }).click();
+          await expect(
+            loaded.getByRole('alertdialog', { name: 'Delete the group Support team?' })
+          ).toBeVisible();
+        },
+      ],
+    },
+    {
+      target: CONSOLE_USER_ROLES,
+      steps: [
+        async (loaded) => {
+          await loaded.getByRole('button', { name: 'Review the change' }).click();
+          await stepUp(loaded);
+        },
+      ],
+    },
+    {
+      target: CONSOLE_USER_GROUPS,
+      steps: [
+        async (loaded) => {
+          await loaded.getByRole('button', { name: 'Leave Support team' }).click();
+          await expect(diff(loaded)).toBeVisible();
+        },
+      ],
+    },
+  ];
+  for (const { target, steps } of checks) {
+    const shown = target as NonNullable<typeof target>;
+    for (const prepare of steps) {
+      await checkPage(page, shown.url, { id: shown.id, prepare });
+    }
   }
 });

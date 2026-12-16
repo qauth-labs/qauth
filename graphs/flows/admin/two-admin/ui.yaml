@@ -70,7 +70,7 @@ nodes:
       - saved
       - two_admin_page.refused
       - two_admin_page.failed
-    source: apps/admin-console/src/components/administration.tsx:460
+    source: apps/admin-console/src/components/administration.tsx:470
   body:
     type: text
     component: Text
@@ -93,7 +93,7 @@ nodes:
     tone: info
     text: { key: TwoAdmin.refused }
     in: [two_admin_page.refused]
-    source: apps/admin-console/src/components/administration.tsx:166
+    source: apps/admin-console/src/components/administration.tsx:176
   # With the admin API's trace id when it named the request.
   failedAlert:
     type: alert
@@ -102,7 +102,7 @@ nodes:
     tone: danger
     text: { oneOf: [TwoAdmin.failedWithTrace, TwoAdmin.failed] }
     in: [two_admin_page.failed]
-    source: apps/admin-console/src/components/administration.tsx:168
+    source: apps/admin-console/src/components/administration.tsx:178
 
   # The approvers' warning: fewer than two admins may approve now, or the console cannot count them.
   approversWarning:
@@ -167,7 +167,7 @@ nodes:
     role: heading
     text: { key: TwoAdmin.reviewHeading }
     in: [reviewing, steppingUp, notMade]
-    source: apps/admin-console/src/components/administration.tsx:138
+    source: apps/admin-console/src/components/administration.tsx:148
   changesTable:
     type: list
     component: List
@@ -206,7 +206,7 @@ nodes:
     text:
       { oneOf: [TwoAdmin.closed, TwoAdmin.refusedChange, TwoAdmin.signInAgain, TwoAdmin.signedOut] }
     in: [notMade]
-    source: apps/admin-console/src/components/administration.tsx:151
+    source: apps/admin-console/src/components/administration.tsx:161
 
   # The setting's row: its label, the set as saved, its explanation and its docs.
   settingLabel:

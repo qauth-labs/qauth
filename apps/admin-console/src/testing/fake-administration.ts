@@ -7,7 +7,9 @@
  * (`admin.twoAdminMandatoryOperations`, #680) with their preview and their
  * update, the security operations a set may name (`securityOperations.list`)
  * and a passkey's removal (`users.passkeys.delete`), the operation an
- * approval request of the approvals screen is for. It holds a few accounts,
+ * approval request of the approvals screen is for, a realm's accounts
+ * (`users.*`, #681: `fake-users.ts`), and its roles and groups (`roles.*`,
+ * `users.roles.*` and `groups.*`, #683: `fake-roles-groups.ts`). It holds a few accounts,
  * roles and service accounts per realm, with fixed dates, so a screen reads
  * the same on every run.
  *
@@ -17,6 +19,9 @@
  * API's, kept to what a screen shows: a refusal names the code the API
  * answers. Erasable TypeScript only, for Node's type stripping. Never shipped.
  */
+
+import { createFakeRolesGroups, rolesGroupsTitleOf } from './fake-roles-groups.ts';
+import { createFakeUsers, type FakeInvitationMail, type FakeUsers } from './fake-users.ts';
 
 /** A role, as a grant names it. */
 type FakeRoleReference = { readonly builtIn: string } | { readonly customRoleId: string };
@@ -70,6 +75,12 @@ export interface AdministrationRoute {
   readonly params: Readonly<Record<string, string>>;
   /** What its approval page calls it. */
   readonly title: string;
+  /**
+   * What the admin API refuses of a security operation before it asks an approval: its
+   * classification (a body it refuses, the account's version, what the operation may not change).
+   * `undefined` when it passes, or when there is no such check.
+   */
+  readonly check?: () => Response | undefined;
   /** Run it: the admin API's answer. */
   run(): Response;
 }
@@ -81,7 +92,8 @@ export interface FakeAdministration {
     rest: readonly string[],
     realmId: string,
     body: unknown,
-    headers: Headers
+    headers: Headers,
+    query?: URLSearchParams
   ): AdministrationRoute | undefined;
   /** The realm's policies, as `realms.get` answers them. */
   policiesOf(realmId: string): Record<string, unknown>;
@@ -89,6 +101,10 @@ export interface FakeAdministration {
   etagOf(realmId: string): string;
   /** The admin accounts of a realm, as the admin API holds them. */
   accounts(realmId: string): readonly unknown[];
+  /** The accounts of a realm (`users.*`, #681), as `users.get` answers them. */
+  userAccounts(realmId: string): readonly Record<string, unknown>[];
+  /** The set-up mails `users.create` sent, oldest first. */
+  invitationMails(): readonly FakeInvitationMail[];
   /** What an approval page calls `operation`, or `undefined` for one of no administration. */
   titleOf(operation: string): string | undefined;
   /**
@@ -178,7 +194,15 @@ const TITLES: Readonly<Record<string, string>> = {
   'serviceAccounts.enable': 'Enable a service account',
   'realms.policies.update': 'Change the realm policies',
   'users.passkeys.delete': 'Remove a passkey',
+  'users.enable': 'Enable an account',
+  'users.delete': 'Delete an account',
   'users.totp.delete': 'Remove an authenticator app',
+  'users.links.copy': 'Copy a set-up or reset link',
+  'users.identifiers.update': "Change an account's email address",
+  'users.recoveryCodes.delete': "Remove an account's recovery codes",
+  'users.linkedAccounts.delete': 'Unlink an upstream or wallet account',
+  'users.idJagSubjects.create': 'Link an enterprise subject',
+  'users.idJagSubjects.delete': 'Unlink an enterprise subject',
 };
 
 /**
@@ -233,6 +257,7 @@ const FIELD_LABELS: Readonly<Record<string, string>> = {
   accountId: 'Admin',
   grantId: 'Role grant',
   roleId: 'Role',
+  groupId: 'Group',
   serviceAccountId: 'Service account',
 };
 
@@ -399,6 +424,19 @@ export function createFakeAdministration(options: FakeAdministrationOptions): Fa
     [tenantRealmId, []],
   ]);
   const etags = new Map<string, number>();
+  // The roles and groups read the accounts, and the accounts them: each reads the other lazily.
+  const rolesGroups = createFakeRolesGroups({
+    operatorRealmId,
+    tenantRealmId,
+    accountExists: (realmId, userId) => users.exists(realmId, userId),
+  });
+  const users: FakeUsers = createFakeUsers({
+    operatorRealmId,
+    tenantRealmId,
+    adminSubject,
+    issuer,
+    rolesGroups: () => rolesGroups,
+  });
 
   const etagOf = (realmId: string): string => `"realm-${realmId}-${etags.get(realmId) ?? 0}"`;
 
@@ -490,7 +528,8 @@ export function createFakeAdministration(options: FakeAdministrationOptions): Fa
     rest: readonly string[],
     realmId: string,
     body: unknown,
-    headers: Headers
+    headers: Headers,
+    query: URLSearchParams = new URLSearchParams()
   ): AdministrationRoute | undefined {
     const [resource, id, sub, subId] = rest;
     const security = (operation: string, params: Record<string, string>, run: () => Response) => ({
@@ -790,7 +829,18 @@ export function createFakeAdministration(options: FakeAdministrationOptions): Fa
     if (resource === 'security-operations' && id === undefined && method === 'GET') {
       return read('securityOperations.list', () => listed(SECURITY_OPERATIONS));
     }
-    if (resource === 'users' && id !== undefined && sub === 'passkeys' && subId !== undefined) {
+    // An admin's passkey, as the approvals screen's requests remove it (#680); any other account's
+    // passkey is the users screens' (#682, `fake-users.ts`).
+    const adminAccount = accounts.some(
+      (candidate) => candidate.id === id && candidate.realmId === realmId
+    );
+    if (
+      resource === 'users' &&
+      id !== undefined &&
+      sub === 'passkeys' &&
+      subId !== undefined &&
+      adminAccount
+    ) {
       if (method === 'DELETE') {
         return security('users.passkeys.delete', { userId: id, credentialId: subId }, () => {
           const account = accounts.find(
@@ -804,7 +854,11 @@ export function createFakeAdministration(options: FakeAdministrationOptions): Fa
         });
       }
     }
-    return undefined;
+    // A realm's roles and groups (#683), then its accounts (#681).
+    return (
+      rolesGroups.route(method, rest, realmId, body, headers, query) ??
+      users.route(method, rest, realmId, body, headers, query)
+    );
   }
 
   function policiesOf(realmId: string): Record<string, unknown> {
@@ -901,12 +955,19 @@ export function createFakeAdministration(options: FakeAdministrationOptions): Fa
       accounts
         .filter((account) => account.realmId === realmId)
         .map((account) => representation(account, realmId)),
-    titleOf: (operation) => (Object.hasOwn(TITLES, operation) ? TITLES[operation] : undefined),
+    userAccounts: (realmId) => users.accounts(realmId),
+    invitationMails: () => users.mails(),
+    titleOf: (operation) =>
+      Object.hasOwn(TITLES, operation) ? TITLES[operation] : rolesGroupsTitleOf(operation),
     approvalsRequired,
     approverOf,
-    fieldsOf: (_operation, params) =>
+    fieldsOf: (operation, params) =>
       Object.entries(params).map(([name, value]) => ({
-        label: FIELD_LABELS[name] ?? name,
+        // The credential a removal names: a passkey's, or another's (#682).
+        label:
+          name === 'credentialId' && operation !== 'users.passkeys.delete'
+            ? 'Credential'
+            : (FIELD_LABELS[name] ?? name),
         value,
       })),
   };

@@ -1,0 +1,711 @@
+# Managing a realm's flat groups from the admin console (#683; ADR-020 §2 D and §5, ADR-021's rule that a destructive
+# action passes through a confirm state): the groups page, /groups, which lists the groups and creates one, and a
+# group's page, /groups/<id>, which changes its settings, the roles it carries and its members, and deletes it.
+#
+# - Written with the console's code, so every state cites it (`source:`): the groups page
+#   (apps/admin-console/src/routes/_signed-in/groups.tsx), a group's page
+#   (apps/admin-console/src/routes/_signed-in/groups_.$groupId.tsx), the group form and the role picker they use
+#   (apps/admin-console/src/components/roles-groups.tsx), the design system's ConfirmDialog
+#   (libs/ui/src/interactive/confirm-dialog.tsx, drawn by flows/admin/typed-confirmation), and ChangeReview, which
+#   shows a change's diff and runs it through the step-up (apps/admin-console/src/components/administration.tsx).
+# - Every change of a group is a security operation of the admin API (groups.security): groups.create, groups.update,
+#   groups.delete, groups.roles.assign and groups.roles.remove, groups.members.add and groups.members.remove. Save
+#   opens the step-up dialog, a fresh passkey and an approval; the dialog, its note, the approval and the wait are
+#   flows/admin/settings-change and flows/admin/console-step-up, whose answers are the classes here.
+# - A change of the settings and the deletion name the group's version as the page read it (If-Match): a group that
+#   changed since is refused with 412, and the page then offers neither until it loads again. A role carried or
+#   stopped and a member added or taken out name If-Match *: the approval binds the state it was filed against, and
+#   the admin API refuses with 412 a state that moved before the change ran. They stay offered after a 412.
+# - The member picker is a GET form to the page (?q=), so its results have an address: each search loads the page
+#   again, and a change made from its results, and the members' next page, load it again with the search kept. Its
+#   Search is disabled while a review is open or runs, as a load of the page would take the review away.
+# - Exits are what the console says once the change ran, named in camelCase: the group's page, or the groups page
+#   after a deletion, loaded again with ?done=.
+schema: delurio-graph/0
+kind: flow
+id: admin.groups
+status: captured
+title: Create, change and delete a realm's groups, their roles and their members, from the admin console
+summary: >-
+  The groups page lists the realm's flat groups, newest first, each with its description, the roles it carries and
+  whether it is a default group, and links each to its page. New group opens the group form: a name, a description,
+  whether every new account but a service account joins it, and up to 20 attributes. A group's page shows its settings, the roles it carries,
+  each with Stop carrying, and Add a role; its members, a page at a time, each with Take out; the member picker, which
+  searches the realm's accounts and adds one; the form of its settings; and Delete group, behind the group's name
+  typed. Every change goes through its diff and the step-up: a fresh passkey and an approval. The page then loads
+  again and says what was done.
+
+scope:
+  shows: 'one change of a group: a group created on the groups page, or one change made on its page'
+  world: open # what is not drawn is not ruled out; only `outOfView` and `assertions` are binding
+  outOfView:
+    - "the console's gate and its read of the realm before the pages' own loaders run (flows/admin/console-sign-in)"
+    - "the loaders' reads (groups.list; groups.get, groups.members.list, roles.list and the member search on the
+      realm the pages act on) and their failures: a refused read says the admin's role does not let them see the
+      realm's groups, any other failure that the admin API could not answer, with its trace id; the page says when
+      it could not read the members or the roles, and then offers no role to add"
+    - "the list's next page and the members' next page (?cursor=, the member search kept), each a load of the page"
+    - 'the step-up dialog, its note, the approval page and the wait for the decision (flows/admin/settings-change,
+      flows/admin/console-step-up, flows/core/approval); here they are the answers the page reads'
+    - "the admin API's own checks (#683): the permission groups.security, a name the realm holds already (409), the
+      attributes, a role or an account of another realm (404), the approval and the If-Match"
+    - "a member's account, which its name links to on its Groups tab (flows/admin/user-access)"
+
+context:
+  found:
+    values: [true, false]
+    initial: any
+    say:
+      'true': "the realm holds the group a group's page is opened for"
+      'false': "it does not: the group was deleted since, or the id is another realm's"
+  version:
+    values: [held, none]
+    initial: any
+    say:
+      held: 'the admin API answered the group with its version (ETag), which the page names in If-Match'
+      none: 'it gave none: the page says its settings and deletion change nothing, and offers neither'
+  moved:
+    values: [false, true]
+    initial: false
+    say:
+      'false': 'no change made on the page was refused for naming an old version'
+      'true': 'the admin API refused one with 412: the group changed since the page loaded'
+  carried:
+    values: [some, none]
+    initial: any
+    say:
+      some: 'the group carries a role'
+      none: 'it carries none'
+  offered:
+    values: [some, none]
+    initial: any
+    say:
+      some: 'the role picker offers a role of the realm the group does not carry'
+      none: 'it offers none: the group carries every role, or the roles could not be read'
+  members:
+    values: [some, none]
+    initial: any
+    say:
+      some: 'the page lists a member of the group'
+      none: 'it lists none: the group has no members, or they could not be read'
+  search:
+    values: [found, onlyMembers, noMatch, failed, notSearched]
+    initial: any
+    say:
+      found: 'the member picker found an account that is not a member'
+      onlyMembers: 'it found only accounts that are members already'
+      noMatch: 'it found no account'
+      failed: 'the search failed: the admin API did not answer it, so the page shows no account and says so'
+      notSearched: 'the page was loaded with no search'
+  entry:
+    values: [valid, invalid]
+    initial: any
+    say:
+      valid: "the group form's entry passes its checks"
+      invalid: 'it does not: the name, the description or an attribute is not one the admin API takes'
+  edit:
+    values: [changed, unchanged]
+    initial: any
+    say:
+      changed: "the settings form differs from the group's settings"
+      unchanged: 'it holds the settings as they are'
+  saidUnchanged:
+    values: [false, true]
+    initial: false
+    say:
+      'false': 'the settings form says nothing of the last Review the change'
+      'true': >-
+        the last Review the change found the settings as they are: under the form, a status says nothing changed,
+        until a Review the change opens a review or the page loads again
+  change:
+    values: [none, create, update, carry, stopCarrying, addMember, removeMember, delete]
+    initial: none
+    say:
+      none: 'no change is chosen yet'
+      create: 'the admin creates a group'
+      update: 'they change its settings'
+      carry: 'they make it carry a role'
+      stopCarrying: 'they make it stop carrying one'
+      addMember: 'they add a member'
+      removeMember: 'they take one out'
+      delete: 'they delete the group'
+  typed:
+    values: [false, true]
+    initial: false
+    say:
+      'false': "the deletion dialog's field does not hold the group's name"
+      'true': 'it holds it exactly, but for spaces around it'
+
+guards:
+  groupGone: 'not found'
+  changeable: "version == 'held' and not moved"
+  entryInvalid: "entry == 'invalid'"
+  refusedEdit: "changeable and entry == 'invalid'"
+  unchangedEdit: "changeable and edit == 'unchanged'"
+  carriesRole: "carried == 'some'"
+  rolesOffered: "offered == 'some'"
+  hasMembers: "members == 'some'"
+  accountFound: "search == 'found'"
+  phraseTyped: 'typed'
+  deleting: "change == 'delete'"
+  updating: "change == 'update'"
+  carrying: "change == 'carry'"
+  stoppingCarrying: "change == 'stopCarrying'"
+  adding: "change == 'addMember'"
+
+effects:
+  chooseCreate: { set: { change: create } }
+  chooseUpdate: { set: { change: update, saidUnchanged: false } }
+  chooseCarry: { set: { change: carry } }
+  chooseStopCarrying: { set: { change: stopCarrying } }
+  chooseAddMember: { set: { change: addMember } }
+  chooseRemoveMember: { set: { change: removeMember } }
+  chooseDelete: { set: { change: delete, typed: false } }
+  fixEntry: { set: { entry: valid } }
+  typePhrase: { set: { typed: true } }
+  markMoved: { set: { moved: true } }
+  searchAgain: { havoc: [search] }
+  readAgain:
+    { set: { moved: false, change: none, typed: false, search: notSearched, saidUnchanged: false } }
+  sayUnchanged: { set: { saidUnchanged: true } }
+
+failures:
+  steppingUpCreate:
+    from: stepUpFunction
+    notRun:
+      [
+        denied,
+        cancelled,
+        expired,
+        consumed,
+        mismatch,
+        forbidden,
+        not_found,
+        bad_request,
+        conflict,
+        server_error,
+        bad_response,
+        insufficient_user_authentication,
+        session_ended,
+      ]
+  steppingUp:
+    from: stepUpFunction
+    notRun:
+      [
+        denied,
+        cancelled,
+        expired,
+        consumed,
+        mismatch,
+        forbidden,
+        not_found,
+        bad_request,
+        conflict,
+        server_error,
+        bad_response,
+        insufficient_user_authentication,
+        session_ended,
+      ]
+    moved: [precondition_failed]
+
+# The main story: an admin opens a group, finds an account with the member picker, adds it, approves the change with a
+# passkey, and the group's page says the account was added.
+main:
+  given:
+    found: true
+    search: found
+  events: [OPEN_GROUP, ADD_MEMBER, SAVE, DONE]
+
+initial: listShown
+states:
+  listShown:
+    title: Show the realm's groups
+    description: >-
+      The realm's groups, newest first, a page at a time: each its name, which links to its page, its description,
+      the roles it carries and whether it is a default group; and New group. A realm that holds no group says so, and
+      what to do first.
+    source: apps/admin-console/src/routes/_signed-in/groups.tsx:122
+    on:
+      CREATE:
+        target: creating
+        effect: [chooseCreate]
+        say: 'the admin presses New group'
+        source: apps/admin-console/src/routes/_signed-in/groups.tsx:157
+      OPEN_GROUP:
+        target: openingGroup
+        say: "the admin follows a group's name: its page loads"
+        source: apps/admin-console/src/routes/_signed-in/groups.tsx:200
+      NAVIGATE:
+        target: left
+        say: 'the admin leaves the groups page by the navigation'
+
+  # The groups page: a new group.
+
+  creating:
+    title: Ask for the new group
+    description: >-
+      The group form: the name, unique in the realm; the description; Default group, which every account created in
+      the realm from then on joins, a service account's aside; and the attributes, each a name and one value, at most
+      20, with Add an attribute and a Remove for each. Back from a review, the form holds what the admin typed.
+    source: apps/admin-console/src/routes/_signed-in/groups.tsx:145
+    on:
+      REVIEW:
+        - guard: entryInvalid
+          target: createRefused
+          say: 'the admin presses Review the change with an entry the admin API would refuse'
+          source: apps/admin-console/src/components/roles-groups.tsx:373
+        - target: reviewingCreate
+          say: 'the admin presses Review the change'
+          source: apps/admin-console/src/routes/_signed-in/groups.tsx:101
+      CANCEL:
+        target: listShown
+        say: 'the admin presses Cancel: nothing is sent'
+        source: apps/admin-console/src/routes/_signed-in/groups.tsx:150
+
+  createRefused:
+    title: Say what the new group's entry lacks
+    description: >-
+      Under the name or the description that does not pass, what it takes, the field marked invalid; for the
+      attributes, the help gives way to what each attribute needs. Nothing is sent.
+    source: apps/admin-console/src/components/roles-groups.tsx:372
+    on:
+      TYPE:
+        target: createRefused
+        effect: [fixEntry]
+        say: 'the admin corrects the entry'
+      REVIEW:
+        - guard: entryInvalid
+          target: createRefused
+          say: 'the admin presses Review the change again, with the same entry'
+          source: apps/admin-console/src/components/roles-groups.tsx:373
+        - target: reviewingCreate
+          say: 'the admin presses Review the change with an entry that passes'
+          source: apps/admin-console/src/routes/_signed-in/groups.tsx:101
+      CANCEL:
+        target: listShown
+        say: 'the admin presses Cancel: nothing is sent'
+        source: apps/admin-console/src/routes/_signed-in/groups.tsx:150
+
+  reviewingCreate:
+    title: Review the new group before saving it
+    description: >-
+      The new group's diff, as the console describes it: its name, its description where it has one, Default group
+      where it is one (marked loosening), and each attribute, each from none. Above it, that the new group has no
+      members and carries no roles yet, or, for a default group, that every account created from then on joins it, a service account aside.
+      groups.create is a security operation, so the page says it needs the step-up.
+    source: apps/admin-console/src/components/administration.tsx:104
+    on:
+      SAVE:
+        target: steppingUpCreate
+        say: 'the admin presses Save changes: the step-up dialog opens, and its Continue files the approval'
+        source: apps/admin-console/src/components/administration.tsx:155
+      CANCEL:
+        target: creating
+        say: 'the admin presses Back to editing: the form again, with what they typed; nothing is sent'
+        source: apps/admin-console/src/routes/_signed-in/groups.tsx:133
+
+  steppingUpCreate:
+    title: Create the group through the step-up
+    description: >-
+      The page's security operation posts groups.create, with the name, the description and the attributes where
+      given and default where it is one, to the console's step-up function, which files its approval; the admin
+      approves it with a passkey on the approval page, and the group is created once.
+    source: apps/admin-console/src/components/administration.tsx:140
+    invoke: { external: stepUpFunction }
+    on:
+      DONE:
+        target: created
+        say: "the group was created: the console loads the new group's page with ?done=created"
+        source: apps/admin-console/src/routes/_signed-in/groups.tsx:90
+      FAIL.notRun:
+        target: createNotMade
+        say: >-
+          the approval is declined, withdrawn, expired or used, the admin API refuses the group (a name the realm
+          holds already among them), the sign-in is older than five minutes, or the session ended
+        source: apps/admin-console/src/components/administration.tsx:161
+
+  createNotMade:
+    title: Say the group was not created
+    description: >-
+      Under the diff, what the step-up answered: the approval closed, the refusal with its code and trace id, a link
+      to sign in again, or that the session ended. The diff stays.
+    source: apps/admin-console/src/components/administration.tsx:161
+    on:
+      SAVE:
+        target: steppingUpCreate
+        say: 'the admin presses Save changes again'
+        source: apps/admin-console/src/components/administration.tsx:155
+      CANCEL:
+        target: creating
+        say: 'the admin goes back to the form'
+        source: apps/admin-console/src/routes/_signed-in/groups.tsx:133
+
+  # A group's page.
+
+  openingGroup:
+    title: Open the group's page
+    description: >-
+      groups.get on the realm the pages act on, with the group's version; a page of its members, the realm's roles
+      the role picker offers, and the accounts the member picker's search (?q=) finds. A search that fails shows no
+      account, and says the console could not search the accounts.
+    source: apps/admin-console/src/routes/_signed-in/groups_.$groupId.tsx:76
+    always:
+      - guard: groupGone
+        target: groupNotFound
+        say: 'the realm holds no group with that id'
+        source: apps/admin-console/src/routes/_signed-in/groups_.$groupId.tsx:78
+      - target: groupShown
+        say: 'the admin API answers the group'
+        source: apps/admin-console/src/routes/_signed-in/groups_.$groupId.tsx:77
+
+  groupShown:
+    title: Show the group's page
+    description: >-
+      The group's name; its id, description, whether it is a default group, its attributes, and when it was created
+      and last changed. The roles it carries, each linking to its page, with Stop carrying, and Add a role, which picks
+      one of the realm's other roles. Its members, newest first, 25 at a time, each linking to its account's Groups
+      tab, with when it was added and Take out. The member picker: a search of the realm's accounts by name or
+      address, whose results each have Add, or say Already a member. Then the form of its settings, which checks its
+      entry before anything is sent, and Delete group. The settings and the deletion are disabled while the page holds
+      no version of the group. After a Review the change that found the settings as they are, a status under the form
+      says nothing changed.
+    source: apps/admin-console/src/routes/_signed-in/groups_.$groupId.tsx:266
+    on:
+      STOP_CARRYING:
+        target: reviewing
+        guard: carriesRole
+        effect: [chooseStopCarrying]
+        say: 'the admin presses Stop carrying on a role the group carries'
+        source: apps/admin-console/src/routes/_signed-in/groups_.$groupId.tsx:360
+      ADD_ROLE:
+        target: reviewing
+        guard: rolesOffered
+        effect: [chooseCarry]
+        say: 'the admin picks a role under Add a role and presses Review the change'
+        source: apps/admin-console/src/routes/_signed-in/groups_.$groupId.tsx:381
+      TAKE_OUT:
+        target: reviewing
+        guard: hasMembers
+        effect: [chooseRemoveMember]
+        say: "the admin presses Take out on a member's row"
+        source: apps/admin-console/src/routes/_signed-in/groups_.$groupId.tsx:483
+      ADD_MEMBER:
+        target: reviewing
+        guard: accountFound
+        effect: [chooseAddMember]
+        say: 'the admin presses Add on an account the member picker found'
+        source: apps/admin-console/src/routes/_signed-in/groups_.$groupId.tsx:585
+      SEARCH:
+        target: openingGroup
+        effect: [readAgain, searchAgain]
+        say: 'the admin searches the accounts: the page loads again with ?q=, and with no search for an empty query'
+        source: apps/admin-console/src/routes/_signed-in/groups_.$groupId.tsx:527
+      REVIEW:
+        - guard: refusedEdit
+          target: groupShown
+          say: >-
+            the admin presses Review the change on the settings with an entry the admin API would refuse: the form
+            says under each field what it takes, and nothing is sent
+          source: apps/admin-console/src/components/roles-groups.tsx:373
+        - guard: unchangedEdit
+          target: groupShown
+          effect: [sayUnchanged]
+          say: >-
+            the admin presses Review the change with the settings as they are: no review opens, nothing is sent, and
+            the form says nothing changed
+          source: apps/admin-console/src/components/roles-groups.tsx:374
+        - guard: changeable
+          target: reviewing
+          effect: [chooseUpdate]
+          say: 'the admin presses Review the change on the settings'
+          source: apps/admin-console/src/routes/_signed-in/groups_.$groupId.tsx:163
+      DELETE:
+        target: confirmingDelete
+        guard: changeable
+        effect: [chooseDelete]
+        say: 'the admin presses Delete group'
+        source: apps/admin-console/src/routes/_signed-in/groups_.$groupId.tsx:403
+      NAVIGATE:
+        target: left
+        say: "the admin leaves the page, by Back to the groups, a role's or a member's link, or the navigation"
+        source: apps/admin-console/src/routes/_signed-in/groups_.$groupId.tsx:74
+
+  confirmingDelete:
+    title: Ask for the group's name, typed
+    description: >-
+      The design system's typed confirmation (flows/admin/typed-confirmation): an alert dialog titled with the group's
+      name, which says the deletion takes the roles it carries from its members, unless they hold them otherwise,
+      leaves the accounts, and cannot be undone, and a field for the phrase, the group's name. Review the deletion
+      stays disabled until the field holds it.
+    source: apps/admin-console/src/routes/_signed-in/groups_.$groupId.tsx:410
+    on:
+      TYPE:
+        target: confirmingDelete
+        effect: [typePhrase]
+        say: "the admin types the group's name"
+        source: libs/ui/src/interactive/confirm-dialog.tsx:105
+      CONFIRM:
+        target: reviewing
+        guard: phraseTyped
+        say: 'the admin presses Review the deletion with the name typed: the dialog closes, and nothing is sent yet'
+        source: apps/admin-console/src/routes/_signed-in/groups_.$groupId.tsx:414
+      CANCEL:
+        target: groupShown
+        say: 'Cancel or Escape close the dialog: nothing is sent'
+        source: apps/admin-console/src/routes/_signed-in/groups_.$groupId.tsx:415
+
+  reviewing:
+    title: Review the change of the group before saving it
+    description: >-
+      The change's diff, as the console describes it, under what it does: the settings that change, each from what it
+      is to what the form holds, Default group marked loosening when it is made one; the roles the group carries,
+      before and after, marked loosening for a role added (every member holds it) and tightening for one stopped; the
+      member, from none to the account or back, the same way, with the roles it gains or loses; or the group, from its
+      name to none. Each is a security operation, so the page says it needs the step-up. Every other change of the
+      page, and the member picker's Search, are disabled while the review is open.
+    source: apps/admin-console/src/components/administration.tsx:104
+    on:
+      SAVE:
+        target: steppingUp
+        say: 'the admin presses Save changes: the step-up dialog opens, and its Continue files the approval'
+        source: apps/admin-console/src/components/administration.tsx:155
+      CANCEL:
+        - guard: moved
+          target: groupMoved
+          say: 'the admin presses Back to editing: nothing is sent, and the notice that the group changed stays'
+          source: apps/admin-console/src/routes/_signed-in/groups_.$groupId.tsx:287
+        - target: groupShown
+          say: 'the admin presses Back to editing: nothing is sent'
+          source: apps/admin-console/src/routes/_signed-in/groups_.$groupId.tsx:287
+
+  steppingUp:
+    title: Run the change through the step-up
+    description: >-
+      The page's security operation posts the change to the console's step-up function, which files its approval:
+      groups.update with the settings that changed and groups.delete, each with If-Match naming the group's version;
+      groups.roles.assign or groups.roles.remove with the role, and groups.members.add or groups.members.remove with
+      the account, each with If-Match *. The admin approves it with a passkey on the approval page, and the change runs
+      once.
+    source: apps/admin-console/src/components/administration.tsx:140
+    invoke: { external: stepUpFunction }
+    on:
+      DONE:
+        - guard: deleting
+          target: deleted
+          say: 'the group was deleted: the console loads the groups page with ?done=deleted'
+          source: apps/admin-console/src/routes/_signed-in/groups_.$groupId.tsx:135
+        - guard: updating
+          target: updated
+          say: "the settings changed: the console loads the group's page again with ?done=updated"
+          source: apps/admin-console/src/routes/_signed-in/groups_.$groupId.tsx:136
+        - guard: carrying
+          target: roleAdded
+          say: 'the group carries the role: the page loads again with ?done=role-added'
+          source: apps/admin-console/src/routes/_signed-in/groups_.$groupId.tsx:136
+        - guard: stoppingCarrying
+          target: roleRemoved
+          say: 'the group no longer carries it: the page loads again with ?done=role-removed'
+          source: apps/admin-console/src/routes/_signed-in/groups_.$groupId.tsx:136
+        - guard: adding
+          target: memberAdded
+          say: 'the account was added: the page loads again with ?done=member-added, the search kept'
+          source: apps/admin-console/src/routes/_signed-in/groups_.$groupId.tsx:137
+        - target: memberRemoved
+          say: 'the member was taken out: the page loads again with ?done=member-removed, the search kept'
+          source: apps/admin-console/src/routes/_signed-in/groups_.$groupId.tsx:137
+      FAIL.notRun:
+        target: notMade
+        say: >-
+          the approval is declined, withdrawn, expired or used, the group changed since the approval was filed, the
+          admin API refuses the change, the sign-in is older than five minutes, or the session ended
+        source: apps/admin-console/src/components/administration.tsx:161
+      FAIL.moved:
+        target: groupMoved
+        effect: [markMoved]
+        say: >-
+          the admin API answers 412: the group changed since the page read its version, or what an assignment was
+          approved against moved before it ran, so the review closes
+        source: apps/admin-console/src/routes/_signed-in/groups_.$groupId.tsx:144
+
+  notMade:
+    title: Say the change was not made
+    description: >-
+      Under the diff, what the step-up answered: the approval closed, the refusal with its code and trace id, a link
+      to sign in again, or that the session ended. Nothing changed, and the diff stays.
+    source: apps/admin-console/src/components/administration.tsx:161
+    on:
+      SAVE:
+        target: steppingUp
+        say: 'the admin presses Save changes again'
+        source: apps/admin-console/src/components/administration.tsx:155
+      CANCEL:
+        - guard: moved
+          target: groupMoved
+          say: 'the admin goes back: the notice that the group changed stays'
+          source: apps/admin-console/src/routes/_signed-in/groups_.$groupId.tsx:287
+        - target: groupShown
+          say: 'the admin goes back'
+          source: apps/admin-console/src/routes/_signed-in/groups_.$groupId.tsx:287
+
+  groupMoved:
+    title: Say the group, or what it holds, changed since the page loaded
+    description: >-
+      The review is gone, and the page says the group, or what it holds, changed since it loaded, so the change was
+      not made, with a link that loads the page again, without the search. Until then the settings and Delete group are disabled;
+      the roles and the members, whose changes name If-Match *, stay offered.
+    source: apps/admin-console/src/routes/_signed-in/groups_.$groupId.tsx:274
+    on:
+      RELOAD:
+        target: groupShown
+        effect: [readAgain]
+        say: 'the admin follows Load the page again: the page reads the group as it now stands, with its version'
+        source: apps/admin-console/src/routes/_signed-in/groups_.$groupId.tsx:276
+      STOP_CARRYING:
+        target: reviewing
+        guard: carriesRole
+        effect: [chooseStopCarrying]
+        say: 'the admin presses Stop carrying on a role the group carries'
+        source: apps/admin-console/src/routes/_signed-in/groups_.$groupId.tsx:360
+      ADD_ROLE:
+        target: reviewing
+        guard: rolesOffered
+        effect: [chooseCarry]
+        say: 'the admin picks a role under Add a role and presses Review the change'
+        source: apps/admin-console/src/routes/_signed-in/groups_.$groupId.tsx:381
+      TAKE_OUT:
+        target: reviewing
+        guard: hasMembers
+        effect: [chooseRemoveMember]
+        say: "the admin presses Take out on a member's row"
+        source: apps/admin-console/src/routes/_signed-in/groups_.$groupId.tsx:483
+      ADD_MEMBER:
+        target: reviewing
+        guard: accountFound
+        effect: [chooseAddMember]
+        say: 'the admin presses Add on an account the member picker found'
+        source: apps/admin-console/src/routes/_signed-in/groups_.$groupId.tsx:585
+      SEARCH:
+        target: openingGroup
+        effect: [readAgain, searchAgain]
+        say: 'the admin searches the accounts: the page loads again, the group as it now stands'
+        source: apps/admin-console/src/routes/_signed-in/groups_.$groupId.tsx:527
+      NAVIGATE:
+        target: left
+        say: 'the admin leaves the page'
+        source: apps/admin-console/src/routes/_signed-in/groups_.$groupId.tsx:74
+
+  # The outcomes, each of which takes the focus.
+
+  created:
+    type: final
+    title: Say the group was created, on its page
+    source: apps/admin-console/src/routes/_signed-in/groups_.$groupId.tsx:607
+    response:
+      body:
+        outcome: >-
+          created: the new group's page loads with ?done=created and says the group was created, with no members and
+          no roles; a default group is joined by every account created from then on, a service account aside. An answer that names no id loads
+          the groups page instead, with no notice
+
+  updated:
+    type: final
+    title: Say the group was changed, on its page loaded again
+    source: apps/admin-console/src/routes/_signed-in/groups_.$groupId.tsx:609
+    response:
+      body:
+        outcome: >-
+          updated: the group's page loads again with ?done=updated, says the group was changed, and shows its settings
+          as saved, with its new version
+
+  roleAdded:
+    type: final
+    title: Say the group carries the role
+    source: apps/admin-console/src/routes/_signed-in/groups_.$groupId.tsx:611
+    response:
+      body:
+        outcome: >-
+          role added: the page loads again with ?done=role-added, says the group carries the role, and lists it among
+          the roles it carries; every member holds it
+
+  roleRemoved:
+    type: final
+    title: Say the group no longer carries the role
+    source: apps/admin-console/src/routes/_signed-in/groups_.$groupId.tsx:613
+    response:
+      body:
+        outcome: >-
+          role removed: the page loads again with ?done=role-removed, says the group no longer carries the role, and no
+          longer lists it; a member that holds it directly or through another group keeps it
+
+  memberAdded:
+    type: final
+    title: Say the account was added to the group
+    source: apps/admin-console/src/routes/_signed-in/groups_.$groupId.tsx:615
+    response:
+      body:
+        outcome: >-
+          member added: the page loads again with ?done=member-added and the search kept, says the account was added,
+          lists it first among the members, and marks it Already a member in the results; it holds every role the
+          group carries
+
+  memberRemoved:
+    type: final
+    title: Say the account was taken out of the group
+    source: apps/admin-console/src/routes/_signed-in/groups_.$groupId.tsx:617
+    response:
+      body:
+        outcome: >-
+          member removed: the page loads again with ?done=member-removed and the search kept, says the account was taken
+          out, and no longer lists it among the members; it loses the roles it held only through the group
+
+  deleted:
+    type: final
+    title: Say the group was deleted, on the groups page
+    source: apps/admin-console/src/routes/_signed-in/groups.tsx:125
+    response:
+      body:
+        outcome: >-
+          deleted: the groups page loads with ?done=deleted, says the group was deleted, and no longer lists it; its
+          members lost the roles it gave them, and the accounts stay
+
+  groupNotFound:
+    type: final
+    title: Say the realm holds no such group
+    source: apps/admin-console/src/routes/_signed-in/groups_.$groupId.tsx:80
+    response:
+      body:
+        outcome: >-
+          not found: the page says the realm has no group with this id, which may have been deleted, with the link back
+          to the groups
+
+  left:
+    type: final
+    title: Leave the groups pages with nothing changed
+    response:
+      body: { outcome: 'left: the groups are as they were' }
+
+assertions:
+  - id: never-deletes-untyped
+    never: "state in ['reviewing', 'steppingUp', 'notMade', 'deleted'] and change == 'delete' and not typed"
+    say: "A group's deletion is reviewed, and run, only once the group's name is typed"
+    source: libs/ui/src/interactive/confirm-dialog.tsx:91
+  - id: nothing-sent-for-a-refused-entry
+    never: >-
+      (state in ['reviewingCreate', 'steppingUpCreate', 'createNotMade', 'created'] or (state in ['reviewing',
+      'steppingUp', 'notMade', 'updated'] and change == 'update')) and entry == 'invalid'
+    say: "A group is created, or its settings changed, only from an entry that passes the form's checks"
+    source: apps/admin-console/src/components/roles-groups.tsx:373
+  - id: no-settings-or-deletion-without-the-groups-version
+    never: "state in ['confirmingDelete', 'reviewing', 'steppingUp'] and change in ['update', 'delete'] and (version == 'none' or moved)"
+    say: >-
+      No change of a group's settings and no deletion is asked while the page holds no current version of it to name
+      in If-Match
+    source: apps/admin-console/src/routes/_signed-in/groups_.$groupId.tsx:121
+  - id: no-review-of-a-change-said-to-be-none
+    never: "state in ['reviewing', 'steppingUp', 'notMade'] and change == 'update' and saidUnchanged"
+    say: 'The form says nothing changed only while no review of a change of the settings is open'
+    source: apps/admin-console/src/components/roles-groups.tsx:374
+  - id: only-a-non-member-is-added
+    never: "state in ['reviewing', 'steppingUp', 'notMade', 'memberAdded'] and change == 'addMember' and search != 'found'"
+    say: 'Only an account the member picker found that is not a member is added: a member is marked, and offers nothing'
+    source: apps/admin-console/src/routes/_signed-in/groups_.$groupId.tsx:576

@@ -77,8 +77,36 @@ export interface KeysRetireCommand {
   readonly realmName: string;
 }
 
+/** An argument that is one of the command's own options, not a value. */
+const KEYS_RETIRE_OPTION = /^--(?:kid|realm|yes)(?:=|$)/;
+
 /**
- * Read the command's arguments.
+ * Join `--kid <kid>` into `--kid=<kid>`.
+ *
+ * A base64url kid starts with `-` about once in 64, and `parseArgs` in strict
+ * mode refuses `--kid -abc` as ambiguous: the operator retiring a compromised
+ * key would meet a usage error. The argument after `--kid` is its value
+ * unless it is one of the command's options, so `--kid --yes` is still
+ * refused as a missing kid.
+ */
+function joinKidValue(argv: readonly string[]): string[] {
+  const joined: string[] = [];
+  for (let index = 0; index < argv.length; index++) {
+    const argument = argv[index] as string;
+    const next = argv[index + 1];
+    if (argument === '--kid' && next !== undefined && !KEYS_RETIRE_OPTION.test(next)) {
+      joined.push(`--kid=${next}`);
+      index++;
+    } else {
+      joined.push(argument);
+    }
+  }
+  return joined;
+}
+
+/**
+ * Read the command's arguments. A kid that starts with `-` is read in either
+ * form, `--kid -abc` or `--kid=-abc`.
  *
  * @throws KeysRetireUsageError for an unknown option, a missing or malformed
  *   `--kid`, an empty `--realm`, or no `--yes`
@@ -90,7 +118,7 @@ export function parseKeysRetireArguments(
   let values: { kid?: string; realm?: string; yes?: boolean };
   try {
     ({ values } = parseArgs({
-      args: [...argv],
+      args: joinKidValue(argv),
       options: {
         kid: { type: 'string' },
         realm: { type: 'string' },
