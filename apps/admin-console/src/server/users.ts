@@ -37,7 +37,7 @@ export const USERS_OPERATIONS = [
 /** A UUID, as the admin API names an account and a role. */
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-/** A date as `<input type="date">` sends it. */
+/** A day as the day filters take it: `YYYY-MM-DD`. */
 const DATE_PATTERN = /^(\d{4})-(\d{2})-(\d{2})$/;
 
 /** A character Postgres refuses in a text parameter, or that no admin types: a control character. */
@@ -139,7 +139,7 @@ function textOf(value: string | null | undefined, max: number): string | undefin
   return text;
 }
 
-/** `value` as a day `<input type="date">` sends, that the calendar holds; `undefined` for anything else. */
+/** `value` as a day typed `YYYY-MM-DD`, that the calendar holds; `undefined` for anything else. */
 function dayOf(value: string | null | undefined): string | undefined {
   const match = DATE_PATTERN.exec(value ?? '');
   if (match === null) return undefined;
