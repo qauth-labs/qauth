@@ -1,0 +1,314 @@
+# The admin console's two-admin rule page (#680; ADR-019 Decision 7, ADR-020 §4), as the console draws it
+# (apps/admin-console/src/routes/_signed-in/two-admin.tsx), with the setting's row
+# (RealmSettingRow, apps/admin-console/src/components/settings.tsx, which draws libs/ui's SettingRow), the approvers'
+# warning (apps/admin-console/src/components/approvals.tsx) and the change review every administration screen shares
+# (apps/admin-console/src/components/administration.tsx), in the shell of every signed-in page (drawn by
+# flows/admin/server-info/ui.yaml).
+#
+# - The page hydrates: the boxes, Review the change, Undo the changes and Save run in the page's script, so the page
+#   needs JavaScript (no `script`). The set and the operations render on the server.
+# - The boxes are native checkboxes, each with its operation's description and effects; the line under them, a live
+#   status the boxes name as their description, says what the change takes, in words.
+# - The diff and the step-up dialog over it are the design system's DiffBeforeSave and StepUpDialog, drawn by
+#   flows/admin/settings-change/ui.yaml; here the diff's table and its two buttons stand for them.
+# - Not drawn: the shell (flows/admin/server-info/ui.yaml), the setting row's "Not the default" mark and the default
+#   it names (None), which show when the set names any operation, and each box's description.
+schema: delurio-graph/0
+kind: ui
+id: admin.two-admin
+flow: admin.two-admin
+status: captured
+title: The admin console's two-admin rule page
+catalog: catalog/en.json
+locales: [en]
+task: { key: TwoAdmin.task }
+changes: { key: TwoAdmin.changes }
+samples:
+  realm: Acme
+  count: '1'
+  traceId: 7f3a9c1e-2b4d-4e6f-8a0b-1c2d3e4f5a6b
+  reason: denied
+  errorCode: precondition_failed
+  operations: realms.delete
+  twoAdmin.operations:
+    - operation: realms.delete
+    - operation: adminGrants.create
+  twoAdmin.retired:
+    - operation: realms.legacyExport
+
+focus:
+  saved: outcome
+
+nodes:
+  twoAdminPage:
+    type: page
+    component: Page
+    in:
+      - editing
+      - previewing
+      - previewFailed
+      - reviewing
+      - steppingUp
+      - notMade
+      - saved
+      - two_admin_page.refused
+      - two_admin_page.failed
+    frame: never
+    source: apps/admin-console/src/routes/_signed-in/two-admin.tsx:61
+  heading:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: TwoAdmin.heading }
+    in:
+      - editing
+      - previewing
+      - previewFailed
+      - reviewing
+      - steppingUp
+      - notMade
+      - saved
+      - two_admin_page.refused
+      - two_admin_page.failed
+    source: apps/admin-console/src/components/administration.tsx:460
+  body:
+    type: text
+    component: Text
+    text: { key: TwoAdmin.body, params: { realm: realm } }
+    in:
+      - editing
+      - previewing
+      - previewFailed
+      - reviewing
+      - steppingUp
+      - notMade
+      - saved
+      - two_admin_page.refused
+      - two_admin_page.failed
+    source: apps/admin-console/src/routes/_signed-in/two-admin.tsx:66
+  refusedNotice:
+    type: status
+    component: Status
+    role: status
+    tone: info
+    text: { key: TwoAdmin.refused }
+    in: [two_admin_page.refused]
+    source: apps/admin-console/src/components/administration.tsx:166
+  # With the admin API's trace id when it named the request.
+  failedAlert:
+    type: alert
+    component: Alert
+    role: alert
+    tone: danger
+    text: { oneOf: [TwoAdmin.failedWithTrace, TwoAdmin.failed] }
+    in: [two_admin_page.failed]
+    source: apps/admin-console/src/components/administration.tsx:168
+
+  # The approvers' warning: fewer than two admins may approve now, or the console cannot count them.
+  approversWarning:
+    type: alert
+    component: Alert
+    role: alert
+    tone: warning
+    text: { key: Approvers.few, params: { count: count, realm: realm } }
+    when: "approvers == 'few'"
+    in: [editing, previewing, previewFailed, reviewing, steppingUp, notMade, saved]
+    source: apps/admin-console/src/components/approvals.tsx:96
+  runbookLink:
+    type: action
+    component: LinkButton
+    role: link
+    name: { key: Approvers.runbook }
+    text: { key: Approvers.runbook }
+    emits: NAVIGATE
+    when: "approvers == 'few'"
+    in: [editing, previewing, previewFailed, reviewing, steppingUp, notMade, saved]
+    source: apps/admin-console/src/components/approvals.tsx:98
+  approversUnknown:
+    type: status
+    component: Status
+    role: status
+    tone: info
+    text: { key: Approvers.unknown }
+    when: "approvers == 'unknown'"
+    in: [editing, previewing, previewFailed, reviewing, steppingUp, notMade, saved]
+    source: apps/admin-console/src/components/approvals.tsx:88
+  ruleText:
+    type: text
+    component: Text
+    text: { key: TwoAdmin.rule }
+    in: [editing, previewing, previewFailed, reviewing, steppingUp, notMade, saved]
+    source: apps/admin-console/src/routes/_signed-in/two-admin.tsx:167
+
+  # A change's outcome.
+  outcome:
+    type: status
+    component: Status
+    role: status
+    tone: success
+    text: { key: TwoAdmin.saved }
+    in: [saved]
+    source: apps/admin-console/src/routes/_signed-in/two-admin.tsx:168
+  # Why the preview could not be had: the console stopped answering, the session ended, or a refusal.
+  previewAlert:
+    type: alert
+    component: Alert
+    role: alert
+    tone: danger
+    text: { oneOf: [TwoAdmin.lost, TwoAdmin.signedOut, TwoAdmin.refusedChange] }
+    in: [previewFailed]
+    source: apps/admin-console/src/routes/_signed-in/two-admin.tsx:169
+
+  # The review: the admin API's preview, then the step-up (flows/admin/settings-change/ui.yaml).
+  reviewHeading:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: TwoAdmin.reviewHeading }
+    in: [reviewing, steppingUp, notMade]
+    source: apps/admin-console/src/components/administration.tsx:138
+  changesTable:
+    type: list
+    component: List
+    role: table
+    name: { key: TwoAdmin.changesCaption }
+    in: [reviewing, steppingUp, notMade]
+    source: libs/ui/src/interactive/diff-before-save.tsx:176
+  saveButton:
+    type: action
+    component: Button
+    role: button
+    intent: confirm
+    name: { key: TwoAdmin.save }
+    text: { key: TwoAdmin.save }
+    emits: SAVE
+    in: [reviewing, steppingUp, notMade]
+    disabledIn: [steppingUp]
+    source: libs/ui/src/interactive/diff-before-save.tsx:266
+  backButton:
+    type: action
+    component: Button
+    role: button
+    intent: dismiss
+    name: { key: TwoAdmin.back }
+    text: { key: TwoAdmin.back }
+    emits: CANCEL
+    in: [reviewing, steppingUp, notMade]
+    disabledIn: [steppingUp]
+    source: libs/ui/src/interactive/diff-before-save.tsx:263
+  # Why the change did not run: the approval closed, the admin API refused it, a fresh sign-in, or the session ended.
+  notMadeAlert:
+    type: alert
+    component: Alert
+    role: alert
+    tone: warning
+    text:
+      { oneOf: [TwoAdmin.closed, TwoAdmin.refusedChange, TwoAdmin.signInAgain, TwoAdmin.signedOut] }
+    in: [notMade]
+    source: apps/admin-console/src/components/administration.tsx:151
+
+  # The setting's row: its label, the set as saved, its explanation and its docs.
+  settingLabel:
+    type: text
+    component: Text
+    text: { key: TwoAdmin.setting }
+    in: [editing, previewing, previewFailed, reviewing, steppingUp, notMade, saved]
+    source: libs/ui/src/primitives/setting-row.tsx:99
+  settingValue:
+    type: text
+    component: Text
+    text: { oneOf: [TwoAdmin.none, TwoAdmin.operations] }
+    in: [editing, previewing, previewFailed, reviewing, steppingUp, notMade, saved]
+    source: apps/admin-console/src/routes/_signed-in/two-admin.tsx:184
+  settingSummary:
+    type: text
+    component: Text
+    text: { key: TwoAdmin.summary }
+    in: [editing, previewing, previewFailed, reviewing, steppingUp, notMade, saved]
+    source: libs/ui/src/primitives/setting-row.tsx:119
+  docsLink:
+    type: action
+    component: LinkButton
+    role: link
+    name: { key: TwoAdmin.docsLabel }
+    text: { key: TwoAdmin.docs }
+    emits: NAVIGATE
+    in: [editing, previewing, previewFailed, reviewing, steppingUp, notMade, saved]
+    source: libs/ui/src/primitives/setting-row.tsx:131
+
+  # The operations to pick.
+  editorHeading:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: TwoAdmin.editor }
+    in: [editing, previewing, previewFailed, reviewing, steppingUp, notMade, saved]
+    source: apps/admin-console/src/routes/_signed-in/two-admin.tsx:197
+  editorBody:
+    type: text
+    component: Text
+    text: { key: TwoAdmin.editorBody }
+    in: [editing, previewing, previewFailed, reviewing, steppingUp, notMade, saved]
+    source: apps/admin-console/src/routes/_signed-in/two-admin.tsx:200
+  # Ticked when the set names the operation.
+  operationBox:
+    type: field
+    component: Checkbox
+    role: checkbox
+    text: { key: TwoAdmin.operation, params: { operation: row.operation } }
+    checked: false
+    repeat: twoAdmin.operations
+    in: [editing, previewing, previewFailed, reviewing, steppingUp, notMade, saved]
+    source: apps/admin-console/src/routes/_signed-in/two-admin.tsx:204
+  # An operation the set names that the server no longer lists, ticked, which the admin may untick.
+  retiredBox:
+    type: field
+    component: Checkbox
+    role: checkbox
+    text: { key: TwoAdmin.operation, params: { operation: row.operation } }
+    checked: true
+    repeat: twoAdmin.retired
+    when: "retired == 'some'"
+    in: [editing, previewing, previewFailed, reviewing, steppingUp, notMade, saved]
+    source: apps/admin-console/src/routes/_signed-in/two-admin.tsx:218
+  needsLine:
+    type: status
+    component: Status
+    role: status
+    text: { oneOf: [TwoAdmin.whichNone, TwoAdmin.whichOne, TwoAdmin.whichTwo] }
+    in: [editing, previewing, previewFailed, reviewing, steppingUp, notMade, saved]
+    source: apps/admin-console/src/routes/_signed-in/two-admin.tsx:230
+  reviewButton:
+    type: action
+    component: Button
+    role: button
+    intent: confirm
+    name: { key: TwoAdmin.review }
+    text: { key: TwoAdmin.review }
+    emits: REVIEW
+    in: [editing, previewing, previewFailed, reviewing, steppingUp, notMade]
+    disabledIn: [previewing, reviewing, steppingUp, notMade]
+    disabledWhen: "needs == 'none'"
+    source: apps/admin-console/src/routes/_signed-in/two-admin.tsx:238
+  resetButton:
+    type: action
+    component: Button
+    role: button
+    intent: secondary
+    name: { key: TwoAdmin.reset }
+    text: { key: TwoAdmin.reset }
+    emits: RESET
+    in: [editing, previewing, previewFailed, reviewing, steppingUp, notMade]
+    disabledIn: [previewing, reviewing, steppingUp, notMade]
+    disabledWhen: "needs == 'none'"
+    source: apps/admin-console/src/routes/_signed-in/two-admin.tsx:246
+
+rules:
+  - id: says-what-a-change-takes
+    rule: >-
+      Before the admin asks for the preview, the page says in words what the change takes: one that only adds
+      operations, the admin's own approval; one that removes any, a second admin's too.
+  - id: saves-the-previewed-set
+    rule: >-
+      The diff is the admin API's own preview, and the save names the ETag that preview read: a realm whose policies
+      changed since is refused, never overwritten.

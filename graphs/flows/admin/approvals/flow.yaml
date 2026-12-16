@@ -1,0 +1,278 @@
+# The approval requests from the admin console (#680; ADR-019 Decision 7, ADR-020 §4): the approvals page,
+# /approvals, which lists the approval requests of the realm the pages act on that the admin may read, in two tabs,
+# and withdraws the admin's own pending request through its diff and the step-up.
+#
+# - Written with the console's code, so every state cites it (`source:`): the page
+#   (apps/admin-console/src/routes/_signed-in/approvals.tsx), its loader (loadApprovals in
+#   apps/admin-console/src/server/approvals.ts), the request's card and the approvers' warning
+#   (apps/admin-console/src/components/approvals.tsx), and ChangeReview, which shows a change's diff and runs it
+#   through the step-up (apps/admin-console/src/components/administration.tsx).
+# - The tabs are links that load the page again: "My requests" (the default, ?tab=mine) reads approvals.list with
+#   view=mine and the status ?status= names, which a GET form picks; "Waiting for me" (?tab=waiting) reads it with
+#   view=waiting, and the other admins' pending requests the admin may read but not approve, each with why. Each
+#   opening of the page is one run of this flow, for one tab.
+# - The console approves nothing. Approve is a link that opens the request's approval page, the ceremony app's, in a
+#   new tab: the approval itself is flows/core/approval. A link the admin API answered that is not https (nor http on
+#   a loopback host) is not drawn.
+# - The admin API and the step-up function are `external` effects: approvals.list, admins.list and approvals.cancel
+#   (#1320) and their checks are the API's. Withdrawing is a security operation that asks for no approval but a sign-in
+#   from the last five minutes; the step-up dialog is flows/admin/settings-change, the function
+#   flows/admin/console-step-up, whose answers are the classes here.
+# - Exits are the page as it answers: its loader's answers are HTTP answers named `approvals_page.<what it shows>` and
+#   `sign_in_required.<cause>`; once the page is shown, a withdrawal's outcome is what the page says, named in camelCase.
+schema: delurio-graph/0
+kind: flow
+id: admin.approvals
+status: captured
+title: List the approval requests, and withdraw one's own, from the admin console
+summary: >-
+  The approvals page lists the approval requests of the realm the pages act on. My requests shows the admin's own, of
+  any status or of the one they pick; Waiting for me shows those they may approve now, and under them the other
+  admins' requests that still wait but that the two-admin rule keeps them from approving, each with why. Each request
+  shows what it is for, who filed it, its status, when it expires or ran, how many approvals it holds of those it
+  needs, and where the admin stands; Details shows the operation as the admin API rendered it when it was filed, and
+  the requester's note as a quote. Approve opens the request's approval page in a new tab, where the admin approves
+  with a passkey. Withdraw, on the admin's own pending request, shows its diff and runs through the step-up. A realm
+  where fewer than two admins may approve shows a warning that links the break-glass runbook.
+
+scope:
+  shows:
+    "one opening of the console's approvals page, on one tab, and one withdrawal made on it through its diff and
+    the step-up"
+  world: open # what is not drawn is not ruled out; only `outOfView` and `assertions` are binding
+  outOfView:
+    - "the console's gate and its read of the realm before the page's own loader runs (flows/admin/console-sign-in)"
+    - 'approving or declining a request, on its approval page, which Approve opens in a new tab (flows/core/approval)'
+    - 'the step-up dialog and the step-up function (flows/admin/settings-change, flows/admin/console-step-up); here
+      they are the answers the page reads'
+    - "the admin API's own checks of a withdrawal, drawn by its operations' tests (#1320): the fresh sign-in, that the
+      admin filed the request, that it still waits, and the If-Match that names its version"
+    - 'the other tab, the status filter and the next page of the list, each a link or a GET form that opens the page
+      again'
+
+context:
+  tab:
+    values: [mine, waiting]
+    initial: any
+    say:
+      mine: "the page shows the admin's own requests (?tab=mine, or no tab)"
+      waiting: 'it shows the requests waiting for their approval (?tab=waiting)'
+  requests:
+    values: [none, some, ownPending]
+    initial: any
+    say:
+      none: 'the list holds no request'
+      some: "it holds requests, none of them the admin's own that still waits"
+      ownPending: "among them is the admin's own request that still waits for its approvals"
+  # Read by the screens alone (ui.yaml).
+  approvers:
+    values: [enough, few, unknown]
+    initial: any
+    say:
+      enough: "two or more of the realm's admins may approve another admin's request now"
+      few: 'fewer than two may'
+      unknown: "the admin may not read the realm's admins, so the console cannot count them"
+  blocked:
+    values: [none, some]
+    initial: any
+    say:
+      none: "no other admin's pending request is kept from this admin, or the page shows the admin's own requests"
+      some: "on the waiting tab, other admins' pending requests the two-admin rule keeps this admin from approving"
+
+guards:
+  withdrawable: "requests == 'ownPending'"
+
+failures:
+  readingApprovals:
+    from: adminApi
+    signedOut: [session_ended, session_not_found, unauthorized]
+    refused: [forbidden, not_found]
+    failed: [server_error, network, timeout, undeclared_answer]
+  steppingUp:
+    from: stepUpFunction
+    notRun:
+      [
+        forbidden,
+        not_found,
+        bad_request,
+        conflict,
+        approval_closed,
+        precondition_required,
+        precondition_failed,
+        server_error,
+        bad_response,
+        insufficient_user_authentication,
+        session_ended,
+      ]
+
+# The main story: an admin opens their own requests, withdraws one that still waits, and the page says it is
+# withdrawn.
+main:
+  given:
+    tab: mine
+    requests: ownPending
+  events: [OPEN_PAGE, DONE, WITHDRAW, SAVE, DONE]
+
+initial: idle
+states:
+  idle:
+    title: Wait for the approvals page to open
+    source: apps/admin-console/src/routes/_signed-in/approvals.tsx:43
+    on:
+      OPEN_PAGE:
+        target: readingApprovals
+        say: "a signed-in admin opens the console's /approvals, on a tab"
+        source: apps/admin-console/src/routes/_signed-in/approvals.tsx:44
+
+  readingApprovals:
+    title: Read the realm's approval requests through the admin API, as the admin
+    description: >-
+      approvals.list on the realm the pages act on, 200 at a time: with view=mine and the status ?status= names on the
+      admin's own requests, or with view=waiting. On the waiting tab, the realm's pending requests too, of which the
+      page keeps those the admin may not approve and did not file; a refusal of that list leaves it out. Then the
+      realm's admins (admins.list), and for a realm other than the operator realm the operator-realm admins whose
+      grants cover it, to count those who may approve now; a refusal leaves the count unknown.
+    source: apps/admin-console/src/server/approvals.ts:239
+    invoke: { external: adminApi }
+    on:
+      DONE:
+        target: listing
+        say: 'the admin API answers the requests'
+        source: apps/admin-console/src/server/approvals.ts:261
+      FAIL.signedOut:
+        target: sign_in_required.session_ended
+        say: 'the session ended, or the admin API refused its token with 401'
+        source: apps/admin-console/src/server/administration.ts:155
+      FAIL.refused:
+        target: approvals_page.refused
+        say: "it refuses the list with 403 for the admin's role or token, or 404 for a realm outside their grants"
+        source: apps/admin-console/src/server/administration.ts:157
+      FAIL.failed:
+        target: approvals_page.failed
+        say: 'any other refusal or failure, logged by what it is'
+        source: apps/admin-console/src/server/administration.ts:158
+
+  listing:
+    title: Show the approval requests
+    description: >-
+      Over the list, the approvers' warning when fewer than two admins may approve now, and the tabs; on My requests,
+      the status filter. A card for each request: its title as the admin API rendered it (its operation once it is
+      closed), its operation, its status, who filed it (marked as the admin's own), when it was filed, when it expires
+      or ran, in UTC, and how many approvals it holds of those it needs. Then where the admin stands: that they may
+      approve it, with Approve, which opens its approval page in a new tab; or why they may not. Withdraw on the
+      admin's own pending request. Details shows the operation as rendered, each line with the value it replaces, and
+      the requester's note as quoted text. On the waiting tab, under the list, the requests the admin cannot approve.
+    source: apps/admin-console/src/routes/_signed-in/approvals.tsx:185
+    on:
+      WITHDRAW:
+        target: reviewing
+        guard: withdrawable
+        say: 'the admin presses Withdraw on their own pending request'
+        source: apps/admin-console/src/components/approvals.tsx:212
+
+  reviewing:
+    title: Review the withdrawal before saving it
+    description: >-
+      What a withdrawn request is (it can no longer be approved or run, with its title), and the diff the console
+      describes: its status, from waiting for approval to withdrawn, marked tightening and as a security change. The
+      save names the request's version as the list read it (If-Match "<status>.<approvals given>"): a request that
+      moved on since is refused. Withdraw is disabled on every card while the review is open.
+    source: apps/admin-console/src/routes/_signed-in/approvals.tsx:170
+    on:
+      SAVE:
+        target: steppingUp
+        say: 'the admin presses Save changes: the step-up dialog opens, and its Continue runs the withdrawal'
+        source: apps/admin-console/src/components/administration.tsx:145
+      CANCEL:
+        target: listing
+        say: 'the admin presses Back to editing: nothing is sent'
+        source: apps/admin-console/src/routes/_signed-in/approvals.tsx:174
+
+  steppingUp:
+    title: Run the withdrawal through the step-up
+    description: >-
+      The page's security operation posts approvals.cancel to the console's step-up function. It asks for no approval
+      of its own: the admin API runs it at once, for the requester, on a sign-in from the last five minutes.
+    source: apps/admin-console/src/components/administration.tsx:130
+    invoke: { external: stepUpFunction }
+    on:
+      DONE:
+        target: withdrawn
+        say: 'the request was withdrawn: the step-up function answers the admin API answer'
+        source: apps/admin-console/src/components/administration.tsx:126
+      FAIL.notRun:
+        target: notMade
+        say: >-
+          the admin API refuses it: the request moved on or closed since the list read it, the admin did not file it,
+          or the sign-in is older than five minutes; or the session ended
+        source: apps/admin-console/src/components/administration.tsx:151
+
+  notMade:
+    title: Say the request was not withdrawn
+    description: >-
+      Under the diff, what the step-up answered: the refusal with its code and trace id, a link to sign in again, or
+      that the session ended. Nothing changed, and the diff stays.
+    source: apps/admin-console/src/components/administration.tsx:151
+    on:
+      SAVE:
+        target: steppingUp
+        say: 'the admin presses Save changes again'
+        source: apps/admin-console/src/components/administration.tsx:145
+      CANCEL:
+        target: listing
+        say: 'the admin goes back'
+        source: apps/admin-console/src/routes/_signed-in/approvals.tsx:174
+
+  # The outcome of a withdrawal, which takes the focus.
+
+  withdrawn:
+    type: final
+    title: Say the request was withdrawn
+    source: apps/admin-console/src/routes/_signed-in/approvals.tsx:168
+    response:
+      body:
+        outcome: >-
+          withdrawn: the request's card shows it withdrawn, with no Withdraw and no rendered operation; the review
+          closes
+
+  # The loader's answers.
+
+  approvals_page.refused:
+    type: final
+    title: Tell an admin their role does not let them read the approval requests
+    source: apps/admin-console/src/routes/_signed-in/approvals.tsx:68
+    response:
+      status: 200
+      headers:
+        Content-Type: text/html
+        Cache-Control: no-store
+      body:
+        "the approvals page with the notice that their role does not let them read the realm's approval requests,
+        and no request"
+
+  approvals_page.failed:
+    type: final
+    title: Say the approval requests could not be read
+    source: apps/admin-console/src/routes/_signed-in/approvals.tsx:68
+    response:
+      status: 200
+      headers:
+        Content-Type: text/html
+        Cache-Control: no-store
+      body: "the approvals page with an error alert, and the admin API's trace id to quote when it gave one"
+
+  sign_in_required.session_ended:
+    type: final
+    title: Send a browser whose session ended to the signed-out page
+    source: apps/admin-console/src/server/administration.ts:155
+    response:
+      status: 307
+      headers:
+        Location: /signed-out
+        Cache-Control: no-store
+
+assertions:
+  - id: withdraw-only-ones-own-pending-request
+    never: "state in ['reviewing', 'steppingUp', 'notMade', 'withdrawn'] and requests != 'ownPending'"
+    say: "The page withdraws only the admin's own request, and only while it still waits"
+    source: apps/admin-console/src/components/approvals.tsx:204
