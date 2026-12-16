@@ -25,8 +25,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   two, and saves it through the admin API's preview and the step-up. Both
   warn, with a link to the break-glass runbook, when fewer than two admins
   may approve on the realm. The pages are registered in the UI checks, an
-  end-to-end test has one admin file a passkey removal and another approve it
-  from Waiting for me, and the `approvals` and `two-admin` graphs draw them.
+  end-to-end test makes a passkey removal two-admin on a realm, has one admin
+  ask for one and give their own approval, and another give the second from
+  Waiting for me, and the `approvals` and `two-admin` graphs draw them.
 
 - **The admin console manages admins, admin roles and service accounts**
   ([#679], ADR-019 Decision 7, ADR-020 §3 and §4). Three pages join the
