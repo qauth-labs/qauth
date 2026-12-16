@@ -451,19 +451,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   old secret. It records `client.secret_added` and `client.secret_retired`
   instead of `client.secret_rotated`.
 
-### Fixed
-
-- **The consent after a sign-in that a recovery code completed says the code
-  was used** ([#650]). The step read's `notice` `recovery_code_used` reached
-  only the step after the code; a code that completed the sign-in left it to
-  the mail, and an account with no email address heard nothing. It now goes
-  to the request's next interaction, such as the consent after the sign-in:
-  that interaction's first step read carries it once, and the ceremony app
-  shows it above the consent. "Print the codes" prints the codes black on
-  white in a dark theme too, and the hosted UI guide now says that a reload
-  of the codes page is `200` without the codes, while a later personal read
-  or download is `410` `already_shown`.
-
 ### Security
 
 - **An admin token needs a passkey sign-in** ([#623], ADR-019 Decision 7).
@@ -494,6 +481,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   break-glass command refused `--kid -abc` as a usage error (exit 2), so an
   operator retiring a compromised key had to know to write `--kid=-abc`. Both
   forms now name the kid.
+
+- **The consent after a sign-in that a recovery code completed says the code
+  was used** ([#650]). The step read's `notice` `recovery_code_used` reached
+  only the step after the code; a code that completed the sign-in left it to
+  the mail, and an account with no email address heard nothing. It now goes
+  to the request's next interaction, such as the consent after the sign-in:
+  that interaction's first step read carries it once, and the ceremony app
+  shows it above the consent. "Print the codes" prints the codes black on
+  white in a dark theme too, and the hosted UI guide now says that a reload
+  of the codes page is `200` without the codes, while a later personal read
+  or download is `410` `already_shown`.
 
 ## [0.3.0] - 2026-12-16
 
