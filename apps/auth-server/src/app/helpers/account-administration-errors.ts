@@ -3,7 +3,8 @@
  * account operations (`users.create`, `users.update`, `users.disable`,
  * `users.enable`; ADR-020 §3, issue #1322) and its operations on the
  * account's credentials (`users.links.*`, `users.identifiers.update` and the
- * removals; #1323), answered as a problem document
+ * removals; #1323) and its enterprise ID-JAG subjects
+ * (`users.idJagSubjects.*`; #432), answered as a problem document
  * (`api-conventions/error-classes.ts`).
  *
  * Kept free of imports so the error registry, and with it the error handler,
@@ -33,6 +34,9 @@
  *   to: neither a password's address nor one its invitation holds.
  * - `identifier_taken`: another account's password signs in with the
  *   address.
+ * - `id_jag_subject_taken`: the enterprise ID-JAG subject is linked to
+ *   another account of the realm already (#432): one subject resolves to one
+ *   account, so it is unlinked there first.
  */
 export type AccountAdministrationRefusal =
   | 'service_account'
@@ -42,7 +46,8 @@ export type AccountAdministrationRefusal =
   | 'account_disabled'
   | 'no_contact_address'
   | 'address_unproved'
-  | 'identifier_taken';
+  | 'identifier_taken'
+  | 'id_jag_subject_taken';
 
 const MESSAGES: Readonly<Record<AccountAdministrationRefusal, string>> = Object.freeze({
   service_account:
@@ -59,6 +64,8 @@ const MESSAGES: Readonly<Record<AccountAdministrationRefusal, string>> = Object.
   address_unproved:
     'No mailbox has proved the contact address, so a self-service reset would not reach it either: copy a link instead (users.links.copy).',
   identifier_taken: "Another account's password signs in with this address.",
+  id_jag_subject_taken:
+    'Another account of the realm is linked to this enterprise subject: unlink it there first (users.idJagSubjects.delete).',
 });
 
 /**

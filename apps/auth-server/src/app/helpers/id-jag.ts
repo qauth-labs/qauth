@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 
 import { verifyWithHeader } from '@qauth-labs/core-crypto';
+import { idJagSubjectType } from '@qauth-labs/fastify-plugin-federation';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 
@@ -679,7 +680,9 @@ export async function validateIdJagAssertion(
  * `sub: "12345"` and they are not the same person.
  */
 export function idJagCredentialProviderType(issuer: string): string {
-  return `oidc_${issuer}`;
+  // The type the admin API links a subject under (#432): one definition, so
+  // the link and the lookup cannot drift apart.
+  return idJagSubjectType(issuer);
 }
 
 /** Options for {@link mintIdJag}. */

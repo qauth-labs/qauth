@@ -170,7 +170,7 @@ function credentialOperations(fastify: FastifyInstance): CredentialOperations | 
 }
 
 /** What a change of the account the path names takes of its call. */
-function changeOf(request: FastifyRequest, operation: AdminOperation): ChangeContext {
+export function changeOf(request: FastifyRequest, operation: AdminOperation): ChangeContext {
   const { userId } = request.params as { userId: string };
   return {
     realmId: requestAdminCaller(request).targetRealm.id,
@@ -239,7 +239,7 @@ function cutSignInsAfterCommit(
  * switches off: a realm that cannot mail from this server sends nothing, and
  * a transport that refuses it is logged, never with the mail's link.
  */
-function mailAfterCommit(
+export function mailAfterCommit(
   request: FastifyRequest,
   tasks: BackgroundTasks,
   realm: Pick<RealmRow, 'id' | 'issuer'>,
@@ -271,7 +271,7 @@ function mailAfterCommit(
 }
 
 /** Record the change in the audit row and answer the account as it now stands. */
-function answerChange(
+export function answerChange(
   request: FastifyRequest,
   reply: FastifyReply,
   before: ReadAccount,
@@ -291,7 +291,7 @@ function answerChange(
  * `auditedAccount` keeps, its contact address masked, its credentials' ids
  * and types, and whether it holds recovery codes. Never a link or a token.
  */
-function auditedOf(read: ReadAccount): Record<string, unknown> {
+export function auditedOf(read: ReadAccount): Record<string, unknown> {
   const address = contactAddressOf(read.state);
   return {
     ...auditedAccount(read.state),

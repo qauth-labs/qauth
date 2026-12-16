@@ -404,6 +404,18 @@ export const RESERVED_OPERATIONS: readonly ReservedOperation[] = Object.freeze([
     `Link an enterprise ID-JAG subject to an account, the one link an admin may make.${NOT_AN_ADMIN}`
   ),
   reserve(
+    'users.idJagSubjects.delete',
+    ['credential-path'],
+    `${ADR_019}, ADR-011 gate 14, #432`,
+    `Unlink an enterprise ID-JAG subject from an account, whatever its issuer.${NOT_AN_ADMIN}`
+  ),
+  reserve(
+    'idJagSubjects.imports.apply',
+    ['credential-path'],
+    `${ADR_019} and its import rule (Decision 11), ADR-011 gate 14, #432`,
+    `Link many enterprise ID-JAG subjects to accounts as one diff, under one approval bound to the whole diff and, where the realm's mandatory set lists users.idJagSubjects.create, a second admin's.${NOT_AN_ADMIN}`
+  ),
+  reserve(
     'users.verify',
     ['credential-path'],
     `${ADR_019}, ADR-015 Decision 8, #1052, #682`,

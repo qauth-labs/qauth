@@ -50,6 +50,10 @@ import type {
   AdminGroupRoleAssignRequestInput,
   AdminGroupRoleRemoveRequestInput,
   AdminGroupRoleResult,
+  AdminIdJagSubjectImportApplyRequestInput,
+  AdminIdJagSubjectImportPlan,
+  AdminIdJagSubjectImportRequestInput,
+  AdminIdJagSubjectImportResult,
   AdminImportApplyResult,
   AdminImportPlan,
   AdminOperatorRealmSplit,
@@ -103,6 +107,8 @@ import type {
   AdminUserDisableRequestInput,
   AdminUserEnableRequestInput,
   AdminUserIdentifierUpdateRequestInput,
+  AdminUserIdJagSubjectLinkRequestInput,
+  AdminUserIdJagSubjectUnlinkRequestInput,
   AdminUserLinkCopied,
   AdminUserLinkCopyRequestInput,
   AdminUserLinkedAccountDeleteRequestInput,
@@ -927,6 +933,42 @@ export interface AdminOperations {
       body?: AdminUserRecoveryCodesDeleteRequestInput;
     };
     data: AdminUser;
+    security: true;
+  };
+  /** Link an enterprise subject to an account */
+  'users.idJagSubjects.create': {
+    request: {
+      path: { realmId: string; userId: string };
+      headers: { 'if-match': string };
+      body: AdminUserIdJagSubjectLinkRequestInput;
+    };
+    data: AdminUser;
+    security: true;
+  };
+  /** Unlink an enterprise subject from an account */
+  'users.idJagSubjects.delete': {
+    request: {
+      path: { realmId: string; userId: string; credentialId: string };
+      headers: { 'if-match': string };
+      body?: AdminUserIdJagSubjectUnlinkRequestInput;
+    };
+    data: AdminUser;
+    security: true;
+  };
+  /** Plan an import of enterprise subject links */
+  'idJagSubjects.imports.plan': {
+    request: { path: { realmId: string }; body: AdminIdJagSubjectImportRequestInput };
+    data: AdminIdJagSubjectImportPlan;
+    security: false;
+  };
+  /** Apply an import of enterprise subject links */
+  'idJagSubjects.imports.apply': {
+    request: {
+      path: { realmId: string };
+      headers: { 'if-match': string };
+      body: AdminIdJagSubjectImportApplyRequestInput;
+    };
+    data: AdminIdJagSubjectImportResult;
     security: true;
   };
   /** List the clients of a realm */
@@ -2274,6 +2316,76 @@ export const OPERATIONS = {
       realmId:
         '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$',
       userId:
+        '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$',
+    },
+    query: [],
+    headers: ['if-match'],
+    bodyMediaType: 'application/json',
+    security: true,
+    deprecated: false,
+    success: [200],
+    empty: [],
+  },
+  'users.idJagSubjects.create': {
+    method: 'POST',
+    path: '/admin/v1-rc.0/realms/{realmId}/users/{userId}/id-jag-subjects',
+    pathParameters: ['realmId', 'userId'],
+    pathPatterns: {
+      realmId:
+        '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$',
+      userId:
+        '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$',
+    },
+    query: [],
+    headers: ['if-match'],
+    bodyMediaType: 'application/json',
+    security: true,
+    deprecated: false,
+    success: [200],
+    empty: [],
+  },
+  'users.idJagSubjects.delete': {
+    method: 'DELETE',
+    path: '/admin/v1-rc.0/realms/{realmId}/users/{userId}/id-jag-subjects/{credentialId}',
+    pathParameters: ['realmId', 'userId', 'credentialId'],
+    pathPatterns: {
+      realmId:
+        '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$',
+      userId:
+        '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$',
+      credentialId:
+        '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$',
+    },
+    query: [],
+    headers: ['if-match'],
+    bodyMediaType: 'application/json',
+    security: true,
+    deprecated: false,
+    success: [200],
+    empty: [],
+  },
+  'idJagSubjects.imports.plan': {
+    method: 'POST',
+    path: '/admin/v1-rc.0/realms/{realmId}/id-jag-subjects/imports',
+    pathParameters: ['realmId'],
+    pathPatterns: {
+      realmId:
+        '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$',
+    },
+    query: [],
+    headers: [],
+    bodyMediaType: 'application/json',
+    security: false,
+    deprecated: false,
+    success: [200],
+    empty: [],
+  },
+  'idJagSubjects.imports.apply': {
+    method: 'POST',
+    path: '/admin/v1-rc.0/realms/{realmId}/id-jag-subjects/imports/apply',
+    pathParameters: ['realmId'],
+    pathPatterns: {
+      realmId:
         '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$',
     },
     query: [],
@@ -3837,6 +3949,26 @@ export function operationFunctions(call: OperationCaller) {
           init?: SecurityCallInit
         ) => call('users.recoveryCodes.delete', request, init),
       },
+      idJagSubjects: {
+        /**
+         * Link an enterprise subject to an account: `users.idJagSubjects.create`.
+         *
+         * A security operation: when the API answers that it waits for a human approval, the call resolves to a `pendingApproval` result.
+         */
+        create: (
+          request: AdminOperations['users.idJagSubjects.create']['request'],
+          init?: SecurityCallInit
+        ) => call('users.idJagSubjects.create', request, init),
+        /**
+         * Unlink an enterprise subject from an account: `users.idJagSubjects.delete`.
+         *
+         * A security operation: when the API answers that it waits for a human approval, the call resolves to a `pendingApproval` result.
+         */
+        delete: (
+          request: AdminOperations['users.idJagSubjects.delete']['request'],
+          init?: SecurityCallInit
+        ) => call('users.idJagSubjects.delete', request, init),
+      },
       roles: {
         /**
          * Read what an account holds: `users.roles.list`.
@@ -3861,6 +3993,26 @@ export function operationFunctions(call: OperationCaller) {
           request: AdminOperations['users.roles.remove']['request'],
           init?: SecurityCallInit
         ) => call('users.roles.remove', request, init),
+      },
+    },
+    idJagSubjects: {
+      imports: {
+        /**
+         * Plan an import of enterprise subject links: `idJagSubjects.imports.plan`.
+         */
+        plan: (
+          request: AdminOperations['idJagSubjects.imports.plan']['request'],
+          init?: CallInit
+        ) => call('idJagSubjects.imports.plan', request, init),
+        /**
+         * Apply an import of enterprise subject links: `idJagSubjects.imports.apply`.
+         *
+         * A security operation: when the API answers that it waits for a human approval, the call resolves to a `pendingApproval` result.
+         */
+        apply: (
+          request: AdminOperations['idJagSubjects.imports.apply']['request'],
+          init?: SecurityCallInit
+        ) => call('idJagSubjects.imports.apply', request, init),
       },
     },
     clients: {

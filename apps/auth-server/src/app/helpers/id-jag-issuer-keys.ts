@@ -137,6 +137,19 @@ function trustedIssuerIdentifiers(): string[] {
  */
 export function resolveTrustedIdJagIssuer(issuer: unknown): string | undefined {
   if (!env.ID_JAG_ENABLED) return undefined;
+  return listedIdJagIssuer(issuer);
+}
+
+/**
+ * The CANONICAL identifier of `issuer` when `ID_JAG_TRUSTED_ISSUERS` lists it,
+ * whether `ID_JAG_ENABLED` is on or not; `undefined` otherwise. The admin API
+ * links an enterprise subject to an account under this identifier
+ * (`users.idJagSubjects.create`, #432), so the link's type is the one the
+ * jwt-bearer grant looks the subject up by, and an operator may link subjects
+ * before switching the grant on: while it is off, the grant refuses every
+ * assertion all the same.
+ */
+export function listedIdJagIssuer(issuer: unknown): string | undefined {
   if (typeof issuer !== 'string' || issuer.length === 0) return undefined;
   // Bound the comparison input: `iss` is attacker-controlled and there is no
   // legitimate issuer identifier anywhere near this long.

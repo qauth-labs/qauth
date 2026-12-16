@@ -236,6 +236,41 @@ export interface AdminUserIdentifierUpdateRequestInput {
   email: string;
 }
 
+export interface AdminUserIdJagSubjectLinkRequestInput {
+  /** The enterprise identity provider's issuer identifier, as ID_JAG_TRUSTED_ISSUERS lists it; a trailing slash is the same issuer. One the list does not hold is refused (422), whether ID_JAG_ENABLED is on or not. */
+  issuer: string;
+  /** The subject: the `sub` the identity provider names the person by in an ID-JAG, matched exactly. No control character. */
+  subject: string;
+}
+
+/** No body, or an empty object. */
+export type AdminUserIdJagSubjectUnlinkRequestInput = Record<string, never> | null;
+
+export interface AdminIdJagSubjectImportLinkInput {
+  /** The account of the realm the subject is linked to. */
+  userId: string;
+  /** The enterprise identity provider's issuer identifier, as ID_JAG_TRUSTED_ISSUERS lists it; a trailing slash is the same issuer. One the list does not hold is refused (422), whether ID_JAG_ENABLED is on or not. */
+  issuer: string;
+  /** The subject: the `sub` the identity provider names the person by in an ID-JAG, matched exactly. No control character. */
+  subject: string;
+}
+
+export interface AdminIdJagSubjectImportRequestInput {
+  /** dry-run: answer the plan and link nothing. An import is applied at /id-jag-subjects/imports/apply, with the digest of the plan this answers. */
+  mode: 'dry-run';
+  /** The links, 40 at most: each is one line of the approval, which shows every link whole. */
+  links: AdminIdJagSubjectImportLinkInput[];
+}
+
+export interface AdminIdJagSubjectImportApplyRequestInput {
+  /** apply: make the links of the plan whose digest planDigest names. */
+  mode: 'apply';
+  /** The digest of the plan the dry run answered for the same links (AdminIdJagSubjectImportPlan's digest). When the plan of the links against the realm as it stands has another digest, the answer is 409 plan_changed and nothing is linked. */
+  planDigest: string;
+  /** The links, 40 at most: each is one line of the approval, which shows every link whole. */
+  links: AdminIdJagSubjectImportLinkInput[];
+}
+
 export type AdminAccountVerificationRequestInput = Record<string, never>;
 
 /** No body, or an empty object. */
@@ -1943,6 +1978,53 @@ export interface AdminUserCopiedLink {
 export interface AdminUserLinkCopied {
   user: AdminUser;
   link: AdminUserCopiedLink;
+}
+
+export interface AdminIdJagSubjectPlannedLink {
+  userId: string;
+  /** The issuer's canonical identifier: the one the link holds. */
+  issuer: string;
+  subject: string;
+}
+
+export interface AdminIdJagSubjectHeldLink {
+  userId: string;
+  /** The issuer's canonical identifier: the one the link holds. */
+  issuer: string;
+  subject: string;
+  credentialId: string;
+}
+
+export interface AdminIdJagSubjectImportPlan {
+  realmId: string;
+  /** The SHA-256 digest, base64url, of the realm, the links the import makes and the version of each account it links: what the apply names in planDigest and If-Match, and what its approval binds to. An account that changes since moves it. */
+  digest: string;
+  /** The links the import makes, by account, then issuer, then subject. */
+  changes: AdminIdJagSubjectPlannedLink[];
+  /** The links of the request the realm holds already: they change nothing. */
+  unchanged: AdminIdJagSubjectHeldLink[];
+}
+
+export interface AdminIdJagSubjectMadeLink {
+  userId: string;
+  /** The issuer's canonical identifier: the one the link holds. */
+  issuer: string;
+  subject: string;
+  credentialId: string;
+}
+
+export interface AdminIdJagSubjectImportResult {
+  realmId: string;
+  digest: string;
+  /** The links made, with the id of each one's credential, which unlinks it. */
+  linked: AdminIdJagSubjectMadeLink[];
+  unchanged: Array<{
+    userId: string;
+    /** The issuer's canonical identifier: the one the link holds. */
+    issuer: string;
+    subject: string;
+    credentialId: string;
+  }>;
 }
 
 export interface AdminAccountVerification {

@@ -21,6 +21,7 @@ import {
 } from '../pipeline';
 import { accountRoutes } from './account-routes';
 import { credentialRoutes } from './credential-routes';
+import { idJagSubjectRoutes } from './id-jag-subject-routes';
 import { deleteAccountOfRealm } from './deletion';
 import {
   accountVerificationStateVersion,
@@ -192,6 +193,8 @@ export const userRoutes: FastifyPluginAsync = async (fastify) => {
   accountRoutes(fastify);
   // Links, the address and the removals of a user's credentials (#1323).
   credentialRoutes(fastify);
+  // An account's enterprise ID-JAG subjects, one or many at once (#432).
+  idJagSubjectRoutes(fastify);
 };
 
 /** `users.verify`'s route (#1052). */

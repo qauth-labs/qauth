@@ -8,6 +8,7 @@ import { ADMIN_SCOPE_LIST } from '../../helpers/admin-scopes';
 import type { RealmRow } from '../../helpers/request-realm';
 import { REALM_LIFECYCLE_OPERATION_DEFINITIONS } from '../realms/lifecycle-operations';
 import { REALM_OPERATION_IDS } from '../realms/operations';
+import { ID_JAG_SUBJECT_OPERATION_IDS } from '../users/id-jag-subject-operations';
 import type { ApprovalFactorReadOptions } from './factor';
 import type { ApprovalAccount } from './standing';
 
@@ -102,6 +103,17 @@ export interface ApprovalsRequiredInput {
 }
 
 /**
+ * The operations that make many changes of a single operation at once, each
+ * with the operations whose changes it makes (#432): such an operation needs
+ * a second admin wherever the realm's mandatory set lists one of them, as
+ * ADR-019's import rule asks ("the second admin wherever the realm requires
+ * one for any change in it"), so an import is no way around the set.
+ */
+const BULK_OPERATIONS: Readonly<Record<string, readonly string[]>> = Object.freeze({
+  [ID_JAG_SUBJECT_OPERATION_IDS.applyImport]: Object.freeze([ID_JAG_SUBJECT_OPERATION_IDS.create]),
+});
+
+/**
  * How many approvals one request of `operation` needs on a realm whose
  * mandatory set is `mandatory` (ADR-019 Decision 7):
  *
@@ -109,7 +121,8 @@ export interface ApprovalsRequiredInput {
  *   other way than adding operation ids needs 2 while the set is not empty;
  *   one whose only change is adding ids needs 1, even where the policy
  *   update itself is mandatory, so one admin can always tighten the set;
- * - an operation in the set needs 2;
+ * - an operation in the set needs 2, and so does one that makes many
+ *   changes of an operation in the set (`BULK_OPERATIONS`);
  * - a `selfProtecting` operation needs 2 while the set is not empty;
  * - every other one needs 1.
  */
@@ -124,6 +137,7 @@ export function approvalsRequiredFor(input: ApprovalsRequiredInput): 1 | 2 {
     }
   }
   if (mandatory.includes(operation.id)) return 2;
+  if ((BULK_OPERATIONS[operation.id] ?? []).some((id) => mandatory.includes(id))) return 2;
   if (operation.selfProtecting === true && mandatory.length > 0) return 2;
   return 1;
 }
