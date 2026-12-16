@@ -10,6 +10,7 @@ import {
   operationDigest,
   type SecurityOperationActor,
 } from './approved-operation';
+import { LOCAL_KEK_PROVIDER } from './default-kek-provider';
 import { rewrapDataKey, unwrapDataKey } from './envelope';
 import { isKeyCustodyError, KekUnavailableError, type KeyCustodyErrorCode } from './errors';
 import type { KekProvider } from './kek-provider';
@@ -246,6 +247,38 @@ export interface KekRewrap<Tx> {
   census(): Promise<readonly KekRefCensus[]>;
 }
 
+/**
+ * The name the Vault adapter (`@qauth-labs/keys-vault`) gives its provider.
+ * That adapter depends on this library, so the name is spelled here; its
+ * integration test checks the remedy below against the real provider.
+ */
+const VAULT_KEK_PROVIDER_NAME = 'vault';
+
+/**
+ * What makes a node open an old KEK again, in its provider's terms, for the
+ * `FROM_KEK_NOT_HELD` refusal. The default provider opens the KEK set as
+ * `KEK_PREVIOUS`. The Vault provider holds the versions of one Transit key
+ * only, and Vault decrypts under a version only from the key's
+ * `min_decryption_version` on, so a minimum raised too early is what hides an
+ * old version of that key; a reference to another key it never opens.
+ */
+function fromKekRemedy(providerName: string): string {
+  switch (providerName) {
+    case LOCAL_KEK_PROVIDER:
+      return 'set the old KEK as KEK_PREVIOUS (or KEK_PREVIOUS_PATH) on this node';
+    case VAULT_KEK_PROVIDER_NAME:
+      return (
+        "lower the Transit key's min_decryption_version to the version this reference names " +
+        "(the number after '#v'), so that Vault decrypts under it again, and raise it only once " +
+        'the rows are re-wrapped. The Vault provider opens only the versions of the Transit key it ' +
+        'wraps under: a reference to another key, mount or namespace, or to another provider, ' +
+        'does not open on this node'
+      );
+    default:
+      return `set the old KEK as one the '${providerName}' provider still opens`;
+  }
+}
+
 /** Why a KEK rotation was refused, as a stable value to branch on. */
 export type KekRewrapRefusalReason =
   /** A KEK reference is empty, too long or not well-formed text (`isKekRef`). */
@@ -402,7 +435,7 @@ export function createKekRewrap<Tx>(options: KekRewrapOptions<Tx>): KekRewrap<Tx
     if (held !== true && held !== null && held.code === 'KEK_UNKNOWN_REF') {
       throw new KekRewrapRefusedError(
         'FROM_KEK_NOT_HELD',
-        `This node holds no KEK named '${from}': set the old KEK as one it still opens (KEK_PREVIOUS, for the default provider)`
+        `This node holds no KEK named '${from}': ${fromKekRemedy(kekProvider.name)}`
       );
     }
     if (held !== true && held !== null && held.code !== 'KEY_DECRYPTION_FAILED') {
