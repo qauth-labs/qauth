@@ -341,10 +341,15 @@
               // the published SDKs, as any client does: the admin console
               // signs in with @qauth-labs/node and calls the admin API with
               // @qauth-labs/admin (#677). Their pages hydrate, so the
-              // interactive entry of libs/ui is theirs to use.
+              // interactive entry of libs/ui is theirs to use. The one other
+              // library they reach is `type:console-metadata`: the settings
+              // metadata the admin API generates from the realm policy
+              // schema (#589, @qauth-labs/shared-admin-settings), pure data
+              // with no workspace dependency, which the settings screens
+              // render (#678).
               {
                 "sourceTag": "type:console",
-                "onlyDependOnLibsWithTags": ["scope:ui", "scope:sdk"]
+                "onlyDependOnLibsWithTags": ["scope:ui", "scope:sdk", "type:console-metadata"]
               },
               // The delivery role (ADR-019 Decisions 8 and 9, #460) holds no
               // private key and must not be able to load one. It is also
