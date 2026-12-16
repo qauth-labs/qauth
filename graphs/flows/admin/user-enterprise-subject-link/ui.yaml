@@ -33,7 +33,7 @@ nodes:
     component: Page
     in: [tabShown, formRefused, reviewing, steppingUp, notMade, accountMoved, subjectLinked]
     frame: never
-    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:82
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:94
   # The way back to the list.
   backLink:
     type: action
@@ -43,7 +43,7 @@ nodes:
     text: { key: UserEnterpriseSubjectLink.back }
     emits: NAVIGATE
     in: [tabShown, formRefused, reviewing, steppingUp, notMade, accountMoved, subjectLinked]
-    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:85
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:97
   # What the change before this page load did: a success alert that takes the focus.
   doneNotice:
     type: status
@@ -52,7 +52,7 @@ nodes:
     tone: success
     text: { key: UserEnterpriseSubjectLink.done }
     in: [subjectLinked]
-    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:305
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:317
   serviceAccountNotice:
     type: status
     component: Status
@@ -61,7 +61,7 @@ nodes:
     text: { key: UserEnterpriseSubjectLink.serviceAccount }
     when: "kind == 'serviceAccount'"
     in: [tabShown]
-    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:307
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:319
   # The page holds no version of the account: it changes nothing.
   staleNotice:
     type: alert
@@ -71,7 +71,7 @@ nodes:
     text: { key: UserEnterpriseSubjectLink.stale }
     when: "kind == 'person' and version == 'none'"
     in: [tabShown]
-    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:317
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:329
 
   # The enterprise subjects section.
   subjectsHeading:
@@ -173,7 +173,7 @@ nodes:
     component: Text
     text: { key: UserEnterpriseSubjectLink.effect }
     in: [reviewing, steppingUp, notMade]
-    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:329
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:341
   changesTable:
     type: list
     component: List
@@ -229,7 +229,7 @@ nodes:
     tone: warning
     text: { key: UserEnterpriseSubjectLink.moved }
     in: [accountMoved]
-    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:310
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:322
   reloadLink:
     type: action
     component: LinkButton
@@ -238,7 +238,7 @@ nodes:
     text: { key: UserEnterpriseSubjectLink.reload }
     emits: RELOAD
     in: [accountMoved]
-    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:314
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:326
 
 rules:
   - id: link-through-the-step-up

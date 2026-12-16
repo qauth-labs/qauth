@@ -33,7 +33,7 @@ nodes:
     component: Page
     in: [accountShown, confirming, reviewing, steppingUp, notMade, accountMoved]
     frame: never
-    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:82
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:94
   # The way back to the list.
   backLink:
     type: action
@@ -43,7 +43,7 @@ nodes:
     text: { key: UserDelete.back }
     emits: NAVIGATE
     in: [accountShown, confirming, reviewing, steppingUp, notMade, accountMoved]
-    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:85
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:97
   heading:
     type: text
     component: Heading
@@ -59,7 +59,7 @@ nodes:
     text: { key: UserDelete.serviceAccount }
     when: "kind == 'serviceAccount'"
     in: [accountShown]
-    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:307
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:319
 
   # The deletion's section, on a person's account.
   deleteHeading:
@@ -69,14 +69,14 @@ nodes:
     text: { key: UserDelete.sectionHeading }
     when: deletable
     in: [accountShown, confirming, reviewing, steppingUp, notMade, accountMoved]
-    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:396
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:438
   deleteBody:
     type: text
     component: Text
     text: { key: UserDelete.body }
     when: deletable
     in: [accountShown, confirming, reviewing, steppingUp, notMade, accountMoved]
-    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:399
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:441
   # Disabled while a review is open.
   deleteButton:
     type: action
@@ -90,7 +90,7 @@ nodes:
     when: deletable
     in: [accountShown, confirming, reviewing, steppingUp, notMade, accountMoved]
     disabledIn: [reviewing, steppingUp, notMade]
-    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:401
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:443
 
   # The typed confirmation.
   confirmDialog:
@@ -107,13 +107,13 @@ nodes:
     role: heading
     text: { key: UserDelete.confirmTitle, params: { person: person } }
     in: [confirming]
-    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:415
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:457
   confirmBody:
     type: text
     component: Text
     text: { key: UserDelete.body }
     in: [confirming]
-    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:421
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:463
   phraseField:
     type: field
     component: TextField
@@ -209,7 +209,7 @@ nodes:
     tone: warning
     text: { key: UserDelete.moved }
     in: [accountMoved]
-    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:310
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:322
   reloadLink:
     type: action
     component: LinkButton
@@ -218,7 +218,7 @@ nodes:
     text: { key: UserDelete.reload }
     emits: RELOAD
     in: [accountMoved]
-    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:314
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:326
 
 edges:
   - { labelledBy: [confirmDialog, confirmTitle] }

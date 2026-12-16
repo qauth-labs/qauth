@@ -1,0 +1,512 @@
+# An account's sessions, consents and linked accounts, and its data export, in the admin console (#699; ADR-020 §3 and
+# Appendix, ADR-019 Decision 3, ADR-021's rule that a destructive action passes through a confirm state): the
+# Sessions tab of an account's page (?tab=sessions) lists its live sessions, ends one and signs the account out
+# everywhere; the Consents tab (?tab=consents) lists the apps it consented to and revokes one; the Linked accounts tab
+# (?tab=linked-accounts) lists its upstream and wallet accounts, read only; the Overview downloads its data as JSON.
+#
+# - Written with the console's code, so every state cites it (`source:`): the account's page
+#   (apps/admin-console/src/routes/_signed-in/users_.$userId.tsx), its three tabs and the export
+#   (apps/admin-console/src/components/user-data.tsx), the confirmation (ConfirmRemoval,
+#   apps/admin-console/src/components/user-credentials.tsx), ChangeReview, which shows a change's diff and runs it
+#   (apps/admin-console/src/components/administration.tsx), and the console's export route
+#   (apps/admin-console/src/server/user-export.ts).
+# - Ending one session (users.sessions.delete) and revoking one consent (users.consents.delete) are writes of the
+#   admin API: no approval, no fresh sign-in, no If-Match. The page posts them to the console's step-up function,
+#   which runs them at once (flows/admin/console-step-up); Save opens no step-up dialog.
+# - Signing the account out everywhere (users.sessions.revokeAll) is a security operation: Save opens the step-up
+#   dialog, a fresh passkey and an approval, and the request names the account's version (If-Match). An account that
+#   changed since is refused with 412, and the page then offers no sign-out until it loads again; the tab's writes,
+#   which name no version, stay offered.
+# - Each client is named as the admin API's display rules name it (#900): what the server verified first, a declared
+#   name only as declared.
+# - Exits are what the page says once the change ran, named in camelCase: the account's page, loaded again on its tab
+#   with ?done=; and the export, a file the browser downloads.
+schema: delurio-graph/0
+kind: flow
+id: admin.user-data
+status: captured
+title: See an account's sessions, consents and linked accounts, end them, and export its data, from the admin console
+summary: >-
+  An account's Sessions tab lists its live sessions, each with how and when it signed in, when it was last used and
+  ends, its address and browser, and the apps it signed in to; End session ends one, a write, and Sign out everywhere
+  ends them all, a security operation. Its Consents tab lists the apps the person consented to, with the scopes each
+  may ask for; Revoke revokes one, a write. Its Linked accounts tab lists the upstream identity providers and wallets
+  linked to it, read only: unlinking is the Credentials tab's. Each change opens an alert dialog that says what it
+  ends; confirming opens its diff, and Save runs it: at once for a write, through the step-up for the sign-out. The
+  page then loads again on its tab and says what was done. The Overview's Download the data (JSON) downloads the
+  account's profile, attributes, credentials without secrets, consents and linked accounts as one file.
+
+scope:
+  shows:
+    "one change made on an account's Sessions or Consents tab, from its button to the tab the console loads
+    after it; the Linked accounts tab; and one export from the Overview"
+  world: open # what is not drawn is not ruled out; only `outOfView` and `assertions` are binding
+  outOfView:
+    - "opening the account's page: users.get on the realm the pages act on, and a page that says the realm holds no
+      account with that id"
+    - "a refused or failed read of a tab's list, which the tab says in place of its content, and a list's next page,
+      a link to the same tab with ?cursor="
+    - "the page's other tabs: the Overview's changes (flows/admin/user-delete), the Credentials tab
+      (flows/admin/user-credential-remove and the others), the Roles and Groups tabs (flows/admin/user-access)"
+    - 'the step-up dialog, its note, the approval page and the wait for the decision (flows/admin/settings-change,
+      flows/admin/console-step-up, flows/core/approval); here they are the answers the page reads'
+    - "the admin API's own checks (#699): the permissions users.write and users.security, the approval, the If-Match,
+      a session or a consent that is not the account's (404), the back-channel logout notices, the refresh tokens
+      revoked, and the events"
+
+context:
+  tab:
+    values: [sessions, consents, linkedAccounts, overview]
+    initial: any
+    say:
+      sessions: 'the page is opened on its Sessions tab'
+      consents: 'on its Consents tab'
+      linkedAccounts: 'on its Linked accounts tab'
+      overview: 'on its Overview'
+  sessions:
+    values: [some, none]
+    initial: any
+    say:
+      some: 'the account has a live session'
+      none: 'it has none'
+  consents:
+    values: [some, none]
+    initial: any
+    say:
+      some: 'the account consented to an app'
+      none: 'it consented to none'
+  version:
+    values: [held, none]
+    initial: any
+    say:
+      held: 'the admin API answered the account with its version (ETag), which the sign-out names in If-Match'
+      none: 'it gave none: the page offers no sign-out everywhere'
+  moved:
+    values: [false, true]
+    initial: false
+    say:
+      'false': 'no change made on the page was refused for naming an old version'
+      'true': 'the admin API refused the sign-out with 412: the account changed since the page loaded'
+  change:
+    values: [none, endSession, signOut, revokeConsent]
+    initial: none
+    say:
+      none: 'no change is asked yet'
+      endSession: 'the admin ends one session (users.sessions.delete)'
+      signOut: 'they sign the account out everywhere (users.sessions.revokeAll)'
+      revokeConsent: 'they revoke one consent (users.consents.delete)'
+  confirmed:
+    values: [false, true]
+    initial: false
+    say:
+      'false': 'the change asked last is not confirmed in its dialog'
+      'true': 'it is'
+
+guards:
+  onSessions: "tab == 'sessions'"
+  onConsents: "tab == 'consents'"
+  onLinked: "tab == 'linkedAccounts'"
+  canEnd: "tab == 'sessions' and sessions == 'some'"
+  canSignOut: "tab == 'sessions' and version == 'held' and not moved"
+  canRevoke: "tab == 'consents' and consents == 'some'"
+  ending: "change == 'endSession'"
+  signingOut: "change == 'signOut'"
+
+effects:
+  askEnd: { set: { change: endSession, confirmed: false } }
+  askSignOut: { set: { change: signOut, confirmed: false } }
+  askRevoke: { set: { change: revokeConsent, confirmed: false } }
+  confirm: { set: { confirmed: true } }
+  markMoved: { set: { moved: true } }
+  readAgain: { set: { moved: false, change: none, confirmed: false } }
+
+failures:
+  sending:
+    from: stepUpFunction
+    notRun: [forbidden, not_found, bad_request, conflict, server_error, bad_response, session_ended]
+  steppingUp:
+    from: stepUpFunction
+    notRun:
+      [
+        denied,
+        cancelled,
+        expired,
+        consumed,
+        mismatch,
+        forbidden,
+        not_found,
+        bad_request,
+        conflict,
+        server_error,
+        bad_response,
+        insufficient_user_authentication,
+        session_ended,
+      ]
+    moved: [precondition_failed]
+  exporting:
+    from: consoleExport
+    notRun: [cross_site, not_found, unavailable, session_ended]
+
+# The main story: an admin opens an account's Consents tab, revokes the consent to an app the person no longer uses,
+# confirms it, saves it, and the tab says the consent was revoked.
+main:
+  given:
+    tab: consents
+    consents: some
+  events: [REVOKE_CONSENT, CONFIRM, SAVE, DONE]
+
+initial: opening
+states:
+  opening:
+    title: Open the account's page on one of its tabs
+    description: >-
+      users.get, then the tab's list: users.sessions.list on the Sessions tab, users.consents.list on the Consents
+      tab, users.linkedAccounts.list on the Linked accounts tab, each a page of 50 newest first; the Overview reads
+      none of them.
+    source: apps/admin-console/src/server/users.ts:432
+    always:
+      - guard: onSessions
+        target: sessionsShown
+        say: 'the page is opened with ?tab=sessions'
+        source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:374
+      - guard: onConsents
+        target: consentsShown
+        say: 'the page is opened with ?tab=consents'
+        source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:387
+      - guard: onLinked
+        target: linkedShown
+        say: 'the page is opened with ?tab=linked-accounts'
+        source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:397
+      - target: overviewShown
+        say: 'the page is opened with no tab: its Overview'
+        source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:413
+
+  sessionsShown:
+    title: Show the account's Sessions tab
+    description: >-
+      The live sessions, most recently used first: each with its kind, when and how it signed in, when it was last
+      used and when it ends, its address and browser where known, its session ID, and the apps it signed in to, each
+      by what the server verified, with End session. Then Sign out everywhere, disabled while the page holds no
+      current version of the account.
+    source: apps/admin-console/src/components/user-data.tsx:197
+    on:
+      END_SESSION:
+        target: confirming
+        guard: canEnd
+        effect: [askEnd]
+        say: "the admin presses End session on a session's row"
+        source: apps/admin-console/src/components/user-data.tsx:276
+      SIGN_OUT:
+        target: confirming
+        guard: canSignOut
+        effect: [askSignOut]
+        say: 'the admin presses Sign out everywhere'
+        source: apps/admin-console/src/components/user-data.tsx:299
+      NAVIGATE:
+        target: left
+        say: 'the admin leaves the tab, by another tab, All users or the navigation'
+        source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:303
+
+  consentsShown:
+    title: Show the account's Consents tab
+    description: >-
+      The apps the person consented to, newest first: each by what the server verified (the verified host, or
+      Unverified app), how it was verified, a warning for a shared hosting service or a newly registered app, the name
+      it declared, labelled as declared, and its client ID; the scopes it may ask for, per resource where it named
+      one, and when the consent was given; and Revoke.
+    source: apps/admin-console/src/components/user-data.tsx:356
+    on:
+      REVOKE_CONSENT:
+        target: confirming
+        guard: canRevoke
+        effect: [askRevoke]
+        say: "the admin presses Revoke on a consent's row"
+        source: apps/admin-console/src/components/user-data.tsx:396
+      NAVIGATE:
+        target: left
+        say: 'the admin leaves the tab, by another tab, All users or the navigation'
+        source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:303
+
+  linkedShown:
+    title: Show the account's Linked accounts tab
+    description: >-
+      The upstream identity providers and wallets linked to the account: each by its provider's name and type, its
+      kind, whether it is the primary identity or disabled, and when it was linked. Read only: a link leads to the
+      Credentials tab, where one is unlinked.
+    source: apps/admin-console/src/components/user-data.tsx:426
+    on:
+      NAVIGATE:
+        target: left
+        say: 'the admin leaves the tab, by the link to the Credentials tab, another tab, All users or the navigation'
+        source: apps/admin-console/src/components/user-data.tsx:432
+
+  overviewShown:
+    title: Show the account's Overview, with its export
+    description: >-
+      The account's details and attributes, then Export the account's data: what the file holds and what it never
+      holds (a password hash, a one-time password secret, a key or a recovery code), and Download the data (JSON).
+    source: apps/admin-console/src/components/user-data.tsx:487
+    on:
+      EXPORT:
+        target: exporting
+        say: 'the admin follows Download the data (JSON)'
+        source: apps/admin-console/src/components/user-data.tsx:493
+      NAVIGATE:
+        target: left
+        say: 'the admin leaves the Overview, by a tab, All users or the navigation'
+        source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:303
+
+  exporting:
+    title: Download the account's data
+    description: >-
+      The browser asks the console for /users/{userId}/export on the realm the page acts on. The console answers only
+      a request its own pages made (Sec-Fetch-Site same-origin, or none for an address typed), reads users.export as
+      the admin, and answers it as a JSON file to download, never cached.
+    source: apps/admin-console/src/server/user-export.ts:39
+    invoke: { external: consoleExport }
+    on:
+      DONE:
+        target: exported
+        say: 'the admin API answered the export: the browser saves qauth-user-{userId}.json'
+        source: apps/admin-console/src/server/user-export.ts:59
+      FAIL.notRun:
+        target: exportFailed
+        say: >-
+          another site made the request (403), the realm holds no such account (404), the admin API refused or failed
+          the read, or the session ended (the browser is sent to the signed-out page)
+        source: apps/admin-console/src/server/user-export.ts:65
+
+  confirming:
+    title: Ask the admin to confirm the change
+    description: >-
+      An alert dialog titled with what is ended (End this session?, Sign <person> out everywhere?, Revoke this
+      consent?), which says what it ends: the session and the apps it signed in to, each app with a back-channel
+      logout address told, and the refresh tokens it opened; every session and refresh token of the account, which
+      stays enabled; the app's refresh tokens for the account, and its consent asked again. Cancel, and the change.
+    source: apps/admin-console/src/components/user-data.tsx:72
+    on:
+      CONFIRM:
+        target: reviewing
+        effect: [confirm]
+        say: 'the admin presses the change in the dialog: it closes, and nothing is sent yet'
+        source: apps/admin-console/src/components/user-data.tsx:76
+      CANCEL:
+        - guard: onSessions
+          target: sessionsShown
+          say: 'Cancel or Escape close the dialog: nothing is sent'
+          source: apps/admin-console/src/components/user-data.tsx:75
+        - target: consentsShown
+          say: 'Cancel or Escape close the dialog: nothing is sent'
+          source: apps/admin-console/src/components/user-data.tsx:75
+
+  reviewing:
+    title: Review the change before saving it
+    description: >-
+      The change's diff, as the console describes it, under what it ends: the session, by its kind and when it signed
+      in, to none; the live sessions, by how many, to 0; or the consent, by its app and scopes, to none; each marked
+      tightening. The sign-out is a security operation, so the page says it needs the step-up; the two others are
+      writes, which need no approval. The tab's other changes are disabled while the review is open.
+    source: apps/admin-console/src/components/administration.tsx:104
+    on:
+      SAVE:
+        - guard: signingOut
+          target: steppingUp
+          say: 'the admin presses Save changes: the step-up dialog opens, and its Continue files the approval'
+          source: apps/admin-console/src/components/administration.tsx:155
+        - target: sending
+          say: 'the admin presses Save changes: no step-up dialog opens, and the change runs at once'
+          source: apps/admin-console/src/components/administration.tsx:155
+      CANCEL:
+        - guard: onSessions
+          target: sessionsShown
+          say: 'the admin presses Back to editing: nothing is sent'
+          source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:337
+        - target: consentsShown
+          say: 'the admin presses Back to editing: nothing is sent'
+          source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:337
+
+  sending:
+    title: Run the write through the step-up function
+    description: >-
+      The page posts users.sessions.delete with the session's id, or users.consents.delete with the consent's id, to
+      the console's step-up function, which sends it to the admin API as the admin. A write files no approval: the
+      session ends, or the consent is revoked, in the call.
+    source: apps/admin-console/src/components/administration.tsx:140
+    invoke: { external: stepUpFunction }
+    on:
+      DONE:
+        - guard: ending
+          target: sessionEnded
+          say: 'the session ended: the console loads the tab again with ?done=session-ended'
+          source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:188
+        - target: consentRevoked
+          say: 'the consent was revoked: the console loads the tab again with ?done=consent-revoked'
+          source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:188
+      FAIL.notRun:
+        target: sendNotMade
+        say: >-
+          the admin API refuses it, such as for a session or a consent that ended already (404); it fails, or its
+          answer cannot be read; or the session ended
+        source: apps/admin-console/src/components/administration.tsx:161
+
+  sendNotMade:
+    title: Say the write was not made
+    description: >-
+      Under the diff, what the step-up function answered: the refusal with its code and trace id, or that the session
+      ended. The diff stays.
+    source: apps/admin-console/src/components/administration.tsx:161
+    on:
+      SAVE:
+        target: sending
+        say: 'the admin presses Save changes again'
+        source: apps/admin-console/src/components/administration.tsx:155
+      CANCEL:
+        - guard: onSessions
+          target: sessionsShown
+          say: 'the admin goes back'
+          source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:337
+        - target: consentsShown
+          say: 'the admin goes back'
+          source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:337
+
+  steppingUp:
+    title: Run the sign-out through the step-up
+    description: >-
+      The page's security operation posts users.sessions.revokeAll, with If-Match and the account's version, to the
+      console's step-up function, which files its approval; the admin approves it with a passkey on the approval
+      page, and the sign-out runs once.
+    source: apps/admin-console/src/components/administration.tsx:140
+    invoke: { external: stepUpFunction }
+    on:
+      DONE:
+        target: signedOut
+        say: 'the account was signed out everywhere: the console loads the tab again with ?done=signed-out'
+        source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:188
+      FAIL.notRun:
+        target: notMade
+        say: >-
+          the approval is declined, withdrawn, expired or used, the account changed since the approval was filed, the
+          admin API refuses the sign-out, the sign-in is older than five minutes, or the session ended
+        source: apps/admin-console/src/components/administration.tsx:161
+      FAIL.moved:
+        target: accountMoved
+        effect: [markMoved]
+        say: 'the admin API answers 412: the account changed since the page read its version, so the review closes'
+        source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:198
+
+  notMade:
+    title: Say the sign-out was not made
+    description: >-
+      Under the diff, what the step-up answered: the approval closed, the refusal with its code and trace id, a link
+      to sign in again, or that the session ended. Nothing changed, and the diff stays.
+    source: apps/admin-console/src/components/administration.tsx:161
+    on:
+      SAVE:
+        target: steppingUp
+        say: 'the admin presses Save changes again'
+        source: apps/admin-console/src/components/administration.tsx:155
+      CANCEL:
+        target: sessionsShown
+        say: 'the admin goes back'
+        source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:337
+
+  accountMoved:
+    title: Say the account changed since the page loaded
+    description: >-
+      The review is gone, and the page says the account changed since it loaded, so the sign-out was not made, with a
+      link that loads the tab again. Until then Sign out everywhere is disabled; End session, which names no
+      version, stays offered.
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:321
+    on:
+      RELOAD:
+        target: opening
+        effect: [readAgain]
+        say: 'the admin follows Load the page again: the tab reads the account as it now stands, with its version'
+        source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:326
+      END_SESSION:
+        target: confirming
+        guard: canEnd
+        effect: [askEnd]
+        say: "the admin presses End session on a session's row"
+        source: apps/admin-console/src/components/user-data.tsx:276
+      NAVIGATE:
+        target: left
+        say: 'the admin leaves the tab'
+        source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:303
+
+  # The outcomes.
+
+  sessionEnded:
+    type: final
+    title: Say the session was ended, on the Sessions tab loaded again
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:520
+    response:
+      body:
+        outcome: >-
+          session ended: the Sessions tab loads again with ?done=session-ended, says the session was ended, and no
+          longer lists it; the person is signed out of it and of the apps it signed in to, each app with a
+          back-channel logout address is told, and the account's other sessions stay
+
+  signedOut:
+    type: final
+    title: Say the account was signed out everywhere, on the Sessions tab loaded again
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:522
+    response:
+      body:
+        outcome: >-
+          signed out: the Sessions tab loads again with ?done=signed-out, says the account was signed out everywhere,
+          and lists no live session; every refresh token it held is revoked, and the account stays enabled
+
+  consentRevoked:
+    type: final
+    title: Say the consent was revoked, on the Consents tab loaded again
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:524
+    response:
+      body:
+        outcome: >-
+          consent revoked: the Consents tab loads again with ?done=consent-revoked, says the consent was revoked, and
+          no longer lists it; the app's refresh tokens for the account are revoked, and it asks for consent again
+
+  exported:
+    type: final
+    title: Save the account's data as a JSON file
+    source: apps/admin-console/src/server/user-export.ts:59
+    response:
+      body:
+        outcome: >-
+          exported: the browser saves the account's profile, attributes, credentials without any secret, consents and
+          linked accounts as one JSON file; the page stays as it was
+
+  exportFailed:
+    type: final
+    title: Save no file
+    source: apps/admin-console/src/server/user-export.ts:69
+    response:
+      body:
+        outcome: 'export failed: the browser saves no file, or the console sends it to the signed-out page'
+
+  left:
+    type: final
+    title: Leave the tab with nothing changed
+    response:
+      body: { outcome: 'left: the account is as it was' }
+
+assertions:
+  - id: never-ends-unconfirmed
+    never: >-
+      state in ['reviewing', 'sending', 'sendNotMade', 'steppingUp', 'notMade', 'sessionEnded', 'signedOut',
+      'consentRevoked'] and not confirmed
+    say: 'A change is reviewed, and run, only once the admin confirmed it in its dialog'
+    source: apps/admin-console/src/components/user-data.tsx:76
+  - id: sign-out-through-the-step-up
+    never: "state in ['sending', 'sendNotMade'] and change == 'signOut'"
+    say: 'Signing an account out everywhere runs only through the step-up, with a fresh passkey and an approval'
+    source: apps/admin-console/src/components/user-data.tsx:177
+  - id: no-sign-out-without-the-accounts-version
+    never: "state in ['confirming', 'reviewing'] and change == 'signOut' and (version == 'none' or moved)"
+    say: 'No sign-out everywhere is asked while the page holds no current version of the account to name in If-Match'
+    source: apps/admin-console/src/components/user-data.tsx:298
+  - id: linked-accounts-read-only
+    never: "state in ['confirming', 'reviewing', 'sending', 'steppingUp'] and tab == 'linkedAccounts'"
+    say: 'The Linked accounts tab changes nothing: an upstream or wallet account is unlinked on the Credentials tab'
+    source: apps/admin-console/src/components/user-data.tsx:415
