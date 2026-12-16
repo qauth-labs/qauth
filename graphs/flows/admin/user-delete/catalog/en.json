@@ -1,0 +1,22 @@
+{
+  "UserDelete.task": "Delete an account of a realm",
+  "UserDelete.changes": "Deleting an account removes its sign-in methods, recovery codes, consents, attributes and upstream links, and ends every session it holds. It asks for the account's name, your passkey and an approval first, and cannot be undone.",
+  "UserDelete.back": "All users",
+  "UserDelete.heading": "{person}",
+  "UserDelete.serviceAccount": "This account belongs to a service account: no admin edits, disables or deletes it here.",
+  "UserDelete.sectionHeading": "Delete the account",
+  "UserDelete.body": "Deleting is immediate and cannot be undone: the account's sign-in methods, recovery codes, consents, attributes and upstream links are removed, and every session it holds ends.",
+  "UserDelete.open": "Delete the account",
+  "UserDelete.confirmTitle": "Delete {person}?",
+  "UserDelete.typeLabel": "Type {phrase} to confirm",
+  "UserDelete.cancel": "Cancel",
+  "UserDelete.confirm": "Review the deletion",
+  "UserDelete.reviewHeading": "Review the deletion",
+  "UserDelete.changesCaption": "The changes this save makes",
+  "UserDelete.save": "Save changes",
+  "UserDelete.backToEditing": "Back to editing",
+  "UserDelete.closed": "{reason, select, denied {The approval was declined: the operation did not run.} cancelled {The approval was withdrawn: the operation did not run.} expired {The approval expired before it was approved: the operation did not run.} consumed {The approval was used already: the operation did not run.} other {The approval no longer fits this request: the operation did not run.}}",
+  "UserDelete.refusedChange": "The admin API refused the operation ({errorCode}).",
+  "UserDelete.signInAgain": "This operation needs a sign-in from the last five minutes.",
+  "UserDelete.signedOut": "Your session ended. Sign in again to go on."
+}

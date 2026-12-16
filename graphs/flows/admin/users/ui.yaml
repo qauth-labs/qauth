@@ -1,0 +1,258 @@
+# The admin console's users page (#681; ADR-020 §3), as the console draws it
+# (apps/admin-console/src/routes/_signed-in/users.tsx), with the account helpers it shares with an account's page
+# (apps/admin-console/src/components/users.tsx), in the shell of every signed-in page (drawn by
+# flows/admin/server-info/ui.yaml).
+#
+# - The list renders on the server and works without JavaScript: the search and the filters are a GET form, the
+#   filters a native disclosure, each account a link to its page, the next page a link. Invite a user runs in the
+#   page's script (flows/admin/user-invite/ui.yaml), so the page needs JavaScript for it (no `script`).
+# - The filters' controls are native: a `<select>` for the state, the sign-in method and the role, text fields for the
+#   rest. A day is a text field that takes YYYY-MM-DD, not the browser's date picker, whose parts each hold Tab. The
+#   design system's React Aria select adds a `<style>` element to the page, which the console's policy
+#   (`style-src 'self'`) refuses.
+# - Times are said in UTC, so the server and the browser agree on them.
+# - An account's nodes are drawn once per account (`repeat`). Which of them an account shows is the account's: its set-up
+#   link only while it has one, its name only where it has one (else its sign-in address, its set-up address or its
+#   id names it).
+# - Not drawn: the shell (flows/admin/server-info/ui.yaml), the invitation form and its outcome
+#   (flows/admin/user-invite/ui.yaml), the attribute filters and the day filters one by one (the state filter stands
+#   for the selects, the search field for the text fields), and the next-page link.
+schema: delurio-graph/0
+kind: ui
+id: admin.users
+flow: admin.users
+status: captured
+title: The admin console's users page
+catalog: catalog/en.json
+locales: [en]
+task: { key: Users.task }
+changes: { key: Users.changes }
+samples:
+  realm: Acme
+  traceId: 7f3a9c1e-2b4d-4e6f-8a0b-1c2d3e4f5a6b
+  users.rows:
+    - name: Grace Hopper
+      id: e1000000-0000-4000-8000-000000000001
+      state: Enabled
+      methods: Password, Passkey
+      created: November 10, 2026 at 8:00 AM
+      lastSignIn: November 20, 2026 at 9:30 AM
+
+nodes:
+  usersPage:
+    type: page
+    component: Page
+    in:
+      - users_page.listed
+      - users_page.empty
+      - users_page.no_match
+      - users_page.refused
+      - users_page.failed
+    frame: never
+    source: apps/admin-console/src/routes/_signed-in/users.tsx:66
+  heading:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: Users.heading }
+    in:
+      - users_page.listed
+      - users_page.empty
+      - users_page.no_match
+      - users_page.refused
+      - users_page.failed
+    source: apps/admin-console/src/components/administration.tsx:460
+  body:
+    type: text
+    component: Text
+    text: { key: Users.body, params: { realm: realm } }
+    in:
+      - users_page.listed
+      - users_page.empty
+      - users_page.no_match
+      - users_page.refused
+      - users_page.failed
+    source: apps/admin-console/src/routes/_signed-in/users.tsx:71
+  refusedNotice:
+    type: status
+    component: Status
+    role: status
+    tone: info
+    text: { key: Users.refused }
+    in: [users_page.refused]
+    source: apps/admin-console/src/components/administration.tsx:166
+  # With the admin API's trace id when it named the request.
+  failedAlert:
+    type: alert
+    component: Alert
+    role: alert
+    tone: danger
+    text: { oneOf: [Users.failedWithTrace, Users.failed] }
+    in: [users_page.failed]
+    source: apps/admin-console/src/components/administration.tsx:168
+
+  # Opens the invitation form in place (flows/admin/user-invite).
+  inviteButton:
+    type: action
+    component: Button
+    role: button
+    name: { key: Users.inviteOpen }
+    text: { key: Users.inviteOpen }
+    emits: INVITE
+    in: [users_page.listed, users_page.empty, users_page.no_match]
+    source: apps/admin-console/src/routes/_signed-in/users.tsx:212
+
+  # A realm that holds no account.
+  emptyHeading:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: Users.emptyHeading }
+    in: [users_page.empty]
+    source: apps/admin-console/src/routes/_signed-in/users.tsx:219
+  emptyBody:
+    type: text
+    component: Text
+    text: { key: Users.emptyBody, params: { realm: realm } }
+    in: [users_page.empty]
+    source: apps/admin-console/src/routes/_signed-in/users.tsx:222
+
+  # The search form: a GET form to this page, a search landmark named "Search the accounts".
+  searchField:
+    type: field
+    component: TextField
+    role: searchbox
+    text: { key: Users.search }
+    value: { literal: '' }
+    in: [users_page.listed, users_page.no_match]
+    source: apps/admin-console/src/routes/_signed-in/users.tsx:479
+  searchHelp:
+    type: text
+    component: Text
+    text: { key: Users.searchHelp }
+    in: [users_page.listed, users_page.no_match]
+    source: apps/admin-console/src/routes/_signed-in/users.tsx:484
+  # A native <summary>: it opens and closes the filters in place.
+  filtersSummary:
+    type: action
+    component: Button
+    native: summary
+    name: { key: Users.filters }
+    text: { key: Users.filters }
+    in: [users_page.listed, users_page.no_match]
+    source: apps/admin-console/src/routes/_signed-in/users.tsx:489
+  stateSelect:
+    type: field
+    component: Select
+    role: combobox
+    text: { key: Users.filterEnabled }
+    value: { key: Users.filterAny }
+    in: [users_page.listed, users_page.no_match]
+    source: apps/admin-console/src/routes/_signed-in/users.tsx:493
+  daysHelp:
+    type: text
+    component: Text
+    text: { key: Users.daysHelp }
+    in: [users_page.listed, users_page.no_match]
+    source: apps/admin-console/src/routes/_signed-in/users.tsx:562
+  searchButton:
+    type: action
+    component: Button
+    role: button
+    intent: confirm
+    name: { key: Users.searchSubmit }
+    text: { key: Users.searchSubmit }
+    emits: NAVIGATE
+    in: [users_page.listed, users_page.no_match]
+    source: apps/admin-console/src/routes/_signed-in/users.tsx:568
+  # Shown while the address names a search or a filter: the list with neither.
+  clearLink:
+    type: action
+    component: LinkButton
+    role: link
+    name: { key: Users.clear }
+    text: { key: Users.clear }
+    emits: NAVIGATE
+    in: [users_page.listed, users_page.no_match]
+    source: apps/admin-console/src/routes/_signed-in/users.tsx:570
+
+  # The list.
+  listHeading:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: Users.list }
+    in: [users_page.listed, users_page.no_match]
+    source: apps/admin-console/src/routes/_signed-in/users.tsx:607
+  emptyText:
+    type: text
+    component: Text
+    text: { oneOf: [Users.noMatch, Users.emptyPage] }
+    in: [users_page.no_match]
+    source: apps/admin-console/src/routes/_signed-in/users.tsx:611
+  userList:
+    type: list
+    component: List
+    role: list
+    name: { labelledBy: listHeading }
+    in: [users_page.listed]
+    source: apps/admin-console/src/routes/_signed-in/users.tsx:615
+  # The account's name, a link to its page.
+  cardLink:
+    type: action
+    component: LinkButton
+    role: link
+    name: { key: Users.cardName, params: { name: row.name } }
+    text: { key: Users.cardName, params: { name: row.name } }
+    emits: NAVIGATE
+    repeat: users.rows
+    in: [users_page.listed]
+    source: apps/admin-console/src/routes/_signed-in/users.tsx:625
+  cardId:
+    type: text
+    component: Text
+    text: { key: Users.fieldId, params: { id: row.id } }
+    repeat: users.rows
+    in: [users_page.listed]
+    source: apps/admin-console/src/routes/_signed-in/users.tsx:635
+  # Said in words, never by colour alone.
+  cardState:
+    type: text
+    component: Text
+    text: { key: Users.fieldState, params: { state: row.state } }
+    repeat: users.rows
+    in: [users_page.listed]
+    source: apps/admin-console/src/routes/_signed-in/users.tsx:637
+  cardMethods:
+    type: text
+    component: Text
+    text: { key: Users.fieldMethods, params: { methods: row.methods } }
+    repeat: users.rows
+    in: [users_page.listed]
+    source: apps/admin-console/src/routes/_signed-in/users.tsx:650
+  cardCreated:
+    type: text
+    component: Text
+    text: { key: Users.fieldCreated, params: { created: row.created } }
+    repeat: users.rows
+    in: [users_page.listed]
+    source: apps/admin-console/src/routes/_signed-in/users.tsx:667
+  cardLastSignIn:
+    type: text
+    component: Text
+    text: { key: Users.fieldLastSignIn, params: { lastSignIn: row.lastSignIn } }
+    repeat: users.rows
+    in: [users_page.listed]
+    source: apps/admin-console/src/routes/_signed-in/users.tsx:672
+
+rules:
+  - id: search-without-javascript
+    rule: >-
+      The search and the filters are a GET form to the page, so they work without JavaScript and a filtered list has
+      an address of its own; a value the admin API would refuse is left out rather than sent.
+  - id: no-secret-in-the-list
+    rule: >-
+      The list shows an account's sign-in methods by their kind and its set-up link by where it went and until when,
+      never a secret, a hash or the link itself.
+  - id: times-in-utc
+    rule: "An account's times are said with their date and time in UTC."

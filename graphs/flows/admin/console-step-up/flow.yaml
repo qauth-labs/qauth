@@ -13,7 +13,9 @@
 # - The request waits on the server, under the admin who filed it: `continue` names the approval alone, so the
 #   browser cannot swap the request between the approval and the retry, and another admin cannot continue it. Any
 #   session of that admin can, so the request outlives the fresh sign-in a retry may ask for; it is dropped once it
-#   ran or its approval closed. The function runs security operations alone: it is no proxy to the admin API.
+#   ran or its approval closed. The function runs security operations, and the three writes of the users screens
+#   (#681: users.create, users.update and users.disable, which the admin API runs with no approval and no fresh
+#   sign-in), alone: it is no proxy to the admin API.
 # - Exits are the answers the page reads. The route's own refusals are HTTP errors with a JSON body, named
 #   `<error>.<cause>` (graphs/README.md, "Protocol exits"); once the post passes them, every answer is 200 with a
 #   `kind` (done, approval, closed, refused, signInAgain, signedOut), and the exit is named after the kind and its
@@ -121,10 +123,13 @@ context:
       continue: 'it asks to continue one that waits for its approval'
       preview: "it asks for the preview of an operation's change, before it starts it"
   operation:
-    values: [security, other]
+    values: [security, write, other]
     initial: any
     say:
       security: 'the operation id is a security operation of the admin API'
+      write: >-
+        it is one of the users screens' writes (#681: users.create, users.update, users.disable), which the admin API
+        runs at once, with no approval
       other: 'it is another operation of the admin API, or none'
   waitingCount:
     values: [underCap, atCap]
@@ -157,8 +162,9 @@ guards:
   badInput: "input == 'invalid'"
   isStart: "action == 'start'"
   isPreview: "action == 'preview'"
-  notSecurityOperation: "operation != 'security'"
-  tooManyWaiting: "waitingCount == 'atCap'"
+  notSecurityOperation: "operation == 'other'"
+  isWrite: "operation == 'write'"
+  tooManyWaiting: "waitingCount == 'atCap' and operation == 'security'"
   malformedRequest: "request == 'malformedPath'"
   notThisAdmins: "waiting == 'otherOrGone'"
 
@@ -296,10 +302,10 @@ states:
       - guard: isStart
         target: checkingOperation
         say: 'a start'
-        source: apps/admin-console/src/server/step-up.ts:491
+        source: apps/admin-console/src/server/step-up.ts:513
       - target: findingWaiting
         say: 'a continue'
-        source: apps/admin-console/src/server/step-up.ts:493
+        source: apps/admin-console/src/server/step-up.ts:515
 
   # A preview.
 
@@ -308,12 +314,12 @@ states:
     description: >-
       The function asks the operation's preview operation (realms.policies.preview for realms.policies.update) with
       the page's request; the admin SDK builds the call before it sends anything.
-    source: apps/admin-console/src/server/step-up.ts:449
+    source: apps/admin-console/src/server/step-up.ts:471
     always:
       - guard: malformedRequest
         target: refused.bad_request
         say: 'a parameter is missing or malformed: the SDK refuses to build the call, and sends nothing'
-        source: apps/admin-console/src/server/step-up.ts:461
+        source: apps/admin-console/src/server/step-up.ts:483
       - target: sendingPreview
         say: 'the request is built'
 
@@ -322,51 +328,53 @@ states:
     description: >-
       With the session's DPoP-bound token and a fresh proof of its key. A preview changes nothing: no approval is
       filed, and no request waits.
-    source: apps/admin-console/src/server/step-up.ts:456
+    source: apps/admin-console/src/server/step-up.ts:478
     invoke: { external: adminApi }
     on:
       DONE:
         target: preview
         say: "the admin API answers the change's preview"
-        source: apps/admin-console/src/server/step-up.ts:468
+        source: apps/admin-console/src/server/step-up.ts:490
       FAIL.freshSignIn:
         target: sign_in_again
         say: 'the sign-in is older than five minutes'
-        source: apps/admin-console/src/server/step-up.ts:476
+        source: apps/admin-console/src/server/step-up.ts:498
       FAIL.refused:
         target: refused.admin_api
         say: 'the admin API refuses the preview, such as for a role that may not change the policies'
-        source: apps/admin-console/src/server/step-up.ts:476
+        source: apps/admin-console/src/server/step-up.ts:498
       FAIL.session:
         target: signed_out.session_ended
         say: 'the session ended'
-        source: apps/admin-console/src/server/step-up.ts:476
+        source: apps/admin-console/src/server/step-up.ts:498
       FAIL.unanswered:
         target: refused.unavailable
         say: >-
           the admin API cannot be reached, or answers what its document does not declare, or asks for an approval a
           preview never needs: answered 502
-        source: apps/admin-console/src/server/step-up.ts:467
+        source: apps/admin-console/src/server/step-up.ts:489
 
   # A start.
 
   checkingOperation:
     title: Build the operation's request
     description: 'The admin SDK builds the call from the operation id and its request before it sends anything.'
-    source: apps/admin-console/src/server/step-up.ts:358
+    source: apps/admin-console/src/server/step-up.ts:378
     always:
       - guard: notSecurityOperation
         target: refused.not_security_operation
-        say: 'the id is no security operation of the admin API: nothing is sent'
-        source: apps/admin-console/src/server/step-up.ts:347
+        say: "the id is neither a security operation of the admin API nor one of the users screens' writes: nothing is sent"
+        source: apps/admin-console/src/server/step-up.ts:366
       - guard: tooManyWaiting
         target: refused.too_many_waiting
-        say: 'the admin keeps 20 requests waiting already: nothing is sent, and no other request is dropped'
-        source: apps/admin-console/src/server/step-up.ts:350
+        say: >-
+          a security operation while the admin keeps 20 requests waiting already: nothing is sent, and no other
+          request is dropped; a write keeps no request waiting, and is not counted
+        source: apps/admin-console/src/server/step-up.ts:369
       - guard: malformedRequest
         target: refused.bad_request
         say: 'a parameter is missing or malformed: the SDK refuses to build the call, and sends nothing'
-        source: apps/admin-console/src/server/step-up.ts:368
+        source: apps/admin-console/src/server/step-up.ts:388
       - target: sendingOperation
         say: 'the request is built'
 
@@ -375,29 +383,35 @@ states:
     description: >-
       With the session's DPoP-bound token and a fresh proof of its key. A security operation without an approval is
       answered 403 approval_required, and nothing runs; any other operation answers at once.
-    source: apps/admin-console/src/server/step-up.ts:358
+    source: apps/admin-console/src/server/step-up.ts:378
     invoke: { external: adminApi }
     on:
       DONE:
         target: done
         say: 'the operation ran'
-        source: apps/admin-console/src/server/step-up.ts:373
+        source: apps/admin-console/src/server/step-up.ts:393
       FAIL.approvalRequired:
-        target: filingApproval
-        say: 'a security operation with no approval yet: the admin SDK files one'
-        source: libs/sdk/admin/src/lib/client.ts:310
+        - guard: isWrite
+          target: refused.unavailable
+          say: >-
+            a write answered approval_required, which the admin API's document never answers for one: the SDK files
+            no approval for it, and the function answers 502, as an answer the console does not read
+          source: apps/admin-console/src/server/step-up.ts:402
+        - target: filingApproval
+          say: 'a security operation with no approval yet: the admin SDK files one'
+          source: libs/sdk/admin/src/lib/client.ts:310
       FAIL.freshSignIn:
         target: sign_in_again
         say: 'the sign-in is older than five minutes: 401 insufficient_user_authentication'
-        source: apps/admin-console/src/server/step-up.ts:263
+        source: apps/admin-console/src/server/step-up.ts:281
       FAIL.refused:
         target: refused.admin_api
         say: 'any other answer of the admin API that refuses or fails it; a 5xx is logged'
-        source: apps/admin-console/src/server/step-up.ts:264
+        source: apps/admin-console/src/server/step-up.ts:282
       FAIL.session:
         target: signed_out.session_ended
         say: 'the session ended: its refresh token was refused, or the admin API refused its token with 401'
-        source: apps/admin-console/src/server/step-up.ts:251
+        source: apps/admin-console/src/server/step-up.ts:269
       FAIL.unanswered:
         target: refused.unavailable
         say: 'the admin API cannot be reached, or answers what its document does not declare: logged, and answered 502'
@@ -414,7 +428,7 @@ states:
       DONE:
         target: awaitingDecision
         say: 'the approval is filed, pending'
-        source: apps/admin-console/src/server/step-up.ts:381
+        source: apps/admin-console/src/server/step-up.ts:403
       FAIL.closed:
         target: closed.when_filed
         say: 'the approval answered is not pending'
@@ -422,11 +436,11 @@ states:
       FAIL.refused:
         target: refused.admin_api
         say: 'the admin API refuses to file it'
-        source: apps/admin-console/src/server/step-up.ts:264
+        source: apps/admin-console/src/server/step-up.ts:282
       FAIL.session:
         target: signed_out.session_ended
         say: 'the session ended'
-        source: apps/admin-console/src/server/step-up.ts:251
+        source: apps/admin-console/src/server/step-up.ts:269
       FAIL.unanswered:
         target: refused.unavailable
         say: 'the admin API cannot be reached, or answers what its document does not declare: logged, and answered 502'
@@ -438,7 +452,7 @@ states:
       The page shows the approval page's link, where the admin approves with a passkey, whether a second admin's
       approval is recommended or mandatory, and a warning when no other admin can approve now. Then it posts
       continue with the approval's id.
-    source: apps/admin-console/src/server/step-up.ts:390
+    source: apps/admin-console/src/server/step-up.ts:412
     response:
       status: 200
       headers:
@@ -468,29 +482,29 @@ states:
     description: >-
       An approval another admin filed reads as unknown, the same as one never filed or long gone: no admin continues
       another's request. A session of the same admin does, such as the new one of a fresh sign-in.
-    source: apps/admin-console/src/server/step-up.ts:398
+    source: apps/admin-console/src/server/step-up.ts:420
     always:
       - guard: notThisAdmins
         target: closed.unknown_approval
         say: 'no request of this admin waits under it'
-        source: apps/admin-console/src/server/step-up.ts:403
+        source: apps/admin-console/src/server/step-up.ts:425
       - target: waitingForDecision
         say: 'this admin filed it, less than 5 minutes ago'
 
   waitingForDecision:
     title: Wait for the decision
     description: 'approvals.get every 2 seconds, for 20 seconds at most.'
-    source: apps/admin-console/src/server/step-up.ts:407
+    source: apps/admin-console/src/server/step-up.ts:429
     invoke: { external: adminApi }
     on:
       DONE:
         target: retrying
         say: 'the approval is approved: the function retries the waiting request, which it keeps until the retry ran or its approval closed'
-        source: apps/admin-console/src/server/step-up.ts:421
+        source: apps/admin-console/src/server/step-up.ts:443
       FAIL.pending:
         target: awaitingDecision
         say: 'still pending after 20 seconds: the function answers approval again, and keeps the request'
-        source: apps/admin-console/src/server/step-up.ts:414
+        source: apps/admin-console/src/server/step-up.ts:436
       FAIL.closed:
         target: closed.decided
         say: 'the approval was declined, withdrawn, expired or used'
@@ -498,11 +512,11 @@ states:
       FAIL.refused:
         target: refused.admin_api
         say: 'the admin API refuses the read'
-        source: apps/admin-console/src/server/step-up.ts:264
+        source: apps/admin-console/src/server/step-up.ts:282
       FAIL.session:
         target: signed_out.session_ended
         say: 'the session ended'
-        source: apps/admin-console/src/server/step-up.ts:251
+        source: apps/admin-console/src/server/step-up.ts:269
       FAIL.unanswered:
         target: refused.unavailable
         say: 'the admin API cannot be reached: logged, and answered 502'
@@ -511,13 +525,13 @@ states:
   retrying:
     title: Send the same request again, with the approval
     description: 'The request kept on the server, unchanged, with QAuth-Approval: the operation runs once.'
-    source: apps/admin-console/src/server/step-up.ts:423
+    source: apps/admin-console/src/server/step-up.ts:445
     invoke: { external: adminApi }
     on:
       DONE:
         target: done
         say: 'the operation ran'
-        source: apps/admin-console/src/server/step-up.ts:429
+        source: apps/admin-console/src/server/step-up.ts:451
       FAIL.closed:
         target: closed.retry_refused
         say: >-
@@ -529,15 +543,15 @@ states:
         say: >-
           the sign-in grew older than five minutes while the approval waited: a refused retry uses no approval, so the
           request stays, and a new session of the admin continues it
-        source: apps/admin-console/src/server/step-up.ts:263
+        source: apps/admin-console/src/server/step-up.ts:281
       FAIL.refused:
         target: refused.admin_api
         say: 'any other refusal, such as a precondition that no longer holds'
-        source: apps/admin-console/src/server/step-up.ts:264
+        source: apps/admin-console/src/server/step-up.ts:282
       FAIL.session:
         target: signed_out.session_ended
         say: 'the session ended'
-        source: apps/admin-console/src/server/step-up.ts:251
+        source: apps/admin-console/src/server/step-up.ts:269
       FAIL.unanswered:
         target: refused.unavailable
         say: 'the admin API cannot be reached: logged, and answered 502'
@@ -548,7 +562,7 @@ states:
   done:
     type: final
     title: Answer the operation's result
-    source: apps/admin-console/src/server/step-up.ts:374
+    source: apps/admin-console/src/server/step-up.ts:394
     response:
       status: 200
       headers:
@@ -563,7 +577,7 @@ states:
   preview:
     type: final
     title: Answer the change's preview
-    source: apps/admin-console/src/server/step-up.ts:468
+    source: apps/admin-console/src/server/step-up.ts:490
     response:
       status: 200
       headers:
@@ -578,7 +592,7 @@ states:
   closed.when_filed:
     type: final
     title: Answer that the approval filed is not pending
-    source: apps/admin-console/src/server/step-up.ts:259
+    source: apps/admin-console/src/server/step-up.ts:277
     response:
       status: 200
       headers:
@@ -591,7 +605,7 @@ states:
   closed.unknown_approval:
     type: final
     title: Answer that no request of this session waits under the approval
-    source: apps/admin-console/src/server/step-up.ts:403
+    source: apps/admin-console/src/server/step-up.ts:425
     response:
       status: 200
       headers:
@@ -604,7 +618,7 @@ states:
   closed.decided:
     type: final
     title: Answer that the approval ended without approving
-    source: apps/admin-console/src/server/step-up.ts:259
+    source: apps/admin-console/src/server/step-up.ts:277
     response:
       status: 200
       headers:
@@ -617,7 +631,7 @@ states:
   closed.retry_refused:
     type: final
     title: Answer that the approval did not let the retry run
-    source: apps/admin-console/src/server/step-up.ts:437
+    source: apps/admin-console/src/server/step-up.ts:459
     response:
       status: 200
       headers:
@@ -629,8 +643,11 @@ states:
 
   refused.not_security_operation:
     type: final
-    title: Refuse an operation that is no security operation
-    source: apps/admin-console/src/server/step-up.ts:348
+    title: Refuse an operation the function does not run
+    description: >-
+      Neither a security operation nor one of the users screens' writes: the code keeps its name, from when the
+      function ran security operations alone.
+    source: apps/admin-console/src/server/step-up.ts:367
     response:
       status: 200
       headers:
@@ -644,7 +661,7 @@ states:
   refused.too_many_waiting:
     type: final
     title: Refuse a start past the requests one admin keeps waiting
-    source: apps/admin-console/src/server/step-up.ts:351
+    source: apps/admin-console/src/server/step-up.ts:370
     response:
       status: 200
       headers:
@@ -658,7 +675,7 @@ states:
   refused.bad_request:
     type: final
     title: Refuse a start whose request the admin SDK cannot build
-    source: apps/admin-console/src/server/step-up.ts:369
+    source: apps/admin-console/src/server/step-up.ts:389
     response:
       status: 200
       headers:
@@ -687,7 +704,7 @@ states:
   refused.admin_api:
     type: final
     title: Pass on the admin API's refusal
-    source: apps/admin-console/src/server/step-up.ts:264
+    source: apps/admin-console/src/server/step-up.ts:282
     response:
       status: 200
       headers:
@@ -704,7 +721,7 @@ states:
     type: final
     title: Ask for a fresh sign-in
     description: 'The page links to the sign-in with ?fresh, which asks the realm for the passkey again (flows/admin/console-sign-in).'
-    source: apps/admin-console/src/server/step-up.ts:264
+    source: apps/admin-console/src/server/step-up.ts:282
     response:
       status: 200
       headers:
@@ -718,7 +735,7 @@ states:
   signed_out.session_ended:
     type: final
     title: Answer that the session ended
-    source: apps/admin-console/src/server/step-up.ts:251
+    source: apps/admin-console/src/server/step-up.ts:269
     response:
       status: 200
       headers:
@@ -843,14 +860,18 @@ assertions:
   - id: only-the-filing-admin-continues
     never: "state == 'retrying' and waiting != 'thisAdmin'"
     say: 'Only the admin who filed an approval runs the request it was filed for'
-    source: apps/admin-console/src/server/step-up.ts:401
+    source: apps/admin-console/src/server/step-up.ts:423
   - id: nothing-sent-without-the-checks
     never: >-
       state in ['sendingPreview', 'sendingOperation', 'filingApproval', 'waitingForDecision', 'retrying'] and (origin ==
       'foreign' or csrf == 'wrong' or session != 'live' or contentType != 'json')
     say: "The admin API is called only for a JSON post from the console's own pages, with the session's check value"
     source: apps/admin-console/src/server/handler.ts:375
+  - id: a-write-files-no-approval
+    never: "state == 'filingApproval' and operation == 'write'"
+    say: 'A write of the users screens files no approval: it runs, or is refused, at once'
+    source: apps/admin-console/src/server/step-up.ts:402
   - id: a-preview-files-nothing
     never: "state in ['filingApproval', 'retrying'] and action == 'preview'"
     say: 'A preview runs nothing and files no approval'
-    source: apps/admin-console/src/server/step-up.ts:467
+    source: apps/admin-console/src/server/step-up.ts:489

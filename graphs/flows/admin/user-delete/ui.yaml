@@ -1,0 +1,216 @@
+# The deletion on an account's page of the admin console (#681; ADR-020 §3 and §5), as the console draws it
+# (apps/admin-console/src/routes/_signed-in/users_.$userId.tsx), with the design system's typed confirmation
+# (libs/ui/src/interactive/confirm-dialog.tsx, drawn by flows/admin/typed-confirmation/ui.yaml) and the change review
+# every administration screen shares (apps/admin-console/src/components/administration.tsx).
+#
+# - The deletion runs in the page's script, so it needs JavaScript (no `script`).
+# - The dialog is an alert dialog, labelled by its title; it traps the focus and gives it to the field when it opens.
+# - The diff and the step-up dialog over it are the design system's DiffBeforeSave and StepUpDialog, drawn by
+#   flows/admin/settings-change/ui.yaml; here the diff's table and its two buttons stand for them.
+# - Not drawn: the shell (flows/admin/server-info/ui.yaml), what the account holds (its details, sign-in methods and
+#   attributes), its profile form and its enabled switch, and the users page the console loads after the deletion.
+schema: delurio-graph/0
+kind: ui
+id: admin.user-delete
+flow: admin.user-delete
+status: captured
+title: The deletion on an account's page of the admin console
+catalog: catalog/en.json
+locales: [en]
+task: { key: UserDelete.task }
+changes: { key: UserDelete.changes }
+samples:
+  person: Grace Hopper
+  phrase: Grace Hopper
+  reason: denied
+  errorCode: precondition_failed
+
+nodes:
+  accountPage:
+    type: page
+    component: Page
+    in: [accountShown, confirming, reviewing, steppingUp, notMade]
+    frame: never
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:70
+  # The way back to the list.
+  backLink:
+    type: action
+    component: LinkButton
+    role: link
+    name: { key: UserDelete.back }
+    text: { key: UserDelete.back }
+    emits: NAVIGATE
+    in: [accountShown, confirming, reviewing, steppingUp, notMade]
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:73
+  heading:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: UserDelete.heading, params: { person: person } }
+    in: [accountShown, confirming, reviewing, steppingUp, notMade]
+    source: apps/admin-console/src/components/administration.tsx:460
+  serviceAccountNotice:
+    type: status
+    component: Status
+    role: status
+    tone: info
+    text: { key: UserDelete.serviceAccount }
+    when: "kind == 'serviceAccount'"
+    in: [accountShown]
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:228
+
+  # The deletion's section, on a person's account.
+  deleteHeading:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: UserDelete.sectionHeading }
+    when: deletable
+    in: [accountShown, confirming, reviewing, steppingUp, notMade]
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:261
+  deleteBody:
+    type: text
+    component: Text
+    text: { key: UserDelete.body }
+    when: deletable
+    in: [accountShown, confirming, reviewing, steppingUp, notMade]
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:264
+  # Disabled while a review is open.
+  deleteButton:
+    type: action
+    component: Button
+    role: button
+    intent: confirm
+    tone: danger
+    name: { key: UserDelete.open }
+    text: { key: UserDelete.open }
+    emits: DELETE
+    when: deletable
+    in: [accountShown, confirming, reviewing, steppingUp, notMade]
+    disabledIn: [reviewing, steppingUp, notMade]
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:266
+
+  # The typed confirmation.
+  confirmDialog:
+    type: page
+    component: Page
+    role: alertdialog
+    name: { labelledBy: confirmTitle }
+    initialFocus: phraseField
+    in: [confirming]
+    source: libs/ui/src/interactive/confirm-dialog.tsx:68
+  confirmTitle:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: UserDelete.confirmTitle, params: { person: person } }
+    in: [confirming]
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:280
+  confirmBody:
+    type: text
+    component: Text
+    text: { key: UserDelete.body }
+    in: [confirming]
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:286
+  phraseField:
+    type: field
+    component: TextField
+    role: textbox
+    text: { key: UserDelete.typeLabel, params: { phrase: phrase } }
+    value: { literal: '' }
+    emits: TYPE
+    in: [confirming]
+    source: libs/ui/src/interactive/confirm-dialog.tsx:105
+  cancelButton:
+    type: action
+    component: Button
+    role: button
+    intent: dismiss
+    name: { key: UserDelete.cancel }
+    text: { key: UserDelete.cancel }
+    emits: CANCEL
+    in: [confirming]
+    source: libs/ui/src/interactive/confirm-dialog.tsx:75
+  confirmButton:
+    type: action
+    component: Button
+    role: button
+    intent: confirm
+    tone: danger
+    name: { key: UserDelete.confirm }
+    text: { key: UserDelete.confirm }
+    emits: CONFIRM
+    in: [confirming]
+    disabledWhen: 'not typed'
+    source: libs/ui/src/interactive/confirm-dialog.tsx:78
+
+  # The review: the deletion's diff, then the step-up (flows/admin/settings-change/ui.yaml).
+  reviewHeading:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: UserDelete.reviewHeading }
+    in: [reviewing, steppingUp, notMade]
+    source: apps/admin-console/src/components/administration.tsx:138
+  changesTable:
+    type: list
+    component: List
+    role: table
+    name: { key: UserDelete.changesCaption }
+    in: [reviewing, steppingUp, notMade]
+    source: libs/ui/src/interactive/diff-before-save.tsx:176
+  saveButton:
+    type: action
+    component: Button
+    role: button
+    intent: confirm
+    name: { key: UserDelete.save }
+    text: { key: UserDelete.save }
+    emits: SAVE
+    in: [reviewing, steppingUp, notMade]
+    disabledIn: [steppingUp]
+    source: libs/ui/src/interactive/diff-before-save.tsx:266
+  backButton:
+    type: action
+    component: Button
+    role: button
+    intent: dismiss
+    name: { key: UserDelete.backToEditing }
+    text: { key: UserDelete.backToEditing }
+    emits: CANCEL
+    in: [reviewing, steppingUp, notMade]
+    disabledIn: [steppingUp]
+    source: libs/ui/src/interactive/diff-before-save.tsx:263
+  # Why the deletion did not run: the approval closed, the admin API refused it, a fresh sign-in, or the session ended.
+  notMadeAlert:
+    type: alert
+    component: Alert
+    role: alert
+    tone: warning
+    text:
+      {
+        oneOf:
+          [
+            UserDelete.closed,
+            UserDelete.refusedChange,
+            UserDelete.signInAgain,
+            UserDelete.signedOut,
+          ],
+      }
+    in: [notMade]
+    source: apps/admin-console/src/components/administration.tsx:151
+
+edges:
+  - { labelledBy: [confirmDialog, confirmTitle] }
+
+rules:
+  - id: typed-before-reviewed
+    rule: >-
+      The deletion's diff opens only once the account's name, as the page heads it, is typed in the dialog: Review the
+      deletion and Enter do nothing before.
+  - id: delete-through-the-step-up
+    rule: >-
+      Save runs the deletion through the step-up, with a fresh passkey and an approval; nothing is deleted before it is
+      approved.
+  - id: no-change-of-a-service-account
+    rule: "A service account's account shows a notice and no change: its service account changes it."
