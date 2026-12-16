@@ -19,8 +19,13 @@
 #   `kind` (done, approval, closed, refused, signInAgain, signedOut), and the exit is named after the kind and its
 #   cause. An admin API that cannot be reached, or answers what its document does not declare, is answered refused
 #   with 502 and logged by its name, so the page always reads JSON.
-# - No page of the console runs a security operation yet: ApprovalNotice and StepUpOutcome
-#   (apps/admin-console/src/components/step-up.tsx) are drawn by the first page that does, with its ui.yaml.
+# - Before it starts an operation, a page may ask the function for its preview (#679): the admin API's diff of the
+#   change, through the operation's preview operation, which runs nothing and files no approval. Only an operation
+#   whose change the admin API previews is taken (realms.policies.update, whose preview is realms.policies.preview);
+#   any other is refused before anything is sent, so a preview is no way to call the admin API.
+# - The pages that run security operations, and their outcomes, are drawn by their own flows: the settings change
+#   (flows/admin/settings-change) and the administration screens (flows/admin/admins, flows/admin/admin-roles,
+#   flows/admin/service-accounts).
 schema: delurio-graph/0
 kind: flow
 id: admin.console-step-up
@@ -104,15 +109,17 @@ context:
     say:
       valid: >-
         the body is a start (an operation id, its request with a path that names a realmId, and a reason of 500
-        characters at most) or a continue (an approval id)
-      invalid: 'it is neither'
+        characters at most), a continue (an approval id) or a preview (an operation the function previews, and its
+        request with a path that names a realmId)
+      invalid: 'it is none of them, such as a preview of an operation the function does not preview'
       notObject: 'the body is not JSON, or JSON that is no object'
   action:
-    values: [start, continue]
+    values: [start, continue, preview]
     initial: start
     say:
       start: 'the page asks to start an operation'
       continue: 'it asks to continue one that waits for its approval'
+      preview: "it asks for the preview of an operation's change, before it starts it"
   operation:
     values: [security, other]
     initial: any
@@ -149,6 +156,7 @@ guards:
   wrongCsrf: "csrf == 'wrong'"
   badInput: "input == 'invalid'"
   isStart: "action == 'start'"
+  isPreview: "action == 'preview'"
   notSecurityOperation: "operation != 'security'"
   tooManyWaiting: "waitingCount == 'atCap'"
   malformedRequest: "request == 'malformedPath'"
@@ -157,8 +165,15 @@ guards:
 effects:
   askStart: { set: { action: start } }
   askContinue: { set: { action: continue } }
+  askPreview: { set: { action: preview } }
 
 failures:
+  sendingPreview:
+    from: adminApi
+    freshSignIn: [insufficient_user_authentication]
+    refused: [forbidden, not_found, bad_request, conflict, precondition_failed, server_error]
+    session: [session_ended, session_not_found, unauthorized]
+    unanswered: [network, timeout, undeclared_answer, approval_required]
   sendingOperation:
     from: adminApi
     approvalRequired: [approval_required]
@@ -223,6 +238,11 @@ states:
         target: checkingPost
         effect: [askContinue]
         say: 'a post of { action: continue, approvalId } that names an approval this page was not just told of'
+      PREVIEW:
+        target: checkingPost
+        effect: [askPreview]
+        say: 'the page posts { action: preview, operation, request } to see the change before it starts it'
+        source: apps/admin-console/src/components/step-up.tsx:54
 
   checkingPost:
     title: Check the post
@@ -265,8 +285,14 @@ states:
         source: apps/admin-console/src/server/handler.ts:375
       - guard: badInput
         target: bad_request.input
-        say: 'the body is neither a start nor a continue'
-        source: apps/admin-console/src/server/handler.ts:396
+        say: >-
+          the body is neither a start, a continue nor a preview of an operation the function previews: nothing is
+          sent
+        source: apps/admin-console/src/server/handler.ts:382
+      - guard: isPreview
+        target: checkingPreview
+        say: 'a preview'
+        source: apps/admin-console/src/server/handler.ts:386
       - guard: isStart
         target: checkingOperation
         say: 'a start'
@@ -274,6 +300,53 @@ states:
       - target: findingWaiting
         say: 'a continue'
         source: apps/admin-console/src/server/step-up.ts:493
+
+  # A preview.
+
+  checkingPreview:
+    title: Build the preview's request
+    description: >-
+      The function asks the operation's preview operation (realms.policies.preview for realms.policies.update) with
+      the page's request; the admin SDK builds the call before it sends anything.
+    source: apps/admin-console/src/server/step-up.ts:449
+    always:
+      - guard: malformedRequest
+        target: refused.bad_request
+        say: 'a parameter is missing or malformed: the SDK refuses to build the call, and sends nothing'
+        source: apps/admin-console/src/server/step-up.ts:461
+      - target: sendingPreview
+        say: 'the request is built'
+
+  sendingPreview:
+    title: Ask the admin API for the preview, as the admin
+    description: >-
+      With the session's DPoP-bound token and a fresh proof of its key. A preview changes nothing: no approval is
+      filed, and no request waits.
+    source: apps/admin-console/src/server/step-up.ts:456
+    invoke: { external: adminApi }
+    on:
+      DONE:
+        target: preview
+        say: "the admin API answers the change's preview"
+        source: apps/admin-console/src/server/step-up.ts:468
+      FAIL.freshSignIn:
+        target: sign_in_again
+        say: 'the sign-in is older than five minutes'
+        source: apps/admin-console/src/server/step-up.ts:476
+      FAIL.refused:
+        target: refused.admin_api
+        say: 'the admin API refuses the preview, such as for a role that may not change the policies'
+        source: apps/admin-console/src/server/step-up.ts:476
+      FAIL.session:
+        target: signed_out.session_ended
+        say: 'the session ended'
+        source: apps/admin-console/src/server/step-up.ts:476
+      FAIL.unanswered:
+        target: refused.unavailable
+        say: >-
+          the admin API cannot be reached, or answers what its document does not declare, or asks for an approval a
+          preview never needs: answered 502
+        source: apps/admin-console/src/server/step-up.ts:467
 
   # A start.
 
@@ -486,6 +559,21 @@ states:
         status: "the admin API's success status, such as 201"
         data: its answer
         etag: its ETag, when it gave one
+
+  preview:
+    type: final
+    title: Answer the change's preview
+    source: apps/admin-console/src/server/step-up.ts:468
+    response:
+      status: 200
+      headers:
+        Content-Type: application/json; charset=utf-8
+        Cache-Control: no-store
+      body:
+        kind: preview
+        preview: >-
+          the admin API's preview: each change with its current and new value, its direction and its class, whether
+          the save needs an approval and a second admin, and the ETag the save names
 
   closed.when_filed:
     type: final
@@ -739,7 +827,7 @@ states:
 
   bad_request.input:
     type: final
-    title: Refuse a body that is no JSON object, or neither a start nor a continue
+    title: Refuse a body that is no JSON object, or neither a start, a continue nor a preview the function takes
     source: apps/admin-console/src/server/handler.ts:397
     response:
       status: 400
@@ -758,7 +846,11 @@ assertions:
     source: apps/admin-console/src/server/step-up.ts:401
   - id: nothing-sent-without-the-checks
     never: >-
-      state in ['sendingOperation', 'filingApproval', 'waitingForDecision', 'retrying'] and (origin == 'foreign' or
-      csrf == 'wrong' or session != 'live' or contentType != 'json')
+      state in ['sendingPreview', 'sendingOperation', 'filingApproval', 'waitingForDecision', 'retrying'] and (origin ==
+      'foreign' or csrf == 'wrong' or session != 'live' or contentType != 'json')
     say: "The admin API is called only for a JSON post from the console's own pages, with the session's check value"
     source: apps/admin-console/src/server/handler.ts:375
+  - id: a-preview-files-nothing
+    never: "state in ['filingApproval', 'retrying'] and action == 'preview'"
+    say: 'A preview runs nothing and files no approval'
+    source: apps/admin-console/src/server/step-up.ts:467
