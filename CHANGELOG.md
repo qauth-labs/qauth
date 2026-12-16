@@ -19,9 +19,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   whatever its issuer. Many go in as one import: `idJagSubjects.imports.plan`
   answers the diff and its digest, and `idJagSubjects.imports.apply` makes
   every link of it in one transaction, under one approval that shows each
-  link whole. Each is a security operation (`users.security`, an approval,
-  and a second admin where the realm's mandatory set lists
-  `users.idJagSubjects.create`), so `qauth:admin:write` reaches none of them.
+  link whole. Each but the dry run is a security operation (`users.security`
+  and an approval), so `qauth:admin:write` reaches none of them. A link and an
+  unlink need a second admin where the realm's mandatory set lists their own
+  id; an import's apply needs one where it lists the apply's id or
+  `users.idJagSubjects.create`.
   No address and no assertion is read; a subject maps to one account, and a
   service account's or an admin's account, an unclaimed account and one whose
   mailed invitation is open are refused. The admin audit log
