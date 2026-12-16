@@ -1,0 +1,498 @@
+# The admin console's admins page (#679; ADR-020 §3 and §4), as the console draws it
+# (apps/admin-console/src/routes/_signed-in/admins.tsx), with the grant form and the change review every
+# administration screen shares (apps/admin-console/src/components/administration.tsx), in the shell of every
+# signed-in page (drawn by flows/admin/server-info/ui.yaml).
+#
+# - The page hydrates: Add an admin, Grant a role, Remove and Save run in the page's script, so the page needs
+#   JavaScript (no `script`). The list itself renders on the server.
+# - The form's controls are native: a `<select>` for the role and where it applies, a number field for the link's
+#   lifetime. The design system's React Aria select adds a `<style>` element to the page, which the console's policy
+#   (`style-src 'self'`) refuses.
+# - From when an account may approve is said in words and in UTC, so the server and the browser agree on it: Can
+#   approve now, Can approve from <date and time> (UTC), or Approves no request on this realm.
+# - The diff and the step-up dialog over it are the design system's DiffBeforeSave and StepUpDialog, drawn by
+#   flows/admin/settings-change/ui.yaml; here the diff's table and its two buttons stand for them.
+# - A change's outcome is a success alert that takes the focus, so a screen reader reads it.
+# - Not drawn: the shell (flows/admin/server-info/ui.yaml), the list's next-page link, an account's disabled state, and
+#   the mark of the signed-in admin's own account, "(you)" after its id.
+schema: delurio-graph/0
+kind: ui
+id: admin.admins
+flow: admin.admins
+status: captured
+title: The admin console's admins page
+catalog: catalog/en.json
+locales: [en]
+task: { key: Admins.task }
+changes: { key: Admins.changes }
+samples:
+  realm: Acme
+  accountId: 9f0a1b2c-3d4e-4f5a-8b6c-7d8e9f0a1b2c
+  role: viewer
+  target: Acme
+  count: '1'
+  time: January 1, 2030 at 9:00 AM
+  minutes: '60'
+  link: https://acme.example/enrol#token=…
+  traceId: 7f3a9c1e-2b4d-4e6f-8a0b-1c2d3e4f5a6b
+  reason: denied
+  errorCode: conflict
+  admins.accounts:
+    - id: 9f0a1b2c-3d4e-4f5a-8b6c-7d8e9f0a1b2c
+      kind: person
+      credentials: '1'
+      approves: now
+      time: ''
+  admins.roles:
+    - role: viewer
+      target: Acme
+      accountId: 9f0a1b2c-3d4e-4f5a-8b6c-7d8e9f0a1b2c
+
+focus:
+  added: outcome
+  granted: outcome
+  removed: outcome
+  removedLast: outcome
+  deleted: outcome
+
+nodes:
+  adminsPage:
+    type: page
+    component: Page
+    in:
+      - listing
+      - choosingGrant
+      - reviewing
+      - steppingUp
+      - notMade
+      - removedLast
+      - added
+      - granted
+      - removed
+      - deleted
+      - admins_page.refused
+      - admins_page.failed
+    frame: never
+    source: apps/admin-console/src/routes/_signed-in/admins.tsx:59
+  heading:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: Admins.heading }
+    in:
+      - listing
+      - choosingGrant
+      - reviewing
+      - steppingUp
+      - notMade
+      - removedLast
+      - added
+      - granted
+      - removed
+      - deleted
+      - admins_page.refused
+      - admins_page.failed
+    source: apps/admin-console/src/components/administration.tsx:454
+  body:
+    type: text
+    component: Text
+    text: { key: Admins.body, params: { realm: realm } }
+    in:
+      - listing
+      - choosingGrant
+      - reviewing
+      - steppingUp
+      - notMade
+      - removedLast
+      - added
+      - granted
+      - removed
+      - deleted
+      - admins_page.refused
+      - admins_page.failed
+    source: apps/admin-console/src/routes/_signed-in/admins.tsx:64
+  refusedNotice:
+    type: status
+    component: Status
+    role: status
+    tone: info
+    text: { key: Admins.refused }
+    in: [admins_page.refused]
+    source: apps/admin-console/src/components/administration.tsx:160
+  # With the admin API's trace id when it named the request.
+  failedAlert:
+    type: alert
+    component: Alert
+    role: alert
+    tone: danger
+    text: { oneOf: [Admins.failedWithTrace, Admins.failed] }
+    in: [admins_page.failed]
+    source: apps/admin-console/src/components/administration.tsx:162
+
+  # A change's outcome.
+  outcome:
+    type: status
+    component: Status
+    role: status
+    tone: success
+    text:
+      oneOf: [Admins.added, Admins.granted, Admins.removed, Admins.removedLast, Admins.deleted]
+    in: [added, granted, removed, removedLast, deleted]
+    source: apps/admin-console/src/components/administration.tsx:437
+  # A CopyField: the link as code, with a copy button where the browser allows it.
+  enrolmentLink:
+    type: text
+    component: Text
+    text: { key: Admins.enrolmentLink }
+    in: [added]
+    source: apps/admin-console/src/routes/_signed-in/admins.tsx:374
+  enrolmentUrl:
+    type: text
+    component: Text
+    role: code
+    text: { key: Admins.enrolmentUrl, params: { link: link } }
+    in: [added]
+    source: apps/admin-console/src/routes/_signed-in/admins.tsx:374
+  enrolmentExpires:
+    type: text
+    component: Text
+    text: { key: Admins.enrolmentExpires, params: { time: time } }
+    in: [added]
+    source: apps/admin-console/src/routes/_signed-in/admins.tsx:375
+  newApproves:
+    type: text
+    component: Text
+    text: { oneOf: [Admins.approvesFrom, Admins.approvesNever] }
+    in: [added]
+    source: apps/admin-console/src/routes/_signed-in/admins.tsx:377
+  deleteButton:
+    type: action
+    component: Button
+    role: button
+    name: { key: Admins.deleteOpen }
+    text: { key: Admins.deleteOpen }
+    emits: DELETE
+    in: [removedLast]
+    source: apps/admin-console/src/routes/_signed-in/admins.tsx:396
+
+  addButton:
+    type: action
+    component: Button
+    role: button
+    name: { key: Admins.addOpen }
+    text: { key: Admins.addOpen }
+    emits: ADD
+    in: [listing, removedLast, added, granted, removed, deleted]
+    source: apps/admin-console/src/routes/_signed-in/admins.tsx:340
+
+  # The grant form: adding an admin, or granting an account another role.
+  addHeading:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: Admins.addHeading }
+    when: adding
+    in: [choosingGrant]
+    source: apps/admin-console/src/routes/_signed-in/admins.tsx:293
+  addBody:
+    type: text
+    component: Text
+    text: { key: Admins.addBody }
+    when: adding
+    in: [choosingGrant]
+    source: apps/admin-console/src/routes/_signed-in/admins.tsx:296
+  grantHeading:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: Admins.grantHeading }
+    when: granting
+    in: [choosingGrant]
+    source: apps/admin-console/src/routes/_signed-in/admins.tsx:325
+  grantBody:
+    type: text
+    component: Text
+    text: { key: Admins.grantBody, params: { accountId: accountId } }
+    when: granting
+    in: [choosingGrant]
+    source: apps/admin-console/src/routes/_signed-in/admins.tsx:328
+  minutesField:
+    type: field
+    component: TextField
+    role: spinbutton
+    text: { key: Admins.minutes }
+    value: { literal: '60' }
+    when: adding
+    in: [choosingGrant]
+    source: apps/admin-console/src/routes/_signed-in/admins.tsx:306
+  roleSelect:
+    type: field
+    component: Select
+    role: combobox
+    text: { key: Admins.role }
+    value: { literal: viewer }
+    in: [choosingGrant]
+    source: apps/admin-console/src/components/administration.tsx:400
+  # Only on the operator realm: a realm-local admin's grant applies to their own realm.
+  targetSelect:
+    type: field
+    component: Select
+    role: combobox
+    text: { key: Admins.target }
+    value: { key: Admins.thisRealm, params: { realm: realm } }
+    when: "pageRealm == 'operator'"
+    in: [choosingGrant]
+    source: apps/admin-console/src/components/administration.tsx:409
+  reviewButton:
+    type: action
+    component: Button
+    role: button
+    intent: confirm
+    name: { key: Admins.review }
+    text: { key: Admins.review }
+    emits: REVIEW
+    in: [choosingGrant]
+    source: apps/admin-console/src/components/administration.tsx:418
+  formCancel:
+    type: action
+    component: Button
+    role: button
+    intent: dismiss
+    name: { key: Admins.cancel }
+    text: { key: Admins.cancel }
+    emits: CANCEL
+    in: [choosingGrant]
+    source: apps/admin-console/src/components/administration.tsx:421
+
+  # The review: the change's diff, then the step-up (flows/admin/settings-change/ui.yaml).
+  reviewHeading:
+    type: text
+    component: Heading
+    role: heading
+    text: { oneOf: [Admins.addReview, Admins.grantReview, Admins.removeReview, Admins.deleteReview] }
+    in: [reviewing, steppingUp, notMade]
+    source: apps/admin-console/src/components/administration.tsx:133
+  changesTable:
+    type: list
+    component: List
+    role: table
+    name: { key: Admins.changes.caption }
+    in: [reviewing, steppingUp, notMade]
+    source: libs/ui/src/interactive/diff-before-save.tsx:176
+  saveButton:
+    type: action
+    component: Button
+    role: button
+    intent: confirm
+    name: { key: Admins.save }
+    text: { key: Admins.save }
+    emits: SAVE
+    in: [reviewing, steppingUp, notMade]
+    disabledIn: [steppingUp]
+    source: libs/ui/src/interactive/diff-before-save.tsx:266
+  backButton:
+    type: action
+    component: Button
+    role: button
+    intent: dismiss
+    name: { key: Admins.back }
+    text: { key: Admins.back }
+    emits: CANCEL
+    in: [reviewing, steppingUp, notMade]
+    disabledIn: [steppingUp]
+    source: libs/ui/src/interactive/diff-before-save.tsx:263
+  # Why the change did not run: the approval closed, the admin API refused it, a fresh sign-in, or the session ended.
+  notMadeAlert:
+    type: alert
+    component: Alert
+    role: alert
+    tone: warning
+    text: { oneOf: [Admins.closed, Admins.refusedChange, Admins.signInAgain, Admins.signedOut] }
+    in: [notMade]
+    source: apps/admin-console/src/components/administration.tsx:145
+
+  # The list.
+  listHeading:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: Admins.list }
+    in:
+      - listing
+      - choosingGrant
+      - reviewing
+      - steppingUp
+      - notMade
+      - removedLast
+      - added
+      - granted
+      - removed
+      - deleted
+    source: apps/admin-console/src/routes/_signed-in/admins.tsx:445
+  accountList:
+    type: list
+    component: List
+    role: list
+    name: { labelledBy: listHeading }
+    in:
+      - listing
+      - choosingGrant
+      - reviewing
+      - steppingUp
+      - notMade
+      - removedLast
+      - added
+      - granted
+      - removed
+      - deleted
+    source: apps/admin-console/src/routes/_signed-in/admins.tsx:448
+  accountHeading:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: Admins.accountId, params: { accountId: row.id } }
+    repeat: admins.accounts
+    in:
+      - listing
+      - choosingGrant
+      - reviewing
+      - steppingUp
+      - notMade
+      - removedLast
+      - added
+      - granted
+      - removed
+      - deleted
+    source: apps/admin-console/src/routes/_signed-in/admins.tsx:454
+  accountKind:
+    type: text
+    component: Text
+    text: { key: Admins.kindValue, params: { kind: row.kind } }
+    repeat: admins.accounts
+    in:
+      - listing
+      - choosingGrant
+      - reviewing
+      - steppingUp
+      - notMade
+      - removedLast
+      - added
+      - granted
+      - removed
+      - deleted
+    source: apps/admin-console/src/routes/_signed-in/admins.tsx:463
+  accountCredentials:
+    type: text
+    component: Text
+    text: { key: Admins.credentials, params: { count: row.credentials } }
+    repeat: admins.accounts
+    in:
+      - listing
+      - choosingGrant
+      - reviewing
+      - steppingUp
+      - notMade
+      - removedLast
+      - added
+      - granted
+      - removed
+      - deleted
+    source: apps/admin-console/src/routes/_signed-in/admins.tsx:471
+  # From when the account may approve: now, from a time in UTC, or never.
+  accountApproves:
+    type: text
+    component: Text
+    text: { oneOf: [Admins.approvesNow, Admins.approvesFrom, Admins.approvesNever] }
+    repeat: admins.accounts
+    in:
+      - listing
+      - choosingGrant
+      - reviewing
+      - steppingUp
+      - notMade
+      - removedLast
+      - added
+      - granted
+      - removed
+      - deleted
+    source: apps/admin-console/src/routes/_signed-in/admins.tsx:482
+  accountRole:
+    type: text
+    component: Text
+    text: { key: Admins.grantText, params: { role: row.role, target: row.target } }
+    repeat: admins.roles
+    in:
+      - listing
+      - choosingGrant
+      - reviewing
+      - steppingUp
+      - notMade
+      - removedLast
+      - added
+      - granted
+      - removed
+      - deleted
+    source: apps/admin-console/src/routes/_signed-in/admins.tsx:506
+  # Disabled while another change is being made.
+  removeButton:
+    type: action
+    component: Button
+    role: button
+    intent: secondary
+    name:
+      {
+        key: Admins.removeLabel,
+        params: { role: row.role, target: row.target, accountId: row.accountId },
+      }
+    text: { key: Admins.removeOpen }
+    emits: REMOVE
+    repeat: admins.roles
+    in:
+      - listing
+      - choosingGrant
+      - reviewing
+      - steppingUp
+      - notMade
+      - removedLast
+      - added
+      - granted
+      - removed
+      - deleted
+    disabledIn: [choosingGrant, reviewing, steppingUp, notMade]
+    source: apps/admin-console/src/routes/_signed-in/admins.tsx:507
+  grantButton:
+    type: action
+    component: Button
+    role: button
+    intent: secondary
+    name: { key: Admins.grantLabel, params: { accountId: row.id } }
+    text: { key: Admins.grantOpen }
+    emits: GRANT
+    repeat: admins.accounts
+    in:
+      - listing
+      - choosingGrant
+      - reviewing
+      - steppingUp
+      - notMade
+      - removedLast
+      - added
+      - granted
+      - removed
+      - deleted
+    disabledIn: [choosingGrant, reviewing, steppingUp, notMade]
+    source: apps/admin-console/src/routes/_signed-in/admins.tsx:525
+
+rules:
+  - id: approves-from-in-utc
+    rule: >-
+      From when an account may approve another admin's request is said in words, with its date and time in UTC, never
+      by colour or an icon alone: a new or changed admin approves only 7 days after the change (ADR-019 Decision 7).
+  - id: enrolment-link-once
+    rule: >-
+      A new admin's enrolment link is shown once, in the outcome of the change that created it: no list, no other
+      page and no server-rendered HTML of the console holds it.
+  - id: every-change-through-its-diff
+    rule: >-
+      No change runs from a list's button: each opens its diff first, and Save runs it through the step-up, with a
+      fresh passkey and an approval.

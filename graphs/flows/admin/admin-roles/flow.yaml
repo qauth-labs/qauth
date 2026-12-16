@@ -1,0 +1,363 @@
+# Managing a realm's custom admin roles from the admin console (#679; ADR-019 Decision 7, ADR-020 §3 and §4): the admin
+# roles page, /admin-roles, which shows the built-in roles and the realm's custom roles, and creates, edits, disables,
+# enables and deletes a custom role, each change through its diff and the step-up.
+#
+# - Written with the console's code, so every state cites it (`source:`): the page
+#   (apps/admin-console/src/routes/_signed-in/admin-roles.tsx), with its role editor and permission picker, its loader
+#   (loadAdminRoles in apps/admin-console/src/server/administration.ts) and ChangeReview
+#   (apps/admin-console/src/components/administration.tsx).
+# - The picker offers the permission catalog the admin API defines (libs/shared/admin-settings, generated from the
+#   auth server's registry), grouped by class, without retired permissions. A permission only an operator-realm admin
+#   uses (operatorRealmOnly) is offered on the operator realm alone; a realm-local role that already lists one shows it,
+#   so it can be taken out.
+# - The admin API is an `external` effect: adminRoles.list, adminRoles.create, adminRoles.update and adminRoles.delete
+#   (#1320) and their checks, such as validateCustomRole and the rule that a security permission needs
+#   qauth:admin:security, are the API's; here each is the answer the page reads. Every change is a security operation,
+#   so it runs through the step-up function, an `external` effect drawn by flows/admin/console-step-up.
+# - Exits are the page as it answers: its loader's answers are HTTP answers named `admin_roles_page.<what it shows>`
+#   and `sign_in_required.<cause>`; once the page is shown, a change's outcome is what the page says, in camelCase.
+schema: delurio-graph/0
+kind: flow
+id: admin.admin-roles
+status: captured
+title: Create, edit, disable and delete a custom admin role from the admin console
+summary: >-
+  The admin roles page shows the built-in roles, which cannot be changed, each with its description and the
+  permissions it holds, and the realm's custom roles, each with its state, when it last changed and its permissions.
+  Create a role and Edit permissions open the role editor: a name for a new role, and the permission picker, the
+  catalog's permissions grouped by class, each with its description. Review the change shows the diff, one row per
+  permission added or taken out, and Save runs it through the step-up: a fresh passkey and an approval. Disable,
+  Enable and Delete go to their diff at once.
+
+scope:
+  shows: "one opening of the console's admin roles page, and one change of a custom role made on it"
+  world: open # what is not drawn is not ruled out; only `outOfView` and `assertions` are binding
+  outOfView:
+    - "the console's gate and its read of the realm before the page's own loader runs (flows/admin/console-sign-in)"
+    - "the step-up dialog, its note, the approval page and the wait for the decision (flows/admin/settings-change,
+      flows/admin/console-step-up, flows/core/approval); here they are the answers the page reads"
+    - "the admin API's own checks of a custom role (#1320): its name, its permissions against the catalog, and the
+      rule that only a token with qauth:admin:security may list a security permission"
+    - 'the next page of the custom roles, a link to the same page with the cursor the admin API answered'
+
+context:
+  pageRealm:
+    values: [operator, other]
+    initial: any
+    say:
+      operator: 'the realm the pages act on is the operator realm'
+      other: 'it is another realm'
+  change:
+    values: [none, create, edit, toggle, delete]
+    initial: none
+    say:
+      none: 'no change is chosen yet'
+      create: 'the admin creates a custom role'
+      edit: "they change a custom role's permissions"
+      toggle: 'they disable an enabled role, or enable a disabled one'
+      delete: 'they delete a custom role'
+  entry:
+    values: [valid, invalid]
+    initial: any
+    say:
+      valid: "the editor's entry passes its checks: a new role's name, and at least one permission picked"
+      invalid: >-
+        it does not: the name is no role name (lower-case words joined by single hyphens, 64 characters at most) or a
+        built-in role's, or no permission is picked
+
+guards:
+  creating: "change == 'create'"
+  editing: "change == 'edit'"
+  toggling: "change == 'toggle'"
+  entryInvalid: "entry == 'invalid'"
+
+effects:
+  chooseCreate: { set: { change: create } }
+  chooseEdit: { set: { change: edit } }
+  chooseToggle: { set: { change: toggle } }
+  chooseDelete: { set: { change: delete } }
+
+failures:
+  readingRoles:
+    from: adminApi
+    signedOut: [session_ended, session_not_found, unauthorized]
+    refused: [forbidden, not_found]
+    failed: [server_error, network, timeout, undeclared_answer]
+  steppingUp:
+    from: stepUpFunction
+    notRun:
+      [
+        denied,
+        cancelled,
+        expired,
+        consumed,
+        mismatch,
+        forbidden,
+        not_found,
+        bad_request,
+        conflict,
+        precondition_failed,
+        server_error,
+        bad_response,
+        insufficient_user_authentication,
+        session_ended,
+      ]
+
+# The main story: an admin creates a custom role from the picker and approves it.
+main:
+  given:
+    pageRealm: other
+    entry: valid
+  events: [OPEN_PAGE, DONE, CREATE, REVIEW, SAVE, DONE]
+
+initial: idle
+states:
+  idle:
+    title: Wait for the admin roles page to open
+    source: apps/admin-console/src/routes/_signed-in/admin-roles.tsx:55
+    on:
+      OPEN_PAGE:
+        target: readingRoles
+        say: "a signed-in admin opens the console's /admin-roles"
+        source: apps/admin-console/src/routes/_signed-in/admin-roles.tsx:56
+
+  readingRoles:
+    title: Read the realm's custom roles through the admin API, as the admin
+    description: 'adminRoles.list on the realm the pages act on, 200 roles at a time. The built-in roles come with the console.'
+    source: apps/admin-console/src/server/administration.ts:203
+    invoke: { external: adminApi }
+    on:
+      DONE:
+        target: listing
+        say: 'the admin API answers the custom roles'
+        source: apps/admin-console/src/server/administration.ts:207
+      FAIL.signedOut:
+        target: sign_in_required.session_ended
+        say: 'the session ended, or the admin API refused its token with 401'
+        source: apps/admin-console/src/server/administration.ts:141
+      FAIL.refused:
+        target: admin_roles_page.refused
+        say: "it refuses the list with 403 for the admin's role or token, or 404 for a realm outside their grants"
+        source: apps/admin-console/src/server/administration.ts:143
+      FAIL.failed:
+        target: admin_roles_page.failed
+        say: 'any other refusal or failure, logged by what it is'
+        source: apps/admin-console/src/server/administration.ts:144
+
+  listing:
+    title: Show the built-in and the custom roles
+    description: >-
+      The built-in roles, read-only, each with its description and its permissions folded in a disclosure; then the
+      custom roles, each with its state (enabled, or disabled: its grants give nothing), when it last changed, its
+      permissions, and Edit permissions, Disable or Enable, and Delete; and Create a role.
+    source: apps/admin-console/src/routes/_signed-in/admin-roles.tsx:165
+    on:
+      CREATE:
+        target: editingRole
+        effect: [chooseCreate]
+        say: 'the admin presses Create a role'
+        source: apps/admin-console/src/routes/_signed-in/admin-roles.tsx:354
+      EDIT:
+        target: editingRole
+        effect: [chooseEdit]
+        say: "the admin presses a role's Edit permissions"
+        source: apps/admin-console/src/routes/_signed-in/admin-roles.tsx:399
+      TOGGLE:
+        target: reviewing
+        effect: [chooseToggle]
+        say: "the admin presses a role's Disable, or a disabled role's Enable"
+        source: apps/admin-console/src/routes/_signed-in/admin-roles.tsx:413
+      DELETE:
+        target: reviewing
+        effect: [chooseDelete]
+        say: "the admin presses a role's Delete"
+        source: apps/admin-console/src/routes/_signed-in/admin-roles.tsx:425
+
+  editingRole:
+    title: Edit the role
+    description: >-
+      A new role's name, with its rule. The permission picker: a group per class (read, write, security: each use
+      needs an approval), each permission a checkbox with its id and description, those the role holds ticked. On the
+      operator realm, a permission only an operator-realm admin uses is marked so; on any other realm it is not
+      offered, unless the role already holds it.
+    source: apps/admin-console/src/routes/_signed-in/admin-roles.tsx:449
+    on:
+      REVIEW:
+        target: checkingEntry
+        say: 'the admin presses Review the change'
+        source: apps/admin-console/src/routes/_signed-in/admin-roles.tsx:571
+      CANCEL:
+        target: listing
+        say: 'the admin presses Cancel: nothing is sent'
+        source: apps/admin-console/src/routes/_signed-in/admin-roles.tsx:574
+
+  checkingEntry:
+    title: Check the editor's entry
+    description: 'In the page, before anything is sent. An edit sends the active permissions alone: a retired one grants nothing.'
+    source: apps/admin-console/src/routes/_signed-in/admin-roles.tsx:479
+    always:
+      - guard: entryInvalid
+        target: entryRefused
+        say: 'the name or the pick does not pass'
+        source: apps/admin-console/src/routes/_signed-in/admin-roles.tsx:496
+      - target: reviewing
+        say: 'it passes'
+        source: apps/admin-console/src/routes/_signed-in/admin-roles.tsx:497
+
+  entryRefused:
+    title: Say what the entry lacks
+    description: 'The name field says what is wrong with the name, and an alert above the picker asks for one permission at least.'
+    source: apps/admin-console/src/routes/_signed-in/admin-roles.tsx:527
+    on:
+      REVIEW:
+        target: checkingEntry
+        say: 'the admin corrects it and presses Review the change again'
+        source: apps/admin-console/src/routes/_signed-in/admin-roles.tsx:571
+      CANCEL:
+        target: listing
+        say: 'the admin presses Cancel'
+        source: apps/admin-console/src/routes/_signed-in/admin-roles.tsx:574
+
+  reviewing:
+    title: Review the change before saving it
+    description: >-
+      The change's diff. Creating: the name, then each permission picked, Not held to Held. Editing: one row per
+      permission added (loosening) or taken out (tightening). Disabling or enabling: the role's state. Deleting: the
+      role. Each is a security operation of the admin API, so the page says it needs the step-up.
+    source: apps/admin-console/src/components/administration.tsx:97
+    on:
+      SAVE:
+        target: steppingUp
+        say: 'the admin presses Save changes: the step-up dialog opens, and its Continue files the approval'
+        source: apps/admin-console/src/components/administration.tsx:140
+      CANCEL:
+        target: listing
+        say: 'the admin presses Back to editing: nothing is sent'
+        source: apps/admin-console/src/components/administration.tsx:141
+
+  steppingUp:
+    title: Run the change through the step-up
+    description: >-
+      The page's security operation posts the change to the console's step-up function, which files its approval; the
+      admin approves it with a passkey on the approval page, and the change runs once.
+    source: apps/admin-console/src/components/administration.tsx:125
+    invoke: { external: stepUpFunction }
+    on:
+      DONE:
+        target: choosingOutcome
+        say: "the change ran: the step-up function answers the admin API's answer"
+        source: apps/admin-console/src/components/administration.tsx:121
+      FAIL.notRun:
+        target: notMade
+        say: >-
+          the approval is declined, withdrawn, expired or used, the admin API refuses the change, the sign-in is older
+          than five minutes, or the session ended
+        source: apps/admin-console/src/components/administration.tsx:145
+
+  notMade:
+    title: Say the change was not made
+    description: 'Under the diff, what the step-up answered. Nothing changed, and the diff stays.'
+    source: apps/admin-console/src/components/administration.tsx:145
+    on:
+      SAVE:
+        target: steppingUp
+        say: 'the admin presses Save changes again'
+        source: apps/admin-console/src/components/administration.tsx:140
+      CANCEL:
+        target: listing
+        say: 'the admin goes back'
+        source: apps/admin-console/src/components/administration.tsx:141
+
+  choosingOutcome:
+    title: Say what the change did
+    source: apps/admin-console/src/routes/_signed-in/admin-roles.tsx:184
+    always:
+      - guard: creating
+        target: created
+        say: 'a role was created'
+        source: apps/admin-console/src/routes/_signed-in/admin-roles.tsx:223
+      - guard: editing
+        target: updated
+        say: "a role's permissions changed"
+        source: apps/admin-console/src/routes/_signed-in/admin-roles.tsx:256
+      - guard: toggling
+        target: toggled
+        say: 'a role was disabled or enabled'
+        source: apps/admin-console/src/routes/_signed-in/admin-roles.tsx:290
+      - target: deleted
+        say: 'a role was deleted'
+        source: apps/admin-console/src/routes/_signed-in/admin-roles.tsx:317
+
+  # The outcomes of a change, which take the focus.
+
+  created:
+    type: final
+    title: Say the role was created
+    source: apps/admin-console/src/routes/_signed-in/admin-roles.tsx:223
+    response:
+      body: { outcome: 'created: the list shows the new role, enabled, with its permissions' }
+
+  updated:
+    type: final
+    title: Say the role changed
+    source: apps/admin-console/src/routes/_signed-in/admin-roles.tsx:256
+    response:
+      body: { outcome: "updated: the role's card shows its permissions as saved" }
+
+  toggled:
+    type: final
+    title: Say the role was disabled or enabled
+    source: apps/admin-console/src/routes/_signed-in/admin-roles.tsx:290
+    response:
+      body: { outcome: "toggled: the role's card shows its new state; a disabled role's grants give nothing" }
+
+  deleted:
+    type: final
+    title: Say the role was deleted
+    source: apps/admin-console/src/routes/_signed-in/admin-roles.tsx:317
+    response:
+      body: { outcome: 'deleted: the list no longer shows the role' }
+
+  # The loader's answers.
+
+  admin_roles_page.refused:
+    type: final
+    title: Tell an admin their role does not let them see the custom roles
+    source: apps/admin-console/src/routes/_signed-in/admin-roles.tsx:80
+    response:
+      status: 200
+      headers:
+        Content-Type: text/html
+        Cache-Control: no-store
+      body: "the admin roles page with the notice that their role does not let them see the realm's custom roles"
+
+  admin_roles_page.failed:
+    type: final
+    title: Say the custom roles could not be read
+    source: apps/admin-console/src/routes/_signed-in/admin-roles.tsx:80
+    response:
+      status: 200
+      headers:
+        Content-Type: text/html
+        Cache-Control: no-store
+      body: "the admin roles page with an error alert, and the admin API's trace id to quote when it gave one"
+
+  sign_in_required.session_ended:
+    type: final
+    title: Send a browser whose session ended to the signed-out page
+    source: apps/admin-console/src/server/administration.ts:141
+    response:
+      status: 307
+      headers:
+        Location: /signed-out
+        Cache-Control: no-store
+
+assertions:
+  - id: no-review-of-a-refused-entry
+    never: "state == 'reviewing' and change in ['create', 'edit'] and entry == 'invalid'"
+    say: "A role's change is reviewed only once its name and its permissions pass the editor's checks"
+    source: apps/admin-console/src/routes/_signed-in/admin-roles.tsx:496
+  - id: a-change-only-through-the-step-up
+    never: "state in ['created', 'updated', 'toggled', 'deleted'] and change == 'none'"
+    say: 'Every outcome is of a change the admin chose, reviewed and ran through the step-up'
+    source: apps/admin-console/src/components/administration.tsx:121

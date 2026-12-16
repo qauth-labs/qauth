@@ -1,0 +1,378 @@
+# Managing a realm's admins from the admin console (#679; ADR-019 Decision 7, ADR-020 §3 and §4): the admins page,
+# /admins, which lists the admin accounts of the realm the pages act on and adds an admin, grants and removes its
+# roles and deletes an account, each change through its diff and the step-up.
+#
+# - Written with the console's code, so every state cites it (`source:`): the page
+#   (apps/admin-console/src/routes/_signed-in/admins.tsx), its loader (loadAdmins in
+#   apps/admin-console/src/server/administration.ts) and the components every administration screen shares
+#   (apps/admin-console/src/components/administration.tsx): the grant form, and ChangeReview, which shows a change's
+#   diff and runs it through the step-up.
+# - The admin API is an `external` effect: the console calls it with the session's DPoP-bound token. Its operations
+#   (admins.list, admins.create, adminGrants.create, adminGrants.delete, admins.delete, #1320) and their checks, the
+#   permission, the fresh sign-in, the approval gate and the two-admin rule among them, are the API's; here each is
+#   the answer the page reads.
+# - The step-up function is an `external` effect too. Every change of this page is a security operation of the admin
+#   API, so Save opens the step-up dialog; the dialog, its note, the approval and the wait are
+#   flows/admin/settings-change and flows/admin/console-step-up, whose answers are the classes here.
+# - The diff is the console's: these operations have no preview operation in the admin API, so the page describes
+#   each change itself, and takes its class from the admin API's document (a security operation, which needs the
+#   step-up).
+# - Exits are the page as it answers: its loader's answers are HTTP answers named `admins_page.<what it shows>` and
+#   `sign_in_required.<cause>`; once the page is shown, a change's outcome is what the page says, named in camelCase.
+schema: delurio-graph/0
+kind: flow
+id: admin.admins
+status: captured
+title: Add an admin, grant and remove its roles, and delete it, from the admin console
+summary: >-
+  The admins page lists the admin accounts of the realm the pages act on: each account's kind, its sign-in
+  credentials, its roles and where each applies, and from when it may approve another admin's request, 7 days after
+  it was added or given a role, in UTC, or that it approves none. Add an admin asks for a role, where it applies on
+  the operator realm, and how long the enrolment link lives; Grant a role and Remove change an existing account's
+  roles. Each change shows its diff, and Save opens the step-up: a fresh passkey and an approval. Once it ran, the
+  page says what it did: for a new admin, its one-time enrolment link, when the link expires and from when the admin
+  may approve. An account whose last role was removed may then be deleted.
+
+scope:
+  shows: "one opening of the console's admins page, and one change made on it through its diff and the step-up"
+  world: open # what is not drawn is not ruled out; only `outOfView` and `assertions` are binding
+  outOfView:
+    - "the console's gate and its read of the realm before the page's own loader runs (flows/admin/console-sign-in)"
+    - "the step-up dialog, its note, the approval page and the wait for the decision (flows/admin/settings-change,
+      flows/admin/console-step-up, flows/core/approval); here they are the answers the page reads"
+    - "the admin API's own checks of each change, drawn by its operations' tests (#1320): the permission, the fresh
+      sign-in, the approval gate, the two-admin rule, and the refusal to delete an account that holds a role"
+    - 'the enrolment the new admin does through the link, on the realm (flows/core/admin-enrolment)'
+    - 'the next page of the list, a link to the same page with the cursor the admin API answered'
+
+context:
+  pageRealm:
+    values: [operator, other]
+    initial: any
+    say:
+      operator: 'the realm the pages act on is the operator realm'
+      other: "it is another realm: a realm-local admin's own, or one an operator-realm admin picked"
+  change:
+    values: [none, add, grant, remove, delete]
+    initial: none
+    say:
+      none: 'no change is chosen yet'
+      add: 'the admin adds an admin'
+      grant: 'they grant an account another role'
+      remove: "they remove one of an account's roles"
+      delete: 'they delete an account that holds no role'
+  lastRole:
+    values: [false, true]
+    initial: any
+    say:
+      'false': 'the account keeps another role after the one removed'
+      'true': 'the role removed is its last'
+
+guards:
+  adding: "change == 'add'"
+  granting: "change == 'grant'"
+  deleting: "change == 'delete'"
+  removesLast: 'lastRole'
+
+effects:
+  chooseAdd: { set: { change: add } }
+  chooseGrant: { set: { change: grant } }
+  chooseRemove: { set: { change: remove } }
+  chooseDelete: { set: { change: delete } }
+
+failures:
+  readingAdmins:
+    from: adminApi
+    signedOut: [session_ended, session_not_found, unauthorized]
+    refused: [forbidden, not_found]
+    failed: [server_error, network, timeout, undeclared_answer]
+  steppingUp:
+    from: stepUpFunction
+    notRun:
+      [
+        denied,
+        cancelled,
+        expired,
+        consumed,
+        mismatch,
+        forbidden,
+        not_found,
+        bad_request,
+        conflict,
+        precondition_failed,
+        server_error,
+        bad_response,
+        insufficient_user_authentication,
+        session_ended,
+      ]
+
+# The main story: an admin adds a realm-local admin, approves the change with a passkey, and the page shows the new
+# admin's enrolment link and from when it may approve.
+main:
+  given:
+    pageRealm: other
+    lastRole: false
+  events: [OPEN_PAGE, DONE, ADD, REVIEW, SAVE, DONE]
+
+initial: idle
+states:
+  idle:
+    title: Wait for the admins page to open
+    source: apps/admin-console/src/routes/_signed-in/admins.tsx:44
+    on:
+      OPEN_PAGE:
+        target: readingAdmins
+        say: "a signed-in admin opens the console's /admins"
+        source: apps/admin-console/src/routes/_signed-in/admins.tsx:45
+
+  readingAdmins:
+    title: Read the realm's admins through the admin API, as the admin
+    description: >-
+      admins.list on the realm the pages act on, 200 accounts at a time, and the realm's custom roles, which a grant
+      may name; a refusal of the roles alone leaves the built-in roles to pick.
+    source: apps/admin-console/src/server/administration.ts:168
+    invoke: { external: adminApi }
+    on:
+      DONE:
+        target: listing
+        say: 'the admin API answers the accounts'
+        source: apps/admin-console/src/server/administration.ts:180
+      FAIL.signedOut:
+        target: sign_in_required.session_ended
+        say: 'the session ended, or the admin API refused its token with 401'
+        source: apps/admin-console/src/server/administration.ts:141
+      FAIL.refused:
+        target: admins_page.refused
+        say: "it refuses the list with 403 for the admin's role or token, or 404 for a realm outside their grants"
+        source: apps/admin-console/src/server/administration.ts:143
+      FAIL.failed:
+        target: admins_page.failed
+        say: 'any other refusal or failure, logged by what it is'
+        source: apps/admin-console/src/server/administration.ts:144
+
+  listing:
+    title: Show the realm's admins
+    description: >-
+      A card for each account: its id, marked as the signed-in admin's own, its kind (a person or a service
+      account), how many sign-in credentials it enrolled, from when it may approve another admin's request (now, from
+      a date and time in UTC, or never: its roles approve nothing, or it is disabled or a service account), its state
+      when it is disabled, and its roles, each with where it applies and a Remove button. Each card has Grant a role,
+      and the page Add an admin.
+    source: apps/admin-console/src/routes/_signed-in/admins.tsx:415
+    on:
+      ADD:
+        target: choosingGrant
+        effect: [chooseAdd]
+        say: 'the admin presses Add an admin'
+        source: apps/admin-console/src/routes/_signed-in/admins.tsx:340
+      GRANT:
+        target: choosingGrant
+        effect: [chooseGrant]
+        say: "the admin presses an account's Grant a role"
+        source: apps/admin-console/src/routes/_signed-in/admins.tsx:531
+      REMOVE:
+        target: reviewing
+        effect: [chooseRemove]
+        say: "the admin presses Remove beside one of an account's roles"
+        source: apps/admin-console/src/routes/_signed-in/admins.tsx:516
+
+  choosingGrant:
+    title: Choose the role and where it applies
+    description: >-
+      The role: a built-in role, with its description, or one of the realm's custom roles, a disabled one listed but
+      not offered. On the operator realm, where it applies: this realm, another realm or every realm; a custom role
+      applies only to its own realm, and account-closer never to every realm. A realm-local admin's grant applies to
+      their own realm. Adding an admin also asks how long the enrolment link lives, 1 to 1440 minutes, 60 by default.
+    source: apps/admin-console/src/components/administration.tsx:334
+    on:
+      REVIEW:
+        target: reviewing
+        say: 'the admin presses Review the change'
+        source: apps/admin-console/src/components/administration.tsx:418
+      CANCEL:
+        target: listing
+        say: 'the admin presses Cancel: nothing is sent'
+        source: apps/admin-console/src/components/administration.tsx:421
+
+  reviewing:
+    title: Review the change before saving it
+    description: >-
+      The change's diff, as the console describes it, each row marked loosening or tightening and as a security
+      change. Adding: the new account, its role and where it applies, and how long its link lives. Granting: the
+      account's roles before and after. Removing: the account's roles before and after. Deleting: the account. Each
+      is a security operation of the admin API, so the page says it needs the step-up.
+    source: apps/admin-console/src/components/administration.tsx:97
+    on:
+      SAVE:
+        target: steppingUp
+        say: 'the admin presses Save changes: the step-up dialog opens, and its Continue files the approval'
+        source: apps/admin-console/src/components/administration.tsx:140
+      CANCEL:
+        target: listing
+        say: 'the admin presses Back to editing: nothing is sent'
+        source: apps/admin-console/src/components/administration.tsx:141
+
+  steppingUp:
+    title: Run the change through the step-up
+    description: >-
+      The page's security operation (useSecurityOperation) posts the change to the console's step-up function, which
+      files its approval; the admin approves it with a passkey on the approval page, and the change runs once.
+    source: apps/admin-console/src/components/administration.tsx:125
+    invoke: { external: stepUpFunction }
+    on:
+      DONE:
+        target: choosingOutcome
+        say: 'the change ran: the step-up function answers the admin API answer'
+        source: apps/admin-console/src/components/administration.tsx:121
+      FAIL.notRun:
+        target: notMade
+        say: >-
+          the approval is declined, withdrawn, expired or used, the admin API refuses the change, the sign-in is older
+          than five minutes, or the session ended
+        source: apps/admin-console/src/components/administration.tsx:145
+
+  notMade:
+    title: Say the change was not made
+    description: >-
+      Under the diff, what the step-up answered: the approval closed, the refusal with its code and trace id, a link
+      to sign in again, or that the session ended. Nothing changed, and the diff stays.
+    source: apps/admin-console/src/components/administration.tsx:145
+    on:
+      SAVE:
+        target: steppingUp
+        say: 'the admin presses Save changes again'
+        source: apps/admin-console/src/components/administration.tsx:140
+      CANCEL:
+        target: listing
+        say: 'the admin goes back'
+        source: apps/admin-console/src/components/administration.tsx:141
+
+  choosingOutcome:
+    title: Say what the change did
+    source: apps/admin-console/src/routes/_signed-in/admins.tsx:114
+    always:
+      - guard: adding
+        target: added
+        say: 'an admin was added'
+        source: apps/admin-console/src/routes/_signed-in/admins.tsx:170
+      - guard: granting
+        target: granted
+        say: 'a role was granted'
+        source: apps/admin-console/src/routes/_signed-in/admins.tsx:206
+      - guard: deleting
+        target: deleted
+        say: 'an account was deleted'
+        source: apps/admin-console/src/routes/_signed-in/admins.tsx:272
+      - guard: removesLast
+        target: removedLast
+        say: "the account's last role was removed"
+        source: apps/admin-console/src/routes/_signed-in/admins.tsx:249
+      - target: removed
+        say: 'a role was removed, and the account keeps another'
+        source: apps/admin-console/src/routes/_signed-in/admins.tsx:249
+
+  removedLast:
+    title: Say the account holds no role now, and offer to delete it
+    description: >-
+      The outcome says the role was removed and that the account is no longer an admin, and offers Delete the
+      account; the list no longer shows it. An account that holds a role is never offered for deletion.
+    source: apps/admin-console/src/routes/_signed-in/admins.tsx:392
+    on:
+      DELETE:
+        target: reviewing
+        effect: [chooseDelete]
+        say: 'the admin presses Delete the account'
+        source: apps/admin-console/src/routes/_signed-in/admins.tsx:399
+      ADD:
+        target: choosingGrant
+        effect: [chooseAdd]
+        say: 'the admin presses Add an admin instead'
+        source: apps/admin-console/src/routes/_signed-in/admins.tsx:340
+      GRANT:
+        target: choosingGrant
+        effect: [chooseGrant]
+        say: "the admin presses another account's Grant a role"
+        source: apps/admin-console/src/routes/_signed-in/admins.tsx:531
+      REMOVE:
+        target: reviewing
+        effect: [chooseRemove]
+        say: "the admin presses Remove beside another account's role"
+        source: apps/admin-console/src/routes/_signed-in/admins.tsx:516
+
+  # The outcomes of a change, which take the focus.
+
+  added:
+    type: final
+    title: Show the new admin's enrolment link, once
+    source: apps/admin-console/src/routes/_signed-in/admins.tsx:368
+    response:
+      body:
+        outcome: >-
+          added: the new account's id, its one-time enrolment link to copy, when the link expires (UTC), and from when
+          the account may approve (UTC), or that it approves none; the list shows the new account. The link is in no
+          other answer the console gives.
+
+  granted:
+    type: final
+    title: Say the role was granted
+    source: apps/admin-console/src/routes/_signed-in/admins.tsx:386
+    response:
+      body: { outcome: "granted: the account's card shows the role, and from when it may approve" }
+
+  removed:
+    type: final
+    title: Say the role was removed
+    source: apps/admin-console/src/routes/_signed-in/admins.tsx:391
+    response:
+      body: { outcome: "removed: the account's card no longer shows the role" }
+
+  deleted:
+    type: final
+    title: Say the account was deleted
+    source: apps/admin-console/src/routes/_signed-in/admins.tsx:410
+    response:
+      body: { outcome: 'deleted: the account and its credentials are gone' }
+
+  # The loader's answers.
+
+  admins_page.refused:
+    type: final
+    title: Tell an admin their role does not let them see the admins
+    source: apps/admin-console/src/routes/_signed-in/admins.tsx:69
+    response:
+      status: 200
+      headers:
+        Content-Type: text/html
+        Cache-Control: no-store
+      body: 'the admins page with the notice that their role does not let them see the realm''s admins, and no account'
+
+  admins_page.failed:
+    type: final
+    title: Say the admins could not be read
+    source: apps/admin-console/src/routes/_signed-in/admins.tsx:69
+    response:
+      status: 200
+      headers:
+        Content-Type: text/html
+        Cache-Control: no-store
+      body: "the admins page with an error alert, and the admin API's trace id to quote when it gave one"
+
+  sign_in_required.session_ended:
+    type: final
+    title: Send a browser whose session ended to the signed-out page
+    source: apps/admin-console/src/server/administration.ts:141
+    response:
+      status: 307
+      headers:
+        Location: /signed-out
+        Cache-Control: no-store
+
+assertions:
+  - id: delete-only-without-a-role
+    never: "change == 'delete' and not lastRole"
+    say: 'The page offers to delete an account only once its last role was removed'
+    source: apps/admin-console/src/routes/_signed-in/admins.tsx:392
+  - id: a-change-only-through-the-step-up
+    never: "state in ['added', 'granted', 'removed', 'removedLast', 'deleted'] and change == 'none'"
+    say: 'Every outcome is of a change the admin chose, reviewed and ran through the step-up'
+    source: apps/admin-console/src/components/administration.tsx:121
