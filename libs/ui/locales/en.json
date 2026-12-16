@@ -3056,8 +3056,8 @@
     "description": "A link that opens a request's approval page, where the admin approves it with a passkey."
   },
   "admin.approvals.approve-label": {
-    "message": "Approve {operation} on its approval page",
-    "description": "The accessible name of the same link. {operation} is what the request does."
+    "message": "Approve on the approval page: {operation}",
+    "description": "The accessible name of the same link, which starts with its visible text. {operation} is what the request does."
   },
   "admin.approvals.cancel.open": {
     "message": "Withdraw",

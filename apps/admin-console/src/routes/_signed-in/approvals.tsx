@@ -156,7 +156,7 @@ function ApprovalsScreen({
                 className={
                   data.tab === tab
                     ? 'border-primary text-foreground -mb-px inline-block border-b-2 pb-2 font-semibold'
-                    : 'text-primary inline-block pb-2 underline underline-offset-4'
+                    : 'text-primary-text inline-block pb-2 underline underline-offset-4'
                 }
               >
                 {tab === 'mine' ? t('admin.approvals.tab.mine') : t('admin.approvals.tab.waiting')}
@@ -199,7 +199,7 @@ function ApprovalsScreen({
         onCancel={reviewCancel}
       />
       {next === null ? null : (
-        <a href={next} className="text-primary underline underline-offset-4">
+        <a href={next} className="text-primary-text underline underline-offset-4">
           {t('admin.administration.next-page')}
         </a>
       )}

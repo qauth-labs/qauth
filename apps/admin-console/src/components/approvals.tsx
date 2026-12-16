@@ -216,7 +216,7 @@ export function ApprovalCard({
         </div>
       ) : null}
       <details className="flex flex-col gap-2">
-        <summary className="text-primary w-fit cursor-pointer text-sm font-medium underline underline-offset-4">
+        <summary className="text-primary-text w-fit cursor-pointer text-sm font-medium underline underline-offset-4">
           {t('admin.approvals.details')}
         </summary>
         <div className="mt-2 flex flex-col gap-3">
