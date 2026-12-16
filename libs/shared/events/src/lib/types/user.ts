@@ -763,6 +763,60 @@ export const userWalletUnlinked = defineEventType({
 });
 
 /**
+ * The issuer of an enterprise ID-JAG subject (#432): the identifier
+ * `ID_JAG_TRUSTED_ISSUERS` lists it under, an `http` or `https` URL.
+ */
+const idJagIssuer = () =>
+  z
+    .string()
+    .min(1)
+    .max(2048)
+    .regex(/^https?:\/\//)
+    .describe(
+      'The enterprise identity provider whose subject it is: the issuer identifier `ID_JAG_TRUSTED_ISSUERS` lists.'
+    );
+
+export const userIdJagSubjectLinked = defineEventType({
+  name: 'user.id_jag_subject_linked',
+  version: 1,
+  rc: 0,
+  description:
+    "An admin linked an enterprise identity provider's subject to an account through the admin API (`users.idJagSubjects.create`, or an import of many with `idJagSubjects.imports.apply`), with an approval (ADR-011 gate 14). An ID-JAG that provider signs for that subject is redeemed, through the `jwt-bearer` grant, for a token whose subject is the account. Nobody signs in with it. The person is told by email. The subject itself is in the admin audit log, not in the event.",
+  category: 'user',
+  severity: 'warning',
+  since: 'v0.3.1',
+  subject: 'user',
+  data: z.strictObject({
+    issuer: idJagIssuer(),
+    credentialId: recordId('The id of the account credential the subject was linked as.'),
+  }),
+  security: true,
+  ssf: 'none',
+  ssfNote:
+    'CAEP 1.0 `credential-change` names its credential by a type it lists (a password, a FIDO key, a verifiable credential), and none is a subject at an enterprise identity provider; no type is agreed with receivers yet.',
+});
+
+export const userIdJagSubjectUnlinked = defineEventType({
+  name: 'user.id_jag_subject_unlinked',
+  version: 1,
+  rc: 0,
+  description:
+    "An admin removed the link of an enterprise identity provider's subject from an account through the admin API (`users.idJagSubjects.delete`), with an approval. An ID-JAG for that subject is refused from then on; an access token the grant issued before works until it expires. The person is told by email.",
+  category: 'user',
+  severity: 'warning',
+  since: 'v0.3.1',
+  subject: 'user',
+  data: z.strictObject({
+    issuer: idJagIssuer(),
+    credentialId: recordId('The id of the account credential that was removed.'),
+  }),
+  security: true,
+  ssf: 'none',
+  ssfNote:
+    'CAEP 1.0 `credential-change` names its credential by a type it lists (a password, a FIDO key, a verifiable credential), and none is a subject at an enterprise identity provider; no type is agreed with receivers yet.',
+});
+
+/**
  * What QAuth refused an account because it is not a verified owner (ADR-015
  * Decision 8, #846). `client_registration` is the only one so far; the agent
  * routes of the Authority Tree (#721) add theirs.
@@ -880,6 +934,8 @@ export const USER_EVENT_TYPES = [
   userSetupLinkIssued,
   userAccountSetUp,
   userWalletUnlinked,
+  userIdJagSubjectLinked,
+  userIdJagSubjectUnlinked,
   userAgentOwnershipRefused,
   userVerified,
   userDeleted,

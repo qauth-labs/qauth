@@ -59,6 +59,8 @@ const EVERY_MAIL: readonly EngineMail[] = [
   { template: 'admin_account_change', change: 'identifier_changed' },
   { template: 'admin_account_change', change: 'recovery_codes_removed' },
   { template: 'admin_account_change', change: 'wallet_unlinked' },
+  { template: 'admin_account_change', change: 'id_jag_subject_linked' },
+  { template: 'admin_account_change', change: 'id_jag_subject_unlinked' },
 ];
 
 /** The attached QAuth logo's reference: a part of the message, not a link out of it. */
@@ -203,6 +205,16 @@ describe('the engine mail registry (#637)', () => {
     ],
     ['recovery_codes_removed', 'Your recovery codes were removed', 'None of them works'],
     ['wallet_unlinked', 'A wallet was unlinked from your account', 'It no longer signs in'],
+    [
+      'id_jag_subject_linked',
+      'Your organization’s sign-in was linked to your account',
+      'without asking you to sign in here',
+    ],
+    [
+      'id_jag_subject_unlinked',
+      'Your organization’s sign-in was unlinked from your account',
+      'no longer get access to this account',
+    ],
   ] as const)(
     'sends the administrator notice %s, with no link and no switch (#1323)',
     async (change, subject, says) => {

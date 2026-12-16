@@ -146,13 +146,23 @@ export const SECURITY_LOG_KINDS = {
     reportable: false,
   },
   account_linked: {
-    description: 'A wallet or an upstream account was linked to the account.',
-    sources: [registered('wallet.linked'), registered('user.upstream_linked')],
+    description:
+      'A wallet, an upstream account or, by an admin, an enterprise identity was linked to the account.',
+    sources: [
+      registered('wallet.linked'),
+      registered('user.upstream_linked'),
+      registered('user.id_jag_subject_linked'),
+    ],
     reportable: false,
   },
   account_unlinked: {
-    description: 'A wallet or an upstream account was unlinked from the account.',
-    sources: [registered('user.upstream_unlinked'), registered('user.wallet_unlinked')],
+    description:
+      'A wallet, an upstream account or an enterprise identity was unlinked from the account.',
+    sources: [
+      registered('user.upstream_unlinked'),
+      registered('user.wallet_unlinked'),
+      registered('user.id_jag_subject_unlinked'),
+    ],
     reportable: false,
   },
   consent_granted: {

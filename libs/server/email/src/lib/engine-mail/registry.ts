@@ -181,7 +181,9 @@ export type EngineMail =
         | 'link_copied'
         | 'identifier_changed'
         | 'recovery_codes_removed'
-        | 'wallet_unlinked';
+        | 'wallet_unlinked'
+        | 'id_jag_subject_linked'
+        | 'id_jag_subject_unlinked';
     };
 
 /** The name of an engine mail template. */

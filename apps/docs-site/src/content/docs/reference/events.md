@@ -237,6 +237,8 @@ file's `$id` is its URL. The envelope's own schema accepts an event of any type.
 | [`urn:qauth:event:user.setup_link_issued:v1-rc.0`](#usersetup_link_issued-v1-rc0)                       | user     | warning  | v0.2.12 |
 | [`urn:qauth:event:user.account_set_up:v1-rc.0`](#useraccount_set_up-v1-rc0)                             | user     | info     | v0.2.12 |
 | [`urn:qauth:event:user.wallet_unlinked:v1-rc.0`](#userwallet_unlinked-v1-rc0)                           | user     | warning  | v0.2.12 |
+| [`urn:qauth:event:user.id_jag_subject_linked:v1-rc.0`](#userid_jag_subject_linked-v1-rc0)               | user     | warning  | v0.3.1  |
+| [`urn:qauth:event:user.id_jag_subject_unlinked:v1-rc.0`](#userid_jag_subject_unlinked-v1-rc0)           | user     | warning  | v0.3.1  |
 | [`urn:qauth:event:user.agent_ownership_refused:v1-rc.0`](#useragent_ownership_refused-v1-rc0)           | user     | warning  | v0.2.0  |
 | [`urn:qauth:event:user.verified:v1-rc.0`](#userverified-v1-rc0)                                         | admin    | warning  | v0.2.3  |
 | [`urn:qauth:event:user.deleted:v1-rc.0`](#userdeleted-v1-rc0)                                           | admin    | warning  | v0.2.8  |
@@ -680,6 +682,36 @@ An admin removed a wallet binding from an account through the admin API (`users.
 | Member         | Type | Required | Meaning                                            |
 | -------------- | ---- | -------- | -------------------------------------------------- |
 | `credentialId` | UUID | yes      | The id of the account credential that was removed. |
+
+### user.id_jag_subject_linked v1-rc.0
+
+An admin linked an enterprise identity provider's subject to an account through the admin API (`users.idJagSubjects.create`, or an import of many with `idJagSubjects.imports.apply`), with an approval (ADR-011 gate 14). An ID-JAG that provider signs for that subject is redeemed, through the `jwt-bearer` grant, for a token whose subject is the account. Nobody signs in with it. The person is told by email. The subject itself is in the admin audit log, not in the event.
+
+- Identifier: `urn:qauth:event:user.id_jag_subject_linked:v1-rc.0`
+- Category: `user` · Severity: `warning` · Since: v0.3.1
+- Subject: `user`, when known
+- Schema: [user.id_jag_subject_linked.v1-rc.0.json](/schemas/events/user.id_jag_subject_linked.v1-rc.0.json)
+- Security type · SSF: none ([SSF events](/reference/ssf-events/))
+
+| Member         | Type   | Required | Meaning                                                                                                     |
+| -------------- | ------ | -------- | ----------------------------------------------------------------------------------------------------------- |
+| `issuer`       | string | yes      | The enterprise identity provider whose subject it is: the issuer identifier `ID_JAG_TRUSTED_ISSUERS` lists. |
+| `credentialId` | UUID   | yes      | The id of the account credential the subject was linked as.                                                 |
+
+### user.id_jag_subject_unlinked v1-rc.0
+
+An admin removed the link of an enterprise identity provider's subject from an account through the admin API (`users.idJagSubjects.delete`), with an approval. An ID-JAG for that subject is refused from then on; an access token the grant issued before works until it expires. The person is told by email.
+
+- Identifier: `urn:qauth:event:user.id_jag_subject_unlinked:v1-rc.0`
+- Category: `user` · Severity: `warning` · Since: v0.3.1
+- Subject: `user`, when known
+- Schema: [user.id_jag_subject_unlinked.v1-rc.0.json](/schemas/events/user.id_jag_subject_unlinked.v1-rc.0.json)
+- Security type · SSF: none ([SSF events](/reference/ssf-events/))
+
+| Member         | Type   | Required | Meaning                                                                                                     |
+| -------------- | ------ | -------- | ----------------------------------------------------------------------------------------------------------- |
+| `issuer`       | string | yes      | The enterprise identity provider whose subject it is: the issuer identifier `ID_JAG_TRUSTED_ISSUERS` lists. |
+| `credentialId` | UUID   | yes      | The id of the account credential that was removed.                                                          |
 
 ### user.agent_ownership_refused v1-rc.0
 
