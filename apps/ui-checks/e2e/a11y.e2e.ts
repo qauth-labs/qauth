@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, type Page, test } from '@playwright/test';
 
 import { checkPage } from '../src/axe.js';
 import { HOSTED_HCAPTCHA, standInProviders } from '../src/hosted-challenge.js';
@@ -334,5 +334,66 @@ test('admin-console, a new admin’s diff and the step-up dialog over it', async
         }
       },
     });
+  }
+});
+
+// #681: the users screens, each form, review and dialog a press opens: the invitation form and
+// its diff; on an account's page, the diff of a profile change, the diff of disabling the account,
+// the typed confirmation of its deletion, and the deletion's diff with the step-up dialog over it.
+// Nothing is saved, so the fake realm is left as it was.
+const CONSOLE_USERS = TARGETS.find((target) => target.id === 'admin-console/users');
+const CONSOLE_USER = TARGETS.find((target) => target.id === 'admin-console/user');
+
+test('admin-console, the invitation form and its diff', async ({ page }) => {
+  test.skip(CONSOLE_USERS === undefined, 'the admin console is not among the apps checked');
+  const target = CONSOLE_USERS as NonNullable<typeof CONSOLE_USERS>;
+  for (const step of ['form', 'diff'] as const) {
+    await checkPage(page, target.url, {
+      id: target.id,
+      prepare: async (loaded) => {
+        await loaded.getByRole('button', { name: 'Invite a user', exact: true }).click();
+        await loaded.getByLabel('First name', { exact: true }).fill('Dorothy');
+        await loaded.getByLabel('Contact address (optional)').fill('dorothy@example.com');
+        if (step === 'diff') {
+          await loaded.getByRole('button', { name: 'Review the change' }).click();
+          await expect(
+            loaded.getByRole('table', { name: 'The changes this save makes' })
+          ).toBeVisible();
+        }
+      },
+    });
+  }
+});
+
+test('admin-console, an account’s reviews and its typed confirmation', async ({ page }) => {
+  test.skip(CONSOLE_USER === undefined, 'the admin console is not among the apps checked');
+  const target = CONSOLE_USER as NonNullable<typeof CONSOLE_USER>;
+  const diff = (loaded: Page) => loaded.getByRole('table', { name: 'The changes this save makes' });
+  const steps: Record<string, (loaded: Page) => Promise<void>> = {
+    profile: async (loaded) => {
+      await loaded.getByLabel('First name', { exact: true }).fill('Grace B.');
+      await loaded.getByRole('button', { name: 'Review the change' }).click();
+      await expect(diff(loaded)).toBeVisible();
+    },
+    disabling: async (loaded) => {
+      await loaded.getByRole('switch', { name: 'Enabled' }).click();
+      await expect(diff(loaded)).toBeVisible();
+    },
+    confirmation: async (loaded) => {
+      await loaded.getByRole('button', { name: 'Delete the account' }).click();
+      await expect(loaded.getByRole('alertdialog', { name: 'Delete Grace Hopper?' })).toBeVisible();
+    },
+    deletion: async (loaded) => {
+      await loaded.getByRole('button', { name: 'Delete the account' }).click();
+      const dialog = loaded.getByRole('alertdialog', { name: 'Delete Grace Hopper?' });
+      await dialog.getByRole('textbox').fill('Grace Hopper');
+      await dialog.getByRole('button', { name: 'Review the deletion' }).click();
+      await expect(diff(loaded)).toBeVisible();
+      await loaded.getByRole('button', { name: 'Save changes' }).click();
+      await expect(loaded.getByRole('dialog', { name: 'Approve this change' })).toBeVisible();
+    },
+  };
+  for (const prepare of Object.values(steps)) {
+    await checkPage(page, target.url, { id: target.id, prepare });
   }
 });

@@ -88,6 +88,9 @@ export function describedChange(
 /** What a finished operation answered. */
 export type DoneResult = Extract<StepUpResult, { readonly kind: 'done' }>;
 
+/** A change the admin API refused, as the step-up function answers it. */
+export type RefusedResult = Extract<StepUpResult, { readonly kind: 'refused' }>;
+
 /**
  * The review of a proposed change: its diff, then Save, which opens the
  * step-up dialog for a security operation. `onDone` is called once, with the
@@ -104,6 +107,7 @@ export function ChangeReview({
   csrf,
   onCancel,
   onDone,
+  onRefused,
   children,
 }: {
   readonly heading: string;
@@ -111,6 +115,8 @@ export function ChangeReview({
   readonly csrf: string;
   readonly onCancel: () => void;
   readonly onDone: (result: DoneResult) => void;
+  /** Called once when the admin API refuses the change, besides the refusal the review shows. */
+  readonly onRefused?: (result: RefusedResult) => void;
   /** What the change is, above the diff. */
   readonly children?: ReactNode;
 }) {
@@ -126,6 +132,10 @@ export function ChangeReview({
       onDone(result);
     }
   }, [result, onDone]);
+  const refusal = result?.kind === 'refused' ? result : undefined;
+  useEffect(() => {
+    if (refusal !== undefined) onRefused?.(refusal);
+  }, [refusal, onRefused]);
   const start = (note?: string) => {
     void run(change.operation, change.request, note);
   };

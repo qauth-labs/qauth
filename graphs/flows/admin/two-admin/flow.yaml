@@ -233,7 +233,7 @@ states:
       SAVE:
         target: steppingUp
         say: 'the admin presses Save changes: the step-up dialog opens, and its Continue files the approval'
-        source: apps/admin-console/src/components/administration.tsx:145
+        source: apps/admin-console/src/components/administration.tsx:155
       CANCEL:
         target: editing
         say: 'the admin presses Back to editing: nothing is sent, and the boxes stay as ticked'
@@ -245,29 +245,29 @@ states:
       The page's security operation posts realms.policies.update to the console's step-up function, which files its
       approval; the admin approves it with a passkey on the approval page, and a second admin too where the change
       removes an operation, and the change runs once.
-    source: apps/admin-console/src/components/administration.tsx:130
+    source: apps/admin-console/src/components/administration.tsx:140
     invoke: { external: stepUpFunction }
     on:
       DONE:
         target: saved
         say: "the change ran: the step-up function answers the admin API's answer"
-        source: apps/admin-console/src/components/administration.tsx:126
+        source: apps/admin-console/src/components/administration.tsx:132
       FAIL.notRun:
         target: notMade
         say: >-
           the approval closed, the admin API refused the change (a realm's policies changed since the preview answer
           412), the sign-in is older than five minutes, or the session ended
-        source: apps/admin-console/src/components/administration.tsx:151
+        source: apps/admin-console/src/components/administration.tsx:161
 
   notMade:
     title: Say the change was not made
     description: 'Under the diff, what the step-up answered. Nothing changed, and the diff stays.'
-    source: apps/admin-console/src/components/administration.tsx:151
+    source: apps/admin-console/src/components/administration.tsx:161
     on:
       SAVE:
         target: steppingUp
         say: 'the admin presses Save changes again'
-        source: apps/admin-console/src/components/administration.tsx:145
+        source: apps/admin-console/src/components/administration.tsx:155
       CANCEL:
         target: editing
         say: 'the admin goes back'

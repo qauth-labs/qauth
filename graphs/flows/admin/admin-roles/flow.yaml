@@ -242,49 +242,49 @@ states:
       The change's diff. Creating: the name, then each permission picked, Not held to Held. Editing: one row per
       permission added (loosening) or taken out (tightening). Disabling or enabling: the role's state. Deleting: the
       role. Each is a security operation of the admin API, so the page says it needs the step-up.
-    source: apps/admin-console/src/components/administration.tsx:101
+    source: apps/admin-console/src/components/administration.tsx:104
     on:
       SAVE:
         target: steppingUp
         say: 'the admin presses Save changes: the step-up dialog opens, and its Continue files the approval'
-        source: apps/admin-console/src/components/administration.tsx:145
+        source: apps/admin-console/src/components/administration.tsx:155
       CANCEL:
         target: listing
         say: 'the admin presses Back to editing: nothing is sent'
-        source: apps/admin-console/src/components/administration.tsx:146
+        source: apps/admin-console/src/components/administration.tsx:156
 
   steppingUp:
     title: Run the change through the step-up
     description: >-
       The page's security operation posts the change to the console's step-up function, which files its approval; the
       admin approves it with a passkey on the approval page, and the change runs once.
-    source: apps/admin-console/src/components/administration.tsx:130
+    source: apps/admin-console/src/components/administration.tsx:140
     invoke: { external: stepUpFunction }
     on:
       DONE:
         target: choosingOutcome
         say: "the change ran: the step-up function answers the admin API's answer"
-        source: apps/admin-console/src/components/administration.tsx:126
+        source: apps/admin-console/src/components/administration.tsx:132
       FAIL.notRun:
         target: notMade
         say: >-
           the approval is declined, withdrawn, expired or used, the admin API refuses the change, the sign-in is older
           than five minutes, or the session ended
-        source: apps/admin-console/src/components/administration.tsx:151
+        source: apps/admin-console/src/components/administration.tsx:161
 
   notMade:
     title: Say the change was not made
     description: 'Under the diff, what the step-up answered. Nothing changed, and the diff stays.'
-    source: apps/admin-console/src/components/administration.tsx:151
+    source: apps/admin-console/src/components/administration.tsx:161
     on:
       SAVE:
         target: steppingUp
         say: 'the admin presses Save changes again'
-        source: apps/admin-console/src/components/administration.tsx:145
+        source: apps/admin-console/src/components/administration.tsx:155
       CANCEL:
         target: listing
         say: 'the admin goes back'
-        source: apps/admin-console/src/components/administration.tsx:146
+        source: apps/admin-console/src/components/administration.tsx:156
 
   choosingOutcome:
     title: Say what the change did
@@ -381,4 +381,4 @@ assertions:
   - id: a-change-only-through-the-step-up
     never: "state in ['created', 'updated', 'toggled', 'deleted'] and change == 'none'"
     say: 'Every outcome is of a change the admin chose, reviewed and ran through the step-up'
-    source: apps/admin-console/src/components/administration.tsx:126
+    source: apps/admin-console/src/components/administration.tsx:132

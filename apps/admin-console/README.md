@@ -24,6 +24,8 @@ The app is a TanStack Start app that hydrates, on the developer portal's srvx en
 | ------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `/signed-out`       | The signed-out page, with a button that starts the sign-in (`?failed=true`: after one that failed). With sign-in not set up (below) it says so and offers nothing.                                                                                                                                                                                                                                                                                                     |
 | `/`                 | The overview: the realm the pages act on (`?realm=<id>`, an operator admin's pick), and whether it is the operator realm.                                                                                                                                                                                                                                                                                                                                              |
+| `/users`            | The realm's accounts (`users.list`), newest first, with a search box and filters (state, sign-in method, realm role, attribute, created and last signed in), all a `GET` form, and an empty state for a realm with none. Invite a user creates an account with no password, and the admin API mails one set-up link to the contact address given.                                                                                                                      |
+| `/users/<id>`       | An account (`users.get`): its sign-in methods, set-up link, recovery codes and attributes, never a secret. Edit its first and last name, disable or enable it with the switch, and delete it behind a typed confirmation. An id the realm does not hold is not found.                                                                                                                                                                                                  |
 | `/approvals`        | The approval requests of the realm (`approvals.list`), in two tabs: the admin's own (`?tab=mine`, by `?status=`) and those waiting for their approval (`?tab=waiting`), under which come the other admins' requests the two-admin rule keeps them from approving, each with why. Each shows its operation as rendered when it was filed and the requester's note as quoted text. Approve opens the request's approval page; the requester withdraws a pending request. |
 | `/admins`           | The realm's admin accounts (`admins.list`): each one's kind, credentials, roles and where each applies, and from when it may approve another admin's request, in UTC. Add an admin, grant and remove a role, and delete an account that holds none.                                                                                                                                                                                                                    |
 | `/admin-roles`      | The built-in roles, read-only, and the realm's custom roles (`adminRoles.list`) with the permission picker: create, edit, disable, enable and delete a custom role.                                                                                                                                                                                                                                                                                                    |
@@ -80,9 +82,12 @@ key, so no call leaves without a proof.
 ## The step-up function
 
 `POST /actions/step-up` (`src/server/step-up.ts`) runs a security operation for the signed-in
-admin, and nothing else: an operation that takes no approval is refused `400
-not_a_security_operation`, so it is no proxy to the admin API. It takes JSON of 64 KiB at most,
-from the console's own pages, with the check value:
+admin, and the three writes of the users screens (`WRITE_OPERATIONS`: `users.create`,
+`users.update` and `users.disable`, #681), and nothing else: any other operation is refused `400
+not_a_security_operation`, so it is no proxy to the admin API. A write asks for no approval: the
+admin API runs it at once and the answer is `done` or `refused`; it keeps no request waiting and
+is not counted against the 20 below. It takes JSON of 64 KiB at most, from the console's own
+pages, with the check value:
 
 - `{ "action": "start", "operation": "<operation id>", "request": { "path": {…}, "body": … }, "reason"?: "…" }`
   sends the operation. When the admin API answers `403 approval_required`, the admin SDK files the
@@ -142,6 +147,37 @@ the preview read, so a realm changed since is refused, never overwritten.
   page first: a private key member is refused there and never sent.
 - The forms use native selects and checkboxes: React Aria's press handling adds a `<style>` element
   to the page, which the policy below (`style-src 'self'`) refuses.
+
+### Users
+
+The users pages (#681, ADR-020 §3) load through `src/server/users.ts` and share
+`src/components/users.tsx`.
+
+- The search and the filters are a `GET` form to `/users`, so they work without JavaScript and a
+  filtered list has an address. Each value is checked as the admin API takes it, and one it would
+  refuse is left out rather than sent: a day is typed `YYYY-MM-DD` and sent as the start of that
+  day in UTC, "on or before" as before the next day. The role filter offers the realm roles alone
+  (`roles.list`, `client_id` null, the first 1,000 roles of the realm and its clients); a role it
+  does not name stays chosen by its id, and a failed read of the roles hides the filter, not the
+  list. The admin API has no group filter.
+- Invite a user (`users.create`) asks for the names and a contact address, each optional, and shows
+  its diff; Save runs it at once, as the write it is. The account has no password: the admin API
+  mails one set-up link to the address given, and to no other, and no answer the console reads
+  holds the link.
+- An account's page names the account's version as it read it (`If-Match`, the ETag of
+  `users.get`) in an edit, a disable and an enable, so a change made since is refused, never
+  overwritten: the page then says the account changed and changes nothing until it is loaded
+  again. Once a change ran the page loads again (`?done=<what it did>`): a disablement
+  answers no ETag, so only a fresh read holds the next one.
+- Editing the names and disabling are writes. Enabling and deleting are security operations,
+  through the step-up dialog. Deleting asks for the account's name, as the page heads it, in a
+  typed confirmation first, then shows its diff; it names `If-Match: *`, since the approval binds
+  the account as it stood when it was filed, and the users page then loads with `?done=deleted`.
+- The attributes are read-only, and the profile form edits the first and last name alone, until
+  the realm's profile schema says what an admin edits (#697). A service account's account shows a
+  notice and no change: its service account changes it.
+- The enabled switch is a native checkbox with the `switch` role: pressing it opens the review, and
+  it shows the new state only once the change ran.
 
 ### Approvals and the two-admin rule
 

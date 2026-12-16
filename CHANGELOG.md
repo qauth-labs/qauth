@@ -9,6 +9,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **The admin console lists, invites, edits, disables and deletes a realm's
+  users** ([#681], ADR-020 §3). `/users` lists the accounts of the realm the
+  pages act on, newest first, with a search box (names, sign-in address,
+  set-up address or id) and filters (state, sign-in method, realm role,
+  attribute, and the days an account was created and last signed in), all a
+  `GET` form that works without JavaScript, and an empty state for a realm
+  with none. Invite a user creates an account with no password through its
+  diff, a write that needs no approval, and the admin API mails one set-up
+  link to the contact address given. `/users/<id>` shows an account's sign-in
+  methods, set-up link, recovery codes and attributes without a secret; it
+  edits the first and last name, disables the account with the enabled
+  switch (enabling it is a security operation, with an approval) and deletes
+  it behind a typed confirmation, its diff and the step-up. An edit names the
+  account's ETag, so a change made since is refused. The console's step-up
+  function now runs these three writes (`users.create`, `users.update`,
+  `users.disable`) besides the security operations, and still refuses any
+  other operation. The pages are registered in the UI checks, an end-to-end
+  test invites a user, finds them by search and disables them, and the
+  `users`, `user-invite` and `user-delete` graphs draw them.
+
 - **The admin console has an approvals inbox and a two-admin rule screen**
   ([#680], ADR-019 Decision 7, ADR-020 §4). `/approvals` lists the realm's
   approval requests in two tabs: the admin's own, by status, and those

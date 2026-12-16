@@ -7,7 +7,8 @@
  * (`admin.twoAdminMandatoryOperations`, #680) with their preview and their
  * update, the security operations a set may name (`securityOperations.list`)
  * and a passkey's removal (`users.passkeys.delete`), the operation an
- * approval request of the approvals screen is for. It holds a few accounts,
+ * approval request of the approvals screen is for, and a realm's accounts
+ * (`users.*` and `roles.list`, #681: `fake-users.ts`). It holds a few accounts,
  * roles and service accounts per realm, with fixed dates, so a screen reads
  * the same on every run.
  *
@@ -17,6 +18,8 @@
  * API's, kept to what a screen shows: a refusal names the code the API
  * answers. Erasable TypeScript only, for Node's type stripping. Never shipped.
  */
+
+import { createFakeUsers, type FakeInvitationMail } from './fake-users.ts';
 
 /** A role, as a grant names it. */
 type FakeRoleReference = { readonly builtIn: string } | { readonly customRoleId: string };
@@ -81,7 +84,8 @@ export interface FakeAdministration {
     rest: readonly string[],
     realmId: string,
     body: unknown,
-    headers: Headers
+    headers: Headers,
+    query?: URLSearchParams
   ): AdministrationRoute | undefined;
   /** The realm's policies, as `realms.get` answers them. */
   policiesOf(realmId: string): Record<string, unknown>;
@@ -89,6 +93,10 @@ export interface FakeAdministration {
   etagOf(realmId: string): string;
   /** The admin accounts of a realm, as the admin API holds them. */
   accounts(realmId: string): readonly unknown[];
+  /** The accounts of a realm (`users.*`, #681), as `users.get` answers them. */
+  userAccounts(realmId: string): readonly Record<string, unknown>[];
+  /** The set-up mails `users.create` sent, oldest first. */
+  invitationMails(): readonly FakeInvitationMail[];
   /** What an approval page calls `operation`, or `undefined` for one of no administration. */
   titleOf(operation: string): string | undefined;
   /**
@@ -178,6 +186,8 @@ const TITLES: Readonly<Record<string, string>> = {
   'serviceAccounts.enable': 'Enable a service account',
   'realms.policies.update': 'Change the realm policies',
   'users.passkeys.delete': 'Remove a passkey',
+  'users.enable': 'Enable an account',
+  'users.delete': 'Delete an account',
   'users.totp.delete': 'Remove an authenticator app',
 };
 
@@ -399,6 +409,7 @@ export function createFakeAdministration(options: FakeAdministrationOptions): Fa
     [tenantRealmId, []],
   ]);
   const etags = new Map<string, number>();
+  const users = createFakeUsers({ operatorRealmId, tenantRealmId, adminSubject });
 
   const etagOf = (realmId: string): string => `"realm-${realmId}-${etags.get(realmId) ?? 0}"`;
 
@@ -490,7 +501,8 @@ export function createFakeAdministration(options: FakeAdministrationOptions): Fa
     rest: readonly string[],
     realmId: string,
     body: unknown,
-    headers: Headers
+    headers: Headers,
+    query: URLSearchParams = new URLSearchParams()
   ): AdministrationRoute | undefined {
     const [resource, id, sub, subId] = rest;
     const security = (operation: string, params: Record<string, string>, run: () => Response) => ({
@@ -804,7 +816,8 @@ export function createFakeAdministration(options: FakeAdministrationOptions): Fa
         });
       }
     }
-    return undefined;
+    // A realm's accounts and its realm roles (#681).
+    return users.route(method, rest, realmId, body, headers, query);
   }
 
   function policiesOf(realmId: string): Record<string, unknown> {
@@ -901,6 +914,8 @@ export function createFakeAdministration(options: FakeAdministrationOptions): Fa
       accounts
         .filter((account) => account.realmId === realmId)
         .map((account) => representation(account, realmId)),
+    userAccounts: (realmId) => users.accounts(realmId),
+    invitationMails: () => users.mails(),
     titleOf: (operation) => (Object.hasOwn(TITLES, operation) ? TITLES[operation] : undefined),
     approvalsRequired,
     approverOf,
