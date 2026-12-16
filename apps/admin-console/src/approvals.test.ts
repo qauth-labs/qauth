@@ -448,12 +448,7 @@ describe('the approvals screens’ rules', () => {
         // Approves on every realm, but only from 2999.
         account('later', [grant('security-admin', null)], '2999-01-01T00:00:00.000Z'),
         // Approves on every realm by its grant and its age, but never enrolled a passkey.
-        account(
-          'never-enrolled',
-          [grant('security-admin', null)],
-          '2026-11-08T00:00:00.000Z',
-          []
-        ),
+        account('never-enrolled', [grant('security-admin', null)], '2026-11-08T00:00:00.000Z', []),
       ],
       acme: [],
     };
@@ -478,9 +473,7 @@ describe('the approvals screens’ rules', () => {
   });
 
   it('tell a rule another admin changed since the page loaded from the one the page shows', () => {
-    const change = (before: unknown) => [
-      { path: 'admin.twoAdminMandatoryOperations', before },
-    ];
+    const change = (before: unknown) => [{ path: 'admin.twoAdminMandatoryOperations', before }];
     const saved = ['users.passkeys.delete'];
     // The preview's set as stored is the page's: no other admin changed it.
     expect(ruleMovedSince(saved, ['users.passkeys.delete', 'realms.delete'], change(saved))).toBe(
