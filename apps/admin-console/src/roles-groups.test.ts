@@ -306,6 +306,15 @@ describe('a group’s page', () => {
     );
   });
 
+  it('says a member search failed rather than that no account matches', async () => {
+    const { page, realm } = await signedIn();
+    realm.failAdminApi('the member search', { route: 'GET users', status: 500 });
+    const html = await page(`/groups/${SUPPORT_GROUP_ID}?q=grace`);
+    expect(html).toContain(en.t('admin.groups.picker.failed'));
+    expect(html).not.toContain(escaped(en.t('admin.groups.picker.none', { phrase: 'grace' })));
+    expect(html).toContain(`data-member="${GRACE_USER_ID}"`);
+  });
+
   it('carries a role and adds a member only once approved, and each member then holds it', async () => {
     const { page, post, runApproved } = await signedIn();
     const role = {

@@ -149,7 +149,7 @@ function RoleScreen({ data, view }: { readonly data: ShownRole; readonly view: C
         direction: 'neutral',
       });
     }
-    if (fields.length === 0) return;
+    if (fields.length === 0) return false;
     setReview({
       heading: t('admin.realm-roles.update.review'),
       done: 'updated',
@@ -161,6 +161,7 @@ function RoleScreen({ data, view }: { readonly data: ShownRole; readonly view: C
         fields
       ),
     });
+    return true;
   };
 
   const reviewDelete = () => {

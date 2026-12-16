@@ -96,7 +96,7 @@ function GroupsScreen({ data, view }: { readonly data: ShownGroups; readonly vie
     [view]
   );
 
-  const reviewCreate = (draft: GroupDraft) => {
+  const reviewCreate = (draft: GroupDraft): boolean => {
     const attributes = attributesOf(draft);
     setEditing({
       kind: 'review',
@@ -116,6 +116,7 @@ function GroupsScreen({ data, view }: { readonly data: ShownGroups; readonly vie
         groupFields(null, draft)
       ),
     });
+    return true;
   };
 
   return (

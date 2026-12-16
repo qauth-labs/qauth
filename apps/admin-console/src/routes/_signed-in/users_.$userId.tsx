@@ -308,7 +308,9 @@ function UserScreen({ data, view }: { readonly data: ShownUser; readonly view: C
       ) : null}
       {moved ? (
         <Alert variant="warning">
-          {t('admin.users.moved')}{' '}
+          {tab === 'roles' || tab === 'groups'
+            ? t('admin.users.access-moved')
+            : t('admin.users.moved')}{' '}
           <a href={userHref(view, account.id, tab)}>{t('admin.users.moved-action')}</a>
         </Alert>
       ) : editable && !versioned ? (

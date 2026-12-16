@@ -4444,7 +4444,7 @@
     "description": "Shown when the admin API gave no version of the group."
   },
   "admin.groups.moved": {
-    "message": "The group changed since this page loaded, so the change was not made. Load the page again to see the group as it is now, then make the change again.",
+    "message": "The group, or what it holds, changed since this page loaded, so the change was not made. Load the page again to see the group as it is now, then make the change again.",
     "description": "Shown on a group's page when the admin API refused a change because it named an older version of the group."
   },
   "admin.groups.roles.heading": {
@@ -4706,6 +4706,18 @@
   "admin.users.roles.all-held": {
     "message": "It holds every role of the realm directly.",
     "description": "Shown when an account holds every role of the realm directly."
+  },
+  "admin.realm-roles.unchanged": {
+    "message": "Nothing changed: change a value first.",
+    "description": "Under a role's or a group's form when Review was pressed with nothing changed."
+  },
+  "admin.groups.picker.failed": {
+    "message": "The console could not search the accounts. Search again.",
+    "description": "Shown when the member picker's search failed."
+  },
+  "admin.users.access-moved": {
+    "message": "What the account holds changed since this page loaded, so the change was not made. Load the page again to see it as it is now, then make the change again.",
+    "description": "Shown on an account's Roles or Groups tab when the admin API refused a change because the state it was filed against moved."
   },
   "admin.users.roles.realm-none": {
     "message": "The realm has no roles yet. Create one on the roles page first.",

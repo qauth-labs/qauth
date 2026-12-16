@@ -104,7 +104,8 @@ export function RoleForm({
   /** Whether it creates the role: only then it asks for its kind and client. */
   readonly creating: boolean;
   readonly locked: boolean;
-  readonly onReview: (draft: RoleDraft) => void;
+  /** Opens the review of `draft`; answers `false` when it changes nothing, which the form then says. */
+  readonly onReview: (draft: RoleDraft) => boolean;
   readonly onCancel?: () => void;
 }) {
   const { t } = useTranslator();
@@ -120,6 +121,8 @@ export function RoleForm({
     readonly description?: string;
     readonly clientId?: string;
   }>({});
+  // The last Review changed nothing: the form says so, until the next one.
+  const [unchanged, setUnchanged] = useState(false);
   const submit = (event: { preventDefault(): void }) => {
     event.preventDefault();
     if (locked) return;
@@ -148,7 +151,7 @@ export function RoleForm({
     };
     setErrors(found);
     if (Object.values(found).some((error) => error !== undefined)) return;
-    onReview(typed);
+    setUnchanged(!onReview(typed));
   };
   return (
     <form
@@ -204,6 +207,11 @@ export function RoleForm({
             />
           ) : null}
         </>
+      ) : null}
+      {unchanged ? (
+        <p role="status" className="text-muted-foreground text-sm">
+          {t('admin.realm-roles.unchanged')}
+        </p>
       ) : null}
       <div className="flex flex-wrap gap-2">
         <Button type="submit" disabled={locked}>
@@ -309,7 +317,8 @@ export function GroupForm({
   readonly heading: string;
   readonly initial: GroupDraft;
   readonly locked: boolean;
-  readonly onReview: (draft: GroupDraft) => void;
+  /** Opens the review of `draft`; answers `false` when it changes nothing, which the form then says. */
+  readonly onReview: (draft: GroupDraft) => boolean;
   readonly onCancel?: () => void;
 }) {
   const { t } = useTranslator();
@@ -323,6 +332,8 @@ export function GroupForm({
     readonly description?: string;
     readonly attributes?: string;
   }>({});
+  // The last Review changed nothing: the form says so, until the next one.
+  const [unchanged, setUnchanged] = useState(false);
   const setRow = (index: number, row: { readonly name: string; readonly value: string }) =>
     setRows((current) => current.map((entry, at) => (at === index ? row : entry)));
   const submit = (event: { preventDefault(): void }) => {
@@ -357,7 +368,9 @@ export function GroupForm({
     };
     setErrors(found);
     if (Object.values(found).some((error) => error !== undefined)) return;
-    onReview({ name: typedName, description: typedDescription, isDefault, attributes });
+    setUnchanged(
+      !onReview({ name: typedName, description: typedDescription, isDefault, attributes })
+    );
   };
   return (
     <form
@@ -456,6 +469,11 @@ export function GroupForm({
           </Button>
         </div>
       </fieldset>
+      {unchanged ? (
+        <p role="status" className="text-muted-foreground text-sm">
+          {t('admin.realm-roles.unchanged')}
+        </p>
+      ) : null}
       <div className="flex flex-wrap gap-2">
         <Button type="submit" disabled={locked}>
           {t('admin.administration.review')}

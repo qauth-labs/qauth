@@ -149,7 +149,7 @@ function GroupScreen({ data, view }: { readonly data: ShownGroup; readonly view:
   const reviewSettings = (draft: GroupDraft) => {
     const before = groupDraftOf(held);
     const fields = groupFields(before, draft);
-    if (fields.length === 0) return;
+    if (fields.length === 0) return false;
     const body: Record<string, unknown> = {};
     if (draft.name !== before.name) body['name'] = draft.name;
     if (draft.description !== before.description) {
@@ -172,6 +172,7 @@ function GroupScreen({ data, view }: { readonly data: ShownGroup; readonly view:
         fields
       ),
     });
+    return true;
   };
 
   const reviewRole = (roleId: string, carry: boolean) => {
@@ -437,7 +438,10 @@ function Members({
   const next =
     data.membersNext === null
       ? null
-      : usersHref(view, groupPath(data.group.id), { cursor: data.membersNext });
+      : usersHref(view, groupPath(data.group.id), {
+          ...(data.search === null ? {} : { q: data.search.q }),
+          cursor: data.membersNext,
+        });
   return (
     <section aria-labelledby="group-members-heading" className="flex flex-col gap-3">
       <Heading level={2} id="group-members-heading">
@@ -547,12 +551,15 @@ function MemberPicker({
           </p>
         </div>
         <div>
-          <Button type="submit" variant="outline">
+          {/* A search loads the page again: not while a review is open, which it would drop. */}
+          <Button type="submit" variant="outline" disabled={busy}>
             {t('admin.groups.picker.submit')}
           </Button>
         </div>
       </form>
-      {search === null ? null : search.results.length === 0 ? (
+      {search === null ? null : search.failed ? (
+        <Text data-empty>{t('admin.groups.picker.failed')}</Text>
+      ) : search.results.length === 0 ? (
         <Text data-empty>{t('admin.groups.picker.none', { phrase: search.q })}</Text>
       ) : (
         <>

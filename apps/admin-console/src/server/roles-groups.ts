@@ -161,6 +161,8 @@ export interface MemberSearch {
   readonly results: readonly PickedAccount[];
   /** Whether more accounts matched than the picker shows. */
   readonly more: boolean;
+  /** Whether the search failed: no account is shown, and none is said to match. */
+  readonly failed: boolean;
 }
 
 /** The admin's view of one group. */
@@ -418,6 +420,7 @@ async function searchMembers(
     q,
     results,
     more: page.data.items.length > PICKER_LIMIT || page.data.nextCursor !== null,
+    failed: false,
   };
 }
 
@@ -461,7 +464,7 @@ export async function loadGroup(groupId: string): Promise<GroupView> {
       membersNext: members?.next ?? null,
       membersFirstPage: cursor === undefined,
       roles,
-      search: q === null ? null : (search ?? { q, results: [], more: false }),
+      search: q === null ? null : (search ?? { q, results: [], more: false, failed: true }),
       done: done === 'deleted' ? null : done,
       security: securityOf(GROUPS_OPERATIONS),
     };

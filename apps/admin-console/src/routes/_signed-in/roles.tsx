@@ -2,7 +2,7 @@ import { Button, Card, Heading, Input, KeyValueList, Label, Link, Text } from '@
 import { useTranslator } from '@qauth-labs/ui/i18n';
 import { createFileRoute } from '@tanstack/react-router';
 import { createServerOnlyFn } from '@tanstack/react-start';
-import { useCallback, useId, useState } from 'react';
+import { useCallback, useEffect, useId, useRef, useState } from 'react';
 
 import {
   ChangeOutcome,
@@ -77,6 +77,11 @@ const NO_ROLE: RoleDraft = { name: '', description: '', clientId: '' };
 function RolesScreen({ data, view }: { readonly data: ShownRoles; readonly view: ConsoleView }) {
   const { t } = useTranslator();
   const [editing, setEditing] = useState<Editing | null>(null);
+  // The review takes the focus when it opens.
+  const reviewRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (editing?.kind === 'review') reviewRef.current?.focus();
+  }, [editing?.kind]);
 
   const done = useCallback(
     (result: DoneResult) => {
@@ -91,7 +96,7 @@ function RolesScreen({ data, view }: { readonly data: ShownRoles; readonly view:
     [view]
   );
 
-  const reviewCreate = (draft: RoleDraft) => {
+  const reviewCreate = (draft: RoleDraft): boolean => {
     const fields: DescribedField[] = [
       {
         path: 'name',
@@ -139,6 +144,7 @@ function RolesScreen({ data, view }: { readonly data: ShownRoles; readonly view:
         fields
       ),
     });
+    return true;
   };
 
   const filtered = data.clientId !== null;
@@ -148,15 +154,17 @@ function RolesScreen({ data, view }: { readonly data: ShownRoles; readonly view:
         <ChangeOutcome>{t('admin.realm-roles.done.deleted')}</ChangeOutcome>
       ) : null}
       {editing?.kind === 'review' ? (
-        <ChangeReview
-          heading={t('admin.realm-roles.create.review')}
-          change={editing.change}
-          csrf={view.csrf}
-          onCancel={() => setEditing({ kind: 'create', draft: editing.draft })}
-          onDone={done}
-        >
-          <Text>{t('admin.realm-roles.create.effect')}</Text>
-        </ChangeReview>
+        <div ref={reviewRef} tabIndex={-1} className="outline-none">
+          <ChangeReview
+            heading={t('admin.realm-roles.create.review')}
+            change={editing.change}
+            csrf={view.csrf}
+            onCancel={() => setEditing({ kind: 'create', draft: editing.draft })}
+            onDone={done}
+          >
+            <Text>{t('admin.realm-roles.create.effect')}</Text>
+          </ChangeReview>
+        </div>
       ) : null}
       {editing?.kind === 'create' ? (
         <RoleForm
