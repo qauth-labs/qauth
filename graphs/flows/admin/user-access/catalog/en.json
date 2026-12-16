@@ -1,6 +1,6 @@
 {
   "UserAccess.task": "Change the roles and the groups of an account",
-  "UserAccess.changes": "Assigning or removing a role, and adding the account to a group or taking it out, changes the roles it holds from its next token on: a group gives every role it carries. A role held through a group is taken away on the group's page. Each asks for your passkey and an approval first.",
+  "UserAccess.changes": "Assigning or removing a role, and adding the account to a group or taking it out, changes the roles it holds, which reach a token only through a mapper: a group gives every role it carries. A role held through a group is taken away on the group's page. Each asks for your passkey and an approval first.",
   "UserAccess.back": "All users",
   "UserAccess.doneRoleAssigned": "The role was assigned.",
   "UserAccess.doneRoleRemoved": "The role was removed.",

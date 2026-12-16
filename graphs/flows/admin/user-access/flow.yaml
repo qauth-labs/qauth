@@ -350,7 +350,7 @@ states:
       body:
         outcome: >-
           role assigned: the Roles tab loads again with ?done=role-assigned, says the role was assigned, and lists it
-          as held directly; the account holds it from its next token on
+          as held directly; the account holds it
 
   roleRemoved:
     type: final
@@ -370,7 +370,7 @@ states:
       body:
         outcome: >-
           group joined: the Groups tab loads again with ?done=group-joined, says the account was added to the group,
-          and lists it; the account holds every role the group carries from its next token on
+          and lists it; the account holds every role the group carries
 
   groupLeft:
     type: final

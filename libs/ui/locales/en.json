@@ -4144,7 +4144,7 @@
     "description": "How a client role is named among others. {role} is its name, {client} its client_id."
   },
   "admin.realm-roles.name-help": {
-    "message": "Letters, digits, dots, underscores, colons and hyphens, up to 100, starting with a letter or a digit. A mapper carries the name into tokens.",
+    "message": "Letters, digits, dots, underscores, colons and hyphens, up to 100, starting with a letter or a digit. A mapper may carry the name into tokens.",
     "description": "The help of a role's name field."
   },
   "admin.realm-roles.name-invalid": {
@@ -4228,7 +4228,7 @@
     "description": "The heading of a role's change review."
   },
   "admin.realm-roles.update.rename-effect": {
-    "message": "A mapper carries the role's name into tokens: once renamed, tokens issued from then on carry the new name.",
+    "message": "A role reaches a token only through a mapper. Where one carries this role, tokens issued after the rename carry the new name; tokens issued before keep the old one.",
     "description": "Above the diff of a role's renaming."
   },
   "admin.realm-roles.delete.heading": {
@@ -4340,7 +4340,7 @@
     "description": "When the group or the roles it carries last changed."
   },
   "admin.groups.default.yes": {
-    "message": "Yes: every new account joins it",
+    "message": "Yes: every new account but a service account joins it",
     "description": "A default group's flag."
   },
   "admin.groups.default.no": {
@@ -4412,7 +4412,7 @@
     "description": "Above the new group's diff."
   },
   "admin.groups.create.default-effect": {
-    "message": "Every account created in the realm from then on joins the new group, and holds every role it will carry.",
+    "message": "Every account created in the realm from then on, a service account aside, joins the new group and holds every role it will carry.",
     "description": "Above the diff of a new default group."
   },
   "admin.groups.back": {
@@ -4596,7 +4596,7 @@
     "description": "The heading of a group's settings review."
   },
   "admin.groups.update.default-effect": {
-    "message": "Every account created in the realm from then on joins the group, and holds every role it carries. Accounts that exist already do not join.",
+    "message": "Every account created in the realm from then on, a service account aside, joins the group and holds every role it carries. Accounts that exist already do not join.",
     "description": "Above the diff of a group made a default group."
   },
   "admin.groups.delete.heading": {

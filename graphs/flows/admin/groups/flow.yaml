@@ -29,7 +29,7 @@ title: Create, change and delete a realm's groups, their roles and their members
 summary: >-
   The groups page lists the realm's flat groups, newest first, each with its description, the roles it carries and
   whether it is a default group, and links each to its page. New group opens the group form: a name, a description,
-  whether every new account joins it, and up to 20 attributes. A group's page shows its settings, the roles it carries,
+  whether every new account but a service account joins it, and up to 20 attributes. A group's page shows its settings, the roles it carries,
   each with Stop carrying, and Add a role; its members, a page at a time, each with Take out; the member picker, which
   searches the realm's accounts and adds one; the form of its settings; and Delete group, behind the group's name
   typed. Every change goes through its diff and the step-up: a fresh passkey and an approval. The page then loads
@@ -253,7 +253,7 @@ states:
         - guard: entryInvalid
           target: createRefused
           say: 'the admin presses Review the change with an entry the admin API would refuse'
-          source: apps/admin-console/src/components/roles-groups.tsx:370
+          source: apps/admin-console/src/components/roles-groups.tsx:373
         - target: reviewingCreate
           say: 'the admin presses Review the change'
           source: apps/admin-console/src/routes/_signed-in/groups.tsx:101
@@ -267,7 +267,7 @@ states:
     description: >-
       Under the name or the description that does not pass, what it takes, the field marked invalid; for the
       attributes, the help gives way to what each attribute needs. Nothing is sent.
-    source: apps/admin-console/src/components/roles-groups.tsx:369
+    source: apps/admin-console/src/components/roles-groups.tsx:372
     on:
       TYPE:
         target: createRefused
@@ -277,7 +277,7 @@ states:
         - guard: entryInvalid
           target: createRefused
           say: 'the admin presses Review the change again, with the same entry'
-          source: apps/admin-console/src/components/roles-groups.tsx:370
+          source: apps/admin-console/src/components/roles-groups.tsx:373
         - target: reviewingCreate
           say: 'the admin presses Review the change with an entry that passes'
           source: apps/admin-console/src/routes/_signed-in/groups.tsx:101
@@ -291,7 +291,7 @@ states:
     description: >-
       The new group's diff, as the console describes it: its name, its description where it has one, Default group
       where it is one (marked loosening), and each attribute, each from none. Above it, that the new group has no
-      members and carries no roles yet, or, for a default group, that every account created from then on joins it.
+      members and carries no roles yet, or, for a default group, that every account created from then on joins it, a service account aside.
       groups.create is a security operation, so the page says it needs the step-up.
     source: apps/admin-console/src/components/administration.tsx:104
     on:
@@ -406,14 +406,14 @@ states:
           say: >-
             the admin presses Review the change on the settings with an entry the admin API would refuse: the form
             says under each field what it takes, and nothing is sent
-          source: apps/admin-console/src/components/roles-groups.tsx:370
+          source: apps/admin-console/src/components/roles-groups.tsx:373
         - guard: unchangedEdit
           target: groupShown
           effect: [sayUnchanged]
           say: >-
             the admin presses Review the change with the settings as they are: no review opens, nothing is sent, and
             the form says nothing changed
-          source: apps/admin-console/src/components/roles-groups.tsx:371
+          source: apps/admin-console/src/components/roles-groups.tsx:374
         - guard: changeable
           target: reviewing
           effect: [chooseUpdate]
@@ -604,7 +604,7 @@ states:
       body:
         outcome: >-
           created: the new group's page loads with ?done=created and says the group was created, with no members and
-          no roles; a default group is joined by every account created from then on. An answer that names no id loads
+          no roles; a default group is joined by every account created from then on, a service account aside. An answer that names no id loads
           the groups page instead, with no notice
 
   updated:
@@ -625,7 +625,7 @@ states:
       body:
         outcome: >-
           role added: the page loads again with ?done=role-added, says the group carries the role, and lists it among
-          the roles it carries; every member holds it from its next token on
+          the roles it carries; every member holds it
 
   roleRemoved:
     type: final
@@ -646,7 +646,7 @@ states:
         outcome: >-
           member added: the page loads again with ?done=member-added and the search kept, says the account was added,
           lists it first among the members, and marks it Already a member in the results; it holds every role the
-          group carries from its next token on
+          group carries
 
   memberRemoved:
     type: final
@@ -694,7 +694,7 @@ assertions:
       (state in ['reviewingCreate', 'steppingUpCreate', 'createNotMade', 'created'] or (state in ['reviewing',
       'steppingUp', 'notMade', 'updated'] and change == 'update')) and entry == 'invalid'
     say: "A group is created, or its settings changed, only from an entry that passes the form's checks"
-    source: apps/admin-console/src/components/roles-groups.tsx:370
+    source: apps/admin-console/src/components/roles-groups.tsx:373
   - id: no-settings-or-deletion-without-the-groups-version
     never: "state in ['confirmingDelete', 'reviewing', 'steppingUp'] and change in ['update', 'delete'] and (version == 'none' or moved)"
     say: >-
@@ -704,7 +704,7 @@ assertions:
   - id: no-review-of-a-change-said-to-be-none
     never: "state in ['reviewing', 'steppingUp', 'notMade'] and change == 'update' and saidUnchanged"
     say: 'The form says nothing changed only while no review of a change of the settings is open'
-    source: apps/admin-console/src/components/roles-groups.tsx:371
+    source: apps/admin-console/src/components/roles-groups.tsx:374
   - id: only-a-non-member-is-added
     never: "state in ['reviewing', 'steppingUp', 'notMade', 'memberAdded'] and change == 'addMember' and search != 'found'"
     say: 'Only an account the member picker found that is not a member is added: a member is marked, and offers nothing'

@@ -201,7 +201,7 @@ nodes:
     when: canAssignRole
     in: [rolesShown, reviewing, steppingUp, notMade, accountMoved]
     disabledIn: [reviewing, steppingUp, notMade]
-    source: apps/admin-console/src/components/roles-groups.tsx:595
+    source: apps/admin-console/src/components/roles-groups.tsx:598
 
   # The Groups tab.
   groupsHeading:
@@ -290,7 +290,7 @@ nodes:
     when: canJoinGroup
     in: [groupsShown, reviewing, steppingUp, notMade, accountMoved]
     disabledIn: [reviewing, steppingUp, notMade]
-    source: apps/admin-console/src/components/roles-groups.tsx:595
+    source: apps/admin-console/src/components/roles-groups.tsx:598
 
   # The review, then the step-up (flows/admin/settings-change/ui.yaml).
   reviewHeading:

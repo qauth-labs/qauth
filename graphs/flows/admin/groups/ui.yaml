@@ -142,7 +142,7 @@ nodes:
     role: heading
     text: { key: Groups.createHeading }
     in: [creating, createRefused]
-    source: apps/admin-console/src/components/roles-groups.tsx:382
+    source: apps/admin-console/src/components/roles-groups.tsx:385
   createNameField:
     type: field
     component: TextField
@@ -150,7 +150,7 @@ nodes:
     text: { key: Groups.name }
     value: { literal: '' }
     in: [creating, createRefused]
-    source: apps/admin-console/src/components/roles-groups.tsx:385
+    source: apps/admin-console/src/components/roles-groups.tsx:388
   createDescriptionField:
     type: field
     component: TextField
@@ -158,7 +158,7 @@ nodes:
     text: { key: Groups.description }
     value: { literal: '' }
     in: [creating, createRefused]
-    source: apps/admin-console/src/components/roles-groups.tsx:394
+    source: apps/admin-console/src/components/roles-groups.tsx:397
   createDefaultCheckbox:
     type: field
     component: Checkbox
@@ -166,20 +166,20 @@ nodes:
     text: { key: Groups.default }
     checked: false
     in: [creating, createRefused]
-    source: apps/admin-console/src/components/roles-groups.tsx:402
+    source: apps/admin-console/src/components/roles-groups.tsx:405
   createAttributesLegend:
     type: text
     component: Text
     text: { key: Groups.attributes }
     in: [creating, createRefused]
-    source: apps/admin-console/src/components/roles-groups.tsx:410
+    source: apps/admin-console/src/components/roles-groups.tsx:413
   # Under the field that does not pass, what it takes; for the attributes, in place of their help.
   createError:
     type: text
     component: Text
     text: { oneOf: [Groups.nameInvalid, Groups.descriptionInvalid, Groups.attributesInvalid] }
     in: [createRefused]
-    source: apps/admin-console/src/components/roles-groups.tsx:369
+    source: apps/admin-console/src/components/roles-groups.tsx:372
   createReviewButton:
     type: action
     component: Button
@@ -189,7 +189,7 @@ nodes:
     text: { key: Groups.review }
     emits: REVIEW
     in: [creating, createRefused]
-    source: apps/admin-console/src/components/roles-groups.tsx:478
+    source: apps/admin-console/src/components/roles-groups.tsx:481
   createCancelButton:
     type: action
     component: Button
@@ -199,7 +199,7 @@ nodes:
     text: { key: Groups.cancel }
     emits: CANCEL
     in: [creating, createRefused]
-    source: apps/admin-console/src/components/roles-groups.tsx:482
+    source: apps/admin-console/src/components/roles-groups.tsx:485
 
   # The new group's review.
   createReviewHeading:
@@ -445,7 +445,7 @@ nodes:
     when: rolesOffered
     in: [groupShown, confirmingDelete, reviewing, steppingUp, notMade, groupMoved]
     disabledIn: [reviewing, steppingUp, notMade]
-    source: apps/admin-console/src/components/roles-groups.tsx:595
+    source: apps/admin-console/src/components/roles-groups.tsx:598
 
   # The members, a page at a time.
   membersHeading:
@@ -601,7 +601,7 @@ nodes:
         memberAdded,
         memberRemoved,
       ]
-    source: apps/admin-console/src/components/roles-groups.tsx:382
+    source: apps/admin-console/src/components/roles-groups.tsx:385
   updateNameField:
     type: field
     component: TextField
@@ -609,7 +609,7 @@ nodes:
     text: { key: Groups.name }
     value: { key: Groups.groupName, params: { group: group } }
     in: [groupShown, confirmingDelete, reviewing, steppingUp, notMade, groupMoved]
-    source: apps/admin-console/src/components/roles-groups.tsx:385
+    source: apps/admin-console/src/components/roles-groups.tsx:388
   updateDescriptionField:
     type: field
     component: TextField
@@ -617,14 +617,14 @@ nodes:
     text: { key: Groups.description }
     value: { key: Groups.descriptionValue, params: { description: description } }
     in: [groupShown, confirmingDelete, reviewing, steppingUp, notMade, groupMoved]
-    source: apps/admin-console/src/components/roles-groups.tsx:394
+    source: apps/admin-console/src/components/roles-groups.tsx:397
   updateDefaultCheckbox:
     type: field
     component: Checkbox
     role: checkbox
     text: { key: Groups.default }
     in: [groupShown, confirmingDelete, reviewing, steppingUp, notMade, groupMoved]
-    source: apps/admin-console/src/components/roles-groups.tsx:402
+    source: apps/admin-console/src/components/roles-groups.tsx:405
   # The last Review the change found the settings as they are. A review of another change leaves it standing.
   unchangedStatus:
     type: status
@@ -634,7 +634,7 @@ nodes:
     text: { key: Groups.unchanged }
     when: saidUnchanged
     in: [groupShown, confirmingDelete, reviewing, steppingUp, notMade, groupMoved]
-    source: apps/admin-console/src/components/roles-groups.tsx:473
+    source: apps/admin-console/src/components/roles-groups.tsx:476
   updateReviewButton:
     type: action
     component: Button
@@ -646,7 +646,7 @@ nodes:
     in: [groupShown, confirmingDelete, reviewing, steppingUp, notMade, groupMoved]
     disabledIn: [reviewing, steppingUp, notMade, groupMoved]
     disabledWhen: "version == 'none'"
-    source: apps/admin-console/src/components/roles-groups.tsx:478
+    source: apps/admin-console/src/components/roles-groups.tsx:481
 
   # The deletion's section.
   deleteHeading:
@@ -816,7 +816,7 @@ rules:
     rule: >-
       Creating a group, changing its settings, the roles it carries or its members, and deleting it each run through
       their diff and the step-up, with a fresh passkey and an approval: a group gives every member the roles it
-      carries, and a default group every account created from then on.
+      carries, and a default group every account created from then on, a service account aside.
   - id: typed-before-deleted
     rule: >-
       A group's deletion opens its diff only once the group's name is typed in the dialog: Review the deletion and

@@ -104,7 +104,7 @@ nodes:
     role: heading
     text: { key: Roles.createHeading }
     in: [creating, createRefused]
-    source: apps/admin-console/src/components/roles-groups.tsx:163
+    source: apps/admin-console/src/components/roles-groups.tsx:164
   createNameField:
     type: field
     component: TextField
@@ -112,13 +112,13 @@ nodes:
     text: { key: Roles.name }
     value: { literal: '' }
     in: [creating, createRefused]
-    source: apps/admin-console/src/components/roles-groups.tsx:166
+    source: apps/admin-console/src/components/roles-groups.tsx:167
   createNameHelp:
     type: text
     component: Text
     text: { key: Roles.nameHelp }
     in: [creating, createRefused]
-    source: apps/admin-console/src/components/roles-groups.tsx:276
+    source: apps/admin-console/src/components/roles-groups.tsx:277
   createDescriptionField:
     type: field
     component: TextField
@@ -126,7 +126,7 @@ nodes:
     text: { key: Roles.description }
     value: { literal: '' }
     in: [creating, createRefused]
-    source: apps/admin-console/src/components/roles-groups.tsx:176
+    source: apps/admin-console/src/components/roles-groups.tsx:177
   kindSelect:
     type: field
     component: Select
@@ -134,14 +134,14 @@ nodes:
     text: { key: Roles.kind }
     value: { key: Roles.kindRealm }
     in: [creating, createRefused]
-    source: apps/admin-console/src/components/roles-groups.tsx:187
+    source: apps/admin-console/src/components/roles-groups.tsx:188
   # Under the field that does not pass, what it takes.
   createError:
     type: text
     component: Text
     text: { oneOf: [Roles.nameInvalid, Roles.descriptionInvalid, Roles.clientInvalid] }
     in: [createRefused]
-    source: apps/admin-console/src/components/roles-groups.tsx:271
+    source: apps/admin-console/src/components/roles-groups.tsx:272
   createReviewButton:
     type: action
     component: Button
@@ -151,7 +151,7 @@ nodes:
     text: { key: Roles.review }
     emits: REVIEW
     in: [creating, createRefused]
-    source: apps/admin-console/src/components/roles-groups.tsx:217
+    source: apps/admin-console/src/components/roles-groups.tsx:218
   createCancelButton:
     type: action
     component: Button
@@ -161,7 +161,7 @@ nodes:
     text: { key: Roles.cancel }
     emits: CANCEL
     in: [creating, createRefused]
-    source: apps/admin-console/src/components/roles-groups.tsx:221
+    source: apps/admin-console/src/components/roles-groups.tsx:222
 
   # The new role's review: a write.
   createReviewHeading:
@@ -364,7 +364,7 @@ nodes:
         created,
         updated,
       ]
-    source: apps/admin-console/src/components/roles-groups.tsx:163
+    source: apps/admin-console/src/components/roles-groups.tsx:164
   updateNameField:
     type: field
     component: TextField
@@ -383,7 +383,7 @@ nodes:
         created,
         updated,
       ]
-    source: apps/admin-console/src/components/roles-groups.tsx:166
+    source: apps/admin-console/src/components/roles-groups.tsx:167
   updateDescriptionField:
     type: field
     component: TextField
@@ -402,13 +402,13 @@ nodes:
         created,
         updated,
       ]
-    source: apps/admin-console/src/components/roles-groups.tsx:176
+    source: apps/admin-console/src/components/roles-groups.tsx:177
   updateError:
     type: text
     component: Text
     text: { oneOf: [Roles.nameInvalid, Roles.descriptionInvalid] }
     in: [updateRefused]
-    source: apps/admin-console/src/components/roles-groups.tsx:271
+    source: apps/admin-console/src/components/roles-groups.tsx:272
   # The last Review the change found the role as it is. A deletion's review leaves it standing.
   unchangedStatus:
     type: status
@@ -418,7 +418,7 @@ nodes:
     text: { key: Roles.unchanged }
     when: saidUnchanged
     in: [roleShown, updateRefused, confirmingDelete, reviewing, steppingUp, notMade, roleMoved]
-    source: apps/admin-console/src/components/roles-groups.tsx:212
+    source: apps/admin-console/src/components/roles-groups.tsx:213
   updateReviewButton:
     type: action
     component: Button
@@ -441,7 +441,7 @@ nodes:
       ]
     disabledIn: [reviewing, steppingUp, notMade, roleMoved]
     disabledWhen: "version == 'none'"
-    source: apps/admin-console/src/components/roles-groups.tsx:217
+    source: apps/admin-console/src/components/roles-groups.tsx:218
 
   # The deletion's section.
   deleteHeading:
