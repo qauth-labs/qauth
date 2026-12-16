@@ -48,5 +48,6 @@
   "Roles.closed": "{reason, select, denied {The approval was declined: the operation did not run.} cancelled {The approval was withdrawn: the operation did not run.} expired {The approval expired before it was approved: the operation did not run.} consumed {The approval was used already: the operation did not run.} other {The approval no longer fits this request: the operation did not run.}}",
   "Roles.refusedChange": "The admin API refused the operation ({errorCode}).",
   "Roles.signInAgain": "This operation needs a sign-in from the last five minutes.",
-  "Roles.signedOut": "Your session ended. Sign in again to go on."
+  "Roles.signedOut": "Your session ended. Sign in again to go on.",
+  "Roles.unchanged": "Nothing changed: change a value first."
 }

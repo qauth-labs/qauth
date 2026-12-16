@@ -11,9 +11,12 @@
 # - A role of the list is drawn once, by its name: each role's card links to its page.
 # - The confirmation is an alert dialog, labelled by its title; it traps the focus and gives it to the field when it
 #   opens.
+# - A Review the change that finds the role as it is opens no review: a status under the form says nothing changed,
+#   until a Review the change opens one. The new role's form never says it: a new role is always a change.
 # - Not drawn: the shell (flows/admin/server-info/ui.yaml); the client filter, the list's next page and what a realm
 #   with no role says; the list under the form and the review, whose links leave the page; the new role's client
-#   field, shown once Client role is chosen; and the role's facts one by one.
+#   field, shown once Client role is chosen; the role's facts one by one; and the focus as a review opens, which
+#   goes to the region around it, a node with no role or name of its own.
 schema: delurio-graph/0
 kind: ui
 id: admin.roles
@@ -66,7 +69,7 @@ nodes:
     tone: success
     text: { key: Roles.doneDeleted }
     in: [deleted]
-    source: apps/admin-console/src/routes/_signed-in/roles.tsx:148
+    source: apps/admin-console/src/routes/_signed-in/roles.tsx:154
   # Shown while no form and no review is open.
   newRoleButton:
     type: action
@@ -76,14 +79,14 @@ nodes:
     text: { key: Roles.open }
     emits: CREATE
     in: [listShown, deleted]
-    source: apps/admin-console/src/routes/_signed-in/roles.tsx:173
+    source: apps/admin-console/src/routes/_signed-in/roles.tsx:181
   listHeading:
     type: text
     component: Heading
     role: heading
     text: { key: Roles.listHeading }
     in: [listShown, deleted]
-    source: apps/admin-console/src/routes/_signed-in/roles.tsx:253
+    source: apps/admin-console/src/routes/_signed-in/roles.tsx:261
   roleLink:
     type: action
     component: LinkButton
@@ -92,7 +95,7 @@ nodes:
     text: { key: Roles.roleName, params: { role: role } }
     emits: OPEN_ROLE
     in: [listShown]
-    source: apps/admin-console/src/routes/_signed-in/roles.tsx:270
+    source: apps/admin-console/src/routes/_signed-in/roles.tsx:278
 
   # The new role's form.
   createHeading:
@@ -101,7 +104,7 @@ nodes:
     role: heading
     text: { key: Roles.createHeading }
     in: [creating, createRefused]
-    source: apps/admin-console/src/components/roles-groups.tsx:160
+    source: apps/admin-console/src/components/roles-groups.tsx:163
   createNameField:
     type: field
     component: TextField
@@ -109,13 +112,13 @@ nodes:
     text: { key: Roles.name }
     value: { literal: '' }
     in: [creating, createRefused]
-    source: apps/admin-console/src/components/roles-groups.tsx:163
+    source: apps/admin-console/src/components/roles-groups.tsx:166
   createNameHelp:
     type: text
     component: Text
     text: { key: Roles.nameHelp }
     in: [creating, createRefused]
-    source: apps/admin-console/src/components/roles-groups.tsx:268
+    source: apps/admin-console/src/components/roles-groups.tsx:276
   createDescriptionField:
     type: field
     component: TextField
@@ -123,7 +126,7 @@ nodes:
     text: { key: Roles.description }
     value: { literal: '' }
     in: [creating, createRefused]
-    source: apps/admin-console/src/components/roles-groups.tsx:173
+    source: apps/admin-console/src/components/roles-groups.tsx:176
   kindSelect:
     type: field
     component: Select
@@ -131,14 +134,14 @@ nodes:
     text: { key: Roles.kind }
     value: { key: Roles.kindRealm }
     in: [creating, createRefused]
-    source: apps/admin-console/src/components/roles-groups.tsx:184
+    source: apps/admin-console/src/components/roles-groups.tsx:187
   # Under the field that does not pass, what it takes.
   createError:
     type: text
     component: Text
     text: { oneOf: [Roles.nameInvalid, Roles.descriptionInvalid, Roles.clientInvalid] }
     in: [createRefused]
-    source: apps/admin-console/src/components/roles-groups.tsx:263
+    source: apps/admin-console/src/components/roles-groups.tsx:271
   createReviewButton:
     type: action
     component: Button
@@ -148,7 +151,7 @@ nodes:
     text: { key: Roles.review }
     emits: REVIEW
     in: [creating, createRefused]
-    source: apps/admin-console/src/components/roles-groups.tsx:209
+    source: apps/admin-console/src/components/roles-groups.tsx:217
   createCancelButton:
     type: action
     component: Button
@@ -158,7 +161,7 @@ nodes:
     text: { key: Roles.cancel }
     emits: CANCEL
     in: [creating, createRefused]
-    source: apps/admin-console/src/components/roles-groups.tsx:213
+    source: apps/admin-console/src/components/roles-groups.tsx:221
 
   # The new role's review: a write.
   createReviewHeading:
@@ -173,7 +176,7 @@ nodes:
     component: Text
     text: { key: Roles.createEffect }
     in: [reviewingCreate, savingRole, createNotMade]
-    source: apps/admin-console/src/routes/_signed-in/roles.tsx:158
+    source: apps/admin-console/src/routes/_signed-in/roles.tsx:165
 
   # A role's page.
   rolePage:
@@ -246,7 +249,7 @@ nodes:
         created,
         updated,
       ]
-    source: apps/admin-console/src/routes/_signed-in/roles_.$roleId.tsx:193
+    source: apps/admin-console/src/routes/_signed-in/roles_.$roleId.tsx:194
   roleBody:
     type: text
     component: Text
@@ -263,7 +266,7 @@ nodes:
         created,
         updated,
       ]
-    source: apps/admin-console/src/routes/_signed-in/roles_.$roleId.tsx:194
+    source: apps/admin-console/src/routes/_signed-in/roles_.$roleId.tsx:195
   # What the change before this page load did: a success alert that takes the focus.
   doneNotice:
     type: status
@@ -272,7 +275,7 @@ nodes:
     tone: success
     text: { oneOf: [Roles.doneCreated, Roles.doneUpdated] }
     in: [created, updated]
-    source: apps/admin-console/src/routes/_signed-in/roles_.$roleId.tsx:196
+    source: apps/admin-console/src/routes/_signed-in/roles_.$roleId.tsx:197
   # The page holds no version of the role: it changes nothing.
   staleNotice:
     type: alert
@@ -282,7 +285,7 @@ nodes:
     text: { key: Roles.stale }
     when: "version == 'none'"
     in: [roleShown]
-    source: apps/admin-console/src/routes/_signed-in/roles_.$roleId.tsx:203
+    source: apps/admin-console/src/routes/_signed-in/roles_.$roleId.tsx:204
   # The role changed since the page loaded (412): the review closed, and the page says so.
   movedNotice:
     type: alert
@@ -291,7 +294,7 @@ nodes:
     tone: warning
     text: { key: Roles.moved }
     in: [roleMoved]
-    source: apps/admin-console/src/routes/_signed-in/roles_.$roleId.tsx:199
+    source: apps/admin-console/src/routes/_signed-in/roles_.$roleId.tsx:200
   reloadLink:
     type: action
     component: LinkButton
@@ -300,7 +303,7 @@ nodes:
     text: { key: Roles.reload }
     emits: RELOAD
     in: [roleMoved]
-    source: apps/admin-console/src/routes/_signed-in/roles_.$roleId.tsx:200
+    source: apps/admin-console/src/routes/_signed-in/roles_.$roleId.tsx:201
   detailsHeading:
     type: text
     component: Heading
@@ -318,7 +321,7 @@ nodes:
         created,
         updated,
       ]
-    source: apps/admin-console/src/routes/_signed-in/roles_.$roleId.tsx:221
+    source: apps/admin-console/src/routes/_signed-in/roles_.$roleId.tsx:222
   # A realm role's holders: the users list, filtered by the role.
   holdersLink:
     type: action
@@ -340,7 +343,7 @@ nodes:
         created,
         updated,
       ]
-    source: apps/admin-console/src/routes/_signed-in/roles_.$roleId.tsx:248
+    source: apps/admin-console/src/routes/_signed-in/roles_.$roleId.tsx:249
 
   # The form of the role's name and description: disabled while a review is open, and while the page holds no current
   # version.
@@ -361,7 +364,7 @@ nodes:
         created,
         updated,
       ]
-    source: apps/admin-console/src/components/roles-groups.tsx:160
+    source: apps/admin-console/src/components/roles-groups.tsx:163
   updateNameField:
     type: field
     component: TextField
@@ -380,7 +383,7 @@ nodes:
         created,
         updated,
       ]
-    source: apps/admin-console/src/components/roles-groups.tsx:163
+    source: apps/admin-console/src/components/roles-groups.tsx:166
   updateDescriptionField:
     type: field
     component: TextField
@@ -399,13 +402,23 @@ nodes:
         created,
         updated,
       ]
-    source: apps/admin-console/src/components/roles-groups.tsx:173
+    source: apps/admin-console/src/components/roles-groups.tsx:176
   updateError:
     type: text
     component: Text
     text: { oneOf: [Roles.nameInvalid, Roles.descriptionInvalid] }
     in: [updateRefused]
-    source: apps/admin-console/src/components/roles-groups.tsx:263
+    source: apps/admin-console/src/components/roles-groups.tsx:271
+  # The last Review the change found the role as it is. A deletion's review leaves it standing.
+  unchangedStatus:
+    type: status
+    component: Status
+    role: status
+    tone: neutral
+    text: { key: Roles.unchanged }
+    when: saidUnchanged
+    in: [roleShown, updateRefused, confirmingDelete, reviewing, steppingUp, notMade, roleMoved]
+    source: apps/admin-console/src/components/roles-groups.tsx:212
   updateReviewButton:
     type: action
     component: Button
@@ -428,7 +441,7 @@ nodes:
       ]
     disabledIn: [reviewing, steppingUp, notMade, roleMoved]
     disabledWhen: "version == 'none'"
-    source: apps/admin-console/src/components/roles-groups.tsx:209
+    source: apps/admin-console/src/components/roles-groups.tsx:217
 
   # The deletion's section.
   deleteHeading:
@@ -448,7 +461,7 @@ nodes:
         created,
         updated,
       ]
-    source: apps/admin-console/src/routes/_signed-in/roles_.$roleId.tsx:270
+    source: apps/admin-console/src/routes/_signed-in/roles_.$roleId.tsx:271
   deleteBody:
     type: text
     component: Text
@@ -465,7 +478,7 @@ nodes:
         created,
         updated,
       ]
-    source: apps/admin-console/src/routes/_signed-in/roles_.$roleId.tsx:272
+    source: apps/admin-console/src/routes/_signed-in/roles_.$roleId.tsx:273
   deleteButton:
     type: action
     component: Button
@@ -489,7 +502,7 @@ nodes:
       ]
     disabledIn: [reviewing, steppingUp, notMade, roleMoved]
     disabledWhen: "version == 'none'"
-    source: apps/admin-console/src/routes/_signed-in/roles_.$roleId.tsx:274
+    source: apps/admin-console/src/routes/_signed-in/roles_.$roleId.tsx:275
 
   # The typed confirmation.
   confirmDialog:
@@ -506,13 +519,13 @@ nodes:
     role: heading
     text: { key: Roles.confirmTitle, params: { role: role } }
     in: [confirmingDelete]
-    source: apps/admin-console/src/routes/_signed-in/roles_.$roleId.tsx:286
+    source: apps/admin-console/src/routes/_signed-in/roles_.$roleId.tsx:287
   confirmBody:
     type: text
     component: Text
     text: { key: Roles.deleteBody }
     in: [confirmingDelete]
-    source: apps/admin-console/src/routes/_signed-in/roles_.$roleId.tsx:292
+    source: apps/admin-console/src/routes/_signed-in/roles_.$roleId.tsx:293
   phraseField:
     type: field
     component: TextField
@@ -559,7 +572,7 @@ nodes:
     component: Text
     text: { oneOf: [Roles.renameEffect, Roles.deleteBody] }
     in: [reviewing, steppingUp, notMade]
-    source: apps/admin-console/src/routes/_signed-in/roles_.$roleId.tsx:215
+    source: apps/admin-console/src/routes/_signed-in/roles_.$roleId.tsx:216
 
   # What both reviews share: the diff and its two buttons.
   changesTable:

@@ -98,7 +98,7 @@ pages:
     title: Nav.user
     kind: screen
     frame: shell
-    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:360
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:362
   # The Roles and Groups tabs of an account's page (#683): the roles it holds and the groups it belongs to, and their
   # changes. Their title is the overview's, Account.
   userRoles:
@@ -106,13 +106,13 @@ pages:
     title: Nav.user
     kind: screen
     frame: shell
-    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:340
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:342
   userGroups:
     route: /users/{userId}?tab=groups
     title: Nav.user
     kind: screen
     frame: shell
-    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:350
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:352
   # The realm's roles and flat groups (#683), and the page of each.
   roles:
     route: /roles
@@ -382,13 +382,13 @@ entries:
     how: link
     label: Nav.openRole
     data: true
-    source: apps/admin-console/src/routes/_signed-in/roles.tsx:271
+    source: apps/admin-console/src/routes/_signed-in/roles.tsx:279
   - from: group
     to: role
     how: link
     label: Nav.openRole
     data: true
-    source: apps/admin-console/src/routes/_signed-in/groups_.$groupId.tsx:350
+    source: apps/admin-console/src/routes/_signed-in/groups_.$groupId.tsx:351
   - from: userRoles
     to: role
     how: link
@@ -405,14 +405,14 @@ entries:
     to: users
     how: link
     label: Nav.roleHolders
-    source: apps/admin-console/src/routes/_signed-in/roles_.$roleId.tsx:249
+    source: apps/admin-console/src/routes/_signed-in/roles_.$roleId.tsx:250
   # A group's page: each group of the list and each group an account belongs to open it.
   - from: groups
     to: group
     how: link
     label: Nav.openGroup
     data: true
-    source: apps/admin-console/src/routes/_signed-in/groups.tsx:199
+    source: apps/admin-console/src/routes/_signed-in/groups.tsx:200
   - from: userGroups
     to: group
     how: link
@@ -430,7 +430,7 @@ entries:
     how: link
     label: Nav.openMember
     data: true
-    source: apps/admin-console/src/routes/_signed-in/groups_.$groupId.tsx:466
+    source: apps/admin-console/src/routes/_signed-in/groups_.$groupId.tsx:470
   - from: twoAdmin
     to: twoAdmin
     how: picker

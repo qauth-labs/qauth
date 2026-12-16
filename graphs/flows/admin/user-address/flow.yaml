@@ -184,7 +184,7 @@ states:
       CANCEL:
         target: tabShown
         say: 'the admin presses Back to editing: the form again, with what they typed; nothing is sent'
-        source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:323
+        source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:325
 
   steppingUp:
     title: Run the address change through the step-up
@@ -223,7 +223,7 @@ states:
         target: tabShown
         effect: [readAgain]
         say: 'the admin follows Load the page again: the tab reads the account as it now stands, with its version'
-        source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:312
+        source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:314
       NAVIGATE:
         target: left
         say: 'the admin leaves the tab, by the Overview tab, All users or the navigation'
@@ -243,14 +243,14 @@ states:
       CANCEL:
         target: tabShown
         say: 'the admin goes back'
-        source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:323
+        source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:325
 
   # The outcomes.
 
   addressChanged:
     type: final
     title: Say the address was changed, on the Credentials tab loaded again
-    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:456
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:458
     response:
       body:
         outcome: >-

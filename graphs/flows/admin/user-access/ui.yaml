@@ -101,7 +101,7 @@ nodes:
     tone: warning
     text: { key: UserAccess.moved }
     in: [accountMoved]
-    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:311
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:312
   reloadLink:
     type: action
     component: LinkButton
@@ -110,7 +110,7 @@ nodes:
     text: { key: UserAccess.reload }
     emits: RELOAD
     in: [accountMoved]
-    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:312
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:314
 
   # The Roles tab. Its changes are disabled while a review is open.
   rolesHeading:
@@ -201,7 +201,7 @@ nodes:
     when: canAssignRole
     in: [rolesShown, reviewing, steppingUp, notMade, accountMoved]
     disabledIn: [reviewing, steppingUp, notMade]
-    source: apps/admin-console/src/components/roles-groups.tsx:577
+    source: apps/admin-console/src/components/roles-groups.tsx:595
 
   # The Groups tab.
   groupsHeading:
@@ -290,7 +290,7 @@ nodes:
     when: canJoinGroup
     in: [groupsShown, reviewing, steppingUp, notMade, accountMoved]
     disabledIn: [reviewing, steppingUp, notMade]
-    source: apps/admin-console/src/components/roles-groups.tsx:577
+    source: apps/admin-console/src/components/roles-groups.tsx:595
 
   # The review, then the step-up (flows/admin/settings-change/ui.yaml).
   reviewHeading:
@@ -315,7 +315,7 @@ nodes:
     component: Text
     text: { oneOf: [UserAccess.stillHeld, UserAccess.joinEffect, UserAccess.leaveEffect] }
     in: [reviewing, steppingUp, notMade]
-    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:327
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:329
   changesTable:
     type: list
     component: List

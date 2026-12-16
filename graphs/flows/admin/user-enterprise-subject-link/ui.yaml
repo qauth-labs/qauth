@@ -71,7 +71,7 @@ nodes:
     text: { key: UserEnterpriseSubjectLink.stale }
     when: "kind == 'person' and version == 'none'"
     in: [tabShown]
-    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:315
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:317
 
   # The enterprise subjects section.
   subjectsHeading:
@@ -173,7 +173,7 @@ nodes:
     component: Text
     text: { key: UserEnterpriseSubjectLink.effect }
     in: [reviewing, steppingUp, notMade]
-    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:327
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:329
   changesTable:
     type: list
     component: List
@@ -238,7 +238,7 @@ nodes:
     text: { key: UserEnterpriseSubjectLink.reload }
     emits: RELOAD
     in: [accountMoved]
-    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:312
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:314
 
 rules:
   - id: link-through-the-step-up

@@ -6,7 +6,7 @@
   "UserAccess.doneRoleRemoved": "The role was removed.",
   "UserAccess.doneGroupJoined": "The account was added to the group.",
   "UserAccess.doneGroupLeft": "The account was taken out of the group.",
-  "UserAccess.moved": "The account changed since this page loaded, so the change was not made. Load the page again to see the account as it is now, then make the change again.",
+  "UserAccess.moved": "What the account holds changed since this page loaded, so the change was not made. Load the page again to see it as it is now, then make the change again.",
   "UserAccess.reload": "Load the page again",
   "UserAccess.rolesHeading": "Roles it holds",
   "UserAccess.rolesBody": "Every role the account holds, directly or through one of its groups. A role held through a group is taken away on the group's page.",

@@ -110,7 +110,7 @@ nodes:
     text: { key: UserCredentialRemove.stale }
     when: "kind == 'person' and version == 'none'"
     in: [tabShown]
-    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:315
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:317
 
   # The sign-in methods.
   methodsHeading:
@@ -309,7 +309,7 @@ nodes:
           ],
       }
     in: [reviewing, steppingUp, notMade]
-    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:327
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:329
   changesTable:
     type: list
     component: List
@@ -374,7 +374,7 @@ nodes:
     text: { key: UserCredentialRemove.reload }
     emits: RELOAD
     in: [accountMoved]
-    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:312
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:314
 
 edges:
   - { labelledBy: [confirmDialog, confirmTitle] }

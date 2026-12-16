@@ -69,14 +69,14 @@ nodes:
     text: { key: UserDelete.sectionHeading }
     when: deletable
     in: [accountShown, confirming, reviewing, steppingUp, notMade, accountMoved]
-    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:394
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:396
   deleteBody:
     type: text
     component: Text
     text: { key: UserDelete.body }
     when: deletable
     in: [accountShown, confirming, reviewing, steppingUp, notMade, accountMoved]
-    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:397
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:399
   # Disabled while a review is open.
   deleteButton:
     type: action
@@ -90,7 +90,7 @@ nodes:
     when: deletable
     in: [accountShown, confirming, reviewing, steppingUp, notMade, accountMoved]
     disabledIn: [reviewing, steppingUp, notMade]
-    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:399
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:401
 
   # The typed confirmation.
   confirmDialog:
@@ -107,13 +107,13 @@ nodes:
     role: heading
     text: { key: UserDelete.confirmTitle, params: { person: person } }
     in: [confirming]
-    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:413
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:415
   confirmBody:
     type: text
     component: Text
     text: { key: UserDelete.body }
     in: [confirming]
-    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:419
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:421
   phraseField:
     type: field
     component: TextField
@@ -218,7 +218,7 @@ nodes:
     text: { key: UserDelete.reload }
     emits: RELOAD
     in: [accountMoved]
-    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:312
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:314
 
 edges:
   - { labelledBy: [confirmDialog, confirmTitle] }

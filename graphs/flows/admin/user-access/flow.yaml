@@ -13,8 +13,8 @@
 #   a fresh passkey and an approval; the dialog, its note, the approval and the wait are flows/admin/settings-change
 #   and flows/admin/console-step-up, whose answers are the classes here.
 # - Each names If-Match *: the approval binds the state it was filed against, and the admin API refuses with 412 a
-#   state that moved before the change ran. The page then says the account changed, and the tabs' changes, which
-#   name no version, stay offered.
+#   state that moved before the change ran. The page then says what the account holds changed, and the tabs'
+#   changes, which name no version, stay offered.
 # - A role held only through a group has no Remove: it is taken away on the group's page (flows/admin/groups).
 # - Exits are what the page says once the change ran, named in camelCase: the account's page, loaded again on its
 #   tab with ?done=.
@@ -150,15 +150,15 @@ states:
     description: >-
       users.get, then users.roles.list: the groups the account belongs to and every role it holds, with where from;
       and, for the tab's picker, the realm's roles or its groups.
-    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:340
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:342
     always:
       - guard: onRoles
         target: rolesShown
         say: 'the page is opened with ?tab=roles'
-        source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:341
+        source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:343
       - target: groupsShown
         say: 'the page is opened with ?tab=groups'
-        source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:351
+        source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:353
 
   rolesShown:
     title: Show the account's Roles tab
@@ -227,15 +227,15 @@ states:
       CANCEL:
         - guard: moved
           target: accountMoved
-          say: 'the admin presses Back to editing: nothing is sent, and the notice that the account changed stays'
-          source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:323
+          say: 'the admin presses Back to editing: nothing is sent, and the notice that what the account holds changed stays'
+          source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:325
         - guard: onRoles
           target: rolesShown
           say: 'the admin presses Back to editing: nothing is sent'
-          source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:323
+          source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:325
         - target: groupsShown
           say: 'the admin presses Back to editing: nothing is sent'
-          source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:323
+          source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:325
 
   steppingUp:
     title: Run the change through the step-up
@@ -289,28 +289,28 @@ states:
       CANCEL:
         - guard: moved
           target: accountMoved
-          say: 'the admin goes back: the notice that the account changed stays'
-          source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:323
+          say: 'the admin goes back: the notice that what the account holds changed stays'
+          source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:325
         - guard: onRoles
           target: rolesShown
           say: 'the admin goes back'
-          source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:323
+          source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:325
         - target: groupsShown
           say: 'the admin goes back'
-          source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:323
+          source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:325
 
   accountMoved:
-    title: Say the account changed since the page loaded
+    title: Say what the account holds changed since the page loaded
     description: >-
-      The review is gone, and the page says the account changed since it loaded, so the change was not made, with a
-      link that loads the tab again. The tab's changes name no version, so they stay offered.
+      The review is gone, and the page says what the account holds changed since it loaded, so the change was not
+      made, with a link that loads the tab again. The tab's changes name no version, so they stay offered.
     source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:309
     on:
       RELOAD:
         target: opening
         effect: [readAgain]
         say: 'the admin follows Load the page again: the tab reads the account as it now stands'
-        source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:312
+        source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:314
       REMOVE_ROLE:
         target: reviewing
         guard: canRemoveRole
@@ -345,7 +345,7 @@ states:
   roleAssigned:
     type: final
     title: Say the role was assigned, on the Roles tab loaded again
-    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:470
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:472
     response:
       body:
         outcome: >-
@@ -355,7 +355,7 @@ states:
   roleRemoved:
     type: final
     title: Say the role was removed, on the Roles tab loaded again
-    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:472
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:474
     response:
       body:
         outcome: >-
@@ -365,7 +365,7 @@ states:
   groupJoined:
     type: final
     title: Say the account was added to the group, on the Groups tab loaded again
-    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:474
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:476
     response:
       body:
         outcome: >-
@@ -375,7 +375,7 @@ states:
   groupLeft:
     type: final
     title: Say the account was taken out of the group, on the Groups tab loaded again
-    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:476
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:478
     response:
       body:
         outcome: >-
@@ -398,4 +398,4 @@ assertions:
       state in ['reviewing', 'steppingUp', 'notMade'] and ((change in ['assignRole', 'removeRole'] and tab !=
       'roles') or (change in ['joinGroup', 'leaveGroup'] and tab != 'groups'))
     say: 'A role is assigned or removed on the Roles tab, and a group joined or left on the Groups tab'
-    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:340
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:342

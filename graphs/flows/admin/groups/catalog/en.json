@@ -31,7 +31,7 @@
   "Groups.doneMemberAdded": "The account was added to the group.",
   "Groups.doneMemberRemoved": "The account was taken out of the group.",
   "Groups.stale": "The page holds no version of this group, so its settings and deletion change nothing. Load the page again.",
-  "Groups.moved": "The group changed since this page loaded, so the change was not made. Load the page again to see the group as it is now, then make the change again.",
+  "Groups.moved": "The group, or what it holds, changed since this page loaded, so the change was not made. Load the page again to see the group as it is now, then make the change again.",
   "Groups.reload": "Load the page again",
   "Groups.details": "Details",
   "Groups.rolesHeading": "Roles it carries",
@@ -81,5 +81,7 @@
   "Groups.closed": "{reason, select, denied {The approval was declined: the operation did not run.} cancelled {The approval was withdrawn: the operation did not run.} expired {The approval expired before it was approved: the operation did not run.} consumed {The approval was used already: the operation did not run.} other {The approval no longer fits this request: the operation did not run.}}",
   "Groups.refusedChange": "The admin API refused the operation ({errorCode}).",
   "Groups.signInAgain": "This operation needs a sign-in from the last five minutes.",
-  "Groups.signedOut": "Your session ended. Sign in again to go on."
+  "Groups.signedOut": "Your session ended. Sign in again to go on.",
+  "Groups.unchanged": "Nothing changed: change a value first.",
+  "Groups.pickerFailed": "The console could not search the accounts. Search again."
 }

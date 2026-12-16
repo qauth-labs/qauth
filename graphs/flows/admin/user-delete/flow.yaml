@@ -107,7 +107,7 @@ states:
         guard: deletable
         effect: [clearPhrase]
         say: "the admin presses Delete the account, on a person's account"
-        source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:403
+        source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:405
       NAVIGATE:
         target: left
         say: 'the admin leaves the Overview tab, by the Credentials tab, All users or the navigation'
@@ -120,7 +120,7 @@ states:
       account's name, which says what the deletion removes and ends, and a field for the phrase: the account's name as
       the page heads it (its first and last name, or its sign-in address, its set-up address or its id). Review the
       deletion stays disabled until the field holds it.
-    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:412
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:414
     on:
       TYPE:
         target: confirming
@@ -131,11 +131,11 @@ states:
         target: reviewing
         guard: phraseTyped
         say: 'the admin presses Review the deletion with the name typed: the dialog closes, and nothing is sent yet'
-        source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:416
+        source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:418
       CANCEL:
         target: accountShown
         say: 'Cancel or Escape close the dialog: nothing is sent'
-        source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:417
+        source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:419
 
   reviewing:
     title: Review the deletion before saving it
@@ -152,7 +152,7 @@ states:
       CANCEL:
         target: accountShown
         say: 'the admin presses Back to editing: nothing is sent'
-        source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:323
+        source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:325
 
   steppingUp:
     title: Run the deletion through the step-up
@@ -190,13 +190,13 @@ states:
       RELOAD:
         target: accountShown
         say: 'the admin follows Load the page again: the page reads the account as it now stands'
-        source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:312
+        source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:314
       DELETE:
         target: confirming
         guard: deletable
         effect: [clearPhrase]
         say: 'the admin presses Delete the account again'
-        source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:403
+        source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:405
       NAVIGATE:
         target: left
         say: 'the admin leaves the Overview tab, by the Credentials tab, All users or the navigation'
@@ -216,7 +216,7 @@ states:
       CANCEL:
         target: accountShown
         say: 'the admin goes back'
-        source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:323
+        source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:325
 
   # The outcomes.
 
@@ -243,4 +243,4 @@ assertions:
   - id: no-deletion-of-a-service-accounts-account
     never: "state in ['confirming', 'reviewing', 'steppingUp', 'notMade', 'deleted'] and kind == 'serviceAccount'"
     say: "The page offers no deletion of a service account's account"
-    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:376
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:378
