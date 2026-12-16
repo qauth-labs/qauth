@@ -1,4 +1,5 @@
 import {
+  isIdJagSubjectType,
   isUpstreamCredentialData,
   PASSWORD_PROVIDER_TYPE,
   UPSTREAM_CREDENTIAL_KIND,
@@ -268,10 +269,14 @@ export interface UnlinkUpstreamInput {
 
 /**
  * Whether a credential lets the account sign in on its own: anything but an
- * authenticator app, which is a second factor (ADR-017 Decision 8).
+ * authenticator app, which is a second factor (ADR-017 Decision 8), and an
+ * enterprise ID-JAG subject's link.
  */
 function signsIn(credential: { readonly providerType: string }): boolean {
-  return credential.providerType !== 'totp';
+  // The link (#432) only lets the jwt-bearer grant resolve the account:
+  // nobody signs in with it, so it keeps no upstream identity from being
+  // the last way in.
+  return credential.providerType !== 'totp' && !isIdJagSubjectType(credential.providerType);
 }
 
 /** A credential, as far as {@link signsInNow} reads it. */

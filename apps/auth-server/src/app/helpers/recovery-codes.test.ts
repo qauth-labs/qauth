@@ -162,8 +162,10 @@ describe('the server recovery codes (#649)', () => {
   it('stores a lookup digest per code for an account whose credentials are passkeys (#655)', async () => {
     listCredentials.mockResolvedValue([
       { realmId: REALM_ID, providerType: 'webauthn', externalSub: 'credential-1' },
-      // Another realm's credential does not count.
+      // Another realm's credential does not count, and an enterprise ID-JAG
+      // subject's link (#432) signs nothing in.
       { realmId: 'realm-2', providerType: 'email', externalSub: ADDRESS },
+      { realmId: REALM_ID, providerType: 'oidc_https://idp.example.com', externalSub: 'e-1' },
     ]);
     const { codes } = await build().regenerate({ realmId: REALM_ID, userId: USER_ID });
 
