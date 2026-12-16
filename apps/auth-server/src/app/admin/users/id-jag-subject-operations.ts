@@ -15,8 +15,8 @@ import { PlanChangedError } from '../imports/errors';
 import { type AccountState, accountStateVersion } from './accounts';
 import {
   accountFields,
-  type CredentialParams,
   credentialFields,
+  type CredentialParams,
   loadCredentialState,
   stateOf,
 } from './credential-operations';

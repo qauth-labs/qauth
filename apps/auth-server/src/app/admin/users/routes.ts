@@ -21,8 +21,8 @@ import {
 } from '../pipeline';
 import { accountRoutes } from './account-routes';
 import { credentialRoutes } from './credential-routes';
-import { idJagSubjectRoutes } from './id-jag-subject-routes';
 import { deleteAccountOfRealm } from './deletion';
+import { idJagSubjectRoutes } from './id-jag-subject-routes';
 import {
   accountVerificationStateVersion,
   type DeletableAccount,

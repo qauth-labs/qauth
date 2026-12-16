@@ -1,3 +1,4 @@
+import { NotFoundError } from '@qauth-labs/shared-errors';
 import type { FastifyRequest } from 'fastify';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -11,13 +12,13 @@ vi.mock('./accounts', async (importOriginal) => ({
 }));
 vi.mock('../../../config/env', () => ({ env: ENV }));
 
-import { idJagCredentialProviderType } from '../../helpers/id-jag';
 import type {
   AdminOperationDefinition,
   RenderedField,
   RenderInput,
 } from '../../helpers/admin-operations';
 import { RESERVED_OPERATIONS } from '../../helpers/admin-operations-reserved';
+import { idJagCredentialProviderType } from '../../helpers/id-jag';
 import { type AccountState, accountStateVersion } from './accounts';
 import {
   importApprovalFields,
@@ -105,7 +106,6 @@ beforeEach(() => {
   readAccount.mockImplementation(async (_server: unknown, _realm: string, userId: string) => {
     if (userId === ADA) return { state: ADA_STATE, user: {} };
     if (userId === GRACE) return { state: stateOf(GRACE), user: {} };
-    const { NotFoundError } = await import('@qauth-labs/shared-errors');
     throw new NotFoundError('User', userId);
   });
 });
@@ -215,7 +215,6 @@ describe('the plan of an import of enterprise subjects (#432)', () => {
     readAccount.mockImplementation(async (_server: unknown, _realm: string, userId: string) => {
       if (userId === ADA) return { state: ADA_STATE, user: {} };
       if (userId === GRACE) return { state: stateOf(GRACE, { administrator: true }), user: {} };
-      const { NotFoundError } = await import('@qauth-labs/shared-errors');
       throw new NotFoundError('User', userId);
     });
     const { server } = serverWith([
