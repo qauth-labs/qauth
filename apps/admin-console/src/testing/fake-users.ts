@@ -4,9 +4,10 @@
  * for the console's users screens (#681): `users.list` with its search and
  * filters, `users.get` with the account's ETag, `users.create` (which mails
  * one set-up link to the contact address, and records the mail), and the
- * writes `users.update` and `users.disable`, the security operations
- * `users.enable` and `users.delete`, and `roles.list`, whose realm roles the
- * role filter offers. For the credentials tab (#682, #1323), the write
+ * writes `users.update` and `users.disable`, and the security operations
+ * `users.enable` and `users.delete`; the role filter reads which account holds
+ * which role from the realm's roles (`fake-roles-groups.ts`, #683), and a new
+ * account joins the realm's default groups there. For the credentials tab (#682, #1323), the write
  * `users.links.send` (which mails a set-up or reset link to the account's
  * own contact address, and records the mail) and the security operations
  * `users.links.copy` (which answers a link once and keeps it nowhere),
@@ -25,6 +26,9 @@
  */
 
 import type { AdministrationRoute } from './fake-administration.ts';
+import type { FakeRolesGroups } from './fake-roles-groups.ts';
+
+export { SUPPORT_ROLE_ID } from './fake-roles-groups.ts';
 
 interface FakeCredential {
   readonly id: string;
@@ -64,7 +68,6 @@ interface FakeUser {
     readonly verified: boolean;
     readonly expiresAt: string | null;
   }[];
-  readonly roles: string[];
   recoveryCodes: { readonly issuedAt: string; readonly unused: number } | null;
   /**
    * Whether a mailbox proved its password's address (`email_verified`), which no answer of the
@@ -73,13 +76,6 @@ interface FakeUser {
   addressProved: boolean;
   /** Raised by one with every change: the account's ETag names it. */
   version: number;
-}
-
-interface FakeRealmRole {
-  readonly id: string;
-  readonly realmId: string;
-  readonly name: string;
-  readonly client_id: string | null;
 }
 
 /** A set-up mail the fake sent: to whom, for which account. The link itself is never kept. */
@@ -103,6 +99,8 @@ export interface FakeUsers {
   accounts(realmId: string): readonly Record<string, unknown>[];
   /** The set-up mails sent, oldest first. */
   mails(): readonly FakeInvitationMail[];
+  /** Whether the realm holds the account. */
+  exists(realmId: string, userId: string): boolean;
 }
 
 export interface FakeUsersOptions {
@@ -112,6 +110,14 @@ export interface FakeUsersOptions {
   readonly adminSubject: string;
   /** The realm's issuer, which a copied link is under. */
   readonly issuer: string;
+  /**
+   * The realm's roles and groups (#683), read lazily: which role an account holds directly, as the
+   * role filter reads it; the default groups a new account joins; and an account deleted.
+   */
+  readonly rolesGroups: () => Pick<
+    FakeRolesGroups,
+    'holdsDirectly' | 'joinDefaultGroups' | 'forget'
+  >;
 }
 
 /** Grace Hopper: the operator realm's account a screen opens, with a password, a passkey and an attribute. */
@@ -144,8 +150,6 @@ export const ANNIE_SUBJECT_ID = 'e2000000-0000-4000-8000-000000000016';
 export const CHRISTINE_USER_ID = 'e1000000-0000-4000-8000-000000000013';
 /** The enterprise identity provider the fake's ID_JAG_TRUSTED_ISSUERS lists. */
 export const TRUSTED_ID_JAG_ISSUER = 'https://idp.acme.example';
-/** The operator realm's realm role `support`. */
-export const SUPPORT_ROLE_ID = 'f1000000-0000-4000-8000-000000000001';
 
 /** How long a set-up link lives: 72 hours, as the admin API sets it. */
 const INVITATION_MS = 72 * 3600 * 1000;
@@ -206,7 +210,6 @@ export function createFakeUsers(options: FakeUsersOptions): FakeUsers {
     credentials: [],
     invitation: null,
     attributes: [],
-    roles: [],
     recoveryCodes: null,
     addressProved: true,
     version: 1,
@@ -248,7 +251,6 @@ export function createFakeUsers(options: FakeUsersOptions): FakeUsers {
           expiresAt: null,
         },
       ],
-      roles: [SUPPORT_ROLE_ID],
       recoveryCodes: { issuedAt: '2026-11-11T08:05:00.000Z', unused: 8 },
     }),
     person({
@@ -423,21 +425,6 @@ export function createFakeUsers(options: FakeUsersOptions): FakeUsers {
       recoveryCodes: { issuedAt: '2026-11-04T08:10:00.000Z', unused: 10 },
     }),
   ];
-  const roles: FakeRealmRole[] = [
-    { id: SUPPORT_ROLE_ID, realmId: operatorRealmId, name: 'support', client_id: null },
-    {
-      id: 'f1000000-0000-4000-8000-000000000002',
-      realmId: operatorRealmId,
-      name: 'billing',
-      client_id: null,
-    },
-    {
-      id: 'f1000000-0000-4000-8000-000000000003',
-      realmId: operatorRealmId,
-      name: 'editor',
-      client_id: 'docs-app',
-    },
-  ];
   const mails: FakeInvitationMail[] = [];
 
   const etagOf = (user: FakeUser) => `"user-${user.id}-${user.version}"`;
@@ -487,7 +474,7 @@ export function createFakeUsers(options: FakeUsersOptions): FakeUsers {
       return false;
     }
     const role = query.get('role');
-    if (role !== null && !user.roles.includes(role)) return false;
+    if (role !== null && !options.rolesGroups().holdsDirectly(user.id, role)) return false;
     const attribute = query.get('attribute');
     const attributeValue = query.get('attributeValue');
     if (
@@ -587,24 +574,6 @@ export function createFakeUsers(options: FakeUsersOptions): FakeUsers {
       run,
     });
 
-    if (resource === 'roles' && id === undefined && method === 'GET') {
-      return write('roles.list', () =>
-        json(200, {
-          items: roles
-            .filter((role) => role.realmId === realmId)
-            .map((role) => ({
-              id: role.id,
-              name: role.name,
-              description: null,
-              client_id: role.client_id,
-              version: 1,
-              createdAt: SEEDED,
-              updatedAt: SEEDED,
-            })),
-          nextCursor: null,
-        })
-      );
-    }
     if (resource !== 'users') return undefined;
     if (id === undefined && method === 'GET') {
       return write('users.list', () => {
@@ -657,12 +626,13 @@ export function createFakeUsers(options: FakeUsersOptions): FakeUsers {
                   usedAt: null,
                 },
           attributes: [],
-          roles: [],
           recoveryCodes: null,
           addressProved: false,
           version: 1,
         };
         users.push(user);
+        // A new account joins the realm's default groups, as the admin API adds it.
+        options.rolesGroups().joinDefaultGroups(realmId, user.id);
         if (address !== null) mails.push({ realmId, userId: user.id, to: address });
         return json(201, summary(user), { etag: etagOf(user) });
       });
@@ -735,6 +705,7 @@ export function createFakeUsers(options: FakeUsersOptions): FakeUsers {
         if (user.serviceAccount) return problem(409, 'service_account', 'Conflict');
         if (user.admin) return problem(409, 'admin_account', 'Conflict');
         users.splice(users.indexOf(user), 1);
+        options.rolesGroups().forget(user.id);
         return new Response(null, { status: 204 });
       });
     }
@@ -1023,5 +994,7 @@ export function createFakeUsers(options: FakeUsersOptions): FakeUsers {
     route,
     accounts: (realmId) => users.filter((user) => user.realmId === realmId).map(detail),
     mails: () => [...mails],
+    exists: (realmId, userId) =>
+      users.some((user) => user.id === userId && user.realmId === realmId),
   };
 }
