@@ -207,91 +207,94 @@ file's `$id` is its URL. The envelope's own schema accepts an event of any type.
 
 ## Event types
 
-| Type                                                                                                    | Category | Severity | Since   |
-| ------------------------------------------------------------------------------------------------------- | -------- | -------- | ------- |
-| [`urn:qauth:event:user.signed_in:v1-rc.0`](#usersigned_in-v1-rc0)                                       | user     | info     | v0.2.0  |
-| [`urn:qauth:event:user.sign_in_failed:v1-rc.0`](#usersign_in_failed-v1-rc0)                             | user     | warning  | v0.2.0  |
-| [`urn:qauth:event:user.sign_in_step_passed:v1-rc.0`](#usersign_in_step_passed-v1-rc0)                   | user     | info     | v0.2.0  |
-| [`urn:qauth:event:user.password_breach_check_failed:v1-rc.0`](#userpassword_breach_check_failed-v1-rc0) | user     | warning  | v0.2.0  |
-| [`urn:qauth:event:user.signed_out:v1-rc.0`](#usersigned_out-v1-rc0)                                     | user     | info     | v0.2.0  |
-| [`urn:qauth:event:user.client_session_ended:v1-rc.0`](#userclient_session_ended-v1-rc0)                 | user     | info     | v0.2.0  |
-| [`urn:qauth:event:user.sign_out_failed:v1-rc.0`](#usersign_out_failed-v1-rc0)                           | user     | warning  | v0.2.0  |
-| [`urn:qauth:event:user.registered:v1-rc.0`](#userregistered-v1-rc0)                                     | user     | info     | v0.2.0  |
-| [`urn:qauth:event:user.registration_failed:v1-rc.0`](#userregistration_failed-v1-rc0)                   | user     | warning  | v0.2.0  |
-| [`urn:qauth:event:user.password_reset:v1-rc.0`](#userpassword_reset-v1-rc0)                             | user     | info     | v0.2.0  |
-| [`urn:qauth:event:user.recovery_code_used:v1-rc.0`](#userrecovery_code_used-v1-rc0)                     | user     | warning  | v0.2.0  |
-| [`urn:qauth:event:user.recovery_codes_failed:v1-rc.0`](#userrecovery_codes_failed-v1-rc0)               | user     | critical | v0.2.0  |
-| [`urn:qauth:event:user.disabled:v1-rc.0`](#userdisabled-v1-rc0)                                         | admin    | warning  | v0.2.0  |
-| [`urn:qauth:event:user.enabled:v1-rc.0`](#userenabled-v1-rc0)                                           | admin    | info     | v0.2.0  |
-| [`urn:qauth:event:user.session_revoked:v1-rc.0`](#usersession_revoked-v1-rc0)                           | admin    | info     | v0.2.4  |
-| [`urn:qauth:event:user.upstream_linked:v1-rc.0`](#userupstream_linked-v1-rc0)                           | user     | info     | v0.2.0  |
-| [`urn:qauth:event:user.upstream_unlinked:v1-rc.0`](#userupstream_unlinked-v1-rc0)                       | user     | warning  | v0.2.0  |
-| [`urn:qauth:event:user.upstream_link_failed:v1-rc.0`](#userupstream_link_failed-v1-rc0)                 | user     | warning  | v0.2.0  |
-| [`urn:qauth:event:user.password_changed:v1-rc.0`](#userpassword_changed-v1-rc0)                         | user     | info     | v0.2.0  |
-| [`urn:qauth:event:user.credential_added:v1-rc.0`](#usercredential_added-v1-rc0)                         | user     | info     | v0.2.0  |
-| [`urn:qauth:event:user.credential_removed:v1-rc.0`](#usercredential_removed-v1-rc0)                     | user     | warning  | v0.2.0  |
-| [`urn:qauth:event:user.passkey_renamed:v1-rc.0`](#userpasskey_renamed-v1-rc0)                           | user     | info     | v0.2.0  |
-| [`urn:qauth:event:user.recovery_codes_regenerated:v1-rc.0`](#userrecovery_codes_regenerated-v1-rc0)     | user     | warning  | v0.2.0  |
-| [`urn:qauth:event:user.recovery_codes_removed:v1-rc.0`](#userrecovery_codes_removed-v1-rc0)             | user     | warning  | v0.2.12 |
-| [`urn:qauth:event:user.identifier_changed:v1-rc.0`](#useridentifier_changed-v1-rc0)                     | user     | warning  | v0.2.12 |
-| [`urn:qauth:event:user.setup_link_issued:v1-rc.0`](#usersetup_link_issued-v1-rc0)                       | user     | warning  | v0.2.12 |
-| [`urn:qauth:event:user.account_set_up:v1-rc.0`](#useraccount_set_up-v1-rc0)                             | user     | info     | v0.2.12 |
-| [`urn:qauth:event:user.wallet_unlinked:v1-rc.0`](#userwallet_unlinked-v1-rc0)                           | user     | warning  | v0.2.12 |
-| [`urn:qauth:event:user.id_jag_subject_linked:v1-rc.0`](#userid_jag_subject_linked-v1-rc0)               | user     | warning  | v0.3.1  |
-| [`urn:qauth:event:user.id_jag_subject_unlinked:v1-rc.0`](#userid_jag_subject_unlinked-v1-rc0)           | user     | warning  | v0.3.1  |
-| [`urn:qauth:event:user.agent_ownership_refused:v1-rc.0`](#useragent_ownership_refused-v1-rc0)           | user     | warning  | v0.2.0  |
-| [`urn:qauth:event:user.verified:v1-rc.0`](#userverified-v1-rc0)                                         | admin    | warning  | v0.2.3  |
-| [`urn:qauth:event:user.deleted:v1-rc.0`](#userdeleted-v1-rc0)                                           | admin    | warning  | v0.2.8  |
-| [`urn:qauth:event:user.unclaimed_ended:v1-rc.0`](#userunclaimed_ended-v1-rc0)                           | user     | warning  | v0.3.1  |
-| [`urn:qauth:event:authorization.completed:v1-rc.0`](#authorizationcompleted-v1-rc0)                     | user     | info     | v0.2.0  |
-| [`urn:qauth:event:authorization.failed:v1-rc.0`](#authorizationfailed-v1-rc0)                           | user     | warning  | v0.2.0  |
-| [`urn:qauth:event:step_up.required:v1-rc.0`](#step_uprequired-v1-rc0)                                   | user     | info     | v0.2.0  |
-| [`urn:qauth:event:step_up.elevated:v1-rc.0`](#step_upelevated-v1-rc0)                                   | user     | info     | v0.2.0  |
-| [`urn:qauth:event:consent.granted:v1-rc.0`](#consentgranted-v1-rc0)                                     | user     | info     | v0.2.0  |
-| [`urn:qauth:event:consent.administrative:v1-rc.0`](#consentadministrative-v1-rc0)                       | user     | info     | v0.2.0  |
-| [`urn:qauth:event:consent.denied:v1-rc.0`](#consentdenied-v1-rc0)                                       | user     | info     | v0.2.0  |
-| [`urn:qauth:event:consent.revoked:v1-rc.0`](#consentrevoked-v1-rc0)                                     | user     | info     | v0.2.0  |
-| [`urn:qauth:event:token.issued:v1-rc.0`](#tokenissued-v1-rc0)                                           | user     | info     | v0.2.0  |
-| [`urn:qauth:event:token.request_failed:v1-rc.0`](#tokenrequest_failed-v1-rc0)                           | user     | warning  | v0.2.0  |
-| [`urn:qauth:event:token.family_revoked:v1-rc.0`](#tokenfamily_revoked-v1-rc0)                           | user     | critical | v0.2.0  |
-| [`urn:qauth:event:token.revoked:v1-rc.0`](#tokenrevoked-v1-rc0)                                         | user     | info     | v0.2.0  |
-| [`urn:qauth:event:token.revocation_failed:v1-rc.0`](#tokenrevocation_failed-v1-rc0)                     | user     | warning  | v0.2.0  |
-| [`urn:qauth:event:token.introspected:v1-rc.0`](#tokenintrospected-v1-rc0)                               | user     | info     | v0.2.0  |
-| [`urn:qauth:event:token.introspection_failed:v1-rc.0`](#tokenintrospection_failed-v1-rc0)               | user     | warning  | v0.2.0  |
-| [`urn:qauth:event:userinfo.served:v1-rc.0`](#userinfoserved-v1-rc0)                                     | user     | info     | v0.2.0  |
-| [`urn:qauth:event:userinfo.request_failed:v1-rc.0`](#userinforequest_failed-v1-rc0)                     | user     | warning  | v0.2.0  |
-| [`urn:qauth:event:client.created:v1-rc.0`](#clientcreated-v1-rc0)                                       | user     | info     | v0.2.0  |
-| [`urn:qauth:event:client.updated:v1-rc.0`](#clientupdated-v1-rc0)                                       | user     | info     | v0.2.0  |
-| [`urn:qauth:event:client.deleted:v1-rc.0`](#clientdeleted-v1-rc0)                                       | user     | info     | v0.2.0  |
-| [`urn:qauth:event:client.secret_rotated:v1-rc.0`](#clientsecret_rotated-v1-rc0)                         | user     | info     | v0.2.0  |
-| [`urn:qauth:event:client.secret_added:v1-rc.0`](#clientsecret_added-v1-rc0)                             | user     | info     | v0.3.1  |
-| [`urn:qauth:event:client.secret_retired:v1-rc.0`](#clientsecret_retired-v1-rc0)                         | user     | info     | v0.3.1  |
-| [`urn:qauth:event:client.access_revoked:v1-rc.0`](#clientaccess_revoked-v1-rc0)                         | user     | warning  | v0.3.1  |
-| [`urn:qauth:event:client.suspended:v1-rc.0`](#clientsuspended-v1-rc0)                                   | admin    | warning  | v0.2.0  |
-| [`urn:qauth:event:client.suspension_lifted:v1-rc.0`](#clientsuspension_lifted-v1-rc0)                   | admin    | info     | v0.2.0  |
-| [`urn:qauth:event:client.first_party_changed:v1-rc.0`](#clientfirst_party_changed-v1-rc0)               | admin    | warning  | v0.2.0  |
-| [`urn:qauth:event:client.verified_domain_changed:v1-rc.0`](#clientverified_domain_changed-v1-rc0)       | admin    | warning  | v0.2.0  |
-| [`urn:qauth:event:api_key.created:v1-rc.0`](#api_keycreated-v1-rc0)                                     | user     | info     | v0.2.0  |
-| [`urn:qauth:event:api_key.revoked:v1-rc.0`](#api_keyrevoked-v1-rc0)                                     | user     | info     | v0.2.0  |
-| [`urn:qauth:event:wallet.linked:v1-rc.0`](#walletlinked-v1-rc0)                                         | user     | info     | v0.2.0  |
-| [`urn:qauth:event:wallet.link_failed:v1-rc.0`](#walletlink_failed-v1-rc0)                               | user     | warning  | v0.2.0  |
-| [`urn:qauth:event:wallet.presentation_received:v1-rc.0`](#walletpresentation_received-v1-rc0)           | user     | info     | v0.2.0  |
-| [`urn:qauth:event:interaction.created:v1-rc.0`](#interactioncreated-v1-rc0)                             | user     | info     | v0.2.0  |
-| [`urn:qauth:event:interaction.answered:v1-rc.0`](#interactionanswered-v1-rc0)                           | user     | info     | v0.2.0  |
-| [`urn:qauth:event:interaction.cancelled:v1-rc.0`](#interactioncancelled-v1-rc0)                         | user     | info     | v0.2.0  |
-| [`urn:qauth:event:interaction.expired:v1-rc.0`](#interactionexpired-v1-rc0)                             | user     | info     | v0.2.0  |
-| [`urn:qauth:event:request.csrf_rejected:v1-rc.0`](#requestcsrf_rejected-v1-rc0)                         | user     | warning  | v0.2.0  |
-| [`urn:qauth:event:request.account_operation_refused:v1-rc.0`](#requestaccount_operation_refused-v1-rc0) | user     | info     | v0.2.0  |
-| [`urn:qauth:event:ssf.stream.verification_requested:v1-rc.0`](#ssfstreamverification_requested-v1-rc0)  | user     | info     | v0.2.0  |
-| [`urn:qauth:event:key.emergency_retired:v1-rc.0`](#keyemergency_retired-v1-rc0)                         | admin    | critical | v0.2.0  |
-| [`urn:qauth:event:key.kek_rotated:v1-rc.0`](#keykek_rotated-v1-rc0)                                     | admin    | critical | v0.2.11 |
-| [`urn:qauth:event:key.next_created:v1-rc.0`](#keynext_created-v1-rc0)                                   | admin    | info     | v0.2.5  |
-| [`urn:qauth:event:key.rotated:v1-rc.0`](#keyrotated-v1-rc0)                                             | admin    | info     | v0.2.5  |
-| [`urn:qauth:event:admin.change_applied:v1-rc.0`](#adminchange_applied-v1-rc0)                           | admin    | info     | v0.2.0  |
-| [`urn:qauth:event:admin.break_glass_used:v1-rc.0`](#adminbreak_glass_used-v1-rc0)                       | admin    | critical | v0.2.8  |
-| [`urn:qauth:event:admin.enrolment_completed:v1-rc.0`](#adminenrolment_completed-v1-rc0)                 | admin    | info     | v0.2.10 |
-| [`urn:qauth:event:webhook.test:v1-rc.0`](#webhooktest-v1-rc0)                                           | user     | info     | v0.2.10 |
-| [`urn:qauth:event:webhook.subscription_disabled:v1-rc.0`](#webhooksubscription_disabled-v1-rc0)         | admin    | warning  | v0.2.11 |
+| Type                                                                                                            | Category | Severity | Since   |
+| --------------------------------------------------------------------------------------------------------------- | -------- | -------- | ------- |
+| [`urn:qauth:event:user.signed_in:v1-rc.0`](#usersigned_in-v1-rc0)                                               | user     | info     | v0.2.0  |
+| [`urn:qauth:event:user.sign_in_failed:v1-rc.0`](#usersign_in_failed-v1-rc0)                                     | user     | warning  | v0.2.0  |
+| [`urn:qauth:event:user.sign_in_step_passed:v1-rc.0`](#usersign_in_step_passed-v1-rc0)                           | user     | info     | v0.2.0  |
+| [`urn:qauth:event:user.password_breach_check_failed:v1-rc.0`](#userpassword_breach_check_failed-v1-rc0)         | user     | warning  | v0.2.0  |
+| [`urn:qauth:event:user.signed_out:v1-rc.0`](#usersigned_out-v1-rc0)                                             | user     | info     | v0.2.0  |
+| [`urn:qauth:event:user.client_session_ended:v1-rc.0`](#userclient_session_ended-v1-rc0)                         | user     | info     | v0.2.0  |
+| [`urn:qauth:event:user.sign_out_failed:v1-rc.0`](#usersign_out_failed-v1-rc0)                                   | user     | warning  | v0.2.0  |
+| [`urn:qauth:event:user.registered:v1-rc.0`](#userregistered-v1-rc0)                                             | user     | info     | v0.2.0  |
+| [`urn:qauth:event:user.registration_failed:v1-rc.0`](#userregistration_failed-v1-rc0)                           | user     | warning  | v0.2.0  |
+| [`urn:qauth:event:user.password_reset:v1-rc.0`](#userpassword_reset-v1-rc0)                                     | user     | info     | v0.2.0  |
+| [`urn:qauth:event:user.recovery_code_used:v1-rc.0`](#userrecovery_code_used-v1-rc0)                             | user     | warning  | v0.2.0  |
+| [`urn:qauth:event:user.recovery_codes_failed:v1-rc.0`](#userrecovery_codes_failed-v1-rc0)                       | user     | critical | v0.2.0  |
+| [`urn:qauth:event:user.disabled:v1-rc.0`](#userdisabled-v1-rc0)                                                 | admin    | warning  | v0.2.0  |
+| [`urn:qauth:event:user.enabled:v1-rc.0`](#userenabled-v1-rc0)                                                   | admin    | info     | v0.2.0  |
+| [`urn:qauth:event:user.session_revoked:v1-rc.0`](#usersession_revoked-v1-rc0)                                   | admin    | info     | v0.2.4  |
+| [`urn:qauth:event:user.upstream_linked:v1-rc.0`](#userupstream_linked-v1-rc0)                                   | user     | info     | v0.2.0  |
+| [`urn:qauth:event:user.upstream_unlinked:v1-rc.0`](#userupstream_unlinked-v1-rc0)                               | user     | warning  | v0.2.0  |
+| [`urn:qauth:event:user.upstream_link_failed:v1-rc.0`](#userupstream_link_failed-v1-rc0)                         | user     | warning  | v0.2.0  |
+| [`urn:qauth:event:user.password_changed:v1-rc.0`](#userpassword_changed-v1-rc0)                                 | user     | info     | v0.2.0  |
+| [`urn:qauth:event:user.credential_added:v1-rc.0`](#usercredential_added-v1-rc0)                                 | user     | info     | v0.2.0  |
+| [`urn:qauth:event:user.credential_removed:v1-rc.0`](#usercredential_removed-v1-rc0)                             | user     | warning  | v0.2.0  |
+| [`urn:qauth:event:user.passkey_renamed:v1-rc.0`](#userpasskey_renamed-v1-rc0)                                   | user     | info     | v0.2.0  |
+| [`urn:qauth:event:user.recovery_codes_regenerated:v1-rc.0`](#userrecovery_codes_regenerated-v1-rc0)             | user     | warning  | v0.2.0  |
+| [`urn:qauth:event:user.recovery_codes_removed:v1-rc.0`](#userrecovery_codes_removed-v1-rc0)                     | user     | warning  | v0.2.12 |
+| [`urn:qauth:event:user.identifier_changed:v1-rc.0`](#useridentifier_changed-v1-rc0)                             | user     | warning  | v0.2.12 |
+| [`urn:qauth:event:user.setup_link_issued:v1-rc.0`](#usersetup_link_issued-v1-rc0)                               | user     | warning  | v0.2.12 |
+| [`urn:qauth:event:user.account_set_up:v1-rc.0`](#useraccount_set_up-v1-rc0)                                     | user     | info     | v0.2.12 |
+| [`urn:qauth:event:user.wallet_unlinked:v1-rc.0`](#userwallet_unlinked-v1-rc0)                                   | user     | warning  | v0.2.12 |
+| [`urn:qauth:event:user.id_jag_subject_linked:v1-rc.0`](#userid_jag_subject_linked-v1-rc0)                       | user     | warning  | v0.3.1  |
+| [`urn:qauth:event:user.id_jag_subject_unlinked:v1-rc.0`](#userid_jag_subject_unlinked-v1-rc0)                   | user     | warning  | v0.3.1  |
+| [`urn:qauth:event:user.agent_ownership_refused:v1-rc.0`](#useragent_ownership_refused-v1-rc0)                   | user     | warning  | v0.2.0  |
+| [`urn:qauth:event:user.verified:v1-rc.0`](#userverified-v1-rc0)                                                 | admin    | warning  | v0.2.3  |
+| [`urn:qauth:event:user.deleted:v1-rc.0`](#userdeleted-v1-rc0)                                                   | admin    | warning  | v0.2.8  |
+| [`urn:qauth:event:user.unclaimed_ended:v1-rc.0`](#userunclaimed_ended-v1-rc0)                                   | user     | warning  | v0.3.1  |
+| [`urn:qauth:event:authorization.completed:v1-rc.0`](#authorizationcompleted-v1-rc0)                             | user     | info     | v0.2.0  |
+| [`urn:qauth:event:authorization.failed:v1-rc.0`](#authorizationfailed-v1-rc0)                                   | user     | warning  | v0.2.0  |
+| [`urn:qauth:event:step_up.required:v1-rc.0`](#step_uprequired-v1-rc0)                                           | user     | info     | v0.2.0  |
+| [`urn:qauth:event:step_up.elevated:v1-rc.0`](#step_upelevated-v1-rc0)                                           | user     | info     | v0.2.0  |
+| [`urn:qauth:event:consent.granted:v1-rc.0`](#consentgranted-v1-rc0)                                             | user     | info     | v0.2.0  |
+| [`urn:qauth:event:consent.administrative:v1-rc.0`](#consentadministrative-v1-rc0)                               | user     | info     | v0.2.0  |
+| [`urn:qauth:event:consent.denied:v1-rc.0`](#consentdenied-v1-rc0)                                               | user     | info     | v0.2.0  |
+| [`urn:qauth:event:consent.revoked:v1-rc.0`](#consentrevoked-v1-rc0)                                             | user     | info     | v0.2.0  |
+| [`urn:qauth:event:token.issued:v1-rc.0`](#tokenissued-v1-rc0)                                                   | user     | info     | v0.2.0  |
+| [`urn:qauth:event:token.request_failed:v1-rc.0`](#tokenrequest_failed-v1-rc0)                                   | user     | warning  | v0.2.0  |
+| [`urn:qauth:event:token.family_revoked:v1-rc.0`](#tokenfamily_revoked-v1-rc0)                                   | user     | critical | v0.2.0  |
+| [`urn:qauth:event:token.revoked:v1-rc.0`](#tokenrevoked-v1-rc0)                                                 | user     | info     | v0.2.0  |
+| [`urn:qauth:event:token.revocation_failed:v1-rc.0`](#tokenrevocation_failed-v1-rc0)                             | user     | warning  | v0.2.0  |
+| [`urn:qauth:event:token.introspected:v1-rc.0`](#tokenintrospected-v1-rc0)                                       | user     | info     | v0.2.0  |
+| [`urn:qauth:event:token.introspection_failed:v1-rc.0`](#tokenintrospection_failed-v1-rc0)                       | user     | warning  | v0.2.0  |
+| [`urn:qauth:event:userinfo.served:v1-rc.0`](#userinfoserved-v1-rc0)                                             | user     | info     | v0.2.0  |
+| [`urn:qauth:event:userinfo.request_failed:v1-rc.0`](#userinforequest_failed-v1-rc0)                             | user     | warning  | v0.2.0  |
+| [`urn:qauth:event:authorize_challenge.request_rejected:v1-rc.0`](#authorize_challengerequest_rejected-v1-rc0)   | user     | warning  | v0.3.2  |
+| [`urn:qauth:event:authorize_challenge.client_rejected:v1-rc.0`](#authorize_challengeclient_rejected-v1-rc0)     | user     | warning  | v0.3.2  |
+| [`urn:qauth:event:authorize_challenge.redirected_to_web:v1-rc.0`](#authorize_challengeredirected_to_web-v1-rc0) | user     | info     | v0.3.2  |
+| [`urn:qauth:event:client.created:v1-rc.0`](#clientcreated-v1-rc0)                                               | user     | info     | v0.2.0  |
+| [`urn:qauth:event:client.updated:v1-rc.0`](#clientupdated-v1-rc0)                                               | user     | info     | v0.2.0  |
+| [`urn:qauth:event:client.deleted:v1-rc.0`](#clientdeleted-v1-rc0)                                               | user     | info     | v0.2.0  |
+| [`urn:qauth:event:client.secret_rotated:v1-rc.0`](#clientsecret_rotated-v1-rc0)                                 | user     | info     | v0.2.0  |
+| [`urn:qauth:event:client.secret_added:v1-rc.0`](#clientsecret_added-v1-rc0)                                     | user     | info     | v0.3.1  |
+| [`urn:qauth:event:client.secret_retired:v1-rc.0`](#clientsecret_retired-v1-rc0)                                 | user     | info     | v0.3.1  |
+| [`urn:qauth:event:client.access_revoked:v1-rc.0`](#clientaccess_revoked-v1-rc0)                                 | user     | warning  | v0.3.1  |
+| [`urn:qauth:event:client.suspended:v1-rc.0`](#clientsuspended-v1-rc0)                                           | admin    | warning  | v0.2.0  |
+| [`urn:qauth:event:client.suspension_lifted:v1-rc.0`](#clientsuspension_lifted-v1-rc0)                           | admin    | info     | v0.2.0  |
+| [`urn:qauth:event:client.first_party_changed:v1-rc.0`](#clientfirst_party_changed-v1-rc0)                       | admin    | warning  | v0.2.0  |
+| [`urn:qauth:event:client.verified_domain_changed:v1-rc.0`](#clientverified_domain_changed-v1-rc0)               | admin    | warning  | v0.2.0  |
+| [`urn:qauth:event:api_key.created:v1-rc.0`](#api_keycreated-v1-rc0)                                             | user     | info     | v0.2.0  |
+| [`urn:qauth:event:api_key.revoked:v1-rc.0`](#api_keyrevoked-v1-rc0)                                             | user     | info     | v0.2.0  |
+| [`urn:qauth:event:wallet.linked:v1-rc.0`](#walletlinked-v1-rc0)                                                 | user     | info     | v0.2.0  |
+| [`urn:qauth:event:wallet.link_failed:v1-rc.0`](#walletlink_failed-v1-rc0)                                       | user     | warning  | v0.2.0  |
+| [`urn:qauth:event:wallet.presentation_received:v1-rc.0`](#walletpresentation_received-v1-rc0)                   | user     | info     | v0.2.0  |
+| [`urn:qauth:event:interaction.created:v1-rc.0`](#interactioncreated-v1-rc0)                                     | user     | info     | v0.2.0  |
+| [`urn:qauth:event:interaction.answered:v1-rc.0`](#interactionanswered-v1-rc0)                                   | user     | info     | v0.2.0  |
+| [`urn:qauth:event:interaction.cancelled:v1-rc.0`](#interactioncancelled-v1-rc0)                                 | user     | info     | v0.2.0  |
+| [`urn:qauth:event:interaction.expired:v1-rc.0`](#interactionexpired-v1-rc0)                                     | user     | info     | v0.2.0  |
+| [`urn:qauth:event:request.csrf_rejected:v1-rc.0`](#requestcsrf_rejected-v1-rc0)                                 | user     | warning  | v0.2.0  |
+| [`urn:qauth:event:request.account_operation_refused:v1-rc.0`](#requestaccount_operation_refused-v1-rc0)         | user     | info     | v0.2.0  |
+| [`urn:qauth:event:ssf.stream.verification_requested:v1-rc.0`](#ssfstreamverification_requested-v1-rc0)          | user     | info     | v0.2.0  |
+| [`urn:qauth:event:key.emergency_retired:v1-rc.0`](#keyemergency_retired-v1-rc0)                                 | admin    | critical | v0.2.0  |
+| [`urn:qauth:event:key.kek_rotated:v1-rc.0`](#keykek_rotated-v1-rc0)                                             | admin    | critical | v0.2.11 |
+| [`urn:qauth:event:key.next_created:v1-rc.0`](#keynext_created-v1-rc0)                                           | admin    | info     | v0.2.5  |
+| [`urn:qauth:event:key.rotated:v1-rc.0`](#keyrotated-v1-rc0)                                                     | admin    | info     | v0.2.5  |
+| [`urn:qauth:event:admin.change_applied:v1-rc.0`](#adminchange_applied-v1-rc0)                                   | admin    | info     | v0.2.0  |
+| [`urn:qauth:event:admin.break_glass_used:v1-rc.0`](#adminbreak_glass_used-v1-rc0)                               | admin    | critical | v0.2.8  |
+| [`urn:qauth:event:admin.enrolment_completed:v1-rc.0`](#adminenrolment_completed-v1-rc0)                         | admin    | info     | v0.2.10 |
+| [`urn:qauth:event:webhook.test:v1-rc.0`](#webhooktest-v1-rc0)                                                   | user     | info     | v0.2.10 |
+| [`urn:qauth:event:webhook.subscription_disabled:v1-rc.0`](#webhooksubscription_disabled-v1-rc0)                 | admin    | warning  | v0.2.11 |
 
 ### user.signed_in v1-rc.0
 
@@ -1024,6 +1027,55 @@ The userinfo endpoint refused a request.
 | -------- | ------ | -------- | ----------------------------------------------------------------------------------------------- |
 | `error`  | string | yes      | The OAuth or OpenID Connect `error` code the request was refused with, such as `invalid_grant`. |
 | `reason` | string | no       | Why, as a `snake_case` code such as `invalid_credentials`. The set may grow in a minor release. |
+
+### authorize_challenge.request_rejected v1-rc.0
+
+The authorization challenge endpoint (experimental) refused a request with `invalid_request` or `invalid_client`: a browser sent it, it carried a header the endpoint cannot bind or a repeated parameter, its client did not authenticate, or its client assertion carried no usable end-user address.
+
+- Identifier: `urn:qauth:event:authorize_challenge.request_rejected:v1-rc.0`
+- Category: `user` · Severity: `warning` · Since: v0.3.2
+- Subject: none: the event never carries one
+- Schema: [authorize_challenge.request_rejected.v1-rc.0.json](/schemas/events/authorize_challenge.request_rejected.v1-rc.0.json)
+
+| Member     | Type                                                                                                                                                                                            | Required | Meaning                                                                                                                                                                                                                                                                                                                          |
+| ---------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `error`    | string                                                                                                                                                                                          | yes      | The OAuth or OpenID Connect `error` code the request was refused with, such as `invalid_grant`.                                                                                                                                                                                                                                  |
+| `reason`   | one of `browser_origin`, `unsupported_header`, `repeated_parameter`, `client_authentication_failed`, `end_user_ip_missing`, `end_user_ip_malformed`, `end_user_ip_not_public`, or a later value | yes      | `browser_origin`, `unsupported_header`, `repeated_parameter`, `client_authentication_failed`, `end_user_ip_missing`, `end_user_ip_malformed` or `end_user_ip_not_public`. The set may grow in a minor release.                                                                                                                   |
+| `ipSource` | one of `asserted`, `peer`, or a later value                                                                                                                                                     | yes      | Where the envelope's `request.ip` came from. `asserted`: the end user's address, as the client's backend asserted it in the `qauth_end_user_ip` claim of its client assertion. `peer`: the address the request came from, when the request was refused before an asserted address was read. The set may grow in a minor release. |
+| `peerIp`   | IPv4 address or IPv6 address                                                                                                                                                                    | yes      | The address the request came from: the first-party backend's, as QAuth derived it from the connection and `TRUST_PROXY`. An IPv4-mapped IPv6 address is written in its IPv4 form.                                                                                                                                                |
+
+### authorize_challenge.client_rejected v1-rc.0
+
+The authorization challenge endpoint (experimental) refused an authenticated client with `unauthorized_client`: it is not an operator-flagged `native_backend` client with the `authorization_code` grant, or the flow it asked for is not among its `flows` (ADR-017 Decision 2).
+
+- Identifier: `urn:qauth:event:authorize_challenge.client_rejected:v1-rc.0`
+- Category: `user` · Severity: `warning` · Since: v0.3.2
+- Subject: none: the event never carries one
+- Schema: [authorize_challenge.client_rejected.v1-rc.0.json](/schemas/events/authorize_challenge.client_rejected.v1-rc.0.json)
+
+| Member     | Type                                                                                                                                                | Required | Meaning                                                                                                                                                                                                                                                                                                                          |
+| ---------- | --------------------------------------------------------------------------------------------------------------------------------------------------- | -------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `error`    | string                                                                                                                                              | yes      | The OAuth or OpenID Connect `error` code the request was refused with, such as `invalid_grant`.                                                                                                                                                                                                                                  |
+| `reason`   | one of `client_disabled`, `not_first_party`, `profile_not_native_backend`, `authorization_code_grant_missing`, `flow_not_allowed`, or a later value | yes      | `client_disabled`, `not_first_party`, `profile_not_native_backend`, `authorization_code_grant_missing` or `flow_not_allowed`. The set may grow in a minor release.                                                                                                                                                               |
+| `profile`  | one of `web_redirect`, `native_backend`, or a later value or any                                                                                    | yes      | The client's stored first-party profile, `web_redirect` or `native_backend`, or `null` when it has none. The set may grow in a minor release.                                                                                                                                                                                    |
+| `flow`     | one of `login`, `register`, `reset`, or a later value                                                                                               | yes      | The flow the request starts: `login`, `register` (`prompt=create`) or `reset`. The set may grow in a minor release.                                                                                                                                                                                                              |
+| `ipSource` | one of `asserted`, `peer`, or a later value                                                                                                         | yes      | Where the envelope's `request.ip` came from. `asserted`: the end user's address, as the client's backend asserted it in the `qauth_end_user_ip` claim of its client assertion. `peer`: the address the request came from, when the request was refused before an asserted address was read. The set may grow in a minor release. |
+| `peerIp`   | IPv4 address or IPv6 address                                                                                                                        | yes      | The address the request came from: the first-party backend's, as QAuth derived it from the connection and `TRUST_PROXY`. An IPv4-mapped IPv6 address is written in its IPv4 form.                                                                                                                                                |
+
+### authorize_challenge.redirected_to_web v1-rc.0
+
+The authorization challenge endpoint (experimental) sent a first-party client on to a browser with `redirect_to_web`. Until the endpoint drives the sign-in engine, it answers every request that passes its checks so.
+
+- Identifier: `urn:qauth:event:authorize_challenge.redirected_to_web:v1-rc.0`
+- Category: `user` · Severity: `info` · Since: v0.3.2
+- Subject: none: the event never carries one
+- Schema: [authorize_challenge.redirected_to_web.v1-rc.0.json](/schemas/events/authorize_challenge.redirected_to_web.v1-rc.0.json)
+
+| Member     | Type                                                  | Required | Meaning                                                                                                                                                                                                                                                                                                                          |
+| ---------- | ----------------------------------------------------- | -------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `flow`     | one of `login`, `register`, `reset`, or a later value | yes      | The flow the request starts: `login`, `register` (`prompt=create`) or `reset`. The set may grow in a minor release.                                                                                                                                                                                                              |
+| `ipSource` | one of `asserted`, `peer`, or a later value           | yes      | Where the envelope's `request.ip` came from. `asserted`: the end user's address, as the client's backend asserted it in the `qauth_end_user_ip` claim of its client assertion. `peer`: the address the request came from, when the request was refused before an asserted address was read. The set may grow in a minor release. |
+| `peerIp`   | IPv4 address or IPv6 address                          | yes      | The address the request came from: the first-party backend's, as QAuth derived it from the connection and `TRUST_PROXY`. An IPv4-mapped IPv6 address is written in its IPv4 form.                                                                                                                                                |
 
 ### client.created v1-rc.0
 
