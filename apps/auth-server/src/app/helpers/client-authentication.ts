@@ -5,6 +5,7 @@ import type { FastifyInstance, FastifyRequest } from 'fastify';
 import {
   authenticateClientAssertion,
   type ClientAssertionCredentials,
+  type ClientAssertionOptions,
   type ClientAssertionRealm,
 } from './client-assertion';
 import {
@@ -224,6 +225,14 @@ export interface ClientAuthenticationOptions {
    * secret is always checked against a stored client.
    */
   storedClientsOnly?: boolean;
+  /**
+   * Stricter rules for an assertion, a shorter lifetime and a required `iat`,
+   * and a reader of its verified claims ({@link authenticateClientAssertion}'s
+   * options of those names). The authorization challenge endpoint asks for
+   * all three (ADR-017 Decisions 2 and 7, #646). A secret, or a public
+   * client's bare `client_id`, is not affected.
+   */
+  assertion?: Pick<ClientAssertionOptions, 'maxLifetimeSeconds' | 'requireIat' | 'onAccepted'>;
 }
 
 /**
@@ -265,6 +274,7 @@ export async function authenticateClientRequest(
     return authenticateClientAssertion(fastify, realm, creds, {
       beforeSignatureCheck: options.beforeCredentialCheck,
       storedClientsOnly: options.storedClientsOnly,
+      ...options.assertion,
     });
   }
 
