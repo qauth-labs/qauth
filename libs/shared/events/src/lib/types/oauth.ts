@@ -128,10 +128,11 @@ export const consentGranted = defineEventType({
 });
 
 /**
- * The endpoints that decide an administrative consent. The authorization
- * challenge endpoint (ADR-017 phase F1) adds its own path.
+ * The endpoints that decide an administrative consent: the authorization
+ * endpoint, and the authorization challenge endpoint (ADR-017 phase F1,
+ * #665).
  */
-export const ADMINISTRATIVE_CONSENT_PATHS = ['/oauth/authorize'] as const;
+export const ADMINISTRATIVE_CONSENT_PATHS = ['/oauth/authorize', '/oauth/authorize-challenge'] as const;
 
 export const consentAdministrative = defineEventType({
   name: 'consent.administrative',
@@ -159,7 +160,7 @@ export const consentAdministrative = defineEventType({
         'The RFC 8707 resource indicators of the request, which the code is bound to. Absent when the request named none.'
       ),
     path: extensibleEnum(ADMINISTRATIVE_CONSENT_PATHS).describe(
-      'The endpoint that skipped the screen: `/oauth/authorize`. The set may grow in a minor release.'
+      'The endpoint that skipped the screen: `/oauth/authorize`, or `/oauth/authorize-challenge`, which shows none. The set may grow in a minor release.'
     ),
   }),
 });
@@ -484,8 +485,27 @@ const authorizeChallengeAddresses = () => ({
  *   an IP address, or, outside `development`, an address no end user
  *   connects from across the internet (ADR-017 Decision 7);
  * - `session_store_unavailable`: the store of the `auth_session` the request
- *   presented failed, so the round was refused with `temporarily_unavailable`
- *   before anything else was checked (ADR-017 Decision 7, fail closed, #647).
+ *   presented failed, or the one the round's next handle is bound in, so the
+ *   round was refused with `temporarily_unavailable` (ADR-017 Decision 7,
+ *   fail closed, #647);
+ * - `frozen_parameter`: a later round carried an authorization-request
+ *   parameter, frozen at round 0; its transaction stays live (ADR-017
+ *   Decision 3, #665);
+ * - `answer_not_offered`: the round answered a step the client did not list
+ *   (round 0) or the last answer did not offer; `interaction_type_missing`:
+ *   it named no step while several were offered; `invalid_answer`: the
+ *   answer is malformed (#665);
+ * - the authorization request's own refusals, after the round's limits
+ *   (#665): `unsupported_response_type`; `pkce_missing`, `pkce_incomplete`,
+ *   `pkce_method_unsupported`; `redirect_uri_not_registered`,
+ *   `redirect_uri_not_permitted`; `login_hint_invalid`; `acr_values`
+ *   (`unmet_authentication_requirements`); `prompt_unsupported`,
+ *   `prompt_none` (`login_required`), `create_without_openid`;
+ *   `agent_scope_mode_exceeded` (`invalid_scope`);
+ *   `resource_outside_client_audience`, `audience_algorithm_conflict`,
+ *   `reserved_audience_not_listed` (`invalid_target`);
+ * - `sign_in_unavailable`: a store the sign-in round needs failed (503, fail
+ *   closed).
  */
 export const AUTHORIZE_CHALLENGE_REQUEST_REFUSAL_REASONS = [
   'browser_origin',
@@ -500,6 +520,26 @@ export const AUTHORIZE_CHALLENGE_REQUEST_REFUSAL_REASONS = [
   'end_user_ip_malformed',
   'end_user_ip_not_public',
   'session_store_unavailable',
+  'frozen_parameter',
+  'answer_not_offered',
+  'interaction_type_missing',
+  'invalid_answer',
+  'unsupported_response_type',
+  'pkce_missing',
+  'pkce_incomplete',
+  'pkce_method_unsupported',
+  'redirect_uri_not_registered',
+  'redirect_uri_not_permitted',
+  'login_hint_invalid',
+  'acr_values',
+  'prompt_unsupported',
+  'prompt_none',
+  'create_without_openid',
+  'agent_scope_mode_exceeded',
+  'resource_outside_client_audience',
+  'audience_algorithm_conflict',
+  'reserved_audience_not_listed',
+  'sign_in_unavailable',
 ] as const;
 
 export const authorizeChallengeRequestRejected = defineEventType({
@@ -507,14 +547,14 @@ export const authorizeChallengeRequestRejected = defineEventType({
   version: 1,
   rc: 0,
   description:
-    'The authorization challenge endpoint (experimental) refused a request with `invalid_request`, `invalid_client` or `temporarily_unavailable`: a browser sent it, it carried a header the endpoint cannot bind, a body that is not a form, too large or unreadable, a repeated parameter or one the schema refuses, its client did not authenticate (`temporarily_unavailable` when a secret check was shed), its client assertion carried no usable end-user address, or the store of its `auth_session` failed (`temporarily_unavailable`).',
+    'The authorization challenge endpoint (experimental) refused a request: a browser sent it, it carried a header the endpoint cannot bind, a body that is not a form, too large or unreadable, a repeated parameter or one the schema refuses, its client did not authenticate (`invalid_client`; `temporarily_unavailable` when a secret check was shed), its client assertion carried no usable end-user address, a later round carried a frozen authorization-request parameter or answered a step it was not offered, its authorization request failed a check (with that check\'s error: `unsupported_response_type`, `unmet_authentication_requirements`, `login_required`, `invalid_scope`, `invalid_target` or `invalid_request`), or a store the round needs failed (`temporarily_unavailable`).',
   category: 'user',
   severity: 'warning',
   since: 'v0.3.2',
   data: z.strictObject({
     error: oauthError(),
     reason: extensibleEnum(AUTHORIZE_CHALLENGE_REQUEST_REFUSAL_REASONS).describe(
-      '`browser_origin`, `unsupported_header`, `unsupported_media_type`, `repeated_parameter`, `body_too_large`, `malformed_body`, `invalid_parameter`, `client_authentication_failed`, `end_user_ip_missing`, `end_user_ip_malformed`, `end_user_ip_not_public` or `session_store_unavailable`. The set may grow in a minor release.'
+      'Why the request was refused: an edge check (`browser_origin`, `unsupported_header`, `unsupported_media_type`, `repeated_parameter`, `body_too_large`, `malformed_body`, `invalid_parameter`), `client_authentication_failed`, the end-user address (`end_user_ip_missing`, `end_user_ip_malformed`, `end_user_ip_not_public`), the round (`frozen_parameter`, `answer_not_offered`, `interaction_type_missing`, `invalid_answer`), an authorization-request check (`unsupported_response_type`, `pkce_missing`, `pkce_incomplete`, `pkce_method_unsupported`, `redirect_uri_not_registered`, `redirect_uri_not_permitted`, `login_hint_invalid`, `acr_values`, `prompt_unsupported`, `prompt_none`, `create_without_openid`, `agent_scope_mode_exceeded`, `resource_outside_client_audience`, `audience_algorithm_conflict`, `reserved_audience_not_listed`), or a store (`session_store_unavailable`, `sign_in_unavailable`). The set may grow in a minor release.'
     ),
     ...authorizeChallengeAddresses(),
   }),
@@ -535,8 +575,12 @@ export const authorizeChallengeRequestRejected = defineEventType({
  *   signs in on the redirect flow only;
  * - `authorization_code_grant_missing`: a `native_backend` client without the
  *   `authorization_code` grant;
- * - `flow_not_allowed`: the flow the request starts is not in the client's
- *   `flows`.
+ * - `flow_not_allowed`: the flow the request starts, or a later round's
+ *   transaction runs, is not in the client's `flows`;
+ * - `registration_not_allowed`: a registration the realm's sign-up switch or
+ *   the client's `flows` no longer allows, or whose bot challenge the client
+ *   cannot answer (ADR-017 Decision 8, #665);
+ * - `reset_not_allowed`: a reset the client's `flows` no longer allows.
  */
 export const AUTHORIZE_CHALLENGE_CLIENT_REFUSAL_REASONS = [
   'cimd_client',
@@ -545,6 +589,8 @@ export const AUTHORIZE_CHALLENGE_CLIENT_REFUSAL_REASONS = [
   'profile_not_native_backend',
   'authorization_code_grant_missing',
   'flow_not_allowed',
+  'registration_not_allowed',
+  'reset_not_allowed',
 ] as const;
 
 export const authorizeChallengeClientRejected = defineEventType({
@@ -552,14 +598,14 @@ export const authorizeChallengeClientRejected = defineEventType({
   version: 1,
   rc: 0,
   description:
-    'The authorization challenge endpoint (experimental) refused a client with `unauthorized_client`: it is not an operator-flagged `native_backend` client with the `authorization_code` grant, or the flow it asked for is not among its `flows` (ADR-017 Decision 2). A CIMD client is refused before it authenticates, its document never fetched, and the event then names no client.',
+    'The authorization challenge endpoint (experimental) refused a client with `unauthorized_client`: it is not an operator-flagged `native_backend` client with the `authorization_code` grant, the flow it asked for is not among its `flows` (ADR-017 Decision 2), or a registration or a reset the realm or the client no longer allows (Decision 8). A CIMD client is refused before it authenticates, its document never fetched, and the event then names no client.',
   category: 'user',
   severity: 'warning',
   since: 'v0.3.2',
   data: z.strictObject({
     error: oauthError(),
     reason: extensibleEnum(AUTHORIZE_CHALLENGE_CLIENT_REFUSAL_REASONS).describe(
-      '`cimd_client`, `client_disabled`, `not_first_party`, `profile_not_native_backend`, `authorization_code_grant_missing` or `flow_not_allowed`. The set may grow in a minor release.'
+      '`cimd_client`, `client_disabled`, `not_first_party`, `profile_not_native_backend`, `authorization_code_grant_missing`, `flow_not_allowed`, `registration_not_allowed` or `reset_not_allowed`. The set may grow in a minor release.'
     ),
     profile: extensibleEnum(CLIENT_FIRST_PARTY_PROFILES)
       .nullable()
@@ -574,18 +620,45 @@ export const authorizeChallengeClientRejected = defineEventType({
   personalData: ['ipSource', 'peerIp'],
 });
 
+/**
+ * Why the authorization challenge endpoint sent a client on to a browser
+ * with `redirect_to_web` (ADR-017 Decisions 3, 4 and 8, #665):
+ *
+ * - `no_interaction_types`: the request listed no `interaction_types_supported`;
+ * - `prompt_consent`: `prompt=consent`, whose screen only a browser shows;
+ * - `consent_required`: a granted scope the administrative consent does not
+ *   cover, a dangerous one or one only the user's consent covers;
+ * - `fresh_sign_in`: a registration or a reset under `max_age` or
+ *   `prompt=login`, which proves no authenticator;
+ * - `step_not_offered`: the step the sign-in requires next is one the client
+ *   did not list;
+ * - `step_not_available`: a step the sign-in needs that this endpoint cannot
+ *   serve, such as a recovery code, which only the hosted pages redeem.
+ */
+export const AUTHORIZE_CHALLENGE_REDIRECT_REASONS = [
+  'no_interaction_types',
+  'prompt_consent',
+  'consent_required',
+  'fresh_sign_in',
+  'step_not_offered',
+  'step_not_available',
+] as const;
+
 export const authorizeChallengeRedirectedToWeb = defineEventType({
   name: 'authorize_challenge.redirected_to_web',
   version: 1,
   rc: 0,
   description:
-    'The authorization challenge endpoint (experimental) sent a first-party client on to a browser with `redirect_to_web`. Until the endpoint drives the sign-in engine, it answers every request that passes its checks so.',
+    'The authorization challenge endpoint (experimental) sent a first-party client on to a browser with `redirect_to_web`, FiPA\'s own continuation: the request listed no step it can render, asked for a consent screen or for a scope the administrative consent does not cover, asked for a registration or a reset under `max_age` or `prompt=login`, or the sign-in needs a step the client did not list or the endpoint cannot serve. A throttle is never answered so. A transaction the round took ends.',
   category: 'user',
   severity: 'info',
   since: 'v0.3.2',
   data: z.strictObject({
     flow: extensibleEnum(CLIENT_FIRST_PARTY_FLOWS).describe(
-      'The flow the request starts: `login`, `register` (`prompt=create`) or `reset`. The set may grow in a minor release.'
+      'The flow the request starts, or the transaction runs: `login`, `register` (`prompt=create`) or `reset`. The set may grow in a minor release.'
+    ),
+    reason: extensibleEnum(AUTHORIZE_CHALLENGE_REDIRECT_REASONS).describe(
+      '`no_interaction_types`, `prompt_consent`, `consent_required`, `fresh_sign_in`, `step_not_offered` or `step_not_available`. The set may grow in a minor release.'
     ),
     ...authorizeChallengeAddresses(),
   }),
@@ -608,7 +681,10 @@ export const authorizeChallengeRedirectedToWeb = defineEventType({
  * - `failures_exhausted`: one step took more failed answers than its budget;
  * - `subject_mismatch`: a round named or proved another user than the one
  *   the transaction signs in, which ended the transaction (ADR-017
- *   Decision 4, "One subject per transaction").
+ *   Decision 4, "One subject per transaction");
+ * - `transaction_ended`: the sign-in engine ended the transaction (another
+ *   user named or proved, a code burned, a reset since it began, or its age),
+ *   which the sign-in's own audit event records (#665).
  */
 export const AUTHORIZE_CHALLENGE_SESSION_REFUSAL_REASONS = [
   'unknown',
@@ -618,6 +694,7 @@ export const AUTHORIZE_CHALLENGE_SESSION_REFUSAL_REASONS = [
   'rounds_exhausted',
   'failures_exhausted',
   'subject_mismatch',
+  'transaction_ended',
 ] as const;
 
 /** The id of an `auth_session` transaction, which no handle reveals. */
@@ -633,13 +710,13 @@ export const authorizeChallengeSessionRejected = defineEventType({
   version: 1,
   rc: 0,
   description:
-    "The authorization challenge endpoint (experimental) refused a round's `auth_session` with `invalid_session` (ADR-017 Decision 6): QAuth holds no such handle, it is bound to another client, it was used already (a `replay` while its transaction was live, which ends the transaction), its transaction ended or spent its budget, or a round named another user than the transaction's. The handle itself is never recorded.",
+    "The authorization challenge endpoint (experimental) refused a round's `auth_session` with `invalid_session` (ADR-017 Decision 6): QAuth holds no such handle, it is bound to another client, it was used already (a `replay` while its transaction was live, which ends the transaction), its transaction ended or spent its budget, a round named another user than the transaction's, or the sign-in ended the transaction. The handle itself is never recorded.",
   category: 'user',
   severity: 'warning',
   since: 'v0.3.2',
   data: z.strictObject({
     reason: extensibleEnum(AUTHORIZE_CHALLENGE_SESSION_REFUSAL_REASONS).describe(
-      '`unknown`, `client_mismatch`, `replay`, `ended`, `rounds_exhausted`, `failures_exhausted` or `subject_mismatch`. The set may grow in a minor release.'
+      '`unknown`, `client_mismatch`, `replay`, `ended`, `rounds_exhausted`, `failures_exhausted`, `subject_mismatch` or `transaction_ended`. The set may grow in a minor release.'
     ),
     transactionId: authSessionTransactionId()
       .optional()
