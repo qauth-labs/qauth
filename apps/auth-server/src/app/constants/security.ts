@@ -6,6 +6,14 @@
 export const AUTHORIZATION_CODE_TTL_MS = 5 * 60 * 1000;
 
 /**
+ * The life of a code of the authorization challenge endpoint (ADR-017
+ * Decision 10, #664): 60 seconds. It goes straight to the backend that asked
+ * for it, which redeems it at once, so it needs none of the browser round
+ * trip a redirect flow's code waits through ({@link AUTHORIZATION_CODE_TTL_MS}).
+ */
+export const AUTHORIZATION_CHALLENGE_CODE_TTL_MS = 60 * 1000;
+
+/**
  * The transaction options of an authorization code's mint (#549): READ
  * COMMITTED whatever the server's default. The mint re-reads the consent and
  * the browser session under share locks, and only at that level does a

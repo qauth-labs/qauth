@@ -1,24 +1,34 @@
 import type { FastifyInstance } from 'fastify';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { AUTHORIZATION_CODE_TTL_MS, MINT_TRANSACTION } from '../constants';
+import {
+  AUTHORIZATION_CHALLENGE_CODE_TTL_MS,
+  AUTHORIZATION_CODE_TTL_MS,
+  MINT_TRANSACTION,
+} from '../constants';
 import {
   type AuthorizationCodeGrant,
   type AuthorizationCodeTransaction,
+  type BrowserAuthorizationCodeGrant,
+  type ChallengeAuthorizationCodeGrant,
   isMintableCodeChallenge,
   mintAuthorizationCode,
   PkceChallengeRequiredError,
+  waivesPkce,
 } from './authorization-code';
 
 type CodeRepository = FastifyInstance['repositories']['authorizationCodes'];
 type CreateCode = CodeRepository['create'];
 type SessionRepository = FastifyInstance['repositories']['sessions'];
 type RecordClient = SessionRepository['recordClient'];
+type ClientRepository = FastifyInstance['repositories']['oauthClients'];
+type FindClient = ClientRepository['findById'];
 
 /** The RFC 7636 Appendix B challenge: 43 characters of base64url. */
 const S256_CHALLENGE = 'E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM';
 
-const GRANT: AuthorizationCodeGrant = {
+const GRANT: BrowserAuthorizationCodeGrant = {
+  issuedVia: 'authorize',
   oauthClientId: 'client-row-1',
   userId: 'user-1',
   redirectUri: 'https://app.example.com/callback',
@@ -46,6 +56,43 @@ const SESSION_GRANT: AuthorizationCodeGrant = {
   session: { realmId: 'realm-1', sid: 'sid-1' },
 };
 
+/**
+ * The grant of a code of the authorization challenge endpoint (#664): a
+ * password sign-in, PKCE-bound, with no redirect URI.
+ */
+const CHALLENGE_GRANT: ChallengeAuthorizationCodeGrant = {
+  ...GRANT,
+  issuedVia: 'authorization_challenge',
+  realmId: 'realm-1',
+  challengeRedirectUri: null,
+  sessionExpiresAt: null,
+};
+
+/** {@link CHALLENGE_GRANT} without PKCE: no challenge and no method. */
+const PKCE_LESS_GRANT: ChallengeAuthorizationCodeGrant = {
+  ...CHALLENGE_GRANT,
+  codeChallenge: null,
+  codeChallengeMethod: null,
+};
+
+/** The first-party fields of a `native_backend` client with `pkce_required` as given. */
+function nativeBackend(pkceRequired: boolean) {
+  return {
+    firstPartyProfile: 'native_backend',
+    firstPartyPolicy: {
+      flows: ['login'],
+      email_code_after_password: false,
+      pkce_required: pkceRequired,
+    },
+    tokenEndpointAuthMethod: 'private_key_jwt',
+    grantTypes: ['authorization_code', 'refresh_token'],
+    developerId: null,
+    isAgent: false,
+    dynamicRegisteredAt: null,
+    metadata: null,
+  };
+}
+
 /** A pg unique violation, wrapped the way drizzle-orm wraps driver errors. */
 function uniqueViolation(): Error {
   return Object.assign(new Error('Failed query'), {
@@ -71,7 +118,8 @@ function transactionHandle(): AuthorizationCodeTransaction {
  */
 function stub(
   create: CreateCode = vi.fn<CreateCode>(async (row) => row as never),
-  recordClient: RecordClient = vi.fn<RecordClient>(async () => true)
+  recordClient: RecordClient = vi.fn<RecordClient>(async () => true),
+  findClient: FindClient = vi.fn<FindClient>(async () => nativeBackend(false) as never)
 ) {
   const tx = transactionHandle();
   const transaction = vi.fn(async (run: (inner: unknown) => Promise<unknown>) => run(tx));
@@ -79,6 +127,7 @@ function stub(
     repositories: {
       authorizationCodes: { create } as unknown as CodeRepository,
       sessions: { recordClient } as unknown as SessionRepository,
+      oauthClients: { findById: findClient } as unknown as ClientRepository,
     },
     db: { transaction },
   } as unknown as Pick<FastifyInstance, 'repositories' | 'db'>;
@@ -88,14 +137,15 @@ function stub(
     transaction,
     create: vi.mocked(create),
     recordClient: vi.mocked(recordClient),
+    findClient: vi.mocked(findClient),
   };
 }
 
-/** The row a grant writes, but for its code and its expiry. */
-function rowOf(grant: AuthorizationCodeGrant) {
+/** The row a grant of the redirect flow writes, but for its code and its expiry. */
+function rowOf(grant: BrowserAuthorizationCodeGrant) {
   const { session, ...binding } = grant;
   const sid = session !== null && 'sid' in session ? session.sid : null;
-  return { ...binding, codeChallengeMethod: 'S256', sessionId: sid };
+  return { ...binding, challengeRedirectUri: null, codeChallengeMethod: 'S256', sessionId: sid };
 }
 
 afterEach(() => {
@@ -116,6 +166,132 @@ describe('mintAuthorizationCode (ADR-017 Decision 10)', () => {
       { ...rowOf(GRANT), code, expiresAt: 1_800_000_000_000 + AUTHORIZATION_CODE_TTL_MS },
       tx,
     ]);
+  });
+
+  it('writes a challenge code with no redirect URI that lives AUTHORIZATION_CHALLENGE_CODE_TTL_MS (#664)', async () => {
+    vi.useFakeTimers({ now: 1_800_000_000_000, toFake: ['Date'] });
+    const { fastify, create, findClient, tx } = stub();
+
+    const minted = await mintAuthorizationCode(fastify, CHALLENGE_GRANT);
+
+    const { code } = minted as { code: string };
+    const { session: _session, realmId: _realmId, ...binding } = CHALLENGE_GRANT;
+    expect(create.mock.calls[0]).toEqual([
+      {
+        ...binding,
+        code,
+        redirectUri: null,
+        challengeRedirectUri: null,
+        codeChallengeMethod: 'S256',
+        sessionId: null,
+        expiresAt: 1_800_000_000_000 + AUTHORIZATION_CHALLENGE_CODE_TTL_MS,
+      },
+      tx,
+    ]);
+    expect(AUTHORIZATION_CHALLENGE_CODE_TTL_MS).toBe(60_000);
+    // A PKCE-bound code needs no word from the client's policy.
+    expect(findClient).not.toHaveBeenCalled();
+  });
+
+  it('keeps the redirect URI of a challenge request apart from the redirect flow’s (#664)', async () => {
+    const { fastify, create } = stub();
+
+    await mintAuthorizationCode(fastify, {
+      ...CHALLENGE_GRANT,
+      challengeRedirectUri: 'com.example.notes:/callback',
+    });
+
+    expect(create.mock.calls[0]?.[0]).toMatchObject({
+      issuedVia: 'authorization_challenge',
+      redirectUri: null,
+      challengeRedirectUri: 'com.example.notes:/callback',
+    });
+  });
+
+  it('writes a challenge code without PKCE for a client whose operator set pkce_required false, as its row says in the transaction (#664)', async () => {
+    const { fastify, create, findClient, tx } = stub();
+
+    const minted = await mintAuthorizationCode(fastify, PKCE_LESS_GRANT);
+
+    expect(minted).toEqual({ code: expect.any(String) });
+    expect(findClient).toHaveBeenCalledExactlyOnceWith('realm-1', 'client-row-1', tx);
+    expect(create.mock.calls[0]?.[0]).toMatchObject({
+      issuedVia: 'authorization_challenge',
+      codeChallenge: null,
+    });
+  });
+
+  it.each([
+    ['a client that keeps PKCE', nativeBackend(true)],
+    ['a client that is not first party', { ...nativeBackend(false), firstPartyProfile: null }],
+    [
+      'a client whose policy does not parse',
+      { ...nativeBackend(false), firstPartyPolicy: { pkce_required: 'no' } },
+    ],
+    ['a client the realm does not hold', undefined],
+  ])(
+    'refuses a challenge code without PKCE for %s, and writes nothing (#664)',
+    async (_label, client) => {
+      const sessionCreate = vi.fn();
+      const { fastify, create, recordClient } = stub(
+        undefined,
+        undefined,
+        vi.fn<FindClient>(async () => client as never)
+      );
+      (fastify.repositories.sessions as unknown as { create: typeof sessionCreate }).create =
+        sessionCreate;
+
+      await expect(
+        mintAuthorizationCode(fastify, {
+          ...PKCE_LESS_GRANT,
+          session: {
+            realmId: 'realm-1',
+            logoutOnly: 'registration',
+            expiresAt: 1_700_086_400_000,
+            ipAddress: null,
+            userAgent: null,
+          },
+        })
+      ).rejects.toBeInstanceOf(PkceChallengeRequiredError);
+      expect(sessionCreate).not.toHaveBeenCalled();
+      expect(recordClient).not.toHaveBeenCalled();
+      expect(create).not.toHaveBeenCalled();
+    }
+  );
+
+  it.each([
+    [
+      'a challenge without its method',
+      { codeChallenge: S256_CHALLENGE, codeChallengeMethod: null },
+    ],
+    ['a method without its challenge', { codeChallenge: null, codeChallengeMethod: 'S256' }],
+    ['a short challenge', { codeChallenge: S256_CHALLENGE.slice(0, 42) }],
+    ['the plain method', { codeChallengeMethod: 'plain' }],
+  ])(
+    'refuses a challenge code with %s, whatever the client’s policy (#664)',
+    async (_label, override) => {
+      const { fastify, create, findClient } = stub();
+
+      await expect(
+        mintAuthorizationCode(fastify, { ...CHALLENGE_GRANT, ...override })
+      ).rejects.toBeInstanceOf(PkceChallengeRequiredError);
+      expect(findClient).not.toHaveBeenCalled();
+      expect(create).not.toHaveBeenCalled();
+    }
+  );
+
+  it('refuses a code of the redirect flow without PKCE, even for a client that waives it (#664)', async () => {
+    const { fastify, create, findClient } = stub();
+
+    await expect(
+      mintAuthorizationCode(fastify, {
+        ...GRANT,
+        codeChallenge: null,
+        codeChallengeMethod: null,
+      } as unknown as AuthorizationCodeGrant)
+    ).rejects.toBeInstanceOf(PkceChallengeRequiredError);
+    expect(findClient).not.toHaveBeenCalled();
+    expect(create).not.toHaveBeenCalled();
   });
 
   it('writes whether the approval was remembered, as the grant says (#916)', async () => {
@@ -383,6 +559,23 @@ describe('mintAuthorizationCode (ADR-017 Decision 10)', () => {
 
     await expect(mintAuthorizationCode(fastify, GRANT)).rejects.toThrow('connection lost');
     expect(create).toHaveBeenCalledOnce();
+  });
+});
+
+describe('waivesPkce (ADR-017 Decision 2, question 11)', () => {
+  it('holds only for a native_backend client whose policy says pkce_required false', () => {
+    expect(waivesPkce(nativeBackend(false))).toBe(true);
+    expect(waivesPkce(nativeBackend(true))).toBe(false);
+    // The policy's default keeps PKCE.
+    expect(waivesPkce({ ...nativeBackend(false), firstPartyPolicy: {} })).toBe(false);
+    expect(
+      waivesPkce({
+        ...nativeBackend(false),
+        firstPartyProfile: 'web_redirect',
+        firstPartyPolicy: null,
+      })
+    ).toBe(false);
+    expect(waivesPkce({ ...nativeBackend(false), tokenEndpointAuthMethod: 'none' })).toBe(false);
   });
 });
 
