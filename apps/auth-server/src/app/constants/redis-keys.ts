@@ -308,4 +308,44 @@ export const REDIS_KEYS = {
    */
   ACCOUNT_TOTP_ENROLMENT: (realmId: string, userId: string) =>
     `account-totp-enrolment:${realmId}:${userId}`,
+  /**
+   * The state of one round of a first-party sign-in at the authorization
+   * challenge endpoint (#647, ADR-017 Decision 6), as JSON, under the realm
+   * and the SHA-256 (hex) of the round's `auth_session` handle: the handle
+   * itself is stored nowhere. Written with `SET … PXAT` at the transaction's
+   * absolute expiry when the handle is bound, and taken with `GETDEL` by the
+   * round that presents it, so a handle is answered once.
+   */
+  AUTH_SESSION: (realmId: string, handleHash: string) => `auth-session:${realmId}:${handleHash}`,
+  /**
+   * What one `auth_session` handle was bound to (#647): its transaction and
+   * its client, as JSON, under the same components as
+   * {@link REDIS_KEYS.AUTH_SESSION}. Written with the state and kept until
+   * the transaction's absolute expiry, after the state is taken: the burn
+   * marker, so a handle presented again is told from one never issued, and
+   * the client binding, read before the state is taken so another client's
+   * request never takes it.
+   */
+  AUTH_SESSION_HANDLE: (realmId: string, handleHash: string) =>
+    `auth-session-handle:${realmId}:${handleHash}`,
+  /**
+   * One live `auth_session` transaction (#647): the hash of its current
+   * handle and the user it signs in, once known, as JSON. Written at round 0
+   * with `SET … NX PXAT` at the absolute expiry, replaced with `SET … XX` by
+   * every round that binds a new handle, and deleted when the transaction
+   * ends: its code, a replay, a reset, a spent budget. A round whose
+   * transaction is gone binds no handle and issues no code. The transaction
+   * id is a UUID the server mints, never sent to the client.
+   */
+  AUTH_SESSION_TRANSACTION: (realmId: string, transactionId: string) =>
+    `auth-session-transaction:${realmId}:${transactionId}`,
+  /**
+   * The live `auth_session` transactions of one user (#647): a sorted set of
+   * transaction ids, each scored by its absolute expiry in epoch
+   * milliseconds, so a password reset can end them all (ADR-017 Decision 8).
+   * An entry leaves it when its transaction ends; one past its expiry is
+   * pruned when the set is next written or read. Both components are UUIDs.
+   */
+  AUTH_SESSION_USER_INDEX: (realmId: string, userId: string) =>
+    `auth-session-user:${realmId}:${userId}`,
 } as const;

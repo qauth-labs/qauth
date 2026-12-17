@@ -70,6 +70,8 @@ export {
   type VerifierSigningEnvLike,
 } from './federation';
 export {
+  FIRST_PARTY_AUTH_SESSION_TTL_MAX_SECONDS,
+  FIRST_PARTY_AUTH_SESSION_TTL_MIN_SECONDS,
   type FirstPartyLoginEnv,
   firstPartyLoginEnvSchema,
   type FirstPartyLoginProblem,

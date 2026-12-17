@@ -4,7 +4,9 @@ import { vi } from 'vitest';
  * The Redis commands the interaction store (`helpers/interaction-record.ts`,
  * #592) sends, held in memory for unit tests: strings with an absolute
  * `PXAT` deadline, `GETDEL`, and the sorted set of the expiry index (`ZADD`
- * with its `NX` and `XX` flags).
+ * with its `NX` and `XX` flags). The `auth_session` store
+ * (`helpers/auth-session.ts`, #647) adds `ZREMRANGEBYSCORE` and a sorted
+ * set's `PEXPIREAT` deadline.
  *
  * `base` lends its commands to the same object, so a test can add the
  * browser-session commands (`createMemorySessionRedis`) that authentication
@@ -29,6 +31,8 @@ export interface MemoryInteractionRedis {
   del(...keys: string[]): Promise<number>;
   zadd(key: string, ...args: (string | number)[]): Promise<number>;
   zrem(key: string, member: string): Promise<number>;
+  zremrangebyscore(key: string, min: string | number, max: string | number): Promise<number>;
+  pexpireat(key: string, at: number): Promise<number>;
   zrangebyscore(
     key: string,
     min: string | number,
@@ -46,7 +50,19 @@ export function createMemoryInteractionRedis<Base extends object>(
 ): MemoryInteractionRedis & Base {
   const strings = new Map<string, { value: string; deadline?: number }>();
   const sortedSets = new Map<string, Map<string, number>>();
+  /** The `PEXPIREAT` deadlines of sorted sets, by key. */
+  const setDeadlines = new Map<string, number>();
   const tick = () => Promise.resolve();
+
+  /** The live sorted set at `key`, dropping it once its deadline has passed. */
+  function liveSet(key: string): Map<string, number> | undefined {
+    const deadline = setDeadlines.get(key);
+    if (deadline !== undefined && deadline <= Date.now()) {
+      sortedSets.delete(key);
+      setDeadlines.delete(key);
+    }
+    return sortedSets.get(key);
+  }
 
   /** The live value of `key`, dropping it once its deadline has passed. */
   function live(key: string): string | null {
@@ -104,6 +120,7 @@ export function createMemoryInteractionRedis<Base extends object>(
       await tick();
       let removed = 0;
       for (const key of keys) {
+        setDeadlines.delete(key);
         if (strings.delete(key) || sortedSets.delete(key)) removed += 1;
       }
       return removed;
@@ -115,7 +132,7 @@ export function createMemoryInteractionRedis<Base extends object>(
         flags.add(String(args.shift()).toUpperCase());
       }
       const [score, member] = [Number(args[0]), String(args[1])];
-      const set = sortedSets.get(key) ?? new Map<string, number>();
+      const set = liveSet(key) ?? new Map<string, number>();
       const present = set.has(member);
       if ((flags.has('NX') && present) || (flags.has('XX') && !present)) return 0;
       set.set(member, score);
@@ -124,9 +141,31 @@ export function createMemoryInteractionRedis<Base extends object>(
     }),
     zrem: vi.fn(async (key: string, member: string) => {
       await tick();
-      const set = sortedSets.get(key);
+      const set = liveSet(key);
       if (set === undefined || !set.delete(member)) return 0;
       if (set.size === 0) sortedSets.delete(key);
+      return 1;
+    }),
+    zremrangebyscore: vi.fn(async (key: string, min: string | number, max: string | number) => {
+      await tick();
+      const set = liveSet(key);
+      if (set === undefined) return 0;
+      const above = min === '-inf' ? () => true : (score: number) => score >= Number(min);
+      const below = bound(max);
+      let removed = 0;
+      for (const [member, score] of [...set.entries()]) {
+        if (above(score) && below(score)) {
+          set.delete(member);
+          removed += 1;
+        }
+      }
+      if (set.size === 0) sortedSets.delete(key);
+      return removed;
+    }),
+    pexpireat: vi.fn(async (key: string, at: number) => {
+      await tick();
+      if (liveSet(key) === undefined) return 0;
+      setDeadlines.set(key, Number(at));
       return 1;
     }),
     zrangebyscore: vi.fn(
@@ -144,7 +183,7 @@ export function createMemoryInteractionRedis<Base extends object>(
         const at = upper.indexOf('LIMIT');
         const offset = at === -1 ? 0 : Number(upper[at + 1]);
         const count = at === -1 ? Infinity : Number(upper[at + 2]);
-        const sorted = [...(sortedSets.get(key) ?? new Map<string, number>()).entries()]
+        const sorted = [...(liveSet(key) ?? new Map<string, number>()).entries()]
           .filter(([, score]) => above(score) && below(score))
           .sort(([a, x], [b, y]) => x - y || a.localeCompare(b))
           .slice(offset, offset + count);

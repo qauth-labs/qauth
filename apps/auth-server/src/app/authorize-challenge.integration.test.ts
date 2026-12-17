@@ -20,6 +20,8 @@ import {
   resetE2eState,
   startE2eInfrastructure,
 } from '../testing/e2e-harness';
+import { REDIS_KEYS } from './constants';
+import { bindAuthSession, startAuthSession, takeAuthSession } from './helpers/auth-session';
 
 /**
  * THE AUTHORIZATION CHALLENGE ENDPOINT AND ITS FIRST-PARTY GATE (ADR-017,
@@ -39,6 +41,10 @@ import {
  * - A first-party backend listed in `FIRST_PARTY_BACKEND_PEERS` counts under
  *   its own cap at this endpoint, `/oauth/token` and `/oauth/revoke`; any other
  *   address keeps the routes' caps.
+ * - The `auth_session` of a later round (#647): another client's handle is
+ *   `invalid_session`, audited `client_mismatch`, and the owner's transaction
+ *   lives on; a used handle replayed by its own client ends the live
+ *   transaction, audited as a replay.
  *
  * The switch is on here because the suite runs with `NODE_ENV=test`: the
  * server refuses it at any other boot until #666.
@@ -76,6 +82,7 @@ const EVENT = {
   requestRejected: 'urn:qauth:event:authorize_challenge.request_rejected:v1-rc.0',
   clientRejected: 'urn:qauth:event:authorize_challenge.client_rejected:v1-rc.0',
   redirectedToWeb: 'urn:qauth:event:authorize_challenge.redirected_to_web:v1-rc.0',
+  sessionRejected: 'urn:qauth:event:authorize_challenge.session_rejected:v1-rc.0',
 } as const;
 
 interface EventRow {
@@ -537,6 +544,139 @@ describe('the authorization challenge endpoint (#646, real containers)', () => {
         reason: 'body_too_large',
         ipSource: 'peer',
         peerIp: '127.0.0.1',
+      });
+    });
+
+    describe('the auth_session of a later round (#647)', () => {
+      /** A second flagged native backend, whose handles are not the first one's. */
+      const SECOND_ID = 'tasks-backend';
+
+      beforeEach(async () => {
+        const realm = await server().repositories.realms.findByName(E2E_REALM_NAME);
+        if (!realm) throw new Error('default realm missing');
+        await server().repositories.oauthClients.create({
+          realmId: realm.id,
+          clientId: SECOND_ID,
+          name: 'Tasks',
+          clientSecretHash: 'unused',
+          redirectUris: [CALLBACK],
+          scopes: SCOPES,
+          grantTypes: ['authorization_code', 'refresh_token'],
+          enabled: true,
+          requirePkce: true,
+          tokenEndpointAuthMethod: 'private_key_jwt',
+          jwks: clientJwks(otherKey),
+          provisionedByOperator: true,
+        });
+        await server().dbPool.query(
+          `UPDATE oauth_clients
+              SET first_party_profile = 'native_backend', first_party_reason = 'The tasks app.',
+                  first_party_policy = '{"flows":["login"],"email_code_after_password":false,"pkce_required":true}'
+            WHERE client_id = $1`,
+          [SECOND_ID]
+        );
+      });
+
+      /** The realm's id. */
+      async function realmId(): Promise<string> {
+        const realm = await server().repositories.realms.findByName(E2E_REALM_NAME);
+        if (!realm) throw new Error('default realm missing');
+        return realm.id;
+      }
+
+      /** A transaction of `clientId`, as round 0 binds it (#665 answers it). */
+      async function liveTransaction(clientId = NATIVE_ID) {
+        return startAuthSession(server().redis, {
+          realmId: await realmId(),
+          clientId,
+          endUserIp: END_USER_IP,
+          ttlSeconds: 600,
+        });
+      }
+
+      /** Whether the transaction is live. */
+      async function isLive(transactionId: string): Promise<boolean> {
+        const key = REDIS_KEYS.AUTH_SESSION_TRANSACTION(await realmId(), transactionId);
+        return (await server().redis.get(key)) !== null;
+      }
+
+      it("answers another client's handle invalid_session, audited client_mismatch, and the owner's transaction lives on", async () => {
+        const owner = await liveTransaction();
+
+        const response = await post(ROUTE, {
+          ...(await clientAssertionFields(otherKey, SECOND_ID, audience, {
+            extra: { qauth_end_user_ip: ASSERTED_IP },
+          })),
+          auth_session: owner.handle,
+        });
+
+        expectAnswer(response, 400, 'invalid_session');
+        expect(response.json()).toEqual({ error: 'invalid_session', iss: issuer });
+        const [event, ...more] = await events(EVENT.sessionRejected);
+        expect(more).toEqual([]);
+        expect(event.client_id).toBe(SECOND_ID);
+        expect(event.request_ip).toBe(END_USER_IP);
+        expect(event.data).toEqual({
+          reason: 'client_mismatch',
+          transactionId: owner.state.transactionId,
+          ipSource: 'asserted',
+          peerIp: '127.0.0.1',
+        });
+        expect(JSON.stringify(event.data)).not.toContain(owner.handle);
+        expect(await isLive(owner.state.transactionId)).toBe(true);
+
+        // The owner's round takes the same handle: the endpoint, which drives
+        // no sign-in yet (#665), ends the transaction there and sends the app
+        // to the browser.
+        const own = await post(ROUTE, { ...(await asNative()), auth_session: owner.handle });
+        expectAnswer(own, 403, 'redirect_to_web');
+        expect(await isLive(owner.state.transactionId)).toBe(false);
+      });
+
+      it('ends the live transaction when its own client replays a used handle, audited as a replay', async () => {
+        const owner = await liveTransaction();
+        // Round 1 took the handle and bound the next one.
+        const round = await takeAuthSession(
+          server().redis,
+          {
+            realmId: await realmId(),
+            clientId: NATIVE_ID,
+            handle: owner.handle,
+            endUserIp: END_USER_IP,
+          },
+          server().log
+        );
+        if (!round.taken) throw new Error('expected the handle to be taken');
+        const next = await bindAuthSession(server().redis, round.state);
+        if (next === null) throw new Error('expected a next handle');
+
+        const replayed = await post(ROUTE, { ...(await asNative()), auth_session: owner.handle });
+
+        expectAnswer(replayed, 400, 'invalid_session');
+        expect(await isLive(owner.state.transactionId)).toBe(false);
+        // The current handle went with the transaction: no replay alarm now.
+        const current = await post(ROUTE, { ...(await asNative()), auth_session: next });
+        expectAnswer(current, 400, 'invalid_session');
+        // One replay, then the end it left: the order of the rows is not read.
+        expect(
+          (await events(EVENT.sessionRejected)).map((row) => row.data['reason']).sort()
+        ).toEqual(['ended', 'replay']);
+        expect(await events(EVENT.redirectedToWeb)).toEqual([]);
+      });
+
+      it('answers a handle QAuth never issued invalid_session, and a malformed one invalid_request', async () => {
+        const unknown = await post(ROUTE, {
+          ...(await asNative()),
+          // The shape of a handle (43 base64url characters), never issued.
+          auth_session: 'u'.repeat(43),
+        });
+        expectAnswer(unknown, 400, 'invalid_session');
+        expect((await events(EVENT.sessionRejected)).map((row) => row.data['reason'])).toEqual([
+          'unknown',
+        ]);
+
+        const malformed = await post(ROUTE, { ...(await asNative()), auth_session: 'short' });
+        expectAnswer(malformed, 400, 'invalid_request');
       });
     });
   });

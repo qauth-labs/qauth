@@ -1,5 +1,9 @@
 import { normalizeIP } from '@fastify/rate-limit';
-import { InvalidRequestError, UnauthorizedClientError } from '@qauth-labs/shared-errors';
+import {
+  InvalidRequestError,
+  TemporarilyUnavailableError,
+  UnauthorizedClientError,
+} from '@qauth-labs/shared-errors';
 import { stepUrn } from '@qauth-labs/shared-interaction-contract';
 import { type FirstPartyFlow, resolveFirstPartyProfile } from '@qauth-labs/shared-validation';
 import type { FastifyError, FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
@@ -9,6 +13,12 @@ import { z } from 'zod';
 
 import { env } from '../../../config/env';
 import { MIN_RESPONSE_TIME_MS } from '../../constants';
+import {
+  AUTH_SESSION_HANDLE_PATTERN,
+  endAuthSession,
+  markAuthSessionRound,
+  takeAuthSession,
+} from '../../helpers/auth-session';
 import { isCimdClientId } from '../../helpers/cimd';
 import { readAssertionSubject } from '../../helpers/client-assertion';
 import {
@@ -69,15 +79,28 @@ import { clientAuthenticationFields } from '../../schemas/oauth';
  *    `qauth_end_user_ip` (Decision 7): required, canonicalised, and outside
  *    `development` refused when no end user connects from it across the
  *    internet. A failure is 400 `invalid_request`, audited.
- * 6. Until the endpoint drives the sign-in engine (#665), every request that
+ * 6. The `auth_session` of a later round (Decision 6, #647), when the
+ *    request presents one: it is taken once, only by the client it is bound
+ *    to (`helpers/auth-session.ts`). A handle QAuth does not hold, one bound
+ *    to another client (whose transaction lives on), one used already (a
+ *    replay while its transaction is live, which ends the transaction) and
+ *    one whose transaction ended or spent its rounds are 400
+ *    `invalid_session`, audited by reason. A round from another end-user
+ *    address than the round before is audited, and goes on. A failure of
+ *    the store is 503 `temporarily_unavailable`, audited (Decision 7, fail
+ *    closed).
+ * 7. Until the endpoint drives the sign-in engine (#665), every request that
  *    passes is answered 403 `redirect_to_web`: FiPA's own continuation, so
- *    the app continues in a browser on the redirect flow.
+ *    the app continues in a browser on the redirect flow, and a transaction
+ *    whose handle the request presented ends there.
  *
  * Every answer carries `iss` and `Cache-Control: no-store`, sets no cookie
- * and sends no `error_description` (Decision 3); the route sends no CORS
- * headers, and a preflight to it is answered as an unknown route. A listed
- * first-party backend (`FIRST_PARTY_BACKEND_PEERS`) counts under its own
- * per-minute cap here instead of the route's.
+ * and sends no `error_description` (Decision 3); only a 403
+ * `insufficient_authorization` and a 429 may carry an `auth_session`
+ * (Decision 6). The route sends no CORS headers, and a preflight to it is
+ * answered as an unknown route. A listed first-party backend
+ * (`FIRST_PARTY_BACKEND_PEERS`) counts under its own per-minute cap here
+ * instead of the route's.
  */
 
 /** The largest body the endpoint reads (ADR-017 Decision 3, #646). */
@@ -100,8 +123,30 @@ const FORM_MEDIA_TYPE = 'application/x-www-form-urlencoded';
 /** The step that selects the reset path (ADR-017 Decision 8). */
 const PASSWORD_RESET_STEP = stepUrn('password_reset');
 
-/** The `step` label of a request that starts a transaction: the only one served yet. */
+/** The `step` label of a request that starts a transaction. */
 const INITIAL_STEP = 'initial';
+
+/**
+ * The `step` label of a request that presents an `auth_session`: a later
+ * round of a transaction, whose step the endpoint does not read yet (#665).
+ */
+const CONTINUED_STEP = 'continued';
+
+/**
+ * The `Retry-After` of a round refused because the `auth_session` store
+ * failed (ADR-017 Decision 7, fail closed), as the sign-in engine's.
+ */
+const SESSION_STORE_RETRY_SECONDS = 5;
+
+/**
+ * The answers that may carry an `auth_session` (ADR-017 Decision 6): the
+ * next step or a rejected answer (403 `insufficient_authorization`), and a
+ * throttled round whose transaction may go on (429). Every other answer,
+ * the code's 200 above all (FiPA §5.2.1), is sent without one.
+ */
+function mayCarryAuthSession(statusCode: number, error: unknown): boolean {
+  return statusCode === 429 || (statusCode === 403 && error === 'insufficient_authorization');
+}
 
 /** The longest value of any parameter the endpoint does not read yet. */
 const PARAMETER_MAX_LENGTH = AUTHORIZE_CHALLENGE_BODY_LIMIT;
@@ -127,6 +172,10 @@ export const authorizeChallengeBodySchema = z
       .meta({
         description: `The step this request answers or selects. \`${PASSWORD_RESET_STEP}\` starts the reset flow, which the client must list.`,
       }),
+    auth_session: z.string().regex(AUTH_SESSION_HANDLE_PATTERN).optional().meta({
+      description:
+        'The handle the previous round answered with (FiPA §5.3.1), exactly 43 base64url characters: good for one round, for the client it was issued to, until its transaction ends.',
+    }),
   })
   .catchall(z.string().max(PARAMETER_MAX_LENGTH));
 
@@ -146,7 +195,8 @@ type RequestRefusalReason =
   | 'repeated_parameter'
   | EdgeRefusalReason
   | 'client_authentication_failed'
-  | EndUserIpRefusal;
+  | EndUserIpRefusal
+  | 'session_store_unavailable';
 
 /** Why the first-party gate refuses an authenticated client. */
 type ClientRefusalReason =
@@ -231,6 +281,12 @@ export function repeatedParameters(body: unknown): string[] {
     .map(([name]) => name);
 }
 
+/** Whether the request's body presents an `auth_session`: a later round of a transaction. */
+function hasAuthSession(request: FastifyRequest): boolean {
+  const body = request.body;
+  return typeof body === 'object' && body !== null && 'auth_session' in body;
+}
+
 /** The realm's issuer identifier, as discovery publishes it, or `undefined` with no realm. */
 function issuerOf(request: FastifyRequest): string | undefined {
   const realm = request.realm;
@@ -266,8 +322,16 @@ async function authorizeChallengeWire(
   }
   if (typeof body !== 'object' || body === null || Array.isArray(body)) return payload;
   const record = body as Record<string, unknown>;
-  if (typeof record['error'] !== 'string') return payload;
-  const { error_description: _description, ...rest } = record;
+  const { auth_session: handle, ...unbound } = record;
+  // A handle only on the answers of ADR-017 Decision 6, whatever wrote it.
+  const sent =
+    handle === undefined || mayCarryAuthSession(reply.statusCode, record['error'])
+      ? record
+      : unbound;
+  if (typeof sent['error'] !== 'string') {
+    return sent === record ? payload : JSON.stringify(sent);
+  }
+  const { error_description: _description, ...rest } = sent;
   const issuer = issuerOf(request);
   return JSON.stringify(issuer === undefined ? rest : { ...rest, iss: issuer });
 }
@@ -280,9 +344,12 @@ export default async function (fastify: FastifyInstance) {
     return;
   }
 
-  /** Count one answer of the endpoint. */
-  const count = (outcome: string) =>
-    fastify.metrics.firstPartySteps.inc({ step: INITIAL_STEP, outcome });
+  /** Count one answer of the endpoint, by whether the request presented an `auth_session`. */
+  const count = (request: FastifyRequest, outcome: string) =>
+    fastify.metrics.firstPartySteps.inc({
+      step: hasAuthSession(request) ? CONTINUED_STEP : INITIAL_STEP,
+      outcome,
+    });
 
   /**
    * The errors the route audited before it threw them, so the `onError` hook
@@ -313,7 +380,7 @@ export default async function (fastify: FastifyInstance) {
         ...(options.endUserIp === undefined ? {} : { ip: options.endUserIp }),
       }
     );
-    count(code);
+    count(request, code);
   };
 
   /**
@@ -370,7 +437,7 @@ export default async function (fastify: FastifyInstance) {
           : { actor: 'client' as const }),
       }
     );
-    count('unauthorized_client');
+    count(request, 'unauthorized_client');
     const refused = new UnauthorizedClientError();
     audited.add(refused);
     throw refused;
@@ -535,7 +602,91 @@ export default async function (fastify: FastifyInstance) {
         });
       }
 
-      // 6. No sign-in engine behind the endpoint yet (#665): continue in a
+      // 6. The auth_session of a later round (ADR-017 Decision 6): taken
+      //    once, by the client it is bound to.
+      if (body.auth_session !== undefined) {
+        const audited = { realmId: realm.id, clientId: client.clientId, actor: 'client' as const };
+        const addresses = { ipSource: 'asserted' as const, peerIp: peerIpOf(request) };
+        let taken: Awaited<ReturnType<typeof takeAuthSession>>;
+        try {
+          taken = await takeAuthSession(
+            fastify.redis,
+            {
+              realmId: realm.id,
+              clientId: client.clientId,
+              handle: body.auth_session,
+              endUserIp: endUser.ip,
+            },
+            request.log
+          );
+        } catch (err) {
+          // Fail closed (ADR-017 Decision 7): no round runs on a session
+          // the store cannot answer for.
+          request.log.error({ err }, 'The auth_session store failed');
+          return refuseRequest(
+            request,
+            realm,
+            'session_store_unavailable',
+            new TemporarilyUnavailableError(SESSION_STORE_RETRY_SECONDS, {
+              reason: 'session_store_unavailable',
+            }),
+            { clientId: client.clientId, endUserIp: endUser.ip }
+          );
+        }
+        if (!taken.taken) {
+          await emitUserEvent(
+            request,
+            'urn:qauth:event:authorize_challenge.session_rejected:v1-rc.0',
+            {
+              reason: taken.reason,
+              ...(taken.transactionId === undefined ? {} : { transactionId: taken.transactionId }),
+              ...addresses,
+            },
+            { ...audited, ip: endUser.ip }
+          );
+          count(request, 'invalid_session');
+          return reply
+            .code(400)
+            .send({ error: 'invalid_session', iss: resolveIssuerIdentifier(realmIssuer(realm)) });
+        }
+        const { state } = taken;
+        markAuthSessionRound(request, state.transactionId);
+        // A risk signal, never a refusal (ADR-017 Decision 6).
+        if (taken.previousEndUserIp !== undefined) {
+          await emitUserEvent(
+            request,
+            'urn:qauth:event:authorize_challenge.end_user_ip_changed:v1-rc.0',
+            {
+              transactionId: state.transactionId,
+              previousIp: taken.previousEndUserIp,
+              changes: state.ipChanges,
+              ...addresses,
+            },
+            { ...audited, ip: endUser.ip }
+          );
+        }
+        // No sign-in engine behind the endpoint yet (#665): the transaction
+        // cannot go on here, so it ends, and the app continues in a browser.
+        // A store that cannot end it refuses the round (ADR-017 Decision 7);
+        // its handle is spent either way, and can only be replayed, which
+        // ends it.
+        try {
+          await endAuthSession(fastify.redis, realm.id, state.transactionId, state.userId);
+        } catch (err) {
+          request.log.error({ err }, 'An auth_session transaction could not be ended');
+          return refuseRequest(
+            request,
+            realm,
+            'session_store_unavailable',
+            new TemporarilyUnavailableError(SESSION_STORE_RETRY_SECONDS, {
+              reason: 'session_store_unavailable',
+            }),
+            { clientId: client.clientId, endUserIp: endUser.ip }
+          );
+        }
+      }
+
+      // 7. No sign-in engine behind the endpoint yet (#665): continue in a
       //    browser, on the redirect flow.
       await emitUserEvent(
         request,
@@ -543,7 +694,7 @@ export default async function (fastify: FastifyInstance) {
         { flow, ipSource: 'asserted', peerIp: peerIpOf(request) },
         { realmId: realm.id, clientId: client.clientId, actor: 'client', ip: endUser.ip }
       );
-      count('redirect_to_web');
+      count(request, 'redirect_to_web');
       const issuer = resolveIssuerIdentifier(realmIssuer(realm));
       return reply.code(403).send({ error: 'redirect_to_web', iss: issuer });
     }

@@ -28,7 +28,14 @@ import {
   startE2eInfrastructure,
 } from '../testing/e2e-harness';
 import { formAnswerTarget, leavePageTarget } from '../testing/leave-page';
+import { REDIS_KEYS } from './constants';
 import { NOT_VALID_BEFORE_MARGIN_MS } from './helpers/account-validity';
+import {
+  attachAuthSessionUser,
+  bindAuthSession,
+  startAuthSession,
+  takeAuthSession,
+} from './helpers/auth-session';
 
 /**
  * THE OWNER'S PASSWORD RESET INSIDE THE ENGINE, AND THE SESSION EPOCH (#642;
@@ -527,6 +534,33 @@ describe('the password reset and the session epoch (#642, real containers)', () 
     );
     const signedInEvents = await eventsOf('user.signed_in', userId);
     const oldHash = (await passwordOf(OWNER_EMAIL)).credential_data['password_hash'];
+    // A first-party sign-in of the account in progress at the authorization
+    // challenge endpoint (#647): its user known, its next handle bound.
+    const native = await startAuthSession(server().redis, {
+      realmId,
+      clientId: 'notes-backend',
+      endUserIp: '198.51.100.23',
+      ttlSeconds: 600,
+    });
+    const nativeRound = await takeAuthSession(
+      server().redis,
+      {
+        realmId,
+        clientId: 'notes-backend',
+        handle: native.handle,
+        endUserIp: '198.51.100.23',
+      },
+      server().log
+    );
+    if (!nativeRound.taken) throw new Error('expected the handle to be taken');
+    const nativeAttached = await attachAuthSessionUser(server().redis, nativeRound.state, userId);
+    if (nativeAttached === null) throw new Error('expected the user to attach');
+    expect(await bindAuthSession(server().redis, nativeAttached)).not.toBeNull();
+    const nativeTransaction = REDIS_KEYS.AUTH_SESSION_TRANSACTION(
+      realmId,
+      native.state.transactionId
+    );
+    expect(await server().redis.get(nativeTransaction)).not.toBeNull();
     mails.clear();
 
     // The reset: the password step's alternative, the mailed code, a new password.
@@ -614,6 +648,8 @@ describe('the password reset and the session epoch (#642, real containers)', () 
     expect(ended).toEqual([{ revoked_reason: 'reset' }]);
     const again = interactionIdOf(await authorize(before.jar));
     expect((await read(again)).step).toBe(IDENTIFIER);
+    // The first-party sign-in in progress ended with it.
+    expect(await server().redis.get(nativeTransaction)).toBeNull();
     // The epoch advanced once.
     expect(
       await query('SELECT epoch FROM user_session_epochs WHERE user_id = $1', [userId])

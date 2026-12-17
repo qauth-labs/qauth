@@ -7,6 +7,14 @@ import { parsePeerAddressList } from './rate-limit';
  * endpoint, and the backend peers it lets through at their own rate (#646).
  */
 
+/**
+ * The bounds of `FIRST_PARTY_AUTH_SESSION_TTL`, in seconds. The auth server's
+ * `auth_session` store refuses a lifetime outside them, and keeps its per-user
+ * index the longest one past its newest entry.
+ */
+export const FIRST_PARTY_AUTH_SESSION_TTL_MIN_SECONDS = 60;
+export const FIRST_PARTY_AUTH_SESSION_TTL_MAX_SECONDS = 900;
+
 /** Same parsing as `SSF_TRANSMITTER_ENABLED`: `'true'` / `'false'`, blank is unset. */
 function strictBoolean(defaultValue: boolean) {
   return z
@@ -65,6 +73,20 @@ export const firstPartyLoginEnvSchema = z.object({
     (value) => (typeof value === 'string' && value.trim() === '' ? undefined : value),
     z.coerce.number().int().min(1).optional()
   ),
+
+  /**
+   * How long one `auth_session` transaction of the authorization challenge
+   * endpoint lives, in seconds (ADR-017 Decision 6, #647): the rounds of one
+   * native sign-in, linked by a handle that changes every round. Absolute,
+   * counted from round 0; a round never extends it. Default 600 (10
+   * minutes), at least 60, at most 900.
+   */
+  FIRST_PARTY_AUTH_SESSION_TTL: z.coerce
+    .number()
+    .int()
+    .min(FIRST_PARTY_AUTH_SESSION_TTL_MIN_SECONDS)
+    .max(FIRST_PARTY_AUTH_SESSION_TTL_MAX_SECONDS)
+    .default(600),
 });
 
 /** First-party login environment configuration type. */
