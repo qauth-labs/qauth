@@ -253,6 +253,13 @@ export const FEATURE_STATUS: FeatureStatus[] = [
       'OpenID Connect Back-Channel Logout 1.0: a client registers `backchannel_logout_uri` (an `https` URI on public addresses), and whenever a session ends, by any path, each client it served gets a signed `logout+jwt` logout token at that URI. The token is queued in the transaction that ends the session and sent by the delivery role through the SSRF-safe egress client, with retries; a failed delivery never holds a sign-out back. Discovery lists `backchannel_logout_supported` and `backchannel_logout_session_supported` (#624).',
   },
   {
+    id: 'device-authorization-grant',
+    feature: 'Device authorization grant',
+    state: 'partial',
+    summary:
+      "The OAuth 2.0 device authorization grant (RFC 8628, #659) for a client on a device with no browser or no keyboard, public clients included: `POST /oauth/device_authorization` answers a device code of 256 random bits, a user code of 8 characters of `BCDFGHJKLMNPQRSTVWXZ` shown as `XXXX-XXXX`, the realm's `{issuer}/device` as the verification URI, `expires_in` (`DEVICE_CODE_LIFETIME`, 5 minutes by default) and `interval` (`DEVICE_CODE_INTERVAL`). Both codes are stored only as hashes, with the request's address, user agent and start time. The device polls the token endpoint with `urn:ietf:params:oauth:grant-type:device_code` and is told `authorization_pending`, `slow_down` (its interval 5 seconds longer from then on), `access_denied` or `expired_token`; an approval issues its tokens once, and a device code redeemed again revokes the refresh family and the access tokens it issued. The endpoint is rate-limited per address and per client. Operators set the grant through the admin API, developers in the developer portal; dynamic registration and CIMD documents cannot. Discovery lists `device_authorization_endpoint` and the grant. Open: the code-entry page at `{issuer}/device` with its phishing controls, without which no device authorization can be approved yet (#660), and the ceremony app's code-entry and confirmation screens (#661).",
+  },
+  {
     id: 'signed-webhooks',
     feature: 'Signed webhooks',
     state: 'shipped',

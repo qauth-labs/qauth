@@ -35,6 +35,7 @@ OIDC Core / Discovery 1.0 · RFC 9700 (OAuth 2.0 Security BCP).
 | `/.well-known/jwks.json`                  | GET    | Public signing keys (RFC 7517)               |
 | `/oauth/authorize`                        | GET    | Start `authorization_code` + PKCE (browser)  |
 | `/oauth/token`                            | POST   | Exchange code / refresh / client credentials |
+| `/oauth/device_authorization`             | POST   | Start the device grant (RFC 8628)            |
 | `/oauth/introspect`                       | POST   | Token introspection (RFC 7662)               |
 | `/oauth/userinfo`                         | GET    | OIDC UserInfo (Bearer)                       |
 | `/oauth/register`                         | POST   | Dynamic Client Registration (RFC 7591, open) |
@@ -58,6 +59,7 @@ curl -s http://localhost:3000/.well-known/oauth-authorization-server | jq
 | `client_credentials`                              | the `client_id` | no (RFC 6749 §4.4.3)                     | **Machine-to-machine**, no user                         |
 | `urn:ietf:params:oauth:grant-type:token-exchange` | the end user    | no                                       | **Agent delegation** on behalf of a user (RFC 8693)     |
 | `urn:ietf:params:oauth:grant-type:jwt-bearer`     | the end user    | no                                       | **ID-JAG** — enterprise-managed authorization (ADR-011) |
+| `urn:ietf:params:oauth:grant-type:device_code`    | the end user    | `refresh_token` grant + stored consent ¹ | A **device** with no browser or keyboard (RFC 8628)     |
 
 ¹ Only to a client whose `grant_types` list `refresh_token`, and only under
 a stored consent that covers the grant (see the
@@ -762,6 +764,79 @@ curl -s -X POST http://localhost:3000/oauth/token \
 - Provision such clients with the seed script (it lets you set `scopes` and
   `audience` explicitly) — see the
   [MCP Quickstart, Option B](/integrate/mcp-quickstart/#option-b--verify-the-handshake-with-curl-no-browser).
+
+---
+
+## Device Authorization Grant (RFC 8628)
+
+For a client on a device that has no browser, or no keyboard to type a
+password with: a TV, a console, a CLI on a remote host. The device shows the
+person a short code; the person enters it on their phone or computer, signs in
+and approves; the device polls the token endpoint until they have.
+
+> **The approving side ships with #660.** The code-entry page at
+> `{issuer}/device` is not built yet, so a device authorization can be started
+> and polled, but not approved.
+
+The client needs the `urn:ietf:params:oauth:grant-type:device_code` grant: an
+operator sets it through the admin API, a developer in the developer portal.
+Public clients may hold it (RFC 8628 §3.1); dynamic registration and CIMD
+documents cannot. A client that holds it with `refresh_token` needs no
+redirect URI.
+
+**1. Start a device authorization.** The client authenticates as at the token
+endpoint; a public client sends its `client_id` alone.
+
+```bash
+curl -s -X POST http://localhost:3000/oauth/device_authorization \
+  -H 'Content-Type: application/x-www-form-urlencoded' \
+  -d client_id=CLIENT_ID \
+  -d scope='openid profile' | jq
+```
+
+```json
+{
+  "device_code": "GmRhmhcxhwAzkoEqiMEg_DnyEysNkuNhszIySk9eSAs",
+  "user_code": "WDJB-MJHT",
+  "verification_uri": "http://localhost:3000/device",
+  "verification_uri_complete": "http://localhost:3000/device?user_code=WDJB-MJHT",
+  "expires_in": 300,
+  "interval": 5
+}
+```
+
+Show `user_code` and `verification_uri` (or a QR code of
+`verification_uri_complete`). The user code is 8 characters of
+`BCDFGHJKLMNPQRSTVWXZ`; case, spaces and the dash do not matter when it is
+entered. Both codes expire after `expires_in` seconds (`DEVICE_CODE_LIFETIME`),
+and QAuth stores them only as hashes, with the address and user agent of the
+request, which the code-entry page shows the person.
+
+**2. Poll the token endpoint** no faster than every `interval` seconds:
+
+```bash
+curl -s -X POST http://localhost:3000/oauth/token \
+  -H 'Content-Type: application/x-www-form-urlencoded' \
+  -d grant_type=urn:ietf:params:oauth:grant-type:device_code \
+  -d device_code=DEVICE_CODE \
+  -d client_id=CLIENT_ID | jq
+```
+
+| Answer                        | Meaning                                                                 |
+| ----------------------------- | ----------------------------------------------------------------------- |
+| `400 authorization_pending`   | The person has not decided. Poll again after `interval` seconds.        |
+| `400 slow_down`               | You polled too soon. Add 5 seconds to your interval, for good.          |
+| `400 access_denied`           | The person denied the request. Stop polling.                            |
+| `400 expired_token`           | The codes expired. Start again, when the person asks to.                |
+| `400 invalid_grant`           | The device code is unknown, another client's, or used up. Stop polling. |
+| `200` with the token response | Approved: the same response as the authorization code grant's.          |
+
+The tokens come once. A device code presented again after it issued them is
+`invalid_grant`, and it revokes what it issued: the refresh family and every
+access token of it (`token.family_revoked`, reason `device_code_replay`).
+
+The endpoint is rate-limited per address (`DEVICE_AUTHORIZATION_RATE_LIMIT`)
+and per client (`DEVICE_AUTHORIZATION_CLIENT_RATE_LIMIT`).
 
 ---
 

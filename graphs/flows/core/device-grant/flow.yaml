@@ -29,12 +29,12 @@ scope:
   outOfView:
     - 'client authentication, which both endpoints run first as the token endpoint does (401 invalid_client); a
       public client sends its client_id alone'
-    - 'the per-address and per-client rate limits of the device authorization endpoint and the token endpoint''s own
-      (429), and the realm resolver (421), which answer before the flow runs'
+    - "the per-address and per-client rate limits of the device authorization endpoint and the token endpoint's own
+      (429), and the realm resolver (421), which answer before the flow runs"
     - 'a scope the client may not have, which is dropped (RFC 6749 §3.3), not refused'
-    - 'the token request''s checks shared with the authorization code grant once the device code is approved: a
-      resource outside the device authorization''s (invalid_target), a QAuth API audience the client does not list,
-      the admin issuance rules, a signing key the realm lacks; each refuses before the redemption and spends nothing'
+    - "the token request's checks shared with the authorization code grant once the device code is approved: a
+      resource outside the device authorization's (invalid_target), a QAuth API audience the client does not list,
+      the admin issuance rules, a signing key the realm lacks; each refuses before the redemption and spends nothing"
     - 'a DPoP proof (RFC 9449), which binds the access token as for every grant'
     - 'a refresh token, issued only under a stored consent that covers the grant and only to a client that holds the
       refresh grant, as for the authorization code grant'
@@ -101,7 +101,8 @@ context:
     initial: any
     say:
       usable: 'the approving account and the client may be issued tokens'
-      refused: 'the account is gone or was disabled after the approval, the client was suspended after the codes
+      refused:
+        'the account is gone or was disabled after the approval, the client was suspended after the codes
         were issued, or the agent mode was lowered'
   race:
     values: [first, second]

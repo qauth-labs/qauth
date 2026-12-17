@@ -1,0 +1,87 @@
+{
+  "specId": "rfc8628",
+  "note": "Hand-authored, partial. `quote` is verbatim from https://www.rfc-editor.org/rfc/rfc8628 with line wrapping removed and nothing else changed. The rows cover the device's side of the grant as #659 built it: the device authorization endpoint (§3.1, §3.2), the polling answers (§3.5), the discovery member (§4) and the device code's entropy (§5.2). The code-entry side (§3.3, the user code's brute forcing of §5.1, the remote phishing of §5.4) is #660's, and its rows come with it.",
+  "requirements": [
+    {
+      "id": "rfc8628-3_1-unrecognized-parameters",
+      "section": "3.1",
+      "level": "MUST",
+      "quote": "The authorization server MUST ignore unrecognized request parameters.",
+      "applies": "apps/auth-server/src/app/schemas/oauth.ts — `deviceAuthorizationRequestSchema` strips a member it does not declare.",
+      "status": "covered",
+      "evidenceMatch": "does not know"
+    },
+    {
+      "id": "rfc8628-3_1-empty-parameters",
+      "section": "3.1",
+      "level": "MUST",
+      "quote": "Parameters sent without a value MUST be treated as if they were omitted from the request.",
+      "applies": "apps/auth-server/src/app/routes/oauth/device-authorization.ts — an empty `scope` asks for no scope, as an absent one does.",
+      "status": "covered",
+      "evidenceMatch": "without a value"
+    },
+    {
+      "id": "rfc8628-3_2-device-code",
+      "section": "3.2",
+      "level": "REQUIRED",
+      "quote": "The device verification code.",
+      "applies": "POST /oauth/device_authorization — `device_code`, 32 random bytes as base64url.",
+      "status": "covered",
+      "evidenceMatch": "both codes"
+    },
+    {
+      "id": "rfc8628-3_2-user-code",
+      "section": "3.2",
+      "level": "REQUIRED",
+      "quote": "The end-user verification code.",
+      "applies": "POST /oauth/device_authorization — `user_code`, 8 characters of the base-20 consonant set as XXXX-XXXX.",
+      "status": "covered",
+      "evidenceMatch": "both codes"
+    },
+    {
+      "id": "rfc8628-3_2-verification-uri",
+      "section": "3.2",
+      "level": "REQUIRED",
+      "quote": "The end-user verification URI on the authorization server.",
+      "applies": "POST /oauth/device_authorization — `verification_uri` is the realm's `{issuer}/device`, the code-entry page of #660.",
+      "status": "covered",
+      "evidenceMatch": "verification URIs"
+    },
+    {
+      "id": "rfc8628-3_2-expires-in",
+      "section": "3.2",
+      "level": "REQUIRED",
+      "quote": "The lifetime in seconds of the \"device_code\" and \"user_code\".",
+      "applies": "POST /oauth/device_authorization — `expires_in` is DEVICE_CODE_LIFETIME, 300 seconds by default.",
+      "status": "covered",
+      "evidenceMatch": "their lifetime"
+    },
+    {
+      "id": "rfc8628-3_5-slow-down",
+      "section": "3.5",
+      "level": "MUST",
+      "quote": "A variant of \"authorization_pending\", the authorization request is still pending and polling should continue, but the interval MUST be increased by 5 seconds for this and all subsequent requests.",
+      "applies": "apps/auth-server/src/app/helpers/device-authorization.ts — `pollDeviceAuthorization` lengthens the device's interval by 5 seconds at each `slow_down` and holds it to the longer one from then on.",
+      "status": "covered",
+      "evidenceMatch": "by 5 seconds"
+    },
+    {
+      "id": "rfc8628-4-device-authorization-endpoint",
+      "section": "4",
+      "level": "OPTIONAL",
+      "quote": "URL of the authorization server's device authorization endpoint, as defined in Section 3.1.",
+      "applies": "apps/auth-server/src/app/helpers/discovery.ts — both discovery documents publish `device_authorization_endpoint` and list the device grant in `grant_types_supported`.",
+      "status": "covered",
+      "evidenceMatch": "device authorization endpoint"
+    },
+    {
+      "id": "rfc8628-5_2-device-code-entropy",
+      "section": "5.2",
+      "level": "SHOULD",
+      "quote": "As the device code is not displayed to the user and thus there are no usability considerations on the length, a very high entropy code SHOULD be used.",
+      "applies": "apps/auth-server/src/app/helpers/device-authorization.ts — the device code is 256 bits from the CSPRNG; only its SHA-256 is stored.",
+      "status": "covered",
+      "evidenceMatch": "CSPRNG"
+    }
+  ]
+}

@@ -48,6 +48,22 @@ describe('[POST /oauth/device_authorization] RFC 8628 §3.1 — the device autho
     expect(body['user_code']).toMatch(/^[BCDFGHJKLMNPQRSTVWXZ]{4}-[BCDFGHJKLMNPQRSTVWXZ]{4}$/);
   });
 
+  it('ignores a parameter it does not know (§3.1)', async () => {
+    const response = await call('POST /oauth/device_authorization', {
+      headers: { authorization: basicAuthorization(confidentialClient()) },
+      form: { scope: 'openid', wire_suite_unknown_parameter: 'ignored' },
+    });
+    expect(response.status, await response.text()).toBe(200);
+  });
+
+  it('treats a scope sent without a value as omitted (§3.1)', async () => {
+    const response = await call('POST /oauth/device_authorization', {
+      headers: { authorization: basicAuthorization(confidentialClient()) },
+      form: { scope: '' },
+    });
+    expect(response.status, await response.text()).toBe(200);
+  });
+
   it('refuses a client that does not authenticate with 401 invalid_client (§3.1)', async () => {
     const client = confidentialClient();
     await expectOAuthError(
