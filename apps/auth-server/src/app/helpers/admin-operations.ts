@@ -97,6 +97,7 @@ import { ROLE_GROUP_OPERATION_DEFINITIONS } from '../admin/roles-groups/operatio
 import { SECRET_OPERATION_DEFINITIONS } from '../admin/secrets/operations';
 import { isSecretMemberPattern } from '../admin/secrets/secret-members';
 import { SERVER_INFO_OPERATION_DEFINITIONS } from '../admin/server-info/operations';
+import { ACCOUNT_DATA_OPERATION_DEFINITIONS } from '../admin/users/account-data-operations';
 import { ACCOUNT_OPERATION_DEFINITIONS } from '../admin/users/account-operations';
 import { CREDENTIAL_OPERATION_DEFINITIONS } from '../admin/users/credential-operations';
 import { ID_JAG_SUBJECT_OPERATION_DEFINITIONS } from '../admin/users/id-jag-subject-operations';
@@ -1162,6 +1163,7 @@ export const ADMIN_OPERATIONS: readonly AdminOperation[] = Object.freeze(
     ...ACCOUNT_OPERATION_DEFINITIONS,
     ...CREDENTIAL_OPERATION_DEFINITIONS,
     ...ID_JAG_SUBJECT_OPERATION_DEFINITIONS,
+    ...ACCOUNT_DATA_OPERATION_DEFINITIONS,
     ...CLIENT_OPERATION_DEFINITIONS,
     ...RESOURCE_SERVER_OPERATION_DEFINITIONS,
     ...ROLE_GROUP_OPERATION_DEFINITIONS,

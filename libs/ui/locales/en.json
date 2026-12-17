@@ -3663,6 +3663,18 @@
     "message": "Credentials",
     "description": "The tab of an account's page with how it signs in and recovers, and the changes of each (#682)."
   },
+  "admin.users.tab.sessions": {
+    "message": "Sessions",
+    "description": "The tab of an account's page with its live sessions, the end of one and the sign-out everywhere (#699)."
+  },
+  "admin.users.tab.consents": {
+    "message": "Consents",
+    "description": "The tab of an account's page with the apps it consented to, and the revocation of one (#699)."
+  },
+  "admin.users.tab.linked-accounts": {
+    "message": "Linked accounts",
+    "description": "The tab of an account's page with its upstream identity providers and wallets, read only (#699)."
+  },
   "admin.users.tab.roles": {
     "message": "Roles",
     "description": "The tab of an account's page with every role it holds, directly or through a group, and the assignment and removal of its direct roles (#683)."
@@ -4034,6 +4046,302 @@
   "admin.users.done.group-left": {
     "message": "The account was taken out of the group.",
     "description": "Said once the account was taken out of a group."
+  },
+  "admin.users.done.session-ended": {
+    "message": "The session was ended.",
+    "description": "Said once one session of the account was ended (#699)."
+  },
+  "admin.users.done.signed-out": {
+    "message": "The account was signed out everywhere.",
+    "description": "Said once every session and refresh token of the account was ended (#699)."
+  },
+  "admin.users.done.consent-revoked": {
+    "message": "The consent was revoked.",
+    "description": "Said once one of the account's consents was revoked (#699)."
+  },
+  "admin.users.sessions.heading": {
+    "message": "Sessions",
+    "description": "The heading of an account's Sessions tab (#699)."
+  },
+  "admin.users.sessions.body": {
+    "message": "The account's live sessions, most recently used first. Ending one signs the person out of it and of the apps it signed in to; each app with a back-channel logout address is told.",
+    "description": "What the Sessions tab of an account's page shows, and what ending a session does (#699)."
+  },
+  "admin.users.sessions.none": {
+    "message": "The account has no live session.",
+    "description": "Shown on the Sessions tab when the account has no live session (#699)."
+  },
+  "admin.users.sessions.refused": {
+    "message": "Your role does not let you see this account's sessions.",
+    "description": "Shown when the admin API refuses an account's sessions to the signed-in admin (#699)."
+  },
+  "admin.users.sessions.kind.browser": {
+    "message": "Browser sign-in",
+    "description": "A session a person's sign-in in a browser opened (#699)."
+  },
+  "admin.users.sessions.kind.registration": {
+    "message": "Sign-up (logout only)",
+    "description": "A session a registration left, which signs nothing in and serves only the logout (#699)."
+  },
+  "admin.users.sessions.kind.reset": {
+    "message": "Password reset (logout only)",
+    "description": "A session a password reset left, which signs nothing in and serves only the logout (#699)."
+  },
+  "admin.users.sessions.signed-in": {
+    "message": "Signed in {time}",
+    "description": "When the person signed in for this session. {time} is a date and time in UTC (#699)."
+  },
+  "admin.users.sessions.signed-in-with": {
+    "message": "Signed in {time} with {methods}",
+    "description": "When and how the person signed in for this session. {time} is a date and time in UTC; {methods} lists the authentication methods, such as pwd, otp (#699)."
+  },
+  "admin.users.sessions.used": {
+    "message": "Last used {used}, ends by {ends}",
+    "description": "When the session was last used, and when it ends at the latest. Both are dates and times in UTC (#699)."
+  },
+  "admin.users.sessions.address": {
+    "message": "Address: {address}",
+    "description": "The client address the sign-in came from (#699)."
+  },
+  "admin.users.sessions.agent": {
+    "message": "Browser: {agent}",
+    "description": "The User-Agent of the browser the sign-in came from, as it sent it (#699)."
+  },
+  "admin.users.sessions.id": {
+    "message": "Session ID: {sid}",
+    "description": "The session's identifier, its sid (#699)."
+  },
+  "admin.users.sessions.clients": {
+    "message": "Apps it signed in to:",
+    "description": "Introduces the apps a session signed the person in to (#699)."
+  },
+  "admin.users.sessions.no-clients": {
+    "message": "It signed in to no app yet.",
+    "description": "Said of a session that signed the person in to no app (#699)."
+  },
+  "admin.users.sessions.client-since": {
+    "message": "Since {time}",
+    "description": "When the session first signed the person in to this app. {time} is a date and time in UTC (#699)."
+  },
+  "admin.users.sessions.summary": {
+    "message": "{kind}, signed in {time}",
+    "description": "A session in one line, in the diff of its end. {kind} is its kind, such as Browser sign-in; {time} a date and time in UTC (#699)."
+  },
+  "admin.users.sessions.field": {
+    "message": "Session",
+    "description": "The field of the diff that ends one session (#699)."
+  },
+  "admin.users.sessions.end": {
+    "message": "End session",
+    "description": "The button that ends one session of the account (#699)."
+  },
+  "admin.users.sessions.end-label": {
+    "message": "End session signed in {time}",
+    "description": "The accessible name of the button that ends one session. {time} is when it signed in, a date and time in UTC (#699)."
+  },
+  "admin.users.sessions.end-confirm-title": {
+    "message": "End this session?",
+    "description": "The title of the confirmation before a session's end (#699)."
+  },
+  "admin.users.sessions.end-effect": {
+    "message": "The person is signed out of this session and of the apps it signed in to; each app with a back-channel logout address is told. The refresh tokens this sign-in opened are revoked. The account's other sessions stay.",
+    "description": "What ending one session does, in its confirmation and above its diff (#699)."
+  },
+  "admin.users.sessions.end-confirm": {
+    "message": "End session",
+    "description": "The button of the confirmation that opens the diff of a session's end (#699)."
+  },
+  "admin.users.sessions.end-review": {
+    "message": "Review the end of the session",
+    "description": "The heading of the diff of a session's end (#699)."
+  },
+  "admin.users.sign-out.heading": {
+    "message": "Sign out everywhere",
+    "description": "The heading of the Sessions tab's section that ends every session of the account (#699)."
+  },
+  "admin.users.sign-out.body": {
+    "message": "Ends every session of the account and revokes every refresh token it holds, on every app. The account stays enabled: the person signs in again. A security operation: it needs your passkey and an approval.",
+    "description": "What signing an account out everywhere does, and what it needs (#699)."
+  },
+  "admin.users.sign-out.open": {
+    "message": "Sign out everywhere",
+    "description": "The button that opens the confirmation of signing the account out everywhere (#699)."
+  },
+  "admin.users.sign-out.confirm-title": {
+    "message": "Sign {person} out everywhere?",
+    "description": "The title of the confirmation before an account is signed out everywhere. {person} is the account's name or address (#699)."
+  },
+  "admin.users.sign-out.effect": {
+    "message": "Every session of the account ends, and every refresh token it holds is revoked. Each app with a back-channel logout address is told. The account stays enabled, and keeps its credentials.",
+    "description": "What signing an account out everywhere does, in its confirmation and above its diff (#699)."
+  },
+  "admin.users.sign-out.confirm": {
+    "message": "Sign out everywhere",
+    "description": "The button of the confirmation that opens the diff of signing the account out everywhere (#699)."
+  },
+  "admin.users.sign-out.review": {
+    "message": "Review the sign-out everywhere",
+    "description": "The heading of the diff of signing an account out everywhere (#699)."
+  },
+  "admin.users.sign-out.field": {
+    "message": "Live sessions",
+    "description": "The field of the diff of signing an account out everywhere: how many live sessions it holds, before and after (#699)."
+  },
+  "admin.users.sign-out.every": {
+    "message": "Every one",
+    "description": "The diff's count of live sessions when the page did not read them all (#699)."
+  },
+  "admin.users.consents.heading": {
+    "message": "Consents",
+    "description": "The heading of an account's Consents tab (#699)."
+  },
+  "admin.users.consents.body": {
+    "message": "The apps the person consented to, and what each may ask for. Revoking a consent revokes the app's refresh tokens for the account; the app asks for consent again at its next sign-in.",
+    "description": "What the Consents tab of an account's page shows, and what revoking a consent does (#699)."
+  },
+  "admin.users.consents.none": {
+    "message": "The account has consented to no app.",
+    "description": "Shown on the Consents tab when the account has no active consent (#699)."
+  },
+  "admin.users.consents.refused": {
+    "message": "Your role does not let you see this account's consents.",
+    "description": "Shown when the admin API refuses an account's consents to the signed-in admin (#699)."
+  },
+  "admin.users.consents.scopes": {
+    "message": "Scopes: {scopes}",
+    "description": "The scopes a consent granted. {scopes} lists them, space-separated (#699)."
+  },
+  "admin.users.consents.resource": {
+    "message": "For {resourceUri}: {scopes}",
+    "description": "The scopes a consent granted for one resource. {resourceUri} is its URI; {scopes} lists them (#699)."
+  },
+  "admin.users.consents.granted": {
+    "message": "Given {time}",
+    "description": "When the consent was last given. {time} is a date and time in UTC (#699)."
+  },
+  "admin.users.consents.summary": {
+    "message": "{client}: {scopes}",
+    "description": "A consent in one line, in the diff of its revocation. {client} is the app as the server verified it; {scopes} lists the scopes (#699)."
+  },
+  "admin.users.consents.field": {
+    "message": "Consent",
+    "description": "The field of the diff that revokes one consent (#699)."
+  },
+  "admin.users.consents.revoke": {
+    "message": "Revoke",
+    "description": "The button that revokes one consent of the account (#699)."
+  },
+  "admin.users.consents.revoke-label": {
+    "message": "Revoke the consent to {client}",
+    "description": "The accessible name of the button that revokes one consent. {client} is the app as the server verified it (#699)."
+  },
+  "admin.users.consents.revoke-confirm-title": {
+    "message": "Revoke this consent?",
+    "description": "The title of the confirmation before a consent's revocation (#699)."
+  },
+  "admin.users.consents.revoke-effect": {
+    "message": "The app's refresh tokens for the account are revoked, and the app asks the person for consent again at its next sign-in.",
+    "description": "What revoking a consent does, in its confirmation and above its diff (#699)."
+  },
+  "admin.users.consents.revoke-confirm": {
+    "message": "Revoke consent",
+    "description": "The button of the confirmation that opens the diff of a consent's revocation (#699)."
+  },
+  "admin.users.consents.revoke-review": {
+    "message": "Review the revocation of the consent",
+    "description": "The heading of the diff of a consent's revocation (#699)."
+  },
+  "admin.users.client.unverified": {
+    "message": "Unverified app",
+    "description": "The first line of an app the server could not verify, in place of a verified address (#699)."
+  },
+  "admin.users.client.unverified-id": {
+    "message": "Unverified app {clientId}",
+    "description": "An app the server could not verify, in one line, by its client ID (#699)."
+  },
+  "admin.users.client.how.cimd": {
+    "message": "The app's details are published at this address.",
+    "description": "How the server verified an app whose metadata document it fetched (#699)."
+  },
+  "admin.users.client.how.admin-registered": {
+    "message": "Verified by the operator of this server.",
+    "description": "How the server verified an app an admin registered with its domain (#699)."
+  },
+  "admin.users.client.how.unverified": {
+    "message": "This server could not verify who runs this app.",
+    "description": "Said of an app the server could not verify (#699)."
+  },
+  "admin.users.client.shared-hosting": {
+    "message": "This address is on a shared hosting service, where anyone can publish an app.",
+    "description": "A warning on an app whose verified address is on a shared hosting service (#699)."
+  },
+  "admin.users.client.declared": {
+    "message": "Name declared by the app:",
+    "description": "Introduces the name an app declared about itself, which nothing verified (#699)."
+  },
+  "admin.users.client.new": {
+    "message": "Newly registered app.",
+    "description": "A warning on an app that registered itself recently (#699)."
+  },
+  "admin.users.client.id": {
+    "message": "Client ID: {clientId}",
+    "description": "An app's OAuth client ID (#699)."
+  },
+  "admin.users.linked.heading": {
+    "message": "Linked accounts",
+    "description": "The heading of an account's Linked accounts tab (#699)."
+  },
+  "admin.users.linked.body": {
+    "message": "The upstream identity providers and wallets the person linked to the account. Read only here: unlink one on the",
+    "description": "What the Linked accounts tab shows. A link to the Credentials tab follows it (#699)."
+  },
+  "admin.users.linked.credentials": {
+    "message": "Credentials tab.",
+    "description": "The link from the Linked accounts tab to the Credentials tab, where a linked account is unlinked (#699)."
+  },
+  "admin.users.linked.none": {
+    "message": "The account has no linked account.",
+    "description": "Shown on the Linked accounts tab when the account has none (#699)."
+  },
+  "admin.users.linked.refused": {
+    "message": "Your role does not let you see this account's linked accounts.",
+    "description": "Shown when the admin API refuses an account's linked accounts to the signed-in admin (#699)."
+  },
+  "admin.users.linked.provider": {
+    "message": "{provider} ({type})",
+    "description": "A linked account's provider: {provider} is its name, then {type} its type, such as oidc_acme (#699)."
+  },
+  "admin.users.linked.kind.upstream": {
+    "message": "Upstream identity provider",
+    "description": "The kind of a linked account an upstream OpenID provider holds (#699)."
+  },
+  "admin.users.linked.kind.wallet": {
+    "message": "Wallet",
+    "description": "The kind of a linked account a wallet binding holds (#699)."
+  },
+  "admin.users.linked.primary": {
+    "message": "Primary identity",
+    "description": "Said of the linked account that is the account's primary identity (#699)."
+  },
+  "admin.users.linked.disabled": {
+    "message": "Disabled",
+    "description": "Said of a linked account that signs nothing in (#699)."
+  },
+  "admin.users.linked.linked": {
+    "message": "Linked {time}",
+    "description": "When the account was linked. {time} is a date and time in UTC (#699)."
+  },
+  "admin.users.export.heading": {
+    "message": "Export the account's data",
+    "description": "The heading of the overview's section that downloads the account's data (#699)."
+  },
+  "admin.users.export.body": {
+    "message": "Download the account's data as one JSON file: its profile, attributes, credentials, consents and linked accounts. It holds no password hash, one-time password secret, key or recovery code.",
+    "description": "What the account's export holds, and what it never holds (#699)."
+  },
+  "admin.users.export.download": {
+    "message": "Download the data (JSON)",
+    "description": "The link that downloads the account's data as a JSON file (#699)."
   },
   "admin.realm-roles.title": {
     "message": "Roles",

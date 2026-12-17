@@ -9,6 +9,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **An account's sessions, consents, linked accounts and data export in
+  the admin API and console** ([#699], ADR-020 §3 and Appendix). The admin
+  API lists an account's live sessions, its consents and its linked
+  upstream and wallet accounts, ends one session or revokes one consent
+  (`qauth:admin:write`), and signs the account out everywhere
+  (`users.sessions.revokeAll`, a security operation with an approval and
+  `If-Match`). A session that ends sends back-channel logout to the apps
+  it signed in to, and its refresh tokens are revoked; `user.session_revoked`
+  gains the reasons `admin_revoked` and `admin_signed_out`. `users.export`
+  answers one account's profile, attributes, credentials, consents and
+  links as JSON (`qauth-user-export/1-rc.0`) with no password hash,
+  one-time password secret, key or recovery code. The console's account
+  page has Sessions, Consents and Linked accounts tabs, each app named by
+  what the server verified, never by its declared name alone ([#900]), and
+  its overview downloads the export. The pages are registered in the UI
+  checks, an end-to-end test revokes a consent and downloads the export,
+  and a graph draws the tabs and their confirmations.
+
 - **The admin console manages a realm's roles and flat groups** ([#683],
   ADR-020 §2 D). `/roles` lists the realm roles and client roles, narrowed
   to one client's by a `GET` form, and creates one, a write, since no
@@ -8229,6 +8247,7 @@ It adds migrations 0068 and 0069.
 [#671]: https://github.com/qauth-labs/qauth/issues/671
 [#682]: https://github.com/qauth-labs/qauth/issues/682
 [#683]: https://github.com/qauth-labs/qauth/issues/683
+[#699]: https://github.com/qauth-labs/qauth/issues/699
 [#672]: https://github.com/qauth-labs/qauth/issues/672
 [#675]: https://github.com/qauth-labs/qauth/issues/675
 [#676]: https://github.com/qauth-labs/qauth/issues/676
@@ -9047,6 +9066,7 @@ token carries; see Changed.
 [#679]: https://github.com/qauth-labs/qauth/issues/679
 [#680]: https://github.com/qauth-labs/qauth/issues/680
 [#690]: https://github.com/qauth-labs/qauth/issues/690
+[#900]: https://github.com/qauth-labs/qauth/issues/900
 
 - **Schema**: migration 0012 drops the vestigial
   `users.email_verified`/`email_verified_at` columns kept out of 0011's

@@ -3,8 +3,9 @@
  * account operations (`users.create`, `users.update`, `users.disable`,
  * `users.enable`; ADR-020 §3, issue #1322) and its operations on the
  * account's credentials (`users.links.*`, `users.identifiers.update` and the
- * removals; #1323) and its enterprise ID-JAG subjects
- * (`users.idJagSubjects.*`; #432), answered as a problem document
+ * removals; #1323), its enterprise ID-JAG subjects (`users.idJagSubjects.*`;
+ * #432) and its sessions and consents (`users.sessions.delete`,
+ * `users.consents.delete`; #699), answered as a problem document
  * (`api-conventions/error-classes.ts`).
  *
  * Kept free of imports so the error registry, and with it the error handler,
@@ -23,6 +24,11 @@
  * - `administrator_credentials`: it holds an admin grant that is not
  *   revoked. An admin's credentials, identifier and contact address change
  *   through `admins.credentials.update` (#1320), under the two-admin rule.
+ * - `administrator_sessions`: it holds an admin grant that is not revoked.
+ *   Ending one of an admin's sessions or consents is a write, which would let
+ *   an admin with `users.write` alone sign a more trusted admin out with no
+ *   approval: an admin is signed out through `users.sessions.revokeAll`, a
+ *   security operation with an approval.
  * - `mail_unavailable`: the realm cannot send mail from this server, so the
  *   invitation or the link would reach nobody: it has no transport, or this
  *   server cannot open its secret (an `admin` node split from the `api`
@@ -50,6 +56,7 @@ export type AccountAdministrationRefusal =
   | 'service_account'
   | 'administrator'
   | 'administrator_credentials'
+  | 'administrator_sessions'
   | 'mail_unavailable'
   | 'account_disabled'
   | 'no_contact_address'
@@ -66,6 +73,8 @@ const MESSAGES: Readonly<Record<AccountAdministrationRefusal, string>> = Object.
     'The account holds an admin grant: an admin is disabled or enabled through the admin operations, under the two-admin rule.',
   administrator_credentials:
     "The account holds an admin grant: an admin's credentials, identifier and contact address change through admins.credentials.update, under the two-admin rule.",
+  administrator_sessions:
+    'The account holds an admin grant: an admin is signed out through users.sessions.revokeAll, a security operation that needs an approval.',
   mail_unavailable:
     'The realm cannot send mail from this server, so the mail would reach no one: set its mail transport first.',
   account_disabled: 'The account is disabled: enable it before it gets a set-up or reset link.',

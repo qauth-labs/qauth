@@ -49,6 +49,10 @@ export const USERS_OPERATIONS = [
   'users.linkedAccounts.delete',
   'users.idJagSubjects.create',
   'users.idJagSubjects.delete',
+  // The Sessions and Consents tabs (#699).
+  'users.sessions.delete',
+  'users.sessions.revokeAll',
+  'users.consents.delete',
   // The Roles and Groups tabs (#683).
   ...ACCESS_OPERATIONS,
 ] as const;
@@ -120,6 +124,10 @@ const DONE_VALUES = [
   'account-unlinked',
   'subject-linked',
   'subject-unlinked',
+  // The Sessions and Consents tabs (#699).
+  'session-ended',
+  'signed-out',
+  'consent-revoked',
   // The Roles and Groups tabs (#683).
   'role-assigned',
   'role-removed',
@@ -130,24 +138,62 @@ const DONE_VALUES = [
 const DONE_SET: ReadonlySet<string> = new Set(DONE_VALUES);
 
 /**
- * The tabs of an account's page (#682, #683): the overview (`/users/<id>`),
- * with its facts, attributes, names, switch and deletion; the credentials tab
- * (`?tab=credentials`), with its sign-in methods, recovery codes, set-up or
- * reset link, address and enterprise subjects, and the changes of each; the
- * Roles tab (`?tab=roles`), every role it holds, directly or through a group,
- * and its direct roles' assignment and removal; and the Groups tab
- * (`?tab=groups`), the groups it belongs to, and joining and leaving one.
+ * The tabs of an account's page (#682, #683, #699): the overview
+ * (`/users/<id>`), with its facts, attributes, names, switch, export and
+ * deletion; the credentials tab (`?tab=credentials`), with its sign-in
+ * methods, recovery codes, set-up or reset link, address and enterprise
+ * subjects, and the changes of each; the Sessions tab (`?tab=sessions`), its
+ * live sessions, the end of one and the sign-out everywhere; the Consents tab
+ * (`?tab=consents`), the clients it consented to, and the revocation of one;
+ * the Linked accounts tab (`?tab=linked-accounts`), its upstream and wallet
+ * accounts, read only; the Roles tab (`?tab=roles`), every role it holds,
+ * directly or through a group, and its direct roles' assignment and removal;
+ * and the Groups tab (`?tab=groups`), the groups it belongs to, and joining
+ * and leaving one.
  */
-export type UserTab = 'overview' | 'credentials' | 'roles' | 'groups';
+export type UserTab =
+  | 'overview'
+  | 'credentials'
+  | 'sessions'
+  | 'consents'
+  | 'linked-accounts'
+  | 'roles'
+  | 'groups';
 
 /** The tabs, in the page's order. */
-export const USER_TABS: readonly UserTab[] = ['overview', 'credentials', 'roles', 'groups'];
+export const USER_TABS: readonly UserTab[] = [
+  'overview',
+  'credentials',
+  'sessions',
+  'consents',
+  'linked-accounts',
+  'roles',
+  'groups',
+];
+
+const TAB_SET: ReadonlySet<string> = new Set(USER_TABS);
 
 /** The tab `?tab=` names: the overview unless it names another tab. */
 export function userTabOf(url: URL | undefined): UserTab {
   const tab = url?.searchParams.get('tab');
-  return tab === 'credentials' || tab === 'roles' || tab === 'groups' ? tab : 'overview';
+  return tab !== null && tab !== undefined && TAB_SET.has(tab) ? (tab as UserTab) : 'overview';
 }
+
+/**
+ * A page of one of the account's lists (#699): its sessions, its consents or
+ * its linked accounts, as the admin API answers them. A refusal or a failure
+ * is the tab's alone: the rest of the page is shown.
+ */
+export type TabList<T> =
+  | {
+      readonly kind: 'shown';
+      readonly items: readonly T[];
+      /** The cursor of the next page, or `null` on the last. */
+      readonly nextCursor: string | null;
+      /** Whether this is the list's first page: no cursor read on from another. */
+      readonly firstPage: boolean;
+    }
+  | ListFailure;
 
 /** A realm role the role filter offers. */
 export interface RoleOption {
@@ -188,6 +234,12 @@ export type UserView =
       readonly tab: UserTab;
       /** What the account holds, on the Roles and Groups tabs; `null` on the others. */
       readonly access: AccessView | null;
+      /** The account's live sessions, on the Sessions tab; `null` on the others. */
+      readonly sessions: TabList<AdminSchemas.AdminUserSession> | null;
+      /** The account's consents, on the Consents tab; `null` on the others. */
+      readonly consents: TabList<AdminSchemas.AdminUserConsent> | null;
+      /** The account's upstream and wallet accounts, on the Linked accounts tab; `null` on the others. */
+      readonly linkedAccounts: TabList<AdminSchemas.AdminUserLinkedAccount> | null;
       /** What the change before this page load did. */
       readonly done: Exclude<UsersDone, 'deleted'> | null;
       readonly security: SecurityMap;
@@ -315,6 +367,27 @@ async function realmRoles(
   }
 }
 
+/** A page of one of the account's lists, read with `read`, starting at `cursor`. */
+async function tabList<T>(
+  read: (query: { limit: number; cursor?: string }) => Promise<{
+    readonly data: { readonly items: readonly T[]; readonly nextCursor: string | null };
+  }>,
+  cursor: string | undefined,
+  what: string
+): Promise<TabList<T>> {
+  try {
+    const page = await read({ limit: LIST_LIMIT, ...(cursor === undefined ? {} : { cursor }) });
+    return {
+      kind: 'shown',
+      items: page.data.items,
+      nextCursor: page.data.nextCursor,
+      firstPage: cursor === undefined,
+    };
+  } catch (error) {
+    return failureOf(error, what);
+  }
+}
+
 /** The realm's accounts (`users.list`), newest first, as the page's filters narrow them. */
 export async function loadUsers(): Promise<UsersView> {
   const view = await loadConsoleView();
@@ -371,6 +444,8 @@ export async function loadUser(userId: string): Promise<UserView> {
       tab === 'roles' || tab === 'groups'
         ? await loadAccess(admin, view.selected.id, answer.data.id, tab)
         : null;
+    const path = { realmId: view.selected.id, userId: answer.data.id };
+    const cursor = cursorOf(url);
     return {
       kind: 'shown',
       realm: view.selected,
@@ -378,6 +453,30 @@ export async function loadUser(userId: string): Promise<UserView> {
       etag: answer.etag ?? null,
       tab,
       access,
+      sessions:
+        tab === 'sessions'
+          ? await tabList(
+              (query) => admin.users.sessions.list({ path, query }),
+              cursor,
+              'the console could not read the account’s sessions'
+            )
+          : null,
+      consents:
+        tab === 'consents'
+          ? await tabList(
+              (query) => admin.users.consents.list({ path, query }),
+              cursor,
+              'the console could not read the account’s consents'
+            )
+          : null,
+      linkedAccounts:
+        tab === 'linked-accounts'
+          ? await tabList(
+              (query) => admin.users.linkedAccounts.list({ path, query }),
+              cursor,
+              'the console could not read the account’s linked accounts'
+            )
+          : null,
       done: done === 'deleted' ? null : done,
       security: securityOf(USERS_OPERATIONS),
     };

@@ -185,7 +185,7 @@ export const consentRevoked = defineEventType({
   version: 1,
   rc: 0,
   description:
-    "A user withdrew a client's consent. QAuth revoked the refresh tokens the consent covered.",
+    "A user withdrew a client's consent, or an admin revoked it (#699). QAuth revoked the refresh tokens the consent covered.",
   category: 'user',
   severity: 'info',
   since: FIRST_RELEASE,

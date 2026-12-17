@@ -153,6 +153,8 @@ describe('what each role loads (the boot-time list)', () => {
       'oauthClients',
       // A client's secrets, which the client operations add and retire (#606).
       'oauthClientSecrets',
+      // An account's consents, listed, revoked and exported (#699).
+      'oauthConsents',
       'refreshTokens',
       // A disabled account's codes are spent (#1322), as a suspended client's are.
       'authorizationCodes',

@@ -933,7 +933,7 @@ function isIssuer(value: string): boolean {
  * removal ends, with Cancel and the removal. Confirming sends nothing yet: it
  * opens the removal's diff.
  */
-function ConfirmRemoval({
+export function ConfirmRemoval({
   title,
   confirmLabel,
   onConfirm,

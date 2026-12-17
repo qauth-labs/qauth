@@ -11,9 +11,11 @@
 #   an account's page flows/admin/users, flows/admin/user-invite and flows/admin/user-delete (#681), and the
 #   Credentials tab of an account's page flows/admin/user-credential-remove, flows/admin/user-sign-in-link,
 #   flows/admin/user-address and flows/admin/user-enterprise-subject-link (#682), and the roles and groups pages and the
-#   Roles and Groups tabs of an account's page flows/admin/roles, flows/admin/groups and flows/admin/user-access (#683).
-# - An account's page has four tabs, links that load the page again: the Overview (/users/{userId}), the Credentials
-#   tab (?tab=credentials), the Roles tab (?tab=roles) and the Groups tab (?tab=groups), each drawn as a page of its
+#   Roles and Groups tabs of an account's page flows/admin/roles, flows/admin/groups and flows/admin/user-access (#683),
+#   and the Sessions, Consents and Linked accounts tabs of an account's page and its export flows/admin/user-data (#699).
+# - An account's page has seven tabs, links that load the page again: the Overview (/users/{userId}), the Credentials
+#   tab (?tab=credentials), the Sessions tab (?tab=sessions), the Consents tab (?tab=consents), the Linked accounts tab
+#   (?tab=linked-accounts), the Roles tab (?tab=roles) and the Groups tab (?tab=groups), each drawn as a page of its
 #   own.
 # - The personas are signed in: the console has no page for a signed-out visitor but the signed-out page, which every
 #   signed-in page sends a browser without a session to (byAddress).
@@ -26,7 +28,8 @@ locale: en
 catalog: catalog/en.json
 summary: >-
   The pages an admin manages a realm in: the overview, which names the realm the pages act on, the realm's accounts
-  and each account's page, with its overview, its credentials, its roles and its groups, the realm's roles and its
+  and each account's page, with its overview, its credentials, its sessions, its consents, its linked accounts, its
+  roles and its groups, the realm's roles and its
   flat groups, each with its page, the approval requests,
   the realm's admins, its admin roles and its two-admin rule, and, for an admin of the operator realm, the service accounts and the server info of the whole
   deployment. An operator-realm admin picks the realm the pages act
@@ -90,7 +93,7 @@ pages:
     title: Nav.user
     kind: screen
     frame: shell
-    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:67
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:79
   # The Credentials tab of an account's page (#682): how the account signs in and recovers, and its changes. Its title
   # is the overview's, Account.
   userCredentials:
@@ -98,7 +101,7 @@ pages:
     title: Nav.user
     kind: screen
     frame: shell
-    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:362
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:403
   # The Roles and Groups tabs of an account's page (#683): the roles it holds and the groups it belongs to, and their
   # changes. Their title is the overview's, Account.
   userRoles:
@@ -106,13 +109,33 @@ pages:
     title: Nav.user
     kind: screen
     frame: shell
-    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:342
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:354
   userGroups:
     route: /users/{userId}?tab=groups
     title: Nav.user
     kind: screen
     frame: shell
-    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:352
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:364
+  # The Sessions, Consents and Linked accounts tabs of an account's page (#699): its live sessions, the apps it
+  # consented to and its upstream and wallet accounts, and their changes. Their title is the overview's, Account.
+  userSessions:
+    route: /users/{userId}?tab=sessions
+    title: Nav.user
+    kind: screen
+    frame: shell
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:374
+  userConsents:
+    route: /users/{userId}?tab=consents
+    title: Nav.user
+    kind: screen
+    frame: shell
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:387
+  userLinkedAccounts:
+    route: /users/{userId}?tab=linked-accounts
+    title: Nav.user
+    kind: screen
+    frame: shell
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:397
   # The realm's roles and flat groups (#683), and the page of each.
   roles:
     route: /roles
@@ -350,32 +373,54 @@ entries:
     label: Nav.openAccount
     data: true
     source: apps/admin-console/src/routes/_signed-in/users.tsx:632
-  - from: [user, userCredentials, userRoles, userGroups]
+  - from:
+      [user, userCredentials, userSessions, userConsents, userLinkedAccounts, userRoles, userGroups]
     to: users
     how: link
     label: Nav.backToUsers
-    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:85
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:97
   # The tabs of an account's page.
-  - from: [user, userRoles, userGroups]
+  - from: [user, userSessions, userConsents, userLinkedAccounts, userRoles, userGroups]
     to: userCredentials
     how: link
     label: Nav.credentialsTab
-    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:291
-  - from: [userCredentials, userRoles, userGroups]
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:303
+  - from: [userCredentials, userSessions, userConsents, userLinkedAccounts, userRoles, userGroups]
     to: user
     how: link
     label: Nav.overviewTab
-    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:291
-  - from: [user, userCredentials, userGroups]
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:303
+  - from: [user, userCredentials, userSessions, userConsents, userLinkedAccounts, userGroups]
     to: userRoles
     how: link
     label: Nav.rolesTab
-    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:291
-  - from: [user, userCredentials, userRoles]
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:303
+  - from: [user, userCredentials, userSessions, userConsents, userLinkedAccounts, userRoles]
     to: userGroups
     how: link
     label: Nav.groupsTab
-    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:291
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:303
+  - from: [user, userCredentials, userConsents, userLinkedAccounts, userRoles, userGroups]
+    to: userSessions
+    how: link
+    label: Nav.sessionsTab
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:303
+  - from: [user, userCredentials, userSessions, userLinkedAccounts, userRoles, userGroups]
+    to: userConsents
+    how: link
+    label: Nav.consentsTab
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:303
+  - from: [user, userCredentials, userSessions, userConsents, userRoles, userGroups]
+    to: userLinkedAccounts
+    how: link
+    label: Nav.linkedAccountsTab
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:303
+  # The Linked accounts tab sends the admin to the Credentials tab to unlink one.
+  - from: userLinkedAccounts
+    to: userCredentials
+    how: link
+    label: Nav.linkedCredentials
+    source: apps/admin-console/src/components/user-data.tsx:432
   # A role's page: each role of the list, each role a group carries and each role an account holds open it.
   - from: roles
     to: role
@@ -530,6 +575,21 @@ goals:
     page: userGroups
     for: [operatorAdmin, realmLocalAdmin]
     within: 3
+  - id: admin-reaches-an-accounts-sessions
+    say: "An admin opens an account's Sessions tab from the list in three clicks"
+    page: userSessions
+    for: [operatorAdmin, realmLocalAdmin]
+    within: 3
+  - id: admin-reaches-an-accounts-consents
+    say: "An admin opens an account's Consents tab from the list in three clicks"
+    page: userConsents
+    for: [operatorAdmin, realmLocalAdmin]
+    within: 3
+  - id: admin-reaches-an-accounts-linked-accounts
+    say: "An admin opens an account's Linked accounts tab from the list in three clicks"
+    page: userLinkedAccounts
+    for: [operatorAdmin, realmLocalAdmin]
+    within: 3
   - id: admin-reaches-the-two-admin-rule
     say: "An admin sees the realm's two-admin rule in one click"
     page: twoAdmin
@@ -581,3 +641,7 @@ notModeled:
   - "the holders link is on a realm role's page alone: a client role's page has none"
   - "the roles and groups pages, and an account's Roles and Groups tabs, say so in place of their content when the
     admin's role does not let them read the realm's roles or groups"
+  - "an account's Sessions, Consents and Linked accounts tabs say so in place of their list when the admin's role does
+    not let them read it, and link their next page (?cursor=) to the same tab"
+  - "the export on an account's Overview downloads a file (/users/{userId}/export), which opens no page
+    (flows/admin/user-data)"

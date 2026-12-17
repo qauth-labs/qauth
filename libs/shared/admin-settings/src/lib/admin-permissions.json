@@ -93,7 +93,7 @@
       "id": "users.read",
       "class": "read",
       "resource": "users",
-      "description": "List, search and read a realm's accounts, each with its credentials (never a secret), its invitation (never its link) and its attributes (#1322).",
+      "description": "List, search and read a realm's accounts, each with its credentials (never a secret), its invitation (never its link) and its attributes (#1322); list an account's sessions, consents and linked accounts, and export its data as JSON, which holds no secret (#699).",
       "operatorRealmOnly": false,
       "retiredIn": null
     },
@@ -101,7 +101,7 @@
       "id": "users.write",
       "class": "write",
       "resource": "users",
-      "description": "Create an account by invitation, with no password; edit its names; and disable it, which ends its sessions and refresh tokens (#1322); and mail a set-up or reset link to its own contact address (#1323). Never a service account's account, nor an admin's switch or credentials.",
+      "description": "Create an account by invitation, with no password; edit its names; and disable it, which ends its sessions and refresh tokens (#1322); and mail a set-up or reset link to its own contact address (#1323); end one of its sessions, or revoke one of its consents (#699). Never a service account's account, nor an admin's switch or credentials.",
       "operatorRealmOnly": false,
       "retiredIn": null
     },
@@ -109,7 +109,7 @@
       "id": "users.security",
       "class": "security",
       "resource": "users",
-      "description": "Verify an account as the operator, so it counts as verified for sign-in and for owning an agent and an unclaimed account is claimed (#1052); enable a disabled account, whose credentials authenticate it again (#1322); copy a one-time set-up or reset link, change an account's address, and remove its passkeys, authenticator app, recovery codes and linked accounts (#1323); link an enterprise ID-JAG subject to an account, or unlink one, alone or many as one import (#432).",
+      "description": "Verify an account as the operator, so it counts as verified for sign-in and for owning an agent and an unclaimed account is claimed (#1052); enable a disabled account, whose credentials authenticate it again (#1322); copy a one-time set-up or reset link, change an account's address, and remove its passkeys, authenticator app, recovery codes and linked accounts (#1323); link an enterprise ID-JAG subject to an account, or unlink one, alone or many as one import (#432); sign an account out everywhere, ending every session and refresh token it holds (#699).",
       "operatorRealmOnly": false,
       "retiredIn": null
     },

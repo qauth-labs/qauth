@@ -21,8 +21,15 @@ import {
 import { ConsoleShell, headTranslator, pageTitle } from '../../components/console-shell';
 import { GroupsTab, RolesTab } from '../../components/user-access';
 import { CopiedLink, CredentialsTab, type UserReview } from '../../components/user-credentials';
+import {
+  ConsentsTab,
+  ExportSection,
+  LinkedAccountsTab,
+  SessionsTab,
+} from '../../components/user-data';
 import { accountLabel, userPath, usersHref } from '../../components/users';
 import type { ConsoleView } from '../../server/console-data';
+import { userExportPath } from '../../server/user-export-path';
 import {
   loadUser,
   USER_TABS,
@@ -38,16 +45,21 @@ const user = createServerOnlyFn(loadUser);
 const MAX_NAME_LENGTH = 255;
 
 /**
- * An account's page, `/users/<id>` (#681, ADR-020 §3), in four tabs: the
+ * An account's page, `/users/<id>` (#681, ADR-020 §3), in seven tabs: the
  * overview; the credentials tab (`?tab=credentials`, #682), which shows
  * how the account signs in and recovers (its sign-in methods without a
  * secret, its recovery codes, its set-up or reset link without the link, its
  * address and its enterprise subjects) and runs the changes of each
- * (`components/user-credentials.tsx`); and the Roles and Groups tabs
+ * (`components/user-credentials.tsx`); the Sessions, Consents and Linked
+ * accounts tabs (`?tab=sessions`, `?tab=consents`, `?tab=linked-accounts`,
+ * #699), which list the account's live sessions and end one or all, list the
+ * clients it consented to and revoke one, and list its upstream and wallet
+ * accounts (`components/user-data.tsx`); and the Roles and Groups tabs
  * (`?tab=roles`, `?tab=groups`, #683), which show the roles it holds, directly
  * or through a group, and the groups it belongs to, and assign or remove one
  * (`components/user-access.tsx`). The overview shows the account's facts
- * and attributes and its three changes, each through its diff:
+ * and attributes, a link that downloads its data as JSON (#699), and its
+ * three changes, each through its diff:
  *
  * - the profile form, the fixed profile fields (first and last name) until
  *   the realm's profile schema says what an admin edits (#697): a write;
@@ -359,6 +371,35 @@ function UserScreen({ data, view }: { readonly data: ShownUser; readonly view: C
           busy={review !== null}
           onReview={setReview}
         />
+      ) : tab === 'sessions' && data.sessions !== null ? (
+        <SessionsTab
+          list={data.sessions}
+          security={data.security}
+          realmId={realmId}
+          userId={account.id}
+          label={label}
+          etag={etag}
+          versioned={versioned}
+          nextHref={(cursor) => userHref(view, account.id, 'sessions', { cursor })}
+          busy={review !== null}
+          onReview={setReview}
+        />
+      ) : tab === 'consents' && data.consents !== null ? (
+        <ConsentsTab
+          list={data.consents}
+          security={data.security}
+          realmId={realmId}
+          userId={account.id}
+          nextHref={(cursor) => userHref(view, account.id, 'consents', { cursor })}
+          busy={review !== null}
+          onReview={setReview}
+        />
+      ) : tab === 'linked-accounts' && data.linkedAccounts !== null ? (
+        <LinkedAccountsTab
+          list={data.linkedAccounts}
+          nextHref={(cursor) => userHref(view, account.id, 'linked-accounts', { cursor })}
+          credentialsHref={userHref(view, account.id, 'credentials')}
+        />
       ) : tab === 'credentials' ? (
         <CredentialsTab
           account={account}
@@ -373,6 +414,7 @@ function UserScreen({ data, view }: { readonly data: ShownUser; readonly view: C
         <>
           <AccountDetails account={account} />
           <Attributes account={account} />
+          <ExportSection userId={account.id} href={usersHref(view, userExportPath(account.id))} />
         </>
       )}
       {tab === 'overview' && editable ? (
@@ -433,6 +475,12 @@ function TabName({ tab }: { readonly tab: UserTab }) {
       return t('admin.users.tab.overview');
     case 'credentials':
       return t('admin.users.tab.credentials');
+    case 'sessions':
+      return t('admin.users.tab.sessions');
+    case 'consents':
+      return t('admin.users.tab.consents');
+    case 'linked-accounts':
+      return t('admin.users.tab.linked-accounts');
     case 'roles':
       return t('admin.users.tab.roles');
     case 'groups':
@@ -468,6 +516,12 @@ function DoneNotice({ done }: { readonly done: Exclude<UsersDone, 'deleted'> }) 
       return <ChangeOutcome>{t('admin.users.done.subject-linked')}</ChangeOutcome>;
     case 'subject-unlinked':
       return <ChangeOutcome>{t('admin.users.done.subject-unlinked')}</ChangeOutcome>;
+    case 'session-ended':
+      return <ChangeOutcome>{t('admin.users.done.session-ended')}</ChangeOutcome>;
+    case 'signed-out':
+      return <ChangeOutcome>{t('admin.users.done.signed-out')}</ChangeOutcome>;
+    case 'consent-revoked':
+      return <ChangeOutcome>{t('admin.users.done.consent-revoked')}</ChangeOutcome>;
     case 'role-assigned':
       return <ChangeOutcome>{t('admin.users.done.role-assigned')}</ChangeOutcome>;
     case 'role-removed':

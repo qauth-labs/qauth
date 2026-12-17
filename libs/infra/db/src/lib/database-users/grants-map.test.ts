@@ -296,9 +296,11 @@ describe('the grants map (#498)', () => {
     expect(privilegesOf('admin', 'session_clients')).toEqual(['SELECT', 'DELETE']);
     expect(privilegesOf('admin', 'authorization_codes')).toEqual(['SELECT', 'UPDATE']);
     // Nothing else of the account: the cascade removes the rest as the owner.
-    for (const table of ['user_credentials', 'user_recovery_codes', 'oauth_consents']) {
+    for (const table of ['user_credentials', 'user_recovery_codes']) {
       expect(privilegesOf('admin', table), table).toEqual([]);
     }
+    // Its consents it lists, revokes and exports (#699), and inserts none.
+    expect(privilegesOf('admin', 'oauth_consents')).toEqual(['SELECT', 'UPDATE']);
     // The links of a session's refresh families it reads, to end one
     // client's part of a session (#625), and writes none.
     expect(privilegesOf('admin', 'session_refresh_families')).toEqual(['SELECT']);

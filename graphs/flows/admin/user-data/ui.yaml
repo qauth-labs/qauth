@@ -1,0 +1,611 @@
+# The Sessions, Consents and Linked accounts tabs of an account's page in the admin console, and the Overview's export
+# (#699; ADR-020 §3 and Appendix), as the console draws them (apps/admin-console/src/components/user-data.tsx, on the
+# account's page apps/admin-console/src/routes/_signed-in/users_.$userId.tsx), with the confirmation
+# (apps/admin-console/src/components/user-credentials.tsx) and the change review every administration screen shares
+# (apps/admin-console/src/components/administration.tsx).
+#
+# - The changes run in the page's script, so they need JavaScript (no `script`). The export is a link that downloads
+#   a file, so it needs none.
+# - The confirmation is the design system's Dialog as an alert dialog (libs/ui/src/interactive/dialog.tsx), labelled
+#   by its title and described by its body; it traps the focus, and gives it back to the button that opened it when it
+#   closes.
+# - The diff and the step-up dialog over it are the design system's DiffBeforeSave and StepUpDialog, drawn by
+#   flows/admin/settings-change/ui.yaml; here the diff's table and its two buttons stand for them. A write's Save
+#   opens no step-up dialog.
+# - A row is drawn once per session, consent or linked account; here one row of each stands for them. A row's button
+#   is named by what it ends: End session signed in <time>, Revoke the consent to <the app's verified host, or
+#   Unverified app and its client ID>. A declared name is never a button's name.
+# - Not drawn: the shell (flows/admin/server-info/ui.yaml), the account's heading, the Credentials, Roles and Groups
+#   tabs (their own flows), each row's text one by one, the next page's link, and what a tab says when the admin API
+#   refused or failed to read its list.
+schema: delurio-graph/0
+kind: ui
+id: admin.user-data
+flow: admin.user-data
+status: captured
+title: The Sessions, Consents and Linked accounts tabs and the export of an account's page in the admin console
+catalog: catalog/en.json
+locales: [en]
+task: { key: UserData.task }
+changes: { key: UserData.changes }
+samples:
+  person: Grace Hopper
+  userId: e1000000-0000-4000-8000-000000000001
+  kind: Browser sign-in
+  time: 'November 20, 2026 at 9:30 AM'
+  methods: 'pwd, otp'
+  host: notes.example.com
+  client: notes.example.com
+  name: Notes
+  scopes: openid profile email
+  provider: Acme SSO
+  type: oidc_acme-sso
+  reason: denied
+  errorCode: not_found
+
+focus:
+  sessionEnded: doneNotice
+  signedOut: doneNotice
+  consentRevoked: doneNotice
+
+nodes:
+  accountPage:
+    type: page
+    component: Page
+    in:
+      - sessionsShown
+      - consentsShown
+      - linkedShown
+      - overviewShown
+      - exporting
+      - confirming
+      - reviewing
+      - sending
+      - sendNotMade
+      - steppingUp
+      - notMade
+      - accountMoved
+      - sessionEnded
+      - signedOut
+      - consentRevoked
+      - exported
+    frame: never
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:94
+  # The way back to the list.
+  backLink:
+    type: action
+    component: LinkButton
+    role: link
+    name: { key: UserData.back }
+    text: { key: UserData.back }
+    emits: NAVIGATE
+    in:
+      [
+        sessionsShown,
+        consentsShown,
+        linkedShown,
+        overviewShown,
+        reviewing,
+        sending,
+        sendNotMade,
+        steppingUp,
+        notMade,
+        accountMoved,
+        sessionEnded,
+        signedOut,
+        consentRevoked,
+      ]
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:97
+  # The tabs: links that load the page again, the current one marked aria-current="page".
+  tabOverview:
+    type: action
+    component: LinkButton
+    role: link
+    name: { key: UserData.tabOverview }
+    text: { key: UserData.tabOverview }
+    emits: NAVIGATE
+    in:
+      [
+        sessionsShown,
+        consentsShown,
+        linkedShown,
+        overviewShown,
+        reviewing,
+        sending,
+        sendNotMade,
+        steppingUp,
+        notMade,
+        accountMoved,
+        sessionEnded,
+        signedOut,
+        consentRevoked,
+      ]
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:302
+  tabSessions:
+    type: action
+    component: LinkButton
+    role: link
+    name: { key: UserData.tabSessions }
+    text: { key: UserData.tabSessions }
+    emits: NAVIGATE
+    in:
+      [
+        sessionsShown,
+        consentsShown,
+        linkedShown,
+        overviewShown,
+        reviewing,
+        sending,
+        sendNotMade,
+        steppingUp,
+        notMade,
+        accountMoved,
+        sessionEnded,
+        signedOut,
+        consentRevoked,
+      ]
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:302
+  tabConsents:
+    type: action
+    component: LinkButton
+    role: link
+    name: { key: UserData.tabConsents }
+    text: { key: UserData.tabConsents }
+    emits: NAVIGATE
+    in:
+      [
+        sessionsShown,
+        consentsShown,
+        linkedShown,
+        overviewShown,
+        reviewing,
+        sending,
+        sendNotMade,
+        steppingUp,
+        notMade,
+        accountMoved,
+        sessionEnded,
+        signedOut,
+        consentRevoked,
+      ]
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:302
+  tabLinked:
+    type: action
+    component: LinkButton
+    role: link
+    name: { key: UserData.tabLinked }
+    text: { key: UserData.tabLinked }
+    emits: NAVIGATE
+    in:
+      [
+        sessionsShown,
+        consentsShown,
+        linkedShown,
+        overviewShown,
+        reviewing,
+        sending,
+        sendNotMade,
+        steppingUp,
+        notMade,
+        accountMoved,
+        sessionEnded,
+        signedOut,
+        consentRevoked,
+      ]
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:302
+  # What the change before this page load did: a success alert that takes the focus.
+  doneNotice:
+    type: status
+    component: Status
+    role: status
+    tone: success
+    text:
+      { oneOf: [UserData.doneSessionEnded, UserData.doneSignedOut, UserData.doneConsentRevoked] }
+    in: [sessionEnded, signedOut, consentRevoked]
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:317
+  # The account changed since the page loaded (412): the review closed, and the page says so.
+  movedNotice:
+    type: alert
+    component: Alert
+    role: alert
+    tone: warning
+    text: { key: UserData.moved }
+    in: [accountMoved]
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:322
+  reloadLink:
+    type: action
+    component: LinkButton
+    role: link
+    name: { key: UserData.reload }
+    text: { key: UserData.reload }
+    emits: RELOAD
+    in: [accountMoved]
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:326
+
+  # The Sessions tab. Its changes are disabled while a review is open.
+  sessionsHeading:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: UserData.sessionsHeading }
+    when: onSessions
+    in:
+      [
+        sessionsShown,
+        confirming,
+        reviewing,
+        sending,
+        sendNotMade,
+        steppingUp,
+        notMade,
+        accountMoved,
+        sessionEnded,
+        signedOut,
+      ]
+    source: apps/admin-console/src/components/user-data.tsx:198
+  sessionsBody:
+    type: text
+    component: Text
+    text: { key: UserData.sessionsBody }
+    when: onSessions
+    in:
+      [
+        sessionsShown,
+        confirming,
+        reviewing,
+        sending,
+        sendNotMade,
+        steppingUp,
+        notMade,
+        accountMoved,
+        sessionEnded,
+        signedOut,
+      ]
+    source: apps/admin-console/src/components/user-data.tsx:201
+  sessionsNone:
+    type: text
+    component: Text
+    text: { key: UserData.sessionsNone }
+    when: "tab == 'sessions' and sessions == 'none'"
+    in: [sessionsShown, accountMoved, signedOut]
+    source: apps/admin-console/src/components/user-data.tsx:206
+  # A session: its kind and when and how it signed in, then the apps it signed in to, each by what the server
+  # verified.
+  sessionKind:
+    type: text
+    component: Text
+    text: { key: UserData.sessionSummary, params: { kind: kind, time: time } }
+    when: canEnd
+    in: [sessionsShown, confirming, reviewing, sending, sendNotMade, accountMoved]
+    source: apps/admin-console/src/components/user-data.tsx:219
+  sessionSignedIn:
+    type: text
+    component: Text
+    text: { key: UserData.sessionSignedIn, params: { time: time, methods: methods } }
+    when: canEnd
+    in: [sessionsShown, confirming, reviewing, sending, sendNotMade, accountMoved]
+    source: apps/admin-console/src/components/user-data.tsx:224
+  sessionClients:
+    type: text
+    component: Text
+    text: { key: UserData.sessionClients }
+    when: canEnd
+    in: [sessionsShown, confirming, reviewing, sending, sendNotMade, accountMoved]
+    source: apps/admin-console/src/components/user-data.tsx:255
+  endButton:
+    type: action
+    component: Button
+    role: button
+    name: { key: UserData.endLabel, params: { time: time } }
+    text: { key: UserData.end }
+    emits: END_SESSION
+    when: canEnd
+    in: [sessionsShown, confirming, reviewing, sending, sendNotMade, accountMoved]
+    disabledIn: [reviewing, sending, sendNotMade]
+    source: apps/admin-console/src/components/user-data.tsx:272
+  signOutHeading:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: UserData.signOutHeading }
+    when: onSessions
+    in:
+      [
+        sessionsShown,
+        confirming,
+        reviewing,
+        sending,
+        sendNotMade,
+        steppingUp,
+        notMade,
+        accountMoved,
+        sessionEnded,
+        signedOut,
+      ]
+    source: apps/admin-console/src/components/user-data.tsx:290
+  signOutBody:
+    type: text
+    component: Text
+    text: { key: UserData.signOutBody }
+    when: onSessions
+    in:
+      [
+        sessionsShown,
+        confirming,
+        reviewing,
+        sending,
+        sendNotMade,
+        steppingUp,
+        notMade,
+        accountMoved,
+        sessionEnded,
+        signedOut,
+      ]
+    source: apps/admin-console/src/components/user-data.tsx:293
+  # Disabled while a review is open, and while the page holds no current version of the account.
+  signOutButton:
+    type: action
+    component: Button
+    role: button
+    tone: danger
+    name: { key: UserData.signOut }
+    text: { key: UserData.signOut }
+    emits: SIGN_OUT
+    when: onSessions
+    in:
+      [
+        sessionsShown,
+        confirming,
+        reviewing,
+        sending,
+        sendNotMade,
+        steppingUp,
+        notMade,
+        accountMoved,
+        sessionEnded,
+        signedOut,
+      ]
+    disabledIn: [reviewing, sending, sendNotMade, steppingUp, notMade, accountMoved]
+    source: apps/admin-console/src/components/user-data.tsx:295
+
+  # The Consents tab.
+  consentsHeading:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: UserData.consentsHeading }
+    when: onConsents
+    in: [consentsShown, confirming, reviewing, sending, sendNotMade, consentRevoked]
+    source: apps/admin-console/src/components/user-data.tsx:357
+  consentsBody:
+    type: text
+    component: Text
+    text: { key: UserData.consentsBody }
+    when: onConsents
+    in: [consentsShown, confirming, reviewing, sending, sendNotMade, consentRevoked]
+    source: apps/admin-console/src/components/user-data.tsx:360
+  consentsNone:
+    type: text
+    component: Text
+    text: { key: UserData.consentsNone }
+    when: "tab == 'consents' and consents == 'none'"
+    in: [consentsShown, consentRevoked]
+    source: apps/admin-console/src/components/user-data.tsx:364
+  # Who the app is, in the consent screen's order: what the server verified first, a declared name only as declared.
+  clientLead:
+    type: text
+    component: Text
+    text: { oneOf: [UserData.clientHost, UserData.clientUnverified] }
+    when: canRevoke
+    in: [consentsShown, confirming, reviewing, sending, sendNotMade]
+    source: apps/admin-console/src/components/user-data.tsx:571
+  clientDeclared:
+    type: text
+    component: Text
+    text: { key: UserData.declared, params: { name: name } }
+    when: canRevoke
+    in: [consentsShown, confirming, reviewing, sending, sendNotMade]
+    source: apps/admin-console/src/components/user-data.tsx:591
+  consentScopes:
+    type: text
+    component: Text
+    text: { key: UserData.scopes, params: { scopes: scopes } }
+    when: canRevoke
+    in: [consentsShown, confirming, reviewing, sending, sendNotMade]
+    source: apps/admin-console/src/components/user-data.tsx:378
+  revokeButton:
+    type: action
+    component: Button
+    role: button
+    name: { key: UserData.revokeLabel, params: { client: client } }
+    text: { key: UserData.revoke }
+    emits: REVOKE_CONSENT
+    when: canRevoke
+    in: [consentsShown, confirming, reviewing, sending, sendNotMade]
+    disabledIn: [reviewing, sending, sendNotMade]
+    source: apps/admin-console/src/components/user-data.tsx:392
+
+  # The Linked accounts tab: read only.
+  linkedHeading:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: UserData.linkedHeading }
+    in: [linkedShown]
+    source: apps/admin-console/src/components/user-data.tsx:427
+  linkedBody:
+    type: text
+    component: Text
+    text: { key: UserData.linkedBody }
+    in: [linkedShown]
+    source: apps/admin-console/src/components/user-data.tsx:431
+  credentialsLink:
+    type: action
+    component: LinkButton
+    role: link
+    name: { key: UserData.linkedCredentials }
+    text: { key: UserData.linkedCredentials }
+    emits: NAVIGATE
+    in: [linkedShown]
+    source: apps/admin-console/src/components/user-data.tsx:432
+  # One linked account, or that there is none.
+  linkedRow:
+    type: text
+    component: Text
+    text: { oneOf: [UserData.linkedProvider, UserData.linkedNone] }
+    in: [linkedShown]
+    source: apps/admin-console/src/components/user-data.tsx:449
+
+  # The Overview's export.
+  exportHeading:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: UserData.exportHeading }
+    in: [overviewShown, exporting, exported]
+    source: apps/admin-console/src/components/user-data.tsx:488
+  exportBody:
+    type: text
+    component: Text
+    text: { key: UserData.exportBody }
+    in: [overviewShown, exporting, exported]
+    source: apps/admin-console/src/components/user-data.tsx:491
+  downloadLink:
+    type: action
+    component: LinkButton
+    role: link
+    name: { key: UserData.download }
+    text: { key: UserData.download }
+    emits: EXPORT
+    in: [overviewShown]
+    source: apps/admin-console/src/components/user-data.tsx:493
+
+  # The confirmation: an alert dialog with Cancel and the change.
+  confirmDialog:
+    type: page
+    component: Page
+    role: alertdialog
+    name: { labelledBy: confirmTitle }
+    in: [confirming]
+    source: libs/ui/src/interactive/dialog.tsx:51
+  confirmTitle:
+    type: text
+    component: Heading
+    role: heading
+    text: { oneOf: [UserData.confirmEnd, UserData.confirmSignOut, UserData.confirmRevoke] }
+    in: [confirming]
+    source: apps/admin-console/src/components/user-data.tsx:73
+  confirmBody:
+    type: text
+    component: Text
+    text: { oneOf: [UserData.effectEnd, UserData.effectSignOut, UserData.effectRevoke] }
+    in: [confirming]
+    source: apps/admin-console/src/components/user-data.tsx:81
+  cancelButton:
+    type: action
+    component: Button
+    role: button
+    intent: dismiss
+    name: { key: UserData.cancel }
+    text: { key: UserData.cancel }
+    emits: CANCEL
+    in: [confirming]
+    source: apps/admin-console/src/components/user-credentials.tsx:957
+  confirmButton:
+    type: action
+    component: Button
+    role: button
+    intent: confirm
+    tone: danger
+    name: { oneOf: [UserData.end, UserData.signOut, UserData.revokeConfirm] }
+    text: { oneOf: [UserData.end, UserData.signOut, UserData.revokeConfirm] }
+    emits: CONFIRM
+    in: [confirming]
+    source: apps/admin-console/src/components/user-credentials.tsx:960
+
+  # The review: what the change ends, its diff, then Save: at once for a write, through the step-up for the sign-out.
+  reviewHeading:
+    type: text
+    component: Heading
+    role: heading
+    text: { oneOf: [UserData.reviewEnd, UserData.reviewSignOut, UserData.reviewRevoke] }
+    in: [reviewing, sending, sendNotMade, steppingUp, notMade]
+    source: apps/admin-console/src/components/administration.tsx:148
+  reviewNote:
+    type: text
+    component: Text
+    text: { oneOf: [UserData.effectEnd, UserData.effectSignOut, UserData.effectRevoke] }
+    in: [reviewing, sending, sendNotMade, steppingUp, notMade]
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:341
+  changesTable:
+    type: list
+    component: List
+    role: table
+    name: { key: UserData.changesCaption }
+    in: [reviewing, sending, sendNotMade, steppingUp, notMade]
+    source: libs/ui/src/interactive/diff-before-save.tsx:176
+  saveButton:
+    type: action
+    component: Button
+    role: button
+    intent: confirm
+    name: { key: UserData.save }
+    text: { key: UserData.save }
+    emits: SAVE
+    in: [reviewing, sending, sendNotMade, steppingUp, notMade]
+    disabledIn: [sending, steppingUp]
+    source: libs/ui/src/interactive/diff-before-save.tsx:266
+  backButton:
+    type: action
+    component: Button
+    role: button
+    intent: dismiss
+    name: { key: UserData.backToEditing }
+    text: { key: UserData.backToEditing }
+    emits: CANCEL
+    in: [reviewing, sending, sendNotMade, steppingUp, notMade]
+    disabledIn: [sending, steppingUp]
+    source: libs/ui/src/interactive/diff-before-save.tsx:263
+  # Why a write did not run: the admin API refused it, or the session ended.
+  sendNotMadeAlert:
+    type: alert
+    component: Alert
+    role: alert
+    tone: warning
+    text: { oneOf: [UserData.refusedChange, UserData.signedOut] }
+    in: [sendNotMade]
+    source: apps/admin-console/src/components/administration.tsx:161
+  # Why the sign-out did not run: the approval closed, the admin API refused it, a fresh sign-in, or the session ended.
+  notMadeAlert:
+    type: alert
+    component: Alert
+    role: alert
+    tone: warning
+    text:
+      { oneOf: [UserData.closed, UserData.refusedChange, UserData.signInAgain, UserData.signedOut] }
+    in: [notMade]
+    source: apps/admin-console/src/components/administration.tsx:161
+
+edges:
+  - { labelledBy: [confirmDialog, confirmTitle] }
+  - { returnsFocus: [confirmDialog, opener] }
+
+rules:
+  - id: confirmed-before-reviewed
+    rule: >-
+      A change's diff opens only once the admin confirmed it in its alert dialog; Cancel and Escape close the dialog
+      and send nothing.
+  - id: sign-out-through-the-step-up
+    rule: >-
+      Signing an account out everywhere runs through the step-up, with a fresh passkey and an approval; ending one
+      session and revoking one consent are writes, which run at once.
+  - id: verified-first
+    rule: >-
+      An app is named by what the server verified: its verified host, or Unverified app and its client ID. The name
+      it declared is shown only labelled as declared, and never names a button.
+  - id: linked-accounts-read-only
+    rule: 'The Linked accounts tab changes nothing: an upstream or wallet account is unlinked on the Credentials tab.'
+  - id: export-holds-no-secret
+    rule: >-
+      The export holds no password hash, one-time password secret, key or recovery code, and the console answers it
+      only to its own pages.
