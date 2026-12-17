@@ -1,20 +1,25 @@
-# The OAuth 2.0 device authorization grant, device side (#659; RFC 8628, ADR-018 §3, ADR-020 §3):
-# POST /oauth/device_authorization, which starts a device authorization, and the device_code grant of POST
-# /oauth/token, which the device polls with until the person decides.
+# The OAuth 2.0 device authorization grant (#659, #660; RFC 8628, ADR-018 §3, ADR-020 §3): POST
+# /oauth/device_authorization, which starts a device authorization, the device_code grant of POST /oauth/token, which
+# the device polls with until the person decides, and the code-entry page at {issuer}/device, where the person decides.
 #
-# - The person's side, the code-entry page at {issuer}/device that finds the authorization by its user code and
-#   records the approval or the denial, is #660's: it adds its states to this graph. Here the decision is a context
-#   value the polling device finds.
+# - The device side (#659) reads the person's decision as the context value `decision`: the two sides meet only in the
+#   device authorization store, so a poll is drawn from any decision.
+# - The person's side (#660) is GET /device, the verification URI, and its end page GET /device/status. A signed-out
+#   browser signs in first. The steps device_code, device_confirm and consent each run in an interaction of purpose
+#   device of their own (apps/auth-server/src/app/helpers/device-entry.ts), answered and cancelled through the
+#   Interaction API; no ceremony URL carries the user code. The ceremony app's screens are the UI graph #661 adds.
 # - Exits are the endpoints' RFC 6749 §5.2 error bodies (OAuth protocol endpoints, #513), named `<error>.<cause>`.
 #   `unauthorized_client` is answered by both endpoints, so each has its own exit.
 # - `invoke: { external }` names a store the domain graph holds no entity for: the device authorization store in
-#   Redis (helpers/device-authorization.ts), and the token store, the refresh family and its events in Postgres.
+#   Redis (helpers/device-authorization.ts), which also holds the code-entry counts, the token store, the refresh family
+#   and its events in Postgres, and, for the code-entry page, the session service, the interaction store and the
+#   client store.
 schema: delurio-graph/0
 kind: flow
 id: core.device-grant
 status: captured
 domain: qauth
-title: Start a device authorization, and answer the device that polls for its tokens
+title: Start a device authorization, let the person decide it at the code-entry page, and answer the device that polls
 summary: >-
   A client that holds the device grant asks POST /oauth/device_authorization for a device code and a user code; QAuth
   stores both as hashes, with the request's address and user agent, for DEVICE_CODE_LIFETIME seconds. The device
@@ -22,10 +27,15 @@ summary: >-
   authorization_pending until the person decides, slow_down when it polls before its interval has passed,
   access_denied after a denial and expired_token once the codes expired. An approval issues the tokens once; a device
   code redeemed again, while its record is kept (until 15 minutes after the codes expire), revokes the refresh family
-  it started and puts the access tokens recorded for it on the denylist, which is best-effort.
+  it started and puts the access tokens recorded for it on the denylist, which is best-effort. The person opens the
+  verification URI in a signed-in browser (or signs in first), enters the user code within the code-entry limits,
+  confirms the device after seeing where the request came from, and allows or denies at the consent step, which is
+  always shown; the first decision is recorded once and burns the user code.
 
 scope:
-  shows: both endpoints past client authentication, to the response
+  shows: >-
+    both endpoints past client authentication, to the response; and the code-entry page, from GET /device to the page
+    the entry ends on, and that page itself
   world: open # what is not drawn is not ruled out; only `outOfView` and `assertions` are binding
   outOfView:
     - 'client authentication, which both endpoints run first as the token endpoint does (401 invalid_client); a
@@ -42,6 +52,17 @@ scope:
     - 'a DPoP proof (RFC 9449), which binds the access token as for every grant'
     - 'a refresh token, issued only under a stored consent that covers the grant and only to a client that holds the
       refresh grant, as for the authorization code grant'
+    - "the code-entry page's own rate limit (the authorization endpoint's budget, per client address and realm), the
+      realm resolver and the realm's primary host, which run before GET /device and GET /device/status"
+    - "the Interaction API's own checks of a read, an answer and a cancel (realm origin, flow cookie, CSRF value, the
+      step grammar, the body bound), and the interaction's expiry, which comes with the device authorization's or
+      sooner"
+    - 'the sign-in itself, between its start and its finish: the sign-in flows draw it'
+    - "the events each ending of the code entry records (authorization.failed, consent.denied, consent.granted,
+      step_up.required, step_up.elevated), and an event store failure outside the approval's transaction, which answers
+      500"
+    - 'the offline location and network databases (DEVICE_LOCATION_DB_PATH, DEVICE_NETWORK_DB_PATH), read once at the
+      first confirmation: one that is not configured, absent or unreadable leaves the location or the network unknown'
 
 context:
   endpoint:
@@ -121,6 +142,116 @@ context:
     say:
       none: 'no request presents the device code while the tokens are issued'
       during: 'one presents it again while they are issued'
+  # The person's side: the code-entry page at {issuer}/device (#660)
+  errorPage:
+    values: [none, named]
+    initial: any
+    say:
+      none: 'the realm names no ceremony app error page (the default): the code entry ends on /device/status'
+      named: 'the realm names one (ceremonyApp.errorPage): the code entry ends there, with code=device_finished'
+  browser:
+    values: [signedIn, signedOut]
+    initial: any
+    say:
+      signedIn: 'the browser holds a session of the realm'
+      signedOut: 'it holds none'
+  brought:
+    values: [none, userCode]
+    initial: any
+    say:
+      none: 'GET /device carries no user_code'
+      userCode: 'it carries the user_code of verification_uri_complete'
+  via:
+    values: [page, answer]
+    initial: page
+    say:
+      page: 'the user code came with the page: GET /device, or the sign-in that carried it'
+      answer: 'the person typed it at the device_code step'
+  entryLimit:
+    values: [under, spent]
+    initial: any
+    say:
+      under: 'the address, the browser session and the user code are under their code-entry limits'
+      spent: >-
+        one is at its limit for its window of 15 minutes: 20 failed entries from the address, 10 from the session, 5
+        entries of the user code
+  userCode:
+    values: [pending, nothing]
+    initial: any
+    say:
+      pending: 'the user code names a device authorization of the realm that has not expired and is not decided'
+      nothing: 'it names none: malformed, unknown, expired or used, alike'
+  deviceClient:
+    values: [approvable, unusable]
+    initial: any
+    say:
+      approvable: >-
+        the client of the device authorization exists, is enabled and not suspended, still holds the device grant, and
+        its credentials were not revoked since the authorization started
+      unusable: 'it is not'
+  # the step the answer is to
+  stage:
+    values: [code, confirm, consent]
+    initial: code
+  verdict:
+    values: [proceed, deny]
+    initial: any
+    say:
+      proceed: 'the person confirms the device at device_confirm, or allows at the consent step'
+      deny: 'the person denies, at either step'
+  stillPending:
+    values: ['yes', 'no']
+    initial: any
+    say:
+      'yes': 'the device authorization the user code led to is still pending'
+      'no': 'it expired, or another answer decided it meanwhile'
+  liveSession:
+    values: [live, gone]
+    initial: any
+    say:
+      live: 'the session the entry is for is live, and its account enabled'
+      gone: 'it ended, or its account was disabled'
+  consentShowable:
+    values: ['yes', 'no']
+    initial: any
+    say:
+      'yes': "the consent step can show the authorization's scopes and resources"
+      'no': "they do not fit the step's bounds"
+  consentGuards:
+    values: [pass, refused, stepUp]
+    initial: any
+    say:
+      pass: "the consent page's guards pass"
+      refused: >-
+        one refuses: the scopes or resources shown are not the authorization's, an agent mode beyond the client's, a
+        QAuth API audience the client does not list, the client turned agent or back since the step, or a scope the
+        client may no longer be granted
+      stepUp: >-
+        the step-up gate asks for a fresh sign-in: a dangerous scope after a sign-in older than the fresh-auth window,
+        or a client that forces a fresh login
+  decisionWrite:
+    values: [first, second]
+    initial: any
+    say:
+      first: 'this answer records the decision'
+      second: 'another answer, or the expiry, came first'
+  # the status page's result
+  result:
+    values: [approved, denied, cancelled, expired, refused, other]
+    initial: any
+    say:
+      approved: 'result=approved'
+      denied: 'result=denied'
+      cancelled: 'result=cancelled'
+      expired: 'result=expired'
+      refused: 'result=refused'
+      other: 'any other value, or none'
+  # the person confirmed the device at device_confirm
+  confirmed: { values: [false, true], initial: false }
+  # the consent step was shown for this device authorization
+  consentShown: { values: [false, true], initial: false }
+  # what the code entry recorded on the device authorization
+  recorded: { values: [none, approved, denied], initial: none }
   issued: { values: [false, true], initial: false }
   revoked: { values: [false, true], initial: false }
 
@@ -141,10 +272,53 @@ guards:
   lostRace: "race == 'second'"
   lostToSpent: "race == 'secondSpent'"
   replayedDuringIssue: "replay == 'during'"
+  # the code-entry page (#660)
+  errorPageNamed: "errorPage == 'named'"
+  signedOut: "browser == 'signedOut'"
+  noCodeBrought: "brought == 'none'"
+  enteredAtPage: "via == 'page'"
+  limitSpent: "entryLimit == 'spent'"
+  codeNamesNothing: "userCode == 'nothing'"
+  clientUnusable: "deviceClient == 'unusable'"
+  atCodeStage: "stage == 'code'"
+  atConfirmStage: "stage == 'confirm'"
+  denyVerdict: "verdict == 'deny'"
+  noLongerPending: "stillPending == 'no'"
+  sessionGone: "liveSession == 'gone'"
+  consentUnshowable: "consentShowable == 'no'"
+  consentRefused: "consentGuards == 'refused'"
+  stepUpNeeded: "consentGuards == 'stepUp'"
+  decidedFirst: "decisionWrite == 'second'"
 
 effects:
   issue: { set: { issued: true } }
   revoke: { set: { revoked: true } }
+  # the code-entry page (#660)
+  fromPage: { set: { via: page } }
+  fromAnswer: { set: { via: answer } }
+  answerCode: { set: { stage: code } }
+  answerConfirm: { set: { stage: confirm } }
+  answerConsent: { set: { stage: consent } }
+  carryCode: { set: { brought: userCode } }
+  confirm: { set: { confirmed: true } }
+  showConsent: { set: { consentShown: true } }
+  recordApproval: { set: { recorded: approved } }
+  recordDenial: { set: { recorded: denied } }
+  # what another browser, the clock, the realm or another answer may have changed by the next request of the entry
+  moveOn:
+    havoc:
+      [
+        browser,
+        entryLimit,
+        userCode,
+        deviceClient,
+        verdict,
+        stillPending,
+        liveSession,
+        consentShowable,
+        consentGuards,
+        decisionWrite,
+      ]
 
 failures:
   storingCodes: { from: deviceAuthorizationStore, server: [server_error] }
@@ -156,6 +330,33 @@ failures:
   issuingTokens: { from: tokenStore, server: [server_error] }
   readingReplayMark: { from: deviceAuthorizationStore, server: [server_error] }
   revokingFamily: { from: tokenStore, server: [server_error] }
+  # the code-entry page (#660)
+  readingEntrySession: { from: sessionStore, server: [server_error] }
+  startingSignIn: { from: interactionStore, server: [server_error] }
+  readingSignedInSession: { from: sessionStore, server: [server_error] }
+  checkingEntryLimits: { from: deviceAuthorizationStore, server: [server_error] }
+  lookingUpCode: { from: deviceAuthorizationStore, server: [server_error] }
+  startingCodeStep: { from: interactionStore, server: [server_error] }
+  checkingClient: { from: clientStore, server: [server_error] }
+  startingConfirmation: { from: interactionStore, server: [server_error] }
+  takingTurn:
+    from: interactionStore
+    expired: [interaction_expired]
+    server: [server_error]
+  finishingAnswer:
+    from: interactionStore
+    expired: [interaction_expired]
+    server: [server_error]
+  rereadingAuthorization: { from: deviceAuthorizationStore, server: [server_error] }
+  writingDenial: { from: deviceAuthorizationStore, server: [server_error] }
+  checkingClientAtAnswer: { from: clientStore, server: [server_error] }
+  readingSessionAtAnswer: { from: sessionStore, server: [server_error] }
+  startingConsent: { from: interactionStore, server: [server_error] }
+  writingApproval: { from: deviceAuthorizationStore, server: [server_error] }
+  takingCancel:
+    from: interactionStore
+    expired: [interaction_expired]
+    server: [server_error]
 
 main:
   given:
@@ -173,43 +374,52 @@ main:
 initial: idle
 states:
   idle:
-    title: Wait for a request whose client authenticated
-    source: apps/auth-server/src/app/routes/oauth/device-authorization.ts:159
+    title: Wait for a request whose client authenticated, or a browser at the code-entry page
+    source: apps/auth-server/src/app/routes/oauth/device-authorization.ts:154
     on:
       START:
         target: checkingDeviceGrant
         say: 'POST /oauth/device_authorization, by a client that authenticated'
-        source: apps/auth-server/src/app/routes/oauth/device-authorization.ts:159
+        source: apps/auth-server/src/app/routes/oauth/device-authorization.ts:154
       POLL:
         target: checkingTokenGrant
         say: 'POST /oauth/token with the device_code grant, by a client that authenticated'
         source: apps/auth-server/src/app/routes/oauth/token.ts:544
+      OPEN:
+        target: readingEntrySession
+        effect: [fromPage]
+        say: 'GET /device, the verification URI, opens in a browser, with or without the user_code of verification_uri_complete'
+        source: apps/auth-server/src/app/routes/device.ts:70
+      STATUS:
+        target: readingEntryStatus
+        say: 'GET /device/status arrives'
+        source: apps/auth-server/src/app/routes/device.ts:48
 
   # The device authorization request (RFC 8628 §3.1, §3.2)
 
   checkingDeviceGrant:
     title: Refuse a client that does not hold the device grant
-    source: apps/auth-server/src/app/routes/oauth/device-authorization.ts:214
+    source: apps/auth-server/src/app/routes/oauth/device-authorization.ts:209
     always:
       - guard: grantMissing
         target: unauthorized_client.device_authorization
         say: "the client's grant_types do not list the device grant"
-        source: apps/auth-server/src/app/routes/oauth/device-authorization.ts:214
+        source: apps/auth-server/src/app/routes/oauth/device-authorization.ts:209
       - target: checkingScope
         say: 'the client holds the grant'
 
   checkingScope:
     title: Check the scope and the resources as the authorization endpoint does
-    source: apps/auth-server/src/app/routes/oauth/device-authorization.ts:224
+    source: apps/auth-server/src/app/routes/oauth/device-authorization.ts:219
     always:
       - guard: modeBeyond
         target: invalid_scope.agent_scope_mode
         say: "an agent mode beyond the client's"
-        source: apps/auth-server/src/app/routes/oauth/device-authorization.ts:224
+        source: apps/auth-server/src/app/routes/oauth/device-authorization.ts:219
       - guard: targetRefused
         target: invalid_target.resources
         say: 'a QAuth API audience the client does not list, or resources that take different algorithms'
-        source: apps/auth-server/src/app/routes/oauth/device-authorization.ts:238
+        source: apps/auth-server/src/app/routes/oauth/device-authorization.ts:233
       - target: storingCodes
         say: 'the scope and the resources may be granted'
 
@@ -219,7 +429,7 @@ states:
       A device code of 256 random bits and a user code of 8 characters of BCDFGHJKLMNPQRSTVWXZ, each stored only as its
       SHA-256, with the client, the scopes, the resources, the address, the user agent and the start time, to expire
       after DEVICE_CODE_LIFETIME seconds.
-    source: apps/auth-server/src/app/routes/oauth/device-authorization.ts:268
+    source: apps/auth-server/src/app/routes/oauth/device-authorization.ts:263
     invoke: { external: deviceAuthorizationStore }
     on:
       DONE:
@@ -440,12 +650,653 @@ states:
         target: server_error.revoke
         say: 'the database fails'
 
+  # The person's side: the code-entry page (#660; RFC 8628 §3.3, §5.4, ADR-020 §3)
+
+  readingEntrySession:
+    title: Read the browser's session at the code-entry page
+    description: >-
+      A user_code longer than 64 characters is dropped, and the page opens as without one. Nothing in this request
+      looks the code up yet.
+    source: apps/auth-server/src/app/routes/device.ts:97
+    invoke: { external: sessionStore }
+    on:
+      DONE:
+        - guard: signedOut
+          target: startingSignIn
+          say: 'no session of the realm: the sign-in comes first'
+          source: apps/auth-server/src/app/routes/device.ts:99
+        - target: checkingBroughtCode
+          say: 'a session of the realm'
+          source: apps/auth-server/src/app/routes/device.ts:109
+      FAIL.server:
+        target: server_error.session_store
+        say: 'the session service fails'
+
+  startingSignIn:
+    title: Start the sign-in, carrying the code entry
+    description: >-
+      An interaction of purpose account and intent sign_in, which holds the code entry and the user code, normalized,
+      when one came; the browser goes to its ceremony page with the interaction id alone. The same sign-in starts again
+      when the session ended before a decision, or is too old for a dangerous scope the consent grants, with the user
+      code the entry found.
+    source: apps/auth-server/src/app/helpers/account-interaction.ts:243
+    invoke: { external: interactionStore }
+    on:
+      DONE:
+        target: atSignIn
+        say: 'the interaction is stored'
+      FAIL.server:
+        target: server_error.interaction_store
+        say: 'the interaction store fails'
+
+  atSignIn:
+    title: Send the browser to the sign-in's ceremony page
+    description: >-
+      The redirect carries the interaction id and nothing else. GET /device also sends no Referer onward; an answer
+      that leads here gets the same 303 for a form post, or { result: redirect, location } for JSON.
+    source: apps/auth-server/src/app/routes/device.ts:116
+    response:
+      status: 303
+      headers:
+        Location: '<issuer>/ui/interaction/<the interaction id, 43 base64url characters>'
+        Set-Cookie: >-
+          __Host-qauth_flow=<the browser's interaction secrets, this one's added>; Path=/; HttpOnly; SameSite=Lax
+        Cache-Control: no-store
+    on:
+      SIGNED_IN:
+        target: readingSignedInSession
+        effect: [fromPage, moveOn]
+        say: 'the person signs in, and the sign-in interaction finishes'
+        source: apps/auth-server/src/app/helpers/account-interaction.ts:342
+      CANCEL:
+        target: takingCancel
+        say: 'the person cancels the sign-in'
+        source: apps/auth-server/src/app/helpers/account-interaction.ts:364
+
+  readingSignedInSession:
+    title: Read the session the sign-in opened
+    description: The code entry starts for the account the sign-in signed in, under its session, read again.
+    source: apps/auth-server/src/app/helpers/device-entry.ts:809
+    invoke: { external: sessionStore }
+    on:
+      DONE:
+        - guard: sessionGone
+          target: refused.session_gone
+          say: 'the session ended already, or its account was disabled'
+          source: apps/auth-server/src/app/helpers/device-entry.ts:813
+        - target: checkingBroughtCode
+          say: 'the session is live'
+          source: apps/auth-server/src/app/helpers/device-entry.ts:815
+      FAIL.server:
+        target: server_error.session_store
+        say: 'the session service fails'
+
+  checkingBroughtCode:
+    title: Enter the user code the page brought, if any
+    source: apps/auth-server/src/app/helpers/device-entry.ts:379
+    always:
+      - guard: noCodeBrought
+        target: startingCodeStep
+        say: 'no user code came: the device_code step asks for one'
+        source: apps/auth-server/src/app/helpers/device-entry.ts:394
+      - target: checkingEntryLimits
+        say: 'the user_code of verification_uri_complete came: it is entered as a typed one is'
+        source: apps/auth-server/src/app/helpers/device-entry.ts:380
+
+  checkingEntryLimits:
+    title: Refuse an entry past a code-entry limit, before the code is looked up
+    description: >-
+      Three counts, each in a window of 15 minutes that its first entry opens, keyed by a SHA-256 and never by the
+      value itself: failed entries from the address (20) and from the browser session (10), and every entry of the
+      user code (5). Past any limit every entry is refused until its window ends, a right code too: a hard stop. A
+      refusal records authorization.failed with slow_down and user_code_entry_throttled.
+    source: apps/auth-server/src/app/helpers/device-entry.ts:295
+    invoke: { external: deviceAuthorizationStore }
+    on:
+      DONE:
+        - guard: 'limitSpent and enteredAtPage'
+          target: startingCodeStep
+          say: >-
+            a limit is spent, and the code came with the page: the device_code step starts empty, and refuses every
+            entry until the window ends
+          source: apps/auth-server/src/app/helpers/device-entry.ts:394
+        - guard: limitSpent
+          target: too_many_requests.code_entry
+          say: 'a limit is spent, and the person typed the code'
+          source: apps/auth-server/src/app/helpers/device-entry.ts:503
+        - target: lookingUpCode
+          say: 'every count is under its limit'
+      FAIL.server:
+        target: server_error.entry_count
+        say: 'Redis fails'
+
+  lookingUpCode:
+    title: Look the user code up, and count the entry
+    description: >-
+      The code is normalized (case, spaces and hyphens), then found through the index of user code hashes. A code that
+      is malformed, unknown, expired or used names nothing, alike, and counts against the address and the session;
+      every well-formed code counts against itself. A code that names nothing records authorization.failed with
+      invalid_request and user_code_invalid.
+    source: apps/auth-server/src/app/helpers/device-entry.ts:305
+    invoke: { external: deviceAuthorizationStore }
+    on:
+      DONE:
+        - guard: 'codeNamesNothing and enteredAtPage'
+          target: startingCodeStep
+          say: 'the code from the page names nothing: the device_code step starts with invalid_user_code'
+          source: apps/auth-server/src/app/helpers/device-entry.ts:385
+        - guard: codeNamesNothing
+          target: askingCodeAgain
+          say: 'the typed code names nothing'
+          source: apps/auth-server/src/app/helpers/device-entry.ts:507
+        - guard: enteredAtPage
+          target: checkingClient
+          say: 'the code from the page names a pending device authorization'
+          source: apps/auth-server/src/app/helpers/device-entry.ts:382
+        - target: finishingAnswer
+          say: 'the typed code names a pending device authorization: the device_code interaction finishes'
+          source: apps/auth-server/src/app/helpers/device-entry.ts:509
+      FAIL.server:
+        target: server_error.code_lookup
+        say: 'Redis fails'
+
+  startingCodeStep:
+    title: Start the interaction at the device_code step
+    description: >-
+      An interaction of purpose device for the session's account, at device_code ({ length: 8 }), with error
+      invalid_user_code when the code the page brought named nothing.
+    source: apps/auth-server/src/app/helpers/interaction.ts:1297
+    invoke: { external: interactionStore }
+    on:
+      DONE:
+        target: atCodeStep
+        say: 'the interaction is stored'
+      FAIL.server:
+        target: server_error.interaction_store
+        say: 'the interaction store fails'
+
+  atCodeStep:
+    title: Send the browser to the ceremony page of the device_code step
+    description: The redirect carries the interaction id and nothing else, and no Referer leaves it.
+    source: apps/auth-server/src/app/routes/device.ts:116
+    response:
+      status: 303
+      headers:
+        Location: '<issuer>/ui/interaction/<the interaction id, 43 base64url characters>'
+        Set-Cookie: >-
+          __Host-qauth_flow=<the browser's interaction secrets, this one's added>; Path=/; HttpOnly; SameSite=Lax
+        Cache-Control: no-store
+        Referrer-Policy: no-referrer
+    on:
+      READ:
+        target: showingCodeStep
+        say: 'the ceremony page reads the step by the interaction id'
+
+  showingCodeStep:
+    title: Return the device_code step
+    description: The step holds no personal data and no user code; it can be answered or cancelled.
+    source: apps/auth-server/src/app/helpers/device-entry.ts:178
+    response:
+      status: 200
+      headers:
+        Content-Type: application/json; charset=utf-8
+        Cache-Control: no-store
+      body:
+        step: 'urn:qauth:ia:device_code:v1-rc.0'
+        params: '{ length: 8 }'
+        alternatives: '[]'
+        error: 'invalid_user_code after a code that named nothing, else absent'
+        csrf: 'the CSRF value of this step view, for one answer'
+        expiresAt: 'when the interaction expires'
+    on:
+      ANSWER:
+        target: takingTurn
+        effect: [moveOn, answerCode, fromAnswer]
+        say: 'the person types the code the device shows: { user_code }, with the CSRF value of this view'
+        source: apps/auth-server/src/app/routes/interaction-api.ts:810
+      CANCEL:
+        target: takingCancel
+        say: 'the person cancels, with the CSRF value of this view'
+
+  askingCodeAgain:
+    title: Show the device_code step again, with invalid_user_code
+    description: >-
+      The interaction holds the step again with its error, the same for a code that is malformed, unknown, expired or
+      used. A JSON answer gets { result: step, interaction } instead of the redirect.
+    source: apps/auth-server/src/app/helpers/device-entry.ts:507
+    response:
+      status: 303
+      headers:
+        Location: '<issuer>/ui/interaction/<the interaction id>'
+        Cache-Control: no-store
+    on:
+      READ:
+        target: showingCodeStep
+        say: 'the ceremony page reads the step again'
+
+  checkingClient:
+    title: Refuse a device authorization whose client may no longer be approved
+    description: >-
+      Read by the client's row id, and checked against the client_id the authorization holds. A refusal records
+      authorization.failed with unauthorized_client and device_client_unusable, and decides nothing.
+    source: apps/auth-server/src/app/helpers/device-entry.ts:441
+    invoke: { external: clientStore }
+    on:
+      DONE:
+        - guard: clientUnusable
+          target: refused.client_unusable
+          say: 'the client is gone, disabled or suspended, lost the device grant, or its credentials were revoked since'
+          source: apps/auth-server/src/app/helpers/device-entry.ts:442
+        - target: startingConfirmation
+          say: 'the client may be approved'
+      FAIL.server:
+        target: server_error.client_read
+        say: 'the database fails'
+
+  startingConfirmation:
+    title: Start the interaction at the device_confirm step
+    description: >-
+      Always, also after verification_uri_complete. The interaction holds the device authorization's id and the hash
+      of its device code, the user code and the client, and expires with the authorization, or sooner. Its personal
+      data is where the request came from: the approximate location (country, region) and the network (ASN, its name)
+      of the device's address, from the offline databases read once into memory, and the user agent the device
+      declared. No request leaves the server for them; without a database the location or the network is absent, and
+      the screen says it is unknown.
+    source: apps/auth-server/src/app/helpers/device-entry.ts:467
+    invoke: { external: interactionStore }
+    on:
+      DONE:
+        target: atConfirmStep
+        say: 'the interaction is stored'
+      FAIL.server:
+        target: server_error.interaction_store
+        say: 'the interaction store fails'
+
+  atConfirmStep:
+    title: Send the browser to the ceremony page of the device_confirm step
+    description: >-
+      The redirect carries the interaction id and nothing else: never the user code. GET /device sends no Referer
+      onward; an answer that leads here gets the same 303 for a form post, or { result: redirect, location } for JSON.
+    source: apps/auth-server/src/app/routes/device.ts:116
+    response:
+      status: 303
+      headers:
+        Location: '<issuer>/ui/interaction/<the interaction id, 43 base64url characters>'
+        Set-Cookie: >-
+          __Host-qauth_flow=<the browser's interaction secrets, this one's added>; Path=/; HttpOnly; SameSite=Lax
+        Cache-Control: no-store
+    on:
+      READ:
+        target: showingConfirmStep
+        say: 'the ceremony page reads the step by the interaction id'
+
+  showingConfirmStep:
+    title: Return the device_confirm step
+    description: >-
+      The screen asks whether the device in front of the person shows this code, and warns that nobody else should
+      have given them the code (RFC 8628 §5.4). The client display is the start's, as on the consent step.
+    source: apps/auth-server/src/app/helpers/device-entry.ts:188
+    response:
+      status: 200
+      headers:
+        Content-Type: application/json; charset=utf-8
+        Cache-Control: no-store
+      body:
+        step: 'urn:qauth:ia:device_confirm:v1-rc.0'
+        params: '{ user_code: the code as XXXX-XXXX, requested_at: when the device asked }'
+        client: 'the client display: kind, verifiedDomain, declaredName marked declared, newClient'
+        alternatives: '[]'
+        csrf: 'the CSRF value of this step view, for one answer'
+        expiresAt: 'when the interaction expires'
+    on:
+      READ_PERSONAL:
+        target: showingConfirmPersonal
+        say: 'the ceremony page reads the personal data, with the flow cookie'
+      ANSWER:
+        target: takingTurn
+        effect: [moveOn, answerConfirm]
+        say: 'the person confirms or denies: { decision: confirm | deny }, with the CSRF value of this view'
+        source: apps/auth-server/src/app/helpers/device-entry.ts:513
+      CANCEL:
+        target: takingCancel
+        say: 'the person cancels'
+
+  showingConfirmPersonal:
+    title: Return where the request came from
+    description: >-
+      Only to the browser whose flow cookie binds the interaction. Each member is absent when it is unknown: a
+      private or unlisted address, no database, a value the database holds that the step's bounds refuse.
+    source: apps/auth-server/src/app/helpers/device-entry.ts:210
+    response:
+      status: 200
+      headers:
+        Content-Type: application/json; charset=utf-8
+        Cache-Control: no-store
+      body:
+        data: >-
+          { urn:qauth:ia:device_confirm:v1-rc.0: { location?: { country?, region? }, network?: { asn?, name? },
+          user_agent? } }
+    on:
+      READ:
+        target: showingConfirmStep
+        say: 'the ceremony page reads the step again'
+      ANSWER:
+        target: takingTurn
+        effect: [moveOn, answerConfirm]
+        say: 'the person confirms or denies'
+      CANCEL:
+        target: takingCancel
+        say: 'the person cancels'
+
+  takingTurn:
+    title: Take the interaction's turn
+    description: >-
+      As every answer (#616), once the origin, the flow cookie, the CSRF value and the step grammar pass: one answer of
+      the step is decided, and any other waits or is refused. A failure before the interaction finishes gives the turn
+      back.
+    source: apps/auth-server/src/app/routes/interaction-api.ts:1210
+    invoke: { external: interactionStore }
+    on:
+      DONE:
+        - guard: atCodeStage
+          target: checkingEntryLimits
+          say: 'an answer to device_code: the typed code is entered'
+          source: apps/auth-server/src/app/helpers/device-entry.ts:502
+        - target: finishingAnswer
+          say: 'an answer to device_confirm or to the consent step: it finishes the interaction'
+          source: apps/auth-server/src/app/helpers/device-entry.ts:514
+      FAIL.expired:
+        target: interaction_expired.answered_late
+        say: 'the interaction expired or was finished by another answer'
+      FAIL.server:
+        target: server_error.interaction_store_at_answer
+        say: 'the interaction store fails'
+
+  finishingAnswer:
+    title: Finish the interaction the answer decided
+    description: >-
+      Under the session the interaction holds, which must still be live (#963): the record is deleted, its secret
+      leaves the flow cookie, and interaction.answered is recorded. What the answer asks for runs after it, in a new
+      interaction or in the store: an interaction never changes what it shows.
+    source: apps/auth-server/src/app/helpers/interaction.ts:1958
+    invoke: { external: interactionStore }
+    on:
+      DONE:
+        - guard: atCodeStage
+          target: checkingClient
+          say: 'the device_code interaction finished: the confirmation is next'
+          source: apps/auth-server/src/app/helpers/device-entry.ts:589
+        - target: rereadingAuthorization
+          say: 'a device_confirm or consent interaction finished'
+          source: apps/auth-server/src/app/routes/interaction-api.ts:1314
+      FAIL.expired:
+        target: interaction_expired.finished_late
+        say: 'the interaction expired, the expiry sweep took it first, or its session ended: nothing is decided'
+      FAIL.server:
+        target: server_error.interaction_store_at_answer
+        say: 'the interaction store fails; the turn is given back'
+
+  rereadingAuthorization:
+    title: Read the device authorization again, by the hash the user code led to
+    description: >-
+      Never by the user code: a code typed again could name another authorization. One that expired, or that another
+      answer decided meanwhile, ends the entry as expired, and records authorization.failed with expired_token and
+      device_authorization_ended.
+    source: apps/auth-server/src/app/helpers/device-entry.ts:623
+    invoke: { external: deviceAuthorizationStore }
+    on:
+      DONE:
+        - guard: noLongerPending
+          target: expired.ended
+          say: 'the device authorization expired, or is decided'
+          source: apps/auth-server/src/app/helpers/device-entry.ts:624
+        - guard: denyVerdict
+          target: writingDenial
+          say: 'the person denied, at device_confirm or at the consent step'
+          source: apps/auth-server/src/app/helpers/device-entry.ts:640
+        - target: checkingClientAtAnswer
+          say: 'the person confirmed, or allowed'
+      FAIL.server:
+        target: server_error.decision_read
+        say: 'Redis fails'
+
+  writingDenial:
+    title: Record the denial, once, and burn the user code
+    description: >-
+      SET NX on the decision, so the first decision wins; the user code index is deleted either way. The polling
+      device gets access_denied at its next poll. consent.denied is recorded with access_denied and
+      device_authorization_denied.
+    source: apps/auth-server/src/app/helpers/device-entry.ts:628
+    invoke: { external: deviceAuthorizationStore }
+    on:
+      DONE:
+        - guard: decidedFirst
+          target: expired.decided_first
+          say: 'another answer decided first, or the codes expired: this one changed nothing'
+          source: apps/auth-server/src/app/helpers/device-entry.ts:631
+        - target: denied
+          effect: [recordDenial]
+          say: 'the denial is recorded'
+          source: apps/auth-server/src/app/helpers/device-entry.ts:638
+      FAIL.server:
+        target: server_error.decision_write
+        say: 'Redis fails'
+
+  checkingClientAtAnswer:
+    title: Refuse the answer when the client may no longer be approved
+    source: apps/auth-server/src/app/helpers/device-entry.ts:644
+    invoke: { external: clientStore }
+    on:
+      DONE:
+        - guard: clientUnusable
+          target: refused.client_unusable
+          say: 'the client was disabled, suspended or changed since the code was entered'
+          source: apps/auth-server/src/app/helpers/device-entry.ts:645
+        - target: readingSessionAtAnswer
+          say: 'the client may be approved'
+      FAIL.server:
+        target: server_error.client_read
+        say: 'the database fails'
+
+  readingSessionAtAnswer:
+    title: Read the session again, with its account
+    description: >-
+      A session that ended or whose account was disabled since signs in again, and the code entry starts over after
+      it, with the user code it found.
+    source: apps/auth-server/src/app/helpers/device-entry.ts:648
+    invoke: { external: sessionStore }
+    on:
+      DONE:
+        - guard: sessionGone
+          target: startingSignIn
+          effect: [carryCode]
+          say: 'the session is gone: the sign-in again, carrying the user code'
+          source: apps/auth-server/src/app/helpers/device-entry.ts:649
+        - guard: atConfirmStage
+          target: checkingConsentStep
+          effect: [confirm]
+          say: 'the person confirmed the device: the consent step is next'
+          source: apps/auth-server/src/app/helpers/device-entry.ts:652
+        - target: checkingConsentGuards
+          say: 'the person allowed at the consent step'
+          source: apps/auth-server/src/app/helpers/device-entry.ts:682
+      FAIL.server:
+        target: server_error.session_store
+        say: 'the session service fails'
+
+  checkingConsentStep:
+    title: Build the consent step from the device authorization
+    description: >-
+      Always (ADR-020 §3): whatever the client may skip elsewhere, a first-party or trusted client too, and whatever
+      the account consented to before. The scopes and resources are the authorization's.
+    source: apps/auth-server/src/app/helpers/device-entry.ts:655
+    always:
+      - guard: consentUnshowable
+        target: refused.consent_unshowable
+        say: "the scopes or resources do not fit the step's bounds"
+        source: apps/auth-server/src/app/helpers/device-entry.ts:668
+      - target: startingConsent
+        say: 'the step can show them'
+
+  startingConsent:
+    title: Start the interaction at the consent step
+    description: >-
+      The consent step of the authorization request, with the client display and the account's identifier as personal
+      data; the interaction holds the same device authorization and expires with it, or sooner.
+    source: apps/auth-server/src/app/helpers/device-entry.ts:669
+    invoke: { external: interactionStore }
+    on:
+      DONE:
+        target: atConsentStep
+        effect: [showConsent]
+        say: 'the interaction is stored'
+      FAIL.server:
+        target: server_error.interaction_store
+        say: 'the interaction store fails'
+
+  atConsentStep:
+    title: Send the browser to the ceremony page of the consent step
+    description: 'A form post gets this 303; a JSON answer gets { result: redirect, location }.'
+    source: apps/auth-server/src/app/helpers/device-entry.ts:677
+    response:
+      status: 303
+      headers:
+        Location: '<issuer>/ui/interaction/<the interaction id, 43 base64url characters>'
+        Set-Cookie: >-
+          __Host-qauth_flow=<the browser's interaction secrets, this one's added>; Path=/; HttpOnly; SameSite=Lax
+        Cache-Control: no-store
+    on:
+      READ:
+        target: showingConsentStep
+        say: 'the ceremony page reads the step by the interaction id'
+
+  showingConsentStep:
+    title: Return the consent step
+    description: As the authorization request's consent step (flows/core/consent), for the device's client.
+    source: apps/auth-server/src/app/helpers/authorization-interaction.ts:333
+    response:
+      status: 200
+      headers:
+        Content-Type: application/json; charset=utf-8
+        Cache-Control: no-store
+      body:
+        step: 'urn:qauth:ia:consent:v1-rc.0'
+        params: "{ scopes, resources, audience?, agent?, remember_default }: the device authorization's"
+        client: 'the client display: kind, verifiedDomain, declaredName marked declared, newClient'
+        alternatives: '[]'
+        csrf: 'the CSRF value of this step view, for one answer'
+        expiresAt: 'when the interaction expires'
+    on:
+      ANSWER:
+        target: takingTurn
+        effect: [moveOn, answerConsent]
+        say: 'the person allows or denies: { decision: allow | deny, remember }'
+        source: apps/auth-server/src/app/helpers/device-entry.ts:517
+      CANCEL:
+        target: takingCancel
+        say: 'the person cancels'
+
+  checkingConsentGuards:
+    title: Run the consent page's guards against the client as it is now
+    description: >-
+      The grant is the scope set the step showed, never a field of the answer. A refusal records authorization.failed
+      with its error and reason; the step-up gate records step_up.required and signs in again, carrying the user code.
+    source: apps/auth-server/src/app/helpers/device-entry.ts:685
+    always:
+      - guard: consentRefused
+        target: refused.consent_guards
+        say: 'a guard refuses the grant'
+        source: apps/auth-server/src/app/helpers/device-entry.ts:686
+      - guard: stepUpNeeded
+        target: startingSignIn
+        effect: [carryCode]
+        say: 'the step-up gate asks for a fresh sign-in'
+        source: apps/auth-server/src/app/helpers/device-entry.ts:729
+      - target: writingApproval
+        say: 'every guard passes'
+
+  writingApproval:
+    title: Record the approval, once, burn the user code, and store the grant
+    description: >-
+      In one database transaction: the approval is written with SET NX (the account, its sign-in time and methods, its
+      session's end, whether the grant was remembered, whether the client is an agent) and the user code index is
+      deleted; then the remembered grant, step_up.elevated for a dangerous scope and consent.granted. The polling
+      device gets its tokens at its next poll.
+    source: apps/auth-server/src/app/helpers/device-entry.ts:739
+    invoke: { external: deviceAuthorizationStore }
+    on:
+      DONE:
+        - guard: decidedFirst
+          target: expired.decided_first
+          say: 'another answer decided first, or the codes expired: this one changed nothing'
+          source: apps/auth-server/src/app/helpers/device-entry.ts:790
+        - target: approved
+          effect: [recordApproval]
+          say: 'the approval is recorded'
+          source: apps/auth-server/src/app/helpers/device-entry.ts:791
+      FAIL.server:
+        target: server_error.decision_write
+        say: 'Redis or the database fails'
+
+  takingCancel:
+    title: Cancel the interaction
+    description: >-
+      POST /interaction/v1-rc.0/{id}/cancel, at any step of the entry or at its sign-in: the record is deleted, its
+      secret leaves the flow cookie, and interaction.cancelled is recorded. Nothing is decided: the device
+      authorization stays pending until it expires, and its user code may be entered again until then.
+    source: apps/auth-server/src/app/routes/interaction-api.ts:1458
+    invoke: { external: interactionStore }
+    on:
+      DONE:
+        target: cancelled
+        say: 'the interaction is cancelled'
+        source: apps/auth-server/src/app/helpers/device-entry.ts:828
+      FAIL.expired:
+        target: interaction_expired.cancelled_late
+        say: 'the interaction expired or was finished first'
+      FAIL.server:
+        target: server_error.interaction_store_at_cancel
+        say: 'the interaction store fails'
+
+  # The page a code entry ends on (GET /device/status)
+
+  readingEntryStatus:
+    title: Read how the code entry ended
+    description: >-
+      The page a code entry ends on when the realm names no error page. It says what its result names; a value that is
+      no result reads as expired, the page that claims nothing was decided here, so a crafted URL can claim no
+      decision. A realm that names its error page gets a 303 to it with the same result.
+    source: apps/auth-server/src/app/helpers/device-entry.ts:881
+    always:
+      - guard: errorPageNamed
+        target: status.error_page
+        say: "the realm names its ceremony app's error page"
+        source: apps/auth-server/src/app/helpers/device-entry.ts:893
+      - guard: "result == 'approved'"
+        target: status.approved
+        say: 'result=approved'
+      - guard: "result == 'denied'"
+        target: status.denied
+        say: 'result=denied'
+      - guard: "result == 'cancelled'"
+        target: status.cancelled
+        say: 'result=cancelled'
+      - guard: "result == 'expired'"
+        target: status.expired
+        say: 'result=expired'
+      - guard: "result == 'refused'"
+        target: status.refused
+        say: 'result=refused'
+      - target: status.not_a_result
+        say: 'any other value, or none'
+        source: apps/auth-server/src/app/helpers/device-entry.ts:890
+
   # Exits
 
   codes_issued:
     type: final
     title: Answer the device authorization response
-    source: apps/auth-server/src/app/routes/oauth/device-authorization.ts:281
+    source: apps/auth-server/src/app/routes/oauth/device-authorization.ts:276
     response:
       status: 200
       headers:
@@ -469,7 +1320,7 @@ states:
   unauthorized_client.device_authorization:
     type: final
     title: Refuse a device authorization request of a client without the grant
-    source: apps/auth-server/src/app/routes/oauth/device-authorization.ts:214
+    source: apps/auth-server/src/app/routes/oauth/device-authorization.ts:209
     response:
       status: 400
       headers:
@@ -482,7 +1333,7 @@ states:
   invalid_scope.agent_scope_mode:
     type: final
     title: Refuse an agent mode beyond the client's
-    source: apps/auth-server/src/app/routes/oauth/device-authorization.ts:224
+    source: apps/auth-server/src/app/routes/oauth/device-authorization.ts:219
     response:
       status: 400
       headers:
@@ -495,7 +1346,7 @@ states:
   invalid_target.resources:
     type: final
     title: Refuse resources the client may not be issued a token for
-    source: apps/auth-server/src/app/routes/oauth/device-authorization.ts:238
+    source: apps/auth-server/src/app/routes/oauth/device-authorization.ts:233
     response:
       status: 400
       headers:
@@ -727,6 +1578,383 @@ states:
       body:
         error: server_error
 
+  # Exits: the code-entry page (#660)
+  approved:
+    type: final
+    title: Send the browser to the page that says the device signs in
+    description: >-
+      A form post gets this 303; a JSON answer gets { result: redirect, location }, as for every ending of the entry.
+    source: apps/auth-server/src/app/helpers/device-entry.ts:791
+    response:
+      status: 303
+      headers:
+        Location: >-
+          <issuer>/device/status?result=approved; when the realm names its ceremony app's error page,
+          <issuer><that page>?code=device_finished&trace_id=<the request id>&result=approved
+        Cache-Control: no-store
+  denied:
+    type: final
+    title: Send the browser to the page that says the request is denied
+    source: apps/auth-server/src/app/helpers/device-entry.ts:638
+    response:
+      status: 303
+      headers:
+        Location: >-
+          <issuer>/device/status?result=denied; when the realm names its ceremony app's error page,
+          <issuer><that page>?code=device_finished&trace_id=<the request id>&result=denied
+        Cache-Control: no-store
+  cancelled:
+    type: final
+    title: Send the browser to the page that says nothing was decided
+    source: apps/auth-server/src/app/helpers/device-entry.ts:828
+    response:
+      status: 303
+      headers:
+        Location: >-
+          <issuer>/device/status?result=cancelled; when the realm names its ceremony app's error page,
+          <issuer><that page>?code=device_finished&trace_id=<the request id>&result=cancelled
+        Cache-Control: no-store
+  expired.ended:
+    type: final
+    title: Send the browser to the page that says the code can no longer be used, as the authorization ended
+    description: >-
+      The device authorization expired, or another answer decided it, before this answer was acted on.
+    source: apps/auth-server/src/app/helpers/device-entry.ts:614
+    response:
+      status: 303
+      headers:
+        Location: >-
+          <issuer>/device/status?result=expired; when the realm names its ceremony app's error page,
+          <issuer><that page>?code=device_finished&trace_id=<the request id>&result=expired
+        Cache-Control: no-store
+  expired.decided_first:
+    type: final
+    title: Send the browser to the page that says the code can no longer be used, as another decision came first
+    source: apps/auth-server/src/app/helpers/device-entry.ts:790
+    response:
+      status: 303
+      headers:
+        Location: >-
+          <issuer>/device/status?result=expired; when the realm names its ceremony app's error page,
+          <issuer><that page>?code=device_finished&trace_id=<the request id>&result=expired
+        Cache-Control: no-store
+  refused.client_unusable:
+    type: final
+    title: Send the browser to the page that says the request cannot be approved, as its client may not be
+    description: >-
+      Nothing is decided: the device keeps polling until the codes expire, and is refused at the token endpoint if the client is still unusable then.
+    source: apps/auth-server/src/app/helpers/device-entry.ts:449
+    response:
+      status: 303
+      headers:
+        Location: >-
+          <issuer>/device/status?result=refused; when the realm names its ceremony app's error page,
+          <issuer><that page>?code=device_finished&trace_id=<the request id>&result=refused
+        Cache-Control: no-store
+  refused.consent_unshowable:
+    type: final
+    title: Send the browser to the page that says the request cannot be approved, as its consent cannot be shown
+    source: apps/auth-server/src/app/helpers/device-entry.ts:668
+    response:
+      status: 303
+      headers:
+        Location: >-
+          <issuer>/device/status?result=refused; when the realm names its ceremony app's error page,
+          <issuer><that page>?code=device_finished&trace_id=<the request id>&result=refused
+        Cache-Control: no-store
+  refused.consent_guards:
+    type: final
+    title: Send the browser to the page that says the request cannot be approved, as a consent guard refuses it
+    source: apps/auth-server/src/app/helpers/device-entry.ts:618
+    response:
+      status: 303
+      headers:
+        Location: >-
+          <issuer>/device/status?result=refused; when the realm names its ceremony app's error page,
+          <issuer><that page>?code=device_finished&trace_id=<the request id>&result=refused
+        Cache-Control: no-store
+  refused.session_gone:
+    type: final
+    title: Send the browser to the page that says the request cannot be approved, as the sign-in's session is gone
+    source: apps/auth-server/src/app/helpers/device-entry.ts:813
+    response:
+      status: 303
+      headers:
+        Location: >-
+          <issuer>/device/status?result=refused; when the realm names its ceremony app's error page,
+          <issuer><that page>?code=device_finished&trace_id=<the request id>&result=refused
+        Cache-Control: no-store
+  too_many_requests.code_entry:
+    type: final
+    title: Refuse a typed code past a code-entry limit
+    description: >-
+      The turn is given back, and the step stays. A form post gets 303 to the ceremony page instead, whose next step
+      read says the entry is throttled, with retryAfter.
+    source: apps/auth-server/src/app/helpers/device-entry.ts:505
+    response:
+      status: 429
+      headers:
+        Content-Type: application/problem+json
+        Retry-After: "the seconds left in the spent limit's window"
+        Cache-Control: no-store
+      body:
+        type: https://docs.qauth.dev/reference/problem-types/#too-many-requests
+        status: 429
+        code: too_many_requests
+        trace_id: the request id
+
+  interaction_expired.answered_late:
+    type: final
+    title: Refuse an answer to an interaction of the entry that is gone
+    response:
+      status: 410
+      headers:
+        Content-Type: application/problem+json
+        Cache-Control: no-store
+      body:
+        type: https://docs.qauth.dev/reference/problem-types/#interaction-expired
+        status: 410
+        code: interaction_expired
+        trace_id: the request id
+
+  interaction_expired.finished_late:
+    type: final
+    title: Refuse an answer whose interaction expired, or whose session ended, before it finished
+    description: >-
+      Nothing was decided: the device authorization stays as it was.
+    response:
+      status: 410
+      headers:
+        Content-Type: application/problem+json
+        Cache-Control: no-store
+      body:
+        type: https://docs.qauth.dev/reference/problem-types/#interaction-expired
+        status: 410
+        code: interaction_expired
+        trace_id: the request id
+
+  interaction_expired.cancelled_late:
+    type: final
+    title: Refuse a cancel of an interaction of the entry that is gone
+    response:
+      status: 410
+      headers:
+        Content-Type: application/problem+json
+        Cache-Control: no-store
+      body:
+        type: https://docs.qauth.dev/reference/problem-types/#interaction-expired
+        status: 410
+        code: interaction_expired
+        trace_id: the request id
+
+  # Exits: the status page
+
+  status.approved:
+    type: final
+    title: Say that the device signs in
+    source: apps/auth-server/src/app/helpers/device-entry.ts:896
+    response:
+      status: 200
+      headers:
+        Content-Type: text/html; charset=utf-8
+        Cache-Control: no-store
+        Referrer-Policy: no-referrer
+      body: '"Return to your device": it signs in on its own within a few seconds'
+
+  status.denied:
+    type: final
+    title: Say that the request is denied
+    response:
+      status: 200
+      headers:
+        Content-Type: text/html; charset=utf-8
+        Cache-Control: no-store
+        Referrer-Policy: no-referrer
+      body: '"The request is denied": the device will not be signed in'
+
+  status.cancelled:
+    type: final
+    title: Say that nothing was decided
+    response:
+      status: 200
+      headers:
+        Content-Type: text/html; charset=utf-8
+        Cache-Control: no-store
+        Referrer-Policy: no-referrer
+      body: '"Nothing was decided": the code may be entered again until it expires'
+
+  status.expired:
+    type: final
+    title: Say that the code can no longer be used
+    response:
+      status: 200
+      headers:
+        Content-Type: text/html; charset=utf-8
+        Cache-Control: no-store
+        Referrer-Policy: no-referrer
+      body: '"This code can no longer be used": it expired or was used; start again on the device'
+
+  status.refused:
+    type: final
+    title: Say that the request cannot be approved
+    response:
+      status: 200
+      headers:
+        Content-Type: text/html; charset=utf-8
+        Cache-Control: no-store
+        Referrer-Policy: no-referrer
+      body: '"This request cannot be approved": the app may no longer sign in here'
+
+  status.not_a_result:
+    type: final
+    title: Say, for a value that is no result, that the code can no longer be used
+    response:
+      status: 200
+      headers:
+        Content-Type: text/html; charset=utf-8
+        Cache-Control: no-store
+        Referrer-Policy: no-referrer
+      body: '"This code can no longer be used", as for result=expired'
+
+  status.error_page:
+    type: final
+    title: Send the status page's browser to the realm's error page
+    source: apps/auth-server/src/app/helpers/device-entry.ts:894
+    response:
+      status: 303
+      headers:
+        Location: >-
+          <issuer><the realm's ceremonyApp.errorPage>?code=device_finished&trace_id=<the request id>&result=<the result,
+          expired for a value that is none>
+        Cache-Control: no-store
+        Referrer-Policy: no-referrer
+
+  server_error.session_store:
+    type: final
+    title: Fail on a session service error in the code entry
+    response:
+      status: 500
+      headers:
+        Content-Type: application/problem+json
+        Cache-Control: no-store
+      body:
+        type: https://docs.qauth.dev/reference/problem-types/#internal-error
+        status: 500
+        code: internal_error
+        trace_id: the request id
+
+  server_error.interaction_store:
+    type: final
+    title: Fail on an interaction store error while an interaction of the entry starts
+    response:
+      status: 500
+      headers:
+        Content-Type: application/problem+json
+        Cache-Control: no-store
+      body:
+        type: https://docs.qauth.dev/reference/problem-types/#internal-error
+        status: 500
+        code: internal_error
+        trace_id: the request id
+
+  server_error.entry_count:
+    type: final
+    title: Fail on a Redis error while the code-entry limits are read
+    response:
+      status: 500
+      headers:
+        Content-Type: application/problem+json
+        Cache-Control: no-store
+      body:
+        type: https://docs.qauth.dev/reference/problem-types/#internal-error
+        status: 500
+        code: internal_error
+        trace_id: the request id
+
+  server_error.code_lookup:
+    type: final
+    title: Fail on a Redis error while the user code is looked up
+    response:
+      status: 500
+      headers:
+        Content-Type: application/problem+json
+        Cache-Control: no-store
+      body:
+        type: https://docs.qauth.dev/reference/problem-types/#internal-error
+        status: 500
+        code: internal_error
+        trace_id: the request id
+
+  server_error.client_read:
+    type: final
+    title: Fail on a database error while the client is read
+    response:
+      status: 500
+      headers:
+        Content-Type: application/problem+json
+        Cache-Control: no-store
+      body:
+        type: https://docs.qauth.dev/reference/problem-types/#internal-error
+        status: 500
+        code: internal_error
+        trace_id: the request id
+
+  server_error.interaction_store_at_answer:
+    type: final
+    title: Fail on an interaction store error at an answer of the entry
+    response:
+      status: 500
+      headers:
+        Content-Type: application/problem+json
+        Cache-Control: no-store
+      body:
+        type: https://docs.qauth.dev/reference/problem-types/#internal-error
+        status: 500
+        code: internal_error
+        trace_id: the request id
+
+  server_error.decision_read:
+    type: final
+    title: Fail on a Redis error while the device authorization is read again
+    response:
+      status: 500
+      headers:
+        Content-Type: application/problem+json
+        Cache-Control: no-store
+      body:
+        type: https://docs.qauth.dev/reference/problem-types/#internal-error
+        status: 500
+        code: internal_error
+        trace_id: the request id
+
+  server_error.decision_write:
+    type: final
+    title: Fail on an error while the decision is recorded
+    response:
+      status: 500
+      headers:
+        Content-Type: application/problem+json
+        Cache-Control: no-store
+      body:
+        type: https://docs.qauth.dev/reference/problem-types/#internal-error
+        status: 500
+        code: internal_error
+        trace_id: the request id
+
+  server_error.interaction_store_at_cancel:
+    type: final
+    title: Fail on an interaction store error at a cancel of the entry
+    response:
+      status: 500
+      headers:
+        Content-Type: application/problem+json
+        Cache-Control: no-store
+      body:
+        type: https://docs.qauth.dev/reference/problem-types/#internal-error
+        status: 500
+        code: internal_error
+        trace_id: the request id
+
 assertions:
   - id: no-tokens-without-an-approval
     never: 'issued and (undecided or denied or expiredCode)'
@@ -740,3 +1968,11 @@ assertions:
     never: 'issued and redeemedBefore'
     say: 'A device code redeemed before never issues tokens again'
     source: apps/auth-server/src/app/routes/oauth/token.ts:1846
+  - id: no-approval-without-confirmation
+    never: "recorded == 'approved' and not confirmed"
+    say: 'The code entry records an approval only after the person confirmed the device at device_confirm'
+    source: apps/auth-server/src/app/helpers/device-entry.ts:652
+  - id: no-approval-without-consent
+    never: "recorded == 'approved' and not consentShown"
+    say: 'The code entry records an approval only after the consent step was shown, whatever the client'
+    source: apps/auth-server/src/app/helpers/device-entry.ts:655

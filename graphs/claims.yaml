@@ -14,6 +14,8 @@ operations:
   GET /oauth/end-session/status: { flow: [logout] }
   POST /auth/login: { flow: [sign-in-token] }
   POST /oauth/device_authorization: { flow: [device-grant] }
+  GET /device: { flow: [device-grant] }
+  GET /device/status: { flow: [device-grant] }
   POST /auth/admin-enrolment: { flow: [admin-enrolment] }
   GET /auth/admin-enrolment/status: { flow: [admin-enrolment] }
   GET /approvals/{realmId}/{approvalId}: { flow: [approval] }
