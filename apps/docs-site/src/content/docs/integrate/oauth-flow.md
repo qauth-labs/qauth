@@ -776,9 +776,12 @@ and approves; the device polls the token endpoint until they have.
 
 > **The ceremony app's screens come with #661.** The auth server runs the
 > code entry at `{issuer}/device` through the Interaction API's `device_code`
-> and `device_confirm` steps, but the bundled ceremony app has no screens for
-> them yet and shows its error page there. A ceremony app of your own that
-> renders both steps can approve device authorizations now.
+> and `device_confirm` steps, on the ceremony page `/ui/interaction/{id}`,
+> whatever `INTERACTION_UI_ENABLED` says: a deployment needs a ceremony app
+> that serves that page, as the reference proxy routes it. The bundled
+> ceremony app has no screens for these steps yet and shows its error page
+> there; a ceremony app of your own that renders both can approve device
+> authorizations now.
 
 The client needs the `urn:ietf:params:oauth:grant-type:device_code` grant: an
 operator sets it through the admin API, a developer in the developer portal.
@@ -818,9 +821,10 @@ request, which the code-entry page shows the person.
 the browser has no session, and then enters the code on the `device_code`
 step. An unknown, an expired and a used code get the same
 `invalid_user_code`. Entering codes has hard stops, each counted over 15
-minutes: 5 entries of one code, and 10 failed entries from one browser session
-or 20 from one address; past one, every entry is refused with `429` and
-`Retry-After` until its window ends, the right code included. A
+minutes: 5 entries of one code, and 10 failed entries from one browser
+session, 20 from one account or 20 from one address (an IPv6 address by its
+/64); past one, every entry is refused with `429` and `Retry-After` until its
+window ends, the right code included. A
 `verification_uri_complete` link moves the code into the interaction: the
 redirect from `{issuer}/device` carries the interaction id alone, never the
 code.

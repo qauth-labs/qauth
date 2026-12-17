@@ -787,7 +787,7 @@ The authorization endpoint sent the client back with an authorization response t
 
 ### authorization.failed v1-rc.0
 
-The authorization endpoint, or the RFC 8628 device authorization endpoint, refused a request: an unknown client, a redirect URI that is not registered, a client not allowed the grant, a scope the client may not have, or a denial.
+The authorization endpoint, the RFC 8628 device authorization endpoint or the device code-entry page refused a request: an unknown client, a redirect URI that is not registered, a client not allowed the grant, a scope the client may not have, a denial, or a user code that names nothing or is entered past a limit.
 
 - Identifier: `urn:qauth:event:authorization.failed:v1-rc.0`
 - Category: `user` · Severity: `warning` · Since: v0.2.0

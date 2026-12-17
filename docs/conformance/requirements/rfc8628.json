@@ -97,7 +97,7 @@
       "section": "5.1",
       "level": "SHOULD",
       "quote": "The user code SHOULD have enough entropy that, when combined with rate-limiting and other mitigations, a brute-force attack becomes infeasible.",
-      "applies": "apps/auth-server/src/app/helpers/device-entry.ts — 8 characters of a base-20 set, with hard stops on failed entries per user code, per browser session and per address over 15 minutes.",
+      "applies": "apps/auth-server/src/app/helpers/device-entry.ts — 8 characters of a base-20 set, with hard stops over 15 minutes on every entry of one user code and on failed entries per browser session, per account and per address.",
       "status": "covered",
       "evidenceMatch": "hard stops"
     },
@@ -115,7 +115,7 @@
       "section": "5.4",
       "level": "RECOMMENDED",
       "quote": "To mitigate such an attack, it is RECOMMENDED to inform the user that they are authorizing a device during the user-interaction step (see Section 3.3) and to confirm that the device is in their possession.",
-      "applies": "apps/auth-server/src/app/helpers/device-entry.ts — the `device_confirm` step is always asked, also after `verification_uri_complete`, before the consent step.",
+      "applies": "apps/auth-server/src/app/helpers/device-entry.ts — the `device_confirm` step shows the user code for the person to compare with the device, as §5.4 suggests. That it is always asked, also after `verification_uri_complete`, is proven by the container-backed suite (`apps/auth-server/src/app/device-grant.integration.test.ts`), which the gate does not read.",
       "status": "covered",
       "evidenceMatch": "shows the code as the device does"
     },
