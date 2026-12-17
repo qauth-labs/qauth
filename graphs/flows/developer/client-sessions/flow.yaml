@@ -251,7 +251,7 @@ states:
   refreshing:
     title: "Find the presented refresh token's family"
     description: 'A token of a revoked family is refused, as a replay is: the family stays revoked.'
-    source: apps/auth-server/src/app/routes/oauth/token.ts:2180
+    source: apps/auth-server/src/app/routes/oauth/token.ts:2159
     always:
       - guard: familyLive
         target: clientPage
@@ -260,7 +260,7 @@ states:
       - target: invalid_grant.family_revoked
         effect: [answerInvalidGrant]
         say: 'the family was revoked'
-        source: apps/auth-server/src/app/routes/oauth/token.ts:1954
+        source: apps/auth-server/src/app/routes/oauth/token.ts:1959
 
   # The answers.
 
@@ -311,7 +311,7 @@ states:
   invalid_grant.family_revoked:
     type: final
     title: Refuse a refresh token of a revoked family
-    source: apps/auth-server/src/app/routes/oauth/token.ts:1954
+    source: apps/auth-server/src/app/routes/oauth/token.ts:1959
     response:
       status: 400
       body:
@@ -333,4 +333,4 @@ assertions:
   - id: a-revoked-family-never-refreshes
     never: "answer == 'token' and not familyLive"
     say: "A revoked family's refresh token never obtains tokens"
-    source: apps/auth-server/src/app/routes/oauth/token.ts:2180
+    source: apps/auth-server/src/app/routes/oauth/token.ts:2159
