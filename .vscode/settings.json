@@ -1,3 +1,28 @@
 {
-  "tailwindCSS.classFunctions": ["cva", "cn"]
+  "tailwindCSS.classFunctions": ["cva", "cn"],
+  "yaml.schemas": {
+    "./node_modules/@delurio/cli/schemas/flow.schema.json": "graphs/**/flow.yaml",
+    "./node_modules/@delurio/cli/schemas/ui.schema.json": "graphs/**/ui.yaml",
+    "./node_modules/@delurio/cli/schemas/nav.schema.json": [
+      "graphs/**/nav.yaml",
+      "graphs/**/nav.extracted.yaml"
+    ],
+    "./node_modules/@delurio/cli/schemas/domain.schema.json": [
+      "graphs/**/domain.yaml",
+      "graphs/**/domain/*.yaml"
+    ],
+    "./node_modules/@delurio/cli/schemas/needs.schema.json": "graphs/**/needs.yaml",
+    "./node_modules/@delurio/cli/schemas/gaps.schema.json": "graphs/**/needs.gaps.yaml",
+    "./node_modules/@delurio/cli/schemas/binding.schema.json": [
+      "graphs/**/binding.yaml",
+      "graphs/**/binding.*.yaml",
+      "graphs/**/*.binding.yaml"
+    ]
+  },
+  "json.schemas": [
+    {
+      "fileMatch": ["graphs/**/catalog/*.json"],
+      "url": "./node_modules/@delurio/cli/schemas/catalog.schema.json"
+    }
+  ]
 }
