@@ -9,6 +9,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Required actions, for one account or every member of a group** ([#700],
+  ADR-020 §3 and Appendix, ADR-017 Decision 8). An admin requires of an
+  account what it must do at its next sign-in: a new password
+  (`update_password`), an authenticator app (`setup_mfa`) or a passkey
+  (`setup_passkey`), and clears one an admin asked for
+  (`users.requiredActions.*`, writes); `groups.requiredActionJobs.create`
+  asks it of every member of a group as a job whose progress and result
+  `groups.requiredActionJobs.get` reads, idempotent when run again. Who
+  asked and when are stored with each action (migration 0106 adds the
+  requester columns and the `required_action_jobs` table). The sign-in
+  engine asks for `setup_mfa` and `setup_passkey` after every factor and
+  the forced update, before the optional passkey offer: the TOTP set-up,
+  never a code, and a passkey registration with no skip; an action the
+  account has met is cleared. An admin's account and a service account's
+  are refused and skipped by a job; `complete_profile` is refused until a
+  realm has a profile schema ([#697]). The console's account page has a
+  Required actions tab and a group's page a bulk dialog with the job's
+  progress; the pages are registered in the UI checks, and graphs draw the
+  sign-in's stretch and the screens.
+
 - **An account's sessions, consents, linked accounts and data export in
   the admin API and console** ([#699], ADR-020 §3 and Appendix). The admin
   API lists an account's live sessions, its consents and its linked
@@ -8248,6 +8268,8 @@ It adds migrations 0068 and 0069.
 [#682]: https://github.com/qauth-labs/qauth/issues/682
 [#683]: https://github.com/qauth-labs/qauth/issues/683
 [#699]: https://github.com/qauth-labs/qauth/issues/699
+[#700]: https://github.com/qauth-labs/qauth/issues/700
+[#697]: https://github.com/qauth-labs/qauth/issues/697
 [#672]: https://github.com/qauth-labs/qauth/issues/672
 [#675]: https://github.com/qauth-labs/qauth/issues/675
 [#676]: https://github.com/qauth-labs/qauth/issues/676

@@ -443,6 +443,53 @@ switched through the admin operations, under the two-admin rule. Disabling an
 account already disabled, or enabling one already enabled, changes nothing
 and answers it as it is.
 
+**Require an action at the next sign-in** (`users.requiredActions.add`,
+`users.requiredActions.delete`, `users.write`; `users.requiredActions.list`,
+`users.read`). An admin requires of an account what it must do at its next
+sign-in: choose a new password (`update_password`), set up an authenticator
+app (`setup_mfa`) or register a passkey (`setup_passkey`).
+
+```http
+POST /admin/v1-rc.0/realms/<realm id>/users/<user id>/required-actions
+Content-Type: application/json
+
+{ "action": "setup_mfa" }
+```
+
+The sign-in asks for it after every factor the account's sign-in needs and the
+verification of its address, and before the offer of a passkey: a new
+password after the password and any second factor (on an account whose only
+factor is its password, after a code mailed to its address), the
+authenticator app's set-up, or a passkey registration with no skip. A person
+with no usable second factor sets one up, and is never asked for a code in its
+place. An account that holds a usable authenticator app or a passkey has done
+`setup_mfa`, and one that holds a passkey has done `setup_passkey`: the
+sign-in clears it and asks nothing. An action leaves the account's list once
+the person has done it. A sign-in on a client that cannot show the step, such
+as the first-party login endpoint's set-up, is sent to the hosted pages.
+
+A required action adds a duty and takes no protection away, so it is a write:
+no approval, no `If-Match`. Requiring an action the account owes already keeps
+the first request and answers `changed: false`. The list shows each action
+once, with who asked first (an admin, or the person reporting a sign-in that
+was not theirs) and when. Clearing one an admin asked for answers `204`; an
+`update_password` the person asked for is cleared only by a new password
+(`409`). `complete_profile` is refused with `409` until a realm has a user
+profile schema. An account that holds an admin grant, and a service account's,
+are refused with `409`. Each add and clear records `admin.change_applied`.
+
+**For every member of a group** (`groups.requiredActionJobs.create`, which
+needs `users.write` and `groups.read`). The call answers `202` with a job and
+its address in `Location`; the job asks the action of each member who does
+not owe it yet, in batches after the call, and
+`groups.requiredActionJobs.get` reads how many members it read, asked, found
+owing already and skipped (a service account's account, or an admin's), and
+whether it runs, completed or failed. Run again, it adds nothing it added;
+asked while the same job runs, the call answers that job. A job that stopped
+with its node (a restart, a crash) is taken over by the next call from where
+it stopped, once no batch moved it for a minute. A group of another realm is
+`404`.
+
 During a rolling upgrade, a node of the previous release has none of these
 operations: replace the `admin` nodes before you use them.
 
