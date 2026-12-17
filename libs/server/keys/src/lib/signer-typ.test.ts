@@ -43,7 +43,7 @@ describe('JWS_TYP_BY_PURPOSE', () => {
     }
   });
 
-  it('keeps the event signing keys out of the realm JWKS (d-1026-09)', () => {
+  it('keeps the event signing keys out of the realm JWKS (#865)', () => {
     // The keys of plain ML-DSA tokens are token keys too (#1241).
     expect(REALM_JWKS_PURPOSES).toEqual(['token_signing', 'ml_dsa_token_signing']);
     expect(Object.isFrozen(REALM_JWKS_PURPOSES)).toBe(true);

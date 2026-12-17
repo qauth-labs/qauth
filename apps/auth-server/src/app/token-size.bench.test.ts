@@ -985,7 +985,7 @@ describe('the key sets of every token key, and the store per sign-in (ADR-022 §
     expect(byAlg(fourPairs.jwks.keys, PQC_ALG_ML_DSA_65)).toHaveLength(4);
 
     // The SSF JWKS: the event key and its partner, which the realm JWKS never
-    // publishes (d-1026-09).
+    // publishes (#865).
     const ssf = await signer.signer.getJwks('api', realm.id, 'event_signing');
     const ssfBytes = utf8(JSON.stringify(ssf));
     expect(ssf.keys).toHaveLength(2);

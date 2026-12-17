@@ -551,7 +551,7 @@ describe('the realm operations of the admin API (#517, real containers)', () => 
     expect(done.json<RealmBody>().policies.password.minScore).toBe(lowered.password.minScore);
   });
 
-  // Scenario 7, and the bound of d-1102-02.
+  // Scenario 7, and the day bound of #517.
   it('answers 400 validation_error for a field the policies do not have, and 422 for a value out of bounds', async () => {
     const realm = await tenant('alpha');
     const editor = await adminWith(realm.id, 'editor');

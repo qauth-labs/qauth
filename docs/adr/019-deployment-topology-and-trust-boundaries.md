@@ -159,7 +159,7 @@
 > signing to the SET key, so that the delivery role could ask the signer for event tokens and never
 > for a token of the token key. §2.4 says the keys that sign ID tokens sign logout tokens too, and a
 > relying party verifies them at the realm's `jwks_uri` (§2.6), which holds no SET key
-> (d-1026-09).
+> (#865).
 >
 > - Decision 9: the access-token and ID-token key signs logout tokens, in the ID tokens' algorithm.
 >   The SET key signs Security Event Tokens only. The realm JWKS and the SSF transmitter's JWKS are

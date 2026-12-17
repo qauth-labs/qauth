@@ -38,7 +38,7 @@ import {
  * not; a receiver creates a push stream, adds a subject, asks for
  * verification and receives a SET that verifies with a key from the
  * metadata's `jwks_uri`, the transmitter's own JWKS, which the realm JWKS of
- * the token keys does not share (d-1026-09); the SET `jti` is the event id on every retry; a receiver answering 5xx is
+ * the token keys does not share (#865); the SET `jti` is the event id on every retry; a receiver answering 5xx is
  * retried and the status shows it; a private endpoint is refused at
  * registration and at delivery; with the switch off there is no route, no
  * metadata and no delivery row; a stream in one realm never gets another
@@ -481,7 +481,7 @@ describe('the SSF transmitter (real containers)', () => {
         typ: 'secevent+jwt',
       });
       // The realm JWKS of the token keys holds no SET key, so a SET never
-      // verifies as a token (d-1026-09).
+      // verifies as a token (#865).
       const tokenKeys = (
         await app.inject({ method: 'GET', url: '/.well-known/jwks.json' })
       ).json<JSONWebKeySet>();
