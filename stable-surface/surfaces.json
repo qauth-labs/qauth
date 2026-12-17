@@ -201,6 +201,24 @@
       "stability": "stable"
     },
     {
+      "name": "event-authorize-challenge-session-rejected-v1",
+      "description": "The urn:qauth:event:authorize_challenge.session_rejected:v1-rc.0 event: the envelope with that type's data (ADR-018 §5, ADR-017 Decision 6, #647).",
+      "format": "json-schema",
+      "role": "both",
+      "generator": "pnpm exec nx run shared-events:schema-export --skip-nx-cache",
+      "path": "apps/docs-site/public/schemas/events/authorize_challenge.session_rejected.v1-rc.0.json",
+      "stability": "stable"
+    },
+    {
+      "name": "event-authorize-challenge-end-user-ip-changed-v1",
+      "description": "The urn:qauth:event:authorize_challenge.end_user_ip_changed:v1-rc.0 event: the envelope with that type's data (ADR-018 §5, ADR-017 Decision 6, #647).",
+      "format": "json-schema",
+      "role": "both",
+      "generator": "pnpm exec nx run shared-events:schema-export --skip-nx-cache",
+      "path": "apps/docs-site/public/schemas/events/authorize_challenge.end_user_ip_changed.v1-rc.0.json",
+      "stability": "stable"
+    },
+    {
       "name": "event-client-created-v1",
       "description": "The urn:qauth:event:client.created:v1-rc.0 event: the envelope with that type's data (ADR-018 §5, #456).",
       "format": "json-schema",
