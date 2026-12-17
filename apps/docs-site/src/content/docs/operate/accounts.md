@@ -479,7 +479,8 @@ profile schema, and `setup_passkey` while the server signs in with no passkey
 (`WEBAUTHN_ENABLED` off): no sign-in could register one. Turning
 `WEBAUTHN_ENABLED` off while accounts owe `setup_passkey` stops their sign-ins
 at that step until it is cleared or passkey sign-in is on again. An account that holds an admin grant, and a service account's,
-are refused with `409`. Each add and clear records `admin.change_applied`.
+are refused with `409`. Each add and clear writes an admin audit row of the
+realm, with the action before and after it.
 
 **For every member of a group** (`groups.requiredActionJobs.create`, which
 needs `users.write` and `groups.read`). The call answers `202` with a job and
@@ -491,7 +492,7 @@ whether it runs, completed or failed. Run again, it adds nothing it added;
 asked while the same job runs, the call answers that job. A job that stopped
 with its node (a restart, a crash) is taken over by the next call from where
 it stopped, once no batch moved it for a minute. A group of another realm is
-`404`.
+`404`. Each call writes one admin audit row, naming its job and group.
 
 During a rolling upgrade, a node of the previous release has none of these
 operations: replace the `admin` nodes before you use them.

@@ -57,7 +57,6 @@ import { API_FAMILY_AUDIENCES } from './api-conventions/families';
 const ADMIN = API_FAMILY_AUDIENCES.admin;
 const READ_SCOPES = 'qauth:admin:read';
 const WRITE_SCOPES = 'qauth:admin:read qauth:admin:write';
-const CHANGE_APPLIED = 'urn:qauth:event:admin.change_applied:v1-rc.0';
 const STEP_MS = 30_000;
 
 const ORIGIN = 'https://auth.example.com';
@@ -380,18 +379,19 @@ describe('required actions, one account’s and a group’s (#700, real containe
     }
   }
 
-  /** The `admin.change_applied` events of the realm for `operation`, waited for until `count` exist. */
-  async function changeEvents(realmId: string, operation: string, count: number) {
-    const deadline = performance.now() + 5_000;
-    for (;;) {
-      const { rows } = await app().dbPool.query<{ data: Record<string, unknown> }>(
-        `SELECT data FROM events WHERE realm_id = $1 AND type = $2 ORDER BY seq`,
-        [realmId, CHANGE_APPLIED]
-      );
-      const found = rows.map((row) => row.data).filter((data) => data['operation'] === operation);
-      if (found.length >= count || performance.now() >= deadline) return found;
-      await new Promise((resolve) => setTimeout(resolve, 50));
-    }
+  /**
+   * The diffs of the realm's admin audit rows of `operationId` that succeeded:
+   * an admin operation's event, written in the transaction of its change.
+   */
+  async function changesOf(realmId: string, operationId: string) {
+    const { rows } = await app().dbPool.query<{
+      masked_diff: { before: unknown; after: Record<string, unknown> | null } | null;
+    }>(
+      `SELECT masked_diff FROM admin_audit_log
+        WHERE realm_id = $1 AND operation_id = $2 AND outcome = 'succeeded' ORDER BY seq`,
+      [realmId, operationId]
+    );
+    return rows.map((row) => row.masked_diff);
   }
 
   /** A verified password account with the client's stored consent, so a sign-in completes at once. */
@@ -514,8 +514,12 @@ describe('required actions, one account’s and a group’s (#700, real containe
       [realm.id]
     );
     expect(Number(rows[0]?.count)).toBe(1_000);
-    // Each job is one admin event, naming the job and the group.
-    expect(await changeEvents(realm.id, 'groups.requiredActionJobs.create', 2)).toHaveLength(2);
+    // Each job is one admin audit row, naming the job and the group.
+    const jobs = await changesOf(realm.id, 'groups.requiredActionJobs.create');
+    expect(jobs).toHaveLength(2);
+    for (const change of jobs) {
+      expect(change?.after).toMatchObject({ groupId: crew.id, action: 'setup_mfa' });
+    }
   }, 120_000);
 
   it('answers the running job to a second request, and refuses a viewer', async () => {
@@ -605,8 +609,8 @@ describe('required actions, one account’s and a group’s (#700, real containe
       ],
       nextCursor: null,
     });
-    // An add that changed something, and one that did not, are both admin events.
-    expect(await changeEvents(realm.id, 'users.requiredActions.add', 3)).toHaveLength(3);
+    // An add that changed something, and one that did not, are both admin audit rows.
+    expect(await changesOf(realm.id, 'users.requiredActions.add')).toHaveLength(3);
   });
 
   it('clears an action an admin asked for, but not one the person reported, nor an admin’s', async () => {
@@ -623,7 +627,7 @@ describe('required actions, one account’s and a group’s (#700, real containe
     expect(cleared.statusCode, cleared.body).toBe(204);
     const gone = await send('DELETE', `${actionsPath(realm.id, userId)}/setup_mfa`, editor.token);
     expect(gone.statusCode, gone.body).toBe(404);
-    expect(await changeEvents(realm.id, 'users.requiredActions.delete', 1)).toHaveLength(1);
+    expect(await changesOf(realm.id, 'users.requiredActions.delete')).toHaveLength(1);
 
     await app().repositories.userRequiredActions.add({
       realmId: realm.id,
