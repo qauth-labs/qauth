@@ -69,6 +69,7 @@ import {
 } from '../helpers/approval-required';
 import { CimdClientRefusedError } from '../helpers/cimd-errors';
 import { ClientSecretLimitError, LastClientSecretError } from '../helpers/client-secret-rules';
+import { DeviceGrantError } from '../helpers/device-grant-error';
 import {
   AlreadyShownError,
   ContentTooLargeError,
@@ -284,6 +285,10 @@ export const ERROR_CLASSES: readonly ErrorClassEntry[] = [
  */
 export const APP_ERROR_CLASSES: readonly ErrorClassEntry[] = [
   { errorClass: SignInRequiredError, code: 'unauthorized', oauthError: 'invalid_request' },
+  // The device authorization grant's answers at the token endpoint (RFC 8628
+  // §3.5, #659). An OAuth endpoint answers the class's own `error`, its
+  // message; the entry's `oauthError` is never read for it.
+  { errorClass: DeviceGrantError, code: 'bad_request', oauthError: 'authorization_pending' },
   // The admin pipeline's approval gate (#511): a security operation that
   // carries no approval never runs.
   { errorClass: ApprovalRequiredError, code: 'approval_required', oauthError: 'access_denied' },

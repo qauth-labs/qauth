@@ -19,6 +19,7 @@ import { isReservedQauthScope } from '@qauth-labs/shared-validation';
 
 import {
   ASSERTION_SIGNING_ALG_VALUES_SUPPORTED,
+  DEVICE_CODE_GRANT_TYPE,
   ID_JAG_GRANT_PROFILE,
   JWT_BEARER_GRANT_TYPE,
   TOKEN_EXCHANGE_GRANT_TYPE,
@@ -253,6 +254,9 @@ export function buildAuthorizationServerMetadata(
     token_endpoint: `${base}/oauth/token`,
     introspection_endpoint: `${base}/oauth/introspect`,
     revocation_endpoint: `${base}/oauth/revoke`,
+    // RFC 8628 §4 (#659): the device authorization endpoint, which a client
+    // the device grant was given starts the grant at.
+    device_authorization_endpoint: `${base}/oauth/device_authorization`,
     userinfo_endpoint: resolveUserinfoEndpoint(input.issuer),
     // DCR (#149) lives on a sibling branch; advertise the URL so discovery
     // stays stable and clients can retry once the endpoint ships.
@@ -272,6 +276,8 @@ export function buildAuthorizationServerMetadata(
       'client_credentials',
       'refresh_token',
       TOKEN_EXCHANGE_GRANT_TYPE,
+      // RFC 8628 §4 (#659): only a client given the grant may use it.
+      DEVICE_CODE_GRANT_TYPE,
       ...(input.idJagEnabled ? [JWT_BEARER_GRANT_TYPE] : []),
     ],
     code_challenge_methods_supported: ['S256'],

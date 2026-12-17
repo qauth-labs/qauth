@@ -8,6 +8,7 @@ import { describe, expect, it } from 'vitest';
 import {
   ASSERTION_SIGNING_ALG_VALUES_SUPPORTED,
   authorizeQuerySchema,
+  DEVICE_CODE_GRANT_TYPE,
   ID_JAG_GRANT_PROFILE,
   JWT_BEARER_GRANT_TYPE,
 } from '../schemas/oauth';
@@ -39,6 +40,16 @@ describe('buildAuthorizationServerMetadata', () => {
     expect(meta['registration_endpoint']).toBe(`${ISSUER}/oauth/register`);
   });
 
+  it('lists the device authorization endpoint and the device grant (RFC 8628 §4, #659)', () => {
+    for (const meta of [
+      buildAuthorizationServerMetadata({ issuer: ISSUER }),
+      buildOpenIdConfiguration({ issuer: ISSUER }),
+    ]) {
+      expect(meta['device_authorization_endpoint']).toBe(`${ISSUER}/oauth/device_authorization`);
+      expect(meta['grant_types_supported']).toContain(DEVICE_CODE_GRANT_TYPE);
+    }
+  });
+
   it('advertises only OAuth 2.1-compliant response types, grants, and PKCE methods (RFC 8414 §2)', () => {
     const meta = buildAuthorizationServerMetadata({ issuer: ISSUER });
 
@@ -48,6 +59,7 @@ describe('buildAuthorizationServerMetadata', () => {
       'client_credentials',
       'refresh_token',
       'urn:ietf:params:oauth:grant-type:token-exchange',
+      'urn:ietf:params:oauth:grant-type:device_code',
     ]);
     expect(meta['code_challenge_methods_supported']).toEqual(['S256']);
     expect(meta['token_endpoint_auth_methods_supported']).toEqual([
