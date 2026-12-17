@@ -1,4 +1,4 @@
-# ADR-005: Post-Quantum Cryptography - Hybrid Signing Roadmap
+# ADR-005: Post-Quantum Cryptography — Hybrid Signing Roadmap
 
 **Status:** Accepted
 **Date:** 2026-03-18

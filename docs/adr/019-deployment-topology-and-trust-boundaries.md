@@ -4,7 +4,8 @@
 **Date:** 2026-10-09  
 **Authors:** QAuth Team
 
-> Nothing below is implemented. This record fixes six things:
+> Nothing below was implemented when this record was accepted; the amendments below record what has
+> been built since. This record fixes six things:
 >
 > - where a realm lives on the wire;
 > - who owns the browser session;
