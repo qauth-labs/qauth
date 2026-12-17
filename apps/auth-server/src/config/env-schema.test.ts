@@ -381,6 +381,22 @@ describe('first-party login (ADR-017, #646)', () => {
     expect(parsed.FIRST_PARTY_BACKEND_PEER_RATE_LIMIT).toBeUndefined();
   });
 
+  it('gives an auth_session 600 seconds by default, and takes 60 to 900 (#647)', () => {
+    expect(envSchema.parse(env({})).FIRST_PARTY_AUTH_SESSION_TTL).toBe(600);
+    for (const value of ['60', '900']) {
+      expect(envSchema.parse(env({ FIRST_PARTY_AUTH_SESSION_TTL: value }))).toMatchObject({
+        FIRST_PARTY_AUTH_SESSION_TTL: Number(value),
+      });
+    }
+    for (const value of ['59', '901', '600.5']) {
+      expect(
+        firstPartyIssues({ FIRST_PARTY_AUTH_SESSION_TTL: value }).map((issue) =>
+          issue.path.join('.')
+        )
+      ).toEqual(['FIRST_PARTY_AUTH_SESSION_TTL']);
+    }
+  });
+
   // ADR-017 Phasing: the switch stays refused at boot until #666.
   it.each(['development', 'production'])(
     'refuses FIRST_PARTY_LOGIN_ENABLED=true when NODE_ENV is %s',

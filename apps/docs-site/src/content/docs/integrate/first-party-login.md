@@ -72,6 +72,41 @@ In this order:
    The signature proves which backend asserted the value, not that it is right:
    the backend derives it from its own peer address or a proxy chain it
    operates. QAuth never reads a forwarded header for it.
+5. **The `auth_session`**, when the request presents one: see below.
+
+## The `auth_session` handle
+
+The rounds of one sign-in are linked by an `auth_session` handle: 43 base64url
+characters (32 random bytes) that an answer carries and the next request sends
+back in its form body, never in the URL or a header. Today no answer carries
+one yet; the steps that hand it out follow in #665. What is built is the rule
+every handle follows:
+
+- **One round.** A handle is good for the one request that presents it. Its
+  answer carries a new one, so a handle presented twice is spent. Of two
+  requests sent at once with the same handle, only the first is processed.
+- **One client.** A handle answers only for the client it was issued to. Another
+  client that presents it gets `400 invalid_session`, and the owner's sign-in
+  goes on.
+- **A replay ends the sign-in.** A spent handle presented again by its own client
+  while the sign-in is in progress ends it: the round in flight issues no code,
+  and the user starts over. After the sign-in completed or expired, a spent
+  handle is just `400 invalid_session`. So send one round at a time per user
+  session, and never retry a round with the same handle: after a network
+  failure, start a new sign-in.
+- **A fixed lifetime.** A sign-in lives `FIRST_PARTY_AUTH_SESSION_TTL` seconds
+  (10 minutes by default) from its first request, however many rounds it takes.
+- **Budgets.** At most 10 rounds, and at most 3 wrong answers to one step (5 to
+  an email code): the next is `400 invalid_session`, and the sign-in ends.
+- **Ended by a reset.** A password reset ends every sign-in in progress for the
+  account.
+- **Never sent with the code**, nor with the token response.
+
+QAuth keeps only a hash of each handle, and never logs or records the handle.
+An end user who connects from another address in the middle of a sign-in is
+recorded, and the sign-in goes on. Today a request that presents a handle QAuth
+still holds ends its sign-in and is answered `redirect_to_web`, as every other
+request is.
 
 ## The answer
 
@@ -87,14 +122,15 @@ Cache-Control: no-store
 { "error": "redirect_to_web", "iss": "https://auth.example.com" }
 ```
 
-| Situation                                                                                      | HTTP | `error`                   |
-| ---------------------------------------------------------------------------------------------- | ---- | ------------------------- |
-| Continue in a browser                                                                          | 403  | `redirect_to_web`         |
-| Browser origin, unbindable header, not a form, repeated parameter, missing or refused IP claim | 400  | `invalid_request`         |
-| Client authentication failed                                                                   | 401  | `invalid_client`          |
-| A client secret check shed while the password hashing queue is full                            | 503  | `temporarily_unavailable` |
-| Not first party, wrong profile, flow not allowed                                               | 400  | `unauthorized_client`     |
-| Throttled                                                                                      | 429  | `temporarily_unavailable` |
+| Situation                                                                                                                | HTTP | `error`                   |
+| ------------------------------------------------------------------------------------------------------------------------ | ---- | ------------------------- |
+| Continue in a browser                                                                                                    | 403  | `redirect_to_web`         |
+| Browser origin, unbindable header, not a form, repeated parameter, malformed `auth_session`, missing or refused IP claim | 400  | `invalid_request`         |
+| `auth_session` unknown, expired, spent, replayed, another client's, or over budget                                       | 400  | `invalid_session`         |
+| Client authentication failed                                                                                             | 401  | `invalid_client`          |
+| A client secret check shed while the password hashing queue is full, or the `auth_session` store unavailable             | 503  | `temporarily_unavailable` |
+| Not first party, wrong profile, flow not allowed                                                                         | 400  | `unauthorized_client`     |
+| Throttled                                                                                                                | 429  | `temporarily_unavailable` |
 
 While `FIRST_PARTY_LOGIN_ENABLED` is on, discovery lists the endpoint as
 `authorization_challenge_endpoint`; off, the route does not exist (`404`) and
@@ -107,6 +143,7 @@ discovery says nothing of it.
 | `FIRST_PARTY_LOGIN_ENABLED`           | `false` | Serve the endpoint and list it in discovery. Refused at boot unless `NODE_ENV` is `test`, for now.                                                                 |
 | `FIRST_PARTY_BACKEND_PEERS`           | empty   | The first-party backends' egress addresses, IP addresses and CIDR ranges, which get their own per-minute cap at this endpoint, `/oauth/token` and `/oauth/revoke`. |
 | `FIRST_PARTY_BACKEND_PEER_RATE_LIMIT` | unset   | The requests per minute one listed address may make to each of those three routes. Set together with the list.                                                     |
+| `FIRST_PARTY_AUTH_SESSION_TTL`        | `600`   | How long one sign-in's `auth_session` lives, in seconds, from its first request: 60 to 900.                                                                        |
 
 Every user of a native app reaches QAuth from its backend's few addresses, so a
 per-address cap sized for one caller would throttle the whole app. A request
@@ -124,11 +161,19 @@ Each answer is an event ([Reading events](/integrate/reading-events/)):
   `unsupported_header`, `unsupported_media_type`, `repeated_parameter`,
   `body_too_large`, `malformed_body`, `invalid_parameter`,
   `client_authentication_failed`,
-  `end_user_ip_missing`, `end_user_ip_malformed`, `end_user_ip_not_public`);
+  `end_user_ip_missing`, `end_user_ip_malformed`, `end_user_ip_not_public`,
+  `session_store_unavailable`);
 - `authorize_challenge.client_rejected` — refused by the first-party gate, with
   the `reason` (`cimd_client` for a CIMD client, which names no client), the
   client's profile and the flow;
-- `authorize_challenge.redirected_to_web` — sent on to a browser.
+- `authorize_challenge.redirected_to_web` — sent on to a browser;
+- `authorize_challenge.session_rejected` — an `auth_session` refused with
+  `invalid_session`, with the `reason` (`unknown`, `client_mismatch`, `replay`,
+  `ended`, `rounds_exhausted`, `failures_exhausted`, `subject_mismatch`) and the sign-in's
+  `transactionId`, an id QAuth gives the sign-in: never the handle. A `replay`
+  is the one to alert on;
+- `authorize_challenge.end_user_ip_changed` — a round came from another end-user
+  address than the round before, with the `previousIp`.
 
 Once the end user's address is read, the envelope's `request.ip` is that
 address and `ipSource` is `asserted`; before, it is the address the request came

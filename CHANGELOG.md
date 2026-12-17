@@ -27,6 +27,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `/oauth/revoke`. Three event types (`authorize_challenge.*`) and the
   `qauth_first_party_steps_total` counter record its answers. See
   [First-party login](https://docs.qauth.dev/integrate/first-party-login/).
+- **The `auth_session` handle of the authorization challenge endpoint,
+  experimental** ([#647], ADR-017 Decision 6). The rounds of one first-party
+  sign-in are linked by a 256-bit handle that QAuth stores only as its
+  SHA-256 in Redis. A round takes it once (`GETDEL`), only for the client it
+  is bound to, and its answer binds a new one: another client's handle is
+  `invalid_session` and leaves the owner's sign-in alive, a spent handle
+  replayed by its own client while the sign-in is live ends it, and one of a
+  completed or expired sign-in is `invalid_session` with no replay alarm. A
+  sign-in lives `FIRST_PARTY_AUTH_SESSION_TTL` seconds from its first round
+  (600 by default, at most 900), takes at most 10 rounds and 3 wrong answers
+  per step (5 per email code), and a password reset or the end of an unclaimed
+  account ends every live one of the account. The endpoint takes a presented
+  handle after the end-user address, answers `503 temporarily_unavailable`
+  when the store fails, and, until it drives the sign-in engine ([#665]),
+  ends the taken sign-in and answers `redirect_to_web`; only a `403
+  insufficient_authorization` or a `429` may carry a handle. No answer hands
+  one out before those steps, and `FIRST_PARTY_AUTH_SESSION_TTL` takes
+  effect from then. Two event types,
+  `authorize_challenge.session_rejected` (by reason, `replay` among them) and
+  `authorize_challenge.end_user_ip_changed`, record what happens to it, by a
+  transaction id, never the handle; `auth_session`, `new_password` and
+  `webauthn_response` join the logger's redacted fields.
 - **Developer tokens for scripts through an operator-listed CLI client**
   ([#656], ADR-017 Decision 12). `POST /auth/login` is removed before 1.0, so
   scripts get a supported way first: a public client on the code flow with
@@ -8383,6 +8405,7 @@ It adds migrations 0068 and 0069.
 [#643]: https://github.com/qauth-labs/qauth/issues/643
 [#645]: https://github.com/qauth-labs/qauth/issues/645
 [#646]: https://github.com/qauth-labs/qauth/issues/646
+[#647]: https://github.com/qauth-labs/qauth/issues/647
 [#649]: https://github.com/qauth-labs/qauth/issues/649
 [#650]: https://github.com/qauth-labs/qauth/issues/650
 [#651]: https://github.com/qauth-labs/qauth/issues/651

@@ -67,6 +67,64 @@ describe('buildLoggerOptions', () => {
     expect(LOG_REDACT_PATHS).toContain('*.codes');
   });
 
+  // #647, ADR-017 Decision 6: a round of the authorization challenge
+  // endpoint carries its auth_session and one answer field in the form body.
+  it.each([
+    'auth_session',
+    'password',
+    'new_password',
+    'otp',
+    'captcha_token',
+    'webauthn_response',
+  ])('lists %s, at the top and one level down', (name) => {
+    expect(LOG_REDACT_PATHS).toContain(name);
+    expect(LOG_REDACT_PATHS).toContain(`*.${name}`);
+  });
+
+  it('logs no auth_session handle and no answer field of a first-party round (#647)', async () => {
+    const captured: string[] = [];
+    const stream = new Writable({
+      write(chunk, _enc, cb) {
+        captured.push(chunk.toString());
+        cb();
+      },
+    });
+    const app = Fastify({
+      logger: { ...(buildLoggerOptions(baseEnv) as LoggerOptions), stream },
+    });
+    app.post('/oauth/authorize-challenge', async () => ({}));
+    const round = {
+      auth_session: 'Qm9vbGVhbi1ub3QtYS1yZWFsLWhhbmRsZS0yNTYtYmk',
+      password: 'correct-horse-battery',
+      new_password: 'staple-new-password',
+      otp: '48291377',
+      captcha_token: 'pow-solution-1234',
+      webauthn_response: '{"id":"cred-id-leak","response":{"signature":"sig-leak"}}',
+    };
+    // As a handler would log it whole, and as an error line logs the body.
+    app.log.info(round, 'a round');
+    app.log.warn({ body: round }, 'a refused round');
+    // A client that puts the handle in the URL, as no client should: the
+    // request and response lines carry the URL.
+    const answer = await app.inject({
+      method: 'POST',
+      url: `/oauth/authorize-challenge?auth_session=${round.auth_session}`,
+      payload: {},
+    });
+    await app.close();
+
+    expect(answer.statusCode).toBe(200);
+
+    const serialized = captured.join('');
+    for (const value of Object.values(round)) {
+      expect(serialized).not.toContain(value);
+    }
+    for (const leak of ['cred-id-leak', 'sig-leak']) {
+      expect(serialized).not.toContain(leak);
+    }
+    expect(serialized).toContain(`/oauth/authorize-challenge?auth_session=${LOG_REDACT_CENSOR}`);
+  });
+
   it('redacts passwords, tokens, secrets, authorization headers and cookies in log output', async () => {
     // Use Fastify's own logger (pino) so we exercise the real redaction config
     // end to end and capture the serialised JSON output.
@@ -398,6 +456,7 @@ describe('redactLoggedUrl', () => {
       'id_token_hint',
       'logout_hint',
       'pass',
+      'auth_session',
     ]);
   });
 

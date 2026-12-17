@@ -476,7 +476,10 @@ const authorizeChallengeAddresses = () => ({
  * - `end_user_ip_missing`, `end_user_ip_malformed`, `end_user_ip_not_public`:
  *   the client assertion carried no `qauth_end_user_ip`, a value that is not
  *   an IP address, or, outside `development`, an address no end user
- *   connects from across the internet (ADR-017 Decision 7).
+ *   connects from across the internet (ADR-017 Decision 7);
+ * - `session_store_unavailable`: the store of the `auth_session` the request
+ *   presented failed, so the round was refused with `temporarily_unavailable`
+ *   before anything else was checked (ADR-017 Decision 7, fail closed, #647).
  */
 export const AUTHORIZE_CHALLENGE_REQUEST_REFUSAL_REASONS = [
   'browser_origin',
@@ -490,6 +493,7 @@ export const AUTHORIZE_CHALLENGE_REQUEST_REFUSAL_REASONS = [
   'end_user_ip_missing',
   'end_user_ip_malformed',
   'end_user_ip_not_public',
+  'session_store_unavailable',
 ] as const;
 
 export const authorizeChallengeRequestRejected = defineEventType({
@@ -497,14 +501,14 @@ export const authorizeChallengeRequestRejected = defineEventType({
   version: 1,
   rc: 0,
   description:
-    'The authorization challenge endpoint (experimental) refused a request with `invalid_request`, `invalid_client` or `temporarily_unavailable`: a browser sent it, it carried a header the endpoint cannot bind, a body that is not a form, too large or unreadable, a repeated parameter or one the schema refuses, its client did not authenticate (`temporarily_unavailable` when a secret check was shed), or its client assertion carried no usable end-user address.',
+    'The authorization challenge endpoint (experimental) refused a request with `invalid_request`, `invalid_client` or `temporarily_unavailable`: a browser sent it, it carried a header the endpoint cannot bind, a body that is not a form, too large or unreadable, a repeated parameter or one the schema refuses, its client did not authenticate (`temporarily_unavailable` when a secret check was shed), its client assertion carried no usable end-user address, or the store of its `auth_session` failed (`temporarily_unavailable`).',
   category: 'user',
   severity: 'warning',
   since: 'v0.3.2',
   data: z.strictObject({
     error: oauthError(),
     reason: extensibleEnum(AUTHORIZE_CHALLENGE_REQUEST_REFUSAL_REASONS).describe(
-      '`browser_origin`, `unsupported_header`, `unsupported_media_type`, `repeated_parameter`, `body_too_large`, `malformed_body`, `invalid_parameter`, `client_authentication_failed`, `end_user_ip_missing`, `end_user_ip_malformed` or `end_user_ip_not_public`. The set may grow in a minor release.'
+      '`browser_origin`, `unsupported_header`, `unsupported_media_type`, `repeated_parameter`, `body_too_large`, `malformed_body`, `invalid_parameter`, `client_authentication_failed`, `end_user_ip_missing`, `end_user_ip_malformed`, `end_user_ip_not_public` or `session_store_unavailable`. The set may grow in a minor release.'
     ),
     ...authorizeChallengeAddresses(),
   }),
@@ -582,6 +586,93 @@ export const authorizeChallengeRedirectedToWeb = defineEventType({
   personalData: ['ipSource', 'peerIp'],
 });
 
+/**
+ * Why the authorization challenge endpoint refused a round's `auth_session`
+ * with `invalid_session` (ADR-017 Decision 6, #647):
+ *
+ * - `unknown`: no handle QAuth holds: never issued, or past its
+ *   transaction's absolute expiry;
+ * - `client_mismatch`: the handle is bound to another client; the owner's
+ *   transaction lives on;
+ * - `replay`: a handle already used, presented by its own client while its
+ *   transaction was live, which ended the transaction;
+ * - `ended`: a handle already used, of a transaction that had completed,
+ *   expired or ended; no replay;
+ * - `rounds_exhausted`: the transaction took all its rounds;
+ * - `failures_exhausted`: one step took more failed answers than its budget;
+ * - `subject_mismatch`: a round named or proved another user than the one
+ *   the transaction signs in, which ended the transaction (ADR-017
+ *   Decision 4, "One subject per transaction").
+ */
+export const AUTHORIZE_CHALLENGE_SESSION_REFUSAL_REASONS = [
+  'unknown',
+  'client_mismatch',
+  'replay',
+  'ended',
+  'rounds_exhausted',
+  'failures_exhausted',
+  'subject_mismatch',
+] as const;
+
+/** The id of an `auth_session` transaction, which no handle reveals. */
+const authSessionTransactionId = () =>
+  z
+    .uuid()
+    .describe(
+      'The `auth_session` transaction the handle was bound to: an id QAuth mints for the transaction, the same in every round of it, and never the handle, which is not recorded.'
+    );
+
+export const authorizeChallengeSessionRejected = defineEventType({
+  name: 'authorize_challenge.session_rejected',
+  version: 1,
+  rc: 0,
+  description:
+    "The authorization challenge endpoint (experimental) refused a round's `auth_session` with `invalid_session` (ADR-017 Decision 6): QAuth holds no such handle, it is bound to another client, it was used already (a `replay` while its transaction was live, which ends the transaction), its transaction ended or spent its budget, or a round named another user than the transaction's. The handle itself is never recorded.",
+  category: 'user',
+  severity: 'warning',
+  since: 'v0.3.2',
+  data: z.strictObject({
+    reason: extensibleEnum(AUTHORIZE_CHALLENGE_SESSION_REFUSAL_REASONS).describe(
+      '`unknown`, `client_mismatch`, `replay`, `ended`, `rounds_exhausted`, `failures_exhausted` or `subject_mismatch`. The set may grow in a minor release.'
+    ),
+    transactionId: authSessionTransactionId()
+      .optional()
+      .describe(
+        'The `auth_session` transaction the handle was bound to, an id QAuth mints and never the handle; absent for `unknown`. For `client_mismatch`, the transaction of the client the handle belongs to.'
+      ),
+    ...authorizeChallengeAddresses(),
+  }),
+  personalData: ['ipSource', 'peerIp'],
+});
+
+export const authorizeChallengeEndUserIpChanged = defineEventType({
+  name: 'authorize_challenge.end_user_ip_changed',
+  version: 1,
+  rc: 0,
+  description:
+    "A round of an `auth_session` transaction at the authorization challenge endpoint (experimental) came for another end-user address than the round before, as the client asserted it (ADR-017 Decision 6): a risk signal, which never ends the transaction. The envelope's `request.ip` is the new address.",
+  category: 'user',
+  severity: 'info',
+  since: 'v0.3.2',
+  data: z.strictObject({
+    transactionId: authSessionTransactionId(),
+    previousIp: z
+      .union([z.ipv4(), z.ipv6()])
+      .describe(
+        "The end user's address the round before asserted. An IPv4-mapped IPv6 address is written in its IPv4 form."
+      ),
+    changes: z
+      .number()
+      .int()
+      .positive()
+      .describe(
+        'How many rounds of the transaction, this one included, asserted another address than the round before.'
+      ),
+    ...authorizeChallengeAddresses(),
+  }),
+  personalData: ['previousIp', 'ipSource', 'peerIp'],
+});
+
 export const OAUTH_EVENT_TYPES = [
   authorizationCompleted,
   authorizationFailed,
@@ -603,4 +694,6 @@ export const OAUTH_EVENT_TYPES = [
   authorizeChallengeRequestRejected,
   authorizeChallengeClientRejected,
   authorizeChallengeRedirectedToWeb,
+  authorizeChallengeSessionRejected,
+  authorizeChallengeEndUserIpChanged,
 ] as const;

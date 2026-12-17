@@ -29,6 +29,7 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 
 import { env } from '../../config/env';
 import { accountPoliciesOf } from './account-policies';
+import { authSessionRoundOf, endUserAuthSessions } from './auth-session';
 import { actionRoundOf, asksForSetUp } from './authorization-actions';
 import { type BackgroundTasks } from './background-tasks';
 import { createServerBotChallenge, registrationChallengeRequired } from './bot-challenge';
@@ -205,8 +206,10 @@ function engineCodeSender(mailer: EngineMailer, request: FastifyRequest): EmailC
  * password that meets the realm's policy. The new password, the verified
  * address, the refresh families' revocation, the session epoch and the
  * `user.password_reset` event commit in one transaction; then the browser
- * sessions end, the epoch's cache is written, the password's failure ladder
- * is cleared and the "password changed" notice goes out. Both read the
+ * sessions end, the epoch's cache is written, every live `auth_session`
+ * transaction of the account ends but the round's own (#647), the
+ * password's failure ladder is cleared and the "password changed" notice
+ * goes out. Both read the
  * session epoch on every round of a sign-in that holds a user, so a reset
  * ends every sign-in in progress for its account.
  *
@@ -398,6 +401,13 @@ export function createInteractionEngines(
         await after('browser_sessions', () =>
           endBrowserSessions(fastify, realmId, userId, { reason: 'reset' })
         );
+        // Every live auth_session of the account but the one this round
+        // runs on, if any (ADR-017 Decision 8, #647).
+        await after('auth_sessions', () =>
+          endUserAuthSessions(fastify.redis, realmId, userId, {
+            except: authSessionRoundOf(roundRequests.getStore()),
+          })
+        );
         // The password's run of failures, never a second factor's.
         await after('failure_ladder', async () =>
           ladder.ladder.reset({
@@ -418,6 +428,7 @@ export function createInteractionEngines(
   // registration or a reset (#641; ADR-017 Decision 8).
   const unclaimedAccounts = createServerUnclaimedAccounts(fastify, {
     requestOf: () => roundRequests.getStore(),
+    roundAuthSession: () => authSessionRoundOf(roundRequests.getStore()),
     clearPasswordFailures: async (realmId, identifier) =>
       ladder.ladder.reset({
         realmId,
