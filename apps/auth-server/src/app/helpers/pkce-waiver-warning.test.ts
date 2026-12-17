@@ -102,6 +102,15 @@ describe('logPkceWaivingClients (ADR-017 Decision 2, #664)', () => {
     ]);
   });
 
+  it('lets the boot go on when the read answers no list', async () => {
+    const warn = vi.fn();
+    const findPkceWaivingClients = vi.fn(async () => undefined as unknown as PkceWaivingClient[]);
+    await expect(
+      logPkceWaivingClients({ clients: { findPkceWaivingClients }, log: { warn } })
+    ).resolves.toBeUndefined();
+    expect(warn).not.toHaveBeenCalled();
+  });
+
   it('logs a failed read and lets the boot go on', async () => {
     const { done, warn } = run(new Error('connection refused'));
     await expect(done).resolves.toBeUndefined();

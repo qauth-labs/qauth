@@ -80,6 +80,8 @@ export async function logPkceWaivingClients(deps: PkceWaiverWarningDependencies)
     );
     return;
   }
+  // Only a list is read: anything else is no answer, and the boot goes on.
+  if (!Array.isArray(found)) return;
   const waiving = found.filter((client) => waivesPkce(client));
   for (const client of waiving.slice(0, PKCE_WAIVER_CLIENTS_NAMED)) {
     deps.log.warn(
