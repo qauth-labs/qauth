@@ -41,6 +41,8 @@ export const CLIENT_GRANT_TYPES = [
   'client_credentials',
   'urn:ietf:params:oauth:grant-type:jwt-bearer',
   'urn:ietf:params:oauth:grant-type:token-exchange',
+  // RFC 8628 (#659): an operator sets it on any client, public ones included.
+  'urn:ietf:params:oauth:grant-type:device_code',
 ] as const;
 
 /** The response types a client may hold. */

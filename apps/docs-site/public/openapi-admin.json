@@ -23456,7 +23456,7 @@
             "anyOf": [
               {
                 "minItems": 1,
-                "maxItems": 5,
+                "maxItems": 6,
                 "type": "array",
                 "items": {
                   "type": "string",
@@ -23465,7 +23465,8 @@
                     "refresh_token",
                     "client_credentials",
                     "urn:ietf:params:oauth:grant-type:jwt-bearer",
-                    "urn:ietf:params:oauth:grant-type:token-exchange"
+                    "urn:ietf:params:oauth:grant-type:token-exchange",
+                    "urn:ietf:params:oauth:grant-type:device_code"
                   ]
                 }
               },
@@ -23795,7 +23796,7 @@
           },
           "grantTypes": {
             "minItems": 1,
-            "maxItems": 5,
+            "maxItems": 6,
             "type": "array",
             "items": {
               "type": "string",
@@ -23804,7 +23805,8 @@
                 "refresh_token",
                 "client_credentials",
                 "urn:ietf:params:oauth:grant-type:jwt-bearer",
-                "urn:ietf:params:oauth:grant-type:token-exchange"
+                "urn:ietf:params:oauth:grant-type:token-exchange",
+                "urn:ietf:params:oauth:grant-type:device_code"
               ]
             }
           },
@@ -24544,7 +24546,8 @@
                 "refresh_token",
                 "client_credentials",
                 "urn:ietf:params:oauth:grant-type:jwt-bearer",
-                "urn:ietf:params:oauth:grant-type:token-exchange"
+                "urn:ietf:params:oauth:grant-type:token-exchange",
+                "urn:ietf:params:oauth:grant-type:device_code"
               ]
             }
           },
@@ -27003,7 +27006,8 @@
                 "refresh_token",
                 "client_credentials",
                 "urn:ietf:params:oauth:grant-type:jwt-bearer",
-                "urn:ietf:params:oauth:grant-type:token-exchange"
+                "urn:ietf:params:oauth:grant-type:token-exchange",
+                "urn:ietf:params:oauth:grant-type:device_code"
               ]
             }
           },

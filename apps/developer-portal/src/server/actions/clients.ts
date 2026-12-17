@@ -38,6 +38,8 @@ const VALID_GRANT_TYPES: GrantType[] = [
   'refresh_token',
   'client_credentials',
   'urn:ietf:params:oauth:grant-type:token-exchange',
+  // RFC 8628 device authorization grant (#659).
+  'urn:ietf:params:oauth:grant-type:device_code',
 ];
 const VALID_AUTH_METHODS: TokenEndpointAuthMethod[] = [
   'none',

@@ -51,7 +51,10 @@ export type GrantType =
   // RFC 8693 on-behalf-of delegation (ADR-007 §2). Settable by a developer on
   // their own client since #381; see `grantTypeSchema` in the auth-server's
   // `schemas/clients.ts` for why this subset excludes `jwt-bearer`.
-  | 'urn:ietf:params:oauth:grant-type:token-exchange';
+  | 'urn:ietf:params:oauth:grant-type:token-exchange'
+  // The RFC 8628 device authorization grant (#659), for a client on a device
+  // with no browser or no keyboard. Public clients may hold it.
+  | 'urn:ietf:params:oauth:grant-type:device_code';
 
 /**
  * A client's effective deployment environment (ADR-008). Resolved server-side

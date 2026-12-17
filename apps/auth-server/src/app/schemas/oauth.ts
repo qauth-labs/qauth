@@ -906,6 +906,13 @@ export type IntrospectResponse = z.infer<typeof introspectResponseSchema>;
  *   - `id_jag_targets` (ADR-011, #434): the foreign authorization servers and
  *     MCP servers a client may name in an ID-JAG. Operator-set through the
  *     seed manifest only, like `max_agent_mode`; the route pins it to `[]`.
+ *   - `urn:ietf:params:oauth:grant-type:device_code` in `grant_types` (RFC
+ *     8628, #659), refused here as on CIMD. The grant's known abuse is remote
+ *     phishing (RFC 8628 §5.4): an attacker starts a device authorization and
+ *     talks a person into entering its user code at QAuth's own verification
+ *     page. A client that holds the grant is set up by an operator or by a
+ *     signed-in developer, so an account answers for the name the consent
+ *     page shows; an anonymous registrant would answer for nothing.
  * Since Zod strips unknown keys here, a registration request carrying any of
  * them is silently ignored rather than honoured — which is the fail-closed
  * outcome, but callers should not rely on it as the enforcement mechanism.

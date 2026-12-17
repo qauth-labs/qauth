@@ -232,8 +232,19 @@ function isHttpsUri(uri: string): boolean {
   }
 }
 
-/** The grants that send a user through the browser, and so need a redirect URI. */
-const USER_GRANTS = ['authorization_code', 'refresh_token'];
+/**
+ * Whether the grants send a user through a browser redirect, and so need a
+ * redirect URI: the authorization code grant, or a refresh token that only it
+ * can start. A device client's refresh tokens come from the device
+ * authorization grant (RFC 8628, #659), which redirects to no client.
+ */
+export function grantsNeedRedirectUri(grants: readonly string[]): boolean {
+  return (
+    grants.includes('authorization_code') ||
+    (grants.includes('refresh_token') &&
+      !grants.includes('urn:ietf:params:oauth:grant-type:device_code'))
+  );
+}
 
 /**
  * What is wrong with the settings `applied` gives a client, each as a JSON
@@ -332,10 +343,10 @@ export function clientSettingsProblems(
         'the client_credentials grant requires a confidential client: tokenEndpointAuthMethod must not be none'
       );
     }
-    if (grants.some((grant) => USER_GRANTS.includes(grant)) && client.redirectUris.length === 0) {
+    if (grantsNeedRedirectUri(grants) && client.redirectUris.length === 0) {
       refuse(
         '/redirectUris',
-        'a client with the authorization_code or refresh_token grant needs a redirect URI'
+        'a client with the authorization_code grant, or the refresh_token grant without the device_code grant, needs a redirect URI'
       );
     }
   }
