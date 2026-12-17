@@ -52,7 +52,7 @@ nodes:
         groupLeft,
       ]
     frame: never
-    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:95
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:99
   # The way back to the list.
   backLink:
     type: action
@@ -74,7 +74,7 @@ nodes:
         groupJoined,
         groupLeft,
       ]
-    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:97
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:101
   # What the change before this page load did: a success alert that takes the focus.
   doneNotice:
     type: status
@@ -92,7 +92,7 @@ nodes:
           ],
       }
     in: [roleAssigned, roleRemoved, groupJoined, groupLeft]
-    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:317
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:327
   # What the account holds moved before a change ran (412): the review closed, and the page says so.
   movedNotice:
     type: alert
@@ -101,7 +101,7 @@ nodes:
     tone: warning
     text: { key: UserAccess.moved }
     in: [accountMoved]
-    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:324
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:334
   reloadLink:
     type: action
     component: LinkButton
@@ -110,7 +110,7 @@ nodes:
     text: { key: UserAccess.reload }
     emits: RELOAD
     in: [accountMoved]
-    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:326
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:336
 
   # The Roles tab. Its changes are disabled while a review is open.
   rolesHeading:
@@ -315,7 +315,7 @@ nodes:
     component: Text
     text: { oneOf: [UserAccess.stillHeld, UserAccess.joinEffect, UserAccess.leaveEffect] }
     in: [reviewing, steppingUp, notMade]
-    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:341
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:351
   changesTable:
     type: list
     component: List

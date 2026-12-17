@@ -43,6 +43,7 @@
   "Nav.overviewTab": "Overview",
   "Nav.realmEndSession": "The realm's sign-out",
   "Nav.realmSignIn": "The realm's sign-in page",
+  "Nav.requiredActionsTab": "Required actions",
   "Nav.role": "Role",
   "Nav.roleHolders": "Accounts that hold this role directly",
   "Nav.roles": "Roles",

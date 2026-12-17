@@ -1,0 +1,449 @@
+# The Required actions tab of an account's page and the required actions of a group's page in the admin console (#700;
+# ADR-020 §3 and Appendix), as the console draws them (apps/admin-console/src/components/required-actions.tsx, on the
+# account's page apps/admin-console/src/routes/_signed-in/users_.$userId.tsx and the group's page
+# apps/admin-console/src/routes/_signed-in/groups_.$groupId.tsx), with the confirmation
+# (apps/admin-console/src/components/user-credentials.tsx) and the change review every administration screen shares
+# (apps/admin-console/src/components/administration.tsx).
+#
+# - The changes run in the page's script, so they need JavaScript (no `script`). Read the job again is a link, so it
+#   needs none.
+# - The confirmation is the design system's Dialog as an alert dialog (libs/ui/src/interactive/dialog.tsx), labelled
+#   by its title and described by its body; it traps the focus, and gives it back to the button that opened it when it
+#   closes.
+# - The diff is the design system's DiffBeforeSave, drawn by flows/admin/settings-change/ui.yaml; here the diff's
+#   table and its two buttons stand for it. A write's Save opens no step-up dialog.
+# - A row is drawn once per action the account owes; here one row stands for them. Its Clear button is named by the
+#   action it clears: Clear the required action <action>.
+# - Not drawn: the shell (flows/admin/server-info/ui.yaml), the account's and the group's headings, the pages' other
+#   tabs and sections (their own flows), the job's counts one by one and its progress bar, the list's next page's
+#   link, and what the page says when the admin API refused or failed to read the list or the job.
+schema: delurio-graph/0
+kind: ui
+id: admin.user-required-actions
+flow: admin.user-required-actions
+status: captured
+title: The Required actions tab of an account's page and a group's required actions in the admin console
+catalog: catalog/en.json
+locales: [en]
+task: { key: RequiredActions.task }
+changes: { key: RequiredActions.changes }
+samples:
+  action: Set up an authenticator app
+  group: Support team
+  time: 'November 20, 2026 at 9:30 AM'
+  clientId: acme-provisioner
+  accountId: e1000000-0000-4000-8000-000000000009
+  reason: denied
+  errorCode: conflict
+
+focus:
+  actionRequired: doneNotice
+  actionOwed: doneNotice
+  actionCleared: doneNotice
+  jobStarted: groupDoneNotice
+
+nodes:
+  accountPage:
+    type: page
+    component: Page
+    when: onAccount
+    in:
+      [tabShown, confirming, reviewing, sending, notMade, actionRequired, actionOwed, actionCleared]
+    frame: never
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:98
+  groupPage:
+    type: page
+    component: Page
+    when: onGroup
+    in: [groupShown, confirming, reviewing, sending, notMade, jobStarted]
+    frame: never
+    source: apps/admin-console/src/routes/_signed-in/groups_.$groupId.tsx:78
+  # The ways back.
+  backLink:
+    type: action
+    component: LinkButton
+    role: link
+    name: { key: RequiredActions.back }
+    text: { key: RequiredActions.back }
+    emits: NAVIGATE
+    when: onAccount
+    in: [tabShown, reviewing, sending, notMade, actionRequired, actionOwed, actionCleared]
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:101
+  groupBackLink:
+    type: action
+    component: LinkButton
+    role: link
+    name: { key: RequiredActions.groupBack }
+    text: { key: RequiredActions.groupBack }
+    emits: NAVIGATE
+    when: onGroup
+    in: [groupShown, reviewing, sending, notMade, jobStarted]
+    source: apps/admin-console/src/routes/_signed-in/groups_.$groupId.tsx:81
+  # The tab: a link that loads the page again, marked aria-current="page".
+  tabRequiredActions:
+    type: action
+    component: LinkButton
+    role: link
+    name: { key: RequiredActions.tab }
+    text: { key: RequiredActions.tab }
+    emits: NAVIGATE
+    when: onAccount
+    in: [tabShown, reviewing, sending, notMade, actionRequired, actionOwed, actionCleared]
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:312
+  # What the change before this page load did: a success alert that takes the focus.
+  doneNotice:
+    type: status
+    component: Status
+    role: status
+    tone: success
+    text:
+      { oneOf: [RequiredActions.doneAdded, RequiredActions.doneOwed, RequiredActions.doneCleared] }
+    in: [actionRequired, actionOwed, actionCleared]
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:327
+  groupDoneNotice:
+    type: status
+    component: Status
+    role: status
+    tone: success
+    text: { key: RequiredActions.doneJobStarted }
+    in: [jobStarted]
+    source: apps/admin-console/src/routes/_signed-in/groups_.$groupId.tsx:300
+
+  # The account's tab. Its changes are disabled while a review is open.
+  tabHeading:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: RequiredActions.heading }
+    when: onAccount
+    in: [tabShown, reviewing, sending, notMade, actionRequired, actionOwed, actionCleared]
+    source: apps/admin-console/src/components/required-actions.tsx:250
+  tabBody:
+    type: text
+    component: Text
+    text: { key: RequiredActions.body }
+    when: onAccount
+    in: [tabShown, reviewing, sending, notMade, actionRequired, actionOwed, actionCleared]
+    source: apps/admin-console/src/components/required-actions.tsx:253
+  owedNone:
+    type: text
+    component: Text
+    text: { key: RequiredActions.none }
+    when: "place == 'account' and owed == 'none'"
+    in: [tabShown, reviewing, sending, notMade, actionRequired, actionOwed, actionCleared]
+    source: apps/admin-console/src/components/required-actions.tsx:258
+  owedList:
+    type: list
+    component: List
+    role: list
+    name: { key: RequiredActions.heading }
+    when: "place == 'account' and owed == 'some'"
+    in: [tabShown, reviewing, sending, notMade, actionRequired, actionOwed, actionCleared]
+    source: apps/admin-console/src/components/required-actions.tsx:261
+  actionName:
+    type: text
+    component: Text
+    text:
+      {
+        oneOf:
+          [
+            RequiredActions.updatePassword,
+            RequiredActions.setupMfa,
+            RequiredActions.setupPasskey,
+            RequiredActions.completeProfile,
+          ],
+      }
+    when: "place == 'account' and owed == 'some'"
+    in: [tabShown, reviewing, sending, notMade, actionRequired, actionOwed, actionCleared]
+    source: apps/admin-console/src/components/required-actions.tsx:271
+  askedBy:
+    type: text
+    component: Text
+    text:
+      {
+        oneOf:
+          [
+            RequiredActions.askedReport,
+            RequiredActions.askedYou,
+            RequiredActions.askedAdmin,
+            RequiredActions.askedClient,
+            RequiredActions.askedUnrecorded,
+          ],
+      }
+    when: "place == 'account' and owed == 'some'"
+    in: [tabShown, reviewing, sending, notMade, actionRequired, actionOwed, actionCleared]
+    source: apps/admin-console/src/components/required-actions.tsx:277
+  reportedNote:
+    type: text
+    component: Text
+    text: { key: RequiredActions.reported }
+    when: "place == 'account' and owed == 'some' and source == 'userReport'"
+    in: [tabShown, reviewing, sending, notMade, actionRequired, actionOwed, actionCleared]
+    source: apps/admin-console/src/components/required-actions.tsx:282
+  clearButton:
+    type: action
+    component: Button
+    role: button
+    name: { key: RequiredActions.clearLabel }
+    text: { key: RequiredActions.clear }
+    emits: CLEAR
+    when: canClear
+    in: [tabShown, reviewing, sending, notMade, actionRequired, actionOwed, actionCleared]
+    disabledIn: [reviewing, sending, notMade]
+    source: apps/admin-console/src/components/required-actions.tsx:285
+  addHeading:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: RequiredActions.addHeading }
+    when: "place == 'account' and account == 'person'"
+    in: [tabShown, reviewing, sending, notMade, actionRequired, actionOwed, actionCleared]
+    source: apps/admin-console/src/components/required-actions.tsx:314
+  addBody:
+    type: text
+    component: Text
+    text: { key: RequiredActions.addBody }
+    when: "place == 'account' and account == 'person'"
+    in: [tabShown, reviewing, sending, notMade, actionRequired, actionOwed, actionCleared]
+    source: apps/admin-console/src/components/required-actions.tsx:317
+  allOwed:
+    type: text
+    component: Text
+    text: { key: RequiredActions.allOwed }
+    when: "place == 'account' and account == 'person' and offered == 'none'"
+    in: [tabShown, reviewing, sending, notMade, actionRequired, actionOwed, actionCleared]
+    source: apps/admin-console/src/components/required-actions.tsx:320
+  addSelect:
+    type: field
+    component: Select
+    role: combobox
+    text: { key: RequiredActions.actionLabel }
+    value: { key: RequiredActions.setupMfa }
+    when: canAdd
+    in: [tabShown, reviewing, sending, notMade, actionRequired, actionOwed, actionCleared]
+    source: apps/admin-console/src/components/required-actions.tsx:322
+  addButton:
+    type: action
+    component: Button
+    role: button
+    intent: confirm
+    name: { key: RequiredActions.review }
+    text: { key: RequiredActions.review }
+    emits: ADD
+    when: canAdd
+    in: [tabShown, reviewing, sending, notMade, actionRequired, actionOwed, actionCleared]
+    disabledIn: [reviewing, sending, notMade]
+    source: apps/admin-console/src/components/roles-groups.tsx:598
+
+  # The group's page: the job ?job= names, then the form that requires an action of every member.
+  jobHeading:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: RequiredActions.jobHeading }
+    when: jobShown
+    in: [groupShown, reviewing, sending, notMade, jobStarted]
+    source: apps/admin-console/src/components/required-actions.tsx:510
+  jobState:
+    type: text
+    component: Text
+    text:
+      {
+        oneOf:
+          [
+            RequiredActions.jobRunning,
+            RequiredActions.jobCompleted,
+            RequiredActions.jobFailed,
+            RequiredActions.jobNotFound,
+          ],
+      }
+    when: jobShown
+    in: [groupShown, reviewing, sending, notMade, jobStarted]
+    source: apps/admin-console/src/components/required-actions.tsx:513
+  jobDetails:
+    type: list
+    component: List
+    name: { key: RequiredActions.jobHeading }
+    when: "place == 'group' and job == 'shown'"
+    in: [groupShown, reviewing, sending, notMade, jobStarted]
+    source: apps/admin-console/src/components/required-actions.tsx:528
+  readAgainLink:
+    type: action
+    component: LinkButton
+    role: link
+    name: { key: RequiredActions.readAgain }
+    text: { key: RequiredActions.readAgain }
+    emits: READ_AGAIN
+    when: jobShown
+    in: [groupShown, jobStarted]
+    source: apps/admin-console/src/components/required-actions.tsx:574
+  groupHeading:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: RequiredActions.groupHeading }
+    when: onGroup
+    in: [groupShown, reviewing, sending, notMade, jobStarted]
+    source: apps/admin-console/src/components/required-actions.tsx:420
+  groupBody:
+    type: text
+    component: Text
+    text: { key: RequiredActions.groupBody }
+    when: onGroup
+    in: [groupShown, reviewing, sending, notMade, jobStarted]
+    source: apps/admin-console/src/components/required-actions.tsx:423
+  requireSelect:
+    type: field
+    component: Select
+    role: combobox
+    text: { key: RequiredActions.actionLabel }
+    value: { key: RequiredActions.setupMfa }
+    when: onGroup
+    in: [groupShown, reviewing, sending, notMade, jobStarted]
+    source: apps/admin-console/src/components/required-actions.tsx:425
+  requireButton:
+    type: action
+    component: Button
+    role: button
+    intent: confirm
+    name: { key: RequiredActions.review }
+    text: { key: RequiredActions.review }
+    emits: REQUIRE
+    when: onGroup
+    in: [groupShown, reviewing, sending, notMade, jobStarted]
+    disabledIn: [reviewing, sending, notMade]
+    source: apps/admin-console/src/components/roles-groups.tsx:598
+
+  # The confirmation: an alert dialog with Cancel and the change.
+  confirmDialog:
+    type: page
+    component: Page
+    role: alertdialog
+    name: { labelledBy: confirmTitle }
+    in: [confirming]
+    source: libs/ui/src/interactive/dialog.tsx:51
+  confirmTitle:
+    type: text
+    component: Heading
+    role: heading
+    text: { oneOf: [RequiredActions.confirmClear, RequiredActions.confirmRequire] }
+    in: [confirming]
+    source: apps/admin-console/src/components/required-actions.tsx:333
+  confirmBody:
+    type: text
+    component: Text
+    text: { oneOf: [RequiredActions.effectClear, RequiredActions.effectRequire] }
+    in: [confirming]
+    source: apps/admin-console/src/components/required-actions.tsx:342
+  cancelButton:
+    type: action
+    component: Button
+    role: button
+    intent: dismiss
+    name: { key: RequiredActions.cancel }
+    text: { key: RequiredActions.cancel }
+    emits: CANCEL
+    in: [confirming]
+    source: apps/admin-console/src/components/user-credentials.tsx:957
+  confirmButton:
+    type: action
+    component: Button
+    role: button
+    intent: confirm
+    tone: danger
+    name: { oneOf: [RequiredActions.clearConfirm, RequiredActions.requireConfirm] }
+    text: { oneOf: [RequiredActions.clearConfirm, RequiredActions.requireConfirm] }
+    emits: CONFIRM
+    in: [confirming]
+    source: apps/admin-console/src/components/user-credentials.tsx:960
+
+  # The review: what the change asks of the person, its diff, then Save, which runs it at once.
+  reviewHeading:
+    type: text
+    component: Heading
+    role: heading
+    text:
+      {
+        oneOf:
+          [RequiredActions.reviewAdd, RequiredActions.reviewClear, RequiredActions.reviewRequire],
+      }
+    in: [reviewing, sending, notMade]
+    source: apps/admin-console/src/components/administration.tsx:148
+  reviewNote:
+    type: text
+    component: Text
+    text:
+      {
+        oneOf:
+          [
+            RequiredActions.helpUpdatePassword,
+            RequiredActions.helpSetupMfa,
+            RequiredActions.helpSetupPasskey,
+            RequiredActions.effectClear,
+            RequiredActions.effectRequire,
+          ],
+      }
+    in: [reviewing, sending, notMade]
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:351
+  changesTable:
+    type: list
+    component: List
+    role: table
+    name: { key: RequiredActions.changesCaption }
+    in: [reviewing, sending, notMade]
+    source: libs/ui/src/interactive/diff-before-save.tsx:176
+  saveButton:
+    type: action
+    component: Button
+    role: button
+    intent: confirm
+    name: { key: RequiredActions.save }
+    text: { key: RequiredActions.save }
+    emits: SAVE
+    in: [reviewing, sending, notMade]
+    disabledIn: [sending]
+    source: libs/ui/src/interactive/diff-before-save.tsx:266
+  backButton:
+    type: action
+    component: Button
+    role: button
+    intent: dismiss
+    name: { key: RequiredActions.backToEditing }
+    text: { key: RequiredActions.backToEditing }
+    emits: CANCEL
+    in: [reviewing, sending, notMade]
+    disabledIn: [sending]
+    source: libs/ui/src/interactive/diff-before-save.tsx:263
+  # Why a write did not run: the admin API refused it, or the session ended.
+  notMadeAlert:
+    type: alert
+    component: Alert
+    role: alert
+    tone: warning
+    text: { oneOf: [RequiredActions.refusedChange, RequiredActions.signedOut] }
+    in: [notMade]
+    source: apps/admin-console/src/components/administration.tsx:161
+
+edges:
+  - { labelledBy: [confirmDialog, confirmTitle] }
+  - { returnsFocus: [confirmDialog, opener] }
+
+rules:
+  - id: a-duty-taken-away-is-confirmed
+    rule: >-
+      Clearing an action and requiring one of every member of a group open their diff only once the admin confirmed
+      them in an alert dialog; Cancel and Escape close the dialog and send nothing. Requiring an action of one account
+      opens its diff at once.
+  - id: writes-run-at-once
+    rule: >-
+      Requiring, clearing and requiring of a group are writes, which run at once on Save: a required action adds a duty
+      and takes no protection away, so no step-up is asked for.
+  - id: a-reported-action-says-why
+    rule: >-
+      An action the person reported has no Clear button: the row says that only a new password clears it.
+  - id: who-asked-is-said
+    rule: >-
+      Each action says who asked for it and when: the person's report, the admin who is signed in, another admin's
+      account, a service account by its client ID, or an admin that was not recorded.
+  - id: no-change-to-a-service-account
+    rule: "A service account's account shows its list, and no form and no Clear button."

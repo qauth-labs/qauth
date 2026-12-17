@@ -12,11 +12,14 @@
 #   Credentials tab of an account's page flows/admin/user-credential-remove, flows/admin/user-sign-in-link,
 #   flows/admin/user-address and flows/admin/user-enterprise-subject-link (#682), and the roles and groups pages and the
 #   Roles and Groups tabs of an account's page flows/admin/roles, flows/admin/groups and flows/admin/user-access (#683),
-#   and the Sessions, Consents and Linked accounts tabs of an account's page and its export flows/admin/user-data (#699).
-# - An account's page has seven tabs, links that load the page again: the Overview (/users/{userId}), the Credentials
-#   tab (?tab=credentials), the Sessions tab (?tab=sessions), the Consents tab (?tab=consents), the Linked accounts tab
-#   (?tab=linked-accounts), the Roles tab (?tab=roles) and the Groups tab (?tab=groups), each drawn as a page of its
-#   own.
+#   and the Sessions, Consents and Linked accounts tabs of an account's page and its export flows/admin/user-data (#699),
+#   and the Required actions tab of an account's page and a group's required-action job
+#   flows/admin/user-required-actions (#700).
+# - An account's page has eight tabs, links that load the page again: the Overview (/users/{userId}), the Credentials
+#   tab (?tab=credentials), the Required actions tab (?tab=required-actions), the Sessions tab (?tab=sessions), the
+#   Consents tab (?tab=consents), the Linked accounts tab (?tab=linked-accounts), the Roles tab (?tab=roles) and the
+#   Groups tab (?tab=groups), each drawn as a page of its own. A group's page shows its required-action job on the
+#   same page (?job=).
 # - The personas are signed in: the console has no page for a signed-out visitor but the signed-out page, which every
 #   signed-in page sends a browser without a session to (byAddress).
 schema: delurio-graph/0
@@ -93,7 +96,7 @@ pages:
     title: Nav.user
     kind: screen
     frame: shell
-    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:79
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:83
   # The Credentials tab of an account's page (#682): how the account signs in and recovers, and its changes. Its title
   # is the overview's, Account.
   userCredentials:
@@ -101,7 +104,15 @@ pages:
     title: Nav.user
     kind: screen
     frame: shell
-    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:403
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:425
+  # The Required actions tab of an account's page (#700): what its next sign-in asks of the person, and their changes.
+  # Its title is the overview's, Account.
+  userRequiredActions:
+    route: /users/{userId}?tab=required-actions
+    title: Nav.user
+    kind: screen
+    frame: shell
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:384
   # The Roles and Groups tabs of an account's page (#683): the roles it holds and the groups it belongs to, and their
   # changes. Their title is the overview's, Account.
   userRoles:
@@ -109,13 +120,13 @@ pages:
     title: Nav.user
     kind: screen
     frame: shell
-    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:354
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:364
   userGroups:
     route: /users/{userId}?tab=groups
     title: Nav.user
     kind: screen
     frame: shell
-    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:364
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:374
   # The Sessions, Consents and Linked accounts tabs of an account's page (#699): its live sessions, the apps it
   # consented to and its upstream and wallet accounts, and their changes. Their title is the overview's, Account.
   userSessions:
@@ -123,19 +134,19 @@ pages:
     title: Nav.user
     kind: screen
     frame: shell
-    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:374
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:396
   userConsents:
     route: /users/{userId}?tab=consents
     title: Nav.user
     kind: screen
     frame: shell
-    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:387
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:409
   userLinkedAccounts:
     route: /users/{userId}?tab=linked-accounts
     title: Nav.user
     kind: screen
     frame: shell
-    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:397
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:419
   # The realm's roles and flat groups (#683), and the page of each.
   roles:
     route: /roles
@@ -160,7 +171,7 @@ pages:
     title: Nav.group
     kind: screen
     frame: shell
-    source: apps/admin-console/src/routes/_signed-in/groups_.$groupId.tsx:56
+    source: apps/admin-console/src/routes/_signed-in/groups_.$groupId.tsx:63
   approvals:
     route: /approvals
     title: Nav.approvals
@@ -374,47 +385,116 @@ entries:
     data: true
     source: apps/admin-console/src/routes/_signed-in/users.tsx:632
   - from:
-      [user, userCredentials, userSessions, userConsents, userLinkedAccounts, userRoles, userGroups]
+      [
+        user,
+        userCredentials,
+        userRequiredActions,
+        userSessions,
+        userConsents,
+        userLinkedAccounts,
+        userRoles,
+        userGroups,
+      ]
     to: users
     how: link
     label: Nav.backToUsers
-    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:97
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:101
   # The tabs of an account's page.
-  - from: [user, userSessions, userConsents, userLinkedAccounts, userRoles, userGroups]
+  - from:
+      [
+        user,
+        userRequiredActions,
+        userSessions,
+        userConsents,
+        userLinkedAccounts,
+        userRoles,
+        userGroups,
+      ]
     to: userCredentials
     how: link
     label: Nav.credentialsTab
-    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:303
-  - from: [userCredentials, userSessions, userConsents, userLinkedAccounts, userRoles, userGroups]
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:313
+  - from:
+      [
+        userCredentials,
+        userRequiredActions,
+        userSessions,
+        userConsents,
+        userLinkedAccounts,
+        userRoles,
+        userGroups,
+      ]
     to: user
     how: link
     label: Nav.overviewTab
-    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:303
-  - from: [user, userCredentials, userSessions, userConsents, userLinkedAccounts, userGroups]
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:313
+  - from:
+      [
+        user,
+        userCredentials,
+        userRequiredActions,
+        userSessions,
+        userConsents,
+        userLinkedAccounts,
+        userGroups,
+      ]
     to: userRoles
     how: link
     label: Nav.rolesTab
-    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:303
-  - from: [user, userCredentials, userSessions, userConsents, userLinkedAccounts, userRoles]
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:313
+  - from:
+      [
+        user,
+        userCredentials,
+        userRequiredActions,
+        userSessions,
+        userConsents,
+        userLinkedAccounts,
+        userRoles,
+      ]
     to: userGroups
     how: link
     label: Nav.groupsTab
-    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:303
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:313
   - from: [user, userCredentials, userConsents, userLinkedAccounts, userRoles, userGroups]
     to: userSessions
     how: link
     label: Nav.sessionsTab
-    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:303
-  - from: [user, userCredentials, userSessions, userLinkedAccounts, userRoles, userGroups]
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:313
+  - from:
+      [
+        user,
+        userCredentials,
+        userRequiredActions,
+        userSessions,
+        userLinkedAccounts,
+        userRoles,
+        userGroups,
+      ]
     to: userConsents
     how: link
     label: Nav.consentsTab
-    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:303
-  - from: [user, userCredentials, userSessions, userConsents, userRoles, userGroups]
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:313
+  - from:
+      [
+        user,
+        userCredentials,
+        userRequiredActions,
+        userSessions,
+        userConsents,
+        userRoles,
+        userGroups,
+      ]
     to: userLinkedAccounts
     how: link
     label: Nav.linkedAccountsTab
-    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:303
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:313
+  - from:
+      [user, userCredentials, userSessions, userConsents, userLinkedAccounts, userRoles, userGroups]
+    to: userRequiredActions
+    how: link
+    label: Nav.requiredActionsTab
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:313
   # The Linked accounts tab sends the admin to the Credentials tab to unlink one.
   - from: userLinkedAccounts
     to: userCredentials
@@ -433,7 +513,7 @@ entries:
     how: link
     label: Nav.openRole
     data: true
-    source: apps/admin-console/src/routes/_signed-in/groups_.$groupId.tsx:351
+    source: apps/admin-console/src/routes/_signed-in/groups_.$groupId.tsx:385
   - from: userRoles
     to: role
     how: link
@@ -468,14 +548,14 @@ entries:
     to: groups
     how: link
     label: Nav.backToGroups
-    source: apps/admin-console/src/routes/_signed-in/groups_.$groupId.tsx:74
+    source: apps/admin-console/src/routes/_signed-in/groups_.$groupId.tsx:81
   # A member of a group: its account's page, on the Groups tab.
   - from: group
     to: userGroups
     how: link
     label: Nav.openMember
     data: true
-    source: apps/admin-console/src/routes/_signed-in/groups_.$groupId.tsx:470
+    source: apps/admin-console/src/routes/_signed-in/groups_.$groupId.tsx:513
   - from: twoAdmin
     to: twoAdmin
     how: picker
@@ -588,6 +668,11 @@ goals:
   - id: admin-reaches-an-accounts-linked-accounts
     say: "An admin opens an account's Linked accounts tab from the list in three clicks"
     page: userLinkedAccounts
+    for: [operatorAdmin, realmLocalAdmin]
+    within: 3
+  - id: admin-reaches-an-accounts-required-actions
+    say: "An admin opens an account's Required actions tab from the list in three clicks"
+    page: userRequiredActions
     for: [operatorAdmin, realmLocalAdmin]
     within: 3
   - id: admin-reaches-the-two-admin-rule
