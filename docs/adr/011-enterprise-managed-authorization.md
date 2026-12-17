@@ -791,8 +791,8 @@ stricter than the draft or fills a place where it is silent.
   a minted ID-JAG is signed with.
 - [`docs/agent-authorization.md`](../agent-authorization.md) — the existing
   agent-native layer, including the token-exchange gate stack.
-- [ADR-014: Agent Authority Tree](./014-agent-authority-tree.md) ·
-  [ADR-015: Agent Tree Hardening](./015-agent-tree-hardening.md) — the decision that an
+- [ADR-014: Authority Tree](./014-agent-authority-tree.md) ·
+  [ADR-015: Authority Tree Hardening](./015-agent-tree-hardening.md) — the decision that an
   agent type cannot mint an ID-JAG once the tree ships.
 - [ADR-017: First-Party Login](./017-first-party-login.md) — the stricter `aud` rule for
   client assertions of first-party and agent clients.

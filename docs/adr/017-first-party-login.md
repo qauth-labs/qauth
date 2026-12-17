@@ -4,7 +4,9 @@
 **Date:** 2026-09-26
 **Authors:** QAuth Team
 
-> **Proposed 2026-09-26, accepted 2026-10-11.** Nothing below is implemented. Every fork takes the fail-closed option.
+> **Proposed 2026-09-26, accepted 2026-10-11.** Nothing below was implemented when it was accepted.
+> The amendments below record the parts built since; the authorization challenge endpoint itself is
+> not built. Every fork takes the fail-closed option.
 > The authorization challenge endpoint sits behind `FIRST_PARTY_LOGIN_ENABLED` (default `false`):
 > with the switch off, the route is not registered and discovery does not mention it. F0 makes a few
 > flag-free changes before the endpoint exists; each is a listed delta with its own test
