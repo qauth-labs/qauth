@@ -25,8 +25,8 @@ import { walletPageStyles } from './wallet-ui';
  *
  * Every page names the realm by its issuer's host, in its title and in the
  * overview's heading, so a person with accounts on several QAuth servers sees
- * whose account this is. A realm has no display name or logo yet; the brand
- * settings bring them (#695).
+ * whose account this is. The brand settings (#695) store a display name and a
+ * logo, which these pages do not read yet.
  */
 
 /** The path of the overview, and of every form's route, on the realm's origin. */
