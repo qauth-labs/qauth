@@ -508,6 +508,37 @@ describe('the authorization challenge endpoint (#646, real containers)', () => {
       expectAnswer(response, 400, 'invalid_request');
       expect((await events(EVENT.requestRejected))[0]?.data['reason']).toBe('repeated_parameter');
     });
+
+    it('refuses a parameter its schema refuses as invalid_request, audited', async () => {
+      const response = await post(ROUTE, { ...(await asNative()), prompt: 'x'.repeat(257) });
+      expectAnswer(response, 400, 'invalid_request');
+
+      const [event, ...more] = await events(EVENT.requestRejected);
+      expect(more).toEqual([]);
+      // Refused before it authenticated: no client is named.
+      expect(event.client_id).toBeNull();
+      expect(event.data).toEqual({
+        error: 'invalid_request',
+        reason: 'invalid_parameter',
+        ipSource: 'peer',
+        peerIp: '127.0.0.1',
+      });
+      expect(await events(EVENT.redirectedToWeb)).toEqual([]);
+    });
+
+    it('refuses a body over 16 KiB with 413, audited', async () => {
+      const response = await post(ROUTE, { ...(await asNative()), filler: 'x'.repeat(16 * 1024) });
+      expectAnswer(response, 413, 'invalid_request');
+
+      const [event, ...more] = await events(EVENT.requestRejected);
+      expect(more).toEqual([]);
+      expect(event.data).toEqual({
+        error: 'invalid_request',
+        reason: 'body_too_large',
+        ipSource: 'peer',
+        peerIp: '127.0.0.1',
+      });
+    });
   });
 
   describe('a first-party backend listed in FIRST_PARTY_BACKEND_PEERS', () => {

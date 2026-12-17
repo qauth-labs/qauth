@@ -2,7 +2,7 @@ import { normalizeIP } from '@fastify/rate-limit';
 import { InvalidRequestError, UnauthorizedClientError } from '@qauth-labs/shared-errors';
 import { stepUrn } from '@qauth-labs/shared-interaction-contract';
 import { type FirstPartyFlow, resolveFirstPartyProfile } from '@qauth-labs/shared-validation';
-import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
+import type { FastifyError, FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { ZodTypeProvider } from 'fastify-type-provider-zod';
 import type { JWTPayload } from 'jose';
 import { z } from 'zod';
@@ -49,7 +49,9 @@ import { clientAuthenticationFields } from '../../schemas/oauth';
  *    either yet, Decision 3) or a body that is not
  *    `application/x-www-form-urlencoded` (FiPA §5.1): all three before the
  *    body is read. Then a repeated parameter, the same way. The body is at
- *    most 16 KiB (413 beyond) and `client_assertion` at most 8192 characters.
+ *    most 16 KiB (413 beyond) and `client_assertion` at most 8192 characters;
+ *    a body over the limit, one the form parser cannot read and one the
+ *    schema refuses are answered by the error handler, and audited too.
  * 2. A CIMD client, a Client ID Metadata Document URL no stored client holds,
  *    is never first party: refused with 400 `unauthorized_client`, audited,
  *    before it authenticates, so its document is never fetched.
@@ -130,12 +132,19 @@ export const authorizeChallengeBodySchema = z
 
 export type AuthorizeChallengeBody = z.infer<typeof authorizeChallengeBodySchema>;
 
-/** Why a request is refused with `invalid_request` or `invalid_client`. */
+/** Why Fastify refused a request before the handler, through the error handler. */
+type EdgeRefusalReason = 'body_too_large' | 'malformed_body' | 'invalid_parameter';
+
+/**
+ * Why a request is refused with `invalid_request`, or with what client
+ * authentication threw.
+ */
 type RequestRefusalReason =
   | 'browser_origin'
   | 'unsupported_header'
   | 'unsupported_media_type'
   | 'repeated_parameter'
+  | EdgeRefusalReason
   | 'client_authentication_failed'
   | EndUserIpRefusal;
 
@@ -197,6 +206,21 @@ export function claimedClientId(
 ): string | null {
   if (body.client_id !== undefined) return body.client_id;
   return body.client_assertion === undefined ? null : readAssertionSubject(body.client_assertion);
+}
+
+/**
+ * The refusal an error Fastify raised before the handler is, or `undefined`
+ * when it is none: a body over the limit (`413`), one the form parser could
+ * not read (a 4xx of the content-type parser), or one the route's schema
+ * refused. The error handler answers each with `invalid_request`. The rate
+ * limiter's `429`, a route's own refusal and a server failure are not.
+ */
+export function edgeRefusalReason(error: FastifyError | Error): EdgeRefusalReason | undefined {
+  if ('validation' in error && Boolean(error.validation)) return 'invalid_parameter';
+  const { code, statusCode } = error as { code?: unknown; statusCode?: unknown };
+  if (typeof code !== 'string' || !code.startsWith('FST_ERR_CTP_')) return undefined;
+  if (typeof statusCode !== 'number' || statusCode < 400 || statusCode >= 500) return undefined;
+  return code === 'FST_ERR_CTP_BODY_TOO_LARGE' ? 'body_too_large' : 'malformed_body';
 }
 
 /** The parameters a form body carries more than once. */
@@ -261,18 +285,19 @@ export default async function (fastify: FastifyInstance) {
     fastify.metrics.firstPartySteps.inc({ step: INITIAL_STEP, outcome });
 
   /**
-   * Refuse a request, audited: with `invalid_request`, or with what client
-   * authentication threw (`invalid_client`, or 503 when a secret check was
-   * shed).
+   * The errors the route audited before it threw them, so the `onError` hook
+   * does not audit them again.
    */
-  const refuseRequest = async (
+  const audited = new WeakSet<object>();
+
+  /** Audit and count a request refused with `code`. */
+  const recordRequestRefusal = async (
     request: FastifyRequest,
     realm: RealmRow,
     reason: RequestRefusalReason,
-    error: unknown,
+    code: string,
     options: { readonly clientId?: string; readonly endUserIp?: string } = {}
-  ): Promise<never> => {
-    const { error: code } = failureData(error);
+  ): Promise<void> => {
     await emitUserEvent(
       request,
       'urn:qauth:event:authorize_challenge.request_rejected:v1-rc.0',
@@ -289,6 +314,22 @@ export default async function (fastify: FastifyInstance) {
       }
     );
     count(code);
+  };
+
+  /**
+   * Refuse a request, audited: with `invalid_request`, or with what client
+   * authentication threw (`invalid_client`, or 503 `temporarily_unavailable`
+   * when a secret check was shed).
+   */
+  const refuseRequest = async (
+    request: FastifyRequest,
+    realm: RealmRow,
+    reason: RequestRefusalReason,
+    error: unknown,
+    options: { readonly clientId?: string; readonly endUserIp?: string } = {}
+  ): Promise<never> => {
+    await recordRequestRefusal(request, realm, reason, failureData(error).error, options);
+    if (typeof error === 'object' && error !== null) audited.add(error);
     throw error;
   };
 
@@ -330,7 +371,9 @@ export default async function (fastify: FastifyInstance) {
       }
     );
     count('unauthorized_client');
-    throw new UnauthorizedClientError();
+    const refused = new UnauthorizedClientError();
+    audited.add(refused);
+    throw refused;
   };
 
   /**
@@ -408,6 +451,26 @@ export default async function (fastify: FastifyInstance) {
             requestRealm(request),
             'repeated_parameter',
             new InvalidRequestError()
+          );
+        }
+      },
+      // Every refusal is audited (ADR-017 Decision 11), those Fastify answers
+      // before the handler too: a body over the limit, one the form parser
+      // cannot read, one the schema refuses. The hook runs before the error
+      // handler, which answers as before; an event it fails to write is
+      // logged, never answered. A refusal the route audited, the rate
+      // limiter's 429 and a request of no realm are not recorded here.
+      onError: async (request, _reply, error) => {
+        const realm = request.realm;
+        if (audited.has(error) || realm === null || realm === undefined) return;
+        const reason = edgeRefusalReason(error);
+        if (reason === undefined) return;
+        try {
+          await recordRequestRefusal(request, realm, reason, 'invalid_request');
+        } catch (err) {
+          request.log.error(
+            { err, reason },
+            'Could not audit a refused authorization challenge request'
           );
         }
       },

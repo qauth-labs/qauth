@@ -466,7 +466,13 @@ const authorizeChallengeAddresses = () => ({
  * - `unsupported_media_type`: its body is not
  *   `application/x-www-form-urlencoded` (FiPA §5.1);
  * - `repeated_parameter`: a parameter appeared twice;
- * - `client_authentication_failed`: the client did not authenticate;
+ * - `body_too_large`: its body is over the endpoint's 16 KiB (`413`);
+ * - `malformed_body`: the form parser could not read its body;
+ * - `invalid_parameter`: a parameter the schema refuses, such as a
+ *   `client_assertion` over 8192 characters;
+ * - `client_authentication_failed`: the client did not authenticate (`401
+ *   invalid_client`, or `503 temporarily_unavailable` when a secret check was
+ *   shed);
  * - `end_user_ip_missing`, `end_user_ip_malformed`, `end_user_ip_not_public`:
  *   the client assertion carried no `qauth_end_user_ip`, a value that is not
  *   an IP address, or, outside `development`, an address no end user
@@ -477,6 +483,9 @@ export const AUTHORIZE_CHALLENGE_REQUEST_REFUSAL_REASONS = [
   'unsupported_header',
   'unsupported_media_type',
   'repeated_parameter',
+  'body_too_large',
+  'malformed_body',
+  'invalid_parameter',
   'client_authentication_failed',
   'end_user_ip_missing',
   'end_user_ip_malformed',
@@ -488,14 +497,14 @@ export const authorizeChallengeRequestRejected = defineEventType({
   version: 1,
   rc: 0,
   description:
-    'The authorization challenge endpoint (experimental) refused a request with `invalid_request` or `invalid_client`: a browser sent it, it carried a header the endpoint cannot bind, a body that is not a form or a repeated parameter, its client did not authenticate, or its client assertion carried no usable end-user address.',
+    'The authorization challenge endpoint (experimental) refused a request with `invalid_request`, `invalid_client` or `temporarily_unavailable`: a browser sent it, it carried a header the endpoint cannot bind, a body that is not a form, too large or unreadable, a repeated parameter or one the schema refuses, its client did not authenticate (`temporarily_unavailable` when a secret check was shed), or its client assertion carried no usable end-user address.',
   category: 'user',
   severity: 'warning',
   since: 'v0.3.2',
   data: z.strictObject({
     error: oauthError(),
     reason: extensibleEnum(AUTHORIZE_CHALLENGE_REQUEST_REFUSAL_REASONS).describe(
-      '`browser_origin`, `unsupported_header`, `unsupported_media_type`, `repeated_parameter`, `client_authentication_failed`, `end_user_ip_missing`, `end_user_ip_malformed` or `end_user_ip_not_public`. The set may grow in a minor release.'
+      '`browser_origin`, `unsupported_header`, `unsupported_media_type`, `repeated_parameter`, `body_too_large`, `malformed_body`, `invalid_parameter`, `client_authentication_failed`, `end_user_ip_missing`, `end_user_ip_malformed` or `end_user_ip_not_public`. The set may grow in a minor release.'
     ),
     ...authorizeChallengeAddresses(),
   }),

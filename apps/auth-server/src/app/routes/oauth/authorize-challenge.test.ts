@@ -353,6 +353,116 @@ describe('POST /oauth/authorize-challenge (ADR-017, #646)', () => {
     );
   });
 
+  describe('the refusals the error handler answers (ADR-017 Decision 11)', () => {
+    const validationError = () =>
+      Object.assign(new Error('body/prompt Too big'), {
+        validation: [{ instancePath: '/prompt', message: 'Too big' }],
+        validationContext: 'body',
+        statusCode: 400,
+        code: 'FST_ERR_VALIDATION',
+      });
+    const parserError = (statusCode: number, code: string) =>
+      Object.assign(new Error('The body could not be read'), { statusCode, code });
+
+    it.each([
+      ['a parameter the schema refuses', validationError, 'invalid_parameter'],
+      [
+        'a body over the limit',
+        () => parserError(413, 'FST_ERR_CTP_BODY_TOO_LARGE'),
+        'body_too_large',
+      ],
+      [
+        'a body the form parser cannot read',
+        () => parserError(400, 'FST_ERR_CTP_INVALID_CONTENT_LENGTH'),
+        'malformed_body',
+      ],
+    ])('audits and counts %s as invalid_request', async (_name, makeError, reason) => {
+      const { fastify, registered } = createFastifyStub(backendClient());
+      await authorizeChallengeRoute(fastify);
+
+      await registered.options.onError(requestOf({}), makeReply(), makeError());
+
+      expect(emitUserEventMock).toHaveBeenCalledWith(
+        expect.anything(),
+        'urn:qauth:event:authorize_challenge.request_rejected:v1-rc.0',
+        { error: 'invalid_request', reason, ipSource: 'peer', peerIp: '198.51.100.7' },
+        { realmId: REALM.id }
+      );
+      expect(fastify.metrics.firstPartySteps.inc).toHaveBeenCalledWith({
+        step: 'initial',
+        outcome: 'invalid_request',
+      });
+    });
+
+    it('does not audit again a refusal the route audited', async () => {
+      const { fastify, registered } = createFastifyStub(backendClient({ firstPartyProfile: null }));
+      await authorizeChallengeRoute(fastify);
+      const browser = requestOf(await assertionBody(), { origin: 'https://notes.example.com' });
+      const refusedRequest: unknown = await registered.options
+        .onRequest(browser, makeReply())
+        .catch((error: unknown) => error);
+      const gated = requestOf(await assertionBody());
+      const refusedClient: unknown = await call(registered, gated.body).catch(
+        (error: unknown) => error
+      );
+      expect(refusedRequest).toBeInstanceOf(InvalidRequestError);
+      expect(refusedClient).toBeInstanceOf(UnauthorizedClientError);
+      emitUserEventMock.mockClear();
+      fastify.metrics.firstPartySteps.inc.mockClear();
+
+      await registered.options.onError(browser, makeReply(), refusedRequest);
+      await registered.options.onError(gated, makeReply(), refusedClient);
+
+      expect(emitUserEventMock).not.toHaveBeenCalled();
+      expect(fastify.metrics.firstPartySteps.inc).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      [
+        "the rate limiter's 429",
+        () => Object.assign(new Error('Rate limit exceeded'), { statusCode: 429 }),
+      ],
+      ['a server failure', () => new Error('The database is unreachable')],
+      ['an error the route did not raise as a refusal', () => new InvalidRequestError()],
+    ])('records nothing for %s', async (_name, makeError) => {
+      const { fastify, registered } = createFastifyStub(backendClient());
+      await authorizeChallengeRoute(fastify);
+
+      await registered.options.onError(requestOf({}), makeReply(), makeError());
+
+      expect(emitUserEventMock).not.toHaveBeenCalled();
+      expect(fastify.metrics.firstPartySteps.inc).not.toHaveBeenCalled();
+    });
+
+    it('records nothing for a request of no realm', async () => {
+      const { fastify, registered } = createFastifyStub(backendClient());
+      await authorizeChallengeRoute(fastify);
+
+      await registered.options.onError(
+        { ...requestOf({}), realm: null },
+        makeReply(),
+        validationError()
+      );
+
+      expect(emitUserEventMock).not.toHaveBeenCalled();
+    });
+
+    it('logs an event it cannot write, and leaves the answer to the error handler', async () => {
+      const { fastify, registered } = createFastifyStub(backendClient());
+      await authorizeChallengeRoute(fastify);
+      emitUserEventMock.mockRejectedValueOnce(new Error('The event store is unreachable'));
+      const request = { ...requestOf({}), log: { error: vi.fn() } };
+
+      await expect(
+        registered.options.onError(request, makeReply(), validationError())
+      ).resolves.toBeUndefined();
+      expect(request.log.error).toHaveBeenCalledWith(
+        expect.objectContaining({ reason: 'invalid_parameter' }),
+        expect.any(String)
+      );
+    });
+  });
+
   describe('client authentication', () => {
     it.each([
       [
