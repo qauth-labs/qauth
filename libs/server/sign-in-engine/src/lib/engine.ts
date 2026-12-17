@@ -4716,8 +4716,10 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
     // transport that serves the step, or the sign-in is redirected: it never
     // completes while one is owed. Each runs after every factor, so it asks
     // for no factor in another's place, and an account without a usable
-    // second factor gets the set-up, never a code (ADR-017 Decision 4).
-    if (!registering && account.requiredActions.includes('setup_mfa')) {
+    // second factor gets the set-up, never a code (ADR-017 Decision 4). A
+    // registration that signs in to the account holding its address meets
+    // them too: an account it creates owes none.
+    if (account.requiredActions.includes('setup_mfa')) {
       // A passkey is a second factor only where this engine signs in with one.
       const passkeyCounts = deps.passkeys !== undefined && holdsUsablePasskey(account);
       if (!holdsUsableTotp(account) && !passkeyCounts) {
@@ -4732,7 +4734,7 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
       }
       await clearRequiredAction(subject, 'setup_mfa');
     }
-    if (!registering && account.requiredActions.includes('setup_passkey')) {
+    if (account.requiredActions.includes('setup_passkey')) {
       if (!holdsUsablePasskey(account)) {
         if (deps.passkeys === undefined) return redirect('step_not_available');
         const result = await enrolPasskey(deps.passkeys, account, subject, false, true);

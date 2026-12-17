@@ -41,7 +41,8 @@ scope:
       and the passkey registration's ceremony and binding notice (flows/core/passkey)"
     - "the steps after: the person's own enrolment (#844), the optional passkey offer, the recovery codes and the
       completion (flows/core/sign-in, flows/core/passkey, flows/core/recovery-code)"
-    - 'a registration, which creates an account that owes nothing'
+    - 'a registration that creates an account, which owes nothing: one that signs in to the account holding its address
+      is a sign-in here'
     - "complete_profile, which waits for the realm's profile schema (#697)"
     - "how the admin API writes the actions, one account's or a group's (flows/admin/user-required-actions)"
 
@@ -153,7 +154,7 @@ states:
       setup_mfa is met by a usable authenticator app, or by a passkey where the engine signs in with passkeys: then it
       is cleared and asks nothing. Otherwise the TOTP set-up is asked for, on a transport that serves it; any other is
       redirected, as the MFA policy's set-up is.
-    source: libs/server/sign-in-engine/src/lib/engine.ts:4720
+    source: libs/server/sign-in-engine/src/lib/engine.ts:4722
     always:
       - guard: mfaOwed and mfaMet
         target: clearingSetupMfa
@@ -196,7 +197,7 @@ states:
       Through the engine's RequiredActionStore port, which the server wires to the repository: the account's setup_mfa
       row is removed. An engine built without the port clears nothing, and the action stays listed until a sign-in
       with it clears it; the sign-in goes on either way.
-    source: libs/server/sign-in-engine/src/lib/engine.ts:4733
+    source: libs/server/sign-in-engine/src/lib/engine.ts:4735
     invoke: { external: requiredActions }
     on:
       DONE:
@@ -214,7 +215,7 @@ states:
       registration with no skip is asked for: the realm's switch for the optional offer does not apply, as an admin
       asked for it. A transport that cannot serve the registration is redirected, and a factor too old to bind one ends
       the transaction, as the TOTP set-up's does.
-    source: libs/server/sign-in-engine/src/lib/engine.ts:4735
+    source: libs/server/sign-in-engine/src/lib/engine.ts:4737
     always:
       - guard: passkeyOwed and passkeyMet
         target: clearingSetupPasskey
@@ -281,7 +282,7 @@ states:
     title: Clear setup_passkey
     description: >-
       Through the RequiredActionStore port, as setup_mfa is cleared: the account's setup_passkey row is removed.
-    source: libs/server/sign-in-engine/src/lib/engine.ts:4746
+    source: libs/server/sign-in-engine/src/lib/engine.ts:4748
     invoke: { external: requiredActions }
     on:
       DONE:
@@ -298,7 +299,7 @@ states:
     description: >-
       Nothing the admin required is owed any more: the sign-in goes on to the person's own enrolment, the optional
       passkey offer (made to no account that bound one here), the recovery codes and the completion (flows/core/sign-in).
-    source: libs/server/sign-in-engine/src/lib/engine.ts:4775
+    source: libs/server/sign-in-engine/src/lib/engine.ts:4777
 
   redirected:
     type: final
