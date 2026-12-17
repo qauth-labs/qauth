@@ -1043,10 +1043,15 @@ whatever port the system gives it.
    `state`.
 2. Open `GET /oauth/authorize` in the person's browser with `response_type=code`, the CLI client's
    `client_id`, `redirect_uri=http://127.0.0.1:<port>/callback`,
-   `scope=openid qauth:developer:read qauth:developer:write`, the challenge and the `state`. The
-   person signs in. The client is not first party, so the consent screen shows on first use, as for
-   any third-party client; once the person allows it and keeps **Remember this decision**, later
-   sign-ins skip it.
+   `scope=openid qauth:developer:read qauth:developer:write`,
+   `resource=urn:qauth:aud:developer:v1-rc.0`, the challenge and the `state`. The `resource` is
+   required: a client's default audience never names one of QAuth's own APIs, so without it the
+   token's `aud` is the client id and the APIs below refuse it. The person signs in and sees the
+   consent screen. The client is not first party, and the screen shows at every sign-in, even after
+   the person allowed it before: the client is public and its redirect is a loopback, so any program
+   on the machine could name them, and a remembered decision never gives such a request a
+   management token by itself (draft-ietf-oauth-v2-1@17 §7.3.1). `prompt=none` is answered with
+   `consent_required`.
 3. The browser comes back to the listener with `code` and `state`. Check the `state`, then redeem
    the code at `POST /oauth/token` with `grant_type=authorization_code`, the same `redirect_uri`,
    `client_id` and `code_verifier`, and no secret.
@@ -1055,21 +1060,23 @@ whatever port the system gives it.
    you want attributed to you.
 
 [Code Examples](/integrate/code-examples/#1-a-script-sign-in-through-the-cli-client--call-the-developer-api)
-has the whole script. The operator lists the client in the seed manifest with
-`management_api_access` ([Docker](/operate/docker/#a-client-for-scripts-management-tokens-management_api_access)).
-Without that flag the deprecated routes and the registration's attribution refuse its tokens. The
-token is still checked as any other there: its only audience is the developer API's, it carries no
-`act` (a delegated token of token exchange is refused), its user is enabled, and the client is
-enabled and not suspended. `POST /auth/logout` takes none of its tokens.
+has the whole script. The operator lists the client in the seed manifest with the developer API's
+audience and `management_api_access`
+([Docker](/operate/docker/#a-client-for-scripts-management-tokens-management_api_access)). The
+audience is what the developer API reads: it takes the token of any client an operator lists it on.
+The flag is what the deprecated routes and the registration's attribution (`assertManagementToken`)
+read: without it they refuse the client's tokens. Every other check stays there: the token's only
+audience is the developer API's, it carries no `act` (a delegated token of token exchange is
+refused), its user is enabled, and the client is enabled and not suspended. `POST /auth/logout`
+takes none of its tokens.
 
 **In CI.** The management API acts for a person, and this flow needs that person at a browser. A
 job with no one at a browser cannot run it, and QAuth has no password grant to stand in for it.
 Automation that manages a realm's clients signs in as a service account of the admin API
 ([`@qauth-labs/admin`, A CI job](/sdks/admin/#a-ci-job)). When the operator also gives the CLI
-client the `refresh_token` grant, a script keeps its refresh token between runs, but the family
-ends no later than the browser session the sign-in ran in
-([Refresh Token](/integrate/oauth-flow/#refresh-token-rotation)), so it keeps no job signed in for
-long.
+client the `refresh_token` grant, a script can keep its refresh token between runs. It rotates at
+every use, so the script stores the new one each time
+([Refresh Token](/integrate/oauth-flow/#refresh-token-rotation)).
 
 **Ownership.** Every route reads only the caller's own clients. A client that does not exist, that
 another developer owns, or that belongs to another realm is `404` `not_found`, never `403`.

@@ -31,19 +31,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   ([#656], ADR-017 Decision 12). `POST /auth/login` is removed before 1.0, so
   scripts get a supported way first: a public client on the code flow with
   PKCE and a loopback redirect, which the operator lists in the seed manifest
-  with `management_api_access: true`. The deprecated `/api/clients` and
-  `/api/consents` and a dynamic registration's attribution
-  (`assertManagementToken`) take its tokens, with every other check they make
-  of the portal's: the developer API's audience alone, no delegated token, an
-  enabled user, and a client that is enabled and not suspended. The client is
-  not first party, so the consent screen shows on first use. `POST
-  /auth/logout` still takes only the system client's token. The seed requires
-  the `authorization_code` grant and the developer API's audience with the
-  flag, and refuses it on an agent; only the seed manifest writes it, and the
-  admin API's realm-file import refuses a change of it. Migration 0107 adds
-  the nullable `oauth_clients.management_api_access` column and the CHECK
-  `oauth_clients_management_api_access_operator_only`, which keeps it off
-  dynamic, CIMD, agent and developer-owned clients. See
+  with the developer API's audience and `management_api_access: true`. The
+  script names the developer API's audience as the `resource` of its
+  authorization request. The developer API reads that audience; the
+  deprecated `/api/clients` and `/api/consents` and a dynamic registration's
+  attribution (`assertManagementToken`) also need the flag, with every other
+  check they make of the portal's: the developer API's audience alone, no
+  delegated token, an enabled user, and a client that is enabled and not
+  suspended. The consent screen shows at every sign-in through such a
+  client, a remembered decision included, and `prompt=none` is answered
+  with `consent_required`: any program on the machine could name a public
+  loopback client (draft-ietf-oauth-v2-1@17 §7.3.1). `POST /auth/logout`
+  still takes only the system client's token. The seed requires the
+  `authorization_code` grant and the developer API's audience with the
+  flag, allows no grant but `authorization_code` and `refresh_token` beside
+  it, and refuses it on an agent and a first-party client; only the seed
+  manifest writes it, and the admin API's realm-file import refuses a change
+  of it. Migration 0107 adds the nullable `oauth_clients.management_api_access`
+  column and the CHECK `oauth_clients_management_api_access_operator_only`,
+  which holds those rules and keeps the flag off dynamic, CIMD, agent and
+  developer-owned clients. See
   [Tokens for scripts and CI](https://docs.qauth.dev/integrate/api-reference/#tokens-for-scripts-and-ci).
 
 ### Security

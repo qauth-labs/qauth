@@ -1067,29 +1067,40 @@ Its entry in the `db:seed-oauth-clients` manifest:
 }
 ```
 
+- The client's tokens carry the developer API's audience when the script
+  names it as the `resource` of its authorization request, which the
+  client may ask for because its `audience` lists it. The developer API
+  (`/developer/v1-rc.0`) reads that audience alone: it takes the token of
+  any client an operator lists it on, with or without the flag.
 - `management_api_access: true` lets the routes `assertManagementToken`
-  guards take the client's tokens: the deprecated `/api/clients` and
+  guards take the client's tokens as well: the deprecated `/api/clients` and
   `/api/consents`, and the developer a dynamic registration is attributed
   to. Left out or `false`, they refuse its tokens. `POST /auth/logout` takes
-  only the system client's tokens either way. The developer API takes any
-  token whose only audience is its own, and only an operator lists that
-  audience on a client.
+  only the system client's tokens either way.
 - Every other check stays: the token's only audience is the developer API's
   (`urn:qauth:aud:developer:v1-rc.0`), it carries no `act` claim (a delegated
   token of token exchange is refused), its user is enabled, and the client is
   enabled and not suspended.
 - The seed requires the `authorization_code` grant and the developer API's
-  audience in `audience`, and refuses the flag on an agent. It is not a
-  first-party profile: the person sees the consent screen on first use, as
-  for any third-party client.
+  audience in `audience`, allows no grant but `authorization_code` and
+  `refresh_token` beside the flag, and refuses it on an agent and on a
+  first-party client. The person sees the consent screen at every sign-in
+  through the client, even after allowing it before: the client is public
+  and its redirect a loopback, which any program on the machine can name.
+  `prompt=none` is answered with `consent_required`.
 - Register the loopback redirect URI with no port: any port on it matches
   ([Redirect URI matching](/integrate/oauth-flow/#redirect-uri-matching)).
 - Only the manifest writes it. Dynamic registration, `POST /api/clients`, the
   developer API, a CIMD document and the admin API's realm-file import never
   do, and the database refuses it on a dynamic, CIMD, agent or
-  developer-owned client. `--sync` and `--rotate` clear it when the entry no
-  longer names it; the client's tokens are refused from then on, those
-  already issued included.
+  developer-owned client, on a first-party one, and beside any other grant.
+  `--sync` and `--rotate` clear it when the entry no longer names it; the
+  deprecated routes and the attribution refuse the client's tokens from then
+  on, those already issued included. To cut the client off the developer
+  API too, suspend it (`db:suspend-oauth-client`, or `clients.disable` of
+  the admin API, [Clients](/operate/clients/#suspend-enable-and-delete)),
+  which refuses every token it was issued before, or take the developer
+  API's audience off its entry.
 
 ### Outbound calls and the egress allowlist
 

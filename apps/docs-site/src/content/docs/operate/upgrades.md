@@ -3070,9 +3070,9 @@ the CHECK reads `oauth_clients` once, and queries of the table wait until the
 runner commits.
 
 During a rolling upgrade, a node of the old version refuses the CLI client's
-tokens at `/api/clients` and `/api/consents` and attributes no registration
-to them. List the client and move scripts to it once the last old node is
-gone.
+tokens at `/api/clients` and `/api/consents`, and a dynamic registration
+that carries one (`401`). List the client and move scripts to it once the
+last old node is gone.
 
 ## Upgrading within 1.x
 

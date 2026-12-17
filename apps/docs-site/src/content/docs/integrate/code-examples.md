@@ -32,8 +32,8 @@ Requires **Node 20+** (global `fetch`). Run any snippet with
 A script gets its developer token through the public CLI client the operator lists for it
 ([Tokens for scripts and CI](/integrate/api-reference/#tokens-for-scripts-and-ci)): the code flow
 with PKCE, a loopback listener on whatever port the system gives it, and the person's browser for
-the sign-in. The first time, QAuth shows the consent screen. The account must already exist and be
-verified; register it on the developer portal.
+the sign-in. QAuth shows the consent screen at every sign-in through this client. The account
+must already exist and be verified; register it on the developer portal.
 
 ```ts
 // cli-sign-in.ts
@@ -44,6 +44,9 @@ import type { AddressInfo } from 'node:net';
 const QAUTH = process.env.QAUTH_URL ?? 'http://localhost:3000';
 const CLIENT_ID = process.env.QAUTH_CLI_CLIENT_ID ?? 'qauth-cli'; // the operator's CLI client
 const SCOPE = 'openid qauth:developer:read qauth:developer:write';
+// The developer API's audience: a client's default audience never names one
+// of QAuth's own APIs, so the request names it.
+const RESOURCE = 'urn:qauth:aud:developer:v1-rc.0';
 
 async function signIn(): Promise<string> {
   const verifier = randomBytes(32).toString('base64url');
@@ -70,13 +73,14 @@ async function signIn(): Promise<string> {
     });
   });
 
-  // 2. The person signs in in their browser (and, the first time, consents).
+  // 2. The person signs in in their browser and consents.
   const authorize = new URL('/oauth/authorize', QAUTH);
   authorize.search = new URLSearchParams({
     response_type: 'code',
     client_id: CLIENT_ID,
     redirect_uri: redirectUri,
     scope: SCOPE,
+    resource: RESOURCE,
     code_challenge: challenge,
     code_challenge_method: 'S256',
     state,
