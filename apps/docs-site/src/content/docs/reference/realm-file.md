@@ -3,7 +3,7 @@ title: Realm file
 description: The declarative realm file, format urn:qauth:realm-file:v1-rc.0. Its top-level keys and sections, the natural keys an import matches by, what a file never holds, and the rules by which the format grows within version 1.
 sidebar:
   order: 9
-lastVerified: '2026-12-13'
+lastVerified: '2026-12-17'
 ---
 
 A realm file describes one realm's configuration as a JSON document: its
@@ -499,7 +499,8 @@ the same digest, quoted.
   `clients.update` check theirs; a refusal (422) points at the file's
   client and member. A member no admin operation writes yet (`audience`,
   `id_jag_targets`, `webauthn_allowed_origins`, `hosted_flows`,
-  `registration_challenge`) is not changed through the admin API either:
+  `registration_challenge`, `management_api_access`) is not changed through
+  the admin API either:
   a change of one, or a created client that sets one, is refused (422).
   The seed manifest sets them on the host.
 - **One transaction**: the policies first, as one change conditional on the

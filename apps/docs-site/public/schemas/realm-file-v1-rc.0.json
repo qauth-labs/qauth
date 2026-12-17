@@ -1281,6 +1281,9 @@
           "registration_challenge": {
             "type": "boolean"
           },
+          "management_api_access": {
+            "type": "boolean"
+          },
           "environment": {
             "description": "The client's environment profile (ADR-008): development, staging or production. Left out, the client is production, the fail-safe default; the realm's posture.maxEnvironmentLaxity caps it. A sandbox realm's client says staging here.",
             "type": "string",

@@ -3,7 +3,7 @@ title: Code Examples
 description: Copy-paste-ready Node/TypeScript and browser clients for QAuth.
 sidebar:
   order: 5
-lastVerified: '2026-12-15'
+lastVerified: '2026-12-17'
 ---
 
 Copy-paste-ready client code for QAuth over plain HTTP. For TypeScript, QAuth's
@@ -27,69 +27,90 @@ contracts and the [OAuth 2.1 Flow](/integrate/oauth-flow/) for the protocol deta
 Requires **Node 20+** (global `fetch`). Run any snippet with
 `npx tsx example.ts`.
 
-### 1. First-party: register → login → call a protected endpoint
+### 1. A script: sign in through the CLI client → call the developer API
 
-Mirrors the [first-party auth endpoints](/integrate/api-reference/#first-party-authentication):
-create a user, log in for tokens, then call a Bearer-protected endpoint
-(`GET /api/clients`).
-
-Registration answers every address with the same `202`, and a new account can
-log in only once it is verified (the realm's
-`accounts.requireVerifiedAccount`, on by default). So run the script once with `QAUTH_REGISTER=1`, open the link in the
-email and confirm with the password, then run it again without the variable.
+A script gets its developer token through the public CLI client the operator lists for it
+([Tokens for scripts and CI](/integrate/api-reference/#tokens-for-scripts-and-ci)): the code flow
+with PKCE, a loopback listener on whatever port the system gives it, and the person's browser for
+the sign-in. QAuth shows the consent screen at every sign-in through this client. The account
+must already exist and be verified; register it on the developer portal.
 
 ```ts
-// first-party.ts
-const QAUTH = process.env.QAUTH_URL ?? 'http://localhost:3000';
-const email = process.env.QAUTH_EMAIL ?? 'dev@example.com';
-const password = process.env.QAUTH_PASSWORD ?? 'corr3ct-h0rse-batt3ry'; // demo only
+// cli-sign-in.ts
+import { createHash, randomBytes } from 'node:crypto';
+import { createServer } from 'node:http';
+import type { AddressInfo } from 'node:net';
 
-async function post(path: string, body: unknown, token?: string) {
-  const res = await fetch(`${QAUTH}${path}`, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
-    },
-    body: JSON.stringify(body),
+const QAUTH = process.env.QAUTH_URL ?? 'http://localhost:3000';
+const CLIENT_ID = process.env.QAUTH_CLI_CLIENT_ID ?? 'qauth-cli'; // the operator's CLI client
+const SCOPE = 'openid qauth:developer:read qauth:developer:write';
+// The developer API's audience: a client's default audience never names one
+// of QAuth's own APIs, so the request names it.
+const RESOURCE = 'urn:qauth:aud:developer:v1-rc.0';
+
+async function signIn(): Promise<string> {
+  const verifier = randomBytes(32).toString('base64url');
+  const challenge = createHash('sha256').update(verifier).digest('base64url');
+  const state = randomBytes(16).toString('base64url');
+
+  // 1. Listen on a loopback port the system picks. The client registered
+  //    http://127.0.0.1/callback with no port, so any port matches.
+  const server = createServer();
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const { port } = server.address() as AddressInfo;
+  const redirectUri = `http://127.0.0.1:${port}/callback`;
+
+  const code = new Promise<string>((resolve, reject) => {
+    server.on('request', (req, res) => {
+      const url = new URL(req.url ?? '/', redirectUri);
+      if (url.pathname !== '/callback') return void res.writeHead(404).end();
+      res.writeHead(200, { 'Content-Type': 'text/plain' }).end('Signed in. Close this tab.');
+      server.close();
+      const error = url.searchParams.get('error');
+      if (error) reject(new Error(`authorize → ${error}`));
+      else if (url.searchParams.get('state') !== state) reject(new Error('state mismatch'));
+      else resolve(url.searchParams.get('code') ?? '');
+    });
   });
-  const json = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(`${path} → ${res.status}: ${JSON.stringify(json)}`);
-  return json as any;
+
+  // 2. The person signs in in their browser and consents.
+  const authorize = new URL('/oauth/authorize', QAUTH);
+  authorize.search = new URLSearchParams({
+    response_type: 'code',
+    client_id: CLIENT_ID,
+    redirect_uri: redirectUri,
+    scope: SCOPE,
+    resource: RESOURCE,
+    code_challenge: challenge,
+    code_challenge_method: 'S256',
+    state,
+  }).toString();
+  console.log(`Open this link to sign in:\n${authorize}`);
+
+  // 3. Redeem the code with the verifier. A public client sends no secret.
+  const res = await fetch(`${QAUTH}/oauth/token`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({
+      grant_type: 'authorization_code',
+      code: await code,
+      redirect_uri: redirectUri,
+      client_id: CLIENT_ID,
+      code_verifier: verifier,
+    }),
+  });
+  if (!res.ok) throw new Error(`token → ${res.status}: ${await res.text()}`);
+  const { access_token } = await res.json();
+  return access_token;
 }
 
 async function main() {
-  // 1. Register, once. The answer is the same 202 whether or not the address
-  //    already has an account; the next step arrives by email.
-  if (process.env.QAUTH_REGISTER === '1') {
-    const { message } = await post('/auth/register', { email, password });
-    console.log(message);
-    console.log('Open the link in the email, confirm, then run again without QAUTH_REGISTER.');
-    return;
-  }
-
-  // 2. Log in → tokens. Until the address is verified this is the same 401 as a
-  //    wrong password.
-  const { access_token, refresh_token, expires_in } = await post('/auth/login', {
-    email,
-    password,
+  const token = await signIn();
+  // 4. Call the developer API with the bearer token.
+  const res = await fetch(`${QAUTH}/developer/v1-rc.0/clients`, {
+    headers: { Authorization: `Bearer ${token}` },
   });
-  console.log(`logged in; access token expires in ${expires_in}s`);
-
-  // 3. Call a protected endpoint with the bearer token.
-  const res = await fetch(`${QAUTH}/api/clients`, {
-    headers: { Authorization: `Bearer ${access_token}` },
-  });
-  const data = await res.json();
-  console.log(`GET /api/clients → ${res.status}`, data); // { clients: [] } for a new user
-
-  // 4. (Later) renew the access token without re-prompting:
-  const renewed = await fetch(`${QAUTH}/oauth/token`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-    body: new URLSearchParams({ grant_type: 'refresh_token', refresh_token }),
-  }).then((r) => r.json());
-  console.log('refreshed access token:', renewed.access_token?.slice(0, 12), '…');
+  console.log(`GET /developer/v1-rc.0/clients → ${res.status}`, await res.json());
 }
 
 main().catch((e) => {
@@ -97,6 +118,10 @@ main().catch((e) => {
   process.exit(1);
 });
 ```
+
+The access token lives the realm's access token lifetime; sign in again when it expires. A job in
+CI has no one at a browser: see
+[Tokens for scripts and CI](/integrate/api-reference/#tokens-for-scripts-and-ci).
 
 ### 2. Machine-to-machine: `client_credentials` → call a resource
 

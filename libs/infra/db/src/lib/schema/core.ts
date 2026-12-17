@@ -909,6 +909,30 @@ export const oauthClients = pgTable(
      */
     registrationChallenge: boolean('registration_challenge'),
     /**
+     * Whether the management API takes this client's access tokens beside the
+     * system client's (ADR-017 Decision 12 and question 8, issue #656): the
+     * allowlist `assertManagementToken` reads. `true` lists the client; NULL
+     * (every row no operator listed) or `false` leaves it off. It is meant for
+     * an operator-listed public CLI client that signs a developer in with the
+     * code flow, PKCE and a loopback redirect, so scripts get management
+     * tokens once `/auth/login` is gone. Its tokens still need the developer
+     * API's audience as their only audience, no `act` claim, the developer
+     * scope of each operation and an active subject.
+     *
+     * OPERATOR-SET, NEVER SELF-ASSERTED, like `registration_challenge`: the
+     * `db:seed-oauth-clients` manifest (a realm file's `clients` entry) writes
+     * it, and no admin operation does. The repository's `create` and
+     * `upsertCimdClient` write NULL whatever they are given, and
+     * `UpdateOAuthClient` excludes it, so dynamic registration, CIMD and the
+     * developer API can neither set nor clear it. The CHECK
+     * `oauth_clients_management_api_access_operator_only` refuses it on a
+     * developer-owned, agent, dynamically registered or CIMD row, on a
+     * first-party one, without the `authorization_code` grant, and beside
+     * any grant but `authorization_code` and `refresh_token`, whatever path
+     * wrote it.
+     */
+    managementApiAccess: boolean('management_api_access'),
+    /**
      * The client's own access-token lifetime in seconds (ADR-020 §3, issue
      * #632): every access token and ID token the client is issued lives at
      * most this long, and at most the realm's lifetime for it
@@ -1066,6 +1090,20 @@ export const oauthClients = pgTable(
     check(
       'oauth_clients_hosted_flows_array',
       sql`${t.hostedFlows} IS NULL OR jsonb_typeof(${t.hostedFlows}) = 'array'`
+    ),
+    // #656 (ADR-017 Decision 12): the management API's allowlist is
+    // operator-set, as a first-party profile is: never on a client someone
+    // other than the operator wrote, a developer-owned one, an agent, a
+    // dynamic registration or a CIMD client, on every write path. And it is
+    // the CLI client of ADR-017 question 8: no first-party profile, so the
+    // waiver of Decision 9 never stands for the user's consent, and the
+    // `authorization_code` grant with nothing beside it but `refresh_token`,
+    // so no grant mints its tokens without the user at `/oauth/authorize`,
+    // and a realm file can always carry the row (its entry needs the code
+    // grant with the flag).
+    check(
+      'oauth_clients_management_api_access_operator_only',
+      sql`${t.managementApiAccess} IS NOT TRUE OR (${t.dynamicRegisteredAt} IS NULL AND ${t.developerId} IS NULL AND ${t.isAgent} = false AND coalesce(${t.metadata}->>'registrationType', '') NOT IN ('dynamic', 'cimd') AND ${t.firstPartyProfile} IS NULL AND ${t.grantTypes} ? 'authorization_code' AND ${t.grantTypes} <@ '["authorization_code", "refresh_token"]'::jsonb)`
     ),
     // #632: a client's own lifetimes, within the bounds of the realm's
     // (`MAX_ACCESS_TOKEN_LIFESPAN_SECONDS`, a day, and

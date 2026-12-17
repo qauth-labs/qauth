@@ -59,6 +59,7 @@ function row(overrides: Record<string, unknown> = {}): OAuthClientRecord {
     firstPartyReason: null,
     hostedFlows: null,
     registrationChallenge: null,
+    managementApiAccess: null,
     accessTokenLifespanSeconds: null,
     refreshTokenLifespanSeconds: null,
     introspectionRateLimit: null,

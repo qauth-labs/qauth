@@ -38,9 +38,9 @@ import { type AdminClient, shownFirstPartyPolicy } from '../clients/representati
  *   #632, with its rules for a scope that widens `client_credentials` and a
  *   client that holds an admin scope). A member no admin operation writes
  *   yet (the audience, the ID-JAG targets, the passkey origins, the hosted
- *   flows, the registration challenge) fails closed: every change of it is a
- *   security change with the effect `token-content`, needing
- *   `clients.security`.
+ *   flows, the registration challenge, the management API's allowlist) fails
+ *   closed: every change of it is a security change with the effect
+ *   `token-content`, needing `clients.security`.
  * - **Which way it moves.** The directions of #518's table: a list tightens
  *   with fewer entries and loosens with one added; a requirement tightens
  *   when it is switched on; how the client authenticates ranks
@@ -375,6 +375,12 @@ export const IMPORT_CLIENT_FIELDS = Object.freeze({
   registration_challenge: {
     stored: (entry) => entry.registration_challenge === true,
     direction: requirementDirection,
+  },
+  management_api_access: {
+    // The management API's allowlist (#656): `true` lists the client, so
+    // its tokens manage a developer's clients. Being listed loosens.
+    stored: (entry) => entry.management_api_access === true,
+    direction: capabilityDirection,
   },
   environment: {
     admin: 'environment',

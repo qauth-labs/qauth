@@ -1004,6 +1004,108 @@ describe('the registration challenge (#643, ADR-017 Decision 7)', () => {
   });
 });
 
+describe('the management API allowlist (#656, ADR-017 Decision 12)', () => {
+  const cliClient = {
+    client_id: 'qauth-cli',
+    name: 'QAuth CLI',
+    grant_types: ['authorization_code'],
+    token_endpoint_auth_method: 'none',
+    redirect_uris: ['http://127.0.0.1/callback'],
+    scopes: ['openid', 'qauth:developer:read', 'qauth:developer:write'],
+    audience: ['urn:qauth:aud:developer:v1-rc.0'],
+    management_api_access: true,
+  };
+
+  function parse(client: Record<string, unknown>) {
+    return manifestSchema.safeParse({ realm: 'master', clients: [client] });
+  }
+
+  function messages(client: Record<string, unknown>): string {
+    const parsed = parse(client);
+    expect(parsed.success).toBe(false);
+    return parsed.error?.issues.map((issue) => issue.message).join('\n') ?? '';
+  }
+
+  it('takes a public CLI client with the code flow, a loopback redirect and the developer audience', () => {
+    const parsed = parse(cliClient);
+    expect(parsed.success, JSON.stringify(parsed.error?.issues)).toBe(true);
+    expect(parsed.data?.clients?.[0]?.management_api_access).toBe(true);
+    // Left out or false: not listed.
+    expect(parse({ ...cliClient, management_api_access: false }).success).toBe(true);
+    const { management_api_access: _listed, ...unlisted } = cliClient;
+    expect(parse(unlisted).data?.clients?.[0]?.management_api_access).toBeUndefined();
+  });
+
+  it('refuses anything but a boolean', () => {
+    expect(parse({ ...cliClient, management_api_access: 'yes' }).success).toBe(false);
+    expect(parse({ ...cliClient, management_api_access: 1 }).success).toBe(false);
+  });
+
+  it('requires the authorization_code grant', () => {
+    expect(
+      messages({
+        ...cliClient,
+        grant_types: ['client_credentials'],
+        token_endpoint_auth_method: 'client_secret_basic',
+        redirect_uris: undefined,
+      })
+    ).toContain('management_api_access requires the authorization_code grant');
+  });
+
+  it("requires the client to list the developer API's audience", () => {
+    expect(messages({ ...cliClient, audience: undefined })).toContain(
+      "management_api_access requires audience to list the developer API's audience"
+    );
+    expect(messages({ ...cliClient, audience: ['https://mcp.example.com/mcp'] })).toContain(
+      'urn:qauth:aud:developer:v1-rc.0'
+    );
+    // Without the flag, the same client needs no audience.
+    expect(parse({ ...cliClient, audience: undefined, management_api_access: false }).success).toBe(
+      true
+    );
+  });
+
+  it('refuses it on an agent', () => {
+    expect(messages({ ...cliClient, is_agent: true })).toContain(
+      'management_api_access cannot be set on an agent'
+    );
+  });
+
+  it('refuses it on a first-party client: ADR-017 question 8 keeps the ordinary consent rules', () => {
+    expect(
+      messages({
+        ...cliClient,
+        token_endpoint_auth_method: 'private_key_jwt',
+        jwks_uri: 'https://cli.example.com/jwks.json',
+        first_party_profile: 'web_redirect',
+        first_party_reason: 'Our own CLI.',
+      })
+    ).toContain('management_api_access cannot be set on a first-party client');
+  });
+
+  it('allows only the grants a sign-in at the browser gives', () => {
+    expect(
+      parse({ ...cliClient, grant_types: ['authorization_code', 'refresh_token'] }).success
+    ).toBe(true);
+    expect(
+      messages({
+        ...cliClient,
+        grant_types: ['authorization_code', 'urn:ietf:params:oauth:grant-type:jwt-bearer'],
+      })
+    ).toContain(
+      'management_api_access allows only the authorization_code and refresh_token grants'
+    );
+    // Without the flag, the same client may hold it.
+    expect(
+      parse({
+        ...cliClient,
+        grant_types: ['authorization_code', 'urn:ietf:params:oauth:grant-type:jwt-bearer'],
+        management_api_access: false,
+      }).success
+    ).toBe(true);
+  });
+});
+
 describe('resources (#1087)', () => {
   const resource = {
     resource: 'https://mcp.example.com/mcp',

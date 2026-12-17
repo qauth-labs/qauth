@@ -3,7 +3,7 @@ title: Upgrades
 description: How to upgrade QAuth — back up the database, run the new version's migration runner, start the new version — the upgrade from 0.1 to 0.2 with its hosts, keys, sessions and roles, and the history of migration 0011, the destructive ADR-002 identity migration.
 sidebar:
   order: 7
-lastVerified: '2026-12-15'
+lastVerified: '2026-12-17'
 ---
 
 Every upgrade takes the same three steps: back up the database, run the new
@@ -3050,6 +3050,29 @@ GRANT EXECUTE ON FUNCTION "users_unlink_id_jag_subject"(uuid, uuid, uuid) TO <ad
 
 Without them these operations fail with `500` and log `permission denied`, and
 change nothing.
+
+### Scripts move to an operator-listed CLI client
+
+`POST /auth/login` is removed before 1.0
+([ADR-017 Decision 12](/reference/records/adr/017-first-party-login/)). A
+script that gets its developer token from it moves now: list a public client
+with `management_api_access` in the seed manifest
+([A client for scripts' management tokens](/operate/docker/#a-client-for-scripts-management-tokens-management_api_access))
+and sign the script in through it
+([Tokens for scripts and CI](/integrate/api-reference/#tokens-for-scripts-and-ci),
+[#656](https://github.com/qauth-labs/qauth/issues/656)).
+
+Migration 0107 adds the nullable `management_api_access` column to
+`oauth_clients`, which no client sets until the seed lists one, and the CHECK
+`oauth_clients_management_api_access_operator_only`, which keeps it off
+dynamic, CIMD, agent and developer-owned clients. It rewrites no row. Adding
+the CHECK reads `oauth_clients` once, and queries of the table wait until the
+runner commits.
+
+During a rolling upgrade, a node of the old version refuses the CLI client's
+tokens at `/api/clients` and `/api/consents`, and a dynamic registration
+that carries one (`401`). List the client and move scripts to it once the
+last old node is gone.
 
 ## Upgrading within 1.x
 

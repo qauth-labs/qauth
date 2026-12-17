@@ -187,6 +187,7 @@ describe('what an import through the admin API refuses (#531)', () => {
       'webauthn_allowed_origins',
       'hosted_flows',
       'registration_challenge',
+      'management_api_access',
     ]);
     const billing = { client_id: 'billing', name: 'Billing', grant_types: ['client_credentials'] };
     const file = {

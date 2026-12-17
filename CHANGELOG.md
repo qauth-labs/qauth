@@ -27,6 +27,33 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `/oauth/revoke`. Three event types (`authorize_challenge.*`) and the
   `qauth_first_party_steps_total` counter record its answers. See
   [First-party login](https://docs.qauth.dev/integrate/first-party-login/).
+- **Developer tokens for scripts through an operator-listed CLI client**
+  ([#656], ADR-017 Decision 12). `POST /auth/login` is removed before 1.0, so
+  scripts get a supported way first: a public client on the code flow with
+  PKCE and a loopback redirect, which the operator lists in the seed manifest
+  with the developer API's audience and `management_api_access: true`. The
+  script names the developer API's audience as the `resource` of its
+  authorization request. The developer API reads that audience; the
+  deprecated `/api/clients` and `/api/consents` and a dynamic registration's
+  attribution (`assertManagementToken`) also need the flag, with every other
+  check they make of the portal's: the developer API's audience alone, no
+  delegated token, an enabled user, and a client that is enabled and not
+  suspended. The consent screen shows at every sign-in through such a
+  client, a remembered decision included, and `prompt=none` is answered
+  with `consent_required`: any program on the machine could name a public
+  loopback client (draft-ietf-oauth-v2-1@17 §7.3.1). `POST /auth/logout`
+  still takes only the system client's token. The seed requires the
+  `authorization_code` grant and the developer API's audience with the
+  flag, allows no grant but `authorization_code` and `refresh_token` beside
+  it, and refuses it on an agent and a first-party client; only the seed
+  manifest writes it, and the admin API's realm-file import refuses a change
+  of it. Migration 0107 adds the nullable `oauth_clients.management_api_access`
+  column and the CHECK `oauth_clients_management_api_access_operator_only`,
+  which keeps the flag off dynamic, CIMD, agent, developer-owned and
+  first-party clients and requires the `authorization_code` grant with
+  nothing beside it but `refresh_token`; the developer API's audience is the
+  seed's check alone. See
+  [Tokens for scripts and CI](https://docs.qauth.dev/integrate/api-reference/#tokens-for-scripts-and-ci).
 
 ### Security
 
@@ -8363,6 +8390,7 @@ It adds migrations 0068 and 0069.
 [#653]: https://github.com/qauth-labs/qauth/issues/653
 [#654]: https://github.com/qauth-labs/qauth/issues/654
 [#655]: https://github.com/qauth-labs/qauth/issues/655
+[#656]: https://github.com/qauth-labs/qauth/issues/656
 [#657]: https://github.com/qauth-labs/qauth/issues/657
 [#658]: https://github.com/qauth-labs/qauth/issues/658
 [#661]: https://github.com/qauth-labs/qauth/issues/661

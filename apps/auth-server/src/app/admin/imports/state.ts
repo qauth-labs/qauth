@@ -89,6 +89,7 @@ export function realmFileClientOf(row: OAuthClientRecord): RealmFileClient {
     first_party_reason: row.firstPartyProfile === null ? null : row.firstPartyReason,
     hosted_flows: row.hostedFlows !== null && row.hostedFlows.length > 0 ? row.hostedFlows : null,
     registration_challenge: row.registrationChallenge === true ? true : null,
+    management_api_access: row.managementApiAccess === true ? true : null,
   };
   for (const [member, value] of Object.entries(optional)) {
     if (value !== null && value !== undefined) entry[member] = structuredClone(value);

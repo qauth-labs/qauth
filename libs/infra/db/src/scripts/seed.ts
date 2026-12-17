@@ -64,6 +64,9 @@ async function main() {
           // No verified domain (#593): drizzle-seed would otherwise fill the
           // column with a random string the CHECK refuses.
           verifiedDomain: f.default({ defaultValue: null }),
+          // Not on the management API's allowlist (#656): drizzle-seed would
+          // otherwise set it at random, which the CHECK refuses on an agent.
+          managementApiAccess: f.default({ defaultValue: null }),
         },
       },
     }));

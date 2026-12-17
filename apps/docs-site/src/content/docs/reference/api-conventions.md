@@ -503,7 +503,9 @@ two-admin rule refuses, write a `denied` row of `approvals.approve`.
   audience from its creation, and one created before is given it the next time a node boots or
   reads it. The deprecated `/api/clients` and `/api/consents`, and `/auth/logout`
   (`assertManagementToken`), accept a system-client token with exactly that audience, and no longer
-  one whose audience is the system client's id. Expand, then contract (ADR-018 §5): #509 made every
+  one whose audience is the system client's id. The deprecated routes also accept, with the same
+  audience, the token of a client the operator listed with the seed manifest's
+  `management_api_access`, the CLI client for scripts (#656); `/auth/logout` does not. Expand, then contract (ADR-018 §5): #509 made every
   node accept the audience before #524 minted it.
 - Each deprecated `/api/clients` and `/api/consents` route needs the developer scope of the
   operation it aliases, as that operation does (#933): `qauth:developer:read` to list or read,

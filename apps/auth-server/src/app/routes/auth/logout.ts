@@ -119,10 +119,14 @@ export default async function (fastify: FastifyInstance) {
         // token minted before #524, with the system client's id as audience,
         // still signs out for this release, so a developer whose portal
         // session began on a node of the previous release keeps no tokens
-        // when the upgrade rolls. REMOVE IN THE NEXT RELEASE.
+        // when the upgrade rolls. REMOVE IN THE NEXT RELEASE. The portal's
+        // token alone: a client on the management API's allowlist (#656), a
+        // script's CLI, manages the developer's clients but never signs the
+        // user out everywhere.
         await assertManagementToken(fastify, realm, claims, {
           requireActiveUser: false,
           acceptPreDeveloperAudience: !isExpired,
+          systemClientOnly: true,
         });
         // RFC 9449 §7.2 (#480): this route reads a Bearer token, and a
         // DPoP-bound token is never one.

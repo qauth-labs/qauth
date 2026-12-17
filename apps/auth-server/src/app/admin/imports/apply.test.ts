@@ -103,6 +103,7 @@ function row(overrides: Record<string, unknown> = {}): OAuthClientRecord {
     firstPartyReason: null,
     hostedFlows: null,
     registrationChallenge: null,
+    managementApiAccess: null,
     accessTokenLifespanSeconds: null,
     refreshTokenLifespanSeconds: null,
     introspectionRateLimit: null,
@@ -373,6 +374,9 @@ describe('applyPlan (#531)', () => {
       webauthn_allowed_origins: ['https://app.example.com'],
       hosted_flows: ['register'],
       registration_challenge: true,
+      // The allowlist needs the developer API's audience (#656).
+      audience: ['urn:qauth:aud:developer:v1-rc.0'],
+      management_api_access: true,
       dpop_bound_access_tokens: true,
       environment: 'staging',
     };
@@ -385,6 +389,8 @@ describe('applyPlan (#531)', () => {
       webauthnAllowedOrigins: ['https://app.example.com'],
       hostedFlows: ['register'],
       registrationChallenge: true,
+      audience: ['urn:qauth:aud:developer:v1-rc.0'],
+      managementApiAccess: true,
       environment: 'staging',
     });
     expect(realm.plan({ clients: [entry] }).changes).toEqual([]);

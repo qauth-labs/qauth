@@ -3,7 +3,7 @@ title: Docker Guide
 description: Running QAuth with Docker Compose — production and development, service details, and troubleshooting.
 sidebar:
   order: 1
-lastVerified: '2026-11-15'
+lastVerified: '2026-12-17'
 ---
 
 This guide covers the Docker setup for QAuth: **production** (prod build, no watch) and **development** (dev image, Compose Watch + `nx serve --watch`).
@@ -1038,6 +1038,71 @@ or for one client, with `"registration_challenge": true` on its entry in the
 - Like `hosted_flows`, only the manifest writes it: dynamic registration,
   `POST /api/clients` and a CIMD document never do, so no client can lift its
   own. `--sync` and `--rotate` clear it when the entry no longer names it.
+
+### A client for scripts' management tokens (`management_api_access`)
+
+The developer portal gets its developer tokens through its own client, the
+system client. A script gets them through a client the operator lists for it
+(#656, [ADR-017 Decision 12](/reference/records/adr/017-first-party-login/)):
+a public client on the code flow with PKCE and a loopback redirect, the way a
+command-line tool signs a person in
+([Tokens for scripts and CI](/integrate/api-reference/#tokens-for-scripts-and-ci)).
+Its entry in the `db:seed-oauth-clients` manifest:
+
+```json
+{
+  "realm": "master",
+  "clients": [
+    {
+      "client_id": "qauth-cli",
+      "name": "QAuth CLI",
+      "grant_types": ["authorization_code"],
+      "token_endpoint_auth_method": "none",
+      "redirect_uris": ["http://127.0.0.1/callback"],
+      "scopes": ["openid", "qauth:developer:read", "qauth:developer:write"],
+      "audience": ["urn:qauth:aud:developer:v1-rc.0"],
+      "management_api_access": true
+    }
+  ]
+}
+```
+
+- The client's tokens carry the developer API's audience when the script
+  names it as the `resource` of its authorization request, which the
+  client may ask for because its `audience` lists it. The developer API
+  (`/developer/v1-rc.0`) reads that audience alone: it takes the token of
+  any client an operator lists it on, with or without the flag.
+- `management_api_access: true` lets the routes `assertManagementToken`
+  guards take the client's tokens as well: the deprecated `/api/clients` and
+  `/api/consents`, and the developer a dynamic registration is attributed
+  to. Left out or `false`, they refuse its tokens. `POST /auth/logout` takes
+  only the system client's tokens either way.
+- Every other check stays: the token's only audience is the developer API's
+  (`urn:qauth:aud:developer:v1-rc.0`), it carries no `act` claim (a delegated
+  token of token exchange is refused), its user is enabled, and the client is
+  enabled and not suspended.
+- The seed requires the `authorization_code` grant and the developer API's
+  audience in `audience`, allows no grant but `authorization_code` and
+  `refresh_token` beside the flag, and refuses it on an agent and on a
+  first-party client. The person sees the consent screen at every sign-in
+  through the client, even after allowing it before: the client is public
+  and its redirect a loopback, which any program on the machine can name.
+  `prompt=none` is answered with `consent_required`.
+- Register the loopback redirect URI with no port: any port on it matches
+  ([Redirect URI matching](/integrate/oauth-flow/#redirect-uri-matching)).
+- Only the manifest writes it. Dynamic registration, `POST /api/clients`, the
+  developer API, a CIMD document and the admin API's realm-file import never
+  do, and the database refuses it on a dynamic, CIMD, agent or
+  developer-owned client, on a first-party one, without the
+  `authorization_code` grant, and beside any other grant. `--sync` and
+  `--rotate` clear it when the entry no longer names it; the deprecated
+  routes and the attribution refuse the client's tokens from then on, those
+  already issued included. To cut the client off the developer API too,
+  suspend it (`db:suspend-oauth-client`, or `clients.disable` of the admin
+  API, [Clients](/operate/clients/#suspend-enable-and-delete)), which
+  refuses every token it was issued before. Taking the developer API's
+  audience off its entry is no cut-off: it only stops new tokens for that
+  audience, and a token already issued keeps its `aud` until it expires.
 
 ### Outbound calls and the egress allowlist
 

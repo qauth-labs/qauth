@@ -3,7 +3,7 @@ title: API Reference
 description: Hand-written reference for every path in QAuth's committed OpenAPI spec.
 sidebar:
   order: 4
-lastVerified: '2026-12-14'
+lastVerified: '2026-12-17'
 ---
 
 Hand-written reference for QAuth's HTTP endpoints. The **authoritative, always-current**
@@ -218,6 +218,15 @@ with the new user and `409` for a registered address (breaking change, listed in
 
 Authenticate with email/password and receive tokens directly (first-party).
 
+:::caution[Legacy: removal planned before 1.0]
+`/auth/login` still answers, but it is legacy: phase F1c of
+[ADR-017](/reference/records/adr/017-first-party-login/) removes it before 1.0, with no
+freeze phase (Decision 12), and QAuth keeps no password-to-token route after it. Do not
+build on it. The developer portal signs in through `/oauth/authorize`, and a
+script gets its developer token from the operator's CLI client
+([Tokens for scripts and CI](#tokens-for-scripts-and-ci)).
+:::
+
 **Request** (`application/json`): `{ "email": "...", "password": "..." }`. The
 address is at most 254 characters.
 
@@ -269,9 +278,11 @@ request was made with. Access tokens already
 issued to other clients are not reached: they stay valid until they expire (see
 [what revocation reaches](/integrate/oauth-flow/#what-revocation-reaches)).
 
-**Headers**: `Authorization: Bearer <access_token>` (required). Only the access
-token from [`POST /auth/login`](#post-authlogin) is accepted, expired or not. A
-token issued to any other client or audience is refused.
+**Headers**: `Authorization: Bearer <access_token>` (required). Only a token of
+the system client is accepted, expired or not: the developer portal's, or the one
+[`POST /auth/login`](#post-authlogin) mints. A token issued to any other client
+or audience is refused, the token of the operator's CLI client for scripts
+included (#656): a script never signs its user out everywhere.
 
 **`200 OK`**: `{ "success": true, "message": "Successfully logged out" }`
 
@@ -1014,10 +1025,59 @@ is an enabled user of the realm. A token for another family, or with no family a
 regeneration, API key mint or revocation, and consent revocation needs `qauth:developer:write`
 (#933). The two are independent. A token without the scope an operation needs is refused with `403`
 `forbidden` and `WWW-Authenticate: Bearer realm="OAuth", error="insufficient_scope", scope="…"`,
-before the request is validated. The token [`POST /auth/login`](#post-authlogin) mints for the
-developer portal carries both. Another client gets them only when an operator lists the developer
-audience in its `audience` and the scopes in its `scopes`
-([API conventions](/reference/api-conventions/#issuing-a-family-audience)).
+before the request is validated. The developer portal's token carries both, and so does the token
+of the operator's CLI client for scripts ([below](#tokens-for-scripts-and-ci)). Another client gets
+them only when an operator lists the developer audience in its `audience` and the scopes in its
+`scopes` ([API conventions](/reference/api-conventions/#issuing-a-family-audience)).
+
+### Tokens for scripts and CI
+
+A script gets its developer token the way a command-line tool signs a person in (#656, ADR-017
+Decision 12): the code flow with PKCE at `/oauth/authorize`, through a public client the operator
+lists for it, with a **loopback** redirect URI. The client is public
+(`token_endpoint_auth_method` `none`), so the script holds no secret, and it registers
+`http://127.0.0.1/callback` with no port: QAuth accepts any port on a loopback redirect
+([Redirect URI matching](/integrate/oauth-flow/#redirect-uri-matching)), so the script listens on
+whatever port the system gives it.
+
+1. Start a listener on `127.0.0.1`, port `0`, and make a PKCE verifier, its `S256` challenge and a
+   `state`.
+2. Open `GET /oauth/authorize` in the person's browser with `response_type=code`, the CLI client's
+   `client_id`, `redirect_uri=http://127.0.0.1:<port>/callback`,
+   `scope=openid qauth:developer:read qauth:developer:write`,
+   `resource=urn:qauth:aud:developer:v1-rc.0`, the challenge and the `state`. The `resource` is
+   required: a client's default audience never names one of QAuth's own APIs, so without it the
+   token's `aud` is the client id and the APIs below refuse it. The person signs in and sees the
+   consent screen. The client is not first party, and the screen shows at every sign-in, even after
+   the person allowed it before: the client is public and its redirect is a loopback, so any program
+   on the machine could name them, and a remembered decision never gives such a request a
+   management token by itself (draft-ietf-oauth-v2-1@17 §7.3.1). `prompt=none` is answered with
+   `consent_required`.
+3. The browser comes back to the listener with `code` and `state`. Check the `state`, then redeem
+   the code at `POST /oauth/token` with `grant_type=authorization_code`, the same `redirect_uri`,
+   `client_id` and `code_verifier`, and no secret.
+4. Send the access token as `Authorization: Bearer` to the developer API, the deprecated
+   `/api/clients/` and `/api/consents/`, and a [dynamic registration](#client-management-apiclients)
+   you want attributed to you.
+
+[Code Examples](/integrate/code-examples/#1-a-script-sign-in-through-the-cli-client--call-the-developer-api)
+has the whole script. The operator lists the client in the seed manifest with the developer API's
+audience and `management_api_access`
+([Docker](/operate/docker/#a-client-for-scripts-management-tokens-management_api_access)). The
+audience is what the developer API reads: it takes the token of any client an operator lists it on.
+The flag is what the deprecated routes and the registration's attribution (`assertManagementToken`)
+read: without it they refuse the client's tokens. Every other check stays there: the token's only
+audience is the developer API's, it carries no `act` (a delegated token of token exchange is
+refused), its user is enabled, and the client is enabled and not suspended. `POST /auth/logout`
+takes none of its tokens.
+
+**In CI.** The management API acts for a person, and this flow needs that person at a browser. A
+job with no one at a browser cannot run it, and QAuth has no password grant to stand in for it.
+Automation that manages a realm's clients signs in as a service account of the admin API
+([`@qauth-labs/admin`, A CI job](/sdks/admin/#a-ci-job)). When the operator also gives the CLI
+client the `refresh_token` grant, a script can keep its refresh token between runs. It rotates at
+every use, so the script stores the new one each time
+([Refresh Token](/integrate/oauth-flow/#refresh-token-rotation)).
 
 **Ownership.** Every route reads only the caller's own clients. A client that does not exist, that
 another developer owns, or that belongs to another realm is `404` `not_found`, never `403`.
@@ -1532,8 +1592,9 @@ outcome, so the API never reveals that another user's consent id exists).
 :::caution[Deprecated]
 Deprecated since #524, with the same `Deprecation` header: use the
 [Developer API](#developer-api-developer-family-v1-rc0), which serves the same clients and API keys
-in the API conventions' representation. These routes accept only the developer portal's token, whose
-audience is `urn:qauth:aud:developer:v1-rc.0` since #524. The shapes below stay as they are until
+in the API conventions' representation. These routes accept only the developer portal's token and
+that of a client the operator listed for scripts ([Tokens for scripts and CI](#tokens-for-scripts-and-ci),
+#656), whose audience is `urn:qauth:aud:developer:v1-rc.0` since #524. The shapes below stay as they are until
 the paths are removed. Each route needs the developer scope of the operation it aliases (#933):
 `qauth:developer:read` for a `GET`, `qauth:developer:write` for any other method, or `403`
 `forbidden` with the `insufficient_scope` challenge. The portal's token carries both.
@@ -1541,7 +1602,8 @@ the paths are removed. Each route needs the developer scope of the operation it 
 
 Developer-portal API for managing a developer's own OAuth clients. **JSON**,
 **camelCase**, and authenticated with a developer **`Authorization: Bearer`**
-access token (from [`POST /auth/login`](#post-authlogin)). Results are scoped to
+access token: the developer portal's, or one from the operator's CLI client
+([Tokens for scripts and CI](#tokens-for-scripts-and-ci)). Results are scoped to
 the token subject's `developer_id`; the client secret is **never** returned.
 
 :::note[Dynamically registered clients and ownership]
