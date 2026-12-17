@@ -17,7 +17,7 @@ import {
   UnauthorizedClientError,
   UnsupportedGrantTypeError,
 } from '@qauth-labs/shared-errors';
-import { type FirstPartyClientFields, isReservedQauthScope } from '@qauth-labs/shared-validation';
+import { isReservedQauthScope } from '@qauth-labs/shared-validation';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { ZodTypeProvider } from 'fastify-type-provider-zod';
 
@@ -41,6 +41,7 @@ import { isAdminScope } from '../../helpers/admin-scopes';
 import { actDepth, MAX_DELEGATION_DEPTH } from '../../helpers/agent-audit';
 import {
   enforceAgentScopeCap,
+  firstPartyFieldsOf,
   listsAdminAudienceWithoutPrivateKey,
   type OAuthClientLike,
   resolveAudience,
@@ -66,6 +67,7 @@ import {
   resolveAccessTokenLifespanSeconds,
   resolveEnvironmentPolicy,
 } from '../../helpers/environment-policy';
+import { withFirstPartyBackendPeerCap } from '../../helpers/first-party-peer-rate-limit';
 import { recordGrantAccessToken, revokeGrantAccessTokens } from '../../helpers/grant-access-tokens';
 import {
   issueAccessTokenWithSignature,
@@ -229,7 +231,10 @@ export default async function (fastify: FastifyInstance) {
         // An OAuth protocol endpoint: errors answer the RFC 6749 §5.2 body
         // (ADR-019 Decision 7, #513).
         errorFormat: 'oauth',
-        rateLimit: {
+        // A first-party backend listed in FIRST_PARTY_BACKEND_PEERS counts
+        // under its own per-minute cap here (ADR-017 Decision 7, #646); every
+        // other request keeps the route's cap.
+        rateLimit: withFirstPartyBackendPeerCap({
           // Environment-aware cap (ADR-008 §5, #209): a production realm ceiling
           // forces the strict cap; a development/staging ceiling permits the
           // lenient cap. Resolved from the request's realm (#487) because rate
@@ -241,7 +246,7 @@ export default async function (fastify: FastifyInstance) {
             }),
           timeWindow: env.TOKEN_RATE_WINDOW * 1000,
           keyGenerator: realmRateLimitKey,
-        },
+        }),
       },
     },
     async (request, reply) => {
@@ -1976,32 +1981,6 @@ async function rejectRefreshTokenReplay(
   });
   await revokeGrantAccessTokens(fastify, { refreshFamilyId: storedToken.familyId });
   throw new InvalidGrantError(UNUSABLE_REFRESH_TOKEN);
-}
-
-/**
- * The token endpoint's client as `resolveFirstPartyProfile` reads it, or
- * `null` when the view lacks a column that rule reads: such a client is not
- * first party (fail-closed). Every stored row carries them all.
- */
-function firstPartyFieldsOf(client: OAuthClientLike): FirstPartyClientFields | null {
-  const { developerId, dynamicRegisteredAt, tokenEndpointAuthMethod } = client;
-  if (
-    developerId === undefined ||
-    dynamicRegisteredAt === undefined ||
-    tokenEndpointAuthMethod === undefined
-  ) {
-    return null;
-  }
-  return {
-    firstPartyProfile: client.firstPartyProfile ?? null,
-    firstPartyPolicy: client.firstPartyPolicy ?? null,
-    tokenEndpointAuthMethod,
-    grantTypes: client.grantTypes,
-    developerId,
-    isAgent: isAgentClient(client),
-    dynamicRegisteredAt,
-    metadata: client.metadata ?? null,
-  };
 }
 
 /**

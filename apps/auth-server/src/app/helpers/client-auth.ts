@@ -1,5 +1,9 @@
 import { InvalidClientError, InvalidScopeError } from '@qauth-labs/shared-errors';
-import { ADMIN_API_AUDIENCE, isReservedAudience } from '@qauth-labs/shared-validation';
+import {
+  ADMIN_API_AUDIENCE,
+  type FirstPartyClientFields,
+  isReservedAudience,
+} from '@qauth-labs/shared-validation';
 import type { FastifyBaseLogger, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 
@@ -361,6 +365,34 @@ export function withoutClientAuthenticationReason(
     'client authentication refused'
   );
   return new InvalidClientError();
+}
+
+/**
+ * A client as `resolveFirstPartyProfile` reads it, or `null` when the view
+ * lacks a column that rule reads: such a client is not first party
+ * (fail-closed). Every stored row carries them all. The token endpoint and
+ * the authorization challenge endpoint's gate (#646) read a client through
+ * it.
+ */
+export function firstPartyFieldsOf(client: OAuthClientLike): FirstPartyClientFields | null {
+  const { developerId, dynamicRegisteredAt, tokenEndpointAuthMethod } = client;
+  if (
+    developerId === undefined ||
+    dynamicRegisteredAt === undefined ||
+    tokenEndpointAuthMethod === undefined
+  ) {
+    return null;
+  }
+  return {
+    firstPartyProfile: client.firstPartyProfile ?? null,
+    firstPartyPolicy: client.firstPartyPolicy ?? null,
+    tokenEndpointAuthMethod,
+    grantTypes: client.grantTypes,
+    developerId,
+    isAgent: isAgentClient(client),
+    dynamicRegisteredAt,
+    metadata: client.metadata ?? null,
+  };
 }
 
 /**
