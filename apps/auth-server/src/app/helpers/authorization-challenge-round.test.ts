@@ -152,7 +152,8 @@ function fakeEngines(next: () => RoundResult, limited?: () => RoundResult) {
           transaction: found ?? started,
         } as RoundResult;
       }
-      if (verdict.kind === 'redirect') return { kind: 'redirect', reason: 'request' } as RoundResult;
+      if (verdict.kind === 'redirect')
+        return { kind: 'redirect', reason: 'request' } as RoundResult;
       return next();
     }
   );
@@ -387,9 +388,17 @@ describe('round 0', () => {
 
 describe('redirect_to_web (ADR-017 Decision 4)', () => {
   it.each<[string, Record<string, string | undefined>, string]>([
-    ['no interaction_types_supported', { interaction_types_supported: undefined }, 'no_interaction_types'],
+    [
+      'no interaction_types_supported',
+      { interaction_types_supported: undefined },
+      'no_interaction_types',
+    ],
     ['prompt=consent', { prompt: 'consent' }, 'prompt_consent'],
-    ['a reset under max_age', { qauth_interaction_type: PASSWORD_RESET, max_age: '300' }, 'fresh_sign_in'],
+    [
+      'a reset under max_age',
+      { qauth_interaction_type: PASSWORD_RESET, max_age: '300' },
+      'fresh_sign_in',
+    ],
     ['a registration under prompt=login', { prompt: 'create login' }, 'fresh_sign_in'],
   ])('sends %s to a browser, starting nothing', async (_case, overrides, reason) => {
     const fastify = stub();
@@ -406,9 +415,9 @@ describe('redirect_to_web (ADR-017 Decision 4)', () => {
       step: 'initial',
       outcome: 'redirect_to_web',
     });
-    expect(lastEvent('urn:qauth:event:authorize_challenge.redirected_to_web:v1-rc.0')).toMatchObject(
-      { reason }
-    );
+    expect(
+      lastEvent('urn:qauth:event:authorize_challenge.redirected_to_web:v1-rc.0')
+    ).toMatchObject({ reason });
     expect(memory.strings.size).toBe(0);
   });
 
@@ -419,9 +428,9 @@ describe('redirect_to_web (ADR-017 Decision 4)', () => {
     const answer = await round(fastify, engines, ROUND_0);
 
     expect(answer.body).toEqual({ error: 'redirect_to_web', iss: ISSUER });
-    expect(lastEvent('urn:qauth:event:authorize_challenge.redirected_to_web:v1-rc.0')).toMatchObject(
-      { reason: 'step_not_offered' }
-    );
+    expect(
+      lastEvent('urn:qauth:event:authorize_challenge.redirected_to_web:v1-rc.0')
+    ).toMatchObject({ reason: 'step_not_offered' });
   });
 
   it('never answers a throttle so: the limits run before the request checks', async () => {
@@ -593,7 +602,11 @@ describe('a later round', () => {
   });
 
   it.each<[string, Record<string, string>, string]>([
-    ['a step that was not offered', { qauth_interaction_type: EMAIL_CODE, otp: '123456' }, 'answer_not_offered'],
+    [
+      'a step that was not offered',
+      { qauth_interaction_type: EMAIL_CODE, otp: '123456' },
+      'answer_not_offered',
+    ],
     ['no step when several were offered', { password: 'x' }, 'interaction_type_missing'],
     ['a malformed answer', { qauth_interaction_type: PASSWORD }, 'invalid_answer'],
   ])('refuses %s with invalid_request and ends the transaction', async (_case, body, reason) => {

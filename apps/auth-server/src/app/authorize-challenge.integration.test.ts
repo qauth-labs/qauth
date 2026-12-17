@@ -1,3 +1,5 @@
+import { SIGN_IN_MIN_RESPONSE_TIME_MS } from '@qauth-labs/fastify-plugin-sign-in-engine';
+import { stepUrn } from '@qauth-labs/shared-interaction-contract';
 import { requireDockerOrSkip } from '@qauth-labs/shared-testing';
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
@@ -13,15 +15,21 @@ import {
   baseEnvironment,
   bootAuthServer,
   type BootedAuthServer,
+  decodeJwtClaims,
+  E2E_PASSWORD,
   E2E_REALM_NAME,
   type E2eInfrastructure,
   generateJwtPem,
   type PemKeyPair,
+  pkcePair,
+  registerPasswordAccount,
   resetE2eState,
   startE2eInfrastructure,
 } from '../testing/e2e-harness';
 import { REDIS_KEYS } from './constants';
 import { bindAuthSession, startAuthSession, takeAuthSession } from './helpers/auth-session';
+import { clientAddressKey } from './helpers/client-address';
+import { createServerDigests } from './helpers/password-attempts';
 
 /**
  * THE AUTHORIZATION CHALLENGE ENDPOINT AND ITS FIRST-PARTY GATE (ADR-017,
@@ -31,8 +39,8 @@ import { bindAuthSession, startAuthSession, takeAuthSession } from './helpers/au
  *   and both discovery documents are byte for byte what they are with the
  *   switch on, less `authorization_challenge_endpoint`.
  * - On, an operator-flagged `native_backend` client whose assertion carries
- *   `iat`, lives at most 60 seconds and names the end user's address is sent
- *   to the browser with 403 `redirect_to_web`; a public, secret, dynamically
+ *   `iat`, lives at most 60 seconds and names the end user's address may
+ *   sign a user in (#665); a public, secret, dynamically
  *   registered, agent or `web_redirect` client is 400 `unauthorized_client`;
  *   an assertion for the token endpoint's URL, one that lives too long, a
  *   replayed one and one with no end-user address are refused; a browser's
@@ -45,6 +53,13 @@ import { bindAuthSession, startAuthSession, takeAuthSession } from './helpers/au
  *   `invalid_session`, audited `client_mismatch`, and the owner's transaction
  *   lives on; a used handle replayed by its own client ends the live
  *   transaction, audited as a replay.
+ * - The rounds (#665, ADR-017 Decisions 3, 4 and 8): an eager password is a
+ *   code in one call; the first 403 is the same, in body and time, for an
+ *   account, an unknown address and a disabled account; a wrong password is
+ *   the same step with `invalid_credentials` and a new handle; a client that
+ *   lists no step, a dangerous scope, `prompt=consent` and a reset under
+ *   `max_age` continue in a browser; a throttle is 429, never
+ *   `redirect_to_web`; and every row of ADR-017's status table is answered.
  *
  * The switch is on here because the suite runs with `NODE_ENV=test`: the
  * server refuses it at any other boot until #666.
@@ -69,6 +84,18 @@ const SECRET_ID = 'secret-app';
 const SECRET = 'secret-app-secret-of-sufficient-length';
 const CALLBACK = 'https://notes.example.com/callback';
 const SCOPES = ['openid', 'email'];
+/** A scope the step-up rules call dangerous (`write:`): no administrative consent covers it. */
+const DANGEROUS_SCOPE = 'write:notes';
+
+const PASSWORD = stepUrn('password');
+const PASSWORD_RESET = stepUrn('password_reset');
+const EMAIL_CODE = stepUrn('email_code');
+/** The steps the native backend can show its user. */
+const LISTING = [PASSWORD, EMAIL_CODE, PASSWORD_RESET].join(',');
+
+const ACCOUNT_EMAIL = 'alice@example.test';
+const DISABLED_EMAIL = 'disabled@example.test';
+const UNKNOWN_EMAIL = 'nobody@example.test';
 
 /** The end user's address, as the backend asserts it: IPv4-mapped, so QAuth writes it as IPv4. */
 const ASSERTED_IP = '::ffff:198.51.100.23';
@@ -163,6 +190,7 @@ describe('the authorization challenge endpoint (#646, real containers)', () => {
     const clients = app.repositories.oauthClients;
     await clients.create({
       ...base,
+      scopes: [...SCOPES, DANGEROUS_SCOPE],
       clientId: NATIVE_ID,
       name: 'Notes',
       tokenEndpointAuthMethod: 'private_key_jwt',
@@ -212,7 +240,7 @@ describe('the authorization challenge endpoint (#646, real containers)', () => {
     await app.dbPool.query(
       `UPDATE oauth_clients
           SET first_party_profile = 'native_backend', first_party_reason = 'The notes app.',
-              first_party_policy = '{"flows":["login"],"email_code_after_password":false,"pkce_required":true}'
+              first_party_policy = '{"flows":["login","reset"],"email_code_after_password":false,"pkce_required":true}'
         WHERE client_id = $1`,
       [NATIVE_ID]
     );
@@ -245,6 +273,28 @@ describe('the authorization challenge endpoint (#646, real containers)', () => {
       extra: { qauth_end_user_ip: ASSERTED_IP },
       ...claims,
     });
+  }
+
+  /**
+   * Round 0 of an authorization request that passes every check of ADR-017
+   * Decision 3, authenticated as the native backend, with `extra`: a `null`
+   * member is left out.
+   */
+  async function roundZero(
+    extra: Record<string, string | null> = {},
+    challenge = pkcePair().challenge
+  ): Promise<Record<string, string>> {
+    const form: Record<string, string | null> = {
+      ...(await asNative()),
+      response_type: 'code',
+      code_challenge: challenge,
+      code_challenge_method: 'S256',
+      scope: 'openid email',
+      ...extra,
+    };
+    return Object.fromEntries(
+      Object.entries(form).filter((entry): entry is [string, string] => entry[1] !== null)
+    );
   }
 
   /** The rows of one event type, oldest first. */
@@ -319,8 +369,8 @@ describe('the authorization challenge endpoint (#646, real containers)', () => {
       }
     });
 
-    it('sends the native backend on to the browser, with the end user address it asserted', async () => {
-      const response = await post(ROUTE, await asNative());
+    it('sends a native backend that lists no step on to the browser, with the end user address it asserted', async () => {
+      const response = await post(ROUTE, await roundZero());
       expectAnswer(response, 403, 'redirect_to_web');
       expect(response.json()).toEqual({ error: 'redirect_to_web', iss: issuer });
 
@@ -328,7 +378,12 @@ describe('the authorization challenge endpoint (#646, real containers)', () => {
       expect(more).toEqual([]);
       expect(event.client_id).toBe(NATIVE_ID);
       expect(event.request_ip).toBe(END_USER_IP);
-      expect(event.data).toEqual({ flow: 'login', ipSource: 'asserted', peerIp: '127.0.0.1' });
+      expect(event.data).toEqual({
+        flow: 'login',
+        reason: 'no_interaction_types',
+        ipSource: 'asserted',
+        peerIp: '127.0.0.1',
+      });
     });
 
     it.each([
@@ -433,7 +488,7 @@ describe('the authorization challenge endpoint (#646, real containers)', () => {
     });
 
     it('refuses a replayed assertion: its jti is spent by the first request', async () => {
-      const fields = await asNative();
+      const fields = await roundZero();
       expectAnswer(await post(ROUTE, fields), 403, 'redirect_to_web');
       expectAnswer(await post(ROUTE, fields), 401, 'invalid_client');
     });
@@ -625,11 +680,11 @@ describe('the authorization challenge endpoint (#646, real containers)', () => {
         expect(JSON.stringify(event.data)).not.toContain(owner.handle);
         expect(await isLive(owner.state.transactionId)).toBe(true);
 
-        // The owner's round takes the same handle: the endpoint, which drives
-        // no sign-in yet (#665), ends the transaction there and sends the app
-        // to the browser.
+        // The owner's round takes the same handle. Started here without the
+        // sign-in round 0 would have kept with it, the transaction cannot go
+        // on: the endpoint ends it.
         const own = await post(ROUTE, { ...(await asNative()), auth_session: owner.handle });
-        expectAnswer(own, 403, 'redirect_to_web');
+        expectAnswer(own, 400, 'invalid_session');
         expect(await isLive(owner.state.transactionId)).toBe(false);
       });
 
@@ -679,6 +734,311 @@ describe('the authorization challenge endpoint (#646, real containers)', () => {
         expectAnswer(malformed, 400, 'invalid_request');
       });
     });
+
+    describe('the rounds (#665, ADR-017 Decisions 3, 4 and 8)', () => {
+      /** The realm's id. */
+      async function realmId(): Promise<string> {
+        const realm = await server().repositories.realms.findByName(E2E_REALM_NAME);
+        if (!realm) throw new Error('default realm missing');
+        return realm.id;
+      }
+
+      /** A token request of the native backend with `form`. */
+      async function exchange(code: string, verifier: string): Promise<LightMyRequestResponse> {
+        return post('/oauth/token', {
+          grant_type: 'authorization_code',
+          code,
+          code_verifier: verifier,
+          ...(await clientAssertionFields(nativeKey, NATIVE_ID, audience)),
+        });
+      }
+
+      /** A later round of the native backend: `auth_session` and `answer`. */
+      async function laterRound(
+        handle: string,
+        answer: Record<string, string>
+      ): Promise<LightMyRequestResponse> {
+        return post(ROUTE, { ...(await asNative()), auth_session: handle, ...answer });
+      }
+
+      /**
+       * Block the end user's address in the realm's round limits for ten
+       * minutes, as its hard limit of failed rounds does (ADR-017 Decision 7):
+       * every round from it is throttled. The key is the address's HMAC under
+       * the realm's cookie key, as the server's round limiter writes it.
+       */
+      async function blockEndUser(): Promise<void> {
+        const realm = await realmId();
+        const hmac = await createServerDigests(server()).ipDigest({
+          realmId: realm,
+          identifier: clientAddressKey({ ip: END_USER_IP } as Parameters<
+            typeof clientAddressKey
+          >[0]),
+        });
+        const ttl = 10 * 60_000;
+        await server().redis.set(
+          `round-limits:{${realm}}:ip:${hmac}:block`,
+          String(Date.now() + ttl),
+          'PX',
+          ttl
+        );
+      }
+
+      it('answers an eager password with a code in one call, which the token endpoint redeems', async () => {
+        const userId = await registerPasswordAccount(server(), ACCOUNT_EMAIL);
+        const pkce = pkcePair();
+
+        const response = await post(
+          ROUTE,
+          await roundZero(
+            {
+              interaction_types_supported: LISTING,
+              login_hint: ACCOUNT_EMAIL,
+              qauth_interaction_type: PASSWORD,
+              password: E2E_PASSWORD,
+              state: 'opaque-state',
+            },
+            pkce.challenge
+          )
+        );
+
+        expect(response.statusCode, response.body).toBe(200);
+        expect(response.headers['cache-control']).toBe('no-store');
+        const body = response.json() as Record<string, unknown>;
+        expect(Object.keys(body).sort()).toEqual(['authorization_code', 'iss']);
+        expect(body['iss']).toBe(issuer);
+
+        const tokens = await exchange(String(body['authorization_code']), pkce.verifier);
+        expect(tokens.statusCode, tokens.body).toBe(200);
+        const access = decodeJwtClaims((tokens.json() as { access_token: string }).access_token);
+        expect(access).toMatchObject({ sub: userId, amr: ['pwd'] });
+      });
+
+      it('answers the first 403 alike, in body and time, for an account, an unknown address and a disabled account', async () => {
+        await registerPasswordAccount(server(), ACCOUNT_EMAIL);
+        const disabledId = await registerPasswordAccount(server(), DISABLED_EMAIL);
+        await server().dbPool.query('UPDATE users SET enabled = false WHERE id = $1', [disabledId]);
+
+        /** Round 0 for `email`: its status, its body without the handle, and its time. */
+        const first = async (email: string) => {
+          const form = await roundZero({
+            interaction_types_supported: LISTING,
+            login_hint: email,
+          });
+          const startedAt = performance.now();
+          const response = await post(ROUTE, form);
+          const elapsed = performance.now() - startedAt;
+          const { auth_session: handle, ...body } = response.json() as Record<string, unknown>;
+          expect(handle).toMatch(/^[A-Za-z0-9_-]{43}$/);
+          return { elapsed, status: response.statusCode, body };
+        };
+
+        const { elapsed: accountElapsed, ...account } = await first(ACCOUNT_EMAIL);
+        const { elapsed: unknownElapsed, ...unknown } = await first(UNKNOWN_EMAIL);
+        const { elapsed: disabledElapsed, ...disabled } = await first(DISABLED_EMAIL);
+
+        expect(account.status).toBe(403);
+        expect(account.body).toMatchObject({
+          error: 'insufficient_authorization',
+          iss: issuer,
+          interaction_type_required: PASSWORD,
+        });
+        expect(account.body).not.toHaveProperty('error_description');
+        expect(unknown).toEqual(account);
+        expect(disabled).toEqual(account);
+        // The engine's floor holds every answer, so none tells the addresses apart.
+        for (const elapsed of [accountElapsed, unknownElapsed, disabledElapsed]) {
+          expect(elapsed).toBeGreaterThanOrEqual(SIGN_IN_MIN_RESPONSE_TIME_MS - 5);
+          expect(Math.abs(elapsed - accountElapsed)).toBeLessThan(250);
+        }
+      });
+
+      it('answers a wrong password with the same step, invalid_credentials and a new handle, and signs in on the next', async () => {
+        await registerPasswordAccount(server(), ACCOUNT_EMAIL);
+        const pkce = pkcePair();
+        const first = await post(
+          ROUTE,
+          await roundZero(
+            { interaction_types_supported: LISTING, login_hint: ACCOUNT_EMAIL },
+            pkce.challenge
+          )
+        );
+        expectAnswer(first, 403, 'insufficient_authorization');
+        const offered = first.json() as Record<string, unknown>;
+
+        const wrong = await laterRound(String(offered['auth_session']), {
+          qauth_interaction_type: PASSWORD,
+          password: 'Not-The-Password-1!',
+        });
+
+        expectAnswer(wrong, 403, 'insufficient_authorization');
+        const rejected = wrong.json() as Record<string, unknown>;
+        expect(rejected['interaction_type_required']).toBe(PASSWORD);
+        expect(rejected['qauth_interaction_error']).toBe('invalid_credentials');
+        expect(rejected['auth_session']).toMatch(/^[A-Za-z0-9_-]{43}$/);
+        expect(rejected['auth_session']).not.toBe(offered['auth_session']);
+        // Nothing says how many tries remain, or why the step is asked.
+        expect(Object.keys(rejected).sort()).toEqual(
+          [
+            'auth_session',
+            'error',
+            'interaction_type_required',
+            'iss',
+            'qauth_interaction_error',
+            'qauth_interaction_params',
+            'qauth_interaction_types_offered',
+          ].sort()
+        );
+
+        const right = await laterRound(String(rejected['auth_session']), {
+          qauth_interaction_type: PASSWORD,
+          password: E2E_PASSWORD,
+        });
+        expect(right.statusCode, right.body).toBe(200);
+        const code = String((right.json() as Record<string, unknown>)['authorization_code']);
+        expect((await exchange(code, pkce.verifier)).statusCode).toBe(200);
+      });
+
+      it('refuses a later round that changes the authorization request, and the transaction goes on', async () => {
+        await registerPasswordAccount(server(), ACCOUNT_EMAIL);
+        const first = await post(
+          ROUTE,
+          await roundZero({ interaction_types_supported: LISTING, login_hint: ACCOUNT_EMAIL })
+        );
+        const handle = String((first.json() as Record<string, unknown>)['auth_session']);
+
+        const changed = await laterRound(handle, {
+          scope: 'openid',
+          qauth_interaction_type: PASSWORD,
+          password: E2E_PASSWORD,
+        });
+        expectAnswer(changed, 400, 'invalid_request');
+        expect((await events(EVENT.requestRejected)).map((row) => row.data['reason'])).toEqual([
+          'frozen_parameter',
+        ]);
+
+        const answered = await laterRound(handle, {
+          qauth_interaction_type: PASSWORD,
+          password: E2E_PASSWORD,
+        });
+        expect(answered.statusCode, answered.body).toBe(200);
+      });
+
+      it.each<{ name: string; extra: Record<string, string>; reason: string }>([
+        { name: 'no interaction_types_supported', extra: {}, reason: 'no_interaction_types' },
+        {
+          name: 'a dangerous scope',
+          extra: { interaction_types_supported: LISTING, scope: `openid ${DANGEROUS_SCOPE}` },
+          reason: 'consent_required',
+        },
+        {
+          name: 'prompt=consent',
+          extra: { interaction_types_supported: LISTING, prompt: 'consent' },
+          reason: 'prompt_consent',
+        },
+        {
+          name: 'a reset under max_age',
+          extra: {
+            interaction_types_supported: LISTING,
+            qauth_interaction_type: PASSWORD_RESET,
+            login_hint: ACCOUNT_EMAIL,
+            max_age: '0',
+          },
+          reason: 'fresh_sign_in',
+        },
+      ])('sends $name on to the browser', async (redirected) => {
+        const response = await post(ROUTE, await roundZero(redirected.extra));
+        expectAnswer(response, 403, 'redirect_to_web');
+        expect(response.json()).toEqual({ error: 'redirect_to_web', iss: issuer });
+        expect((await events(EVENT.redirectedToWeb)).map((row) => row.data['reason'])).toEqual([
+          redirected.reason,
+        ]);
+      });
+
+      it('answers a throttled round 429 with Retry-After, never redirect_to_web', async () => {
+        await blockEndUser();
+
+        // A request that would continue in a browser: the limits come first.
+        const response = await post(
+          ROUTE,
+          await roundZero({ interaction_types_supported: LISTING, prompt: 'consent' })
+        );
+
+        expectAnswer(response, 429, 'temporarily_unavailable');
+        expect(Number(response.headers['retry-after'])).toBeGreaterThan(0);
+        expect(await events(EVENT.redirectedToWeb)).toEqual([]);
+      });
+
+      it.each<{
+        name: string;
+        extra: Record<string, string | null>;
+        status: number;
+        error: string;
+      }>([
+        {
+          name: 'response_type=token',
+          extra: { response_type: 'token' },
+          status: 400,
+          error: 'unsupported_response_type',
+        },
+        {
+          name: 'no response_type',
+          extra: { response_type: null },
+          status: 400,
+          error: 'unsupported_response_type',
+        },
+        {
+          name: 'no PKCE',
+          extra: { code_challenge: null, code_challenge_method: null },
+          status: 400,
+          error: 'invalid_request',
+        },
+        {
+          name: 'an agent-mode scope',
+          extra: { scope: 'openid agent:readonly' },
+          status: 400,
+          error: 'invalid_scope',
+        },
+        {
+          name: 'acr_values',
+          extra: { acr_values: 'urn:example:loa:2' },
+          status: 400,
+          error: 'unmet_authentication_requirements',
+        },
+        { name: 'prompt=none', extra: { prompt: 'none' }, status: 400, error: 'login_required' },
+      ])('answers $name with $error (ADR-017 status table)', async (refused) => {
+        const response = await post(
+          ROUTE,
+          await roundZero({ interaction_types_supported: LISTING, ...refused.extra })
+        );
+        expectAnswer(response, refused.status, refused.error);
+        expect(Object.keys(response.json() as object).sort()).toEqual(['error', 'iss']);
+        expect(await events(EVENT.redirectedToWeb)).toEqual([]);
+      });
+
+      it('answers 503 with Retry-After when the session store fails, and fails closed', async () => {
+        await registerPasswordAccount(server(), ACCOUNT_EMAIL);
+        const redis = server().redis as unknown as Record<string, unknown>;
+        const set = server().redis.set.bind(server().redis);
+        redis['set'] = async (key: unknown, ...rest: unknown[]) => {
+          if (String(key).startsWith('auth-session-transaction:')) {
+            throw new Error('the session store is down');
+          }
+          return (set as (...args: unknown[]) => Promise<unknown>)(key, ...rest);
+        };
+        try {
+          const response = await post(
+            ROUTE,
+            await roundZero({ interaction_types_supported: LISTING, login_hint: ACCOUNT_EMAIL })
+          );
+          expectAnswer(response, 503, 'temporarily_unavailable');
+          expect(response.headers['retry-after']).toBe('5');
+          expect(response.json()).not.toHaveProperty('auth_session');
+        } finally {
+          delete redis['set'];
+        }
+      });
+    });
   });
 
   describe('a first-party backend listed in FIRST_PARTY_BACKEND_PEERS', () => {
@@ -710,15 +1070,18 @@ describe('the authorization challenge endpoint (#646, real containers)', () => {
 
     it('counts the listed address under its own cap at the endpoint', async () => {
       for (let n = 0; n < PEER_CAP; n += 1) {
-        const response = await post(ROUTE, await asNative(), { remoteAddress: LISTED_PEER });
+        const response = await post(ROUTE, await roundZero(), { remoteAddress: LISTED_PEER });
         expectAnswer(response, 403, 'redirect_to_web');
         expect(response.headers['x-ratelimit-limit']).toBe(String(PEER_CAP));
       }
-      const throttled = await post(ROUTE, await asNative(), { remoteAddress: LISTED_PEER });
+      const throttled = await post(ROUTE, await roundZero({ prompt: 'consent' }), {
+        remoteAddress: LISTED_PEER,
+      });
       expect(throttled.statusCode).toBe(429);
+      expect(throttled.headers['retry-after']).toBeDefined();
 
       // Another address keeps the route's cap, the token endpoint's.
-      const unlisted = await post(ROUTE, await asNative(), { remoteAddress: UNLISTED_PEER });
+      const unlisted = await post(ROUTE, await roundZero(), { remoteAddress: UNLISTED_PEER });
       expectAnswer(unlisted, 403, 'redirect_to_web');
       expect(unlisted.headers['x-ratelimit-limit']).toBe(String(TOKEN_CAP));
 

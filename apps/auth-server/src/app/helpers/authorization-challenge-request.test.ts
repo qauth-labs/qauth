@@ -117,19 +117,79 @@ describe('checkChallengeRequest (ADR-017 Decision 3)', () => {
   });
 
   it.each<[string, Record<string, string | undefined>, string, string]>([
-    ['no response_type', { response_type: undefined }, 'unsupported_response_type', 'unsupported_response_type'],
-    ['response_type=token', { response_type: 'token' }, 'unsupported_response_type', 'unsupported_response_type'],
-    ['no PKCE', { code_challenge: undefined, code_challenge_method: undefined }, 'invalid_request', 'pkce_missing'],
-    ['a challenge without its method', { code_challenge_method: undefined }, 'invalid_request', 'pkce_incomplete'],
-    ['a method without its challenge', { code_challenge: undefined }, 'invalid_request', 'pkce_incomplete'],
-    ['the plain method', { code_challenge_method: 'plain' }, 'invalid_request', 'pkce_method_unsupported'],
-    ['an unregistered redirect_uri', { redirect_uri: 'https://evil.example/cb' }, 'invalid_request', 'redirect_uri_not_registered'],
-    ['a login_hint that is no address', { login_hint: 'alice' }, 'invalid_request', 'login_hint_invalid'],
-    ['acr_values', { acr_values: 'urn:example:loa:2' }, 'unmet_authentication_requirements', 'acr_values'],
+    [
+      'no response_type',
+      { response_type: undefined },
+      'unsupported_response_type',
+      'unsupported_response_type',
+    ],
+    [
+      'response_type=token',
+      { response_type: 'token' },
+      'unsupported_response_type',
+      'unsupported_response_type',
+    ],
+    [
+      'no PKCE',
+      { code_challenge: undefined, code_challenge_method: undefined },
+      'invalid_request',
+      'pkce_missing',
+    ],
+    [
+      'a challenge without its method',
+      { code_challenge_method: undefined },
+      'invalid_request',
+      'pkce_incomplete',
+    ],
+    [
+      'a method without its challenge',
+      { code_challenge: undefined },
+      'invalid_request',
+      'pkce_incomplete',
+    ],
+    [
+      'the plain method',
+      { code_challenge_method: 'plain' },
+      'invalid_request',
+      'pkce_method_unsupported',
+    ],
+    [
+      'an unregistered redirect_uri',
+      { redirect_uri: 'https://evil.example/cb' },
+      'invalid_request',
+      'redirect_uri_not_registered',
+    ],
+    [
+      'a login_hint that is no address',
+      { login_hint: 'alice' },
+      'invalid_request',
+      'login_hint_invalid',
+    ],
+    [
+      'acr_values',
+      { acr_values: 'urn:example:loa:2' },
+      'unmet_authentication_requirements',
+      'acr_values',
+    ],
     ['prompt=none', { prompt: 'none' }, 'login_required', 'prompt_none'],
-    ['none beside another prompt', { prompt: 'none login' }, 'invalid_request', 'prompt_unsupported'],
-    ['an unsupported prompt', { prompt: 'select_account' }, 'invalid_request', 'prompt_unsupported'],
-    ['prompt=create without openid', { prompt: 'create', scope: 'profile' }, 'invalid_request', 'create_without_openid'],
+    [
+      'none beside another prompt',
+      { prompt: 'none login' },
+      'invalid_request',
+      'prompt_unsupported',
+    ],
+    [
+      'an unsupported prompt',
+      { prompt: 'select_account' },
+      'invalid_request',
+      'prompt_unsupported',
+    ],
+    [
+      'prompt=create without openid',
+      { prompt: 'create', scope: 'profile' },
+      'invalid_request',
+      'create_without_openid',
+    ],
   ])('refuses %s', async (_case, overrides, error, reason) => {
     expect(await check(request(overrides))).toEqual({ kind: 'refuse', error, reason });
   });

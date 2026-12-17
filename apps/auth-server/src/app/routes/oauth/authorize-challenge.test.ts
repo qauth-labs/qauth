@@ -25,8 +25,8 @@ import {
   startAuthSession,
   takeAuthSession,
 } from '../../helpers/auth-session';
-import { emitUserEvent } from '../../helpers/user-events';
 import { firstPartyFlowAllowed } from '../../helpers/first-party-gate';
+import { emitUserEvent } from '../../helpers/user-events';
 
 vi.mock('../../helpers/user-events', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../helpers/user-events')>();
@@ -1077,7 +1077,6 @@ describe('POST /oauth/authorize-challenge (ADR-017, #646)', () => {
       );
       expect(request.log.error).toHaveBeenCalled();
     });
-
   });
 
   describe('the wire', () => {

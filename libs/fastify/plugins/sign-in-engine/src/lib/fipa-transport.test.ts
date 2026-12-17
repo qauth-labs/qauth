@@ -123,9 +123,9 @@ describe('the answers a later round may give', () => {
     ]);
     expect(fipaOfferedSteps(PASSWORD_OFFER, [PASSWORD])).toEqual([PASSWORD]);
     // That 403 sent the client to a browser: nothing may be answered.
-    expect(fipaOfferedSteps({ name: IDENTIFIER, params: {}, alternatives: [] }, [PASSWORD])).toEqual(
-      []
-    );
+    expect(
+      fipaOfferedSteps({ name: IDENTIFIER, params: {}, alternatives: [] }, [PASSWORD])
+    ).toEqual([]);
   });
 
   it('reads an answer to an offered step, taking only its own fields', () => {
@@ -148,11 +148,13 @@ describe('the answers a later round may give', () => {
     };
     // Offered, but the client did not list it.
     expect(
-      refusal(() => readFipaAnswer(PASSWORD_OFFER, [PASSWORD], PASSWORD_RESET, { login_hint: 'a@b.co' }))
+      refusal(() =>
+        readFipaAnswer(PASSWORD_OFFER, [PASSWORD], PASSWORD_RESET, { login_hint: 'a@b.co' })
+      )
     ).toBe('not_offered');
-    expect(refusal(() => readFipaAnswer(PASSWORD_OFFER, [PASSWORD], EMAIL_CODE, { otp: '1' }))).toBe(
-      'not_offered'
-    );
+    expect(
+      refusal(() => readFipaAnswer(PASSWORD_OFFER, [PASSWORD], EMAIL_CODE, { otp: '1' }))
+    ).toBe('not_offered');
     expect(refusal(() => readFipaAnswer(PASSWORD_OFFER, [PASSWORD], PASSWORD, {}))).toBe(
       'invalid_answer'
     );
