@@ -298,7 +298,7 @@ describe('the state a policy patch is checked against (#517)', () => {
     expect(inside.server.policyStore.representation).toHaveBeenCalledWith(REALM, tx);
   });
 
-  // d-1102-02: a lockout or window longer than a day is refused, by field.
+  // #517: a lockout or window longer than a day is refused, by field.
   it('refuses a brute-force lockout or window above a day with 422, naming the field', async () => {
     expect(MAX_FAILED_LOGIN_LOCKOUT_SECONDS).toBe(86_400);
     const fields = await refusal(

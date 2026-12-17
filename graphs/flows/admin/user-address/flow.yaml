@@ -136,7 +136,7 @@ states:
       NAVIGATE:
         target: left
         say: 'the admin leaves the tab, by the Overview tab, All users or the navigation'
-        source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:291
+        source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:303
 
   addressRefused:
     title: Say the address is not one the change takes
@@ -165,7 +165,7 @@ states:
       NAVIGATE:
         target: left
         say: 'the admin leaves the tab, by the Overview tab, All users or the navigation'
-        source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:291
+        source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:303
 
   reviewing:
     title: Review the address change before saving it
@@ -184,7 +184,7 @@ states:
       CANCEL:
         target: tabShown
         say: 'the admin presses Back to editing: the form again, with what they typed; nothing is sent'
-        source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:325
+        source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:337
 
   steppingUp:
     title: Run the address change through the step-up
@@ -198,7 +198,7 @@ states:
       DONE:
         target: addressChanged
         say: 'the change ran: the console loads the tab again with ?done=address-changed'
-        source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:179
+        source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:191
       FAIL.notRun:
         target: notMade
         say: >-
@@ -210,24 +210,24 @@ states:
         target: accountMoved
         effect: [markMoved]
         say: 'the admin API answers 412: the account changed since the page read its version, so the review closes'
-        source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:187
+        source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:199
 
   accountMoved:
     title: Say the account changed since the page loaded
     description: >-
       The review is gone, and the page says the account changed since it loaded, so the change was not made, with a
       link that loads the tab again. Until then Review the change is disabled.
-    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:309
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:321
     on:
       RELOAD:
         target: tabShown
         effect: [readAgain]
         say: 'the admin follows Load the page again: the tab reads the account as it now stands, with its version'
-        source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:314
+        source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:326
       NAVIGATE:
         target: left
         say: 'the admin leaves the tab, by the Overview tab, All users or the navigation'
-        source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:291
+        source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:303
 
   notMade:
     title: Say the address was not changed
@@ -243,14 +243,14 @@ states:
       CANCEL:
         target: tabShown
         say: 'the admin goes back'
-        source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:325
+        source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:337
 
   # The outcomes.
 
   addressChanged:
     type: final
     title: Say the address was changed, on the Credentials tab loaded again
-    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:458
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:506
     response:
       body:
         outcome: >-

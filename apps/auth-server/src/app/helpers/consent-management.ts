@@ -82,6 +82,8 @@ export async function pageConsentsForUser<Item>(
     readonly limit: number;
     readonly cursor: string | undefined;
     readonly item: (row: ConsentWithClient) => Item;
+    /** The transaction to read in: the admin API's audited one (#699). */
+    readonly tx?: ConsentTransaction;
   }
 ): Promise<Page<Item>> {
   return readPage(
@@ -94,8 +96,34 @@ export async function pageConsentsForUser<Item>(
       item: page.item,
     },
     (keyset) =>
-      fastify.repositories.oauthConsents.pageActiveForUserWithClient(realmId, userId, keyset)
+      page.tx === undefined
+        ? fastify.repositories.oauthConsents.pageActiveForUserWithClient(realmId, userId, keyset)
+        : fastify.repositories.oauthConsents.pageActiveForUserWithClient(
+            realmId,
+            userId,
+            keyset,
+            page.tx
+          )
   );
+}
+
+/** A transaction of `fastify.db`. */
+export type ConsentTransaction = Parameters<Parameters<FastifyInstance['db']['transaction']>[0]>[0];
+
+/**
+ * Who revokes a consent, and in which transaction. The owner's own call
+ * (the default) runs in a transaction of its own and records the user as the
+ * event's actor, or the agent its delegated token names. An admin's call
+ * (`users.consents.delete`, #699) runs in the admin API's audited
+ * transaction and records the admin.
+ */
+export interface ConsentRevocationCaller {
+  /** The RFC 8693 `act` claim of the owner's delegated call. */
+  readonly act?: UserEventOptions['act'];
+  /** The transaction to revoke in; one of its own when absent. */
+  readonly tx?: ConsentTransaction;
+  /** The event's actor; the user when absent. */
+  readonly actor?: UserEventOptions['actor'];
 }
 
 /**
@@ -120,14 +148,18 @@ export async function revokeConsentForUser(
   realmId: string,
   userId: string,
   consentId: string,
-  options: Pick<UserEventOptions, 'act'> = {}
-): Promise<void> {
+  options: ConsentRevocationCaller = {}
+): Promise<ConsentWithClient> {
   // Joined to the client in the same query: the event names the client by its
   // public `client_id`.
-  const rows = await fastify.repositories.oauthConsents.listActiveForUserWithClient(
-    realmId,
-    userId
-  );
+  const rows =
+    options.tx === undefined
+      ? await fastify.repositories.oauthConsents.listActiveForUserWithClient(realmId, userId)
+      : await fastify.repositories.oauthConsents.listActiveForUserWithClient(
+          realmId,
+          userId,
+          options.tx
+        );
   const owned = rows.find((row) => row.id === consentId);
   if (!owned) {
     throw new NotFoundError('OAuthConsent', consentId);
@@ -137,7 +169,7 @@ export async function revokeConsentForUser(
   // same transaction: otherwise the client keeps refreshing on a grant that no
   // longer exists, and a failure between the two steps could leave the
   // consent gone (so a retry 404s) with its refresh tokens still live.
-  await fastify.db.transaction(async (tx) => {
+  const revoke = async (tx: ConsentTransaction) => {
     try {
       await fastify.repositories.oauthConsents.revoke(realmId, consentId, tx);
     } catch (err) {
@@ -177,12 +209,18 @@ export async function revokeConsentForUser(
         realmId: owned.realmId,
         userId,
         clientId: owned.clientClientId,
-        actor: 'user',
+        actor: options.actor ?? 'user',
         // An agent revoking for the user through the account API (a delegated
         // token, RFC 8693): the event names the agent as its actor, with the
         // whole chain (#524).
         ...(options.act === undefined ? {} : { act: options.act }),
       }
     );
-  });
+  };
+  if (options.tx === undefined) {
+    await fastify.db.transaction(revoke);
+  } else {
+    await revoke(options.tx);
+  }
+  return owned;
 }

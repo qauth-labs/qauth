@@ -44,8 +44,8 @@ const stateSchema = z
     /** The URL that shows the page in this state, on the app's origin. */
     path: sitePath,
     /**
-     * The language the checks ask for, as the browser's `Accept-Language`: the app shows the
-     * page in it when it has the locale installed. The ceremony app's test locale `en-XA`
+     * The language the checks ask for, as the browser's locale (its `Accept-Language`): the app
+     * shows the page in it when it has the locale installed. The ceremony app's test locale `en-XA`
      * (accented and 30% longer, #574) shows that a page's text comes from the catalog and still
      * fits a phone. Such a state has no visual baseline: its text is machine-made, and the phone
      * check is what it is for.

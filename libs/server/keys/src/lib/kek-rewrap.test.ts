@@ -318,6 +318,28 @@ describe('KEK rotation: re-wrapping every stored key', () => {
     expect(given.consume).not.toHaveBeenCalled();
   });
 
+  it.each([
+    ['vault', 'min_decryption_version', 'KEK_PREVIOUS'],
+    ['cloud-kms', "the 'cloud-kms' provider still opens", 'KEK_PREVIOUS'],
+  ])(
+    'tells the %s provider how to open the source KEK again, in its own terms',
+    async (name, said, unsaid) => {
+      const w = await world(1);
+      const rewrap = createKekRewrap({
+        store: w.store,
+        kekProvider: { ...newNode(), name },
+      });
+
+      const error = await rewrap
+        .rewrapAll({ from: REF_A, to: REF_B, approval: approval(), onAudit: w.onAudit })
+        .catch((caught: unknown) => caught);
+
+      expect(error).toMatchObject({ reason: 'FROM_KEK_NOT_HELD' });
+      expect((error as Error).message).toContain(said);
+      expect((error as Error).message).not.toContain(unsaid);
+    }
+  );
+
   it('refuses a provider that cannot be used, or that does not say what it wraps under', async () => {
     const w = await world(1);
     const down: KekProvider = {

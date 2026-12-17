@@ -1,4 +1,5 @@
 export * from './lib/fastify-plugin-sessions';
+export * from './lib/session-tombstones';
 // What the auth-server works with, from the session library it may not import.
 export {
   type BrowserSession,

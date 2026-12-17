@@ -180,8 +180,9 @@ are unique, and every JWK `kid` starts with `throwaway-test-`.
 
 ## Versioning
 
-- **Vectors are append-only.** Adding a case or a file is always allowed. A merged case is never
-  edited and its id is never reused.
+- **Vectors are append-only.** Adding a case or a file is always allowed. A merged case's `input`
+  and `expected` are never edited and its id is never reused. Its `notes` are prose that no check
+  reads, and may be reworded.
 - **Changing a case's expected result needs a new case id.** The old case is then wrong, so the same
   change removes it, and its id stays retired. An SDK pinned to an older commit keeps the old case
   and its old meaning.

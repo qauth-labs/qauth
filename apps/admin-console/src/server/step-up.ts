@@ -46,7 +46,7 @@ import { LOGIN_PATH } from './console-auth';
  * through its preview operation, which changes nothing.
  *
  * `start` also runs the few write operations the console's screens make
- * ({@link WRITE_OPERATIONS}, #681, #682, #683): the admin API answers them at once,
+ * ({@link WRITE_OPERATIONS}, #681, #682, #683, #699): the admin API answers them at once,
  * with no approval and no fresh sign-in, so they never wait here. Any other
  * operation is refused before anything is sent: the function is no proxy to
  * the admin API.
@@ -84,8 +84,10 @@ export const PREVIEW_OPERATIONS: Readonly<Record<string, AdminOperationId>> = Ob
 /**
  * The write operations the console's screens run: an account's invitation,
  * its names and its disablement (#681), a set-up or reset link mailed to
- * the account's own contact address (#682), and a new role (#683), which no
- * account holds yet and so asserts nothing in a token. Each is a write of the admin API
+ * the account's own contact address (#682), a new role (#683), which no
+ * account holds yet and so asserts nothing in a token, and the end of one of
+ * an account's sessions or the revocation of one of its consents (#699), each
+ * of which takes one grant of access away. Each is a write of the admin API
  * (`qauth:admin:write`, no approval), which answers it at once; the function
  * takes these and the security operations, and no other operation.
  */
@@ -95,6 +97,8 @@ export const WRITE_OPERATIONS: ReadonlySet<AdminOperationId> = new Set<AdminOper
   'users.disable',
   'users.links.send',
   'roles.create',
+  'users.sessions.delete',
+  'users.consents.delete',
 ]);
 
 /** The request of an operation, as the browser sends it: what the admin SDK's `call` takes. */

@@ -59,6 +59,13 @@ operations:
   POST /admin/v1-rc.0/realms/{realmId}/plugins/{plugin}/enable: { flow: [plugin-enable] }
   POST /admin/v1-rc.0/realms/{realmId}/plugins/{plugin}/disable: { flow: [plugin-enable] }
   DELETE /admin/v1-rc.0/realms/{realmId}/users/{userId}: { flow: [account-delete] }
+  GET /admin/v1-rc.0/realms/{realmId}/users/{userId}/sessions: { flow: [user-data] }
+  DELETE /admin/v1-rc.0/realms/{realmId}/users/{userId}/sessions/{sessionId}: { flow: [user-data] }
+  POST /admin/v1-rc.0/realms/{realmId}/users/{userId}/sessions/revoke-all: { flow: [user-data] }
+  GET /admin/v1-rc.0/realms/{realmId}/users/{userId}/consents: { flow: [user-data] }
+  DELETE /admin/v1-rc.0/realms/{realmId}/users/{userId}/consents/{consentId}: { flow: [user-data] }
+  GET /admin/v1-rc.0/realms/{realmId}/users/{userId}/linked-accounts: { flow: [user-data] }
+  GET /admin/v1-rc.0/realms/{realmId}/users/{userId}/export: { flow: [user-data] }
   POST /admin/v1-rc.0/realms/{realmId}/realms: { flow: [realm-create] }
   POST /admin/v1-rc.0/realms/{realmId}/sandbox: { flow: [realm-create] }
   POST /admin/v1-rc.0/realms/{realmId}/split: { flow: [realm-split] }
@@ -102,8 +109,10 @@ routes:
             user-address,
             user-enterprise-subject-link,
             user-access,
+            user-data,
           ],
       }
+    GET /users/{userId}/export: { flow: [user-data] }
     GET /roles: { flow: [console-sign-in, roles] }
     GET /roles/{roleId}: { flow: [console-sign-in, roles] }
     GET /groups: { flow: [console-sign-in, groups] }
@@ -133,6 +142,7 @@ routes:
             roles,
             groups,
             user-access,
+            user-data,
           ],
       }
   # The routes of the account console (apps/account-console, #684), by app, as the admin console's above: its paths are kept

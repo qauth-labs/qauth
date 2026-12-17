@@ -383,6 +383,7 @@ nodes:
   newPasswordField:
     type: field
     component: TextField
+    role: textbox
     name: { key: PasswordReset.newPassword.label }
     text: { key: PasswordReset.newPassword.label }
     value: { literal: '' }

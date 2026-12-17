@@ -182,6 +182,18 @@ describe('the test locale', () => {
       group: 'G',
       client: 'C',
       attribute: 'A',
+      // An account's sessions, consents and linked accounts in the admin console (#699).
+      methods: 'M',
+      used: 'U',
+      ends: 'E',
+      agent: 'A',
+      kind: 'K',
+      scopes: 'S',
+      clientId: 'C',
+      type: 'T',
+      sid: 'S',
+      provider: 'P',
+      resourceUri: 'R',
     };
     // The text a reader sees, character references read as one character.
     const shownText = (translator: Translator, key: MessageKey) =>

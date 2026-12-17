@@ -554,7 +554,11 @@ describe('vault against a Vault dev server', () => {
             audits.push(record);
           },
         })
-      ).rejects.toMatchObject({ reason: 'FROM_KEK_NOT_HELD' });
+      ).rejects.toMatchObject({
+        reason: 'FROM_KEK_NOT_HELD',
+        // The remedy on Vault: lower the key's min_decryption_version again.
+        message: expect.stringContaining('min_decryption_version'),
+      });
       expect(consumed).toEqual([]);
       expect(audits).toEqual([]);
       expect(rows).toEqual([before]);

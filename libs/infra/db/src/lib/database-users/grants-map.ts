@@ -189,7 +189,10 @@ export const TABLE_GRANTS: TableGrants = Object.freeze({
   // registers, updates and deletes clients, and so does `admin` for any
   // client of a realm it administers (#632). `delivery` reads columns only.
   oauth_clients: { web: SIU, api: SIUD, admin: SIUD },
-  oauth_consents: { web: SIU, api: SIU },
+  // A user's consents: `web` and `api` grant, read and revoke them. `admin`
+  // lists an account's and revokes one (`users.consents.*`), and reads them
+  // for its export of the account (`users.export`, #699); it grants none.
+  oauth_consents: { web: SIU, api: SIU, admin: SU },
   oid4vp_request_states: { web: SIU, api: SIUD },
   // The protected resources each realm registered (#1087): read by every
   // path that grants a user's scopes (`web` authorizes and shows consent,

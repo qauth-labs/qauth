@@ -2,7 +2,7 @@ import { test } from '@playwright/test';
 
 import { budgetOf } from '../src/ceremony.js';
 import { checkSize } from '../src/size.js';
-import { BUDGETS, CEREMONY } from './targets.js';
+import { BUDGETS, CEREMONY, inLocaleOf } from './targets.js';
 
 // ADR-020 §5 criterion 5: each ceremony page has a size budget (size-budget.json). Every ceremony
 // page and state, a page that needs JavaScript included, is loaded with JavaScript on and a cold
@@ -12,9 +12,7 @@ import { BUDGETS, CEREMONY } from './targets.js';
 test.use({ bypassCSP: true });
 
 for (const target of CEREMONY.size) {
-  test.describe(() => {
-    // The context's own locale: a page's Accept-Language header loses to it.
-    if (target.locale !== undefined) test.use({ locale: target.locale });
+  inLocaleOf(target, () => {
     test(`${target.id} (${target.path})`, async ({ page }, testInfo) => {
       const budget = budgetOf(BUDGETS, target);
       if (!budget)

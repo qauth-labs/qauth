@@ -138,6 +138,7 @@ nodes:
   passwordField:
     type: field
     component: TextField
+    role: textbox
     name: { key: SignIn.password.label }
     text: { key: SignIn.password.label }
     value: { literal: '' }
@@ -270,6 +271,7 @@ nodes:
   updateField:
     type: field
     component: TextField
+    role: textbox
     name: { key: SignIn.update.label }
     text: { key: SignIn.update.label }
     value: { literal: '' }

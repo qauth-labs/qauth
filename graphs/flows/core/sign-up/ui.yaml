@@ -270,6 +270,7 @@ nodes:
   newPasswordField:
     type: field
     component: TextField
+    role: textbox
     name: { key: SignUp.newPassword.label }
     text: { key: SignUp.newPassword.label }
     value: { literal: '' }

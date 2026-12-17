@@ -33,7 +33,7 @@ nodes:
     component: Page
     in: [tabShown, addressRefused, reviewing, steppingUp, notMade, accountMoved, addressChanged]
     frame: never
-    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:82
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:94
   # The way back to the list.
   backLink:
     type: action
@@ -43,7 +43,7 @@ nodes:
     text: { key: UserAddress.back }
     emits: NAVIGATE
     in: [tabShown, addressRefused, reviewing, steppingUp, notMade, accountMoved, addressChanged]
-    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:85
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:97
   # What the change before this page load did: a success alert that takes the focus.
   doneNotice:
     type: status
@@ -52,7 +52,7 @@ nodes:
     tone: success
     text: { key: UserAddress.done }
     in: [addressChanged]
-    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:305
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:317
   serviceAccountNotice:
     type: status
     component: Status
@@ -61,7 +61,7 @@ nodes:
     text: { key: UserAddress.serviceAccount }
     when: "kind == 'serviceAccount'"
     in: [tabShown]
-    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:307
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:319
   # The page holds no version of the account: it changes nothing.
   staleNotice:
     type: alert
@@ -71,7 +71,7 @@ nodes:
     text: { key: UserAddress.stale }
     when: "kind == 'person' and version == 'none'"
     in: [tabShown]
-    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:317
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:329
 
   # The address section.
   addressHeading:
@@ -131,7 +131,7 @@ nodes:
     component: Text
     text: { oneOf: [UserAddress.effectPassword, UserAddress.effectContact] }
     in: [reviewing, steppingUp, notMade]
-    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:329
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:341
   changesTable:
     type: list
     component: List
@@ -187,7 +187,7 @@ nodes:
     tone: warning
     text: { key: UserAddress.moved }
     in: [accountMoved]
-    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:310
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:322
   reloadLink:
     type: action
     component: LinkButton
@@ -196,7 +196,7 @@ nodes:
     text: { key: UserAddress.reload }
     emits: RELOAD
     in: [accountMoved]
-    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:314
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:326
 
 rules:
   - id: change-through-the-step-up

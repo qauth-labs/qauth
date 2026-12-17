@@ -4,8 +4,10 @@
 **Date:** 2026-10-10  
 **Authors:** QAuth Team
 
-> Nothing below is built except the developer portal's srvx entry (§6). This record answers the
-> open question of [ADR-018](./018-1-0-scope-and-stability.md): which screens 1.0 ships. It names
+> When this record was accepted, nothing below was built except the developer portal's srvx entry
+> (§6). The ceremony app, the account console and the admin console have been built in part since;
+> the status page of docs.qauth.dev says what ships. This record answers the open question of
+> [ADR-018](./018-1-0-scope-and-stability.md): which screens 1.0 ships. It names
 > the UI surfaces, records seven design choices, lists what each surface contains and sets the bar
 > a screen must meet before it counts as done.
 > [ADR-019](./019-deployment-topology-and-trust-boundaries.md) Decision 5 already fixes how the
@@ -126,7 +128,7 @@ Placement rules that follow from earlier decisions:
 - The CIBA approval page of ADR-014 §14 is a ceremony-app page, because approval happens only on
   QAuth's origin.
 - "The portal" in ADR-014 means the account console. An agent's owner is a human account, and the
-  owner's actions belong to the account API. ADR-019 Decision 5's "Authority Tree dashboard" is a
+  owner's actions belong to the account API. ADR-019 Decision 5's "Authority Tree screens" are a
   section of the account console.
 - The consents page moves from the developer portal to the account console. Consents belong to the
   user, not to a client's developer.

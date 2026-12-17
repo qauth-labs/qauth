@@ -479,7 +479,7 @@ describe('GET /.well-known/jwks.json', () => {
     }
   });
 
-  it('holds no SET key, even for a realm that runs the SSF transmitter (d-1026-09)', async () => {
+  it('holds no SET key, even for a realm that runs the SSF transmitter (#865)', async () => {
     const app = Fastify({ logger: false });
     const jwks = { keys: [{ kty: 'OKP', crv: 'Ed25519', x: 'x', alg: 'EdDSA', kid: 'token' }] };
     const eventKey = { kid: 'event', publicJwk: { kty: 'OKP', crv: 'Ed25519', kid: 'event' } };

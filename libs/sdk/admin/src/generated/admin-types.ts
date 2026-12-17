@@ -455,6 +455,15 @@ export type AdminUserLinkedAccountDeleteRequestInput = Record<string, never> | n
 /** No body, or an empty object. */
 export type AdminUserRecoveryCodesDeleteRequestInput = Record<string, never> | null;
 
+/** No body, or an empty object. */
+export type AdminUserSessionDeleteRequestInput = Record<string, never> | null;
+
+/** No body, or an empty object. */
+export type AdminUserSessionsRevokeAllRequestInput = Record<string, never> | null;
+
+/** No body, or an empty object. */
+export type AdminUserConsentDeleteRequestInput = Record<string, never> | null;
+
 export interface AdminClientPatchInput {
   name?: string | null;
   description?: string | null;
@@ -1962,6 +1971,106 @@ export interface AdminServerInfo {
   switches: AdminDeploymentSwitch[];
   /** The experimental features the deployment turns on, in the registry’s order. */
   experimental: AdminExperimentalFeature[];
+}
+
+/** A client, named by the client display rules: what the server verified comes first (kind, and the verifiedDomain of a cimd or admin_registered client); declaredName is only what the client says of itself, stripped and capped, and is never shown as its identity. */
+export interface AdminUserClient {
+  kind: 'cimd' | 'admin_registered' | 'federation' | 'unverified';
+  verifiedDomain?: {
+    host: string;
+    registrableDomain: string;
+    sharedHosting: boolean;
+  };
+  declaredName?: string;
+  newClient: boolean;
+  /** The client's public OAuth client_id: a URL for a client whose metadata document the server fetched. */
+  client_id: string;
+}
+
+export interface AdminUserSessionClient {
+  kind: 'cimd' | 'admin_registered' | 'federation' | 'unverified';
+  verifiedDomain?: {
+    host: string;
+    registrableDomain: string;
+    sharedHosting: boolean;
+  };
+  declaredName?: string;
+  newClient: boolean;
+  /** The client's public OAuth client_id: a URL for a client whose metadata document the server fetched. */
+  client_id: string;
+  /** When the session first signed the account in to the client. */
+  firstSeenAt: string;
+}
+
+export interface AdminUserSession {
+  /** The session: the sid its ID tokens carry. */
+  sessionId: string;
+  /** browser: a browser's sign-in, held by its session cookie. registration and reset: the logout-only session a registration or a password reset left, which no browser holds and which signs nothing in; it exists so its clients can be told by back-channel logout when it ends. */
+  kind: 'browser' | 'registration' | 'reset';
+  /** When the account authenticated (auth_time). */
+  signedInAt: string;
+  createdAt: string;
+  /** When the session was last used, as stored: a use is written at most once per SESSION_LAST_SEEN_INTERVAL. */
+  lastSeenAt: string;
+  /** When the session ends at the latest. */
+  expiresAt: string;
+  /** How the account authenticated: the amr its ID tokens carry. */
+  methods: string[];
+  /** The assurance level the sign-in reached; null when none was asked for. */
+  assuranceLevel: 'substantial' | 'high' | null;
+  /** The client address of the sign-in. */
+  ipAddress: string | null;
+  /** The User-Agent of the sign-in. */
+  userAgent: string | null;
+  /** The clients the session signed the account in to, oldest first. */
+  clients: AdminUserSessionClient[];
+}
+
+export interface AdminUserConsent {
+  id: string;
+  client: AdminUserClient;
+  /** The scopes the account granted the client. */
+  scopes: string[];
+  /** The scopes granted for each resource (RFC 8707) the consent named, by resource URI. */
+  resourceScopes: {
+    [key: string]: string[];
+  };
+  /** When the consent was last given: a new grant to the same client moves it, and keeps its place in the list. */
+  grantedAt: string;
+}
+
+export interface AdminUserLinkedAccount {
+  /** The credential of the link, which users.linkedAccounts.delete names. */
+  id: string;
+  /** upstream: an identity at an upstream OpenID Connect provider or an AuthMethod plugin. wallet: a wallet binding. */
+  kind: 'upstream' | 'wallet';
+  /** The provider's type, such as oidc_example. */
+  provider: string;
+  /** The provider's name, as the sign-in page shows it; null for a wallet, and for a provider the realm no longer holds. */
+  providerName: string | null;
+  /** Whether it is the account's primary identity: the one that created it. */
+  primary: boolean;
+  disabled: boolean;
+  /** When the account was linked. */
+  createdAt: string;
+}
+
+export interface AdminUserSessionsRevocation {
+  /** How many sessions it ended. Every refresh token and unredeemed authorization code of the account was revoked with them. */
+  endedSessions: number;
+}
+
+/** One account's data: its profile and attributes, its credentials, its invitation and its recovery codes as users.get shows them, its active consents and its linked accounts. It holds no secret value: no password hash, no one-time password secret, no key, no recovery code and no link. */
+export interface AdminUserExport {
+  /** The format of this document, a release candidate until QAuth 1.0.0. */
+  format: 'qauth-user-export/1-rc.0';
+  exportedAt: string;
+  realmId: string;
+  account: AdminUserDetail;
+  /** Newest first. */
+  consents: AdminUserConsent[];
+  /** By id. */
+  linkedAccounts: AdminUserLinkedAccount[];
 }
 
 export interface AdminUserPage {

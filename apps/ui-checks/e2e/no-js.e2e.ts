@@ -1,5 +1,5 @@
 import { test } from '../src/no-js.js';
-import { APPS, CEREMONY } from './targets.js';
+import { APPS, CEREMONY, inLocaleOf } from './targets.js';
 
 // ADR-020 §5 criterion 5: a ceremony page works with JavaScript off. Each ceremony page and state
 // is opened with JavaScript off, and each flow in flows/ is run so; every page they reach must
@@ -8,9 +8,7 @@ import { APPS, CEREMONY } from './targets.js';
 // passkey, the wallet's QR code or a bot challenge) is skipped here; the size suite still
 // measures it.
 for (const target of CEREMONY.noJs) {
-  test.describe(() => {
-    // The context's own locale: a page's Accept-Language header loses to it.
-    if (target.locale !== undefined) test.use({ locale: target.locale });
+  inLocaleOf(target, () => {
     test(`${target.id} (${target.path})`, async ({ noJs }) => {
       await noJs.visit(target.url, target.id);
     });

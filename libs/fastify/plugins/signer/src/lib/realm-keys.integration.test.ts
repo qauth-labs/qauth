@@ -372,7 +372,7 @@ describe('realm key boot integration (real Postgres)', () => {
     ]);
     const id = await realmId();
     const jwks = await app.signer.getJwks('local', id);
-    // The token keys; the event key is published apart (d-1026-09).
+    // The token keys; the event key is published apart (#865).
     expect(jwks.keys.map((key) => key.alg).sort()).toEqual(['EdDSA', 'RS256']);
     for (const key of jwks.keys) expect(key.kid).toEqual(expect.any(String));
     // The cookie and data-at-rest keys work.

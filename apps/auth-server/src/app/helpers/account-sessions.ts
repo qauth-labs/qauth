@@ -4,6 +4,7 @@ import type { FastifyInstance, FastifyRequest } from 'fastify';
 
 import { InvalidCursorError } from './api-request-errors';
 import { endBrowserSessions, revokeBrowserSession } from './browser-session';
+import { clientDisplay } from './client-display';
 import { emitUserEvent } from './user-events';
 
 /**
@@ -64,7 +65,11 @@ export interface AccountSession {
   readonly lastSeenAt: number;
   readonly userAgent: string | null;
   readonly ipAddress: string | null;
-  /** The names of the clients it signed in to, oldest first. */
+  /**
+   * The clients it signed in to, oldest first, each named by the client
+   * display rules (#900, #699): never the name a client declared as if the
+   * server verified it.
+   */
   readonly clients: readonly string[];
 }
 
@@ -103,6 +108,7 @@ export async function pageAccountSessions(
     if (error instanceof InvalidSessionCursorError) throw new InvalidCursorError();
     throw error;
   }
+  const named = await shownClientNames(fastify, owner.realmId, listed.items);
   return {
     items: listed.items.map((item) => ({
       sid: item.sid,
@@ -112,10 +118,67 @@ export async function pageAccountSessions(
       lastSeenAt: item.lastSeenAt,
       userAgent: item.userAgent,
       ipAddress: item.ipAddress,
-      clients: item.clients.map((client) => client.name),
+      clients: item.clients.map((client) => named.get(client.oauthClientId) ?? client.name),
     })),
     nextCursor: listed.nextCursor,
   };
+}
+
+/**
+ * How a session's client is named where the person reads it: the host the
+ * server verified, or "An unverified app", with the name it declared only as
+ * what it calls itself (#900, ADR-019 Decision 6).
+ */
+export function shownClientName(display: ReturnType<typeof clientDisplay>): string {
+  if (display.verifiedDomain) return display.verifiedDomain.host;
+  return display.declaredName === undefined
+    ? 'An unverified app'
+    : `An unverified app that calls itself “${display.declaredName}”`;
+}
+
+type ListedItem = Awaited<
+  ReturnType<FastifyInstance['sessionService']['listLiveForUser']>
+>['items'][number];
+
+/** The clients a page of sessions served, by their row id, named by the display rules. */
+async function shownClientNames(
+  fastify: FastifyInstance,
+  realmId: string,
+  items: readonly ListedItem[]
+): Promise<ReadonlyMap<string, string>> {
+  const served = new Map<string, ListedItem['clients'][number]>();
+  for (const item of items) {
+    for (const client of item.clients) served.set(client.oauthClientId, client);
+  }
+  const named = new Map<string, string>();
+  // One read per client, not per session: a page's sessions share a few.
+  for (const [id, record] of served) {
+    const client = await fastify.repositories.oauthClients.findById(realmId, id);
+    named.set(
+      id,
+      shownClientName(
+        clientDisplay(
+          client === undefined
+            ? // Deleted since: what the session's record named of it, verified by nothing.
+              {
+                clientId: record.clientId,
+                name: record.name,
+                metadata: null,
+                dynamicRegisteredAt: null,
+              }
+            : {
+                clientId: client.clientId,
+                name: client.name,
+                metadata: client.metadata as Record<string, unknown> | null,
+                dynamicRegisteredAt: client.dynamicRegisteredAt,
+                provisionedByOperator: client.provisionedByOperator,
+                verifiedDomain: client.verifiedDomain,
+              }
+        )
+      )
+    );
+  }
+  return named;
 }
 
 /** The `user.signed_out` event of a sign-out, as the owner's call records it. */

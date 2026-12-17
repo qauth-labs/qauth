@@ -12,7 +12,7 @@ import {
   PROVIDER_HOSTS,
   standInProviders,
 } from '../src/hosted-challenge.js';
-import { CEREMONY, TARGETS } from './targets.js';
+import { CEREMONY, inLocaleOf, TARGETS } from './targets.js';
 
 // #618, ADR-019 Decision 5: every ceremony page and state, served under the reference proxy's
 // policy (the app's front sends the one deploy/reference/proxy sets on /ui/), with JavaScript
@@ -20,9 +20,7 @@ import { CEREMONY, TARGETS } from './targets.js';
 // script error, while the page loads and while its dark mode switch, where it shows one, is
 // pressed there and back. Unlike the size suite, the policy is enforced, not bypassed.
 for (const target of CEREMONY.size) {
-  test.describe(() => {
-    // The context's own locale: a page's Accept-Language header loses to it.
-    if (target.locale !== undefined) test.use({ locale: target.locale });
+  inLocaleOf(target, () => {
     test(`${target.id} (${target.path})`, async ({ page }) => {
       const policy = await watchPolicy(page);
       const response = await page.goto(target.url, { waitUntil: 'networkidle' });
@@ -1974,6 +1972,104 @@ test.describe('the admin console’s credentials tab', () => {
     );
     await expect(page.locator('[data-credential="totp"]')).toHaveCount(0);
     await expect(page.locator('[data-credential="password"]')).toHaveCount(1);
+
+    const violations = await policy.read();
+    expect(violations, describeViolations(violations)).toEqual([]);
+  });
+});
+
+// #699: an account's Sessions, Consents and Linked accounts tabs and its export, end to end with
+// JavaScript on, under the console's own policy, on Acme: an operator-realm admin opens the tabs of
+// Christine Darden, Acme's account that no registered page shows, revokes her consent to the
+// Notes app (the confirmation, then the diff of the revocation, a write, which runs at once
+// with no step-up), and downloads her data from the overview: a JSON file of the account, its
+// consents and its linked accounts, which holds no secret. The page loads again on the Consents
+// tab after the revocation, says the consent was revoked, and lists it no more.
+const CONSOLE_CONSENTS = TARGETS.find((target) => target.id === 'admin-console/user-consents');
+const CHRISTINE_CONSENT_ID = 'e4000000-0000-4000-8000-000000000013';
+const CHRISTINE_OTHER_CONSENT_ID = 'e4000000-0000-4000-8000-000000000014';
+
+test.describe('the admin console’s account data tabs', () => {
+  test.skip(CONSOLE_CONSENTS === undefined, 'the admin console is not among the apps checked');
+  const consents = CONSOLE_CONSENTS as NonNullable<typeof CONSOLE_CONSENTS>;
+
+  test('opens the tabs, revokes a consent and exports the data', async ({ page }) => {
+    const origin = new URL(consents.url).origin;
+    expect((await page.request.post(`${origin}/__checks/sign-in`)).status()).toBe(204);
+    const policy = await watchPolicy(page);
+    await page.goto(`${origin}/users/${CHRISTINE_USER_ID}?realm=${ACME_REALM_ID}&tab=sessions`, {
+      waitUntil: 'networkidle',
+    });
+    await expect(page.getByRole('heading', { level: 1, name: 'Christine Darden' })).toBeVisible();
+    await expect(page.getByRole('link', { name: 'Sessions', exact: true })).toHaveAttribute(
+      'aria-current',
+      'page'
+    );
+    await expect(page.locator('[data-session]')).toHaveCount(1);
+    await expect(page.getByRole('button', { name: 'Sign out everywhere' })).toBeVisible();
+
+    // The Linked accounts tab: she has none.
+    await Promise.all([
+      page.waitForURL(/[?&]tab=linked-accounts/),
+      page.getByRole('link', { name: 'Linked accounts', exact: true }).click(),
+    ]);
+    await page.waitForLoadState('networkidle');
+    await expect(page.getByText('The account has no linked account.')).toBeVisible();
+
+    // The Consents tab: two consents, each app named by what the server verified.
+    await Promise.all([
+      page.waitForURL(/[?&]tab=consents/),
+      page.getByRole('link', { name: 'Consents', exact: true }).click(),
+    ]);
+    await page.waitForLoadState('networkidle');
+    await expect(page.locator('[data-consent]')).toHaveCount(2);
+
+    // The confirmation first: nothing is sent yet.
+    await page.getByRole('button', { name: 'Revoke the consent to notes.example.com' }).click();
+    const confirm = page.getByRole('alertdialog', { name: 'Revoke this consent?' });
+    await expect(confirm).toContainText('asks the person for consent again');
+    await confirm.getByRole('button', { name: 'Revoke consent', exact: true }).click();
+
+    // The diff: the consent, to none, tightening, a write.
+    const diff = page.getByRole('table', { name: 'The changes this save makes' });
+    const row = diff.locator('tr[data-path="consent"]');
+    await expect(row).toContainText('notes.example.com');
+    await expect(row).toHaveAttribute('data-direction', 'tightening');
+    await expect(row).toHaveAttribute('data-class', 'write');
+
+    // Saved at once: no step-up dialog, and the page loads again on the Consents tab.
+    await Promise.all([
+      page.waitForURL(/[?&]done=consent-revoked/),
+      page.getByRole('button', { name: 'Save changes' }).click(),
+    ]);
+    await page.waitForLoadState('networkidle');
+    await expect(page.locator('[data-outcome]')).toContainText('The consent was revoked.');
+    await expect(page.locator(`[data-consent="${CHRISTINE_CONSENT_ID}"]`)).toHaveCount(0);
+    await expect(page.locator(`[data-consent="${CHRISTINE_OTHER_CONSENT_ID}"]`)).toHaveCount(1);
+
+    // The export, from the overview: a file of her data, without the revoked consent.
+    await Promise.all([
+      page.waitForURL((url) => !url.search.includes('tab=')),
+      page
+        .getByRole('navigation', { name: 'The account' })
+        .getByRole('link', { name: 'Overview', exact: true })
+        .click(),
+    ]);
+    await page.waitForLoadState('networkidle');
+    const [file] = await Promise.all([
+      page.waitForEvent('download'),
+      page.getByRole('link', { name: 'Download the data (JSON)' }).click(),
+    ]);
+    expect(file.suggestedFilename()).toBe(`qauth-user-${CHRISTINE_USER_ID}.json`);
+    const text = await downloaded(file);
+    expect(JSON.parse(text)).toMatchObject({
+      format: 'qauth-user-export/1-rc.0',
+      realmId: ACME_REALM_ID,
+      account: { id: CHRISTINE_USER_ID, firstName: 'Christine' },
+      consents: [{ id: CHRISTINE_OTHER_CONSENT_ID }],
+      linkedAccounts: [],
+    });
+    expect(text).not.toMatch(/password_?hash|credential_?data|"secret"/i);
 
     const violations = await policy.read();
     expect(violations, describeViolations(violations)).toEqual([]);

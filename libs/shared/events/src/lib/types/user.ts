@@ -308,11 +308,13 @@ export const userEnabled = defineEventType({
   ssf: { event: RISC_ACCOUNT_ENABLED },
 });
 
-/** Why an operator's or an admin's action ended a session (#893, #681). The set may grow. */
+/** Why an operator's or an admin's action ended a session (#893, #681, #699). The set may grow. */
 export const SESSION_REVOCATION_REASONS = [
   'account_disabled',
   'account_deleted',
   'credentials_removed',
+  'admin_revoked',
+  'admin_signed_out',
 ] as const;
 
 /**
@@ -320,14 +322,15 @@ export const SESSION_REVOCATION_REASONS = [
  * ended (#893), recorded in the transaction that ended it, so a receiver
  * that acts per session learns of each: the disablement of the account by
  * the operator tool, beside its `user.disabled`, and an admin's deletion of
- * the account (#681), beside its `user.deleted`.
+ * the account (#681), beside its `user.deleted`, and an admin's end of one
+ * session of the account or of every one (#699).
  */
 export const userSessionRevoked = defineEventType({
   name: 'user.session_revoked',
   version: 1,
   rc: 0,
   description:
-    "An operator's or an admin's action on an account ended one of its sessions, not the person's own sign-out: the operator tool disabled the account, an admin deleted it, or an admin removed credentials of an admin's account, and ended each session it held, a sign-up's or a reset's logout-only session included. One event per session ended, in the transaction that ended it.",
+    "An operator's or an admin's action on an account ended one of its sessions, not the person's own sign-out: the operator tool disabled the account, an admin deleted it, or an admin removed credentials of an admin's account, and ended each session it held, a sign-up's or a reset's logout-only session included; or an admin ended one session of the account, or signed it out everywhere. One event per session ended, in the transaction that ended it.",
   category: 'admin',
   severity: 'info',
   since: 'v0.2.4',
@@ -335,7 +338,7 @@ export const userSessionRevoked = defineEventType({
   data: z.strictObject({
     sid: recordId('The session that ended: the `sid` its ID tokens carry (#549).'),
     reason: extensibleEnum(SESSION_REVOCATION_REASONS).describe(
-      '`account_disabled`: the account was disabled. `account_deleted`: an admin deleted the account. `credentials_removed`: an admin removed credentials of the account (#1320). The set may grow in a minor release.'
+      '`account_disabled`: the account was disabled. `account_deleted`: an admin deleted the account. `credentials_removed`: an admin removed credentials of the account (#1320). `admin_revoked`: an admin ended this one session (#699). `admin_signed_out`: an admin signed the account out everywhere, ending every session it held (#699). The set may grow in a minor release.'
     ),
   }),
   security: true,
@@ -354,6 +357,12 @@ export const userSessionRevoked = defineEventType({
           },
           credentials_removed: {
             en: 'An admin removed credentials of the account; every session it held was revoked.',
+          },
+          admin_revoked: {
+            en: 'An admin revoked this session.',
+          },
+          admin_signed_out: {
+            en: 'An admin signed the account out everywhere; every session it held was revoked.',
           },
         },
       },
@@ -402,7 +411,7 @@ export const userUnclaimedEnded = defineEventType({
     'Someone proved the mailbox of an address in a registration or a password reset on the hosted pages, and the unclaimed account that held the address was ended: an account its password created, whose address nobody had proved and that no operator had verified. The account and everything keyed to it are gone, its credentials of every kind, recovery codes, consents, refresh tokens and sessions, and the clients and API keys it owned as a developer, each with a `client.deleted`; each client a session had signed in to with a registered `backchannel_logout_uri` was queued a logout token. The owner of the address had set a new password, which passed the realm’s policy, before the account was ended; the new account is then created under `successor`, with a `user.registered`, and a registration abandoned before the password ends nothing. The actor is the person who proved the mailbox, named by `successor`; the subject is the ended account.',
   category: 'user',
   severity: 'warning',
-  since: 'v0.3.0',
+  since: 'v0.3.1',
   subject: 'user',
   data: z.strictObject({
     successor: recordId(
