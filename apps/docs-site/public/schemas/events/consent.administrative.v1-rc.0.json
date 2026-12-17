@@ -177,9 +177,10 @@
         },
         "path": {
           "type": "string",
-          "description": "The endpoint that skipped the screen: `/oauth/authorize`. The set may grow in a minor release.",
+          "description": "The endpoint that skipped the screen: `/oauth/authorize`, or `/oauth/authorize-challenge`, which shows none. The set may grow in a minor release.",
           "x-extensible-enum": [
-            "/oauth/authorize"
+            "/oauth/authorize",
+            "/oauth/authorize-challenge"
           ]
         }
       },

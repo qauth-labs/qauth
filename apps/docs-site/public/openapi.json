@@ -11435,7 +11435,7 @@
           "OAuth",
           "First-party login"
         ],
-        "description": "Experimental (ADR-017): the authorization challenge endpoint of OAuth 2.0 for First-Party Applications, for an operator-flagged native_backend client, server to server. Every request carries client authentication; a private_key_jwt assertion lives at most 60 seconds, carries iat and names the end user's address in qauth_end_user_ip. Until the endpoint drives the sign-in engine, every request that passes its checks is answered 403 redirect_to_web. Registered only while FIRST_PARTY_LOGIN_ENABLED is on.",
+        "description": "Experimental (ADR-017): the authorization challenge endpoint of OAuth 2.0 for First-Party Applications, for an operator-flagged native_backend client, server to server. Every request carries client authentication; a private_key_jwt assertion lives at most 60 seconds, carries iat and names the end user's address in qauth_end_user_ip. Round 0 carries the authorization request and the steps the client can render (interaction_types_supported), and may answer the first step eagerly; each later round presents the auth_session of the round before and answers the step it offered. The answer is 200 with authorization_code, 403 insufficient_authorization with the next step and a new auth_session, 403 redirect_to_web for what only a browser can do, 429 with Retry-After for a throttle, or an OAuth error. Registered only while FIRST_PARTY_LOGIN_ENABLED is on.",
         "requestBody": {
           "required": true,
           "content": {
@@ -11463,13 +11463,77 @@
                     "minLength": 1,
                     "maxLength": 8192
                   },
+                  "response_type": {
+                    "description": "Round 0: `code`; any other value is answered `unsupported_response_type`.",
+                    "type": "string",
+                    "maxLength": 64
+                  },
+                  "code_challenge": {
+                    "description": "Round 0: RFC 7636 §4.2, with `code_challenge_method=S256`. Required unless an operator set `pkce_required: false` for the client.",
+                    "type": "string",
+                    "minLength": 43,
+                    "maxLength": 128,
+                    "pattern": "^[A-Za-z0-9._~-]+$"
+                  },
+                  "code_challenge_method": {
+                    "description": "Round 0: `S256`, beside `code_challenge`.",
+                    "type": "string",
+                    "maxLength": 16
+                  },
+                  "scope": {
+                    "description": "Round 0: as at /oauth/authorize. A dangerous scope, which the administrative consent never covers, is answered `redirect_to_web`.",
+                    "type": "string",
+                    "maxLength": 2048
+                  },
+                  "resource": {
+                    "description": "Round 0: an RFC 8707 resource indicator, as at /oauth/authorize.",
+                    "type": "string",
+                    "maxLength": 2048,
+                    "format": "uri"
+                  },
+                  "nonce": {
+                    "description": "Round 0: OIDC Core §3.1.2.1, bound to the code for the ID token.",
+                    "type": "string",
+                    "maxLength": 2048
+                  },
+                  "state": {
+                    "description": "Round 0: accepted and bound to the code; never echoed, as the endpoint never redirects.",
+                    "type": "string",
+                    "maxLength": 2048
+                  },
+                  "login_hint": {
+                    "description": "The identifier: an email address, at most 254 bytes in UTF-8, normalised. On round 0 it is the identifier answer; on a later round, the identifier step’s.",
+                    "type": "string",
+                    "maxLength": 254
+                  },
+                  "max_age": {
+                    "description": "Round 0: every sign-in here is a fresh one. Rules out registration and reset, which are answered `redirect_to_web`.",
+                    "type": "string",
+                    "pattern": "^\\d{1,9}$"
+                  },
+                  "acr_values": {
+                    "description": "Round 0: refused with `unmet_authentication_requirements` (RFC 9470 §5).",
+                    "type": "string",
+                    "maxLength": 2048
+                  },
+                  "redirect_uri": {
+                    "description": "Round 0: optional; one the client registered, for the browser leg a `redirect_to_web` continues on.",
+                    "type": "string",
+                    "maxLength": 2048,
+                    "format": "uri"
+                  },
+                  "interaction_types_supported": {
+                    "description": "Round 0: the step URNs the client can render, comma-separated, at most 1024 bytes and 16 entries; unknown URNs are ignored. Absent, the request is answered `redirect_to_web`.",
+                    "type": "string",
+                    "maxLength": 1024
+                  },
                   "prompt": {
-                    "description": "`create` starts registration (OpenID Connect Prompt Create 1.0), a flow the client must list.",
+                    "description": "Round 0: `create` starts registration (OpenID Connect Prompt Create 1.0), a flow the client must list; `login` rules out registration and reset; `consent` is answered `redirect_to_web`, `none` `login_required`.",
                     "type": "string",
                     "maxLength": 256
                   },
                   "qauth_interaction_type": {
-                    "description": "The step this request answers or selects. `urn:qauth:ia:password_reset:v1-rc.0` starts the reset flow, which the client must list.",
+                    "description": "The step this request answers or selects; required on a later round when the last answer offered several. On round 0 an eager answer to a step the client listed, or `urn:qauth:ia:password_reset:v1-rc.0`, which starts the reset flow, a flow the client must list.",
                     "type": "string",
                     "maxLength": 256
                   },
