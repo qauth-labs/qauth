@@ -51,13 +51,14 @@ export function firstPartyBackendPeers(
   return { list: createPeerAddressList(config.FIRST_PARTY_BACKEND_PEERS), max };
 }
 
-/** The parts of a route's `rateLimit` the cap replaces for a listed address. */
-export interface RouteRateLimit {
+/**
+ * The parts of a route's `rateLimit` the cap replaces for a listed address:
+ * its key function, its cap and its window, in milliseconds.
+ */
+export type RouteRateLimit = Required<Pick<RateLimitOptions, 'keyGenerator'>> & {
   readonly max: number | ((request: FastifyRequest, key: string) => number);
-  /** The window, in milliseconds. */
   readonly timeWindow: number;
-  readonly keyGenerator: (request: FastifyRequest) => string;
-}
+};
 
 /**
  * Whether a request comes from a listed backend: its client address,
@@ -97,11 +98,12 @@ export function withFirstPartyBackendPeerCap(
 ): RateLimitOptions {
   if (peers === undefined) return route;
   const routeMax = route.max;
+  const routeKey = route.keyGenerator;
+  /** A listed backend's own bucket, or the route's key for any other request. */
+  const firstPartyBackendPeerAwareKey = (request: FastifyRequest) =>
+    isFirstPartyBackendPeer(request, peers) ? firstPartyBackendPeerKey(request) : routeKey(request);
   return {
-    keyGenerator: (request) =>
-      isFirstPartyBackendPeer(request, peers)
-        ? firstPartyBackendPeerKey(request)
-        : route.keyGenerator(request),
+    keyGenerator: firstPartyBackendPeerAwareKey,
     max: (request: FastifyRequest, key: string): number => {
       if (isFirstPartyBackendPeer(request, peers)) return peers.max;
       return typeof routeMax === 'number' ? routeMax : routeMax(request, key);
