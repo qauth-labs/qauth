@@ -272,7 +272,15 @@ type RequestRefusalReason =
   | 'client_authentication_failed'
   | EndUserIpRefusal
   | 'frozen_parameter'
+  | 'unsupported_parameter'
   | 'session_store_unavailable';
+
+/**
+ * Authorization-request parameters the endpoint cannot honour: `dpop_jkt`
+ * until it binds codes to a DPoP key (F3), and a request object, by value or
+ * by reference, which it does not read.
+ */
+const UNSUPPORTED_PARAMETERS = ['dpop_jkt', 'request', 'request_uri'] as const;
 
 /** Why the first-party gate refuses an authenticated client. */
 type ClientRefusalReason = 'cimd_client' | FirstPartyGateRefusal;
@@ -645,9 +653,18 @@ export default async function (fastify: FastifyInstance) {
         });
       }
 
-      // 6. A later round carries no authorization-request parameter
-      //    (ADR-017 Decision 3): refused before its handle is taken, so the
-      //    transaction stays live.
+      // 6. No parameter the endpoint cannot honour, on any round: a client
+      //    must not believe its code bound to a DPoP key, or its request
+      //    taken from a request object, when it is not (ADR-017 Decision 3).
+      //    Then a later round carries no authorization-request parameter:
+      //    both refused before its handle is taken, so the transaction stays
+      //    live.
+      if (UNSUPPORTED_PARAMETERS.some((name) => body[name] !== undefined)) {
+        return refuseRequest(request, realm, 'unsupported_parameter', new InvalidRequestError(), {
+          clientId: client.clientId,
+          endUserIp: endUser.ip,
+        });
+      }
       if (body.auth_session !== undefined && frozenParametersIn(body).length > 0) {
         return refuseRequest(request, realm, 'frozen_parameter', new InvalidRequestError(), {
           clientId: client.clientId,

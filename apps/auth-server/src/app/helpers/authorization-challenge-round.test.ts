@@ -348,23 +348,23 @@ describe('round 0', () => {
     expect((await take(fastify, answer.body['auth_session'])).failures).toEqual({ [PASSWORD]: 1 });
   });
 
-  it('refuses an eager answer to a step the client did not list, before the engine', async () => {
+  it('ignores an eager answer to a step the client did not list (ADR-017 Decision 4)', async () => {
     const fastify = stub();
-    const { engines, advance } = fakeEngines(() => stepResult(offer('password')));
+    const { engines, advance } = fakeEngines(() => stepResult(offer('password_reset')));
 
     const answer = await round(fastify, engines, {
       ...ROUND_0,
-      interaction_types_supported: EMAIL_CODE,
+      interaction_types_supported: PASSWORD_RESET,
+      login_hint: 'alice@example.com',
       qauth_interaction_type: PASSWORD,
       password: 'x',
     });
 
-    expect(answer).toMatchObject({ status: 400, body: { error: 'invalid_request' } });
-    expectWire(answer);
-    expect(advance).not.toHaveBeenCalled();
-    expect(lastEvent('urn:qauth:event:authorize_challenge.request_rejected:v1-rc.0')).toMatchObject(
-      { reason: 'answer_not_offered' }
+    expect(advance).toHaveBeenCalledWith(null, null, expect.anything());
+    expect(lastEvent('urn:qauth:event:authorize_challenge.request_rejected:v1-rc.0')).toBe(
+      undefined
     );
+    expectWire(answer);
   });
 
   it('starts a reset with its marker and a registration with prompt=create', async () => {
@@ -528,6 +528,59 @@ describe('the other outcomes', () => {
     expect(answer).toMatchObject({ status, body: { error } });
     expectWire(answer);
     if (status === 503) expect(answer.retryAfter).toBe(5);
+  });
+
+  it('audits an answer that named another account as subject_mismatch', async () => {
+    const fastify = stub();
+    const { engines } = fakeEngines(
+      () =>
+        ({
+          kind: 'refused',
+          reason: 'transaction_ended',
+          transaction: null,
+          cause: 'subject_mismatch',
+        }) as RoundResult
+    );
+
+    const answer = await round(fastify, engines, ROUND_0);
+
+    expect(answer).toMatchObject({ status: 400, body: { error: 'invalid_session' } });
+    expect(lastEvent('urn:qauth:event:authorize_challenge.session_rejected:v1-rc.0')).toMatchObject(
+      { reason: 'subject_mismatch' }
+    );
+  });
+
+  it('issues no sign-in code to a client whose flows do not list login', async () => {
+    const fastify = stub();
+    const { engines } = fakeEngines(
+      () =>
+        ({
+          kind: 'complete',
+          transaction: null,
+          signIn: { subject: USER, amr: ['pwd'], authTime: Date.now() },
+        }) as RoundResult
+    );
+    const registrar = {
+      ...CLIENT,
+      firstPartyPolicy: { flows: ['register'] },
+    } as unknown as ChallengeClient;
+
+    const answer = await createChallengeRounds(fastify, { engines }).run(request, {
+      realm: REALM,
+      client: registrar,
+      body: { ...ROUND_0, prompt: 'create' },
+      endUserIp: END_USER_IP,
+      peerIp: '198.51.100.7',
+      environment: 'production',
+      receivedAt: Date.now(),
+      taken: null,
+    });
+
+    expect(answer).toMatchObject({ status: 400, body: { error: 'unauthorized_client' } });
+    expect(mintMock).not.toHaveBeenCalled();
+    expect(lastEvent('urn:qauth:event:authorize_challenge.client_rejected:v1-rc.0')).toMatchObject(
+      { reason: 'flow_not_allowed', flow: 'login' }
+    );
   });
 
   it('mints a registration code with a logout-only session and no amr or auth_time', async () => {

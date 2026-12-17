@@ -155,13 +155,14 @@
         },
         "reason": {
           "type": "string",
-          "description": "`cimd_client`, `client_disabled`, `not_first_party`, `profile_not_native_backend`, `authorization_code_grant_missing`, `flow_not_allowed`, `registration_not_allowed` or `reset_not_allowed`. The set may grow in a minor release.",
+          "description": "`cimd_client`, `client_disabled`, `not_first_party`, `profile_not_native_backend`, `authorization_code_grant_missing`, `code_response_type_missing`, `flow_not_allowed`, `registration_not_allowed` or `reset_not_allowed`. The set may grow in a minor release.",
           "x-extensible-enum": [
             "cimd_client",
             "client_disabled",
             "not_first_party",
             "profile_not_native_backend",
             "authorization_code_grant_missing",
+            "code_response_type_missing",
             "flow_not_allowed",
             "registration_not_allowed",
             "reset_not_allowed"

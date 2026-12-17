@@ -56,7 +56,7 @@ import { mintAuthorizationCode } from './authorization-code';
 import { isAgentClient } from './client-kind';
 import { resolveIssuerIdentifier } from './discovery';
 import type { Environment } from './environment-policy';
-import { firstPartyGateRefusal } from './first-party-gate';
+import { firstPartyFlowAllowed, firstPartyGateRefusal } from './first-party-gate';
 import {
   createInteractionEngines,
   type InteractionEngines,
@@ -104,8 +104,10 @@ import { emitUserEvent } from './user-events';
  * - the request checks' refusals, with their own codes; a registration or a
  *   reset the realm or the client no longer allows: 400 `unauthorized_client`.
  *
- * Every refusal after round 0 ends the transaction, whose handle the round
- * spent: only the answers that carry a new `auth_session` keep it.
+ * Every refusal of a round that took its handle ends the transaction: only
+ * the answers that carry a new `auth_session` keep it. What the route refuses
+ * before the take (client authentication, the gate, the end user's address,
+ * a frozen or unsupported parameter) leaves it live.
  */
 
 /** The step that selects the reset path (ADR-017 Decision 8). */
@@ -391,12 +393,11 @@ export function createChallengeRounds(
           ...(flow === 'login' ? {} : { flow }),
         };
         // The reset marker selects the path; any other step is an eager
-        // answer, to a step the client listed (ADR-017 Decision 3). With no
-        // listing, the request checks send the app to a browser.
-        if (answered !== undefined && flow !== 'reset') {
-          if (listed !== undefined && !isFipaServedStep(listing, answered)) {
-            return refuseRequest(400, 'invalid_request', 'answer_not_offered');
-          }
+        // answer (ADR-017 Decision 4). One to a step the client did not list
+        // is ignored, unverified and uncounted, as the engine ignores one to
+        // a step it would not ask next. With no listing, the request checks
+        // send the app to a browser.
+        if (answered !== undefined && flow !== 'reset' && isFipaServedStep(listing, answered)) {
           roundAnswer = { step: answered, fields: body, encoding: 'form' };
         }
       } else {
@@ -509,6 +510,12 @@ export function createChallengeRounds(
           if (checked?.kind !== 'passed') {
             throw new Error('a sign-in completed without its request checks');
           }
+          // A registration on an address that has an account signs it in:
+          // a sign-in code only for a client whose `flows` list `login`
+          // (ADR-017 Decision 2).
+          if (signedInOf(result.signIn) !== null && !firstPartyFlowAllowed(client, 'login')) {
+            return refuseClient('flow_not_allowed', 'login');
+          }
           if (taken !== null) {
             let completed: boolean;
             try {
@@ -559,7 +566,10 @@ export function createChallengeRounds(
         case 'refused':
           switch (result.reason) {
             case 'transaction_ended':
-              return refuseSession('transaction_ended');
+              // An answer that named another account (ADR-017 Decision 4).
+              return refuseSession(
+                result.cause === 'subject_mismatch' ? 'subject_mismatch' : 'transaction_ended'
+              );
             case 'throttled':
               return throttle(result.retryAfterSeconds, result.transaction);
             case 'unavailable':

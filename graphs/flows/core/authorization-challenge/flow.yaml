@@ -89,6 +89,12 @@ context:
     say:
       initial: 'round 0: the request carries no auth_session'
       later: 'a later round: it carries the auth_session of the round before'
+  parameters:
+    values: [supported, unsupported]
+    initial: any
+    say:
+      supported: 'the request carries no parameter the endpoint cannot honour'
+      unsupported: 'it carries dpop_jkt, request or request_uri'
   frozen:
     values: [absent, present]
     initial: any
@@ -110,8 +116,8 @@ context:
     values: [listed, unlisted, unnamed]
     initial: any
     say:
-      listed: 'the step the round answers is one the last answer offered and the client listed, or none at round 0'
-      unlisted: 'qauth_interaction_type names a step the client did not list or the last answer did not offer'
+      listed: 'the step a later round answers is one the last answer offered; round 0 answers any step, or none'
+      unlisted: "a later round's qauth_interaction_type names a step the last answer did not offer"
       unnamed: 'a later round names no step while the last answer offered several'
   limits:
     values: [pass, throttled, down]
@@ -178,6 +184,12 @@ context:
     say:
       within: 'the refused step is within its failure budget'
       spent: 'this failure spends it'
+  signInListed:
+    values: [yes, no]
+    initial: any
+    say:
+      yes: "the round signs nobody in, or the client's flows list login"
+      no: "a registration found the address's account and signs it in, and the client's flows do not list login"
 
 guards:
   initialRound: "round == 'initial'"
@@ -212,6 +224,7 @@ main:
     flowListed: yes
     address: usable
     round: initial
+    parameters: supported
     frozen: absent
     handle: live
     answer: listed
@@ -315,6 +328,19 @@ states:
       - guard: "address == 'notPublic'"
         target: invalid_request.end_user_ip_not_public
         say: 'no end user connects from it'
+      - target: checkingParameters
+        say: 'the address is usable'
+
+  checkingParameters:
+    title: Refuse a parameter the endpoint cannot honour
+    description: >-
+      dpop_jkt until the endpoint binds codes to a DPoP key (F3), and a request object by value or by reference,
+      which it does not read: no client may believe its code bound, or its request read, when it is not. Refused on
+      any round before a handle is taken, so a transaction stays live.
+    always:
+      - guard: "parameters == 'unsupported'"
+        target: invalid_request.unsupported_parameter
+        say: 'dpop_jkt, request or request_uri'
       - guard: initialRound
         target: readingEagerAnswer
         say: 'round 0: the authorization request comes next'
@@ -325,14 +351,12 @@ states:
     title: Hold an eager answer to the steps the client listed
     description: >-
       Round 0 may answer the step it expects next (the eager password: login_hint, password and
-      qauth_interaction_type), so the happy path takes two calls. The step it names must be one the client listed in
-      interaction_types_supported; the engine verifies the answer only if that step is the one it asks for next.
+      qauth_interaction_type), so the happy path takes two calls (ADR-017 Decision 4). An answer to a step the client
+      did not list in interaction_types_supported is ignored, unverified and uncounted; the engine verifies one to a
+      listed step only if that step is the one it asks for next, and ignores it otherwise.
     always:
-      - guard: "answer != 'listed'"
-        target: invalid_request.answer_not_offered
-        say: 'qauth_interaction_type names a step the client did not list'
       - target: limiting
-        say: 'no answer, or an answer to a listed step'
+        say: 'an answer to a listed step is held; any other is ignored'
 
   checkingFrozen:
     title: Refuse an authorization-request parameter on a later round
@@ -606,6 +630,9 @@ states:
   completing:
     title: End the transaction for its code
     always:
+      - guard: "signInListed == 'no'"
+        target: unauthorized_client.sign_in_not_allowed
+        say: "a registration signed an existing account in, and the client's flows do not list login"
       - guard: initialRound
         target: minting
         say: 'an eager round 0 holds no transaction'
@@ -873,6 +900,13 @@ states:
       status: 400
       body: { error: invalid_request, iss: "the realm's issuer" }
 
+  invalid_request.unsupported_parameter:
+    type: final
+    title: Refuse a parameter the endpoint cannot honour; a transaction stays live
+    response:
+      status: 400
+      body: { error: invalid_request, iss: "the realm's issuer" }
+
   invalid_request.frozen_parameter:
     type: final
     title: Refuse an authorization-request parameter on a later round; the transaction stays live
@@ -1016,6 +1050,13 @@ states:
   unauthorized_client.flow_not_allowed:
     type: final
     title: Refuse a flow the client does not list
+    response:
+      status: 400
+      body: { error: unauthorized_client, iss: "the realm's issuer" }
+
+  unauthorized_client.sign_in_not_allowed:
+    type: final
+    title: Issue no sign-in code to a client whose flows do not list login
     response:
       status: 400
       body: { error: unauthorized_client, iss: "the realm's issuer" }

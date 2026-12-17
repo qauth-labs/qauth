@@ -72,9 +72,12 @@ In this order:
    The signature proves which backend asserted the value, not that it is right:
    the backend derives it from its own peer address or a proxy chain it
    operates. QAuth never reads a forwarded header for it.
-5. **The frozen request.** A request that presents an `auth_session` may not
-   carry a parameter of the authorization request (below): the request is
-   `400 invalid_request`, and the sign-in goes on with the same handle.
+5. **The frozen request.** No request may carry `dpop_jkt`, `request` or
+   `request_uri`: the endpoint does not bind codes to a DPoP key yet, nor
+   read a request object, so no client believes it does. A request that
+   presents an `auth_session` may not carry a parameter of the authorization
+   request (below) either. Both are `400 invalid_request`, and the sign-in
+   goes on with the same handle.
 6. **The `auth_session`**, when the request presents one: see below.
 7. **The round itself**: the sign-in engine's limits first, then the
    authorization request's checks, then the step. A throttled round is `429`,
@@ -92,7 +95,7 @@ of the sign-in:
 | `code_challenge`, `code_challenge_method` | required, `S256`, unless the client's operator set `pkce_required: false`; one without the other is `400 invalid_request`                                                                     |
 | `scope`, `resource`, `nonce`              | as at `/oauth/authorize`; a scope the client may not have is dropped, an agent-mode scope is `400 invalid_scope`, a resource the client may not be issued a token for is `400 invalid_target` |
 | `state`                                   | accepted and bounded, never sent back: the endpoint never redirects                                                                                                                           |
-| `login_hint`                              | the user's email address, at most 254 characters, normalised; anything else is `400 invalid_request`                                                                                          |
+| `login_hint`                              | the user's email address, at most 254 bytes, normalised; anything else is `400 invalid_request`                                                                                               |
 | `max_age`, `prompt=login`                 | every sign-in here is a fresh one, so both are met; a registration or a reset under either is sent to the browser                                                                             |
 | `prompt`                                  | `create` starts a registration; `consent` is sent to the browser; `none` alone is `400 login_required`; any other value, or `none` beside another, is `400 invalid_request`                   |
 | `acr_values`                              | `400 unmet_authentication_requirements`                                                                                                                                                       |
@@ -151,7 +154,9 @@ and in time, for an account, an unknown address and a disabled account.
 
 **Eager answers.** Round 0 may answer the step it expects: `login_hint`,
 `qauth_interaction_type` set to the password step and `password` sign a
-password-only account in with one request, and a second redeems the code:
+password-only account in with one request, and a second redeems the code. An
+eager answer to a step the app did not list, or that QAuth would not ask next,
+is ignored: never checked, never counted.
 
 ```http
 POST /oauth/authorize-challenge HTTP/1.1
@@ -174,7 +179,9 @@ allows sign-up and the client's `flows` list `register`. A reset starts with
 `qauth_interaction_type` set to `urn:qauth:ia:password_reset:v1-rc.0` (and the
 address as `login_hint`), if the client's `flows` list `reset`; a sign-in may
 also switch to it, where its `403` offers the reset step. Either ends in a code
-for the account, with no `amr` and no `auth_time`.
+for the account, with no `amr` and no `auth_time`. A registration on an address
+that already has an account signs the user in to it instead, and that code is
+issued only to a client whose `flows` list `login`.
 
 **The browser** takes over (`403 redirect_to_web`) for a request that lists no
 step, a dangerous scope, `prompt=consent`, a registration or a reset under
@@ -214,8 +221,10 @@ rules:
 
 QAuth keeps only a hash of each handle, and never logs or records the handle.
 An end user who connects from another address in the middle of a sign-in is
-recorded, and the sign-in goes on. Any refusal after round 0, but a frozen
-parameter and a throttle, ends the sign-in.
+recorded, and the sign-in goes on. A refusal of a round that took its handle
+ends the sign-in; a throttle answers with a new handle. What is refused before
+the handle is taken (client authentication, the first-party gate, the end
+user's address, a frozen or unsupported parameter) leaves the sign-in live.
 
 ## The answer
 
@@ -223,21 +232,21 @@ Every answer is JSON, carries `iss` (the realm's issuer, as discovery
 publishes it; on the code's `200` too), `Cache-Control: no-store`, sets no
 cookie and sends no `error_description`.
 
-| Situation                                                                                                                                                                            | HTTP | `error`                                                                                        |
-| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ---- | ---------------------------------------------------------------------------------------------- |
-| Code issued                                                                                                                                                                          | 200  | none: `authorization_code`                                                                     |
-| Next step, or a rejected answer                                                                                                                                                      | 403  | `insufficient_authorization`                                                                   |
-| Continue in a browser                                                                                                                                                                | 403  | `redirect_to_web`                                                                              |
-| Browser origin, unbindable header, not a form, repeated or frozen parameter, malformed input or `auth_session`, PKCE missing where required, an answer not offered, missing IP claim | 400  | `invalid_request`                                                                              |
-| `auth_session` unknown, expired, spent, replayed, another client's, over budget, or its sign-in ended                                                                                | 400  | `invalid_session`                                                                              |
-| Client authentication failed                                                                                                                                                         | 401  | `invalid_client`                                                                               |
-| Not first party, wrong profile, flow not allowed, registration or reset no longer allowed                                                                                            | 400  | `unauthorized_client`                                                                          |
-| An agent-mode scope; `response_type` not `code`                                                                                                                                      | 400  | `invalid_scope`; `unsupported_response_type`                                                   |
-| A resource the client may not be issued a token for                                                                                                                                  | 400  | `invalid_target`                                                                               |
-| `acr_values` present                                                                                                                                                                 | 400  | `unmet_authentication_requirements`                                                            |
-| `prompt=none`                                                                                                                                                                        | 400  | `login_required`                                                                               |
-| Throttled                                                                                                                                                                            | 429  | `temporarily_unavailable`, with `Retry-After`; a new `auth_session` when the sign-in may go on |
-| A store the round needs is unavailable, or a client secret check was shed                                                                                                            | 503  | `temporarily_unavailable`, with `Retry-After`                                                  |
+| Situation                                                                                                                                                                                         | HTTP | `error`                                                                                        |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---- | ---------------------------------------------------------------------------------------------- |
+| Code issued                                                                                                                                                                                       | 200  | none: `authorization_code`                                                                     |
+| Next step, or a rejected answer                                                                                                                                                                   | 403  | `insufficient_authorization`                                                                   |
+| Continue in a browser                                                                                                                                                                             | 403  | `redirect_to_web`                                                                              |
+| Browser origin, unbindable header or parameter, not a form, repeated or frozen parameter, malformed input or `auth_session`, PKCE missing where required, an answer not offered, missing IP claim | 400  | `invalid_request`                                                                              |
+| `auth_session` unknown, expired, spent, replayed, another client's, over budget, or its sign-in ended                                                                                             | 400  | `invalid_session`                                                                              |
+| Client authentication failed                                                                                                                                                                      | 401  | `invalid_client`                                                                               |
+| Not first party, wrong profile, no `code` response type, flow not allowed, registration or reset no longer allowed                                                                                | 400  | `unauthorized_client`                                                                          |
+| An agent-mode scope; `response_type` not `code`                                                                                                                                                   | 400  | `invalid_scope`; `unsupported_response_type`                                                   |
+| A resource the client may not be issued a token for                                                                                                                                               | 400  | `invalid_target`                                                                               |
+| `acr_values` present                                                                                                                                                                              | 400  | `unmet_authentication_requirements`                                                            |
+| `prompt=none`                                                                                                                                                                                     | 400  | `login_required`                                                                               |
+| Throttled                                                                                                                                                                                         | 429  | `temporarily_unavailable`, with `Retry-After`; a new `auth_session` when the sign-in may go on |
+| A store the round needs is unavailable, or a client secret check was shed                                                                                                                         | 503  | `temporarily_unavailable`, with `Retry-After`                                                  |
 
 While `FIRST_PARTY_LOGIN_ENABLED` is on, discovery lists the endpoint as
 `authorization_challenge_endpoint`; off, the route does not exist (`404`) and
@@ -295,7 +304,8 @@ Each answer is an event ([Reading events](/integrate/reading-events/)):
   `body_too_large`, `malformed_body`, `invalid_parameter`,
   `client_authentication_failed`,
   `end_user_ip_missing`, `end_user_ip_malformed`, `end_user_ip_not_public`,
-  `session_store_unavailable`, `frozen_parameter`, `answer_not_offered`,
+  `session_store_unavailable`, `frozen_parameter`, `unsupported_parameter`,
+  `answer_not_offered`,
   `interaction_type_missing`, `invalid_answer`, `sign_in_unavailable`, or the
   authorization request's own: `unsupported_response_type`, `pkce_missing`,
   `pkce_incomplete`, `pkce_method_unsupported`, `redirect_uri_not_registered`,
@@ -305,6 +315,7 @@ Each answer is an event ([Reading events](/integrate/reading-events/)):
   `audience_algorithm_conflict`, `reserved_audience_not_listed`);
 - `authorize_challenge.client_rejected` — refused by the first-party gate, with
   the `reason` (`cimd_client` for a CIMD client, which names no client;
+  `code_response_type_missing` for a client without the `code` response type;
   `registration_not_allowed` and `reset_not_allowed` for a flow the realm or
   the client no longer allows), the client's profile and the flow;
 - `authorize_challenge.redirected_to_web` — sent on to a browser, with the

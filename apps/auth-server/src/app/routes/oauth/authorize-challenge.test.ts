@@ -973,6 +973,47 @@ describe('POST /oauth/authorize-challenge (ADR-017, #646)', () => {
       );
     });
 
+    it.each(['dpop_jkt', 'request', 'request_uri'])(
+      'refuses %s on any round, before taking a handle: the transaction stays live',
+      async (parameter) => {
+        const { fastify, registered, redis } = sessionStub();
+        await authorizeChallengeRoute(fastify);
+        const owner = await liveTransaction(redis);
+
+        for (const body of [
+          { ...(await sessionAssertion()), [parameter]: 'value' },
+          { ...(await sessionAssertion()), auth_session: owner.handle, [parameter]: 'value' },
+        ]) {
+          await expect(run(registered, sessionRequest(body))).rejects.toBeInstanceOf(
+            InvalidRequestError
+          );
+        }
+        expect(
+          emitUserEventMock.mock.calls.filter(([, type]) =>
+            String(type).includes('request_rejected')
+          )
+        ).toHaveLength(2);
+        expect(emitUserEventMock).toHaveBeenCalledWith(
+          expect.anything(),
+          'urn:qauth:event:authorize_challenge.request_rejected:v1-rc.0',
+          expect.objectContaining({ reason: 'unsupported_parameter' }),
+          expect.anything()
+        );
+        expect(roundsRun).not.toHaveBeenCalled();
+        const still = await takeAuthSession(
+          redis,
+          {
+            realmId: SESSION_REALM.id,
+            clientId: BACKEND_ID,
+            handle: owner.handle,
+            endUserIp: PUBLIC_IP,
+          },
+          fastify.log
+        );
+        expect(still.taken).toBe(true);
+      }
+    );
+
     it.each([
       'response_type',
       'code_challenge',
@@ -1178,6 +1219,11 @@ describe('firstPartyGateRefusal', () => {
       'authorization_code_grant_missing',
     ],
     ['a policy that does not parse', { firstPartyPolicy: { flows: [] } }, 'not_first_party'],
+    [
+      'a native_backend client without the code response type',
+      { responseTypes: [] },
+      'code_response_type_missing',
+    ],
   ])('refuses %s', (_case, overrides, reason) => {
     expect(firstPartyGateRefusal(backendClient(overrides) as never, 'login')).toBe(reason);
   });

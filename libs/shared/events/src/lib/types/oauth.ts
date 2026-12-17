@@ -492,10 +492,11 @@ const authorizeChallengeAddresses = () => ({
  *   round was refused with `temporarily_unavailable` (ADR-017 Decision 7,
  *   fail closed, #647);
  * - `frozen_parameter`: a later round carried an authorization-request
- *   parameter, frozen at round 0; its transaction stays live (ADR-017
- *   Decision 3, #665);
- * - `answer_not_offered`: the round answered a step the client did not list
- *   (round 0) or the last answer did not offer; `interaction_type_missing`:
+ *   parameter, frozen at round 0; `unsupported_parameter`: a round carried
+ *   `dpop_jkt`, `request` or `request_uri`, which the endpoint cannot honour;
+ *   either way its transaction stays live (ADR-017 Decision 3, #665);
+ * - `answer_not_offered`: a later round answered a step the last answer did
+ *   not offer; `interaction_type_missing`:
  *   it named no step while several were offered; `invalid_answer`: the
  *   answer is malformed (#665);
  * - the authorization request's own refusals, after the round's limits
@@ -524,6 +525,7 @@ export const AUTHORIZE_CHALLENGE_REQUEST_REFUSAL_REASONS = [
   'end_user_ip_not_public',
   'session_store_unavailable',
   'frozen_parameter',
+  'unsupported_parameter',
   'answer_not_offered',
   'interaction_type_missing',
   'invalid_answer',
@@ -550,14 +552,14 @@ export const authorizeChallengeRequestRejected = defineEventType({
   version: 1,
   rc: 0,
   description:
-    "The authorization challenge endpoint (experimental) refused a request: a browser sent it, it carried a header the endpoint cannot bind, a body that is not a form, too large or unreadable, a repeated parameter or one the schema refuses, its client did not authenticate (`invalid_client`; `temporarily_unavailable` when a secret check was shed), its client assertion carried no usable end-user address, a later round carried a frozen authorization-request parameter or answered a step it was not offered, its authorization request failed a check (with that check's error: `unsupported_response_type`, `unmet_authentication_requirements`, `login_required`, `invalid_scope`, `invalid_target` or `invalid_request`), or a store the round needs failed (`temporarily_unavailable`).",
+    "The authorization challenge endpoint (experimental) refused a request: a browser sent it, it carried a header the endpoint cannot bind, a body that is not a form, too large or unreadable, a repeated parameter or one the schema refuses, its client did not authenticate (`invalid_client`; `temporarily_unavailable` when a secret check was shed), its client assertion carried no usable end-user address, it carried `dpop_jkt` or a request object, which the endpoint cannot honour, a later round carried a frozen authorization-request parameter or answered a step it was not offered, its authorization request failed a check (with that check's error: `unsupported_response_type`, `unmet_authentication_requirements`, `login_required`, `invalid_scope`, `invalid_target` or `invalid_request`), or a store the round needs failed (`temporarily_unavailable`).",
   category: 'user',
   severity: 'warning',
   since: 'v0.3.2',
   data: z.strictObject({
     error: oauthError(),
     reason: extensibleEnum(AUTHORIZE_CHALLENGE_REQUEST_REFUSAL_REASONS).describe(
-      'Why the request was refused: an edge check (`browser_origin`, `unsupported_header`, `unsupported_media_type`, `repeated_parameter`, `body_too_large`, `malformed_body`, `invalid_parameter`), `client_authentication_failed`, the end-user address (`end_user_ip_missing`, `end_user_ip_malformed`, `end_user_ip_not_public`), the round (`frozen_parameter`, `answer_not_offered`, `interaction_type_missing`, `invalid_answer`), an authorization-request check (`unsupported_response_type`, `pkce_missing`, `pkce_incomplete`, `pkce_method_unsupported`, `redirect_uri_not_registered`, `redirect_uri_not_permitted`, `login_hint_invalid`, `acr_values`, `prompt_unsupported`, `prompt_none`, `create_without_openid`, `agent_scope_mode_exceeded`, `resource_outside_client_audience`, `audience_algorithm_conflict`, `reserved_audience_not_listed`), or a store (`session_store_unavailable`, `sign_in_unavailable`). The set may grow in a minor release.'
+      'Why the request was refused: an edge check (`browser_origin`, `unsupported_header`, `unsupported_media_type`, `repeated_parameter`, `body_too_large`, `malformed_body`, `invalid_parameter`), `client_authentication_failed`, the end-user address (`end_user_ip_missing`, `end_user_ip_malformed`, `end_user_ip_not_public`), the round (`frozen_parameter`, `unsupported_parameter`, `answer_not_offered`, `interaction_type_missing`, `invalid_answer`), an authorization-request check (`unsupported_response_type`, `pkce_missing`, `pkce_incomplete`, `pkce_method_unsupported`, `redirect_uri_not_registered`, `redirect_uri_not_permitted`, `login_hint_invalid`, `acr_values`, `prompt_unsupported`, `prompt_none`, `create_without_openid`, `agent_scope_mode_exceeded`, `resource_outside_client_audience`, `audience_algorithm_conflict`, `reserved_audience_not_listed`), or a store (`session_store_unavailable`, `sign_in_unavailable`). The set may grow in a minor release.'
     ),
     ...authorizeChallengeAddresses(),
   }),
@@ -591,6 +593,7 @@ export const AUTHORIZE_CHALLENGE_CLIENT_REFUSAL_REASONS = [
   'not_first_party',
   'profile_not_native_backend',
   'authorization_code_grant_missing',
+  'code_response_type_missing',
   'flow_not_allowed',
   'registration_not_allowed',
   'reset_not_allowed',
@@ -608,7 +611,7 @@ export const authorizeChallengeClientRejected = defineEventType({
   data: z.strictObject({
     error: oauthError(),
     reason: extensibleEnum(AUTHORIZE_CHALLENGE_CLIENT_REFUSAL_REASONS).describe(
-      '`cimd_client`, `client_disabled`, `not_first_party`, `profile_not_native_backend`, `authorization_code_grant_missing`, `flow_not_allowed`, `registration_not_allowed` or `reset_not_allowed`. The set may grow in a minor release.'
+      '`cimd_client`, `client_disabled`, `not_first_party`, `profile_not_native_backend`, `authorization_code_grant_missing`, `code_response_type_missing`, `flow_not_allowed`, `registration_not_allowed` or `reset_not_allowed`. The set may grow in a minor release.'
     ),
     profile: extensibleEnum(CLIENT_FIRST_PARTY_PROFILES)
       .nullable()
