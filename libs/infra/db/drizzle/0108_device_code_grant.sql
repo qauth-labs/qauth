@@ -1,0 +1,12 @@
+-- #659 (ADR-018 §3, ADR-020 §3): the RFC 8628 device authorization grant.
+-- The `grant_type` type is the seed manifest's allowlist
+-- (`grant-type-enum.test.ts`), so an operator can give a client the grant
+-- only once the type carries its URN. A client holds it as a capability: the
+-- device authorization endpoint and the token endpoint refuse a client
+-- without it (`unauthorized_client`).
+--
+-- One added label, nothing rewritten. `oauth_clients.grant_types` is a JSONB
+-- list that no release reads through this type, and the previous release
+-- never writes the new value, so it keeps working during a rolling upgrade.
+-- Forward-only: Postgres drops no enum label.
+ALTER TYPE "public"."grant_type" ADD VALUE 'urn:ietf:params:oauth:grant-type:device_code';

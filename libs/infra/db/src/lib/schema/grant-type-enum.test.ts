@@ -37,7 +37,7 @@ const DRIZZLE_DIR = ['libs/infra/db/drizzle', 'drizzle']
   .find(existsSync);
 
 describe('grantTypeEnum — the seed manifest allowlist', () => {
-  it('carries the five grants an operator may provision', () => {
+  it('carries the six grants an operator may provision', () => {
     expect([...grantTypeEnum.enumValues].sort()).toEqual(
       [
         'authorization_code',
@@ -47,8 +47,17 @@ describe('grantTypeEnum — the seed manifest allowlist', () => {
         'urn:ietf:params:oauth:grant-type:jwt-bearer',
         // RFC 8693 on-behalf-of delegation (ADR-007 §2, #381).
         'urn:ietf:params:oauth:grant-type:token-exchange',
+        // RFC 8628 device authorization grant (ADR-018 §3, #659).
+        'urn:ietf:params:oauth:grant-type:device_code',
       ].sort()
     );
+  });
+
+  it('carries the RFC 8628 device_code URN the device grant gates on (#659)', () => {
+    // The device authorization endpoint and the token endpoint both refuse a
+    // client whose `grant_types` lacks it (`unauthorized_client`): without
+    // the value here no operator could give a client the grant.
+    expect(grantTypeEnum.enumValues).toContain('urn:ietf:params:oauth:grant-type:device_code');
   });
 
   it('carries the RFC 8693 token-exchange URN the token endpoint gates on (#381)', () => {
