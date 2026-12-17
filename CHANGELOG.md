@@ -8335,7 +8335,6 @@ It adds migrations 0068 and 0069.
 [#682]: https://github.com/qauth-labs/qauth/issues/682
 [#683]: https://github.com/qauth-labs/qauth/issues/683
 [#699]: https://github.com/qauth-labs/qauth/issues/699
-[#700]: https://github.com/qauth-labs/qauth/issues/700
 [#697]: https://github.com/qauth-labs/qauth/issues/697
 [#672]: https://github.com/qauth-labs/qauth/issues/672
 [#675]: https://github.com/qauth-labs/qauth/issues/675
