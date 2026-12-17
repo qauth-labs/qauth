@@ -49,8 +49,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   manifest writes it, and the admin API's realm-file import refuses a change
   of it. Migration 0107 adds the nullable `oauth_clients.management_api_access`
   column and the CHECK `oauth_clients_management_api_access_operator_only`,
-  which holds those rules and keeps the flag off dynamic, CIMD, agent and
-  developer-owned clients. See
+  which keeps the flag off dynamic, CIMD, agent, developer-owned and
+  first-party clients and requires the `authorization_code` grant with
+  nothing beside it but `refresh_token`; the developer API's audience is the
+  seed's check alone. See
   [Tokens for scripts and CI](https://docs.qauth.dev/integrate/api-reference/#tokens-for-scripts-and-ci).
 
 ### Security

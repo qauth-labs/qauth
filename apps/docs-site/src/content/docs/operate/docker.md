@@ -1093,14 +1093,16 @@ Its entry in the `db:seed-oauth-clients` manifest:
 - Only the manifest writes it. Dynamic registration, `POST /api/clients`, the
   developer API, a CIMD document and the admin API's realm-file import never
   do, and the database refuses it on a dynamic, CIMD, agent or
-  developer-owned client, on a first-party one, and beside any other grant.
-  `--sync` and `--rotate` clear it when the entry no longer names it; the
-  deprecated routes and the attribution refuse the client's tokens from then
-  on, those already issued included. To cut the client off the developer
-  API too, suspend it (`db:suspend-oauth-client`, or `clients.disable` of
-  the admin API, [Clients](/operate/clients/#suspend-enable-and-delete)),
-  which refuses every token it was issued before, or take the developer
-  API's audience off its entry.
+  developer-owned client, on a first-party one, without the
+  `authorization_code` grant, and beside any other grant. `--sync` and
+  `--rotate` clear it when the entry no longer names it; the deprecated
+  routes and the attribution refuse the client's tokens from then on, those
+  already issued included. To cut the client off the developer API too,
+  suspend it (`db:suspend-oauth-client`, or `clients.disable` of the admin
+  API, [Clients](/operate/clients/#suspend-enable-and-delete)), which
+  refuses every token it was issued before. Taking the developer API's
+  audience off its entry is no cut-off: it only stops new tokens for that
+  audience, and a token already issued keeps its `aud` until it expires.
 
 ### Outbound calls and the egress allowlist
 
