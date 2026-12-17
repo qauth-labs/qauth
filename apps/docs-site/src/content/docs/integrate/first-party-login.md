@@ -39,7 +39,8 @@ registration nor a Client ID Metadata Document created, with the
 `db:seed-oauth-clients` manifest. Every other client is refused with
 `400 unauthorized_client`: a public client, a client with a secret, a
 dynamically registered or CIMD client, an agent, and a `web_redirect` client,
-which signs in on the redirect flow only.
+which signs in on the redirect flow only. A CIMD client is refused before it
+authenticates: the endpoint never fetches a metadata document.
 
 No browser may call it. A request that carries `Origin` or `Sec-Fetch-Site` is
 refused, the route sends no CORS header, and a preflight to it is answered as an
@@ -49,12 +50,14 @@ unknown route.
 
 In this order:
 
-1. **The request itself.** `application/x-www-form-urlencoded`, at most 16 KiB,
-   no parameter repeated, `client_assertion` at most 8192 characters, and no
-   `DPoP` or `OAuth-Client-Attestation` header: the endpoint cannot bind either
-   yet, so no client believes its code is bound when it is not. A failure is
-   `400 invalid_request`.
-2. **Client authentication, on every request**, as at
+1. **The request itself.** No browser headers, no `DPoP` or
+   `OAuth-Client-Attestation` header (the endpoint cannot bind either yet, so no
+   client believes its code is bound when it is not) and an
+   `application/x-www-form-urlencoded` body, all checked before the body is
+   read; then no parameter repeated. A failure is `400 invalid_request`. The
+   body is at most 16 KiB, `413` beyond, and `client_assertion` at most 8192
+   characters.
+2. **Client authentication, on every request**, of a stored client, as at
    [`/oauth/token`](/integrate/oauth-flow/#3-exchange-the-code-for-tokens), with
    three stricter rules for the assertion: `aud` is the issuer as its sole value
    (never the token endpoint URL), `iat` is required, and `exp - iat` is at most
@@ -84,13 +87,13 @@ Cache-Control: no-store
 { "error": "redirect_to_web", "iss": "https://auth.example.com" }
 ```
 
-| Situation                                                                          | HTTP | `error`                   |
-| ---------------------------------------------------------------------------------- | ---- | ------------------------- |
-| Continue in a browser                                                              | 403  | `redirect_to_web`         |
-| Browser origin, repeated parameter, unbindable header, missing or refused IP claim | 400  | `invalid_request`         |
-| Client authentication failed                                                       | 401  | `invalid_client`          |
-| Not first party, wrong profile, flow not allowed                                   | 400  | `unauthorized_client`     |
-| Throttled                                                                          | 429  | `temporarily_unavailable` |
+| Situation                                                                                      | HTTP | `error`                   |
+| ---------------------------------------------------------------------------------------------- | ---- | ------------------------- |
+| Continue in a browser                                                                          | 403  | `redirect_to_web`         |
+| Browser origin, unbindable header, not a form, repeated parameter, missing or refused IP claim | 400  | `invalid_request`         |
+| Client authentication failed                                                                   | 401  | `invalid_client`          |
+| Not first party, wrong profile, flow not allowed                                               | 400  | `unauthorized_client`     |
+| Throttled                                                                                      | 429  | `temporarily_unavailable` |
 
 While `FIRST_PARTY_LOGIN_ENABLED` is on, discovery lists the endpoint as
 `authorization_challenge_endpoint`; off, the route does not exist (`404`) and
@@ -117,10 +120,12 @@ Each answer is an event ([Reading events](/integrate/reading-events/)):
 
 - `authorize_challenge.request_rejected` — refused before or after the gate on
   the request's own terms, with the `reason` (`browser_origin`,
-  `unsupported_header`, `repeated_parameter`, `client_authentication_failed`,
+  `unsupported_header`, `unsupported_media_type`, `repeated_parameter`,
+  `client_authentication_failed`,
   `end_user_ip_missing`, `end_user_ip_malformed`, `end_user_ip_not_public`);
 - `authorize_challenge.client_rejected` — refused by the first-party gate, with
-  the `reason`, the client's profile and the flow;
+  the `reason` (`cimd_client` for a CIMD client, which names no client), the
+  client's profile and the flow;
 - `authorize_challenge.redirected_to_web` — sent on to a browser.
 
 Once the end user's address is read, the envelope's `request.ip` is that

@@ -322,6 +322,14 @@ export const FEATURE_STATUS: FeatureStatus[] = [
       'Built (#653): the sign-in engine\'s `totp` step after the first factor of an account that holds one (SHA-1, six digits, 30 seconds, one step of tolerance, a time step never accepted twice), `amr` `["pwd","otp","mfa"]` for a password then a code, and the `totp_setup` step that binds a new secret to a verified account after a first valid code and a fresh factor, with no mailed code, and issues a recovery set at the first binding. The secret is sealed under the realm\'s `data_at_rest` key. Wrong codes count per account on their own failure ladder, a password never clears them, and at 100 in a row the app is turned off only while the hosted pages are on and the account keeps another way in; three notices no realm can switch off. The two `/ui` pages serve the steps, and the account API enrols and removes an app on the same logic (#1109). `/auth/login` and `/ui/login` refuse a right password of an account that holds one. The reference ceremony app shows both steps with the design system (#654), the set-up\'s QR code drawn by the auth server\'s Interaction API read. Open: the stored MFA policy that asks for the set-up (the admin console) and the FiPA endpoint\'s sign-in steps (#665).',
   },
   {
+    id: 'fipa-challenge-endpoint',
+    feature: 'First-party sign-in endpoint (FiPA)',
+    state: 'partial',
+    summary:
+      "Built (#646): `POST /oauth/authorize-challenge`, the authorization challenge endpoint of OAuth 2.0 for First-Party Applications, experimental (ADR-017). Only an operator-flagged `native_backend` client may use it, server to server, authenticating on every request with a `private_key_jwt` assertion that carries `iat`, lives at most 60 seconds and names the end user's address in `qauth_end_user_ip`. A browser's request, a `DPoP` or attestation header, a body that is not a form and a repeated parameter are refused, every other client is `unauthorized_client`, a CIMD client without its document being fetched, and each answer is an event. First-party backends listed in `FIRST_PARTY_BACKEND_PEERS` count under a cap of their own there and at `/oauth/token` and `/oauth/revoke`. Every request that passes is sent on to the browser with `redirect_to_web`, and the server refuses the switch outside the test suites. Open: the sign-in steps (#665) and the end-to-end suite that lifts the boot refusal (#666).",
+    flag: { name: 'FIRST_PARTY_LOGIN_ENABLED', default: 'off' },
+  },
+  {
     id: 'hosted-account-pages',
     feature: 'Hosted account pages',
     state: 'partial',
