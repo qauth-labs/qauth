@@ -12,12 +12,14 @@ import { sampleItem } from './fixtures';
 import { EXPERIMENTAL_ITEMS } from './items';
 
 interface Config {
+  readonly firstParty?: boolean;
   readonly profile?: string;
   readonly wallet?: boolean;
   readonly plugins?: boolean;
 }
 
 const SWITCHES: ExperimentalSwitches<Config> = {
+  'fipa-challenge-endpoint': (config) => config.firstParty === true,
   'oid4vp-1.0-base': (config) => config.wallet === true && config.profile === 'oid4vp-1.0-base',
   'plugin-api': (config) => config.plugins === true,
 };
@@ -28,6 +30,7 @@ describe('enabledExperimentalItems', () => {
   it('lists an item whose switch is on', () => {
     expect(ids({ wallet: true, profile: 'oid4vp-1.0-base' })).toEqual(['oid4vp-1.0-base']);
     expect(ids({ plugins: true })).toEqual(['plugin-api']);
+    expect(ids({ firstParty: true })).toEqual(['fipa-challenge-endpoint']);
     expect(ids({ wallet: true, profile: 'oid4vp-1.0-base', plugins: true })).toEqual([
       'oid4vp-1.0-base',
       'plugin-api',
@@ -53,6 +56,7 @@ describe('enabledExperimentalItems', () => {
       }),
     ];
     const always = {
+      'fipa-challenge-endpoint': () => true,
       'oid4vp-1.0-base': () => true,
       'plugin-api': () => true,
       unbuilt: () => true,
@@ -64,6 +68,7 @@ describe('enabledExperimentalItems', () => {
   it('keeps registry order', () => {
     const items = [sampleItem({ id: 'b-item' }), sampleItem({ id: 'a-item' })];
     const switches = {
+      'fipa-challenge-endpoint': () => true,
       'oid4vp-1.0-base': () => true,
       'plugin-api': () => true,
       'a-item': () => true,
@@ -118,6 +123,18 @@ describe('switchesExperimentalFeature', () => {
     expect(switchesExperimentalFeature(profile(' oid4vp-1.0-base '))).toBe(true);
   });
 
+  // The authorization challenge endpoint is built (#646): its switch is the
+  // item's, so the item's warning stands for the key's own.
+  it('matches the switch of the FiPA challenge endpoint', () => {
+    expect(
+      switchesExperimentalFeature({
+        key: 'FIRST_PARTY_LOGIN_ENABLED',
+        value: 'true',
+        experimentalKey: true,
+      })
+    ).toBe(true);
+  });
+
   // A second experimental value of the same key is not the item's switch, so
   // it keeps its own warning.
   it('does not match another value of the same key', () => {
@@ -140,12 +157,12 @@ describe('switchesExperimentalFeature', () => {
   // An item that is not built has no switch the server reads, so a key it
   // names keeps its own warning: nothing else would warn for it.
   it('never matches the switch of an item that is not built, or of an SDK item', () => {
+    const unbuilt = sampleItem({ built: false });
     expect(
-      switchesExperimentalFeature({
-        key: 'FIRST_PARTY_LOGIN_ENABLED',
-        value: 'true',
-        experimentalKey: true,
-      })
+      switchesExperimentalFeature(
+        { key: 'SAMPLE_FEATURE_ENABLED', value: 'true', experimentalKey: true },
+        [unbuilt]
+      )
     ).toBe(false);
     const sdk = sampleItem({
       surface: 'sdk',
