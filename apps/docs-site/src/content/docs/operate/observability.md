@@ -485,12 +485,18 @@ each list as **open** — a new call site can add a value without a schema chang
   authorization challenge endpoint answered, while `FIRST_PARTY_LOGIN_ENABLED`
   is on (see [First-party login](/integrate/first-party-login/)). `step` is
   the step the request started or answered: `initial` for a request that
-  starts a sign-in, `continued` for one that presents an `auth_session`.
-  `outcome` is the answer's `error` code: `redirect_to_web`,
-  `invalid_request`, `invalid_client`, `invalid_session`,
-  `unauthorized_client` or `temporarily_unavailable` (a client secret check
-  shed while the password hashing queue is full, or the `auth_session` store
-  unavailable).
+  starts a sign-in, the step's name (`password`, `email_code`, …) for one
+  that names the step it answers, `continued` for any other that presents an
+  `auth_session`. `outcome` is `code` for an issued code,
+  `insufficient_authorization` for a next step or a rejected answer, and
+  otherwise the answer's `error` code: `redirect_to_web`, `invalid_request`,
+  `invalid_client`, `invalid_session`, `unauthorized_client`,
+  `unsupported_response_type`, `invalid_scope`, `invalid_target`,
+  `unmet_authentication_requirements`, `login_required` or
+  `temporarily_unavailable` (a throttle, a client secret check shed while the
+  password hashing queue is full, or a store the round needs unavailable). A
+  rise of `redirect_to_web` against `code` means apps send users to the
+  browser more than they sign them in.
 - `qauth_egress_tls_key_exchanges_total` counts every TLS connection the
   egress client made (webhooks, client metadata documents, upstream OpenID
   Connect, JWKS and status-list fetches), by the call's `purpose` and the

@@ -37,9 +37,9 @@ Web front-ends do not use it: a web app signs in with the redirect flow, through
 
 The endpoint it calls is experimental behind `FIRST_PARTY_LOGIN_ENABLED`, off by default, and a
 client signs in on it only when the operator gives it a first-party profile:
-[First-party login](/integrate/first-party-login/) describes it. Its front door is built (#646): it
-answers every request that passes its checks with `redirect_to_web` until the sign-in steps follow
-(#665), and the server refuses the switch outside the test suites until then. ADR-017 has the whole
+[First-party login](/integrate/first-party-login/) describes it. Its front door (#646) and its
+sign-in rounds (#665) are built; the server refuses the switch outside the test suites until the
+end-to-end suite passes (#666). ADR-017 has the whole
 design, and [Experimental features](/reference/experimental-features/) the conditions under which
 both become stable.
 
