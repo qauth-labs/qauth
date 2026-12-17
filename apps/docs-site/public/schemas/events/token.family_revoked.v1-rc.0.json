@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://docs.qauth.dev/schemas/events/token.family_revoked.v1-rc.0.json",
   "title": "urn:qauth:event:token.family_revoked:v1-rc.0",
-  "description": "The token.family_revoked event, v1-rc.0. A replayed grant made QAuth revoke the refresh family it had issued: an authorization code redeemed a second time, or a refresh token presented after it was rotated or revoked. Emitted only when the replay revoked refresh tokens, beside the `token.request_failed` that refused it.",
+  "description": "The token.family_revoked event, v1-rc.0. A replayed grant made QAuth revoke the refresh family it had issued: an authorization code or a device code redeemed a second time, or a refresh token presented after it was rotated or revoked. Emitted only when the replay revoked refresh tokens, beside the `token.request_failed` that refused it.",
   "type": "object",
   "properties": {
     "id": {
@@ -148,9 +148,10 @@
       "properties": {
         "reason": {
           "type": "string",
-          "description": "`code_replay`: an authorization code redeemed a second time. `refresh_replay`: a refresh token presented after it was rotated or revoked. The set may grow in a minor release.",
+          "description": "`code_replay`: an authorization code redeemed a second time. `device_code_replay`: an RFC 8628 device code redeemed a second time. `refresh_replay`: a refresh token presented after it was rotated or revoked. The set may grow in a minor release.",
           "x-extensible-enum": [
             "code_replay",
+            "device_code_replay",
             "refresh_replay"
           ]
         },

@@ -787,7 +787,7 @@ The authorization endpoint sent the client back with an authorization response t
 
 ### authorization.failed v1-rc.0
 
-The authorization endpoint refused a request: an unknown client, a redirect URI that is not registered, a scope the client may not have, or a denial.
+The authorization endpoint, or the RFC 8628 device authorization endpoint, refused a request: an unknown client, a redirect URI that is not registered, a client not allowed the grant, a scope the client may not have, or a denial.
 
 - Identifier: `urn:qauth:event:authorization.failed:v1-rc.0`
 - Category: `user` · Severity: `warning` · Since: v0.2.0
@@ -926,17 +926,17 @@ The token endpoint refused a request: failed client authentication, an invalid o
 - Subject: `user`, when known
 - Schema: [token.request_failed.v1-rc.0.json](/schemas/events/token.request_failed.v1-rc.0.json)
 
-| Member                | Type    | Required | Meaning                                                                                                                                                   |
-| --------------------- | ------- | -------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `grantType`           | string  | no       | The `grant_type` of the token request, such as `authorization_code`.                                                                                      |
-| `error`               | string  | yes      | The OAuth or OpenID Connect `error` code the request was refused with, such as `invalid_grant`.                                                           |
-| `reason`              | string  | no       | Why, as a `snake_case` code such as `invalid_credentials`. The set may grow in a minor release.                                                           |
-| `refreshFamilyId`     | UUID    | no       | The refresh family a replayed grant (reason `code_replay` or `refresh_replay`) had issued, which the refusal revoked. Absent when the grant issued none.  |
-| `revokedRefreshCount` | integer | no       | How many refresh tokens of that family the refusal revoked; 0 when they were revoked already. Present for the reasons `code_replay` and `refresh_replay`. |
+| Member                | Type    | Required | Meaning                                                                                                                                                                         |
+| --------------------- | ------- | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `grantType`           | string  | no       | The `grant_type` of the token request, such as `authorization_code`.                                                                                                            |
+| `error`               | string  | yes      | The OAuth or OpenID Connect `error` code the request was refused with, such as `invalid_grant`.                                                                                 |
+| `reason`              | string  | no       | Why, as a `snake_case` code such as `invalid_credentials`. The set may grow in a minor release.                                                                                 |
+| `refreshFamilyId`     | UUID    | no       | The refresh family a replayed grant (reason `code_replay`, `device_code_replay` or `refresh_replay`) had issued, which the refusal revoked. Absent when the grant issued none.  |
+| `revokedRefreshCount` | integer | no       | How many refresh tokens of that family the refusal revoked; 0 when they were revoked already. Present for the reasons `code_replay`, `device_code_replay` and `refresh_replay`. |
 
 ### token.family_revoked v1-rc.0
 
-A replayed grant made QAuth revoke the refresh family it had issued: an authorization code redeemed a second time, or a refresh token presented after it was rotated or revoked. Emitted only when the replay revoked refresh tokens, beside the `token.request_failed` that refused it.
+A replayed grant made QAuth revoke the refresh family it had issued: an authorization code or a device code redeemed a second time, or a refresh token presented after it was rotated or revoked. Emitted only when the replay revoked refresh tokens, beside the `token.request_failed` that refused it.
 
 - Identifier: `urn:qauth:event:token.family_revoked:v1-rc.0`
 - Category: `user` · Severity: `critical` · Since: v0.2.0
@@ -944,11 +944,11 @@ A replayed grant made QAuth revoke the refresh family it had issued: an authoriz
 - Schema: [token.family_revoked.v1-rc.0.json](/schemas/events/token.family_revoked.v1-rc.0.json)
 - Security type · SSF: `https://schemas.openid.net/secevent/caep/event-type/session-revoked` ([SSF events](/reference/ssf-events/))
 
-| Member                | Type                                                     | Required | Meaning                                                                                                                                                                        |
-| --------------------- | -------------------------------------------------------- | -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `reason`              | one of `code_replay`, `refresh_replay`, or a later value | yes      | `code_replay`: an authorization code redeemed a second time. `refresh_replay`: a refresh token presented after it was rotated or revoked. The set may grow in a minor release. |
-| `refreshFamilyId`     | UUID                                                     | yes      | The refresh family that was revoked.                                                                                                                                           |
-| `revokedRefreshCount` | integer                                                  | yes      | How many refresh tokens of the family were revoked, at least 1.                                                                                                                |
+| Member                | Type                                                                           | Required | Meaning                                                                                                                                                                                                                                              |
+| --------------------- | ------------------------------------------------------------------------------ | -------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `reason`              | one of `code_replay`, `device_code_replay`, `refresh_replay`, or a later value | yes      | `code_replay`: an authorization code redeemed a second time. `device_code_replay`: an RFC 8628 device code redeemed a second time. `refresh_replay`: a refresh token presented after it was rotated or revoked. The set may grow in a minor release. |
+| `refreshFamilyId`     | UUID                                                                           | yes      | The refresh family that was revoked.                                                                                                                                                                                                                 |
+| `revokedRefreshCount` | integer                                                                        | yes      | How many refresh tokens of the family were revoked, at least 1.                                                                                                                                                                                      |
 
 ### token.revoked v1-rc.0
 

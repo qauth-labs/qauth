@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://docs.qauth.dev/schemas/events/authorization.failed.v1-rc.0.json",
   "title": "urn:qauth:event:authorization.failed:v1-rc.0",
-  "description": "The authorization.failed event, v1-rc.0. The authorization endpoint refused a request: an unknown client, a redirect URI that is not registered, a scope the client may not have, or a denial.",
+  "description": "The authorization.failed event, v1-rc.0. The authorization endpoint, or the RFC 8628 device authorization endpoint, refused a request: an unknown client, a redirect URI that is not registered, a client not allowed the grant, a scope the client may not have, or a denial.",
   "type": "object",
   "properties": {
     "id": {

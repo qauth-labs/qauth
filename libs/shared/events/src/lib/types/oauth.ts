@@ -46,7 +46,7 @@ export const authorizationFailed = defineEventType({
   version: 1,
   rc: 0,
   description:
-    'The authorization endpoint refused a request: an unknown client, a redirect URI that is not registered, a scope the client may not have, or a denial.',
+    'The authorization endpoint, or the RFC 8628 device authorization endpoint, refused a request: an unknown client, a redirect URI that is not registered, a client not allowed the grant, a scope the client may not have, or a denial.',
   category: 'user',
   severity: 'warning',
   since: FIRST_RELEASE,
@@ -279,30 +279,33 @@ export const tokenRequestFailed = defineEventType({
     grantType: grantType().optional(),
     ...failure(),
     refreshFamilyId: recordId(
-      'The refresh family a replayed grant (reason `code_replay` or `refresh_replay`) had issued, which the refusal revoked. Absent when the grant issued none.'
+      'The refresh family a replayed grant (reason `code_replay`, `device_code_replay` or `refresh_replay`) had issued, which the refusal revoked. Absent when the grant issued none.'
     ).optional(),
     revokedRefreshCount: count(
-      'How many refresh tokens of that family the refusal revoked; 0 when they were revoked already. Present for the reasons `code_replay` and `refresh_replay`.'
+      'How many refresh tokens of that family the refusal revoked; 0 when they were revoked already. Present for the reasons `code_replay`, `device_code_replay` and `refresh_replay`.'
     ).optional(),
   }),
 });
 
-/** The replays that revoke a refresh family (RFC 9700 §2.2.2, OAuth 2.1 §4.1.3). */
-export const REPLAY_REASONS = ['code_replay', 'refresh_replay'] as const;
+/**
+ * The replays that revoke a refresh family (RFC 9700 §2.2.2, OAuth 2.1
+ * §4.1.3), and a device code redeemed a second time (RFC 8628, #659).
+ */
+export const REPLAY_REASONS = ['code_replay', 'device_code_replay', 'refresh_replay'] as const;
 
 export const tokenFamilyRevoked = defineEventType({
   name: 'token.family_revoked',
   version: 1,
   rc: 0,
   description:
-    'A replayed grant made QAuth revoke the refresh family it had issued: an authorization code redeemed a second time, or a refresh token presented after it was rotated or revoked. Emitted only when the replay revoked refresh tokens, beside the `token.request_failed` that refused it.',
+    'A replayed grant made QAuth revoke the refresh family it had issued: an authorization code or a device code redeemed a second time, or a refresh token presented after it was rotated or revoked. Emitted only when the replay revoked refresh tokens, beside the `token.request_failed` that refused it.',
   category: 'user',
   severity: 'critical',
   since: FIRST_RELEASE,
   subject: 'user',
   data: z.strictObject({
     reason: extensibleEnum(REPLAY_REASONS).describe(
-      '`code_replay`: an authorization code redeemed a second time. `refresh_replay`: a refresh token presented after it was rotated or revoked. The set may grow in a minor release.'
+      '`code_replay`: an authorization code redeemed a second time. `device_code_replay`: an RFC 8628 device code redeemed a second time. `refresh_replay`: a refresh token presented after it was rotated or revoked. The set may grow in a minor release.'
     ),
     refreshFamilyId: recordId('The refresh family that was revoked.'),
     // Emitted only when the replay revoked something, so never 0.
@@ -323,6 +326,9 @@ export const tokenFamilyRevoked = defineEventType({
         map: {
           code_replay: {
             en: 'An authorization code was redeemed a second time; the refresh tokens it had issued were revoked.',
+          },
+          device_code_replay: {
+            en: 'A device code was redeemed a second time; the refresh tokens it had issued were revoked.',
           },
           refresh_replay: {
             en: 'A refresh token was presented after it was rotated or revoked; its family was revoked.',
