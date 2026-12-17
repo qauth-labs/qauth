@@ -578,9 +578,10 @@ describe('the other outcomes', () => {
 
     expect(answer).toMatchObject({ status: 400, body: { error: 'unauthorized_client' } });
     expect(mintMock).not.toHaveBeenCalled();
-    expect(lastEvent('urn:qauth:event:authorize_challenge.client_rejected:v1-rc.0')).toMatchObject(
-      { reason: 'flow_not_allowed', flow: 'login' }
-    );
+    expect(lastEvent('urn:qauth:event:authorize_challenge.client_rejected:v1-rc.0')).toMatchObject({
+      reason: 'flow_not_allowed',
+      flow: 'login',
+    });
   });
 
   it('mints a registration code with a logout-only session and no amr or auth_time', async () => {
