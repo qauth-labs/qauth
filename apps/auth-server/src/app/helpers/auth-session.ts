@@ -1,6 +1,5 @@
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 
-import { takeValue } from '@qauth-labs/fastify-plugin-cache';
 import { stepUrn } from '@qauth-labs/shared-interaction-contract';
 import type { FastifyBaseLogger, FastifyInstance, FastifyRequest } from 'fastify';
 import { z } from 'zod';
@@ -291,16 +290,22 @@ export async function startAuthSession(
  *
  * 1. The binding: a handle QAuth does not hold is `unknown`, one bound to
  *    another client is `client_mismatch`, and neither takes anything.
- * 2. The state, with `GETDEL`. None left: the handle was burned. While its
- *    transaction is live, that is a `replay`, and the transaction ends;
- *    otherwise it is `ended`.
- * 3. The transaction: one that ended meanwhile, or ran past its expiry, is
- *    `ended`; one that took all its rounds ends, `rounds_exhausted`.
+ * 2. The transaction: one no longer live (completed, expired, ended) is
+ *    `ended`, with no replay alarm. One whose current handle is another
+ *    has burned this one: a `replay`, which ends it.
+ * 3. The state, with `GETDEL`. None left: a round still in flight took it,
+ *    so this is a `replay` too, which ends the transaction; of concurrent
+ *    answers with one handle, only the first is processed. A state past its
+ *    expiry is `ended`; one that took all its rounds ends the transaction,
+ *    `rounds_exhausted`.
  *
- * A taken state counts this round, and records the end user's address; the
- * round then binds a new handle ({@link bindAuthSession}), or completes
- * ({@link completeAuthSession}), or ends the transaction. A Redis failure
- * throws: the caller refuses the round (ADR-017 Decision 7, fail closed).
+ * The transaction is read before the state is taken, so a replay that ends
+ * it can only follow the first round's take: that round is processed, and
+ * then binds no handle and issues no code. A taken state counts this round
+ * and records the end user's address; the round then binds a new handle
+ * ({@link bindAuthSession}), or completes ({@link completeAuthSession}), or
+ * ends the transaction. A Redis failure throws: the caller refuses the round
+ * (ADR-017 Decision 7, fail closed).
  */
 export async function takeAuthSession(
   redis: Redis,
@@ -311,11 +316,12 @@ export async function takeAuthSession(
     readonly endUserIp: string;
     readonly now?: number;
   },
-  logger: FastifyBaseLogger
+  logger: Pick<FastifyBaseLogger, 'warn'>
 ): Promise<TakenAuthSession> {
   const now = input.now ?? Date.now();
   if (!isAuthSessionHandle(input.handle)) return { taken: false, reason: 'unknown' };
   const handleHash = authSessionHandleHash(input.handle);
+  const stateKey = REDIS_KEYS.AUTH_SESSION(input.realmId, handleHash);
 
   const binding = parseStored(
     await redis.get(REDIS_KEYS.AUTH_SESSION_HANDLE(input.realmId, handleHash)),
@@ -327,37 +333,37 @@ export async function takeAuthSession(
     return { taken: false, reason: 'client_mismatch', transactionId };
   }
 
-  const state = await takeValue(
-    redis,
-    REDIS_KEYS.AUTH_SESSION(input.realmId, handleHash),
-    logger,
-    authSessionStateSchema
-  );
-  if (state === null) {
-    // Burned: taken by an earlier round, or by one still in flight.
+  /** End the transaction, and answer `reason`, or `ended` when another request ended it first. */
+  const end = async (reason: AuthSessionRejection): Promise<TakenAuthSession> => {
     const ended = await endAuthSession(redis, input.realmId, transactionId);
-    return { taken: false, reason: ended ? 'replay' : 'ended', transactionId };
-  }
+    return { taken: false, reason: ended || reason !== 'replay' ? reason : 'ended', transactionId };
+  };
 
   const record = parseStored(
     await redis.get(REDIS_KEYS.AUTH_SESSION_TRANSACTION(input.realmId, transactionId)),
     transactionRecordSchema
   );
-  if (
-    record === null ||
-    record.handleHash !== handleHash ||
-    state.transactionId !== transactionId ||
-    state.realmId !== input.realmId ||
-    state.clientId !== input.clientId ||
-    state.expiresAt <= now
-  ) {
-    await endAuthSession(redis, input.realmId, transactionId);
+  if (record === null) {
+    // A state a bind wrote while its transaction ended can only be dropped.
+    await redis.del(stateKey);
     return { taken: false, reason: 'ended', transactionId };
   }
-  if (state.rounds >= AUTH_SESSION_MAX_ROUNDS) {
-    await endAuthSession(redis, input.realmId, transactionId);
-    return { taken: false, reason: 'rounds_exhausted', transactionId };
+  if (record.handleHash !== handleHash) return end('replay');
+
+  const stored = await redis.getdel(stateKey);
+  if (stored === null) return end('replay');
+  const state = parseStored(stored, authSessionStateSchema);
+  if (
+    state === null ||
+    state.transactionId !== transactionId ||
+    state.realmId !== input.realmId ||
+    state.clientId !== input.clientId
+  ) {
+    logger.warn({ transactionId }, 'An auth_session state could not be read; its transaction ends');
+    return end('ended');
   }
+  if (state.expiresAt <= now) return end('ended');
+  if (state.rounds >= AUTH_SESSION_MAX_ROUNDS) return end('rounds_exhausted');
 
   const moved = state.endUserIp !== input.endUserIp;
   return {

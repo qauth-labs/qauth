@@ -15,7 +15,16 @@ import {
   signClientAssertion,
 } from '../../../testing/client-assertion';
 import { clientSecretsStub } from '../../../testing/client-secrets';
+import { createMemoryInteractionRedis } from '../../../testing/interaction-redis';
 import { testRealm } from '../../../testing/request-realm';
+import { REDIS_KEYS } from '../../constants';
+import {
+  authSessionRoundOf,
+  bindAuthSession,
+  mintAuthSessionHandle,
+  startAuthSession,
+  takeAuthSession,
+} from '../../helpers/auth-session';
 import { emitUserEvent } from '../../helpers/user-events';
 
 vi.mock('../../helpers/user-events', async (importOriginal) => {
@@ -42,6 +51,7 @@ vi.mock('../../../config/env', () => ({ env: ENV }));
 
 import authorizeChallengeRoute, {
   AUTHORIZE_CHALLENGE_BODY_LIMIT,
+  authorizeChallengeBodySchema,
   firstPartyGateRefusal,
   repeatedParameters,
   requestedFlow,
@@ -673,7 +683,275 @@ describe('POST /oauth/authorize-challenge (ADR-017, #646)', () => {
     });
   });
 
+  describe('the auth_session of a later round (#647, ADR-017 Decision 6)', () => {
+    const SESSION_REALM = testRealm({ id: '0199a000-0000-7000-8000-000000000001', issuer: ISSUER });
+    const OTHER_ID = 'other-backend';
+    const SESSION_EVENT = 'urn:qauth:event:authorize_challenge.session_rejected:v1-rc.0';
+
+    /** The stub, with the in-memory Redis the auth_session store writes to. */
+    function sessionStub(client: unknown = backendClient()) {
+      const stub = createFastifyStub(client);
+      const memory = createMemoryInteractionRedis();
+      (stub.fastify as any).redis = memory;
+      return { ...stub, memory, redis: memory as unknown as FastifyInstance['redis'] };
+    }
+
+    /** A request of the session realm, as Fastify hands it to the route. */
+    function sessionRequest(body: Record<string, unknown>) {
+      return {
+        ...requestOf(body),
+        realm: SESSION_REALM,
+        log: { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() },
+      };
+    }
+
+    /** The audience of the session realm's assertions. */
+    async function sessionAssertion(clientId = BACKEND_ID, ip = PUBLIC_IP) {
+      return clientAssertionFields(key, clientId, ISSUER, { extra: { qauth_end_user_ip: ip } });
+    }
+
+    /** A transaction the backend holds, as a later round of #665 binds it. */
+    async function liveTransaction(redis: FastifyInstance['redis'], clientId = BACKEND_ID) {
+      return startAuthSession(redis, {
+        realmId: SESSION_REALM.id,
+        clientId,
+        endUserIp: PUBLIC_IP,
+        ttlSeconds: 600,
+      });
+    }
+
+    it('bounds the handle in the schema: exactly 43 base64url characters', () => {
+      const parse = (auth_session: string) =>
+        authorizeChallengeBodySchema.safeParse({ auth_session }).success;
+      expect(parse(mintAuthSessionHandle())).toBe(true);
+      expect(parse('a'.repeat(42))).toBe(false);
+      expect(parse('a'.repeat(44))).toBe(false);
+      expect(parse(`${'a'.repeat(42)}=`)).toBe(false);
+    });
+
+    it('answers a handle QAuth does not hold 400 invalid_session, audited as unknown', async () => {
+      const { fastify, registered } = sessionStub();
+      await authorizeChallengeRoute(fastify);
+
+      const reply = await run(
+        registered,
+        sessionRequest({ ...(await sessionAssertion()), auth_session: mintAuthSessionHandle() })
+      );
+
+      expect(reply.statusCode).toBe(400);
+      expect(reply.body).toEqual({ error: 'invalid_session', iss: ISSUER });
+      expect(emitUserEventMock).toHaveBeenCalledWith(
+        expect.anything(),
+        SESSION_EVENT,
+        { reason: 'unknown', ipSource: 'asserted', peerIp: '198.51.100.7' },
+        expect.objectContaining({ clientId: BACKEND_ID, actor: 'client', ip: PUBLIC_IP })
+      );
+      expect(fastify.metrics.firstPartySteps.inc).toHaveBeenCalledWith({
+        step: 'continued',
+        outcome: 'invalid_session',
+      });
+    });
+
+    it("refuses another client's handle as client_mismatch, and the owner's transaction lives on", async () => {
+      const { fastify, registered, redis } = sessionStub(backendClient({ clientId: OTHER_ID }));
+      await authorizeChallengeRoute(fastify);
+      const owner = await liveTransaction(redis);
+
+      const reply = await run(
+        registered,
+        sessionRequest({ ...(await sessionAssertion(OTHER_ID)), auth_session: owner.handle })
+      );
+
+      expect(reply.statusCode).toBe(400);
+      expect(reply.body).toEqual({ error: 'invalid_session', iss: ISSUER });
+      expect(emitUserEventMock).toHaveBeenCalledWith(
+        expect.anything(),
+        SESSION_EVENT,
+        {
+          reason: 'client_mismatch',
+          transactionId: owner.state.transactionId,
+          ipSource: 'asserted',
+          peerIp: '198.51.100.7',
+        },
+        expect.objectContaining({ clientId: OTHER_ID })
+      );
+      const still = await takeAuthSession(
+        redis,
+        {
+          realmId: SESSION_REALM.id,
+          clientId: BACKEND_ID,
+          handle: owner.handle,
+          endUserIp: PUBLIC_IP,
+        },
+        fastify.log
+      );
+      expect(still.taken).toBe(true);
+    });
+
+    it('ends the live transaction when its client replays a used handle, audited as a replay', async () => {
+      const { fastify, registered, redis } = sessionStub();
+      await authorizeChallengeRoute(fastify);
+      const owner = await liveTransaction(redis);
+      const round = await takeAuthSession(
+        redis,
+        {
+          realmId: SESSION_REALM.id,
+          clientId: BACKEND_ID,
+          handle: owner.handle,
+          endUserIp: PUBLIC_IP,
+        },
+        fastify.log
+      );
+      if (!round.taken) throw new Error('expected the handle to be taken');
+      const next = await bindAuthSession(redis, round.state);
+
+      const reply = await run(
+        registered,
+        sessionRequest({ ...(await sessionAssertion()), auth_session: owner.handle })
+      );
+
+      expect(reply.body).toEqual({ error: 'invalid_session', iss: ISSUER });
+      expect(emitUserEventMock).toHaveBeenCalledWith(
+        expect.anything(),
+        SESSION_EVENT,
+        expect.objectContaining({ reason: 'replay', transactionId: owner.state.transactionId }),
+        expect.anything()
+      );
+      // The transaction ended: its current handle is spent too.
+      expect(
+        await redis.get(
+          REDIS_KEYS.AUTH_SESSION_TRANSACTION(SESSION_REALM.id, owner.state.transactionId)
+        )
+      ).toBeNull();
+      expect(next).not.toBeNull();
+    });
+
+    it('takes a live handle once, audits a moved end user, ends the transaction and sends the app to the browser', async () => {
+      const { fastify, registered, redis } = sessionStub();
+      await authorizeChallengeRoute(fastify);
+      const owner = await liveTransaction(redis);
+      const request = sessionRequest({
+        ...(await sessionAssertion(BACKEND_ID, '192.0.2.200')),
+        auth_session: owner.handle,
+      });
+
+      const reply = await run(registered, request);
+
+      expect(reply.statusCode).toBe(403);
+      expect(reply.body).toEqual({ error: 'redirect_to_web', iss: ISSUER });
+      expect(authSessionRoundOf(request as any)).toBe(owner.state.transactionId);
+      expect(emitUserEventMock).toHaveBeenCalledWith(
+        expect.anything(),
+        'urn:qauth:event:authorize_challenge.end_user_ip_changed:v1-rc.0',
+        {
+          transactionId: owner.state.transactionId,
+          previousIp: PUBLIC_IP,
+          changes: 1,
+          ipSource: 'asserted',
+          peerIp: '198.51.100.7',
+        },
+        expect.objectContaining({ clientId: BACKEND_ID, ip: '192.0.2.200' })
+      );
+      expect(fastify.metrics.firstPartySteps.inc).toHaveBeenCalledWith({
+        step: 'continued',
+        outcome: 'redirect_to_web',
+      });
+      // The transaction ended: the handle answers `ended`, with no replay.
+      const again = await run(
+        registered,
+        sessionRequest({ ...(await sessionAssertion()), auth_session: owner.handle })
+      );
+      expect(again.body).toEqual({ error: 'invalid_session', iss: ISSUER });
+      expect(emitUserEventMock).toHaveBeenLastCalledWith(
+        expect.anything(),
+        SESSION_EVENT,
+        expect.objectContaining({ reason: 'ended' }),
+        expect.anything()
+      );
+    });
+
+    it('audits nothing of the end user when the address stays', async () => {
+      const { fastify, registered, redis } = sessionStub();
+      await authorizeChallengeRoute(fastify);
+      const owner = await liveTransaction(redis);
+
+      await run(
+        registered,
+        sessionRequest({ ...(await sessionAssertion()), auth_session: owner.handle })
+      );
+
+      expect(emitUserEventMock).not.toHaveBeenCalledWith(
+        expect.anything(),
+        'urn:qauth:event:authorize_challenge.end_user_ip_changed:v1-rc.0',
+        expect.anything(),
+        expect.anything()
+      );
+    });
+
+    it('refuses the round 503 temporarily_unavailable when the store fails, audited (fail closed)', async () => {
+      const { fastify, registered, memory } = sessionStub();
+      await authorizeChallengeRoute(fastify);
+      vi.mocked(memory.get).mockRejectedValueOnce(new Error('connection lost'));
+      const request = sessionRequest({
+        ...(await sessionAssertion()),
+        auth_session: mintAuthSessionHandle(),
+      });
+
+      await expect(run(registered, request)).rejects.toMatchObject({
+        statusCode: 503,
+        message: 'temporarily_unavailable',
+        retryAfterSeconds: 5,
+      });
+      expect(emitUserEventMock).toHaveBeenCalledWith(
+        expect.anything(),
+        'urn:qauth:event:authorize_challenge.request_rejected:v1-rc.0',
+        {
+          error: 'temporarily_unavailable',
+          reason: 'session_store_unavailable',
+          ipSource: 'asserted',
+          peerIp: '198.51.100.7',
+        },
+        expect.objectContaining({ clientId: BACKEND_ID, ip: PUBLIC_IP })
+      );
+      expect(request.log.error).toHaveBeenCalled();
+    });
+  });
+
   describe('the wire', () => {
+    /** Run the route's onSend on `body`, answered with `statusCode`. */
+    async function send(statusCode: number, body: Record<string, unknown>) {
+      const { fastify, registered } = createFastifyStub(backendClient());
+      await authorizeChallengeRoute(fastify);
+      const reply = { statusCode, header: () => reply, removeHeader: () => reply };
+      return JSON.parse(
+        await registered.options.onSend({ realm: REALM }, reply, JSON.stringify(body))
+      );
+    }
+
+    it('sends an auth_session only with a 403 insufficient_authorization or a 429 (#647)', async () => {
+      const handle = mintAuthSessionHandle();
+      expect(
+        await send(403, { error: 'insufficient_authorization', auth_session: handle })
+      ).toEqual({ error: 'insufficient_authorization', auth_session: handle, iss: ISSUER });
+      expect(await send(429, { error: 'temporarily_unavailable', auth_session: handle })).toEqual({
+        error: 'temporarily_unavailable',
+        auth_session: handle,
+        iss: ISSUER,
+      });
+      // The code's 200 (FiPA §5.2.1) and every other answer go without one.
+      expect(await send(200, { authorization_code: 'code-1', auth_session: handle })).toEqual({
+        authorization_code: 'code-1',
+      });
+      expect(await send(403, { error: 'redirect_to_web', auth_session: handle })).toEqual({
+        error: 'redirect_to_web',
+        iss: ISSUER,
+      });
+      expect(await send(400, { error: 'invalid_session', auth_session: handle })).toEqual({
+        error: 'invalid_session',
+        iss: ISSUER,
+      });
+    });
+
     it('gives an error body iss, drops error_description and sets no-store and no cookie', async () => {
       const { fastify, registered } = createFastifyStub(backendClient());
       await authorizeChallengeRoute(fastify);

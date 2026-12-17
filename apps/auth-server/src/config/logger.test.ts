@@ -94,7 +94,7 @@ describe('buildLoggerOptions', () => {
     });
     app.post('/oauth/authorize-challenge', async () => ({}));
     const round = {
-      auth_session: 'Qm9vbGVhbi1ub3QtYS1yZWFsLWhhbmRsZS0yNTYtYml0',
+      auth_session: 'Qm9vbGVhbi1ub3QtYS1yZWFsLWhhbmRsZS0yNTYtYmk',
       password: 'correct-horse-battery',
       new_password: 'staple-new-password',
       otp: '48291377',

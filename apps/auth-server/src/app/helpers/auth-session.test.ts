@@ -228,7 +228,7 @@ describe('a round', () => {
 
   it('propagates a Redis failure, so the caller refuses the round', async () => {
     const { handle } = await start();
-    memory.get.mockRejectedValueOnce(new Error('connection lost'));
+    vi.mocked(memory.get).mockRejectedValueOnce(new Error('connection lost'));
     await expect(take(handle)).rejects.toThrow('connection lost');
   });
 });
