@@ -392,7 +392,7 @@ describe('the body of a policy patch (#517)', () => {
 
   it('refuses a member the policies do not have, null on a group and a secret that is not sealed', () => {
     for (const body of [
-      { sessions: {} },
+      { mfa: {} },
       { tokens: { lifetime: 1 } },
       { mail: null },
       { registration: null },
