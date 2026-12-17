@@ -294,17 +294,14 @@ describe('listEnabledExperimental', () => {
     it.each(item.requires.map((setting) => [setting] as const))(
       'is off without %s',
       async (setting) => {
-        const loaded = await loadWith([
+        type Loaded = Awaited<ReturnType<typeof loadWith>>;
+        const loaded: Loaded | { readonly refused: unknown } = await loadWith([
           switchSetting,
           ...item.requires.filter((other) => other !== setting),
-        ]).catch((error: unknown) => error);
-        if (
-          typeof loaded !== 'object' ||
-          loaded === null ||
-          !('listEnabledExperimental' in loaded)
-        ) {
+        ]).catch((error: unknown) => ({ refused: error }));
+        if ('refused' in loaded) {
           // The boot's refusal, a ZodError naming the switch.
-          expect(String((loaded as { message?: unknown } | null)?.message)).toContain(
+          expect(String((loaded.refused as { message?: unknown } | null)?.message)).toContain(
             String(item.switchKey)
           );
           return;
