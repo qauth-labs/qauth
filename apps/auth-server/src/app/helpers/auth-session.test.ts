@@ -396,6 +396,29 @@ describe('the per-user index', () => {
     ]).toEqual([states[2].transactionId]);
   });
 
+  it('goes on ending the user’s other transactions when one fails, and reports the failure', async () => {
+    const states: AuthSessionState[] = [];
+    for (let index = 0; index < 2; index += 1) {
+      const { handle } = await start();
+      const round = await taken(handle);
+      states.push((await attachAuthSessionUser(redis, round, USER)) as AuthSessionState);
+    }
+    const getdel = vi.mocked(memory.getdel).getMockImplementation();
+    if (getdel === undefined) throw new Error('the fake has no getdel');
+    let failed = false;
+    vi.mocked(memory.getdel).mockImplementation(async (key: string) => {
+      if (!failed && key.startsWith('auth-session-transaction:')) {
+        failed = true;
+        throw new Error('connection lost');
+      }
+      return getdel(key);
+    });
+
+    await expect(endUserAuthSessions(redis, REALM, USER)).rejects.toBeInstanceOf(AggregateError);
+    // The first one the sweep tried failed; the second one ended all the same.
+    expect((await Promise.all(states.map((state) => isLive(state)))).sort()).toEqual([false, true]);
+  });
+
   it('ends a transaction a reset finds in flight: it binds no handle and issues no code', async () => {
     const { handle } = await start();
     const round = await taken(handle);

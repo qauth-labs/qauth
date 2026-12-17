@@ -506,7 +506,9 @@ export async function endAuthSession(
 /**
  * End every live transaction of a user (ADR-017 Decision 8: a password reset
  * ends every live `auth_session`), but `except`, the transaction of the
- * round that runs the reset, if any. Returns how many it ended.
+ * round that runs the reset, if any. Returns how many it ended. A failure to
+ * end one transaction does not stop the others: the failures are thrown
+ * together at the end, as an `AggregateError`.
  */
 export async function endUserAuthSessions(
   redis: Redis,
@@ -518,12 +520,27 @@ export async function endUserAuthSessions(
   const index = REDIS_KEYS.AUTH_SESSION_USER_INDEX(realmId, userId);
   const listed = await redis.zrangebyscore(index, now, '+inf');
   let ended = 0;
+  const failures: unknown[] = [];
   for (const transactionId of listed) {
     if (transactionId === options.except) continue;
-    if (await endAuthSession(redis, realmId, transactionId, userId)) ended += 1;
-    await redis.zrem(index, transactionId);
+    try {
+      if (await endAuthSession(redis, realmId, transactionId, userId)) ended += 1;
+      await redis.zrem(index, transactionId);
+    } catch (error) {
+      failures.push(error);
+    }
   }
-  await redis.zremrangebyscore(index, '-inf', now);
+  try {
+    await redis.zremrangebyscore(index, '-inf', now);
+  } catch (error) {
+    failures.push(error);
+  }
+  if (failures.length > 0) {
+    throw new AggregateError(
+      failures,
+      `${failures.length} step(s) of ending a user's auth_session transactions failed`
+    );
+  }
   return ended;
 }
 
