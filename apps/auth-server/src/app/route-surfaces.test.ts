@@ -84,6 +84,9 @@ function maximalEnvironment(): Record<string, string> {
     OID4VP_VERIFIER_PROFILE: 'oid4vp-1.0-base',
     OID4VP_SUBJECT_RESOLUTION: 'asserted-lookup',
     OID4VP_SUBJECT_BINDING_CLAIMS: 'family_name,given_name,birth_date',
+    // The authorization challenge endpoint (#646), which the boot allows only
+    // under NODE_ENV=test until #666.
+    FIRST_PARTY_LOGIN_ENABLED: 'true',
     WEBAUTHN_RP_ID: '',
     WEBAUTHN_APPLE_APP_IDS: 'ABCDE12345.com.example.app',
     WEBAUTHN_ANDROID_APPS: JSON.stringify({
@@ -137,8 +140,7 @@ function isBrowserSessionRoute(route: RouteOptions): boolean {
  * error response an OAuth, OpenID Connect or OpenID for Verifiable
  * Presentations specification defines. They, and only they, answer the
  * `oauth` error format; every other route answers problem documents. The
- * device authorization and FiPA authorization challenge endpoints join this
- * list when they are built.
+ * device authorization endpoint joins this list when it is built.
  */
 const OAUTH_PROTOCOL_ENDPOINTS = new Set([
   'GET /oauth/authorize',
@@ -147,6 +149,7 @@ const OAUTH_PROTOCOL_ENDPOINTS = new Set([
   'POST /oauth/introspect',
   'POST /oauth/revoke',
   'POST /oauth/register',
+  'POST /oauth/authorize-challenge',
   'GET /oauth/userinfo',
   'POST /oauth/userinfo',
   'GET /oid4vp/request/:handle',
@@ -161,7 +164,7 @@ const savedEnv = new Map<string, string | undefined>();
 beforeAll(async () => {
   for (const key of Object.keys(process.env)) {
     if (
-      /^(OID4VP_|WALLET_|ACR_|WEBAUTHN_|CORS_|INTERACTION_UI_ENABLED$|CEREMONY_APP_DEPLOYED$)/.test(
+      /^(OID4VP_|WALLET_|ACR_|WEBAUTHN_|CORS_|FIRST_PARTY_|INTERACTION_UI_ENABLED$|CEREMONY_APP_DEPLOYED$)/.test(
         key
       )
     ) {
@@ -293,24 +296,36 @@ function preflight(url: string, method: string): Promise<LightMyRequestResponse>
   });
 }
 
+/**
+ * The API routes no browser may call, which set `config.cors = false`: the
+ * authorization challenge endpoint, called server to server by a native app's
+ * backend (ADR-017 Decision 1, #646).
+ */
+const NO_CORS_API_ROUTES = new Set(['POST /oauth/authorize-challenge']);
+
+/** Whether a route is out of CORS: every browser route, and the API routes listed above. */
+function outOfCors(route: RouteOptions, method: string): boolean {
+  return route.config?.surface === 'browser' || NO_CORS_API_ROUTES.has(`${method} ${route.url}`);
+}
+
 describe('no CORS on the browser surface of the assembled app (#930)', () => {
-  it('leaves every browser route, and only those, out of CORS', () => {
+  it('leaves every browser route, and only those and the listed API routes, out of CORS', () => {
     for (const route of routes) {
       const label = `${String(route.method)} ${route.url}`;
       expect(route.config?.cors, label).toBe(
-        route.config?.surface === 'browser' ? false : undefined
+        [route.method].flat().some((method) => outOfCors(route, method)) ? false : undefined
       );
     }
   });
 
-  it('answers no preflight for a browser route, and a preflight for every other route', async () => {
+  it('answers no preflight for a route out of CORS, and a preflight for every other route', async () => {
     for (const route of routes) {
       // @fastify/cors's own `OPTIONS *`, which answers the preflights.
       if (route.url === '*') continue;
       for (const method of [route.method].flat()) {
         const label = `${method} ${route.url}`;
         const response = await preflight(concretePath(route.url), method);
-        if (route.config?.surface === 'browser') {
+        if (outOfCors(route, method)) {
           expect(response.statusCode, label).toBe(404);
           expect(response.json(), label).toMatchObject({ code: 'not_found' });
           expect(corsHeaders(response), label).toEqual([]);

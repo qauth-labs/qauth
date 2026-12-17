@@ -119,17 +119,6 @@ export const authorizeChallengeBodySchema = z
 
 export type AuthorizeChallengeBody = z.infer<typeof authorizeChallengeBodySchema>;
 
-/** The answer to every request that passes the endpoint's checks, until #665. */
-const redirectToWebSchema = z
-  .strictObject({
-    error: z.literal('redirect_to_web'),
-    iss: z.string(),
-  })
-  .meta({
-    description:
-      'FiPA §5.2.2.1 "Error Codes": continue in a browser, on the redirect flow. Every request that passes the endpoint\'s checks gets it until the endpoint drives the sign-in engine.',
-  });
-
 /** Why a request is refused with `invalid_request` or `invalid_client`. */
 type RequestRefusalReason =
   | 'browser_origin'
@@ -283,8 +272,10 @@ export default async function (fastify: FastifyInstance) {
         tags: ['OAuth', 'First-party login'],
         'x-qauth-stability': 'experimental',
         'x-qauth-errors': [400, 401, 403, 429, 503],
+        // Every answer is an error body of RFC 6749 §5.2 with `iss`, the
+        // 403 `redirect_to_web` of FiPA §5.2.2.1 among them: the OAuthError
+        // schema of every OAuth protocol endpoint (#513).
         body: authorizeChallengeBodySchema,
-        response: { 403: redirectToWebSchema },
       },
       onSend: authorizeChallengeWire,
       config: {

@@ -11366,6 +11366,9 @@
         },
         "x-qauth-stability": "experimental",
         "responses": {
+          "200": {
+            "description": "Default Response"
+          },
           "400": {
             "description": "Bad Request",
             "content": {
@@ -11387,28 +11390,11 @@
             }
           },
           "403": {
-            "description": "FiPA §5.2.2.1 \"Error Codes\": continue in a browser, on the redirect flow. Every request that passes the endpoint's checks gets it until the endpoint drives the sign-in engine.",
+            "description": "Forbidden",
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object",
-                  "properties": {
-                    "error": {
-                      "type": "string",
-                      "enum": [
-                        "redirect_to_web"
-                      ]
-                    },
-                    "iss": {
-                      "type": "string"
-                    }
-                  },
-                  "required": [
-                    "error",
-                    "iss"
-                  ],
-                  "additionalProperties": false,
-                  "description": "FiPA §5.2.2.1 \"Error Codes\": continue in a browser, on the redirect flow. Every request that passes the endpoint's checks gets it until the endpoint drives the sign-in engine."
+                  "$ref": "#/components/schemas/OAuthError"
                 }
               }
             }
