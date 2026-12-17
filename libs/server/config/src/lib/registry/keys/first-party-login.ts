@@ -51,7 +51,7 @@ export const FIRST_PARTY_LOGIN_KEYS = defineKeys([
     role: 'deployment',
     digest: 'shared',
     digestRoles: ['api'],
-    owner: 'sessions',
+    owner: 'accounts',
     default: '600',
     since: '0.3.2',
     docs: 'How long, in seconds, one `auth_session` transaction of the authorization challenge endpoint lives, counted from its first round; a later round never extends it; from 60 to 900.',
