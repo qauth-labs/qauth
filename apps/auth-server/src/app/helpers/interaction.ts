@@ -500,21 +500,31 @@ export interface InteractionContinuation {
    * next interaction of the same request starts with it.
    */
   readonly locale?: string;
+  /**
+   * The notice the answer that finished the interaction leaves for the next
+   * one, whose first step read shows it once: `recovery_code_used` when a
+   * recovery code completed the sign-in (#650), so the consent after it says
+   * the code is used up, as the step after a code does. Absent otherwise.
+   */
+  readonly notice?: StepNotice;
 }
 
 /**
  * What a finished interaction leaves for the next one of the same request:
- * the flow secrets the browser keeps, its absolute expiry and the language
- * the person chose in it, when they chose one (#1365).
+ * the flow secrets the browser keeps, its absolute expiry, the language the
+ * person chose in it, when they chose one (#1365), and the notice the
+ * finishing answer leaves, when it leaves one (#650).
  */
 function continuationOf(
   taken: Pick<InteractionRecord, 'expiresAt' | 'locale'>,
-  secrets: readonly string[]
+  secrets: readonly string[],
+  notice?: StepNotice
 ): InteractionContinuation {
   return {
     secrets,
     expiresAt: taken.expiresAt,
     ...(taken.locale === undefined ? {} : { locale: taken.locale }),
+    ...(notice === undefined ? {} : { notice }),
   };
 }
 
@@ -899,6 +909,11 @@ interface CreateInteractionInput extends Omit<StartInteractionInput, 'request'> 
    * (#1365): the same authorization request keeps it. Absent for a new one.
    */
   readonly locale?: string;
+  /**
+   * The notice the interaction this one continues left for its first step
+   * read to show once (#650). Absent for a new one.
+   */
+  readonly notice?: StepNotice;
 }
 
 /**
@@ -942,6 +957,7 @@ async function createInteraction(
     ...(input.carriedSession === undefined ? {} : { carriedSession: input.carriedSession }),
     ...(input.client === undefined ? {} : { client: { ...input.client } }),
     ...(input.locale === undefined ? {} : { locale: input.locale }),
+    ...(input.notice === undefined ? {} : { restartNotice: input.notice }),
     flowBinding: flowBindingOf(secret),
     csrfKey,
     signInTransaction: (input.signInTransaction ?? null) as InteractionRecord['signInTransaction'],
@@ -1232,7 +1248,8 @@ export async function startApprovalInteraction(
  * {@link startInteraction}, except that the flow cookie is built from the
  * secrets the finish left (its own secret is gone), and the new interaction
  * keeps the finished one's absolute expiry: one authorization request has one
- * lifetime, and continuing never extends it.
+ * lifetime, and continuing never extends it. Its first step read shows the
+ * notice the finish left, once (#650).
  *
  * @throws {InvalidRequestError} as {@link startInteraction}
  */
@@ -1249,6 +1266,7 @@ export async function continueInteraction(
     secrets: after.secrets,
     expiresAt: after.expiresAt,
     ...(after.locale === undefined ? {} : { locale: after.locale }),
+    ...(after.notice === undefined ? {} : { notice: after.notice }),
   });
 }
 
@@ -1279,6 +1297,7 @@ export async function continueAtStep(
     secrets: finished.continuation.secrets,
     expiresAt: finished.continuation.expiresAt,
     ...(finished.continuation.locale === undefined ? {} : { locale: finished.continuation.locale }),
+    ...(finished.continuation.notice === undefined ? {} : { notice: finished.continuation.notice }),
   });
   return buildRealmUrl(requestRealm(request), ceremonyPagePath(next.id));
 }
@@ -1994,10 +2013,16 @@ async function settleAnswer(
     await answered('finished', { ...taken, transaction: proved });
     await endReplacedSession(request, taken, session.sid);
     await endDisplacedSessions(request.server, addition);
+    // A recovery code that completed the sign-in (#650): the request's next
+    // interaction, a consent after it, says the code is used up, once.
     return finishedOf(
       taken,
       proved,
-      continuationOf(taken, secrets),
+      continuationOf(
+        taken,
+        secrets,
+        signIn.recoveryCodeUsed === true ? 'recovery_code_used' : undefined
+      ),
       heldLinkOf(withUpstreamLink(taken, decision.upstreamLink))
     );
   }

@@ -75,7 +75,7 @@ const BEFORE_A_CODE: ReadonlySet<string> = new Set([
 /**
  * "Recovery code used" (#650), above the step that follows the code: the
  * code no longer works, and the step may be the set-up of a new second
- * factor. An `info` alert, so its role is `status`. The step read carries the
+ * factor. A code that completed the sign-in has the consent after it say so. An `info` alert, so its role is `status`. The step read carries the
  * notice once, after a form post (ADR-017 Decision 8); the mail the code sent
  * says the same.
  *

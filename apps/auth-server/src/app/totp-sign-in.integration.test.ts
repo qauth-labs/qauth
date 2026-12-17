@@ -80,6 +80,7 @@ const EMAIL_CODE = stepUrn('email_code');
 const RECOVERY_CODE = stepUrn('recovery_code');
 const RECOVERY_CODES = stepUrn('recovery_codes');
 const CAPTCHA = stepUrn('captcha');
+const CONSENT = stepUrn('consent');
 const FORM = { 'content-type': 'application/x-www-form-urlencoded' };
 /** A post from a page of the realm origin, as the ceremony page sends it. */
 const SAME_ORIGIN = { origin: ORIGIN, 'sec-fetch-site': 'same-origin' };
@@ -790,6 +791,29 @@ describe('TOTP as a second factor on the hosted pages (#653, real containers)', 
       notice: 'recovery_code_used',
     });
     expect(await read(signIn.id)).not.toHaveProperty('notice');
+    await mailedWith(EMAIL, 'recovery_code_used', 1);
+  });
+
+  it('says once, on the consent after a sign-in a recovery code completed, that the code was used (#650)', async () => {
+    // No consent stored: the sign-in goes on to the consent step.
+    const userId = await registerPasswordAccount(server(), EMAIL);
+    await bindTotp(userId, { recovery: false });
+    const issued = await recoveryCodes().issue({ realmId, userId });
+    if (issued === null) throw new Error('no set issued');
+    expect(await recoveryCodes().confirm({ realmId, userId, setId: issued.setId })).toBe(true);
+
+    const signIn = await atTotpStep(IP_A);
+    const taken = await answer(signIn, RECOVERY_CODE, {
+      recovery_code: issued.codes[0] as string,
+    });
+    // No MFA policy: the code completes the sign-in, and the request goes
+    // on to its next interaction, the consent.
+    const path = locationOf(taken);
+    expect(path.startsWith(CEREMONY_PAGE_PREFIX), path).toBe(true);
+    const consentId = path.slice(CEREMONY_PAGE_PREFIX.length);
+    expect(consentId).not.toBe(signIn.id);
+    expect(await read(consentId)).toMatchObject({ step: CONSENT, notice: 'recovery_code_used' });
+    expect(await read(consentId)).not.toHaveProperty('notice');
     await mailedWith(EMAIL, 'recovery_code_used', 1);
   });
 

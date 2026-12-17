@@ -543,7 +543,14 @@ test.describe('the recovery-code screens', () => {
     await expect(page.getByRole('heading', { level: 1 })).toBeHidden();
     await expect(page.getByLabel('I have saved my recovery codes')).toBeHidden();
     await expect(page.getByRole('link', { name: 'Download the codes' })).toBeHidden();
-    await page.emulateMedia({ media: null });
+    // In black on white, whatever the theme: a dark page prints no light text.
+    await page.emulateMedia({ media: 'print', colorScheme: 'dark' });
+    await expect(list.getByRole('listitem').first()).toHaveCSS('color', 'rgb(0, 0, 0)');
+    await expect(page.locator('[data-print-area]')).toHaveCSS(
+      'background-color',
+      'rgb(255, 255, 255)'
+    );
+    await page.emulateMedia({ media: null, colorScheme: null });
 
     // The download is the codes the page read: the server keeps them no longer.
     expect(await download(page)).toEqual({ name: 'recovery-codes.txt', text: SET_FILE });
@@ -571,10 +578,15 @@ test.describe('the recovery-code screens', () => {
       // The download took them: a reload, or a second download, finds them shown.
       await page.reload();
       await expectShown(page);
+      // The download's own path: any other path of the stub is 410 too.
       const again = await page.request.get(
-        new URL(RECOVERY_CODES_ONCE_NO_JS.replace('/ui/', '/'), codes.url).href + '/recovery-codes'
+        new URL(
+          RECOVERY_CODES_ONCE_NO_JS.replace('/ui/interaction/', '/interaction/v1-rc.0/'),
+          codes.url
+        ).href + '/recovery-codes'
       );
       expect(again.status()).toBe(410);
+      expect(await again.json()).toMatchObject({ code: 'already_shown' });
       await confirmSaved(page);
     } finally {
       await context.close();
