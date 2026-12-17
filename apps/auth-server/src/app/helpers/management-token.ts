@@ -8,6 +8,7 @@ import {
   type FamilyOperationClass,
 } from '../api-conventions/families';
 import { accessTokenIssuedAt, accountCredentialRefusal } from './account-validity';
+import { isClientUsable } from './client-status';
 import { clientCredentialRefusal } from './client-validity';
 import { assertGrantedScopes } from './family-token';
 import { getOrCreateSystemClient, isPortalTokenBeforeScopes } from './oauth-client';
@@ -29,18 +30,56 @@ interface ManagementTokenClaims {
  */
 const uuidSubjectSchema = z.uuid();
 
+/** What a management token's client is read as: the system client's row or a listed client's. */
+type ManagementClient = Awaited<ReturnType<typeof getOrCreateSystemClient>>;
+
+/**
+ * The client a management token may be issued to, the one named `clientId`
+ * in `realm`: the system client, or a client the operator listed on the
+ * management API's allowlist (`oauth_clients.management_api_access`, #656),
+ * which only the seed manifest writes. `undefined` for any other client, for
+ * one the realm does not hold, and for a token that names none.
+ */
+async function managementClientOf(
+  fastify: FastifyInstance,
+  realm: Pick<RealmRow, 'id'>,
+  clientId: string | undefined,
+  systemClientOnly: boolean
+): Promise<{ client: ManagementClient; isSystemClient: boolean } | undefined> {
+  const systemClient = await getOrCreateSystemClient(realm.id, fastify);
+  if (clientId === systemClient.clientId) return { client: systemClient, isSystemClient: true };
+  if (systemClientOnly || typeof clientId !== 'string' || clientId.length === 0) return undefined;
+  // Looked up in the request's realm (#489): a client of another realm with
+  // the same `client_id` lists nothing here.
+  const client = await fastify.repositories.oauthClients.findByClientId(realm.id, clientId);
+  return client?.managementApiAccess === true ? { client, isSystemClient: false } : undefined;
+}
+
 /**
  * Assert that a verified access token is a developer-management token: the
- * system client's, from `/oauth/authorize` (the portal, #710) or `/auth/login`.
+ * system client's, from `/oauth/authorize` (the portal, #710) or `/auth/login`,
+ * or, unless the caller asks for the system client's alone, that of a client
+ * the operator listed on the management API's allowlist (ADR-017 Decision 12
+ * and question 8, #656): a public CLI client that signs the developer in with
+ * the code flow, PKCE and a loopback redirect, so scripts get management
+ * tokens once `/auth/login` is gone.
  *
  * `requireJwt` proves only that this server issued the token and that it is
  * not revoked. Every user access token passes that check — a token issued to
  * a third-party client, one bound to an RFC 8707 resource, a delegated RFC
  * 8693 token — because each carries the user's id as `sub`. The management
  * API (clients, API keys, consents, DCR attribution) must accept only the
- * portal's own token, so this pins all three claims that identify it:
+ * tokens of the clients the operator chose, so this pins all three claims
+ * that identify one:
  *
- * - `client_id` is the system client's id.
+ * - `client_id` is the system client's id, or names a client of the request's
+ *   realm whose `management_api_access` is true. The flag is operator-set:
+ *   the seed manifest (a realm file's `clients` entry) writes it, no
+ *   registration path, CIMD or the developer API can, and a CHECK refuses it
+ *   on a developer-owned, agent, dynamic or CIMD row. A listed client that
+ *   is disabled or suspended takes no management token. The client is the
+ *   operator's ordinary third-party client, with no first-party profile, so
+ *   the person sees the consent screen before it gets one (Decision 9).
  * - `aud` holds exactly the developer API's audience,
  *   `urn:qauth:aud:developer:v1-rc.0`, the system client's since #524. The
  *   release of #509 accepted it and minted the system client's `client_id`;
@@ -67,6 +106,10 @@ const uuidSubjectSchema = z.uuid();
  * as `/auth/logout` does) and refuse a subject that names no user of that
  * realm, an unknown one or another realm's, before acting on it.
  *
+ * `systemClientOnly: true` takes the system client's token alone, for a
+ * caller that is the portal's own and not the management API's: `/auth/logout`
+ * signs the user out everywhere, which no script's token does.
+ *
  * `acceptPreDeveloperAudience: true` also accepts, as the whole audience, the
  * system client's `client_id` a portal token carried before #524, for a
  * caller that only ends access: `/auth/logout`, for a token that has not
@@ -88,17 +131,26 @@ export async function assertManagementToken(
   fastify: FastifyInstance,
   realm: Pick<RealmRow, 'id'>,
   claims: ManagementTokenClaims | undefined,
-  options: { requireActiveUser?: boolean; acceptPreDeveloperAudience?: boolean } = {}
+  options: {
+    requireActiveUser?: boolean;
+    acceptPreDeveloperAudience?: boolean;
+    systemClientOnly?: boolean;
+  } = {}
 ): Promise<void> {
   if (!claims) {
     throw new JWTInvalidError('Missing JWT payload');
   }
 
-  const systemClient = await getOrCreateSystemClient(realm.id, fastify);
-
-  if (claims.clientId !== systemClient.clientId) {
+  const management = await managementClientOf(
+    fastify,
+    realm,
+    claims.clientId,
+    options.systemClientOnly === true
+  );
+  if (management === undefined) {
     throw new JWTInvalidError('Access token was not issued for the management API');
   }
+  const { client, isSystemClient } = management;
 
   if (claims.act !== undefined && claims.act !== null) {
     throw new JWTInvalidError('A delegated access token cannot use the management API');
@@ -107,13 +159,15 @@ export async function assertManagementToken(
   // Exactly the developer API's audience, as the developer family's guard
   // reads it (#524): one value. The system client's `client_id`, which a
   // portal token carried before #524, is accepted only where the caller asks
-  // for it: sign-out during the rolling upgrade. REMOVE that branch in the
-  // next release.
+  // for it: sign-out during the rolling upgrade, on the system client's
+  // token alone. REMOVE that branch in the next release.
   const presented = claims.aud === undefined ? [] : [claims.aud].flat();
   const accepted =
     presented.length === 1 &&
     (presented[0] === API_FAMILY_AUDIENCES.developer ||
-      (options.acceptPreDeveloperAudience === true && presented[0] === systemClient.clientId));
+      (options.acceptPreDeveloperAudience === true &&
+        isSystemClient &&
+        presented[0] === client.clientId));
   if (!accepted) {
     throw new JWTInvalidError('Access token audience does not match the management API');
   }
@@ -121,10 +175,14 @@ export async function assertManagementToken(
   if (options.requireActiveUser === false) {
     return;
   }
-  // A token the system client was issued before it was last suspended is
-  // refused, also once the suspension is lifted, and so is any while it lasts
-  // (#1111). Sign-out, above, only ends access, as a disabled account's may.
-  if (clientCredentialRefusal(systemClient, accessTokenIssuedAt(claims)) !== null) {
+  // A token the client was issued before it was last suspended is refused,
+  // also once the suspension is lifted, and so is any while it lasts (#1111).
+  // A listed client its operator switched off manages nothing while it is
+  // off (#656). Sign-out, above, only ends access, as a disabled account's may.
+  if (
+    (!isSystemClient && !isClientUsable(client)) ||
+    clientCredentialRefusal(client, accessTokenIssuedAt(claims)) !== null
+  ) {
     throw new JWTInvalidError('Access token client is not an active client of this realm');
   }
   if (!claims.sub || !uuidSubjectSchema.safeParse(claims.sub).success) {

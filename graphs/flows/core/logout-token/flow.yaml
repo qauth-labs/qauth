@@ -220,8 +220,10 @@ states:
   checkingManagementToken:
     title: Accept only the portal's own token
     description: >-
-      assertManagementToken with requireActiveUser false, so a disabled user may still sign out. It checks the client,
-      the act claim and the audience, in this order, and looks no user up: the route does that below, in its realm.
+      assertManagementToken with requireActiveUser false, so a disabled user may still sign out, and with the system
+      client alone: a client on the management API's allowlist (#656) manages a developer's clients but never signs
+      the user out everywhere. It checks the client, the act claim and the audience, in this order, and looks no user
+      up: the route does that below, in its realm.
       For this release only, a token that has not expired may carry the system client's id as its whole audience,
       as a portal token minted before #524 does, so a sign-out during the rolling upgrade still ends access.
     source: apps/auth-server/src/app/routes/auth/logout.ts:116
@@ -229,18 +231,18 @@ states:
       - guard: "issuedFor == 'otherClient'"
         target: invalid_token.not_management_client
         say: "the token's client_id is not the system client's"
-        source: apps/auth-server/src/app/helpers/management-token.ts:85
+        source: apps/auth-server/src/app/helpers/management-token.ts:150
       - guard: "issuedFor == 'delegated'"
         target: invalid_token.delegated
         say: 'the token acts for an agent'
-        source: apps/auth-server/src/app/helpers/management-token.ts:89
+        source: apps/auth-server/src/app/helpers/management-token.ts:155
       - guard: "issuedFor == 'otherAudience'"
         target: invalid_token.wrong_audience
         say: "the token's audience is not exactly the developer API's (#524), nor, on a live token, the system client's id"
-        source: apps/auth-server/src/app/helpers/management-token.ts:106
+        source: apps/auth-server/src/app/helpers/management-token.ts:171
       - target: checkingBinding
         say: "the token is the portal's"
-        source: apps/auth-server/src/app/helpers/management-token.ts:108
+        source: apps/auth-server/src/app/helpers/management-token.ts:175
 
   checkingBinding:
     title: Refuse a DPoP-bound token
@@ -253,28 +255,28 @@ states:
         source: libs/fastify/plugins/jwt/src/lib/fastify-plugin-jwt.ts:75
       - target: findingUser
         say: 'the token is bound to no key'
-        source: apps/auth-server/src/app/routes/auth/logout.ts:123
+        source: apps/auth-server/src/app/routes/auth/logout.ts:126
 
   findingUser:
     title: Find the token's user in this realm
     description: >-
       Looked up in the realm of the request (#489), so a user of another realm is no user here, refused exactly as
       a deleted one is.
-    source: apps/auth-server/src/app/routes/auth/logout.ts:134
+    source: apps/auth-server/src/app/routes/auth/logout.ts:138
     always:
       - guard: "subject == 'reenabled'"
         target: invalid_token.issued_before_disablement
         say: >-
           the account was disabled after the token was minted and is enabled again: the token must not sign the
           owner out of the sessions started since (#748)
-        source: apps/auth-server/src/app/routes/auth/logout.ts:145
+        source: apps/auth-server/src/app/routes/auth/logout.ts:149
       - guard: "subject != 'user'"
         target: invalid_token.subject_not_a_user
         say: 'the subject names no user of this realm: deleted since the token was minted, or a user of another realm'
-        source: apps/auth-server/src/app/routes/auth/logout.ts:135
+        source: apps/auth-server/src/app/routes/auth/logout.ts:139
       - target: endingSessions
         say: 'the subject is a user of this realm'
-        source: apps/auth-server/src/app/routes/auth/logout.ts:138
+        source: apps/auth-server/src/app/routes/auth/logout.ts:142
 
   endingSessions:
     title: End the user's browser sessions
@@ -283,7 +285,7 @@ states:
       per-user index in Redis (#912) and revoked in one transaction by the session service, so that none of them can
       obtain a new authorization code once the codes are invalidated. The cookie of the request is cleared when it
       names one of them.
-    source: apps/auth-server/src/app/routes/auth/logout.ts:154
+    source: apps/auth-server/src/app/routes/auth/logout.ts:158
     invoke: { external: browserSessionStore }
     on:
       DONE:
@@ -294,7 +296,7 @@ states:
       FAIL.server:
         target: server_error.store
         say: 'the session store fails'
-        source: apps/auth-server/src/app/routes/auth/logout.ts:208
+        source: apps/auth-server/src/app/routes/auth/logout.ts:212
 
   invalidatingCodes:
     title: Invalidate the user's unredeemed authorization codes
@@ -302,7 +304,7 @@ states:
       Before the refresh tokens, because a code redeemed after that sweep would mint a refresh token that survives
       the logout. It waits for a redemption in flight, which holds its code row until its refresh token is
       committed.
-    source: apps/auth-server/src/app/routes/auth/logout.ts:180
+    source: apps/auth-server/src/app/routes/auth/logout.ts:184
     invoke: { action: AuthorizationCode.invalidateForUser }
     on:
       DONE:
@@ -313,12 +315,12 @@ states:
       FAIL.server:
         target: server_error.store
         say: 'the database fails'
-        source: apps/auth-server/src/app/routes/auth/logout.ts:208
+        source: apps/auth-server/src/app/routes/auth/logout.ts:212
 
   revokingRefreshTokens:
     title: Revoke every active refresh token of the user
     description: At every client and on every device, with the reason logout.
-    source: apps/auth-server/src/app/routes/auth/logout.ts:184
+    source: apps/auth-server/src/app/routes/auth/logout.ts:188
     invoke: { action: RefreshToken.revokeAllForUser }
     on:
       DONE:
@@ -326,22 +328,22 @@ states:
           target: recordingSignOut
           effect: [revokeRefreshTokens]
           say: 'the token has expired, so it is already inert and is not denylisted'
-          source: apps/auth-server/src/app/routes/auth/logout.ts:189
+          source: apps/auth-server/src/app/routes/auth/logout.ts:193
         - target: revokingAccessToken
           effect: [revokeRefreshTokens]
           say: 'the refresh tokens are revoked and the token is still live'
-          source: apps/auth-server/src/app/routes/auth/logout.ts:189
+          source: apps/auth-server/src/app/routes/auth/logout.ts:193
       FAIL.server:
         target: server_error.store
         say: 'the database fails'
-        source: apps/auth-server/src/app/routes/auth/logout.ts:208
+        source: apps/auth-server/src/app/routes/auth/logout.ts:212
 
   revokingAccessToken:
     title: Denylist the token of this request
     description: >-
       Its jti, for the rest of its lifetime, as /oauth/revoke does for a token presented to it; otherwise it would
       keep working at the management API until it expires.
-    source: apps/auth-server/src/app/routes/auth/logout.ts:190
+    source: apps/auth-server/src/app/routes/auth/logout.ts:194
     invoke: { external: accessTokenDenylist }
     on:
       DONE:
@@ -351,33 +353,33 @@ states:
       FAIL.server:
         target: server_error.store
         say: 'the cache fails'
-        source: apps/auth-server/src/app/routes/auth/logout.ts:208
+        source: apps/auth-server/src/app/routes/auth/logout.ts:212
 
   recordingSignOut:
     title: Record the sign-out
     description:
       The event urn:qauth:event:user.signed_out:v1-rc.0. A failed write fails the request, after everything
       above has ended.
-    source: apps/auth-server/src/app/routes/auth/logout.ts:194
+    source: apps/auth-server/src/app/routes/auth/logout.ts:198
     invoke: { external: eventStore }
     on:
       DONE:
         - guard: ownSession
           target: signed_out.cookie_cleared
           say: "the request's own session was one of those ended"
-          source: apps/auth-server/src/app/routes/auth/logout.ts:172
+          source: apps/auth-server/src/app/routes/auth/logout.ts:176
         - target: signed_out
           say: 'the event is recorded'
-          source: apps/auth-server/src/app/routes/auth/logout.ts:204
+          source: apps/auth-server/src/app/routes/auth/logout.ts:208
       FAIL.server:
         target: server_error.store
         say: 'the event store fails'
-        source: apps/auth-server/src/app/routes/auth/logout.ts:208
+        source: apps/auth-server/src/app/routes/auth/logout.ts:212
 
   signed_out:
     type: final
     title: The user is signed out
-    source: apps/auth-server/src/app/routes/auth/logout.ts:204
+    source: apps/auth-server/src/app/routes/auth/logout.ts:208
     response:
       status: 200
       body: { success: true, message: Successfully logged out }
@@ -385,7 +387,7 @@ states:
   signed_out.cookie_cleared:
     type: final
     title: The user is signed out, and the request's session cookie is cleared
-    source: apps/auth-server/src/app/routes/auth/logout.ts:173
+    source: apps/auth-server/src/app/routes/auth/logout.ts:177
     response:
       status: 200
       headers:
@@ -486,7 +488,7 @@ states:
   invalid_token.not_management_client:
     type: final
     title: Refuse a token issued to another client
-    source: apps/auth-server/src/app/helpers/management-token.ts:86
+    source: apps/auth-server/src/app/helpers/management-token.ts:151
     response:
       status: 401
       headers:
@@ -505,7 +507,7 @@ states:
   invalid_token.delegated:
     type: final
     title: Refuse a token that acts for an agent
-    source: apps/auth-server/src/app/helpers/management-token.ts:90
+    source: apps/auth-server/src/app/helpers/management-token.ts:156
     response:
       status: 401
       headers:
@@ -524,7 +526,7 @@ states:
   invalid_token.wrong_audience:
     type: final
     title: Refuse a token for another audience
-    source: apps/auth-server/src/app/helpers/management-token.ts:107
+    source: apps/auth-server/src/app/helpers/management-token.ts:172
     response:
       status: 401
       headers:
@@ -562,7 +564,7 @@ states:
   invalid_token.subject_not_a_user:
     type: final
     title: Refuse a token that names no user of this realm
-    source: apps/auth-server/src/app/routes/auth/logout.ts:136
+    source: apps/auth-server/src/app/routes/auth/logout.ts:140
     response:
       status: 401
       headers:
@@ -584,7 +586,7 @@ states:
     description: >-
       Answered exactly as a token that names no user (#748); only the event's reason, issued_before_disablement,
       tells them apart. While the account is still disabled, its user signs out as any other.
-    source: apps/auth-server/src/app/routes/auth/logout.ts:146
+    source: apps/auth-server/src/app/routes/auth/logout.ts:150
     response:
       status: 401
       headers:
@@ -636,17 +638,17 @@ assertions:
     say:
       'The refresh tokens are swept only after the browser sessions are ended and the unredeemed codes are spent, so
       no code redeemed later mints a refresh token that survives the logout'
-    source: apps/auth-server/src/app/routes/auth/logout.ts:180
+    source: apps/auth-server/src/app/routes/auth/logout.ts:184
   - id: signed-out-means-ended
     never:
       "state in ['signed_out', 'signed_out.cookie_cleared'] and not (sessionsEnded and codesInvalidated and
       refreshTokensRevoked)"
     say: 'A 200 answer means the browser sessions, the unredeemed codes and the refresh tokens have all been ended'
-    source: apps/auth-server/src/app/routes/auth/logout.ts:204
+    source: apps/auth-server/src/app/routes/auth/logout.ts:208
   - id: expired-token-not-denylisted
     never: "state == 'revokingAccessToken' and expired"
     say: 'An expired token is never written to the denylist'
-    source: apps/auth-server/src/app/routes/auth/logout.ts:189
+    source: apps/auth-server/src/app/routes/auth/logout.ts:193
   - id: misdirected-is-not-counted
     never: "state == 'too_many_requests.logout_limit' and host != 'realm'"
     say: 'A request for a host QAuth does not answer for is refused before the rate limiter counts it'

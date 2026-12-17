@@ -280,6 +280,8 @@ function columnsOf(client: StoredClient) {
     hostedFlows: client.hosted_flows as string[] | null,
     // The column holds `true` or nothing: the realm's policy decides (#643).
     registrationChallenge: client.registration_challenge === true ? true : null,
+    // The same for the management API's allowlist (#656): listed, or not.
+    managementApiAccess: client.management_api_access === true ? true : null,
     environment: client.environment as never,
   };
 }

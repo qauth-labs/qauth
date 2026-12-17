@@ -30,7 +30,24 @@ const USER_ID = '11111111-1111-4111-8111-111111111111';
 const REALM = { id: '0190e3c4-0000-7000-8000-00000000000a' };
 const OTHER_REALM_ID = '0190e3c4-0000-7000-8000-00000000000b';
 const users = { findById: vi.fn() };
-const fastify = { repositories: { users } } as unknown as FastifyInstance;
+const oauthClients = { findByClientId: vi.fn() };
+const fastify = { repositories: { users, oauthClients } } as unknown as FastifyInstance;
+
+/** The operator-listed public CLI client (#656): on the management API's allowlist. */
+const CLI_CLIENT_ID = 'qauth-cli';
+const cliClient = {
+  id: '00000000-0000-4000-8000-00000000000c',
+  clientId: CLI_CLIENT_ID,
+  tokenEndpointAuthMethod: 'none',
+  audience: [DEVELOPER_AUDIENCE] as unknown,
+  managementApiAccess: true as boolean | null,
+  enabled: true,
+  notValidBefore: null as number | null,
+  suspended: false,
+};
+
+/** A public client the operator did not list: otherwise the CLI client's twin. */
+const UNLISTED_CLIENT_ID = 'other-cli';
 
 /**
  * The claims `/auth/login` puts on the developer-portal token: the developer
@@ -73,6 +90,19 @@ beforeEach(() => {
   systemClient.audience = [DEVELOPER_AUDIENCE];
   systemClient.notValidBefore = null;
   systemClient.suspended = false;
+  cliClient.managementApiAccess = true;
+  cliClient.enabled = true;
+  cliClient.notValidBefore = null;
+  cliClient.suspended = false;
+  oauthClients.findByClientId.mockReset();
+  oauthClients.findByClientId.mockImplementation(async (realmId: string, clientId: string) => {
+    if (realmId !== REALM.id) return undefined;
+    if (clientId === CLI_CLIENT_ID) return cliClient;
+    if (clientId === UNLISTED_CLIENT_ID) {
+      return { ...cliClient, id: 'unlisted', clientId, managementApiAccess: null };
+    }
+    return undefined;
+  });
   users.findById.mockReset();
   users.findById.mockResolvedValue({ id: USER_ID, enabled: true, realmId: REALM.id });
   vi.mocked(getOrCreateSystemClient).mockClear();
@@ -352,13 +382,145 @@ describe('assertManagementToken', () => {
   });
 });
 
+/** The claims the CLI client's token carries: the portal token's, issued to the CLI. */
+function cliClaims(overrides: Record<string, unknown> = {}) {
+  return portalClaims({ clientId: CLI_CLIENT_ID, ...overrides });
+}
+
+// ADR-017 Decision 12 and question 8 (#656): an operator-listed public CLI
+// client gives scripts their management tokens. Every other check holds.
+describe('assertManagementToken and the management API allowlist (#656)', () => {
+  it("accepts a listed client's token, read in the request's realm", async () => {
+    await expect(assertManagementToken(fastify, REALM, cliClaims())).resolves.toBeUndefined();
+    expect(oauthClients.findByClientId).toHaveBeenCalledWith(REALM.id, CLI_CLIENT_ID);
+    // The subject is still looked up, in the same realm.
+    expect(users.findById).toHaveBeenCalledWith(REALM.id, USER_ID);
+  });
+
+  it('refuses the token of a client the operator did not list, as any other client’s', async () => {
+    const unlisted = await refusal(
+      assertManagementToken(fastify, REALM, cliClaims({ clientId: UNLISTED_CLIENT_ID }))
+    );
+    expect(unlisted.message).toBe('Access token was not issued for the management API');
+    cliClient.managementApiAccess = false;
+    expect(await refusal(assertManagementToken(fastify, REALM, cliClaims()))).toEqual(unlisted);
+    // A client the realm does not hold, and a token that names no client.
+    expect(
+      await refusal(assertManagementToken(fastify, REALM, cliClaims({ clientId: 'nobody' })))
+    ).toEqual(unlisted);
+    expect(
+      await refusal(assertManagementToken(fastify, REALM, cliClaims({ clientId: undefined })))
+    ).toEqual(unlisted);
+    expect(users.findById).not.toHaveBeenCalled();
+  });
+
+  it("refuses a listed client of another realm: the request's realm holds none", async () => {
+    oauthClients.findByClientId.mockImplementation(async (realmId: string) =>
+      realmId === OTHER_REALM_ID ? cliClient : undefined
+    );
+    await expect(assertManagementToken(fastify, REALM, cliClaims())).rejects.toThrow(
+      'Access token was not issued for the management API'
+    );
+  });
+
+  it("still refuses a delegated token, the listed client's too", async () => {
+    await expect(
+      assertManagementToken(fastify, REALM, cliClaims({ act: { sub: 'agent-client' } }))
+    ).rejects.toThrow('A delegated access token cannot use the management API');
+    await expect(
+      assertManagementToken(fastify, REALM, cliClaims({ act: { sub: 'agent-client' } }), {
+        requireActiveUser: false,
+      })
+    ).rejects.toThrow(JWTInvalidError);
+  });
+
+  it("still requires exactly the developer API's audience", async () => {
+    for (const aud of [
+      undefined,
+      'https://mcp.example.com',
+      [DEVELOPER_AUDIENCE, 'https://mcp.example.com'],
+      'urn:qauth:aud:account:v1-rc.0',
+      CLI_CLIENT_ID,
+    ]) {
+      await expect(
+        assertManagementToken(fastify, REALM, cliClaims({ aud })),
+        JSON.stringify(aud)
+      ).rejects.toThrow('Access token audience does not match the management API');
+    }
+    // The pre-#524 grace is the system client's alone, also where a caller
+    // asks for it.
+    await expect(
+      assertManagementToken(fastify, REALM, cliClaims({ aud: 'system' }), {
+        requireActiveUser: false,
+        acceptPreDeveloperAudience: true,
+      })
+    ).rejects.toThrow(JWTInvalidError);
+  });
+
+  it('still requires an active subject of the realm', async () => {
+    users.findById.mockResolvedValue({ id: USER_ID, enabled: false, realmId: REALM.id });
+    await expect(assertManagementToken(fastify, REALM, cliClaims())).rejects.toThrow(
+      inactiveSubjectError().message
+    );
+    await expect(
+      assertManagementToken(fastify, REALM, cliClaims({ sub: CLI_CLIENT_ID }))
+    ).rejects.toThrow(JWTInvalidError);
+  });
+
+  it('refuses the token of a listed client that is switched off or suspended', async () => {
+    cliClient.enabled = false;
+    await expect(assertManagementToken(fastify, REALM, cliClaims())).rejects.toThrow(
+      'Access token client is not an active client of this realm'
+    );
+    cliClient.enabled = true;
+    cliClient.suspended = true;
+    cliClient.notValidBefore = Date.now() - 60_000;
+    await expect(assertManagementToken(fastify, REALM, cliClaims())).rejects.toThrow(
+      'Access token client is not an active client of this realm'
+    );
+    // Lifted: a token issued before the suspension stays refused, one after passes.
+    cliClient.suspended = false;
+    await expect(
+      assertManagementToken(
+        fastify,
+        REALM,
+        cliClaims({ iat: Math.floor((Date.now() - 120_000) / 1000) })
+      )
+    ).rejects.toThrow(JWTInvalidError);
+    await expect(
+      assertManagementToken(fastify, REALM, cliClaims({ iat: Math.floor(Date.now() / 1000) }))
+    ).resolves.toBeUndefined();
+  });
+
+  it("takes the system client's token alone where the caller asks for it (sign-out everywhere)", async () => {
+    await expect(
+      assertManagementToken(fastify, REALM, cliClaims(), {
+        requireActiveUser: false,
+        systemClientOnly: true,
+      })
+    ).rejects.toThrow('Access token was not issued for the management API');
+    expect(oauthClients.findByClientId).not.toHaveBeenCalled();
+    await expect(
+      assertManagementToken(fastify, REALM, portalClaims(), {
+        requireActiveUser: false,
+        systemClientOnly: true,
+      })
+    ).resolves.toBeUndefined();
+  });
+
+  it("reads no client row for the system client's token", async () => {
+    await assertManagementToken(fastify, REALM, portalClaims());
+    expect(oauthClients.findByClientId).not.toHaveBeenCalled();
+  });
+});
+
 describe('createRequireManagementJwt', () => {
   it('runs the shared requireJwt first, then the management-token check', async () => {
     const requireJwt = vi.fn(async (request: FastifyRequest) => {
       request.jwtPayload = portalClaims({ clientId: 'third-party-app' }) as never;
     });
     const guard = createRequireManagementJwt(
-      { requireJwt, repositories: { users } } as unknown as FastifyInstance,
+      { requireJwt, repositories: { users, oauthClients } } as unknown as FastifyInstance,
       'read'
     );
     const request = { headers: {}, realm: REALM } as unknown as FastifyRequest;
@@ -384,7 +546,7 @@ describe('createRequireManagementJwt', () => {
       request.jwtPayload = portalClaims() as never;
     });
     const guard = createRequireManagementJwt(
-      { requireJwt, repositories: { users } } as unknown as FastifyInstance,
+      { requireJwt, repositories: { users, oauthClients } } as unknown as FastifyInstance,
       'read'
     );
 
@@ -399,7 +561,7 @@ describe('createRequireManagementJwt', () => {
       request.jwtPayload = claims as never;
     });
     const guard = createRequireManagementJwt(
-      { requireJwt, repositories: { users } } as unknown as FastifyInstance,
+      { requireJwt, repositories: { users, oauthClients } } as unknown as FastifyInstance,
       operationClass
     );
     return guard({ headers: {}, realm: REALM } as unknown as FastifyRequest, {} as FastifyReply);
@@ -446,6 +608,26 @@ describe('createRequireManagementJwt', () => {
     );
   });
 
+  it("passes a listed client's token with the operation's scope, and grants no scope-less grace (#656)", async () => {
+    expect(
+      await forbidden(guardOver('read', cliClaims({ scope: 'qauth:developer:read' })))
+    ).toBeUndefined();
+    expect(
+      (await forbidden(guardOver('write', cliClaims({ scope: 'qauth:developer:read' }))))
+        ?.requiredScope
+    ).toBe('qauth:developer:write');
+    // The release-before-#933 grace is the portal's: a CLI token with no
+    // scope reaches nothing.
+    const scopeless = cliClaims();
+    delete (scopeless as { scope?: string }).scope;
+    expect((await forbidden(guardOver('read', scopeless)))?.requiredScope).toBe(
+      'qauth:developer:read'
+    );
+    await expect(guardOver('read', cliClaims({ clientId: UNLISTED_CLIENT_ID }))).rejects.toThrow(
+      JWTInvalidError
+    );
+  });
+
   it('refuses at registration a class that is no developer operation class', () => {
     expect(() => createRequireManagementJwt({} as FastifyInstance, 'security' as never)).toThrow(
       /no class of an operation of the developer API/
@@ -458,7 +640,7 @@ describe('createRequireManagementJwt', () => {
       request.jwtPayload = portalClaims() as never;
     });
     const guard = createRequireManagementJwt(
-      { requireJwt, repositories: { users } } as unknown as FastifyInstance,
+      { requireJwt, repositories: { users, oauthClients } } as unknown as FastifyInstance,
       'read'
     );
 
