@@ -16,6 +16,8 @@ import {
   eventRetentionEnvSchema,
   eventTelemetryEnvSchema,
   federationEnvSchema,
+  firstPartyLoginEnvSchema,
+  firstPartyLoginProblems,
   internalListenerEnvSchema,
   isPublishedSessionCookieSecret,
   issuerKeysEnvSchema,
@@ -98,6 +100,11 @@ export const envSchema = z
     ...botChallengeEnvSchema.shape,
     ...authEnvSchema.shape,
     ...rateLimitEnvSchema.shape,
+    // First-party login (ADR-017, #646): FIRST_PARTY_LOGIN_ENABLED, the switch
+    // of the experimental authorization challenge endpoint, refused below
+    // unless NODE_ENV is test, and the first-party backends' addresses and
+    // their cap, set together.
+    ...firstPartyLoginEnvSchema.shape,
     ...emailEnvSchema.shape,
     ...observabilityEnvSchema.shape,
     // The OpenTelemetry log export of events (#541): OTEL_EVENTS_ENABLED
@@ -360,6 +367,18 @@ export const envSchema = z
     // cap: a list without a cap leaves its step reads no budget, and a cap
     // without a list applies to no address.
     for (const problem of ceremonyAppPeerProblems(env)) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: [problem.variable],
+        message: problem.message,
+      });
+    }
+
+    // #646 — the authorization challenge endpoint's switch stays refused
+    // outside the test suites until the endpoint drives the sign-in engine
+    // (ADR-017 Phasing, #666), and the first-party backends' addresses and
+    // their cap are set together (ADR-017 Decision 7).
+    for (const problem of firstPartyLoginProblems(env)) {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
         path: [problem.variable],

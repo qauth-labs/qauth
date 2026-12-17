@@ -70,6 +70,13 @@ export {
   type VerifierSigningEnvLike,
 } from './federation';
 export {
+  type FirstPartyLoginEnv,
+  firstPartyLoginEnvSchema,
+  type FirstPartyLoginProblem,
+  type FirstPartyLoginProblemEnv,
+  firstPartyLoginProblems,
+} from './first-party-login';
+export {
   DEFAULT_INTERNAL_HOST,
   DEFAULT_INTERNAL_PORT,
   INTERNAL_PEER_ROLE_NAMES,
@@ -129,6 +136,7 @@ export {
   type CeremonyAppPeerProblem,
   ceremonyAppPeerProblems,
   parseCeremonyAppPeers,
+  parsePeerAddressList,
   type RateLimitEnv,
   rateLimitEnvSchema,
 } from './rate-limit';
