@@ -111,6 +111,13 @@ export const authSessionStateSchema = z.strictObject({
   endUserIp: z.union([z.ipv4(), z.ipv6()]),
   ipChanges: z.number().int().nonnegative(),
   userId: z.uuid().optional(),
+  /**
+   * What the endpoint keeps of the sign-in between rounds (#665): the
+   * engine's transaction, the step it offered, the client's listing and the
+   * authorization request frozen at round 0. Opaque here: the endpoint reads
+   * it with its own schema (`helpers/authorization-challenge-round.ts`).
+   */
+  signIn: z.record(z.string(), z.unknown()).optional(),
 });
 
 export type AuthSessionState = Readonly<z.infer<typeof authSessionStateSchema>>;
@@ -222,10 +229,12 @@ async function bindHandle(
   redis: Redis,
   state: AuthSessionState,
   mode: 'NX' | 'XX',
-  now: number
+  now: number,
+  minted: string = mintAuthSessionHandle()
 ): Promise<string | null> {
+  if (!isAuthSessionHandle(minted)) throw new Error('an auth_session handle of the wrong shape');
   if (state.expiresAt <= now) return null;
-  const handle = mintAuthSessionHandle();
+  const handle = minted;
   const handleHash = authSessionHandleHash(handle);
   const record = JSON.stringify(
     transactionRecordSchema.parse({
@@ -273,6 +282,13 @@ async function bindHandle(
  * `FIRST_PARTY_AUTH_SESSION_TTL`, and a lifetime outside that setting's
  * bounds throws, so the per-user index always outlives the transactions it
  * lists.
+ *
+ * `handle` is the handle to bind, when the round's answer was built with it
+ * already (the FiPA mapper's `newAuthSession`); one is minted otherwise.
+ * `userId`, when round 0 already knows whom it signs in, lists the
+ * transaction in the user's index first, as {@link attachAuthSessionUser}
+ * does. `signIn` is kept with the state, and `failures` counts the failed
+ * answers round 0 took already (an eager answer refused).
  */
 export async function startAuthSession(
   redis: Redis,
@@ -282,6 +298,10 @@ export async function startAuthSession(
     readonly endUserIp: string;
     readonly ttlSeconds: number;
     readonly now?: number;
+    readonly handle?: string;
+    readonly userId?: string;
+    readonly signIn?: Readonly<Record<string, unknown>>;
+    readonly failures?: Readonly<Record<string, number>>;
   }
 ): Promise<{ readonly handle: string; readonly state: AuthSessionState }> {
   const now = input.now ?? Date.now();
@@ -302,13 +322,17 @@ export async function startAuthSession(
     createdAt: now,
     expiresAt: now + input.ttlSeconds * 1000,
     rounds: 1,
-    failures: {},
+    failures: { ...input.failures },
     endUserIp: input.endUserIp,
     ipChanges: 0,
+    ...(input.signIn === undefined ? {} : { signIn: input.signIn }),
   });
-  const handle = await bindHandle(redis, state, 'NX', now);
+  const started =
+    input.userId === undefined ? state : await attachAuthSessionUser(redis, state, input.userId, now);
+  if (started === null) throw new Error('a new auth_session transaction signs in nobody yet');
+  const handle = await bindHandle(redis, started, 'NX', now, input.handle);
   if (handle === null) throw new Error('a new auth_session transaction could not be stored');
-  return { handle, state };
+  return { handle, state: started };
 }
 
 /**
@@ -437,14 +461,16 @@ export function countAuthSessionFailure(
  * Bind the next round's handle to a taken state (burn first, then bind).
  * `null` when the transaction ended while the round was in flight, or ran
  * past its expiry: the round then answers `invalid_session` and sends no
- * handle.
+ * handle. `handle` is the one to bind, when the round's answer was built with
+ * it already; one is minted otherwise.
  */
 export async function bindAuthSession(
   redis: Redis,
   state: AuthSessionState,
-  now: number = Date.now()
+  now: number = Date.now(),
+  handle?: string
 ): Promise<string | null> {
-  return bindHandle(redis, state, 'XX', now);
+  return bindHandle(redis, state, 'XX', now, handle);
 }
 
 /**

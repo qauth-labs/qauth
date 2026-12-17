@@ -489,6 +489,59 @@ describe('the per-user index', () => {
   });
 });
 
+describe('what the endpoint binds (#665)', () => {
+  it('binds the handle the round built its answer with, at round 0 and after', async () => {
+    const first = mintAuthSessionHandle();
+    const { handle, state } = await startAuthSession(redis, {
+      realmId: REALM,
+      clientId: OWNER,
+      endUserIp: END_USER_IP,
+      ttlSeconds: TTL_SECONDS,
+      handle: first,
+    });
+    expect(handle).toBe(first);
+    const round = await taken(first);
+    expect(round.transactionId).toBe(state.transactionId);
+    const second = mintAuthSessionHandle();
+    expect(await bindAuthSession(redis, round, T0, second)).toBe(second);
+    expect((await taken(second)).rounds).toBe(3);
+  });
+
+  it('refuses a handle of the wrong shape, binding nothing', async () => {
+    await expect(
+      startAuthSession(redis, {
+        realmId: REALM,
+        clientId: OWNER,
+        endUserIp: END_USER_IP,
+        ttlSeconds: TTL_SECONDS,
+        handle: 'not-a-handle',
+      })
+    ).rejects.toThrow('wrong shape');
+    expect(memory.strings.size).toBe(0);
+  });
+
+  it('keeps the sign-in, the user and the failures round 0 took, for the next round', async () => {
+    const signIn = { transaction: { v: 1 }, listing: [PASSWORD_STEP] };
+    const { handle, state } = await startAuthSession(redis, {
+      realmId: REALM,
+      clientId: OWNER,
+      endUserIp: END_USER_IP,
+      ttlSeconds: TTL_SECONDS,
+      userId: USER,
+      signIn,
+      failures: { [PASSWORD_STEP]: 1 },
+    });
+    expect(state).toMatchObject({ userId: USER, signIn, failures: { [PASSWORD_STEP]: 1 } });
+    expect(await taken(handle)).toMatchObject({
+      userId: USER,
+      signIn,
+      failures: { [PASSWORD_STEP]: 1 },
+    });
+    // Listed under its user from round 0, so a reset ends it.
+    expect(await endUserAuthSessions(redis, REALM, USER)).toBe(1);
+  });
+});
+
 describe('the round of a request', () => {
   it('records the transaction a request’s round works on', () => {
     const request = {} as FastifyRequest;
