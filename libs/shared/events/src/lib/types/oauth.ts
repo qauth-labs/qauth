@@ -599,7 +599,10 @@ export const authorizeChallengeRedirectedToWeb = defineEventType({
  * - `ended`: a handle already used, of a transaction that had completed,
  *   expired or ended; no replay;
  * - `rounds_exhausted`: the transaction took all its rounds;
- * - `failures_exhausted`: one step took more failed answers than its budget.
+ * - `failures_exhausted`: one step took more failed answers than its budget;
+ * - `subject_mismatch`: a round named or proved another user than the one
+ *   the transaction signs in, which ended the transaction (ADR-017
+ *   Decision 4, "One subject per transaction").
  */
 export const AUTHORIZE_CHALLENGE_SESSION_REFUSAL_REASONS = [
   'unknown',
@@ -608,6 +611,7 @@ export const AUTHORIZE_CHALLENGE_SESSION_REFUSAL_REASONS = [
   'ended',
   'rounds_exhausted',
   'failures_exhausted',
+  'subject_mismatch',
 ] as const;
 
 /** The id of an `auth_session` transaction, which no handle reveals. */
@@ -623,13 +627,13 @@ export const authorizeChallengeSessionRejected = defineEventType({
   version: 1,
   rc: 0,
   description:
-    "The authorization challenge endpoint (experimental) refused a round's `auth_session` with `invalid_session` (ADR-017 Decision 6): QAuth holds no such handle, it is bound to another client, it was used already (a `replay` while its transaction was live, which ends the transaction), or its transaction ended or spent its budget. The handle itself is never recorded.",
+    "The authorization challenge endpoint (experimental) refused a round's `auth_session` with `invalid_session` (ADR-017 Decision 6): QAuth holds no such handle, it is bound to another client, it was used already (a `replay` while its transaction was live, which ends the transaction), its transaction ended or spent its budget, or a round named another user than the transaction's. The handle itself is never recorded.",
   category: 'user',
   severity: 'warning',
   since: 'v0.3.2',
   data: z.strictObject({
     reason: extensibleEnum(AUTHORIZE_CHALLENGE_SESSION_REFUSAL_REASONS).describe(
-      '`unknown`, `client_mismatch`, `replay`, `ended`, `rounds_exhausted` or `failures_exhausted`. The set may grow in a minor release.'
+      '`unknown`, `client_mismatch`, `replay`, `ended`, `rounds_exhausted`, `failures_exhausted` or `subject_mismatch`. The set may grow in a minor release.'
     ),
     transactionId: authSessionTransactionId()
       .optional()

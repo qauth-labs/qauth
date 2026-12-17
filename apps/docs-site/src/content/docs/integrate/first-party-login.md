@@ -169,7 +169,7 @@ Each answer is an event ([Reading events](/integrate/reading-events/)):
 - `authorize_challenge.redirected_to_web` — sent on to a browser;
 - `authorize_challenge.session_rejected` — an `auth_session` refused with
   `invalid_session`, with the `reason` (`unknown`, `client_mismatch`, `replay`,
-  `ended`, `rounds_exhausted`, `failures_exhausted`) and the sign-in's
+  `ended`, `rounds_exhausted`, `failures_exhausted`, `subject_mismatch`) and the sign-in's
   `transactionId`, an id QAuth gives the sign-in: never the handle. A `replay`
   is the one to alert on;
 - `authorize_challenge.end_user_ip_changed` — a round came from another end-user
