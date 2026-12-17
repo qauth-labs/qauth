@@ -9,16 +9,16 @@ import { z } from 'zod';
 
 import { env } from '../../../config/env';
 import { MIN_RESPONSE_TIME_MS } from '../../constants';
+import { isCimdClientId } from '../../helpers/cimd';
+import { readAssertionSubject } from '../../helpers/client-assertion';
 import {
   firstPartyFieldsOf,
   type OAuthClientLike,
   withoutClientAuthenticationReason,
 } from '../../helpers/client-auth';
-import { readAssertionSubject } from '../../helpers/client-assertion';
 import { authenticateClientRequest } from '../../helpers/client-authentication';
 import { isCimdClient } from '../../helpers/client-kind';
 import { isClientUsable } from '../../helpers/client-status';
-import { isCimdClientId } from '../../helpers/cimd';
 import { resolveIssuerIdentifier } from '../../helpers/discovery';
 import { type EndUserIpRefusal, readEndUserIp } from '../../helpers/end-user-ip';
 import { resolveEnvironmentPolicy } from '../../helpers/environment-policy';
