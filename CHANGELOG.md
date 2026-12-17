@@ -96,6 +96,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   archiver-utils still ask for a glob or minimatch in range. The picomatch
   and deepmerge acceptances leave `pnpm-workspace.yaml`, as both advisories,
   GHSA-fc5q-39xc-vjpf and GHSA-gcqx-w48m-w2h4, were withdrawn.
+- **semver floored to its patched releases**. semver 6.3.2 and 7.8.6 fix
+  GHSA-rfgr-cjwv-66j6 (CVE-2026-137201), a regular-expression denial of
+  service when parsing a version range, and the lockfile held 6.3.1 and
+  7.8.5. The 6.x line reaches only the build and test tooling, through
+  Babel. Of the 7.x consumers only fastify ships: it checks each plugin's
+  declared `fastify` range at boot, and those ranges come from the plugins'
+  code, never from a request.
 
 ## [0.3.1] - 2026-12-17
 

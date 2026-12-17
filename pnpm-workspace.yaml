@@ -380,6 +380,21 @@ overrides:
   # postcss 8.5.29 asks for it, so a floor rather than five parent bumps.
   # Bounded to the 1.x line.
   source-map-js: '>=1.2.2 <2'
+  # GHSA-rfgr-cjwv-66j6 (CVE-2026-137201): ReDoS in range parsing, patched per
+  # line in 6.3.2 and 7.8.6. One floor per major, each capped at it, like
+  # brace-expansion above.
+  #   @6  Babel's line: @babel/core and its helpers ask for '^6.3.1'. Build and
+  #       test only, through TanStack's router and Start plugins (the consoles
+  #       and the developer portal), nx and jest.
+  #   @7  nx, typescript-eslint, jest, commitlint and sharp, all dev; and
+  #       fastify, which is SHIPPED: at boot it checks each plugin's declared
+  #       `fastify` range against its own version. Those ranges come from the
+  #       plugins' code, never from a request.
+  # Every consumer already accepts the patched version, and the lockfile simply
+  # held 6.3.1 and 7.8.5 beside 7.8.6, so a floor rather than parent bumps.
+  # Nothing asks for 5.x.
+  'semver@6': '>=6.3.2 <7'
+  'semver@7': '>=7.8.6 <8'
   # Reaches the tree only through dockerode -> testcontainers, the integration-
   # test harness (a devDependency of auth-server, and a dependency of
   # @qauth-labs/shared-testing, which is itself only ever a devDependency), so
