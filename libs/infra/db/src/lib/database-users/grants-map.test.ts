@@ -108,9 +108,10 @@ describe('the grants map (#498)', () => {
     expect(FUNCTION_GRANTS['"admin_audit_act_chain_head"(uuid)']).toEqual(['web', 'api']);
   });
 
-  it('lets web alone read and advance the session epochs (#642)', () => {
+  it("lets the sign-in engines, web's and the authorization challenge endpoint's on api, read and advance the session epochs (#642, #665)", () => {
     expect(TABLE_GRANTS['user_session_epochs']).toEqual({
       web: ['SELECT', 'INSERT', 'UPDATE'],
+      api: ['SELECT', 'INSERT', 'UPDATE'],
     });
   });
 

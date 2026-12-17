@@ -297,11 +297,12 @@ export const TABLE_GRANTS: TableGrants = Object.freeze({
   // and removes a role, and its user list filters by it (#1322). Nothing
   // updates a row.
   user_roles: { admin: SID },
-  // Each user's session epoch (#642): the owner's password reset, on `web`,
-  // advances it (an upsert: `INSERT … ON CONFLICT DO UPDATE`), and the
-  // browser-session lookup and the sign-in engine, on `web`, read it. Nothing
-  // deletes a row but the user's or the realm's cascade.
-  user_session_epochs: { web: SIU },
+  // Each user's session epoch (#642): the owner's password reset advances it
+  // (an upsert: `INSERT … ON CONFLICT DO UPDATE`), on `web` and, at the
+  // authorization challenge endpoint (#665), on `api`; the browser-session
+  // lookup and the sign-in engine read it. Nothing deletes a row but the
+  // user's or the realm's cascade.
+  user_session_epochs: { web: SIU, api: SIU },
   // `api` creates accounts; `web` and `api` record sign-ins; `admin` finds
   // the account behind an admin token, lists and reads a realm's accounts
   // (#1322), and records an operator's verification of one only through

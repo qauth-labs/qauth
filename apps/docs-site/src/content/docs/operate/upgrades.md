@@ -3102,6 +3102,26 @@ tokens at `/api/clients` and `/api/consents`, and a dynamic registration
 that carries one (`401`). List the client and move scripts to it once the
 last old node is gone.
 
+### The authorization challenge endpoint runs the sign-in engine on `api`
+
+The experimental `POST /oauth/authorize-challenge`
+([First-party login](/integrate/first-party-login/)) now signs users in, round
+by round ([#665](https://github.com/qauth-labs/qauth/issues/665)). It is served
+by the `api` role, which now loads the sign-in engine's plugins and
+repositories, and a password reset there advances the user's session epoch, as
+one on the hosted pages does. No migration comes with it. A deployment whose
+migration runner grants the roles' database users, or whose roles connect as
+the one user that owns the tables, needs nothing. One that applies the grants
+by hand adds this one before it turns `FIRST_PARTY_LOGIN_ENABLED` on:
+
+```sql
+GRANT SELECT, INSERT, UPDATE ON TABLE "user_session_epochs" TO <api_role>;
+```
+
+Without it, a password reset at the endpoint fails with
+`permission denied for table user_session_epochs` in the log, and the endpoint
+answers `503`.
+
 ## Upgrading within 1.x
 
 :::caution[Back up first]
