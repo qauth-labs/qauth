@@ -40,13 +40,19 @@ import {
  * `authorization_code` grant, a loopback redirect URI, the developer API's
  * audience and scopes, no first-party profile, and `management_api_access`.
  *
- * - The code flow with PKCE on a random loopback port (RFC 8252 §7.3) shows
- *   the consent screen on first use, as for any third-party client, and
- *   yields a token the management API takes: `/api/clients`, the developer
- *   API and a dynamic registration's attribution. Not `/auth/logout`, which
- *   signs the user out everywhere and stays the portal's.
- * - The same client without the flag gets a token the management API
- *   refuses, and so does the listed one once the operator takes it off.
+ * - The code flow with PKCE on a random loopback port (RFC 8252 §7.3), with
+ *   the developer API's audience as its `resource`, shows the consent screen
+ *   on first use, as for any third-party client, and at every sign-in after
+ *   it: a remembered decision never gives a public loopback client a
+ *   management token unasked (draft-ietf-oauth-v2-1@17 §7.3.1). It yields a
+ *   token the management API takes: `/api/clients`, `/api/consents`, the
+ *   developer API and a dynamic registration's attribution. Not
+ *   `/auth/logout`, which signs the user out everywhere and stays the
+ *   portal's.
+ * - The same client without the flag gets a token `assertManagementToken`
+ *   refuses, and so does the listed one once the operator takes it off. The
+ *   developer API's own guard reads the audience, which only an operator
+ *   lists on a client, not the flag: it takes both.
  * - Dynamic registration, CIMD and the developer API cannot set the flag:
  *   whatever the request or the document says, the row holds NULL, and the
  *   database refuses the flag on such a row.
@@ -261,7 +267,8 @@ describe('an operator-listed public CLI client for scripted management tokens (#
     cookie: string,
     clientId: string,
     redirectUri: string,
-    challenge: string
+    challenge: string,
+    extra: Readonly<Record<string, string>> = {}
   ): Promise<LightMyRequestResponse> {
     return app().inject({
       method: 'GET',
@@ -273,6 +280,7 @@ describe('an operator-listed public CLI client for scripted management tokens (#
         code_challenge: challenge,
         code_challenge_method: 'S256',
         state: 'cli-state',
+        ...extra,
       }).toString()}`,
       headers: { cookie },
     });
@@ -280,8 +288,10 @@ describe('an operator-listed public CLI client for scripted management tokens (#
 
   /**
    * The CLI's sign-in as a script runs it: a loopback listener on a random
-   * port, the browser through `/oauth/authorize` (and the consent screen
-   * when it shows), and the code redeemed with the verifier, no secret.
+   * port, the browser through `/oauth/authorize` with the developer API's
+   * audience as the `resource` (a client's default audience never names
+   * one of QAuth's own APIs) and the consent screen when it shows, and the
+   * code redeemed with the verifier, no secret.
    */
   async function cliSignIn(
     cookie: string,
@@ -290,7 +300,9 @@ describe('an operator-listed public CLI client for scripted management tokens (#
     const port = randomLoopbackPort();
     const redirectUri = `http://127.0.0.1:${port}/callback`;
     const pkce = pkcePair();
-    const response = await authorizeRequest(cookie, clientId, redirectUri, pkce.challenge);
+    const response = await authorizeRequest(cookie, clientId, redirectUri, pkce.challenge, {
+      resource: DEVELOPER_AUDIENCE,
+    });
     expect(response.statusCode, response.body).toBe(302);
     let location = response.headers['location'] as string;
     const consentShown = location.startsWith('/ui/consent?');
@@ -398,10 +410,29 @@ describe('an operator-listed public CLI client for scripted management tokens (#
     });
     expect(logout.statusCode, logout.body).toBe(401);
 
-    // The decision was remembered: the next sign-in, on a port of its own,
-    // skips the screen.
+    // The decision was remembered, and still the next sign-in, on a port of
+    // its own, shows the screen: any program on the machine can name the
+    // client and a loopback port (draft-ietf-oauth-v2-1@17 §7.3.1).
     const second = await cliSignIn(cookie, CLI_ID);
-    expect(second.consentShown).toBe(false);
+    expect(second.consentShown).toBe(true);
+    const { rows: remembered } = await app().dbPool.query(
+      `SELECT 1 FROM oauth_consents c JOIN oauth_clients o ON o.id = c.oauth_client_id
+        WHERE o.client_id = $1 AND c.user_id = $2 AND c.revoked_at IS NULL`,
+      [CLI_ID, userId]
+    );
+    expect(remembered).toHaveLength(1);
+    // So `prompt=none` cannot get a code without the user either.
+    const silent = await authorizeRequest(
+      cookie,
+      CLI_ID,
+      `http://127.0.0.1:${randomLoopbackPort()}/callback`,
+      pkcePair().challenge,
+      { resource: DEVELOPER_AUDIENCE, prompt: 'none' }
+    );
+    expect(silent.statusCode, silent.body).toBe(302);
+    const silentCallback = new URL(silent.headers['location'] as string);
+    expect(silentCallback.searchParams.get('error')).toBe('consent_required');
+    expect(silentCallback.searchParams.get('code')).toBeNull();
     const again = await app().inject({
       method: 'GET',
       url: '/api/clients',
@@ -438,6 +469,15 @@ describe('an operator-listed public CLI client for scripted management tokens (#
       payload: { client_name: 'Not attributed', redirect_uris: ['https://app.example.com/cb'] },
     });
     expect(registered.statusCode, registered.body).toBe(401);
+
+    // The developer API's guard reads the audience, which only an operator
+    // lists on a client, not the flag (the docs say so).
+    const developerApi = await app().inject({
+      method: 'GET',
+      url: '/developer/v1-rc.0/clients',
+      headers: bearer(accessToken),
+    });
+    expect(developerApi.statusCode, developerApi.body).toBe(200);
   });
 
   it('refuses the listed client’s tokens once the operator takes it off the list', async () => {
@@ -577,6 +617,38 @@ describe('an operator-listed public CLI client for scripted management tokens (#
 
     expect(await listingOf(CIMD_CLIENT_ID)).toBeNull();
     expect(await listByHand(CIMD_CLIENT_ID)).toMatchObject(REFUSED_BY_THE_CHECK);
+  });
+
+  it('the database keeps the flag on the CLI client of ADR-017 question 8: no first-party profile, only the browser’s grants', async () => {
+    await seedCliClients();
+    const byHand = (sql: string): Promise<{ code?: string; constraint?: string }> =>
+      app()
+        .dbPool.query(sql, [CLI_ID])
+        .then(
+          () => ({}),
+          (error: { code?: string; constraint?: string }) => error
+        );
+
+    // A grant that mints its tokens without the user at the browser.
+    expect(
+      await byHand(
+        `UPDATE oauth_clients SET grant_types = '["authorization_code", "urn:ietf:params:oauth:grant-type:jwt-bearer"]'::jsonb WHERE client_id = $1`
+      )
+    ).toMatchObject(REFUSED_BY_THE_CHECK);
+    // A first-party profile, whose waiver would stand for the user's consent.
+    expect(
+      await byHand(
+        `UPDATE oauth_clients SET first_party_profile = 'web_redirect', first_party_reason = 'Our own CLI.',
+                token_endpoint_auth_method = 'private_key_jwt' WHERE client_id = $1`
+      )
+    ).toMatchObject(REFUSED_BY_THE_CHECK);
+    // The refresh grant is the browser sign-in's own.
+    expect(
+      await byHand(
+        `UPDATE oauth_clients SET grant_types = '["authorization_code", "refresh_token"]'::jsonb WHERE client_id = $1`
+      )
+    ).toEqual({});
+    expect(await listingOf(CLI_ID)).toBe(true);
   });
 
   it('the database refuses the flag on an agent', async () => {

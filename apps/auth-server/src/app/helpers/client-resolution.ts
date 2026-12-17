@@ -101,6 +101,13 @@ export interface ResolvedClient {
    */
   isAgent: boolean;
   /**
+   * `oauth_clients.management_api_access` (#656): the operator listed the
+   * client for the management API (`assertManagementToken`). Seed-only, NULL
+   * for every DCR, developer-API and CIMD row. Read by `canSkipConsent`: such
+   * a client sees the consent screen at every authorization.
+   */
+  managementApiAccess: boolean | null;
+  /**
    * ADR-007 §2 (#184) server-side maximum agent scope mode. NULL ⇒ no agent
    * mode permitted (deny-by-default). Operator-set server state, not client
    * input. Consumed by `toAgentScopeContext` / `findExceedingAgentScopes` to

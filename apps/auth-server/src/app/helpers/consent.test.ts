@@ -29,6 +29,7 @@ function client(overrides: Partial<OAuthClientLike> = {}): OAuthClientLike {
     scopes: ['read:foo', 'write:foo', 'email'],
     dynamicRegisteredAt: null,
     isAgent: false,
+    managementApiAccess: null,
     firstPartyProfile: null,
     firstPartyPolicy: null,
     tokenEndpointAuthMethod: 'client_secret_basic',
@@ -197,6 +198,24 @@ describe('canSkipConsent', () => {
     expect(canSkipConsent(covering, agent, [], [])).toBe(false);
     expect(canSkipConsent(covering, client(), ['email'], [A])).toBe(true);
     expect(canSkipConsent(covering, agent, ['email'], [A])).toBe(false);
+  });
+
+  // #656, draft-ietf-oauth-v2-1@17 §7.3.1: the CLI client scripts sign in
+  // through is public, on a loopback redirect any local program can name, so
+  // a remembered decision never gives one a management token unasked.
+  it('never skips the screen for a client listed for the management API, even under a covering consent', () => {
+    const DEVELOPER = 'urn:qauth:aud:developer:v1-rc.0';
+    const scopes = ['openid', 'qauth:developer:read', 'qauth:developer:write'];
+    const covering = consent({ scopes, resourceScopes: { [DEVELOPER]: scopes } });
+    const cli = client({ scopes, tokenEndpointAuthMethod: 'none' });
+    expect(canSkipConsent(covering, cli, scopes, [DEVELOPER])).toBe(true);
+    expect(
+      canSkipConsent(covering, { ...cli, managementApiAccess: false }, scopes, [DEVELOPER])
+    ).toBe(true);
+    expect(
+      canSkipConsent(covering, { ...cli, managementApiAccess: true }, scopes, [DEVELOPER])
+    ).toBe(false);
+    expect(canSkipConsent(covering, { ...cli, managementApiAccess: true }, [], [])).toBe(false);
   });
 });
 

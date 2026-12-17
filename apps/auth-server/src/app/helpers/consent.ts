@@ -27,6 +27,13 @@ export interface OAuthClientLike extends FirstPartyClientFields {
    * of `canSkipConsent` can leave it out and skip the screen for an agent.
    */
   isAgent: boolean;
+  /**
+   * `oauth_clients.management_api_access` (#656): the operator listed the
+   * client for the management API, the CLI client scripts sign in through.
+   * Only an explicit `true` lists it. Required, so no caller of
+   * `canSkipConsent` can leave it out and skip the screen for such a client.
+   */
+  managementApiAccess: boolean | null;
 }
 
 /**
@@ -240,6 +247,11 @@ export function forcesLoginPrompt(client: FirstPartyClientFields): boolean {
  *     authorization of an agent shows the screen, which names it as an agent
  *     and says how long it may keep working, even when a stored consent
  *     covers the request (ADR-015 Decision 11, ADR-014 §11)
+ *   - the operator listed the client for the management API
+ *     (`managementApiAccess`, #656): a public client on a loopback redirect,
+ *     which any program on the user's machine can name, so a stored consent
+ *     never lets one get a management token without the user's interaction
+ *     (draft-ietf-oauth-v2-1@17 §7.3.1)
  *   - the client's first-party profile resolves and a requested scope is
  *     dangerous (`isDangerousScope`): such a client sees the screen for it
  *     even when a stored consent covers the request (ADR-017 Decision 9).
@@ -269,6 +281,7 @@ export function canSkipConsent(
   userConsentOnly: readonly string[] = []
 ): boolean {
   if (isAgentClient(client)) return false;
+  if (client.managementApiAccess === true) return false;
   if (resolveFirstPartyProfile(client) !== null && requestedScopes.some(isDangerousScope)) {
     return false;
   }
