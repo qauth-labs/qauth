@@ -291,6 +291,11 @@ export function createUserRequiredActionsRepository(
           requestedByType: requestedBy.type,
           requestedById: requestedBy.id,
           total,
+          // The millisecond clock of every later write of the job. The columns'
+          // default is rounded to the second, up to half a second ahead: an
+          // idle check would find a job just started not yet started.
+          createdAt: NOW_MS,
+          updatedAt: NOW_MS,
         })
         .returning(JOB_COLUMNS);
       if (row === undefined) throw new Error('The job was not written');

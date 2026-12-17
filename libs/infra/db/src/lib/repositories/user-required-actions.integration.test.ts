@@ -74,6 +74,7 @@ describe('user required actions repository integration (real Postgres, #635)', (
     const pending = await repository.listForUser(realmId, userId);
     expect(pending).toEqual([
       {
+        id: expect.any(String),
         action: 'update_password',
         source: 'admin',
         requestedBy: null,
@@ -95,6 +96,7 @@ describe('user required actions repository integration (real Postgres, #635)', (
 
     expect(await repository.listForUser(realmId, userId)).toEqual([
       {
+        id: expect.any(String),
         action: 'setup_passkey',
         source: 'admin',
         requestedBy: { type: 'client', id: 'ops-robot' },
@@ -252,22 +254,30 @@ describe('user required actions repository integration (real Postgres, #635)', (
   describe('a bulk job over a group (#700)', () => {
     const ADMIN = { type: 'user', id: '0190f5a8-7c3e-7d10-8a4b-3c2d1e0faaaa' } as const;
 
-    /** A realm with a group of `count` members, ids in insertion order. */
-    async function seedGroup(name: string, count: number) {
+    /**
+     * A realm with a group of `count` members, ids in insertion order. The
+     * member at `serviceAccountAt` is a service account's: the mark is set
+     * when an account is created, and never changes.
+     */
+    async function seedGroup(name: string, count: number, serviceAccountAt?: number) {
       const [realm] = await db().insert(realms).values({ name }).returning({ id: realms.id });
       const [group] = await db()
         .insert(groups)
         .values({ realmId: realm.id, name: 'staff' })
         .returning({ id: groups.id });
+      if (count === 0) return { realmId: realm.id, groupId: group.id, userIds: [] };
       const members = await db()
         .insert(users)
-        .values(Array.from({ length: count }, () => ({ realmId: realm.id })))
+        .values(
+          Array.from({ length: count }, (_, index) => ({
+            realmId: realm.id,
+            isServiceAccount: index === serviceAccountAt,
+          }))
+        )
         .returning({ id: users.id });
-      if (members.length > 0) {
-        await db()
-          .insert(groupMembers)
-          .values(members.map(({ id }) => ({ realmId: realm.id, groupId: group.id, userId: id })));
-      }
+      await db()
+        .insert(groupMembers)
+        .values(members.map(({ id }) => ({ realmId: realm.id, groupId: group.id, userId: id })));
       return { realmId: realm.id, groupId: group.id, userIds: members.map(({ id }) => id) };
     }
 
@@ -279,10 +289,9 @@ describe('user required actions repository integration (real Postgres, #635)', (
     }
 
     it('writes the action for every member once, in batches, and counts each', async () => {
-      const { realmId, groupId, userIds } = await seedGroup('realm-bulk', 25);
       // One member owes it already; one is a service account's; one is an admin.
+      const { realmId, groupId, userIds } = await seedGroup('realm-bulk', 25, 1);
       await repository.add({ realmId, userId: userIds[0], action: 'setup_mfa', source: 'admin' });
-      await db().update(users).set({ isServiceAccount: true }).where(eq(users.id, userIds[1]));
       await db()
         .insert(adminGrants)
         .values({ userId: userIds[2], builtInRole: 'viewer', targetRealmId: realmId });
@@ -309,6 +318,7 @@ describe('user required actions repository integration (real Postgres, #635)', (
       });
       expect(await repository.listForUser(realmId, userIds[3])).toEqual([
         {
+          id: expect.any(String),
           action: 'setup_mfa',
           source: 'admin',
           requestedBy: ADMIN,
