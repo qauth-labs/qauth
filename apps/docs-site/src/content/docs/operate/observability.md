@@ -486,8 +486,9 @@ each list as **open** — a new call site can add a value without a schema chang
   is on (see [First-party login](/integrate/first-party-login/)). `step` is
   the step the request started or answered: `initial` for a request that
   starts a sign-in, the only one served yet. `outcome` is the answer's `error`
-  code: `redirect_to_web`, `invalid_request`, `invalid_client` or
-  `unauthorized_client`.
+  code: `redirect_to_web`, `invalid_request`, `invalid_client`,
+  `unauthorized_client` or `temporarily_unavailable` (a client secret check
+  shed while the password hashing queue is full).
 - `qauth_egress_tls_key_exchanges_total` counts every TLS connection the
   egress client made (webhooks, client metadata documents, upstream OpenID
   Connect, JWKS and status-list fetches), by the call's `purpose` and the

@@ -56,7 +56,7 @@ In this order:
    `application/x-www-form-urlencoded` body, all checked before the body is
    read; then no parameter repeated. A failure is `400 invalid_request`. The
    body is at most 16 KiB, `413` beyond, and `client_assertion` at most 8192
-   characters.
+   characters; each of these refusals is recorded too.
 2. **Client authentication, on every request**, of a stored client, as at
    [`/oauth/token`](/integrate/oauth-flow/#3-exchange-the-code-for-tokens), with
    three stricter rules for the assertion: `aud` is the issuer as its sole value
@@ -92,6 +92,7 @@ Cache-Control: no-store
 | Continue in a browser                                                                          | 403  | `redirect_to_web`         |
 | Browser origin, unbindable header, not a form, repeated parameter, missing or refused IP claim | 400  | `invalid_request`         |
 | Client authentication failed                                                                   | 401  | `invalid_client`          |
+| A client secret check shed while the password hashing queue is full                            | 503  | `temporarily_unavailable` |
 | Not first party, wrong profile, flow not allowed                                               | 400  | `unauthorized_client`     |
 | Throttled                                                                                      | 429  | `temporarily_unavailable` |
 
@@ -121,6 +122,7 @@ Each answer is an event ([Reading events](/integrate/reading-events/)):
 - `authorize_challenge.request_rejected` — refused before or after the gate on
   the request's own terms, with the `reason` (`browser_origin`,
   `unsupported_header`, `unsupported_media_type`, `repeated_parameter`,
+  `body_too_large`, `malformed_body`, `invalid_parameter`,
   `client_authentication_failed`,
   `end_user_ip_missing`, `end_user_ip_malformed`, `end_user_ip_not_public`);
 - `authorize_challenge.client_rejected` — refused by the first-party gate, with
