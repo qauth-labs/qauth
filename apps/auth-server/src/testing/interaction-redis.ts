@@ -108,7 +108,13 @@ export function createMemoryInteractionRedis<Base extends object>(
       if (upper.includes('NX') && live(key) !== null) return null;
       if (upper.includes('XX') && live(key) === null) return null;
       const at = upper.indexOf('PXAT');
-      const deadline = at === -1 ? undefined : Number(upper[at + 1]);
+      const px = upper.indexOf('PX');
+      const deadline =
+        at !== -1
+          ? Number(upper[at + 1])
+          : px !== -1
+            ? Date.now() + Number(upper[px + 1])
+            : undefined;
       if (deadline !== undefined && deadline <= Date.now()) {
         strings.delete(key);
         return 'OK' as const;

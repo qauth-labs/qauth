@@ -38,6 +38,8 @@ const VALID_GRANT_TYPES: GrantType[] = [
   'refresh_token',
   'client_credentials',
   'urn:ietf:params:oauth:grant-type:token-exchange',
+  // RFC 8628 device authorization grant (#659).
+  'urn:ietf:params:oauth:grant-type:device_code',
 ];
 const VALID_AUTH_METHODS: TokenEndpointAuthMethod[] = [
   'none',
@@ -133,6 +135,16 @@ export const getClientFn = createServerFn({ method: 'GET' })
 // Create
 // ---------------------------------------------------------------------------
 
+/**
+ * The response types a client's grants allow: `code` with the authorization
+ * code grant, none without it. The auth server refuses `code` without that
+ * grant, so a client of only the device code or client credentials grant
+ * must send none.
+ */
+export function responseTypesFor(grantTypes: readonly GrantType[]): string[] {
+  return grantTypes.includes('authorization_code') ? ['code'] : [];
+}
+
 export function normalizeCreateInput(data: unknown): CreateClientInput {
   if (typeof data !== 'object' || data === null) {
     throw new Error('Invalid input: expected an object');
@@ -159,7 +171,10 @@ export function normalizeCreateInput(data: unknown): CreateClientInput {
     checkArray('Scope', scopes, LIMITS.SCOPES_MAX, LIMITS.SCOPE_MAX);
     input.scopes = scopes;
   }
-  if (d['grantTypes'] !== undefined) input.grantTypes = validateGrantTypes(d['grantTypes']);
+  if (d['grantTypes'] !== undefined) {
+    input.grantTypes = validateGrantTypes(d['grantTypes']);
+    input.responseTypes = responseTypesFor(input.grantTypes);
+  }
   if (d['tokenEndpointAuthMethod'] !== undefined) {
     input.tokenEndpointAuthMethod = validateAuthMethod(d['tokenEndpointAuthMethod']);
   }
@@ -212,7 +227,10 @@ export function normalizeUpdateInput(data: unknown): {
     checkArray('Scope', scopes, LIMITS.SCOPES_MAX, LIMITS.SCOPE_MAX);
     patch.scopes = scopes;
   }
-  if (d['grantTypes'] !== undefined) patch.grantTypes = validateGrantTypes(d['grantTypes']);
+  if (d['grantTypes'] !== undefined) {
+    patch.grantTypes = validateGrantTypes(d['grantTypes']);
+    patch.responseTypes = responseTypesFor(patch.grantTypes);
+  }
   if (d['tokenEndpointAuthMethod'] !== undefined) {
     patch.tokenEndpointAuthMethod = validateAuthMethod(d['tokenEndpointAuthMethod']);
   }

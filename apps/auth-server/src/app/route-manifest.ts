@@ -536,6 +536,21 @@ export const ROUTE_MANIFEST: readonly RouteModule[] = [
     load: () => import('./routes/oauth/authorize'),
   },
   {
+    module: 'oauth/device-authorization',
+    prefix: '/oauth',
+    roles: ['api'],
+    plugins: ['egress', 'password'],
+    repositories: [
+      'adminGrants',
+      'events',
+      'oauthClientSecrets',
+      'oauthClients',
+      'protectedResources',
+      'refreshTokens',
+    ],
+    load: () => import('./routes/oauth/device-authorization'),
+  },
+  {
     module: 'oauth/end-session',
     prefix: '/oauth',
     roles: ['web'],

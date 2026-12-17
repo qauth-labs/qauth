@@ -49,6 +49,38 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `authorize_challenge.end_user_ip_changed`, record what happens to it, by a
   transaction id, never the handle; `auth_session`, `new_password` and
   `webauthn_response` join the logger's redacted fields.
+- **The OAuth 2.0 device authorization grant** ([#659], RFC 8628, ADR-018
+  §3). `POST /oauth/device_authorization` starts a device authorization for a
+  client that holds `urn:ietf:params:oauth:grant-type:device_code`, public
+  clients included; any other client is `unauthorized_client`. It answers a
+  device code of 256 random bits, a user code of 8 characters of
+  `BCDFGHJKLMNPQRSTVWXZ` shown as `XXXX-XXXX`, the realm's `{issuer}/device`
+  as the verification URI, `expires_in` (`DEVICE_CODE_LIFETIME`, 300 seconds
+  by default) and `interval` (`DEVICE_CODE_INTERVAL`, 5 by default). QAuth
+  stores both codes in Redis only as their SHA-256, with the request's
+  address, user agent and start time. The token endpoint's device grant
+  answers `authorization_pending`, `slow_down` (the interval 5 seconds longer
+  for that poll and every later one), `access_denied` and `expired_token`; an
+  approval issues its tokens once, and a device code presented again while
+  its record is kept, until 15 minutes after the codes expire, revokes the
+  refresh family it started (`token.family_revoked`, reason
+  `device_code_replay`) and puts the access tokens recorded for it on the
+  denylist, best-effort: one whose recording failed stays valid until it
+  expires. A device code a refusal spent,
+  which issued nothing, is `invalid_grant` with reason `device_code_spent`.
+  The endpoint is rate-limited per address (`DEVICE_AUTHORIZATION_RATE_LIMIT`)
+  and per confidential client (`DEVICE_AUTHORIZATION_CLIENT_RATE_LIMIT`) over
+  `DEVICE_AUTHORIZATION_RATE_WINDOW`; a public client is counted per address
+  alone, since anyone may send its `client_id`. Operators give a client the grant
+  through the admin API and developers in the developer portal; dynamic
+  registration and CIMD documents cannot, for the remote phishing of RFC 8628
+  §5.4. A client that holds it with `refresh_token` and without
+  `authorization_code` needs no redirect URI; the developer portal sends no
+  response type for such a client.
+  Discovery lists `device_authorization_endpoint` and the grant. Migration
+  `0108` adds the grant to the `grant_type` type. The code-entry page that
+  approves a device authorization is [#660]: until it ships, none can be
+  approved.
 - **Developer tokens for scripts through an operator-listed CLI client**
   ([#656], ADR-017 Decision 12). `POST /auth/login` is removed before 1.0, so
   scripts get a supported way first: a public client on the code flow with
@@ -8423,6 +8455,8 @@ It adds migrations 0068 and 0069.
 [#656]: https://github.com/qauth-labs/qauth/issues/656
 [#657]: https://github.com/qauth-labs/qauth/issues/657
 [#658]: https://github.com/qauth-labs/qauth/issues/658
+[#659]: https://github.com/qauth-labs/qauth/issues/659
+[#660]: https://github.com/qauth-labs/qauth/issues/660
 [#661]: https://github.com/qauth-labs/qauth/issues/661
 [#662]: https://github.com/qauth-labs/qauth/issues/662
 [#663]: https://github.com/qauth-labs/qauth/issues/663

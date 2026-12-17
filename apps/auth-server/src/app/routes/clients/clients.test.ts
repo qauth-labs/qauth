@@ -47,6 +47,7 @@ vi.mock('../../helpers/user-events', async (importOriginal) => {
 import { env } from '../../../config/env';
 import { testRealm } from '../../../testing/request-realm';
 import { emitUserEvent } from '../../helpers/user-events';
+import { grantTypeSchema } from '../../schemas/clients';
 import clientsRoute, { autoPrefix } from './index';
 
 const emitUserEventMock = vi.mocked(emitUserEvent);
@@ -546,6 +547,50 @@ describe('POST /api/clients (create) — #86', () => {
 
     const created = (fastify.repositories.oauthClients.create as unknown as Mock).mock.calls[0][0];
     expect(created.dpopBoundAccessTokens).toBe(false);
+  });
+
+  it('creates a public device client with no redirect URI (RFC 8628, #659)', async () => {
+    const { fastify, ctx } = makeFastify();
+    await clientsRoute(fastify);
+
+    (fastify.repositories.oauthClients.create as unknown as Mock).mockImplementation(
+      async (data: Record<string, unknown>) => makeClientRow({ ...data })
+    );
+
+    const grantTypes = ['urn:ietf:params:oauth:grant-type:device_code', 'refresh_token'];
+    expect(grantTypeSchema.array().safeParse(grantTypes).success).toBe(true);
+    const request = authedRequest({
+      body: {
+        name: 'TV app',
+        redirectUris: [],
+        tokenEndpointAuthMethod: 'none',
+        grantTypes,
+        responseTypes: [],
+      },
+    });
+    await route(ctx, 'POST /').handler(request, createReply().reply);
+
+    const created = (fastify.repositories.oauthClients.create as unknown as Mock).mock.calls[0][0];
+    expect(created.grantTypes).toEqual(grantTypes);
+    expect(created.redirectUris).toEqual([]);
+  });
+
+  it('still needs a redirect URI for a refresh token without the device grant', async () => {
+    const { fastify, ctx } = makeFastify();
+    await clientsRoute(fastify);
+
+    const request = authedRequest({
+      body: {
+        name: 'No redirect',
+        redirectUris: [],
+        tokenEndpointAuthMethod: 'none',
+        grantTypes: ['refresh_token'],
+        responseTypes: [],
+      },
+    });
+    await expect(route(ctx, 'POST /').handler(request, createReply().reply)).rejects.toBeInstanceOf(
+      InvalidRedirectUriError
+    );
   });
 
   it('omits client_secret for a public client (token_endpoint_auth_method=none)', async () => {

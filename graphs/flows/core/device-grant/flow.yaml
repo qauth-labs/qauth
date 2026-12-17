@@ -1,0 +1,742 @@
+# The OAuth 2.0 device authorization grant, device side (#659; RFC 8628, ADR-018 §3, ADR-020 §3):
+# POST /oauth/device_authorization, which starts a device authorization, and the device_code grant of POST
+# /oauth/token, which the device polls with until the person decides.
+#
+# - The person's side, the code-entry page at {issuer}/device that finds the authorization by its user code and
+#   records the approval or the denial, is #660's: it adds its states to this graph. Here the decision is a context
+#   value the polling device finds.
+# - Exits are the endpoints' RFC 6749 §5.2 error bodies (OAuth protocol endpoints, #513), named `<error>.<cause>`.
+#   `unauthorized_client` is answered by both endpoints, so each has its own exit.
+# - `invoke: { external }` names a store the domain graph holds no entity for: the device authorization store in
+#   Redis (helpers/device-authorization.ts), and the token store, the refresh family and its events in Postgres.
+schema: delurio-graph/0
+kind: flow
+id: core.device-grant
+status: captured
+domain: qauth
+title: Start a device authorization, and answer the device that polls for its tokens
+summary: >-
+  A client that holds the device grant asks POST /oauth/device_authorization for a device code and a user code; QAuth
+  stores both as hashes, with the request's address and user agent, for DEVICE_CODE_LIFETIME seconds. The device
+  shows the user code and the verification URI, and polls the token endpoint with the device code: it is told
+  authorization_pending until the person decides, slow_down when it polls before its interval has passed,
+  access_denied after a denial and expired_token once the codes expired. An approval issues the tokens once; a device
+  code redeemed again, while its record is kept (until 15 minutes after the codes expire), revokes the refresh family
+  it started and puts the access tokens recorded for it on the denylist, which is best-effort.
+
+scope:
+  shows: both endpoints past client authentication, to the response
+  world: open # what is not drawn is not ruled out; only `outOfView` and `assertions` are binding
+  outOfView:
+    - 'client authentication, which both endpoints run first as the token endpoint does (401 invalid_client); a
+      public client sends its client_id alone'
+    - "the rate limits of the device authorization endpoint, per address and, for a confidential client, per client,
+      and the token endpoint's own (429), and the realm resolver (421), which answer before the flow runs"
+    - 'a device authorization parameter sent with no value, which is dropped before the body is validated, as RFC
+      8628 §3.1 asks'
+    - 'a scope the client may not have, which is dropped (RFC 6749 §3.3), not refused'
+    - "the token request's checks shared with the authorization code grant once the device code is approved: a
+      resource outside the device authorization's (invalid_target), a QAuth API audience the client does not list,
+      the admin issuance rules, a signing key the realm lacks, a signer that is unavailable (503); each refuses before
+      the redemption and spends nothing"
+    - 'a DPoP proof (RFC 9449), which binds the access token as for every grant'
+    - 'a refresh token, issued only under a stored consent that covers the grant and only to a client that holds the
+      refresh grant, as for the authorization code grant'
+
+context:
+  endpoint:
+    values: [deviceAuthorization, token]
+    initial: any
+    say:
+      deviceAuthorization: 'POST /oauth/device_authorization'
+      token: 'POST /oauth/token with grant_type urn:ietf:params:oauth:grant-type:device_code'
+  grant:
+    values: [held, missing]
+    initial: any
+    say:
+      held: "the client's grant_types list urn:ietf:params:oauth:grant-type:device_code"
+      missing: 'they do not'
+  scopeMode:
+    values: [within, beyond]
+    initial: any
+    say:
+      within: "the scope asks for no agent mode beyond the client's"
+      beyond: "it asks for an agent mode beyond the client's max_agent_mode"
+  target:
+    values: [accepted, refused]
+    initial: any
+    say:
+      accepted: 'the resources name no QAuth API audience the client does not list, and take one algorithm'
+      refused: 'they name such an audience, or resources whose tokens take different algorithms'
+  code:
+    values: [known, unknown, otherClient]
+    initial: any
+    say:
+      known: "the device code's hash names a device authorization of the realm, issued to this client"
+      unknown: 'it names none: never issued, of another realm, or gone after its grace period'
+      otherClient: 'it names one issued to another client'
+  redeemed:
+    values: [never, issued, spent]
+    initial: any
+    say:
+      never: 'the device code was never redeemed'
+      issued: 'a redemption issued tokens with it before'
+      spent: 'a refusal spent it, or issuing its tokens failed: it issued nothing'
+  expiry:
+    values: [live, expired]
+    initial: any
+    say:
+      live: 'the codes have not expired'
+      expired: 'DEVICE_CODE_LIFETIME has passed since the device authorization request'
+  decision:
+    values: [none, approved, denied]
+    initial: any
+    say:
+      none: 'the person has not decided at the code-entry page'
+      approved: 'the person approved the request'
+      denied: 'the person denied it'
+  pace:
+    values: [waited, tooSoon]
+    initial: any
+    say:
+      waited: 'the device waited its interval since its last poll'
+      tooSoon: 'it polled before the interval had passed'
+  account:
+    values: [usable, refused, agentModeLowered]
+    initial: any
+    say:
+      usable: 'the approving account and the client may be issued tokens'
+      refused: 'the account is gone or was disabled after the approval, or the client was suspended since'
+      agentModeLowered: "the client's agent mode was lowered below the scope since"
+  race:
+    values: [first, second, secondSpent]
+    initial: any
+    say:
+      first: 'this request records the redemption'
+      second: 'another request with the same device code recorded a redemption first'
+      secondSpent: 'another request with the same device code spent it first'
+  replay:
+    values: [none, during]
+    initial: any
+    say:
+      none: 'no request presents the device code while the tokens are issued'
+      during: 'one presents it again while they are issued'
+  issued: { values: [false, true], initial: false }
+  revoked: { values: [false, true], initial: false }
+
+guards:
+  grantMissing: "grant == 'missing'"
+  modeBeyond: "scopeMode == 'beyond'"
+  targetRefused: "target == 'refused'"
+  unknownCode: "code == 'unknown'"
+  otherClientCode: "code == 'otherClient'"
+  redeemedBefore: "redeemed == 'issued'"
+  spentBefore: "redeemed == 'spent'"
+  expiredCode: "expiry == 'expired'"
+  undecided: "decision == 'none'"
+  denied: "decision == 'denied'"
+  tooSoon: "pace == 'tooSoon'"
+  accountRefused: "account == 'refused'"
+  agentModeLowered: "account == 'agentModeLowered'"
+  lostRace: "race == 'second'"
+  lostToSpent: "race == 'secondSpent'"
+  replayedDuringIssue: "replay == 'during'"
+
+effects:
+  issue: { set: { issued: true } }
+  revoke: { set: { revoked: true } }
+
+failures:
+  storingCodes: { from: deviceAuthorizationStore, server: [server_error] }
+  readingCode: { from: deviceAuthorizationStore, server: [server_error] }
+  countingPoll: { from: deviceAuthorizationStore, server: [server_error] }
+  burningCode: { from: deviceAuthorizationStore, server: [server_error] }
+  spendingAgentCode: { from: deviceAuthorizationStore, server: [server_error] }
+  redeemingCode: { from: deviceAuthorizationStore, server: [server_error] }
+  issuingTokens: { from: tokenStore, server: [server_error] }
+  readingReplayMark: { from: deviceAuthorizationStore, server: [server_error] }
+  revokingFamily: { from: tokenStore, server: [server_error] }
+
+main:
+  given:
+    endpoint: token
+    grant: held
+    code: known
+    redeemed: never
+    expiry: live
+    decision: approved
+    account: usable
+    race: first
+    replay: none
+  events: [POLL, DONE, DONE, DONE, DONE]
+
+initial: idle
+states:
+  idle:
+    title: Wait for a request whose client authenticated
+    source: apps/auth-server/src/app/routes/oauth/device-authorization.ts:159
+    on:
+      START:
+        target: checkingDeviceGrant
+        say: 'POST /oauth/device_authorization, by a client that authenticated'
+        source: apps/auth-server/src/app/routes/oauth/device-authorization.ts:159
+      POLL:
+        target: checkingTokenGrant
+        say: 'POST /oauth/token with the device_code grant, by a client that authenticated'
+        source: apps/auth-server/src/app/routes/oauth/token.ts:544
+
+  # The device authorization request (RFC 8628 §3.1, §3.2)
+
+  checkingDeviceGrant:
+    title: Refuse a client that does not hold the device grant
+    source: apps/auth-server/src/app/routes/oauth/device-authorization.ts:214
+    always:
+      - guard: grantMissing
+        target: unauthorized_client.device_authorization
+        say: "the client's grant_types do not list the device grant"
+        source: apps/auth-server/src/app/routes/oauth/device-authorization.ts:214
+      - target: checkingScope
+        say: 'the client holds the grant'
+
+  checkingScope:
+    title: Check the scope and the resources as the authorization endpoint does
+    source: apps/auth-server/src/app/routes/oauth/device-authorization.ts:224
+    always:
+      - guard: modeBeyond
+        target: invalid_scope.agent_scope_mode
+        say: "an agent mode beyond the client's"
+        source: apps/auth-server/src/app/routes/oauth/device-authorization.ts:224
+      - guard: targetRefused
+        target: invalid_target.resources
+        say: 'a QAuth API audience the client does not list, or resources that take different algorithms'
+        source: apps/auth-server/src/app/routes/oauth/device-authorization.ts:238
+      - target: storingCodes
+        say: 'the scope and the resources may be granted'
+
+  storingCodes:
+    title: Mint both codes and store their hashes with the request's context
+    description: >-
+      A device code of 256 random bits and a user code of 8 characters of BCDFGHJKLMNPQRSTVWXZ, each stored only as its
+      SHA-256, with the client, the scopes, the resources, the address, the user agent and the start time, to expire
+      after DEVICE_CODE_LIFETIME seconds.
+    source: apps/auth-server/src/app/routes/oauth/device-authorization.ts:268
+    invoke: { external: deviceAuthorizationStore }
+    on:
+      DONE:
+        target: codes_issued
+        say: 'the record and the user code index are written'
+      FAIL.server:
+        target: server_error.code_store
+        say: 'Redis fails; no code is issued'
+
+  # The device access token request (RFC 8628 §3.4, §3.5)
+
+  checkingTokenGrant:
+    title: Refuse a client that does not hold the device grant
+    source: apps/auth-server/src/app/routes/oauth/token.ts:1823
+    always:
+      - guard: grantMissing
+        target: unauthorized_client.token
+        say: "the client's grant_types do not list the device grant"
+        source: apps/auth-server/src/app/routes/oauth/token.ts:1823
+      - target: readingCode
+        say: 'the client holds the grant'
+
+  readingCode:
+    title: Read the device authorization the device code names, and its decision
+    source: apps/auth-server/src/app/routes/oauth/token.ts:1830
+    invoke: { external: deviceAuthorizationStore }
+    on:
+      DONE:
+        target: decidingCode
+        say: "the record under the code's hash, the person's decision and the redemption, or none"
+      FAIL.server:
+        target: server_error.code_read
+        say: 'Redis fails'
+
+  decidingCode:
+    title: Answer by what the device authorization has come to
+    source: apps/auth-server/src/app/routes/oauth/token.ts:1836
+    always:
+      - guard: unknownCode
+        target: invalid_grant.unknown_code
+        say: 'the code names no device authorization of the realm'
+        source: apps/auth-server/src/app/routes/oauth/token.ts:1830
+      - guard: otherClientCode
+        target: invalid_grant.client_mismatch
+        say: 'the device authorization was issued to another client'
+        source: apps/auth-server/src/app/routes/oauth/token.ts:1836
+      - guard: spentBefore
+        target: invalid_grant.spent
+        say: 'the device code was spent: it issued nothing, so there is nothing to revoke'
+        source: apps/auth-server/src/app/routes/oauth/token.ts:1846
+      - guard: redeemedBefore
+        target: revokingFamily
+        say: 'the device code was redeemed before: a replay'
+        source: apps/auth-server/src/app/routes/oauth/token.ts:1846
+      - guard: expiredCode
+        target: expired_token.lifetime
+        say: 'the codes expired, decided or not'
+        source: apps/auth-server/src/app/routes/oauth/token.ts:1853
+      - guard: undecided
+        target: countingPoll
+        say: 'the person has not decided'
+        source: apps/auth-server/src/app/routes/oauth/token.ts:1859
+      - guard: denied
+        target: access_denied.user_denied
+        say: 'the person denied the request'
+        source: apps/auth-server/src/app/routes/oauth/token.ts:1867
+      - target: checkingAccount
+        say: 'the person approved the request'
+        source: apps/auth-server/src/app/routes/oauth/token.ts:1872
+
+  countingPoll:
+    title: Hold the device to its polling interval
+    description: >-
+      A poll let through opens a window of the current interval (SET NX PX); one that finds the window open is a
+      slow_down, which lengthens the interval by 5 seconds for this and every later poll.
+    source: apps/auth-server/src/app/routes/oauth/token.ts:1859
+    invoke: { external: deviceAuthorizationStore }
+    on:
+      DONE:
+        target: decidingPace
+        say: 'the window is opened, or found open'
+      FAIL.server:
+        target: server_error.poll
+        say: 'Redis fails'
+
+  decidingPace:
+    title: Tell the device to wait, or to slow down
+    source: apps/auth-server/src/app/routes/oauth/token.ts:1860
+    always:
+      - guard: tooSoon
+        target: slow_down.interval
+        say: 'the device polled before its interval had passed'
+        source: apps/auth-server/src/app/routes/oauth/token.ts:1860
+      - target: authorization_pending.undecided
+        say: 'the device waited its interval'
+        source: apps/auth-server/src/app/routes/oauth/token.ts:1865
+
+  checkingAccount:
+    title: Refuse an approval whose account or client may no longer be issued tokens
+    source: apps/auth-server/src/app/routes/oauth/token.ts:1911
+    always:
+      - guard: accountRefused
+        target: burningCode
+        say: 'the account is gone or disabled since, or the client suspended since'
+        source: apps/auth-server/src/app/routes/oauth/token.ts:1911
+      - guard: agentModeLowered
+        target: spendingAgentCode
+        say: "the client's agent mode no longer covers the scope"
+        source: apps/auth-server/src/app/routes/oauth/token.ts:1929
+      - target: redeemingCode
+        say: 'the account and the client may be issued tokens'
+
+  spendingAgentCode:
+    title: Spend the device code of an agent whose mode was lowered
+    source: apps/auth-server/src/app/routes/oauth/token.ts:1890
+    invoke: { external: deviceAuthorizationStore }
+    on:
+      DONE:
+        target: invalid_scope.agent_mode_lowered
+        say: 'a spent redemption is recorded'
+      FAIL.server:
+        target: server_error.burn
+        say: 'Redis fails'
+
+  burningCode:
+    title: Spend the device code, so it issues nothing after the refusal
+    source: apps/auth-server/src/app/routes/oauth/token.ts:1890
+    invoke: { external: deviceAuthorizationStore }
+    on:
+      DONE:
+        target: invalid_grant.account_refused
+        say: 'a spent redemption is recorded'
+      FAIL.server:
+        target: server_error.burn
+        say: 'Redis fails'
+
+  redeemingCode:
+    title: Record the redemption, once
+    description: >-
+      The tokens are signed first. The redemption names the refresh family the tokens start, and is written with SET
+      NX, so of two requests with the device code only one issues tokens.
+    source: apps/auth-server/src/app/routes/oauth/token.ts:2041
+    invoke: { external: deviceAuthorizationStore }
+    on:
+      DONE:
+        target: decidingRedemption
+        say: 'the redemption is written, or found written'
+      FAIL.server:
+        target: server_error.redeem
+        say: 'Redis fails; nothing is issued'
+
+  decidingRedemption:
+    title: Issue the tokens, or treat the request as the replay it is
+    source: apps/auth-server/src/app/routes/oauth/token.ts:2041
+    always:
+      - guard: lostToSpent
+        target: invalid_grant.spent
+        say: 'another request spent the code first'
+        source: apps/auth-server/src/app/routes/oauth/token.ts:2044
+      - guard: lostRace
+        target: revokingFamily
+        say: 'another request recorded the redemption first'
+        source: apps/auth-server/src/app/routes/oauth/token.ts:2044
+      - target: issuingTokens
+        say: 'this request recorded it'
+
+  issuingTokens:
+    title: Store the refresh token, record the access token against the grant, and record token.issued
+    source: apps/auth-server/src/app/routes/oauth/token.ts:2050
+    invoke: { external: tokenStore }
+    on:
+      DONE:
+        target: readingReplayMark
+        effect: [issue]
+        say: 'one transaction commits'
+      FAIL.server:
+        target: server_error.issue
+        say: 'the database fails; the redemption is marked spent, and nothing was issued'
+
+  readingReplayMark:
+    title: Look for a replay that came while the tokens were issued
+    source: apps/auth-server/src/app/routes/oauth/token.ts:2102
+    invoke: { external: deviceAuthorizationStore }
+    on:
+      DONE:
+        target: decidingReplayMark
+        say: 'the replay mark, or none'
+      FAIL.server:
+        target: server_error.replay_mark
+        say: 'Redis fails'
+
+  decidingReplayMark:
+    title: Answer with the tokens, unless a replay came meanwhile
+    source: apps/auth-server/src/app/routes/oauth/token.ts:2102
+    always:
+      - guard: replayedDuringIssue
+        target: revokingFamily
+        say: 'a replay may have looked for these tokens before they were there: they are revoked here'
+        source: apps/auth-server/src/app/routes/oauth/token.ts:2102
+      - target: tokens_issued
+        say: 'no replay came'
+
+  revokingFamily:
+    title: Revoke what the redemption issued
+    description: >-
+      The replay mark is set, the refresh family the redemption started is revoked with the reason
+      device_code_replay, token.request_failed and token.family_revoked are recorded in the same transaction, and the
+      access tokens recorded for the device code or the family go on the denylist after the commit, best-effort: one
+      whose recording or denylisting failed stays valid until it expires.
+    source: apps/auth-server/src/app/routes/oauth/token.ts:1774
+    invoke: { external: tokenStore }
+    on:
+      DONE:
+        target: invalid_grant.replay
+        effect: [revoke]
+        say: 'the family is revoked, and its recorded access tokens are denylisted'
+      FAIL.server:
+        target: server_error.revoke
+        say: 'the database fails'
+
+  # Exits
+
+  codes_issued:
+    type: final
+    title: Answer the device authorization response
+    source: apps/auth-server/src/app/routes/oauth/device-authorization.ts:281
+    response:
+      status: 200
+      headers:
+        Cache-Control: no-store
+      body: >-
+        device_code, user_code as XXXX-XXXX, verification_uri ({issuer}/device), verification_uri_complete (with the
+        user code), expires_in (DEVICE_CODE_LIFETIME) and interval (DEVICE_CODE_INTERVAL)
+
+  tokens_issued:
+    type: final
+    title: Answer the tokens of the approval
+    source: apps/auth-server/src/app/routes/oauth/token.ts:2109
+    response:
+      status: 200
+      headers:
+        Cache-Control: no-store
+      body: >-
+        access_token, token_type, expires_in and scope; an id_token under openid; a refresh_token under a stored
+        consent that covers the grant
+
+  unauthorized_client.device_authorization:
+    type: final
+    title: Refuse a device authorization request of a client without the grant
+    source: apps/auth-server/src/app/routes/oauth/device-authorization.ts:214
+    response:
+      status: 400
+      headers:
+        Content-Type: application/json; charset=utf-8
+        Cache-Control: no-store
+      body:
+        error: unauthorized_client
+        error_description: the client is not allowed the device authorization grant
+
+  invalid_scope.agent_scope_mode:
+    type: final
+    title: Refuse an agent mode beyond the client's
+    source: apps/auth-server/src/app/routes/oauth/device-authorization.ts:224
+    response:
+      status: 400
+      headers:
+        Content-Type: application/json; charset=utf-8
+        Cache-Control: no-store
+      body:
+        error: invalid_scope
+        error_description: requested scope exceeds the agent scope mode for this client
+
+  invalid_target.resources:
+    type: final
+    title: Refuse resources the client may not be issued a token for
+    source: apps/auth-server/src/app/routes/oauth/device-authorization.ts:238
+    response:
+      status: 400
+      headers:
+        Content-Type: application/json; charset=utf-8
+        Cache-Control: no-store
+      body:
+        error: invalid_target
+        error_description: the reason the resource is refused
+
+  invalid_scope.agent_mode_lowered:
+    type: final
+    title: Refuse an approval the agent's lowered mode no longer covers
+    source: apps/auth-server/src/app/routes/oauth/token.ts:1929
+    response:
+      status: 400
+      headers:
+        Content-Type: application/json; charset=utf-8
+        Cache-Control: no-store
+      body:
+        error: invalid_scope
+        error_description: "the scopes beyond the mode, then: exceeds the client's agent scope mode"
+
+  invalid_grant.spent:
+    type: final
+    title: Refuse a device code that issued nothing, revoking nothing
+    source: apps/auth-server/src/app/routes/oauth/token.ts:1753
+    response:
+      status: 400
+      headers:
+        Content-Type: application/json; charset=utf-8
+        Cache-Control: no-store
+      body:
+        error: invalid_grant
+        error_description: Invalid or expired device code
+
+  unauthorized_client.token:
+    type: final
+    title: Refuse a device access token request of a client without the grant
+    source: apps/auth-server/src/app/routes/oauth/token.ts:1823
+    response:
+      status: 400
+      headers:
+        Content-Type: application/json; charset=utf-8
+        Cache-Control: no-store
+      body:
+        error: unauthorized_client
+
+  invalid_grant.unknown_code:
+    type: final
+    title: Refuse a device code QAuth does not know
+    source: apps/auth-server/src/app/routes/oauth/token.ts:1833
+    response:
+      status: 400
+      headers:
+        Content-Type: application/json; charset=utf-8
+        Cache-Control: no-store
+      body:
+        error: invalid_grant
+        error_description: Invalid or expired device code
+
+  invalid_grant.client_mismatch:
+    type: final
+    title: Refuse a device code issued to another client
+    source: apps/auth-server/src/app/routes/oauth/token.ts:1838
+    response:
+      status: 400
+      headers:
+        Content-Type: application/json; charset=utf-8
+        Cache-Control: no-store
+      body:
+        error: invalid_grant
+        error_description: Invalid or expired device code
+
+  invalid_grant.account_refused:
+    type: final
+    title: Refuse an approval whose account or client may no longer be issued tokens
+    source: apps/auth-server/src/app/routes/oauth/token.ts:1907
+    response:
+      status: 400
+      headers:
+        Content-Type: application/json; charset=utf-8
+        Cache-Control: no-store
+      body:
+        error: invalid_grant
+        error_description: Invalid or expired device code
+
+  invalid_grant.replay:
+    type: final
+    title: Refuse a device code redeemed before, having revoked what it issued
+    source: apps/auth-server/src/app/routes/oauth/token.ts:1802
+    response:
+      status: 400
+      headers:
+        Content-Type: application/json; charset=utf-8
+        Cache-Control: no-store
+      body:
+        error: invalid_grant
+        error_description: Invalid or expired device code
+
+  expired_token.lifetime:
+    type: final
+    title: Tell the device its codes expired
+    source: apps/auth-server/src/app/routes/oauth/token.ts:1853
+    response:
+      status: 400
+      headers:
+        Content-Type: application/json; charset=utf-8
+        Cache-Control: no-store
+      body:
+        error: expired_token
+        error_description: 'The device code expired: start a new device authorization request'
+
+  access_denied.user_denied:
+    type: final
+    title: Tell the device the person denied the request
+    source: apps/auth-server/src/app/routes/oauth/token.ts:1867
+    response:
+      status: 400
+      headers:
+        Content-Type: application/json; charset=utf-8
+        Cache-Control: no-store
+      body:
+        error: access_denied
+        error_description: The user denied the request
+
+  slow_down.interval:
+    type: final
+    title: Tell the device to poll 5 seconds more slowly
+    source: apps/auth-server/src/app/routes/oauth/token.ts:1860
+    response:
+      status: 400
+      headers:
+        Content-Type: application/json; charset=utf-8
+        Cache-Control: no-store
+      body:
+        error: slow_down
+        error_description: 'Polling too fast: wait the interval, now 5 seconds longer, between requests'
+
+  authorization_pending.undecided:
+    type: final
+    title: Tell the device the person has not decided
+    source: apps/auth-server/src/app/routes/oauth/token.ts:1865
+    response:
+      status: 400
+      headers:
+        Content-Type: application/json; charset=utf-8
+        Cache-Control: no-store
+      body:
+        error: authorization_pending
+        error_description: The user has not yet approved or denied the request
+
+  server_error.code_store:
+    type: final
+    title: Fail on a Redis error while the codes are stored
+    response:
+      status: 500
+      headers:
+        Content-Type: application/json; charset=utf-8
+      body:
+        error: server_error
+
+  server_error.code_read:
+    type: final
+    title: Fail on a Redis error while the device code is read
+    response:
+      status: 500
+      headers:
+        Content-Type: application/json; charset=utf-8
+      body:
+        error: server_error
+
+  server_error.poll:
+    type: final
+    title: Fail on a Redis error while the poll is counted
+    response:
+      status: 500
+      headers:
+        Content-Type: application/json; charset=utf-8
+      body:
+        error: server_error
+
+  server_error.burn:
+    type: final
+    title: Fail on a Redis error while the device code is spent
+    response:
+      status: 500
+      headers:
+        Content-Type: application/json; charset=utf-8
+      body:
+        error: server_error
+
+  server_error.redeem:
+    type: final
+    title: Fail on a Redis error while the redemption is recorded
+    response:
+      status: 500
+      headers:
+        Content-Type: application/json; charset=utf-8
+      body:
+        error: server_error
+
+  server_error.issue:
+    type: final
+    title: Fail on a database error while the tokens are stored
+    response:
+      status: 500
+      headers:
+        Content-Type: application/json; charset=utf-8
+      body:
+        error: server_error
+
+  server_error.replay_mark:
+    type: final
+    title: Fail on a Redis error while the replay mark is read
+    response:
+      status: 500
+      headers:
+        Content-Type: application/json; charset=utf-8
+      body:
+        error: server_error
+
+  server_error.revoke:
+    type: final
+    title: Fail on a database error while the family is revoked
+    response:
+      status: 500
+      headers:
+        Content-Type: application/json; charset=utf-8
+      body:
+        error: server_error
+
+assertions:
+  - id: no-tokens-without-an-approval
+    never: 'issued and (undecided or denied or expiredCode)'
+    say: 'A device code issues tokens only for an approval collected before the codes expired'
+    source: apps/auth-server/src/app/routes/oauth/token.ts:1853
+  - id: no-tokens-without-the-grant
+    never: 'issued and grantMissing'
+    say: 'A client that does not hold the device grant is never issued tokens by it'
+    source: apps/auth-server/src/app/routes/oauth/token.ts:1823
+  - id: a-replay-is-not-answered-with-tokens
+    never: 'issued and redeemedBefore'
+    say: 'A device code redeemed before never issues tokens again'
+    source: apps/auth-server/src/app/routes/oauth/token.ts:1846

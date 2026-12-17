@@ -6,7 +6,7 @@ import { revokeJti } from './token-revocation';
 /**
  * THE ACCESS TOKENS A GRANT ISSUED (#627, ADR-017 Decision 10).
  *
- * A replayed authorization code or refresh token revokes the refresh family in
+ * A replayed authorization code, device code or refresh token revokes the refresh family in
  * Postgres, but access tokens are self-contained JWTs: they are revoked only by
  * putting their `jti` on the denylist (`token-revocation.ts`), which userinfo,
  * introspection, token exchange and every `requireJwt` route consult. So each
@@ -30,6 +30,8 @@ import { revokeJti } from './token-revocation';
 export interface AccessTokenGrant {
   /** The authorization code whose redemption issued the token. */
   readonly authorizationCodeId?: string;
+  /** The device authorization whose device code's redemption issued the token (#659). */
+  readonly deviceAuthorizationId?: string;
   /** The refresh family the token was issued in, at its start or a rotation. */
   readonly refreshFamilyId?: string | null;
 }
@@ -39,6 +41,9 @@ function recordKeys(grant: AccessTokenGrant): string[] {
   return [
     ...(grant.authorizationCodeId
       ? [REDIS_KEYS.CODE_ACCESS_TOKENS(grant.authorizationCodeId)]
+      : []),
+    ...(grant.deviceAuthorizationId
+      ? [REDIS_KEYS.DEVICE_ACCESS_TOKENS(grant.deviceAuthorizationId)]
       : []),
     ...(grant.refreshFamilyId
       ? [REDIS_KEYS.REFRESH_FAMILY_ACCESS_TOKENS(grant.refreshFamilyId)]

@@ -17,7 +17,12 @@
       "idJagTargets": [],
       "requirePkce": true,
       "tokenEndpointAuthMethod": "client_secret_basic",
-      "grantTypes": ["authorization_code", "refresh_token", "client_credentials"],
+      "grantTypes": [
+        "authorization_code",
+        "refresh_token",
+        "client_credentials",
+        "urn:ietf:params:oauth:grant-type:device_code"
+      ],
       "responseTypes": ["code"],
       "isAgent": false,
       "maxAgentMode": null,

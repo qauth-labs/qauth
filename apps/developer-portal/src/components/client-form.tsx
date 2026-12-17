@@ -30,6 +30,7 @@ const ALL_GRANTS: { value: GrantType; label: string }[] = [
   { value: 'authorization_code', label: 'Authorization code' },
   { value: 'refresh_token', label: 'Refresh token' },
   { value: 'client_credentials', label: 'Client credentials' },
+  { value: 'urn:ietf:params:oauth:grant-type:device_code', label: 'Device code' },
 ];
 
 const AUTH_METHODS: { value: TokenEndpointAuthMethod; label: string }[] = [
@@ -93,8 +94,12 @@ export function ClientForm({
       setLocalError('Name is required.');
       return;
     }
+    // A device client's refresh tokens come from the device grant, which
+    // redirects to no client: it needs no redirect URI.
     const userInvolving =
-      grantTypes.includes('authorization_code') || grantTypes.includes('refresh_token');
+      grantTypes.includes('authorization_code') ||
+      (grantTypes.includes('refresh_token') &&
+        !grantTypes.includes('urn:ietf:params:oauth:grant-type:device_code'));
     if (userInvolving && redirectUris.length === 0) {
       setLocalError('At least one redirect URI is required for the authorization code flow.');
       return;

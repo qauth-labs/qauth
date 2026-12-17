@@ -371,6 +371,22 @@ describe('the ID token’s sid comes from the code exchange alone (#549)', () =>
         within: 'handleAuthorizationCode',
         spread: 'resolveAcrClaims(authCode.assuranceLevel)',
       },
+      // The device authorization grant (#659): the same three helpers.
+      {
+        file: 'apps/auth-server/src/app/routes/oauth/token.ts',
+        within: 'issueDeviceCodeTokens',
+        spread: 'emailClaims',
+      },
+      {
+        file: 'apps/auth-server/src/app/routes/oauth/token.ts',
+        within: 'issueDeviceCodeTokens',
+        spread: 'resolveProfileClaimsForScopes(user, grantScopes)',
+      },
+      {
+        file: 'apps/auth-server/src/app/routes/oauth/token.ts',
+        within: 'issueDeviceCodeTokens',
+        spread: 'resolveAcrClaims(approval.assuranceLevel)',
+      },
     ]);
   });
 

@@ -217,11 +217,15 @@ function assertGrantResponseConsistency(input: {
       'client_credentials grant requires a confidential client (token_endpoint_auth_method must not be "none")'
     );
   }
+  // A device client's refresh tokens come from the device grant (RFC 8628,
+  // #659), which redirects to no client: it needs no redirect URI.
   const userInvolving =
-    grantTypes.includes('authorization_code') || grantTypes.includes('refresh_token');
+    grantTypes.includes('authorization_code') ||
+    (grantTypes.includes('refresh_token') &&
+      !grantTypes.includes('urn:ietf:params:oauth:grant-type:device_code'));
   if (userInvolving && redirectUris.length === 0) {
     throw new InvalidRedirectUriError(
-      'redirect_uris is required for grants that involve a user-agent (authorization_code / refresh_token)'
+      'redirect_uris is required for grants that involve a user-agent (authorization_code / refresh_token without device_code)'
     );
   }
 }

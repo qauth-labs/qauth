@@ -69,8 +69,15 @@ export const codeChallengeMethodEnum = pgEnum('code_challenge_method', [
  *   from every provisioning path, the grant was advertised in
  *   `grant_types_supported` and enforced at the token endpoint while being
  *   reachable only by writing the JSONB column out of band (#381).
+ * - urn:ietf:params:oauth:grant-type:device_code: the RFC 8628 device
+ *   authorization grant (ADR-018 §3, ADR-020 §3, #659). A client holds it as
+ *   a capability an operator or the client's developer sets: without it the
+ *   device authorization endpoint and the token endpoint answer
+ *   `unauthorized_client`. Public clients may hold it (RFC 8628 §3.1).
  *
- * Note: OAuth 2.1 removed deprecated grant types (password, implicit).
+ * Note: OAuth 2.1 removed deprecated grant types (password, implicit). The
+ * device grant is not one of them: it is an extension grant (RFC 6749 §4.5)
+ * that the user approves on a second device.
  */
 const GRANT_TYPES = [
   'authorization_code', // Authorization Code Flow (with PKCE)
@@ -78,6 +85,7 @@ const GRANT_TYPES = [
   'client_credentials', // Client Credentials Flow
   'urn:ietf:params:oauth:grant-type:jwt-bearer', // RFC 7523 assertion grant (ID-JAG, ADR-011)
   'urn:ietf:params:oauth:grant-type:token-exchange', // RFC 8693 delegation (ADR-007 §2, #381)
+  'urn:ietf:params:oauth:grant-type:device_code', // RFC 8628 device grant (ADR-018 §3, #659)
 ] as const;
 
 export const grantTypeEnum = pgEnum('grant_type', GRANT_TYPES);

@@ -276,6 +276,11 @@ export type CimdGrantType =
  * capability depends on an operator-set issuer allowlist a CIMD document
  * cannot reach, so accepting it would advertise something the client can never
  * use.
+ *
+ * `urn:ietf:params:oauth:grant-type:device_code` (RFC 8628, #659) stays OUT
+ * too, matching DCR: a document's host would start device authorizations no
+ * operator or developer answers for, the remote phishing of RFC 8628 §5.4. The
+ * device authorization endpoint refuses a CIMD client outright.
  */
 const SUPPORTED_CIMD_GRANT_TYPES: readonly CimdGrantType[] = [
   'authorization_code',

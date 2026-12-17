@@ -348,4 +348,63 @@ export const REDIS_KEYS = {
    */
   AUTH_SESSION_USER_INDEX: (realmId: string, userId: string) =>
     `auth-session-user:${realmId}:${userId}`,
+  /**
+   * One RFC 8628 device authorization (#659): its record as JSON, written
+   * once with `SET NX PXAT` (`helpers/device-authorization.ts`). Keyed by the
+   * realm and the device code's SHA-256 (hex), never by the code, which no
+   * key or value holds. Kept until the codes' expiry plus a grace period, so
+   * a device that polls late is told `expired_token`.
+   */
+  DEVICE_AUTHORIZATION: (realmId: string, deviceCodeHash: string) =>
+    `device-authorization:${realmId}:${deviceCodeHash}`,
+  /**
+   * A live user code's index (#659): the hash of the device code it was
+   * issued with, keyed by the normalized user code's SHA-256 (hex). Expires
+   * with the codes and is deleted by the decision it leads to, so a user code
+   * works once.
+   */
+  DEVICE_USER_CODE: (realmId: string, userCodeHash: string) =>
+    `device-user-code:${realmId}:${userCodeHash}`,
+  /**
+   * The person's decision on a device authorization (#659, #660): approved,
+   * with the sign-in its tokens describe, or denied, as JSON. Written once
+   * with `SET NX`, so the first decision is the decision.
+   */
+  DEVICE_DECISION: (realmId: string, deviceCodeHash: string) =>
+    `device-decision:${realmId}:${deviceCodeHash}`,
+  /**
+   * The polling window of a device authorization (RFC 8628 §3.5, #659): set
+   * with `SET NX PX` for the current interval by each token request let
+   * through, so one that comes sooner finds it and is a `slow_down`.
+   */
+  DEVICE_POLL_WINDOW: (realmId: string, deviceCodeHash: string) =>
+    `device-poll-window:${realmId}:${deviceCodeHash}`,
+  /**
+   * The polling interval of a device authorization after its `slow_down`
+   * answers, and how many it has had (RFC 8628 §3.5, #659), as JSON. Absent
+   * until the first `slow_down`: the interval is then the one answered.
+   */
+  DEVICE_POLL_STATE: (realmId: string, deviceCodeHash: string) =>
+    `device-poll-state:${realmId}:${deviceCodeHash}`,
+  /**
+   * The redemption of a device code (#659): when, and the refresh family it
+   * started, as JSON. Written once with `SET NX`, so one token request issues
+   * the tokens and a second is the replay that revokes them.
+   */
+  DEVICE_REDEMPTION: (realmId: string, deviceCodeHash: string) =>
+    `device-redemption:${realmId}:${deviceCodeHash}`,
+  /**
+   * The mark a device code presented after its redemption leaves (#659), for
+   * a redemption still issuing its tokens to read once it has committed.
+   */
+  DEVICE_REPLAY: (realmId: string, deviceCodeHash: string) =>
+    `device-replay:${realmId}:${deviceCodeHash}`,
+  /**
+   * The access tokens issued by redeeming one device code (#659): a hash of
+   * `jti` to `exp`, as {@link REDIS_KEYS.CODE_ACCESS_TOKENS} for a code, so a
+   * second redemption can put them on the denylist. The component is the
+   * device authorization's UUID.
+   */
+  DEVICE_ACCESS_TOKENS: (deviceAuthorizationId: string) =>
+    `device-access-tokens:${deviceAuthorizationId}`,
 } as const;

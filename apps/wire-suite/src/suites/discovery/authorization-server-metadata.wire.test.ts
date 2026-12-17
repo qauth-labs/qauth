@@ -13,6 +13,8 @@ const ENDPOINTS: readonly (readonly [member: string, path: string])[] = [
   ['token_endpoint', '/oauth/token'],
   ['introspection_endpoint', '/oauth/introspect'],
   ['revocation_endpoint', '/oauth/revoke'],
+  // RFC 8628 §4 (#659).
+  ['device_authorization_endpoint', '/oauth/device_authorization'],
   ['registration_endpoint', '/oauth/register'],
   ['jwks_uri', '/.well-known/jwks.json'],
 ];
@@ -54,7 +56,13 @@ describe('[GET /.well-known/oauth-authorization-server] RFC 8414 §2 — the met
     // The authorization code flow only: no implicit or hybrid response type.
     expect(body['response_types_supported']).toEqual(['code']);
     const grants = body['grant_types_supported'] as string[];
-    for (const grant of ['authorization_code', 'refresh_token', 'client_credentials']) {
+    for (const grant of [
+      'authorization_code',
+      'refresh_token',
+      'client_credentials',
+      // RFC 8628 §4 (#659).
+      'urn:ietf:params:oauth:grant-type:device_code',
+    ]) {
       expect(grants, grant).toContain(grant);
     }
     // OAuth 2.1 drops both; neither may be advertised.

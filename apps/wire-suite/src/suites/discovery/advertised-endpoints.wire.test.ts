@@ -21,6 +21,9 @@ const PROBES: Record<
 > = {
   authorization_endpoint: { method: 'GET' },
   token_endpoint: { method: 'POST', body: 'grant_type=' },
+  // RFC 8628 §3.1 (#659): with no client and no credential it is refused as
+  // the token endpoint refuses one; no code is issued.
+  device_authorization_endpoint: { method: 'POST', body: 'scope=openid' },
   introspection_endpoint: { method: 'POST', body: 'token=wire-suite-not-a-token' },
   revocation_endpoint: { method: 'POST', body: 'token=wire-suite-not-a-token' },
   userinfo_endpoint: { method: 'GET' },

@@ -29,6 +29,11 @@ describe('ClientForm component', () => {
     expect(html).toContain('Token endpoint auth method');
   });
 
+  it('offers the device code grant (RFC 8628, #659)', () => {
+    const html = renderToString(<ClientForm submitLabel="Create client" onSubmit={vi.fn()} />);
+    expect(html).toContain('Device code');
+  });
+
   it('pre-fills values in edit mode', () => {
     const html = renderToString(
       <ClientForm

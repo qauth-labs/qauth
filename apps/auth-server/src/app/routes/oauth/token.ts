@@ -59,6 +59,21 @@ import {
   type ConsentBasis,
   consentCovers,
 } from '../../helpers/consent';
+import {
+  type DeviceAuthorizationApproval,
+  type DeviceAuthorizationRedemption,
+  deviceReplayMarked,
+  findDeviceAuthorization,
+  type FoundDeviceAuthorization,
+  markDeviceRedemptionSpent,
+  markDeviceReplay,
+  pollDeviceAuthorization,
+  readDeviceDecision,
+  readDeviceRedemption,
+  redeemDeviceAuthorization,
+  spendDeviceAuthorization,
+} from '../../helpers/device-authorization';
+import { DeviceGrantError } from '../../helpers/device-grant-error';
 import { resolveIssuerIdentifier } from '../../helpers/discovery';
 import { dpopEventReason, verifyTokenRequestProof } from '../../helpers/dpop';
 import { resolveEmailClaimsForScopes } from '../../helpers/email-claims';
@@ -120,6 +135,7 @@ import {
 } from '../../helpers/user-events';
 import { validateWorkloadToken, WorkloadTokenError } from '../../helpers/workload-token';
 import {
+  DEVICE_CODE_GRANT_TYPE,
   type IdJagTokenResponse,
   JWT_BEARER_GRANT_TYPE,
   TOKEN_EXCHANGE_GRANT_TYPE,
@@ -132,6 +148,7 @@ import {
   type TokenExchangeAuthCodeBody,
   tokenExchangeBodySchema,
   type TokenExchangeClientCredsBody,
+  type TokenExchangeDeviceCodeBody,
   type TokenExchangeJwtBearerBody,
   type TokenExchangeRefreshBody,
   type TokenExchangeResponse,
@@ -196,6 +213,11 @@ async function rejectUnsupportedGrantType(request: FastifyRequest): Promise<void
  *    CONSUMING an ID-JAG minted by a trusted enterprise IdP, issuing an access
  *    token audience-restricted to the MCP server the assertion names. Available
  *    only when `ID_JAG_ENABLED`; rejected as `unsupported_grant_type` otherwise.
+ *  - `urn:ietf:params:oauth:grant-type:device_code` (RFC 8628 §3.4, #659): a
+ *    device polls with the device code `POST /oauth/device_authorization`
+ *    gave it until the person approves or denies the request on a second
+ *    device. Public clients included; only for a client whose `grant_types`
+ *    list it.
  *
  * Client auth supports both `client_secret_post` (form body) and
  * `client_secret_basic` (Authorization header, RFC 6749 2.3.1).
@@ -256,7 +278,8 @@ export default async function (fastify: FastifyInstance) {
         | TokenExchangeClientCredsBody
         | TokenExchangeRefreshBody
         | TokenExchangeTokenExchangeBody
-        | TokenExchangeJwtBearerBody;
+        | TokenExchangeJwtBearerBody
+        | TokenExchangeDeviceCodeBody;
       // The realm and the authenticated client once known, for the event of
       // the catch-all below.
       let realmId: string | undefined;
@@ -346,8 +369,13 @@ export default async function (fastify: FastifyInstance) {
             request as FastifyRequest,
             body,
             {
+              // The device grant too (RFC 8628 §3.4): a device with no
+              // secret to keep sends its `client_id` alone, and the device
+              // code, which only its client may redeem, binds the grant.
               allowPublic:
-                body.grant_type === 'authorization_code' || body.grant_type === 'refresh_token',
+                body.grant_type === 'authorization_code' ||
+                body.grant_type === 'refresh_token' ||
+                body.grant_type === DEVICE_CODE_GRANT_TYPE,
             }
           );
         } catch (err) {
@@ -513,6 +541,21 @@ export default async function (fastify: FastifyInstance) {
           return reply.send(responseBody);
         }
 
+        if (body.grant_type === DEVICE_CODE_GRANT_TYPE) {
+          const responseBody = await handleDeviceCode({
+            fastify,
+            request: request as FastifyRequest,
+            client,
+            body,
+            policy,
+            realmId: realm.id,
+            ssoMaxLifespan: realm.ssoMaxLifespan,
+            tokenLifetimes,
+            dpopThumbprint,
+          });
+          return reply.send(responseBody);
+        }
+
         // `rejectUnsupportedGrantType` should have refused this already, but
         // guard anyway.
         throw new UnsupportedGrantTypeError();
@@ -529,7 +572,8 @@ export default async function (fastify: FastifyInstance) {
           error instanceof UnsupportedGrantTypeError ||
           error instanceof UnauthorizedClientError ||
           error instanceof InvalidDpopProofError ||
-          error instanceof TemporarilyUnavailableError
+          error instanceof TemporarilyUnavailableError ||
+          error instanceof DeviceGrantError
         ) {
           await ensureMinimumResponseTime(startTime, MIN_RESPONSE_TIME_MS.TOKEN);
           throw error;
@@ -775,7 +819,7 @@ interface ReplayRevocation {
  */
 async function emitFamilyRevoked(
   ctx: HandlerContext<{ grant_type: string }>,
-  reason: 'code_replay' | 'refresh_replay',
+  reason: 'code_replay' | 'device_code_replay' | 'refresh_replay',
   userId: string,
   revocation: { readonly familyId: string | null; readonly revokedCount: number },
   tx: EventTransaction
@@ -1686,6 +1730,388 @@ async function handleAuthorizationCode(
     ...(scopeString ? { scope: scopeString } : {}),
     // The relying party verifies the ID token, so its body carries the
     // hash-based signature too (ADR-022, the 2026-12-05 amendment).
+    ...(idToken ? tokenMembers('id_token', idToken, { hashBased: true }) : {}),
+  };
+}
+
+/** What a caller is told about a device code it cannot redeem. */
+const UNUSABLE_DEVICE_CODE = 'Invalid or expired device code';
+
+/**
+ * Refuse a device code redeemed before: as a replay when its redemption
+ * issued tokens ({@link rejectDeviceCodeReplay}), and as spent, with nothing
+ * to revoke, when a refusal spent it or issuing failed.
+ */
+async function refuseRedeemedDeviceCode(
+  ctx: HandlerContext<TokenExchangeDeviceCodeBody>,
+  found: FoundDeviceAuthorization,
+  redemption: DeviceAuthorizationRedemption,
+  userId: string | null
+): Promise<never> {
+  if (!redemption.spent) return rejectDeviceCodeReplay(ctx, found, userId);
+  await emitRequestFailed(ctx, 'invalid_grant', 'device_code_spent', userId);
+  throw new InvalidGrantError(UNUSABLE_DEVICE_CODE);
+}
+
+/**
+ * Deny a second redemption of a device code and revoke what the first one
+ * issued (#659), as a second redemption of an authorization code is denied
+ * ({@link rejectCodeReplay}): the refresh family the redemption started,
+ * rotations included, and every access token issued from the device code or
+ * in that family that has not expired.
+ *
+ * The redemption is recorded in Redis before its tokens are committed, so a
+ * replay may come while the first redemption is still issuing. The replay
+ * leaves a mark first ({@link markDeviceReplay}); the first redemption reads
+ * it once it has committed and comes here itself, so whichever of the two
+ * looks last finds the family and revokes it.
+ *
+ * The revocation and its events commit in one transaction (ADR-019 Decision
+ * 8); the access tokens go on the denylist, in Redis, after that commit.
+ *
+ * @param userId - the user the approval named, when there was one
+ */
+async function rejectDeviceCodeReplay(
+  ctx: HandlerContext<TokenExchangeDeviceCodeBody>,
+  found: FoundDeviceAuthorization,
+  userId: string | null
+): Promise<never> {
+  const { fastify } = ctx;
+  await markDeviceReplay(fastify.redis, found);
+  const familyId = (await readDeviceRedemption(fastify.redis, found))?.refreshFamilyId ?? null;
+  await fastify.db.transaction(async (tx) => {
+    const revokedCount =
+      familyId === null
+        ? 0
+        : await fastify.repositories.refreshTokens.revokeFamily(familyId, 'device_code_replay', tx);
+    await emitRequestFailed(ctx, 'invalid_grant', 'device_code_replay', userId, {
+      tx,
+      revocation: {
+        ...(familyId === null ? {} : { refreshFamilyId: familyId }),
+        revokedRefreshCount: revokedCount,
+      },
+    });
+    if (userId !== null) {
+      await emitFamilyRevoked(ctx, 'device_code_replay', userId, { familyId, revokedCount }, tx);
+    }
+  });
+  await revokeGrantAccessTokens(fastify, {
+    deviceAuthorizationId: found.record.id,
+    refreshFamilyId: familyId,
+  });
+  throw new InvalidGrantError(UNUSABLE_DEVICE_CODE);
+}
+
+/**
+ * Handle the RFC 8628 device authorization grant (§3.4, §3.5; #659).
+ *
+ * The device polls with its `device_code` until the person decides on the
+ * second device (#660): `authorization_pending` while nobody has, and
+ * `slow_down`, which lengthens the interval by 5 seconds, for a poll that
+ * comes before the interval has passed; `access_denied` once the person
+ * denied it, `expired_token` once the codes expired. An approval is redeemed
+ * once, as an authorization code is, and issues the same tokens: an access
+ * token, an ID token under `openid`, and a refresh token only under a stored
+ * consent that covers the grant, for a client that holds the refresh grant.
+ * A second redemption revokes them ({@link rejectDeviceCodeReplay}).
+ */
+async function handleDeviceCode(
+  ctx: HandlerContext<TokenExchangeDeviceCodeBody>
+): Promise<TokenExchangeResponse> {
+  const { fastify, client, body } = ctx;
+
+  if (!client.grantTypes.includes(DEVICE_CODE_GRANT_TYPE)) {
+    await emitRequestFailed(ctx, 'unauthorized_client', 'grant_type_not_allowed');
+    throw new UnauthorizedClientError();
+  }
+
+  // Only in the request's realm, and only by its hash: an unknown code, one
+  // of another realm and one whose keys have gone answer alike.
+  const found = await findDeviceAuthorization(fastify.redis, ctx.realmId, body.device_code);
+  if (found === undefined) {
+    await emitRequestFailed(ctx, 'invalid_grant', 'device_code_invalid');
+    throw new InvalidGrantError(UNUSABLE_DEVICE_CODE);
+  }
+  const { record } = found;
+  if (record.clientRowId !== client.id) {
+    await emitRequestFailed(ctx, 'invalid_grant', 'client_mismatch');
+    throw new InvalidGrantError(UNUSABLE_DEVICE_CODE);
+  }
+
+  const decision = await readDeviceDecision(fastify.redis, ctx.realmId, found.codeHash);
+  const approval = decision?.kind === 'approved' ? decision.approval : undefined;
+
+  // Redeemed before: a replay, which revokes what the redemption issued, or
+  // a code a refusal spent, which issued nothing.
+  const redemption = await readDeviceRedemption(fastify.redis, found);
+  if (redemption !== undefined) {
+    return refuseRedeemedDeviceCode(ctx, found, redemption, approval?.userId ?? null);
+  }
+
+  // RFC 8628 §3.5 `expired_token`: the device starts again. An approval the
+  // device did not collect in time expires with the codes.
+  if (record.expiresAt <= Date.now()) {
+    await emitRequestFailed(ctx, 'expired_token', 'device_code_expired', approval?.userId ?? null);
+    throw new DeviceGrantError('expired_token');
+  }
+
+  if (decision === undefined) {
+    const poll = await pollDeviceAuthorization(fastify.redis, found);
+    if (poll.kind === 'slow_down') {
+      await emitRequestFailed(ctx, 'slow_down', 'polling_too_fast');
+      throw new DeviceGrantError('slow_down');
+    }
+    // Waiting is the flow, not a refusal: no event for it.
+    throw new DeviceGrantError('authorization_pending');
+  }
+  if (decision.kind === 'denied') {
+    await emitRequestFailed(ctx, 'access_denied', 'user_denied');
+    throw new DeviceGrantError('access_denied');
+  }
+
+  return issueDeviceCodeTokens(ctx, found, decision.decidedAt, decision.approval);
+}
+
+/**
+ * Issue the tokens of an approved device authorization (#659): the checks
+ * and the issuance of {@link handleAuthorizationCode}, for the approval in
+ * place of a code. A refusal that a later request could not lift (a disabled
+ * account or client, the agent-mode cap) burns the device code: it records a
+ * redemption with no family, so the code issues nothing after it.
+ */
+async function issueDeviceCodeTokens(
+  ctx: HandlerContext<TokenExchangeDeviceCodeBody>,
+  found: FoundDeviceAuthorization,
+  decidedAt: number,
+  approval: DeviceAuthorizationApproval
+): Promise<TokenExchangeResponse> {
+  const { fastify, request, client, body, policy } = ctx;
+  const { record } = found;
+  const burn = () => spendDeviceAuthorization(fastify.redis, found);
+
+  // RFC 8707 §2: a `resource` in the token request narrows the resources the
+  // device authorization request named, never widens them.
+  const requestedResource = body.resource ?? [];
+  if (requestedResource.some((resource) => !record.resources.includes(resource))) {
+    await emitRequestFailed(ctx, 'invalid_target', 'resource_outside_binding', approval.userId);
+    throw new InvalidTargetError('requested resource is outside the device authorization binding');
+  }
+  const effectiveResource = requestedResource.length > 0 ? requestedResource : record.resources;
+
+  // When the grant is issued, taken before the account is read (#748).
+  const issuedAt = Date.now();
+  const user = await fastify.repositories.users.findById(ctx.realmId, approval.userId);
+  if (!user) {
+    await burn();
+    await emitRequestFailed(ctx, 'invalid_grant', 'user_not_found');
+    throw new InvalidGrantError(UNUSABLE_DEVICE_CODE);
+  }
+  // An account disabled after the approval, or after the sign-in behind it,
+  // gets no tokens for it, also once it is enabled again (#748).
+  const accountRefusal = accountCredentialRefusal(
+    user,
+    Math.min(decidedAt, approval.authTime ?? decidedAt)
+  );
+  if (accountRefusal !== null) {
+    await burn();
+    await emitRequestFailed(ctx, 'invalid_grant', accountRefusal, user.id);
+    throw new InvalidGrantError(UNUSABLE_DEVICE_CODE);
+  }
+  // A device code issued to the client before it was last suspended (#1111).
+  const clientRefusal = clientCredentialRefusal(client, record.createdAt);
+  if (clientRefusal !== null) {
+    await burn();
+    await emitRequestFailed(ctx, 'invalid_grant', clientRefusal, user.id);
+    throw new InvalidGrantError(UNUSABLE_DEVICE_CODE);
+  }
+  // The agent's mode as it stands now (ADR-007 §2, #184).
+  try {
+    enforceAgentScopeCap(record.scopes, toAgentScopeContext(client));
+  } catch (err) {
+    await burn();
+    await emitRequestFailed(ctx, oauthErrorCode(err), 'scope_exceeds_agent_mode', user.id);
+    throw err;
+  }
+
+  // A registered protected resource's scope only at that resource (#1087).
+  const registered = await registeredResourcesOf(fastify, ctx.realmId);
+  const grantScopes = withoutUngrantedResourceScopes(
+    record.scopes,
+    client,
+    effectiveResource,
+    registered
+  );
+
+  // A refresh token only under a stored consent that covers the grant, for a
+  // client that holds the refresh grant, and for an agent only when the
+  // approval was remembered: the rule of the authorization code grant
+  // (#1078, #916). The consent screen is always shown for this grant
+  // (ADR-020 §3), so the basis is always the user's own consent.
+  const agentGrant = approval.agentClient || isAgentClient(client);
+  let familyBasis: ConsentBasis | null = null;
+  if (client.grantTypes.includes('refresh_token') && (approval.remembered || !agentGrant)) {
+    const consent = await fastify.repositories.oauthConsents.findActive(
+      ctx.realmId,
+      user.id,
+      client.id
+    );
+    if (consent && consentCovers(consent, grantScopes, effectiveResource)) familyBasis = 'user';
+  }
+  const familyCreatedAt = issuedAt;
+  const refresh =
+    familyBasis !== null
+      ? {
+          ...fastify.jwtUtils.generateRefreshToken(),
+          expiresAt: refreshTokenExpiresAt(
+            familyCreatedAt,
+            ctx.tokenLifetimes.refreshTokenLifespanSeconds,
+            refreshFamilyEnd(
+              familyCreatedAt,
+              ctx.ssoMaxLifespan,
+              approval.sessionExpiresAt,
+              familyBasis
+            )
+          ),
+          consentBasis: familyBasis,
+          familyId: randomUUID(),
+          familyCreatedAt,
+          familySessionExpiresAt: approval.sessionExpiresAt,
+        }
+      : undefined;
+  const signIn = recordedSignIn(approval);
+
+  const aud = resolveUserGrantAudience(client, effectiveResource);
+  const accessTokenExpiresIn = accessTokenLifespanFor(ctx.tokenLifetimes, policy, aud);
+  await assertReservedAudiencesListed(ctx, aud, user.id);
+  const accessTokenSigning = await accessTokenSigningFor(ctx, aud, user.id, registered);
+  const idTokenSigning = grantScopes.includes('openid')
+    ? await idTokenSigningOf(fastify, ctx.realmId, client)
+    : undefined;
+  const issuedScopes = await issuableScopes(ctx, {
+    userId: user.id,
+    scopes: grantScopes,
+    aud,
+    authentication: { amr: approval.amr },
+  });
+  const scopeString = issuedScopes.length > 0 ? issuedScopes.join(' ') : undefined;
+  const emailClaims = await resolveEmailClaimsForScopes(fastify, user, issuedScopes);
+
+  // Signed before the redemption, as for a code (#1248). The browser session
+  // that approved is on the other device: neither token names it (`sid`).
+  const signingAccessToken = issueAccessTokenWithSignature(
+    fastify,
+    requestRealm(request),
+    {
+      sub: user.id,
+      ...emailClaims,
+      clientId: client.clientId,
+      ...clientNameClaim(client),
+      scope: scopeString,
+      aud,
+      ...dpopConfirmation(ctx),
+      ...signIn,
+      expiresInOverride: accessTokenExpiresIn,
+    },
+    accessTokenSigning
+  );
+  const signingIdToken = grantScopes.includes('openid')
+    ? issueIdTokenWithSignature(
+        fastify,
+        requestRealm(request),
+        {
+          sub: user.id,
+          audience: client.clientId,
+          ...emailClaims,
+          ...resolveProfileClaimsForScopes(user, grantScopes),
+          authTime: signIn.authTime,
+          amr: signIn.amr,
+          upstream: signIn.upstream,
+          ...resolveAcrClaims(approval.assuranceLevel),
+          expiresInOverride: ctx.tokenLifetimes.accessTokenLifespanSeconds,
+        },
+        idTokenSigning
+      )
+    : undefined;
+  const [accessToken, idToken] = await Promise.all([signingAccessToken, signingIdToken]);
+
+  // Redeemed once (RFC 8628 §3.5): the redemption is recorded before the
+  // tokens are, so of two requests only one issues them. A failure after it
+  // leaves the device code spent: the device starts again, and nothing was
+  // issued.
+  if (!(await redeemDeviceAuthorization(fastify.redis, found, refresh?.familyId ?? null))) {
+    const redemption = await readDeviceRedemption(fastify.redis, found);
+    if (redemption !== undefined) {
+      return refuseRedeemedDeviceCode(ctx, found, redemption, user.id);
+    }
+    return rejectDeviceCodeReplay(ctx, found, user.id);
+  }
+  // Issuing that fails leaves the code spent, not redeemed: nothing was
+  // issued, so the code presented again is no replay.
+  const issuing = fastify.db.transaction(async (tx) => {
+    if (refresh) {
+      await fastify.repositories.refreshTokens.create(
+        {
+          userId: user.id,
+          oauthClientId: client.id,
+          tokenHash: refresh.tokenHash,
+          familyId: refresh.familyId,
+          familyCreatedAt: refresh.familyCreatedAt,
+          familySessionExpiresAt: refresh.familySessionExpiresAt,
+          consentBasis: refresh.consentBasis,
+          authTime: signIn.authTime ?? null,
+          amr: signIn.amr === undefined ? null : [...signIn.amr],
+          upstream: signIn.upstream ?? null,
+          expiresAt: refresh.expiresAt,
+          scopes: grantScopes,
+          resource: effectiveResource,
+          cnfJkt: refreshTokenBinding(ctx, { scopes: issuedScopes, aud }),
+        },
+        tx
+      );
+    }
+    // Recorded against the device authorization and the family, before the
+    // commit, so a second redemption can revoke it.
+    await recordGrantAccessToken(fastify, accessToken.token, {
+      deviceAuthorizationId: record.id,
+      refreshFamilyId: refresh?.familyId ?? null,
+    });
+    await emitUserEvent(
+      request,
+      TOKEN_ISSUED,
+      {
+        grantType: body.grant_type,
+        scopes: issuedScopes,
+        audience: audToArray(aud),
+        ...(effectiveResource.length > 0 ? { resources: effectiveResource } : {}),
+        expiresIn: accessTokenExpiresIn,
+        ...(refresh ? { refreshFamilyId: refresh.familyId } : {}),
+      },
+      { tx, realmId: ctx.realmId, userId: user.id, clientId: client.clientId, actor: 'client' }
+    );
+  });
+  try {
+    await issuing;
+  } catch (err) {
+    await markDeviceRedemptionSpent(fastify.redis, found).catch((markError: unknown) => {
+      request.log.error({ err: markError }, 'device redemption not marked spent');
+    });
+    throw err;
+  }
+  // A replay that came while these tokens were being issued may have looked
+  // for them before they were there: they are revoked here instead.
+  if (await deviceReplayMarked(fastify.redis, found)) {
+    return rejectDeviceCodeReplay(ctx, found, user.id);
+  }
+
+  fastify.metrics.tokensIssued.inc({ type: 'access', grant_type: 'device_code' });
+  if (refresh) fastify.metrics.tokensIssued.inc({ type: 'refresh', grant_type: 'device_code' });
+
+  return {
+    ...tokenMembers('access_token', accessToken),
+    ...(refresh ? { refresh_token: refresh.token } : {}),
+    expires_in: accessTokenExpiresIn,
+    token_type: tokenTypeFor(ctx),
+    ...(scopeString ? { scope: scopeString } : {}),
     ...(idToken ? tokenMembers('id_token', idToken, { hashBased: true }) : {}),
   };
 }

@@ -497,6 +497,7 @@ export interface AdminClientPatchInput {
     | 'client_credentials'
     | 'urn:ietf:params:oauth:grant-type:jwt-bearer'
     | 'urn:ietf:params:oauth:grant-type:token-exchange'
+    | 'urn:ietf:params:oauth:grant-type:device_code'
   > | null;
   responseTypes?: Array<'code'> | null;
   tokenEndpointAuthMethod?:
@@ -552,6 +553,7 @@ export interface AdminClientCreateRequestInput {
     | 'client_credentials'
     | 'urn:ietf:params:oauth:grant-type:jwt-bearer'
     | 'urn:ietf:params:oauth:grant-type:token-exchange'
+    | 'urn:ietf:params:oauth:grant-type:device_code'
   >;
   responseTypes?: Array<'code'>;
   tokenEndpointAuthMethod:
@@ -772,6 +774,7 @@ export interface AdminClient {
     | 'client_credentials'
     | 'urn:ietf:params:oauth:grant-type:jwt-bearer'
     | 'urn:ietf:params:oauth:grant-type:token-exchange'
+    | 'urn:ietf:params:oauth:grant-type:device_code'
   >;
   responseTypes: Array<'code'>;
   tokenEndpointAuthMethod:
@@ -1397,6 +1400,7 @@ export interface AdminRegisteredClient {
     | 'client_credentials'
     | 'urn:ietf:params:oauth:grant-type:jwt-bearer'
     | 'urn:ietf:params:oauth:grant-type:token-exchange'
+    | 'urn:ietf:params:oauth:grant-type:device_code'
   >;
   responseTypes: Array<'code'>;
   tokenEndpointAuthMethod:

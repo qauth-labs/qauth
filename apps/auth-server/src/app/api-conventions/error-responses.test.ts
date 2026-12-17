@@ -31,6 +31,7 @@ const OAUTH_PROTOCOL_ENDPOINTS = new Set([
   'POST /oauth/revoke',
   'POST /oauth/register',
   'POST /oauth/authorize-challenge',
+  'POST /oauth/device_authorization',
   'GET /oauth/userinfo',
   'POST /oauth/userinfo',
   'GET /oid4vp/request/{handle}',

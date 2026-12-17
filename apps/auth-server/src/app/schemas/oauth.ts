@@ -207,6 +207,14 @@ export const TOKEN_TYPE_ID_JAG = 'urn:ietf:params:oauth:token-type:id-jag';
 export const JWT_BEARER_GRANT_TYPE = 'urn:ietf:params:oauth:grant-type:jwt-bearer';
 
 /**
+ * RFC 8628 §3.4 device authorization grant (#659): a device that cannot run
+ * a browser polls the token endpoint with its `device_code` while the person
+ * approves the request on a second device. Offered only to a client whose
+ * `grant_types` list it; any other is `unauthorized_client`.
+ */
+export const DEVICE_CODE_GRANT_TYPE = 'urn:ietf:params:oauth:grant-type:device_code';
+
+/**
  * RFC 7523 §2.2 client-assertion type URN — the only value QAuth accepts for
  * `client_assertion_type`. It selects `private_key_jwt` client authentication
  * (#384): the client proves possession of the private key matching a JWK in
@@ -592,6 +600,28 @@ export const tokenExchangeJwtBearerBodySchema = z.object({
   ...clientAuthenticationFields,
 });
 
+/** The longest `device_code` accepted: QAuth's are 43 characters; anything longer names none. */
+const DEVICE_CODE_MAX_LENGTH = 128;
+
+/**
+ * RFC 8628 §3.4 device access token request body (POST /oauth/token, #659).
+ *
+ * - `device_code` (REQUIRED): the code the device authorization response
+ *   gave the device. One QAuth did not issue answers `invalid_grant`.
+ * - `resource` (OPTIONAL, RFC 8707 §2): MUST be a subset of the resource set
+ *   the device authorization request named; enforced in the handler.
+ *
+ * Client authentication comes from {@link clientAuthenticationFields}: a
+ * public client sends its `client_id` alone (RFC 8628 §3.4), a confidential
+ * client authenticates as it registered.
+ */
+export const tokenExchangeDeviceCodeBodySchema = z.object({
+  grant_type: z.literal(DEVICE_CODE_GRANT_TYPE),
+  device_code: z.string().min(1).max(DEVICE_CODE_MAX_LENGTH),
+  resource: resourceParamSchema,
+  ...clientAuthenticationFields,
+});
+
 /**
  * Discriminated union of supported token grant bodies.
  */
@@ -601,6 +631,7 @@ export const tokenExchangeBodySchema = z.discriminatedUnion('grant_type', [
   tokenExchangeRefreshBodySchema,
   tokenExchangeTokenExchangeBodySchema,
   tokenExchangeJwtBearerBodySchema,
+  tokenExchangeDeviceCodeBodySchema,
 ]);
 
 /** The `grant_type` values the token endpoint serves: the union's discriminators. */
@@ -613,6 +644,7 @@ export type TokenExchangeClientCredsBody = z.infer<typeof tokenExchangeClientCre
 export type TokenExchangeRefreshBody = z.infer<typeof tokenExchangeRefreshBodySchema>;
 export type TokenExchangeTokenExchangeBody = z.infer<typeof tokenExchangeTokenExchangeBodySchema>;
 export type TokenExchangeJwtBearerBody = z.infer<typeof tokenExchangeJwtBearerBodySchema>;
+export type TokenExchangeDeviceCodeBody = z.infer<typeof tokenExchangeDeviceCodeBodySchema>;
 export type TokenExchangeBody = z.infer<typeof tokenExchangeBodySchema>;
 
 /**
@@ -700,6 +732,56 @@ export const tokenEndpointResponseSchema = z.union([
 ]);
 
 export type TokenEndpointResponse = z.infer<typeof tokenEndpointResponseSchema>;
+
+/**
+ * RFC 8628 §3.1 device authorization request body (POST
+ * /oauth/device_authorization, #659).
+ *
+ * - `scope` (OPTIONAL): the scopes asked for, space-separated, granted as at
+ *   the authorization endpoint (RFC 6749 §3.3).
+ * - `resource` (OPTIONAL, RFC 8707 §2): the resource servers the access
+ *   token is for, checked as at the authorization endpoint.
+ *
+ * The client authenticates as at the token endpoint (RFC 8628 §3.1), with
+ * {@link clientAuthenticationFields}. A parameter sent twice is refused
+ * (`invalid_request`): a repeated `scope` reaches the schema as an array.
+ */
+export const deviceAuthorizationRequestSchema = z.object({
+  scope: z.string().max(OAUTH_SCOPE_PARAM_MAX_LENGTH).optional(),
+  resource: resourceParamSchema,
+  ...clientAuthenticationFields,
+});
+
+export type DeviceAuthorizationRequest = z.infer<typeof deviceAuthorizationRequestSchema>;
+
+/** RFC 8628 §3.2 device authorization response (#659). */
+export const deviceAuthorizationResponseSchema = z.object({
+  device_code: z.string().meta({
+    description:
+      'RFC 8628 §3.2: the code the device polls the token endpoint with. Single use, never shown to the user.',
+  }),
+  user_code: z.string().meta({
+    description:
+      'RFC 8628 §3.2: the code the user enters at `verification_uri`: 8 characters of the 20 consonants BCDFGHJKLMNPQRSTVWXZ, shown as XXXX-XXXX. Case, spaces and dashes are ignored on entry.',
+  }),
+  verification_uri: z.string().meta({
+    description:
+      "RFC 8628 §3.2: the realm's code-entry page, `{issuer}/device`, which the device shows the user.",
+  }),
+  verification_uri_complete: z.string().meta({
+    description:
+      'RFC 8628 §3.3.1: `verification_uri` with the user code, for a QR code or a link. The page still asks the user to confirm the code.',
+  }),
+  expires_in: z.int().meta({
+    description: 'RFC 8628 §3.2: the lifetime, in seconds, of both codes.',
+  }),
+  interval: z.int().meta({
+    description:
+      'RFC 8628 §3.2: the least time, in seconds, the device waits between two token requests.',
+  }),
+});
+
+export type DeviceAuthorizationResponse = z.infer<typeof deviceAuthorizationResponseSchema>;
 
 /**
  * Token introspection request body (POST /oauth/introspect).
@@ -824,6 +906,13 @@ export type IntrospectResponse = z.infer<typeof introspectResponseSchema>;
  *   - `id_jag_targets` (ADR-011, #434): the foreign authorization servers and
  *     MCP servers a client may name in an ID-JAG. Operator-set through the
  *     seed manifest only, like `max_agent_mode`; the route pins it to `[]`.
+ *   - `urn:ietf:params:oauth:grant-type:device_code` in `grant_types` (RFC
+ *     8628, #659), refused here as on CIMD. The grant's known abuse is remote
+ *     phishing (RFC 8628 §5.4): an attacker starts a device authorization and
+ *     talks a person into entering its user code at QAuth's own verification
+ *     page. A client that holds the grant is set up by an operator or by a
+ *     signed-in developer, so an account answers for the name the consent
+ *     page shows; an anonymous registrant would answer for nothing.
  * Since Zod strips unknown keys here, a registration request carrying any of
  * them is silently ignored rather than honoured — which is the fail-closed
  * outcome, but callers should not rely on it as the enforcement mechanism.

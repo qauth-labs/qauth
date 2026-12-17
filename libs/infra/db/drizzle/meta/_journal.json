@@ -757,6 +757,13 @@
       "when": 1797493248913,
       "tag": "0107_client_management_api_access",
       "breakpoints": true
+    },
+    {
+      "idx": 108,
+      "version": "7",
+      "when": 1797501450018,
+      "tag": "0108_device_code_grant",
+      "breakpoints": true
     }
   ]
 }

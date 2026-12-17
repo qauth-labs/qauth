@@ -163,6 +163,8 @@ const ROUTES_ADDED_SINCE: readonly string[] = [
   'GET /oauth/end-session',
   'POST /oauth/end-session',
   'GET /oauth/end-session/status',
+  // The RFC 8628 device authorization endpoint (#659).
+  'POST /oauth/device_authorization',
   // The landing of a mailed pass link (#637).
   'GET /auth/pass',
   // The one-time admin enrolment (#621): its start and the page it ends on.

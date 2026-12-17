@@ -5,6 +5,7 @@
     "token_endpoint": "https://auth.example.com/oauth/token",
     "introspection_endpoint": "https://auth.example.com/oauth/introspect",
     "revocation_endpoint": "https://auth.example.com/oauth/revoke",
+    "device_authorization_endpoint": "https://auth.example.com/oauth/device_authorization",
     "userinfo_endpoint": "https://auth.example.com/oauth/userinfo",
     "registration_endpoint": "https://auth.example.com/oauth/register",
     "jwks_uri": "https://auth.example.com/.well-known/jwks.json",
@@ -15,7 +16,8 @@
       "authorization_code",
       "client_credentials",
       "refresh_token",
-      "urn:ietf:params:oauth:grant-type:token-exchange"
+      "urn:ietf:params:oauth:grant-type:token-exchange",
+      "urn:ietf:params:oauth:grant-type:device_code"
     ],
     "code_challenge_methods_supported": [
       "S256"
@@ -95,6 +97,7 @@
     "token_endpoint": "https://auth.example.com/oauth/token",
     "introspection_endpoint": "https://auth.example.com/oauth/introspect",
     "revocation_endpoint": "https://auth.example.com/oauth/revoke",
+    "device_authorization_endpoint": "https://auth.example.com/oauth/device_authorization",
     "userinfo_endpoint": "https://auth.example.com/oauth/userinfo",
     "registration_endpoint": "https://auth.example.com/oauth/register",
     "jwks_uri": "https://auth.example.com/.well-known/jwks.json",
@@ -105,7 +108,8 @@
       "authorization_code",
       "client_credentials",
       "refresh_token",
-      "urn:ietf:params:oauth:grant-type:token-exchange"
+      "urn:ietf:params:oauth:grant-type:token-exchange",
+      "urn:ietf:params:oauth:grant-type:device_code"
     ],
     "code_challenge_methods_supported": [
       "S256"

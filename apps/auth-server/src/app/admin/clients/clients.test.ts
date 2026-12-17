@@ -36,6 +36,7 @@ import {
   adminClientOf,
   adminClientSchema,
   adminClientVersion,
+  CLIENT_GRANT_TYPES,
   type OAuthClientRecord,
   storedFirstPartyPolicy,
 } from './representation';
@@ -708,6 +709,21 @@ describe('the checks of a client’s settings (#632)', () => {
         }
       ).map(({ pointer }) => pointer)
     ).toEqual(['/clientCredentialsScopes']);
+  });
+
+  it('lets a device client go without a redirect URI, refresh tokens included (RFC 8628, #659)', () => {
+    const DEVICE_CODE = 'urn:ietf:params:oauth:grant-type:device_code';
+    const device = client({
+      grantTypes: [DEVICE_CODE],
+      responseTypes: [],
+      redirectUris: [],
+      tokenEndpointAuthMethod: 'none',
+    });
+    expect(problems(device, { grantTypes: [DEVICE_CODE, 'refresh_token'] })).toEqual([]);
+    expect(
+      problems(device, { grantTypes: ['refresh_token'] }).map(({ pointer }) => pointer)
+    ).toEqual(['/redirectUris']);
+    expect(CLIENT_GRANT_TYPES).toContain(DEVICE_CODE);
   });
 
   it('gives a verified domain only to a client an operator provisioned', () => {

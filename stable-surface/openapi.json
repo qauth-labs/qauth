@@ -173,7 +173,10 @@
               "invalid_target",
               "invalid_client_metadata",
               "invalid_redirect_uri",
-              "invalid_dpop_proof"
+              "invalid_dpop_proof",
+              "authorization_pending",
+              "slow_down",
+              "expired_token"
             ]
           },
           "error_description": {
@@ -5209,7 +5212,8 @@
                         "authorization_code",
                         "refresh_token",
                         "client_credentials",
-                        "urn:ietf:params:oauth:grant-type:token-exchange"
+                        "urn:ietf:params:oauth:grant-type:token-exchange",
+                        "urn:ietf:params:oauth:grant-type:device_code"
                       ]
                     }
                   },
@@ -5683,7 +5687,8 @@
                         "authorization_code",
                         "refresh_token",
                         "client_credentials",
-                        "urn:ietf:params:oauth:grant-type:token-exchange"
+                        "urn:ietf:params:oauth:grant-type:token-exchange",
+                        "urn:ietf:params:oauth:grant-type:device_code"
                       ]
                     }
                   },
@@ -7483,7 +7488,8 @@
                         "authorization_code",
                         "refresh_token",
                         "client_credentials",
-                        "urn:ietf:params:oauth:grant-type:token-exchange"
+                        "urn:ietf:params:oauth:grant-type:token-exchange",
+                        "urn:ietf:params:oauth:grant-type:device_code"
                       ]
                     }
                   },
@@ -8011,7 +8017,8 @@
                             "authorization_code",
                             "refresh_token",
                             "client_credentials",
-                            "urn:ietf:params:oauth:grant-type:token-exchange"
+                            "urn:ietf:params:oauth:grant-type:token-exchange",
+                            "urn:ietf:params:oauth:grant-type:device_code"
                           ]
                         }
                       },
@@ -11406,6 +11413,181 @@
         }
       }
     },
+    "/oauth/device_authorization": {
+      "post": {
+        "tags": [
+          "OAuth",
+          "Device"
+        ],
+        "description": "RFC 8628 device authorization endpoint. A client allowed the device grant gets a device code to poll the token endpoint with, and a user code the user enters at the verification URI on another device. Client authentication as at the token endpoint; public clients send their client_id alone.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "scope": {
+                    "type": "string",
+                    "maxLength": 2048
+                  },
+                  "resource": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "maxLength": 2048,
+                        "format": "uri"
+                      },
+                      {
+                        "maxItems": 10,
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "maxLength": 2048,
+                          "format": "uri"
+                        }
+                      }
+                    ]
+                  },
+                  "client_id": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 2048,
+                    "pattern": "^[\\x20-\\x7E]*$"
+                  },
+                  "client_secret": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "client_assertion_type": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 256
+                  },
+                  "client_assertion": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 8192
+                  }
+                }
+              }
+            }
+          }
+        },
+        "x-qauth-stability": "stable",
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "device_code": {
+                      "type": "string",
+                      "description": "RFC 8628 §3.2: the code the device polls the token endpoint with. Single use, never shown to the user."
+                    },
+                    "user_code": {
+                      "type": "string",
+                      "description": "RFC 8628 §3.2: the code the user enters at `verification_uri`: 8 characters of the 20 consonants BCDFGHJKLMNPQRSTVWXZ, shown as XXXX-XXXX. Case, spaces and dashes are ignored on entry."
+                    },
+                    "verification_uri": {
+                      "type": "string",
+                      "description": "RFC 8628 §3.2: the realm's code-entry page, `{issuer}/device`, which the device shows the user."
+                    },
+                    "verification_uri_complete": {
+                      "type": "string",
+                      "description": "RFC 8628 §3.3.1: `verification_uri` with the user code, for a QR code or a link. The page still asks the user to confirm the code."
+                    },
+                    "expires_in": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991,
+                      "description": "RFC 8628 §3.2: the lifetime, in seconds, of both codes."
+                    },
+                    "interval": {
+                      "type": "integer",
+                      "minimum": -9007199254740991,
+                      "maximum": 9007199254740991,
+                      "description": "RFC 8628 §3.2: the least time, in seconds, the device waits between two token requests."
+                    }
+                  },
+                  "required": [
+                    "device_code",
+                    "user_code",
+                    "verification_uri",
+                    "verification_uri_complete",
+                    "expires_in",
+                    "interval"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OAuthError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OAuthError"
+                }
+              }
+            }
+          },
+          "421": {
+            "description": "Misdirected Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OAuthError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too Many Requests",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OAuthError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OAuthError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OAuthError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/oauth/end-session": {
       "get": {
         "tags": [
@@ -12656,6 +12838,64 @@
                     "required": [
                       "grant_type",
                       "assertion"
+                    ]
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "grant_type": {
+                        "type": "string",
+                        "enum": [
+                          "urn:ietf:params:oauth:grant-type:device_code"
+                        ]
+                      },
+                      "device_code": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 128
+                      },
+                      "resource": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "maxLength": 2048,
+                            "format": "uri"
+                          },
+                          {
+                            "maxItems": 10,
+                            "type": "array",
+                            "items": {
+                              "type": "string",
+                              "maxLength": 2048,
+                              "format": "uri"
+                            }
+                          }
+                        ]
+                      },
+                      "client_id": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 2048,
+                        "pattern": "^[\\x20-\\x7E]*$"
+                      },
+                      "client_secret": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "client_assertion_type": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 256
+                      },
+                      "client_assertion": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 8192
+                      }
+                    },
+                    "required": [
+                      "grant_type",
+                      "device_code"
                     ]
                   }
                 ]

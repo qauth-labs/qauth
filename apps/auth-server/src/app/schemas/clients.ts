@@ -116,12 +116,17 @@ export type ListClientsResponse = z.infer<typeof listClientsResponseSchema>;
  *     depends on the operator-set `ID_JAG_TRUSTED_ISSUERS` allowlist, so a
  *     developer adding it to their own client would be recording a capability
  *     they cannot reach. Provision it through the seed manifest.
+ *   - `urn:ietf:params:oauth:grant-type:device_code` (RFC 8628, #659) is
+ *     admitted: a developer turns it on for their own device client, public or
+ *     confidential. It stays off DCR and CIMD (see `dynamicClientRegistrationRequestSchema`
+ *     in `schemas/oauth.ts`), where no account answers for the client.
  */
 export const grantTypeSchema = z.enum([
   'authorization_code',
   'refresh_token',
   'client_credentials',
   'urn:ietf:params:oauth:grant-type:token-exchange',
+  'urn:ietf:params:oauth:grant-type:device_code',
 ]);
 
 /**
