@@ -3,7 +3,7 @@ import {
   InvalidRequestError,
   UnauthorizedClientError,
 } from '@qauth-labs/shared-errors';
-import type { FastifyInstance } from 'fastify';
+import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
@@ -692,7 +692,7 @@ describe('POST /oauth/authorize-challenge (ADR-017, #646)', () => {
     function sessionStub(client: unknown = backendClient()) {
       const stub = createFastifyStub(client);
       const memory = createMemoryInteractionRedis();
-      (stub.fastify as any).redis = memory;
+      (stub.fastify as unknown as { redis: unknown }).redis = memory;
       return { ...stub, memory, redis: memory as unknown as FastifyInstance['redis'] };
     }
 
@@ -839,7 +839,9 @@ describe('POST /oauth/authorize-challenge (ADR-017, #646)', () => {
 
       expect(reply.statusCode).toBe(403);
       expect(reply.body).toEqual({ error: 'redirect_to_web', iss: ISSUER });
-      expect(authSessionRoundOf(request as any)).toBe(owner.state.transactionId);
+      expect(authSessionRoundOf(request as unknown as FastifyRequest)).toBe(
+        owner.state.transactionId
+      );
       expect(emitUserEventMock).toHaveBeenCalledWith(
         expect.anything(),
         'urn:qauth:event:authorize_challenge.end_user_ip_changed:v1-rc.0',

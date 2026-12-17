@@ -11,8 +11,8 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { REDIS_KEYS } from './constants';
 import {
   attachAuthSessionUser,
-  type AuthSessionState,
   authSessionHandleHash,
+  type AuthSessionState,
   bindAuthSession,
   completeAuthSession,
   countAuthSessionFailure,

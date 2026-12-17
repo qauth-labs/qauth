@@ -2,8 +2,6 @@ import { requireDockerOrSkip } from '@qauth-labs/shared-testing';
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
-import { REDIS_KEYS } from './constants';
-import { bindAuthSession, startAuthSession, takeAuthSession } from './helpers/auth-session';
 import {
   type ClientAssertionClaims,
   clientAssertionFields,
@@ -22,6 +20,8 @@ import {
   resetE2eState,
   startE2eInfrastructure,
 } from '../testing/e2e-harness';
+import { REDIS_KEYS } from './constants';
+import { bindAuthSession, startAuthSession, takeAuthSession } from './helpers/auth-session';
 
 /**
  * THE AUTHORIZATION CHALLENGE ENDPOINT AND ITS FIRST-PARTY GATE (ADR-017,
