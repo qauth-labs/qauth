@@ -464,8 +464,11 @@ page with the design system (#650):
   code, a used one and one of another set). The step after a taken code
   carries the step read's `notice` `recovery_code_used` once, and the
   ceremony app says above it that the code was used and that a new second
-  factor may be needed. A code that completes the sign-in leaves no step:
-  the mail "a recovery code was used" alone says it.
+  factor may be needed. A code that completes the sign-in leaves the notice
+  to the request's next interaction, such as the consent after the sign-in,
+  whose first step read carries it once. When the request needs no other
+  page, the mail "a recovery code was used" alone says it, and only to an
+  account with an email address.
 - `GET /ui/recovery-codes/{interactionId}`: "Save your recovery codes", the
   ten codes of a new set and a confirmation that they are saved. The codes
   are shown only to the browser whose flow cookie binds the interaction, and
@@ -476,12 +479,13 @@ takes them: this page, the step's personal read
 (`GET /interaction/v1-rc.0/{interactionId}/personal`) or the download
 (`GET /interaction/v1-rc.0/{interactionId}/recovery-codes`, a text file of
 the ten codes, one per line, which a page without JavaScript links to). The
-interaction keeps them no longer: a later read, a reload included, gets
-`410` `already_shown`, and the step's params say `shown`. The page then says
-the codes were shown, with the confirmation and "Cancel sign-in"; a person
-who did not save them cancels, and the next sign-in shows a new set, since
-this one was never confirmed. The confirmation is required: nothing skips
-it, a passkey-only account's first set included.
+interaction keeps them no longer: a later personal read or download gets
+`410` `already_shown`, and the step's params say `shown`. A reload of the
+page is still `200`, drawn without the codes: it says they were shown, with
+the confirmation and "Cancel sign-in"; a person who did not save them
+cancels, and the next sign-in shows a new set, since this one was never
+confirmed. The confirmation is required: nothing skips it, a passkey-only
+account's first set included.
 
 Both forms post to the Interaction API's answer endpoint
 (`/interaction/v1-rc.0/{interactionId}/answer`) with the step, its CSRF value

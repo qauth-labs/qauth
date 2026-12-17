@@ -2504,7 +2504,7 @@ describe('getVerificationKeys and getJwks', () => {
     const jwks = await signer.getJwks('local', REALM_A);
     const events = await signer.getVerificationKeys('local', REALM_A, 'event_signing');
 
-    // The event keys verify SETs at the SSF transmitter's own JWKS (d-1026-09).
+    // The event keys verify SETs at the SSF transmitter's own JWKS (#865).
     expect(jwks.keys.map((key) => key.kid)).toEqual([activeKid(keys, REALM_A, 'token_signing')]);
     expect(events.map((key) => key.kid)).toEqual([activeKid(keys, REALM_A, 'event_signing')]);
     for (const key of [...jwks.keys, ...events.map((event) => event.publicJwk)]) {

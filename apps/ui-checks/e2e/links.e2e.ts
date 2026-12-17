@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test';
 
 import { openPage } from '../src/page.js';
 import { targetsOf } from '../src/registry.js';
-import { APPS, askForLocale } from './targets.js';
+import { APPS, inLocaleOf } from './targets.js';
 
 // A page the checks do not know is a page they never check. Every link on a registered page
 // to the app's own origin must lead to a registered page or state: its path and query as
@@ -26,21 +26,22 @@ for (const app of APPS) {
   );
   const origin = new URL(app.server.url).origin;
   for (const target of targets) {
-    test(`${target.id} (${target.path}) links only to pages in pages.json`, async ({ page }) => {
-      await askForLocale(page, target);
-      await openPage(page, target.url);
-      const hrefs = await page.$$eval('a[href]:not([download])', (links) =>
-        links.map((link) => (link as HTMLAnchorElement).href)
-      );
-      const unregistered = new Set<string>();
-      for (const href of hrefs) {
-        const url = new URL(href);
-        if (url.origin !== origin || url.pathname.startsWith(INTERACTION_API)) continue;
-        const path = url.pathname + url.search;
-        if (registered.has(path) || registered.has(url.pathname)) continue;
-        unregistered.add(path);
-      }
-      expect([...unregistered], 'linked pages missing from pages.json').toEqual([]);
+    inLocaleOf(target, () => {
+      test(`${target.id} (${target.path}) links only to pages in pages.json`, async ({ page }) => {
+        await openPage(page, target.url);
+        const hrefs = await page.$$eval('a[href]:not([download])', (links) =>
+          links.map((link) => (link as HTMLAnchorElement).href)
+        );
+        const unregistered = new Set<string>();
+        for (const href of hrefs) {
+          const url = new URL(href);
+          if (url.origin !== origin || url.pathname.startsWith(INTERACTION_API)) continue;
+          const path = url.pathname + url.search;
+          if (registered.has(path) || registered.has(url.pathname)) continue;
+          unregistered.add(path);
+        }
+        expect([...unregistered], 'linked pages missing from pages.json').toEqual([]);
+      });
     });
   }
 }

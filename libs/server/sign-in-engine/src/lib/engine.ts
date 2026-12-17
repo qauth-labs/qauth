@@ -4370,7 +4370,7 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
      * secret with that step as its last accepted one, replacing the TOTP the
      * account holds, and queues the notice. The binding's first code counts
      * as the bound TOTP's proof: `totp_setup` and `totp` join the verified
-     * steps, and `auth_time` moves (decision d-1107-01). Returns the round's
+     * steps, and `auth_time` moves (decided on #653, 2026-11-07). Returns the round's
      * result, or `null` once the secret is bound.
      */
     const enrolTotp = async (

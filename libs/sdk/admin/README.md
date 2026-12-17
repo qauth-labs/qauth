@@ -31,8 +31,8 @@ npm install @qauth-labs/admin
 
 ## Versions
 
-The package carries QAuth's version: `@qauth-labs/admin@0.4.0` is the client
-of the admin API that QAuth 0.4.0 serves. `ADMIN_API_VERSION` names that API's
+The package carries QAuth's version: `@qauth-labs/admin@0.3.1` is the client
+of the admin API that QAuth 0.3.1 serves. `ADMIN_API_VERSION` names that API's
 version, the segment of its paths (`/admin/v1-rc.0`).
 
 The API's rules are the client's. Within one API version, an operation is

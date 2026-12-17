@@ -39,7 +39,7 @@ const DISCOVERY_CACHE_CONTROL = 'public, max-age=3600';
  * - `GET /.well-known/jwks.json`                  — RFC 7517 JWKS: the token
  *   keys only, which sign access tokens, ID tokens and logout tokens (OpenID
  *   Connect Back-Channel Logout 1.0 §2.4, #624). The SSF transmitter's SET
- *   keys are published apart, at `/ssf/jwks.json` (d-1026-09).
+ *   keys are published apart, at `/ssf/jwks.json` (#865).
  *
  * - `GET /.well-known/ssf-configuration`          — SSF 1.0 §7 transmitter
  *   metadata, registered only while SSF_TRANSMITTER_ENABLED is on (#410).

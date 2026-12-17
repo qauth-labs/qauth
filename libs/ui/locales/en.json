@@ -737,7 +737,7 @@
   },
   "ceremony.notice.recovery-code-used": {
     "message": "You used a recovery code, so it no longer works. If you lost your passkey or authenticator app, you may need to set up a new one.",
-    "description": "Shown once, above the step that follows a recovery code the person just used: a passkey or authenticator app set-up, a password update, or another step. Promise no email: an account with no address gets none. Name no account."
+    "description": "Shown once, above the step that follows a recovery code the person just used: a passkey or authenticator app set-up, a password update, the consent page when the code finished the sign-in, or another step. Promise no email: an account with no address gets none. Name no account."
   },
   "ceremony.sign-in.notice.code-burned": {
     "message": "The code was entered wrong too many times, so the sign-in started again.",
@@ -1549,7 +1549,7 @@
   },
   "ceremony.recovery-code.once": {
     "message": "Each code works once: this one stops working when you use it. If your account has an email address, we email you that it was used.",
-    "description": "Above the field: what using a code does, before the code is sent. The page after the code says it again, with what may come next (ceremony.notice.recovery-code-used); when the code finishes the sign-in, the email is the only word of it after. An account with no email address (a passkey-only one) gets no email."
+    "description": "Above the field: what using a code does, before the code is sent. The page after the code says it again, with what may come next (ceremony.notice.recovery-code-used), and so does the consent page when the code finishes the sign-in; with no page after it, the email is the only word of it. An account with no email address (a passkey-only one) gets no email."
   },
   "ceremony.recovery-code.label": {
     "message": "Recovery code",

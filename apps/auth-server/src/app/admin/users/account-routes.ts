@@ -242,7 +242,7 @@ async function mockTransportSends(): Promise<boolean> {
  * `admin` role decrypts no stored secret (#984), so an `admin` node whose
  * roles are split from `api` cannot open a realm's SMTP password or Resend
  * key, and refuses an invitation with an address rather than create an
- * account whose one mail cannot go (d-1213-13). Logged without a value.
+ * account whose one mail cannot go (#1322). Logged without a value.
  */
 export async function realmCanMail(request: FastifyRequest, realmId: string): Promise<boolean> {
   if (!request.server.hasDecorator('emailService')) return false;

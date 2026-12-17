@@ -7,6 +7,61 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.3.1] - 2026-12-17
+
+The admin console manages a realm's users, how they sign in and recover,
+their sessions, consents, linked accounts and data export, its roles and
+groups, its admins, admin roles and service accounts, and has an approvals
+inbox and a two-admin rule screen. A security operation is approved with a
+passkey, and an admin token needs a passkey sign-in. The developer portal,
+the account console and the admin console sign in through `/oauth/authorize`.
+A client holds two secrets while it moves to a new one. `@qauth-labs/admin`,
+the typed client of the admin API, is in its first release. It has
+migrations 0102 to 0105. Read the
+[upgrade guide](https://docs.qauth.dev/operate/upgrades/) before you upgrade:
+
+- **Breaking**: a person's token gets an admin scope (`qauth:admin:*`) or the
+  admin API's audience only after a sign-in with a passkey that verified the
+  user ([#623]). Before you upgrade, make sure each person who uses the admin
+  API holds a passkey of their realm (`WEBAUTHN_ENABLED=true`). An admin with
+  no passkey cannot approve a security operation. Service accounts keep their
+  own rule.
+- **Breaking** for the developer portal ([#710]): it signs developers in
+  through the realm's `/oauth/authorize` as the system client. Set
+  `PORTAL_ISSUER`, `PORTAL_CLIENT_KEY_FILE` and `PORTAL_URL` on it, and
+  `PORTAL_CLIENT_ID` where `SYSTEM_CLIENT_ID` is not `system`, and run the
+  migration runner with the system client's settings. `PORTAL_SESSION_SECRET`
+  and `PORTAL_SESSION_TTL` are removed: set on the portal or the auth server,
+  either stops it from starting. Every developer signs in once more, and a
+  portal of more than one instance needs sticky sessions.
+- **Breaking**: an unclaimed account, a password account whose address nobody
+  proved and no operator verified, ends at the first registration or password
+  reset that proves its mailbox, with everything it holds, a developer's
+  clients and API keys included ([#641]). Before you upgrade, ask the owners
+  of unverified accounts, developers first, to sign in and confirm their
+  address.
+- **Breaking** for `@qauth-labs/resource-guard` ([#667]): it refuses, in every
+  mode, a token whose `act` chain is deeper than `maxActDepth` (4) or has a
+  link that names no actor, and `ValidatedToken` gains a required `actors`
+  list.
+- A deployment that applies grants by hand adds, before the new version
+  starts, the grants of migrations 0102, 0104 and 0105 that the guide lists,
+  and gives the `admin` role `SELECT, UPDATE` on `oauth_consents` and
+  `SELECT` on `session_refresh_families`. The migration runner applies them
+  for every other deployment.
+- Migration 0102 holds back writes to `oauth_clients` and `realms`, 0103
+  holds back sign-ins, codes and refreshes, and 0104 writes to `audit_logs`
+  and `users`, each until the migration run commits: run it when no long
+  transaction holds those tables. Migration 0103 can deadlock with a code
+  exchange; if Postgres ends the runner, nothing was applied: run it again.
+- `regenerate-secret` records `client.secret_added` and
+  `client.secret_retired` in place of `client.secret_rotated`, and its
+  developer API route is deprecated: use `/clients/{clientId}/secrets`.
+- During a rolling upgrade, tokens from a session, a code or a refresh that a
+  node of the previous release serves name no upstream provider in
+  `qauth_upstream`, and the session cache's entries are read once from
+  Postgres.
+
 ### Added
 
 - **Required actions, for one account or every member of a group** ([#700],
@@ -520,6 +575,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   break-glass command refused `--kid -abc` as a usage error (exit 2), so an
   operator retiring a compromised key had to know to write `--kid=-abc`. Both
   forms now name the kid.
+
+- **The consent after a sign-in that a recovery code completed says the code
+  was used** ([#650]). The step read's `notice` `recovery_code_used` reached
+  only the step after the code; a code that completed the sign-in left it to
+  the mail, and an account with no email address heard nothing. It now goes
+  to the request's next interaction, such as the consent after the sign-in:
+  that interaction's first step read carries it once, and the ceremony app
+  shows it above the consent. "Print the codes" prints the codes black on
+  white in a dark theme too, and the hosted UI guide now says that a reload
+  of the codes page is `200` without the codes, while a later personal read
+  or download is `410` `already_shown`.
 
 ## [0.3.0] - 2026-12-16
 
@@ -9271,7 +9337,8 @@ token carries; see Changed.
   (`redirect_uri not permitted for this environment`). Re-register a native
   app that used a scheme without a period under a reverse-domain scheme.
 
-[Unreleased]: https://github.com/qauth-labs/qauth/compare/v0.3.0...HEAD
+[Unreleased]: https://github.com/qauth-labs/qauth/compare/v0.3.1...HEAD
+[0.3.1]: https://github.com/qauth-labs/qauth/compare/v0.3.0...v0.3.1
 [0.3.0]: https://github.com/qauth-labs/qauth/compare/v0.2.11...v0.3.0
 [0.2.11]: https://github.com/qauth-labs/qauth/compare/v0.2.10...v0.2.11
 [0.2.10]: https://github.com/qauth-labs/qauth/compare/v0.2.9...v0.2.10

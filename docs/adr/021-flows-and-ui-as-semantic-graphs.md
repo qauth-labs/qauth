@@ -4,10 +4,11 @@
 **Date:** 2026-10-10  
 **Authors:** QAuth Team
 
-> Nothing below is built. This record says how QAuth describes its flows and screens: as graphs in
-> the repository, checked in CI and implemented by hand. A compiler that turns the graphs into code
-> would replace the hand-written part. Writing that compiler is another project's job, and 1.0
-> does not wait for it.
+> Nothing below was built when this record was accepted. The graphs have been written since, under
+> `graphs/` (`nx run graphs:check` checks them). This record says how QAuth describes its flows and
+> screens: as graphs in the repository, checked in CI and implemented by hand. A compiler that turns
+> the graphs into code would replace the hand-written part. Writing that compiler is another
+> project's job, and 1.0 does not wait for it.
 >
 > **Amended 2026-10-22** (before any graph was written): the graph tooling moves to delurio, a
 > separate project meant to become its own service, and QAuth uses it as any other project would.

@@ -643,7 +643,7 @@ async function cases(): Promise<VectorCase[]> {
       }),
       expected: { valid: false, reason: 'version' },
       notes:
-        'A version the verifier does not know is refused, not read as classical: the issuer asserted rules the verifier cannot check. The version is one no verifier implements. Replaces unknown-pqc-ver, whose v1-rc.1 ADR-022 assigns to the carrier with the hash-based signature (#1247).',
+        'A version the verifier does not know is refused, not read as classical: the issuer asserted rules the verifier cannot check. The version is one no verifier implements, not v1-rc.1, which names the carrier with the hash-based signature (#1247).',
     },
     {
       id: 'unassigned-pqc-ver-pqc-required',
@@ -670,7 +670,7 @@ async function cases(): Promise<VectorCase[]> {
       }),
       expected: { valid: false, reason: 'algorithm' },
       notes:
-        'A signed pqc_alg the verifier does not support: ML-DSA-44, a FIPS 204 parameter set this profile does not name. Replaces unsupported-pqc-alg, whose ML-DSA-87 the profile names since #1198.',
+        'A signed pqc_alg the verifier does not support: ML-DSA-44, a FIPS 204 parameter set this profile does not name, unlike ML-DSA-65 and ML-DSA-87 (#1198).',
     },
     {
       id: 'hybrid-ml-dsa-87',
@@ -860,7 +860,7 @@ async function cases(): Promise<VectorCase[]> {
       input: hbsInput(tHbs.token, tHbsDelivered),
       expected: { valid: true },
       notes:
-        'A v1-rc.1 token (#1247): ES384, a detached ML-DSA-87 signature and a detached SLH-DSA-SHA2-128f signature of 17088 bytes, the key set of ADR-022 with an ML-DSA-65 key beside.',
+        'A v1-rc.1 token (#1247): ES384, a detached ML-DSA-87 signature and a detached SLH-DSA-SHA2-128f signature of 17088 bytes, the key set holding an ML-DSA-65 key beside the P-384, ML-DSA-87 and SLH-DSA-SHA2-128f keys that signed it.',
     },
     {
       id: 'hbs-es384-ml-dsa-87-hbs-required',

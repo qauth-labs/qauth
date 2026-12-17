@@ -235,9 +235,13 @@ jobs:
   # no download to cache, and a Playwright bump moves the image with it
   # (apps/ui-checks/README.md). The report, and the expected, actual and diff
   # images of a failed comparison, are uploaded whatever the outcome.
+  #
+  # With all six UI projects affected, as on a branch that takes in main, the
+  # step takes about 13 minutes, ceremony-app alone about 6. The job gets 25,
+  # so a run that only grew a little is not cut off before it ends.
   ui-checks:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 25
     container:
       image: mcr.microsoft.com/playwright:v1.65.1-noble@sha256:1507cbfc550a63a6b7396791ca4f00df17beb56342d2447b3f106c306f525579
       # Chromium's shared memory; Docker's default 64 MB crashes tabs.

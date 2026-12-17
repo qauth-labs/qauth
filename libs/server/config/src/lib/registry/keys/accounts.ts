@@ -315,7 +315,7 @@ export const ACCOUNT_KEYS = defineKeys([
     digest: 'shared',
     owner: 'sessions',
     default: 'false',
-    since: '0.3.0',
+    since: '0.3.1',
     docs: "Temporary: while `INTERACTION_UI_ENABLED` is on, have `/oauth/authorize` answer `prompt=select_account` from a browser that holds an account with the account chooser, the Interaction API's `select_account` step, instead of the request's sign-in, and list `select_account` in discovery's `prompt_values_supported`; the bundled ceremony app has no screen for that step yet and shows its error page at it, so turn this on only with a ceremony app that shows the step; it does nothing while `INTERACTION_UI_ENABLED` is off, and the bundled app's chooser removes the switch.",
   },
   {

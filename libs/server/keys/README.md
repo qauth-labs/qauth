@@ -501,7 +501,7 @@ What the signer guarantees:
 
   The public keys are `getVerificationKeys`, `getJwks` and `getUpstreamJwks`.
 
-- **The two signing purposes publish apart** (d-1026-09). The realm JWKS holds only
+- **The two signing purposes publish apart** (#865). The realm JWKS holds only
   `token_signing` keys (`REALM_JWKS_PURPOSES`). The SSF transmitter serves the `event_signing`
   keys at its own `jwks_uri`, from `getVerificationKeys`. A verifier that reads the realm JWKS and
   skips the `typ` check still cannot take a Security Event Token for an access token.
