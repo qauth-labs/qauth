@@ -59,6 +59,8 @@ export function ErrorPage({
   copyable = false,
 }: ErrorPageProps) {
   const headingId = useId();
+  const copyId = useId();
+  const copyLabelId = useId();
   const { t, rich } = useTranslator();
   const label = String(traceIdLabel ?? t('ui.error-page.trace-id-label'));
   // String() keeps the promise of text only for a caller that passes something else past the types.
@@ -99,10 +101,17 @@ export function ErrorPage({
             hidden
             data-copy-trace-id=""
             data-copied={t('ui.copy-field.copied-status', { label })}
-            aria-label={t('ui.copy-field.copy-label', { label })}
+            id={copyId}
+            // Its name is its visible text, then the label ("Copy Trace ID"): the visible text
+            // leads the name in every language (WCAG 2.5.3), which a translated "Copy {label}"
+            // does not promise. The label's element is hidden: only the name reads it.
+            aria-labelledby={`${copyId} ${copyLabelId}`}
           >
             {t('ui.copy-field.copy')}
           </Button>
+          <span id={copyLabelId} hidden>
+            {label}
+          </span>
           <Text as="span" role="status" tone="muted" size="sm" data-copy-status="" />
         </div>
       ) : (

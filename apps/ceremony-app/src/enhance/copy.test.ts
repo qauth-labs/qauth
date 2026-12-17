@@ -15,8 +15,9 @@ const TRACE_ID = '7f3a9c1e-2b4d-4e6f-8a0b-1c2d3e4f5a6b';
 const PAGE = `
   <div>
     <p>Trace ID: <code data-trace-id="">${TRACE_ID}</code></p>
-    <button type="button" hidden data-copy-trace-id="" data-copied="Trace ID copied"
-      aria-label="Copy Trace ID">Copy</button>
+    <button type="button" hidden data-copy-trace-id="" data-copied="Trace ID copied" id="copy"
+      aria-labelledby="copy copy-label">Copy</button>
+    <span id="copy-label" hidden>Trace ID</span>
     <span role="status" data-copy-status=""></span>
   </div>`;
 

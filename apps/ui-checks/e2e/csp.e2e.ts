@@ -12,7 +12,7 @@ import {
   PROVIDER_HOSTS,
   standInProviders,
 } from '../src/hosted-challenge.js';
-import { CEREMONY, TARGETS } from './targets.js';
+import { CEREMONY, inLocaleOf, TARGETS } from './targets.js';
 
 // #618, ADR-019 Decision 5: every ceremony page and state, served under the reference proxy's
 // policy (the app's front sends the one deploy/reference/proxy sets on /ui/), with JavaScript
@@ -20,9 +20,7 @@ import { CEREMONY, TARGETS } from './targets.js';
 // script error, while the page loads and while its dark mode switch, where it shows one, is
 // pressed there and back. Unlike the size suite, the policy is enforced, not bypassed.
 for (const target of CEREMONY.size) {
-  test.describe(() => {
-    // The context's own locale: a page's Accept-Language header loses to it.
-    if (target.locale !== undefined) test.use({ locale: target.locale });
+  inLocaleOf(target, () => {
     test(`${target.id} (${target.path})`, async ({ page }) => {
       const policy = await watchPolicy(page);
       const response = await page.goto(target.url, { waitUntil: 'networkidle' });
