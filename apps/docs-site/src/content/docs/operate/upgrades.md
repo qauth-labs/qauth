@@ -3109,18 +3109,22 @@ The experimental `POST /oauth/authorize-challenge`
 by round ([#665](https://github.com/qauth-labs/qauth/issues/665)). It is served
 by the `api` role, which now loads the sign-in engine's plugins and
 repositories, and a password reset there advances the user's session epoch, as
-one on the hosted pages does. No migration comes with it. A deployment whose
-migration runner grants the roles' database users, or whose roles connect as
-the one user that owns the tables, needs nothing. One that applies the grants
-by hand adds this one before it turns `FIRST_PARTY_LOGIN_ENABLED` on:
+one on the hosted pages does. A registration or a reset there that proves the
+mailbox of an unclaimed account ends that account through migration 0104's
+functions, as the hosted pages do. No migration comes with it. A deployment
+whose migration runner grants the roles' database users, or whose roles
+connect as the one user that owns the tables, needs nothing. One that applies
+the grants by hand adds these before it turns `FIRST_PARTY_LOGIN_ENABLED` on:
 
 ```sql
 GRANT SELECT, INSERT, UPDATE ON TABLE "user_session_epochs" TO <api_role>;
+GRANT EXECUTE ON FUNCTION "users_lock_unclaimed"(uuid, uuid, varchar) TO <api_role>;
+GRANT EXECUTE ON FUNCTION "users_end_unclaimed"(uuid, uuid, varchar) TO <api_role>;
 ```
 
-Without it, a password reset at the endpoint fails with
-`permission denied for table user_session_epochs` in the log, and the endpoint
-answers `503`.
+Without them, a password reset at the endpoint, or a registration or a reset
+of an unclaimed account's address, fails with `permission denied` in the log,
+and the endpoint answers `503`.
 
 ## Upgrading within 1.x
 

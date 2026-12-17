@@ -340,9 +340,9 @@ describe('the grants map (#498)', () => {
     }
   });
 
-  it("gives web the end of an unclaimed account through 0104's two functions, never a table delete of an account (#641)", () => {
-    expect(FUNCTION_GRANTS['"users_lock_unclaimed"(uuid, uuid, varchar)']).toEqual(['web']);
-    expect(FUNCTION_GRANTS['"users_end_unclaimed"(uuid, uuid, varchar)']).toEqual(['web']);
+  it("gives the sign-in engines, web's and the authorization challenge endpoint's on api, the end of an unclaimed account through 0104's two functions, never a table delete of an account (#641, #665)", () => {
+    expect(FUNCTION_GRANTS['"users_lock_unclaimed"(uuid, uuid, varchar)']).toEqual(['web', 'api']);
+    expect(FUNCTION_GRANTS['"users_end_unclaimed"(uuid, uuid, varchar)']).toEqual(['web', 'api']);
     // The account, the clients and the keys it owns as a developer go through
     // the function alone.
     for (const table of ['users', 'oauth_clients', 'api_keys']) {
@@ -353,6 +353,12 @@ describe('the grants map (#498)', () => {
     expect(privilegesOf('web', 'sessions')).toContain('UPDATE');
     expect(privilegesOf('web', 'session_clients')).toContain('DELETE');
     expect(privilegesOf('web', 'events')).toEqual(['INSERT']);
+    // `api` deletes no account but through the function either, and runs the
+    // same revocation and events.
+    expect(privilegesOf('api', 'users')).not.toContain('DELETE');
+    expect(privilegesOf('api', 'sessions')).toContain('UPDATE');
+    expect(privilegesOf('api', 'session_clients')).toContain('DELETE');
+    expect(privilegesOf('api', 'events')).toEqual(['INSERT']);
   });
 
   it('gives admin the credential functions of 0100 and a recovery-code summary, never a secret or a table write (#1323)', () => {

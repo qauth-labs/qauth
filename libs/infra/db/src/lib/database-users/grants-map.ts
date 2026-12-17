@@ -510,10 +510,12 @@ export const FUNCTION_GRANTS: FunctionGrants = Object.freeze({
   // The first mailbox proof ends an unclaimed account (migration 0104, #641;
   // ADR-017 Decision 8): the account and its password credential locked while
   // it is unclaimed, and its deletion with the API keys and clients it owns
-  // as a developer, which refuses every account that is not. `web` holds no
-  // DELETE on `users`, `oauth_clients` or `api_keys`.
-  '"users_lock_unclaimed"(uuid, uuid, varchar)': ['web'],
-  '"users_end_unclaimed"(uuid, uuid, varchar)': ['web'],
+  // as a developer, which refuses every account that is not. A registration
+  // or a reset proves the mailbox on the hosted pages, on `web`, and at the
+  // authorization challenge endpoint (#665), on `api`. Neither holds DELETE
+  // on `users`, nor `web` on `oauth_clients` or `api_keys`.
+  '"users_lock_unclaimed"(uuid, uuid, varchar)': ['web', 'api'],
+  '"users_end_unclaimed"(uuid, uuid, varchar)': ['web', 'api'],
   // The administration of admins through the admin API (migration 0096,
   // #1320): an admin account with its one-time enrolment, a new enrolment for
   // one, the removal of one of its credentials, a grant written and one
