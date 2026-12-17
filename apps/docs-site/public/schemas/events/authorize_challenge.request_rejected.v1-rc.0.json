@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://docs.qauth.dev/schemas/events/authorize_challenge.request_rejected.v1-rc.0.json",
   "title": "urn:qauth:event:authorize_challenge.request_rejected:v1-rc.0",
-  "description": "The authorize_challenge.request_rejected event, v1-rc.0. The authorization challenge endpoint (experimental) refused a request with `invalid_request` or `invalid_client`: a browser sent it, it carried a header the endpoint cannot bind or a repeated parameter, its client did not authenticate, or its client assertion carried no usable end-user address.",
+  "description": "The authorize_challenge.request_rejected event, v1-rc.0. The authorization challenge endpoint (experimental) refused a request with `invalid_request` or `invalid_client`: a browser sent it, it carried a header the endpoint cannot bind, a body that is not a form or a repeated parameter, its client did not authenticate, or its client assertion carried no usable end-user address.",
   "type": "object",
   "properties": {
     "id": {
@@ -155,10 +155,11 @@
         },
         "reason": {
           "type": "string",
-          "description": "`browser_origin`, `unsupported_header`, `repeated_parameter`, `client_authentication_failed`, `end_user_ip_missing`, `end_user_ip_malformed` or `end_user_ip_not_public`. The set may grow in a minor release.",
+          "description": "`browser_origin`, `unsupported_header`, `unsupported_media_type`, `repeated_parameter`, `client_authentication_failed`, `end_user_ip_missing`, `end_user_ip_malformed` or `end_user_ip_not_public`. The set may grow in a minor release.",
           "x-extensible-enum": [
             "browser_origin",
             "unsupported_header",
+            "unsupported_media_type",
             "repeated_parameter",
             "client_authentication_failed",
             "end_user_ip_missing",

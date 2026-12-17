@@ -14,8 +14,11 @@ import {
   type OAuthClientLike,
   withoutClientAuthenticationReason,
 } from '../../helpers/client-auth';
+import { readAssertionSubject } from '../../helpers/client-assertion';
 import { authenticateClientRequest } from '../../helpers/client-authentication';
+import { isCimdClient } from '../../helpers/client-kind';
 import { isClientUsable } from '../../helpers/client-status';
+import { isCimdClientId } from '../../helpers/cimd';
 import { resolveIssuerIdentifier } from '../../helpers/discovery';
 import { type EndUserIpRefusal, readEndUserIp } from '../../helpers/end-user-ip';
 import { resolveEnvironmentPolicy } from '../../helpers/environment-policy';
@@ -43,23 +46,28 @@ import { clientAuthenticationFields } from '../../schemas/oauth';
  * 1. Refused with 400 `invalid_request`, and audited, when it carries
  *    `Origin` or `Sec-Fetch-Site` (a browser sent it, ADR-017 Decision 1), a
  *    `DPoP` or `OAuth-Client-Attestation` header (the endpoint cannot bind
- *    either yet, Decision 3), or a repeated parameter. The body is at most
- *    16 KiB and `client_assertion` at most 8192 characters.
- * 2. Client authentication on every round, as at `/oauth/token`, with three
- *    stricter rules for an assertion (Decision 2): `aud` is the issuer as its
- *    sole value (as everywhere), `iat` is required, and `exp - iat` is at
- *    most 60 seconds. A failure is 401 `invalid_client`, audited. A CIMD
- *    document is never fetched here: only a stored client can be first party.
- * 3. The first-party gate (Decision 2): the client is usable, flagged
+ *    either yet, Decision 3) or a body that is not
+ *    `application/x-www-form-urlencoded` (FiPA §5.1): all three before the
+ *    body is read. Then a repeated parameter, the same way. The body is at
+ *    most 16 KiB (413 beyond) and `client_assertion` at most 8192 characters.
+ * 2. A CIMD client, a Client ID Metadata Document URL no stored client holds,
+ *    is never first party: refused with 400 `unauthorized_client`, audited,
+ *    before it authenticates, so its document is never fetched.
+ * 3. Client authentication on every round, as at `/oauth/token`, of a stored
+ *    client only, with three stricter rules for an assertion (Decision 2):
+ *    `aud` is the issuer as its sole value (as everywhere), `iat` is
+ *    required, and `exp - iat` is at most 60 seconds. A failure is 401
+ *    `invalid_client`, audited.
+ * 4. The first-party gate (Decision 2): the client is usable, flagged
  *    `native_backend` by an operator, granted `authorization_code`, and the
  *    flow the request starts is in its `flows`. A public, secret, dynamic,
- *    CIMD, agent or `web_redirect` client fails here, with 400
+ *    agent or `web_redirect` client fails here, with 400
  *    `unauthorized_client`, audited.
- * 4. The end-user address the backend asserts in its client assertion,
+ * 5. The end-user address the backend asserts in its client assertion,
  *    `qauth_end_user_ip` (Decision 7): required, canonicalised, and outside
  *    `development` refused when no end user connects from it across the
  *    internet. A failure is 400 `invalid_request`, audited.
- * 5. Until the endpoint drives the sign-in engine (#665), every request that
+ * 6. Until the endpoint drives the sign-in engine (#665), every request that
  *    passes is answered 403 `redirect_to_web`: FiPA's own continuation, so
  *    the app continues in a browser on the redirect flow.
  *
@@ -83,6 +91,9 @@ const BROWSER_HEADERS = ['origin', 'sec-fetch-site'] as const;
  * client believes its code is bound when it is not (ADR-017 Decision 3).
  */
 const UNBINDABLE_HEADERS = ['dpop', 'oauth-client-attestation', 'oauth-client-attestation-pop'];
+
+/** The only media type of a request body (FiPA §5.1). */
+const FORM_MEDIA_TYPE = 'application/x-www-form-urlencoded';
 
 /** The step that selects the reset path (ADR-017 Decision 8). */
 const PASSWORD_RESET_STEP = stepUrn('password_reset');
@@ -123,12 +134,14 @@ export type AuthorizeChallengeBody = z.infer<typeof authorizeChallengeBodySchema
 type RequestRefusalReason =
   | 'browser_origin'
   | 'unsupported_header'
+  | 'unsupported_media_type'
   | 'repeated_parameter'
   | 'client_authentication_failed'
   | EndUserIpRefusal;
 
 /** Why the first-party gate refuses an authenticated client. */
 type ClientRefusalReason =
+  | 'cimd_client'
   | 'client_disabled'
   | 'not_first_party'
   | 'profile_not_native_backend'
@@ -167,6 +180,23 @@ export function firstPartyGateRefusal(
   if (resolved.profile !== 'native_backend') return 'profile_not_native_backend';
   if (!resolved.policy.flows.includes(flow)) return 'flow_not_allowed';
   return null;
+}
+
+/** Whether the request's body is a form, whatever its parameters say of the charset. */
+export function isFormRequest(request: Pick<FastifyRequest, 'headers'>): boolean {
+  const type = request.headers['content-type'];
+  return typeof type === 'string' && type.split(';')[0].trim().toLowerCase() === FORM_MEDIA_TYPE;
+}
+
+/**
+ * The `client_id` a request names: its own, or else its client assertion's
+ * unverified subject. Read only to tell a CIMD client before authentication.
+ */
+export function claimedClientId(
+  body: Pick<AuthorizeChallengeBody, 'client_id' | 'client_assertion'>
+): string | null {
+  if (body.client_id !== undefined) return body.client_id;
+  return body.client_assertion === undefined ? null : readAssertionSubject(body.client_assertion);
 }
 
 /** The parameters a form body carries more than once. */
@@ -262,6 +292,59 @@ export default async function (fastify: FastifyInstance) {
     throw error;
   };
 
+  /**
+   * Refuse a client with `unauthorized_client`, audited. `client` is the
+   * authenticated client, or `null` for a CIMD client refused before it
+   * authenticates. A public client named itself by its `client_id` alone and
+   * proved nothing, so it is recorded as the event's client but not as its
+   * actor.
+   */
+  const refuseClient = async (
+    request: FastifyRequest,
+    realm: RealmRow,
+    reason: ClientRefusalReason,
+    flow: FirstPartyFlow,
+    client: OAuthClientLike | null
+  ): Promise<never> => {
+    await emitUserEvent(
+      request,
+      'urn:qauth:event:authorize_challenge.client_rejected:v1-rc.0',
+      {
+        error: 'unauthorized_client',
+        reason,
+        profile:
+          client?.firstPartyProfile === 'web_redirect' ||
+          client?.firstPartyProfile === 'native_backend'
+            ? client.firstPartyProfile
+            : null,
+        flow,
+        ipSource: 'peer',
+        peerIp: peerIpOf(request),
+      },
+      {
+        realmId: realm.id,
+        ...(client === null ? {} : { clientId: client.clientId }),
+        ...(client === null || client.tokenEndpointAuthMethod === 'none'
+          ? {}
+          : { actor: 'client' as const }),
+      }
+    );
+    count('unauthorized_client');
+    throw new UnauthorizedClientError();
+  };
+
+  /**
+   * Whether `clientId` names a CIMD client: a Client ID Metadata Document URL
+   * that no stored client holds, or that only a CIMD client's materialised row
+   * holds. A stored client is read before any document, as `resolveClient`
+   * reads it, so an operator's client with a URL `client_id` keeps its path.
+   */
+  const isCimdClaim = async (realm: RealmRow, clientId: string | null): Promise<boolean> => {
+    if (clientId === null || !isCimdClientId(clientId)) return false;
+    const stored = await fastify.repositories.oauthClients.findByClientId(realm.id, clientId);
+    return !stored || isCimdClient(stored);
+  };
+
   fastify.withTypeProvider<ZodTypeProvider>().post(
     '/authorize-challenge',
     {
@@ -301,10 +384,10 @@ export default async function (fastify: FastifyInstance) {
           keyGenerator: realmRateLimitKey,
         }),
       },
-      // Before the body is validated, so a browser's request, an unbindable
-      // header and a repeated parameter are refused, and audited, whatever
-      // else the body holds.
-      preValidation: async (request) => {
+      // Before the body is read, so a browser's request, an unbindable header
+      // and a body that is not a form are refused, and audited, whatever the
+      // body holds and however large it is.
+      onRequest: async (request) => {
         const realm = requestRealm(request);
         if (BROWSER_HEADERS.some((header) => request.headers[header] !== undefined)) {
           await refuseRequest(request, realm, 'browser_origin', new InvalidRequestError());
@@ -312,8 +395,20 @@ export default async function (fastify: FastifyInstance) {
         if (UNBINDABLE_HEADERS.some((header) => request.headers[header] !== undefined)) {
           await refuseRequest(request, realm, 'unsupported_header', new InvalidRequestError());
         }
+        if (!isFormRequest(request)) {
+          await refuseRequest(request, realm, 'unsupported_media_type', new InvalidRequestError());
+        }
+      },
+      // Before the body is validated, so a repeated parameter is refused, and
+      // audited, whatever else the body holds.
+      preValidation: async (request) => {
         if (repeatedParameters(request.body).length > 0) {
-          await refuseRequest(request, realm, 'repeated_parameter', new InvalidRequestError());
+          await refuseRequest(
+            request,
+            requestRealm(request),
+            'repeated_parameter',
+            new InvalidRequestError()
+          );
         }
       },
     },
@@ -323,10 +418,15 @@ export default async function (fastify: FastifyInstance) {
       const realm = requestRealm(request);
       const flow = requestedFlow(body);
 
-      // 2. Client authentication, on every round (ADR-017 Decision 2). A
-      //    public client authenticates by its client_id alone, so that the
-      //    gate refuses it as `unauthorized_client`; a CIMD document is never
-      //    fetched.
+      // 2. A CIMD client is never first party (ADR-017 Decision 2): refused
+      //    before it authenticates, so its document is never fetched.
+      if (await isCimdClaim(realm, claimedClientId(body))) {
+        return refuseClient(request, realm, 'cimd_client', flow, null);
+      }
+
+      // 3. Client authentication, on every round (ADR-017 Decision 2), of a
+      //    stored client only. A public client authenticates by its client_id
+      //    alone, so that the gate refuses it as `unauthorized_client`.
       let claims: Readonly<JWTPayload> | undefined;
       let client: OAuthClientLike;
       try {
@@ -354,32 +454,13 @@ export default async function (fastify: FastifyInstance) {
         return refuseRequest(request, realm, 'client_authentication_failed', refused);
       }
 
-      // 3. The first-party gate (ADR-017 Decision 2).
+      // 4. The first-party gate (ADR-017 Decision 2).
       const gateRefusal = firstPartyGateRefusal(client, flow);
       if (gateRefusal !== null) {
-        const error = new UnauthorizedClientError();
-        await emitUserEvent(
-          request,
-          'urn:qauth:event:authorize_challenge.client_rejected:v1-rc.0',
-          {
-            error: 'unauthorized_client',
-            reason: gateRefusal,
-            profile:
-              client.firstPartyProfile === 'web_redirect' ||
-              client.firstPartyProfile === 'native_backend'
-                ? client.firstPartyProfile
-                : null,
-            flow,
-            ipSource: 'peer',
-            peerIp: peerIpOf(request),
-          },
-          { realmId: realm.id, clientId: client.clientId, actor: 'client' }
-        );
-        count('unauthorized_client');
-        throw error;
+        return refuseClient(request, realm, gateRefusal, flow, client);
       }
 
-      // 4. The end-user address the backend asserts (ADR-017 Decision 7).
+      // 5. The end-user address the backend asserts (ADR-017 Decision 7).
       //    Development, the effective environment of the client in its realm
       //    (ADR-008 §5), takes any address, so a backend on a developer's
       //    machine can sign in.
@@ -391,7 +472,7 @@ export default async function (fastify: FastifyInstance) {
         });
       }
 
-      // 5. No sign-in engine behind the endpoint yet (#665): continue in a
+      // 6. No sign-in engine behind the endpoint yet (#665): continue in a
       //    browser, on the redirect flow.
       await emitUserEvent(
         request,

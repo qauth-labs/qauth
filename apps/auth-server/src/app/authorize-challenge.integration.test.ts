@@ -34,7 +34,8 @@ import {
  *   registered, agent or `web_redirect` client is 400 `unauthorized_client`;
  *   an assertion for the token endpoint's URL, one that lives too long, a
  *   replayed one and one with no end-user address are refused; a browser's
- *   request and a `DPoP` or attestation header are refused and audited.
+ *   request, a `DPoP` or attestation header and a body that is not a form
+ *   are refused and audited; a CIMD client is refused, its document unfetched.
  * - A first-party backend listed in `FIRST_PARTY_BACKEND_PEERS` counts under
  *   its own cap at this endpoint, `/oauth/token` and `/oauth/revoke`; any other
  *   address keeps the routes' caps.
@@ -468,6 +469,34 @@ describe('the authorization challenge endpoint (#646, real containers)', () => {
         ipSource: 'peer',
         peerIp: '127.0.0.1',
       });
+      expect(await events(EVENT.redirectedToWeb)).toEqual([]);
+    });
+
+    it('refuses a CIMD client before it authenticates, fetching no document', async () => {
+      const response = await post(ROUTE, { client_id: 'https://notes.example.com/client.json' });
+      expectAnswer(response, 400, 'unauthorized_client');
+
+      const [event, ...more] = await events(EVENT.clientRejected);
+      expect(more).toEqual([]);
+      // Not authenticated: no client is named.
+      expect(event.client_id).toBeNull();
+      expect(event.data).toMatchObject({ reason: 'cimd_client', profile: null, flow: 'login' });
+      // Nothing was materialised from a document.
+      const { rows } = await server().dbPool.query(
+        'SELECT 1 FROM oauth_clients WHERE client_id = $1',
+        ['https://notes.example.com/client.json']
+      );
+      expect(rows).toEqual([]);
+    });
+
+    it('refuses a JSON body as invalid_request before reading it, audited', async () => {
+      const response = await post(ROUTE, JSON.stringify(await asNative()), {
+        headers: { 'content-type': 'application/json' },
+      });
+      expectAnswer(response, 400, 'invalid_request');
+      expect((await events(EVENT.requestRejected))[0]?.data['reason']).toBe(
+        'unsupported_media_type'
+      );
       expect(await events(EVENT.redirectedToWeb)).toEqual([]);
     });
 

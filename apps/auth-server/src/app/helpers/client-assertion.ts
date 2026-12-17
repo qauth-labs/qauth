@@ -162,7 +162,7 @@ function isClientAssertionTyp(typ: unknown): boolean {
  * means the assertion is either malformed or an attempt to have one client's
  * key vouch for another client's identity.
  */
-function readAssertionSubject(assertion: string): string | null {
+export function readAssertionSubject(assertion: string): string | null {
   let payload;
   try {
     payload = decodeJwt(assertion);
@@ -175,6 +175,23 @@ function readAssertionSubject(assertion: string): string | null {
   if (iss.length === 0 || iss.length > CLIENT_ASSERTION_MAX_ISSUER_LENGTH) return null;
   if (iss !== sub) return null;
   return iss;
+}
+
+/**
+ * A usable client stored by registration or by the operator, never a CIMD
+ * one: a materialised CIMD row is only a cache of its document, which is not
+ * fetched here. `null` for any other `client_id`, which the caller refuses as
+ * `invalid_client`. The authorization challenge endpoint authenticates only
+ * such clients (ADR-017 Decision 2, #646).
+ */
+export async function findStoredClient(
+  fastify: FastifyInstance,
+  realm: Pick<ClientAssertionRealm, 'id'>,
+  clientId: string
+): Promise<OAuthClientLike | null> {
+  const stored = await fastify.repositories.oauthClients.findByClientId(realm.id, clientId);
+  if (!stored || isCimdClient(stored) || !isClientUsable(stored)) return null;
+  return stored;
 }
 
 /**
@@ -203,14 +220,7 @@ async function findAssertionClient(
   clientId: string,
   storedClientsOnly: boolean
 ): Promise<OAuthClientLike | null> {
-  if (storedClientsOnly) {
-    // A client stored by registration or by the operator, never a CIMD one:
-    // a materialised CIMD row is only a cache of its document, which is not
-    // fetched here.
-    const stored = await fastify.repositories.oauthClients.findByClientId(realm.id, clientId);
-    if (!stored || isCimdClient(stored) || !isClientUsable(stored)) return null;
-    return stored;
-  }
+  if (storedClientsOnly) return findStoredClient(fastify, realm, clientId);
   const { client, failure } = await resolveClient(fastify, realm, clientId);
   if (failure === 'transient') throw cimdUnavailableError();
   if (!client || !isClientUsable(client)) return null;

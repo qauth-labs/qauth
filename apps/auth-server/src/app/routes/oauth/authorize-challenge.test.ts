@@ -151,23 +151,32 @@ function makeReply() {
 function requestOf(body: Record<string, unknown>, headers: Record<string, string> = {}) {
   return {
     body,
-    headers: { 'user-agent': 'vitest', ...headers },
+    headers: {
+      'user-agent': 'vitest',
+      'content-type': 'application/x-www-form-urlencoded',
+      ...headers,
+    },
     ip: '198.51.100.7',
     realm: REALM,
   };
 }
 
-/** Run the route's pre-validation guard, then its handler, as Fastify would. */
-async function call(
+/** Run the route's request guard, its pre-validation guard, then its handler, as Fastify would. */
+async function run(registered: Registered, request: ReturnType<typeof requestOf>) {
+  const reply = makeReply();
+  await registered.options.onRequest(request, reply);
+  await registered.options.preValidation(request, reply);
+  await registered.handler!(request, reply);
+  return reply;
+}
+
+/** {@link run} on a form request with `body` and `headers`. */
+function call(
   registered: Registered,
   body: Record<string, unknown>,
   headers: Record<string, string> = {}
 ) {
-  const request = requestOf(body, headers);
-  const reply = makeReply();
-  await registered.options.preValidation(request, reply);
-  await registered.handler!(request, reply);
-  return reply;
+  return run(registered, requestOf(body, headers));
 }
 
 async function assertionBody(
@@ -265,6 +274,67 @@ describe('POST /oauth/authorize-challenge (ADR-017, #646)', () => {
       'urn:qauth:event:authorize_challenge.request_rejected:v1-rc.0',
       expect.objectContaining({ reason: 'unsupported_header' }),
       expect.anything()
+    );
+  });
+
+  it.each([
+    ['a JSON body', { 'content-type': 'application/json' }],
+    ['a text body', { 'content-type': 'text/plain;charset=UTF-8' }],
+    ['no content type', { 'content-type': '' }],
+  ])('refuses %s before reading it, and audits it', async (_name, headers) => {
+    const { fastify, registered } = createFastifyStub(backendClient());
+    await authorizeChallengeRoute(fastify);
+    const request = requestOf(await assertionBody(), headers);
+    if (headers['content-type'] === '')
+      delete (request.headers as Record<string, string>)['content-type'];
+
+    await expect(registered.options.onRequest(request, makeReply())).rejects.toBeInstanceOf(
+      InvalidRequestError
+    );
+    expect(emitUserEventMock).toHaveBeenCalledWith(
+      expect.anything(),
+      'urn:qauth:event:authorize_challenge.request_rejected:v1-rc.0',
+      expect.objectContaining({ reason: 'unsupported_media_type' }),
+      expect.anything()
+    );
+  });
+
+  it('takes a form whatever charset it names', async () => {
+    const { fastify, registered } = createFastifyStub(backendClient());
+    await authorizeChallengeRoute(fastify);
+
+    const reply = await call(registered, await assertionBody(), {
+      'content-type': 'Application/X-WWW-Form-Urlencoded; charset=UTF-8',
+    });
+
+    expect(reply.statusCode).toBe(403);
+  });
+
+  it('refuses a CIMD client before it authenticates, fetching no document', async () => {
+    const { fastify, registered } = createFastifyStub(null);
+    await authorizeChallengeRoute(fastify);
+    const cimdClientId = 'https://notes.example.com/client.json';
+    const assertion = await signClientAssertion(key, cimdClientId, ISSUER, {
+      extra: { qauth_end_user_ip: PUBLIC_IP },
+    });
+
+    for (const body of [
+      { client_id: cimdClientId },
+      { client_assertion_type: CLIENT_ASSERTION_TYPE, client_assertion: assertion },
+    ]) {
+      emitUserEventMock.mockClear();
+      await expect(call(registered, body)).rejects.toBeInstanceOf(UnauthorizedClientError);
+      expect(emitUserEventMock).toHaveBeenCalledWith(
+        expect.anything(),
+        'urn:qauth:event:authorize_challenge.client_rejected:v1-rc.0',
+        expect.objectContaining({ reason: 'cimd_client', profile: null }),
+        // Not authenticated: no client is named.
+        expect.not.objectContaining({ clientId: expect.anything() })
+      );
+    }
+    expect(fastify.repositories.oauthClients.findByClientId).toHaveBeenCalledWith(
+      REALM.id,
+      cimdClientId
     );
   });
 
@@ -388,7 +458,14 @@ describe('POST /oauth/authorize-challenge (ADR-017, #646)', () => {
           expect.anything(),
           'urn:qauth:event:authorize_challenge.client_rejected:v1-rc.0',
           expect.objectContaining({ error: 'unauthorized_client', reason, flow: 'login' }),
-          expect.objectContaining({ clientId: BACKEND_ID, actor: 'client' })
+          expect.objectContaining({ clientId: BACKEND_ID })
+        );
+        // A public client proved nothing: it is not the event's actor.
+        const options = emitUserEventMock.mock.calls.at(-1)?.[3] as Record<string, unknown>;
+        expect(options['actor']).toBe(
+          (overrides as Record<string, unknown>)['tokenEndpointAuthMethod'] === 'none'
+            ? undefined
+            : 'client'
         );
       }
     );
@@ -474,10 +551,7 @@ describe('POST /oauth/authorize-challenge (ADR-017, #646)', () => {
         ...requestOf(await assertionBody({ qauth_end_user_ip: '::ffff:192.168.1.20' })),
         realm,
       };
-      const reply = makeReply();
-
-      await registered.options.preValidation(request, reply);
-      await registered.handler!(request, reply);
+      const reply = await run(registered, request);
 
       expect(reply.statusCode).toBe(403);
       expect(emitUserEventMock).toHaveBeenCalledWith(

@@ -463,6 +463,8 @@ const authorizeChallengeAddresses = () => ({
  *   browser sent it (ADR-017 Decision 1);
  * - `unsupported_header`: it carried a `DPoP` or `OAuth-Client-Attestation`
  *   header, which the endpoint cannot bind yet (ADR-017 Decision 3);
+ * - `unsupported_media_type`: its body is not
+ *   `application/x-www-form-urlencoded` (FiPA §5.1);
  * - `repeated_parameter`: a parameter appeared twice;
  * - `client_authentication_failed`: the client did not authenticate;
  * - `end_user_ip_missing`, `end_user_ip_malformed`, `end_user_ip_not_public`:
@@ -473,6 +475,7 @@ const authorizeChallengeAddresses = () => ({
 export const AUTHORIZE_CHALLENGE_REQUEST_REFUSAL_REASONS = [
   'browser_origin',
   'unsupported_header',
+  'unsupported_media_type',
   'repeated_parameter',
   'client_authentication_failed',
   'end_user_ip_missing',
@@ -485,14 +488,14 @@ export const authorizeChallengeRequestRejected = defineEventType({
   version: 1,
   rc: 0,
   description:
-    'The authorization challenge endpoint (experimental) refused a request with `invalid_request` or `invalid_client`: a browser sent it, it carried a header the endpoint cannot bind or a repeated parameter, its client did not authenticate, or its client assertion carried no usable end-user address.',
+    'The authorization challenge endpoint (experimental) refused a request with `invalid_request` or `invalid_client`: a browser sent it, it carried a header the endpoint cannot bind, a body that is not a form or a repeated parameter, its client did not authenticate, or its client assertion carried no usable end-user address.',
   category: 'user',
   severity: 'warning',
   since: 'v0.3.2',
   data: z.strictObject({
     error: oauthError(),
     reason: extensibleEnum(AUTHORIZE_CHALLENGE_REQUEST_REFUSAL_REASONS).describe(
-      '`browser_origin`, `unsupported_header`, `repeated_parameter`, `client_authentication_failed`, `end_user_ip_missing`, `end_user_ip_malformed` or `end_user_ip_not_public`. The set may grow in a minor release.'
+      '`browser_origin`, `unsupported_header`, `unsupported_media_type`, `repeated_parameter`, `client_authentication_failed`, `end_user_ip_missing`, `end_user_ip_malformed` or `end_user_ip_not_public`. The set may grow in a minor release.'
     ),
     ...authorizeChallengeAddresses(),
   }),
@@ -500,9 +503,12 @@ export const authorizeChallengeRequestRejected = defineEventType({
 });
 
 /**
- * Why the authorization challenge endpoint's first-party gate refused an
- * authenticated client (ADR-017 Decision 2, #646):
+ * Why the authorization challenge endpoint's first-party gate refused a
+ * client (ADR-017 Decision 2, #646):
  *
+ * - `cimd_client`: the `client_id` is a Client ID Metadata Document URL that
+ *   no stored client holds. A CIMD client is never first party, so it is
+ *   refused without being authenticated and its document is never fetched;
  * - `client_disabled`: the client is switched off or suspended;
  * - `not_first_party`: no operator flagged the client, or its row breaks a
  *   rule of the profile (a public, secret, dynamic, CIMD or agent client);
@@ -514,6 +520,7 @@ export const authorizeChallengeRequestRejected = defineEventType({
  *   `flows`.
  */
 export const AUTHORIZE_CHALLENGE_CLIENT_REFUSAL_REASONS = [
+  'cimd_client',
   'client_disabled',
   'not_first_party',
   'profile_not_native_backend',
@@ -526,14 +533,14 @@ export const authorizeChallengeClientRejected = defineEventType({
   version: 1,
   rc: 0,
   description:
-    'The authorization challenge endpoint (experimental) refused an authenticated client with `unauthorized_client`: it is not an operator-flagged `native_backend` client with the `authorization_code` grant, or the flow it asked for is not among its `flows` (ADR-017 Decision 2).',
+    'The authorization challenge endpoint (experimental) refused a client with `unauthorized_client`: it is not an operator-flagged `native_backend` client with the `authorization_code` grant, or the flow it asked for is not among its `flows` (ADR-017 Decision 2). A CIMD client is refused before it authenticates, its document never fetched, and the event then names no client.',
   category: 'user',
   severity: 'warning',
   since: 'v0.3.2',
   data: z.strictObject({
     error: oauthError(),
     reason: extensibleEnum(AUTHORIZE_CHALLENGE_CLIENT_REFUSAL_REASONS).describe(
-      '`client_disabled`, `not_first_party`, `profile_not_native_backend`, `authorization_code_grant_missing` or `flow_not_allowed`. The set may grow in a minor release.'
+      '`cimd_client`, `client_disabled`, `not_first_party`, `profile_not_native_backend`, `authorization_code_grant_missing` or `flow_not_allowed`. The set may grow in a minor release.'
     ),
     profile: extensibleEnum(CLIENT_FIRST_PARTY_PROFILES)
       .nullable()
