@@ -93,13 +93,14 @@ describe('the auth_session store (#647, real Redis)', () => {
     return app.redis;
   }
 
-  /** Start a transaction of the owning client. */
-  function start(ttlSeconds = 600) {
+  /** Start a transaction of the owning client, at `now` (by default, now). */
+  function start(ttlSeconds = 600, now?: number) {
     return startAuthSession(redis(), {
       realmId: REALM,
       clientId: OWNER,
       endUserIp: END_USER_IP,
       ttlSeconds,
+      ...(now === undefined ? {} : { now }),
     });
   }
 
@@ -201,8 +202,11 @@ describe('the auth_session store (#647, real Redis)', () => {
 
   it('expires the handle at the absolute lifetime, not after its last use', async (ctx) => {
     if (!dockerUp) return ctx.skip();
-    const ttlSeconds = 3;
-    const { handle, state } = await start(ttlSeconds);
+    // The shortest lifetime the setting allows, begun 57 seconds ago: 3
+    // seconds are left, which the test waits out.
+    const ttlSeconds = 60;
+    const leftMs = 3_000;
+    const { handle, state } = await start(ttlSeconds, Date.now() - (ttlSeconds * 1000 - leftMs));
     expect(state.expiresAt - state.createdAt).toBe(ttlSeconds * 1000);
 
     await new Promise((resolve) => setTimeout(resolve, 1_500));
@@ -219,7 +223,7 @@ describe('the auth_session store (#647, real Redis)', () => {
       expect(left).toBeGreaterThan(0);
       // Redis read its clock after `before`: what is left is at most this.
       expect(left).toBeLessThanOrEqual(state.expiresAt - before + 5);
-      expect(left).toBeLessThan(ttlSeconds * 1000 - 1_000);
+      expect(left).toBeLessThan(leftMs - 1_000);
     }
 
     await new Promise((resolve) =>
