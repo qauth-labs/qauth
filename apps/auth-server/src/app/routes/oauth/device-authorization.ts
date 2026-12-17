@@ -5,6 +5,7 @@ import {
   TooManyRequestsError,
   UnauthorizedClientError,
 } from '@qauth-labs/shared-errors';
+import { DEVICE_VERIFICATION_PATH } from '@qauth-labs/shared-interaction-contract';
 import type { FastifyInstance, FastifyReply } from 'fastify';
 import { ZodTypeProvider } from 'fastify-type-provider-zod';
 
@@ -45,12 +46,6 @@ import {
 
 /** The event of a refused device authorization request, as of a refused authorization request. */
 const AUTHORIZATION_FAILED = 'urn:qauth:event:authorization.failed:v1-rc.0';
-
-/**
- * The realm's code-entry page (#660), where the person enters the user code
- * on a second device: on the realm's own host, served by the auth server.
- */
-export const DEVICE_VERIFICATION_PATH = '/device';
 
 /** The bucket key of the client a request authenticated as, set once it has. */
 const clientBuckets = new WeakMap<object, string>();

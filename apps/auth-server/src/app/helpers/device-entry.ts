@@ -1,0 +1,917 @@
+import { createHash } from 'node:crypto';
+
+import type { BrowserSession } from '@qauth-labs/fastify-plugin-sessions';
+import { TooManyRequestsError } from '@qauth-labs/shared-errors';
+import {
+  ceremonyPagePath,
+  DEVICE_STATUS_PATH,
+  stepUrn,
+} from '@qauth-labs/shared-interaction-contract';
+import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
+
+import { env } from '../../config/env';
+import { MINT_TRANSACTION, STEP_UP_FRESH_AUTH_WINDOW_MS } from '../constants';
+import { REDIS_KEYS } from '../constants/redis-keys';
+import { DEVICE_CODE_GRANT_TYPE } from '../schemas/oauth';
+import { CONSENT_STEP, consentPersonal, consentStep } from './authorization-interaction';
+import { subjectGrant } from './authorization-subject';
+import { liveBrowserSession } from './browser-session';
+import { ceremonyErrorPageOf, ceremonyErrorPageUrl } from './ceremony-error-page';
+import {
+  findExceedingAgentScopesForClient,
+  unlistedReservedAudiences,
+  userGrantDefaultAudience,
+} from './client-auth';
+import { clientDisplay, declaredText } from './client-display';
+import { isAgentClient } from './client-kind';
+import { isClientUsable } from './client-status';
+import { clientCredentialRefusal } from './client-validity';
+import { forcesLoginPrompt } from './consent';
+import {
+  decideDeviceAuthorization,
+  type DeviceAuthorizationRecord,
+  findDeviceAuthorizationByUserCode,
+  findPendingDeviceAuthorization,
+  formatUserCode,
+  type FoundDeviceAuthorization,
+  normalizeUserCode,
+  USER_CODE_LENGTH,
+} from './device-authorization';
+import { type DeviceAddressContext, deviceLocator } from './device-location';
+import { resolveEnvironmentPolicy } from './environment-policy';
+import { html, render } from './html';
+import {
+  type InteractionDecision,
+  type InteractionFinished,
+  type InteractionState,
+  startDeviceInteraction,
+} from './interaction';
+import { InteractionExpiredError } from './interaction-expired';
+import {
+  type DeviceRequest,
+  eventClientIdOf,
+  type InteractionPersonalData,
+  type InteractionStep,
+  type InteractionTransaction,
+} from './interaction-record';
+import {
+  grantRequestedScopes,
+  registeredResourcesOf,
+  resourceScopeDisplay,
+} from './protected-resources';
+import { buildRealmUrl } from './realm-url';
+import { requestRealm } from './request-realm';
+import { highestAgentModeInScopes } from './scope-modes';
+import { evaluateStepUp, isDangerousScope } from './step-up';
+import { uiStylesheetLink } from './ui-assets';
+import { emitUserEvent, type UserEventOptions } from './user-events';
+
+/**
+ * THE DEVICE CODE ENTRY (#660; RFC 8628 §3.3, ADR-020 §3, ADR-019 Decision 6).
+ *
+ * The person's side of the device authorization grant: `{issuer}/device`,
+ * where the user code a device shows is entered on a second device, and the
+ * device authorization it names is approved or denied. The device side, the
+ * device authorization endpoint and the token endpoint's device grant, is
+ * #659's; this side records the decision the polling device finds. The flow
+ * graph is `graphs/flows/core/device-grant`.
+ *
+ * The controls against a code someone else passed on (RFC 8628 §5.4,
+ * ADR-020 §3):
+ *
+ * - The page needs a signed-in browser: one that is signed out goes through
+ *   the sign-in first, an `account` interaction that carries the code entry
+ *   and starts it once it finishes.
+ * - No ceremony URL carries a user code: one `verification_uri_complete`
+ *   brought moves into the interaction, and the browser goes to the ceremony
+ *   page with the interaction id alone.
+ * - An unknown, an expired and a used user code get one answer, the
+ *   `device_code` step again with `invalid_user_code`.
+ * - Entry is rate-limited per address, per browser session and per user
+ *   code, with a hard stop: past a limit every entry is refused until its
+ *   window ends, a right code too.
+ * - The `device_confirm` step is always asked, also after
+ *   `verification_uri_complete`: it warns that nobody else should have given
+ *   the person the code, and shows where the request came from (the device's
+ *   approximate location and network, from offline databases, its user agent
+ *   and its start time) and who the client is.
+ * - The consent step always follows, even for a client that may skip consent
+ *   elsewhere.
+ * - The user code works once: an approval or a denial burns it, and the
+ *   polling device gets its tokens or `access_denied`.
+ *
+ * Each step is an interaction of its own, as a consent after a sign-in is:
+ * an answer never changes what an interaction holds. Every ending is audited.
+ */
+
+/** The step that asks for the code the device shows. */
+export const DEVICE_CODE_STEP = stepUrn('device_code');
+
+/** The step that asks the person to confirm the device in front of them. */
+export const DEVICE_CONFIRM_STEP = stepUrn('device_confirm');
+
+/**
+ * How a code entry ended, for the page it ends on: `approved` and `denied`
+ * as the person decided; `cancelled`, nothing decided; `expired`, the user
+ * code expired or was used meanwhile; `refused`, the client may no longer be
+ * approved.
+ */
+export const DEVICE_RESULTS = ['approved', 'denied', 'cancelled', 'expired', 'refused'] as const;
+
+export type DeviceResult = (typeof DEVICE_RESULTS)[number];
+
+/** The window of every code entry limit, in seconds: longer than a user code lives. */
+export const DEVICE_ENTRY_WINDOW_SECONDS = 15 * 60;
+
+/**
+ * The code entry limits, per {@link DEVICE_ENTRY_WINDOW_SECONDS} (ADR-020
+ * §3): failed entries from one address and from one browser session, and
+ * entries of one user code, whatever they found. A guess at a code of 8
+ * characters of 20 succeeds once in 25.6 billion; the limits keep a person
+ * who mistypes going and stop anyone who guesses. The code's own count also
+ * bounds how many people one code passed around can reach.
+ */
+export const DEVICE_ENTRY_LIMITS = Object.freeze({ address: 20, session: 10, code: 5 });
+
+type EntryBucket = keyof typeof DEVICE_ENTRY_LIMITS;
+
+const AUTHORIZATION_FAILED = 'urn:qauth:event:authorization.failed:v1-rc.0';
+
+/** What the person answered, as the routes read it by the step grammar. */
+export type DeviceAnswer =
+  | { readonly step: 'device_code'; readonly userCode: string }
+  | { readonly step: 'device_confirm'; readonly decision: 'confirm' | 'deny' }
+  | { readonly step: 'consent'; readonly decision: 'allow' | 'deny'; readonly remember: boolean };
+
+/** What an answer that finished a code entry's interaction asks for next. */
+export type DeviceOutcome =
+  /** A user code named a pending device authorization: the confirmation is next. */
+  | { readonly kind: 'found'; readonly found: FoundDeviceAuthorization; readonly userCode: string }
+  /** The person confirmed the device: the consent is next. */
+  | { readonly kind: 'confirmed' }
+  /** The person denied the request at the confirmation. */
+  | { readonly kind: 'denied' }
+  /** The person answered the consent step, which showed `step`. */
+  | {
+      readonly kind: 'consent';
+      readonly step: InteractionStep;
+      readonly decision: 'allow' | 'deny';
+      readonly remember: boolean;
+    };
+
+/**
+ * Starts the sign-in a code entry needs: for a browser that is signed out, or
+ * whose session ended or is too old for what is granted. The sign-in carries
+ * the code entry, and starts it again once it finishes. Answers where the
+ * browser goes.
+ */
+export type DeviceSignIn = (
+  request: FastifyRequest,
+  reply: FastifyReply,
+  entry: { readonly userCode?: string; readonly secrets?: readonly string[] }
+) => Promise<string>;
+
+/** The browser session a code entry is for. */
+type EntrySession = Pick<BrowserSession, 'userId' | 'sid' | 'authTime'>;
+
+/** The `device_code` step, with `invalid_user_code` after a code that named nothing. */
+export function deviceCodeStep(error?: 'invalid_user_code'): InteractionStep {
+  return {
+    name: DEVICE_CODE_STEP,
+    params: { length: USER_CODE_LENGTH },
+    alternatives: [],
+    ...(error === undefined ? {} : { error }),
+  };
+}
+
+/** The `device_confirm` step for the authorization `userCode` (normalized) named. */
+export function deviceConfirmStep(
+  record: Pick<DeviceAuthorizationRecord, 'createdAt'>,
+  userCode: string
+): InteractionStep {
+  return {
+    name: DEVICE_CONFIRM_STEP,
+    params: {
+      user_code: formatUserCode(userCode),
+      requested_at: new Date(record.createdAt).toISOString(),
+    },
+    alternatives: [],
+  };
+}
+
+/** The longest user agent the confirmation shows: the step's `user_agent`. */
+const USER_AGENT_MAX_LENGTH = 256;
+
+/**
+ * The `device_confirm` step's personal data: where the request came from, as
+ * the offline databases know its address, and the user agent the device
+ * declared. Absent members are unknown; with no location the screen says so.
+ */
+export function deviceConfirmPersonal(
+  record: Pick<DeviceAuthorizationRecord, 'request'>,
+  context: DeviceAddressContext
+): InteractionPersonalData {
+  const userAgent = declaredText(record.request.userAgent, USER_AGENT_MAX_LENGTH);
+  return {
+    ...(context.location === undefined ? {} : { location: { ...context.location } }),
+    ...(context.network === undefined ? {} : { network: { ...context.network } }),
+    ...(userAgent === undefined ? {} : { user_agent: userAgent }),
+  };
+}
+
+/** The key one entry bucket counts under: never the address, session or code itself. */
+function entryKey(realmId: string, bucket: EntryBucket, value: string): string {
+  return REDIS_KEYS.DEVICE_ENTRY_COUNT(
+    realmId,
+    bucket,
+    createHash('sha256').update(value).digest('hex')
+  );
+}
+
+/**
+ * The wait, in seconds, before the first bucket at its limit takes an entry
+ * again; `null` while every bucket is under its limit.
+ */
+async function entryRefusal(
+  redis: FastifyInstance['redis'],
+  buckets: readonly (readonly [EntryBucket, string])[]
+): Promise<number | null> {
+  for (const [bucket, key] of buckets) {
+    const count = Number((await redis.get(key)) ?? 0);
+    if (count >= DEVICE_ENTRY_LIMITS[bucket]) {
+      const ttl = await redis.ttl(key);
+      return ttl > 0 ? ttl : DEVICE_ENTRY_WINDOW_SECONDS;
+    }
+  }
+  return null;
+}
+
+/** Count one entry in each bucket; the first count opens the bucket's window. */
+async function countEntry(redis: FastifyInstance['redis'], keys: readonly string[]): Promise<void> {
+  for (const key of keys) {
+    const count = await redis.incr(key);
+    if (count === 1) await redis.expire(key, DEVICE_ENTRY_WINDOW_SECONDS);
+  }
+}
+
+/** What one entry of a user code found. */
+type Entry =
+  | { readonly kind: 'found'; readonly found: FoundDeviceAuthorization; readonly userCode: string }
+  | { readonly kind: 'invalid' }
+  | { readonly kind: 'throttled'; readonly retryAfterSeconds: number };
+
+/**
+ * Enter `typed` for the session's user: refused while a limit is spent, else
+ * looked up, and counted. An unknown, an expired and a used code alike are
+ * `invalid`, and count against the address and the session; every entry of
+ * a well-formed code counts against the code. A refusal and a code that
+ * named nothing are audited as `authorization.failed`.
+ */
+async function enterUserCode(
+  request: FastifyRequest,
+  session: Pick<EntrySession, 'userId' | 'sid'>,
+  typed: string
+): Promise<Entry> {
+  const { redis } = request.server;
+  const realmId = requestRealm(request).id;
+  const normalized = normalizeUserCode(typed);
+  const failureKeys = [
+    entryKey(realmId, 'address', request.ip),
+    entryKey(realmId, 'session', session.sid),
+  ];
+  const buckets: (readonly [EntryBucket, string])[] = [
+    ['address', failureKeys[0] as string],
+    ['session', failureKeys[1] as string],
+  ];
+  const codeKey = normalized === null ? undefined : entryKey(realmId, 'code', normalized);
+  if (codeKey !== undefined) buckets.push(['code', codeKey]);
+  const audit: UserEventOptions = {
+    realmId,
+    userId: session.userId,
+    clientId: null,
+    actor: 'user',
+  };
+
+  const wait = await entryRefusal(redis, buckets);
+  if (wait !== null) {
+    await emitUserEvent(
+      request,
+      AUTHORIZATION_FAILED,
+      { error: 'slow_down', reason: 'user_code_entry_throttled' },
+      audit
+    );
+    return { kind: 'throttled', retryAfterSeconds: wait };
+  }
+  const found =
+    normalized === null
+      ? undefined
+      : await findDeviceAuthorizationByUserCode(redis, realmId, normalized);
+  await countEntry(redis, [
+    ...(found === undefined ? failureKeys : []),
+    ...(codeKey === undefined ? [] : [codeKey]),
+  ]);
+  if (found === undefined || normalized === null) {
+    await emitUserEvent(
+      request,
+      AUTHORIZATION_FAILED,
+      { error: 'invalid_request', reason: 'user_code_invalid' },
+      audit
+    );
+    return { kind: 'invalid' };
+  }
+  return { kind: 'found', found, userCode: normalized };
+}
+
+/** What every interaction of a code entry starts with: the session it is for. */
+interface EntryContinuation {
+  readonly session: EntrySession;
+  /** The flow secrets a finished interaction left, when this one follows it. */
+  readonly secrets?: readonly string[];
+  /** The finished interaction's absolute expiry, when this one follows it. */
+  readonly expiresAt?: number;
+  readonly locale?: string;
+}
+
+/** The transaction, the carried session and the continuation of an interaction of a code entry. */
+function entryStart(continuation: EntryContinuation) {
+  const { session } = continuation;
+  const transaction: InteractionTransaction = {
+    userId: session.userId,
+    sid: session.sid,
+    authTime: session.authTime,
+    amr: [],
+  };
+  return {
+    transaction,
+    carriedSession: { userId: session.userId, sid: session.sid },
+    ...(continuation.secrets === undefined ? {} : { secrets: continuation.secrets }),
+    ...(continuation.locale === undefined ? {} : { locale: continuation.locale }),
+  };
+}
+
+/** The earlier of two expiries, either of which may be absent. */
+function earlier(a: number, b: number | undefined): number {
+  return b === undefined ? a : Math.min(a, b);
+}
+
+/** The ceremony page of a new interaction. */
+function ceremonyPageUrl(request: FastifyRequest, id: string): string {
+  return buildRealmUrl(requestRealm(request), ceremonyPagePath(id));
+}
+
+/**
+ * Start a code entry for a signed-in browser (#660) and answer where the
+ * browser goes: the confirmation when `userCode`, brought by
+ * `verification_uri_complete`, names a pending device authorization, else the
+ * `device_code` step, with `invalid_user_code` when it named nothing. The
+ * code is entered as a typed one is, with its limits; past a limit, the step
+ * starts empty, and an entry there is refused until the limit's window ends.
+ *
+ * @throws {InvalidRequestError} when the interaction cannot be held
+ */
+export async function startDeviceEntry(
+  fastify: FastifyInstance,
+  request: FastifyRequest,
+  reply: FastifyReply,
+  continuation: EntryContinuation & { readonly userCode?: string }
+): Promise<string> {
+  const start = entryStart(continuation);
+  if (continuation.userCode !== undefined) {
+    const entry = await enterUserCode(request, continuation.session, continuation.userCode);
+    if (entry.kind === 'found') {
+      return startConfirmation(fastify, request, reply, continuation, entry.found, entry.userCode);
+    }
+    if (entry.kind === 'invalid') {
+      const started = await startDeviceInteraction(request, reply, {
+        request: { phase: 'entry' },
+        step: deviceCodeStep('invalid_user_code'),
+        ...start,
+        ...(continuation.expiresAt === undefined ? {} : { expiresAt: continuation.expiresAt }),
+      });
+      return ceremonyPageUrl(request, started.id);
+    }
+  }
+  const started = await startDeviceInteraction(request, reply, {
+    request: { phase: 'entry' },
+    step: deviceCodeStep(),
+    ...start,
+    ...(continuation.expiresAt === undefined ? {} : { expiresAt: continuation.expiresAt }),
+  });
+  return ceremonyPageUrl(request, started.id);
+}
+
+/**
+ * The client of a device authorization while it may still be approved: it
+ * exists, is enabled and not suspended, holds the device grant, and was not
+ * suspended since the authorization started. `null` otherwise.
+ */
+async function approvableClient(
+  fastify: FastifyInstance,
+  realmId: string,
+  record: DeviceAuthorizationRecord
+) {
+  const client = await fastify.repositories.oauthClients.findById(realmId, record.clientRowId);
+  if (client === undefined || client.clientId !== record.clientId) return null;
+  if (!isClientUsable(client) || !client.grantTypes.includes(DEVICE_CODE_GRANT_TYPE)) return null;
+  if (clientCredentialRefusal(client, record.createdAt) !== null) return null;
+  return client;
+}
+
+/**
+ * Start the confirmation of the device authorization a user code named, and
+ * answer where the browser goes: its ceremony page, or the page that says the
+ * client may no longer be approved.
+ */
+async function startConfirmation(
+  fastify: FastifyInstance,
+  request: FastifyRequest,
+  reply: FastifyReply,
+  continuation: EntryContinuation,
+  found: FoundDeviceAuthorization,
+  userCode: string
+): Promise<string> {
+  const realm = requestRealm(request);
+  const { record } = found;
+  const audit: UserEventOptions = {
+    realmId: realm.id,
+    userId: continuation.session.userId,
+    clientId: eventClientIdOf({ request: { client_id: record.clientId } }),
+    actor: 'user',
+  };
+  const client = await approvableClient(fastify, realm.id, record);
+  if (client === null) {
+    await emitUserEvent(
+      request,
+      AUTHORIZATION_FAILED,
+      { error: 'unauthorized_client', reason: 'device_client_unusable' },
+      audit
+    );
+    return deviceEndUrl(fastify, request, 'refused');
+  }
+  const locator = await deviceLocator(
+    {
+      ...(env.DEVICE_LOCATION_DB_PATH === undefined
+        ? {}
+        : { location: env.DEVICE_LOCATION_DB_PATH }),
+      ...(env.DEVICE_NETWORK_DB_PATH === undefined ? {} : { network: env.DEVICE_NETWORK_DB_PATH }),
+    },
+    request.log
+  );
+  const request_: DeviceRequest = {
+    phase: 'found',
+    client_id: record.clientId,
+    userCode,
+    codeHash: found.codeHash,
+    authorizationId: record.id,
+  };
+  const started = await startDeviceInteraction(request, reply, {
+    request: request_,
+    step: deviceConfirmStep(record, userCode),
+    personal: deviceConfirmPersonal(record, locator.locate(record.request.ipAddress)),
+    // Who the client is (#593): a device authorization has no redirect URI.
+    client: clientDisplay(client),
+    ...entryStart(continuation),
+    expiresAt: earlier(record.expiresAt, continuation.expiresAt),
+  });
+  return ceremonyPageUrl(request, started.id);
+}
+
+/**
+ * Decide an answer to a step of a code entry, once the turn is taken, and
+ * keep what it asks for next with `decided`. Runs no engine round: nobody
+ * signs in. A code that named nothing shows `device_code` again with
+ * `invalid_user_code`; an entry past a limit is refused with `429` and its
+ * `Retry-After`, which gives the turn back; anything else finishes the
+ * interaction, and {@link finishDeviceInteraction} acts on it.
+ *
+ * @throws {InteractionExpiredError} for an answer to a step the record's
+ *   phase does not hold, which no server writes
+ * @throws {TooManyRequestsError} for an entry past a limit
+ */
+export async function decideDeviceAnswer(
+  request: FastifyRequest,
+  reply: FastifyReply,
+  state: Extract<InteractionState, { readonly purpose: 'device' }>,
+  answer: DeviceAnswer,
+  decided: (outcome: DeviceOutcome) => void
+): Promise<InteractionDecision> {
+  const { userId, sid } = state.transaction;
+  if (userId === undefined || sid === undefined) throw new InteractionExpiredError();
+  if (state.step.name === DEVICE_CODE_STEP && answer.step === 'device_code') {
+    if (state.request.phase !== 'entry') throw new InteractionExpiredError();
+    const entry = await enterUserCode(request, { userId, sid }, answer.userCode);
+    if (entry.kind === 'throttled') {
+      reply.header('Retry-After', String(entry.retryAfterSeconds));
+      throw new TooManyRequestsError('The code entry is throttled.');
+    }
+    if (entry.kind === 'invalid')
+      return { kind: 'step', step: deviceCodeStep('invalid_user_code') };
+    decided({ kind: 'found', found: entry.found, userCode: entry.userCode });
+    return { kind: 'finished' };
+  }
+  if (state.request.phase !== 'found') throw new InteractionExpiredError();
+  if (state.step.name === DEVICE_CONFIRM_STEP && answer.step === 'device_confirm') {
+    decided({ kind: answer.decision === 'confirm' ? 'confirmed' : 'denied' });
+    return { kind: 'finished' };
+  }
+  if (state.step.name === CONSENT_STEP && answer.step === 'consent') {
+    // A consent that names no client was never shown who it is for.
+    if (state.client === undefined) throw new InteractionExpiredError();
+    decided({
+      kind: 'consent',
+      step: state.step,
+      decision: answer.decision,
+      remember: answer.remember,
+    });
+    return { kind: 'finished' };
+  }
+  throw new InteractionExpiredError();
+}
+
+/** The scopes a consent step showed, which the interaction holds. */
+function shownScopes(step: InteractionStep): string[] {
+  return (step.params['scopes'] as readonly { readonly scope: string }[]).map(
+    (entry) => entry.scope
+  );
+}
+
+/** The resources a consent step showed. */
+function shownResources(step: InteractionStep): string[] {
+  return [...(step.params['resources'] as readonly string[])];
+}
+
+/** Order-independent equality of two scope or resource sets. */
+function sameSet(a: readonly string[], b: readonly string[]): boolean {
+  const left = new Set(a);
+  const right = new Set(b);
+  return left.size === right.size && [...right].every((value) => left.has(value));
+}
+
+/**
+ * Act on a code entry's interaction that just finished (#660) and answer
+ * where the browser goes:
+ *
+ * - `found`: the `device_confirm` step, in a new interaction.
+ * - Every later answer first reads the device authorization again by the
+ *   hash its user code led to: one that expired, or that another answer
+ *   decided meanwhile, ends as `expired`.
+ * - `confirmed`: the consent step, in a new interaction, always, with the
+ *   client's display data. A client that may no longer be approved ends as
+ *   `refused`, and a session that ended meanwhile signs in again.
+ * - `denied`, or a consent `deny`: the denial is recorded, which burns the
+ *   user code, and the device gets `access_denied`.
+ * - A consent `allow`, with the consent page's guards: the session again,
+ *   the client again, the agent scope cap, the QAuth API audiences, the
+ *   scopes the step showed still allowed, and the step-up gate, whose fresh
+ *   sign-in starts the code entry again. Then the approval is recorded, which
+ *   burns the user code, with the remembered grant and the events in one
+ *   transaction; the device gets its tokens at its next poll.
+ */
+export async function finishDeviceInteraction(
+  fastify: FastifyInstance,
+  request: FastifyRequest,
+  reply: FastifyReply,
+  result: Extract<InteractionFinished, { readonly purpose: 'device' }>,
+  outcome: DeviceOutcome,
+  signIn: DeviceSignIn
+): Promise<string> {
+  const realm = requestRealm(request);
+  const { userId, sid, authTime } = result.transaction;
+  if (userId === undefined || sid === undefined || authTime === undefined) {
+    throw new Error('a device code entry is for a browser session');
+  }
+  const continuation: EntryContinuation = {
+    session: { userId, sid, authTime },
+    secrets: result.continuation.secrets,
+    expiresAt: result.continuation.expiresAt,
+    ...(result.continuation.locale === undefined ? {} : { locale: result.continuation.locale }),
+  };
+  if (outcome.kind === 'found') {
+    return startConfirmation(
+      fastify,
+      request,
+      reply,
+      continuation,
+      outcome.found,
+      outcome.userCode
+    );
+  }
+  const held = result.request;
+  if (held.phase !== 'found') throw new Error('a device code entry decided before a code named it');
+  const audit: UserEventOptions = {
+    realmId: realm.id,
+    userId,
+    clientId: eventClientIdOf(result),
+    actor: 'user',
+  };
+  const ended = async (): Promise<string> => {
+    await emitUserEvent(
+      request,
+      AUTHORIZATION_FAILED,
+      { error: 'expired_token', reason: 'device_authorization_ended' },
+      audit
+    );
+    return deviceEndUrl(fastify, request, 'expired');
+  };
+  const refuse = async (error: string, reason: string): Promise<string> => {
+    await emitUserEvent(request, AUTHORIZATION_FAILED, { error, reason }, audit);
+    return deviceEndUrl(fastify, request, 'refused');
+  };
+  const signInAgain = () =>
+    signIn(request, reply, { userCode: held.userCode, secrets: result.continuation.secrets });
+
+  const pending = await findPendingDeviceAuthorization(fastify.redis, realm.id, held.codeHash);
+  if (pending === undefined || pending.record.id !== held.authorizationId) return ended();
+  const { record } = pending;
+
+  const deny = async (): Promise<string> => {
+    const decision = await decideDeviceAuthorization(fastify.redis, realm.id, held.codeHash, {
+      kind: 'denied',
+    });
+    if (decision !== 'decided') return ended();
+    await emitUserEvent(
+      request,
+      'urn:qauth:event:consent.denied:v1-rc.0',
+      { error: 'access_denied', reason: 'device_authorization_denied' },
+      audit
+    );
+    return deviceEndUrl(fastify, request, 'denied');
+  };
+  if (outcome.kind === 'denied' || (outcome.kind === 'consent' && outcome.decision === 'deny')) {
+    return deny();
+  }
+
+  const client = await approvableClient(fastify, realm.id, record);
+  if (client === null) return refuse('unauthorized_client', 'device_client_unusable');
+  // The session again, with its account: one that ended or was disabled since
+  // signs in again, and the code entry starts over after it.
+  const session = await liveBrowserSession(fastify, realm.id, sid, userId);
+  if (session === null) return signInAgain();
+  const registered = await registeredResourcesOf(fastify, realm.id);
+
+  if (outcome.kind === 'confirmed') {
+    // ADR-020 §3: the consent step always follows, whatever the client may
+    // skip elsewhere and whatever the account consented to before.
+    const step = consentStep(record.scopes, record.resources, {
+      clientAudience: userGrantDefaultAudience(client),
+      agent: isAgentClient(client),
+      ssoMaxLifespan: realm.ssoMaxLifespan,
+      resourceScope: (scope) =>
+        resourceScopeDisplay(
+          scope,
+          client,
+          record.resources,
+          registered,
+          continuation.locale === undefined ? [] : [continuation.locale]
+        ),
+    });
+    if (typeof step === 'string') return refuse(step, 'consent_unshowable');
+    const started = await startDeviceInteraction(request, reply, {
+      request: held,
+      step,
+      personal: await consentPersonal(fastify, step, session),
+      client: clientDisplay(client),
+      ...entryStart(continuation),
+      expiresAt: earlier(record.expiresAt, continuation.expiresAt),
+    });
+    return ceremonyPageUrl(request, started.id);
+  }
+
+  // The consent's `allow`. The grant is the scope set the step showed, never
+  // a field of the answer, and the step was built from the authorization.
+  const { step, remember } = outcome;
+  const scopes = shownScopes(step);
+  const resources = shownResources(step);
+  if (!sameSet(scopes, record.scopes) || !sameSet(resources, record.resources)) {
+    return refuse('invalid_scope', 'consent_scope_mismatch');
+  }
+  // ADR-007 §2: the agent scope-mode cap, against the client as it is now.
+  if (findExceedingAgentScopesForClient(scopes.join(' '), client).length > 0) {
+    return refuse('invalid_scope', 'agent_scope_mode_exceeded');
+  }
+  // #509: a QAuth API audience only for a client that lists it.
+  if (unlistedReservedAudiences(client, resources).length > 0) {
+    return refuse('invalid_target', 'reserved_audience_not_listed');
+  }
+  // ADR-014 §11: only for the client the step showed, agent or not.
+  if ((step.params['agent'] !== undefined) !== isAgentClient(client)) {
+    return refuse('invalid_scope', 'client_agent_changed');
+  }
+  // Each scope still in the client's allowlist, or still granted by a
+  // registered protected resource the authorization names (#1087).
+  if (!sameSet(grantRequestedScopes(scopes.join(' '), client, resources, registered), scopes)) {
+    return refuse('invalid_scope', 'consent_scope_mismatch');
+  }
+  // ADR-007 §2: the step-up gate. A sign-in too old for a dangerous scope, or
+  // a client that forces a fresh login, signs in again first.
+  const forcedLogin = forcesLoginPrompt(client);
+  const stepUp = evaluateStepUp({
+    requestedScopes: scopes,
+    priorConsentScopes: [],
+    prompt: null,
+    maxAgeSeconds: null,
+    authTimeMs: session.authTime,
+    nowMs: Date.now(),
+    freshAuthWindowMs: STEP_UP_FRESH_AUTH_WINDOW_MS,
+    enforceDangerousStepUp: resolveEnvironmentPolicy(client, realm).agentStepUpEnforced,
+    forceFreshLogin: forcedLogin,
+  });
+  if (stepUp.requiresFreshLogin) {
+    await emitUserEvent(
+      request,
+      'urn:qauth:event:step_up.required:v1-rc.0',
+      {
+        reason: forcedLogin ? 'native_profile_login_required' : 'fresh_authentication_required',
+        ...(stepUp.dangerous.length > 0 ? { dangerousScopes: stepUp.dangerous } : {}),
+      },
+      audit
+    );
+    return signInAgain();
+  }
+
+  const grant = subjectGrant(session);
+  const agentClient = isAgentClient(client);
+  const dangerous = scopes.filter(isDangerousScope);
+  // The approval is recorded first, once: a second answer finds it decided and
+  // writes nothing. The remembered grant and the events then commit together;
+  // if they fail, the approval stands, and the device's tokens get no refresh
+  // token, which needs the stored consent.
+  const decision = await fastify.db.transaction(async (tx) => {
+    const recorded = await decideDeviceAuthorization(fastify.redis, realm.id, held.codeHash, {
+      kind: 'approved',
+      approval: {
+        userId,
+        authTime: grant.authTime,
+        amr: grant.amr === null ? null : [...grant.amr],
+        upstream: grant.upstream,
+        assuranceLevel: grant.assuranceLevel,
+        sessionExpiresAt: grant.sessionExpiresAt,
+        remembered: remember,
+        agentClient,
+      },
+    });
+    if (recorded !== 'decided') return recorded;
+    if (remember) {
+      await fastify.repositories.oauthConsents.upsertGrant(
+        realm.id,
+        userId,
+        client.id,
+        scopes,
+        resources,
+        tx
+      );
+    }
+    if (dangerous.length > 0) {
+      const scopeMode = agentClient ? highestAgentModeInScopes(scopes) : null;
+      await emitUserEvent(
+        request,
+        'urn:qauth:event:step_up.elevated:v1-rc.0',
+        {
+          scopes,
+          dangerousScopes: dangerous,
+          ...(scopeMode === null ? {} : { scopeMode }),
+          authenticatedAt: new Date(session.authTime).toISOString(),
+        },
+        { ...audit, tx }
+      );
+    }
+    await emitUserEvent(
+      request,
+      'urn:qauth:event:consent.granted:v1-rc.0',
+      {
+        scopes,
+        remembered: remember,
+        ...(dangerous.length > 0 ? { dangerousScopes: dangerous } : {}),
+      },
+      { ...audit, tx }
+    );
+    return recorded;
+  }, MINT_TRANSACTION);
+  if (decision !== 'decided') return ended();
+  return deviceEndUrl(fastify, request, 'approved');
+}
+
+/**
+ * Start the code entry a sign-in carried (#660), once the `account`
+ * interaction it ran in has finished, and answer where the browser goes. The
+ * session it signed in is read again: one already gone ends as `refused`.
+ */
+export async function continueDeviceEntryAfterSignIn(
+  fastify: FastifyInstance,
+  request: FastifyRequest,
+  reply: FastifyReply,
+  finished: Pick<
+    Extract<InteractionFinished, { readonly purpose: 'account' }>,
+    'request' | 'transaction' | 'continuation'
+  >
+): Promise<string> {
+  const { userId, sid } = finished.transaction;
+  const session =
+    userId === undefined || sid === undefined
+      ? null
+      : await liveBrowserSession(fastify, requestRealm(request).id, sid, userId);
+  if (session === null) return deviceEndUrl(fastify, request, 'refused');
+  const userCode = finished.request.device?.userCode;
+  return startDeviceEntry(fastify, request, reply, {
+    session,
+    secrets: finished.continuation.secrets,
+    ...(finished.continuation.locale === undefined ? {} : { locale: finished.continuation.locale }),
+    ...(userCode === undefined ? {} : { userCode }),
+  });
+}
+
+/**
+ * Where a cancelled interaction of a code entry goes: the page that says
+ * nothing was decided. The device authorization stays pending until it
+ * expires, and its user code may be entered again.
+ */
+export function cancelDeviceInteraction(fastify: FastifyInstance, request: FastifyRequest): string {
+  return deviceEndUrl(fastify, request, 'cancelled');
+}
+
+/**
+ * The page a code entry ends on: the realm's ceremony error page with
+ * `device_finished` and `result` when it names one, else the auth server's
+ * own page, `{issuer}/device/status?result=…`.
+ */
+export function deviceEndUrl(
+  fastify: FastifyInstance,
+  request: FastifyRequest,
+  result: DeviceResult
+): string {
+  const realm = requestRealm(request);
+  const errorPage = ceremonyErrorPageOf(fastify, realm);
+  if (errorPage !== null) {
+    return ceremonyErrorPageUrl(request, errorPage, 'device_finished', { result });
+  }
+  return buildRealmUrl(realm, `${DEVICE_STATUS_PATH}?result=${result}`);
+}
+
+/** What the auth server's own page says, by how the code entry ended. */
+const PAGES: Readonly<Record<DeviceResult, { readonly title: string; readonly text: string }>> = {
+  approved: {
+    title: 'Return to your device',
+    text: 'You approved the request. Your device signs in on its own within a few seconds; you can close this page.',
+  },
+  denied: {
+    title: 'The request is denied',
+    text: 'Your device will not be signed in. If you did not start this request, nothing more needs doing.',
+  },
+  cancelled: {
+    title: 'Nothing was decided',
+    text: 'Your device is not signed in. Until its code expires, you can enter the code again to decide.',
+  },
+  expired: {
+    title: 'This code can no longer be used',
+    text: 'It expired, or it was used already. Start again on your device to get a new code.',
+  },
+  refused: {
+    title: 'This request cannot be approved',
+    text: 'The app on your device may no longer sign in here. Start again on your device, or ask the app’s provider for help.',
+  },
+};
+
+/**
+ * The page a code entry ends on (`GET /device/status`): what its `result`
+ * says, one of {@link DEVICE_RESULTS}; any other value, or none, reads as
+ * `expired`, the page that claims nothing was decided here. A realm that
+ * names its ceremony error page gets `303` to it with the same result.
+ * Nothing is cached, and no `Referer` leaves it.
+ */
+export function answerDeviceStatus(
+  fastify: FastifyInstance,
+  request: FastifyRequest,
+  reply: FastifyReply,
+  result: unknown
+): FastifyReply {
+  const ending: DeviceResult =
+    typeof result === 'string' && (DEVICE_RESULTS as readonly string[]).includes(result)
+      ? (result as DeviceResult)
+      : 'expired';
+  reply.header('Cache-Control', 'no-store');
+  reply.header('Referrer-Policy', 'no-referrer');
+  if (ceremonyErrorPageOf(fastify, requestRealm(request)) !== null) {
+    return reply.redirect(deviceEndUrl(fastify, request, ending), 303);
+  }
+  const { title, text } = PAGES[ending];
+  const body = render(
+    html`<!doctype html>
+      <html lang="en">
+        <head>
+          <meta charset="utf-8" />
+          <meta name="viewport" content="width=device-width,initial-scale=1" />
+          <meta name="robots" content="noindex" />
+          <title>${title} — QAuth</title>
+          ${uiStylesheetLink()}
+        </head>
+        <body>
+          <main class="card">
+            <h1>${title}</h1>
+            <p>${text}</p>
+          </main>
+        </body>
+      </html>`
+  );
+  reply.header('Content-Type', 'text/html; charset=utf-8');
+  return reply.code(200).send(body);
+}

@@ -363,7 +363,8 @@ async function buildHarness(): Promise<Harness> {
       result.purpose === 'logout' ||
       result.purpose === 'admin_enrolment' ||
       result.purpose === 'account_setup' ||
-      result.purpose === 'approval'
+      result.purpose === 'approval' ||
+      result.purpose === 'device'
     ) {
       return result;
     }

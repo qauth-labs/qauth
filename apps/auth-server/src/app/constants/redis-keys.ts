@@ -373,6 +373,18 @@ export const REDIS_KEYS = {
   DEVICE_DECISION: (realmId: string, deviceCodeHash: string) =>
     `device-decision:${realmId}:${deviceCodeHash}`,
   /**
+   * A count of user code entries at the code-entry page (#660, ADR-020 §3):
+   * failed entries from one address (`address`) or one browser session
+   * (`session`), or every entry of one user code (`code`). Keyed by the
+   * SHA-256 (hex) of the address, the `sid` or the normalized code, never by
+   * the value. `INCR`ed, with a 15-minute window from its first entry.
+   */
+  DEVICE_ENTRY_COUNT: (
+    realmId: string,
+    bucket: 'address' | 'session' | 'code',
+    valueHash: string
+  ) => `device-entry:${realmId}:${bucket}:${valueHash}`,
+  /**
    * The polling window of a device authorization (RFC 8628 §3.5, #659): set
    * with `SET NX PX` for the current interval by each token request let
    * through, so one that comes sooner finds it and is a `slow_down`.

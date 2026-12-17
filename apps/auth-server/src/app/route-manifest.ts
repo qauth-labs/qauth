@@ -152,6 +152,42 @@ export const ROUTE_MANIFEST: readonly RouteModule[] = [
     load: () => import('./routes/approvals'),
   },
   {
+    // The device code-entry page and its end (#660): the person's side of
+    // the device authorization grant, with the sign-in it may need first.
+    module: 'device',
+    roles: ['web'],
+    plugins: [
+      'breachedPasswords',
+      'dpop',
+      'egress',
+      'email',
+      'failureLadder',
+      'jwt',
+      'password',
+      'sessions',
+    ],
+    repositories: [
+      'adminGrants',
+      'authorizationCodes',
+      'events',
+      'oauthClients',
+      'oauthConsents',
+      'protectedResources',
+      'realmAuthMethodPlugins',
+      'realmUpstreamProviders',
+      'realms',
+      'refreshTokens',
+      'sessions',
+      'userAttributes',
+      'userCredentials',
+      'userRecoveryCodes',
+      'userRequiredActions',
+      'userSessionEpochs',
+      'users',
+    ],
+    load: () => import('./routes/device'),
+  },
+  {
     // The account and developer APIs' own OpenAPI documents (#525), served
     // beside their operations, by the role that serves them.
     module: 'family-documents',

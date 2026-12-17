@@ -6,6 +6,7 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { accountPoliciesOf } from './account-policies';
 import { identifierPrefill, identifierStep } from './authorization-interaction';
 import type { BackgroundTasks } from './background-tasks';
+import { continueDeviceEntryAfterSignIn, deviceEndUrl } from './device-entry';
 import type { EngineMailer } from './engine-mail';
 import {
   continueAtStep,
@@ -123,6 +124,12 @@ export interface AccountCeremony {
    * (#1388): the finished one's secret leaves the flow cookie.
    */
   readonly secrets?: readonly string[];
+  /**
+   * For `sign_in` from the device code-entry page (#660): the code entry
+   * the sign-in carries, with the user code `verification_uri_complete`
+   * brought, if any. It starts once the sign-in finishes, and a cancel ends it.
+   */
+  readonly device?: AccountRequest['device'];
 }
 
 /** Starts the account page's interactions; built once, while the routes register. */
@@ -233,7 +240,13 @@ export function accountCeremonies(
     engines,
     async start(request: FastifyRequest, reply: FastifyReply, ceremony: AccountCeremony) {
       const realm = requestRealm(request);
-      const account: AccountRequest = { intent: ceremony.intent, returnTo: ceremony.returnTo };
+      const account: AccountRequest = {
+        intent: ceremony.intent,
+        returnTo: ceremony.returnTo,
+        ...(ceremony.intent === 'sign_in' && ceremony.device !== undefined
+          ? { device: ceremony.device }
+          : {}),
+      };
       if (ceremony.intent === 'link' && ceremony.provider === undefined) {
         throw new Error('an upstream link names its provider');
       }
@@ -324,6 +337,11 @@ export async function finishAccountInteraction(
     mailer: options.mailer,
   });
   if (held.kind === 'refused') return continueAtStep(request, reply, result, held.step);
+  // A sign-in the device code-entry page sent the browser through (#660):
+  // the code entry it carries starts now, for the account it signed in.
+  if (result.request.device !== undefined) {
+    return continueDeviceEntryAfterSignIn(fastify, request, reply, result);
+  }
   if (held.kind === 'linked') {
     return accountPageUrl(realm, result.request.returnTo, ACCOUNT_FINISH_NOTICES.link);
   }
@@ -334,10 +352,17 @@ export async function finishAccountInteraction(
   );
 }
 
-/** Where a cancelled account interaction goes: back to its account page. */
+/**
+ * Where a cancelled account interaction goes: back to its account page, or,
+ * for a sign-in the device code-entry page sent the browser through (#660),
+ * the page that says nothing was decided.
+ */
 export function cancelAccountInteraction(
   request: FastifyRequest,
   result: Extract<InteractionCancelResult, { readonly purpose: 'account' }>
 ): string {
+  if (result.request.device !== undefined) {
+    return deviceEndUrl(request.server, request, 'cancelled');
+  }
   return accountPageUrl(requestRealm(request), result.request.returnTo);
 }

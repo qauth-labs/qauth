@@ -209,6 +209,11 @@ export function normalizeUserCode(input: string): string | null {
   return compact;
 }
 
+/** A normalized user code ({@link normalizeUserCode}) as it is shown: `XXXX-XXXX`. */
+export function formatUserCode(normalized: string): string {
+  return `${normalized.slice(0, 4)}-${normalized.slice(4)}`;
+}
+
 /** What Redis keys a user code's index by: the normalized code's SHA-256, hex. */
 export function userCodeHash(normalized: string): string {
   return createHash('sha256').update(normalized).digest('hex');
@@ -364,6 +369,28 @@ export async function findDeviceAuthorizationByUserCode(
   if (normalized === null) return undefined;
   const codeHash = await redis.get(REDIS_KEYS.DEVICE_USER_CODE(realmId, userCodeHash(normalized)));
   if (codeHash === null) return undefined;
+  const record = parseStored(
+    await redis.get(REDIS_KEYS.DEVICE_AUTHORIZATION(realmId, codeHash)),
+    recordSchema
+  );
+  if (record === null || record.realmId !== realmId || record.expiresAt <= now) return undefined;
+  if ((await readDeviceDecision(redis, realmId, codeHash)) !== undefined) return undefined;
+  return { codeHash, record };
+}
+
+/**
+ * The device authorization held under `codeHash` in `realmId` while a person
+ * may still decide it (#660): before its codes expire, and with no decision
+ * yet; `undefined` otherwise, alike for one that is unknown, expired or
+ * decided. The code-entry side reads it again by the hash its user code led
+ * to, never by the user code: a code typed again could name another one.
+ */
+export async function findPendingDeviceAuthorization(
+  redis: Redis,
+  realmId: string,
+  codeHash: string,
+  now: number = Date.now()
+): Promise<FoundDeviceAuthorization | undefined> {
   const record = parseStored(
     await redis.get(REDIS_KEYS.DEVICE_AUTHORIZATION(realmId, codeHash)),
     recordSchema

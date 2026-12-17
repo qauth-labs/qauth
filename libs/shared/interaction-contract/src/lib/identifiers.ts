@@ -88,6 +88,22 @@ export const APPROVAL_PAGE_PATH_PREFIX = '/approvals/';
  */
 export const APPROVAL_STATUS_PATH = '/approvals/status';
 
+/**
+ * The device code-entry page (#660; RFC 8628 §3.3): the verification URI a
+ * device authorization response names, `{issuer}/device`, a link to the auth
+ * server, not to `/ui/`. Opening it starts an interaction at the
+ * `device_code` step, or at `device_confirm` when `verification_uri_complete`
+ * brought a user code, and sends the browser to the ceremony page with the
+ * interaction id alone: no ceremony URL carries the user code.
+ */
+export const DEVICE_VERIFICATION_PATH = '/device';
+
+/**
+ * The auth server's own page a device code entry ends on, when the realm
+ * names no ceremony error page: `?result=` says how it ended.
+ */
+export const DEVICE_STATUS_PATH = '/device/status';
+
 /** The flow cookie that binds an interaction to the browser that started it (#592). */
 export const FLOW_COOKIE_NAME = '__Host-qauth_flow';
 

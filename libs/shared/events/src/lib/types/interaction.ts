@@ -30,6 +30,7 @@ export const INTERACTION_PURPOSES = [
   'admin_enrolment',
   'account_setup',
   'approval',
+  'device',
 ] as const;
 
 /** What one processed answer led to. */
@@ -51,7 +52,7 @@ export const interactionCreated = defineEventType({
   data: z.strictObject({
     interaction: interactionRef(),
     purpose: extensibleEnum(INTERACTION_PURPOSES).describe(
-      '`authorization`: an authorization request at the authorization endpoint. `logout`: an RP-initiated logout at the end-session endpoint, which asks the person to confirm (#675). `mailed_pass`: the reset or registration start a mailed pass link carries (#637). `account`: a sign-in, a fresh sign-in before a change, an enrolment or an upstream link on the hosted account page (#844), for no client. `admin_enrolment`: the one-time enrolment of an admin account the break-glass CLI created, started with the token of its enrolment URL (#621), for no client. `account_setup`: the set-up of an account an admin created with no credential, started from its one-time set-up link (#1388), for no client. `approval`: the approval of a security operation by an admin, started from the URL of the approval by a signed-in admin (#617), for no client. The set may grow in a minor release.'
+      '`authorization`: an authorization request at the authorization endpoint. `logout`: an RP-initiated logout at the end-session endpoint, which asks the person to confirm (#675). `mailed_pass`: the reset or registration start a mailed pass link carries (#637). `account`: a sign-in, a fresh sign-in before a change, an enrolment or an upstream link on the hosted account page (#844), for no client. `admin_enrolment`: the one-time enrolment of an admin account the break-glass CLI created, started with the token of its enrolment URL (#621), for no client. `account_setup`: the set-up of an account an admin created with no credential, started from its one-time set-up link (#1388), for no client. `approval`: the approval of a security operation by an admin, started from the URL of the approval by a signed-in admin (#617), for no client. `device`: the code entry of the OAuth 2.0 device authorization grant at `{issuer}/device`, its confirmation of the device and its consent, for a signed-in browser (#660); the client is the one the device authorization names, once a user code named it. The set may grow in a minor release.'
     ),
     step: stepName('The first step the ceremony asks for.'),
     replaces: recordId(

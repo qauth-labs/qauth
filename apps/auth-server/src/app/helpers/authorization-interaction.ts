@@ -391,7 +391,7 @@ export type AuthorizationInteractionStart = Pick<
  * it, and nothing otherwise. Personal data: only the personal-data read
  * returns it, to the browser holding the flow cookie.
  */
-async function consentPersonal(
+export async function consentPersonal(
   fastify: FastifyInstance,
   step: InteractionStep,
   session: BrowserSession
