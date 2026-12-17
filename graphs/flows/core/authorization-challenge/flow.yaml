@@ -1,0 +1,1097 @@
+# The authorization challenge endpoint of OAuth 2.0 for First-Party Applications (#665; FiPA -04 §4.1, ADR-017
+# Decisions 3, 4 and 8): POST /oauth/authorize-challenge, from the request's edge checks to the answer of its round.
+#
+# - The backend of a native app calls it server to server, once per round of a sign-in. Round 0 carries the
+#   authorization request and may carry an eager answer; every later round carries the auth_session the round before
+#   answered with (#647) and the answer to the step it offered. The context value `round` says which.
+# - The sign-in itself is flows/core/sign-in, which this flow invokes for one round: the engine's rules 5 to 8. Rule 3,
+#   its limiters, is drawn here as `limiting`, and rule 4, the transport's request checks, as `checkingRequest`: the
+#   engine asks the endpoint's checks through its `request` hook only after its limiters, so a throttled round is
+#   answered 429 before any check can send it to a browser.
+# - Exits are the endpoint's bodies, named `<error>.<cause>`, one per distinct cause (graphs/README.md). Every body
+#   carries `iss` and no `error_description`, and only `insufficient_authorization` and a 429 that lets the
+#   transaction go on carry an auth_session.
+# - `invoke: { external }` names a store the domain graph holds no entity for: the auth_session store in Redis
+#   (helpers/auth-session.ts), the round limits in Redis, and the authorization code store and its events in Postgres.
+schema: delurio-graph/0
+kind: flow
+id: core.authorization-challenge
+status: proposed
+domain: qauth
+title: Answer each round of a first-party sign-in at the authorization challenge endpoint
+summary: >-
+  A native app's backend posts the authorization request to POST /oauth/authorize-challenge, authenticated as its
+  operator-flagged native_backend client and naming the end user's address in its client assertion. Round 0 checks
+  the request as the authorization endpoint does (response_type, PKCE, redirect_uri, scope, resource, prompt,
+  acr_values, login_hint) and the steps the client lists in interaction_types_supported, then runs one round of the
+  sign-in engine. The next step is answered 403 insufficient_authorization with a new auth_session; a later round
+  presents that handle and answers the step, and may carry no authorization-request parameter. A completed sign-in,
+  registration or reset is answered 200 with an authorization code. A step the client cannot render, prompt=consent,
+  a scope the operator's administrative consent does not cover and a registration or reset under max_age or
+  prompt=login send the app to a browser with 403 redirect_to_web; a throttle never does.
+
+scope:
+  shows: POST /oauth/authorize-challenge, from the request to the answer of one round
+  world: open # what is not drawn is not ruled out; only `outOfView` and `assertions` are binding
+  outOfView:
+    - "the route's per-peer rate limit (429, the token endpoint's budget or FIRST_PARTY_BACKEND_PEERS' own) and the
+      realm resolver (421), which answer before the flow runs"
+    - 'the client assertion itself (aud, iat, a lifetime of at most 60 seconds, the jti replay cache), drawn by the
+      client authentication of the token endpoint'
+    - 'every step of the sign-in, its email codes, its ladder and its bot challenge: flows/core/sign-in and the flows
+      it invokes draw them'
+    - "an audit event that cannot be written, which fails the round with 500 server_error"
+    - 'the end of a transaction a round ends, which is best effort: a handle the round took is spent either way, and
+      a replay of it ends the transaction'
+
+context:
+  edge:
+    values: [clean, browser, unbindable, notForm, repeated, tooLarge, unreadable, refused]
+    initial: any
+    say:
+      clean: 'the request passes every edge check'
+      browser: 'it carries Origin or Sec-Fetch-Site: a browser sent it'
+      unbindable: 'it carries a DPoP or OAuth-Client-Attestation header, which the endpoint cannot bind yet'
+      notForm: 'its body is not application/x-www-form-urlencoded'
+      repeated: 'a parameter appears twice'
+      tooLarge: 'its body is over 16 KiB'
+      unreadable: 'the form parser cannot read it'
+      refused: 'a parameter is outside its schema bounds'
+  client:
+    values: [native, cimd, unauthenticated, shed, disabled, notFirstParty, webRedirect, noCodeGrant]
+    initial: any
+    say:
+      native: 'an operator-flagged native_backend client with the authorization_code grant authenticated'
+      cimd: 'the client_id is a Client ID Metadata Document URL no stored client holds'
+      unauthenticated: 'client authentication failed'
+      shed: 'a client secret check was shed under load'
+      disabled: 'the client is disabled or suspended'
+      notFirstParty: 'no operator flagged the client, or its row breaks the profile'
+      webRedirect: 'the client is flagged web_redirect'
+      noCodeGrant: 'the native_backend client lacks the authorization_code grant'
+  flowListed:
+    values: [yes, no]
+    initial: any
+    say:
+      yes: "the flow the round runs (login, register or reset) is in the client's flows"
+      no: 'it is not'
+  address:
+    values: [usable, missing, malformed, notPublic]
+    initial: any
+    say:
+      usable: 'the assertion names a usable end-user address in qauth_end_user_ip'
+      missing: 'it names none'
+      malformed: 'the value is no IP address'
+      notPublic: 'outside development, no end user connects from it across the internet'
+  round:
+    values: [initial, later]
+    initial: any
+    say:
+      initial: 'round 0: the request carries no auth_session'
+      later: 'a later round: it carries the auth_session of the round before'
+  frozen:
+    values: [absent, present]
+    initial: any
+    say:
+      absent: 'a later round carries no authorization-request parameter'
+      present: 'it carries one, such as scope or prompt'
+  handle:
+    values: [live, unknown, clientMismatch, replay, ended, roundsSpent, failuresSpent]
+    initial: any
+    say:
+      live: "the handle is the transaction's current one, and the transaction is within its budgets"
+      unknown: 'QAuth holds no such handle'
+      clientMismatch: 'it is bound to another client'
+      replay: 'it was used already while its transaction is live'
+      ended: 'its transaction completed, expired or ended'
+      roundsSpent: 'the transaction took all its rounds'
+      failuresSpent: 'a step of it took more failed answers than its budget'
+  answer:
+    values: [listed, unlisted, unnamed]
+    initial: any
+    say:
+      listed: 'the step the round answers is one the last answer offered and the client listed, or none at round 0'
+      unlisted: 'qauth_interaction_type names a step the client did not list or the last answer did not offer'
+      unnamed: 'a later round names no step while the last answer offered several'
+  limits:
+    values: [pass, throttled, down]
+    initial: any
+    say:
+      pass: "the end-user IP and the client are within the engine's round limits"
+      throttled: 'the IP is inside its hard block, or the client over its rounds a minute'
+      down: 'the round limits or the MFA policy cannot be read'
+  request:
+    values:
+      - valid
+      - responseType
+      - pkce
+      - redirectUri
+      - loginHint
+      - acrValues
+      - promptInvalid
+      - promptNone
+      - createWithoutOpenid
+      - agentScope
+      - resource
+      - promptConsent
+      - notAdministrative
+      - freshFlow
+      - noListing
+    initial: any
+    say:
+      valid: 'the authorization request passes every check'
+      responseType: 'response_type is not code'
+      pkce: 'code_challenge is missing for a client that keeps PKCE, or one PKCE parameter comes without the other'
+      redirectUri: "redirect_uri is not one the client registered, or one its environment does not permit"
+      loginHint: 'login_hint is no email address'
+      acrValues: 'acr_values is present'
+      promptInvalid: 'prompt holds a value QAuth does not support, or none beside another'
+      promptNone: 'prompt is none'
+      createWithoutOpenid: 'prompt=create without the openid scope'
+      agentScope: 'a scope beyond the agent scope mode the client may have'
+      resource: 'a resource the client may not be issued a token for'
+      promptConsent: 'prompt asks for consent'
+      notAdministrative: "a granted scope is dangerous, or one only the user's consent covers"
+      freshFlow: 'a registration or a reset under max_age or prompt=login'
+      noListing: 'interaction_types_supported is absent'
+  offered:
+    values: [listed, unlisted]
+    initial: any
+    say:
+      listed: 'the step the engine requires next is one the client listed, or an alternative it may take instead'
+      unlisted: 'the client cannot render it: it did not list it, or only the hosted pages serve it'
+  subject:
+    values: [same, other]
+    initial: any
+    say:
+      same: 'the transaction signs in nobody yet, or the user it already signs in'
+      other: 'it names another user than the one the auth_session holds'
+  rejected:
+    values: [no, yes]
+    initial: any
+    say:
+      no: 'the round answered nothing, or its answer was right'
+      yes: 'the answer was refused: the same step again, with qauth_interaction_error'
+  budget:
+    values: [within, spent]
+    initial: any
+    say:
+      within: 'the refused step is within its failure budget'
+      spent: 'this failure spends it'
+
+guards:
+  initialRound: "round == 'initial'"
+  rejectedAnswer: "rejected == 'yes'"
+
+failures:
+  takingHandle: { from: authSessionStore, store: [temporarily_unavailable] }
+  limiting: { from: roundLimits, throttled: [temporarily_unavailable], store: [temporarily_unavailable] }
+  signingIn:
+    from: core.sign-in
+    redirect: [redirected]
+    ended: [ended, verificationEnded]
+    throttled: [throttled, lockedOut, verificationThrottled]
+    store: [unavailable]
+    invalid: [answerRefused]
+    registrationClosed: [requestRefused]
+    resetClosed: [requestRefused]
+  startingSession: { from: authSessionStore, store: [temporarily_unavailable] }
+  bindingHandle: { from: authSessionStore, ended: [invalid_session], store: [temporarily_unavailable] }
+  bindingThrottled: { from: authSessionStore, ended: [invalid_session], store: [temporarily_unavailable] }
+  closingSession: { from: authSessionStore, ended: [invalid_session], store: [temporarily_unavailable] }
+  minting: { from: authorizationCodeStore, server: [server_error] }
+
+main:
+  given:
+    edge: clean
+    client: native
+    flowListed: yes
+    address: usable
+    round: initial
+    frozen: absent
+    handle: live
+    answer: listed
+    limits: pass
+    request: valid
+    offered: listed
+    subject: same
+    rejected: no
+    budget: within
+  events: [CHALLENGE, DONE, DONE, DONE]
+
+initial: idle
+states:
+  idle:
+    title: Wait for a request from a native app's backend
+    on:
+      CHALLENGE:
+        target: checkingEdge
+        say: 'POST /oauth/authorize-challenge'
+
+  checkingEdge:
+    title: Refuse what a browser sent, a header the endpoint cannot bind and a body it does not read
+    description: >-
+      Before the body is read: Origin or Sec-Fetch-Site (ADR-017 Decision 1), a DPoP or OAuth-Client-Attestation
+      header (Decision 3), and a body that is not a form (FiPA §5.1). Then a repeated parameter, and the schema's
+      bounds. Each refusal is audited as authorize_challenge.request_rejected with its reason.
+    always:
+      - guard: "edge == 'browser'"
+        target: invalid_request.browser_origin
+        say: 'a browser sent it'
+      - guard: "edge == 'unbindable'"
+        target: invalid_request.unsupported_header
+        say: 'a DPoP or attestation header'
+      - guard: "edge == 'notForm'"
+        target: invalid_request.unsupported_media_type
+        say: 'the body is not a form'
+      - guard: "edge == 'repeated'"
+        target: invalid_request.repeated_parameter
+        say: 'a parameter appears twice'
+      - guard: "edge == 'tooLarge'"
+        target: invalid_request.body_too_large
+        say: 'the body is over 16 KiB'
+      - guard: "edge == 'unreadable'"
+        target: invalid_request.malformed_body
+        say: 'the form parser cannot read the body'
+      - guard: "edge == 'refused'"
+        target: invalid_request.invalid_parameter
+        say: 'a parameter is outside its bounds'
+      - target: checkingClient
+        say: 'the request passes the edge'
+
+  checkingClient:
+    title: Authenticate the client and hold it to the first-party gate
+    description: >-
+      A CIMD client is refused before it authenticates, so its document is never fetched. Then client authentication
+      on every round, of a stored client, with the stricter assertion rules of ADR-017 Decision 2, and the gate: a
+      usable, operator-flagged native_backend client with the authorization_code grant. At round 0 the flow the
+      request starts (login, register for prompt=create, reset for the password_reset marker) must be in the
+      client's flows; a later round's flow is checked once its transaction is read.
+    always:
+      - guard: "client == 'cimd'"
+        target: unauthorized_client.cimd_client
+        say: 'a CIMD client is never first party'
+      - guard: "client == 'unauthenticated'"
+        target: invalid_client.authentication_failed
+        say: 'client authentication fails'
+      - guard: "client == 'shed'"
+        target: temporarily_unavailable.authentication_shed
+        say: 'a client secret check is shed'
+      - guard: "client == 'disabled'"
+        target: unauthorized_client.client_disabled
+        say: 'the client is disabled or suspended'
+      - guard: "client == 'notFirstParty'"
+        target: unauthorized_client.not_first_party
+        say: 'no operator flagged the client'
+      - guard: "client == 'webRedirect'"
+        target: unauthorized_client.profile_not_native_backend
+        say: 'the client signs in on the redirect flow only'
+      - guard: "client == 'noCodeGrant'"
+        target: unauthorized_client.authorization_code_grant_missing
+        say: 'the client lacks the authorization_code grant'
+      - guard: "initialRound and flowListed == 'no'"
+        target: unauthorized_client.flow_not_allowed
+        say: "the flow the request starts is not in the client's flows"
+      - target: checkingAddress
+        say: 'the client may use the endpoint'
+
+  checkingAddress:
+    title: Read the end-user address the client asserts
+    description: >-
+      qauth_end_user_ip in the client assertion (ADR-017 Decision 7): required, canonicalised and, outside
+      development, an address an end user connects from across the internet. It keys the round limits, the ladder's
+      known IPs and the send caps.
+    always:
+      - guard: "address == 'missing'"
+        target: invalid_request.end_user_ip_missing
+        say: 'the assertion names no address'
+      - guard: "address == 'malformed'"
+        target: invalid_request.end_user_ip_malformed
+        say: 'the value is no IP address'
+      - guard: "address == 'notPublic'"
+        target: invalid_request.end_user_ip_not_public
+        say: 'no end user connects from it'
+      - guard: initialRound
+        target: readingEagerAnswer
+        say: 'round 0: the authorization request comes next'
+      - target: checkingFrozen
+        say: 'a later round: its auth_session comes next'
+
+  readingEagerAnswer:
+    title: Hold an eager answer to the steps the client listed
+    description: >-
+      Round 0 may answer the step it expects next (the eager password: login_hint, password and
+      qauth_interaction_type), so the happy path takes two calls. The step it names must be one the client listed in
+      interaction_types_supported; the engine verifies the answer only if that step is the one it asks for next.
+    always:
+      - guard: "answer != 'listed'"
+        target: invalid_request.answer_not_offered
+        say: 'qauth_interaction_type names a step the client did not list'
+      - target: limiting
+        say: 'no answer, or an answer to a listed step'
+
+  checkingFrozen:
+    title: Refuse an authorization-request parameter on a later round
+    description: >-
+      The authorization-request parameters are frozen at round 0 (ADR-017 Decision 3): a later round that carries
+      one is refused before its handle is taken, so the transaction stays live and the handle can be presented again.
+    always:
+      - guard: "frozen == 'present'"
+        target: invalid_request.frozen_parameter
+        say: 'response_type, a PKCE parameter, scope, resource, nonce, state, max_age, prompt, acr_values, redirect_uri or interaction_types_supported'
+      - target: takingHandle
+        say: 'only the answer and the handle'
+
+  takingHandle:
+    title: Take the round's auth_session, once, for the client it is bound to
+    description: >-
+      helpers/auth-session.ts (#647): the binding first (another client's handle takes nothing), then the transaction
+      record, then the state with GETDEL. The round counts against the budget of ten.
+    invoke: { external: authSessionStore }
+    on:
+      DONE:
+        target: checkingHandle
+        say: "the store answers for the handle"
+      FAIL.store:
+        target: temporarily_unavailable.session_store
+        say: 'Redis fails: no round runs on a session the store cannot answer for'
+
+  checkingHandle:
+    title: Refuse a handle the round may not use
+    description: >-
+      One body for every reason (ADR-017 Decision 3), audited as authorize_challenge.session_rejected with it. A
+      replay, a spent budget and a state that cannot be read end the transaction; another client's handle leaves its
+      owner's transaction live.
+    always:
+      - guard: "handle == 'unknown'"
+        target: invalid_session.unknown
+        say: 'QAuth holds no such handle'
+      - guard: "handle == 'clientMismatch'"
+        target: invalid_session.client_mismatch
+        say: "another client's handle"
+      - guard: "handle == 'replay'"
+        target: invalid_session.replay
+        say: 'a used handle while its transaction is live: the transaction ends'
+      - guard: "handle == 'ended'"
+        target: invalid_session.ended
+        say: 'its transaction completed, expired or ended'
+      - guard: "handle == 'roundsSpent'"
+        target: invalid_session.rounds_exhausted
+        say: 'the tenth round was the last'
+      - guard: "handle == 'failuresSpent'"
+        target: invalid_session.failures_exhausted
+        say: 'a step is over its failure budget'
+      - guard: "flowListed == 'no'"
+        target: unauthorized_client.transaction_flow_not_allowed
+        say: "the transaction's flow, or the reset its answer selects, is no longer in the client's flows: it ends"
+      - target: readingAnswer
+        say: 'the handle is live'
+
+  readingAnswer:
+    title: Read the answer against the step the last answer offered
+    description: >-
+      The FiPA mapper of the step grammar: only a step the last 403 named in qauth_interaction_types_offered may be
+      answered, and qauth_interaction_type is required when it named several. A refused answer ends the transaction,
+      whose handle the round spent.
+    always:
+      - guard: "answer == 'unlisted'"
+        target: invalid_request.answer_not_offered
+        say: 'a step the last answer did not offer'
+      - guard: "answer == 'unnamed'"
+        target: invalid_request.interaction_type_missing
+        say: 'no qauth_interaction_type while several steps were offered'
+      - target: limiting
+        say: 'an answer to an offered step'
+
+  limiting:
+    title: Meet the round limits before anything else of the round (the engine's rule 3)
+    description: >-
+      The MFA policy is read, then the round limiter (#636): an end-user IP inside its hard block, or a client over
+      its rounds a minute, is refused before any request check, so a throttle is never answered redirect_to_web.
+    invoke: { external: roundLimits }
+    on:
+      DONE:
+        target: checkingRequest
+        say: 'the round is within its limits'
+      FAIL.throttled:
+        target: throttling
+        say: 'the IP is blocked, or the client over its rounds'
+      FAIL.store:
+        target: temporarily_unavailable.sign_in_unavailable
+        say: 'the limits or the policy cannot be read: fail closed'
+
+  checkingRequest:
+    title: Check the authorization request (the engine's rule 4)
+    description: >-
+      Round 0's parameters, frozen in the auth_session and checked again on every round against the client as it
+      is now, as the authorization endpoint checks them: response_type, PKCE (S256, unless the operator set
+      pkce_required false), redirect_uri, login_hint (email syntax, then normalizeEmail), acr_values, prompt, scope
+      and resource, the administrative consent (ADR-017 Decision 9), a registration or reset under max_age or
+      prompt=login, then the client's listing. state and nonce are bound to the code.
+    always:
+      - guard: "request == 'responseType'"
+        target: unsupported_response_type
+        say: 'response_type is not code'
+      - guard: "request == 'pkce'"
+        target: invalid_request.pkce
+        say: 'PKCE is missing or half there'
+      - guard: "request == 'redirectUri'"
+        target: invalid_request.redirect_uri
+        say: 'redirect_uri is not registered or not permitted'
+      - guard: "request == 'loginHint'"
+        target: invalid_request.login_hint
+        say: 'login_hint is no email address'
+      - guard: "request == 'acrValues'"
+        target: unmet_authentication_requirements
+        say: 'acr_values is present'
+      - guard: "request == 'promptInvalid'"
+        target: invalid_request.prompt
+        say: 'an unsupported prompt value'
+      - guard: "request == 'promptNone'"
+        target: login_required
+        say: 'prompt=none'
+      - guard: "request == 'createWithoutOpenid'"
+        target: invalid_request.create_without_openid
+        say: 'prompt=create without openid'
+      - guard: "request == 'agentScope'"
+        target: invalid_scope.agent_scope_mode_exceeded
+        say: 'an agent-mode scope'
+      - guard: "request == 'resource'"
+        target: invalid_target.resource
+        say: 'a resource the client may not have'
+      - guard: "request == 'promptConsent'"
+        target: redirect_to_web.prompt_consent
+        say: 'prompt=consent: the consent screen is in a browser'
+      - guard: "request == 'notAdministrative'"
+        target: redirect_to_web.consent_required
+        say: "a dangerous scope, or one only the user's consent covers"
+      - guard: "request == 'freshFlow'"
+        target: redirect_to_web.fresh_sign_in
+        say: 'a registration or a reset proves no authenticator, so it never meets max_age or prompt=login'
+      - guard: "request == 'noListing'"
+        target: redirect_to_web.no_interaction_types
+        say: 'a client that lists no step continues in a browser'
+      - target: signingIn
+        say: 'the request passes'
+
+  signingIn:
+    title: Run the rest of the sign-in's round (the engine's rules 5 to 8)
+    description: >-
+      flows/core/sign-in, for the client's listed steps alone: the bot challenge, the identifier (login_hint first),
+      the first factor, the downgrade rule, the MFA policy, the inline verification, the forced update; or the
+      registration (flows/core/sign-up) or the reset (flows/core/password-reset). Every round answers no earlier than
+      500 ms after it arrived, so an unknown, a password-only and a disabled account get the same first 403 in body
+      and in timing.
+    invoke: { flow: core.sign-in }
+    on:
+      DONE:
+        target: completing
+        say: 'the sign-in, the registration or the reset completes'
+      FAIL.step:
+        target: offering
+        say: 'a step is next, or the answered one again with its error'
+      FAIL.redirect:
+        target: redirect_to_web.step_not_available
+        say: 'a step the sign-in needs is not built, or this endpoint cannot serve it'
+      FAIL.ended:
+        target: invalid_session.transaction_ended
+        say: 'another user named or proved, a burned code, a reset since, or the transaction too old'
+      FAIL.throttled:
+        target: throttling
+        say: "the ladder's wait, the send caps, or a bot challenge the client cannot answer"
+      FAIL.store:
+        target: temporarily_unavailable.sign_in_unavailable
+        say: 'a store the round needs is down'
+      FAIL.invalid:
+        target: invalid_request.invalid_answer
+        say: 'the answer is malformed'
+      FAIL.registrationClosed:
+        target: unauthorized_client.registration_not_allowed
+        say: "the realm's sign-up is off, the client no longer lists register, or it cannot answer the challenge sign-up needs"
+      FAIL.resetClosed:
+        target: unauthorized_client.reset_not_allowed
+        say: 'the client no longer lists reset'
+
+  offering:
+    title: Present the next step to the client
+    description: >-
+      The FiPA mapper (libs/server/step-grammar): the step required, then the alternatives the client listed. A
+      required step the client cannot render (one it did not list; a recovery code, which only the hosted pages
+      redeem; the passkey of a passkey-bound account for a client that cannot do passkeys) sends it to a browser. A
+      refused answer counts against its step's failure budget (three, five for an email code). Once the transaction
+      names a user, its auth_session lists it under that user, so a reset ends it.
+    always:
+      - guard: "offered == 'unlisted'"
+        target: redirect_to_web.step_not_offered
+        say: 'the client cannot render the required step'
+      - guard: "subject == 'other'"
+        target: invalid_session.subject_mismatch
+        say: 'the auth_session already signs in another user'
+      - guard: "rejectedAnswer and budget == 'spent'"
+        target: invalid_session.failures_exhausted
+        say: 'the fourth wrong answer to a step (the sixth to an email code)'
+      - guard: initialRound
+        target: startingSession
+        say: 'round 0 starts the transaction'
+      - target: bindingHandle
+        say: 'a later round binds the next handle'
+
+  startingSession:
+    title: Start the auth_session transaction and bind its first handle
+    description: >-
+      Its lifetime is FIRST_PARTY_AUTH_SESSION_TTL from now, absolute; it keeps the engine's transaction, the step
+      offered, the client's listing and the frozen authorization request, server-side under the handle's hash.
+    invoke: { external: authSessionStore }
+    on:
+      DONE:
+        target: answeringStep
+        say: 'the handle is bound'
+      FAIL.store:
+        target: temporarily_unavailable.session_store
+        say: 'Redis fails'
+
+  bindingHandle:
+    title: Bind the next round's handle (burn first, then bind)
+    invoke: { external: authSessionStore }
+    on:
+      DONE:
+        target: answeringStep
+        say: 'the handle is bound'
+      FAIL.ended:
+        target: invalid_session.ended_in_flight
+        say: 'the transaction ended or expired while the round ran: no handle is bound'
+      FAIL.store:
+        target: temporarily_unavailable.session_store
+        say: 'Redis fails'
+
+  answeringStep:
+    title: Answer the step
+    always:
+      - guard: rejectedAnswer
+        target: insufficient_authorization.answer_rejected
+        say: 'the same step again, with its error'
+      - target: insufficient_authorization.next_step
+        say: 'the next step'
+
+  throttling:
+    title: Refuse the round for a limit
+    description: >-
+      Never a redirect. A later round binds a new handle for the transaction as far as the round took it, so it may
+      go on after Retry-After; round 0 starts none.
+    always:
+      - guard: initialRound
+        target: temporarily_unavailable.throttled
+        say: 'round 0 has no transaction to go on with'
+      - target: bindingThrottled
+        say: 'a later round keeps its transaction'
+
+  bindingThrottled:
+    title: Bind a handle for the throttled transaction
+    invoke: { external: authSessionStore }
+    on:
+      DONE:
+        target: temporarily_unavailable.throttled_continuing
+        say: 'the handle is bound'
+      FAIL.ended:
+        target: invalid_session.ended_in_flight
+        say: 'the transaction ended while the round ran'
+      FAIL.store:
+        target: temporarily_unavailable.session_store
+        say: 'Redis fails'
+
+  completing:
+    title: End the transaction for its code
+    always:
+      - guard: initialRound
+        target: minting
+        say: 'an eager round 0 holds no transaction'
+      - target: closingSession
+        say: 'a later round ends its transaction first'
+
+  closingSession:
+    title: Delete the transaction record, so only this round issues a code
+    invoke: { external: authSessionStore }
+    on:
+      DONE:
+        target: minting
+        say: 'this round deleted it'
+      FAIL.ended:
+        target: invalid_session.ended_in_flight
+        say: 'a replay or a reset ended it while the round ran: no code'
+      FAIL.store:
+        target: temporarily_unavailable.session_store
+        say: 'Redis fails: no code'
+
+  minting:
+    title: Mint the authorization code under the administrative consent
+    description: >-
+      A challenge code (ADR-017 Decision 10, #664): no redirect URI, 60 seconds, the PKCE challenge, the scopes,
+      resources, nonce and state of round 0, and for a sign-in its amr and auth_time; a registration or a reset
+      carries neither and leaves a logout-only session (#1144). consent.administrative and authorization.completed
+      commit with it.
+    invoke: { external: authorizationCodeStore }
+    on:
+      DONE:
+        target: code_issued
+        say: 'the code is written'
+      FAIL.server:
+        target: server_error.mint
+        say: 'the database fails'
+
+  # Exits
+
+  code_issued:
+    type: final
+    title: Answer the authorization code
+    response:
+      status: 200
+      headers:
+        Cache-Control: no-store
+      body:
+        authorization_code: 'the code: 32 random bytes, base64url'
+        iss: "the realm's issuer"
+
+  insufficient_authorization.next_step:
+    type: final
+    title: Ask for the next step
+    response:
+      status: 403
+      headers:
+        Cache-Control: no-store
+      body:
+        error: insufficient_authorization
+        iss: "the realm's issuer"
+        auth_session: 'a new handle: 43 base64url characters'
+        interaction_type_required: 'the step URN, one the client listed'
+        qauth_interaction_types_offered: 'every step the client may answer next, the required one first'
+        qauth_interaction_params: "each offered step's params, by its URN; {} for none"
+
+  insufficient_authorization.answer_rejected:
+    type: final
+    title: Refuse the answer, and ask for the step again
+    response:
+      status: 403
+      headers:
+        Cache-Control: no-store
+      body:
+        error: insufficient_authorization
+        iss: "the realm's issuer"
+        auth_session: 'a new handle: 43 base64url characters'
+        interaction_type_required: 'the refused step'
+        qauth_interaction_types_offered: 'the refused step first, then the alternatives the client listed'
+        qauth_interaction_params: "each offered step's params, by its URN"
+        qauth_interaction_error: 'invalid_credentials | code_expired | password_rejected | captcha_failed'
+
+  redirect_to_web.no_interaction_types:
+    type: final
+    title: Continue in a browser for a client that lists no step
+    response:
+      status: 403
+      headers:
+        Cache-Control: no-store
+      body: { error: redirect_to_web, iss: "the realm's issuer" }
+
+  redirect_to_web.prompt_consent:
+    type: final
+    title: Continue in a browser for prompt=consent
+    response:
+      status: 403
+      headers:
+        Cache-Control: no-store
+      body: { error: redirect_to_web, iss: "the realm's issuer" }
+
+  redirect_to_web.consent_required:
+    type: final
+    title: Continue in a browser for a scope the administrative consent does not cover
+    response:
+      status: 403
+      headers:
+        Cache-Control: no-store
+      body: { error: redirect_to_web, iss: "the realm's issuer" }
+
+  redirect_to_web.fresh_sign_in:
+    type: final
+    title: Continue in a browser for a registration or a reset under max_age or prompt=login
+    response:
+      status: 403
+      headers:
+        Cache-Control: no-store
+      body: { error: redirect_to_web, iss: "the realm's issuer" }
+
+  redirect_to_web.step_not_offered:
+    type: final
+    title: Continue in a browser for a step the client cannot render
+    response:
+      status: 403
+      headers:
+        Cache-Control: no-store
+      body: { error: redirect_to_web, iss: "the realm's issuer" }
+
+  redirect_to_web.step_not_available:
+    type: final
+    title: Continue in a browser for a step the sign-in needs and this endpoint cannot serve
+    response:
+      status: 403
+      headers:
+        Cache-Control: no-store
+      body: { error: redirect_to_web, iss: "the realm's issuer" }
+
+  invalid_session.unknown:
+    type: final
+    title: Refuse a handle QAuth does not hold
+    response:
+      status: 400
+      body: { error: invalid_session, iss: "the realm's issuer" }
+
+  invalid_session.client_mismatch:
+    type: final
+    title: Refuse another client's handle
+    response:
+      status: 400
+      body: { error: invalid_session, iss: "the realm's issuer" }
+
+  invalid_session.replay:
+    type: final
+    title: Refuse a used handle, and end its transaction
+    response:
+      status: 400
+      body: { error: invalid_session, iss: "the realm's issuer" }
+
+  invalid_session.ended:
+    type: final
+    title: Refuse the handle of a transaction that ended
+    response:
+      status: 400
+      body: { error: invalid_session, iss: "the realm's issuer" }
+
+  invalid_session.rounds_exhausted:
+    type: final
+    title: Refuse the round past the transaction's budget of rounds
+    response:
+      status: 400
+      body: { error: invalid_session, iss: "the realm's issuer" }
+
+  invalid_session.failures_exhausted:
+    type: final
+    title: End the transaction past a step's failure budget
+    response:
+      status: 400
+      body: { error: invalid_session, iss: "the realm's issuer" }
+
+  invalid_session.subject_mismatch:
+    type: final
+    title: End the transaction for another user
+    response:
+      status: 400
+      body: { error: invalid_session, iss: "the realm's issuer" }
+
+  invalid_session.transaction_ended:
+    type: final
+    title: End the transaction the engine ended
+    response:
+      status: 400
+      body: { error: invalid_session, iss: "the realm's issuer" }
+
+  invalid_session.ended_in_flight:
+    type: final
+    title: Refuse a round whose transaction ended while it ran
+    response:
+      status: 400
+      body: { error: invalid_session, iss: "the realm's issuer" }
+
+  invalid_request.browser_origin:
+    type: final
+    title: Refuse a request a browser sent
+    response:
+      status: 400
+      body: { error: invalid_request, iss: "the realm's issuer" }
+
+  invalid_request.unsupported_header:
+    type: final
+    title: Refuse a header the endpoint cannot bind
+    response:
+      status: 400
+      body: { error: invalid_request, iss: "the realm's issuer" }
+
+  invalid_request.unsupported_media_type:
+    type: final
+    title: Refuse a body that is not a form
+    response:
+      status: 400
+      body: { error: invalid_request, iss: "the realm's issuer" }
+
+  invalid_request.repeated_parameter:
+    type: final
+    title: Refuse a repeated parameter
+    response:
+      status: 400
+      body: { error: invalid_request, iss: "the realm's issuer" }
+
+  invalid_request.body_too_large:
+    type: final
+    title: Refuse a body over 16 KiB
+    response:
+      status: 413
+      body: { error: invalid_request, iss: "the realm's issuer" }
+
+  invalid_request.malformed_body:
+    type: final
+    title: Refuse a body the form parser cannot read
+    response:
+      status: 400
+      body: { error: invalid_request, iss: "the realm's issuer" }
+
+  invalid_request.invalid_parameter:
+    type: final
+    title: Refuse a parameter outside its bounds
+    response:
+      status: 400
+      body: { error: invalid_request, iss: "the realm's issuer" }
+
+  invalid_request.end_user_ip_missing:
+    type: final
+    title: Refuse an assertion that names no end-user address
+    response:
+      status: 400
+      body: { error: invalid_request, iss: "the realm's issuer" }
+
+  invalid_request.end_user_ip_malformed:
+    type: final
+    title: Refuse an end-user address that is no IP address
+    response:
+      status: 400
+      body: { error: invalid_request, iss: "the realm's issuer" }
+
+  invalid_request.end_user_ip_not_public:
+    type: final
+    title: Refuse an end-user address no end user connects from
+    response:
+      status: 400
+      body: { error: invalid_request, iss: "the realm's issuer" }
+
+  invalid_request.frozen_parameter:
+    type: final
+    title: Refuse an authorization-request parameter on a later round; the transaction stays live
+    response:
+      status: 400
+      body: { error: invalid_request, iss: "the realm's issuer" }
+
+  invalid_request.answer_not_offered:
+    type: final
+    title: Refuse an answer to a step that was not offered
+    response:
+      status: 400
+      body: { error: invalid_request, iss: "the realm's issuer" }
+
+  invalid_request.interaction_type_missing:
+    type: final
+    title: Refuse an answer that names no step among several offered
+    response:
+      status: 400
+      body: { error: invalid_request, iss: "the realm's issuer" }
+
+  invalid_request.invalid_answer:
+    type: final
+    title: Refuse a malformed answer, and end the transaction
+    response:
+      status: 400
+      body: { error: invalid_request, iss: "the realm's issuer" }
+
+  invalid_request.pkce:
+    type: final
+    title: Refuse a request without the PKCE challenge it needs
+    response:
+      status: 400
+      body: { error: invalid_request, iss: "the realm's issuer" }
+
+  invalid_request.redirect_uri:
+    type: final
+    title: Refuse a redirect URI the client did not register
+    response:
+      status: 400
+      body: { error: invalid_request, iss: "the realm's issuer" }
+
+  invalid_request.login_hint:
+    type: final
+    title: Refuse a login_hint that is no email address
+    response:
+      status: 400
+      body: { error: invalid_request, iss: "the realm's issuer" }
+
+  invalid_request.prompt:
+    type: final
+    title: Refuse a prompt value QAuth does not support
+    response:
+      status: 400
+      body: { error: invalid_request, iss: "the realm's issuer" }
+
+  invalid_request.create_without_openid:
+    type: final
+    title: Refuse prompt=create without the openid scope
+    response:
+      status: 400
+      body: { error: invalid_request, iss: "the realm's issuer" }
+
+  unsupported_response_type:
+    type: final
+    title: Refuse a response_type that is not code
+    response:
+      status: 400
+      body: { error: unsupported_response_type, iss: "the realm's issuer" }
+
+  unmet_authentication_requirements:
+    type: final
+    title: Refuse acr_values
+    response:
+      status: 400
+      body: { error: unmet_authentication_requirements, iss: "the realm's issuer" }
+
+  login_required:
+    type: final
+    title: Refuse prompt=none
+    response:
+      status: 400
+      body: { error: login_required, iss: "the realm's issuer" }
+
+  invalid_scope.agent_scope_mode_exceeded:
+    type: final
+    title: Refuse a scope beyond the client's agent scope mode
+    response:
+      status: 400
+      body: { error: invalid_scope, iss: "the realm's issuer" }
+
+  invalid_target.resource:
+    type: final
+    title: Refuse a resource the client may not be issued a token for
+    response:
+      status: 400
+      body: { error: invalid_target, iss: "the realm's issuer" }
+
+  invalid_client.authentication_failed:
+    type: final
+    title: Refuse a client that did not authenticate
+    response:
+      status: 401
+      body: { error: invalid_client, iss: "the realm's issuer" }
+
+  unauthorized_client.cimd_client:
+    type: final
+    title: Refuse a CIMD client before it authenticates
+    response:
+      status: 400
+      body: { error: unauthorized_client, iss: "the realm's issuer" }
+
+  unauthorized_client.client_disabled:
+    type: final
+    title: Refuse a disabled or suspended client
+    response:
+      status: 400
+      body: { error: unauthorized_client, iss: "the realm's issuer" }
+
+  unauthorized_client.not_first_party:
+    type: final
+    title: Refuse a client no operator flagged
+    response:
+      status: 400
+      body: { error: unauthorized_client, iss: "the realm's issuer" }
+
+  unauthorized_client.profile_not_native_backend:
+    type: final
+    title: Refuse a web_redirect client
+    response:
+      status: 400
+      body: { error: unauthorized_client, iss: "the realm's issuer" }
+
+  unauthorized_client.authorization_code_grant_missing:
+    type: final
+    title: Refuse a native_backend client without the authorization_code grant
+    response:
+      status: 400
+      body: { error: unauthorized_client, iss: "the realm's issuer" }
+
+  unauthorized_client.flow_not_allowed:
+    type: final
+    title: Refuse a flow the client does not list
+    response:
+      status: 400
+      body: { error: unauthorized_client, iss: "the realm's issuer" }
+
+  unauthorized_client.transaction_flow_not_allowed:
+    type: final
+    title: End a transaction whose flow the client no longer lists
+    response:
+      status: 400
+      body: { error: unauthorized_client, iss: "the realm's issuer" }
+
+  unauthorized_client.registration_not_allowed:
+    type: final
+    title: Refuse a registration the realm or the client does not allow
+    response:
+      status: 400
+      body: { error: unauthorized_client, iss: "the realm's issuer" }
+
+  unauthorized_client.reset_not_allowed:
+    type: final
+    title: Refuse a reset the client does not allow
+    response:
+      status: 400
+      body: { error: unauthorized_client, iss: "the realm's issuer" }
+
+  temporarily_unavailable.throttled:
+    type: final
+    title: Refuse round 0 for a limit
+    response:
+      status: 429
+      headers:
+        Retry-After: "the limit's seconds"
+        Cache-Control: no-store
+      body: { error: temporarily_unavailable, iss: "the realm's issuer" }
+
+  temporarily_unavailable.throttled_continuing:
+    type: final
+    title: Refuse a later round for a limit, and let its transaction go on
+    response:
+      status: 429
+      headers:
+        Retry-After: "the limit's seconds"
+        Cache-Control: no-store
+      body:
+        error: temporarily_unavailable
+        iss: "the realm's issuer"
+        auth_session: 'a new handle: 43 base64url characters'
+
+  temporarily_unavailable.session_store:
+    type: final
+    title: Refuse the round while the auth_session store is down
+    response:
+      status: 503
+      headers:
+        Retry-After: '5'
+        Cache-Control: no-store
+      body: { error: temporarily_unavailable, iss: "the realm's issuer" }
+
+  temporarily_unavailable.sign_in_unavailable:
+    type: final
+    title: Refuse the round while a store of the sign-in is down
+    response:
+      status: 503
+      headers:
+        Retry-After: '5'
+        Cache-Control: no-store
+      body: { error: temporarily_unavailable, iss: "the realm's issuer" }
+
+  temporarily_unavailable.authentication_shed:
+    type: final
+    title: Refuse a client secret check shed under load
+    response:
+      status: 503
+      headers:
+        Cache-Control: no-store
+      body: { error: temporarily_unavailable, iss: "the realm's issuer" }
+
+  server_error.mint:
+    type: final
+    title: Fail the round when the code cannot be written
+    response:
+      status: 500
+      body: { error: server_error, iss: "the realm's issuer" }
