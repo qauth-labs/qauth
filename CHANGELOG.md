@@ -42,7 +42,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   handle after the end-user address, answers `503 temporarily_unavailable`
   when the store fails, and, until it drives the sign-in engine ([#665]),
   ends the taken sign-in and answers `redirect_to_web`; only a `403
-  insufficient_authorization` or a `429` may carry a handle. Two event types,
+  insufficient_authorization` or a `429` may carry a handle. No answer hands
+  one out before those steps, and `FIRST_PARTY_AUTH_SESSION_TTL` takes
+  effect from then. Two event types,
   `authorize_challenge.session_rejected` (by reason, `replay` among them) and
   `authorize_challenge.end_user_ip_changed`, record what happens to it, by a
   transaction id, never the handle; `auth_session`, `new_password` and
