@@ -206,22 +206,22 @@ states:
       Each stored hash is checked with argon2id's constant-time comparison, the newest first, until one matches.
       Only the secret that matched gets its last use recorded, at most once a minute; a failed record is logged and
       does not refuse the request.
-    source: apps/auth-server/src/app/helpers/client-authentication.ts:86
+    source: apps/auth-server/src/app/helpers/client-authentication.ts:87
     always:
       - guard: firstMatches
         target: clientState
         effect: [answerToken]
         say: "the first slot's secret matches: its last use is recorded, and the request goes on"
-        source: apps/auth-server/src/app/helpers/client-authentication.ts:97
+        source: apps/auth-server/src/app/helpers/client-authentication.ts:98
       - guard: secondMatches
         target: clientState
         effect: [answerToken]
         say: "the second slot's secret matches: its last use is recorded, and the request goes on"
-        source: apps/auth-server/src/app/helpers/client-authentication.ts:97
+        source: apps/auth-server/src/app/helpers/client-authentication.ts:98
       - target: invalid_client.secret_mismatch
         effect: [answerInvalidClient]
         say: 'no secret the client holds matches'
-        source: apps/auth-server/src/app/helpers/client-authentication.ts:95
+        source: apps/auth-server/src/app/helpers/client-authentication.ts:96
 
   # The answers.
 
@@ -272,7 +272,7 @@ states:
   invalid_client.secret_mismatch:
     type: final
     title: Refuse a secret the client does not hold
-    source: apps/auth-server/src/app/helpers/client-authentication.ts:95
+    source: apps/auth-server/src/app/helpers/client-authentication.ts:96
     response:
       status: 401
       body:
@@ -286,8 +286,8 @@ assertions:
   - id: a-retired-secret-never-authenticates
     never: "answer == 'token' and presented == 'retired'"
     say: 'A value no slot holds, such as a retired secret, never obtains a token'
-    source: apps/auth-server/src/app/helpers/client-authentication.ts:95
+    source: apps/auth-server/src/app/helpers/client-authentication.ts:96
   - id: only-a-held-secret-authenticates
     never: "answer == 'token' and ((presented == 'first' and not slotOne) or (presented == 'second' and not slotTwo))"
     say: 'A secret authenticates the client only while its slot holds it'
-    source: apps/auth-server/src/app/helpers/client-authentication.ts:88
+    source: apps/auth-server/src/app/helpers/client-authentication.ts:89
