@@ -1,3 +1,5 @@
+import { createHash } from 'node:crypto';
+
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -22,10 +24,10 @@ import {
   DEVICE_CONFIRM_STEP,
   DEVICE_ENTRY_LIMITS,
   DEVICE_ENTRY_WINDOW_SECONDS,
-  type DeviceOutcome,
   deviceCodeStep,
   deviceConfirmPersonal,
   deviceConfirmStep,
+  type DeviceOutcome,
 } from './device-entry';
 import type { InteractionState } from './interaction';
 
@@ -45,6 +47,16 @@ const CLIENT_ROW = '0199a000-0000-7000-8000-0000000000c1';
 const USER = '0199a000-0000-7000-8000-0000000000a1';
 const T0 = Date.parse('2026-12-17T09:00:00Z');
 const INVALID = { kind: 'step', step: deviceCodeStep('invalid_user_code') };
+
+/** The `i`-th of many accounts, apart from {@link USER}. */
+function userOf(i: number): string {
+  return `0199a000-0000-7000-8000-${(0xb00 + i).toString(16).padStart(12, '0')}`;
+}
+
+/** The SHA-256 of `value`, as hex: how a count names what it counts. */
+function sha256Hex(value: string): string {
+  return createHash('sha256').update(value).digest('hex');
+}
 
 /** The `i`-th of many well-formed user codes no device authorization holds. */
 function unknownCode(i: number): string {
@@ -80,6 +92,15 @@ function entryRedis(): Redis {
       entry.deadline = Date.now() + seconds * 1000;
       return 1;
     }),
+    decr: vi.fn(async (key: string) => {
+      const entry = live(key);
+      const value = Number(entry?.value ?? 0) - 1;
+      redis.strings.set(key, {
+        value: String(value),
+        ...(entry?.deadline === undefined ? {} : { deadline: entry.deadline }),
+      });
+      return value;
+    }),
     ttl: vi.fn(async (key: string) => {
       const entry = live(key);
       if (entry === undefined) return -2;
@@ -105,14 +126,14 @@ function reply(): FastifyReply & { header: ReturnType<typeof vi.fn> } {
   return { header: headers } as unknown as FastifyReply & { header: typeof headers };
 }
 
-/** The `device_code` step's state, for the session `sid`. */
-function entryState(sid = 'session-a'): DeviceState {
+/** The `device_code` step's state, for the session `sid` of `userId`. */
+function entryState(sid = 'session-a', userId = USER): DeviceState {
   return {
     purpose: 'device',
     request: { phase: 'entry' },
     step: deviceCodeStep(),
     personal: {},
-    transaction: { userId: USER, sid, authTime: T0 - 60_000, amr: [] },
+    transaction: { userId, sid, authTime: T0 - 60_000, amr: [] },
     signInTransaction: null,
     revision: 0,
   };
@@ -132,14 +153,17 @@ async function start(): Promise<StartedDeviceAuthorization> {
   });
 }
 
-/** Enter `userCode` at the `device_code` step, as the session `sid` from `ip`. */
-async function enter(userCode: string, options: { sid?: string; ip?: string } = {}) {
+/** Enter `userCode` at the `device_code` step, as the session `sid` of `userId` from `ip`. */
+async function enter(
+  userCode: string,
+  options: { sid?: string; ip?: string; userId?: string } = {}
+) {
   const decided = vi.fn<(outcome: DeviceOutcome) => void>();
   const answer = reply();
   const result = decideDeviceAnswer(
     request(options.ip),
     answer,
-    entryState(options.sid),
+    entryState(options.sid, options.userId),
     { step: 'device_code', userCode },
     decided
   );
@@ -288,12 +312,94 @@ describe('the hard stops of code entry (RFC 8628 §5.1)', () => {
     ).toEqual({ kind: 'finished' });
   });
 
-  it('stops one address after its failed entries, whatever the session', async () => {
+  it('stops one address after its failed entries, whatever the session and the account', async () => {
     const started = await start();
     for (let i = 0; i < DEVICE_ENTRY_LIMITS.address; i++) {
-      expect(await (await enter(unknownCode(i), { sid: `session-${i}` })).result).toEqual(INVALID);
+      expect(
+        await (
+          await enter(unknownCode(i), { sid: `session-${i}`, userId: userOf(i) })
+        ).result
+      ).toEqual(INVALID);
     }
-    await expectThrottled(await enter(started.userCode, { sid: 'session-new' }));
+    await expectThrottled(
+      await enter(started.userCode, { sid: 'session-new', userId: userOf(99) })
+    );
+    expect(
+      await (
+        await enter(started.userCode, { sid: 'session-new', userId: userOf(99), ip: '192.0.2.77' })
+      ).result
+    ).toEqual({ kind: 'finished' });
+  });
+
+  it('counts an IPv6 address by its /64, as one address', async () => {
+    const started = await start();
+    for (let i = 0; i < DEVICE_ENTRY_LIMITS.address; i++) {
+      const entry = await enter(unknownCode(i), {
+        sid: `session-${i}`,
+        userId: userOf(i),
+        ip: `2001:db8:0:7::${(i + 1).toString(16)}`,
+      });
+      expect(await entry.result).toEqual(INVALID);
+    }
+    await expectThrottled(
+      await enter(started.userCode, {
+        sid: 'session-new',
+        userId: userOf(99),
+        ip: '2001:db8:0:7:ffff:ffff:ffff:ffff',
+      })
+    );
+    expect(
+      await (
+        await enter(started.userCode, {
+          sid: 'session-new',
+          userId: userOf(99),
+          ip: '2001:db8:0:8::1',
+        })
+      ).result
+    ).toEqual({ kind: 'finished' });
+  });
+
+  it('stops one account after its failed entries, whatever session it signs in with', async () => {
+    const started = await start();
+    for (let i = 0; i < DEVICE_ENTRY_LIMITS.account; i++) {
+      const sid = `session-${Math.floor(i / DEVICE_ENTRY_LIMITS.session)}`;
+      expect(await (await enter(unknownCode(i), { sid, ip: `192.0.2.${i}` })).result).toEqual(
+        INVALID
+      );
+    }
+    await expectThrottled(await enter(started.userCode, { sid: 'session-new', ip: '192.0.2.200' }));
+    expect(
+      await (
+        await enter(started.userCode, {
+          sid: 'session-other',
+          userId: userOf(99),
+          ip: '192.0.2.200',
+        })
+      ).result
+    ).toEqual({ kind: 'finished' });
+  });
+
+  it('lets no more entries through than a limit allows, however many come at once', async () => {
+    const entries = await Promise.all(
+      Array.from({ length: DEVICE_ENTRY_LIMITS.session + 5 }, (_, i) =>
+        enter(unknownCode(i), { ip: `192.0.2.${i}` })
+      )
+    );
+    const outcomes = await Promise.allSettled(entries.map((entry) => entry.result));
+    expect(outcomes.filter((outcome) => outcome.status === 'fulfilled')).toHaveLength(
+      DEVICE_ENTRY_LIMITS.session
+    );
+    expect(outcomes.filter((outcome) => outcome.status === 'rejected')).toHaveLength(5);
+  });
+
+  it('gives a count left without its window one, so no stop lasts for good', async () => {
+    const sessionKey = `device-entry:${REALM}:session:${sha256Hex('session-a')}`;
+    const strings = (redis as unknown as { strings: Map<string, { value: string }> }).strings;
+    strings.set(sessionKey, { value: String(DEVICE_ENTRY_LIMITS.session) });
+    await expectThrottled(await enter(unknownCode(1)));
+    expect(await redis.ttl(sessionKey)).toBe(DEVICE_ENTRY_WINDOW_SECONDS);
+    vi.setSystemTime(T0 + DEVICE_ENTRY_WINDOW_SECONDS * 1000 + 1000);
+    expect(await (await enter(unknownCode(2))).result).toEqual(INVALID);
   });
 
   it('stops entries of one user code, from any session and address', async () => {
@@ -321,16 +427,26 @@ describe('the hard stops of code entry (RFC 8628 §5.1)', () => {
     expect(await (await enter(started.userCode, { ip: '192.0.2.251' })).result).toEqual(INVALID);
   });
 
-  it('counts by hashes, never by the address, the session or the code', async () => {
+  it('counts by hashes, never by the address, the session, the account or the code', async () => {
     const started = await start();
     await (
       await enter(started.userCode)
     ).result;
-    const keys = [...(redis as unknown as { strings: Map<string, unknown> }).strings.keys()].filter(
-      (key) => key.startsWith('device-entry:')
-    );
-    expect(keys).toHaveLength(1);
-    expect(keys[0]).toMatch(new RegExp(`^device-entry:${REALM}:code:[0-9a-f]{64}$`));
+    const strings = (redis as unknown as { strings: Map<string, { value: string }> }).strings;
+    const counts = [...strings.entries()]
+      .filter(([key]) => key.startsWith('device-entry:'))
+      .map(([key, { value }]) => [key, value] as const);
+    expect(counts).toHaveLength(4);
+    for (const [key] of counts) {
+      expect(key).toMatch(
+        new RegExp(`^device-entry:${REALM}:(address|session|account|code):[0-9a-f]{64}$`)
+      );
+    }
+    // A code that found its device authorization counts against the code
+    // alone: the other counts were given back.
+    expect(counts.filter(([, value]) => value !== '0')).toEqual([
+      [expect.stringContaining(':code:'), '1'],
+    ]);
   });
 });
 

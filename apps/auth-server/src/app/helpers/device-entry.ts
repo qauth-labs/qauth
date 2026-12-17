@@ -17,6 +17,7 @@ import { CONSENT_STEP, consentPersonal, consentStep } from './authorization-inte
 import { subjectGrant } from './authorization-subject';
 import { liveBrowserSession } from './browser-session';
 import { ceremonyErrorPageOf, ceremonyErrorPageUrl } from './ceremony-error-page';
+import { clientAddressKey } from './client-address';
 import {
   findExceedingAgentScopesForClient,
   unlistedReservedAudiences,
@@ -125,13 +126,20 @@ export const DEVICE_ENTRY_WINDOW_SECONDS = 15 * 60;
 
 /**
  * The code entry limits, per {@link DEVICE_ENTRY_WINDOW_SECONDS} (ADR-020
- * §3): failed entries from one address and from one browser session, and
- * entries of one user code, whatever they found. A guess at a code of 8
- * characters of 20 succeeds once in 25.6 billion; the limits keep a person
- * who mistypes going and stop anyone who guesses. The code's own count also
- * bounds how many people one code passed around can reach.
+ * §3): failed entries from one address (an IPv6 address by its /64, as every
+ * other limit counts it), from one browser session and from one account, so
+ * that signing in again starts no new count; and entries of one user code,
+ * whatever they found. A guess at a code of 8 characters of 20 succeeds once
+ * in 25.6 billion; the limits keep a person who mistypes going and stop
+ * anyone who guesses. The code's own count also bounds how many people one
+ * code passed around can reach.
  */
-export const DEVICE_ENTRY_LIMITS = Object.freeze({ address: 20, session: 10, code: 5 });
+export const DEVICE_ENTRY_LIMITS = Object.freeze({
+  address: 20,
+  session: 10,
+  account: 20,
+  code: 5,
+});
 
 type EntryBucket = keyof typeof DEVICE_ENTRY_LIMITS;
 
@@ -142,6 +150,14 @@ export type DeviceAnswer =
   | { readonly step: 'device_code'; readonly userCode: string }
   | { readonly step: 'device_confirm'; readonly decision: 'confirm' | 'deny' }
   | { readonly step: 'consent'; readonly decision: 'allow' | 'deny'; readonly remember: boolean };
+
+/** Thrown in the approval's transaction to roll it back: another answer decided first. */
+class DecisionLost extends Error {
+  constructor() {
+    super('the device authorization was decided first');
+    this.name = 'DecisionLost';
+  }
+}
 
 /** What an answer that finished a code entry's interaction asks for next. */
 export type DeviceOutcome =
@@ -219,7 +235,7 @@ export function deviceConfirmPersonal(
   };
 }
 
-/** The key one entry bucket counts under: never the address, session or code itself. */
+/** The key one entry bucket counts under: never the address, session, account or code itself. */
 function entryKey(realmId: string, bucket: EntryBucket, value: string): string {
   return REDIS_KEYS.DEVICE_ENTRY_COUNT(
     realmId,
@@ -229,29 +245,39 @@ function entryKey(realmId: string, bucket: EntryBucket, value: string): string {
 }
 
 /**
- * The wait, in seconds, before the first bucket at its limit takes an entry
- * again; `null` while every bucket is under its limit.
+ * Take one entry from each bucket, counted before anything is looked up, so
+ * that entries sent at once cannot all pass a limit none has reached yet:
+ * each count is the bucket's own, in order. A bucket's first count opens its
+ * window; a count left without one, as when a process stops between the two
+ * calls, gets it at the next entry, so no bucket outlives its window for
+ * good. Answers the wait, in seconds, before the first bucket past its limit
+ * takes an entry again, with every count given back; `null` when the entry
+ * is within every limit, and counted.
  */
-async function entryRefusal(
+async function takeEntry(
   redis: FastifyInstance['redis'],
   buckets: readonly (readonly [EntryBucket, string])[]
 ): Promise<number | null> {
+  let wait: number | null = null;
   for (const [bucket, key] of buckets) {
-    const count = Number((await redis.get(key)) ?? 0);
-    if (count >= DEVICE_ENTRY_LIMITS[bucket]) {
-      const ttl = await redis.ttl(key);
-      return ttl > 0 ? ttl : DEVICE_ENTRY_WINDOW_SECONDS;
+    const count = await redis.incr(key);
+    const ttl = await redis.ttl(key);
+    if (count === 1 || ttl < 0) await redis.expire(key, DEVICE_ENTRY_WINDOW_SECONDS);
+    if (wait === null && count > DEVICE_ENTRY_LIMITS[bucket]) {
+      wait = ttl > 0 ? ttl : DEVICE_ENTRY_WINDOW_SECONDS;
     }
   }
-  return null;
+  if (wait !== null)
+    await giveBack(
+      redis,
+      buckets.map(([, key]) => key)
+    );
+  return wait;
 }
 
-/** Count one entry in each bucket; the first count opens the bucket's window. */
-async function countEntry(redis: FastifyInstance['redis'], keys: readonly string[]): Promise<void> {
-  for (const key of keys) {
-    const count = await redis.incr(key);
-    if (count === 1) await redis.expire(key, DEVICE_ENTRY_WINDOW_SECONDS);
-  }
+/** Give back one entry to each of `keys`: one a limit refused, or that found its code. */
+async function giveBack(redis: FastifyInstance['redis'], keys: readonly string[]): Promise<void> {
+  for (const key of keys) await redis.decr(key);
 }
 
 /** What one entry of a user code found. */
@@ -262,10 +288,10 @@ type Entry =
 
 /**
  * Enter `typed` for the session's user: refused while a limit is spent, else
- * looked up, and counted. An unknown, an expired and a used code alike are
- * `invalid`, and count against the address and the session; every entry of
- * a well-formed code counts against the code. A refusal and a code that
- * named nothing are audited as `authorization.failed`.
+ * looked up. An unknown, an expired and a used code alike are `invalid`, and
+ * count against the address, the session and the account; every entry of a
+ * well-formed code counts against the code. A refusal and a code that named
+ * nothing are audited as `authorization.failed`.
  */
 async function enterUserCode(
   request: FastifyRequest,
@@ -275,16 +301,13 @@ async function enterUserCode(
   const { redis } = request.server;
   const realmId = requestRealm(request).id;
   const normalized = normalizeUserCode(typed);
-  const failureKeys = [
-    entryKey(realmId, 'address', request.ip),
-    entryKey(realmId, 'session', session.sid),
+  const failures: (readonly [EntryBucket, string])[] = [
+    ['address', entryKey(realmId, 'address', clientAddressKey(request))],
+    ['session', entryKey(realmId, 'session', session.sid)],
+    ['account', entryKey(realmId, 'account', session.userId)],
   ];
-  const buckets: (readonly [EntryBucket, string])[] = [
-    ['address', failureKeys[0] as string],
-    ['session', failureKeys[1] as string],
-  ];
-  const codeKey = normalized === null ? undefined : entryKey(realmId, 'code', normalized);
-  if (codeKey !== undefined) buckets.push(['code', codeKey]);
+  const buckets = [...failures];
+  if (normalized !== null) buckets.push(['code', entryKey(realmId, 'code', normalized)]);
   const audit: UserEventOptions = {
     realmId,
     userId: session.userId,
@@ -292,7 +315,7 @@ async function enterUserCode(
     actor: 'user',
   };
 
-  const wait = await entryRefusal(redis, buckets);
+  const wait = await takeEntry(redis, buckets);
   if (wait !== null) {
     await emitUserEvent(
       request,
@@ -306,10 +329,6 @@ async function enterUserCode(
     normalized === null
       ? undefined
       : await findDeviceAuthorizationByUserCode(redis, realmId, normalized);
-  await countEntry(redis, [
-    ...(found === undefined ? failureKeys : []),
-    ...(codeKey === undefined ? [] : [codeKey]),
-  ]);
   if (found === undefined || normalized === null) {
     await emitUserEvent(
       request,
@@ -319,6 +338,11 @@ async function enterUserCode(
     );
     return { kind: 'invalid' };
   }
+  // A code that found its device authorization is no failed entry.
+  await giveBack(
+    redis,
+    failures.map(([, key]) => key)
+  );
   return { kind: 'found', found, userCode: normalized };
 }
 
@@ -732,62 +756,66 @@ export async function finishDeviceInteraction(
   const grant = subjectGrant(session);
   const agentClient = isAgentClient(client);
   const dangerous = scopes.filter(isDangerousScope);
-  // The approval is recorded first, once: a second answer finds it decided and
-  // writes nothing. The remembered grant and the events then commit together;
-  // if they fail, the approval stands, and the device's tokens get no refresh
-  // token, which needs the stored consent.
-  const decision = await fastify.db.transaction(async (tx) => {
-    const recorded = await decideDeviceAuthorization(fastify.redis, realm.id, held.codeHash, {
-      kind: 'approved',
-      approval: {
-        userId,
-        authTime: grant.authTime,
-        amr: grant.amr === null ? null : [...grant.amr],
-        upstream: grant.upstream,
-        assuranceLevel: grant.assuranceLevel,
-        sessionExpiresAt: grant.sessionExpiresAt,
-        remembered: remember,
-        agentClient,
-      },
-    });
-    if (recorded !== 'decided') return recorded;
-    if (remember) {
-      await fastify.repositories.oauthConsents.upsertGrant(
-        realm.id,
-        userId,
-        client.id,
-        scopes,
-        resources,
-        tx
-      );
-    }
-    if (dangerous.length > 0) {
-      const scopeMode = agentClient ? highestAgentModeInScopes(scopes) : null;
+  // The remembered grant and the events are written first, and the approval
+  // last, once, in the same transaction: a second answer finds it decided,
+  // and its writes roll back; writes that fail record no approval, and the
+  // code can be entered again. Only a commit that fails after the approval
+  // leaves it without its events.
+  try {
+    await fastify.db.transaction(async (tx) => {
+      if (remember) {
+        await fastify.repositories.oauthConsents.upsertGrant(
+          realm.id,
+          userId,
+          client.id,
+          scopes,
+          resources,
+          tx
+        );
+      }
+      if (dangerous.length > 0) {
+        const scopeMode = agentClient ? highestAgentModeInScopes(scopes) : null;
+        await emitUserEvent(
+          request,
+          'urn:qauth:event:step_up.elevated:v1-rc.0',
+          {
+            scopes,
+            dangerousScopes: dangerous,
+            ...(scopeMode === null ? {} : { scopeMode }),
+            authenticatedAt: new Date(session.authTime).toISOString(),
+          },
+          { ...audit, tx }
+        );
+      }
       await emitUserEvent(
         request,
-        'urn:qauth:event:step_up.elevated:v1-rc.0',
+        'urn:qauth:event:consent.granted:v1-rc.0',
         {
           scopes,
-          dangerousScopes: dangerous,
-          ...(scopeMode === null ? {} : { scopeMode }),
-          authenticatedAt: new Date(session.authTime).toISOString(),
+          remembered: remember,
+          ...(dangerous.length > 0 ? { dangerousScopes: dangerous } : {}),
         },
         { ...audit, tx }
       );
-    }
-    await emitUserEvent(
-      request,
-      'urn:qauth:event:consent.granted:v1-rc.0',
-      {
-        scopes,
-        remembered: remember,
-        ...(dangerous.length > 0 ? { dangerousScopes: dangerous } : {}),
-      },
-      { ...audit, tx }
-    );
-    return recorded;
-  }, MINT_TRANSACTION);
-  if (decision !== 'decided') return ended();
+      const recorded = await decideDeviceAuthorization(fastify.redis, realm.id, held.codeHash, {
+        kind: 'approved',
+        approval: {
+          userId,
+          authTime: grant.authTime,
+          amr: grant.amr === null ? null : [...grant.amr],
+          upstream: grant.upstream,
+          assuranceLevel: grant.assuranceLevel,
+          sessionExpiresAt: grant.sessionExpiresAt,
+          remembered: remember,
+          agentClient,
+        },
+      });
+      if (recorded !== 'decided') throw new DecisionLost();
+    }, MINT_TRANSACTION);
+  } catch (error) {
+    if (error instanceof DecisionLost) return ended();
+    throw error;
+  }
   return deviceEndUrl(fastify, request, 'approved');
 }
 

@@ -57,6 +57,7 @@ const DEVICE_CLIENT_ID = 'device-tv-app';
 const OTHER_CLIENT_ID = 'device-grantless-app';
 const SCOPES = ['openid', 'email'];
 const EMAIL = 'device-owner@example.test';
+const SECOND_EMAIL = 'device-neighbour@example.test';
 const USER_AGENT = 'QAuthDeviceTest/1.0 (living-room TV)';
 const FORM = { 'content-type': 'application/x-www-form-urlencoded' };
 const RESOURCE_SERVER_ID = 'device-resource-server';
@@ -875,9 +876,12 @@ describe('the device authorization grant (RFC 8628, #659, real containers)', () 
         await answer(a, aId, { user_code: started.user_code }, { json: true, remoteAddress: here })
       );
 
-      // One address: a second session from it brings the address to twenty;
-      // a third session from it is refused, and from elsewhere is not.
-      const b = await signInWithPassword(app, EMAIL);
+      // One address: a session of another account from it brings the
+      // address to twenty (an account has its own limit, which signing in
+      // again does not reset); a third session from it is refused, and from
+      // elsewhere is not.
+      await registerPasswordAccount(app, SECOND_EMAIL);
+      const b = await signInWithPassword(app, SECOND_EMAIL);
       const bId = ceremonyIdOf(await open(b, '/device', here));
       for (let i = 10; i < 20; i++) {
         await expectWrong(
