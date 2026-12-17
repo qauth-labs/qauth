@@ -302,6 +302,37 @@ export const authEnvSchema = z.object({
    * revocation limit (default: 60 = 1 minute).
    */
   INTROSPECT_RATE_WINDOW: z.coerce.number().int().min(1).default(60),
+
+  /**
+   * Per client address and realm, the most device authorization requests
+   * (`POST /oauth/device_authorization`, RFC 8628 §3.1, #659) per window.
+   */
+  DEVICE_AUTHORIZATION_RATE_LIMIT: z.coerce.number().int().min(1).default(30),
+
+  /**
+   * Per client and realm, the most device authorization requests per window
+   * (#659), whatever address they come from: one client's devices never
+   * spend another client's codes.
+   */
+  DEVICE_AUTHORIZATION_CLIENT_RATE_LIMIT: z.coerce.number().int().min(1).default(60),
+
+  /** The window, in seconds, of both device authorization limits (default: 60). */
+  DEVICE_AUTHORIZATION_RATE_WINDOW: z.coerce.number().int().min(1).default(60),
+
+  /**
+   * How long a device code and its user code live, in seconds (RFC 8628
+   * §3.2 `expires_in`, ADR-020 §3, #659). Default 300 (5 minutes), at least
+   * 60, at most 1800: a short-lived user code is a control against a code
+   * passed on to someone else (RFC 8628 §5.4).
+   */
+  DEVICE_CODE_LIFETIME: z.coerce.number().int().min(60).max(1800).default(300),
+
+  /**
+   * The polling interval a device authorization response names, in seconds
+   * (RFC 8628 §3.2 `interval`, #659): the least time a device waits between
+   * two token requests. Default 5, the RFC's own default; at most 60.
+   */
+  DEVICE_CODE_INTERVAL: z.coerce.number().int().min(1).max(60).default(5),
   /**
    * Maximum userinfo requests per window
    */
