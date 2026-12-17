@@ -494,4 +494,29 @@ describe('every provisioning path admits the token-exchange grant (#381)', () =>
       }).success
     ).toBe(false);
   });
+
+  it("the device grant (RFC 8628, #659) is the developer API's, never dynamic registration's or a CIMD document's", () => {
+    // Remote phishing (RFC 8628 §5.4): a client that starts device
+    // authorizations is one an operator or a signed-in developer answers for.
+    const urn = 'urn:ietf:params:oauth:grant-type:device_code';
+    expect(grantTypeSchema.safeParse(urn).success).toBe(true);
+    expect(
+      dynamicClientRegistrationRequestSchema.safeParse({
+        grant_types: [urn],
+        response_types: [],
+        token_endpoint_auth_method: 'none',
+      }).success
+    ).toBe(false);
+    const doc = cimdDocumentSchema.parse({
+      client_id: CIMD_CLIENT_ID,
+      client_name: 'TV app',
+      redirect_uris: ['https://agent.example.com/cb'],
+      grant_types: ['authorization_code', urn],
+      response_types: ['code'],
+      token_endpoint_auth_method: 'none',
+    });
+    expect(toCimdClientInsert('realm-1', CIMD_CLIENT_ID, doc, SENTINEL_HASH).grantTypes).toEqual([
+      'authorization_code',
+    ]);
+  });
 });
