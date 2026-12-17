@@ -194,6 +194,8 @@ describe('the test locale', () => {
       sid: 'S',
       provider: 'P',
       resourceUri: 'R',
+      // An account's required actions in the admin console (#700).
+      action: 'A',
     };
     // The text a reader sees, character references read as one character.
     const shownText = (translator: Translator, key: MessageKey) =>

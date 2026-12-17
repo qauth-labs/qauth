@@ -18,7 +18,10 @@
  * write `users.sessions.delete`, the security operation
  * `users.sessions.revokeAll`, `users.consents.list`, the write
  * `users.consents.delete`, `users.linkedAccounts.list` and `users.export`,
- * each client named as the admin API's display rules name it. It holds a few accounts
+ * each client named as the admin API's display rules name it. For the Required actions tab
+ * (#700), `users.requiredActions.list` and the writes `users.requiredActions.add` and
+ * `.delete`, and {@link FakeUsers.requireAction}, which a group's required-action job
+ * (`fake-roles-groups.ts`) asks of each member. It holds a few accounts
  * per realm, with fixed dates, so a screen reads the same on every run; the
  * third realm holds none.
  *
@@ -106,7 +109,39 @@ export interface FakeUsers {
   mails(): readonly FakeInvitationMail[];
   /** Whether the realm holds the account. */
   exists(realmId: string, userId: string): boolean;
+  /**
+   * Require `action` of the account, as a group's required-action job asks it of one member
+   * (#700): `added`, `pending` when it owed the action already, or `skipped` for a service
+   * account's account, an admin's, or one the realm does not hold.
+   */
+  requireAction(
+    realmId: string,
+    userId: string,
+    action: string,
+    requestedBy: FakeRequester
+  ): 'added' | 'pending' | 'skipped';
 }
+
+/** Who asked for a required action, as the admin API names an admin (#700). */
+export type FakeRequester =
+  | { readonly type: 'user'; readonly userId: string }
+  | { readonly type: 'client'; readonly client_id: string };
+
+/** A required action an account owes, as `users.requiredActions.list` answers it (#700). */
+interface FakeRequiredAction {
+  readonly action: string;
+  readonly source: 'admin' | 'user_report';
+  readonly requestedBy: FakeRequester | null;
+  readonly requestedAt: string;
+}
+
+/** The actions the admin API names; `complete_profile` is refused until a profile schema exists. */
+const REQUIRED_ACTIONS: ReadonlySet<string> = new Set([
+  'update_password',
+  'setup_mfa',
+  'setup_passkey',
+  'complete_profile',
+]);
 
 export interface FakeUsersOptions {
   readonly operatorRealmId: string;
@@ -581,6 +616,41 @@ export function createFakeUsers(options: FakeUsersOptions): FakeUsers {
       ],
     ],
   ]);
+  /**
+   * Each account's required actions, oldest first (#700): Grace reported a sign-in that was not
+   * hers, and the signed-in admin asked her for a passkey; a service account asked Annie for a new
+   * password.
+   */
+  const requiredActions = new Map<string, FakeRequiredAction[]>([
+    [
+      GRACE_USER_ID,
+      [
+        {
+          action: 'update_password',
+          source: 'user_report',
+          requestedBy: null,
+          requestedAt: '2026-11-23T08:15:00.000Z',
+        },
+        {
+          action: 'setup_passkey',
+          source: 'admin',
+          requestedBy: { type: 'user', userId: options.adminSubject },
+          requestedAt: '2026-11-24T10:00:00.000Z',
+        },
+      ],
+    ],
+    [
+      ANNIE_USER_ID,
+      [
+        {
+          action: 'update_password',
+          source: 'admin',
+          requestedBy: { type: 'client', client_id: 'acme-provisioner' },
+          requestedAt: '2026-11-25T09:00:00.000Z',
+        },
+      ],
+    ],
+  ]);
   /** Each account's active consents, newest first (#699). */
   const consents = new Map<string, FakeConsent[]>([
     [
@@ -1036,6 +1106,59 @@ export function createFakeUsers(options: FakeUsersOptions): FakeUsers {
         return new Response(null, { status: 204 });
       });
     }
+    if (sub === 'required-actions' && subId === undefined && method === 'GET') {
+      return write('users.requiredActions.list', () =>
+        user === undefined ? missing() : pageOf(held(requiredActions), query)
+      );
+    }
+    if (sub === 'required-actions' && subId === undefined && method === 'POST') {
+      return write('users.requiredActions.add', () => {
+        if (user === undefined) return missing();
+        const request = (body ?? {}) as Record<string, unknown>;
+        const action = request['action'];
+        if (
+          typeof body !== 'object' ||
+          body === null ||
+          Object.keys(request).some((member) => member !== 'action') ||
+          typeof action !== 'string' ||
+          !REQUIRED_ACTIONS.has(action)
+        ) {
+          return problem(400, 'invalid_request', 'Bad Request');
+        }
+        if (action === 'complete_profile') {
+          return problem(409, 'profile_schema_missing', 'Conflict');
+        }
+        const refused = requiredActionRefusal(user);
+        if (refused !== undefined) return refused;
+        const owed = held(requiredActions);
+        const before = owed.find((entry) => entry.action === action);
+        const entry = before ?? {
+          action,
+          source: 'admin' as const,
+          requestedBy: { type: 'user' as const, userId: options.adminSubject },
+          requestedAt: new Date().toISOString(),
+        };
+        if (before === undefined) owed.push(entry);
+        return json(200, { ...entry, userId: user.id, changed: before === undefined });
+      });
+    }
+    if (sub === 'required-actions' && subId !== undefined && method === 'DELETE') {
+      return write('users.requiredActions.delete', () => {
+        if (user === undefined) return missing();
+        if (!emptyBody(body)) return problem(400, 'invalid_request', 'Bad Request');
+        const refused = requiredActionRefusal(user);
+        if (refused !== undefined) return refused;
+        const owed = held(requiredActions);
+        const index = owed.findIndex((entry) => entry.action === subId);
+        if (index === -1) return missing();
+        // Only a new password clears what the person reported.
+        if (owed[index]?.source !== 'admin') {
+          return problem(409, 'required_action_reported', 'Conflict');
+        }
+        owed.splice(index, 1);
+        return new Response(null, { status: 204 });
+      });
+    }
     if (sub === 'linked-accounts' && subId === undefined && method === 'GET') {
       return write('users.linkedAccounts.list', () =>
         user === undefined ? missing() : pageOf(linkedAccountsOf(user), query)
@@ -1313,6 +1436,13 @@ export function createFakeUsers(options: FakeUsersOptions): FakeUsers {
     return undefined;
   }
 
+  /** Why no admin requires or clears an action of `user` (#700), or `undefined`. */
+  function requiredActionRefusal(user: FakeUser): Response | undefined {
+    if (user.serviceAccount) return problem(409, 'service_account', 'Conflict');
+    if (user.admin) return problem(409, 'administrator_required_actions', 'Conflict');
+    return undefined;
+  }
+
   /**
    * Why no enterprise subject is linked to `account` as it stands, as the admin API's
    * `linkRefusalOf` says it, or `undefined`: its mailed invitation is open, or its password created
@@ -1342,5 +1472,14 @@ export function createFakeUsers(options: FakeUsersOptions): FakeUsers {
     mails: () => [...mails],
     exists: (realmId, userId) =>
       users.some((user) => user.id === userId && user.realmId === realmId),
+    requireAction(realmId, userId, action, requestedBy) {
+      const user = users.find((entry) => entry.id === userId && entry.realmId === realmId);
+      if (user === undefined || requiredActionRefusal(user) !== undefined) return 'skipped';
+      const owed = requiredActions.get(userId) ?? [];
+      requiredActions.set(userId, owed);
+      if (owed.some((entry) => entry.action === action)) return 'pending';
+      owed.push({ action, source: 'admin', requestedBy, requestedAt: new Date().toISOString() });
+      return 'added';
+    },
   };
 }

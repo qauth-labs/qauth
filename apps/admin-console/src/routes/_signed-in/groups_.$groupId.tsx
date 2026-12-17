@@ -9,6 +9,7 @@ import {
   ChangeOutcome,
   ChangeReview,
   describedChange,
+  type DoneResult,
   ListFailureNotice,
   type ProposedChange,
   type RefusedResult,
@@ -16,6 +17,7 @@ import {
   useUtcTime,
 } from '../../components/administration';
 import { ConsoleShell, headTranslator, pageTitle } from '../../components/console-shell';
+import { GroupRequiredActions, RequiredActionJob } from '../../components/required-actions';
 import {
   attributesOf,
   byRoleOrder,
@@ -49,6 +51,11 @@ const group = createServerOnlyFn(loadGroup);
  *   list. Members are a page at a time, newest first.
  * - Deleting it, behind a typed confirmation, takes its roles from its
  *   members; the accounts stay.
+ * - An action is required of every member (#700): the action picked, a
+ *   confirmation, then its diff. It is a write, which runs at once, as a job
+ *   the admin API runs in batches; the page loads again on the job
+ *   (`?job=<id>`), whose state and counts it shows as read once, with a link
+ *   that reads them again.
  *
  * An assignment names the state as it is (`*`): its approval binds the state
  * it was filed against. Once a change ran, the page loads again (`?done=`).
@@ -128,17 +135,31 @@ function GroupScreen({ data, view }: { readonly data: ShownGroup; readonly view:
   const here = (query: Readonly<Record<string, string>> = {}) =>
     usersHref(view, groupPath(held.id), query);
 
-  const done = useCallback(() => {
-    if (review === null) return;
-    window.location.assign(
-      review.done === 'deleted'
-        ? usersHref(view, '/groups', { done: 'deleted' })
-        : usersHref(view, groupPath(held.id), {
-            ...(data.search === null ? {} : { q: data.search.q }),
-            done: review.done,
+  const done = useCallback(
+    (result: DoneResult) => {
+      if (review === null) return;
+      if (review.done === 'job-started') {
+        // The page loads again on the job it started, or on the one that runs already.
+        const jobId = (result.data as { id?: unknown } | null | undefined)?.id;
+        window.location.assign(
+          usersHref(view, groupPath(held.id), {
+            ...(typeof jobId === 'string' ? { job: jobId } : {}),
+            done: 'job-started',
           })
-    );
-  }, [review, view, held.id, data.search]);
+        );
+        return;
+      }
+      window.location.assign(
+        review.done === 'deleted'
+          ? usersHref(view, '/groups', { done: 'deleted' })
+          : usersHref(view, groupPath(held.id), {
+              ...(data.search === null ? {} : { q: data.search.q }),
+              done: review.done,
+            })
+      );
+    },
+    [review, view, held.id, data.search]
+  );
 
   const refused = useCallback((result: RefusedResult) => {
     if (result.status !== 412) return;
@@ -257,6 +278,12 @@ function GroupScreen({ data, view }: { readonly data: ShownGroup; readonly view:
     });
   };
 
+  // The members, counted when the page read them all: the job's diff says how many it asks.
+  const memberCount =
+    data.members !== null && data.membersFirstPage && data.membersNext === null
+      ? data.members.length
+      : null;
+
   const offered = (data.roles ?? [])
     .filter((role) => !carried.some((entry) => entry.id === role.id))
     .sort(byRoleOrder);
@@ -291,6 +318,13 @@ function GroupScreen({ data, view }: { readonly data: ShownGroup; readonly view:
             {review.note === undefined ? null : <Text>{review.note}</Text>}
           </ChangeReview>
         </div>
+      )}
+      {data.job === null || data.jobId === null ? null : (
+        <RequiredActionJob
+          job={data.job}
+          subject={view.subject}
+          againHref={here({ job: data.jobId })}
+        />
       )}
       <section aria-labelledby="group-details-heading" className="flex flex-col gap-3">
         <Heading level={2} id="group-details-heading">
@@ -384,6 +418,15 @@ function GroupScreen({ data, view }: { readonly data: ShownGroup; readonly view:
       </section>
       <Members data={data} view={view} busy={busy} onRemove={reviewMember} />
       <MemberPicker data={data} view={view} busy={busy} onAdd={reviewMember} />
+      <GroupRequiredActions
+        groupName={held.name}
+        security={data.security}
+        realmId={realmId}
+        groupId={held.id}
+        memberCount={memberCount}
+        busy={busy}
+        onReview={(job) => setReview({ ...job, done: 'job-started' })}
+      />
       <GroupForm
         heading={t('admin.groups.update.heading')}
         initial={groupDraftOf(held)}
@@ -615,5 +658,7 @@ function GroupDoneNotice({ done }: { readonly done: Exclude<GroupsDone, 'deleted
       return <ChangeOutcome>{t('admin.groups.done.member-added')}</ChangeOutcome>;
     case 'member-removed':
       return <ChangeOutcome>{t('admin.groups.done.member-removed')}</ChangeOutcome>;
+    case 'job-started':
+      return <ChangeOutcome>{t('admin.groups.done.job-started')}</ChangeOutcome>;
   }
 }

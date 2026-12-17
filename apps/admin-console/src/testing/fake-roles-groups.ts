@@ -3,7 +3,10 @@
  * realm (`fake-operator-realm.ts`, through `fake-administration.ts`) answers
  * them, for the console's roles and groups screens (#683): `roles.*`, which
  * account holds which role (`users.roles.*`), and `groups.*` with the roles a
- * group carries and its members. It holds a few roles and groups per realm,
+ * group carries and its members, and the job that requires an action of every
+ * member of a group (`groups.requiredActionJobs.*`, #700), which the fake runs
+ * at once, asking each member through the accounts (`fake-users.ts`). It
+ * holds a few roles and groups per realm,
  * with fixed dates, so a screen reads the same on every run.
  *
  * The rules are the admin API's, kept to what a screen shows: creating a role
@@ -19,6 +22,7 @@
  */
 
 import type { AdministrationRoute } from './fake-administration.ts';
+import type { FakeRequester } from './fake-users.ts';
 
 interface FakeRole {
   readonly id: string;
@@ -35,6 +39,24 @@ interface FakeRole {
 interface FakeMember {
   readonly userId: string;
   readonly addedAt: string;
+}
+
+/** A job that requires an action of every member of a group (#700). */
+interface FakeJob {
+  readonly id: string;
+  readonly realmId: string;
+  readonly groupId: string;
+  readonly action: string;
+  state: 'running' | 'completed' | 'failed';
+  readonly requestedBy: FakeRequester;
+  total: number;
+  processed: number;
+  added: number;
+  alreadyPending: number;
+  skipped: number;
+  readonly createdAt: string;
+  updatedAt: string;
+  finishedAt: string | null;
 }
 
 interface FakeGroup {
@@ -76,6 +98,15 @@ export interface FakeRolesGroupsOptions {
   readonly tenantRealmId: string;
   /** Whether the realm holds the account. */
   readonly accountExists: (realmId: string, userId: string) => boolean;
+  /** The signed-in admin's account, who starts a required-action job (#700). */
+  readonly adminSubject: string;
+  /** Require an action of one member, as a required-action job asks it (#700). */
+  readonly requireAction: (
+    realmId: string,
+    userId: string,
+    action: string,
+    requestedBy: FakeRequester
+  ) => 'added' | 'pending' | 'skipped';
 }
 
 /** The operator realm's realm role `support`, which Grace Hopper holds directly. */
@@ -96,6 +127,21 @@ export const EVERYONE_GROUP_ID = 'f2000000-0000-4000-8000-000000000002';
  * whatever the checks created since.
  */
 export const AUDITORS_GROUP_ID = 'f2000000-0000-4000-8000-000000000011';
+
+/**
+ * The support team's required-action jobs (#700): one that still runs, asking every member to set
+ * up an authenticator app, and one that completed, which found Grace owing a new password already.
+ */
+export const SUPPORT_RUNNING_JOB_ID = 'f3000000-0000-4000-8000-000000000001';
+export const SUPPORT_COMPLETED_JOB_ID = 'f3000000-0000-4000-8000-000000000002';
+
+/** The actions a required-action job asks; `complete_profile` waits for a profile schema. */
+const JOB_ACTIONS: ReadonlySet<string> = new Set([
+  'update_password',
+  'setup_mfa',
+  'setup_passkey',
+  'complete_profile',
+]);
 
 /** The clients of each realm a client role may name, by the realm's place. */
 const CLIENTS = { operator: ['docs-app'], tenant: ['acme-portal'] } as const;
@@ -262,6 +308,58 @@ export function createFakeRolesGroups(options: FakeRolesGroupsOptions): FakeRole
       updatedAt: SEEDED,
     },
   ];
+
+  const jobs: FakeJob[] = [
+    {
+      id: SUPPORT_RUNNING_JOB_ID,
+      realmId: operatorRealmId,
+      groupId: SUPPORT_GROUP_ID,
+      action: 'setup_mfa',
+      state: 'running',
+      requestedBy: { type: 'user', userId: options.adminSubject },
+      total: 1,
+      processed: 0,
+      added: 0,
+      alreadyPending: 0,
+      skipped: 0,
+      createdAt: '2026-11-26T09:00:00.000Z',
+      updatedAt: '2026-11-26T09:00:05.000Z',
+      finishedAt: null,
+    },
+    {
+      id: SUPPORT_COMPLETED_JOB_ID,
+      realmId: operatorRealmId,
+      groupId: SUPPORT_GROUP_ID,
+      action: 'update_password',
+      state: 'completed',
+      requestedBy: { type: 'client', client_id: 'ci-deployer' },
+      total: 1,
+      processed: 1,
+      added: 0,
+      alreadyPending: 1,
+      skipped: 0,
+      createdAt: '2026-11-25T14:00:00.000Z',
+      updatedAt: '2026-11-25T14:00:02.000Z',
+      finishedAt: '2026-11-25T14:00:02.000Z',
+    },
+  ];
+
+  /** A required-action job as `groups.requiredActionJobs.get` answers it. */
+  const jobView = (job: FakeJob): Record<string, unknown> => ({
+    id: job.id,
+    groupId: job.groupId,
+    action: job.action,
+    state: job.state,
+    requestedBy: job.requestedBy,
+    total: job.total,
+    processed: job.processed,
+    added: job.added,
+    alreadyPending: job.alreadyPending,
+    skipped: job.skipped,
+    createdAt: job.createdAt,
+    updatedAt: job.updatedAt,
+    finishedAt: job.finishedAt,
+  });
 
   const roleEtag = (held: FakeRole) => `"role-${held.id}-${held.version}"`;
   const groupEtag = (group: FakeGroup) => `"group-${group.id}-${group.version}"`;
@@ -743,6 +841,72 @@ export function createFakeRolesGroups(options: FakeRolesGroupsOptions): FakeRole
           return json(200, { groupId: id, userId: subId, member: add, changed: member !== add });
         }
       );
+    }
+    if (sub === 'required-action-jobs' && subId === undefined && method === 'POST') {
+      return read('groups.requiredActionJobs.create', () => {
+        const request = (body ?? {}) as Record<string, unknown>;
+        const action = request['action'];
+        if (
+          typeof body !== 'object' ||
+          body === null ||
+          Object.keys(request).some((member) => member !== 'action') ||
+          typeof action !== 'string' ||
+          !JOB_ACTIONS.has(action)
+        ) {
+          return badRequest();
+        }
+        if (action === 'complete_profile') {
+          return problem(409, 'profile_schema_missing', 'Conflict');
+        }
+        if (group === undefined) return missing();
+        const location = (job: FakeJob) => ({
+          location: `/admin/v1-rc.0/realms/${realmId}/groups/${id}/required-action-jobs/${job.id}`,
+        });
+        // A request while the same job runs answers that job, and starts none.
+        const running = jobs.find(
+          (job) =>
+            job.realmId === realmId &&
+            job.groupId === id &&
+            job.action === action &&
+            job.state === 'running'
+        );
+        if (running !== undefined) return json(202, jobView(running), location(running));
+        // The fake reads every member at once: the job completes before it answers.
+        const now = new Date().toISOString();
+        const job: FakeJob = {
+          id: crypto.randomUUID(),
+          realmId,
+          groupId: id,
+          action,
+          state: 'completed',
+          requestedBy: { type: 'user', userId: options.adminSubject },
+          total: group.members.length,
+          processed: 0,
+          added: 0,
+          alreadyPending: 0,
+          skipped: 0,
+          createdAt: now,
+          updatedAt: now,
+          finishedAt: now,
+        };
+        for (const member of group.members) {
+          const outcome = options.requireAction(realmId, member.userId, action, job.requestedBy);
+          job.processed += 1;
+          if (outcome === 'added') job.added += 1;
+          else if (outcome === 'pending') job.alreadyPending += 1;
+          else job.skipped += 1;
+        }
+        jobs.push(job);
+        return json(202, jobView(job), location(job));
+      });
+    }
+    if (sub === 'required-action-jobs' && subId !== undefined && method === 'GET') {
+      return read('groups.requiredActionJobs.get', () => {
+        const job = jobs.find(
+          (entry) => entry.id === subId && entry.realmId === realmId && entry.groupId === id
+        );
+        return group === undefined || job === undefined ? missing() : json(200, jobView(job));
+      });
     }
     return undefined;
   }

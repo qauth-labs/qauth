@@ -222,6 +222,11 @@ export const TABLE_GRANTS: TableGrants = Object.freeze({
   // `admin` issues none: it revokes every token of a client whose
   // first-party profile an admin removed (#632), an `UPDATE … RETURNING`.
   refresh_tokens: { web: SIU, api: SIUD, admin: SU },
+  // An admin's request that every member of a group take a required action
+  // (#700): the admin API writes the job, its batches move its counts and
+  // cursor, and the admin API reads it. Nothing deletes a row but the
+  // group's or the realm's cascade.
+  required_action_jobs: { admin: SIU },
   // A realm's roles (#1324): the admin API creates, changes, deletes and
   // lists them, and its user list filters by the role an account holds
   // (#1322).
@@ -283,10 +288,11 @@ export const TABLE_GRANTS: TableGrants = Object.freeze({
   // engine, on `web`, reads and deletes a user's rows; `api` (the account
   // console's "this wasn't me") and `admin` (an admin's request) add them,
   // and the account API's password change, on `api`, deletes the user's
-  // `update_password` (#1107), as the hosted page's does on `web`. `SELECT`
+  // `update_password` (#1107), as the hosted page's does on `web`. `admin`
+  // lists an account's and clears one an admin asked for (#700). `SELECT`
   // stays with `INSERT` for the `RETURNING` of the write. Nothing updates a
   // row.
-  user_required_actions: { web: SID, api: SID, admin: SI },
+  user_required_actions: { web: SID, api: SID, admin: SID },
   // Which account holds which role directly (#1324): the admin API assigns
   // and removes a role, and its user list filters by it (#1322). Nothing
   // updates a row.

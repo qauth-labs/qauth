@@ -631,12 +631,8 @@ describe('an update_password required action', () => {
     expect(readSignInTransaction({ ...stored, updatePasswordRequired: true })).toBeNull();
   });
 
-  it('acts on update_password alone: the other actions are later steps', async () => {
-    const built = build(
-      passwordAccount(USER, UNLISTED, {
-        requiredActions: ['setup_mfa', 'setup_passkey', 'complete_profile'],
-      })
-    );
+  it('asks nothing for complete_profile: it waits for the realm’s profile schema (#697, #700)', async () => {
+    const built = build(passwordAccount(USER, UNLISTED, { requiredActions: ['complete_profile'] }));
     const result = await signIn(built, UNLISTED);
     expect(result).toMatchObject({ kind: 'complete' });
   });

@@ -348,6 +348,10 @@ export async function installAdminApi(
   // The password hasher, which hashes the secret of a client an admin
   // registers (#632).
   admin.decorate('passwordHasher', source.passwordHasher);
+  // Whether this server signs in with passkeys (WEBAUTHN_ENABLED, #651): an
+  // admin asks an account for a passkey only where a sign-in can register
+  // one (#700).
+  admin.decorate('passkeySignIn', source.passkeySignIn === true);
   // The realms' mail sender, which mails the invitation of an account an
   // admin creates (#1322). A process with the admin role registers it.
   if (source.hasDecorator('emailService')) {

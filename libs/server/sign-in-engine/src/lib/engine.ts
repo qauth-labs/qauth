@@ -88,6 +88,7 @@ import {
   type PasswordVerifier,
   type RecoveryCodes,
   type RecoveryCodeStatus,
+  type RequiredActionStore,
   type SessionEpochReader,
   type SignInAccount,
   type SignInAuditReason,
@@ -120,7 +121,7 @@ import type {
   StepVerdict,
 } from './steps/handler';
 import { createIdentifierStep } from './steps/identifier';
-import { createPasskeyStep } from './steps/passkey';
+import { createPasskeyStep, holdsUsablePasskey } from './steps/passkey';
 import { createPasswordStep } from './steps/password';
 import { createTotpStep, holdsTotp, holdsUsableTotp } from './steps/totp';
 import { fromStore, SignInStoreUnavailableError } from './store';
@@ -303,6 +304,14 @@ export interface SignInEngineDependencies {
    * answered with a redirect, never completed.
    */
   readonly passwordUpdates?: PasswordUpdates;
+  /**
+   * Where a required action the account has met is cleared (#700):
+   * `setup_mfa` and `setup_passkey`, once the sign-in bound what they ask
+   * for or found it bound. Without it, the sign-in still asks for what is
+   * owed and still completes once it is met; the action stays listed until a
+   * sign-in with the port clears it.
+   */
+  readonly requiredActions?: RequiredActionStore;
   /**
    * Registration (#640; ADR-017 Decision 8): its gate and the write that
    * creates an account. A registration also needs `emailCodes` and
@@ -4036,6 +4045,16 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
      * as `passkeyEnrolment: 'bound'`, not among its verified steps (it adds no
      * amr value). Returns the round's result, or `null` once nothing is owed.
      */
+    /** Clear a required action the account has met (#700), where the port is. */
+    const clearRequiredAction = async (
+      userId: string,
+      action: 'setup_mfa' | 'setup_passkey'
+    ): Promise<void> => {
+      const store = deps.requiredActions;
+      if (store === undefined) return;
+      await fromStore('requiredActions', () => store.clear({ realmId, userId, action }));
+    };
+
     /**
      * Whether the realm keeps the optional passkey offer (#1083):
      * {@link PasskeyCeremonies.offerAfterSignIn}, on this round. A port
@@ -4059,23 +4078,26 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
       passkeys: PasskeyCeremonies,
       current: SignInAccount,
       subject: string,
-      requested: boolean
+      requested: boolean,
+      required = false
     ): Promise<RoundResult | null> => {
       const enrolment = state.transaction.passkeyEnrolment;
+      // A passkey the person or an admin asked for (#844, #700) is no offer.
+      const asked = requested || required;
       // A passkey the person asked for (#844) names the account by the
       // address its password credential holds, or by none (a passkey-only
       // account): the port makes a name for it, as at a rebind.
-      const identifier =
-        state.transaction.identifier ?? (requested ? current.identifier : undefined);
-      if (
-        enrolment === 'declined' ||
-        enrolment === 'bound' ||
-        (identifier === undefined && !requested)
-      ) {
+      const identifier = state.transaction.identifier ?? (asked ? current.identifier : undefined);
+      if (enrolment === 'bound') return null;
+      // A required passkey (#700) has no skip: an earlier decline releases
+      // nothing, and a step that cannot be met here is a redirect.
+      if (!required && (enrolment === 'declined' || (identifier === undefined && !requested))) {
         return null;
       }
       // An unclaimed account binds no passkey, so none is offered to it.
-      if (!current.verified && !provedMailbox()) return null;
+      if (!current.verified && !provedMailbox()) {
+        return required ? redirect('step_not_available') : null;
+      }
       /**
        * The account's first factor beyond its password: its mailbox is proved
        * before the binding (ADR-017 Decision 8). The optional offer is only
@@ -4091,7 +4113,7 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
       const create = creationStep(passkeys, {
         userId: subject,
         ...(identifier === undefined ? {} : { identifier }),
-        optional: true,
+        optional: !required,
       });
       /** Offer the step again with a new ceremony, the refused answer audited. */
       const refuseEnrolment = async (): Promise<RoundResult> => {
@@ -4103,22 +4125,32 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
         // The optional offer follows a password a password-only account
         // proved; a passkey the person asked for (#844) follows whatever the
         // sign-in needed, rule 8's downgrade rule included.
-        const offered =
+        const servable =
           served.has('webauthn_create') &&
           served.has('recovery_codes') &&
           recoveryCodes !== undefined &&
-          fresh() &&
-          (requested ||
-            (passwordOnly &&
-              state.transaction.verified.some((step) => step.step === 'password'))) &&
           (!passwordOnly ||
             provedMailbox() ||
             (emailCodes !== undefined && served.has('email_code')));
+        if (required) {
+          // What an admin required (#700): the sign-in never completes
+          // without it. A factor too old to bind one ends the transaction, as
+          // the TOTP set-up's does; a step this transport cannot serve is a
+          // redirect.
+          if (!servable) return redirect('step_not_available');
+          if (!fresh()) return ended('webauthn_create', 'authentication_stale');
+        }
+        const offered =
+          servable &&
+          fresh() &&
+          (asked ||
+            (passwordOnly && state.transaction.verified.some((step) => step.step === 'password')));
         if (!offered) return null;
         // The realm's word on the optional offer (#1083), last, so a sign-in
         // that would not be offered one reads nothing more. A passkey the
-        // person asked for (#844) is no offer, and does not read it.
-        if (!requested && !(await realmOffersPasskey(passkeys))) return null;
+        // person or an admin asked for (#844, #700) is no offer, and does not
+        // read it.
+        if (!asked && !(await realmOffersPasskey(passkeys))) return null;
         let offer: StepOffer;
         try {
           offer = await offerOf([create]);
@@ -4127,7 +4159,7 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
           // that failed, options the grammar refuses) is reported and not
           // offered in this transaction, and the sign-in goes on. An answer
           // to the held ceremony reuses it and starts nothing.
-          if (turn.pending?.name === 'webauthn_create') throw error;
+          if (turn.pending?.name === 'webauthn_create' || required) throw error;
           report('passkeys', error);
           state.transaction = {
             ...state.transaction,
@@ -4143,6 +4175,8 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
         const { webauthn_response: response, nickname } =
           read.answer as StepAnswer<'webauthn_create'>;
         if (response === undefined) {
+          // A required passkey has no skip: no response answers nothing.
+          if (required) return invalidAnswer('webauthn_create');
           // Declined: the offer is not made again in this transaction.
           state.transaction = {
             ...state.transaction,
@@ -4175,6 +4209,10 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
       // A binding needs a fresh factor: past it, nothing is bound, and the
       // account page binds one after a fresh sign-in.
       if (!fresh()) {
+        if (required) {
+          state.transaction = { ...state.transaction, passkeyEnrolment: undefined };
+          return ended('webauthn_create', 'authentication_stale');
+        }
         state.transaction = { ...state.transaction, passkeyEnrolment: 'declined' };
         return null;
       }
@@ -4667,6 +4705,47 @@ export function createSignInEngine(deps: SignInEngineDependencies): SignInEngine
     if (updateDue(account)) {
       const result = await forcedUpdate(account, subject);
       if (result !== null) return result;
+    }
+
+    // Rule 8: what an admin required of the account (#700; ADR-020 §3), after
+    // every factor the sign-in needs, the address verified and the forced
+    // update, and before the person's own enrolment and the optional passkey
+    // offer (ADR-017 step 8). `setup_mfa` is met by a usable authenticator
+    // app or a passkey, `setup_passkey` by a passkey; one met already is
+    // cleared and asks nothing. Otherwise the set-up binds it first, on a
+    // transport that serves the step, or the sign-in is redirected: it never
+    // completes while one is owed. Each runs after every factor, so it asks
+    // for no factor in another's place, and an account without a usable
+    // second factor gets the set-up, never a code (ADR-017 Decision 4). A
+    // registration that signs in to the account holding its address meets
+    // them too: an account it creates owes none.
+    if (account.requiredActions.includes('setup_mfa')) {
+      // A passkey is a second factor only where this engine signs in with one.
+      const passkeyCounts = deps.passkeys !== undefined && holdsUsablePasskey(account);
+      if (!holdsUsableTotp(account) && !passkeyCounts) {
+        if (deps.totp === undefined) return redirect('step_not_available');
+        const result = await enrolTotp(deps.totp, account, subject);
+        if (result !== null) return result;
+        const reread = await readAccount();
+        if (reread === null || reread.userId !== subject)
+          return ended('identifier', 'subject_mismatch');
+        if (!reread.enabled) return ended('identifier', 'account_disabled');
+        account = reread;
+      }
+      await clearRequiredAction(subject, 'setup_mfa');
+    }
+    if (account.requiredActions.includes('setup_passkey')) {
+      if (!holdsUsablePasskey(account)) {
+        if (deps.passkeys === undefined) return redirect('step_not_available');
+        const result = await enrolPasskey(deps.passkeys, account, subject, false, true);
+        if (result !== null) return result;
+        const reread = await readAccount();
+        if (reread === null || reread.userId !== subject)
+          return ended('identifier', 'subject_mismatch');
+        if (!reread.enabled) return ended('identifier', 'account_disabled');
+        account = reread;
+      }
+      await clearRequiredAction(subject, 'setup_passkey');
     }
 
     // Rule 8: the authenticator app the person asked to set up (#844), on

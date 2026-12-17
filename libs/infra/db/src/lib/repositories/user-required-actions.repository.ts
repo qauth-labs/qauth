@@ -1,9 +1,14 @@
 import { NotFoundError } from '@qauth-labs/shared-errors';
-import { and, asc, eq } from 'drizzle-orm';
+import { and, asc, eq, gt, lte, type SQL, sql } from 'drizzle-orm';
 
 import type { DbClient } from '../../types';
+import { adminGrants } from '../schema/admin-grants';
 import { users } from '../schema/core';
+import { requiredActionJobs, type RequiredActionJobState } from '../schema/required-action-jobs';
+import { groupMembers } from '../schema/roles';
+import { serviceAccounts } from '../schema/service-accounts';
 import {
+  type RequiredActionRequesterType,
   type UserRequiredAction,
   userRequiredActions,
   type UserRequiredActionSource,
@@ -13,8 +18,17 @@ import {
  * The actions users must take at their next sign-in (`user_required_actions`,
  * issue #635). The admin API and the account console's "this wasn't me" add
  * them; the sign-in engine reads a user's pending actions and removes each
- * once it is done.
+ * once it is done. An admin's request for every member of a group is a job
+ * (`required_action_jobs`, #700), whose batches this repository runs too.
  */
+
+/** The admin who asked for a required action (#700), as an event names its actor. */
+export interface RequiredActionRequester {
+  /** `user` for a person's admin account, `client` for a service account. */
+  readonly type: RequiredActionRequesterType;
+  /** The account's id, or the service account's `client_id`. */
+  readonly id: string;
+}
 
 /** What {@link UserRequiredActionsRepository.add} writes. */
 export interface AddUserRequiredActionInput {
@@ -24,15 +38,61 @@ export interface AddUserRequiredActionInput {
   readonly action: UserRequiredAction;
   /** Who asked for the action. */
   readonly source: UserRequiredActionSource;
+  /** The admin who asked for it, when one did (#700). */
+  readonly requestedBy?: RequiredActionRequester;
 }
 
 /** One action a user still owes. */
 export interface PendingUserRequiredAction {
+  /** The row's id: a list pages by it (#700). */
+  readonly id: string;
   readonly action: UserRequiredAction;
   /** Who asked for it first. */
   readonly source: UserRequiredActionSource;
+  /**
+   * The admin who asked for it first (#700); `null` when no admin did, or
+   * when a release before #700 wrote the row.
+   */
+  readonly requestedBy: RequiredActionRequester | null;
   /** When it was first asked for, in epoch ms. */
   readonly createdAt: number;
+}
+
+/** What {@link UserRequiredActionsRepository.startJob} writes. */
+export interface StartRequiredActionJobInput {
+  readonly realmId: string;
+  /** The group whose members must take the action. It must belong to the realm. */
+  readonly groupId: string;
+  readonly action: UserRequiredAction;
+  readonly requestedBy: RequiredActionRequester;
+  /** The group's members as the job starts. */
+  readonly total: number;
+}
+
+/** A bulk job (#700): an admin's request that every member of a group take an action. */
+export interface RequiredActionJob {
+  readonly id: string;
+  readonly realmId: string;
+  readonly groupId: string;
+  readonly action: UserRequiredAction;
+  readonly requestedBy: RequiredActionRequester;
+  readonly state: RequiredActionJobState;
+  /** The members as the job started; the members read, once it completed. */
+  readonly total: number;
+  /** The members read so far. */
+  readonly processed: number;
+  /** The members it wrote the action for. */
+  readonly added: number;
+  /** The members who owed it already. */
+  readonly alreadyPending: number;
+  /** The members no admin asks an action of: a service account's account, or an admin's. */
+  readonly skipped: number;
+  /** When it was asked for, in epoch ms. */
+  readonly createdAt: number;
+  /** When a batch last moved it, or a request took it over, in epoch ms. */
+  readonly updatedAt: number;
+  /** When it completed or failed, in epoch ms; `null` while it runs. */
+  readonly finishedAt: number | null;
 }
 
 /** The required-actions repository (#635). */
@@ -60,7 +120,93 @@ export interface UserRequiredActionsRepository {
     action: UserRequiredAction,
     tx?: DbClient
   ): Promise<boolean>;
+  /**
+   * Write a running job for the group of the realm (#700), with its members'
+   * count. At most one job runs per group and action: the caller reads
+   * {@link findRunningJob} first, under the group's lock.
+   */
+  startJob(input: StartRequiredActionJobInput, tx?: DbClient): Promise<RequiredActionJob>;
+  /** The job of the realm's group, or `undefined`: another realm's or another group's is none. */
+  findJob(
+    realmId: string,
+    groupId: string,
+    jobId: string,
+    tx?: DbClient
+  ): Promise<RequiredActionJob | undefined>;
+  /** The job that runs for the group and action, or `undefined`. */
+  findRunningJob(
+    realmId: string,
+    groupId: string,
+    action: UserRequiredAction,
+    tx?: DbClient
+  ): Promise<RequiredActionJob | undefined>;
+  /**
+   * Take over a running job that no batch moved for `idleMs`, by the
+   * database's clock: its `updated_at` moves to now, so it reads as moving
+   * again, and the caller runs its batches from its cursor.
+   *
+   * @returns the job, or `undefined` when it no longer runs or still moves.
+   */
+  takeOverJob(
+    realmId: string,
+    jobId: string,
+    idleMs: number,
+    tx?: DbClient
+  ): Promise<RequiredActionJob | undefined>;
+  /**
+   * Run one batch of a running job in one transaction of its own: lock the
+   * job, read up to `batchSize` of its group's members after its cursor, by
+   * user id, write the action for each who owes it not yet and is no service
+   * account's or admin's, and move the counts and the cursor; a batch that
+   * reads fewer than `batchSize` completes the job.
+   *
+   * @returns the job as the batch left it, or `undefined` when it no longer
+   *   runs: completed, failed, or deleted with its group.
+   */
+  runJobBatch(
+    realmId: string,
+    jobId: string,
+    batchSize: number
+  ): Promise<RequiredActionJob | undefined>;
+  /** Mark a running job failed, where its cursor stands. */
+  failJob(realmId: string, jobId: string): Promise<void>;
 }
+
+const NOW_MS = sql<number>`(EXTRACT(EPOCH FROM clock_timestamp()) * 1000)::bigint`;
+
+/** The columns of a job, as {@link RequiredActionJob} names them. */
+const JOB_COLUMNS = {
+  id: requiredActionJobs.id,
+  realmId: requiredActionJobs.realmId,
+  groupId: requiredActionJobs.groupId,
+  action: requiredActionJobs.action,
+  requestedByType: requiredActionJobs.requestedByType,
+  requestedById: requiredActionJobs.requestedById,
+  state: requiredActionJobs.state,
+  total: requiredActionJobs.total,
+  processed: requiredActionJobs.processed,
+  added: requiredActionJobs.added,
+  alreadyPending: requiredActionJobs.alreadyPending,
+  skipped: requiredActionJobs.skipped,
+  createdAt: requiredActionJobs.createdAt,
+  updatedAt: requiredActionJobs.updatedAt,
+  finishedAt: requiredActionJobs.finishedAt,
+} as const;
+
+/** A job's row, as {@link JOB_COLUMNS} reads it. */
+type JobRow = Omit<typeof requiredActionJobs.$inferSelect, 'cursor'>;
+
+function jobOf(row: JobRow): RequiredActionJob {
+  const { requestedByType, requestedById, ...rest } = row;
+  return { ...rest, requestedBy: { type: requestedByType, id: requestedById } };
+}
+
+/**
+ * Whether the member is no one an admin asks an action of: a service
+ * account's account, marked or bound (#522), or one that holds an admin grant
+ * not revoked, whose credentials change under the two-admin rule (#521).
+ */
+const EXCLUDED_MEMBER: SQL<boolean> = sql<boolean>`(${users.isServiceAccount} or exists (select 1 from ${serviceAccounts} where ${serviceAccounts.userId} = ${users.id}) or exists (select 1 from ${adminGrants} where ${adminGrants.userId} = ${users.id} and ${adminGrants.revokedAt} is null))`;
 
 /**
  * Factory for the required-actions repository (#635).
@@ -71,7 +217,7 @@ export function createUserRequiredActionsRepository(
   defaultDb: DbClient
 ): UserRequiredActionsRepository {
   return {
-    async add({ realmId, userId, action, source }, tx) {
+    async add({ realmId, userId, action, source, requestedBy }, tx) {
       const invoker = tx ?? defaultDb;
       // The row's foreign key on (user_id, realm_id) refuses another realm's
       // user too, but as an error that aborts the caller's transaction; this
@@ -84,17 +230,27 @@ export function createUserRequiredActionsRepository(
       if (user === undefined) throw new NotFoundError('User', userId);
       const written = await invoker
         .insert(userRequiredActions)
-        .values({ realmId, userId, action, source })
+        .values({
+          realmId,
+          userId,
+          action,
+          source,
+          requestedByType: requestedBy?.type ?? null,
+          requestedById: requestedBy?.id ?? null,
+        })
         .onConflictDoNothing({ target: [userRequiredActions.userId, userRequiredActions.action] })
         .returning({ id: userRequiredActions.id });
       return written.length > 0;
     },
 
     async listForUser(realmId, userId, tx) {
-      return (tx ?? defaultDb)
+      const rows = await (tx ?? defaultDb)
         .select({
+          id: userRequiredActions.id,
           action: userRequiredActions.action,
           source: userRequiredActions.source,
+          requestedByType: userRequiredActions.requestedByType,
+          requestedById: userRequiredActions.requestedById,
           createdAt: userRequiredActions.createdAt,
         })
         .from(userRequiredActions)
@@ -102,6 +258,13 @@ export function createUserRequiredActionsRepository(
           and(eq(userRequiredActions.realmId, realmId), eq(userRequiredActions.userId, userId))
         )
         .orderBy(asc(userRequiredActions.createdAt), asc(userRequiredActions.id));
+      return rows.map(({ requestedByType, requestedById, ...row }) => ({
+        ...row,
+        requestedBy:
+          requestedByType === null || requestedById === null
+            ? null
+            : { type: requestedByType, id: requestedById },
+      }));
     },
 
     async remove(realmId, userId, action, tx) {
@@ -116,6 +279,165 @@ export function createUserRequiredActionsRepository(
         )
         .returning({ id: userRequiredActions.id });
       return deleted.length > 0;
+    },
+
+    async startJob({ realmId, groupId, action, requestedBy, total }, tx) {
+      const [row] = await (tx ?? defaultDb)
+        .insert(requiredActionJobs)
+        .values({
+          realmId,
+          groupId,
+          action,
+          requestedByType: requestedBy.type,
+          requestedById: requestedBy.id,
+          total,
+          // The millisecond clock of every later write of the job. The columns'
+          // default is rounded to the second, up to half a second ahead: an
+          // idle check would find a job just started not yet started.
+          createdAt: NOW_MS,
+          updatedAt: NOW_MS,
+        })
+        .returning(JOB_COLUMNS);
+      if (row === undefined) throw new Error('The job was not written');
+      return jobOf(row);
+    },
+
+    async findJob(realmId, groupId, jobId, tx) {
+      const [row] = await (tx ?? defaultDb)
+        .select(JOB_COLUMNS)
+        .from(requiredActionJobs)
+        .where(
+          and(
+            eq(requiredActionJobs.realmId, realmId),
+            eq(requiredActionJobs.groupId, groupId),
+            eq(requiredActionJobs.id, jobId)
+          )
+        )
+        .limit(1);
+      return row === undefined ? undefined : jobOf(row);
+    },
+
+    async findRunningJob(realmId, groupId, action, tx) {
+      const [row] = await (tx ?? defaultDb)
+        .select(JOB_COLUMNS)
+        .from(requiredActionJobs)
+        .where(
+          and(
+            eq(requiredActionJobs.realmId, realmId),
+            eq(requiredActionJobs.groupId, groupId),
+            eq(requiredActionJobs.action, action),
+            eq(requiredActionJobs.state, 'running')
+          )
+        )
+        .limit(1);
+      return row === undefined ? undefined : jobOf(row);
+    },
+
+    async takeOverJob(realmId, jobId, idleMs, tx) {
+      const [row] = await (tx ?? defaultDb)
+        .update(requiredActionJobs)
+        .set({ updatedAt: NOW_MS })
+        .where(
+          and(
+            eq(requiredActionJobs.realmId, realmId),
+            eq(requiredActionJobs.id, jobId),
+            eq(requiredActionJobs.state, 'running'),
+            lte(requiredActionJobs.updatedAt, sql`${NOW_MS} - ${Math.max(0, Math.trunc(idleMs))}`)
+          )
+        )
+        .returning(JOB_COLUMNS);
+      return row === undefined ? undefined : jobOf(row);
+    },
+
+    async runJobBatch(realmId, jobId, batchSize) {
+      if (!Number.isInteger(batchSize) || batchSize < 1) {
+        throw new RangeError('A batch reads at least one member');
+      }
+      return defaultDb.transaction(async (tx) => {
+        // Locked: two runners of one job (a request that took it over while
+        // its first runner still ran) read its cursor one after the other.
+        const [job] = await tx
+          .select({ ...JOB_COLUMNS, cursor: requiredActionJobs.cursor })
+          .from(requiredActionJobs)
+          .where(
+            and(
+              eq(requiredActionJobs.realmId, realmId),
+              eq(requiredActionJobs.id, jobId),
+              eq(requiredActionJobs.state, 'running')
+            )
+          )
+          .for('update');
+        if (job === undefined) return undefined;
+        // By user id, the group's primary key order: a member who joins
+        // meanwhile is read if its id comes after the cursor, and one who
+        // leaves before its batch is not.
+        const members = await tx
+          .select({ userId: groupMembers.userId, excluded: EXCLUDED_MEMBER })
+          .from(groupMembers)
+          .innerJoin(
+            users,
+            and(eq(users.id, groupMembers.userId), eq(users.realmId, groupMembers.realmId))
+          )
+          .where(
+            and(
+              eq(groupMembers.realmId, realmId),
+              eq(groupMembers.groupId, job.groupId),
+              job.cursor === null ? undefined : gt(groupMembers.userId, job.cursor)
+            )
+          )
+          .orderBy(asc(groupMembers.userId))
+          .limit(batchSize);
+        const eligible = members.filter((member) => !member.excluded);
+        const written =
+          eligible.length === 0
+            ? []
+            : await tx
+                .insert(userRequiredActions)
+                .values(
+                  eligible.map(({ userId }) => ({
+                    realmId,
+                    userId,
+                    action: job.action,
+                    source: 'admin' as const,
+                    requestedByType: job.requestedByType,
+                    requestedById: job.requestedById,
+                  }))
+                )
+                .onConflictDoNothing({
+                  target: [userRequiredActions.userId, userRequiredActions.action],
+                })
+                .returning({ userId: userRequiredActions.userId });
+        const last = members.at(-1)?.userId ?? job.cursor;
+        const done = members.length < batchSize;
+        const processed = job.processed + members.length;
+        const [row] = await tx
+          .update(requiredActionJobs)
+          .set({
+            processed,
+            added: job.added + written.length,
+            alreadyPending: job.alreadyPending + eligible.length - written.length,
+            skipped: job.skipped + members.length - eligible.length,
+            cursor: last,
+            updatedAt: NOW_MS,
+            ...(done ? { state: 'completed' as const, total: processed, finishedAt: NOW_MS } : {}),
+          })
+          .where(and(eq(requiredActionJobs.realmId, realmId), eq(requiredActionJobs.id, jobId)))
+          .returning(JOB_COLUMNS);
+        return row === undefined ? undefined : jobOf(row);
+      });
+    },
+
+    async failJob(realmId, jobId) {
+      await defaultDb
+        .update(requiredActionJobs)
+        .set({ state: 'failed', updatedAt: NOW_MS, finishedAt: NOW_MS })
+        .where(
+          and(
+            eq(requiredActionJobs.realmId, realmId),
+            eq(requiredActionJobs.id, jobId),
+            eq(requiredActionJobs.state, 'running')
+          )
+        );
     },
   };
 }

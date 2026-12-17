@@ -1,0 +1,359 @@
+# The required actions an admin asks of an account, in the sign-in engine (#700; ADR-020 §3 and Appendix, ADR-017
+# Decision 4 rule 8 and Decision 8): setup_mfa and setup_passkey, read after every factor the sign-in needs, the
+# address verified and the forced password update, and before the person's own enrolment and the optional passkey
+# offer (ADR-017 step 8). Written with the code, so every state cites it (`source:`).
+#
+# - This flow has no screen of its own: it is one stretch of flows/core/sign-in's rule 8, between the forced update
+#   (update_password, drawn there) and the passkey enrolment (flows/core/passkey). Each step it offers is another
+#   flow's: the TOTP set-up of flows/core/totp, and the passkey registration of flows/core/passkey with no skip.
+# - The admin API writes the actions (users.requiredActions.add, and groups.requiredActionJobs.create for every member
+#   of a group); flows/admin/user-required-actions draws that. complete_profile waits for the realm's profile schema
+#   (#697): no admin can ask for it yet, and the engine asks nothing for it.
+# - An action the account has met is cleared and asks nothing: setup_mfa by a usable authenticator app, or a passkey
+#   where the engine signs in with passkeys; setup_passkey by a passkey. A step the transport cannot serve (the FiPA
+#   endpoint serves no totp_setup) answers a redirect, so the sign-in never completes while an action is owed.
+# - Every step here runs after every factor: none stands in for a factor, and an account without a usable second
+#   factor gets the set-up, never a code (ADR-017 Decision 4). A required action adds a duty and takes no protection
+#   away.
+schema: delurio-graph/0
+kind: flow
+id: core.required-actions
+status: captured
+domain: qauth
+title: Ask for the set-up an admin required, after every factor of a sign-in
+summary: >-
+  Once every factor the sign-in needs is proved, the address verified and any forced password update done, the engine
+  reads the account's required actions. setup_mfa asks for the TOTP set-up unless the account holds a usable
+  authenticator app or a passkey; setup_passkey asks for a passkey registration with no skip unless it holds a passkey.
+  Each is cleared once met, whether this sign-in bound it or found it bound, and the sign-in goes on to the person's
+  own enrolment, the optional passkey offer and the recovery codes. A transport that cannot serve a step is
+  redirected: the sign-in never completes while an action is owed.
+
+scope:
+  shows:
+    "one sign-in's rule 8 stretch for setup_mfa and setup_passkey, from the moment the forced update is done (or was
+    never due) to the steps after it"
+  world: open # what is not drawn is not ruled out; only `outOfView` and `assertions` are binding
+  outOfView:
+    - 'every rule before: the factors, the downgrade rule, the MFA policy, the inline verification and the forced
+      password update (flows/core/sign-in)'
+    - "the TOTP set-up's own rounds: its secret, its first code, its ladder and its binding notice (flows/core/totp);
+      and the passkey registration's ceremony and binding notice (flows/core/passkey)"
+    - "the steps after: the person's own enrolment (#844), the optional passkey offer, the recovery codes and the
+      completion (flows/core/sign-in, flows/core/passkey, flows/core/recovery-code)"
+    - 'a registration that creates an account, which owes nothing: one that signs in to the account holding its address
+      is a sign-in here'
+    - "complete_profile, which waits for the realm's profile schema (#697)"
+    - "how the admin API writes the actions, one account's or a group's (flows/admin/user-required-actions)"
+
+context:
+  mfaOwed:
+    values: [false, true]
+    initial: any
+    say:
+      'false': 'the account owes no setup_mfa'
+      'true': 'an admin required setup_mfa of the account'
+  passkeyOwed:
+    values: [false, true]
+    initial: any
+    say:
+      'false': 'the account owes no setup_passkey'
+      'true': 'an admin required setup_passkey of the account'
+  secondFactor:
+    values: [none, totp, passkey]
+    initial: any
+    say:
+      none: 'the account holds no usable authenticator app and no passkey'
+      totp: 'it holds a usable authenticator app'
+      passkey: 'it holds a passkey that is not disabled'
+  passkeySignIn:
+    values: [true, false]
+    initial: any
+    say:
+      'true': 'the engine signs in with passkeys (passkey sign-in is on)'
+      'false': 'it does not: a passkey is no second factor here'
+  totpServed:
+    values: [true, false]
+    initial: any
+    say:
+      'true': 'the transport serves totp_setup and recovery_codes (the hosted pages)'
+      'false': 'it does not (the FiPA endpoint), or the engine is built without TOTP'
+  passkeyServed:
+    values: [true, false]
+    initial: any
+    say:
+      'true': 'the transport serves webauthn_create and recovery_codes, and the engine has passkeys'
+      'false': 'it does not'
+  fresh:
+    values: [true, false]
+    initial: any
+    say:
+      'true': "the transaction's factor is at most five minutes old: a passkey may be bound"
+      'false': 'it is older'
+  # A setup_mfa the set-up met, in this sign-in
+  totpBound: { values: [false, true], initial: false }
+  # A setup_passkey the registration met, in this sign-in
+  passkeyBound: { values: [false, true], initial: false }
+  # The engine cleared the account's setup_mfa
+  mfaCleared: { values: [false, true], initial: false }
+  # The engine cleared the account's setup_passkey
+  passkeyCleared: { values: [false, true], initial: false }
+
+guards:
+  mfaMet: "secondFactor == 'totp' or (secondFactor == 'passkey' and passkeySignIn) or totpBound"
+  passkeyMet: "secondFactor == 'passkey' or passkeyBound"
+
+effects:
+  bindTotp: { set: { totpBound: true } }
+  bindPasskey: { set: { passkeyBound: true } }
+  clearMfa: { set: { mfaCleared: true } }
+  clearPasskey: { set: { passkeyCleared: true } }
+
+failures:
+  settingUpTotp:
+    from: core.totp
+    ended: [authentication_stale, account_disabled, subject_mismatch]
+    invalid: [answerRefused]
+    store: [unavailable]
+  bindingPasskey:
+    from: passkeys
+    ended: [authentication_stale, account_disabled, subject_mismatch, account_unclaimed]
+    store: [unavailable]
+  clearingSetupMfa: { from: requiredActions, store: [unavailable] }
+  clearingSetupPasskey: { from: requiredActions, store: [unavailable] }
+
+# The main story: an admin required setup_mfa of a password-only account; the hosted pages serve the set-up, the person
+# binds an authenticator app, and the action is cleared.
+main:
+  given:
+    mfaOwed: true
+    passkeyOwed: false
+    secondFactor: none
+    passkeySignIn: true
+    totpServed: true
+    passkeyServed: true
+    fresh: true
+  events: [FACTORS_DONE, DONE, DONE]
+
+initial: idle
+states:
+  idle:
+    title: Wait for every factor and the forced update
+    description: >-
+      The sign-in proved every factor it needs, verified the address, and replaced the password where an update was due
+      (flows/core/sign-in, rule 8). The engine read the account again after the last of them.
+    source: libs/server/sign-in-engine/src/lib/engine.ts:4710
+    on:
+      FACTORS_DONE:
+        target: checkingSetupMfa
+        say: 'every factor is proved and no update is due any more'
+
+  checkingSetupMfa:
+    title: Ask whether an authenticator app is owed
+    description: >-
+      setup_mfa is met by a usable authenticator app, or by a passkey where the engine signs in with passkeys: then it
+      is cleared and asks nothing. Otherwise the TOTP set-up is asked for, on a transport that serves it; any other is
+      redirected, as the MFA policy's set-up is.
+    source: libs/server/sign-in-engine/src/lib/engine.ts:4722
+    always:
+      - guard: mfaOwed and mfaMet
+        target: clearingSetupMfa
+        say: 'the account holds a second factor already: the action is met'
+      - guard: mfaOwed and not totpServed
+        target: redirected
+        say: 'the transport cannot serve the set-up: never completed while it is owed'
+      - guard: mfaOwed
+        target: settingUpTotp
+        say: 'the account holds no second factor: the set-up, never a code'
+      - target: checkingSetupPasskey
+        say: 'no setup_mfa is owed'
+
+  settingUpTotp:
+    title: Set up an authenticator app
+    description: >-
+      The totp_setup step of flows/core/totp, with no alternative: the secret drawn and sealed, its first valid code,
+      and, for the first second factor of a password-only account, its mailbox proved; the binding replaces any TOTP
+      the account holds, a disabled one included, and the account's first set of recovery codes follows later.
+    source: libs/server/sign-in-engine/src/lib/engine.ts:4376
+    invoke: { flow: core.totp }
+    on:
+      DONE:
+        target: clearingSetupMfa
+        effect: [bindTotp]
+        say: 'the authenticator app is bound'
+      FAIL.ended:
+        target: ended
+        say: 'the factor is too old to bind one, or the account changed: the transaction ends'
+      FAIL.invalid:
+        target: answerRefused
+        say: 'the answer is malformed'
+      FAIL.store:
+        target: unavailable
+        say: 'a store fails'
+
+  clearingSetupMfa:
+    title: Clear setup_mfa
+    description: >-
+      Through the engine's RequiredActionStore port, which the server wires to the repository: the account's setup_mfa
+      row is removed. An engine built without the port clears nothing, and the action stays listed until a sign-in
+      with it clears it; the sign-in goes on either way.
+    source: libs/server/sign-in-engine/src/lib/engine.ts:4735
+    invoke: { external: requiredActions }
+    on:
+      DONE:
+        target: checkingSetupPasskey
+        effect: [clearMfa]
+        say: 'the action is cleared'
+      FAIL.store:
+        target: unavailable
+        say: 'the database fails: the next sign-in finds the action met and clears it'
+
+  checkingSetupPasskey:
+    title: Ask whether a passkey is owed
+    description: >-
+      setup_passkey is met by a passkey the account holds: then it is cleared and asks nothing. Otherwise a passkey
+      registration with no skip is asked for: the realm's switch for the optional offer does not apply, as an admin
+      asked for it. A transport that cannot serve the registration is redirected, and a factor too old to bind one ends
+      the transaction, as the TOTP set-up's does.
+    source: libs/server/sign-in-engine/src/lib/engine.ts:4737
+    always:
+      - guard: passkeyOwed and passkeyMet
+        target: clearingSetupPasskey
+        say: 'the account holds a passkey: the action is met'
+      - guard: passkeyOwed and not passkeyServed
+        target: redirected
+        say: 'the transport cannot serve the registration: never completed while it is owed'
+      - guard: passkeyOwed and not fresh
+        target: ended
+        say: 'the factor is more than five minutes old: no passkey can be bound in this transaction'
+      - guard: passkeyOwed
+        target: offeringPasskey
+        say: 'the account holds no passkey'
+      - target: continued
+        say: 'no setup_passkey is owed'
+
+  offeringPasskey:
+    title: Ask for a passkey, with no skip
+    description: >-
+      The webauthn_create step of flows/core/passkey with optional false: the page offers no way past it. The ceremony
+      names the account by its password credential's address, or by none.
+    source: libs/server/sign-in-engine/src/lib/engine.ts:4116
+    response:
+      kind: step
+      body:
+        current:
+          step: webauthn_create
+          params:
+            optional: false
+            options: 'the registration options of the ceremony the passkeys port started'
+        alternatives: []
+    on:
+      ROUND:
+        target: offeringPasskey
+        say: 'the next round carries no answer: the same step'
+      EMPTY:
+        target: answerRefused
+        say: 'an answer with no response declines nothing: refused as invalid_answer, and the step stays'
+      PASSKEY:
+        target: bindingPasskey
+        say: 'the person registers a passkey'
+
+  bindingPasskey:
+    title: Verify the registration and bind the passkey
+    description: >-
+      A credential round on the limiters; the port verifies the registration with user verification and binds it,
+      queueing the binding notice. A first passkey of a password-only account needs its address proved, as the
+      optional offer's does (ADR-017 Decision 8).
+    source: libs/server/sign-in-engine/src/lib/engine.ts:4179
+    invoke: { external: passkeys }
+    on:
+      DONE:
+        target: clearingSetupPasskey
+        effect: [bindPasskey]
+        say: 'the passkey is bound'
+      FAIL.ended:
+        target: ended
+        say: 'the factor grew too old, or the account changed: the transaction ends'
+      FAIL.store:
+        target: unavailable
+        say: 'a store fails'
+
+  clearingSetupPasskey:
+    title: Clear setup_passkey
+    description: >-
+      Through the RequiredActionStore port, as setup_mfa is cleared: the account's setup_passkey row is removed.
+    source: libs/server/sign-in-engine/src/lib/engine.ts:4748
+    invoke: { external: requiredActions }
+    on:
+      DONE:
+        target: continued
+        effect: [clearPasskey]
+        say: 'the action is cleared'
+      FAIL.store:
+        target: unavailable
+        say: 'the database fails: the next sign-in finds the action met and clears it'
+
+  continued:
+    type: final
+    title: Go on to the steps after
+    description: >-
+      Nothing the admin required is owed any more: the sign-in goes on to the person's own enrolment, the optional
+      passkey offer (made to no account that bound one here), the recovery codes and the completion (flows/core/sign-in).
+    source: libs/server/sign-in-engine/src/lib/engine.ts:4777
+
+  redirected:
+    type: final
+    title: Continue elsewhere
+    description: >-
+      The transport cannot serve the step an owed action needs, or the engine is built without it. The FiPA endpoint
+      answers redirect_to_web; the Interaction API ends the interaction. Nothing is minted.
+    response:
+      kind: redirect
+      body: { reason: step_not_available, transaction: null }
+
+  ended:
+    type: final
+    title: End the transaction
+    description: >-
+      The factor is too old to bind the set-up (authentication_stale), or the account was disabled or changed since it
+      was read. A fresh sign-in starts again, and the action is still owed.
+    response:
+      kind: refused
+      body: { reason: transaction_ended, transaction: null, cause: authentication_stale }
+
+  answerRefused:
+    type: final
+    title: Refuse an answer that declines nothing
+    description: >-
+      An answer to the required passkey step with no response, or a malformed one: audited as invalid_answer, and the
+      transaction stays where it was, at the same step.
+    response:
+      kind: refused
+      body: { reason: invalid_answer }
+
+  unavailable:
+    type: final
+    title: Refuse the round while a store is down
+    description: >-
+      A port fails: the round is refused, and the transaction stays as far as the round took it.
+    response:
+      kind: refused
+      body: { reason: unavailable }
+
+assertions:
+  - id: nothing-owed-past-this-stretch
+    never: "state == 'continued' and ((mfaOwed and not mfaCleared) or (passkeyOwed and not passkeyCleared))"
+    say: >-
+      The sign-in goes on past this stretch only once every action an admin required is met and cleared: it never
+      completes while one is owed
+  - id: a-set-up-never-a-code
+    never: "state == 'settingUpTotp' and mfaMet"
+    say: >-
+      An account that holds a usable second factor is not asked to set up another, and one without it gets the set-up,
+      never a code in its place (ADR-017 Decision 4)
+  - id: no-skip-for-a-required-passkey
+    never: "state == 'continued' and passkeyOwed and not passkeyMet"
+    say: 'A required passkey has no skip: an empty answer declines nothing'
+  - id: a-cleared-action-was-met
+    never: '(mfaCleared and not mfaMet) or (passkeyCleared and not passkeyMet)'
+    say: 'An action is cleared only once the account holds what it asks for'

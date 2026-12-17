@@ -3663,6 +3663,10 @@
     "message": "Credentials",
     "description": "The tab of an account's page with how it signs in and recovers, and the changes of each (#682)."
   },
+  "admin.users.tab.required-actions": {
+    "message": "Required actions",
+    "description": "The tab of an account's page with the actions its next sign-in asks of the person (#700)."
+  },
   "admin.users.tab.sessions": {
     "message": "Sessions",
     "description": "The tab of an account's page with its live sessions, the end of one and the sign-out everywhere (#699)."
@@ -4058,6 +4062,138 @@
   "admin.users.done.consent-revoked": {
     "message": "The consent was revoked.",
     "description": "Said once one of the account's consents was revoked (#699)."
+  },
+  "admin.users.done.required-action-added": {
+    "message": "The action was required: the account's next sign-in asks for it.",
+    "description": "Said once an action was required of the account (#700)."
+  },
+  "admin.users.done.required-action-owed": {
+    "message": "The account owed this action already: its first request stands.",
+    "description": "Said once an admin required an action the account owed already, which changed nothing (#700)."
+  },
+  "admin.users.done.required-action-cleared": {
+    "message": "The required action was cleared.",
+    "description": "Said once one of the account's required actions was cleared (#700)."
+  },
+  "admin.users.required-actions.heading": {
+    "message": "Required actions",
+    "description": "The heading of the account's required actions (#700)."
+  },
+  "admin.users.required-actions.body": {
+    "message": "What the person must do at their next sign-in, after every factor the sign-in asks for. Each action is asked once, and leaves the list once the person has done it.",
+    "description": "The explanation under the heading of the account's required actions (#700)."
+  },
+  "admin.users.required-actions.refused": {
+    "message": "Your role does not let you see this account's required actions.",
+    "description": "Said when the admin API refuses the account's required actions to the admin (#700)."
+  },
+  "admin.users.required-actions.none": {
+    "message": "The account owes no action at its next sign-in.",
+    "description": "Said when the account owes no required action (#700)."
+  },
+  "admin.users.required-actions.action.update-password": {
+    "message": "Choose a new password",
+    "description": "The name of the required action that asks the person for a new password (#700)."
+  },
+  "admin.users.required-actions.action.setup-mfa": {
+    "message": "Set up an authenticator app",
+    "description": "The name of the required action that asks the person to set up an authenticator app (TOTP) (#700)."
+  },
+  "admin.users.required-actions.action.setup-passkey": {
+    "message": "Register a passkey",
+    "description": "The name of the required action that asks the person to register a passkey (#700)."
+  },
+  "admin.users.required-actions.action.complete-profile": {
+    "message": "Complete the profile",
+    "description": "The name of the required action that asks the person to fill in what the realm's profile requires; the console does not offer it yet (#700)."
+  },
+  "admin.users.required-actions.help.update-password": {
+    "message": "At the next sign-in, the person chooses a new password, after a code mailed to their address when the password is their only factor.",
+    "description": "What the required action 'Choose a new password' asks of the person (#700)."
+  },
+  "admin.users.required-actions.help.setup-mfa": {
+    "message": "At the next sign-in, the person sets up an authenticator app, unless the account already holds a usable one or a passkey.",
+    "description": "What the required action 'Set up an authenticator app' asks of the person (#700)."
+  },
+  "admin.users.required-actions.help.setup-passkey": {
+    "message": "At the next sign-in, the person registers a passkey, with no way to skip it, unless the account already holds one.",
+    "description": "What the required action 'Register a passkey' asks of the person (#700)."
+  },
+  "admin.users.required-actions.help.complete-profile": {
+    "message": "At the next sign-in, the person fills in what the realm's profile requires.",
+    "description": "What the required action 'Complete the profile' asks of the person (#700)."
+  },
+  "admin.users.required-actions.asked.report": {
+    "message": "Reported by the person on {time}: a sign-in that was not theirs.",
+    "description": "Who asked for a required action: the person, reporting a sign-in that was not theirs. {time} is when, a date and time in UTC (#700)."
+  },
+  "admin.users.required-actions.asked.unrecorded": {
+    "message": "Asked by an admin on {time}. Which admin was not recorded.",
+    "description": "Who asked for a required action: an admin a release before this one did not record. {time} is when, a date and time in UTC (#700)."
+  },
+  "admin.users.required-actions.asked.client": {
+    "message": "Asked by the service account with client ID {clientId} on {time}.",
+    "description": "Who asked for a required action: a service account, by its OAuth client ID. {time} is when, a date and time in UTC (#700)."
+  },
+  "admin.users.required-actions.asked.you": {
+    "message": "Asked by you on {time}.",
+    "description": "Who asked for a required action: the signed-in admin. {time} is when, a date and time in UTC (#700)."
+  },
+  "admin.users.required-actions.asked.admin": {
+    "message": "Asked by the admin account {accountId} on {time}.",
+    "description": "Who asked for a required action: another admin's account, by its id. {time} is when, a date and time in UTC (#700)."
+  },
+  "admin.users.required-actions.reported": {
+    "message": "Only a new password clears it.",
+    "description": "Said in place of the clear button of a required action the person reported, which only a new password clears (#700)."
+  },
+  "admin.users.required-actions.clear": {
+    "message": "Clear",
+    "description": "The button that clears one of the account's required actions (#700)."
+  },
+  "admin.users.required-actions.clear-label": {
+    "message": "Clear the required action {action}",
+    "description": "The accessible name of the button that clears one required action. {action} is the action's name, such as 'Register a passkey' (#700)."
+  },
+  "admin.users.required-actions.clear-confirm-title": {
+    "message": "Clear {action}?",
+    "description": "The title of the confirmation before a required action is cleared. {action} is the action's name (#700)."
+  },
+  "admin.users.required-actions.clear-effect": {
+    "message": "The person's next sign-in no longer asks for it. Nothing else changes.",
+    "description": "What clearing a required action does, in its confirmation and its review (#700)."
+  },
+  "admin.users.required-actions.clear-confirm": {
+    "message": "Clear the action",
+    "description": "The confirmation's button that opens the review of a required action's clearance (#700)."
+  },
+  "admin.users.required-actions.clear-review": {
+    "message": "Review the cleared action",
+    "description": "The heading of the review of a required action's clearance (#700)."
+  },
+  "admin.users.required-actions.field": {
+    "message": "Required actions",
+    "description": "The name of the account's required actions in a change's diff (#700)."
+  },
+  "admin.users.required-actions.add.heading": {
+    "message": "Require an action",
+    "description": "The heading of the form that requires an action of the account (#700)."
+  },
+  "admin.users.required-actions.add.body": {
+    "message": "The person's next sign-in asks for it after every factor the sign-in needs. It adds a duty and takes nothing away, so it runs at once. An account that holds an admin role is refused.",
+    "description": "The explanation of the form that requires an action of the account (#700)."
+  },
+  "admin.users.required-actions.add.label": {
+    "message": "Action",
+    "description": "The label of the list of actions an admin may require (#700)."
+  },
+  "admin.users.required-actions.add.all-owed": {
+    "message": "The account owes every action an admin can require.",
+    "description": "Said in place of the form when the account owes every action already (#700)."
+  },
+  "admin.users.required-actions.add-review": {
+    "message": "Review the required action",
+    "description": "The heading of the review of an action required of the account (#700)."
   },
   "admin.users.sessions.heading": {
     "message": "Sessions",
@@ -4962,6 +5098,138 @@
   "admin.groups.done.member-removed": {
     "message": "The account was taken out of the group.",
     "description": "Said once an account was taken out of the group."
+  },
+  "admin.groups.done.job-started": {
+    "message": "The action was required of every member: the job below asks it of them in batches.",
+    "description": "Said once an action was required of every member of the group, as a job; or once the job already running for it was found (#700)."
+  },
+  "admin.groups.required-actions.heading": {
+    "message": "Require an action of every member",
+    "description": "The heading of the group page's form that requires an action of every member (#700)."
+  },
+  "admin.groups.required-actions.body": {
+    "message": "Each member's next sign-in asks for the action after every factor the sign-in needs. The members are read in batches, as a job, whose progress this page shows.",
+    "description": "The explanation of the form that requires an action of every member of the group (#700)."
+  },
+  "admin.groups.required-actions.label": {
+    "message": "Action",
+    "description": "The label of the list of actions an admin may require of every member (#700)."
+  },
+  "admin.groups.required-actions.confirm-title": {
+    "message": "Require “{action}” of every member of {group}?",
+    "description": "The title of the confirmation before an action is required of every member. {action} is the action's name, {group} the group's (#700)."
+  },
+  "admin.groups.required-actions.effect": {
+    "message": "Every member is asked for it at their next sign-in. A member who owes it already keeps the first request. Service accounts' accounts and admins' accounts are skipped.",
+    "description": "What requiring an action of every member does, in its confirmation and its review (#700)."
+  },
+  "admin.groups.required-actions.members": {
+    "message": "{count, plural, one {The group has # member now.} other {The group has # members now.}}",
+    "description": "How many members the group has, in the review of an action required of every member. {count} is the number (#700)."
+  },
+  "admin.groups.required-actions.confirm": {
+    "message": "Require of every member",
+    "description": "The confirmation's button that opens the review of an action required of every member (#700)."
+  },
+  "admin.groups.required-actions.review": {
+    "message": "Review the action required of every member",
+    "description": "The heading of the review of an action required of every member of the group (#700)."
+  },
+  "admin.groups.required-actions.field": {
+    "message": "Required of every member",
+    "description": "The name of the action required of every member in the change's diff (#700)."
+  },
+  "admin.groups.job.heading": {
+    "message": "Required-action job",
+    "description": "The heading of the job that requires an action of every member of the group (#700)."
+  },
+  "admin.groups.job.not-found": {
+    "message": "The group has no such job.",
+    "description": "Said when the job the page's address names is not the group's (#700)."
+  },
+  "admin.groups.job.refused": {
+    "message": "Your role does not let you see this job.",
+    "description": "Said when the admin API refuses the job to the admin (#700)."
+  },
+  "admin.groups.job.progress": {
+    "message": "Members read",
+    "description": "The accessible name of the bar that shows how many members the job read of the group's total (#700)."
+  },
+  "admin.groups.job.state.running": {
+    "message": "Running",
+    "description": "A job's state: still reading the members (#700)."
+  },
+  "admin.groups.job.state.running-body": {
+    "message": "The job is reading the members in batches. Read it again to see how far it is.",
+    "description": "What a running job means (#700)."
+  },
+  "admin.groups.job.state.completed": {
+    "message": "Completed",
+    "description": "A job's state: every member was read once (#700)."
+  },
+  "admin.groups.job.state.completed-body": {
+    "message": "The job read every member once: the counts are final.",
+    "description": "What a completed job means (#700)."
+  },
+  "admin.groups.job.state.failed": {
+    "message": "Failed",
+    "description": "A job's state: a batch failed and the job stopped (#700)."
+  },
+  "admin.groups.job.state.failed-body": {
+    "message": "A batch failed and the job stopped. Requiring the action again starts a new job, which adds only what is missing.",
+    "description": "What a failed job means (#700)."
+  },
+  "admin.groups.job.action": {
+    "message": "Action",
+    "description": "The name of the job's action in its details (#700)."
+  },
+  "admin.groups.job.state": {
+    "message": "State",
+    "description": "The name of the job's state in its details (#700)."
+  },
+  "admin.groups.job.total": {
+    "message": "Members",
+    "description": "The name of the number of members the job reads: the group's when it started, or those it read once it completed (#700)."
+  },
+  "admin.groups.job.processed": {
+    "message": "Read so far",
+    "description": "The name of the number of members the job has read (#700)."
+  },
+  "admin.groups.job.added": {
+    "message": "Asked",
+    "description": "The name of the number of members the job asked the action of (#700)."
+  },
+  "admin.groups.job.already-pending": {
+    "message": "Owed it already",
+    "description": "The name of the number of members who owed the action already, whose first request stands (#700)."
+  },
+  "admin.groups.job.skipped": {
+    "message": "Skipped",
+    "description": "The name of the number of members the job skipped: service accounts' accounts and admins' accounts (#700)."
+  },
+  "admin.groups.job.asked": {
+    "message": "Started",
+    "description": "The name of who started the job, and when (#700)."
+  },
+  "admin.groups.job.moved": {
+    "message": "Last moved",
+    "description": "The name of when a batch of the job last moved it (#700)."
+  },
+  "admin.groups.job.finished": {
+    "message": "Finished",
+    "description": "The name of when the job finished (#700)."
+  },
+  "admin.groups.job.not-finished": {
+    "message": "Not yet",
+    "description": "Said when the job has not finished (#700)."
+  },
+  "admin.groups.job.id": {
+    "message": "Job ID",
+    "description": "The name of the job's id (#700)."
+  },
+  "admin.groups.job.read-again": {
+    "message": "Read the job again",
+    "description": "The link that loads the group's page again, with the job's state as it now stands (#700)."
   },
   "admin.users.roles.heading": {
     "message": "Roles it holds",

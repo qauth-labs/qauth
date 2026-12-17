@@ -430,6 +430,9 @@ export function createFakeAdministration(options: FakeAdministrationOptions): Fa
     operatorRealmId,
     tenantRealmId,
     accountExists: (realmId, userId) => users.exists(realmId, userId),
+    adminSubject,
+    requireAction: (realmId, userId, action, requestedBy) =>
+      users.requireAction(realmId, userId, action, requestedBy),
   });
   const users: FakeUsers = createFakeUsers({
     operatorRealmId,

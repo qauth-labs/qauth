@@ -162,7 +162,9 @@ export const SERVICE_ROLE_DEFINITIONS: Readonly<Record<ServiceRole, ServiceRoleD
     // and name a linked account's provider from `realmUpstreamProviders`.
     // The client secret operations (#606) read, add and retire
     // `oauthClientSecrets`. An account's consents (#699) are listed, revoked
-    // and exported from `oauthConsents`.
+    // and exported from `oauthConsents`. An account's required actions (#700)
+    // are listed, added and cleared in `userRequiredActions`, which also runs
+    // the bulk jobs over a group's members.
     repositories: [
       'users',
       'adminEnrolments',
@@ -187,6 +189,7 @@ export const SERVICE_ROLE_DEFINITIONS: Readonly<Record<ServiceRole, ServiceRoleD
       'realmUpstreamProviders',
       'oauthClientSecrets',
       'oauthConsents',
+      'userRequiredActions',
     ],
   },
   signer: {

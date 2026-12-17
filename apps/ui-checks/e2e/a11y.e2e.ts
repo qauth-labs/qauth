@@ -601,3 +601,72 @@ test('admin-console, the roles and groups screens’ forms, confirmations and re
     }
   }
 });
+
+// #700: required actions, each confirmation and review a press opens: on an account's Required
+// actions tab, an action's review, and a clearance's confirmation and its review; on a group's
+// page, the confirmation of an action required of every member and its review. Each is a write:
+// its review is scanned before Save, so the fake realm is left as it was.
+const CONSOLE_REQUIRED_ACTIONS = TARGETS.find(
+  (target) => target.id === 'admin-console/user-required-actions'
+);
+
+test('admin-console, the required actions’ confirmations and reviews', async ({ page }) => {
+  test.skip(
+    CONSOLE_REQUIRED_ACTIONS === undefined || CONSOLE_GROUP === undefined,
+    'the admin console is not among the apps checked'
+  );
+  const diff = (loaded: Page) => loaded.getByRole('table', { name: 'The changes this save makes' });
+  const tab = CONSOLE_REQUIRED_ACTIONS as NonNullable<typeof CONSOLE_REQUIRED_ACTIONS>;
+  const group = CONSOLE_GROUP as NonNullable<typeof CONSOLE_GROUP>;
+  const clearConfirmation = async (loaded: Page) => {
+    await loaded
+      .getByRole('button', { name: 'Clear the required action Register a passkey' })
+      .click();
+    const dialog = loaded.getByRole('alertdialog', { name: 'Clear Register a passkey?' });
+    await expect(dialog).toBeVisible();
+    return dialog;
+  };
+  const tabSteps: ReadonlyArray<(loaded: Page) => Promise<void>> = [
+    async (loaded) => {
+      await loaded
+        .getByRole('region', { name: 'Require an action' })
+        .getByRole('button', { name: 'Review the change' })
+        .click();
+      await expect(diff(loaded)).toBeVisible();
+    },
+    async (loaded) => {
+      await clearConfirmation(loaded);
+    },
+    async (loaded) => {
+      const dialog = await clearConfirmation(loaded);
+      await dialog.getByRole('button', { name: 'Clear the action', exact: true }).click();
+      await expect(diff(loaded)).toBeVisible();
+    },
+  ];
+  for (const prepare of tabSteps) {
+    await checkPage(page, tab.url, { id: tab.id, prepare });
+  }
+  const jobConfirmation = async (loaded: Page) => {
+    const section = loaded.getByRole('region', { name: 'Require an action of every member' });
+    await section.getByLabel('Action', { exact: true }).selectOption('setup_passkey');
+    await section.getByRole('button', { name: 'Review the change' }).click();
+    const dialog = loaded.getByRole('alertdialog', {
+      name: 'Require “Register a passkey” of every member of Support team?',
+    });
+    await expect(dialog).toBeVisible();
+    return dialog;
+  };
+  const groupSteps: ReadonlyArray<(loaded: Page) => Promise<void>> = [
+    async (loaded) => {
+      await jobConfirmation(loaded);
+    },
+    async (loaded) => {
+      const dialog = await jobConfirmation(loaded);
+      await dialog.getByRole('button', { name: 'Require of every member', exact: true }).click();
+      await expect(diff(loaded)).toBeVisible();
+    },
+  ];
+  for (const prepare of groupSteps) {
+    await checkPage(page, group.url, { id: group.id, prepare });
+  }
+});

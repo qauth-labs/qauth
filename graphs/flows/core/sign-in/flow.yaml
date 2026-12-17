@@ -96,8 +96,9 @@ scope:
       nothing else of the password"
     - "the rounds of the forced update's new password: each runs rules 3 to 8 again first, as drawn above, and this
       graph draws what follows them"
-    - 'the required actions other than update_password (setup_mfa, setup_passkey, complete_profile): the steps of
-      PRO-28 and PRO-29'
+    - "the required actions other than update_password: setup_mfa and setup_passkey, asked for after the forced update
+      and before the passkey enrolment, drawn by flows/core/required-actions (#700); complete_profile, which waits for
+      the realm's profile schema (#697)"
     - 'a store failure while an audit record is written: the round fails, and the transport answers it as a failed
       round of its own'
     - "a password answer outside the password step's answer schema (an empty password, one over 256 UTF-16 code units)
@@ -1096,7 +1097,7 @@ states:
       One subject per transaction: a different identifier, or a factor of another user once one is proven, ends it.
       The transport discards it; the FiPA endpoint answers invalid_session. The Interaction API starts the sign-in
       again at its first step, with the notice subject_mismatch (#1081).
-    source: libs/server/sign-in-engine/src/lib/engine.ts:463
+    source: libs/server/sign-in-engine/src/lib/engine.ts:472
     response:
       kind: refused
       body: { reason: transaction_ended, transaction: null, cause: subject_mismatch }
@@ -1119,7 +1120,7 @@ states:
       again; the email-code ladder counts on across transactions. The first step's read carries the notice
       code_burned for the fifth wrong code, subject_mismatch for an address that now names another account, and
       expired for a disabled account (#1081): no notice says what became of an account.
-    source: libs/server/sign-in-engine/src/lib/engine.ts:463
+    source: libs/server/sign-in-engine/src/lib/engine.ts:472
     response:
       kind: refused
       body:

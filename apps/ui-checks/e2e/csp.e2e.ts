@@ -2076,6 +2076,109 @@ test.describe('the admin console’s account data tabs', () => {
   });
 });
 
+// #700: required actions, end to end with JavaScript on, under the console's own policy, on
+// Acme: an operator-realm admin opens the Required actions tab of Christine Darden, Acme's account
+// that no registered page shows, requires an authenticator app's set-up of her (its diff, a write
+// that runs at once with no step-up), and clears it again (the confirmation, then the diff). Then
+// the admin requires a new password of every member of Acme's Auditors, which no registered page
+// shows: the confirmation, the diff, and the group's page on the job, which a link reads again.
+const CONSOLE_REQUIRED_ACTIONS = TARGETS.find(
+  (target) => target.id === 'admin-console/user-required-actions'
+);
+const AUDITORS_GROUP_ID = 'f2000000-0000-4000-8000-000000000011';
+
+test.describe('the admin console’s required actions', () => {
+  test.skip(
+    CONSOLE_REQUIRED_ACTIONS === undefined,
+    'the admin console is not among the apps checked'
+  );
+  const required = CONSOLE_REQUIRED_ACTIONS as NonNullable<typeof CONSOLE_REQUIRED_ACTIONS>;
+
+  test('requires an action of an account and clears it, then of every member of a group', async ({
+    page,
+  }) => {
+    const origin = new URL(required.url).origin;
+    expect((await page.request.post(`${origin}/__checks/sign-in`)).status()).toBe(204);
+    const policy = await watchPolicy(page);
+    const diff = page.getByRole('table', { name: 'The changes this save makes' });
+    await page.goto(
+      `${origin}/users/${CHRISTINE_USER_ID}?realm=${ACME_REALM_ID}&tab=required-actions`,
+      { waitUntil: 'networkidle' }
+    );
+    await expect(page.getByRole('heading', { level: 1, name: 'Christine Darden' })).toBeVisible();
+    await expect(page.getByText('The account owes no action at its next sign-in.')).toBeVisible();
+
+    // Required: the action picked, then its diff, tightening, a write that runs at once.
+    const form = page.getByRole('region', { name: 'Require an action' });
+    await form.getByLabel('Action', { exact: true }).selectOption('setup_mfa');
+    await form.getByRole('button', { name: 'Review the change' }).click();
+    const added = diff.locator('tr[data-path="requiredActions"]');
+    await expect(added).toContainText('Set up an authenticator app');
+    await expect(added).toHaveAttribute('data-direction', 'tightening');
+    await expect(added).toHaveAttribute('data-class', 'write');
+    await Promise.all([
+      page.waitForURL(/[?&]done=required-action-added/),
+      page.getByRole('button', { name: 'Save changes' }).click(),
+    ]);
+    await page.waitForLoadState('networkidle');
+    await expect(page.locator('[data-outcome]')).toContainText('The action was required');
+    const row = page.locator('[data-required-action="setup_mfa"]');
+    await expect(row).toContainText('Asked by you on');
+
+    // Cleared: the confirmation first, then the diff, loosening.
+    await page
+      .getByRole('button', { name: 'Clear the required action Set up an authenticator app' })
+      .click();
+    const confirm = page.getByRole('alertdialog', { name: 'Clear Set up an authenticator app?' });
+    await expect(confirm).toContainText('no longer asks for it');
+    await confirm.getByRole('button', { name: 'Clear the action', exact: true }).click();
+    await expect(diff.locator('tr[data-path="requiredActions"]')).toHaveAttribute(
+      'data-direction',
+      'loosening'
+    );
+    await Promise.all([
+      page.waitForURL(/[?&]done=required-action-cleared/),
+      page.getByRole('button', { name: 'Save changes' }).click(),
+    ]);
+    await page.waitForLoadState('networkidle');
+    await expect(page.locator('[data-outcome]')).toContainText('The required action was cleared.');
+    await expect(row).toHaveCount(0);
+
+    // Every member of a group: the action picked, the confirmation, the diff, then the job.
+    await page.goto(`${origin}/groups/${AUDITORS_GROUP_ID}?realm=${ACME_REALM_ID}`, {
+      waitUntil: 'networkidle',
+    });
+    const bulk = page.getByRole('region', { name: 'Require an action of every member' });
+    await bulk.getByLabel('Action', { exact: true }).selectOption('update_password');
+    await bulk.getByRole('button', { name: 'Review the change' }).click();
+    const job = page.getByRole('alertdialog', {
+      name: 'Require “Choose a new password” of every member of Auditors?',
+    });
+    await expect(job).toContainText('keeps the first request');
+    await job.getByRole('button', { name: 'Require of every member', exact: true }).click();
+    const asked = diff.locator('tr[data-path="requiredAction"]');
+    await expect(asked).toContainText('Choose a new password');
+    await expect(asked).toHaveAttribute('data-class', 'write');
+    await Promise.all([
+      page.waitForURL(/[?&]done=job-started/),
+      page.getByRole('button', { name: 'Save changes' }).click(),
+    ]);
+    await page.waitForLoadState('networkidle');
+    expect(new URL(page.url()).searchParams.get('job')).toMatch(/^[0-9a-f-]{36}$/);
+    await expect(page.locator('[data-outcome]')).toContainText('every member');
+    await expect(page.locator('[data-job-state="completed"]')).toBeVisible();
+    await Promise.all([
+      page.waitForURL((url) => url.searchParams.get('done') === null),
+      page.getByRole('link', { name: 'Read the job again' }).click(),
+    ]);
+    await page.waitForLoadState('networkidle');
+    await expect(page.locator('[data-job-state="completed"]')).toBeVisible();
+
+    const violations = await policy.read();
+    expect(violations, describeViolations(violations)).toEqual([]);
+  });
+});
+
 // #683: the roles and groups screens, end to end with JavaScript on, under the console's own
 // policy, on Acme, whose groups no registered page lists: an Acme account's Groups tab offers them
 // in its picker, whose first choice is Acme's Auditors, before any group this test names. An

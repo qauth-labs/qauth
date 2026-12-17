@@ -83,6 +83,9 @@ import type {
   AdminRealmRolePatchInput,
   AdminRealmSandboxPairing,
   AdminRegisteredClient,
+  AdminRequiredActionJob,
+  AdminRequiredActionJobCreateRequestInput,
+  AdminRequiredActionNameInput,
   AdminResourceServer,
   AdminResourceServerCreateRequestInput,
   AdminResourceServerDeleteRequestInput,
@@ -121,6 +124,10 @@ import type {
   AdminUserPasskeyDeleteRequestInput,
   AdminUserPatchInput,
   AdminUserRecoveryCodesDeleteRequestInput,
+  AdminUserRequiredActionAdded,
+  AdminUserRequiredActionAddRequestInput,
+  AdminUserRequiredActionDeleteRequestInput,
+  AdminUserRequiredActionList,
   AdminUserSession,
   AdminUserSessionDeleteRequestInput,
   AdminUserSessionsRevocation,
@@ -1047,6 +1054,48 @@ export interface AdminOperations {
   'users.export': {
     request: { path: { realmId: string; userId: string } };
     data: AdminUserExport;
+    security: false;
+  };
+  /** List an account's required actions */
+  'users.requiredActions.list': {
+    request: {
+      path: { realmId: string; userId: string };
+      query?: { limit?: number; cursor?: string };
+    };
+    data: AdminUserRequiredActionList;
+    security: false;
+  };
+  /** Require an action of an account */
+  'users.requiredActions.add': {
+    request: {
+      path: { realmId: string; userId: string };
+      body: AdminUserRequiredActionAddRequestInput;
+    };
+    data: AdminUserRequiredActionAdded;
+    security: false;
+  };
+  /** Clear an account's required action */
+  'users.requiredActions.delete': {
+    request: {
+      path: { realmId: string; userId: string; action: AdminRequiredActionNameInput };
+      body?: AdminUserRequiredActionDeleteRequestInput;
+    };
+    data: undefined;
+    security: false;
+  };
+  /** Require an action of every member of a group */
+  'groups.requiredActionJobs.create': {
+    request: {
+      path: { realmId: string; groupId: string };
+      body: AdminRequiredActionJobCreateRequestInput;
+    };
+    data: AdminRequiredActionJob;
+    security: false;
+  };
+  /** Read a group's required-action job */
+  'groups.requiredActionJobs.get': {
+    request: { path: { realmId: string; groupId: string; jobId: string } };
+    data: AdminRequiredActionJob;
     security: false;
   };
   /** List the clients of a realm */
@@ -2594,6 +2643,98 @@ export const OPERATIONS = {
       realmId:
         '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$',
       userId:
+        '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$',
+    },
+    query: [],
+    headers: [],
+    bodyMediaType: undefined,
+    security: false,
+    deprecated: false,
+    success: [200],
+    empty: [],
+  },
+  'users.requiredActions.list': {
+    method: 'GET',
+    path: '/admin/v1-rc.0/realms/{realmId}/users/{userId}/required-actions',
+    pathParameters: ['realmId', 'userId'],
+    pathPatterns: {
+      realmId:
+        '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$',
+      userId:
+        '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$',
+    },
+    query: ['limit', 'cursor'],
+    headers: [],
+    bodyMediaType: undefined,
+    security: false,
+    deprecated: false,
+    success: [200],
+    empty: [],
+  },
+  'users.requiredActions.add': {
+    method: 'POST',
+    path: '/admin/v1-rc.0/realms/{realmId}/users/{userId}/required-actions',
+    pathParameters: ['realmId', 'userId'],
+    pathPatterns: {
+      realmId:
+        '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$',
+      userId:
+        '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$',
+    },
+    query: [],
+    headers: [],
+    bodyMediaType: 'application/json',
+    security: false,
+    deprecated: false,
+    success: [200],
+    empty: [],
+  },
+  'users.requiredActions.delete': {
+    method: 'DELETE',
+    path: '/admin/v1-rc.0/realms/{realmId}/users/{userId}/required-actions/{action}',
+    pathParameters: ['realmId', 'userId', 'action'],
+    pathPatterns: {
+      realmId:
+        '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$',
+      userId:
+        '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$',
+    },
+    query: [],
+    headers: [],
+    bodyMediaType: 'application/json',
+    security: false,
+    deprecated: false,
+    success: [204],
+    empty: [204],
+  },
+  'groups.requiredActionJobs.create': {
+    method: 'POST',
+    path: '/admin/v1-rc.0/realms/{realmId}/groups/{groupId}/required-action-jobs',
+    pathParameters: ['realmId', 'groupId'],
+    pathPatterns: {
+      realmId:
+        '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$',
+      groupId:
+        '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$',
+    },
+    query: [],
+    headers: [],
+    bodyMediaType: 'application/json',
+    security: false,
+    deprecated: false,
+    success: [202],
+    empty: [],
+  },
+  'groups.requiredActionJobs.get': {
+    method: 'GET',
+    path: '/admin/v1-rc.0/realms/{realmId}/groups/{groupId}/required-action-jobs/{jobId}',
+    pathParameters: ['realmId', 'groupId', 'jobId'],
+    pathPatterns: {
+      realmId:
+        '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$',
+      groupId:
+        '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$',
+      jobId:
         '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$',
     },
     query: [],
@@ -4220,6 +4361,27 @@ export function operationFunctions(call: OperationCaller) {
        */
       export: (request: AdminOperations['users.export']['request'], init?: CallInit) =>
         call('users.export', request, init),
+      requiredActions: {
+        /**
+         * List an account's required actions: `users.requiredActions.list`.
+         */
+        list: (
+          request: AdminOperations['users.requiredActions.list']['request'],
+          init?: CallInit
+        ) => call('users.requiredActions.list', request, init),
+        /**
+         * Require an action of an account: `users.requiredActions.add`.
+         */
+        add: (request: AdminOperations['users.requiredActions.add']['request'], init?: CallInit) =>
+          call('users.requiredActions.add', request, init),
+        /**
+         * Clear an account's required action: `users.requiredActions.delete`.
+         */
+        delete: (
+          request: AdminOperations['users.requiredActions.delete']['request'],
+          init?: CallInit
+        ) => call('users.requiredActions.delete', request, init),
+      },
       roles: {
         /**
          * Read what an account holds: `users.roles.list`.
@@ -4264,6 +4426,98 @@ export function operationFunctions(call: OperationCaller) {
           request: AdminOperations['idJagSubjects.imports.apply']['request'],
           init?: SecurityCallInit
         ) => call('idJagSubjects.imports.apply', request, init),
+      },
+    },
+    groups: {
+      requiredActionJobs: {
+        /**
+         * Require an action of every member of a group: `groups.requiredActionJobs.create`.
+         */
+        create: (
+          request: AdminOperations['groups.requiredActionJobs.create']['request'],
+          init?: CallInit
+        ) => call('groups.requiredActionJobs.create', request, init),
+        /**
+         * Read a group's required-action job: `groups.requiredActionJobs.get`.
+         */
+        get: (
+          request: AdminOperations['groups.requiredActionJobs.get']['request'],
+          init?: CallInit
+        ) => call('groups.requiredActionJobs.get', request, init),
+      },
+      /**
+       * List the groups of a realm: `groups.list`.
+       */
+      list: (request: AdminOperations['groups.list']['request'], init?: CallInit) =>
+        call('groups.list', request, init),
+      /**
+       * Create a group: `groups.create`.
+       *
+       * A security operation: when the API answers that it waits for a human approval, the call resolves to a `pendingApproval` result.
+       */
+      create: (request: AdminOperations['groups.create']['request'], init?: SecurityCallInit) =>
+        call('groups.create', request, init),
+      /**
+       * Read a group: `groups.get`.
+       */
+      get: (request: AdminOperations['groups.get']['request'], init?: CallInit) =>
+        call('groups.get', request, init),
+      /**
+       * Change a group: `groups.update`.
+       *
+       * A security operation: when the API answers that it waits for a human approval, the call resolves to a `pendingApproval` result.
+       */
+      update: (request: AdminOperations['groups.update']['request'], init?: SecurityCallInit) =>
+        call('groups.update', request, init),
+      /**
+       * Delete a group: `groups.delete`.
+       *
+       * A security operation: when the API answers that it waits for a human approval, the call resolves to a `pendingApproval` result.
+       */
+      delete: (request: AdminOperations['groups.delete']['request'], init?: SecurityCallInit) =>
+        call('groups.delete', request, init),
+      roles: {
+        /**
+         * Make a group carry a role: `groups.roles.assign`.
+         *
+         * A security operation: when the API answers that it waits for a human approval, the call resolves to a `pendingApproval` result.
+         */
+        assign: (
+          request: AdminOperations['groups.roles.assign']['request'],
+          init?: SecurityCallInit
+        ) => call('groups.roles.assign', request, init),
+        /**
+         * Make a group stop carrying a role: `groups.roles.remove`.
+         *
+         * A security operation: when the API answers that it waits for a human approval, the call resolves to a `pendingApproval` result.
+         */
+        remove: (
+          request: AdminOperations['groups.roles.remove']['request'],
+          init?: SecurityCallInit
+        ) => call('groups.roles.remove', request, init),
+      },
+      members: {
+        /**
+         * List the members of a group: `groups.members.list`.
+         */
+        list: (request: AdminOperations['groups.members.list']['request'], init?: CallInit) =>
+          call('groups.members.list', request, init),
+        /**
+         * Add an account to a group: `groups.members.add`.
+         *
+         * A security operation: when the API answers that it waits for a human approval, the call resolves to a `pendingApproval` result.
+         */
+        add: (request: AdminOperations['groups.members.add']['request'], init?: SecurityCallInit) =>
+          call('groups.members.add', request, init),
+        /**
+         * Take an account out of a group: `groups.members.remove`.
+         *
+         * A security operation: when the API answers that it waits for a human approval, the call resolves to a `pendingApproval` result.
+         */
+        remove: (
+          request: AdminOperations['groups.members.remove']['request'],
+          init?: SecurityCallInit
+        ) => call('groups.members.remove', request, init),
       },
     },
     clients: {
@@ -4454,82 +4708,6 @@ export function operationFunctions(call: OperationCaller) {
        */
       delete: (request: AdminOperations['roles.delete']['request'], init?: SecurityCallInit) =>
         call('roles.delete', request, init),
-    },
-    groups: {
-      /**
-       * List the groups of a realm: `groups.list`.
-       */
-      list: (request: AdminOperations['groups.list']['request'], init?: CallInit) =>
-        call('groups.list', request, init),
-      /**
-       * Create a group: `groups.create`.
-       *
-       * A security operation: when the API answers that it waits for a human approval, the call resolves to a `pendingApproval` result.
-       */
-      create: (request: AdminOperations['groups.create']['request'], init?: SecurityCallInit) =>
-        call('groups.create', request, init),
-      /**
-       * Read a group: `groups.get`.
-       */
-      get: (request: AdminOperations['groups.get']['request'], init?: CallInit) =>
-        call('groups.get', request, init),
-      /**
-       * Change a group: `groups.update`.
-       *
-       * A security operation: when the API answers that it waits for a human approval, the call resolves to a `pendingApproval` result.
-       */
-      update: (request: AdminOperations['groups.update']['request'], init?: SecurityCallInit) =>
-        call('groups.update', request, init),
-      /**
-       * Delete a group: `groups.delete`.
-       *
-       * A security operation: when the API answers that it waits for a human approval, the call resolves to a `pendingApproval` result.
-       */
-      delete: (request: AdminOperations['groups.delete']['request'], init?: SecurityCallInit) =>
-        call('groups.delete', request, init),
-      roles: {
-        /**
-         * Make a group carry a role: `groups.roles.assign`.
-         *
-         * A security operation: when the API answers that it waits for a human approval, the call resolves to a `pendingApproval` result.
-         */
-        assign: (
-          request: AdminOperations['groups.roles.assign']['request'],
-          init?: SecurityCallInit
-        ) => call('groups.roles.assign', request, init),
-        /**
-         * Make a group stop carrying a role: `groups.roles.remove`.
-         *
-         * A security operation: when the API answers that it waits for a human approval, the call resolves to a `pendingApproval` result.
-         */
-        remove: (
-          request: AdminOperations['groups.roles.remove']['request'],
-          init?: SecurityCallInit
-        ) => call('groups.roles.remove', request, init),
-      },
-      members: {
-        /**
-         * List the members of a group: `groups.members.list`.
-         */
-        list: (request: AdminOperations['groups.members.list']['request'], init?: CallInit) =>
-          call('groups.members.list', request, init),
-        /**
-         * Add an account to a group: `groups.members.add`.
-         *
-         * A security operation: when the API answers that it waits for a human approval, the call resolves to a `pendingApproval` result.
-         */
-        add: (request: AdminOperations['groups.members.add']['request'], init?: SecurityCallInit) =>
-          call('groups.members.add', request, init),
-        /**
-         * Take an account out of a group: `groups.members.remove`.
-         *
-         * A security operation: when the API answers that it waits for a human approval, the call resolves to a `pendingApproval` result.
-         */
-        remove: (
-          request: AdminOperations['groups.members.remove']['request'],
-          init?: SecurityCallInit
-        ) => call('groups.members.remove', request, init),
-      },
     },
     webhooks: {
       /**

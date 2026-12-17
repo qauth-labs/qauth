@@ -30,6 +30,7 @@ import {
   readAccountVerificationState,
   USER_OPERATION_IDS,
 } from './operations';
+import { requiredActionRoutes } from './required-action-routes';
 
 /**
  * THE ACCOUNT ROUTES OF THE ADMIN API (ADR-015 Decision 8, amended
@@ -198,6 +199,8 @@ export const userRoutes: FastifyPluginAsync = async (fastify) => {
   idJagSubjectRoutes(fastify);
   // An account's sessions, consents and linked accounts, and its export (#699).
   accountDataRoutes(fastify);
+  // An account's required actions, and a group's bulk jobs (#700).
+  requiredActionRoutes(fastify);
 };
 
 /** `users.verify`'s route (#1052). */

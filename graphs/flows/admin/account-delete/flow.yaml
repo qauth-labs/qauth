@@ -136,7 +136,7 @@ states:
     description: >-
       The account the path names, or no account: the call's answer and what it records follow from what the realm
       holds when the call is classified, and again under the lock.
-    source: apps/auth-server/src/app/admin/users/routes.ts:263
+    source: apps/auth-server/src/app/admin/users/routes.ts:266
     on:
       DELETE:
         target: checkingIfMatch
@@ -300,7 +300,7 @@ states:
   deleted:
     type: final
     title: Answer the deletion
-    source: apps/auth-server/src/app/admin/users/routes.ts:313
+    source: apps/auth-server/src/app/admin/users/routes.ts:316
     response:
       status: 204
 
@@ -310,7 +310,7 @@ states:
     description: >-
       The same answer as a deletion, so a caller that keeps the account in a retry table until QAuth confirms the
       deletion can send the call again with If-Match * and an approval of its own, and gets the same answer.
-    source: apps/auth-server/src/app/admin/users/routes.ts:313
+    source: apps/auth-server/src/app/admin/users/routes.ts:316
     response:
       status: 204
 

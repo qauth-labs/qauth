@@ -13,11 +13,14 @@ import {
   FakePasswordUpdates,
   FakePolicy,
   FakeRegistrations,
+  FakeRequiredActions,
   FakeUnclaimedAccounts,
   passwordAccount,
   recordingAudit,
 } from '../testing/fakes';
 import { createMemoryLadder } from '../testing/memory-ladder';
+import { createMemoryRecoveryCodes } from '../testing/memory-recovery-codes';
+import { createMemoryTotp } from '../testing/memory-totp';
 import { EMAIL_CODE_MAX_WRONG_ANSWERS } from './email-code';
 import {
   createSignInEngine,
@@ -507,6 +510,48 @@ describe('after the code: an existing account', () => {
     expect(done).toMatchObject({ kind: 'complete', signIn: { subject: USER, amr: ['pwd'] } });
     expect(built.addresses.calls).toEqual([{ realmId: REALM, userId: USER, identifier: ADDRESS }]);
     expect(built.directory.accounts.get(ADDRESS)).toMatchObject({ addressProved: true });
+  });
+});
+
+describe('after the code: an existing account that owes a set-up (#700)', () => {
+  /** Through the registration to the account's password: the round after it. */
+  async function throughPassword(built: Built): Promise<RoundResult> {
+    const ctx = context(built);
+    const code = await toCode(built, ctx);
+    const signIn = await built.engine.advance(kept(code), codeAnswer(built.sender.last), ctx);
+    return built.engine.advance(kept(signIn), answer('password', { password: PASSWORD }), ctx);
+  }
+
+  it('asks for the authenticator app an admin required, as any sign-in does', async () => {
+    const accounts: [string, FakeAccount][] = [
+      [ADDRESS, passwordAccount(USER, PASSWORD, { requiredActions: ['setup_mfa'] })],
+    ];
+    const clock = manualClock();
+    const directory = new FakeDirectory(new Map(accounts));
+    const built = build(accounts, {
+      accounts: directory,
+      totp: createMemoryTotp(clock),
+      recoveryCodes: createMemoryRecoveryCodes(clock.now),
+      requiredActions: new FakeRequiredActions(directory),
+    });
+
+    const result = await throughPassword(built);
+
+    expect(result).toMatchObject({
+      kind: 'step',
+      offer: { current: { step: 'totp_setup' }, alternatives: [] },
+    });
+    expect(built.registrations.created).toEqual([]);
+  });
+
+  it('never completes while a passkey it cannot serve is owed', async () => {
+    const built = build([
+      [ADDRESS, passwordAccount(USER, PASSWORD, { requiredActions: ['setup_passkey'] })],
+    ]);
+
+    const result = await throughPassword(built);
+
+    expect(result).toEqual({ kind: 'redirect', reason: 'step_not_available', transaction: null });
   });
 });
 

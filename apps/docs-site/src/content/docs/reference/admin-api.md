@@ -288,38 +288,42 @@ it.
 
 ## Accounts
 
-| Operation                                                                              | `operationId`                 | What it does                                                             |
-| -------------------------------------------------------------------------------------- | ----------------------------- | ------------------------------------------------------------------------ |
-| `GET /admin/v1-rc.0/realms/{realmId}/users`                                            | `users.list`                  | List the accounts of a realm, searched and filtered.                     |
-| `POST /admin/v1-rc.0/realms/{realmId}/users`                                           | `users.create`                | Create an account by invitation, with no password.                       |
-| `GET /admin/v1-rc.0/realms/{realmId}/users/{userId}`                                   | `users.get`                   | Read an account, its credentials, link, recovery codes, attributes.      |
-| `PATCH /admin/v1-rc.0/realms/{realmId}/users/{userId}`                                 | `users.update`                | Change an account's first and last name.                                 |
-| `POST /admin/v1-rc.0/realms/{realmId}/users/{userId}/disable`                          | `users.disable`               | Disable an account, ending its sessions, refresh tokens and codes.       |
-| `POST /admin/v1-rc.0/realms/{realmId}/users/{userId}/enable`                           | `users.enable`                | Enable a disabled account. A security operation, with an approval.       |
-| `POST /admin/v1-rc.0/realms/{realmId}/users/{userId}/verification`                     | `users.verify`                | Verify an account as the operator.                                       |
-| `DELETE /admin/v1-rc.0/realms/{realmId}/users/{userId}`                                | `users.delete`                | Delete an account.                                                       |
-| `POST /admin/v1-rc.0/realms/{realmId}/users/{userId}/links/send`                       | `users.links.send`            | Mail a set-up or reset link to the account's own contact address.        |
-| `POST /admin/v1-rc.0/realms/{realmId}/users/{userId}/links/copy`                       | `users.links.copy`            | Copy a one-time, short-lived set-up or reset link, answered once.        |
-| `PUT /admin/v1-rc.0/realms/{realmId}/users/{userId}/identifiers`                       | `users.identifiers.update`    | Change the account's email address; the old address is told.             |
-| `DELETE /admin/v1-rc.0/realms/{realmId}/users/{userId}/passkeys/{credentialId}`        | `users.passkeys.delete`       | Remove a passkey.                                                        |
-| `DELETE /admin/v1-rc.0/realms/{realmId}/users/{userId}/totp`                           | `users.totp.delete`           | Remove the authenticator app (TOTP).                                     |
-| `DELETE /admin/v1-rc.0/realms/{realmId}/users/{userId}/recovery-codes`                 | `users.recoveryCodes.delete`  | Remove the recovery codes.                                               |
-| `DELETE /admin/v1-rc.0/realms/{realmId}/users/{userId}/linked-accounts/{credentialId}` | `users.linkedAccounts.delete` | Unlink an upstream or wallet account.                                    |
-| `POST /admin/v1-rc.0/realms/{realmId}/users/{userId}/id-jag-subjects`                  | `users.idJagSubjects.create`  | Link an enterprise ID-JAG subject (issuer and `sub`) to the account.     |
-| `DELETE /admin/v1-rc.0/realms/{realmId}/users/{userId}/id-jag-subjects/{credentialId}` | `users.idJagSubjects.delete`  | Unlink an enterprise ID-JAG subject, whatever its issuer.                |
-| `GET /admin/v1-rc.0/realms/{realmId}/users/{userId}/sessions`                          | `users.sessions.list`         | List the account's live sessions, each with the clients it signed in to. |
-| `DELETE /admin/v1-rc.0/realms/{realmId}/users/{userId}/sessions/{sessionId}`           | `users.sessions.delete`       | End one session; each client it signed in to gets a back-channel logout. |
-| `POST /admin/v1-rc.0/realms/{realmId}/users/{userId}/sessions/revoke-all`              | `users.sessions.revokeAll`    | Sign the account out everywhere. A security operation, with an approval. |
-| `GET /admin/v1-rc.0/realms/{realmId}/users/{userId}/consents`                          | `users.consents.list`         | List the account's consents, each with its client and scopes.            |
-| `DELETE /admin/v1-rc.0/realms/{realmId}/users/{userId}/consents/{consentId}`           | `users.consents.delete`       | Revoke one consent and the client's refresh tokens for the account.      |
-| `GET /admin/v1-rc.0/realms/{realmId}/users/{userId}/linked-accounts`                   | `users.linkedAccounts.list`   | List the account's linked upstream and wallet accounts.                  |
-| `GET /admin/v1-rc.0/realms/{realmId}/users/{userId}/export`                            | `users.export`                | Export the account's data as JSON, with no secret.                       |
-| `POST /admin/v1-rc.0/realms/{realmId}/id-jag-subjects/imports`                         | `idJagSubjects.imports.plan`  | Plan many enterprise subject links as one diff (a dry run).              |
-| `POST /admin/v1-rc.0/realms/{realmId}/id-jag-subjects/imports/apply`                   | `idJagSubjects.imports.apply` | Make the links of a plan, under one approval of the whole diff.          |
+| Operation                                                                              | `operationId`                  | What it does                                                             |
+| -------------------------------------------------------------------------------------- | ------------------------------ | ------------------------------------------------------------------------ |
+| `GET /admin/v1-rc.0/realms/{realmId}/users`                                            | `users.list`                   | List the accounts of a realm, searched and filtered.                     |
+| `POST /admin/v1-rc.0/realms/{realmId}/users`                                           | `users.create`                 | Create an account by invitation, with no password.                       |
+| `GET /admin/v1-rc.0/realms/{realmId}/users/{userId}`                                   | `users.get`                    | Read an account, its credentials, link, recovery codes, attributes.      |
+| `PATCH /admin/v1-rc.0/realms/{realmId}/users/{userId}`                                 | `users.update`                 | Change an account's first and last name.                                 |
+| `POST /admin/v1-rc.0/realms/{realmId}/users/{userId}/disable`                          | `users.disable`                | Disable an account, ending its sessions, refresh tokens and codes.       |
+| `POST /admin/v1-rc.0/realms/{realmId}/users/{userId}/enable`                           | `users.enable`                 | Enable a disabled account. A security operation, with an approval.       |
+| `POST /admin/v1-rc.0/realms/{realmId}/users/{userId}/verification`                     | `users.verify`                 | Verify an account as the operator.                                       |
+| `DELETE /admin/v1-rc.0/realms/{realmId}/users/{userId}`                                | `users.delete`                 | Delete an account.                                                       |
+| `POST /admin/v1-rc.0/realms/{realmId}/users/{userId}/links/send`                       | `users.links.send`             | Mail a set-up or reset link to the account's own contact address.        |
+| `POST /admin/v1-rc.0/realms/{realmId}/users/{userId}/links/copy`                       | `users.links.copy`             | Copy a one-time, short-lived set-up or reset link, answered once.        |
+| `PUT /admin/v1-rc.0/realms/{realmId}/users/{userId}/identifiers`                       | `users.identifiers.update`     | Change the account's email address; the old address is told.             |
+| `DELETE /admin/v1-rc.0/realms/{realmId}/users/{userId}/passkeys/{credentialId}`        | `users.passkeys.delete`        | Remove a passkey.                                                        |
+| `DELETE /admin/v1-rc.0/realms/{realmId}/users/{userId}/totp`                           | `users.totp.delete`            | Remove the authenticator app (TOTP).                                     |
+| `DELETE /admin/v1-rc.0/realms/{realmId}/users/{userId}/recovery-codes`                 | `users.recoveryCodes.delete`   | Remove the recovery codes.                                               |
+| `DELETE /admin/v1-rc.0/realms/{realmId}/users/{userId}/linked-accounts/{credentialId}` | `users.linkedAccounts.delete`  | Unlink an upstream or wallet account.                                    |
+| `POST /admin/v1-rc.0/realms/{realmId}/users/{userId}/id-jag-subjects`                  | `users.idJagSubjects.create`   | Link an enterprise ID-JAG subject (issuer and `sub`) to the account.     |
+| `DELETE /admin/v1-rc.0/realms/{realmId}/users/{userId}/id-jag-subjects/{credentialId}` | `users.idJagSubjects.delete`   | Unlink an enterprise ID-JAG subject, whatever its issuer.                |
+| `GET /admin/v1-rc.0/realms/{realmId}/users/{userId}/sessions`                          | `users.sessions.list`          | List the account's live sessions, each with the clients it signed in to. |
+| `DELETE /admin/v1-rc.0/realms/{realmId}/users/{userId}/sessions/{sessionId}`           | `users.sessions.delete`        | End one session; each client it signed in to gets a back-channel logout. |
+| `POST /admin/v1-rc.0/realms/{realmId}/users/{userId}/sessions/revoke-all`              | `users.sessions.revokeAll`     | Sign the account out everywhere. A security operation, with an approval. |
+| `GET /admin/v1-rc.0/realms/{realmId}/users/{userId}/consents`                          | `users.consents.list`          | List the account's consents, each with its client and scopes.            |
+| `DELETE /admin/v1-rc.0/realms/{realmId}/users/{userId}/consents/{consentId}`           | `users.consents.delete`        | Revoke one consent and the client's refresh tokens for the account.      |
+| `GET /admin/v1-rc.0/realms/{realmId}/users/{userId}/linked-accounts`                   | `users.linkedAccounts.list`    | List the account's linked upstream and wallet accounts.                  |
+| `GET /admin/v1-rc.0/realms/{realmId}/users/{userId}/export`                            | `users.export`                 | Export the account's data as JSON, with no secret.                       |
+| `GET /admin/v1-rc.0/realms/{realmId}/users/{userId}/required-actions`                  | `users.requiredActions.list`   | List what the account must do at its next sign-in.                       |
+| `POST /admin/v1-rc.0/realms/{realmId}/users/{userId}/required-actions`                 | `users.requiredActions.add`    | Require an action of the account at its next sign-in.                    |
+| `DELETE /admin/v1-rc.0/realms/{realmId}/users/{userId}/required-actions/{action}`      | `users.requiredActions.delete` | Clear an action an admin required.                                       |
+| `POST /admin/v1-rc.0/realms/{realmId}/id-jag-subjects/imports`                         | `idJagSubjects.imports.plan`   | Plan many enterprise subject links as one diff (a dry run).              |
+| `POST /admin/v1-rc.0/realms/{realmId}/id-jag-subjects/imports/apply`                   | `idJagSubjects.imports.apply`  | Make the links of a plan, under one approval of the whole diff.          |
 
-Reading, listing an account's sessions, consents and linked accounts, exporting its data, and
-planning an import of enterprise subjects need `users.read`; creating, editing, disabling, sending
-a link, ending one session and revoking one consent need `users.write`; enabling, verifying,
+Reading, listing an account's sessions, consents, linked accounts and required actions, exporting
+its data, and planning an import of enterprise subjects need `users.read`; creating, editing,
+disabling, sending a link, ending one session, revoking one consent, and requiring or clearing an
+action need `users.write`; enabling, verifying,
 copying a link, changing the address, every removal, every link or unlink of an enterprise subject
 and signing an account out everywhere need `users.security` and an approval. No admin sets a password, and no account is matched, merged or looked up by an
 address. [Accounts](/operate/accounts/) explains each one.
@@ -347,6 +351,19 @@ rules: what the server verified first, its declared name only as declared. The e
 (no password hash, one-time password secret, key or recovery code), its consents and its linked
 accounts.
 
+**Required actions** (#700). An admin requires of an account what it must do at its next sign-in:
+choose a new password (`update_password`), set up an authenticator app (`setup_mfa`) or register a
+passkey (`setup_passkey`). The sign-in asks for it after every factor the account's sign-in needs
+and the verification of its address, and before the offer of a passkey; a person with no usable
+second factor still sets one up, and is never asked for a code. An account that holds a usable
+authenticator app or a passkey has done `setup_mfa`, one that holds a passkey has done
+`setup_passkey`, and the sign-in clears either; an action leaves the list once the person has done
+it. A required action adds a duty and takes no protection away, so it is a write. Requiring it
+again keeps the first request. `complete_profile` is refused (409) until a realm has a user profile
+schema, and `setup_passkey` while the server signs in with no passkey (`WEBAUTHN_ENABLED` off). An `update_password` the person asked for, reporting a sign-in that was not theirs, is
+cleared only by a new password (409). An account that holds an admin grant, or a service account's,
+is refused (409). For every member of a group at once, see `groups.requiredActionJobs.create`.
+
 The one link an admin makes is an **enterprise ID-JAG subject**'s (ADR-011 gate 14): the issuer and
 `sub` of an ID-JAG that the `jwt-bearer` grant redeems for a token whose subject is the account. The
 issuer must be one `ID_JAG_TRUSTED_ISSUERS` lists, and a subject maps to one account at most. Many
@@ -357,26 +374,28 @@ unlink ends a session.
 
 ## Roles and groups
 
-| Operation                                                                  | `operationId`           | What it does                                                    |
-| -------------------------------------------------------------------------- | ----------------------- | --------------------------------------------------------------- |
-| `GET /admin/v1-rc.0/realms/{realmId}/roles`                                | `roles.list`            | List the roles of a realm, realm roles and client roles.        |
-| `POST /admin/v1-rc.0/realms/{realmId}/roles`                               | `roles.create`          | Create a realm role, or a client role with `client_id`.         |
-| `GET /admin/v1-rc.0/realms/{realmId}/roles/{roleId}`                       | `roles.get`             | Read a role.                                                    |
-| `PATCH /admin/v1-rc.0/realms/{realmId}/roles/{roleId}`                     | `roles.update`          | Rename a role or change its description.                        |
-| `DELETE /admin/v1-rc.0/realms/{realmId}/roles/{roleId}`                    | `roles.delete`          | Delete a role and every assignment of it.                       |
-| `GET /admin/v1-rc.0/realms/{realmId}/users/{userId}/roles`                 | `users.roles.list`      | Read an account's groups and every role it holds.               |
-| `PUT /admin/v1-rc.0/realms/{realmId}/users/{userId}/roles/{roleId}`        | `users.roles.assign`    | Give an account a role.                                         |
-| `DELETE /admin/v1-rc.0/realms/{realmId}/users/{userId}/roles/{roleId}`     | `users.roles.remove`    | Take a role from an account.                                    |
-| `GET /admin/v1-rc.0/realms/{realmId}/groups`                               | `groups.list`           | List the groups of a realm.                                     |
-| `POST /admin/v1-rc.0/realms/{realmId}/groups`                              | `groups.create`         | Create a group.                                                 |
-| `GET /admin/v1-rc.0/realms/{realmId}/groups/{groupId}`                     | `groups.get`            | Read a group and the roles it carries.                          |
-| `PATCH /admin/v1-rc.0/realms/{realmId}/groups/{groupId}`                   | `groups.update`         | Change a group's name, description, attributes or default flag. |
-| `DELETE /admin/v1-rc.0/realms/{realmId}/groups/{groupId}`                  | `groups.delete`         | Delete a group and its memberships.                             |
-| `PUT /admin/v1-rc.0/realms/{realmId}/groups/{groupId}/roles/{roleId}`      | `groups.roles.assign`   | Make a group carry a role.                                      |
-| `DELETE /admin/v1-rc.0/realms/{realmId}/groups/{groupId}/roles/{roleId}`   | `groups.roles.remove`   | Make a group stop carrying a role.                              |
-| `GET /admin/v1-rc.0/realms/{realmId}/groups/{groupId}/members`             | `groups.members.list`   | List a group's accounts.                                        |
-| `PUT /admin/v1-rc.0/realms/{realmId}/groups/{groupId}/members/{userId}`    | `groups.members.add`    | Add an account to a group.                                      |
-| `DELETE /admin/v1-rc.0/realms/{realmId}/groups/{groupId}/members/{userId}` | `groups.members.remove` | Take an account out of a group.                                 |
+| Operation                                                                           | `operationId`                      | What it does                                                    |
+| ----------------------------------------------------------------------------------- | ---------------------------------- | --------------------------------------------------------------- |
+| `GET /admin/v1-rc.0/realms/{realmId}/roles`                                         | `roles.list`                       | List the roles of a realm, realm roles and client roles.        |
+| `POST /admin/v1-rc.0/realms/{realmId}/roles`                                        | `roles.create`                     | Create a realm role, or a client role with `client_id`.         |
+| `GET /admin/v1-rc.0/realms/{realmId}/roles/{roleId}`                                | `roles.get`                        | Read a role.                                                    |
+| `PATCH /admin/v1-rc.0/realms/{realmId}/roles/{roleId}`                              | `roles.update`                     | Rename a role or change its description.                        |
+| `DELETE /admin/v1-rc.0/realms/{realmId}/roles/{roleId}`                             | `roles.delete`                     | Delete a role and every assignment of it.                       |
+| `GET /admin/v1-rc.0/realms/{realmId}/users/{userId}/roles`                          | `users.roles.list`                 | Read an account's groups and every role it holds.               |
+| `PUT /admin/v1-rc.0/realms/{realmId}/users/{userId}/roles/{roleId}`                 | `users.roles.assign`               | Give an account a role.                                         |
+| `DELETE /admin/v1-rc.0/realms/{realmId}/users/{userId}/roles/{roleId}`              | `users.roles.remove`               | Take a role from an account.                                    |
+| `GET /admin/v1-rc.0/realms/{realmId}/groups`                                        | `groups.list`                      | List the groups of a realm.                                     |
+| `POST /admin/v1-rc.0/realms/{realmId}/groups`                                       | `groups.create`                    | Create a group.                                                 |
+| `GET /admin/v1-rc.0/realms/{realmId}/groups/{groupId}`                              | `groups.get`                       | Read a group and the roles it carries.                          |
+| `PATCH /admin/v1-rc.0/realms/{realmId}/groups/{groupId}`                            | `groups.update`                    | Change a group's name, description, attributes or default flag. |
+| `DELETE /admin/v1-rc.0/realms/{realmId}/groups/{groupId}`                           | `groups.delete`                    | Delete a group and its memberships.                             |
+| `PUT /admin/v1-rc.0/realms/{realmId}/groups/{groupId}/roles/{roleId}`               | `groups.roles.assign`              | Make a group carry a role.                                      |
+| `DELETE /admin/v1-rc.0/realms/{realmId}/groups/{groupId}/roles/{roleId}`            | `groups.roles.remove`              | Make a group stop carrying a role.                              |
+| `GET /admin/v1-rc.0/realms/{realmId}/groups/{groupId}/members`                      | `groups.members.list`              | List a group's accounts.                                        |
+| `PUT /admin/v1-rc.0/realms/{realmId}/groups/{groupId}/members/{userId}`             | `groups.members.add`               | Add an account to a group.                                      |
+| `DELETE /admin/v1-rc.0/realms/{realmId}/groups/{groupId}/members/{userId}`          | `groups.members.remove`            | Take an account out of a group.                                 |
+| `POST /admin/v1-rc.0/realms/{realmId}/groups/{groupId}/required-action-jobs`        | `groups.requiredActionJobs.create` | Require an action of every member of a group, as a job.         |
+| `GET /admin/v1-rc.0/realms/{realmId}/groups/{groupId}/required-action-jobs/{jobId}` | `groups.requiredActionJobs.get`    | Read a job's progress and its result.                           |
 
 A role is a **realm role** or a **client role**, which names the `client_id` of
 a client of the realm; deleting the client deletes its roles. A realm role's
@@ -398,6 +417,19 @@ role and a group take `If-Match` with their `ETag`; an assignment or a
 membership takes the version of the state it changes, or `*`, and a `PUT` or
 `DELETE` that finds it done already answers `changed: false`. A client role is
 given only within its own realm, so a role of another realm's client is 404.
+
+A **required-action job** (#700) requires an action of every member of a group
+at the next sign-in. It needs `users.write` and `groups.read`, and it is a
+write: it adds a duty and takes no protection away. The call answers 202 with
+the job; the job reads the members in batches after it and asks the action of
+each who does not owe it yet. A member who owes it already keeps the first
+request, and a service account's account or one that holds an admin grant is
+skipped. `groups.requiredActionJobs.get` reads how many members it read, asked,
+found owing already and skipped, and whether it runs, completed or failed. Run
+again, a job adds nothing it added; asked while the same job runs, the call
+answers that job. A job no batch moved for a minute stopped with its process,
+and the next call takes it over from where it stopped. A group of another realm
+is 404.
 
 `users.roles.list` answers the account's groups and every role it holds,
 directly or through a group, once each: the read a mapper builds role and group

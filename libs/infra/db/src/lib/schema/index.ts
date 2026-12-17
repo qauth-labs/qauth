@@ -16,6 +16,7 @@ export * from './keys';
 export * from './oid4vp';
 export * from './protected-resources';
 export * from './realm-secrets';
+export * from './required-action-jobs';
 export * from './roles';
 export * from './service-accounts';
 export * from './sessions';

@@ -735,7 +735,53 @@ describe('the account routes in the admin OpenAPI document (#1052)', () => {
         '/admin/v1-rc.0/realms/{realmId}/users/{userId}/consents/{consentId}',
         '/admin/v1-rc.0/realms/{realmId}/users/{userId}/linked-accounts',
         '/admin/v1-rc.0/realms/{realmId}/users/{userId}/export',
+        // An account's required actions, and a group's bulk jobs (#700).
+        '/admin/v1-rc.0/realms/{realmId}/users/{userId}/required-actions',
+        '/admin/v1-rc.0/realms/{realmId}/users/{userId}/required-actions/{action}',
+        '/admin/v1-rc.0/realms/{realmId}/groups/{groupId}/required-action-jobs',
+        '/admin/v1-rc.0/realms/{realmId}/groups/{groupId}/required-action-jobs/{jobId}',
       ]);
+      expect(
+        Object.fromEntries(
+          [
+            ['/users/{userId}/required-actions', 'get'],
+            ['/users/{userId}/required-actions', 'post'],
+            ['/users/{userId}/required-actions/{action}', 'delete'],
+            ['/groups/{groupId}/required-action-jobs', 'post'],
+            ['/groups/{groupId}/required-action-jobs/{jobId}', 'get'],
+          ].map(([path, method]) => {
+            const operation = document.paths[`/admin/v1-rc.0/realms/{realmId}${path}`]?.[method];
+            return [
+              `${method} ${path}`,
+              [
+                operation?.['operationId'],
+                operation?.['x-qauth-class'],
+                operation?.['x-qauth-effects'],
+              ],
+            ];
+          })
+        ),
+        // No effect: a required action adds a duty and takes no protection away (#700).
+        'the operations on required actions'
+      ).toEqual({
+        'get /users/{userId}/required-actions': ['users.requiredActions.list', 'read', undefined],
+        'post /users/{userId}/required-actions': ['users.requiredActions.add', 'write', undefined],
+        'delete /users/{userId}/required-actions/{action}': [
+          'users.requiredActions.delete',
+          'write',
+          undefined,
+        ],
+        'post /groups/{groupId}/required-action-jobs': [
+          'groups.requiredActionJobs.create',
+          'write',
+          undefined,
+        ],
+        'get /groups/{groupId}/required-action-jobs/{jobId}': [
+          'groups.requiredActionJobs.get',
+          'read',
+          undefined,
+        ],
+      });
       for (const [path, method, operationId] of [
         [
           '/admin/v1-rc.0/realms/{realmId}/users/{userId}/id-jag-subjects',
@@ -881,7 +927,7 @@ describe('the account routes in the admin OpenAPI document (#1052)', () => {
       });
       const report = checkApiConventions(document, { operations: OPERATION_REGISTRY });
       expect(report.violations).toEqual([]);
-      expect(report.checkedOperations).toBe(26);
+      expect(report.checkedOperations).toBe(31);
     } finally {
       await app.close();
     }

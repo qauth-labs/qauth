@@ -112,8 +112,11 @@ export interface SignInCandidate {
 /**
  * What an account may owe before its next sign-in completes (#635, the
  * `user_required_actions` table): a new password, a second factor, a passkey,
- * its profile. The engine acts on `update_password`; the others are the steps
- * of PRO-28 and PRO-29.
+ * its profile. The engine acts on `update_password` (the forced update, #635),
+ * `setup_mfa` (the TOTP set-up, #653) and `setup_passkey` (a passkey
+ * registration with no skip, #651), each after every factor the sign-in needs
+ * (#700). `complete_profile` waits for the realm's profile schema (#697): no
+ * admin can ask for it yet, and the engine asks nothing for it.
  */
 export const REQUIRED_ACTIONS = [
   'update_password',
@@ -130,6 +133,25 @@ export type RequiredAction = (typeof REQUIRED_ACTIONS)[number];
  */
 export const REQUIRED_ACTION_SOURCES = ['admin', 'user_report'] as const;
 export type RequiredActionSource = (typeof REQUIRED_ACTION_SOURCES)[number];
+
+/** The required actions the engine clears once the account has met them (#700). */
+export type MeetableRequiredAction = Extract<RequiredAction, 'setup_mfa' | 'setup_passkey'>;
+
+/**
+ * Where the engine clears a required action the account has met (#700):
+ * `setup_mfa` once it holds a usable authenticator app or a passkey,
+ * `setup_passkey` once it holds a passkey, whether this sign-in bound it or
+ * the account held it already. Clearing an action the account no longer
+ * holds is no error. The forced update clears `update_password` itself, in
+ * the transaction that replaces the password (`PasswordUpdates.replace`).
+ */
+export interface RequiredActionStore {
+  clear(input: {
+    readonly realmId: string;
+    readonly userId: string;
+    readonly action: MeetableRequiredAction;
+  }): Promise<void>;
+}
 
 /** What rule 8 needs of the account a factor proved: read only after the proof. */
 export interface SignInAccount {

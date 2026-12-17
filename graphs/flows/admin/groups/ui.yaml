@@ -237,7 +237,7 @@ nodes:
         groupNotFound,
       ]
     frame: never
-    source: apps/admin-console/src/routes/_signed-in/groups_.$groupId.tsx:72
+    source: apps/admin-console/src/routes/_signed-in/groups_.$groupId.tsx:79
   # The way back to the list.
   backLink:
     type: action
@@ -262,20 +262,20 @@ nodes:
         memberRemoved,
         groupNotFound,
       ]
-    source: apps/admin-console/src/routes/_signed-in/groups_.$groupId.tsx:74
+    source: apps/admin-console/src/routes/_signed-in/groups_.$groupId.tsx:81
   notFoundHeading:
     type: text
     component: Heading
     role: heading
     text: { key: Groups.notFoundHeading }
     in: [groupNotFound]
-    source: apps/admin-console/src/routes/_signed-in/groups_.$groupId.tsx:82
+    source: apps/admin-console/src/routes/_signed-in/groups_.$groupId.tsx:89
   notFoundBody:
     type: text
     component: Text
     text: { key: Groups.notFoundBody, params: { realm: realm } }
     in: [groupNotFound]
-    source: apps/admin-console/src/routes/_signed-in/groups_.$groupId.tsx:83
+    source: apps/admin-console/src/routes/_signed-in/groups_.$groupId.tsx:90
   groupHeading:
     type: text
     component: Heading
@@ -296,7 +296,7 @@ nodes:
         memberAdded,
         memberRemoved,
       ]
-    source: apps/admin-console/src/routes/_signed-in/groups_.$groupId.tsx:270
+    source: apps/admin-console/src/routes/_signed-in/groups_.$groupId.tsx:297
   # What the change before this page load did: a success alert that takes the focus.
   doneNotice:
     type: status
@@ -316,7 +316,7 @@ nodes:
           ],
       }
     in: [created, updated, roleAdded, roleRemoved, memberAdded, memberRemoved]
-    source: apps/admin-console/src/routes/_signed-in/groups_.$groupId.tsx:273
+    source: apps/admin-console/src/routes/_signed-in/groups_.$groupId.tsx:300
   # The page holds no version of the group: its settings and deletion change nothing.
   staleNotice:
     type: alert
@@ -326,7 +326,7 @@ nodes:
     text: { key: Groups.stale }
     when: "version == 'none'"
     in: [groupShown]
-    source: apps/admin-console/src/routes/_signed-in/groups_.$groupId.tsx:279
+    source: apps/admin-console/src/routes/_signed-in/groups_.$groupId.tsx:306
   # The group changed since the page loaded (412): the review closed, and the page says so.
   movedNotice:
     type: alert
@@ -335,7 +335,7 @@ nodes:
     tone: warning
     text: { key: Groups.moved }
     in: [groupMoved]
-    source: apps/admin-console/src/routes/_signed-in/groups_.$groupId.tsx:276
+    source: apps/admin-console/src/routes/_signed-in/groups_.$groupId.tsx:303
   reloadLink:
     type: action
     component: LinkButton
@@ -344,7 +344,7 @@ nodes:
     text: { key: Groups.reload }
     emits: RELOAD
     in: [groupMoved]
-    source: apps/admin-console/src/routes/_signed-in/groups_.$groupId.tsx:276
+    source: apps/admin-console/src/routes/_signed-in/groups_.$groupId.tsx:303
   detailsHeading:
     type: text
     component: Heading
@@ -365,7 +365,7 @@ nodes:
         memberAdded,
         memberRemoved,
       ]
-    source: apps/admin-console/src/routes/_signed-in/groups_.$groupId.tsx:297
+    source: apps/admin-console/src/routes/_signed-in/groups_.$groupId.tsx:331
 
   # The roles it carries. Each change is disabled while a review is open.
   rolesHeading:
@@ -388,14 +388,14 @@ nodes:
         memberAdded,
         memberRemoved,
       ]
-    source: apps/admin-console/src/routes/_signed-in/groups_.$groupId.tsx:337
+    source: apps/admin-console/src/routes/_signed-in/groups_.$groupId.tsx:371
   rolesNone:
     type: text
     component: Text
     text: { key: Groups.rolesNone }
     when: "carried == 'none'"
     in: [groupShown, confirmingDelete, reviewing, steppingUp, notMade, groupMoved]
-    source: apps/admin-console/src/routes/_signed-in/groups_.$groupId.tsx:341
+    source: apps/admin-console/src/routes/_signed-in/groups_.$groupId.tsx:375
   carriedRoleLink:
     type: action
     component: LinkButton
@@ -405,7 +405,7 @@ nodes:
     emits: NAVIGATE
     when: carriesRole
     in: [groupShown, confirmingDelete, reviewing, steppingUp, notMade, groupMoved]
-    source: apps/admin-console/src/routes/_signed-in/groups_.$groupId.tsx:350
+    source: apps/admin-console/src/routes/_signed-in/groups_.$groupId.tsx:384
   stopCarryingButton:
     type: action
     component: Button
@@ -416,7 +416,7 @@ nodes:
     when: carriesRole
     in: [groupShown, confirmingDelete, reviewing, steppingUp, notMade, groupMoved]
     disabledIn: [reviewing, steppingUp, notMade]
-    source: apps/admin-console/src/routes/_signed-in/groups_.$groupId.tsx:356
+    source: apps/admin-console/src/routes/_signed-in/groups_.$groupId.tsx:390
   # Why no role is offered: the roles could not be read, the realm has none, or the group carries every one.
   rolesOfferNone:
     type: text
@@ -424,7 +424,7 @@ nodes:
     text: { oneOf: [Groups.rolesUnreadable, Groups.rolesRealmNone, Groups.rolesAllCarried] }
     when: "offered == 'none'"
     in: [groupShown, confirmingDelete, reviewing, steppingUp, notMade, groupMoved]
-    source: apps/admin-console/src/routes/_signed-in/groups_.$groupId.tsx:369
+    source: apps/admin-console/src/routes/_signed-in/groups_.$groupId.tsx:403
   addRoleSelect:
     type: field
     component: Select
@@ -433,7 +433,7 @@ nodes:
     value: { key: Groups.roleName, params: { role: role } }
     when: rolesOffered
     in: [groupShown, confirmingDelete, reviewing, steppingUp, notMade, groupMoved]
-    source: apps/admin-console/src/routes/_signed-in/groups_.$groupId.tsx:376
+    source: apps/admin-console/src/routes/_signed-in/groups_.$groupId.tsx:410
   addRoleButton:
     type: action
     component: Button
@@ -468,14 +468,14 @@ nodes:
         memberAdded,
         memberRemoved,
       ]
-    source: apps/admin-console/src/routes/_signed-in/groups_.$groupId.tsx:448
+    source: apps/admin-console/src/routes/_signed-in/groups_.$groupId.tsx:491
   membersNone:
     type: text
     component: Text
     text: { oneOf: [Groups.membersUnreadable, Groups.membersNone] }
     when: "members == 'none'"
     in: [groupShown, confirmingDelete, reviewing, steppingUp, notMade, groupMoved]
-    source: apps/admin-console/src/routes/_signed-in/groups_.$groupId.tsx:450
+    source: apps/admin-console/src/routes/_signed-in/groups_.$groupId.tsx:493
   # A member's name: its account's page, on the Groups tab.
   memberLink:
     type: action
@@ -486,14 +486,14 @@ nodes:
     emits: NAVIGATE
     when: hasMembers
     in: [groupShown, confirmingDelete, reviewing, steppingUp, notMade, groupMoved]
-    source: apps/admin-console/src/routes/_signed-in/groups_.$groupId.tsx:470
+    source: apps/admin-console/src/routes/_signed-in/groups_.$groupId.tsx:513
   memberAddedAt:
     type: text
     component: Text
     text: { key: Groups.memberAddedAt, params: { time: time } }
     when: hasMembers
     in: [groupShown, confirmingDelete, reviewing, steppingUp, notMade, groupMoved]
-    source: apps/admin-console/src/routes/_signed-in/groups_.$groupId.tsx:476
+    source: apps/admin-console/src/routes/_signed-in/groups_.$groupId.tsx:519
   takeOutButton:
     type: action
     component: Button
@@ -504,7 +504,7 @@ nodes:
     when: hasMembers
     in: [groupShown, confirmingDelete, reviewing, steppingUp, notMade, groupMoved]
     disabledIn: [reviewing, steppingUp, notMade]
-    source: apps/admin-console/src/routes/_signed-in/groups_.$groupId.tsx:479
+    source: apps/admin-console/src/routes/_signed-in/groups_.$groupId.tsx:522
 
   # The member picker: a GET form to the page, and the accounts it found.
   pickerHeading:
@@ -527,7 +527,7 @@ nodes:
         memberAdded,
         memberRemoved,
       ]
-    source: apps/admin-console/src/routes/_signed-in/groups_.$groupId.tsx:524
+    source: apps/admin-console/src/routes/_signed-in/groups_.$groupId.tsx:567
   searchField:
     type: field
     component: TextField
@@ -535,7 +535,7 @@ nodes:
     text: { key: Groups.pickerQuery }
     value: { literal: '' }
     in: [groupShown, confirmingDelete, reviewing, steppingUp, notMade, groupMoved]
-    source: apps/admin-console/src/routes/_signed-in/groups_.$groupId.tsx:538
+    source: apps/admin-console/src/routes/_signed-in/groups_.$groupId.tsx:581
   searchButton:
     type: action
     component: Button
@@ -545,7 +545,7 @@ nodes:
     emits: SEARCH
     in: [groupShown, confirmingDelete, reviewing, steppingUp, notMade, groupMoved]
     disabledIn: [reviewing, steppingUp, notMade]
-    source: apps/admin-console/src/routes/_signed-in/groups_.$groupId.tsx:555
+    source: apps/admin-console/src/routes/_signed-in/groups_.$groupId.tsx:598
   # The search failed: no account is shown, and none is said to match.
   searchFailed:
     type: text
@@ -553,21 +553,21 @@ nodes:
     text: { key: Groups.pickerFailed }
     when: "search == 'failed'"
     in: [groupShown, confirmingDelete, reviewing, steppingUp, notMade, groupMoved]
-    source: apps/admin-console/src/routes/_signed-in/groups_.$groupId.tsx:561
+    source: apps/admin-console/src/routes/_signed-in/groups_.$groupId.tsx:604
   noMatch:
     type: text
     component: Text
     text: { key: Groups.pickerNone, params: { phrase: phrase } }
     when: "search == 'noMatch'"
     in: [groupShown, confirmingDelete, reviewing, steppingUp, notMade, groupMoved]
-    source: apps/admin-console/src/routes/_signed-in/groups_.$groupId.tsx:563
+    source: apps/admin-console/src/routes/_signed-in/groups_.$groupId.tsx:606
   alreadyMember:
     type: text
     component: Text
     text: { key: Groups.pickerMember }
     when: "search == 'onlyMembers'"
     in: [groupShown, confirmingDelete, reviewing, steppingUp, notMade, groupMoved]
-    source: apps/admin-console/src/routes/_signed-in/groups_.$groupId.tsx:578
+    source: apps/admin-console/src/routes/_signed-in/groups_.$groupId.tsx:621
   addMemberButton:
     type: action
     component: Button
@@ -578,7 +578,7 @@ nodes:
     when: accountFound
     in: [groupShown, confirmingDelete, reviewing, steppingUp, notMade, groupMoved]
     disabledIn: [reviewing, steppingUp, notMade]
-    source: apps/admin-console/src/routes/_signed-in/groups_.$groupId.tsx:581
+    source: apps/admin-console/src/routes/_signed-in/groups_.$groupId.tsx:624
 
   # The form of the group's settings: disabled while a review is open, and while the page holds no current version.
   updateHeading:
@@ -655,13 +655,13 @@ nodes:
     role: heading
     text: { key: Groups.deleteHeading }
     in: [groupShown, confirmingDelete, reviewing, steppingUp, notMade, groupMoved]
-    source: apps/admin-console/src/routes/_signed-in/groups_.$groupId.tsx:395
+    source: apps/admin-console/src/routes/_signed-in/groups_.$groupId.tsx:438
   deleteBody:
     type: text
     component: Text
     text: { key: Groups.deleteBody }
     in: [groupShown, confirmingDelete, reviewing, steppingUp, notMade, groupMoved]
-    source: apps/admin-console/src/routes/_signed-in/groups_.$groupId.tsx:397
+    source: apps/admin-console/src/routes/_signed-in/groups_.$groupId.tsx:440
   deleteButton:
     type: action
     component: Button
@@ -674,7 +674,7 @@ nodes:
     in: [groupShown, confirmingDelete, reviewing, steppingUp, notMade, groupMoved]
     disabledIn: [reviewing, steppingUp, notMade, groupMoved]
     disabledWhen: "version == 'none'"
-    source: apps/admin-console/src/routes/_signed-in/groups_.$groupId.tsx:399
+    source: apps/admin-console/src/routes/_signed-in/groups_.$groupId.tsx:442
 
   # The typed confirmation.
   confirmDialog:
@@ -691,13 +691,13 @@ nodes:
     role: heading
     text: { key: Groups.confirmTitle, params: { group: group } }
     in: [confirmingDelete]
-    source: apps/admin-console/src/routes/_signed-in/groups_.$groupId.tsx:411
+    source: apps/admin-console/src/routes/_signed-in/groups_.$groupId.tsx:454
   confirmBody:
     type: text
     component: Text
     text: { key: Groups.deleteBody }
     in: [confirmingDelete]
-    source: apps/admin-console/src/routes/_signed-in/groups_.$groupId.tsx:417
+    source: apps/admin-console/src/routes/_signed-in/groups_.$groupId.tsx:460
   phraseField:
     type: field
     component: TextField
@@ -766,7 +766,7 @@ nodes:
           ],
       }
     in: [reviewing, steppingUp, notMade]
-    source: apps/admin-console/src/routes/_signed-in/groups_.$groupId.tsx:291
+    source: apps/admin-console/src/routes/_signed-in/groups_.$groupId.tsx:318
 
   # What both reviews share: the diff and its two buttons.
   changesTable:

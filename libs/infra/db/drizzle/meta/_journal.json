@@ -743,6 +743,13 @@
       "when": 1797383228861,
       "tag": "0105_id_jag_subject_links",
       "breakpoints": true
+    },
+    {
+      "idx": 106,
+      "version": "7",
+      "when": 1797466465381,
+      "tag": "0106_required_action_jobs",
+      "breakpoints": true
     }
   ]
 }

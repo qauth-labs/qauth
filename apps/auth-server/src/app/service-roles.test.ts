@@ -163,6 +163,9 @@ describe('what each role loads (the boot-time list)', () => {
       'userCredentials',
       // The read of an account shows its attributes (#1322).
       'userAttributes',
+      // An account's required actions, listed, added and cleared, and the
+      // bulk jobs over a group's members (#700).
+      'userRequiredActions',
       // The read of an account shows its recovery codes, which an admin
       // removes (#1323).
       'userRecoveryCodes',

@@ -500,12 +500,17 @@ describe('deleting an account', () => {
 describe('the step-up function’s writes', () => {
   it('are the users screens’ writes and a new role alone: any other write is still refused', async () => {
     expect([...WRITE_OPERATIONS].sort()).toEqual([
+      // An action required of every member of a group (#700).
+      'groups.requiredActionJobs.create',
       'roles.create',
       // One of an account's consents revoked, one of its sessions ended (#699).
       'users.consents.delete',
       'users.create',
       'users.disable',
       'users.links.send',
+      // An action required of an account, or cleared (#700).
+      'users.requiredActions.add',
+      'users.requiredActions.delete',
       'users.sessions.delete',
       'users.update',
     ]);
