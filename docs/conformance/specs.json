@@ -184,7 +184,7 @@
       "aliases": ["RFC 8628"],
       "increment": 9,
       "sealed": false,
-      "scopeNote": "The device's side of the grant (#659): the device authorization request and response (§3.1, §3.2), the polling answers (§3.5), the discovery member (§4) and the device code's entropy (§5.2). The code-entry side (§3.3, §5.1, §5.4) comes with #660, so the spec stays unsealed."
+      "scopeNote": "The device's side of the grant (#659): the device authorization request and response (§3.1, §3.2), the polling answers (§3.5), the discovery member (§4) and the device code's entropy (§5.2). The person's side (#660): the code entry at the verification URI (§3.3), the confirmation after `verification_uri_complete` (§3.3.1), the limits on user code entry (§5.1) and the remote-phishing controls (§5.4). §3.3.1's client-side sentences, §5.3, §5.5 and §6 have no row yet, so the spec stays unsealed."
     }
   ]
 }

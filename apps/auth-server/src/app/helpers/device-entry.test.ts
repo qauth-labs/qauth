@@ -157,7 +157,7 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-describe('the steps of the code entry', () => {
+describe('the steps of the code entry (RFC 8628 §3.3)', () => {
   it('asks for a code of 8 characters, with invalid_user_code after one that named nothing', () => {
     expect(deviceCodeStep()).toEqual({
       name: DEVICE_CODE_STEP,
@@ -167,7 +167,7 @@ describe('the steps of the code entry', () => {
     expect(deviceCodeStep('invalid_user_code')).toMatchObject({ error: 'invalid_user_code' });
   });
 
-  it('shows the code as the device does, and when the device asked', () => {
+  it('shows the code as the device does, and when the device asked (§3.3.1, §5.4)', () => {
     expect(deviceConfirmStep({ createdAt: T0 }, 'BCDFGHJK')).toEqual({
       name: DEVICE_CONFIRM_STEP,
       params: { user_code: 'BCDF-GHJK', requested_at: '2026-12-17T09:00:00.000Z' },
@@ -187,7 +187,7 @@ describe('the steps of the code entry', () => {
     ).toEqual({ user_agent: 'QAuthDeviceTest/1.0 (TV)' });
   });
 
-  it('shows the location and the network the databases hold', () => {
+  it('shows the location and the network the databases hold (§5.4)', () => {
     expect(
       deviceConfirmPersonal(
         { request: { ipAddress: '198.51.100.7', userAgent: null } },
@@ -257,7 +257,7 @@ describe('a user code that names nothing', () => {
   });
 });
 
-describe('the hard stops of code entry', () => {
+describe('the hard stops of code entry (RFC 8628 §5.1)', () => {
   /** Expect `attempt` to be refused with 429 and the window's Retry-After. */
   async function expectThrottled(attempt: Awaited<ReturnType<typeof enter>>) {
     await expect(attempt.result).rejects.toMatchObject({ statusCode: 429 });
