@@ -59,15 +59,6 @@ import {
   type ConsentBasis,
   consentCovers,
 } from '../../helpers/consent';
-import { resolveIssuerIdentifier } from '../../helpers/discovery';
-import { dpopEventReason, verifyTokenRequestProof } from '../../helpers/dpop';
-import { resolveEmailClaimsForScopes } from '../../helpers/email-claims';
-import {
-  type EnvironmentPolicy,
-  resolveAccessTokenLifespanSeconds,
-  resolveEnvironmentPolicy,
-} from '../../helpers/environment-policy';
-import { withFirstPartyBackendPeerCap } from '../../helpers/first-party-peer-rate-limit';
 import {
   type DeviceAuthorizationApproval,
   deviceReplayMarked,
@@ -80,6 +71,15 @@ import {
   redeemDeviceAuthorization,
 } from '../../helpers/device-authorization';
 import { DeviceGrantError } from '../../helpers/device-grant-error';
+import { resolveIssuerIdentifier } from '../../helpers/discovery';
+import { dpopEventReason, verifyTokenRequestProof } from '../../helpers/dpop';
+import { resolveEmailClaimsForScopes } from '../../helpers/email-claims';
+import {
+  type EnvironmentPolicy,
+  resolveAccessTokenLifespanSeconds,
+  resolveEnvironmentPolicy,
+} from '../../helpers/environment-policy';
+import { withFirstPartyBackendPeerCap } from '../../helpers/first-party-peer-rate-limit';
 import { recordGrantAccessToken, revokeGrantAccessTokens } from '../../helpers/grant-access-tokens';
 import {
   issueAccessTokenWithSignature,
@@ -1873,9 +1873,7 @@ async function issueDeviceCodeTokens(
   const requestedResource = body.resource ?? [];
   if (requestedResource.some((resource) => !record.resources.includes(resource))) {
     await emitRequestFailed(ctx, 'invalid_target', 'resource_outside_binding', approval.userId);
-    throw new InvalidTargetError(
-      'requested resource is outside the device authorization binding'
-    );
+    throw new InvalidTargetError('requested resource is outside the device authorization binding');
   }
   const effectiveResource = requestedResource.length > 0 ? requestedResource : record.resources;
 
