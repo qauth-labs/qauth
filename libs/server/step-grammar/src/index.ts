@@ -19,6 +19,7 @@ export {
   type FipaStepUrn,
   type FipaTransportConfig,
   INTERACTION_ONLY,
+  MAX_INTERACTION_TYPES_SUPPORTED,
   NEVER_REDIRECTED,
 } from './lib/fipa-mapper';
 export {
