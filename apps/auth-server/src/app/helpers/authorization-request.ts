@@ -736,6 +736,8 @@ export async function decideAuthorization(
     const minted = await mintAuthorizationCode(
       fastify,
       {
+        // A code of the redirect flow (ADR-017 Decision 10, #664).
+        issuedVia: 'authorize',
         oauthClientId: client.id,
         userId,
         redirectUri,

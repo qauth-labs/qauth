@@ -389,3 +389,24 @@ describe('createOAuthClientsRepository.findUnshowableRedirectUris', () => {
     expect(queries).toHaveLength(0);
   });
 });
+
+// #664 (ADR-017 Decision 2): the boot warning's read of the clients whose
+// operator switched PKCE off, every realm's, bounded and read only.
+describe('createOAuthClientsRepository.findPkceWaivingClients', () => {
+  it('reads native_backend clients whose policy says pkce_required false, joined to the realm, bounded', async () => {
+    const { db, queries } = createRecordingDb();
+
+    const found = await createOAuthClientsRepository(db).findPkceWaivingClients(51);
+
+    expect(found).toEqual([]);
+    expect(queries).toHaveLength(1);
+    const sql = queries[0].text.toLowerCase();
+    expect(sql.startsWith('select ')).toBe(true);
+    expect(sql).toContain('inner join "realms" on "realms"."id" = "oauth_clients"."realm_id"');
+    expect(sql).toContain(
+      `"oauth_clients"."first_party_policy" -> 'pkce_required' = 'false'::jsonb`
+    );
+    expect(sql).toContain('order by "realms"."name" asc, "oauth_clients"."client_id" asc');
+    expect(queries[0].values).toEqual(['native_backend', 51]);
+  });
+});

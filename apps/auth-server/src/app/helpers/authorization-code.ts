@@ -1,9 +1,17 @@
 import { randomBytes } from 'node:crypto';
 
 import { isUniqueConstraintError } from '@qauth-labs/shared-errors';
+import {
+  type FirstPartyClientFields,
+  resolveFirstPartyProfile,
+} from '@qauth-labs/shared-validation';
 import type { FastifyInstance } from 'fastify';
 
-import { AUTHORIZATION_CODE_TTL_MS, MINT_TRANSACTION } from '../constants';
+import {
+  AUTHORIZATION_CHALLENGE_CODE_TTL_MS,
+  AUTHORIZATION_CODE_TTL_MS,
+  MINT_TRANSACTION,
+} from '../constants';
 import type { ConsentBasis } from './consent';
 
 /**
@@ -61,22 +69,17 @@ export function isLogoutOnlyCodeSession(
 export type AuthorizationCodeMint = { readonly code: string } | 'session_ended';
 
 /**
- * What an authorization code binds, as the mint site knows it.
+ * What an authorization code binds, as the mint site knows it, whichever way
+ * it was issued ({@link AuthorizationCodeGrant}).
  *
  * Every binding is listed, `null` where the request has none, so a new mint
  * site cannot drop one by leaving a key out: a missing `sessionExpiresAt`
  * would let the refresh family outlive the session (ADR-019 Decision 3), a
  * missing `dpopJkt` would unbind the code from its DPoP key (RFC 9449 §10).
  */
-export interface AuthorizationCodeGrant {
+interface AuthorizationCodeBinding {
   readonly oauthClientId: string;
   readonly userId: string;
-  /** The redirect URI as requested; the token request must present it again. */
-  readonly redirectUri: string;
-  /** RFC 7636 §4.2 `code_challenge`; {@link mintAuthorizationCode} refuses a code without one. */
-  readonly codeChallenge: string;
-  /** RFC 7636 §4.3 `code_challenge_method`; only `S256` is minted. */
-  readonly codeChallengeMethod: string;
   readonly scopes: string[];
   /** RFC 8707 resource indicators, the access token's `aud` at the token endpoint. */
   readonly resource: string[];
@@ -87,6 +90,8 @@ export interface AuthorizationCodeGrant {
   /**
    * When the end user authenticated (epoch ms), for the `auth_time` of the ID
    * token and of every access token the code and its refresh family issue.
+   * Null for a registration or a reset, which proved a mailbox and no user
+   * (ADR-017 Decision 10).
    */
   readonly authTime: number | null;
   /**
@@ -147,8 +152,59 @@ export interface AuthorizationCodeGrant {
 }
 
 /**
+ * A code of the redirect flow (`/oauth/authorize`, the consent screen, the
+ * Interaction API): it travels through a browser to the redirect URI the
+ * request named, and is always PKCE-bound.
+ */
+export interface BrowserAuthorizationCodeGrant extends AuthorizationCodeBinding {
+  readonly issuedVia: 'authorize';
+  /** The redirect URI as requested; the token request must present it again. */
+  readonly redirectUri: string;
+  /** RFC 7636 §4.2 `code_challenge`; {@link mintAuthorizationCode} refuses a code without one. */
+  readonly codeChallenge: string;
+  /** RFC 7636 §4.3 `code_challenge_method`; only `S256` is minted. */
+  readonly codeChallengeMethod: string;
+}
+
+/**
+ * A code of the authorization challenge endpoint (ADR-017 Decision 10, #664):
+ * it reaches the authenticated backend in a response body, never through a
+ * browser, so it names no redirect URI, and lives
+ * `AUTHORIZATION_CHALLENGE_CODE_TTL_MS`.
+ */
+export interface ChallengeAuthorizationCodeGrant extends AuthorizationCodeBinding {
+  readonly issuedVia: 'authorization_challenge';
+  /**
+   * The client's realm: where {@link mintAuthorizationCode} reads the
+   * client's first-party policy for a grant without a challenge.
+   */
+  readonly realmId: string;
+  /**
+   * The `redirect_uri` the challenge request carried, for the browser leg a
+   * `redirect_to_web` continues on, or `null`. The token request may leave it
+   * out or name it again, identically.
+   */
+  readonly challengeRedirectUri: string | null;
+  /**
+   * RFC 7636 §4.2 `code_challenge`. Null, with a null method, only for a
+   * client whose operator set `pkce_required: false` (ADR-017 Decision 2,
+   * question 11), which {@link mintAuthorizationCode} reads from the client
+   * itself: such a code is bound to the authenticated client alone.
+   */
+  readonly codeChallenge: string | null;
+  /** RFC 7636 §4.3 `code_challenge_method`: `S256` beside a challenge, null without one. */
+  readonly codeChallengeMethod: string | null;
+}
+
+/** What an authorization code binds, by the way it was issued. */
+export type AuthorizationCodeGrant =
+  | BrowserAuthorizationCodeGrant
+  | ChallengeAuthorizationCodeGrant;
+
+/**
  * Refused before any code is written: the grant has no S256 PKCE challenge
- * QAuth would mint a code for. A mint site validates the request first, so
+ * QAuth would mint a code for, and is not a challenge code of a client whose
+ * operator switched PKCE off. A mint site validates the request first, so
  * reaching this is a defect in the caller, answered as a server error.
  */
 export class PkceChallengeRequiredError extends Error {
@@ -180,15 +236,52 @@ export function isMintableCodeChallenge(challenge: unknown, method: unknown): bo
 }
 
 /**
+ * Whether the operator switched PKCE off for `client` (ADR-017 Decision 2,
+ * question 11): a `native_backend` client whose first-party policy says
+ * `pkce_required: false`. The one exception to PKCE QAuth makes, and only for
+ * a code of the authorization challenge endpoint; the redirect flow always
+ * requires S256. Fails closed through `resolveFirstPartyProfile`: a client
+ * that is not first party, or whose policy does not parse, keeps PKCE.
+ */
+export function waivesPkce(client: FirstPartyClientFields): boolean {
+  const resolved = resolveFirstPartyProfile(client);
+  return resolved?.profile === 'native_backend' && !resolved.policy.pkce_required;
+}
+
+/**
+ * Whether a challenge grant asks for a code without PKCE: no challenge and
+ * no method. A grant with either is held to the S256 rule.
+ */
+function withoutPkce(grant: AuthorizationCodeGrant): grant is ChallengeAuthorizationCodeGrant & {
+  readonly codeChallenge: null;
+  readonly codeChallengeMethod: null;
+} {
+  return (
+    grant.issuedVia === 'authorization_challenge' &&
+    grant.codeChallenge === null &&
+    grant.codeChallengeMethod === null
+  );
+}
+
+/**
  * Mint an authorization code: the one place every code is created (ADR-017
- * Decision 10). `/oauth/authorize` and the consent screen call it today, and
- * every later issuer of codes calls it too.
+ * Decision 10). `/oauth/authorize`, the consent screen and the Interaction
+ * API mint codes of the redirect flow (`issuedVia: 'authorize'`), and the
+ * authorization challenge endpoint mints its own (`'authorization_challenge'`).
  *
  * It refuses to write a code without an S256 PKCE challenge of 43 to 128
- * characters, whatever the environment policy, so every code is PKCE-bound by
- * construction (OAuth 2.1 §4.1.1; QAuth's profile is stricter than RFC 7636,
- * which leaves PKCE optional). The code is 32 random bytes in base64url and
- * lives `AUTHORIZATION_CODE_TTL_MS`.
+ * characters, whatever the environment policy, so every code of the redirect
+ * flow is PKCE-bound by construction (OAuth 2.1 §4.1.1; QAuth's profile is
+ * stricter than RFC 7636, which leaves PKCE optional). One exception: a
+ * challenge code with neither challenge nor method, for a client whose
+ * operator set `pkce_required: false` ({@link waivesPkce}), which the mint
+ * reads from the client's row in its own transaction rather than from its
+ * caller. That code is bound to the authenticated client alone.
+ *
+ * The code is 32 random bytes in base64url. A code of the redirect flow
+ * names its redirect URI and lives `AUTHORIZATION_CODE_TTL_MS`; a challenge
+ * code names none, keeps the challenge request's `redirect_uri` apart
+ * (`challengeRedirectUri`) and lives `AUTHORIZATION_CHALLENGE_CODE_TTL_MS`.
  *
  * A code issued under a browser session (#549) is written in the same
  * transaction that records the client against that session
@@ -205,13 +298,17 @@ export function isMintableCodeChallenge(challenge: unknown, method: unknown): bo
  *
  * @returns the code to send to the client, or `session_ended`
  * @throws PkceChallengeRequiredError when the grant has no mintable challenge
+ *   and is not a PKCE-less challenge code of a client that waives PKCE
  */
 export async function mintAuthorizationCode(
   fastify: Pick<FastifyInstance, 'repositories' | 'db'>,
   grant: AuthorizationCodeGrant,
   tx?: AuthorizationCodeTransaction
 ): Promise<AuthorizationCodeMint> {
-  if (!isMintableCodeChallenge(grant.codeChallenge, grant.codeChallengeMethod)) {
+  if (
+    !withoutPkce(grant) &&
+    !isMintableCodeChallenge(grant.codeChallenge, grant.codeChallengeMethod)
+  ) {
     throw new PkceChallengeRequiredError();
   }
   if (tx === undefined) {
@@ -246,6 +343,17 @@ async function mintIn(
   grant: AuthorizationCodeGrant,
   tx: AuthorizationCodeTransaction
 ): Promise<AuthorizationCodeMint> {
+  // A code without PKCE only for a client whose operator switched it off,
+  // as its row says now: read before anything is written, in the code's
+  // transaction.
+  if (withoutPkce(grant)) {
+    const client = await fastify.repositories.oauthClients.findById(
+      grant.realmId,
+      grant.oauthClientId,
+      tx
+    );
+    if (client === undefined || !waivesPkce(client)) throw new PkceChallengeRequiredError();
+  }
   // A registration or a reset (#1144): its logout-only session is written
   // here, in the code's transaction, so a code that is not written leaves no
   // session behind.
@@ -268,7 +376,19 @@ async function mintIn(
   }
 
   const codes = fastify.repositories.authorizationCodes;
-  const expiresAt = Date.now() + AUTHORIZATION_CODE_TTL_MS;
+  const expiresAt =
+    Date.now() +
+    (grant.issuedVia === 'authorization_challenge'
+      ? AUTHORIZATION_CHALLENGE_CODE_TTL_MS
+      : AUTHORIZATION_CODE_TTL_MS);
+  const issuance =
+    grant.issuedVia === 'authorization_challenge'
+      ? {
+          issuedVia: grant.issuedVia,
+          redirectUri: null,
+          challengeRedirectUri: grant.challengeRedirectUri,
+        }
+      : { issuedVia: grant.issuedVia, redirectUri: grant.redirectUri, challengeRedirectUri: null };
 
   for (let attempt = 1; ; attempt++) {
     const code = randomBytes(32).toString('base64url');
@@ -276,9 +396,12 @@ async function mintIn(
       code,
       oauthClientId: grant.oauthClientId,
       userId: grant.userId,
-      redirectUri: grant.redirectUri,
+      ...issuance,
       codeChallenge: grant.codeChallenge,
-      codeChallengeMethod: 'S256' as const,
+      // The method of its challenge, and none without one: the row says
+      // PKCE-bound only when it is (CHECK
+      // `authorization_codes_code_challenge_method_paired`).
+      codeChallengeMethod: grant.codeChallenge === null ? null : ('S256' as const),
       nonce: grant.nonce,
       authTime: grant.authTime,
       amr: storedAmr(grant),

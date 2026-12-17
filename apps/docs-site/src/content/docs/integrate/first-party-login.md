@@ -136,6 +136,29 @@ While `FIRST_PARTY_LOGIN_ENABLED` is on, discovery lists the endpoint as
 `authorization_challenge_endpoint`; off, the route does not exist (`404`) and
 discovery says nothing of it.
 
+## Redeeming its code
+
+Once the steps land (#665), a finished sign-in ends in a code, which the
+backend redeems at [`/oauth/token`](/integrate/oauth-flow/#3-exchange-the-code-for-tokens)
+with `grant_type=authorization_code`, its client authenticated as on every
+request. The token endpoint already takes it:
+
+- **It lives 60 seconds**, and is redeemed once. A code of the redirect flow
+  keeps its five minutes.
+- **`redirect_uri`** is left out. When the challenge request carried one, the
+  token request may send that same value instead. Any other value is
+  `400 invalid_grant`, and the code stays unspent.
+- **`code_verifier`** is the verifier of the challenge request's
+  `code_challenge`. For a client whose operator set `pkce_required: false`,
+  the code carries no challenge and is bound to the client alone: the token
+  request sends no `code_verifier`, and one sent is `400 invalid_grant`. Each
+  boot of the server logs a warning naming every such client, and once the
+  operator sets `pkce_required` back to `true`, a code minted without PKCE is
+  refused.
+- **The tokens** carry the sign-in's `amr` (`["pwd"]` for a password) and
+  `auth_time`, in the ID token and the JWT access token, and keep them across
+  refreshes. The tokens of a registration or a password reset carry neither.
+
 ## Settings
 
 | Variable                              | Default | Meaning                                                                                                                                                            |

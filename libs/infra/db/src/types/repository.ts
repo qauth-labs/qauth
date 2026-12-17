@@ -1000,6 +1000,31 @@ export interface OAuthClientsRepository extends RealmScopedRepository<
     options?: UnshowableRedirectUriScanOptions,
     tx?: DbClient
   ): Promise<UnshowableRedirectUriScan>;
+
+  /**
+   * The `native_backend` clients whose stored first-party policy says
+   * `pkce_required: false` (ADR-017 Decision 2, question 11; #664), for the
+   * boot warning that names each: their codes from the authorization
+   * challenge endpoint are bound to the client alone. Every realm's, in realm
+   * name then client id order, at most `limit` of them. Each row carries the
+   * fields `resolveFirstPartyProfile` reads, so the caller names only a
+   * client whose profile resolves. Never called with a value from a request.
+   */
+  findPkceWaivingClients(limit: number, tx?: DbClient): Promise<PkceWaivingClient[]>;
+}
+
+/** A client {@link OAuthClientsRepository.findPkceWaivingClients} found. */
+export interface PkceWaivingClient {
+  realmName: string;
+  clientId: string;
+  firstPartyProfile: string | null;
+  firstPartyPolicy: unknown;
+  tokenEndpointAuthMethod: string;
+  grantTypes: string[];
+  developerId: string | null;
+  isAgent: boolean;
+  dynamicRegisteredAt: number | null;
+  metadata: Record<string, unknown> | null;
 }
 
 /**

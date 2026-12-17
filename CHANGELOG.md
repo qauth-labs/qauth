@@ -108,6 +108,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   nothing beside it but `refresh_token`; the developer API's audience is the
   seed's check alone. See
   [Tokens for scripts and CI](https://docs.qauth.dev/integrate/api-reference/#tokens-for-scripts-and-ci).
+- **Codes of the authorization challenge endpoint, at the token endpoint**
+  ([#664], ADR-017 Decisions 2 and 10). Migration 0109 adds
+  `authorization_codes.issued_via` (`authorize`, the default, or
+  `authorization_challenge`) and `challenge_redirect_uri`, makes
+  `redirect_uri`, `code_challenge` and `code_challenge_method` nullable, and
+  adds four CHECKs, each `NOT VALID` so rows of a running release stay: a code
+  has a `redirect_uri` exactly when the redirect flow issued it, only a
+  challenge code carries a `challenge_redirect_uri`, only a challenge code may
+  lack a `code_challenge`, and a `code_challenge_method` stands exactly beside
+  a `code_challenge`. A challenge code lives 60 seconds; a browser code keeps
+  five minutes. At `/oauth/token` a browser code still needs its
+  `redirect_uri`, and a challenge code takes it absent or identical to the one
+  its challenge request carried; anything else is `invalid_grant`. Its tokens
+  carry the `amr` and `auth_time` of its sign-in, kept across refreshes, and
+  none for a registration or a reset. For a `native_backend` client whose
+  operator set `pkce_required` false, the code may be minted without PKCE and
+  is then redeemed without a `code_verifier`, bound to the client alone, while
+  its policy still says so; every other token request without a
+  `code_verifier` is refused as before, byte for byte. Each boot of a server
+  that serves `/oauth/token` logs a warning naming every such client. The
+  endpoint mints these codes once it drives the sign-in engine ([#665]).
 
 ### Security
 
@@ -8460,6 +8481,7 @@ It adds migrations 0068 and 0069.
 [#661]: https://github.com/qauth-labs/qauth/issues/661
 [#662]: https://github.com/qauth-labs/qauth/issues/662
 [#663]: https://github.com/qauth-labs/qauth/issues/663
+[#664]: https://github.com/qauth-labs/qauth/issues/664
 [#665]: https://github.com/qauth-labs/qauth/issues/665
 [#666]: https://github.com/qauth-labs/qauth/issues/666
 [#667]: https://github.com/qauth-labs/qauth/issues/667
