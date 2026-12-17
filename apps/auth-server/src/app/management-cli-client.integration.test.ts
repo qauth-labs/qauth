@@ -642,6 +642,13 @@ describe('an operator-listed public CLI client for scripted management tokens (#
                 token_endpoint_auth_method = 'private_key_jwt' WHERE client_id = $1`
       )
     ).toMatchObject(REFUSED_BY_THE_CHECK);
+    // Without the code grant, which a realm file's entry needs with the flag,
+    // so the realm's export would refuse the row.
+    expect(
+      await byHand(
+        `UPDATE oauth_clients SET grant_types = '["refresh_token"]'::jsonb, response_types = '[]'::jsonb WHERE client_id = $1`
+      )
+    ).toMatchObject(REFUSED_BY_THE_CHECK);
     // The refresh grant is the browser sign-in's own.
     expect(
       await byHand(

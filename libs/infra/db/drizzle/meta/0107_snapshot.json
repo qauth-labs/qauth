@@ -1,5 +1,5 @@
 {
-  "id": "24756b4a-d5b5-4194-9e59-beabc1ec645c",
+  "id": "8240c18c-531e-4b5b-94e1-17196a411d1f",
   "prevId": "90913221-80c6-43e9-81fb-aa5ce29d8239",
   "version": "7",
   "dialect": "postgresql",
@@ -2457,7 +2457,7 @@
         },
         "oauth_clients_management_api_access_operator_only": {
           "name": "oauth_clients_management_api_access_operator_only",
-          "value": "\"oauth_clients\".\"management_api_access\" IS NOT TRUE OR (\"oauth_clients\".\"dynamic_registered_at\" IS NULL AND \"oauth_clients\".\"developer_id\" IS NULL AND \"oauth_clients\".\"is_agent\" = false AND coalesce(\"oauth_clients\".\"metadata\"->>'registrationType', '') NOT IN ('dynamic', 'cimd') AND \"oauth_clients\".\"first_party_profile\" IS NULL AND \"oauth_clients\".\"grant_types\" <@ '[\"authorization_code\", \"refresh_token\"]'::jsonb)"
+          "value": "\"oauth_clients\".\"management_api_access\" IS NOT TRUE OR (\"oauth_clients\".\"dynamic_registered_at\" IS NULL AND \"oauth_clients\".\"developer_id\" IS NULL AND \"oauth_clients\".\"is_agent\" = false AND coalesce(\"oauth_clients\".\"metadata\"->>'registrationType', '') NOT IN ('dynamic', 'cimd') AND \"oauth_clients\".\"first_party_profile\" IS NULL AND \"oauth_clients\".\"grant_types\" ? 'authorization_code' AND \"oauth_clients\".\"grant_types\" <@ '[\"authorization_code\", \"refresh_token\"]'::jsonb)"
         },
         "oauth_clients_access_token_lifespan_bounds": {
           "name": "oauth_clients_access_token_lifespan_bounds",
