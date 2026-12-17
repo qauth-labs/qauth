@@ -176,6 +176,11 @@ export type ExperimentalMemberValues = Readonly<Record<string, ExperimentalMembe
 export const EXPERIMENTAL_MEMBER_VALUES: {
   readonly [Id in BuiltServerItemId]: ExperimentalMembersOf;
 } = {
+  // FiPA §8 "Authorization Server Metadata" (#646): where the authorization
+  // challenge endpoint is, on the realm's issuer.
+  'fipa-challenge-endpoint': (issuer) => ({
+    authorization_challenge_endpoint: `${issuer}/oauth/authorize-challenge`,
+  }),
   // A verifier profile changes how a wallet presentation is requested and
   // checked. No discovery member describes it.
   'oid4vp-1.0-base': () => ({}),

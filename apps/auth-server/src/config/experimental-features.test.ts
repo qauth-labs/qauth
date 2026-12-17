@@ -81,6 +81,7 @@ const PILOT_ON: ExperimentalSwitchConfig = {
   WALLET_FEDERATION_ENABLED: true,
   OID4VP_VERIFIER_PROFILE: 'oid4vp-1.0-base',
   PLUGIN_API_ENABLED: false,
+  FIRST_PARTY_LOGIN_ENABLED: false,
 };
 
 const BUILT_SERVER_ITEMS: readonly ExperimentalItem[] = EXPERIMENTAL_ITEMS.filter(
@@ -121,6 +122,7 @@ describe('logExperimentalFeatures', () => {
         WALLET_FEDERATION_ENABLED: false,
         OID4VP_VERIFIER_PROFILE: undefined,
         PLUGIN_API_ENABLED: false,
+        FIRST_PARTY_LOGIN_ENABLED: false,
       },
     ],
     [
@@ -129,6 +131,7 @@ describe('logExperimentalFeatures', () => {
         WALLET_FEDERATION_ENABLED: true,
         OID4VP_VERIFIER_PROFILE: 'haip-1.0',
         PLUGIN_API_ENABLED: false,
+        FIRST_PARTY_LOGIN_ENABLED: false,
       },
     ],
     [
@@ -137,6 +140,7 @@ describe('logExperimentalFeatures', () => {
         WALLET_FEDERATION_ENABLED: false,
         OID4VP_VERIFIER_PROFILE: 'oid4vp-1.0-base',
         PLUGIN_API_ENABLED: false,
+        FIRST_PARTY_LOGIN_ENABLED: false,
       },
     ],
   ])('logs nothing for %s', async (_label, config) => {
@@ -162,6 +166,7 @@ describe('logExperimentalFeatures', () => {
       WALLET_FEDERATION_ENABLED: false,
       OID4VP_VERIFIER_PROFILE: undefined,
       PLUGIN_API_ENABLED: true,
+      FIRST_PARTY_LOGIN_ENABLED: false,
     };
 
     logExperimentalFeatures(log, pluginApiOn, roles);
@@ -193,6 +198,7 @@ describe('logExperimentalFeatures', () => {
       WALLET_FEDERATION_ENABLED: false,
       OID4VP_VERIFIER_PROFILE: undefined,
       PLUGIN_API_ENABLED: true,
+      FIRST_PARTY_LOGIN_ENABLED: false,
     });
 
     expect(log.lines).toEqual([
@@ -205,6 +211,33 @@ describe('logExperimentalFeatures', () => {
           'Experimental feature plugin-api is on. It may change in a minor release, ' +
           'without a deprecation window. See ' +
           'https://docs.qauth.dev/reference/experimental-features/#plugin-api',
+      },
+    ]);
+  });
+
+  // #646: the authorization challenge endpoint warns at boot while its switch
+  // is on.
+  it('logs one warning for the authorization challenge endpoint while FIRST_PARTY_LOGIN_ENABLED is on', async () => {
+    const { logExperimentalFeatures } = await loadWith([]);
+    const log = recordingLog();
+
+    logExperimentalFeatures(log, {
+      WALLET_FEDERATION_ENABLED: false,
+      OID4VP_VERIFIER_PROFILE: undefined,
+      PLUGIN_API_ENABLED: false,
+      FIRST_PARTY_LOGIN_ENABLED: true,
+    });
+
+    expect(log.lines).toEqual([
+      {
+        object: {
+          experimentalFeature: 'fipa-challenge-endpoint',
+          docs: 'https://docs.qauth.dev/reference/experimental-features/#fipa-challenge-endpoint',
+        },
+        message:
+          'Experimental feature fipa-challenge-endpoint is on. It may change in a minor release, ' +
+          'without a deprecation window. See ' +
+          'https://docs.qauth.dev/reference/experimental-features/#fipa-challenge-endpoint',
       },
     ]);
   });
@@ -255,13 +288,28 @@ describe('listEnabledExperimental', () => {
       expect(listEnabledExperimental().map((enabled) => enabled.id)).not.toContain(id);
     });
 
+    // Off, or refused at boot: the switch of the authorization challenge
+    // endpoint is refused outside the test suites until #666 (ADR-017
+    // Phasing), which its `NODE_ENV=test` requirement records.
     it.each(item.requires.map((setting) => [setting] as const))(
       'is off without %s',
       async (setting) => {
-        const { listEnabledExperimental } = await loadWith([
+        const loaded = await loadWith([
           switchSetting,
           ...item.requires.filter((other) => other !== setting),
-        ]);
+        ]).catch((error: unknown) => error);
+        if (
+          typeof loaded !== 'object' ||
+          loaded === null ||
+          !('listEnabledExperimental' in loaded)
+        ) {
+          // The boot's refusal, a ZodError naming the switch.
+          expect(String((loaded as { message?: unknown } | null)?.message)).toContain(
+            String(item.switchKey)
+          );
+          return;
+        }
+        const { listEnabledExperimental } = loaded;
         expect(listEnabledExperimental().map((enabled) => enabled.id)).not.toContain(id);
       }
     );

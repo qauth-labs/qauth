@@ -9,8 +9,11 @@ declare module 'fastify' {
   interface FastifyContextConfig {
     /**
      * `@fastify/cors`'s route-level override. `false` leaves the route out of
-     * CORS: its answers carry no `Access-Control-*` header. {@link corsPlugin}
-     * sets it on every `browser` route; a route does not set it itself.
+     * CORS: its answers carry no `Access-Control-*` header, and a preflight
+     * to it is answered as an unknown route. {@link corsPlugin} sets it on
+     * every `browser` route. Another route sets it only when no browser may
+     * ever call it: the authorization challenge endpoint (ADR-017 Decision 1,
+     * #646).
      */
     cors?: false;
   }
@@ -159,7 +162,7 @@ export const corsPlugin = fp<CorsPluginOptions>(
     fastify.addHook('onRoute', (route) => {
       // `@fastify/cors`'s own preflight route, which matches every path.
       if (route.method === 'OPTIONS' && route.url === '*') return;
-      const noCors = route.config?.surface === NO_CORS_SURFACE;
+      const noCors = route.config?.surface === NO_CORS_SURFACE || route.config?.cors === false;
       if (noCors) route.config = { ...route.config, cors: false };
       knownRoutes.push({
         noCors,

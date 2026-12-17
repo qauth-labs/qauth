@@ -29,12 +29,15 @@ export const EXPERIMENTAL_ITEMS = [
     surface: 'server',
     switchKey: 'FIRST_PARTY_LOGIN_ENABLED',
     switchValue: 'true',
-    requires: [],
+    // The boot refuses the switch outside the test suites until the endpoint
+    // drives the sign-in engine and its end-to-end suite passes (ADR-017
+    // Phasing, #666). The change that lifts the refusal removes this.
+    requires: ['NODE_ENV=test'],
     // FiPA §8 "Authorization Server Metadata"; ADR-017 §11.
     discoveryMembers: ['authorization_challenge_endpoint'],
-    docsPage: null,
+    docsPage: '/integrate/first-party-login/',
     spec: FIPA_SPEC,
-    built: false,
+    built: true,
     stable: false,
     conditions: {
       'spec-final': open('FiPA is an Internet-Draft.'),
