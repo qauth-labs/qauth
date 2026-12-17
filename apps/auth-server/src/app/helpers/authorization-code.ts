@@ -398,9 +398,10 @@ async function mintIn(
       userId: grant.userId,
       ...issuance,
       codeChallenge: grant.codeChallenge,
-      // The column names a challenge's method; a code without one keeps its
-      // default, which nothing reads beside a NULL challenge.
-      codeChallengeMethod: 'S256' as const,
+      // The method of its challenge, and none without one: the row says
+      // PKCE-bound only when it is (CHECK
+      // `authorization_codes_code_challenge_method_paired`).
+      codeChallengeMethod: grant.codeChallenge === null ? null : ('S256' as const),
       nonce: grant.nonce,
       authTime: grant.authTime,
       amr: storedAmr(grant),

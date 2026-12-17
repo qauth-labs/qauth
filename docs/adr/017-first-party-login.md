@@ -328,9 +328,10 @@
 > logouts go out as before. Decision 8's "Then." paragraph is edited in place.
 >
 > **Amended 2026-12-17** with #664, which builds Decision 10's code columns. A challenge code minted
-> without PKCE (Decision 2, question 11) has no challenge to store, so `code_challenge` is nullable
-> too, with a CHECK that only a challenge code lacks one: every browser code stays PKCE-bound in
-> the database as well. Its token request carries no `code_verifier`, as draft-ietf-oauth-v2-1@17
+> without PKCE (Decision 2, question 11) has no challenge to store, so `code_challenge` and
+> `code_challenge_method` are nullable too, with CHECKs that only a challenge code lacks a
+> challenge and that a method stands exactly beside one: every browser code stays PKCE-bound in
+> the database as well, and no row without a challenge reads as PKCE-bound. Its token request carries no `code_verifier`, as draft-ietf-oauth-v2-1@17
 > §4.1.3 asks ("present if and only if a code_challenge parameter was present"); the route keeps
 > requiring the parameter for every other request, so their refusals are unchanged. The three
 > CHECKs are added `NOT VALID`. Decision 10's schema block is edited in place.
@@ -1510,6 +1511,8 @@ authorization_codes.challenge_redirect_uri text NULL  -- a redirect_uri sent on 
 CHECK (challenge_redirect_uri IS NULL OR issued_via = 'authorization_challenge')
 authorization_codes.code_challenge text NULL                        -- was NOT NULL (amended 2026-12-17)
 CHECK (code_challenge IS NOT NULL OR issued_via = 'authorization_challenge')
+authorization_codes.code_challenge_method NULL DEFAULT 'S256'       -- was NOT NULL (amended 2026-12-17)
+CHECK ((code_challenge IS NULL) = (code_challenge_method IS NULL))
 authorization_codes.amr jsonb NULL;  refresh_tokens.auth_time bigint NULL;  refresh_tokens.amr jsonb NULL
 refresh_tokens.authorization_code_id uuid NULL → authorization_codes(id) ON DELETE SET NULL
 -- F3: authorization_codes.dpop_jkt, refresh_tokens.cnf_jkt, oauth_clients.dpop_bound_access_tokens

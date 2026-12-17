@@ -215,9 +215,11 @@ describe('mintAuthorizationCode (ADR-017 Decision 10)', () => {
 
     expect(minted).toEqual({ code: expect.any(String) });
     expect(findClient).toHaveBeenCalledExactlyOnceWith('realm-1', 'client-row-1', tx);
+    // No challenge, and so no method: the row never reads as PKCE-bound.
     expect(create.mock.calls[0]?.[0]).toMatchObject({
       issuedVia: 'authorization_challenge',
       codeChallenge: null,
+      codeChallengeMethod: null,
     });
   });
 

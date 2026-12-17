@@ -74,9 +74,11 @@ describe('migration 0109 (where an authorization code was issued)', () => {
       `ALTER TABLE "authorization_codes" ADD COLUMN "challenge_redirect_uri" text;`,
       `ALTER TABLE "authorization_codes" ALTER COLUMN "redirect_uri" DROP NOT NULL;`,
       `ALTER TABLE "authorization_codes" ALTER COLUMN "code_challenge" DROP NOT NULL;`,
+      `ALTER TABLE "authorization_codes" ALTER COLUMN "code_challenge_method" DROP NOT NULL;`,
       `ALTER TABLE "authorization_codes" ADD CONSTRAINT "authorization_codes_redirect_uri_issued_via" CHECK (("authorization_codes"."issued_via" = 'authorization_challenge') = ("authorization_codes"."redirect_uri" IS NULL)) NOT VALID;`,
       `ALTER TABLE "authorization_codes" ADD CONSTRAINT "authorization_codes_challenge_redirect_uri_challenge_only" CHECK ("authorization_codes"."challenge_redirect_uri" IS NULL OR "authorization_codes"."issued_via" = 'authorization_challenge') NOT VALID;`,
       `ALTER TABLE "authorization_codes" ADD CONSTRAINT "authorization_codes_browser_code_pkce" CHECK ("authorization_codes"."code_challenge" IS NOT NULL OR "authorization_codes"."issued_via" = 'authorization_challenge') NOT VALID;`,
+      `ALTER TABLE "authorization_codes" ADD CONSTRAINT "authorization_codes_code_challenge_method_paired" CHECK (("authorization_codes"."code_challenge" IS NULL) = ("authorization_codes"."code_challenge_method" IS NULL)) NOT VALID;`,
     ]);
     expect(statements.join('\n')).not.toMatch(/\b(DROP (?!NOT NULL)|UPDATE|DELETE|INSERT|RENAME)/);
   });
@@ -88,11 +90,13 @@ describe('migration 0109 (where an authorization code was issued)', () => {
     expect(column('challenge_redirect_uri')).toMatchObject({ notNull: false, hasDefault: false });
     expect(column('redirect_uri')?.notNull).toBe(false);
     expect(column('code_challenge')?.notNull).toBe(false);
+    expect(column('code_challenge_method')).toMatchObject({ notNull: false, default: 'S256' });
     expect(config.checks.map((candidate) => candidate.name)).toEqual(
       expect.arrayContaining([
         'authorization_codes_redirect_uri_issued_via',
         'authorization_codes_challenge_redirect_uri_challenge_only',
         'authorization_codes_browser_code_pkce',
+        'authorization_codes_code_challenge_method_paired',
       ])
     );
   });

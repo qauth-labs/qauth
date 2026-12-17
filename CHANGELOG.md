@@ -112,11 +112,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   ([#664], ADR-017 Decisions 2 and 10). Migration 0109 adds
   `authorization_codes.issued_via` (`authorize`, the default, or
   `authorization_challenge`) and `challenge_redirect_uri`, makes
-  `redirect_uri` and `code_challenge` nullable, and adds three CHECKs, each
-  `NOT VALID` so rows of a running release stay: a code has a `redirect_uri`
-  exactly when the redirect flow issued it, only a challenge code carries a
-  `challenge_redirect_uri`, and only a challenge code may lack a
-  `code_challenge`. A challenge code lives 60 seconds; a browser code keeps
+  `redirect_uri`, `code_challenge` and `code_challenge_method` nullable, and
+  adds four CHECKs, each `NOT VALID` so rows of a running release stay: a code
+  has a `redirect_uri` exactly when the redirect flow issued it, only a
+  challenge code carries a `challenge_redirect_uri`, only a challenge code may
+  lack a `code_challenge`, and a `code_challenge_method` stands exactly beside
+  a `code_challenge`. A challenge code lives 60 seconds; a browser code keeps
   five minutes. At `/oauth/token` a browser code still needs its
   `redirect_uri`, and a challenge code takes it absent or identical to the one
   its challenge request carried; anything else is `invalid_grant`. Its tokens

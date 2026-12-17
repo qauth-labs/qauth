@@ -100,11 +100,13 @@ export const authorizationCodes = pgTable(
      */
     codeChallenge: text('code_challenge'),
     /**
-     * RFC 7636 §4.3 `code_challenge_method`; only `S256`. It names the method
-     * of the challenge, and is read only beside one: a code without a
-     * challenge keeps the default.
+     * RFC 7636 §4.3 `code_challenge_method`; only `S256`. Present exactly
+     * beside a challenge (CHECK
+     * `authorization_codes_code_challenge_method_paired`): a code minted
+     * without PKCE names no method. The default serves a writer that names
+     * no method beside its challenge, as releases before #664 may.
      */
-    codeChallengeMethod: codeChallengeMethodEnum('code_challenge_method').notNull().default('S256'),
+    codeChallengeMethod: codeChallengeMethodEnum('code_challenge_method').default('S256'),
     /**
      * OIDC Core §3.1.2.1 `nonce` — opaque, client-owned, and replayed verbatim
      * into the ID token. `text` rather than a bounded varchar because neither
@@ -351,6 +353,14 @@ export const authorizationCodes = pgTable(
     check(
       'authorization_codes_browser_code_pkce',
       sql`${t.codeChallenge} IS NOT NULL OR ${t.issuedVia} = 'authorization_challenge'`
+    ),
+    /**
+     * A method names a challenge's: a code has one exactly when it has a
+     * challenge, so no row without a challenge reads as PKCE-bound.
+     */
+    check(
+      'authorization_codes_code_challenge_method_paired',
+      sql`(${t.codeChallenge} IS NULL) = (${t.codeChallengeMethod} IS NULL)`
     ),
   ]
 );

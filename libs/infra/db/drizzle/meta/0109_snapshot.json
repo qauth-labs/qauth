@@ -6847,7 +6847,7 @@
           "type": "code_challenge_method",
           "typeSchema": "public",
           "primaryKey": false,
-          "notNull": true,
+          "notNull": false,
           "default": "'S256'"
         },
         "nonce": {
@@ -7117,6 +7117,10 @@
         "authorization_codes_browser_code_pkce": {
           "name": "authorization_codes_browser_code_pkce",
           "value": "\"authorization_codes\".\"code_challenge\" IS NOT NULL OR \"authorization_codes\".\"issued_via\" = 'authorization_challenge'"
+        },
+        "authorization_codes_code_challenge_method_paired": {
+          "name": "authorization_codes_code_challenge_method_paired",
+          "value": "(\"authorization_codes\".\"code_challenge\" IS NULL) = (\"authorization_codes\".\"code_challenge_method\" IS NULL)"
         }
       },
       "isRLSEnabled": false

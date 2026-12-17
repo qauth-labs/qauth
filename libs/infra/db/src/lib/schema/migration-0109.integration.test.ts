@@ -7,7 +7,7 @@
  * redirect flow's rules for every browser code: it names its redirect URI and
  * is PKCE-bound. A code of the authorization challenge endpoint names no
  * redirect URI, keeps a `challenge_redirect_uri` only for itself, and may
- * carry no challenge.
+ * carry no challenge, and then no method either.
  *
  * Requires Docker; self-skips without it. The schema is rebuilt from scratch
  * and upgraded through 0108, then 0109, so a later migration cannot change
@@ -114,17 +114,25 @@ describe('migration 0109 — where an authorization code was issued (seed-then-m
     readonly redirectUri: string | null;
     readonly challengeRedirectUri?: string | null;
     readonly codeChallenge: string | null;
+    /** `S256` beside a challenge and NULL without one, as the mint writes, unless given. */
+    readonly codeChallengeMethod?: 'S256' | null;
   }
 
   /** Insert a code with `columns`, naming `issued_via` only when it is given. */
   function insertCode(seeded: Seeded, code: string, columns: CodeColumns) {
     const named = columns.issuedVia === undefined ? '' : ', issued_via';
-    const value = columns.issuedVia === undefined ? '' : ', $7';
+    const value = columns.issuedVia === undefined ? '' : ', $8';
+    const method =
+      columns.codeChallengeMethod === undefined
+        ? columns.codeChallenge === null
+          ? null
+          : 'S256'
+        : columns.codeChallengeMethod;
     return db().query(
       `INSERT INTO authorization_codes
          (code, oauth_client_id, user_id, redirect_uri, challenge_redirect_uri, code_challenge,
-          expires_at${named})
-       VALUES ($1, $2, $3, $4, $5, $6, 1${value})`,
+          code_challenge_method, expires_at${named})
+       VALUES ($1, $2, $3, $4, $5, $6, $7, 1${value})`,
       [
         code,
         seeded.clientId,
@@ -132,6 +140,7 @@ describe('migration 0109 — where an authorization code was issued (seed-then-m
         columns.redirectUri,
         columns.challengeRedirectUri ?? null,
         columns.codeChallenge,
+        method,
         ...(columns.issuedVia === undefined ? [] : [columns.issuedVia]),
       ]
     );
@@ -150,13 +159,14 @@ describe('migration 0109 — where an authorization code was issued (seed-then-m
     ]);
   });
 
-  it('adds issued_via with its default and challenge_redirect_uri, and relaxes redirect_uri and code_challenge', async () => {
+  it('adds issued_via with its default and challenge_redirect_uri, and relaxes redirect_uri, code_challenge and its method', async () => {
     await migrate();
     const { rows } = await db().query(
       `SELECT column_name, data_type, udt_name, is_nullable, column_default
        FROM information_schema.columns
        WHERE table_name = 'authorization_codes'
-         AND column_name IN ('issued_via', 'challenge_redirect_uri', 'redirect_uri', 'code_challenge')
+         AND column_name IN ('issued_via', 'challenge_redirect_uri', 'redirect_uri', 'code_challenge',
+                             'code_challenge_method')
        ORDER BY column_name`
     );
     expect(rows).toEqual([
@@ -173,6 +183,13 @@ describe('migration 0109 — where an authorization code was issued (seed-then-m
         udt_name: 'text',
         is_nullable: 'YES',
         column_default: null,
+      },
+      {
+        column_name: 'code_challenge_method',
+        data_type: 'USER-DEFINED',
+        udt_name: 'code_challenge_method',
+        is_nullable: 'YES',
+        column_default: "'S256'::code_challenge_method",
       },
       {
         column_name: 'issued_via',
@@ -195,15 +212,40 @@ describe('migration 0109 — where an authorization code was issued (seed-then-m
     const seeded = await seedCode();
     await migrate();
 
-    await insertCode(seeded, 'code-old-release', {
-      redirectUri: REDIRECT_URI,
-      codeChallenge: CHALLENGE,
-    });
+    // Only the columns 0108 knew, as the mint before #664 names them.
+    await db().query(
+      `INSERT INTO authorization_codes
+         (code, oauth_client_id, user_id, redirect_uri, code_challenge, code_challenge_method,
+          expires_at)
+       VALUES ('code-old-release', $1, $2, $3, $4, 'S256', 1)`,
+      [seeded.clientId, seeded.userId, REDIRECT_URI, CHALLENGE]
+    );
+    // And one that leaves the method to its default.
+    await db().query(
+      `INSERT INTO authorization_codes
+         (code, oauth_client_id, user_id, redirect_uri, code_challenge, expires_at)
+       VALUES ('code-old-default', $1, $2, $3, $4, 1)`,
+      [seeded.clientId, seeded.userId, REDIRECT_URI, CHALLENGE]
+    );
 
     const { rows } = await db().query(
-      `SELECT issued_via, challenge_redirect_uri FROM authorization_codes WHERE code = 'code-old-release'`
+      `SELECT code, issued_via, challenge_redirect_uri, code_challenge_method FROM authorization_codes
+       WHERE code IN ('code-old-release', 'code-old-default') ORDER BY code`
     );
-    expect(rows).toEqual([{ issued_via: 'authorize', challenge_redirect_uri: null }]);
+    expect(rows).toEqual([
+      {
+        code: 'code-old-default',
+        issued_via: 'authorize',
+        challenge_redirect_uri: null,
+        code_challenge_method: 'S256',
+      },
+      {
+        code: 'code-old-release',
+        issued_via: 'authorize',
+        challenge_redirect_uri: null,
+        code_challenge_method: 'S256',
+      },
+    ]);
   });
 
   it('stores challenge codes without a redirect URI, with or without a challenge and a challenge redirect URI', async () => {
@@ -229,7 +271,7 @@ describe('migration 0109 — where an authorization code was issued (seed-then-m
     });
 
     const { rows } = await db().query(
-      `SELECT code, redirect_uri, challenge_redirect_uri, code_challenge
+      `SELECT code, redirect_uri, challenge_redirect_uri, code_challenge, code_challenge_method
        FROM authorization_codes WHERE issued_via = 'authorization_challenge' ORDER BY code`
     );
     expect(rows).toEqual([
@@ -238,18 +280,21 @@ describe('migration 0109 — where an authorization code was issued (seed-then-m
         redirect_uri: null,
         challenge_redirect_uri: null,
         code_challenge: CHALLENGE,
+        code_challenge_method: 'S256',
       },
       {
         code: 'code-challenge-no-pkce',
         redirect_uri: null,
         challenge_redirect_uri: null,
         code_challenge: null,
+        code_challenge_method: null,
       },
       {
         code: 'code-challenge-redirect',
         redirect_uri: null,
         challenge_redirect_uri: REDIRECT_URI,
         code_challenge: CHALLENGE,
+        code_challenge_method: 'S256',
       },
     ]);
   });
@@ -288,6 +333,26 @@ describe('migration 0109 — where an authorization code was issued (seed-then-m
       'a browser code without a PKCE challenge',
       { issuedVia: 'authorize', redirectUri: REDIRECT_URI, codeChallenge: null },
       'authorization_codes_browser_code_pkce',
+    ],
+    [
+      'a code without a challenge that names a method, as one that keeps the default',
+      {
+        issuedVia: 'authorization_challenge',
+        redirectUri: null,
+        codeChallenge: null,
+        codeChallengeMethod: 'S256',
+      },
+      'authorization_codes_code_challenge_method_paired',
+    ],
+    [
+      'a code with a challenge and no method',
+      {
+        issuedVia: 'authorization_challenge',
+        redirectUri: null,
+        codeChallenge: CHALLENGE,
+        codeChallengeMethod: null,
+      },
+      'authorization_codes_code_challenge_method_paired',
     ],
   ] as const)('refuses %s', async (_name, columns, constraint) => {
     const seeded = await seedCode();
