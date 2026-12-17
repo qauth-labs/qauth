@@ -23,6 +23,13 @@ import { Route as SignedInTwoAdminRouteImport } from './routes/_signed-in/two-ad
 import { Route as SignedInUsersRouteImport } from './routes/_signed-in/users'
 import { Route as SignedInGroupsGroupIdRouteImport } from './routes/_signed-in/groups_.$groupId'
 import { Route as SignedInRolesRoleIdRouteImport } from './routes/_signed-in/roles_.$roleId'
+import { Route as SignedInSettingsBrandRouteImport } from './routes/_signed-in/settings/brand'
+import { Route as SignedInSettingsEmailRouteImport } from './routes/_signed-in/settings/email'
+import { Route as SignedInSettingsLocalizationRouteImport } from './routes/_signed-in/settings/localization'
+import { Route as SignedInSettingsLoginRouteImport } from './routes/_signed-in/settings/login'
+import { Route as SignedInSettingsRetentionRouteImport } from './routes/_signed-in/settings/retention'
+import { Route as SignedInSettingsSecurityHeadersRouteImport } from './routes/_signed-in/settings/security-headers'
+import { Route as SignedInSettingsSessionsRouteImport } from './routes/_signed-in/settings/sessions'
 import { Route as SignedInUsersUserIdRouteImport } from './routes/_signed-in/users_.$userId'
 
 const SignedInRoute = SignedInRouteImport.update({
@@ -94,6 +101,45 @@ const SignedInRolesRoleIdRoute = SignedInRolesRoleIdRouteImport.update({
   path: '/roles/$roleId',
   getParentRoute: () => SignedInRoute,
 } as any)
+const SignedInSettingsBrandRoute = SignedInSettingsBrandRouteImport.update({
+  id: '/settings/brand',
+  path: '/settings/brand',
+  getParentRoute: () => SignedInRoute,
+} as any)
+const SignedInSettingsEmailRoute = SignedInSettingsEmailRouteImport.update({
+  id: '/settings/email',
+  path: '/settings/email',
+  getParentRoute: () => SignedInRoute,
+} as any)
+const SignedInSettingsLocalizationRoute =
+  SignedInSettingsLocalizationRouteImport.update({
+    id: '/settings/localization',
+    path: '/settings/localization',
+    getParentRoute: () => SignedInRoute,
+  } as any)
+const SignedInSettingsLoginRoute = SignedInSettingsLoginRouteImport.update({
+  id: '/settings/login',
+  path: '/settings/login',
+  getParentRoute: () => SignedInRoute,
+} as any)
+const SignedInSettingsRetentionRoute =
+  SignedInSettingsRetentionRouteImport.update({
+    id: '/settings/retention',
+    path: '/settings/retention',
+    getParentRoute: () => SignedInRoute,
+  } as any)
+const SignedInSettingsSecurityHeadersRoute =
+  SignedInSettingsSecurityHeadersRouteImport.update({
+    id: '/settings/security-headers',
+    path: '/settings/security-headers',
+    getParentRoute: () => SignedInRoute,
+  } as any)
+const SignedInSettingsSessionsRoute =
+  SignedInSettingsSessionsRouteImport.update({
+    id: '/settings/sessions',
+    path: '/settings/sessions',
+    getParentRoute: () => SignedInRoute,
+  } as any)
 const SignedInUsersUserIdRoute = SignedInUsersUserIdRouteImport.update({
   id: '/users_/$userId',
   path: '/users/$userId',
@@ -114,6 +160,13 @@ export interface FileRoutesByFullPath {
   '/users': typeof SignedInUsersRoute
   '/groups/$groupId': typeof SignedInGroupsGroupIdRoute
   '/roles/$roleId': typeof SignedInRolesRoleIdRoute
+  '/settings/brand': typeof SignedInSettingsBrandRoute
+  '/settings/email': typeof SignedInSettingsEmailRoute
+  '/settings/localization': typeof SignedInSettingsLocalizationRoute
+  '/settings/login': typeof SignedInSettingsLoginRoute
+  '/settings/retention': typeof SignedInSettingsRetentionRoute
+  '/settings/security-headers': typeof SignedInSettingsSecurityHeadersRoute
+  '/settings/sessions': typeof SignedInSettingsSessionsRoute
   '/users/$userId': typeof SignedInUsersUserIdRoute
 }
 export interface FileRoutesByTo {
@@ -130,6 +183,13 @@ export interface FileRoutesByTo {
   '/': typeof SignedInIndexRoute
   '/groups/$groupId': typeof SignedInGroupsGroupIdRoute
   '/roles/$roleId': typeof SignedInRolesRoleIdRoute
+  '/settings/brand': typeof SignedInSettingsBrandRoute
+  '/settings/email': typeof SignedInSettingsEmailRoute
+  '/settings/localization': typeof SignedInSettingsLocalizationRoute
+  '/settings/login': typeof SignedInSettingsLoginRoute
+  '/settings/retention': typeof SignedInSettingsRetentionRoute
+  '/settings/security-headers': typeof SignedInSettingsSecurityHeadersRoute
+  '/settings/sessions': typeof SignedInSettingsSessionsRoute
   '/users/$userId': typeof SignedInUsersUserIdRoute
 }
 export interface FileRoutesById {
@@ -148,6 +208,13 @@ export interface FileRoutesById {
   '/_signed-in/': typeof SignedInIndexRoute
   '/_signed-in/groups_/$groupId': typeof SignedInGroupsGroupIdRoute
   '/_signed-in/roles_/$roleId': typeof SignedInRolesRoleIdRoute
+  '/_signed-in/settings/brand': typeof SignedInSettingsBrandRoute
+  '/_signed-in/settings/email': typeof SignedInSettingsEmailRoute
+  '/_signed-in/settings/localization': typeof SignedInSettingsLocalizationRoute
+  '/_signed-in/settings/login': typeof SignedInSettingsLoginRoute
+  '/_signed-in/settings/retention': typeof SignedInSettingsRetentionRoute
+  '/_signed-in/settings/security-headers': typeof SignedInSettingsSecurityHeadersRoute
+  '/_signed-in/settings/sessions': typeof SignedInSettingsSessionsRoute
   '/_signed-in/users_/$userId': typeof SignedInUsersUserIdRoute
 }
 export interface FileRouteTypes {
@@ -166,6 +233,13 @@ export interface FileRouteTypes {
     | '/users'
     | '/groups/$groupId'
     | '/roles/$roleId'
+    | '/settings/brand'
+    | '/settings/email'
+    | '/settings/localization'
+    | '/settings/login'
+    | '/settings/retention'
+    | '/settings/security-headers'
+    | '/settings/sessions'
     | '/users/$userId'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -182,6 +256,13 @@ export interface FileRouteTypes {
     | '/'
     | '/groups/$groupId'
     | '/roles/$roleId'
+    | '/settings/brand'
+    | '/settings/email'
+    | '/settings/localization'
+    | '/settings/login'
+    | '/settings/retention'
+    | '/settings/security-headers'
+    | '/settings/sessions'
     | '/users/$userId'
   id:
     | '__root__'
@@ -199,6 +280,13 @@ export interface FileRouteTypes {
     | '/_signed-in/'
     | '/_signed-in/groups_/$groupId'
     | '/_signed-in/roles_/$roleId'
+    | '/_signed-in/settings/brand'
+    | '/_signed-in/settings/email'
+    | '/_signed-in/settings/localization'
+    | '/_signed-in/settings/login'
+    | '/_signed-in/settings/retention'
+    | '/_signed-in/settings/security-headers'
+    | '/_signed-in/settings/sessions'
     | '/_signed-in/users_/$userId'
   fileRoutesById: FileRoutesById
 }
@@ -307,6 +395,55 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof SignedInRolesRoleIdRouteImport
       parentRoute: typeof SignedInRoute
     }
+    '/_signed-in/settings/brand': {
+      id: '/_signed-in/settings/brand'
+      path: '/settings/brand'
+      fullPath: '/settings/brand'
+      preLoaderRoute: typeof SignedInSettingsBrandRouteImport
+      parentRoute: typeof SignedInRoute
+    }
+    '/_signed-in/settings/email': {
+      id: '/_signed-in/settings/email'
+      path: '/settings/email'
+      fullPath: '/settings/email'
+      preLoaderRoute: typeof SignedInSettingsEmailRouteImport
+      parentRoute: typeof SignedInRoute
+    }
+    '/_signed-in/settings/localization': {
+      id: '/_signed-in/settings/localization'
+      path: '/settings/localization'
+      fullPath: '/settings/localization'
+      preLoaderRoute: typeof SignedInSettingsLocalizationRouteImport
+      parentRoute: typeof SignedInRoute
+    }
+    '/_signed-in/settings/login': {
+      id: '/_signed-in/settings/login'
+      path: '/settings/login'
+      fullPath: '/settings/login'
+      preLoaderRoute: typeof SignedInSettingsLoginRouteImport
+      parentRoute: typeof SignedInRoute
+    }
+    '/_signed-in/settings/retention': {
+      id: '/_signed-in/settings/retention'
+      path: '/settings/retention'
+      fullPath: '/settings/retention'
+      preLoaderRoute: typeof SignedInSettingsRetentionRouteImport
+      parentRoute: typeof SignedInRoute
+    }
+    '/_signed-in/settings/security-headers': {
+      id: '/_signed-in/settings/security-headers'
+      path: '/settings/security-headers'
+      fullPath: '/settings/security-headers'
+      preLoaderRoute: typeof SignedInSettingsSecurityHeadersRouteImport
+      parentRoute: typeof SignedInRoute
+    }
+    '/_signed-in/settings/sessions': {
+      id: '/_signed-in/settings/sessions'
+      path: '/settings/sessions'
+      fullPath: '/settings/sessions'
+      preLoaderRoute: typeof SignedInSettingsSessionsRouteImport
+      parentRoute: typeof SignedInRoute
+    }
     '/_signed-in/users_/$userId': {
       id: '/_signed-in/users_/$userId'
       path: '/users/$userId'
@@ -330,6 +467,13 @@ interface SignedInRouteChildren {
   SignedInIndexRoute: typeof SignedInIndexRoute
   SignedInGroupsGroupIdRoute: typeof SignedInGroupsGroupIdRoute
   SignedInRolesRoleIdRoute: typeof SignedInRolesRoleIdRoute
+  SignedInSettingsBrandRoute: typeof SignedInSettingsBrandRoute
+  SignedInSettingsEmailRoute: typeof SignedInSettingsEmailRoute
+  SignedInSettingsLocalizationRoute: typeof SignedInSettingsLocalizationRoute
+  SignedInSettingsLoginRoute: typeof SignedInSettingsLoginRoute
+  SignedInSettingsRetentionRoute: typeof SignedInSettingsRetentionRoute
+  SignedInSettingsSecurityHeadersRoute: typeof SignedInSettingsSecurityHeadersRoute
+  SignedInSettingsSessionsRoute: typeof SignedInSettingsSessionsRoute
   SignedInUsersUserIdRoute: typeof SignedInUsersUserIdRoute
 }
 
@@ -346,6 +490,13 @@ const SignedInRouteChildren: SignedInRouteChildren = {
   SignedInIndexRoute: SignedInIndexRoute,
   SignedInGroupsGroupIdRoute: SignedInGroupsGroupIdRoute,
   SignedInRolesRoleIdRoute: SignedInRolesRoleIdRoute,
+  SignedInSettingsBrandRoute: SignedInSettingsBrandRoute,
+  SignedInSettingsEmailRoute: SignedInSettingsEmailRoute,
+  SignedInSettingsLocalizationRoute: SignedInSettingsLocalizationRoute,
+  SignedInSettingsLoginRoute: SignedInSettingsLoginRoute,
+  SignedInSettingsRetentionRoute: SignedInSettingsRetentionRoute,
+  SignedInSettingsSecurityHeadersRoute: SignedInSettingsSecurityHeadersRoute,
+  SignedInSettingsSessionsRoute: SignedInSettingsSessionsRoute,
   SignedInUsersUserIdRoute: SignedInUsersUserIdRoute,
 }
 

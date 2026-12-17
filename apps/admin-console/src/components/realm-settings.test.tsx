@@ -1,0 +1,351 @@
+// @vitest-environment jsdom
+import { I18nProvider, translatorFor } from '@qauth-labs/ui/i18n';
+import { act, type ReactNode } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+
+import type { ConsoleView } from '../server/console-data';
+import { createFakeRealmPolicies, type FakeRealmPolicies } from '../testing/fake-realm-policies';
+import { BrandScreen, pairContrast, ratioText } from './brand-settings';
+import { LocalizationScreen, messageArguments, overrideProblem } from './localization-settings';
+import { mergePatchOf, patchOf } from './realm-policy';
+import { EmailScreen, SessionsScreen } from './realm-settings';
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+const en = translatorFor('en');
+const REALM_ID = '0b9c4f6e-6c3e-4c84-9d0e-5f3b7d2a1c01';
+const REALM = { id: REALM_ID, name: 'Operator', issuer: null, operator: true };
+const VIEW: ConsoleView = {
+  displayName: 'Ada Operator',
+  subject: 'a-1',
+  csrf: 'csrf-1',
+  realm: REALM,
+  operator: true,
+  realms: [REALM],
+  selected: REALM,
+};
+
+/** The pages each test mounted: unmounted after it, so no dialog's focus scope outlives its page. */
+const roots: Root[] = [];
+
+afterEach(async () => {
+  act(() => {
+    for (const root of roots.splice(0)) root.unmount();
+  });
+  // Let a focus scope's last animation frame run while its nodes are still known.
+  await act(async () => {
+    await new Promise((resolve) => setTimeout(resolve, 20));
+  });
+  vi.unstubAllGlobals();
+  document.body.innerHTML = '';
+});
+
+/**
+ * The step-up function, as the console answers a page, over the fake realm's policies: a preview
+ * is the fake's diff, a write runs at once, a security change waits for its approval, and a seal
+ * answers a sealed value. Every body posted is kept.
+ */
+function stepUpOver(store: FakeRealmPolicies) {
+  const posted: Record<string, unknown>[] = [];
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (_url: string, init?: RequestInit) => {
+      const body = JSON.parse(String(init?.body)) as Record<string, unknown>;
+      posted.push(body);
+      const request = body['request'] as { body?: unknown } | undefined;
+      const answer = (value: unknown) => new Response(JSON.stringify(value), { status: 200 });
+      if (body['operation'] === 'secrets.seal') {
+        return answer({
+          kind: 'done',
+          status: 200,
+          data: { sealed: store.seal(REALM_ID, 'realms.policies.update', '/mail/smtp/password') },
+        });
+      }
+      const diff = store.diff(REALM_ID, request?.body);
+      if (diff.kind === 'refused') {
+        return answer({ kind: 'refused', status: diff.status, code: diff.code });
+      }
+      const security = diff.class === 'security';
+      if (body['action'] === 'preview') {
+        return answer({
+          kind: 'preview',
+          preview: {
+            etag: '"realm-1"',
+            class: diff.class,
+            effects: [],
+            permissions: [],
+            scopes: [],
+            approvalRequired: security,
+            twoAdmin: security ? 'recommended' : null,
+            eligibleApprovers: security ? 1 : null,
+            changes: diff.changes,
+          },
+        });
+      }
+      if (security) {
+        return answer({
+          kind: 'approval',
+          approval: {
+            approvalId: 'ap-1',
+            approvalUrl: 'https://operator.example/approvals/ap-1',
+            twoAdmin: 'recommended',
+            approvalsRequired: 1,
+            eligibleApprovers: 1,
+            title: null,
+            expiresAt: '2030-01-01T00:00:00.000Z',
+          },
+        });
+      }
+      diff.apply();
+      return answer({
+        kind: 'done',
+        status: 200,
+        data: { id: REALM_ID, policies: store.representation(REALM_ID) },
+      });
+    })
+  );
+  return posted;
+}
+
+function mount(node: ReactNode): HTMLElement {
+  const container = document.createElement('div');
+  document.body.append(container);
+  const root = createRoot(container);
+  roots.push(root);
+  act(() => {
+    root.render(<I18nProvider locale="en">{node}</I18nProvider>);
+  });
+  return container;
+}
+
+/** Type `value` into a field, as React reads a change. */
+function type(input: Element | null, value: string) {
+  if (!(input instanceof HTMLInputElement)) throw new Error('no such field');
+  const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set;
+  act(() => {
+    setter?.call(input, value);
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+}
+
+function click(element: Element | null | undefined) {
+  if (!(element instanceof HTMLElement)) throw new Error('nothing to click');
+  act(() => element.click());
+}
+
+const button = (text: string) =>
+  [...document.querySelectorAll('button')].find((candidate) => candidate.textContent === text);
+
+/** Let the posts and their answers run. */
+async function settle() {
+  for (let round = 0; round < 5; round += 1) {
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+  }
+}
+
+const policiesOf = (store: FakeRealmPolicies) => ({
+  kind: 'shown' as const,
+  realm: REALM,
+  policies: store.representation(REALM_ID),
+});
+
+const newStore = () => createFakeRealmPolicies({ realmIds: [REALM_ID], securityOperations: [] });
+
+describe('the sessions and tokens screen', () => {
+  it('changes an access-token lifetime: the diff, then Save, which runs at once, and the value shows as not the default', async () => {
+    const store = newStore();
+    const posted = stepUpOver(store);
+    const container = mount(<SessionsScreen data={policiesOf(store)} view={VIEW} />);
+    const row = () => container.querySelector('[data-setting="tokens.accessTokenLifespanSeconds"]');
+    expect(row()?.hasAttribute('data-not-default')).toBe(false);
+    expect(container.textContent).toContain(en.t('admin.sessions.rotation'));
+
+    type(row()?.querySelector('input') ?? null, '600');
+    click(button(en.t('admin.administration.review')));
+    await settle();
+    const change = container.querySelector('tr[data-path="tokens.accessTokenLifespanSeconds"]');
+    expect(change?.getAttribute('data-direction')).toBe('tightening');
+    expect(change?.getAttribute('data-class')).toBe('write');
+    expect(posted[0]).toMatchObject({
+      action: 'preview',
+      request: { body: { tokens: { accessTokenLifespanSeconds: 600 } } },
+    });
+
+    click(button(en.t('ui.diff-before-save.save')));
+    await settle();
+    expect(document.querySelector('[role="dialog"]')).toBeNull();
+    expect(posted[1]).toMatchObject({
+      action: 'start',
+      operation: 'realms.policies.update',
+      request: { headers: { 'if-match': '"realm-1"' } },
+    });
+    expect(container.textContent).toContain(en.t('admin.realm-settings.saved'));
+    expect(row()?.hasAttribute('data-not-default')).toBe(true);
+    expect(store.valueOf(REALM_ID, 'tokens.accessTokenLifespanSeconds')).toBe(600);
+  });
+
+  it('refuses a lifetime out of range before anything is sent', () => {
+    const store = newStore();
+    const posted = stepUpOver(store);
+    const container = mount(<SessionsScreen data={policiesOf(store)} view={VIEW} />);
+    const row = container.querySelector('[data-setting="tokens.adminAccessTokenLifespanSeconds"]');
+    type(row?.querySelector('input') ?? null, '3600');
+    expect(row?.textContent).toContain(en.t('admin.realm-settings.integer', { min: 1, max: 900 }));
+    expect(button(en.t('admin.administration.review'))?.disabled).toBe(true);
+    expect(posted).toEqual([]);
+  });
+});
+
+describe('the email screen', () => {
+  it('asks for the passkey for a change of the SMTP sender', async () => {
+    const store = newStore();
+    const posted = stepUpOver(store);
+    const container = mount(<EmailScreen data={policiesOf(store)} view={VIEW} />);
+    type(
+      container.querySelector('[data-setting="mail.fromAddress"] input'),
+      'no-reply@acme.example'
+    );
+    click(button(en.t('admin.administration.review')));
+    await settle();
+    expect(
+      container.querySelector('tr[data-path="mail.fromAddress"]')?.getAttribute('data-class')
+    ).toBe('security');
+    click(button(en.t('ui.diff-before-save.save')));
+    await settle();
+    // Save opens the step-up dialog, which asks for the passkey; nothing ran yet.
+    expect(document.querySelector('[role="dialog"]')).not.toBeNull();
+    expect(posted.filter((body) => body['action'] === 'start')).toEqual([]);
+  });
+
+  it('seals a new SMTP password before the preview, and sends only the sealed value', async () => {
+    const store = newStore();
+    const posted = stepUpOver(store);
+    const container = mount(<EmailScreen data={policiesOf(store)} view={VIEW} />);
+    type(
+      container.querySelector('[data-setting="mail.smtp.password"] input[type="password"]'),
+      'correct horse'
+    );
+    click(button(en.t('admin.administration.review')));
+    await settle();
+    expect(posted[0]).toMatchObject({
+      action: 'start',
+      operation: 'secrets.seal',
+      request: {
+        body: {
+          operation: 'realms.policies.update',
+          member: '/mail/smtp/password',
+          value: 'correct horse',
+        },
+      },
+    });
+    const preview = posted[1] as { request: { body: unknown } };
+    expect(preview).toMatchObject({ action: 'preview' });
+    expect(JSON.stringify(preview.request.body)).toMatch(
+      /^\{"mail":\{"smtp":\{"password":\{"sealed":"v1\.[^"]+"\}\}\}\}$/
+    );
+    const change = container.querySelector('tr[data-path="mail.smtp.password"]');
+    expect(change?.textContent).toContain(en.t('ui.secret-value.set'));
+    expect(container.textContent).not.toContain('correct horse');
+  });
+});
+
+describe('the brand screen', () => {
+  it('saves a brand colour pair at once, with no passkey, and shows its contrast', async () => {
+    const store = newStore();
+    const posted = stepUpOver(store);
+    const container = mount(<BrandScreen data={policiesOf(store)} view={VIEW} />);
+    const row = () => container.querySelector('[data-setting="brand.colors.light"]');
+    click(row()?.querySelector('input[type="checkbox"]'));
+    expect(row()?.querySelector('output')?.getAttribute('data-contrast')).toBe(
+      ratioText(pairContrast({ primary: '#1d4ed8', background: '#ffffff' }) ?? 0)
+    );
+    click(button(en.t('admin.administration.review')));
+    await settle();
+    expect(container.querySelector('[data-save-class]')?.getAttribute('data-save-class')).toBe(
+      'write'
+    );
+    click(button(en.t('ui.diff-before-save.save')));
+    await settle();
+    expect(document.querySelector('[role="dialog"]')).toBeNull();
+    expect(posted.map((body) => body['action'])).toEqual(['preview', 'start']);
+    expect(store.valueOf(REALM_ID, 'brand.colors.light')).toEqual({
+      primary: '#1d4ed8',
+      background: '#ffffff',
+    });
+    expect(row()?.hasAttribute('data-not-default')).toBe(true);
+  });
+
+  it('refuses a pair under 4.5:1 in the form', () => {
+    const store = newStore();
+    stepUpOver(store);
+    const container = mount(<BrandScreen data={policiesOf(store)} view={VIEW} />);
+    const row = container.querySelector('[data-setting="brand.colors.dark"]');
+    click(row?.querySelector('input[type="checkbox"]'));
+    type(row?.querySelector('input[type="color"]') ?? null, '#334155');
+    expect(row?.textContent).toContain(
+      en.t('admin.brand.contrast-low', {
+        given: ratioText(pairContrast({ primary: '#334155', background: '#0f172a' }) ?? 0),
+        min: 4.5,
+      })
+    );
+    expect(button(en.t('admin.administration.review'))?.disabled).toBe(true);
+  });
+});
+
+describe('the localization screen', () => {
+  it('adds an override from the catalog’s keys, and checks it keeps the message’s placeholders', () => {
+    const store = newStore();
+    stepUpOver(store);
+    const container = mount(<LocalizationScreen data={policiesOf(store)} view={VIEW} />);
+    const add = container.querySelector('input[list]');
+    type(add, 'admin.nav.users');
+    click(button(en.t('admin.localization.add')));
+    expect(container.textContent).toContain(
+      en.t('admin.localization.unknown-key', { setting: 'admin.nav.users' })
+    );
+    type(add, 'ui.copy-field.copy');
+    click(button(en.t('admin.localization.add')));
+    expect(container.querySelector('[data-override="ui.copy-field.copy"]')).not.toBeNull();
+    expect(button(en.t('admin.administration.review'))?.disabled).toBe(false);
+  });
+
+  it('reads a message’s placeholders, at any depth, and holds an override to them', () => {
+    expect([...messageArguments('Signed in as {admin}')]).toEqual(['admin']);
+    expect([
+      ...messageArguments('{count, plural, one {# day in {realm}} other {# days}} left'),
+    ]).toEqual(['count', 'realm']);
+    expect([...messageArguments("It's '{literal}' text")]).toEqual([]);
+    expect(overrideProblem(en.t, 'ui.copy-field.copy', 'Copy it')).toBeUndefined();
+    expect(overrideProblem(en.t, 'admin.nav.users', 'Users')).toBeDefined();
+    expect(overrideProblem(en.t, 'ui.copy-field.copy', 'Copy {thing}')).toBe(
+      en.t('admin.localization.extra', { phrase: '{thing}' })
+    );
+    expect(overrideProblem(en.t, 'ui.copy-field.copy', 'two\nlines')).toBeDefined();
+  });
+});
+
+describe('the patch of a settings screen', () => {
+  it('is the merge patch of each changed setting: members by member, a dropped one as null', () => {
+    expect(mergePatchOf(900, 900)).toBeUndefined();
+    expect(mergePatchOf(900, 600)).toBe(600);
+    expect(mergePatchOf(1800, null)).toBeNull();
+    expect(
+      mergePatchOf({ en: { a: 'x', b: 'y' }, de: { a: 'z' } }, { en: { a: 'x', b: 'w' } })
+    ).toEqual({ en: { b: 'w' }, de: null });
+    expect(
+      patchOf(
+        { tokens: { accessTokenLifespanSeconds: 900 }, brand: { colors: { light: null } } },
+        new Map<string, unknown>([
+          ['tokens.accessTokenLifespanSeconds', 600],
+          ['brand.colors.light', { primary: '#1d4ed8', background: '#ffffff' }],
+        ])
+      )
+    ).toEqual({
+      tokens: { accessTokenLifespanSeconds: 600 },
+      brand: { colors: { light: { primary: '#1d4ed8', background: '#ffffff' } } },
+    });
+  });
+});

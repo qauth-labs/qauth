@@ -1959,6 +1959,34 @@
     "message": "Two-admin rule",
     "description": "A section of the admin console's navigation: the security operations the realm makes a second admin approve (#680)."
   },
+  "admin.nav.settings-login": {
+    "message": "Login",
+    "description": "A section of the admin console's navigation: the realm's sign-up and verified-account settings (#695)."
+  },
+  "admin.nav.settings-sessions": {
+    "message": "Sessions and tokens",
+    "description": "A section of the admin console's navigation: how long the realm's sessions and tokens last (#695)."
+  },
+  "admin.nav.settings-email": {
+    "message": "Email",
+    "description": "A section of the admin console's navigation: the realm's mail transport and sender (#695)."
+  },
+  "admin.nav.settings-retention": {
+    "message": "Event retention",
+    "description": "A section of the admin console's navigation: how long the realm keeps its events (#695)."
+  },
+  "admin.nav.settings-brand": {
+    "message": "Brand",
+    "description": "A section of the admin console's navigation: the colours, font, links and texts of the realm's sign-in pages (#695)."
+  },
+  "admin.nav.settings-localization": {
+    "message": "Localization",
+    "description": "A section of the admin console's navigation: the realm's own text for messages of its sign-in pages (#695)."
+  },
+  "admin.nav.settings-security-headers": {
+    "message": "Security headers",
+    "description": "A section of the admin console's navigation: the security headers the auth server sets, read-only (#695)."
+  },
   "admin.nav.admins": {
     "message": "Admins",
     "description": "A section of the admin console's navigation: the admins of the realm the pages act on (#679)."
@@ -5394,5 +5422,537 @@
   "admin.users.groups.leave-effect": {
     "message": "The account no longer holds what this group gives it: {role}, unless it holds a role directly or through another group.",
     "description": "Above the diff of an account taken out of a group that gives it roles. {role} is the list of roles."
+  },
+  "admin.realm-settings.integer": {
+    "message": "Enter a whole number from {min} to {max}.",
+    "description": "Under a number setting of the realm settings screens whose value is out of range or not a whole number. {min} and {max} are the bounds."
+  },
+  "admin.realm-settings.https-link": {
+    "message": "Enter an https link with a host, or leave it empty.",
+    "description": "Under a link setting of the realm settings screens whose value is not an https URL."
+  },
+  "admin.realm-settings.line": {
+    "message": "Enter one line of text, at most {max} characters.",
+    "description": "Under a text setting of the realm settings screens whose value is empty, too long or more than one line. {max} is the longest it may be."
+  },
+  "admin.realm-settings.moved": {
+    "message": "Another admin changed these settings since this page loaded. Reload the page to see them, then make your change again.",
+    "description": "Shown instead of the review when the preview reads a stored value other than the one the page shows."
+  },
+  "admin.realm-settings.reset": {
+    "message": "Undo my edits",
+    "description": "The button of the realm settings screens that puts every edited setting back to its stored value."
+  },
+  "admin.realm-settings.review-heading": {
+    "message": "Review the change",
+    "description": "The heading of the diff of the realm settings screens, shown before the change is saved."
+  },
+  "admin.realm-settings.saved": {
+    "message": "The settings are saved.",
+    "description": "Shown on the realm settings screens once a change is saved."
+  },
+  "admin.realm-settings.language": {
+    "message": "Language",
+    "description": "The label of the language picker of a setting that holds text by language, shown once more than one language can be edited."
+  },
+  "admin.realm-settings.refused": {
+    "message": "Your role does not let you read this realm’s settings.",
+    "description": "Shown on the realm settings screens when the admin API refuses to read the realm's policies to this admin."
+  },
+  "admin.login.title": {
+    "message": "Login settings",
+    "description": "The title of the login settings page."
+  },
+  "admin.login.heading": {
+    "message": "Login",
+    "description": "The heading of the login settings page."
+  },
+  "admin.login.body": {
+    "message": "Who may create an account in {realm}, and whether an account must be verified before it signs in with a password.",
+    "description": "Under the heading of the login settings page. {realm} is the realm's name."
+  },
+  "admin.login.section": {
+    "message": "Sign-up and verification",
+    "description": "The heading of the section of the login settings page that holds its two settings."
+  },
+  "admin.login.section-body": {
+    "message": "Opening sign-up or dropping the verification is a security change: after the review, your passkey approves it. Closing them saves at once.",
+    "description": "Under the heading of the login settings section: what each kind of change needs."
+  },
+  "admin.login.allow-sign-up": {
+    "message": "Sign-up",
+    "description": "The name of the setting accounts.allowSignUp on the login settings page and in its diff."
+  },
+  "admin.login.allow-sign-up-text": {
+    "message": "People may create their own account",
+    "description": "Beside the checkbox of the sign-up setting: what ticking it does."
+  },
+  "admin.login.require-verified": {
+    "message": "Verified account required",
+    "description": "The name of the setting accounts.requireVerifiedAccount on the login settings page and in its diff."
+  },
+  "admin.login.require-verified-text": {
+    "message": "Refuse the password of an account that is not verified yet",
+    "description": "Beside the checkbox of the verified-account setting: what ticking it does."
+  },
+  "admin.sessions.title": {
+    "message": "Sessions and tokens",
+    "description": "The title of the sessions and tokens page."
+  },
+  "admin.sessions.heading": {
+    "message": "Sessions and tokens",
+    "description": "The heading of the sessions and tokens page."
+  },
+  "admin.sessions.body": {
+    "message": "How long a browser session and each kind of token of {realm} lasts. A longer lifetime is a security change: after the review, your passkey approves it. A shorter one saves at once.",
+    "description": "Under the heading of the sessions and tokens page. {realm} is the realm's name."
+  },
+  "admin.sessions.sessions-section": {
+    "message": "Browser sessions",
+    "description": "The heading of the section of the sessions and tokens page about browser sessions."
+  },
+  "admin.sessions.sessions-body": {
+    "message": "A session ends at whichever limit comes first.",
+    "description": "Under the heading of the browser sessions section."
+  },
+  "admin.sessions.max-lifespan": {
+    "message": "Longest session (seconds)",
+    "description": "The name of the setting sessions.maxLifespanSeconds on the sessions page and in its diff."
+  },
+  "admin.sessions.max-lifespan-none": {
+    "message": "No limit of the realm’s own: the deployment’s session lifetime applies",
+    "description": "The checkbox under the longest session setting that takes the realm's own limit away."
+  },
+  "admin.sessions.idle-timeout": {
+    "message": "Idle timeout (seconds)",
+    "description": "The name of the setting sessions.idleTimeoutSeconds on the sessions page and in its diff."
+  },
+  "admin.sessions.idle-timeout-none": {
+    "message": "No idle limit",
+    "description": "The checkbox under the idle timeout setting that takes the limit away."
+  },
+  "admin.sessions.tokens-section": {
+    "message": "Tokens",
+    "description": "The heading of the section of the sessions and tokens page about token lifetimes."
+  },
+  "admin.sessions.rotation": {
+    "message": "Refresh-token rotation is not a setting: it is always on. Each refresh token is used once and replaced, and a token used twice ends its whole family.",
+    "description": "Under the heading of the tokens section: refresh-token rotation cannot be turned off."
+  },
+  "admin.sessions.access-token": {
+    "message": "Access token lifetime (seconds)",
+    "description": "The name of the setting tokens.accessTokenLifespanSeconds on the sessions page and in its diff."
+  },
+  "admin.sessions.development-access-token": {
+    "message": "Development access token lifetime (seconds)",
+    "description": "The name of the setting tokens.developmentAccessTokenLifespanSeconds on the sessions page and in its diff."
+  },
+  "admin.sessions.refresh-token": {
+    "message": "Refresh token lifetime (seconds)",
+    "description": "The name of the setting tokens.refreshTokenLifespanSeconds on the sessions page and in its diff."
+  },
+  "admin.sessions.admin-access-token": {
+    "message": "Admin API token lifetime (seconds)",
+    "description": "The name of the setting tokens.adminAccessTokenLifespanSeconds on the sessions page and in its diff."
+  },
+  "admin.retention.title": {
+    "message": "Event retention",
+    "description": "The title of the event retention page."
+  },
+  "admin.retention.heading": {
+    "message": "Event retention",
+    "description": "The heading of the event retention page."
+  },
+  "admin.retention.body": {
+    "message": "How many days {realm} keeps its events before the retention job deletes them.",
+    "description": "Under the heading of the event retention page. {realm} is the realm's name."
+  },
+  "admin.retention.section": {
+    "message": "Retention",
+    "description": "The heading of the section of the event retention page that holds its two settings."
+  },
+  "admin.retention.section-body": {
+    "message": "Shortening either retention is a security change: after the review, your passkey approves it. Lengthening one saves at once. Admin events are kept at least 90 days.",
+    "description": "Under the heading of the retention section: what each kind of change needs."
+  },
+  "admin.retention.user-events": {
+    "message": "User events (days)",
+    "description": "The name of the setting retention.userEventDays on the event retention page and in its diff."
+  },
+  "admin.retention.admin-events": {
+    "message": "Admin events (days)",
+    "description": "The name of the setting retention.adminEventDays on the event retention page and in its diff."
+  },
+  "admin.email.title": {
+    "message": "Email",
+    "description": "The title of the email settings page."
+  },
+  "admin.email.heading": {
+    "message": "Email",
+    "description": "The heading of the email settings page."
+  },
+  "admin.email.body": {
+    "message": "How {realm} sends its mail: verification links, codes and notices.",
+    "description": "Under the heading of the email settings page. {realm} is the realm's name."
+  },
+  "admin.email.security": {
+    "message": "Every change of the email settings is a security change: after the review, your passkey approves it.",
+    "description": "On the email settings page, above its settings: any change needs the admin's passkey."
+  },
+  "admin.email.sender-section": {
+    "message": "Transport and sender",
+    "description": "The heading of the section of the email settings page about the transport and the sender."
+  },
+  "admin.email.provider": {
+    "message": "Transport",
+    "description": "The name of the setting mail.provider on the email page and in its diff."
+  },
+  "admin.email.provider.mock": {
+    "message": "Mock (logs only, sends nothing)",
+    "description": "A choice of the mail transport setting."
+  },
+  "admin.email.provider.resend": {
+    "message": "Resend",
+    "description": "A choice of the mail transport setting: the Resend service."
+  },
+  "admin.email.provider.smtp": {
+    "message": "SMTP",
+    "description": "A choice of the mail transport setting: an SMTP server."
+  },
+  "admin.email.from-address": {
+    "message": "Sender address",
+    "description": "The name of the setting mail.fromAddress on the email page and in its diff."
+  },
+  "admin.email.address-invalid": {
+    "message": "Enter an email address, or leave it empty.",
+    "description": "Under the sender address setting when its value is not an email address."
+  },
+  "admin.email.from-name": {
+    "message": "Sender name",
+    "description": "The name of the setting mail.fromName on the email page and in its diff."
+  },
+  "admin.email.smtp-section": {
+    "message": "SMTP server",
+    "description": "The heading of the section of the email settings page about the SMTP server."
+  },
+  "admin.email.smtp-body": {
+    "message": "Used when the transport is SMTP.",
+    "description": "Under the heading of the SMTP server section."
+  },
+  "admin.email.smtp-host": {
+    "message": "Host",
+    "description": "The name of the setting mail.smtp.host on the email page and in its diff."
+  },
+  "admin.email.smtp-port": {
+    "message": "Port",
+    "description": "The name of the setting mail.smtp.port on the email page and in its diff."
+  },
+  "admin.email.smtp-port-none": {
+    "message": "No port set",
+    "description": "The checkbox under the SMTP port setting that leaves the port unset."
+  },
+  "admin.email.smtp-secure": {
+    "message": "TLS",
+    "description": "The name of the setting mail.smtp.secure on the email page and in its diff."
+  },
+  "admin.email.smtp-secure-text": {
+    "message": "Use TLS from the start of the connection",
+    "description": "Beside the checkbox of the SMTP TLS setting: what ticking it does."
+  },
+  "admin.email.smtp-user": {
+    "message": "User name",
+    "description": "The name of the setting mail.smtp.user on the email page and in its diff."
+  },
+  "admin.email.smtp-password": {
+    "message": "Password",
+    "description": "The name of the setting mail.smtp.password on the email page and in its diff. Its value is never shown."
+  },
+  "admin.email.smtp-password-keep": {
+    "message": "Leave empty to keep the stored password",
+    "description": "The placeholder of the SMTP password field while a password is stored."
+  },
+  "admin.email.smtp-password-clear": {
+    "message": "Clear the stored password",
+    "description": "The checkbox under the SMTP password field that clears the stored password."
+  },
+  "admin.email.seal-failed": {
+    "message": "The console could not protect the new password for sending. Try again.",
+    "description": "Shown when the admin API did not seal the new SMTP password, so nothing is reviewed."
+  },
+  "admin.brand.title": {
+    "message": "Brand",
+    "description": "The title of the brand page."
+  },
+  "admin.brand.heading": {
+    "message": "Brand",
+    "description": "The heading of the brand page."
+  },
+  "admin.brand.body": {
+    "message": "How the sign-in pages and mail of {realm} look. Brand changes save once you have reviewed them: they need no passkey.",
+    "description": "Under the heading of the brand page. {realm} is the realm's name."
+  },
+  "admin.brand.colors-section": {
+    "message": "Colours",
+    "description": "The heading of the section of the brand page about colours."
+  },
+  "admin.brand.colors-body": {
+    "message": "The primary colour and the page background are set together, and must be at least 4.5:1 apart so text stays readable.",
+    "description": "Under the heading of the colours section."
+  },
+  "admin.brand.colors-light": {
+    "message": "Light mode colours",
+    "description": "The name of the setting brand.colors.light on the brand page and in its diff."
+  },
+  "admin.brand.colors-dark": {
+    "message": "Dark mode colours",
+    "description": "The name of the setting brand.colors.dark on the brand page and in its diff."
+  },
+  "admin.brand.colors-own": {
+    "message": "Use the realm’s own colours",
+    "description": "The checkbox of a colour pair setting: ticked, the realm sets its own primary and background colours."
+  },
+  "admin.brand.primary": {
+    "message": "Primary",
+    "description": "The label of the primary colour field of a colour pair, before its #rrggbb value."
+  },
+  "admin.brand.background": {
+    "message": "Background",
+    "description": "The label of the background colour field of a colour pair, before its #rrggbb value."
+  },
+  "admin.brand.contrast": {
+    "message": "Contrast {given}:1 (at least {min}:1)",
+    "description": "Under a colour pair: the contrast of its two colours. {given} is the ratio, {min} the least allowed."
+  },
+  "admin.brand.contrast-low": {
+    "message": "These colours are only {given}:1 apart; they must be at least {min}:1 apart.",
+    "description": "Under a colour pair whose contrast is too low to save. {given} is the ratio, {min} the least allowed."
+  },
+  "admin.brand.color-invalid": {
+    "message": "Pick two colours.",
+    "description": "Under a colour pair one of whose colours is not a colour."
+  },
+  "admin.brand.type-section": {
+    "message": "Font and dark mode",
+    "description": "The heading of the section of the brand page about the font and dark mode."
+  },
+  "admin.brand.font": {
+    "message": "Font",
+    "description": "The name of the setting brand.font on the brand page and in its diff."
+  },
+  "admin.brand.font-system": {
+    "message": "The device’s own font",
+    "description": "A choice of the brand font setting: the operating system's interface font."
+  },
+  "admin.brand.dark-mode": {
+    "message": "Dark mode",
+    "description": "The name of the setting brand.darkMode on the brand page and in its diff."
+  },
+  "admin.brand.dark-mode-text": {
+    "message": "Follow the device’s dark mode, and offer a switch",
+    "description": "Beside the checkbox of the dark mode setting: what ticking it does."
+  },
+  "admin.brand.links-section": {
+    "message": "Footer links",
+    "description": "The heading of the section of the brand page about the footer links."
+  },
+  "admin.brand.link-terms": {
+    "message": "Terms of service link",
+    "description": "The name of the setting brand.links.terms on the brand page and in its diff."
+  },
+  "admin.brand.link-privacy": {
+    "message": "Privacy notice link",
+    "description": "The name of the setting brand.links.privacy on the brand page and in its diff."
+  },
+  "admin.brand.link-help": {
+    "message": "Help link",
+    "description": "The name of the setting brand.links.help on the brand page and in its diff."
+  },
+  "admin.brand.strings-section": {
+    "message": "Texts",
+    "description": "The heading of the section of the brand page about the service name, heading and footer texts."
+  },
+  "admin.brand.strings": {
+    "message": "Service name, heading and footer",
+    "description": "The name of the setting brand.strings on the brand page and in its diff."
+  },
+  "admin.brand.strings-name": {
+    "message": "Service name",
+    "description": "The label of the service name field of the brand texts."
+  },
+  "admin.brand.strings-title": {
+    "message": "Sign-in heading",
+    "description": "The label of the sign-in heading field of the brand texts."
+  },
+  "admin.brand.strings-footer": {
+    "message": "Footer notice",
+    "description": "The label of the footer notice field of the brand texts."
+  },
+  "admin.brand.strings-invalid": {
+    "message": "Each text is one line, without angle brackets, and without spaces at its start or end.",
+    "description": "Under the brand texts when one of them cannot be saved."
+  },
+  "admin.localization.title": {
+    "message": "Localization",
+    "description": "The title of the localization page."
+  },
+  "admin.localization.heading": {
+    "message": "Localization",
+    "description": "The heading of the localization page."
+  },
+  "admin.localization.body": {
+    "message": "The text {realm} shows in place of QAuth’s own, message by message. Changes save once you have reviewed them: they need no passkey.",
+    "description": "Under the heading of the localization page. {realm} is the realm's name."
+  },
+  "admin.localization.section": {
+    "message": "Message overrides",
+    "description": "The heading of the section of the localization page that holds the overrides."
+  },
+  "admin.localization.section-body": {
+    "message": "An override replaces one message of the sign-in pages or the account console. It must keep the placeholders in braces of the message it replaces.",
+    "description": "Under the heading of the message overrides section."
+  },
+  "admin.localization.overrides": {
+    "message": "Overrides",
+    "description": "The name of the setting localization.overrides on the localization page and in its diff."
+  },
+  "admin.localization.none": {
+    "message": "No message is overridden in this language.",
+    "description": "Shown in place of the list of overrides when the language has none."
+  },
+  "admin.localization.catalog": {
+    "message": "QAuth’s text: {defaultValue}",
+    "description": "Under the key of an override: the message it replaces. {defaultValue} is the message as QAuth's catalog writes it."
+  },
+  "admin.localization.remove": {
+    "message": "Remove",
+    "description": "The button of an override that removes it."
+  },
+  "admin.localization.remove-label": {
+    "message": "Remove the override of {setting}",
+    "description": "The accessible name of the remove button of an override. {setting} is the message key."
+  },
+  "admin.localization.add-label": {
+    "message": "Message to override",
+    "description": "The label of the field where the admin types or picks the key of a message to override."
+  },
+  "admin.localization.add": {
+    "message": "Add override",
+    "description": "The button that adds an override of the message whose key is typed."
+  },
+  "admin.localization.already": {
+    "message": "{setting} is already overridden in this language.",
+    "description": "Under the add field when the message already has an override. {setting} is the message key."
+  },
+  "admin.localization.unknown-key": {
+    "message": "{setting} is not a message of the sign-in pages or the account console.",
+    "description": "Under the add field, or an override, whose key is not one an override may replace. {setting} is the key."
+  },
+  "admin.localization.empty": {
+    "message": "Enter the text, or remove the override.",
+    "description": "Under an override whose text is empty."
+  },
+  "admin.localization.line": {
+    "message": "Enter one line of text, at most {max} characters, with no control character.",
+    "description": "Under an override whose text is too long or holds a line break or control character. {max} is the longest it may be."
+  },
+  "admin.localization.missing": {
+    "message": "Keep the placeholders of QAuth’s text: {phrase}.",
+    "description": "Under an override that leaves out placeholders of the message it replaces. {phrase} lists them, each in braces."
+  },
+  "admin.localization.extra": {
+    "message": "Remove the placeholders QAuth’s text does not have: {phrase}.",
+    "description": "Under an override that names placeholders the message it replaces does not. {phrase} lists them, each in braces."
+  },
+  "admin.localization.too-many": {
+    "message": "A language overrides at most {max} messages.",
+    "description": "Under the overrides when a language holds too many. {max} is the most allowed."
+  },
+  "admin.localization.invalid": {
+    "message": "An override cannot be saved yet: see the message under it.",
+    "description": "Under the overrides setting when one of its overrides has a problem."
+  },
+  "admin.security-headers.title": {
+    "message": "Security headers",
+    "description": "The title of the security headers page."
+  },
+  "admin.security-headers.heading": {
+    "message": "Security headers",
+    "description": "The heading of the security headers page."
+  },
+  "admin.security-headers.body": {
+    "message": "The headers the auth server sets on every answer, for every realm. They are fixed in its code or by the deployment’s settings, so they cannot be changed here.",
+    "description": "Under the heading of the security headers page."
+  },
+  "admin.security-headers.value": {
+    "message": "Value",
+    "description": "The label of a security header's value."
+  },
+  "admin.security-headers.keys": {
+    "message": "Deployment settings",
+    "description": "The label of the deployment settings that change a security header."
+  },
+  "admin.security-headers.fixed": {
+    "message": "None: fixed in the server’s code",
+    "description": "Shown as the deployment settings of a security header no setting changes."
+  },
+  "admin.security-headers.docs": {
+    "message": "Read about the security headers",
+    "description": "The link under each security header to the docs that explain them."
+  },
+  "admin.security-headers.docs-label": {
+    "message": "Read about the security headers: {setting}",
+    "description": "The accessible name of the docs link of a security header. {setting} is the header's name."
+  },
+  "admin.security-headers.explain.content-security-policy": {
+    "message": "Lets the page load scripts, styles and images only from the server itself, with a fresh nonce on each answer, and keeps it out of frames.",
+    "description": "What the Content-Security-Policy header does."
+  },
+  "admin.security-headers.explain.cross-origin-opener-policy": {
+    "message": "Keeps a page of another site that opened this one, or that this one opens, from reaching into it.",
+    "description": "What the Cross-Origin-Opener-Policy header does."
+  },
+  "admin.security-headers.explain.cross-origin-resource-policy": {
+    "message": "Lets only pages of the same site load the server’s answers.",
+    "description": "What the Cross-Origin-Resource-Policy header does."
+  },
+  "admin.security-headers.explain.origin-agent-cluster": {
+    "message": "Asks the browser to keep the site in a process of its own.",
+    "description": "What the Origin-Agent-Cluster header does."
+  },
+  "admin.security-headers.explain.referrer-policy": {
+    "message": "Sends no address of the page to the sites its links lead to.",
+    "description": "What the Referrer-Policy header does."
+  },
+  "admin.security-headers.explain.strict-transport-security": {
+    "message": "Tells the browser to reach the server over HTTPS alone, for the time it names.",
+    "description": "What the Strict-Transport-Security header does."
+  },
+  "admin.security-headers.explain.x-content-type-options": {
+    "message": "Keeps the browser from guessing a file’s type from its content.",
+    "description": "What the X-Content-Type-Options header does."
+  },
+  "admin.security-headers.explain.x-dns-prefetch-control": {
+    "message": "Keeps the browser from looking up the names of linked sites in advance.",
+    "description": "What the X-DNS-Prefetch-Control header does."
+  },
+  "admin.security-headers.explain.x-download-options": {
+    "message": "Keeps old browsers from opening a download in the site’s context.",
+    "description": "What the X-Download-Options header does."
+  },
+  "admin.security-headers.explain.x-frame-options": {
+    "message": "Keeps the pages out of frames on other sites, for browsers older than the content security policy’s rule.",
+    "description": "What the X-Frame-Options header does."
+  },
+  "admin.security-headers.explain.x-permitted-cross-domain-policies": {
+    "message": "Refuses the cross-domain policies of old browser plug-ins.",
+    "description": "What the X-Permitted-Cross-Domain-Policies header does."
+  },
+  "admin.security-headers.explain.x-xss-protection": {
+    "message": "Turns off old browsers’ script filter, which could itself be misused; the content security policy protects instead.",
+    "description": "What the X-XSS-Protection header does."
+  },
+  "admin.security-headers.explain.other": {
+    "message": "A header the auth server sets on every answer.",
+    "description": "What a security header this console does not describe yet does."
   }
 }
