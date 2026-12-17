@@ -139,8 +139,7 @@ function isBrowserSessionRoute(route: RouteOptions): boolean {
  * The OAuth protocol endpoints (ADR-019 Decision 7, #513): the routes whose
  * error response an OAuth, OpenID Connect or OpenID for Verifiable
  * Presentations specification defines. They, and only they, answer the
- * `oauth` error format; every other route answers problem documents. The
- * device authorization endpoint joins this list when it is built.
+ * `oauth` error format; every other route answers problem documents.
  */
 const OAUTH_PROTOCOL_ENDPOINTS = new Set([
   'GET /oauth/authorize',
@@ -150,6 +149,7 @@ const OAUTH_PROTOCOL_ENDPOINTS = new Set([
   'POST /oauth/revoke',
   'POST /oauth/register',
   'POST /oauth/authorize-challenge',
+  'POST /oauth/device_authorization',
   'GET /oauth/userinfo',
   'POST /oauth/userinfo',
   'GET /oid4vp/request/:handle',

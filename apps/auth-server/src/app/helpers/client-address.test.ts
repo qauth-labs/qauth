@@ -146,6 +146,12 @@ describe('rate-limit key functions in the app', () => {
     'introspectionRefusalRateLimitKey',
   ]);
   const FIRST_PARTY_PEER_KEY_FUNCTIONS = new Set(['firstPartyBackendPeerAwareKey']);
+  // The device authorization endpoint (#659) also counts each authenticated
+  // client, whatever address it calls from.
+  const DEVICE_AUTHORIZATION_KEY_FUNCTIONS = new Set([
+    'realmRateLimitKey',
+    'deviceAuthorizationClientRateLimitKey',
+  ]);
 
   it('derive every key from realmRateLimitKey, or on the admin listener from its own key functions', () => {
     const appDir = resolveAppDir();
@@ -164,7 +170,9 @@ describe('rate-limit key functions in the app', () => {
             ? INTROSPECTION_KEY_FUNCTIONS
             : file === join('helpers', 'first-party-peer-rate-limit.ts')
               ? FIRST_PARTY_PEER_KEY_FUNCTIONS
-              : PUBLIC_KEY_FUNCTIONS;
+              : file === join('routes', 'oauth', 'device-authorization.ts')
+                ? DEVICE_AUTHORIZATION_KEY_FUNCTIONS
+                : PUBLIC_KEY_FUNCTIONS;
       for (const match of source.matchAll(/keyGenerator\s*:\s*([^,\n}]+)/g)) {
         keyGenerators += 1;
         if (!allowed.has(match[1].trim())) offenders.push(`${file}: ${match[0]}`);

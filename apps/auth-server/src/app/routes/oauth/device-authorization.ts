@@ -5,7 +5,7 @@ import {
   TooManyRequestsError,
   UnauthorizedClientError,
 } from '@qauth-labs/shared-errors';
-import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
+import type { FastifyInstance, FastifyReply } from 'fastify';
 import { ZodTypeProvider } from 'fastify-type-provider-zod';
 
 import { env } from '../../../config/env';
@@ -51,6 +51,19 @@ export const DEVICE_VERIFICATION_PATH = '/device';
 
 /** The bucket key of the client a request authenticated as, set once it has. */
 const clientBuckets = new WeakMap<object, string>();
+
+/**
+ * The bucket key of the device authorization requests of one client: the
+ * realm and the client's row id, whatever address it calls from. Read once
+ * the client has authenticated.
+ *
+ * @throws {Error} before the handler found the client
+ */
+function deviceAuthorizationClientRateLimitKey(request: object): string {
+  const key = clientBuckets.get(request);
+  if (key === undefined) throw new Error('the device authorization client is not known');
+  return key;
+}
 
 /** Refuse with 429, telling the caller when its count resets. */
 function tooManyRequests(reply: FastifyReply, count: { ttlInSeconds: number }): never {
@@ -98,11 +111,7 @@ export default async function (fastify: FastifyInstance) {
       ? fastify.createRateLimit({
           max: env.DEVICE_AUTHORIZATION_CLIENT_RATE_LIMIT,
           timeWindow: env.DEVICE_AUTHORIZATION_RATE_WINDOW * 1000,
-          keyGenerator: (request: FastifyRequest) => {
-            const key = clientBuckets.get(request);
-            if (key === undefined) throw new Error('the device authorization client is not known');
-            return key;
-          },
+          keyGenerator: deviceAuthorizationClientRateLimitKey,
         })
       : undefined;
 
