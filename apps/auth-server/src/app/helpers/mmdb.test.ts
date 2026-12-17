@@ -127,6 +127,25 @@ describe('openMmdb', () => {
     );
   });
 
+  it('refuses a record whose pointers copy out too many bytes of one string', () => {
+    // One string of 64 KiB, which an array names a hundred times: 6.4 MB of
+    // text from a record of a few hundred bytes.
+    const copies = 100;
+    const head = controlBytes(11, copies);
+    let at = 0;
+    while (head.length + copies * pointerBytes(at).length !== at) {
+      at = head.length + copies * pointerBytes(at).length;
+    }
+    const data = Buffer.concat([
+      head,
+      ...new Array<Buffer>(copies).fill(pointerBytes(at)),
+      encodeValue('x'.repeat(64 * 1024)),
+    ]);
+    expect(() => openMmdb(buildRawMmdb(4, data)).lookup('192.0.2.1')).toThrow(
+      'the record holds too many bytes'
+    );
+  });
+
   it('refuses bytes that are no MaxMind DB file', () => {
     expect(() => openMmdb(Buffer.from('not a database'))).toThrow(MmdbError);
     expect(() => openMmdb(Buffer.alloc(0))).toThrow('no MaxMind DB metadata section');

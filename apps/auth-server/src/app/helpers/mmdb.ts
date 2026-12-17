@@ -10,9 +10,9 @@ import { isIPv4, isIPv6 } from 'node:net';
  * 4.0; MaxMind's GeoLite). It is read here rather than with a package: the
  * code entry needs one lookup of one address, the format is small, and the
  * reader runs on a file the operator chose, so it trusts nothing in it. Every
- * offset is bounds-checked, nesting and the number of values one lookup
- * decodes are bounded, a pointer to a pointer is refused, and maps are built
- * without a prototype. A malformed file or record throws {@link MmdbError};
+ * offset is bounds-checked, nesting, the number of values and the bytes of
+ * text one lookup decodes are bounded, a pointer to a pointer is refused, and
+ * maps are built without a prototype. A malformed file or record throws {@link MmdbError};
  * nothing here reads the network.
  */
 
@@ -33,6 +33,13 @@ const MAX_DEPTH = 512;
 
 /** How many values one decode may produce. */
 const MAX_VALUES = 65_536;
+
+/**
+ * How many bytes of strings and byte arrays one decode may copy out: far
+ * more than any record of the databases QAuth reads holds, and too few for a
+ * file whose pointers name one long string many times to exhaust memory.
+ */
+const MAX_DECODED_BYTES = 1024 * 1024;
 
 /** The record sizes the reader takes: those every known database uses. */
 const RECORD_SIZES = [24, 28, 32] as const;
@@ -79,6 +86,13 @@ interface Section {
 /** What one decode has spent of its bounds. */
 interface Budget {
   values: number;
+  bytes: number;
+}
+
+/** Spend `size` bytes of `budget` on a string or a byte array. */
+function spendBytes(budget: Budget, size: number): void {
+  budget.bytes += size;
+  if (budget.bytes > MAX_DECODED_BYTES) throw new MmdbError('the record holds too many bytes');
 }
 
 /**
@@ -95,6 +109,7 @@ export function openMmdb(buffer: Buffer): MmdbReader {
   const metadataStart = markerAt + METADATA_MARKER.length;
   const [raw] = decode(buffer, { base: metadataStart, end: buffer.length }, metadataStart, 0, {
     values: 0,
+    bytes: 0,
   });
   const metadata = metadataOf(raw);
   const treeSize = ((metadata.recordSize * 2) / 8) * metadata.nodeCount;
@@ -151,7 +166,7 @@ export function openMmdb(buffer: Buffer): MmdbReader {
       }
       const offset = node - metadata.nodeCount - DATA_SECTION_SEPARATOR_BYTES;
       if (offset < 0) throw new MmdbError('a search tree record points before the data section');
-      const [value] = decode(buffer, data, data.base + offset, 0, { values: 0 });
+      const [value] = decode(buffer, data, data.base + offset, 0, { values: 0, bytes: 0 });
       return value;
     },
   });
@@ -319,6 +334,7 @@ function decode(
     case 2: {
       // UTF-8 string
       need(section, next, size);
+      spendBytes(budget, size);
       return [buffer.toString('utf8', next, next + size), next + size];
     }
     case 3: {
@@ -330,6 +346,7 @@ function decode(
     case 4: {
       // bytes
       need(section, next, size);
+      spendBytes(budget, size);
       return [Uint8Array.from(buffer.subarray(next, next + size)), next + size];
     }
     case 5:
