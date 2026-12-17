@@ -156,16 +156,7 @@ export const ROUTE_MANIFEST: readonly RouteModule[] = [
     // the device authorization grant, with the sign-in it may need first.
     module: 'device',
     roles: ['web'],
-    plugins: [
-      'breachedPasswords',
-      'dpop',
-      'egress',
-      'email',
-      'failureLadder',
-      'jwt',
-      'password',
-      'sessions',
-    ],
+    plugins: ['breachedPasswords', 'dpop', 'egress', 'email', 'password', 'sessions'],
     repositories: [
       'adminGrants',
       'authorizationCodes',

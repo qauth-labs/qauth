@@ -110,7 +110,8 @@ function maximalEnvironment(): Record<string, string> {
  * provider's callback (#639), which reads the flow cookie of the interaction
  * whose sign-in it completes. So is an approval's page (#617), which reads
  * the session cookie and sets the flow cookie of the interaction it starts,
- * beside the page it ends on.
+ * beside the page it ends on, and so is the device code-entry page (#660),
+ * beside its own.
  */
 function isBrowserSessionRoute(route: RouteOptions): boolean {
   const { url } = route;
@@ -131,6 +132,8 @@ function isBrowserSessionRoute(route: RouteOptions): boolean {
     url === '/auth/admin-enrolment' ||
     url.startsWith('/auth/admin-enrolment/') ||
     url.startsWith('/approvals/') ||
+    url === '/device' ||
+    url.startsWith('/device/') ||
     url.startsWith('/upstream/')
   );
 }
