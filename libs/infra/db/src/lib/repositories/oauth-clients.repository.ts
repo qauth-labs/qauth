@@ -13,6 +13,7 @@ import type {
   NewOAuthClient,
   OAuthClient,
   OAuthClientsRepository,
+  PkceWaivingClient,
   RealmClientFilter,
   UnshowableRedirectUriScan,
   UnshowableRedirectUriScanOptions,
@@ -737,6 +738,39 @@ export function createOAuthClientsRepository(defaultDb: DbClient): OAuthClientsR
             .orderBy(asc(oauthClients.id))
             .limit(limit),
       });
+    },
+
+    /**
+     * The `native_backend` clients whose stored policy says `pkce_required:
+     * false` (ADR-017 Decision 2; #664), every realm's, at most `limit`: the
+     * boot warning names each. The JSON boolean `false` only; a policy that
+     * says anything else keeps PKCE, as `firstPartyPolicySchema` reads it.
+     */
+    async findPkceWaivingClients(limit: number, tx?: DbClient): Promise<PkceWaivingClient[]> {
+      const invoker = tx ?? defaultDb;
+      return invoker
+        .select({
+          realmName: realms.name,
+          clientId: oauthClients.clientId,
+          firstPartyProfile: oauthClients.firstPartyProfile,
+          firstPartyPolicy: oauthClients.firstPartyPolicy,
+          tokenEndpointAuthMethod: oauthClients.tokenEndpointAuthMethod,
+          grantTypes: oauthClients.grantTypes,
+          developerId: oauthClients.developerId,
+          isAgent: oauthClients.isAgent,
+          dynamicRegisteredAt: oauthClients.dynamicRegisteredAt,
+          metadata: oauthClients.metadata,
+        })
+        .from(oauthClients)
+        .innerJoin(realms, eq(realms.id, oauthClients.realmId))
+        .where(
+          and(
+            eq(oauthClients.firstPartyProfile, 'native_backend'),
+            sql`${oauthClients.firstPartyPolicy} -> 'pkce_required' = 'false'::jsonb`
+          )
+        )
+        .orderBy(asc(realms.name), asc(oauthClients.clientId))
+        .limit(limit);
     },
   };
 }

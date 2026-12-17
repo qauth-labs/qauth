@@ -88,6 +88,7 @@ import { SYSTEM_CLIENT_AUDIENCE } from './helpers/oauth-client';
 import { oid4vpResponseKeySecret } from './helpers/oid4vp-response-key';
 import { createRedisWebAuthnChallenges } from './helpers/passkey-sign-in';
 import { createServerPasswordAttempts } from './helpers/password-attempts';
+import { logPkceWaivingClients } from './helpers/pkce-waiver-warning';
 import { keepPqcSignature } from './helpers/pqc-signature-store';
 import type { RealmHostLookup } from './helpers/realm-host-cache';
 import { logRefusedMailTransports } from './helpers/realm-mail-transport';
@@ -979,6 +980,24 @@ export async function app(fastify: FastifyInstance, opts: AppOptions) {
   ) {
     fastify.addHook('onReady', async () => {
       await logUnshowableRedirectUris({
+        clients: fastify.repositories.oauthClients,
+        log: fastify.log,
+      });
+    });
+  }
+
+  // Clients whose operator switched PKCE off (ADR-017 Decision 2, #664): each
+  // boot of a process that serves the token endpoint names them, since their
+  // codes from the authorization challenge endpoint are bound to the client
+  // alone. Bounded, and never refuses the boot; after the default realm's
+  // step.
+  if (
+    defaultRealmBoot &&
+    roles.includes('api') &&
+    hasRepository(fastify.repositories, 'oauthClients')
+  ) {
+    fastify.addHook('onReady', async () => {
+      await logPkceWaivingClients({
         clients: fastify.repositories.oauthClients,
         log: fastify.log,
       });
