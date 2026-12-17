@@ -1497,6 +1497,8 @@ describe('finishConsent', () => {
       expect(mintAuthorizationCode).toHaveBeenCalledWith(
         fastify,
         {
+          // A code of the redirect flow (ADR-017 Decision 10, #664).
+          issuedVia: 'authorize',
           oauthClientId: CLIENT.id,
           userId: 'user-1',
           redirectUri: REQUEST.redirect_uri,
