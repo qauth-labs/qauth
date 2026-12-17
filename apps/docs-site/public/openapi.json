@@ -11354,6 +11354,11 @@
                     "description": "The step this request answers or selects. `urn:qauth:ia:password_reset:v1-rc.0` starts the reset flow, which the client must list.",
                     "type": "string",
                     "maxLength": 256
+                  },
+                  "auth_session": {
+                    "description": "The handle the previous round answered with (FiPA §5.3.1), exactly 43 base64url characters: good for one round, for the client it was issued to, until its transaction ends.",
+                    "type": "string",
+                    "pattern": "^[A-Za-z0-9_-]{43}$"
                   }
                 },
                 "additionalProperties": {
