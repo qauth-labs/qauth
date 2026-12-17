@@ -19,6 +19,7 @@ import {
   TOKEN_TYPE_ID_TOKEN,
   tokenEndpointResponseSchema,
   tokenExchangeAuthCodeBodySchema,
+  tokenExchangePkceLessAuthCodeBodySchema,
   tokenExchangeBodySchema,
 } from './oauth';
 
@@ -398,6 +399,41 @@ describe('tokenExchangeAuthCodeBodySchema — redirect_uri', () => {
   it('still refuses a value that is not a string', () => {
     expect(
       tokenExchangeAuthCodeBodySchema.safeParse({ ...body, redirect_uri: ['a'] }).success
+    ).toBe(false);
+  });
+});
+
+/**
+ * ADR-017 Decisions 2 and 10 (#664): a code of the authorization challenge
+ * endpoint minted without PKCE is redeemed without a `code_verifier`. The
+ * route's schema still requires one, and `/oauth/token` parses a body it
+ * refused with this schema only to find such a code.
+ */
+describe('tokenExchangePkceLessAuthCodeBodySchema', () => {
+  const body = { grant_type: 'authorization_code', code: 'c' };
+
+  it('accepts a body without code_verifier, which the route’s schema refuses', () => {
+    expect(tokenExchangePkceLessAuthCodeBodySchema.safeParse(body).success).toBe(true);
+    expect(tokenExchangeAuthCodeBodySchema.safeParse(body).success).toBe(false);
+  });
+
+  it.each([
+    ['a valid verifier', 'A'.repeat(43)],
+    ['an empty verifier', ''],
+    ['a short verifier', 'short'],
+  ])('refuses a body with %s', (_label, codeVerifier) => {
+    expect(
+      tokenExchangePkceLessAuthCodeBodySchema.safeParse({ ...body, code_verifier: codeVerifier })
+        .success
+    ).toBe(false);
+  });
+
+  it('refuses every other fault the route’s schema refuses', () => {
+    expect(tokenExchangePkceLessAuthCodeBodySchema.safeParse({ ...body, code: '' }).success).toBe(
+      false
+    );
+    expect(
+      tokenExchangePkceLessAuthCodeBodySchema.safeParse({ ...body, redirect_uri: ['a'] }).success
     ).toBe(false);
   });
 });

@@ -452,13 +452,14 @@ export type AuthorizeQuery = z.infer<typeof authorizeQuerySchema>;
 export const tokenExchangeAuthCodeBodySchema = z.object({
   grant_type: z.literal('authorization_code'),
   code: z.string().min(1),
-  // Optional here, required by the code (ADR-017 Decision 10): every code
-  // QAuth issues today came through a browser redirect, so the handler wants
-  // the URI the authorization request named, exactly. A missing or empty value
-  // is a mismatch, `invalid_grant` (RFC 6749 §5.2), not a malformed request:
-  // whether the parameter is needed depends on the code, which the schema
-  // cannot see, and RFC 6749 §3.2 treats a parameter sent without a value as
-  // omitted.
+  // Optional here, required by the code (ADR-017 Decision 10): a code of the
+  // redirect flow wants the URI its authorization request named, exactly; a
+  // code of the authorization challenge endpoint names none, and takes the
+  // challenge request's `redirect_uri` again or nothing. A missing or empty
+  // value where one is needed is a mismatch, `invalid_grant` (RFC 6749 §5.2),
+  // not a malformed request: whether the parameter is needed depends on the
+  // code, which the schema cannot see, and RFC 6749 §3.2 treats a parameter
+  // sent without a value as omitted.
   redirect_uri: z.string().optional(),
   code_verifier: z
     .string()
@@ -469,6 +470,22 @@ export const tokenExchangeAuthCodeBodySchema = z.object({
   // authorization code. Enforced in the handler, not the schema.
   resource: resourceParamSchema,
   ...clientAuthenticationFields,
+});
+
+/**
+ * The body of a token request that redeems a code of the authorization
+ * challenge endpoint minted without PKCE (ADR-017 Decisions 2 and 10, #664):
+ * {@link tokenExchangeAuthCodeBodySchema} with no `code_verifier`, which
+ * draft-ietf-oauth-v2-1@17 §4.1.3 forbids where no challenge was sent.
+ *
+ * Not a schema of the route: the route keeps requiring a `code_verifier`, so
+ * every request it refused before is refused the same way. `/oauth/token`
+ * parses a refused body with this one only to see whether it names such a
+ * code, and goes on with it only then.
+ */
+export const tokenExchangePkceLessAuthCodeBodySchema = tokenExchangeAuthCodeBodySchema.extend({
+  // Absent: any value, an empty one included, is refused.
+  code_verifier: z.never().optional(),
 });
 
 /**
@@ -639,7 +656,14 @@ export const TOKEN_GRANT_TYPES: readonly string[] = tokenExchangeBodySchema.opti
   (option) => option.shape.grant_type.value
 );
 
-export type TokenExchangeAuthCodeBody = z.infer<typeof tokenExchangeAuthCodeBodySchema>;
+/**
+ * An authorization_code grant's body as its handler reads it: the route's, or
+ * one without `code_verifier` for a code minted without PKCE
+ * ({@link tokenExchangePkceLessAuthCodeBodySchema}).
+ */
+export type TokenExchangeAuthCodeBody =
+  | z.infer<typeof tokenExchangeAuthCodeBodySchema>
+  | z.infer<typeof tokenExchangePkceLessAuthCodeBodySchema>;
 export type TokenExchangeClientCredsBody = z.infer<typeof tokenExchangeClientCredsBodySchema>;
 export type TokenExchangeRefreshBody = z.infer<typeof tokenExchangeRefreshBodySchema>;
 export type TokenExchangeTokenExchangeBody = z.infer<typeof tokenExchangeTokenExchangeBodySchema>;

@@ -4404,6 +4404,277 @@ describe('POST /oauth/token route — authorization_code grant', () => {
     }
   );
 
+  describe('a code of the authorization challenge endpoint (ADR-017 Decision 10, #664)', () => {
+    const CHALLENGE_REDIRECT_URI = 'com.example.notes:/callback';
+
+    /**
+     * The stub of a challenge code: no redirect URI, the challenge request's
+     * own as `code`'s `challengeRedirectUri` says, PKCE-bound unless `code`
+     * says otherwise. Its client is an operator-flagged `native_backend`
+     * client that authenticates with `private_key_jwt`, with PKCE as
+     * `pkceRequired` says.
+     */
+    function challengeStub(code: Record<string, unknown> = {}, pkceRequired = true) {
+      const stub = setupAuthCodeStub();
+      const { fastify, client, authCode } = stub;
+      Object.assign(client, keyedClient({}), {
+        firstPartyProfile: 'native_backend',
+        firstPartyPolicy: {
+          flows: ['login'],
+          email_code_after_password: false,
+          pkce_required: pkceRequired,
+        },
+        developerId: null,
+        dynamicRegisteredAt: null,
+        metadata: null,
+        isAgent: false,
+      });
+      const challengeCode = {
+        ...authCode,
+        issuedVia: 'authorization_challenge',
+        redirectUri: null,
+        challengeRedirectUri: null,
+        authTime: 1_700_000_000_000,
+        amr: ['pwd'],
+        ...code,
+      };
+      (
+        fastify.repositories.authorizationCodes.findByCodeIncludingUsed as unknown as Mock
+      ).mockResolvedValue(challengeCode);
+      return { ...stub, authCode: challengeCode };
+    }
+
+    /** A token request of the native backend, its body as `overrides` says. */
+    async function challengeRequest(overrides: Partial<Record<string, unknown>> = {}) {
+      return baseRequest({
+        redirect_uri: undefined,
+        ...(await assertionOf('test-client-1')),
+        ...overrides,
+      });
+    }
+
+    it.each([
+      ['without redirect_uri', {}, {}],
+      ['with an empty redirect_uri', {}, { redirect_uri: '' }],
+      [
+        'without the redirect_uri its challenge request carried',
+        { challengeRedirectUri: CHALLENGE_REDIRECT_URI },
+        {},
+      ],
+      [
+        'with the redirect_uri its challenge request carried',
+        { challengeRedirectUri: CHALLENGE_REDIRECT_URI },
+        { redirect_uri: CHALLENGE_REDIRECT_URI },
+      ],
+    ])('redeems a challenge code %s', async (_label, code, body) => {
+      const { fastify, ctx } = challengeStub(code);
+      await tokenRoute(fastify);
+      if (!ctx.handler) throw new Error('Handler missing');
+
+      const result = await ctx.handler(await challengeRequest(body), createReply());
+
+      expect(result).toMatchObject({ access_token: 'signed.jwt.token' });
+      expect(fastify.repositories.authorizationCodes.markUsed).toHaveBeenCalled();
+      expect(emittedData(TOKEN_REQUEST_FAILED)).toEqual([]);
+    });
+
+    it('puts the auth_time and amr the code records in the access token (RFC 9068 §2.2.1)', async () => {
+      const { fastify, ctx } = challengeStub();
+      await tokenRoute(fastify);
+      if (!ctx.handler) throw new Error('Handler missing');
+
+      await ctx.handler(await challengeRequest(), createReply());
+
+      expect(fastify.jwtUtils.signAccessToken).toHaveBeenCalledWith(
+        IN_REQUEST_REALM,
+        expect.objectContaining({ authTime: 1_700_000_000_000, amr: ['pwd'] })
+      );
+    });
+
+    it.each([
+      [
+        'a redirect_uri, where its challenge request carried none',
+        {},
+        { redirect_uri: CHALLENGE_REDIRECT_URI },
+      ],
+      [
+        'another redirect_uri than its challenge request carried',
+        { challengeRedirectUri: CHALLENGE_REDIRECT_URI },
+        { redirect_uri: 'com.example.notes:/other' },
+      ],
+      [
+        'the registered redirect URI of the redirect flow',
+        {},
+        { redirect_uri: 'https://app.example.com/callback' },
+      ],
+    ])(
+      'refuses a challenge code presented with %s, with invalid_grant, and leaves it unspent',
+      async (_label, code, body) => {
+        const { fastify, ctx } = challengeStub(code);
+        await tokenRoute(fastify);
+        if (!ctx.handler) throw new Error('Handler missing');
+
+        const refused = await ctx
+          .handler(await challengeRequest(body), createReply())
+          .catch((error: unknown) => error);
+
+        expect(refused).toBeInstanceOf(InvalidGrantError);
+        expect(refused).toMatchObject({
+          errorDescription: 'Invalid or expired authorization code',
+        });
+        expect(fastify.jwtUtils.signAccessToken).not.toHaveBeenCalled();
+        expect(fastify.repositories.authorizationCodes.markUsed).not.toHaveBeenCalled();
+        expect(emittedData(TOKEN_REQUEST_FAILED)).toEqual([
+          {
+            grantType: 'authorization_code',
+            error: 'invalid_grant',
+            reason: 'redirect_uri_mismatch',
+          },
+        ]);
+      }
+    );
+
+    it('still checks the PKCE verifier of a PKCE-bound challenge code', async () => {
+      const { fastify, ctx } = challengeStub();
+      (fastify.pkceUtils.verifyCodeChallenge as unknown as Mock).mockReturnValue(false);
+      await tokenRoute(fastify);
+      if (!ctx.handler) throw new Error('Handler missing');
+
+      const refused = await ctx
+        .handler(await challengeRequest(), createReply())
+        .catch((error: unknown) => error);
+
+      expect(refused).toBeInstanceOf(InvalidGrantError);
+      expect(fastify.pkceUtils.verifyCodeChallenge).toHaveBeenCalledWith(
+        'verifier-value',
+        'challenge-value'
+      );
+      expect(emittedData(TOKEN_REQUEST_FAILED)).toEqual([
+        { grantType: 'authorization_code', error: 'invalid_grant', reason: 'pkce_mismatch' },
+      ]);
+    });
+
+    describe('minted without PKCE, for a client whose operator set pkce_required false (Decision 2)', () => {
+      /** A body the route's schema refused for want of a `code_verifier`. */
+      const SCHEMA_REFUSAL = Object.assign(new Error('body/code_verifier Required'), {
+        statusCode: 400,
+        validation: [{ instancePath: '/code_verifier', message: 'Required' }],
+      });
+
+      /** The request as the route hands it over: the raw body, the schema's refusal attached. */
+      async function refusedRequest(overrides: Partial<Record<string, unknown>> = {}) {
+        const request = await challengeRequest({ code_verifier: undefined, ...overrides });
+        const body = Object.fromEntries(
+          Object.entries(request.body).filter(([, value]) => value !== undefined)
+        );
+        return { ...request, body, validationError: SCHEMA_REFUSAL };
+      }
+
+      it('redeems it without a code_verifier, bound to the client alone, in a production realm', async () => {
+        const { fastify, ctx } = challengeStub({ codeChallenge: null }, false);
+        await tokenRoute(fastify);
+        if (!ctx.handler) throw new Error('Handler missing');
+
+        const result = await ctx.handler(await refusedRequest(), createReply());
+
+        expect(result).toMatchObject({ access_token: 'signed.jwt.token' });
+        expect(fastify.pkceUtils.verifyCodeChallenge).not.toHaveBeenCalled();
+        expect(emittedData(TOKEN_REQUEST_FAILED)).toEqual([]);
+      });
+
+      it('refuses it once the client’s operator switched PKCE back on, and leaves it unspent', async () => {
+        const { fastify, ctx } = challengeStub({ codeChallenge: null }, true);
+        await tokenRoute(fastify);
+        if (!ctx.handler) throw new Error('Handler missing');
+
+        const refused = await ctx
+          .handler(await refusedRequest(), createReply())
+          .catch((error: unknown) => error);
+
+        expect(refused).toBeInstanceOf(InvalidGrantError);
+        expect(fastify.repositories.authorizationCodes.markUsed).not.toHaveBeenCalled();
+        expect(emittedData(TOKEN_REQUEST_FAILED)).toEqual([
+          { grantType: 'authorization_code', error: 'invalid_grant', reason: 'pkce_required' },
+        ]);
+      });
+
+      it('refuses a code_verifier presented for it as a downgrade (RFC 9700 §4.5)', async () => {
+        const { fastify, ctx } = challengeStub({ codeChallenge: null }, false);
+        await tokenRoute(fastify);
+        if (!ctx.handler) throw new Error('Handler missing');
+
+        const refused = await ctx
+          .handler(await challengeRequest(), createReply())
+          .catch((error: unknown) => error);
+
+        expect(refused).toBeInstanceOf(InvalidGrantError);
+        expect(emittedData(TOKEN_REQUEST_FAILED)).toEqual([
+          { grantType: 'authorization_code', error: 'invalid_grant', reason: 'pkce_downgrade' },
+        ]);
+      });
+
+      it.each([
+        ['a PKCE-bound challenge code', { codeChallenge: 'challenge-value' }],
+        [
+          'a code of the redirect flow',
+          {
+            issuedVia: 'authorize',
+            redirectUri: 'https://app.example.com/callback',
+            codeChallenge: 'challenge-value',
+          },
+        ],
+        // A row no release writes: it is still no exception.
+        [
+          'a code of the redirect flow with no challenge',
+          {
+            issuedVia: 'authorize',
+            redirectUri: 'https://app.example.com/callback',
+            codeChallenge: null,
+          },
+        ],
+      ])(
+        'throws the schema’s own refusal for %s presented without a code_verifier, before the client authenticates',
+        async (_label, code) => {
+          const { fastify, ctx } = challengeStub(code, false);
+          await tokenRoute(fastify);
+          if (!ctx.handler) throw new Error('Handler missing');
+
+          const refused = await ctx
+            .handler(await refusedRequest(), createReply())
+            .catch((error: unknown) => error);
+
+          expect(refused).toBe(SCHEMA_REFUSAL);
+          expect(fastify.repositories.oauthClients.findByClientId).not.toHaveBeenCalled();
+          expect(emittedData(TOKEN_REQUEST_FAILED)).toEqual([]);
+        }
+      );
+
+      it('throws the schema’s own refusal for a code it does not know, and for a body with another fault, without reading a code for the latter', async () => {
+        const unknown = challengeStub({ codeChallenge: null }, false);
+        (
+          unknown.fastify.repositories.authorizationCodes.findByCodeIncludingUsed as unknown as Mock
+        ).mockResolvedValue(undefined);
+        await tokenRoute(unknown.fastify);
+        if (!unknown.ctx.handler) throw new Error('Handler missing');
+        await expect(unknown.ctx.handler(await refusedRequest(), createReply())).rejects.toBe(
+          SCHEMA_REFUSAL
+        );
+
+        const malformed = challengeStub({ codeChallenge: null }, false);
+        await tokenRoute(malformed.fastify);
+        if (!malformed.ctx.handler) throw new Error('Handler missing');
+        for (const fault of [{ code_verifier: 'short' }, { code_verifier: '' }, { code: '' }]) {
+          await expect(
+            malformed.ctx.handler(await refusedRequest(fault), createReply())
+          ).rejects.toBe(SCHEMA_REFUSAL);
+        }
+        expect(
+          malformed.fastify.repositories.authorizationCodes.findByCodeIncludingUsed
+        ).not.toHaveBeenCalled();
+      });
+    });
+  });
+
   it('marks the authorization code used before issuing tokens (single-use)', async () => {
     // The route MUST consume the code via markUsed (the atomic CAS that makes a
     // replay of the same code fail on the second exchange — see the repository

@@ -39,6 +39,7 @@ import { resolveAcrClaims } from '../../helpers/acr-claims';
 import { adminIssuance, type AdminIssuanceRequest } from '../../helpers/admin-issuance';
 import { isAdminScope } from '../../helpers/admin-scopes';
 import { actDepth, MAX_DELEGATION_DEPTH } from '../../helpers/agent-audit';
+import { waivesPkce } from '../../helpers/authorization-code';
 import {
   enforceAgentScopeCap,
   firstPartyFieldsOf,
@@ -152,6 +153,7 @@ import {
   type TokenExchangeJwtBearerBody,
   type TokenExchangeRefreshBody,
   type TokenExchangeResponse,
+  tokenExchangePkceLessAuthCodeBodySchema,
   type TokenExchangeTokenExchangeBody,
 } from '../../schemas/oauth';
 
@@ -192,6 +194,57 @@ async function rejectUnsupportedGrantType(request: FastifyRequest): Promise<void
   if (!TOKEN_GRANT_TYPES.includes(grantType)) {
     throw new UnsupportedGrantTypeError();
   }
+}
+
+/** A token request's body, as the route's schema or {@link tokenRequestBody} parsed it. */
+type TokenRequestBody =
+  | TokenExchangeAuthCodeBody
+  | TokenExchangeClientCredsBody
+  | TokenExchangeRefreshBody
+  | TokenExchangeTokenExchangeBody
+  | TokenExchangeJwtBearerBody
+  | TokenExchangeDeviceCodeBody;
+
+/**
+ * The body of a token request, or the route's schema's refusal of it, thrown
+ * as it would have been thrown before the handler ran (`attachValidation`).
+ *
+ * One body the schema refuses goes on: an `authorization_code` request that
+ * leaves out `code_verifier`, and is otherwise well formed, for a code of the
+ * authorization challenge endpoint minted without PKCE (ADR-017 Decisions 2
+ * and 10, #664). draft-ietf-oauth-v2-1@17 §4.1.3 forbids the parameter where
+ * no challenge was sent, and such a code is bound to the authenticated client
+ * alone. The code is read in the request's realm, before the client
+ * authenticates: whoever names it holds the code already. Any other code, or
+ * none, and every other refused body, is refused with the schema's own
+ * error, so such a request is answered byte for byte as before.
+ */
+async function tokenRequestBody(
+  fastify: FastifyInstance,
+  request: FastifyRequest
+): Promise<TokenRequestBody> {
+  const refusal = request.validationError;
+  if (refusal === undefined) return request.body as TokenRequestBody;
+  const pkceLess = tokenExchangePkceLessAuthCodeBodySchema.safeParse(request.body);
+  if (!pkceLess.success) throw refusal;
+  const code = await fastify.repositories.authorizationCodes.findByCodeIncludingUsed(
+    requestRealm(request).id,
+    pkceLess.data.code
+  );
+  if (code === undefined || !isPkceLessChallengeCode(code)) throw refusal;
+  return pkceLess.data;
+}
+
+/**
+ * Whether a code was minted by the authorization challenge endpoint without
+ * PKCE, for a client whose operator set `pkce_required: false` (ADR-017
+ * Decisions 2 and 10): the one code bound to its client alone.
+ */
+function isPkceLessChallengeCode(code: {
+  readonly issuedVia: string;
+  readonly codeChallenge: string | null;
+}): boolean {
+  return code.issuedVia === 'authorization_challenge' && code.codeChallenge === null;
 }
 
 /**
@@ -248,6 +301,10 @@ export default async function (fastify: FastifyInstance) {
         },
       },
       preValidation: rejectUnsupportedGrantType,
+      // A body the schema refuses reaches the handler, which refuses it with
+      // the same error before anything else, unless it redeems a code minted
+      // without PKCE (`tokenRequestBody`, ADR-017 Decision 10, #664).
+      attachValidation: true,
       config: {
         surface: 'api',
         // An OAuth protocol endpoint: errors answer the RFC 6749 §5.2 body
@@ -273,13 +330,7 @@ export default async function (fastify: FastifyInstance) {
     },
     async (request, reply) => {
       const startTime = Date.now();
-      const body = request.body as
-        | TokenExchangeAuthCodeBody
-        | TokenExchangeClientCredsBody
-        | TokenExchangeRefreshBody
-        | TokenExchangeTokenExchangeBody
-        | TokenExchangeJwtBearerBody
-        | TokenExchangeDeviceCodeBody;
+      const body = await tokenRequestBody(fastify, request as FastifyRequest);
       // The realm and the authenticated client once known, for the event of
       // the catch-all below.
       let realmId: string | undefined;
@@ -882,6 +933,43 @@ const UNUSABLE_CODE = 'Invalid or expired authorization code';
  */
 const REDIRECT_URI_REQUIRED = 'redirect_uri is required for this code';
 
+/**
+ * Why a token request's `redirect_uri` does not fit its code, or `null` when
+ * it does (ADR-017 Decision 10). An empty value counts as absent (RFC 6749
+ * §3.2).
+ *
+ * - A code of the redirect flow needs it, equal to the stored value: the URI
+ *   the authorization request named (RFC 6749 §4.1.3; OAuth 2.1 §10.2 keeps
+ *   that rule for a server that also serves OAuth 2.0 clients). Exact string
+ *   match, port included. The loopback-port relaxation of
+ *   `redirectUriMatchesRegistered` (#414) applies only at the authorization
+ *   request: the code stores the URI as requested, with the port the client
+ *   actually listened on, so there is nothing to relax here.
+ * - A code of the authorization challenge endpoint (#664) takes it absent,
+ *   or identical to the `redirect_uri` the challenge request carried
+ *   (`challengeRedirectUri`), when it carried one: FiPA §6 leaves the
+ *   parameter out, and OAuth 2.1 -16 §10.2 says PKCE makes it "serve no
+ *   purpose in the token request".
+ *
+ * Anything else is `redirect_uri_mismatch`; a code of the redirect flow
+ * without one is `redirect_uri_missing`.
+ */
+function redirectUriRefusal(
+  code: {
+    readonly issuedVia: string;
+    readonly redirectUri: string | null;
+    readonly challengeRedirectUri: string | null;
+  },
+  presented: string | undefined
+): 'redirect_uri_missing' | 'redirect_uri_mismatch' | null {
+  const uri = presented === undefined || presented === '' ? null : presented;
+  if (code.issuedVia === 'authorization_challenge') {
+    return uri === null || uri === code.challengeRedirectUri ? null : 'redirect_uri_mismatch';
+  }
+  if (uri === null) return 'redirect_uri_missing';
+  return uri === code.redirectUri ? null : 'redirect_uri_mismatch';
+}
+
 /** What a caller is told about a refresh token it cannot use. */
 const UNUSABLE_REFRESH_TOKEN = 'Invalid or expired refresh token';
 
@@ -1234,23 +1322,15 @@ async function handleAuthorizationCode(
     throw new InvalidGrantError('Invalid or expired authorization code');
   }
 
-  // Every code QAuth issues today came through a browser redirect, so the
-  // request names the redirect URI again (RFC 6749 §4.1.3; OAuth 2.1 §10.2
-  // keeps that rule for a server that also serves OAuth 2.0 clients). A
-  // missing or empty value is a mismatch, `invalid_grant` (RFC 6749 §5.2;
-  // ADR-017 Decision 10), not a malformed request.
-  //
-  // Exact string match, port included (RFC 6749 §4.1.3). The loopback-port
-  // relaxation of `redirectUriMatchesRegistered` (#414) applies only at the
-  // authorization request: the code stores the URI as requested, with the
-  // port the client actually listened on, so there is nothing to relax here.
-  if (!body.redirect_uri) {
-    await emitRequestFailed(ctx, 'invalid_grant', 'redirect_uri_missing', authCode.userId);
-    throw new InvalidGrantError(REDIRECT_URI_REQUIRED);
-  }
-  if (body.redirect_uri !== authCode.redirectUri) {
-    await emitRequestFailed(ctx, 'invalid_grant', 'redirect_uri_mismatch', authCode.userId);
-    throw new InvalidGrantError('Invalid or expired authorization code');
+  // The redirect URI, by where the code was issued (ADR-017 Decision 10).
+  // A missing or empty value where one is needed is a mismatch,
+  // `invalid_grant` (RFC 6749 §5.2), not a malformed request.
+  const redirectRefusal = redirectUriRefusal(authCode, body.redirect_uri);
+  if (redirectRefusal !== null) {
+    await emitRequestFailed(ctx, 'invalid_grant', redirectRefusal, authCode.userId);
+    throw new InvalidGrantError(
+      redirectRefusal === 'redirect_uri_missing' ? REDIRECT_URI_REQUIRED : UNUSABLE_CODE
+    );
   }
 
   // PKCE enforcement (RFC 7636, OAuth 2.1 §4.1.3) under the environment policy
@@ -1260,36 +1340,57 @@ async function handleAuthorizationCode(
   //
   //   1. No challenge bound to the code. `mintAuthorizationCode` refuses to
   //      mint a code without an S256 challenge in every environment (ADR-017
-  //      Decision 10), so only a row written some other way reaches this; it
-  //      stays as defence in depth: when `policy.pkceRequired` it is rejected;
-  //      in `development` it is allowed (with a warning) since PKCE is merely
-  //      recommended there.
+  //      Decision 10), but for one exception, below; any other such code is a
+  //      row written some other way, and this stays as defence in depth: when
+  //      `policy.pkceRequired` it is rejected; in `development` it is allowed
+  //      (with a warning) since PKCE is merely recommended there.
   //   2. PKCE DOWNGRADE (RFC 9700 §2.1.1 / §4.5): a `code_verifier` presented
   //      against a code that carries NO challenge must NEVER be silently
   //      accepted — that is the downgrade attack. This is a HARD FLOOR enforced
   //      in EVERY environment (including `development`): a verifier with no
   //      bound challenge is always `invalid_grant`.
-  const hasBoundChallenge = authCode.codeChallenge.length > 0;
-  if (!hasBoundChallenge) {
+  //   3. The exception (ADR-017 Decisions 2 and 10, #664): a code of the
+  //      authorization challenge endpoint minted without PKCE, for a client
+  //      whose operator set `pkce_required: false`. It never passed through a
+  //      browser and is bound to the authenticated client alone, checked
+  //      above, in every environment. It is redeemed only while the client's
+  //      policy still waives PKCE: an operator who switches PKCE back on
+  //      within the code's 60 seconds gets no token for it.
+  const verifier = body.code_verifier;
+  const boundChallenge =
+    authCode.codeChallenge !== null && authCode.codeChallenge.length > 0
+      ? authCode.codeChallenge
+      : null;
+  if (boundChallenge === null) {
     // Downgrade defence first — a verifier with no bound challenge is rejected
     // regardless of environment (the resolver can never relax this floor).
-    if (body.code_verifier.length > 0) {
+    if (verifier !== undefined && verifier.length > 0) {
       await emitRequestFailed(ctx, 'invalid_grant', 'pkce_downgrade', authCode.userId);
       throw new InvalidGrantError('Invalid or expired authorization code');
     }
-    if (policy.pkceRequired) {
+    if (isPkceLessChallengeCode(authCode)) {
+      const fields = firstPartyFieldsOf(client);
+      if (fields === null || !waivesPkce(fields)) {
+        await emitRequestFailed(ctx, 'invalid_grant', 'pkce_required', authCode.userId);
+        throw new InvalidGrantError('Invalid or expired authorization code');
+      }
+    } else if (policy.pkceRequired) {
       await emitRequestFailed(ctx, 'invalid_grant', 'pkce_required', authCode.userId);
       throw new InvalidGrantError('Invalid or expired authorization code');
+    } else {
+      fastify.log.warn(
+        { clientId: client.clientId, environment: policy.environment },
+        'authorization_code exchanged without PKCE (recommended in development, required otherwise)'
+      );
     }
-    fastify.log.warn(
-      { clientId: client.clientId, environment: policy.environment },
-      'authorization_code exchanged without PKCE (recommended in development, required otherwise)'
-    );
   }
 
+  // A bound challenge with no verifier: only `tokenRequestBody` lets a
+  // request without one through, and only for a code with no challenge, so
+  // this is refused as a wrong verifier would be.
   const pkceValid =
-    !hasBoundChallenge ||
-    fastify.pkceUtils.verifyCodeChallenge(body.code_verifier, authCode.codeChallenge);
+    boundChallenge === null ||
+    (verifier !== undefined && fastify.pkceUtils.verifyCodeChallenge(verifier, boundChallenge));
   if (!pkceValid) {
     await emitRequestFailed(ctx, 'invalid_grant', 'pkce_mismatch', authCode.userId);
     throw new InvalidGrantError('Invalid or expired authorization code');
