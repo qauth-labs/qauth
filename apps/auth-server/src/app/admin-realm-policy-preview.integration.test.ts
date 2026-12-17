@@ -708,7 +708,7 @@ describe('the preview of a realm policy change (#589, real containers)', () => {
     );
     expect(json.statusCode).toBe(415);
 
-    for (const body of [{ tokens: { lifetime: 60 } }, { sessions: {} }, { mail: null }]) {
+    for (const body of [{ tokens: { lifetime: 60 } }, { mfa: {} }, { mail: null }]) {
       const refused = await preview(realm.id, editor.token, body);
       expect(refused.statusCode, JSON.stringify(body)).toBe(400);
       expect(refused.json()).toMatchObject({ code: 'validation_error' });

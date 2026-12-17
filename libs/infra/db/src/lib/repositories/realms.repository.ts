@@ -52,7 +52,7 @@ const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{
 /**
  * The realm columns only the repository's policy seed and `writePolicies`
  * write (#516): the policy document, its schema version, its counter, and the
- * four columns that hold policy fields.
+ * columns that hold policy fields.
  */
 type RealmPolicyColumnKey =
   | 'policies'
@@ -61,7 +61,7 @@ type RealmPolicyColumnKey =
   | RealmPolicyColumnName;
 
 /**
- * A new realm. Its policies are left out (#516), the four column-backed
+ * A new realm. Its policies are left out (#516), the column-backed
  * fields among them: a new realm stores the repository's policy seed, and
  * only `writePolicies` writes them afterwards, so nothing the policy store did
  * not parse reaches the row's policies. So is the sandbox pairing (#554):
@@ -77,10 +77,10 @@ export type NewRealm = Omit<
  * the realm is locked, and only `lockRpIdForEnrolment` writes the lock. The
  * operator flag is left out too (#510): the realm rule of admin grants rests
  * on it, and only `setOperator` writes it. So are the policies (#516), the
- * four column-backed fields among them: only `writePolicies` writes them,
+ * column-backed fields among them: only `writePolicies` writes them,
  * after the policy store parsed them, comparing the counter, and `update`
  * drops them from what it is passed. A node of the previous release still
- * writes the four columns during a rolling upgrade; the trigger
+ * writes the policy columns during a rolling upgrade; the trigger
  * `realms_policies_version` raises the counter when such a write changes one.
  */
 export type UpdateRealm = Partial<
@@ -130,9 +130,11 @@ export interface RealmPolicyDocumentSeed {
  */
 export type RealmPolicySeeds = Partial<EventRetentionPolicy> & {
   /**
-   * The policy document (#516), which every new realm stores, the four
+   * The policy document (#516), which every new realm stores, the
    * column-backed fields included: a creator cannot set a policy. Without it
-   * a new realm has no policies (counter 0) until the boot step fills them.
+   * a new realm has no policies (counter 0) until the boot step fills them,
+   * and takes the retention seeds above. With it, the document's retention
+   * (seeded by the same keys) is the realm's.
    */
   readonly policies?: RealmPolicyDocumentSeed;
 };
@@ -309,7 +311,7 @@ export interface RealmsRepository extends BaseRepository<Realm, NewRealm, Update
    *
    * @throws InvalidRealmHostError if the host cannot be a primary host
    * @throws BadRequestError if the issuer is not a URL on the primary host, or
-   *   the event retention is out of range
+   *   the seeded event retention is out of range
    * @throws UniqueConstraintError if the host, name or issuer is taken
    */
   createWithPrimaryHost(
@@ -435,7 +437,7 @@ export interface RealmsRepository extends BaseRepository<Realm, NewRealm, Update
   lockProvisioning(tx: DbTransaction): Promise<void>;
 
   /**
-   * Write a realm's policies (#516): the four column-backed fields to their
+   * Write a realm's policies (#516): the column-backed fields to their
    * columns, every other field to `realms.policies`, the schema version, and
    * the counter one higher than `expectedVersion`, in one `UPDATE ... WHERE
    * policies_version = expectedVersion`. So of two writers that read the
@@ -448,7 +450,9 @@ export interface RealmsRepository extends BaseRepository<Realm, NewRealm, Update
    *
    * @returns the realm as written, or `undefined` when the realm is gone or
    *   its counter is no longer `expectedVersion`
-   * @throws BadRequestError if the allowlist holds a `qauth:` scope
+   * @throws BadRequestError if the allowlist holds a `qauth:` scope, the event
+   *   retention is out of range (admin events fewer than 90 days, for one) or
+   *   a session limit is not a positive number of seconds
    * @throws TypeError if the document lacks a column-backed field
    * @throws SandboxPairingError (`ceiling`) if the realm is a sandbox realm
    *   and the document sets its environment ceiling to `development` (#554)
@@ -661,7 +665,7 @@ function rethrowUnique(error: unknown, fallbackConstraint: string): never {
  *
  * Every realm it creates gets `options.seeds` for the policies its creator
  * leaves out, and the realm policies of the policy seed whatever the creator
- * passed (#516). Every create and update refuses event retention outside its
+ * passed (#516). Every create refuses seeded event retention outside its
  * limits and an `sso_max_lifespan` of zero or less, and every write of a
  * dynamic registration allowlist one with a scope in the reserved `qauth:`
  * namespace ({@link BadRequestError}).
@@ -688,7 +692,7 @@ export function createRealmsRepository(
 
   /**
    * A new realm's row: the seeds, overridden by what the creator set. The
-   * policies, the four column-backed fields among them, come from the seed
+   * policies, the column-backed fields among them, come from the seed
    * alone, whatever the creator passed; without a policy seed the realm has
    * none (counter 0) until the boot step fills them.
    */
@@ -724,7 +728,7 @@ export function createRealmsRepository(
      * @param data - Realm data to create
      * @param tx - Optional transaction client
      * @returns Created realm, with the seeds for the policies `data` leaves out
-     * @throws BadRequestError if its event retention is out of range
+     * @throws BadRequestError if its seeded event retention is out of range
      * @throws UniqueConstraintError if realm name already exists
      */
     async create(data: NewRealm, tx?: DbClient): Promise<Realm> {
@@ -1078,6 +1082,8 @@ export function createRealmsRepository(
       }
       const { columns, members } = splitRealmPolicies(write.document);
       assertDynamicRegistrationScopes(columns);
+      assertEventRetention(columns);
+      assertSsoLimits(columns);
       try {
         const [realm] = await (tx ?? defaultDb)
           .update(realms)
@@ -1198,14 +1204,12 @@ export function createRealmsRepository(
      * @param tx - Optional transaction client
      * @returns Updated realm
      * @throws NotFoundError if realm is not found
-     * @throws BadRequestError if a new event retention is out of range
-     *   (admin events fewer than 90 days, for one)
      * @throws UniqueConstraintError if realm name or issuer would violate uniqueness
      *
      * `issuer` may be set where it is NULL. Changing a set issuer fails in the
      * database (trigger `realms_issuer_permanent`, SQLSTATE 23514). The
      * operator flag is `setOperator`'s to write. The realm's policies, the
-     * four column-backed fields among them, are the policy store's
+     * column-backed fields among them, are the policy store's
      * (`writePolicies`, #516).
      *
      * @throws TypeError when `data` names a policy column, before anything is
@@ -1217,8 +1221,6 @@ export function createRealmsRepository(
       refusePolicyColumns(data);
       // The sandbox pairing is set at creation alone (#554).
       const changes = withoutSandboxPairing(data);
-      assertEventRetention(changes);
-      assertSsoLimits(changes);
       const invoker = tx ?? defaultDb;
       const updateData = {
         ...changes,

@@ -250,7 +250,7 @@ export const realms = pgTable(
      *
      * Every change of the policies raises it, whoever writes them: the
      * trigger `realms_policies_version` raises it on an UPDATE that changes
-     * the document or one of the four policy columns and leaves the counter
+     * the document or one of the policy columns and leaves the counter
      * as it was, and refuses an UPDATE that lowers it, so an `ETag` never
      * names two documents. 0 is no `ETag`: a realm without policies reads
      * as its fill, which depends on the environment of the node reading it.

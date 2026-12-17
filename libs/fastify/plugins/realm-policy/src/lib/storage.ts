@@ -9,7 +9,7 @@ import type { RealmPolicyStorage } from '@qauth-labs/server-realm-policy';
 
 /**
  * The policy store's storage over the realms table (#516): a realm row is
- * read through `realmPolicyRecord`, which joins the four policy columns and
+ * read through `realmPolicyRecord`, which joins the policy columns and
  * `realms.policies` into one document, and written through the repository's
  * `writePolicies`, which splits it again and compares the counter.
  */

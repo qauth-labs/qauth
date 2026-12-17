@@ -4,7 +4,7 @@ import type { Pool } from 'pg';
 import { describe, expect, it } from 'vitest';
 
 import type { DbClient } from '../db';
-import { createRealmsRepository } from './realms.repository';
+import { createRealmsRepository, type NewRealm, type UpdateRealm } from './realms.repository';
 
 /**
  * The realm policy seeds and the event retention limits (#536, ADR-019
@@ -43,6 +43,28 @@ function insertedValue(query: CapturedQuery, column: string): unknown {
   return query.values[Number(placeholder?.slice(1)) - 1];
 }
 
+/**
+ * A policy document with every column-backed field (#516, #695), as the policy
+ * store hands `writePolicies` one, with `overrides` merged one group deep.
+ */
+function policyDocument(
+  overrides: Record<string, Record<string, unknown>> = {}
+): Record<string, unknown> {
+  const base: Record<string, Record<string, unknown>> = {
+    tokens: { accessTokenLifespanSeconds: 900, refreshTokenLifespanSeconds: 604800 },
+    sessions: { maxLifespanSeconds: null, idleTimeoutSeconds: null },
+    registration: { dynamicRegistrationAllowedScopes: ['openid'] },
+    posture: { maxEnvironmentLaxity: 'production' },
+    retention: { userEventDays: 90, adminEventDays: 365 },
+  };
+  for (const [group, members] of Object.entries(overrides)) {
+    base[group] = { ...base[group], ...members };
+  }
+  return base;
+}
+
+const REALM_ID = '0192e000-0000-7000-8000-000000000001';
+
 describe('createRealmsRepository — event retention (#536)', () => {
   it('seeds a new realm with the retention the environment sets', async () => {
     const { db, queries } = createRecordingDb();
@@ -56,16 +78,18 @@ describe('createRealmsRepository — event retention (#536)', () => {
     expect(insertedValue(queries[0], 'admin_event_retention_days')).toBe(400);
   });
 
-  it('lets the creator set a policy the seeds would fill', async () => {
+  // Since #695 the retention is a realm policy: only the policy seed and
+  // `writePolicies` write it, never the creator.
+  it('keeps the seed whatever the creator passes', async () => {
     const { db, queries } = createRecordingDb();
     const realms = createRealmsRepository(db, {
       seeds: { userEventRetentionDays: 30, adminEventRetentionDays: 400 },
     });
 
-    await realms.create({ name: 'own', adminEventRetentionDays: 120 });
+    await realms.create({ name: 'own', adminEventRetentionDays: 120 } as unknown as NewRealm);
 
     expect(insertedValue(queries[0], 'user_event_retention_days')).toBe(30);
-    expect(insertedValue(queries[0], 'admin_event_retention_days')).toBe(120);
+    expect(insertedValue(queries[0], 'admin_event_retention_days')).toBe(400);
   });
 
   it('leaves the column defaults to a realm without seeds', async () => {
@@ -77,30 +101,39 @@ describe('createRealmsRepository — event retention (#536)', () => {
     expect(insertedValue(queries[0], 'admin_event_retention_days')).toBe('default');
   });
 
-  it('refuses an admin retention of 89 days and accepts 90', async () => {
+  it('refuses an admin retention of 89 days in a policy write, and accepts 90', async () => {
     const { db, queries } = createRecordingDb();
     const realms = createRealmsRepository(db);
-    const id = '0192e000-0000-7000-8000-000000000001';
+    const write = (adminEventDays: number) =>
+      realms.writePolicies(REALM_ID, {
+        document: policyDocument({ retention: { adminEventDays } }),
+        schemaVersion: '1-rc.3',
+        expectedVersion: 1,
+      });
 
-    await expect(realms.update(id, { adminEventRetentionDays: 89 })).rejects.toThrow(
+    await expect(write(89)).rejects.toThrow(
       new BadRequestError(
         'Realm event retention is out of range: adminEventRetentionDays: must be at least 90 days'
       )
     );
-    await expect(realms.create({ name: 'short', adminEventRetentionDays: 89 })).rejects.toThrow(
-      BadRequestError
-    );
-    await expect(
-      realms.createWithPrimaryHost(
-        { name: 'short', issuer: 'https://short.example.com', adminEventRetentionDays: 89 },
-        'short.example.com'
-      )
-    ).rejects.toThrow(BadRequestError);
     expect(queries).toEqual([]);
 
     // 90 days passes the check and reaches the database, which has no such realm here.
-    await expect(realms.update(id, { adminEventRetentionDays: 90 })).rejects.toThrow('not found');
+    await expect(write(90)).resolves.toBeUndefined();
     expect(queries).toHaveLength(1);
+  });
+
+  it('refuses a plain update that names a retention column', async () => {
+    const { db, queries } = createRecordingDb();
+    const realms = createRealmsRepository(db);
+
+    for (const column of ['userEventRetentionDays', 'adminEventRetentionDays']) {
+      await expect(
+        realms.update(REALM_ID, { [column]: 400 } as unknown as UpdateRealm),
+        column
+      ).rejects.toThrow(TypeError);
+    }
+    expect(queries).toEqual([]);
   });
 
   it('refuses seeds out of range when the repository is made', () => {
@@ -118,32 +151,42 @@ describe('createRealmsRepository — sso_max_lifespan (#552)', () => {
   const MESSAGE =
     'Realm sso_max_lifespan must be a positive whole number of seconds, or null for no limit';
 
-  it.each([0, -1, -3600, 1.5])('refuses %s seconds before the database sees it', async (value) => {
-    const { db, queries } = createRecordingDb();
-    const realms = createRealmsRepository(db);
-    const id = '0192e000-0000-7000-8000-000000000001';
+  // Since #695 the limit is a realm policy (`sessions.maxLifespanSeconds`): only the
+  // policy seed and `writePolicies` write it.
+  it.each([0, -1, -3600, 1.5])(
+    'refuses %s seconds in a policy write before the database sees it',
+    async (value) => {
+      const { db, queries } = createRecordingDb();
+      const realms = createRealmsRepository(db);
 
-    await expect(realms.update(id, { ssoMaxLifespan: value })).rejects.toThrow(
-      new BadRequestError(MESSAGE)
-    );
-    await expect(realms.create({ name: 'zero', ssoMaxLifespan: value })).rejects.toThrow(MESSAGE);
-    await expect(
-      realms.createWithPrimaryHost(
-        { name: 'zero', issuer: 'https://zero.example.com', ssoMaxLifespan: value },
-        'zero.example.com'
-      )
-    ).rejects.toThrow(MESSAGE);
-    expect(queries).toEqual([]);
-  });
+      await expect(
+        realms.writePolicies(REALM_ID, {
+          document: policyDocument({ sessions: { maxLifespanSeconds: value } }),
+          schemaVersion: '1-rc.3',
+          expectedVersion: 1,
+        })
+      ).rejects.toThrow(new BadRequestError(MESSAGE));
+      await expect(
+        realms.update(REALM_ID, { ssoMaxLifespan: value } as unknown as UpdateRealm)
+      ).rejects.toThrow(TypeError);
+      expect(queries).toEqual([]);
+    }
+  );
 
   it('accepts a positive limit and null, which means no limit', async () => {
     const { db, queries } = createRecordingDb();
     const realms = createRealmsRepository(db);
-    const id = '0192e000-0000-7000-8000-000000000001';
 
     // Both pass the check and reach the database, which has no such realm here.
-    await expect(realms.update(id, { ssoMaxLifespan: 3600 })).rejects.toThrow('not found');
-    await expect(realms.update(id, { ssoMaxLifespan: null })).rejects.toThrow('not found');
+    for (const value of [3600, null]) {
+      await expect(
+        realms.writePolicies(REALM_ID, {
+          document: policyDocument({ sessions: { maxLifespanSeconds: value } }),
+          schemaVersion: '1-rc.3',
+          expectedVersion: 1,
+        })
+      ).resolves.toBeUndefined();
+    }
     expect(queries).toHaveLength(2);
   });
 });
@@ -155,11 +198,8 @@ describe('createRealmsRepository — dynamic registration allowlist (#507)', () 
    * A whole policy document whose allowlist is `scopes`. Since #516 only the
    * policy seed and `writePolicies` write the allowlist.
    */
-  const documentWith = (scopes: string[]) => ({
-    tokens: { accessTokenLifespanSeconds: 900, refreshTokenLifespanSeconds: 604800 },
-    registration: { dynamicRegistrationAllowedScopes: scopes },
-    posture: { maxEnvironmentLaxity: 'production' },
-  });
+  const documentWith = (scopes: string[]) =>
+    policyDocument({ registration: { dynamicRegistrationAllowedScopes: scopes } });
 
   it.each([
     ['openid', 'qauth:admin:read'],
@@ -210,31 +250,42 @@ describe('createRealmsRepository — sso_idle_timeout (#552)', () => {
   const MESSAGE =
     'Realm sso_idle_timeout must be a positive whole number of seconds, or null for no limit';
 
-  it.each([0, -1, -900, 2.5])('refuses %s seconds before the database sees it', async (value) => {
-    const { db, queries } = createRecordingDb();
-    const realms = createRealmsRepository(db);
-    const id = '0192e000-0000-7000-8000-000000000001';
+  // Since #695 the limit is a realm policy (`sessions.idleTimeoutSeconds`): only the
+  // policy seed and `writePolicies` write it.
+  it.each([0, -1, -900, 2.5])(
+    'refuses %s seconds in a policy write before the database sees it',
+    async (value) => {
+      const { db, queries } = createRecordingDb();
+      const realms = createRealmsRepository(db);
 
-    await expect(realms.update(id, { ssoIdleTimeout: value })).rejects.toThrow(
-      new BadRequestError(MESSAGE)
-    );
-    await expect(realms.create({ name: 'zero', ssoIdleTimeout: value })).rejects.toThrow(MESSAGE);
-    await expect(
-      realms.createWithPrimaryHost(
-        { name: 'zero', issuer: 'https://zero.example.com', ssoIdleTimeout: value },
-        'zero.example.com'
-      )
-    ).rejects.toThrow(MESSAGE);
-    expect(queries).toEqual([]);
-  });
+      await expect(
+        realms.writePolicies(REALM_ID, {
+          document: policyDocument({ sessions: { idleTimeoutSeconds: value } }),
+          schemaVersion: '1-rc.3',
+          expectedVersion: 1,
+        })
+      ).rejects.toThrow(new BadRequestError(MESSAGE));
+      await expect(
+        realms.update(REALM_ID, { ssoIdleTimeout: value } as unknown as UpdateRealm)
+      ).rejects.toThrow(TypeError);
+      expect(queries).toEqual([]);
+    }
+  );
 
   it('accepts a positive timeout and null, which means no limit', async () => {
     const { db, queries } = createRecordingDb();
     const realms = createRealmsRepository(db);
-    const id = '0192e000-0000-7000-8000-000000000001';
 
-    await expect(realms.update(id, { ssoIdleTimeout: 1800 })).rejects.toThrow('not found');
-    await expect(realms.update(id, { ssoIdleTimeout: null })).rejects.toThrow('not found');
+    // Both pass the check and reach the database, which has no such realm here.
+    for (const value of [1800, null]) {
+      await expect(
+        realms.writePolicies(REALM_ID, {
+          document: policyDocument({ sessions: { idleTimeoutSeconds: value } }),
+          schemaVersion: '1-rc.3',
+          expectedVersion: 1,
+        })
+      ).resolves.toBeUndefined();
+    }
     expect(queries).toHaveLength(2);
   });
 });

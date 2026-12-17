@@ -771,6 +771,13 @@
       "when": 1797513986046,
       "tag": "0109_authorization_code_issued_via",
       "breakpoints": true
+    },
+    {
+      "idx": 110,
+      "version": "7",
+      "when": 1797514586046,
+      "tag": "0110_realm_policy_session_retention_columns",
+      "breakpoints": true
     }
   ]
 }

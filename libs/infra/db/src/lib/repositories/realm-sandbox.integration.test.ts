@@ -35,6 +35,8 @@ const DEVELOPMENT_SEED_DOCUMENT = {
   registration: { dynamicRegistrationAllowedScopes: ['openid'], cimd: { enabled: true } },
   posture: { maxEnvironmentLaxity: 'development' },
   password: { minScore: 2 },
+  sessions: { maxLifespanSeconds: null, idleTimeoutSeconds: null },
+  retention: { userEventDays: 90, adminEventDays: 365 },
 };
 
 describe('paired sandbox realm integration (real Postgres)', () => {
