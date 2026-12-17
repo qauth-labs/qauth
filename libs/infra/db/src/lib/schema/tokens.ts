@@ -13,7 +13,7 @@ import {
 } from 'drizzle-orm/pg-core';
 
 import { oauthClients, users } from './core';
-import { codeChallengeMethodEnum, consentBasisEnum } from './enums';
+import { authorizationCodeIssuedViaEnum, codeChallengeMethodEnum, consentBasisEnum } from './enums';
 import { userCredentials } from './identity';
 import { sessions } from './sessions';
 import { EPOCH_MS_NOW, JSONB_EMPTY_ARRAY } from './sql-helpers';
@@ -64,8 +64,46 @@ export const authorizationCodes = pgTable(
     userId: uuid('user_id')
       .notNull()
       .references(() => users.id, { onDelete: 'cascade' }),
-    redirectUri: text('redirect_uri').notNull(),
-    codeChallenge: text('code_challenge').notNull(),
+    /**
+     * Where the code was issued (issue #664, ADR-017 Decision 10):
+     * `authorize` for the redirect flow, `authorization_challenge` for the
+     * authorization challenge endpoint. The token endpoint's `redirect_uri`
+     * rule depends on it.
+     *
+     * `authorize` on every row written before migration 0109, and on every row
+     * a release before it writes, since that release names no such column:
+     * each of those came through a browser.
+     */
+    issuedVia: authorizationCodeIssuedViaEnum('issued_via').notNull().default('authorize'),
+    /**
+     * The redirect URI the authorization request named, which the token
+     * request must name again, exactly (RFC 6749 §4.1.3). NULL exactly for a
+     * code of the authorization challenge endpoint, which reaches its client
+     * in a response body and names none (CHECK
+     * `authorization_codes_redirect_uri_issued_via`).
+     */
+    redirectUri: text('redirect_uri'),
+    /**
+     * The `redirect_uri` an authorization challenge request carried, for the
+     * browser leg a `redirect_to_web` would continue on (ADR-017 Decision 3).
+     * The token request may leave it out or name it again, identically
+     * (ADR-017 Decision 10). NULL for every other code (CHECK
+     * `authorization_codes_challenge_redirect_uri_challenge_only`).
+     */
+    challengeRedirectUri: text('challenge_redirect_uri'),
+    /**
+     * RFC 7636 §4.2 `code_challenge`. NULL only for a code of the
+     * authorization challenge endpoint whose client's operator set
+     * `pkce_required: false` (ADR-017 Decision 2, question 11): that code is
+     * bound to the authenticated client alone. Every code of the redirect
+     * flow carries one (CHECK `authorization_codes_browser_code_pkce`).
+     */
+    codeChallenge: text('code_challenge'),
+    /**
+     * RFC 7636 §4.3 `code_challenge_method`; only `S256`. It names the method
+     * of the challenge, and is read only beside one: a code without a
+     * challenge keeps the default.
+     */
     codeChallengeMethod: codeChallengeMethodEnum('code_challenge_method').notNull().default('S256'),
     /**
      * OIDC Core §3.1.2.1 `nonce` — opaque, client-owned, and replayed verbatim
@@ -291,6 +329,28 @@ export const authorizationCodes = pgTable(
     check(
       'authorization_codes_upstream_valid',
       sql`${t.upstream} IS NULL OR (${t.authTime} IS NOT NULL AND ${t.upstream} ~ '^[a-z][a-z0-9_]{0,62}$')`
+    ),
+    /**
+     * A code names a redirect URI exactly when it came through a browser
+     * (issue #664, ADR-017 Decision 10): a browser code without one, or a
+     * challenge code with one, is refused.
+     */
+    check(
+      'authorization_codes_redirect_uri_issued_via',
+      sql`(${t.issuedVia} = 'authorization_challenge') = (${t.redirectUri} IS NULL)`
+    ),
+    /** The challenge request's `redirect_uri` exists only on a challenge code. */
+    check(
+      'authorization_codes_challenge_redirect_uri_challenge_only',
+      sql`${t.challengeRedirectUri} IS NULL OR ${t.issuedVia} = 'authorization_challenge'`
+    ),
+    /**
+     * Every code of the redirect flow is PKCE-bound (ADR-017 Decision 10):
+     * only a challenge code may lack a challenge.
+     */
+    check(
+      'authorization_codes_browser_code_pkce',
+      sql`${t.codeChallenge} IS NOT NULL OR ${t.issuedVia} = 'authorization_challenge'`
     ),
   ]
 );

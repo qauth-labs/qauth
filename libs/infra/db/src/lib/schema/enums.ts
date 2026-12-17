@@ -156,6 +156,29 @@ export const consentBasisEnum = pgEnum('consent_basis', CONSENT_BASES);
 export type ConsentBasis = (typeof CONSENT_BASES)[number];
 
 /**
+ * Where an authorization code was issued (issue #664, ADR-017 Decision 10),
+ * persisted on `authorization_codes.issued_via`:
+ *
+ * - `authorize` — the redirect flow: `/oauth/authorize`, the consent screen
+ *   and the Interaction API. The code travelled through a browser to the
+ *   redirect URI the request named, which the token request names again, and
+ *   it is always PKCE-bound.
+ * - `authorization_challenge` — the authorization challenge endpoint of
+ *   OAuth 2.0 for First-Party Applications: the code went straight to the
+ *   authenticated backend in a response body, never through a browser, so it
+ *   names no redirect URI. It lives 60 seconds, and is PKCE-bound unless the
+ *   operator switched PKCE off for the client (`pkce_required: false`).
+ */
+export const AUTHORIZATION_CODE_ISSUERS = ['authorize', 'authorization_challenge'] as const;
+
+export const authorizationCodeIssuedViaEnum = pgEnum(
+  'authorization_code_issued_via',
+  AUTHORIZATION_CODE_ISSUERS
+);
+
+export type AuthorizationCodeIssuedVia = (typeof AUTHORIZATION_CODE_ISSUERS)[number];
+
+/**
  * Deployment environment / policy profile (ADR-008, issue #196).
  *
  * Selects an environment-aware **policy profile** — a coordinated bundle of
