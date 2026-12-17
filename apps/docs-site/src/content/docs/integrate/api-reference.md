@@ -521,6 +521,7 @@ Full request/response detail and a worked end-to-end walkthrough live in the
 | [`/oauth/register`](/integrate/oauth-flow/#dynamic-client-registration-rfc-7591)   | POST      | JSON         | Dynamic Client Registration (RFC 7591, open mode)                                                                                                  |
 | `/oauth/revoke`                                                                    | POST      | form         | Token revocation (RFC 7009)                                                                                                                        |
 | [`/oauth/end-session`](/integrate/oauth-flow/#rp-initiated-logout)                 | GET, POST | query / form | RP-initiated logout (OpenID Connect RP-Initiated Logout 1.0) — browser-navigated, not an API call                                                  |
+| [`/oauth/authorize-challenge`](/integrate/first-party-login/)                      | POST      | form         | Experimental, off by default: the FiPA authorization challenge endpoint for an operator-flagged `native_backend` client, server to server          |
 
 Key contract facts:
 

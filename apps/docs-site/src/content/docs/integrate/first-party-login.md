@@ -1,0 +1,130 @@
+---
+title: First-party login (FiPA)
+description: The experimental authorization challenge endpoint, POST /oauth/authorize-challenge, for a native app's backend — who may call it, the checks every request passes, what it answers today and the settings that govern it.
+sidebar:
+  order: 11
+lastVerified: '2026-12-17'
+experimental: true
+---
+
+> **Experimental, and not yet usable outside the test suites.** The endpoint is
+> item `fipa-challenge-endpoint` of the
+> [experimental-feature registry](/reference/experimental-features/#fipa-challenge-endpoint):
+> it may change in a minor release without a deprecation window, and the server
+> logs a warning at boot while it is on. Until it drives the sign-in engine and
+> its end-to-end suite passes, the server refuses to boot with
+> `FIRST_PARTY_LOGIN_ENABLED=true` unless `NODE_ENV` is `test`.
+> [ADR-017](/reference/records/adr/017-first-party-login/) has the whole design.
+
+OAuth 2.0 for First-Party Applications, an IETF draft ("FiPA"), lets a native
+app (iOS, Android, desktop) sign its users in with its own screens rather than a
+browser window. The app never talks to QAuth: its backend calls
+`POST /oauth/authorize-challenge` server to server, once per step of a sign-in,
+and QAuth answers with the next step, a code, or `redirect_to_web` when the
+sign-in must continue in a browser.
+
+What is built today is the endpoint's front door: who may call it, the checks
+every request passes, and the answer. Every request that passes is answered
+`redirect_to_web`, so the app continues on the [redirect flow](/integrate/oauth-flow/)
+in the system browser. The steps themselves (identifier, password, email code,
+new password, reset) follow in #665.
+
+## Who may call it
+
+Only an operator-flagged **`native_backend`** client: a `private_key_jwt`
+client that no developer owns, that is not an agent and that neither dynamic
+registration nor a Client ID Metadata Document created, with the
+`authorization_code` grant and a policy that lists the flow the request starts
+(`login`, `register`, `reset`). An operator sets the profile in the
+`db:seed-oauth-clients` manifest. Every other client is refused with
+`400 unauthorized_client`: a public client, a client with a secret, a
+dynamically registered or CIMD client, an agent, and a `web_redirect` client,
+which signs in on the redirect flow only.
+
+No browser may call it. A request that carries `Origin` or `Sec-Fetch-Site` is
+refused, the route sends no CORS header, and a preflight to it is answered as an
+unknown route.
+
+## What every request passes
+
+In this order:
+
+1. **The request itself.** `application/x-www-form-urlencoded`, at most 16 KiB,
+   no parameter repeated, `client_assertion` at most 8192 characters, and no
+   `DPoP` or `OAuth-Client-Attestation` header: the endpoint cannot bind either
+   yet, so no client believes its code is bound when it is not. A failure is
+   `400 invalid_request`.
+2. **Client authentication, on every request**, as at
+   [`/oauth/token`](/integrate/oauth-flow/#3-exchange-the-code-for-tokens), with
+   three stricter rules for the assertion: `aud` is the issuer as its sole value
+   (never the token endpoint URL), `iat` is required, and `exp - iat` is at most
+   60 seconds. Its `jti` is single use. A failure is `401 invalid_client`.
+3. **The first-party gate** above. A failure is `400 unauthorized_client`.
+4. **The end user's address.** The assertion carries the address the app's user
+   connected to the backend from, as the claim `qauth_end_user_ip`: an IPv4 or
+   IPv6 literal of at most 45 characters. QAuth writes an IPv4-mapped IPv6
+   address as IPv4, and outside a `development` client it refuses private,
+   loopback, link-local, unique-local, shared (`100.64.0.0/10`), unspecified and
+   multicast addresses. A missing or refused address is `400 invalid_request`.
+   The signature proves which backend asserted the value, not that it is right:
+   the backend derives it from its own peer address or a proxy chain it
+   operates. QAuth never reads a forwarded header for it.
+
+## The answer
+
+Every answer is JSON, carries `iss` (the realm's issuer, as discovery
+publishes it), `Cache-Control: no-store`, sets no cookie and sends no
+`error_description`. Today a request that passes every check gets:
+
+```http
+HTTP/1.1 403 Forbidden
+Content-Type: application/json
+Cache-Control: no-store
+
+{ "error": "redirect_to_web", "iss": "https://auth.example.com" }
+```
+
+| Situation                                                                          | HTTP | `error`                   |
+| ---------------------------------------------------------------------------------- | ---- | ------------------------- |
+| Continue in a browser                                                              | 403  | `redirect_to_web`         |
+| Browser origin, repeated parameter, unbindable header, missing or refused IP claim | 400  | `invalid_request`         |
+| Client authentication failed                                                       | 401  | `invalid_client`          |
+| Not first party, wrong profile, flow not allowed                                   | 400  | `unauthorized_client`     |
+| Throttled                                                                          | 429  | `temporarily_unavailable` |
+
+While `FIRST_PARTY_LOGIN_ENABLED` is on, discovery lists the endpoint as
+`authorization_challenge_endpoint`; off, the route does not exist (`404`) and
+discovery says nothing of it.
+
+## Settings
+
+| Variable                              | Default | Meaning                                                                                                                                                            |
+| ------------------------------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `FIRST_PARTY_LOGIN_ENABLED`           | `false` | Serve the endpoint and list it in discovery. Refused at boot unless `NODE_ENV` is `test`, for now.                                                                 |
+| `FIRST_PARTY_BACKEND_PEERS`           | empty   | The first-party backends' egress addresses, IP addresses and CIDR ranges, which get their own per-minute cap at this endpoint, `/oauth/token` and `/oauth/revoke`. |
+| `FIRST_PARTY_BACKEND_PEER_RATE_LIMIT` | unset   | The requests per minute one listed address may make to each of those three routes. Set together with the list.                                                     |
+
+Every user of a native app reaches QAuth from its backend's few addresses, so a
+per-address cap sized for one caller would throttle the whole app. A request
+from a listed address (its client address as `TRUST_PROXY` resolves it; no
+other forwarded header) counts in a bucket of its own under the backend cap;
+every other address keeps the route's own cap, the token endpoint's. The list
+acts only while `FIRST_PARTY_LOGIN_ENABLED` is on.
+
+## What it records
+
+Each answer is an event ([Reading events](/integrate/reading-events/)):
+
+- `authorize_challenge.request_rejected` — refused before or after the gate on
+  the request's own terms, with the `reason` (`browser_origin`,
+  `unsupported_header`, `repeated_parameter`, `client_authentication_failed`,
+  `end_user_ip_missing`, `end_user_ip_malformed`, `end_user_ip_not_public`);
+- `authorize_challenge.client_rejected` — refused by the first-party gate, with
+  the `reason`, the client's profile and the flow;
+- `authorize_challenge.redirected_to_web` — sent on to a browser.
+
+Once the end user's address is read, the envelope's `request.ip` is that
+address and `ipSource` is `asserted`; before, it is the address the request came
+from and `ipSource` is `peer`. `peerIp` always holds the address the request
+came from. The `qauth_first_party_steps_total` counter counts the answers by
+`step` and `outcome` ([Observability](/operate/observability/)).
