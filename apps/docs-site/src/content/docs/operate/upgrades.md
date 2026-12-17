@@ -3051,6 +3051,34 @@ GRANT EXECUTE ON FUNCTION "users_unlink_id_jag_subject"(uuid, uuid, uuid) TO <ad
 Without them these operations fail with `500` and log `permission denied`, and
 change nothing.
 
+### The admin role reads consents and refresh-family links
+
+Two grants of the `admin` role come with 0.3.1 and with no migration. The
+admin API lists an account's consents, revokes one, and exports them with the
+account's data ([#699](https://github.com/qauth-labs/qauth/issues/699)). It
+also ends one session of an account (#699) and one client's part of a session
+([#625](https://github.com/qauth-labs/qauth/issues/625)), and each revokes the
+refresh families that session's sign-in opened, which
+`session_refresh_families` links to it.
+
+A deployment whose migration runner grants the roles' database users
+([above](#each-role-can-connect-as-a-database-user-of-its-own)), or whose
+roles connect as the one user that owns the tables, needs nothing. One that
+applies the grants by hand applies, before the new version starts:
+
+```sql
+GRANT SELECT, UPDATE ON TABLE "oauth_consents" TO <admin_role>;
+GRANT SELECT ON TABLE "session_refresh_families" TO <admin_role>;
+```
+
+Nothing checks the grants at boot. Without the first, the list of an
+account's consents (`users.consents.list`), the revocation of one
+(`users.consents.delete`) and the export of an account (`users.export`) fail
+with `500` and log `permission denied`. Without the second, ending one session
+of an account (`users.sessions.delete`) or of a client
+(`clients.sessions.delete`) fails the same way, and changes nothing. Listing
+sessions, and revoking all of an account's or a client's, need neither grant.
+
 ### Scripts move to an operator-listed CLI client
 
 `POST /auth/login` is removed before 1.0
