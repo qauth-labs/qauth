@@ -140,7 +140,7 @@ export const clientSecretAdded = defineEventType({
     'A developer or an admin added a secret to a client (#606). A client holds at most two: both authenticate it until one is retired, so the secret rotates with no downtime.',
   category: 'user',
   severity: 'info',
-  since: 'v0.3.0',
+  since: 'v0.3.1',
   subject: 'client',
   data: z.strictObject({ secretId: clientSecretId }),
   security: true,
@@ -164,7 +164,7 @@ export const clientSecretRetired = defineEventType({
     "A developer or an admin retired one of a client's secrets (#606). It stopped working; the client's other secret still authenticates it.",
   category: 'user',
   severity: 'info',
-  since: 'v0.3.0',
+  since: 'v0.3.1',
   subject: 'client',
   data: z.strictObject({ secretId: clientSecretId }),
   security: true,
@@ -191,7 +191,7 @@ export const clientAccessRevoked = defineEventType({
     "A developer or an admin revoked what users had granted a client, from the client's sessions screen (#625): one refresh family, one user's session with the client, or every refresh family and session of the client at once. The users stay signed in to QAuth and to every other client; each session that ended for the client also wrote it a `user.client_session_ended` when it has a `backchannel_logout_uri`.",
   category: 'user',
   severity: 'warning',
-  since: 'v0.3.0',
+  since: 'v0.3.1',
   subject: 'client',
   data: z.strictObject({
     target: extensibleEnum(CLIENT_ACCESS_REVOCATION_TARGETS).describe(
