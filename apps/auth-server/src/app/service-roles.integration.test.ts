@@ -70,6 +70,7 @@ const DEFAULT_ROUTES_BEFORE_THE_MANIFEST: readonly string[] = [
   'POST /auth/resend-verification',
   'POST /auth/verify',
   'POST /oauth/authorize',
+  'POST /oauth/device_authorization',
   'POST /oauth/introspect',
   'POST /oauth/register',
   'POST /oauth/revoke',
