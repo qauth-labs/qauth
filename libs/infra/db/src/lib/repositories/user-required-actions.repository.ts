@@ -4,7 +4,7 @@ import { and, asc, eq, gt, lte, type SQL, sql } from 'drizzle-orm';
 import type { DbClient } from '../../types';
 import { adminGrants } from '../schema/admin-grants';
 import { users } from '../schema/core';
-import { type RequiredActionJobState, requiredActionJobs } from '../schema/required-action-jobs';
+import { requiredActionJobs, type RequiredActionJobState } from '../schema/required-action-jobs';
 import { groupMembers } from '../schema/roles';
 import { serviceAccounts } from '../schema/service-accounts';
 import {

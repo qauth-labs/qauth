@@ -20,7 +20,6 @@ import {
   requestAdminCaller,
 } from '../pipeline';
 import { accountDataRoutes } from './account-data-routes';
-import { requiredActionRoutes } from './required-action-routes';
 import { accountRoutes } from './account-routes';
 import { credentialRoutes } from './credential-routes';
 import { deleteAccountOfRealm } from './deletion';
@@ -31,6 +30,7 @@ import {
   readAccountVerificationState,
   USER_OPERATION_IDS,
 } from './operations';
+import { requiredActionRoutes } from './required-action-routes';
 
 /**
  * THE ACCOUNT ROUTES OF THE ADMIN API (ADR-015 Decision 8, amended
