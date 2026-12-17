@@ -218,6 +218,16 @@
 >   document alone names the provider's script hosts. The interaction page's CSP gains the
 >   challenge host as its one frame source. The provider's script leaves the realm's trusted
 >   computing base.
+>
+> **Amended 2026-12-16** with ADR-020's amendment of that day, the maintainer's decision on the
+> surfaces' client keys (#677). A surface with a BFF (the account console, the admin console and
+> the developer portal) is a confidential client: it authenticates to the token endpoint with
+> `private_key_jwt`, so it holds its own client key. Two sentences below read wider than they
+> mean; neither forbids that key.
+>
+> - Decision 5: "the console holds no keys" is about the federation signer's keys.
+> - Decision 9: "the admin, UI and interaction roles hold no private keys" is about the keys this
+>   decision keeps per realm and per purpose. A BFF's client key is not one of them (ADR-020 §1).
 
 ## Context
 
@@ -428,7 +438,9 @@ After the operator-realm split (Decision 1), the console signs in on the operato
 
 The federation section is part of the admin console, not a separate app. It opens when the console
 connects to a federation-operator deployment's admin API. That deployment's signer role signs; the
-console holds no keys. Decided 2026-10-10 (maintainer).
+console holds no keys. Decided 2026-10-10 (maintainer). These are the federation signer's keys: the
+console's own `private_key_jwt` client key, which its BFF authenticates to the token endpoint with,
+is allowed (ADR-020 §1). Amended 2026-12-16 (maintainer).
 
 The reference ceremony app covers these ceremonies:
 
@@ -974,7 +986,9 @@ trusts no caller for its network position (Decision 7).
 - In a single deployment, the signer runs in-process.
 - In a distributed deployment, other roles call the signer over mTLS.
 - The trust-anchor key lives in a separate federation-operator deployment. It may be kept offline.
-- The admin, UI and interaction roles hold no private keys.
+- The admin, UI and interaction roles hold no private keys. These are the keys this decision keeps
+  per realm and per purpose: a surface's BFF holds its own `private_key_jwt` client key, and never
+  a realm key (ADR-020 §1). Amended 2026-12-16 (maintainer).
 - Only the browser-facing role holds the cookie HMAC secret.
 
 How that separation is enforced:
