@@ -750,6 +750,13 @@
       "when": 1797466465381,
       "tag": "0106_required_action_jobs",
       "breakpoints": true
+    },
+    {
+      "idx": 107,
+      "version": "7",
+      "when": 1797487633721,
+      "tag": "0107_client_management_api_access",
+      "breakpoints": true
     }
   ]
 }

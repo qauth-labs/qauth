@@ -83,6 +83,9 @@ export type UpdateOAuthClient = Partial<
     // #643: so is the registration's bot challenge (ADR-017 Decision 7), so a
     // client cannot lift its own.
     | 'registrationChallenge'
+    // #656: so is the management API's allowlist (ADR-017 Decision 12), so
+    // no client can make its own tokens management tokens.
+    | 'managementApiAccess'
     // #632: a client's own token lifetimes are admin state, written only by
     // the admin API's client operations, so no owner can lengthen them.
     | 'accessTokenLifespanSeconds'
@@ -108,7 +111,7 @@ export type UpdateOAuthClient = Partial<
  * Left out: the identity and ownership of the row, its secret (rotated by
  * DEV-04), and what only the seed manifest writes (ID-JAG
  * targets, passkey origins, hosted flows, the registration challenge, the
- * audience) or what records how it was made (`metadata`,
+ * audience, the management API's allowlist) or what records how it was made (`metadata`,
  * `dynamicRegisteredAt`, `provisionedByOperator`). The repository drops any
  * other key at run time too.
  */
@@ -155,7 +158,7 @@ export type AdminUpdateOAuthClient = Partial<
  * it. The admin API's columns but the lifetimes, the introspection budget
  * and the suspension, which a realm file does not carry, and what only the seed manifest wrote before
  * (the ID-JAG targets, the passkey origins, the hosted flows, the
- * registration challenge, the audience). Left out: the identity and ownership
+ * registration challenge, the audience, the management API's allowlist). Left out: the identity and ownership
  * of the row, its secret, its suspension and how it was made. The repository
  * drops any other key at run time too.
  */
@@ -190,6 +193,7 @@ export type ImportUpdateOAuthClient = Partial<
     | 'firstPartyReason'
     | 'hostedFlows'
     | 'registrationChallenge'
+    | 'managementApiAccess'
     | 'idTokenSignedResponseAlg'
   >
 >;

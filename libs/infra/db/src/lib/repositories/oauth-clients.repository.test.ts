@@ -172,6 +172,8 @@ const FIRST_PARTY_COLUMNS = [
   '"first_party_reason"',
   '"hosted_flows"',
   '"registration_challenge"',
+  // #656: and the management API's allowlist (ADR-017 Decision 12).
+  '"management_api_access"',
 ] as const;
 
 /** What a caller might try to pass: a profile with its policy and reason, and a hosted flow. */
@@ -181,6 +183,7 @@ const FLAGGED = {
   firstPartyReason: 'Our own app',
   hostedFlows: ['register'],
   registrationChallenge: true,
+  managementApiAccess: true,
 };
 
 // #631 (ADR-017 Decision 2): first-partyness is operator-set. The paths that
@@ -246,6 +249,7 @@ describe('createOAuthClientsRepository.updateByImport (#531)', () => {
         name: 'Renamed',
         audience: ['https://api.example.com'],
         hostedFlows: ['register'],
+        managementApiAccess: true,
         ...({
           clientSecretHash: 'other-hash',
           developerId: '33333333-3333-3333-3333-333333333333',
@@ -259,7 +263,13 @@ describe('createOAuthClientsRepository.updateByImport (#531)', () => {
     expect(queries).toHaveLength(1);
     const sql = queries[0].text.toLowerCase();
     const set = sql.slice(sql.indexOf(' set '), sql.indexOf(' where '));
-    for (const column of ['"name"', '"audience"', '"hosted_flows"', '"updated_at"']) {
+    for (const column of [
+      '"name"',
+      '"audience"',
+      '"hosted_flows"',
+      '"management_api_access"',
+      '"updated_at"',
+    ]) {
       expect(set, column).toContain(column);
     }
     for (const column of [
@@ -326,6 +336,15 @@ describe('UpdateOAuthClient', () => {
     // @ts-expect-error -- nor can an update set it.
     const set: UpdateOAuthClient = { registrationChallenge: true };
     expect([lift, set]).toHaveLength(2);
+  });
+
+  // #656: only the operator lists a client on the management API's allowlist.
+  it('cannot carry the management API allowlist', () => {
+    // @ts-expect-error -- `managementApiAccess` is operator state, not an update field.
+    const list: UpdateOAuthClient = { managementApiAccess: true };
+    // @ts-expect-error -- nor can an update take a client off it.
+    const unlist: UpdateOAuthClient = { managementApiAccess: null };
+    expect([list, unlist]).toHaveLength(2);
   });
 });
 

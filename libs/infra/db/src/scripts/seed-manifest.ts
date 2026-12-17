@@ -11,6 +11,7 @@ import {
   ADMIN_API_AUDIENCE,
   authorizationResponseParameterIn,
   backchannelLogoutUriProblem,
+  DEVELOPER_API_AUDIENCE,
   FIRST_PARTY_PROFILES,
   FIRST_PARTY_REASON_MAX_LENGTH,
   type FirstPartyPolicy,
@@ -240,6 +241,19 @@ export const clientSpecSchema = z
     // only, like `hosted_flows`. Omitted or false ⇒ NULL ⇒ the realm's
     // policy decides; removed on `--rotate` ⇒ cleared.
     registration_challenge: z.boolean().optional(),
+    // ADR-017 Decision 12 and question 8 (#656): the management API's
+    // allowlist. `true` lets the management API (`/api/clients`,
+    // `/api/consents`, a dynamic registration's attribution) take this
+    // client's access tokens beside the system client's: an operator-listed
+    // public CLI client that signs a developer in with the code flow, PKCE
+    // and a loopback redirect, so scripts get management tokens. Its tokens
+    // still need the developer API's audience as their only audience and the
+    // developer scope of each operation. Operator-set only, like
+    // `registration_challenge`: no registration path, CIMD or the developer
+    // API accepts it, and the database refuses it on a dynamic, CIMD, agent
+    // or developer-owned client. Omitted or false ⇒ NULL ⇒ not listed;
+    // removed on `--rotate` or `--sync` ⇒ cleared.
+    management_api_access: z.boolean().optional(),
   })
   .strict()
   // RFC 7591 §2: "The `jwks_uri` and `jwks` parameters MUST NOT both be
@@ -374,7 +388,32 @@ export const clientSpecSchema = z
         'first_party_profile=native_backend requires at least one redirect URI for the browser leg: an https URI, a private-use scheme in reverse domain-name form (com.example.app:/callback) or an http loopback IP literal (http://127.0.0.1/callback)',
       path: ['redirect_uris'],
     }
-  );
+  )
+  // #656: a management token names the developer who signed in, so the
+  // client signs people in; and it carries the developer API's audience,
+  // which the client must list to be issued it. The database refuses the
+  // flag on an agent; this says so in the operator's terms first.
+  .refine(
+    (spec) =>
+      spec.management_api_access !== true || spec.grant_types.includes('authorization_code'),
+    {
+      message:
+        'management_api_access requires the authorization_code grant: a management token names the developer who signed in',
+      path: ['management_api_access'],
+    }
+  )
+  .refine(
+    (spec) =>
+      spec.management_api_access !== true || (spec.audience ?? []).includes(DEVELOPER_API_AUDIENCE),
+    {
+      message: `management_api_access requires audience to list the developer API's audience (${DEVELOPER_API_AUDIENCE}): the management API takes only tokens for it`,
+      path: ['audience'],
+    }
+  )
+  .refine((spec) => spec.management_api_access !== true || spec.is_agent !== true, {
+    message: 'management_api_access cannot be set on an agent (is_agent: true)',
+    path: ['management_api_access'],
+  });
 
 /** Printable ASCII without the space: every character RFC 3986 allows in a URI. */
 const URI_CHARACTERS = /^[\x21-\x7E]*$/;
