@@ -418,6 +418,7 @@ handles and the Node.js version), plus QAuth counters and gauges:
 | `qauth_session_last_seen_writes_total`             | counter | `result`                           | Conditional writes of a browser session's last-seen time.                |
 | `qauth_breached_password_checks_total`             | counter | `source`, `result`, `reason`       | Breach-list checks of a password: hits, misses and failed checks.        |
 | `qauth_signer_refusals_total`                      | counter | `role`, `operation`, `reason`      | Signer calls the signer service refused a peer.                          |
+| `qauth_first_party_steps_total`                    | counter | `step`, `outcome`                  | Requests the authorization challenge endpoint answered (experimental).   |
 | `qauth_egress_tls_key_exchanges_total`             | counter | `purpose`, `group`, `post_quantum` | Outbound TLS connections by the key exchange group they negotiated.      |
 | `qauth_ml_dsa_backend_info`                        | gauge   | `backend`, `integrity`, `signs`    | The ML-DSA backend of the process; always 1.                             |
 | `qauth_ml_dsa_signatures_total`                    | counter | `backend`                          | ML-DSA signatures the process made, of either set, by backend.           |
@@ -480,6 +481,13 @@ each list as **open** — a new call site can add a value without a schema chang
   calls running as one peer may). A rise of `not_allowed` means a
   process calls as another role than it serves: check that each certificate's
   SAN maps to its process's role in `INTERNAL_PEER_ROLES`.
+- `qauth_first_party_steps_total` counts the requests the experimental
+  authorization challenge endpoint answered, while `FIRST_PARTY_LOGIN_ENABLED`
+  is on (see [First-party login](/integrate/first-party-login/)). `step` is
+  the step the request started or answered: `initial` for a request that
+  starts a sign-in, the only one served yet. `outcome` is the answer's `error`
+  code: `redirect_to_web`, `invalid_request`, `invalid_client` or
+  `unauthorized_client`.
 - `qauth_egress_tls_key_exchanges_total` counts every TLS connection the
   egress client made (webhooks, client metadata documents, upstream OpenID
   Connect, JWKS and status-list fetches), by the call's `purpose` and the

@@ -78,6 +78,13 @@ export interface UserEventOptions {
    * `delegationChain` (the acting agent first).
    */
   readonly act?: ActClaim;
+  /**
+   * The end user's address, when it is not the address the request came
+   * from: the one a first-party backend asserted for its user at the
+   * authorization challenge endpoint (ADR-017 Decisions 7 and 11, #646). The
+   * request's client address (`request.ip`) when absent.
+   */
+  readonly ip?: string;
 }
 
 /** The actor the options name, or `undefined` when they name none. */
@@ -127,7 +134,8 @@ export interface UserEvent<Type extends RegisteredEventType> {
 
 /**
  * The event {@link emitUserEvent} writes, in the realm given: the request
- * member (its id as `traceId`, the client address and the `User-Agent`,
+ * member (its id as `traceId`, the client address, or the end-user address
+ * the options name, and the `User-Agent`,
  * sized by `eventRequest`), the subject, the client and the actor, from the
  * options. Pure: it reads the request and writes nothing.
  */
@@ -143,7 +151,7 @@ export function userEventFor<Type extends RegisteredEventType>(
   const subject = subjectOf(getEventType(type)?.subject, options);
   const requestMember = eventRequest({
     traceId: request.id,
-    ip: request.ip,
+    ip: options.ip ?? request.ip,
     userAgent: typeof userAgent === 'string' ? userAgent : undefined,
   });
   return {
