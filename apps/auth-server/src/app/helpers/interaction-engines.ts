@@ -18,6 +18,7 @@ import {
   type RoundContext,
   type RoundResult,
   type SignInEngine,
+  type SignInHooks,
   storedStepOf,
 } from '@qauth-labs/fastify-plugin-sign-in-engine';
 import {
@@ -36,6 +37,7 @@ import { createServerBotChallenge, registrationChallengeRequired } from './bot-c
 import { endBrowserSessions } from './browser-session';
 import { type CodeMail, createEngineMailer, type EngineMailer } from './engine-mail';
 import { createServerFactorPorts } from './factor-ports';
+import { firstPartyFlowAllowed } from './first-party-gate';
 import type { InteractionDecision, InteractionState } from './interaction';
 import { InvalidAnswerError } from './interaction-errors';
 import { InteractionExpiredError } from './interaction-expired';
@@ -62,11 +64,50 @@ import { emitUserEvent, type EventTransaction } from './user-events';
 /** The `Retry-After` of an answer the engine refused because a store it needs failed. */
 export const ENGINE_UNAVAILABLE_RETRY_SECONDS = 5;
 
+/** The round the engine's `request` hook reads (ADR-017 Decision 4, rule 4). */
+export type RequestCheckRound = Parameters<NonNullable<SignInHooks['request']>>[0];
+
+/** What the `request` hook answers for a round. */
+export type RequestCheckVerdict = Awaited<ReturnType<NonNullable<SignInHooks['request']>>>;
+
+/**
+ * The request checks of one round of the authorization challenge endpoint
+ * (#665): what its `request` hook answers, computed by the endpoint from the
+ * round's authorization request before the engine runs.
+ */
+export type RoundRequestChecks = (
+  round: RequestCheckRound
+) => RequestCheckVerdict | Promise<RequestCheckVerdict>;
+
+/**
+ * The transport the engines serve: the browser transports (the Interaction
+ * API and the upstream sign-in flow), or the authorization challenge
+ * endpoint (`fipa`, #665), whose client authenticated on every round.
+ */
+export type EngineTransport = 'interaction' | 'fipa';
+
+/** Where the capped sender counts a code, when it is not the request's own address. */
+export interface CodeSendSource {
+  /** The end-user IP as the limiters key it (`ladderEndUserIp`): a FiPA assertion's. */
+  readonly endUserIp?: string;
+  /** The FiPA client the round came through, for the send caps' per-client tier. */
+  readonly fipaClientId?: string;
+}
+
 /** The engines of a process, one per verified-account policy of a realm (#528). */
 export interface InteractionEngines {
   readonly of: (requireVerifiedAccount: boolean) => SignInEngine;
-  /** The capped sender of email codes (PRO-14, #637), bound to one request. */
-  readonly sendCode: (request: FastifyRequest) => EmailCodeSender;
+  /**
+   * The capped sender of email codes (PRO-14, #637), bound to one request:
+   * counted on the request's address, or on `source`'s.
+   */
+  readonly sendCode: (request: FastifyRequest, source?: CodeSendSource) => EmailCodeSender;
+  /**
+   * Give `request`'s rounds the request checks their `request` hook answers
+   * with (#665). Only the `fipa` engines read them; a round of those engines
+   * with none is refused as a store failure, closed.
+   */
+  readonly checkRequest: (request: FastifyRequest, checks: RoundRequestChecks) => void;
   /**
    * Run `rounds` (the engine's rounds for one request) as that request's
    * (#640): a registration they complete records its `user.registered` event,
@@ -104,6 +145,9 @@ export interface InteractionEngines {
  * (`wallet-verification.ts`).
  */
 const roundRequests = new AsyncLocalStorage<FastifyRequest>();
+
+/** The request checks of each request's rounds at the authorization challenge endpoint (#665). */
+const roundRequestChecks = new WeakMap<FastifyRequest, RoundRequestChecks>();
 
 /**
  * The mail a code goes out in, by what the engine decided for the address: a
@@ -144,7 +188,11 @@ export function codeMailOf(mail: Parameters<EmailCodeSender>[0]): CodeMail | und
  * flow names; the flow is the registration a verification completes, or the
  * reset a forced password update's recovery code stands for (#635).
  */
-function engineCodeSender(mailer: EngineMailer, request: FastifyRequest): EmailCodeSender {
+function engineCodeSender(
+  mailer: EngineMailer,
+  request: FastifyRequest,
+  source: CodeSendSource = {}
+): EmailCodeSender {
   return async (mail) => {
     const realm = requestRealm(request);
     if (mail.realmId !== realm.id) throw new Error('an email code for another realm');
@@ -155,6 +203,8 @@ function engineCodeSender(mailer: EngineMailer, request: FastifyRequest): EmailC
       ...(codeMail === undefined ? {} : { mail: codeMail }),
       flow: mail.purpose === 'recovery' ? 'reset' : 'register',
       afterFirstFactor: mail.afterFirstFactor,
+      ...(source.endUserIp === undefined ? {} : { endUserIp: source.endUserIp }),
+      ...(source.fipaClientId === undefined ? {} : { fipaClientId: source.fipaClientId }),
     });
     return outcome.kind === 'capped'
       ? { kind: 'capped', retryAfterSeconds: outcome.retryAfterSeconds }
@@ -224,16 +274,27 @@ function engineCodeSender(mailer: EngineMailer, request: FastifyRequest): EmailC
  * Building them registers an `onClose` hook for the mail's background tasks,
  * which Fastify refuses once the server started: a route that builds them
  * on its first request passes `tasks` it created while it registered.
+ *
+ * The authorization challenge endpoint's engines (`transport: 'fipa'`, #665;
+ * ADR-017 Decisions 2, 4, 7 and 8) differ in four ways: the round limits
+ * count the authenticated client too; a registration needs the realm's
+ * sign-up switch and the client's first-party `flows` to list `register`,
+ * and a reset the `flows` to list `reset`, read again on every round, where
+ * the browser transports read the hosted pages and `hosted_flows`; and the
+ * engine's `request` hook answers with the endpoint's request checks for the
+ * round ({@link InteractionEngines.checkRequest}).
  */
 export function createInteractionEngines(
   fastify: FastifyInstance,
-  options: { readonly tasks?: BackgroundTasks } = {}
+  options: { readonly tasks?: BackgroundTasks; readonly transport?: EngineTransport } = {}
 ): InteractionEngines {
+  const fipa = options.transport === 'fipa';
   const mailer = createEngineMailer(fastify, options.tasks);
   const ladder = createServerLadderParts(fastify, mailer.passwordDisabledNotices);
   // The round limits (#636): the end-user IP's and its bucket's. The
-  // Interaction API's client is not authenticated, so no client row.
-  const limits = createServerRoundLimiter(fastify, { perClient: false });
+  // Interaction API's client is not authenticated, so no client row; the
+  // FiPA endpoint's is (ADR-017 Decision 7).
+  const limits = createServerRoundLimiter(fastify, { perClient: fipa });
   const emailCodes = {
     // Whether a code can reach anyone in the realm (#1051): its mail
     // transport sends. A mock sends nothing in production, as the
@@ -325,7 +386,13 @@ export function createInteractionEngines(
           const realm = await fastify.repositories.realms.findById(realmId);
           if (realm === undefined) return false;
           const client = await fastify.repositories.oauthClients.findByClientId(realmId, clientId);
-          return registrationAllowed(accountPoliciesOf(fastify, realm), client);
+          // The FiPA endpoint (ADR-017 Decision 8): the realm's sign-up
+          // switch and the client's first-party `flows`; the hosted pages
+          // play no part.
+          return fipa
+            ? accountPoliciesOf(fastify, realm).allowSignUp &&
+                firstPartyFlowAllowed(client, 'register')
+            : registrationAllowed(accountPoliciesOf(fastify, realm), client);
         },
         // Read again on every round, as `allowed` is. A realm that does not
         // exist asks for the challenge: nothing registers there anyway.
@@ -355,8 +422,12 @@ export function createInteractionEngines(
     },
     (work) => fastify.db.transaction(work),
     {
-      allowed: async ({ realmId, clientId }) =>
-        resetAllowed(await fastify.repositories.oauthClients.findByClientId(realmId, clientId)),
+      allowed: async ({ realmId, clientId }) => {
+        const client = await fastify.repositories.oauthClients.findByClientId(realmId, clientId);
+        // The FiPA endpoint (ADR-017 Decision 8): the client's first-party
+        // `flows` list `reset`.
+        return fipa ? firstPartyFlowAllowed(client, 'reset') : resetAllowed(client);
+      },
       hash: (password) => fastify.passwordHasher.hashPassword(password),
       recorded: async ({ realmId, clientId, userId }, tx) => {
         const request = roundRequests.getStore();
@@ -455,6 +526,17 @@ export function createInteractionEngines(
             registered: (input, tx) => recordRegistered(input, tx, 'passkey'),
           }),
         });
+  /**
+   * The FiPA endpoint's request checks (rule 4): what the endpoint computed
+   * for the round's request. None is a fault of the endpoint, refused closed
+   * as a store the round needs.
+   */
+  const fipaRequestChecks = async (round: RequestCheckRound): Promise<RequestCheckVerdict> => {
+    const request = roundRequests.getStore();
+    const checks = request === undefined ? undefined : roundRequestChecks.get(request);
+    if (checks === undefined) throw new Error('a FiPA round without its request checks');
+    return checks(round);
+  };
   const build = (requireVerifiedAccount: boolean) =>
     createCheckedSignInEngine({
       accounts: createRepositoryAccountDirectory(
@@ -496,7 +578,7 @@ export function createInteractionEngines(
       sessionEpochs: {
         notBefore: ({ realmId, userId }) => signInNotBefore(fastify, realmId, userId),
       },
-      hooks: { ladder: ladder.ladder, limits },
+      hooks: { ladder: ladder.ladder, limits, ...(fipa ? { request: fipaRequestChecks } : {}) },
       steps: [captcha],
       ...(passkeys === undefined ? {} : { passkeys }),
       totp,
@@ -508,7 +590,10 @@ export function createInteractionEngines(
   const unverified = build(false);
   return {
     of: (requireVerifiedAccount) => (requireVerifiedAccount ? verified : unverified),
-    sendCode: (request) => engineCodeSender(mailer, request),
+    sendCode: (request, source) => engineCodeSender(mailer, request, source),
+    checkRequest: (request, checks) => {
+      roundRequestChecks.set(request, checks);
+    },
     forRequest: (request, rounds) => roundRequests.run(request, rounds),
     recoveryCodes,
     mailer,
