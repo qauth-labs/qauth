@@ -492,6 +492,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   strips (RFC 6265 §5.2), as the portal's own cookie code did before it moved
   to the SDK.
 
+- **Dependency advisories: css-what and protobufjs fixed, the development
+  tooling's glob and minimatch acceptances checked again**. css-what moves to
+  8.1.0, which fixes GHSA-2xp8-p559-r942 and GHSA-9j36-46c5-8qff (deeply
+  nested selectors overflow the stack in `parse()` and `stringify()`) and
+  GHSA-4x64-245j-54h4 (raw `{`, `}`, `@` and `(` accepted at the start of a
+  name and written back out). It reaches only the docs site's build, through
+  svgo, whose SVG optimizer the site does not enable. The 7.x line has no
+  fix, so this takes the 8.x major, whose one breaking change is that the
+  package is an ES module only. protobufjs moves to 7.6.6, which fixes
+  GHSA-vr58-973w-rrxh (unbounded recursion in `Any.fromObject`) and
+  GHSA-85hq-9rm8-3w8q (malformed input decoded across field and message
+  boundaries); it reaches only the integration-test harness, through
+  testcontainers. The four glob and minimatch acceptances stay until
+  2027-01-06, checked again: the newer releases of jest, test-exclude and
+  archiver-utils still ask for a glob or minimatch in range. The picomatch
+  and deepmerge acceptances leave `pnpm-workspace.yaml`, as both advisories,
+  GHSA-fc5q-39xc-vjpf and GHSA-gcqx-w48m-w2h4, were withdrawn.
+
 ### Fixed
 
 - **`keys:retire` reads a kid that starts with a dash** ([#551], ADR-019

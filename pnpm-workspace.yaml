@@ -43,15 +43,6 @@ minimumReleaseAgeExclude:
 # list by hand.
 auditConfig:
   ignoreGhsas:
-    # deepmerge <=4.3.1, low: mergeObject() lets a source object with a
-    # `__proto__` key poison the prototype of the result. No patched release
-    # exists (4.3.1, March 2023, is the last). Reached only through jest-config
-    # under @nx/jest, development tooling the workspace never runs as a test
-    # runner. The shipped path is gone: @react-email/render 2.2 moved to
-    # html-to-text 10, which merges with deepmerge-ts instead (checked
-    # 2026-12-12). Until a patched deepmerge is published, or 2027-02-03,
-    # whichever comes first.
-    - GHSA-gcqx-w48m-w2h4
     # glob >=9 <13.0.7, moderate: aborting a walk through its AbortSignal
     # does not stop it, so it goes on reading directories after the timeout.
     # Fixed in 13.0.7 and 14.0.2. The auth-server image's copy, under
@@ -62,10 +53,12 @@ auditConfig:
     # 30.4 (under @nx/jest) ask for '^10.5.0'. Both are development tooling,
     # and neither passes a signal: testcontainers tars directories through
     # readdir-glob and never calls archiver's glob(), and the workspace runs
-    # no jest. jest 30.5 asks for glob 13, but moving it would leave the
-    # archiver-utils copy, so this entry would stay. Checked 2026-12-06. Until
-    # archiver-utils asks for glob 13 or later, or 2027-01-06, whichever
-    # comes first.
+    # no jest. jest 30.5 asks for glob '^13.0.6', which takes the fixed
+    # 13.0.7, and testcontainers 12.2.3 (published 2026-12-14, so inside the
+    # release-age window until 2026-12-21) replaces archiver with tar-fs and
+    # takes the archiver-utils copy away: moving both clears this entry.
+    # Checked 2026-12-06, and again on 2026-12-17. Until testcontainers 12.2.3
+    # and jest 30.5 can land, or 2027-01-06, whichever comes first.
     - GHSA-3g3m-2fjr-6pw4
     # glob <=14.0.5, moderate: an absolute `ignore` pattern is dropped, and the
     # file it should exclude returned, when the walk's `root` or `cwd` path
@@ -75,9 +68,12 @@ auditConfig:
     # coverage) asks for. All are development tooling, and none reads an
     # `ignore` option on a path QAuth runs: testcontainers never calls
     # archiver's glob(), and the workspace runs no jest. The auth-server
-    # image's glob is 14.0.6. Checked 2026-12-06. Until those consumers move to
-    # glob 14.0.6 or later, or their lines carry the fix, or 2027-01-06,
-    # whichever comes first.
+    # image's glob is 14.0.6. The newer releases of these consumers stay in
+    # range: jest 30.5 asks for glob 13 (13.0.7 is its latest), and
+    # babel-plugin-istanbul 8 for test-exclude 7, which asks for glob 10
+    # (test-exclude 8 asks for glob 13). Checked 2026-12-06, and again on
+    # 2026-12-17. Until those consumers move to glob 14.0.6 or later, or their
+    # lines carry the fix, or 2027-01-06, whichever comes first.
     - GHSA-c6wh-w8c3-cv3g
     # minimatch >=7.0.0 <11.0.1, moderate: a crafted pattern expands into
     # enough glob parts to stall matching (denial of service). Fixed only in
@@ -90,10 +86,12 @@ auditConfig:
     # 9.0.9 would stay. All are development tooling, and
     # every pattern they match comes from code or repository config, never
     # from a request. The auth-server image's minimatch, under glob 14, is
-    # 11.0.10. minimatch 3.1.5 and 5.1.9 are below the range. Checked
-    # 2026-12-06, and again for Nx 24.1.1 and eslint 10.16 on 2026-12-12.
-    # Until the remaining consumers move to minimatch 11, or 2027-01-06,
-    # whichever comes first.
+    # 11.0.10. minimatch 3.1.5 and 5.1.9 are below the range. The newer
+    # releases of glob@10's consumers stay in range: glob 13 (jest 30.5) and
+    # test-exclude 7.0.2 and 8 (babel-plugin-istanbul 8) ask for minimatch
+    # '^10.2.2'. Checked 2026-12-06, again for Nx 24.1.1 and eslint 10.16 on
+    # 2026-12-12, and again on 2026-12-17. Until the remaining consumers move
+    # to minimatch 11, or 2027-01-06, whichever comes first.
     - GHSA-g3hv-75wg-m249
     # minimatch >=7.4.0 <=11.0.7, moderate: escape() leaves a leading `!` or
     # `#` and some backslashes unescaped, so an escaped string matches more or
@@ -103,26 +101,10 @@ auditConfig:
     # jest, archiver-utils and test-exclude were checked, and glob 10 only
     # re-exports it. The copies under Nx 24.1, eslint 10.16 and
     # @eslint/config-array 0.23.7 are past the fix (see GHSA-g3hv above).
-    # Checked 2026-12-06. Until the remaining consumers move to minimatch
-    # 11.0.8 or later, or 2027-01-06, whichever comes first.
+    # Checked 2026-12-06, and again on 2026-12-17. Until the remaining
+    # consumers move to minimatch 11.0.8 or later, or 2027-01-06, whichever
+    # comes first.
     - GHSA-c859-jr93-m5j4
-    # picomatch <=4.0.7, high: an extglob with one repeated branch, such as
-    # `+(*)`, skips the repeated-extglob check and backtracks exponentially
-    # against a short crafted string, blocking the event loop (denial of
-    # service). No patched release exists (4.0.7 is the latest). Its copies
-    # (2.3.2 and 4.0.7; Nx 24.1 dropped the 4.0.4 copy Nx 24.0 held) come
-    # through build and test tooling only: vitest,
-    # vite, tinyglobby, fdir and anymatch, nx, Astro under the docs site, and
-    # the TanStack Start build plugins (start-plugin-core, router-utils)
-    # under the developer portal. The auth-server reaches it only through
-    # vitest, a dev dependency, so its image holds none. The docs site ships
-    # static files. The developer portal's image carries only the server
-    # bundle its build emits, and no runtime package of it depends on
-    # picomatch. Every pattern these tools match comes from code or repository
-    # config (test includes, route files, content globs), never from a
-    # request. Until a patched picomatch is published, or 2026-12-18,
-    # whichever comes first.
-    - GHSA-fc5q-39xc-vjpf
 # Workspace deps are linked into consumers as injected (hard-linked) COPIES
 # rather than symlinks. Required for `pnpm deploy`: from pnpm 10 a deploy is
 # only self-contained when the workspace injects, and `--legacy` instead emits
@@ -401,8 +383,13 @@ overrides:
   # Reaches the tree only through dockerode -> testcontainers, the integration-
   # test harness (a devDependency of auth-server, and a dependency of
   # @qauth-labs/shared-testing, which is itself only ever a devDependency), so
-  # this is a floor for board hygiene rather than a shipped fix.
-  protobufjs: '>=7.6.5 <8'
+  # this is a floor for board hygiene rather than a shipped fix. 7.6.6 fixes
+  # GHSA-vr58-973w-rrxh (unbounded recursion in Any.fromObject) and
+  # GHSA-85hq-9rm8-3w8q (low: malformed input decoded across field and
+  # message boundaries). Selected and bounded to the 7.x line its dependents
+  # ask for (dockerode 5.0.1 '^7.3.2', @grpc/proto-loader 0.7 and 0.8
+  # '^7.2.5' / '^7.5.5'), so a future 8.x dependent is left alone.
+  'protobufjs@7': '>=7.6.6 <8'
   # astro (the docs-site build) is the only consumer and asks for '^4.0.1'.
   # The old '>=3.3.4 <4' bound dates from when @svgr/plugin-svgo (^3.0.2, via
   # @nx/react) was the consumer; with @nx/react >=23.2 that subtree is gone and
@@ -412,6 +399,18 @@ overrides:
   # optimizer, which docs-site does not enable. Bounded to the 4.x line astro
   # requests.
   svgo: '>=4.1.0 <5'
+  # Three advisories, all patched only in 8.1.0: parse() and stringify()
+  # overflow the stack on deeply nested selectors (GHSA-2xp8-p559-r942,
+  # GHSA-9j36-46c5-8qff), and parse() accepts raw `{`, `}`, `@` and `(` at the
+  # start of a name, which stringify() re-emits (GHSA-4x64-245j-54h4). The
+  # 7.x line ends at 7.0.0 with no backport, so this crosses a major on
+  # purpose: svgo 4.1.0 and css-select 6.0.0 (svgo's) both ask for '^7.0.0'.
+  # 8.0.0's one breaking change is that css-what is ESM-only; svgo is ESM, and
+  # css-select's CommonJS build loads it through require(esm), which Node 26
+  # supports. Build-time only, on the docs site's own CSS and SVGs: astro
+  # loads svgo only for its opt-in SVG optimizer, which docs-site does not
+  # enable. Bounded below 9 so a future major is a reviewed change.
+  css-what: '>=8.1.0 <9'
   tmp: '>=0.2.7'
   # Three more on each line, patched in 7.30.1 / 8.12.2: an unhandled error on
   # excessive content-encodings (GHSA-xjj6-f33q-929c), a Subresource Integrity
