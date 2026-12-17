@@ -51,6 +51,15 @@ export const LOG_REDACT_PATHS = [
   // a new set, as the recovery_codes step's personal data holds it (#649).
   'recovery_code',
   '*.recovery_code',
+  // A first-party sign-in round of the authorization challenge endpoint
+  // (#647, ADR-017 Decision 6): its auth_session handle, and the answer
+  // fields not named above, a new password and a passkey's assertion.
+  'auth_session',
+  '*.auth_session',
+  'new_password',
+  '*.new_password',
+  'webauthn_response',
+  '*.webauthn_response',
   'codes',
   '*.codes',
   'secret',
@@ -152,6 +161,10 @@ export const LOG_REDACTED_QUERY_PARAMETERS = [
   // The mailed pass (#637): it takes one reset or registration start past
   // the per-address send tiers, so its link is a bearer value.
   'pass',
+  // The handle of a first-party sign-in round (#647): it belongs in the
+  // form body alone (ADR-017 Decision 6), and the endpoint never reads it
+  // from a URL, but a client that puts it there does not get it logged.
+  'auth_session',
 ] as const;
 
 /**
