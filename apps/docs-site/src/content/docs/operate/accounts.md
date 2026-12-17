@@ -475,7 +475,10 @@ once, with who asked first (an admin, or the person reporting a sign-in that
 was not theirs) and when. Clearing one an admin asked for answers `204`; an
 `update_password` the person asked for is cleared only by a new password
 (`409`). `complete_profile` is refused with `409` until a realm has a user
-profile schema. An account that holds an admin grant, and a service account's,
+profile schema, and `setup_passkey` while the server signs in with no passkey
+(`WEBAUTHN_ENABLED` off): no sign-in could register one. Turning
+`WEBAUTHN_ENABLED` off while accounts owe `setup_passkey` stops their sign-ins
+at that step until it is cleared or passkey sign-in is on again. An account that holds an admin grant, and a service account's,
 are refused with `409`. Each add and clear records `admin.change_applied`.
 
 **For every member of a group** (`groups.requiredActionJobs.create`, which

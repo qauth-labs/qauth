@@ -207,14 +207,23 @@ export function adminRequiredActionJobOf(job: RequiredActionJob): AdminRequiredA
 }
 
 /**
- * Refuse an action no admin asks for yet: profile completion, until the
- * realm's profile schema exists (#697).
+ * Refuse an action no sign-in can meet here: profile completion, until the
+ * realm's profile schema exists (#697), and a passkey's registration while
+ * this server signs in with none (`WEBAUTHN_ENABLED` off), which would stop
+ * every sign-in that owes it at a step no page serves.
  *
- * @throws AccountAdministrationConflictError `profile_schema_missing`
+ * @throws AccountAdministrationConflictError `profile_schema_missing` or
+ *   `passkey_sign_in_off`
  */
-export function requireAskableAction(action: UserRequiredAction): void {
+export function requireAskableAction(
+  action: UserRequiredAction,
+  server: { readonly passkeySignIn?: boolean }
+): void {
   if (action === 'complete_profile') {
     throw new AccountAdministrationConflictError('profile_schema_missing');
+  }
+  if (action === 'setup_passkey' && server.passkeySignIn !== true) {
+    throw new AccountAdministrationConflictError('passkey_sign_in_off');
   }
 }
 

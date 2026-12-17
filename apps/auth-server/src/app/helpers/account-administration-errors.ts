@@ -38,6 +38,9 @@
  * - `profile_schema_missing`: `complete_profile` fills in what the realm's
  *   profile schema requires (ADR-020 fork E), and no realm has one yet
  *   (#697): the step would ask for nothing.
+ * - `passkey_sign_in_off`: `setup_passkey` asks for a passkey, and this
+ *   server signs in with none (`WEBAUTHN_ENABLED` off): every sign-in that
+ *   owes it would stop at a step no page can serve.
  * - `required_action_reported`: the person asked for the action themselves,
  *   reporting a sign-in that was not theirs, so their password must be
  *   replaced: only a new password clears it.
@@ -71,6 +74,7 @@ export type AccountAdministrationRefusal =
   | 'administrator_sessions'
   | 'administrator_required_actions'
   | 'profile_schema_missing'
+  | 'passkey_sign_in_off'
   | 'required_action_reported'
   | 'mail_unavailable'
   | 'account_disabled'
@@ -94,6 +98,8 @@ const MESSAGES: Readonly<Record<AccountAdministrationRefusal, string>> = Object.
     "The account holds an admin grant: what an admin must do at the next sign-in, and an admin's credentials, change through the admin operations, under the two-admin rule.",
   profile_schema_missing:
     'The realm has no user profile schema, so there is no required field for a profile completion to ask for.',
+  passkey_sign_in_off:
+    'This server signs in with no passkey (WEBAUTHN_ENABLED is off), so no sign-in could register the passkey this action asks for.',
   required_action_reported:
     'The person reported a sign-in that was not theirs, so their password must be replaced: only a new password clears this action.',
   mail_unavailable:

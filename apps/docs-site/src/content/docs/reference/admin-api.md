@@ -360,7 +360,7 @@ authenticator app or a passkey has done `setup_mfa`, one that holds a passkey ha
 `setup_passkey`, and the sign-in clears either; an action leaves the list once the person has done
 it. A required action adds a duty and takes no protection away, so it is a write. Requiring it
 again keeps the first request. `complete_profile` is refused (409) until a realm has a user profile
-schema. An `update_password` the person asked for, reporting a sign-in that was not theirs, is
+schema, and `setup_passkey` while the server signs in with no passkey (`WEBAUTHN_ENABLED` off). An `update_password` the person asked for, reporting a sign-in that was not theirs, is
 cleared only by a new password (409). An account that holds an admin grant, or a service account's,
 is refused (409). For every member of a group at once, see `groups.requiredActionJobs.create`.
 

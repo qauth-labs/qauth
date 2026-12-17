@@ -49,7 +49,7 @@ scope:
       Linked accounts (their own flows), and the group's details, roles, members and deletion (flows/admin/groups)"
     - "the admin API's own checks (#700): the permissions users.write and groups.read, an account or a group of another
       realm (404), an admin's or a service account's account (409), an action the person reported (409), profile
-      completion (409 until #697), the job's batches and its takeover, and the events"
+      completion (409 until #697), a passkey while the server signs in with none (409), the job's batches and its takeover, and the events"
     - 'what the sign-in asks of the person: flows/core/sign-in and flows/core/required-actions'
 
 context:

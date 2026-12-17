@@ -24,7 +24,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   never a code, and a passkey registration with no skip; an action the
   account has met is cleared. An admin's account and a service account's
   are refused and skipped by a job; `complete_profile` is refused until a
-  realm has a profile schema ([#697]). The console's account page has a
+  realm has a profile schema ([#697]), and `setup_passkey` while passkey
+  sign-in is off. The console's account page has a
   Required actions tab and a group's page a bulk dialog with the job's
   progress; the pages are registered in the UI checks, and graphs draw the
   sign-in's stretch and the screens.

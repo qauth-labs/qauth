@@ -76,11 +76,22 @@ describe('the operations on required actions (#700)', () => {
     ]);
     expect(ADMIN_REQUIRED_ACTIONS).toEqual(['update_password', 'setup_mfa', 'setup_passkey']);
     for (const action of ADMIN_REQUIRED_ACTIONS) {
-      expect(() => requireAskableAction(action)).not.toThrow();
+      expect(() => requireAskableAction(action, { passkeySignIn: true })).not.toThrow();
     }
-    expect(() => requireAskableAction('complete_profile')).toThrow(
+    expect(() => requireAskableAction('complete_profile', { passkeySignIn: true })).toThrow(
       expect.objectContaining({ statusCode: 409, refusal: 'profile_schema_missing' })
     );
+  });
+
+  it('asks for no passkey while this server signs in with none', () => {
+    for (const passkeySignIn of [false, undefined]) {
+      expect(() => requireAskableAction('setup_passkey', { passkeySignIn })).toThrow(
+        expect.objectContaining({ statusCode: 409, refusal: 'passkey_sign_in_off' })
+      );
+      // The other actions need no passkey.
+      expect(() => requireAskableAction('update_password', { passkeySignIn })).not.toThrow();
+      expect(() => requireAskableAction('setup_mfa', { passkeySignIn })).not.toThrow();
+    }
   });
 
   it('names a job by its group', () => {

@@ -236,21 +236,6 @@ export interface AdminUserIdentifierUpdateRequestInput {
   email: string;
 }
 
-/** update_password: choose a new password, after a code mailed to the account’s address when the password is its only factor. setup_mfa: set up an authenticator app (TOTP), unless the account holds a usable one or a passkey. setup_passkey: register a passkey, with no skip, unless the account holds one. complete_profile: fill in what the realm’s profile schema requires; refused 409 until a realm has one. */
-export type AdminRequiredActionNameInput =
-  | 'update_password'
-  | 'setup_mfa'
-  | 'setup_passkey'
-  | 'complete_profile';
-
-export interface AdminUserRequiredActionAddRequestInput {
-  action: AdminRequiredActionNameInput;
-}
-
-export interface AdminRequiredActionJobCreateRequestInput {
-  action: AdminRequiredActionNameInput;
-}
-
 export interface AdminUserIdJagSubjectLinkRequestInput {
   /** The enterprise identity provider's issuer identifier, as ID_JAG_TRUSTED_ISSUERS lists it; a trailing slash is the same issuer. One the list does not hold is refused (422), whether ID_JAG_ENABLED is on or not. */
   issuer: string;
@@ -284,6 +269,21 @@ export interface AdminIdJagSubjectImportApplyRequestInput {
   planDigest: string;
   /** The links, 40 at most: each is one line of the approval, which shows every link whole. */
   links: AdminIdJagSubjectImportLinkInput[];
+}
+
+/** update_password: choose a new password, after a code mailed to the account’s address when the password is its only factor. setup_mfa: set up an authenticator app (TOTP), unless the account holds a usable one or a passkey. setup_passkey: register a passkey, with no skip, unless the account holds one. complete_profile: fill in what the realm’s profile schema requires; refused 409 until a realm has one. */
+export type AdminRequiredActionNameInput =
+  | 'update_password'
+  | 'setup_mfa'
+  | 'setup_passkey'
+  | 'complete_profile';
+
+export interface AdminUserRequiredActionAddRequestInput {
+  action: AdminRequiredActionNameInput;
+}
+
+export interface AdminRequiredActionJobCreateRequestInput {
+  action: AdminRequiredActionNameInput;
 }
 
 export type AdminAccountVerificationRequestInput = Record<string, never>;
@@ -2107,6 +2107,53 @@ export interface AdminUserLinkCopied {
   link: AdminUserCopiedLink;
 }
 
+export interface AdminIdJagSubjectPlannedLink {
+  userId: string;
+  /** The issuer's canonical identifier: the one the link holds. */
+  issuer: string;
+  subject: string;
+}
+
+export interface AdminIdJagSubjectHeldLink {
+  userId: string;
+  /** The issuer's canonical identifier: the one the link holds. */
+  issuer: string;
+  subject: string;
+  credentialId: string;
+}
+
+export interface AdminIdJagSubjectImportPlan {
+  realmId: string;
+  /** The SHA-256 digest, base64url, of the realm, the links the import makes and the version of each account it links: what the apply names in planDigest and If-Match, and what its approval binds to. An account that changes since moves it. */
+  digest: string;
+  /** The links the import makes, by account, then issuer, then subject. */
+  changes: AdminIdJagSubjectPlannedLink[];
+  /** The links of the request the realm holds already: they change nothing. */
+  unchanged: AdminIdJagSubjectHeldLink[];
+}
+
+export interface AdminIdJagSubjectMadeLink {
+  userId: string;
+  /** The issuer's canonical identifier: the one the link holds. */
+  issuer: string;
+  subject: string;
+  credentialId: string;
+}
+
+export interface AdminIdJagSubjectImportResult {
+  realmId: string;
+  digest: string;
+  /** The links made, with the id of each one's credential, which unlinks it. */
+  linked: AdminIdJagSubjectMadeLink[];
+  unchanged: Array<{
+    userId: string;
+    /** The issuer's canonical identifier: the one the link holds. */
+    issuer: string;
+    subject: string;
+    credentialId: string;
+  }>;
+}
+
 /** update_password: choose a new password, after a code mailed to the account’s address when the password is its only factor. setup_mfa: set up an authenticator app (TOTP), unless the account holds a usable one or a passkey. setup_passkey: register a passkey, with no skip, unless the account holds one. complete_profile: fill in what the realm’s profile schema requires; refused 409 until a realm has one. */
 export type AdminRequiredActionName =
   | 'update_password'
@@ -2176,53 +2223,6 @@ export interface AdminRequiredActionJob {
   /** When a batch last moved it. A running job that has not moved for a minute stopped with its process: asking again takes it over from where it stopped. */
   updatedAt: string;
   finishedAt: string | null;
-}
-
-export interface AdminIdJagSubjectPlannedLink {
-  userId: string;
-  /** The issuer's canonical identifier: the one the link holds. */
-  issuer: string;
-  subject: string;
-}
-
-export interface AdminIdJagSubjectHeldLink {
-  userId: string;
-  /** The issuer's canonical identifier: the one the link holds. */
-  issuer: string;
-  subject: string;
-  credentialId: string;
-}
-
-export interface AdminIdJagSubjectImportPlan {
-  realmId: string;
-  /** The SHA-256 digest, base64url, of the realm, the links the import makes and the version of each account it links: what the apply names in planDigest and If-Match, and what its approval binds to. An account that changes since moves it. */
-  digest: string;
-  /** The links the import makes, by account, then issuer, then subject. */
-  changes: AdminIdJagSubjectPlannedLink[];
-  /** The links of the request the realm holds already: they change nothing. */
-  unchanged: AdminIdJagSubjectHeldLink[];
-}
-
-export interface AdminIdJagSubjectMadeLink {
-  userId: string;
-  /** The issuer's canonical identifier: the one the link holds. */
-  issuer: string;
-  subject: string;
-  credentialId: string;
-}
-
-export interface AdminIdJagSubjectImportResult {
-  realmId: string;
-  digest: string;
-  /** The links made, with the id of each one's credential, which unlinks it. */
-  linked: AdminIdJagSubjectMadeLink[];
-  unchanged: Array<{
-    userId: string;
-    /** The issuer's canonical identifier: the one the link holds. */
-    issuer: string;
-    subject: string;
-    credentialId: string;
-  }>;
 }
 
 export interface AdminAccountVerification {

@@ -575,7 +575,16 @@ describe('required actions, one account’s and a group’s (#700, real containe
     expect(
       await finished(realm.id, crew.id, job.json<RequiredActionJob>().id, editor.token)
     ).toMatchObject({ state: 'completed', added: 0, alreadyPending: 1 });
-    await send('POST', actionsPath(realm.id, userId), editor.token, { action: 'setup_passkey' });
+    // This server signs in with no passkey (WEBAUTHN_ENABLED off): no sign-in could register one.
+    const passkey = await send('POST', actionsPath(realm.id, userId), editor.token, {
+      action: 'setup_passkey',
+    });
+    expect(passkey.statusCode, passkey.body).toBe(409);
+    expect(passkey.json()).toMatchObject({
+      code: 'conflict',
+      detail: expect.stringContaining('WEBAUTHN_ENABLED is off'),
+    });
+    await send('POST', actionsPath(realm.id, userId), editor.token, { action: 'setup_mfa' });
 
     const listed = await send('GET', actionsPath(realm.id, userId), editor.token);
     expect(listed.statusCode, listed.body).toBe(200);
@@ -588,7 +597,7 @@ describe('required actions, one account’s and a group’s (#700, real containe
           requestedAt: expect.any(String),
         },
         {
-          action: 'setup_passkey',
+          action: 'setup_mfa',
           source: 'admin',
           requestedBy: { type: 'user', userId: editor.userId },
           requestedAt: expect.any(String),
