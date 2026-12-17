@@ -137,6 +137,9 @@ const DEFAULT_ROUTES_ADDED_SINCE: readonly string[] = [
   // An admin's approval of a security operation (#617).
   'GET /approvals/:realmId/:approvalId',
   'GET /approvals/status',
+  // The device code-entry page (#660) and the page it ends on.
+  'GET /device',
+  'GET /device/status',
   // The upstream sign-in flow (#639): a provider button of the sign-in page,
   // the start of a routed provider, and the callbacks of the realm's OpenID
   // Connect providers.
