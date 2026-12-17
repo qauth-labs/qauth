@@ -100,7 +100,12 @@ export type FrozenAuthorizationRequest = Readonly<
 >;
 
 /** The `prompt` values this endpoint acts on (ADR-017 Decision 3). */
-const CHALLENGE_PROMPT_VALUES: ReadonlySet<string> = new Set(['login', 'consent', 'create', 'none']);
+const CHALLENGE_PROMPT_VALUES: ReadonlySet<string> = new Set([
+  'login',
+  'consent',
+  'create',
+  'none',
+]);
 
 /** A parameter's value, or `undefined` when it is absent or empty (RFC 6749 §3.1). */
 function valueOf(body: Readonly<Record<string, unknown>>, name: string): string | undefined {

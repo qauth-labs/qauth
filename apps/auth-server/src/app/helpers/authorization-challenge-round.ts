@@ -220,7 +220,11 @@ type RoundRefusalReason =
   | 'sign_in_unavailable';
 
 /** Why a round refused its session, as `authorize_challenge.session_rejected` records it. */
-type SessionRefusalReason = 'ended' | 'transaction_ended' | 'failures_exhausted' | 'subject_mismatch';
+type SessionRefusalReason =
+  | 'ended'
+  | 'transaction_ended'
+  | 'failures_exhausted'
+  | 'subject_mismatch';
 
 /** Why a round refused its client the flow, as `authorize_challenge.client_rejected` records it. */
 type FlowRefusalReason = 'flow_not_allowed' | 'registration_not_allowed' | 'reset_not_allowed';
@@ -442,8 +446,7 @@ export function createChallengeRounds(
         }
         // A registration or a reset proves no authenticator, so it never
         // meets `max_age` or `prompt=login` (ADR-017 Decision 8).
-        const switching =
-          round.answered === 'register' || round.answered === 'password_reset';
+        const switching = round.answered === 'register' || round.answered === 'password_reset';
         if (result.freshSignIn && (round.transaction.flow !== undefined || switching)) {
           checked = { kind: 'redirect', reason: 'fresh_sign_in' };
           return { kind: 'redirect' };
@@ -567,7 +570,8 @@ export function createChallengeRounds(
               if (result.code === REGISTRATION_NOT_ALLOWED) {
                 return refuseClient('registration_not_allowed', 'register');
               }
-              if (result.code === RESET_NOT_ALLOWED) return refuseClient('reset_not_allowed', 'reset');
+              if (result.code === RESET_NOT_ALLOWED)
+                return refuseClient('reset_not_allowed', 'reset');
               if (checked?.kind !== 'refused') {
                 throw new Error(`a round refused with ${result.code} the checks did not give`);
               }

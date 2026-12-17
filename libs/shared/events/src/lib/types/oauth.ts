@@ -132,7 +132,10 @@ export const consentGranted = defineEventType({
  * endpoint, and the authorization challenge endpoint (ADR-017 phase F1,
  * #665).
  */
-export const ADMINISTRATIVE_CONSENT_PATHS = ['/oauth/authorize', '/oauth/authorize-challenge'] as const;
+export const ADMINISTRATIVE_CONSENT_PATHS = [
+  '/oauth/authorize',
+  '/oauth/authorize-challenge',
+] as const;
 
 export const consentAdministrative = defineEventType({
   name: 'consent.administrative',
@@ -547,7 +550,7 @@ export const authorizeChallengeRequestRejected = defineEventType({
   version: 1,
   rc: 0,
   description:
-    'The authorization challenge endpoint (experimental) refused a request: a browser sent it, it carried a header the endpoint cannot bind, a body that is not a form, too large or unreadable, a repeated parameter or one the schema refuses, its client did not authenticate (`invalid_client`; `temporarily_unavailable` when a secret check was shed), its client assertion carried no usable end-user address, a later round carried a frozen authorization-request parameter or answered a step it was not offered, its authorization request failed a check (with that check\'s error: `unsupported_response_type`, `unmet_authentication_requirements`, `login_required`, `invalid_scope`, `invalid_target` or `invalid_request`), or a store the round needs failed (`temporarily_unavailable`).',
+    "The authorization challenge endpoint (experimental) refused a request: a browser sent it, it carried a header the endpoint cannot bind, a body that is not a form, too large or unreadable, a repeated parameter or one the schema refuses, its client did not authenticate (`invalid_client`; `temporarily_unavailable` when a secret check was shed), its client assertion carried no usable end-user address, a later round carried a frozen authorization-request parameter or answered a step it was not offered, its authorization request failed a check (with that check's error: `unsupported_response_type`, `unmet_authentication_requirements`, `login_required`, `invalid_scope`, `invalid_target` or `invalid_request`), or a store the round needs failed (`temporarily_unavailable`).",
   category: 'user',
   severity: 'warning',
   since: 'v0.3.2',
@@ -649,7 +652,7 @@ export const authorizeChallengeRedirectedToWeb = defineEventType({
   version: 1,
   rc: 0,
   description:
-    'The authorization challenge endpoint (experimental) sent a first-party client on to a browser with `redirect_to_web`, FiPA\'s own continuation: the request listed no step it can render, asked for a consent screen or for a scope the administrative consent does not cover, asked for a registration or a reset under `max_age` or `prompt=login`, or the sign-in needs a step the client did not list or the endpoint cannot serve. A throttle is never answered so. A transaction the round took ends.',
+    "The authorization challenge endpoint (experimental) sent a first-party client on to a browser with `redirect_to_web`, FiPA's own continuation: the request listed no step it can render, asked for a consent screen or for a scope the administrative consent does not cover, asked for a registration or a reset under `max_age` or `prompt=login`, or the sign-in needs a step the client did not list or the endpoint cannot serve. A throttle is never answered so. A transaction the round took ends.",
   category: 'user',
   severity: 'info',
   since: 'v0.3.2',

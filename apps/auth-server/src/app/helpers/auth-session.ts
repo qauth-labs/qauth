@@ -328,7 +328,9 @@ export async function startAuthSession(
     ...(input.signIn === undefined ? {} : { signIn: input.signIn }),
   });
   const started =
-    input.userId === undefined ? state : await attachAuthSessionUser(redis, state, input.userId, now);
+    input.userId === undefined
+      ? state
+      : await attachAuthSessionUser(redis, state, input.userId, now);
   if (started === null) throw new Error('a new auth_session transaction signs in nobody yet');
   const handle = await bindHandle(redis, started, 'NX', now, input.handle);
   if (handle === null) throw new Error('a new auth_session transaction could not be stored');

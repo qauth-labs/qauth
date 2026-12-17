@@ -40,7 +40,7 @@ scope:
       client authentication of the token endpoint'
     - 'every step of the sign-in, its email codes, its ladder and its bot challenge: flows/core/sign-in and the flows
       it invokes draw them'
-    - "an audit event that cannot be written, which fails the round with 500 server_error"
+    - 'an audit event that cannot be written, which fails the round with 500 server_error'
     - 'the end of a transaction a round ends, which is best effort: a handle the round took is spent either way, and
       a replay of it ends the transaction'
 
@@ -142,7 +142,7 @@ context:
       valid: 'the authorization request passes every check'
       responseType: 'response_type is not code'
       pkce: 'code_challenge is missing for a client that keeps PKCE, or one PKCE parameter comes without the other'
-      redirectUri: "redirect_uri is not one the client registered, or one its environment does not permit"
+      redirectUri: 'redirect_uri is not one the client registered, or one its environment does not permit'
       loginHint: 'login_hint is no email address'
       acrValues: 'acr_values is present'
       promptInvalid: 'prompt holds a value QAuth does not support, or none beside another'
@@ -185,7 +185,8 @@ guards:
 
 failures:
   takingHandle: { from: authSessionStore, store: [temporarily_unavailable] }
-  limiting: { from: roundLimits, throttled: [temporarily_unavailable], store: [temporarily_unavailable] }
+  limiting:
+    { from: roundLimits, throttled: [temporarily_unavailable], store: [temporarily_unavailable] }
   signingIn:
     from: core.sign-in
     redirect: [redirected]
@@ -196,9 +197,12 @@ failures:
     registrationClosed: [requestRefused]
     resetClosed: [requestRefused]
   startingSession: { from: authSessionStore, store: [temporarily_unavailable] }
-  bindingHandle: { from: authSessionStore, ended: [invalid_session], store: [temporarily_unavailable] }
-  bindingThrottled: { from: authSessionStore, ended: [invalid_session], store: [temporarily_unavailable] }
-  closingSession: { from: authSessionStore, ended: [invalid_session], store: [temporarily_unavailable] }
+  bindingHandle:
+    { from: authSessionStore, ended: [invalid_session], store: [temporarily_unavailable] }
+  bindingThrottled:
+    { from: authSessionStore, ended: [invalid_session], store: [temporarily_unavailable] }
+  closingSession:
+    { from: authSessionStore, ended: [invalid_session], store: [temporarily_unavailable] }
   minting: { from: authorizationCodeStore, server: [server_error] }
 
 main:
@@ -351,7 +355,7 @@ states:
     on:
       DONE:
         target: checkingHandle
-        say: "the store answers for the handle"
+        say: 'the store answers for the handle'
       FAIL.store:
         target: temporarily_unavailable.session_store
         say: 'Redis fails: no round runs on a session the store cannot answer for'
