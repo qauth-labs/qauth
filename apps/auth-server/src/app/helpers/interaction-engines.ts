@@ -465,6 +465,13 @@ export function createInteractionEngines(
       emailCodes,
       breachCheck: fastify.breachedPasswords.engine,
       passwordUpdates,
+      // A required action the account has met (#700): `setup_mfa` and
+      // `setup_passkey`, cleared once the sign-in bound or found what they ask.
+      requiredActions: {
+        clear: async ({ realmId, userId, action }) => {
+          await fastify.repositories.userRequiredActions.remove(realmId, userId, action);
+        },
+      },
       // The realm's upstream identity providers (#639), offered beside the
       // identifier step on a round whose transport can start one.
       upstream: upstreamProviderDirectory(fastify),

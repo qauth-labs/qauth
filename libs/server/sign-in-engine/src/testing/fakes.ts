@@ -27,6 +27,7 @@ import type {
   PasswordVerifier,
   RequiredAction,
   RequiredActionSource,
+  RequiredActionStore,
   SessionEpochReader,
   SignInAccount,
   SignInAuditRecord,
@@ -235,6 +236,29 @@ export class FakePasswordUpdates implements PasswordUpdates {
       ),
     });
     return { kind: 'replaced' };
+  }
+}
+
+/**
+ * The required actions' clear over a {@link FakeDirectory} (#700): it takes
+ * the action off the account the directory holds, recording each call.
+ */
+export class FakeRequiredActions implements RequiredActionStore {
+  readonly cleared: Parameters<RequiredActionStore['clear']>[0][] = [];
+
+  constructor(private readonly directory: FakeDirectory) {}
+
+  async clear(input: Parameters<RequiredActionStore['clear']>[0]): Promise<void> {
+    this.cleared.push(Object.freeze({ ...input }));
+    for (const [key, account] of this.directory.accounts) {
+      if (account.userId !== input.userId) continue;
+      this.directory.accounts.set(key, {
+        ...account,
+        requiredActions: (account.requiredActions ?? []).filter(
+          (action) => action !== input.action
+        ),
+      });
+    }
   }
 }
 
