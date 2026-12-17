@@ -588,9 +588,9 @@ describe('POST /api/clients (create) — #86', () => {
         responseTypes: [],
       },
     });
-    await expect(
-      route(ctx, 'POST /').handler(request, createReply().reply)
-    ).rejects.toBeInstanceOf(InvalidRedirectUriError);
+    await expect(route(ctx, 'POST /').handler(request, createReply().reply)).rejects.toBeInstanceOf(
+      InvalidRedirectUriError
+    );
   });
 
   it('omits client_secret for a public client (token_endpoint_auth_method=none)', async () => {

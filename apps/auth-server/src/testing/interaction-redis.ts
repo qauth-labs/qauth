@@ -110,7 +110,11 @@ export function createMemoryInteractionRedis<Base extends object>(
       const at = upper.indexOf('PXAT');
       const px = upper.indexOf('PX');
       const deadline =
-        at !== -1 ? Number(upper[at + 1]) : px !== -1 ? Date.now() + Number(upper[px + 1]) : undefined;
+        at !== -1
+          ? Number(upper[at + 1])
+          : px !== -1
+            ? Date.now() + Number(upper[px + 1])
+            : undefined;
       if (deadline !== undefined && deadline <= Date.now()) {
         strings.delete(key);
         return 'OK' as const;
