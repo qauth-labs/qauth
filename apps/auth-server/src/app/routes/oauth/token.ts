@@ -151,9 +151,9 @@ import {
   type TokenExchangeClientCredsBody,
   type TokenExchangeDeviceCodeBody,
   type TokenExchangeJwtBearerBody,
+  tokenExchangePkceLessAuthCodeBodySchema,
   type TokenExchangeRefreshBody,
   type TokenExchangeResponse,
-  tokenExchangePkceLessAuthCodeBodySchema,
   type TokenExchangeTokenExchangeBody,
 } from '../../schemas/oauth';
 

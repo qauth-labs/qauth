@@ -19,8 +19,8 @@ import {
   TOKEN_TYPE_ID_TOKEN,
   tokenEndpointResponseSchema,
   tokenExchangeAuthCodeBodySchema,
-  tokenExchangePkceLessAuthCodeBodySchema,
   tokenExchangeBodySchema,
+  tokenExchangePkceLessAuthCodeBodySchema,
 } from './oauth';
 
 /**
