@@ -89,7 +89,9 @@ describe('the device authorization grant (RFC 8628, #659, real containers)', () 
       // and one that waited it after a slow_down does not.
       DEVICE_CODE_INTERVAL: '1',
       DEVICE_AUTHORIZATION_RATE_LIMIT: '10000',
-      DEVICE_AUTHORIZATION_CLIENT_RATE_LIMIT: '10000',
+      // Two, so the per-client count shows: it holds a confidential client
+      // and never a public one, whose client_id anyone may send.
+      DEVICE_AUTHORIZATION_CLIENT_RATE_LIMIT: '2',
     });
   }, 240_000);
 
@@ -496,5 +498,41 @@ describe('the device authorization grant (RFC 8628, #659, real containers)', () 
     for (const row of await refreshTokensOf(app, userId)) {
       expect(row).toMatchObject({ revoked: true, revoked_reason: 'device_code_replay' });
     }
+  }, 60_000);
+
+  it('counts a confidential client per client, and a public one per address alone', async () => {
+    const app = server();
+    await world(app);
+    const secret = 'device-confidential-secret-of-sufficient-length';
+    await app.repositories.oauthClients.create({
+      realmId: await realmId(app),
+      clientId: 'device-confidential-app',
+      clientSecretHash: await app.passwordHasher.hashPassword(secret),
+      tokenEndpointAuthMethod: 'client_secret_post',
+      name: 'Confidential device app',
+      redirectUris: [],
+      scopes: SCOPES,
+      grantTypes: [DEVICE_CODE_GRANT_TYPE],
+      enabled: true,
+    });
+    const confidential = () =>
+      app.inject({
+        method: 'POST',
+        url: '/oauth/device_authorization',
+        headers: { ...FORM, 'user-agent': USER_AGENT },
+        payload: new URLSearchParams({
+          client_id: 'device-confidential-app',
+          client_secret: secret,
+          scope: SCOPES.join(' '),
+        }).toString(),
+      });
+
+    expect((await confidential()).statusCode).toBe(200);
+    expect((await confidential()).statusCode).toBe(200);
+    const refused = await confidential();
+    expect(refused.statusCode, refused.body).toBe(429);
+    expect(Number(refused.headers['retry-after'])).toBeGreaterThan(0);
+
+    for (let call = 0; call < 3; call += 1) await start(app);
   }, 60_000);
 });

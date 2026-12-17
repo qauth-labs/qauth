@@ -310,9 +310,11 @@ export const authEnvSchema = z.object({
   DEVICE_AUTHORIZATION_RATE_LIMIT: z.coerce.number().int().min(1).default(30),
 
   /**
-   * Per client and realm, the most device authorization requests per window
-   * (#659), whatever address they come from: one client's devices never
-   * spend another client's codes.
+   * Per confidential client and realm, the most device authorization
+   * requests per window (#659), whatever address they come from: one
+   * client's devices never spend another client's codes. A public client is
+   * counted per address alone: anyone may send its `client_id`, so a count of
+   * its own would let anyone shut its devices out.
    */
   DEVICE_AUTHORIZATION_CLIENT_RATE_LIMIT: z.coerce.number().int().min(1).default(60),
 

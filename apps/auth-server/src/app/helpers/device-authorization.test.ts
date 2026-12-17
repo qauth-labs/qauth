@@ -19,16 +19,19 @@ import {
   generateDeviceCode,
   generateUserCode,
   isDeviceCode,
+  markDeviceRedemptionSpent,
   markDeviceReplay,
   normalizeUserCode,
   pollDeviceAuthorization,
   readDeviceDecision,
   readDeviceRedemption,
   redeemDeviceAuthorization,
+  spendDeviceAuthorization,
   startDeviceAuthorization,
   USER_CODE_ALPHABET,
   USER_CODE_LENGTH,
   userCodeHash,
+  withoutEmptyParameters,
 } from './device-authorization';
 
 /**
@@ -151,9 +154,9 @@ describe('startDeviceAuthorization', () => {
     expect(
       memory.strings.has(REDIS_KEYS.DEVICE_AUTHORIZATION(REALM, deviceCodeHash(started.deviceCode)))
     ).toBe(true);
-    expect(memory.strings.get(REDIS_KEYS.DEVICE_USER_CODE(REALM, userCodeHash(normalized)))).toEqual(
-      { value: deviceCodeHash(started.deviceCode), deadline: started.record.expiresAt }
-    );
+    expect(
+      memory.strings.get(REDIS_KEYS.DEVICE_USER_CODE(REALM, userCodeHash(normalized)))
+    ).toEqual({ value: deviceCodeHash(started.deviceCode), deadline: started.record.expiresAt });
   });
 
   it('lives 5 minutes by default and records the request context (unit acceptance)', async () => {
@@ -276,10 +279,63 @@ describe('redeemDeviceAuthorization', () => {
     expect(await readDeviceRedemption(redis, found)).toEqual({
       redeemedAt: T0,
       refreshFamilyId: family,
+      spent: false,
     });
 
     expect(await deviceReplayMarked(redis, found)).toBe(false);
     await markDeviceReplay(redis, found);
     expect(await deviceReplayMarked(redis, found)).toBe(true);
+  });
+
+  it('spends a code once a refusal ends it, so it is never redeemed after', async () => {
+    const started = await start();
+    const found = await findDeviceAuthorization(redis, REALM, started.deviceCode);
+    if (found === undefined) throw new Error('expected the authorization');
+
+    expect(await spendDeviceAuthorization(redis, found)).toBe(true);
+    expect(await redeemDeviceAuthorization(redis, found, null)).toBe(false);
+    expect(await spendDeviceAuthorization(redis, found)).toBe(false);
+    expect(await readDeviceRedemption(redis, found)).toEqual({
+      redeemedAt: T0,
+      refreshFamilyId: null,
+      spent: true,
+    });
+  });
+
+  it('marks a redemption spent once issuing failed, and writes no redemption where there is none', async () => {
+    const started = await start();
+    const found = await findDeviceAuthorization(redis, REALM, started.deviceCode);
+    if (found === undefined) throw new Error('expected the authorization');
+
+    await markDeviceRedemptionSpent(redis, found);
+    expect(await readDeviceRedemption(redis, found)).toBeUndefined();
+
+    await redeemDeviceAuthorization(redis, found, '0199a000-0000-7000-8000-0000000000f2');
+    await markDeviceRedemptionSpent(redis, found);
+    expect(await readDeviceRedemption(redis, found)).toEqual({
+      redeemedAt: T0,
+      refreshFamilyId: null,
+      spent: true,
+    });
+  });
+});
+
+describe('withoutEmptyParameters', () => {
+  it('drops a parameter sent without a value, as if omitted (RFC 8628 §3.1)', () => {
+    expect(withoutEmptyParameters({ client_id: 'tv-app', scope: '', resource: '' })).toEqual({
+      client_id: 'tv-app',
+    });
+  });
+
+  it('keeps every parameter with a value, a repeated one included', () => {
+    const body = { scope: 'openid', resource: ['https://a.example', 'https://b.example'] };
+
+    expect(withoutEmptyParameters(body)).toEqual(body);
+  });
+
+  it('passes a body that is not a form object through, for validation to refuse', () => {
+    expect(withoutEmptyParameters(undefined)).toBeUndefined();
+    expect(withoutEmptyParameters('scope=')).toBe('scope=');
+    expect(withoutEmptyParameters([''])).toEqual(['']);
   });
 });

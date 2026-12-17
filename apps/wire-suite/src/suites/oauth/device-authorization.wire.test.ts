@@ -56,10 +56,10 @@ describe('[POST /oauth/device_authorization] RFC 8628 §3.1 — the device autho
     expect(response.status, await response.text()).toBe(200);
   });
 
-  it('treats a scope sent without a value as omitted (§3.1)', async () => {
+  it('treats parameters sent without a value as omitted (§3.1)', async () => {
     const response = await call('POST /oauth/device_authorization', {
       headers: { authorization: basicAuthorization(confidentialClient()) },
-      form: { scope: '' },
+      form: { scope: '', resource: '' },
     });
     expect(response.status, await response.text()).toBe(200);
   });

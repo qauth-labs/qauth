@@ -26,7 +26,10 @@ import {
   withoutClientAuthenticationReason,
 } from '../../helpers/client-auth';
 import { authenticateClientRequest } from '../../helpers/client-authentication';
-import { startDeviceAuthorization } from '../../helpers/device-authorization';
+import {
+  startDeviceAuthorization,
+  withoutEmptyParameters,
+} from '../../helpers/device-authorization';
 import { grantRequestedScopes, registeredResourcesOf } from '../../helpers/protected-resources';
 import { realmRateLimitKey } from '../../helpers/realm-rate-limit';
 import { buildRealmUrl } from '../../helpers/realm-url';
@@ -93,9 +96,12 @@ function tooManyRequests(reply: FastifyReply, count: { ttlInSeconds: number }): 
  *   algorithms are `invalid_target`, and scopes the client may not have are
  *   dropped (RFC 6749 §3.3).
  * - Counted per realm and client address (`DEVICE_AUTHORIZATION_RATE_LIMIT`),
- *   and per realm and authenticated client
+ *   and per realm and confidential client
  *   (`DEVICE_AUTHORIZATION_CLIENT_RATE_LIMIT`), each per
- *   `DEVICE_AUTHORIZATION_RATE_WINDOW`.
+ *   `DEVICE_AUTHORIZATION_RATE_WINDOW`. A public client has no count of its
+ *   own: its `client_id` is no secret, so anyone could spend it and shut the
+ *   client's devices out.
+ * - A parameter sent without a value is treated as omitted (RFC 8628 §3.1).
  *
  * Both codes live `DEVICE_CODE_LIFETIME` seconds and are stored only as
  * hashes, with the request's address, user agent and start time, which the
@@ -143,6 +149,12 @@ export default async function (fastify: FastifyInstance) {
           keyGenerator: realmRateLimitKey,
         },
       },
+      // RFC 8628 §3.1: "Parameters sent without a value MUST be treated as if
+      // they were omitted from the request." Before the body is validated, so
+      // an empty member never reaches a schema that would refuse it.
+      preValidation: async (request) => {
+        request.body = withoutEmptyParameters(request.body);
+      },
     },
     async (request, reply) => {
       const startTime = Date.now();
@@ -179,7 +191,9 @@ export default async function (fastify: FastifyInstance) {
       // RFC 8628 §3.2: the response, and every error, is not to be cached.
       reply.header('Cache-Control', 'no-store').header('Pragma', 'no-cache');
 
-      if (callsByClient !== undefined) {
+      // A public client is counted by address alone: anyone may send its
+      // client_id, and so spend a count of its own.
+      if (callsByClient !== undefined && client.tokenEndpointAuthMethod !== 'none') {
         clientBuckets.set(request, `device-authorization:client:${realm.id}:${client.id}`);
         const count = await callsByClient(request);
         if (!count.isAllowed && count.isExceeded) tooManyRequests(reply, count);

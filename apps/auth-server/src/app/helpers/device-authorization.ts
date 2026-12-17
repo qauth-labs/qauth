@@ -152,6 +152,12 @@ const redemptionSchema = z.object({
   redeemedAt: z.int(),
   /** The refresh family the redemption started; null when it started none. */
   refreshFamilyId: z.uuid().nullable(),
+  /**
+   * True when the code issued nothing: a refusal spent it, or issuing failed
+   * after the redemption was recorded. Presenting such a code again is no
+   * replay: there is nothing to revoke.
+   */
+  spent: z.boolean(),
 });
 
 /** What the redemption of a device code recorded. */
@@ -298,7 +304,8 @@ export async function startDeviceAuthorization(
       userCodeHash: userHash,
       request: {
         ipAddress: start.ipAddress,
-        userAgent: start.userAgent === null ? null : start.userAgent.slice(0, USER_AGENT_MAX_LENGTH),
+        userAgent:
+          start.userAgent === null ? null : start.userAgent.slice(0, USER_AGENT_MAX_LENGTH),
       },
     });
     const stored = await redis.set(
@@ -488,7 +495,7 @@ export async function redeemDeviceAuthorization(
   refreshFamilyId: string | null,
   now: number = Date.now()
 ): Promise<boolean> {
-  const redemption = redemptionSchema.parse({ redeemedAt: now, refreshFamilyId });
+  const redemption = redemptionSchema.parse({ redeemedAt: now, refreshFamilyId, spent: false });
   const written = await redis.set(
     REDIS_KEYS.DEVICE_REDEMPTION(found.record.realmId, found.codeHash),
     JSON.stringify(redemption),
@@ -497,6 +504,47 @@ export async function redeemDeviceAuthorization(
     'NX'
   );
   return written === 'OK';
+}
+
+/**
+ * Spend a device code a refusal ends (a disabled account, a suspended client,
+ * the agent-mode cap): once, so it issues nothing after the refusal. `false`
+ * when the code was redeemed, or spent, before.
+ */
+export async function spendDeviceAuthorization(
+  redis: Redis,
+  found: FoundDeviceAuthorization,
+  now: number = Date.now()
+): Promise<boolean> {
+  const spent = redemptionSchema.parse({ redeemedAt: now, refreshFamilyId: null, spent: true });
+  const written = await redis.set(
+    REDIS_KEYS.DEVICE_REDEMPTION(found.record.realmId, found.codeHash),
+    JSON.stringify(spent),
+    'PXAT',
+    keptUntil(found.record),
+    'NX'
+  );
+  return written === 'OK';
+}
+
+/**
+ * Mark this request's redemption as spent once issuing its tokens failed:
+ * nothing was issued, so the code presented again is refused as spent, not
+ * as a replay. Only over a redemption that is there (`XX`).
+ */
+export async function markDeviceRedemptionSpent(
+  redis: Redis,
+  found: FoundDeviceAuthorization,
+  now: number = Date.now()
+): Promise<void> {
+  const spent = redemptionSchema.parse({ redeemedAt: now, refreshFamilyId: null, spent: true });
+  await redis.set(
+    REDIS_KEYS.DEVICE_REDEMPTION(found.record.realmId, found.codeHash),
+    JSON.stringify(spent),
+    'PXAT',
+    keptUntil(found.record),
+    'XX'
+  );
 }
 
 /** The redemption of a device code, or `undefined` while it has none. */
@@ -535,7 +583,14 @@ export async function deviceReplayMarked(
   redis: Redis,
   found: FoundDeviceAuthorization
 ): Promise<boolean> {
-  return (
-    (await redis.get(REDIS_KEYS.DEVICE_REPLAY(found.record.realmId, found.codeHash))) !== null
-  );
+  return (await redis.get(REDIS_KEYS.DEVICE_REPLAY(found.record.realmId, found.codeHash))) !== null;
+}
+
+/**
+ * The form body without the members sent with no value, which RFC 8628 §3.1
+ * treats as omitted. A body that is not an object is returned as it came.
+ */
+export function withoutEmptyParameters<Body>(body: Body): Body {
+  if (typeof body !== 'object' || body === null || Array.isArray(body)) return body;
+  return Object.fromEntries(Object.entries(body).filter(([, value]) => value !== '')) as Body;
 }

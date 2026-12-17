@@ -263,7 +263,7 @@ const RATE_LIMIT_ENTRIES: readonly ConfigKeyInput[] = [
     owner: 'rate-limits',
     default: '60',
     since: '0.3.2',
-    docs: 'The most device authorization requests one client may make per window, whatever address they come from.',
+    docs: 'The most device authorization requests one confidential client may make per window, whatever address they come from; a public client, whose `client_id` anyone may send, is counted per address alone.',
   },
   {
     name: 'DEVICE_AUTHORIZATION_RATE_WINDOW',

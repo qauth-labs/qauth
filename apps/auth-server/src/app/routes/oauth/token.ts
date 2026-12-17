@@ -61,14 +61,17 @@ import {
 } from '../../helpers/consent';
 import {
   type DeviceAuthorizationApproval,
+  type DeviceAuthorizationRedemption,
   deviceReplayMarked,
   findDeviceAuthorization,
   type FoundDeviceAuthorization,
+  markDeviceRedemptionSpent,
   markDeviceReplay,
   pollDeviceAuthorization,
   readDeviceDecision,
   readDeviceRedemption,
   redeemDeviceAuthorization,
+  spendDeviceAuthorization,
 } from '../../helpers/device-authorization';
 import { DeviceGrantError } from '../../helpers/device-grant-error';
 import { resolveIssuerIdentifier } from '../../helpers/discovery';
@@ -1735,6 +1738,22 @@ async function handleAuthorizationCode(
 const UNUSABLE_DEVICE_CODE = 'Invalid or expired device code';
 
 /**
+ * Refuse a device code redeemed before: as a replay when its redemption
+ * issued tokens ({@link rejectDeviceCodeReplay}), and as spent, with nothing
+ * to revoke, when a refusal spent it or issuing failed.
+ */
+async function refuseRedeemedDeviceCode(
+  ctx: HandlerContext<TokenExchangeDeviceCodeBody>,
+  found: FoundDeviceAuthorization,
+  redemption: DeviceAuthorizationRedemption,
+  userId: string | null
+): Promise<never> {
+  if (!redemption.spent) return rejectDeviceCodeReplay(ctx, found, userId);
+  await emitRequestFailed(ctx, 'invalid_grant', 'device_code_spent', userId);
+  throw new InvalidGrantError(UNUSABLE_DEVICE_CODE);
+}
+
+/**
  * Deny a second redemption of a device code and revoke what the first one
  * issued (#659), as a second redemption of an authorization code is denied
  * ({@link rejectCodeReplay}): the refresh family the redemption started,
@@ -1822,9 +1841,11 @@ async function handleDeviceCode(
   const decision = await readDeviceDecision(fastify.redis, ctx.realmId, found.codeHash);
   const approval = decision?.kind === 'approved' ? decision.approval : undefined;
 
-  // Redeemed before: a replay, which revokes what the redemption issued.
-  if ((await readDeviceRedemption(fastify.redis, found)) !== undefined) {
-    return rejectDeviceCodeReplay(ctx, found, approval?.userId ?? null);
+  // Redeemed before: a replay, which revokes what the redemption issued, or
+  // a code a refusal spent, which issued nothing.
+  const redemption = await readDeviceRedemption(fastify.redis, found);
+  if (redemption !== undefined) {
+    return refuseRedeemedDeviceCode(ctx, found, redemption, approval?.userId ?? null);
   }
 
   // RFC 8628 §3.5 `expired_token`: the device starts again. An approval the
@@ -1866,7 +1887,7 @@ async function issueDeviceCodeTokens(
 ): Promise<TokenExchangeResponse> {
   const { fastify, request, client, body, policy } = ctx;
   const { record } = found;
-  const burn = () => redeemDeviceAuthorization(fastify.redis, found, null);
+  const burn = () => spendDeviceAuthorization(fastify.redis, found);
 
   // RFC 8707 §2: a `resource` in the token request narrows the resources the
   // device authorization request named, never widens them.
@@ -2018,9 +2039,15 @@ async function issueDeviceCodeTokens(
   // leaves the device code spent: the device starts again, and nothing was
   // issued.
   if (!(await redeemDeviceAuthorization(fastify.redis, found, refresh?.familyId ?? null))) {
+    const redemption = await readDeviceRedemption(fastify.redis, found);
+    if (redemption !== undefined) {
+      return refuseRedeemedDeviceCode(ctx, found, redemption, user.id);
+    }
     return rejectDeviceCodeReplay(ctx, found, user.id);
   }
-  await fastify.db.transaction(async (tx) => {
+  // Issuing that fails leaves the code spent, not redeemed: nothing was
+  // issued, so the code presented again is no replay.
+  const issuing = fastify.db.transaction(async (tx) => {
     if (refresh) {
       await fastify.repositories.refreshTokens.create(
         {
@@ -2062,6 +2089,14 @@ async function issueDeviceCodeTokens(
       { tx, realmId: ctx.realmId, userId: user.id, clientId: client.clientId, actor: 'client' }
     );
   });
+  try {
+    await issuing;
+  } catch (err) {
+    await markDeviceRedemptionSpent(fastify.redis, found).catch((markError: unknown) => {
+      request.log.error({ err: markError }, 'device redemption not marked spent');
+    });
+    throw err;
+  }
   // A replay that came while these tokens were being issued may have looked
   // for them before they were there: they are revoked here instead.
   if (await deviceReplayMarked(fastify.redis, found)) {

@@ -112,8 +112,14 @@ import { DpopProofError } from '@qauth-labs/fastify-plugin-dpop';
 
 import { createFakeSessionService } from '../../../testing/browser-sessions';
 import { blockedEgress } from '../../../testing/egress';
+import { createMemoryInteractionRedis } from '../../../testing/interaction-redis';
 import { testPolicyStore } from '../../../testing/realm-policies';
 import { supplyRequestRealm, testRealm } from '../../../testing/request-realm';
+import {
+  decideDeviceAuthorization,
+  deviceCodeHash,
+  startDeviceAuthorization,
+} from '../../helpers/device-authorization';
 import { recordGrantAccessToken, revokeGrantAccessTokens } from '../../helpers/grant-access-tokens';
 import { emitUserEvent, userEventFor } from '../../helpers/user-events';
 import tokenRoute from './token';
@@ -11282,5 +11288,211 @@ describe('POST /oauth/token — the CI workload token exchange (#526)', () => {
     ).rejects.toThrow(InvalidClientError);
     expect(fastify.repositories.oauthClients.findByClientId).toHaveBeenCalled();
     expect(fastify.repositories.serviceAccounts.findByName).not.toHaveBeenCalled();
+  });
+});
+
+describe('POST /oauth/token route — device_code grant (RFC 8628, #659)', () => {
+  const DEVICE_GRANT = 'urn:ietf:params:oauth:grant-type:device_code';
+
+  function deviceClient(overrides: Record<string, unknown> = {}) {
+    return {
+      id: 'client-uuid-device',
+      clientId: 'tv-app',
+      clientSecretHash: '',
+      enabled: true,
+      grantTypes: [DEVICE_GRANT, 'refresh_token'],
+      scopes: ['read:foo', 'agent:readonly', 'agent:exec'],
+      audience: null,
+      redirectUris: [],
+      tokenEndpointAuthMethod: 'none',
+      ...overrides,
+    };
+  }
+
+  const user = {
+    id: 'user-uuid-device',
+    email: 'tv@example.com',
+    emailVerified: true,
+    enabled: true,
+  };
+
+  /** The stub server, its Redis the in-memory double the device store runs on, and a started authorization. */
+  async function deviceStub(
+    options: { client?: Record<string, unknown>; scopes?: string[]; startedAt?: number } = {}
+  ) {
+    const stub = createFastifyStub();
+    const { fastify } = stub;
+    const redis = createMemoryInteractionRedis();
+    Object.assign(fastify, { redis });
+    const client = deviceClient(options.client);
+    (fastify.repositories.oauthClients.findByClientId as unknown as Mock).mockResolvedValue(client);
+    (fastify.repositories.users.findById as unknown as Mock).mockResolvedValue(user);
+    (fastify.jwtUtils.signAccessToken as unknown as Mock).mockResolvedValue('signed.jwt.token');
+    (fastify.jwtUtils.generateRefreshToken as unknown as Mock).mockReturnValue({
+      token: 'refresh-token-plain',
+      tokenHash: 'refresh-token-hash',
+    });
+    const started = await startDeviceAuthorization(
+      redis as never,
+      {
+        realmId: REALM.id,
+        clientRowId: 'client-uuid-device',
+        clientId: 'tv-app',
+        scopes: options.scopes ?? ['read:foo'],
+        resources: [],
+        lifetimeSeconds: 300,
+        intervalSeconds: 5,
+        ipAddress: '192.0.2.1',
+        userAgent: 'TV',
+      },
+      options.startedAt
+    );
+    await tokenRoute(fastify);
+    const handler = stub.ctx.handler;
+    if (!handler) throw new Error('Handler missing');
+    const poll = () =>
+      handler(
+        {
+          body: { grant_type: DEVICE_GRANT, device_code: started.deviceCode, client_id: 'tv-app' },
+          ip: '127.0.0.1',
+          headers: { 'user-agent': 'vitest' },
+        },
+        createReply()
+      );
+    const decide = (decision: Parameters<typeof decideDeviceAuthorization>[3]) =>
+      decideDeviceAuthorization(
+        redis as never,
+        REALM.id,
+        deviceCodeHash(started.deviceCode),
+        decision
+      );
+    const approve = () =>
+      decide({
+        kind: 'approved',
+        approval: {
+          userId: user.id,
+          authTime: Date.now(),
+          amr: ['pwd'],
+          upstream: null,
+          assuranceLevel: null,
+          sessionExpiresAt: null,
+          remembered: true,
+          agentClient: false,
+        },
+      });
+    return { fastify, client, poll, decide, approve };
+  }
+
+  function reasons(): unknown[] {
+    return emittedData(TOKEN_REQUEST_FAILED).map(
+      (data) => (data as Record<string, unknown>)['reason']
+    );
+  }
+
+  it('refuses a client that does not hold the grant with unauthorized_client', async () => {
+    const { poll } = await deviceStub({ client: { grantTypes: ['refresh_token'] } });
+
+    await expect(poll()).rejects.toThrow(UnauthorizedClientError);
+  });
+
+  it('refuses a device code issued to another client like an unknown one', async () => {
+    const { fastify, poll } = await deviceStub();
+    (fastify.repositories.oauthClients.findByClientId as unknown as Mock).mockResolvedValue(
+      deviceClient({ id: 'another-client-row' })
+    );
+
+    await expect(poll()).rejects.toThrow(InvalidGrantError);
+    expect(revokeGrantAccessTokensMock).not.toHaveBeenCalled();
+  });
+
+  it('answers access_denied after a denial (RFC 8628 §3.5)', async () => {
+    const { poll, decide } = await deviceStub();
+    await decide({ kind: 'denied' });
+
+    await expect(poll()).rejects.toMatchObject({ message: 'access_denied', statusCode: 400 });
+    expect(reasons()).toEqual(['user_denied']);
+  });
+
+  it('answers expired_token once the codes expired, decided or not (RFC 8628 §3.5)', async () => {
+    const { poll } = await deviceStub({ startedAt: Date.now() - 301_000 });
+
+    await expect(poll()).rejects.toMatchObject({ message: 'expired_token', statusCode: 400 });
+    expect(reasons()).toEqual(['device_code_expired']);
+  });
+
+  it('issues the tokens of an approval once, and revokes them when the code comes again', async () => {
+    const { fastify, poll, approve } = await deviceStub();
+    (fastify.repositories.oauthConsents.findActive as unknown as Mock).mockResolvedValue({
+      id: 'consent-device',
+      scopes: ['read:foo'],
+      resourceScopes: {},
+      revokedAt: null,
+    });
+    await approve();
+
+    const issued = await poll();
+    expect(issued).toMatchObject({
+      access_token: 'signed.jwt.token',
+      refresh_token: 'refresh-token-plain',
+      scope: 'read:foo',
+    });
+    const familyId = (
+      (fastify.repositories.refreshTokens.create as unknown as Mock).mock.calls[0][0] as {
+        familyId: string;
+      }
+    ).familyId;
+
+    await expect(poll()).rejects.toThrow(InvalidGrantError);
+    expect(fastify.repositories.refreshTokens.revokeFamily).toHaveBeenCalledWith(
+      familyId,
+      'device_code_replay',
+      expect.anything()
+    );
+    expect(revokeGrantAccessTokensMock).toHaveBeenCalledWith(fastify, {
+      deviceAuthorizationId: expect.any(String),
+      refreshFamilyId: familyId,
+    });
+    expect(reasons()).toEqual(['device_code_replay']);
+  });
+
+  it('spends the code of an account disabled since: the next request is refused as spent, not as a replay', async () => {
+    const { fastify, poll, approve } = await deviceStub();
+    (fastify.repositories.users.findById as unknown as Mock).mockResolvedValue({
+      ...user,
+      enabled: false,
+    });
+    await approve();
+
+    await expect(poll()).rejects.toThrow(InvalidGrantError);
+    (fastify.repositories.users.findById as unknown as Mock).mockResolvedValue(user);
+    await expect(poll()).rejects.toThrow(InvalidGrantError);
+
+    expect(reasons()).toEqual(['user_disabled', 'device_code_spent']);
+    expect(fastify.repositories.refreshTokens.revokeFamily).not.toHaveBeenCalled();
+    expect(revokeGrantAccessTokensMock).not.toHaveBeenCalled();
+  });
+
+  it('spends the code of an agent whose mode was lowered, answering invalid_scope', async () => {
+    const { poll, approve } = await deviceStub({
+      client: { isAgent: true, maxAgentMode: 'readonly' },
+      scopes: ['agent:exec'],
+    });
+    await approve();
+
+    await expect(poll()).rejects.toThrow(InvalidScopeError);
+    await expect(poll()).rejects.toThrow(InvalidGrantError);
+    expect(reasons()).toEqual(['scope_exceeds_agent_mode', 'device_code_spent']);
+  });
+
+  it('leaves the code spent, not redeemed, when issuing its tokens fails', async () => {
+    const { fastify, poll, approve } = await deviceStub();
+    await approve();
+    (fastify.db.transaction as unknown as Mock).mockRejectedValueOnce(new Error('db down'));
+
+    await expect(poll()).rejects.toThrow('db down');
+    await expect(poll()).rejects.toThrow(InvalidGrantError);
+    // The failure itself is recorded as a server error, with no reason.
+    expect(reasons()).toEqual([undefined, 'device_code_spent']);
+    expect(revokeGrantAccessTokensMock).not.toHaveBeenCalled();
   });
 });
