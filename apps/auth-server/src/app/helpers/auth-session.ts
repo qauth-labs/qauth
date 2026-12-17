@@ -1,5 +1,9 @@
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 
+import {
+  FIRST_PARTY_AUTH_SESSION_TTL_MAX_SECONDS,
+  FIRST_PARTY_AUTH_SESSION_TTL_MIN_SECONDS,
+} from '@qauth-labs/server-config';
 import { stepUrn } from '@qauth-labs/shared-interaction-contract';
 import type { FastifyBaseLogger, FastifyInstance, FastifyRequest } from 'fastify';
 import { z } from 'zod';
@@ -29,8 +33,9 @@ import { REDIS_KEYS } from '../constants';
  *   transaction; once the transaction completed, expired or ended, it is
  *   `ended`, with no replay alarm.
  * - **The transaction.** One record per transaction names its current
- *   handle's hash: every round that binds a new handle replaces it only while
- *   it exists (`SET … XX`), and the code is issued only by the round that
+ *   handle's hash: every round that binds a new handle writes that handle's
+ *   binding and state, then points the record at it only while the record
+ *   exists (`SET … XX`), and the code is issued only by the round that
  *   deletes it ({@link completeAuthSession}). Whatever ends a transaction (a
  *   replay, a reset, a spent budget) deletes it, so a round still in flight
  *   binds no new handle and issues no code.
@@ -40,7 +45,9 @@ import { REDIS_KEYS } from '../constants';
  * - **Budgets.** At most {@link AUTH_SESSION_MAX_ROUNDS} rounds, and
  *   {@link AUTH_SESSION_MAX_STEP_FAILURES} failed answers per step
  *   ({@link AUTH_SESSION_MAX_EMAIL_CODE_FAILURES} for an email code). Over
- *   budget, the transaction ends and the answer is `invalid_session`.
+ *   budget, the transaction ends and the answer is `invalid_session`: the
+ *   round that spends the budget ends it, and a take refuses a state over
+ *   budget all the same.
  * - **The user.** Once a transaction knows whom it signs in, a per-user
  *   index lists it, so a password reset ends every live transaction of the
  *   account ({@link endUserAuthSessions}, ADR-017 Decision 8).
@@ -77,10 +84,11 @@ const EMAIL_CODE_STEP = stepUrn('email_code');
 
 /**
  * The longest a transaction may live, in milliseconds: the largest
- * `FIRST_PARTY_AUTH_SESSION_TTL`. The per-user index lives this much past its
- * newest entry, so it outlives every transaction it lists.
+ * `FIRST_PARTY_AUTH_SESSION_TTL`, which {@link startAuthSession} holds every
+ * lifetime to. The per-user index lives this much past its newest entry, so
+ * it outlives every transaction it lists.
  */
-const AUTH_SESSION_MAX_TTL_MS = 900_000;
+const AUTH_SESSION_MAX_TTL_MS = FIRST_PARTY_AUTH_SESSION_TTL_MAX_SECONDS * 1000;
 
 /** The state format. A state of another version reads as absent. */
 export const AUTH_SESSION_STATE_VERSION = 1;
@@ -131,7 +139,11 @@ const transactionRecordSchema = z.strictObject({
  * - `ended`: a burned handle of a transaction that already completed,
  *   expired or ended; no replay alarm;
  * - `rounds_exhausted`: the transaction took all its rounds;
- * - `failures_exhausted`: a step took more failed answers than its budget.
+ * - `failures_exhausted`: a step took more failed answers than its budget;
+ * - `subject_mismatch`: a round named or proved another user than the one
+ *   the transaction signs in ({@link attachAuthSessionUser} refuses it), and
+ *   the caller ended the transaction (ADR-017 Decision 4, "One subject per
+ *   transaction"). A take never answers it.
  */
 export type AuthSessionRejection =
   | 'unknown'
@@ -139,7 +151,8 @@ export type AuthSessionRejection =
   | 'replay'
   | 'ended'
   | 'rounds_exhausted'
-  | 'failures_exhausted';
+  | 'failures_exhausted'
+  | 'subject_mismatch';
 
 /** What {@link takeAuthSession} found. */
 export type TakenAuthSession =
@@ -199,10 +212,11 @@ function parseStored<T>(value: string | null, schema: z.ZodType<T>): T | null {
 }
 
 /**
- * Bind a new handle to `state`: the transaction's record names it, then its
- * binding and its state are written, all to expire at the transaction's
- * absolute expiry. `null` when the transaction is no longer live, or past
- * its expiry: the round then binds nothing.
+ * Bind a new handle to `state`: its binding and its state are written, then
+ * the transaction's record is pointed at it, all to expire at the
+ * transaction's absolute expiry. `null` when the transaction is no longer
+ * live, or past its expiry: the round then binds nothing (ADR-017 Decision 6,
+ * "a round still in flight then binds no new handle").
  */
 async function bindHandle(
   redis: Redis,
@@ -219,15 +233,7 @@ async function bindHandle(
       ...(state.userId === undefined ? {} : { userId: state.userId }),
     })
   );
-  // The transaction first: a round whose transaction ended binds nothing.
-  // A transaction that ends between this and the next write leaves a state
-  // that no round can use, since a round reads the transaction's record too.
-  const transactionKey = REDIS_KEYS.AUTH_SESSION_TRANSACTION(state.realmId, state.transactionId);
-  const live =
-    mode === 'NX'
-      ? await redis.set(transactionKey, record, 'PXAT', state.expiresAt, 'NX')
-      : await redis.set(transactionKey, record, 'PXAT', state.expiresAt, 'XX');
-  if (live !== 'OK') return null;
+  const stateKey = REDIS_KEYS.AUTH_SESSION(state.realmId, handleHash);
   const binding = JSON.stringify({ transactionId: state.transactionId, clientId: state.clientId });
   const [bound] = assertExecuted(
     await redis
@@ -239,22 +245,34 @@ async function bindHandle(
         state.expiresAt,
         'NX'
       )
-      .set(
-        REDIS_KEYS.AUTH_SESSION(state.realmId, handleHash),
-        JSON.stringify(authSessionStateSchema.parse(state)),
-        'PXAT',
-        state.expiresAt
-      )
+      .set(stateKey, JSON.stringify(authSessionStateSchema.parse(state)), 'PXAT', state.expiresAt)
       .exec()
   );
   // 256 random bits never collide; a binding already there is a fault.
   if (bound !== 'OK') throw new Error('an auth_session handle was minted twice');
+  // The record last, and only while it is there: a transaction that ended
+  // before this write (a replay, a reset) keeps no state of the new handle,
+  // and one that ends after it finds the new handle's state through the
+  // record and deletes it. The binding stays, as the burn marker of a handle
+  // that no one was given.
+  const transactionKey = REDIS_KEYS.AUTH_SESSION_TRANSACTION(state.realmId, state.transactionId);
+  const live =
+    mode === 'NX'
+      ? await redis.set(transactionKey, record, 'PXAT', state.expiresAt, 'NX')
+      : await redis.set(transactionKey, record, 'PXAT', state.expiresAt, 'XX');
+  if (live !== 'OK') {
+    await redis.del(stateKey);
+    return null;
+  }
   return handle;
 }
 
 /**
  * Start a transaction at round 0 and bind its first handle (ADR-017
- * Decision 6). Its lifetime, `ttlSeconds`, runs from `now`.
+ * Decision 6). Its lifetime, `ttlSeconds`, runs from `now`; it is
+ * `FIRST_PARTY_AUTH_SESSION_TTL`, and a lifetime outside that setting's
+ * bounds throws, so the per-user index always outlives the transactions it
+ * lists.
  */
 export async function startAuthSession(
   redis: Redis,
@@ -267,6 +285,15 @@ export async function startAuthSession(
   }
 ): Promise<{ readonly handle: string; readonly state: AuthSessionState }> {
   const now = input.now ?? Date.now();
+  if (
+    !Number.isInteger(input.ttlSeconds) ||
+    input.ttlSeconds < FIRST_PARTY_AUTH_SESSION_TTL_MIN_SECONDS ||
+    input.ttlSeconds > FIRST_PARTY_AUTH_SESSION_TTL_MAX_SECONDS
+  ) {
+    throw new RangeError(
+      `an auth_session lifetime is ${FIRST_PARTY_AUTH_SESSION_TTL_MIN_SECONDS} to ${FIRST_PARTY_AUTH_SESSION_TTL_MAX_SECONDS} seconds`
+    );
+  }
   const state = authSessionStateSchema.parse({
     version: AUTH_SESSION_STATE_VERSION,
     transactionId: randomUUID(),
@@ -297,7 +324,8 @@ export async function startAuthSession(
  *    so this is a `replay` too, which ends the transaction; of concurrent
  *    answers with one handle, only the first is processed. A state past its
  *    expiry is `ended`; one that took all its rounds ends the transaction,
- *    `rounds_exhausted`.
+ *    `rounds_exhausted`, and one with a step over its failure budget ends it,
+ *    `failures_exhausted`.
  *
  * The transaction is read before the state is taken, so a replay that ends
  * it can only follow the first round's take: that round is processed, and
@@ -364,6 +392,13 @@ export async function takeAuthSession(
   }
   if (state.expiresAt <= now) return end('ended');
   if (state.rounds >= AUTH_SESSION_MAX_ROUNDS) return end('rounds_exhausted');
+  if (
+    Object.entries(state.failures).some(
+      ([step, failures]) => failures > authSessionFailureBudget(step)
+    )
+  ) {
+    return end('failures_exhausted');
+  }
 
   const moved = state.endUserIp !== input.endUserIp;
   return {
@@ -383,7 +418,9 @@ export async function takeAuthSession(
  * step has now taken more than its budget
  * ({@link authSessionFailureBudget}): the round then ends the transaction
  * and answers `invalid_session` (`failures_exhausted`), so the fourth wrong
- * answer to one step ends it.
+ * answer to one step ends it. `step` is the step the server asked for, never
+ * one the request names, so no client spreads a budget over steps of its own
+ * making.
  */
 export function countAuthSessionFailure(
   state: AuthSessionState,

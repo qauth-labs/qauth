@@ -8,12 +8,12 @@ import {
 } from '../../testing/interaction-redis';
 import { REDIS_KEYS } from '../constants';
 import {
-  AUTH_SESSION_MAX_ROUNDS,
   attachAuthSessionUser,
-  type AuthSessionState,
+  AUTH_SESSION_MAX_ROUNDS,
   authSessionFailureBudget,
   authSessionHandleHash,
   authSessionRoundOf,
+  type AuthSessionState,
   bindAuthSession,
   completeAuthSession,
   countAuthSessionFailure,
@@ -263,6 +263,21 @@ describe('the lifetime', () => {
     vi.setSystemTime(T0 + TTL_SECONDS * 1000);
     expect(await bindAuthSession(redis, round)).toBeNull();
   });
+
+  it('takes only a lifetime FIRST_PARTY_AUTH_SESSION_TTL allows: 60 to 900 seconds', async () => {
+    const at = (ttlSeconds: number) =>
+      startAuthSession(redis, {
+        realmId: REALM,
+        clientId: OWNER,
+        endUserIp: END_USER_IP,
+        ttlSeconds,
+      });
+    for (const ttlSeconds of [0, 59, 901, 600.5]) {
+      await expect(at(ttlSeconds)).rejects.toThrow(RangeError);
+    }
+    expect((await at(60)).state.expiresAt).toBe(T0 + 60_000);
+    expect((await at(900)).state.expiresAt).toBe(T0 + 900_000);
+  });
 });
 
 describe('the budgets', () => {
@@ -276,6 +291,22 @@ describe('the budgets', () => {
     expect(await take(handle)).toEqual({
       taken: false,
       reason: 'rounds_exhausted',
+      transactionId: state.transactionId,
+    });
+    expect(await isLive(state)).toBe(false);
+  });
+
+  it('refuses a state over a failure budget at the next take, and ends the transaction', async () => {
+    const { handle } = await start();
+    let state = await taken(handle);
+    for (let wrong = 1; wrong <= 4; wrong += 1) {
+      state = countAuthSessionFailure(state, PASSWORD_STEP).state;
+    }
+    // A round that stored it rather than ending the transaction.
+    const next = (await bindAuthSession(redis, state)) as string;
+    expect(await take(next)).toEqual({
+      taken: false,
+      reason: 'failures_exhausted',
       transactionId: state.transactionId,
     });
     expect(await isLive(state)).toBe(false);
@@ -372,6 +403,26 @@ describe('the per-user index', () => {
     expect(await endUserAuthSessions(redis, REALM, USER)).toBe(1);
     expect(await bindAuthSession(redis, attached)).toBeNull();
     expect(await completeAuthSession(redis, attached)).toBe(false);
+  });
+
+  it('binds no handle when the transaction ends between the new state and the record', async () => {
+    const { handle } = await start();
+    const round = await taken(handle);
+    const transactionKey = REDIS_KEYS.AUTH_SESSION_TRANSACTION(REALM, round.transactionId);
+    const set = vi.mocked(memory.set).getMockImplementation();
+    if (set === undefined) throw new Error('the fake has no set');
+    vi.mocked(memory.set).mockImplementation(async (key, value, ...args) => {
+      // A replay or a reset ends the transaction just before the record moves.
+      if (key === transactionKey && args.includes('XX')) {
+        await endAuthSession(redis, REALM, round.transactionId);
+      }
+      return set(key, value, ...args);
+    });
+
+    expect(await bindAuthSession(redis, round)).toBeNull();
+    expect(await completeAuthSession(redis, round)).toBe(false);
+    // No state of a new handle is left; only burn markers stay.
+    expect([...memory.strings.keys()].filter((key) => key.startsWith('auth-session:'))).toEqual([]);
   });
 
   it('refuses another user for a transaction that already signs one in', async () => {
