@@ -1,13 +1,10 @@
 import { NotFoundError } from '@qauth-labs/shared-errors';
-import { and, asc, eq, gt, type SQL, sql } from 'drizzle-orm';
+import { and, asc, eq, gt, lte, type SQL, sql } from 'drizzle-orm';
 
 import type { DbClient } from '../../types';
 import { adminGrants } from '../schema/admin-grants';
 import { users } from '../schema/core';
-import {
-  type RequiredActionJobState,
-  requiredActionJobs,
-} from '../schema/required-action-jobs';
+import { type RequiredActionJobState, requiredActionJobs } from '../schema/required-action-jobs';
 import { groupMembers } from '../schema/roles';
 import { serviceAccounts } from '../schema/service-accounts';
 import {
@@ -47,6 +44,8 @@ export interface AddUserRequiredActionInput {
 
 /** One action a user still owes. */
 export interface PendingUserRequiredAction {
+  /** The row's id: a list pages by it (#700). */
+  readonly id: string;
   readonly action: UserRequiredAction;
   /** Who asked for it first. */
   readonly source: UserRequiredActionSource;
@@ -142,12 +141,18 @@ export interface UserRequiredActionsRepository {
     tx?: DbClient
   ): Promise<RequiredActionJob | undefined>;
   /**
-   * Take a running job over: its `updated_at` moves to now, so it reads as
-   * moving again, and the caller runs its batches from its cursor.
+   * Take over a running job that no batch moved for `idleMs`, by the
+   * database's clock: its `updated_at` moves to now, so it reads as moving
+   * again, and the caller runs its batches from its cursor.
    *
-   * @returns the job, or `undefined` when it no longer runs.
+   * @returns the job, or `undefined` when it no longer runs or still moves.
    */
-  takeOverJob(realmId: string, jobId: string, tx?: DbClient): Promise<RequiredActionJob | undefined>;
+  takeOverJob(
+    realmId: string,
+    jobId: string,
+    idleMs: number,
+    tx?: DbClient
+  ): Promise<RequiredActionJob | undefined>;
   /**
    * Run one batch of a running job in one transaction of its own: lock the
    * job, read up to `batchSize` of its group's members after its cursor, by
@@ -241,6 +246,7 @@ export function createUserRequiredActionsRepository(
     async listForUser(realmId, userId, tx) {
       const rows = await (tx ?? defaultDb)
         .select({
+          id: userRequiredActions.id,
           action: userRequiredActions.action,
           source: userRequiredActions.source,
           requestedByType: userRequiredActions.requestedByType,
@@ -322,7 +328,7 @@ export function createUserRequiredActionsRepository(
       return row === undefined ? undefined : jobOf(row);
     },
 
-    async takeOverJob(realmId, jobId, tx) {
+    async takeOverJob(realmId, jobId, idleMs, tx) {
       const [row] = await (tx ?? defaultDb)
         .update(requiredActionJobs)
         .set({ updatedAt: NOW_MS })
@@ -330,7 +336,8 @@ export function createUserRequiredActionsRepository(
           and(
             eq(requiredActionJobs.realmId, realmId),
             eq(requiredActionJobs.id, jobId),
-            eq(requiredActionJobs.state, 'running')
+            eq(requiredActionJobs.state, 'running'),
+            lte(requiredActionJobs.updatedAt, sql`${NOW_MS} - ${Math.max(0, Math.trunc(idleMs))}`)
           )
         )
         .returning(JOB_COLUMNS);

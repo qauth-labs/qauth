@@ -359,14 +359,14 @@ describe('user required actions repository integration (real Postgres, #635)', (
           total: 2,
         })
       ).rejects.toThrow();
-      expect((await repository.findRunningJob(realmId, groupId, 'setup_passkey'))?.id).toBe(
-        job.id
-      );
+      expect((await repository.findRunningJob(realmId, groupId, 'setup_passkey'))?.id).toBe(job.id);
       expect(await repository.findRunningJob(realmId, groupId, 'setup_mfa')).toBeUndefined();
       expect(await repository.findJob(other.realmId, groupId, job.id)).toBeUndefined();
       expect(await repository.findJob(realmId, other.groupId, job.id)).toBeUndefined();
-      expect(await repository.takeOverJob(other.realmId, job.id)).toBeUndefined();
-      expect(await repository.takeOverJob(realmId, job.id)).toMatchObject({ state: 'running' });
+      expect(await repository.takeOverJob(other.realmId, job.id, 0)).toBeUndefined();
+      // A job a batch moved a moment ago still moves: no request takes it over.
+      expect(await repository.takeOverJob(realmId, job.id, 60_000)).toBeUndefined();
+      expect(await repository.takeOverJob(realmId, job.id, 0)).toMatchObject({ state: 'running' });
 
       await repository.failJob(realmId, job.id);
       expect(await repository.findJob(realmId, groupId, job.id)).toMatchObject({
@@ -374,7 +374,7 @@ describe('user required actions repository integration (real Postgres, #635)', (
         finishedAt: expect.any(Number),
       });
       expect(await repository.runJobBatch(realmId, job.id, 10)).toBeUndefined();
-      expect(await repository.takeOverJob(realmId, job.id)).toBeUndefined();
+      expect(await repository.takeOverJob(realmId, job.id, 0)).toBeUndefined();
     });
 
     it('refuses a group of another realm, and goes with its group', async () => {

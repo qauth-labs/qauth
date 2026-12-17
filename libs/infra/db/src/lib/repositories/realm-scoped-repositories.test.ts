@@ -484,7 +484,7 @@ const CALLS: readonly RealmScopedCall[] = [
   ],
   [
     'userRequiredActions.takeOverJob',
-    (db) => createUserRequiredActionsRepository(db).takeOverJob(REALM_ID, ID),
+    (db) => createUserRequiredActionsRepository(db).takeOverJob(REALM_ID, ID, 60_000),
   ],
   [
     'userRequiredActions.failJob',

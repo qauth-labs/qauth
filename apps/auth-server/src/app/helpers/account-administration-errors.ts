@@ -4,8 +4,10 @@
  * `users.enable`; ADR-020 §3, issue #1322) and its operations on the
  * account's credentials (`users.links.*`, `users.identifiers.update` and the
  * removals; #1323), its enterprise ID-JAG subjects (`users.idJagSubjects.*`;
- * #432) and its sessions and consents (`users.sessions.delete`,
- * `users.consents.delete`; #699), answered as a problem document
+ * #432), its sessions and consents (`users.sessions.delete`,
+ * `users.consents.delete`; #699) and its required actions
+ * (`users.requiredActions.*`, `groups.requiredActionJobs.create`; #700),
+ * answered as a problem document
  * (`api-conventions/error-classes.ts`).
  *
  * Kept free of imports so the error registry, and with it the error handler,
@@ -29,6 +31,16 @@
  *   an admin with `users.write` alone sign a more trusted admin out with no
  *   approval: an admin is signed out through `users.sessions.revokeAll`, a
  *   security operation with an approval.
+ * - `administrator_required_actions`: it holds an admin grant that is not
+ *   revoked. What an admin must do at the next sign-in, and an admin's
+ *   credentials, are the administration's own matter, under the two-admin
+ *   rule: a write asks no action of an admin, and clears none.
+ * - `profile_schema_missing`: `complete_profile` fills in what the realm's
+ *   profile schema requires (ADR-020 fork E), and no realm has one yet
+ *   (#697): the step would ask for nothing.
+ * - `required_action_reported`: the person asked for the action themselves,
+ *   reporting a sign-in that was not theirs, so their password must be
+ *   replaced: only a new password clears it.
  * - `mail_unavailable`: the realm cannot send mail from this server, so the
  *   invitation or the link would reach nobody: it has no transport, or this
  *   server cannot open its secret (an `admin` node split from the `api`
@@ -57,6 +69,9 @@ export type AccountAdministrationRefusal =
   | 'administrator'
   | 'administrator_credentials'
   | 'administrator_sessions'
+  | 'administrator_required_actions'
+  | 'profile_schema_missing'
+  | 'required_action_reported'
   | 'mail_unavailable'
   | 'account_disabled'
   | 'no_contact_address'
@@ -75,6 +90,12 @@ const MESSAGES: Readonly<Record<AccountAdministrationRefusal, string>> = Object.
     "The account holds an admin grant: an admin's credentials, identifier and contact address change through admins.credentials.update, under the two-admin rule.",
   administrator_sessions:
     'The account holds an admin grant: an admin is signed out through users.sessions.revokeAll, a security operation that needs an approval.',
+  administrator_required_actions:
+    "The account holds an admin grant: what an admin must do at the next sign-in, and an admin's credentials, change through the admin operations, under the two-admin rule.",
+  profile_schema_missing:
+    'The realm has no user profile schema, so there is no required field for a profile completion to ask for.',
+  required_action_reported:
+    'The person reported a sign-in that was not theirs, so their password must be replaced: only a new password clears this action.',
   mail_unavailable:
     'The realm cannot send mail from this server, so the mail would reach no one: set its mail transport first.',
   account_disabled: 'The account is disabled: enable it before it gets a set-up or reset link.',

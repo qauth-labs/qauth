@@ -93,7 +93,7 @@
       "id": "users.read",
       "class": "read",
       "resource": "users",
-      "description": "List, search and read a realm's accounts, each with its credentials (never a secret), its invitation (never its link) and its attributes (#1322); list an account's sessions, consents and linked accounts, and export its data as JSON, which holds no secret (#699).",
+      "description": "List, search and read a realm's accounts, each with its credentials (never a secret), its invitation (never its link) and its attributes (#1322); list an account's sessions, consents and linked accounts, and export its data as JSON, which holds no secret (#699); list the actions an account must take at its next sign-in, and read a group's required-action job (#700).",
       "operatorRealmOnly": false,
       "retiredIn": null
     },
@@ -101,7 +101,7 @@
       "id": "users.write",
       "class": "write",
       "resource": "users",
-      "description": "Create an account by invitation, with no password; edit its names; and disable it, which ends its sessions and refresh tokens (#1322); and mail a set-up or reset link to its own contact address (#1323); end one of its sessions, or revoke one of its consents (#699). Never a service account's account, nor an admin's switch or credentials.",
+      "description": "Create an account by invitation, with no password; edit its names; and disable it, which ends its sessions and refresh tokens (#1322); and mail a set-up or reset link to its own contact address (#1323); end one of its sessions, or revoke one of its consents (#699); require an action of it at its next sign-in, or clear one an admin required, and require one of every member of a group, with groups.read (#700). Never a service account's account, nor an admin's switch, credentials or required actions.",
       "operatorRealmOnly": false,
       "retiredIn": null
     },

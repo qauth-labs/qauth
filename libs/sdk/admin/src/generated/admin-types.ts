@@ -236,6 +236,21 @@ export interface AdminUserIdentifierUpdateRequestInput {
   email: string;
 }
 
+/** update_password: choose a new password, after a code mailed to the account’s address when the password is its only factor. setup_mfa: set up an authenticator app (TOTP), unless the account holds a usable one or a passkey. setup_passkey: register a passkey, with no skip, unless the account holds one. complete_profile: fill in what the realm’s profile schema requires; refused 409 until a realm has one. */
+export type AdminRequiredActionNameInput =
+  | 'update_password'
+  | 'setup_mfa'
+  | 'setup_passkey'
+  | 'complete_profile';
+
+export interface AdminUserRequiredActionAddRequestInput {
+  action: AdminRequiredActionNameInput;
+}
+
+export interface AdminRequiredActionJobCreateRequestInput {
+  action: AdminRequiredActionNameInput;
+}
+
 export interface AdminUserIdJagSubjectLinkRequestInput {
   /** The enterprise identity provider's issuer identifier, as ID_JAG_TRUSTED_ISSUERS lists it; a trailing slash is the same issuer. One the list does not hold is refused (422), whether ID_JAG_ENABLED is on or not. */
   issuer: string;
@@ -463,6 +478,9 @@ export type AdminUserSessionsRevokeAllRequestInput = Record<string, never> | nul
 
 /** No body, or an empty object. */
 export type AdminUserConsentDeleteRequestInput = Record<string, never> | null;
+
+/** No body, or an empty object. */
+export type AdminUserRequiredActionDeleteRequestInput = Record<string, never> | null;
 
 export interface AdminClientPatchInput {
   name?: string | null;
@@ -2087,6 +2105,77 @@ export interface AdminUserCopiedLink {
 export interface AdminUserLinkCopied {
   user: AdminUser;
   link: AdminUserCopiedLink;
+}
+
+/** update_password: choose a new password, after a code mailed to the account’s address when the password is its only factor. setup_mfa: set up an authenticator app (TOTP), unless the account holds a usable one or a passkey. setup_passkey: register a passkey, with no skip, unless the account holds one. complete_profile: fill in what the realm’s profile schema requires; refused 409 until a realm has one. */
+export type AdminRequiredActionName =
+  | 'update_password'
+  | 'setup_mfa'
+  | 'setup_passkey'
+  | 'complete_profile';
+
+export type AdminRequiredActionRequester =
+  | {
+      /** A person's admin account. */
+      type: 'user';
+      userId: string;
+    }
+  | {
+      /** A service account, by its client. */
+      type: 'client';
+      /** The OAuth client_id of the service account's client. */
+      client_id: string;
+    };
+
+export interface AdminUserRequiredAction {
+  action: AdminRequiredActionName;
+  /** Who asked for it first. admin: an admin, through the admin API. user_report: the person, reporting a sign-in that was not theirs; only a new password clears it. */
+  source: 'admin' | 'user_report';
+  /** The admin who asked for it first; null when no admin did, or when a release before this one recorded it. */
+  requestedBy: AdminRequiredActionRequester | null;
+  /** When it was first asked for. */
+  requestedAt: string;
+}
+
+export interface AdminUserRequiredActionList {
+  items: AdminUserRequiredAction[];
+  nextCursor: string | null;
+}
+
+export interface AdminUserRequiredActionAdded {
+  action: AdminRequiredActionName;
+  /** Who asked for it first. admin: an admin, through the admin API. user_report: the person, reporting a sign-in that was not theirs; only a new password clears it. */
+  source: 'admin' | 'user_report';
+  /** The admin who asked for it first; null when no admin did, or when a release before this one recorded it. */
+  requestedBy: AdminRequiredActionRequester | null;
+  /** When it was first asked for. */
+  requestedAt: string;
+  userId: string;
+  /** Whether the call asked for it: false when the account owed it already, whose first request stands. */
+  changed: boolean;
+}
+
+export interface AdminRequiredActionJob {
+  id: string;
+  groupId: string;
+  action: AdminRequiredActionName;
+  /** running: members are still being read. completed: every member was read once, and the counts are final. failed: a batch failed and the job stopped; asking again starts a new job, which adds only what is missing. */
+  state: 'running' | 'completed' | 'failed';
+  requestedBy: AdminRequiredActionRequester;
+  /** The members of the group when the job started; once it completed, the members it read. */
+  total: number;
+  /** The members read so far. */
+  processed: number;
+  /** The members it asked the action of. */
+  added: number;
+  /** The members who owed the action already. */
+  alreadyPending: number;
+  /** The members no admin asks an action of: a service account's account, or an admin's. */
+  skipped: number;
+  createdAt: string;
+  /** When a batch last moved it. A running job that has not moved for a minute stopped with its process: asking again takes it over from where it stopped. */
+  updatedAt: string;
+  finishedAt: string | null;
 }
 
 export interface AdminIdJagSubjectPlannedLink {
