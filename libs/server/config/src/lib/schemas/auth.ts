@@ -335,6 +335,30 @@ export const authEnvSchema = z.object({
    * two token requests. Default 5, the RFC's own default; at most 60.
    */
   DEVICE_CODE_INTERVAL: z.coerce.number().int().min(1).max(60).default(5),
+
+  /**
+   * The offline database the device code-entry page reads the approximate
+   * location of a requesting device's address from (#660, ADR-020 §3): a
+   * MaxMind DB file (`.mmdb`) in the City or Country layout (`country.iso_code`,
+   * `subdivisions[0].names.en`), such as DB-IP's IP to City Lite or IP to
+   * Country Lite. Read once, from disk; no lookup leaves the server. Unset or
+   * unreadable, the page says the location is unknown.
+   */
+  DEVICE_LOCATION_DB_PATH: z.preprocess(
+    (value) => (typeof value === 'string' && value.trim() === '' ? undefined : value),
+    z.string().optional()
+  ),
+
+  /**
+   * The offline database the device code-entry page reads the network of a
+   * requesting device's address from (#660): a MaxMind DB file in the ASN
+   * layout (`autonomous_system_number`, `autonomous_system_organization`),
+   * such as DB-IP's IP to ASN Lite. Unset or unreadable, no network is shown.
+   */
+  DEVICE_NETWORK_DB_PATH: z.preprocess(
+    (value) => (typeof value === 'string' && value.trim() === '' ? undefined : value),
+    z.string().optional()
+  ),
   /**
    * Maximum userinfo requests per window
    */

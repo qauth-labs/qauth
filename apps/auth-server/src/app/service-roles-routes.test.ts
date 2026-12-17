@@ -174,6 +174,10 @@ const ROUTES_ADDED_SINCE: readonly string[] = [
   // starts the interaction, and the page it ends on.
   'GET /approvals/:realmId/:approvalId',
   'GET /approvals/status',
+  // The device code-entry page (#660), which starts the interaction, and the
+  // page it ends on.
+  'GET /device',
+  'GET /device/status',
   // The upstream sign-in flow (#639): a provider button of the sign-in page,
   // the start of a routed provider, and the callbacks of the realm's OpenID
   // Connect providers.

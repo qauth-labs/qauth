@@ -1,5 +1,10 @@
 import { createHash } from 'node:crypto';
 
+import {
+  CEREMONY_PAGE_PREFIX,
+  INTERACTION_API_PREFIX,
+  stepUrn,
+} from '@qauth-labs/shared-interaction-contract';
 import { requireDockerOrSkip } from '@qauth-labs/shared-testing';
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
@@ -8,11 +13,14 @@ import {
   baseEnvironment,
   bootAuthServer,
   type BootedAuthServer,
+  CookieJar,
+  E2E_PASSWORD,
   E2E_REALM_NAME,
   type E2eInfrastructure,
   generateJwtPem,
   registerPasswordAccount,
   resetE2eState,
+  signInWithPassword,
   startE2eInfrastructure,
 } from '../testing/e2e-harness';
 import { REDIS_KEYS } from './constants/redis-keys';
@@ -35,9 +43,10 @@ import {
  * device code presented again revokes the refresh family and the access
  * tokens it issued.
  *
- * The person's side, the code-entry page at `{issuer}/device`, is #660's: here
- * the decision is written by the store's own `decideDeviceAuthorization`, as
- * that page will.
+ * The person's side, the code-entry page at `{issuer}/device` (#660), runs
+ * through `GET /device` and the Interaction API in its own block below; the
+ * device side's tests write the decision with the store's own
+ * `decideDeviceAuthorization`, as that page does.
  *
  * Locally the suite skips when no Docker daemon is reachable; on CI it fails
  * (`requireDockerOrSkip`).
@@ -48,6 +57,7 @@ const DEVICE_CLIENT_ID = 'device-tv-app';
 const OTHER_CLIENT_ID = 'device-grantless-app';
 const SCOPES = ['openid', 'email'];
 const EMAIL = 'device-owner@example.test';
+const SECOND_EMAIL = 'device-neighbour@example.test';
 const USER_AGENT = 'QAuthDeviceTest/1.0 (living-room TV)';
 const FORM = { 'content-type': 'application/x-www-form-urlencoded' };
 const RESOURCE_SERVER_ID = 'device-resource-server';
@@ -92,6 +102,10 @@ describe('the device authorization grant (RFC 8628, #659, real containers)', () 
       // Two, so the per-client count shows: it holds a confidential client
       // and never a public one, whose client_id anyone may send.
       DEVICE_AUTHORIZATION_CLIENT_RATE_LIMIT: '2',
+      // The code-entry page and the Interaction API take the authorization
+      // endpoint's budget: the code-entry limits are what the tests count.
+      AUTHORIZE_RATE_LIMIT: '10000',
+      AUTHORIZE_RATE_LIMIT_LENIENT: '10000',
     });
   }, 240_000);
 
@@ -535,4 +549,389 @@ describe('the device authorization grant (RFC 8628, #659, real containers)', () 
 
     for (let call = 0; call < 3; call += 1) await start(app);
   }, 60_000);
+
+  describe('the code-entry page at {issuer}/device (#660; RFC 8628 §3.3, §5.4, ADR-020 §3)', () => {
+    const ORIGIN = 'https://auth.example.com';
+    /** A post from a page of the realm origin, as the ceremony page sends it. */
+    const SAME_ORIGIN = { origin: ORIGIN, 'sec-fetch-site': 'same-origin' };
+    const DEVICE_CODE = stepUrn('device_code');
+    const DEVICE_CONFIRM = stepUrn('device_confirm');
+    const CONSENT = stepUrn('consent');
+    const IDENTIFIER = stepUrn('identifier');
+    const PASSWORD = stepUrn('password');
+    const USER_CODE_ALPHABET = 'BCDFGHJKLMNPQRSTVWXZ';
+
+    /** A step read, as the ceremony page gets it. */
+    interface StepView {
+      readonly step: string;
+      readonly csrf: string;
+      readonly params?: Record<string, Record<string, unknown>>;
+      readonly error?: string;
+      readonly client?: Record<string, unknown>;
+    }
+
+    /** The `i`-th of many well-formed user codes no device authorization holds. */
+    function wrongCode(i: number): string {
+      const letter = (n: number) => USER_CODE_ALPHABET[n % USER_CODE_ALPHABET.length] as string;
+      return `ZZZZ-Z${letter(i)}${letter(Math.floor(i / USER_CODE_ALPHABET.length))}Z`;
+    }
+
+    function cookieOf(jar: CookieJar): Record<string, string> {
+      return jar.header() === undefined ? {} : { cookie: jar.header() as string };
+    }
+
+    /** The path of a URI of the realm, as the browser requests it. */
+    function pathOf(uri: string): string {
+      const url = new URL(uri);
+      expect(url.origin, uri).toBe(ORIGIN);
+      return `${url.pathname}${url.search}`;
+    }
+
+    /** GET `path` in `jar`'s browser, from `remoteAddress` when given. */
+    async function open(
+      jar: CookieJar,
+      path: string,
+      remoteAddress?: string
+    ): Promise<LightMyRequestResponse> {
+      const response = await server().inject({
+        method: 'GET',
+        url: path,
+        headers: cookieOf(jar),
+        ...(remoteAddress === undefined ? {} : { remoteAddress }),
+      });
+      jar.absorb(response.headers['set-cookie']);
+      return response;
+    }
+
+    /** The interaction a 303 to a ceremony page names: its URL carries nothing else. */
+    function ceremonyIdOf(response: LightMyRequestResponse): string {
+      expect(response.statusCode, response.body).toBe(303);
+      const location = new URL(String(response.headers['location']), ORIGIN);
+      expect(location.origin, location.href).toBe(ORIGIN);
+      expect(location.pathname.startsWith(CEREMONY_PAGE_PREFIX), location.href).toBe(true);
+      expect(location.search, location.href).toBe('');
+      expect(location.hash, location.href).toBe('');
+      return location.pathname.slice(CEREMONY_PAGE_PREFIX.length);
+    }
+
+    /** How a code entry ended: the result of the 303 to its end page. */
+    function endOf(response: LightMyRequestResponse): string | null {
+      expect(response.statusCode, response.body).toBe(303);
+      const location = new URL(String(response.headers['location']), ORIGIN);
+      expect(location.pathname).toBe('/device/status');
+      return location.searchParams.get('result');
+    }
+
+    /** The step read, as the ceremony app's server makes it: the id alone, no cookie. */
+    async function read(id: string): Promise<StepView> {
+      const response = await server().inject({
+        method: 'GET',
+        url: `${INTERACTION_API_PREFIX}/${id}`,
+      });
+      expect(response.statusCode, response.body).toBe(200);
+      return response.json() as StepView;
+    }
+
+    /** The `device_confirm` step's personal data, for the browser holding the flow cookie. */
+    async function personalOf(jar: CookieJar, id: string): Promise<Record<string, unknown>> {
+      const response = await server().inject({
+        method: 'GET',
+        url: `${INTERACTION_API_PREFIX}/${id}/personal`,
+        headers: cookieOf(jar),
+      });
+      expect(response.statusCode, response.body).toBe(200);
+      return (
+        (response.json() as { data: Record<string, Record<string, unknown>> }).data[
+          DEVICE_CONFIRM
+        ] ?? {}
+      );
+    }
+
+    /**
+     * Answer the current step of `id` with the CSRF value of a fresh read: a
+     * form post, or JSON, from `remoteAddress` when given.
+     */
+    async function answer(
+      jar: CookieJar,
+      id: string,
+      fields: Record<string, string>,
+      options: { readonly json?: boolean; readonly remoteAddress?: string } = {}
+    ): Promise<LightMyRequestResponse> {
+      const view = await read(id);
+      const body = { type: view.step, csrf: view.csrf, ...fields };
+      const response = await server().inject({
+        method: 'POST',
+        url: `${INTERACTION_API_PREFIX}/${id}/answer`,
+        headers: {
+          ...(options.json === true ? { 'content-type': 'application/json' } : FORM),
+          ...SAME_ORIGIN,
+          ...cookieOf(jar),
+        },
+        payload:
+          options.json === true ? JSON.stringify(body) : new URLSearchParams(body).toString(),
+        ...(options.remoteAddress === undefined ? {} : { remoteAddress: options.remoteAddress }),
+      });
+      jar.absorb(response.headers['set-cookie']);
+      return response;
+    }
+
+    async function cancel(jar: CookieJar, id: string): Promise<LightMyRequestResponse> {
+      const response = await server().inject({
+        method: 'POST',
+        url: `${INTERACTION_API_PREFIX}/${id}/cancel`,
+        headers: { ...FORM, ...SAME_ORIGIN, ...cookieOf(jar) },
+        payload: new URLSearchParams({ csrf: (await read(id)).csrf }).toString(),
+      });
+      jar.absorb(response.headers['set-cookie']);
+      return response;
+    }
+
+    /** Open the code `started` holds by its `verification_uri_complete`, and confirm the device. */
+    async function consentFor(
+      jar: CookieJar,
+      started: DeviceAuthorizationResponse
+    ): Promise<string> {
+      const confirmId = ceremonyIdOf(await open(jar, pathOf(started.verification_uri_complete)));
+      expect((await read(confirmId)).step).toBe(DEVICE_CONFIRM);
+      const consentId = ceremonyIdOf(await answer(jar, confirmId, { decision: 'confirm' }));
+      expect((await read(consentId)).step).toBe(CONSENT);
+      return consentId;
+    }
+
+    it('enters a typed code, confirms the device and consents; the polling device then gets its tokens', async () => {
+      const app = server();
+      await world(app);
+      const jar = await signInWithPassword(app, EMAIL);
+      const started = await start(app);
+      expect(pathOf(started.verification_uri)).toBe('/device');
+
+      const entry = await open(jar, '/device');
+      expect(entry.headers['cache-control']).toBe('no-store');
+      expect(entry.headers['referrer-policy']).toBe('no-referrer');
+      const codeId = ceremonyIdOf(entry);
+      const codeStep = await read(codeId);
+      expect(codeStep.step).toBe(DEVICE_CODE);
+      expect(codeStep.params).toEqual({ [DEVICE_CODE]: { length: 8 } });
+
+      // Typed as a person might: in lower case, with a space for the hyphen.
+      const typed = started.user_code.toLowerCase().replace('-', ' ');
+      const confirmId = ceremonyIdOf(await answer(jar, codeId, { user_code: typed }));
+      expect(confirmId).not.toBe(codeId);
+      const confirm = await read(confirmId);
+      expect(confirm.step).toBe(DEVICE_CONFIRM);
+      expect(confirm.params?.[DEVICE_CONFIRM]).toEqual({
+        user_code: started.user_code,
+        requested_at: expect.any(String),
+      });
+      // Who the client is, as the consent step shows it.
+      expect(JSON.stringify(confirm.client)).toContain('Living-room TV app');
+      // No location database is configured: the location is unknown, and the
+      // user agent the device sent is shown.
+      expect(await personalOf(jar, confirmId)).toEqual({ user_agent: USER_AGENT });
+
+      const consentId = ceremonyIdOf(await answer(jar, confirmId, { decision: 'confirm' }));
+      const consent = await read(consentId);
+      expect(consent.step).toBe(CONSENT);
+      expect(consent.params?.[CONSENT]).toMatchObject({
+        scopes: [{ scope: 'openid' }, { scope: 'email' }],
+      });
+
+      expect(endOf(await answer(jar, consentId, { decision: 'allow', remember: 'true' }))).toBe(
+        'approved'
+      );
+      const tokens = await poll(app, started.device_code);
+      expect(tokens.statusCode, tokens.body).toBe(200);
+      expect(tokens.json()).toMatchObject({ access_token: expect.any(String) });
+      expect(await eventsOf(app, 'consent.granted')).toEqual([
+        expect.objectContaining({ remembered: true }),
+      ]);
+
+      const page = await open(new CookieJar(), '/device/status?result=approved');
+      expect(page.statusCode).toBe(200);
+      expect(page.headers['referrer-policy']).toBe('no-referrer');
+      expect(page.body).toContain('Return to your device');
+      // A value that is no result claims nothing was decided here.
+      const crafted = await open(new CookieJar(), '/device/status?result=%3Cb%3Eapproved');
+      expect(crafted.body).toContain('This code can no longer be used');
+      expect(crafted.body).not.toContain('<b>');
+    }, 60_000);
+
+    it('moves the user_code of verification_uri_complete into the interaction, and asks the confirmation all the same', async () => {
+      const app = server();
+      await world(app);
+      const jar = await signInWithPassword(app, EMAIL);
+      const started = await start(app);
+      expect(new URL(started.verification_uri_complete).searchParams.get('user_code')).toBe(
+        started.user_code
+      );
+
+      const opened = await open(jar, pathOf(started.verification_uri_complete));
+      expect(opened.headers['referrer-policy']).toBe('no-referrer');
+      const location = String(opened.headers['location']);
+      expect(location).not.toContain(started.user_code);
+      expect(location).not.toContain(started.user_code.replace('-', ''));
+      const confirmId = ceremonyIdOf(opened);
+      expect((await read(confirmId)).step).toBe(DEVICE_CONFIRM);
+
+      // Denied at the confirmation: the device gets access_denied.
+      expect(endOf(await answer(jar, confirmId, { decision: 'deny' }))).toBe('denied');
+      expectError(await poll(app, started.device_code), 'access_denied');
+      expect(await eventsOf(app, 'consent.denied')).toEqual([
+        expect.objectContaining({ error: 'access_denied', reason: 'device_authorization_denied' }),
+      ]);
+
+      // The code worked once: brought again, it names nothing.
+      const again = ceremonyIdOf(await open(jar, pathOf(started.verification_uri_complete)));
+      expect(await read(again)).toMatchObject({ step: DEVICE_CODE, error: 'invalid_user_code' });
+    }, 60_000);
+
+    it('always shows the consent step, also when a stored consent would skip it elsewhere, and never approves a used code again', async () => {
+      const app = server();
+      const { userId, clientRowId } = await world(app);
+      // A stored consent that covers the request: the authorization endpoint
+      // would skip the consent screen for it.
+      await app.repositories.oauthConsents.upsertGrant(
+        await realmId(app),
+        userId,
+        clientRowId,
+        SCOPES,
+        []
+      );
+      const first = await signInWithPassword(app, EMAIL);
+      const second = await signInWithPassword(app, EMAIL);
+      const started = await start(app);
+
+      // Two browsers of the account reach the consent step with the same code.
+      const firstConsent = await consentFor(first, started);
+      const secondConsent = await consentFor(second, started);
+
+      expect(endOf(await answer(first, firstConsent, { decision: 'allow' }))).toBe('approved');
+      // The second approval finds the code used: it decides nothing.
+      expect(endOf(await answer(second, secondConsent, { decision: 'allow' }))).toBe('expired');
+      expect(await eventsOf(app, 'consent.granted')).toHaveLength(1);
+      const tokens = await poll(app, started.device_code);
+      expect(tokens.statusCode, tokens.body).toBe(200);
+
+      // Typed again, the used code names nothing.
+      const codeId = ceremonyIdOf(await open(first, '/device'));
+      expect(ceremonyIdOf(await answer(first, codeId, { user_code: started.user_code }))).toBe(
+        codeId
+      );
+      expect(await read(codeId)).toMatchObject({ step: DEVICE_CODE, error: 'invalid_user_code' });
+    }, 60_000);
+
+    it('sends a signed-out browser through the sign-in first, carrying the code, which no URL shows', async () => {
+      const app = server();
+      await world(app);
+      const started = await start(app);
+      const jar = new CookieJar();
+
+      const signInId = ceremonyIdOf(await open(jar, pathOf(started.verification_uri_complete)));
+      expect((await read(signInId)).step).toBe(IDENTIFIER);
+      expect((await answer(jar, signInId, { login_hint: EMAIL })).statusCode).toBe(303);
+      expect((await read(signInId)).step).toBe(PASSWORD);
+      const confirmId = ceremonyIdOf(await answer(jar, signInId, { password: E2E_PASSWORD }));
+      expect((await read(confirmId)).step).toBe(DEVICE_CONFIRM);
+    }, 60_000);
+
+    it('ends a cancelled entry deciding nothing: the code works until it expires', async () => {
+      const app = server();
+      await world(app);
+      const jar = await signInWithPassword(app, EMAIL);
+      const started = await start(app);
+
+      const confirmId = ceremonyIdOf(await open(jar, pathOf(started.verification_uri_complete)));
+      expect(endOf(await cancel(jar, confirmId))).toBe('cancelled');
+      expectError(await poll(app, started.device_code), 'authorization_pending');
+      const again = ceremonyIdOf(await open(jar, pathOf(started.verification_uri_complete)));
+      expect((await read(again)).step).toBe(DEVICE_CONFIRM);
+    }, 60_000);
+
+    it('hard-stops code entry after repeated wrong codes from one session, from one address, and against one code', async () => {
+      const app = server();
+      await world(app);
+      const started = await start(app);
+      const here = '192.0.2.1';
+      const expectWrong = async (response: LightMyRequestResponse) => {
+        expect(response.statusCode, response.body).toBe(200);
+        expect(response.json()).toMatchObject({
+          result: 'step',
+          interaction: { error: 'invalid_user_code' },
+        });
+      };
+      const expectStopped = (response: LightMyRequestResponse) => {
+        expect(response.statusCode, response.body).toBe(429);
+        expect(Number(response.headers['retry-after'])).toBeGreaterThan(0);
+      };
+
+      // One session: ten wrong codes, then the right one is refused too.
+      const a = await signInWithPassword(app, EMAIL);
+      const aId = ceremonyIdOf(await open(a, '/device', here));
+      for (let i = 0; i < 10; i++) {
+        await expectWrong(
+          await answer(a, aId, { user_code: wrongCode(i) }, { json: true, remoteAddress: here })
+        );
+      }
+      expectStopped(
+        await answer(a, aId, { user_code: started.user_code }, { json: true, remoteAddress: here })
+      );
+
+      // One address: a session of another account from it brings the
+      // address to twenty (an account has its own limit, which signing in
+      // again does not reset); a third session from it is refused, and from
+      // elsewhere is not.
+      await registerPasswordAccount(app, SECOND_EMAIL);
+      const b = await signInWithPassword(app, SECOND_EMAIL);
+      const bId = ceremonyIdOf(await open(b, '/device', here));
+      for (let i = 10; i < 20; i++) {
+        await expectWrong(
+          await answer(b, bId, { user_code: wrongCode(i) }, { json: true, remoteAddress: here })
+        );
+      }
+      const c = await signInWithPassword(app, EMAIL);
+      const cId = ceremonyIdOf(await open(c, '/device', here));
+      expectStopped(
+        await answer(c, cId, { user_code: started.user_code }, { json: true, remoteAddress: here })
+      );
+      const elsewhere = await answer(
+        c,
+        cId,
+        { user_code: started.user_code },
+        { json: true, remoteAddress: '198.51.100.20' }
+      );
+      expect(elsewhere.statusCode, elsewhere.body).toBe(200);
+      expect(elsewhere.json()).toMatchObject({ result: 'redirect' });
+
+      // One code: five entries in all, whoever makes them; the sixth starts
+      // the code step empty, and typing the code there is refused.
+      const d = await signInWithPassword(app, EMAIL);
+      for (let i = 0; i < 4; i++) {
+        const confirmId = ceremonyIdOf(
+          await open(d, pathOf(started.verification_uri_complete), `203.0.113.${i + 1}`)
+        );
+        expect((await read(confirmId)).step).toBe(DEVICE_CONFIRM);
+      }
+      const dId = ceremonyIdOf(
+        await open(d, pathOf(started.verification_uri_complete), '203.0.113.50')
+      );
+      const emptied = await read(dId);
+      expect(emptied.step).toBe(DEVICE_CODE);
+      expect(emptied.error).toBeUndefined();
+      expectStopped(
+        await answer(
+          d,
+          dId,
+          { user_code: started.user_code },
+          { json: true, remoteAddress: '203.0.113.51' }
+        )
+      );
+      expect(await eventsOf(app, 'authorization.failed')).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({ error: 'slow_down', reason: 'user_code_entry_throttled' }),
+        ])
+      );
+      // Nothing was decided: the device still waits.
+      expectError(await poll(app, started.device_code), 'authorization_pending');
+    }, 120_000);
+  });
 });

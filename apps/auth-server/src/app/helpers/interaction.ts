@@ -54,6 +54,7 @@ import {
   type ApprovalRequest,
   type CarriedSession,
   deleteInteraction,
+  type DeviceRequest,
   eventClientIdOf,
   eventUserIdOf,
   IDENTIFIER_STEP,
@@ -310,6 +311,10 @@ export type InteractionState =
   | (InteractionStateFields & {
       readonly purpose: 'approval';
       readonly request: ApprovalRequest;
+    })
+  | (InteractionStateFields & {
+      readonly purpose: 'device';
+      readonly request: DeviceRequest;
     });
 
 /** Who an answer proved, for {@link InteractionDecision} `authenticated`. */
@@ -482,6 +487,14 @@ export type InteractionFinished =
       readonly request: ApprovalRequest;
       readonly transaction: InteractionTransaction;
       readonly continuation: InteractionContinuation;
+    }
+  | {
+      readonly kind: 'finished';
+      readonly purpose: 'device';
+      readonly request: DeviceRequest;
+      /** The browser session the code entry is for (#660). */
+      readonly transaction: InteractionTransaction;
+      readonly continuation: InteractionContinuation;
     };
 
 /**
@@ -554,7 +567,8 @@ export type InteractionCancelResult =
       readonly purpose: 'account_setup';
       readonly request: AccountSetupRequest;
     }
-  | { readonly kind: 'cancelled'; readonly purpose: 'approval'; readonly request: ApprovalRequest };
+  | { readonly kind: 'cancelled'; readonly purpose: 'approval'; readonly request: ApprovalRequest }
+  | { readonly kind: 'cancelled'; readonly purpose: 'device'; readonly request: DeviceRequest };
 
 /**
  * The alternative a user switch was asked for with (#548): `identifier` is
@@ -895,7 +909,8 @@ type InteractionTarget =
   | { readonly purpose: 'account'; readonly request: AccountRequest }
   | { readonly purpose: 'admin_enrolment'; readonly request: AdminEnrolmentRequest }
   | { readonly purpose: 'account_setup'; readonly request: AccountSetupRequest }
-  | { readonly purpose: 'approval'; readonly request: ApprovalRequest };
+  | { readonly purpose: 'approval'; readonly request: ApprovalRequest }
+  | { readonly purpose: 'device'; readonly request: DeviceRequest };
 
 /** The input of {@link createInteraction}. */
 interface CreateInteractionInput extends Omit<StartInteractionInput, 'request'> {
@@ -1238,6 +1253,63 @@ export async function startApprovalInteraction(
     target: { purpose: 'approval', request: input.request },
     secrets: readFlowSecrets(request),
     expiresAt: Math.min(input.expiresAt, Date.now() + lifetimeMs()),
+  });
+}
+
+/** The input of {@link startDeviceInteraction}. */
+export interface StartDeviceInteractionInput {
+  /** The code entry, or the device authorization a user code named. */
+  readonly request: DeviceRequest;
+  /** `device_code`, `device_confirm` or `consent`. */
+  readonly step: InteractionStep;
+  readonly personal?: InteractionPersonalData;
+  /** The browser session the code entry is for: its user, `sid` and authentication time. */
+  readonly transaction: InteractionTransaction;
+  /** That session, carried in as a consent's is (#964). */
+  readonly carriedSession: CarriedSession;
+  /** Who the client is, once a user code named its authorization (#593). */
+  readonly client?: ClientDisplay;
+  /**
+   * The flow secrets the browser keeps: a finished interaction's, when this
+   * one follows it on the same reply; absent, the request's flow cookie.
+   */
+  readonly secrets?: readonly string[];
+  /**
+   * The absolute expiry, when it comes before `INTERACTION_TTL` from now:
+   * the device authorization's, so the interaction never outlives its user
+   * code, or the finished interaction's this one follows.
+   */
+  readonly expiresAt?: number;
+  /** The language the person chose in the interaction this one follows (#1365). */
+  readonly locale?: string;
+}
+
+/**
+ * Start an interaction of the device code entry (#660; RFC 8628 §3.3,
+ * ADR-020 §3), in the request's realm, bound to this browser as
+ * {@link startInteraction} binds one: for a signed-in browser, whose session
+ * the transaction holds, at `device_code`, `device_confirm` or the consent.
+ * Each step after the code entry is an interaction of its own, as a consent
+ * after a sign-in is: an answer never changes what an interaction is for.
+ *
+ * @throws {InvalidRequestError} as {@link startInteraction}
+ */
+export async function startDeviceInteraction(
+  request: FastifyRequest,
+  reply: FastifyReply,
+  input: StartDeviceInteractionInput
+): Promise<StartedInteraction> {
+  const lifetime = Date.now() + lifetimeMs();
+  return createInteraction(request, reply, {
+    step: input.step,
+    personal: input.personal ?? {},
+    transaction: input.transaction,
+    carriedSession: input.carriedSession,
+    ...(input.client === undefined ? {} : { client: input.client }),
+    target: { purpose: 'device', request: input.request },
+    secrets: input.secrets ?? readFlowSecrets(request),
+    expiresAt: input.expiresAt === undefined ? lifetime : Math.min(input.expiresAt, lifetime),
+    ...(input.locale === undefined ? {} : { locale: input.locale }),
   });
 }
 
@@ -1744,6 +1816,9 @@ function stateOf(taken: AnswerableInteractionRecord): InteractionState {
   if (taken.purpose === 'approval') {
     return { ...fields, purpose: 'approval', request: taken.request };
   }
+  if (taken.purpose === 'device') {
+    return { ...fields, purpose: 'device', request: taken.request };
+  }
   return {
     ...fields,
     purpose: 'logout',
@@ -1801,6 +1876,15 @@ function finishedOf(
     return {
       kind: 'finished',
       purpose: 'approval',
+      request: taken.request,
+      transaction,
+      continuation,
+    };
+  }
+  if (taken.purpose === 'device') {
+    return {
+      kind: 'finished',
+      purpose: 'device',
       request: taken.request,
       transaction,
       continuation,
@@ -1960,6 +2044,12 @@ async function settleAnswer(
     // An approval gives or declines an approval and signs nobody in (#617):
     // its answer finishes it or shows its step again.
     throw new Error('an approval signs nobody in');
+  }
+  if (taken.purpose === 'device') {
+    // A device code entry is for the browser's session (#660): a browser that
+    // is signed out signs in first, in an account interaction. Its answer
+    // finishes it or shows its step again.
+    throw new Error('a device code entry signs nobody in');
   }
   const { signIn } = decision;
   const step = decision.step === undefined ? undefined : interactionStepSchema.parse(decision.step);
@@ -2269,6 +2359,9 @@ export async function cancelInteraction(
   }
   if (taken.purpose === 'approval') {
     return { kind: 'cancelled', purpose: 'approval', request: taken.request };
+  }
+  if (taken.purpose === 'device') {
+    return { kind: 'cancelled', purpose: 'device', request: taken.request };
   }
   return {
     kind: 'cancelled',

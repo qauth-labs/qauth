@@ -54,8 +54,8 @@ export interface ErrorPageFacts {
   readonly enrolled?: boolean;
   /** For a refused approval (#617): whether the browser held a session of the realm. */
   readonly signedIn?: boolean;
-  /** How an approval ended (#617). */
-  readonly result?: 'approved' | 'denied' | 'cancelled';
+  /** How an approval (#617) or a device code entry (#660) ended. */
+  readonly result?: 'approved' | 'denied' | 'cancelled' | 'expired' | 'refused';
   /** What a refused authorization request was refused for (#708). */
   readonly reason?: AuthorizationRefusalReason;
 }

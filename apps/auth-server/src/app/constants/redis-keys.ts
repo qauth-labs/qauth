@@ -373,6 +373,33 @@ export const REDIS_KEYS = {
   DEVICE_DECISION: (realmId: string, deviceCodeHash: string) =>
     `device-decision:${realmId}:${deviceCodeHash}`,
   /**
+   * The claim of one answer on a device authorization's decision (#660):
+   * taken with `SET NX` before the answer writes its events and grant, so of
+   * two answers only one writes them, and the decision itself
+   * ({@link REDIS_KEYS.DEVICE_DECISION}) is published once they are
+   * committed. Released when those writes fail; kept, like the decision,
+   * until the authorization record goes.
+   */
+  DEVICE_DECISION_CLAIM: (realmId: string, deviceCodeHash: string) =>
+    `device-decision-claim:${realmId}:${deviceCodeHash}`,
+  /**
+   * A count of user code entries at the code-entry page (#660, ADR-020 §3):
+   * failed entries from one address (`address`, an IPv6 address by its /64),
+   * one browser session (`session`) or one account (`account`), or every
+   * entry of one user code (`code`), in one 15-minute window of the clock
+   * (`window`, the count of whole windows since the epoch). Keyed by the
+   * SHA-256 (hex) of the address key, the `sid`, the user id or the
+   * normalized code, never by the value. `INCR`ed before the code is looked
+   * up; a count given back goes to the window that took it, never to the
+   * next one.
+   */
+  DEVICE_ENTRY_COUNT: (
+    realmId: string,
+    bucket: 'address' | 'session' | 'account' | 'code',
+    valueHash: string,
+    window: number
+  ) => `device-entry:${realmId}:${bucket}:${valueHash}:${window}`,
+  /**
    * The polling window of a device authorization (RFC 8628 §3.5, #659): set
    * with `SET NX PX` for the current interval by each token request let
    * through, so one that comes sooner finds it and is a `slow_down`.

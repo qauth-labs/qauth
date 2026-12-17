@@ -336,17 +336,20 @@ verifier, and by the wire suite. The container-backed suite
 proves the same behaviour end to end, but integration suites are not in the
 reports the gate reads.
 
-## Scope of increment 9 — the device authorization grant (#659)
+## Scope of increment 9 — the device authorization grant (#659, #660)
 
 Registered, unsealed: **RFC 8628**. The rows cover the device's side of the
 grant: what the device authorization endpoint does with the parameters it is
 sent (§3.1), the members of its response (§3.2), the polling interval a
 `slow_down` lengthens (§3.5), the discovery member (§4) and the device code's
-entropy (§5.2). The person's side, the code-entry page at `{issuer}/device`, is
-#660's; the rows for §3.3, §5.1 and §5.4 come with it.
+entropy (§5.2). The person's side came with #660: the code entry at
+`{issuer}/device` (§3.3), the user code shown for comparison after
+`verification_uri_complete` (§3.3.1), the hard stops on user code entry (§5.1)
+and the confirmation and device details of the remote-phishing controls
+(§5.4).
 
-The rows are proven by the unit tests of the device authorization store and of
-discovery, and by the wire suite. The container-backed suite
+The rows are proven by the unit tests of the device authorization store, of
+the code entry and of discovery, and by the wire suite. The container-backed suite
 (`apps/auth-server/src/app/device-grant.integration.test.ts`) proves the grant
-end to end, a replayed device code included, but integration suites are not in
+end to end, a replayed device code and the code entry's controls included, but integration suites are not in
 the reports the gate reads.

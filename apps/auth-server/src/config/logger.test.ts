@@ -445,7 +445,7 @@ describe('percentEncodingTolerantPattern', () => {
 });
 
 describe('redactLoggedUrl', () => {
-  it('lists the bearer values that ride in a query string, login_hint (#628), the end-session hints (#675) and the mailed pass (#637)', () => {
+  it('lists the bearer values that ride in a query string, login_hint (#628), the end-session hints (#675), the mailed pass (#637) and the user code of verification_uri_complete (#660)', () => {
     expect(LOG_REDACTED_QUERY_PARAMETERS).toEqual([
       'code',
       'id_token',
@@ -457,6 +457,7 @@ describe('redactLoggedUrl', () => {
       'logout_hint',
       'pass',
       'auth_session',
+      'user_code',
     ]);
   });
 
@@ -540,7 +541,7 @@ describe('redactLoggedUrl', () => {
       `/upstream/oidc_corp/callback?state=xyz&%63ode=${LOG_REDACT_CENSOR}`
     );
     expect(redactLoggedUrl('/device?user_code=WDJB-MJHT&code_challenge=abc')).toBe(
-      '/device?user_code=WDJB-MJHT&code_challenge=abc'
+      `/device?user_code=${LOG_REDACT_CENSOR}&code_challenge=abc`
     );
   });
 

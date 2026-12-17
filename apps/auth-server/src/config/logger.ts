@@ -165,6 +165,10 @@ export const LOG_REDACTED_QUERY_PARAMETERS = [
   // form body alone (ADR-017 Decision 6), and the endpoint never reads it
   // from a URL, but a client that puts it there does not get it logged.
   'auth_session',
+  // The user code `verification_uri_complete` carries to the device
+  // code-entry page (#660): until it expires or is used, whoever holds it
+  // can approve the device's request as themselves, or be phished with it.
+  'user_code',
 ] as const;
 
 /**

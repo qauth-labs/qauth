@@ -774,9 +774,14 @@ password with: a TV, a console, a CLI on a remote host. The device shows the
 person a short code; the person enters it on their phone or computer, signs in
 and approves; the device polls the token endpoint until they have.
 
-> **The approving side ships with #660.** The code-entry page at
-> `{issuer}/device` is not built yet, so a device authorization can be started
-> and polled, but not approved.
+> **The ceremony app's screens come with #661.** The auth server runs the
+> code entry at `{issuer}/device` through the Interaction API's `device_code`
+> and `device_confirm` steps, on the ceremony page `/ui/interaction/{id}`,
+> whatever `INTERACTION_UI_ENABLED` says: a deployment needs a ceremony app
+> that serves that page, as the reference proxy routes it. The bundled
+> ceremony app has no screens for these steps yet and shows its error page
+> there; a ceremony app of your own that renders both can approve device
+> authorizations now.
 
 The client needs the `urn:ietf:params:oauth:grant-type:device_code` grant: an
 operator sets it through the admin API, a developer in the developer portal.
@@ -811,6 +816,42 @@ Show `user_code` and `verification_uri` (or a QR code of
 entered. Both codes expire after `expires_in` seconds (`DEVICE_CODE_LIFETIME`),
 and QAuth stores them only as hashes, with the address and user agent of the
 request, which the code-entry page shows the person.
+
+**The person's side.** At `verification_uri` the person signs in first, if
+the browser has no session, and then enters the code on the `device_code`
+step. An unknown, an expired and a used code get the same
+`invalid_user_code`. Entering codes has hard stops, each counted over 15
+minutes: 5 entries of one code, and 10 failed entries from one browser
+session, 20 from one account or 20 from one address (an IPv6 address by its
+/64); past one, every entry is refused with `429` and `Retry-After` until its
+window ends, the right code included. A
+`verification_uri_complete` link moves the code into the interaction: the
+redirect from `{issuer}/device` carries the interaction id alone, never the
+code.
+
+Either way the person then confirms on the `device_confirm` step, which is
+always asked: it shows the code to compare with the device, when the device
+asked, its user agent and, when the operator gives QAuth an offline IP
+database (`DEVICE_LOCATION_DB_PATH`, `DEVICE_NETWORK_DB_PATH`), the
+approximate location and network of its address, looked up on the server
+with no outside call. Without a database the location is unknown. The
+consent step follows, every time, even for a client that may skip consent
+elsewhere or that the person approved before. An approval or a denial uses
+the code up: the device gets its tokens, or `access_denied`, at its next
+poll, and the code cannot be entered again. A cancel decides nothing, and the
+code works until it expires. The browser ends on `{issuer}/device/status`, or
+on the realm's ceremony error page with `code=device_finished`.
+
+QAuth needs no particular database. DB-IP's free
+[IP to City Lite](https://db-ip.com/db/download/ip-to-city-lite) (or IP to
+Country Lite) and [IP to ASN Lite](https://db-ip.com/db/download/ip-to-asn-lite)
+databases, in MMDB format, are licensed under
+[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), which asks a
+deployment that uses them to credit DB-IP, for example with "IP Geolocation by
+DB-IP" and a link to `https://db-ip.com`. They are updated monthly. QAuth reads
+a file the first time a confirmation needs it and keeps it for the life of
+the process, so restart the auth server after replacing one; a file it cannot
+read is logged and left out.
 
 **2. Poll the token endpoint** no faster than every `interval` seconds:
 

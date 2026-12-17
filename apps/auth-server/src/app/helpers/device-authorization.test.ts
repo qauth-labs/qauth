@@ -7,6 +7,7 @@ import {
 } from '../../testing/interaction-redis';
 import { REDIS_KEYS } from '../constants';
 import {
+  claimDeviceDecision,
   decideDeviceAuthorization,
   DEFAULT_DEVICE_CODE_LIFETIME_SECONDS,
   DEFAULT_DEVICE_CODE_POLL_INTERVAL_SECONDS,
@@ -25,7 +26,9 @@ import {
   pollDeviceAuthorization,
   readDeviceDecision,
   readDeviceRedemption,
+  recordDeviceDecision,
   redeemDeviceAuthorization,
+  releaseDeviceDecision,
   spendDeviceAuthorization,
   startDeviceAuthorization,
   USER_CODE_ALPHABET,
@@ -237,6 +240,150 @@ describe('decideDeviceAuthorization', () => {
       'expired'
     );
     expect(await readDeviceDecision(redis, REALM, codeHash)).toBeUndefined();
+  });
+});
+
+describe('claimDeviceDecision', () => {
+  it('lets one answer hold the decision, and shows the device none until it is published', async () => {
+    const started = await start();
+    const codeHash = deviceCodeHash(started.deviceCode);
+
+    expect(await claimDeviceDecision(redis, REALM, codeHash)).toBe('claimed');
+    expect(await claimDeviceDecision(redis, REALM, codeHash)).toBe('already_decided');
+    // Held, not decided: the device still waits, and the code still names it.
+    expect(await readDeviceDecision(redis, REALM, codeHash)).toBeUndefined();
+    expect(await findDeviceAuthorizationByUserCode(redis, REALM, started.userCode)).toBeDefined();
+
+    expect(await decideDeviceAuthorization(redis, REALM, codeHash, { kind: 'denied' })).toBe(
+      'decided'
+    );
+    expect(await readDeviceDecision(redis, REALM, codeHash)).toEqual({
+      kind: 'denied',
+      decidedAt: T0,
+    });
+    expect(await claimDeviceDecision(redis, REALM, codeHash)).toBe('already_decided');
+  });
+
+  it('may be claimed again once a claim whose writes failed is given back', async () => {
+    const started = await start();
+    const codeHash = deviceCodeHash(started.deviceCode);
+
+    expect(await claimDeviceDecision(redis, REALM, codeHash)).toBe('claimed');
+    await releaseDeviceDecision(redis, REALM, codeHash);
+    expect(await readDeviceDecision(redis, REALM, codeHash)).toBeUndefined();
+    expect(await claimDeviceDecision(redis, REALM, codeHash)).toBe('claimed');
+  });
+
+  it('claims nothing once the codes expired', async () => {
+    const started = await start();
+    const codeHash = deviceCodeHash(started.deviceCode);
+    vi.setSystemTime(T0 + 300_000);
+    expect(await claimDeviceDecision(redis, REALM, codeHash)).toBe('expired');
+  });
+});
+
+describe('recordDeviceDecision', () => {
+  it('publishes the decision only once its records are written', async () => {
+    const started = await start();
+    const codeHash = deviceCodeHash(started.deviceCode);
+    const seenWhileWriting: unknown[] = [];
+
+    expect(
+      await recordDeviceDecision(
+        redis,
+        REALM,
+        codeHash,
+        async () => {
+          seenWhileWriting.push(await readDeviceDecision(redis, REALM, codeHash));
+        },
+        { kind: 'approved', approval: APPROVAL }
+      )
+    ).toBe('decided');
+    expect(seenWhileWriting).toEqual([undefined]);
+    expect(await readDeviceDecision(redis, REALM, codeHash)).toEqual({
+      kind: 'approved',
+      decidedAt: T0,
+      approval: APPROVAL,
+    });
+  });
+
+  it('publishes nothing when its records fail, and lets another answer decide', async () => {
+    const started = await start();
+    const codeHash = deviceCodeHash(started.deviceCode);
+
+    await expect(
+      recordDeviceDecision(
+        redis,
+        REALM,
+        codeHash,
+        async () => {
+          throw new Error('the database is down');
+        },
+        { kind: 'approved', approval: APPROVAL }
+      )
+    ).rejects.toThrow('the database is down');
+    expect(await readDeviceDecision(redis, REALM, codeHash)).toBeUndefined();
+    expect(await findDeviceAuthorizationByUserCode(redis, REALM, started.userCode)).toBeDefined();
+
+    expect(
+      await recordDeviceDecision(redis, REALM, codeHash, async () => undefined, { kind: 'denied' })
+    ).toBe('decided');
+  });
+
+  it('lets one of two answers at once write and decide, and the other write nothing', async () => {
+    const started = await start();
+    const codeHash = deviceCodeHash(started.deviceCode);
+    const writes: string[] = [];
+
+    const outcomes = await Promise.all(
+      (['approved', 'denied'] as const).map((kind) =>
+        recordDeviceDecision(
+          redis,
+          REALM,
+          codeHash,
+          async () => {
+            writes.push(kind);
+          },
+          kind === 'approved' ? { kind, approval: APPROVAL } : { kind }
+        )
+      )
+    );
+    expect([...outcomes].sort()).toEqual(['already_decided', 'decided']);
+    expect(writes).toHaveLength(1);
+    expect((await readDeviceDecision(redis, REALM, codeHash))?.kind).toBe(writes[0]);
+  });
+
+  it('publishes a decision claimed in time, even when the codes expire while it is written', async () => {
+    const started = await start();
+    const codeHash = deviceCodeHash(started.deviceCode);
+
+    expect(
+      await recordDeviceDecision(
+        redis,
+        REALM,
+        codeHash,
+        async () => {
+          vi.setSystemTime(T0 + 300_000);
+        },
+        { kind: 'denied' }
+      )
+    ).toBe('decided');
+    expect(await readDeviceDecision(redis, REALM, codeHash)).toEqual({
+      kind: 'denied',
+      decidedAt: T0,
+    });
+  });
+
+  it('writes nothing once the codes expired', async () => {
+    const started = await start();
+    const codeHash = deviceCodeHash(started.deviceCode);
+    const write = vi.fn(async () => undefined);
+    vi.setSystemTime(T0 + 300_000);
+
+    expect(await recordDeviceDecision(redis, REALM, codeHash, write, { kind: 'denied' })).toBe(
+      'expired'
+    );
+    expect(write).not.toHaveBeenCalled();
   });
 });
 

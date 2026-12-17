@@ -324,6 +324,117 @@
         }
       }
     },
+    "/device/status": {
+      "get": {
+        "tags": [
+          "UI"
+        ],
+        "description": "The page a device code entry ends on when the realm names no ceremony error page: result=approved (return to the device, which signs in at its next poll), denied (the device gets access_denied), cancelled (nothing was decided; the code works until it expires), expired (the code expired or was used) or refused (the client may no longer be approved). Any other value reads as expired. A realm that names its ceremony app’s error page (its ceremonyApp.errorPage policy) gets 303 to that page instead, with code=device_finished and result.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "in": "query",
+            "name": "result",
+            "required": false,
+            "description": "How the code entry ended: approved, denied, cancelled, expired, refused."
+          }
+        ],
+        "x-qauth-stability": "stable",
+        "responses": {
+          "200": {
+            "description": "Default Response"
+          },
+          "421": {
+            "description": "Misdirected Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too Many Requests",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/device": {
+      "get": {
+        "tags": [
+          "UI"
+        ],
+        "description": "The verification URI of the device authorization grant (RFC 8628 §3.3): where the person enters the user code a device shows. A signed-in browser gets 303 to the ceremony page of a new interaction at the device_code step; with the user_code of verification_uri_complete, at the device_confirm step when it names a pending device authorization, which is always asked. A signed-out browser gets 303 to the ceremony page of a sign-in that carries the code entry. The redirect carries the interaction id alone, never the user code, and sets the flow cookie.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "maxLength": 64
+            },
+            "in": "query",
+            "name": "user_code",
+            "required": false,
+            "description": "The user code `verification_uri_complete` carries, as `XXXX-XXXX`."
+          }
+        ],
+        "x-qauth-stability": "stable",
+        "responses": {
+          "200": {
+            "description": "Default Response"
+          },
+          "421": {
+            "description": "Misdirected Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too Many Requests",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/health": {
       "get": {
         "tags": [

@@ -79,8 +79,45 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   response type for such a client.
   Discovery lists `device_authorization_endpoint` and the grant. Migration
   `0108` adds the grant to the `grant_type` type. The code-entry page that
-  approves a device authorization is [#660]: until it ships, none can be
-  approved.
+  approves a device authorization is the next entry ([#660]).
+- **The device code entry at `{issuer}/device`, with the device-code phishing
+  controls** ([#660], RFC 8628 §3.3, §5.4, ADR-020 §3). The verification URI
+  starts an Interaction API interaction and answers `303` to its ceremony page
+  with the interaction id alone: the `user_code` of `verification_uri_complete`
+  moves into the interaction and is never in a ceremony URL, and the page
+  sends no `Referer`; `user_code` joins the logger's redacted query
+  parameters. A browser with no session signs in first, carrying the code.
+  The new steps are `device_code`, where an unknown, an expired and a used
+  code get the same `invalid_user_code`, and `device_confirm`, always asked,
+  after `verification_uri_complete` too: it shows the code to compare with the
+  device, when the device asked, its user agent, and the approximate location
+  and network of its address, read from offline MaxMind DB files the operator
+  names (`DEVICE_LOCATION_DB_PATH`, `DEVICE_NETWORK_DB_PATH`, unset by
+  default) with no call to an outside service; without them the location is
+  unknown. DB-IP's IP to City Lite and IP to ASN Lite, under CC BY 4.0 with a
+  credit to DB-IP, are the databases documented and tested against. The
+  consent step follows every time, even for a client that may skip consent
+  elsewhere. Code entry has hard stops over 15 minutes: 5 entries of one code,
+  and 10 failed entries per browser session, 20 per account and 20 per address
+  (an IPv6 address by its /64), refused with `429` and `Retry-After`; each
+  entry is counted before the code is looked up, so entries sent at once
+  cannot pass a limit together. An approval or a denial uses the code once and
+  unblocks the polling device; a cancel decides nothing. Every outcome is
+  audited: `consent.granted` or `consent.denied` for a decision, with
+  `step_up.required` and `step_up.elevated` as at the authorization endpoint,
+  `authorization.failed` for a refusal (reasons such as `user_code_invalid`,
+  `user_code_entry_throttled`, `device_authorization_ended`,
+  `device_client_unusable` and `consent_scope_mismatch`), and
+  `interaction.cancelled` for a cancel. A decision is published to the polling
+  device only once its events, and for an approval the remembered grant, are
+  committed, so a device never acts on a decision whose records are missing.
+  The browser ends on `GET /device/status`, or on the realm's ceremony error
+  page with the new code `device_finished`; the interaction events carry the new
+  purpose `device`. The code entry runs on a ceremony app that serves
+  `/ui/interaction/{id}`, as the reference proxy routes it, whatever
+  `INTERACTION_UI_ENABLED` says; the bundled ceremony app's screens for both
+  steps are [#661]. The distributed reference deployment's proxy sends
+  `/device` and `/device/status` to the web nodes.
 - **Developer tokens for scripts through an operator-listed CLI client**
   ([#656], ADR-017 Decision 12). `POST /auth/login` is removed before 1.0, so
   scripts get a supported way first: a public client on the code flow with

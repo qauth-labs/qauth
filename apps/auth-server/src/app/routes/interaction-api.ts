@@ -65,6 +65,14 @@ import {
 } from '../helpers/authorization-interaction';
 import { createBackgroundTasks } from '../helpers/background-tasks';
 import {
+  cancelDeviceInteraction,
+  decideDeviceAnswer,
+  type DeviceAnswer,
+  type DeviceOutcome,
+  type DeviceSignIn,
+  finishDeviceInteraction,
+} from '../helpers/device-entry';
+import {
   cancelLogout,
   finishLogout,
   LOGOUT_CONFIRM_STEP,
@@ -759,6 +767,8 @@ async function decideAnswer(
     ) => void;
     /** The answer chose an account at the account chooser (#657): nobody signs in. */
     readonly accountChoice: () => void;
+    /** What a device code entry's answer asks for next (#660). */
+    readonly device: (outcome: DeviceOutcome) => void;
   },
   catalog: UpstreamProviderCatalog,
   setup: AccountSetupDependencies
@@ -796,6 +806,23 @@ async function decideAnswer(
       read.answer as ApprovalAnswer,
       answered.approval
     );
+  }
+  if (state.purpose === 'device') {
+    // The device code entry (#660) runs no engine round: its steps find the
+    // device authorization a user code names, confirm the device and consent,
+    // for the browser's session; nobody signs in.
+    const read = readAnswer(state.step, answer).answer as Record<string, unknown>;
+    const given: DeviceAnswer =
+      state.step.name === CONSENT_STEP
+        ? {
+            step: 'consent',
+            decision: read['decision'] as 'allow' | 'deny',
+            remember: read['remember'] === true,
+          }
+        : 'user_code' in read
+          ? { step: 'device_code', userCode: read['user_code'] as string }
+          : { step: 'device_confirm', decision: read['decision'] as 'confirm' | 'deny' };
+    return decideDeviceAnswer(request, reply, state, given, answered.device);
   }
   if (state.purpose === 'logout') return decideLogout(state, answer, answered.logout);
   if (state.step.name === CONSENT_STEP) return decideConsent(state, answer, answered.consent);
@@ -927,6 +954,16 @@ export default async function (fastify: FastifyInstance) {
   // page starts it. Its engines' mail registers a hook, so its tasks are
   // made here.
   const ceremonies = accountCeremonies(fastify, createBackgroundTasks(fastify));
+  // The sign-in a device code entry needs again (#660): its session ended
+  // meanwhile, or is too old for what the consent grants. It carries the code
+  // entry, which starts over once it finishes.
+  const deviceSignIn: DeviceSignIn = (request, reply, entry) =>
+    ceremonies.start(request, reply, {
+      intent: 'sign_in',
+      returnTo: '/ui/account',
+      device: entry.userCode === undefined ? {} : { userCode: entry.userCode },
+      ...(entry.secrets === undefined ? {} : { secrets: entry.secrets }),
+    });
   // A reset through a link (#1388) writes through the engines' reset.
   const setup: AccountSetupDependencies = {
     passwords: serverPasswordPorts(fastify),
@@ -1145,6 +1182,7 @@ export default async function (fastify: FastifyInstance) {
       let approval: Exclude<ApprovalResult, 'cancelled'> | undefined;
       let accountSetup: Exclude<AccountSetupResult, { readonly kind: 'cancelled' }> | undefined;
       let accountChosen = false;
+      let device: DeviceOutcome | undefined;
       let signedInMethod: SignedInMethod = 'password';
       let target: InteractionAnswerTarget = {
         id: interactionIdOf(request),
@@ -1205,6 +1243,9 @@ export default async function (fastify: FastifyInstance) {
               },
               accountChoice: () => {
                 accountChosen = true;
+              },
+              device: (outcome) => {
+                device = outcome;
               },
             },
             catalog,
@@ -1268,6 +1309,22 @@ export default async function (fastify: FastifyInstance) {
             if (approval === undefined) throw new Error('an approval finished without a result');
             return respond(request, reply, parsed.encoding, {
               location: approvalEndUrl(fastify, request, approval),
+            });
+          }
+          if (result.purpose === 'device') {
+            // A step of the device code entry finished its interaction (#660):
+            // the next step's interaction, or the page the entry ends on.
+            if (device === undefined)
+              throw new Error('a device code entry finished without an outcome');
+            return respond(request, reply, parsed.encoding, {
+              location: await finishDeviceInteraction(
+                fastify,
+                request,
+                reply,
+                result,
+                device,
+                deviceSignIn
+              ),
             });
           }
           if (result.purpose === 'logout') {
@@ -1398,10 +1455,13 @@ export default async function (fastify: FastifyInstance) {
                 : result.purpose === 'approval'
                   ? // Nothing was decided: the approval stays pending until it expires (#617).
                     approvalEndUrl(fastify, request, 'cancelled')
-                  : result.purpose === 'account_setup'
-                    ? // Nothing was stored, and the set-up link works until it expires (#1388).
-                      accountSetupEndUrl(request)
-                    : await cancelAuthorization(fastify, request, result.request),
+                  : result.purpose === 'device'
+                    ? // Nothing was decided: the user code works until it expires (#660).
+                      cancelDeviceInteraction(fastify, request)
+                    : result.purpose === 'account_setup'
+                      ? // Nothing was stored, and the set-up link works until it expires (#1388).
+                        accountSetupEndUrl(request)
+                      : await cancelAuthorization(fastify, request, result.request),
       });
     }
   );

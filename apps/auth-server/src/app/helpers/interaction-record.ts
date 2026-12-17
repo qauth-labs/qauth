@@ -483,10 +483,34 @@ export const ACCOUNT_RETURN_PATHS = ['/ui/account', '/ui/account/password'] as c
 
 export type AccountReturnPath = (typeof ACCOUNT_RETURN_PATHS)[number];
 
+/**
+ * A user code as the device authorization store normalizes it (#659): eight
+ * characters of its alphabet, without the dash. The alphabet is the store's
+ * (`helpers/device-authorization.ts`); a code outside it names nothing.
+ */
+const deviceUserCodeSchema = z.string().regex(/^[BCDFGHJKLMNPQRSTVWXZ]{8}$/);
+
+/**
+ * The code entry a sign-in on the way to the device code-entry page carries
+ * (#660): the browser opened `{issuer}/device` signed out, and is sent through
+ * the sign-in first. `userCode`: the user code `verification_uri_complete`
+ * brought, normalized, held here so that no ceremony URL carries it.
+ */
+export const accountDeviceEntrySchema = z.strictObject({
+  userCode: deviceUserCodeSchema.optional(),
+});
+
 /** What an `account` interaction holds (#844): its intent and the page it returns to. */
 export const accountRequestSchema = z.strictObject({
   intent: z.enum(ACCOUNT_INTENTS),
   returnTo: z.enum(ACCOUNT_RETURN_PATHS),
+  /**
+   * A sign-in the device code-entry page sent the browser through (#660):
+   * once it finishes, the code entry starts for the account it signed in,
+   * instead of the account page; a cancel ends the code entry. Absent for
+   * every interaction of the account page itself.
+   */
+  device: accountDeviceEntrySchema.optional(),
 });
 
 export type AccountRequest = z.infer<typeof accountRequestSchema>;
@@ -641,6 +665,48 @@ const approvalRecordSchema = z.strictObject({
   request: approvalRequestSchema,
 });
 
+/**
+ * What a `device` interaction holds (#660; RFC 8628 §3.3, ADR-020 §3): the
+ * code entry of the device authorization grant, for a signed-in browser.
+ *
+ * - `entry`: the `device_code` step, before a user code named an
+ *   authorization.
+ * - `found`: the device authorization a user code named, by its device code's
+ *   hash, under which every key of it is held, and its id, so a record
+ *   written again under the same hash is not taken for it; the client it
+ *   names; and the user code itself, normalized, which the `device_confirm`
+ *   step shows so the person can compare it with the device. The user code
+ *   lives as long as the authorization (5 minutes by default), and the
+ *   interaction never outlives it.
+ */
+export const deviceRequestSchema = z.discriminatedUnion('phase', [
+  z.strictObject({ phase: z.literal('entry') }),
+  z.strictObject({
+    phase: z.literal('found'),
+    client_id: z.string().min(1).max(2048),
+    userCode: deviceUserCodeSchema,
+    codeHash: z.string().regex(/^[0-9a-f]{64}$/),
+    authorizationId: z.uuid(),
+  }),
+]);
+
+export type DeviceRequest = z.infer<typeof deviceRequestSchema>;
+
+/**
+ * An interaction the device code-entry page started (#660): the code entry,
+ * the explicit confirmation of the device, then the consent, each in an
+ * interaction of its own, for the browser session the transaction holds.
+ * Nobody signs in within it: a browser that is signed out signs in first, in
+ * an `account` interaction. The record format is the same version: a server
+ * from before it reads a `device` record as absent, as any record it cannot
+ * parse.
+ */
+const deviceRecordSchema = z.strictObject({
+  ...recordFields,
+  purpose: z.literal('device'),
+  request: deviceRequestSchema,
+});
+
 export const interactionRecordSchema = z.discriminatedUnion('purpose', [
   authorizationRecordSchema,
   logoutRecordSchema,
@@ -649,6 +715,7 @@ export const interactionRecordSchema = z.discriminatedUnion('purpose', [
   adminEnrolmentRecordSchema,
   accountSetupRecordSchema,
   approvalRecordSchema,
+  deviceRecordSchema,
 ]);
 
 export type InteractionRecord = z.infer<typeof interactionRecordSchema>;
@@ -683,6 +750,9 @@ export type AccountSetupInteractionRecord = Extract<
 /** A record of an approval's interaction (#617). */
 export type ApprovalInteractionRecord = Extract<InteractionRecord, { purpose: 'approval' }>;
 
+/** A record of a device code entry's interaction (#660). */
+export type DeviceInteractionRecord = Extract<InteractionRecord, { purpose: 'device' }>;
+
 /** A record an answer, a cancel or a user switch may act on: not a mailed pass's (#637). */
 export type AnswerableInteractionRecord = Exclude<InteractionRecord, MailedPassInteractionRecord>;
 
@@ -694,13 +764,15 @@ type RequestHolder = {
     | AccountRequest
     | AdminEnrolmentRequest
     | AccountSetupRequest
-    | ApprovalRequest;
+    | ApprovalRequest
+    | DeviceRequest;
 };
 
 /**
  * The client the record's request names, if any: a mailed pass's, an account
  * page's, an admin enrolment's, an account set-up's and an approval's name
- * none.
+ * none, nor does a device code entry before a user code named its
+ * authorization (#660).
  */
 export function requestClientIdOf(record: RequestHolder): string | undefined {
   return 'client_id' in record.request ? record.request.client_id : undefined;
