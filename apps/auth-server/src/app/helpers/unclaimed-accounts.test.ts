@@ -1,6 +1,15 @@
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { describe, expect, it, vi } from 'vitest';
 
+import { createMemoryInteractionRedis } from '../../testing/interaction-redis';
+import { REDIS_KEYS } from '../constants';
+import {
+  attachAuthSessionUser,
+  type AuthSessionState,
+  bindAuthSession,
+  startAuthSession,
+  takeAuthSession,
+} from './auth-session';
 import { createServerUnclaimedAccounts, UNCLAIMED_END_SESSION_REASON } from './unclaimed-accounts';
 
 /**
@@ -25,7 +34,15 @@ const INPUT = {
   flow: 'reset' as const,
 };
 
-function harness(options: { locks?: boolean; successor?: string | null; request?: boolean } = {}) {
+function harness(
+  options: {
+    locks?: boolean;
+    successor?: string | null;
+    request?: boolean;
+    redis?: object;
+    roundAuthSession?: string;
+  } = {}
+) {
   const repositories = {
     users: {
       lockUnclaimed: vi.fn(async () => options.locks ?? true),
@@ -41,7 +58,12 @@ function harness(options: { locks?: boolean; successor?: string | null; request?
     },
     events: { emit: vi.fn(async () => 'event-id'), emitInOwnTransaction: vi.fn() },
   };
-  const redis = { del: vi.fn(async () => 1) };
+  const redis = options.redis ?? {
+    del: vi.fn(async () => 1),
+    // The ended account's auth_session index (#647): empty.
+    zrangebyscore: vi.fn(async () => []),
+    zremrangebyscore: vi.fn(async () => 0),
+  };
   const log = { error: vi.fn() };
   const fastify = {
     repositories,
@@ -60,8 +82,15 @@ function harness(options: { locks?: boolean; successor?: string | null; request?
   const accounts = createServerUnclaimedAccounts(fastify, {
     requestOf: () => (options.request === false ? undefined : request),
     clearPasswordFailures,
+    roundAuthSession: () => options.roundAuthSession,
   });
-  return { accounts, repositories, redis, log, clearPasswordFailures };
+  return {
+    accounts,
+    repositories,
+    redis: redis as { del: ReturnType<typeof vi.fn> },
+    log,
+    clearPasswordFailures,
+  };
 }
 
 /** The events written, by type, each with what the store took. */
@@ -127,6 +156,39 @@ describe('createServerUnclaimedAccounts (#641)', () => {
     expect(redis.del).toHaveBeenCalledTimes(1);
     expect(String(redis.del.mock.calls[0]?.[0 as never])).toContain(SESSION);
     expect(clearPasswordFailures).toHaveBeenCalledWith(REALM, ADDRESS);
+  });
+
+  it('ends every live auth_session of the ended account but the round’s own (#647)', async () => {
+    const memory = createMemoryInteractionRedis({ del: vi.fn(async () => 1) });
+    const redis = memory as unknown as FastifyInstance['redis'];
+    /** A live transaction of the ended account, past its first round. */
+    const live = async (): Promise<AuthSessionState> => {
+      const { handle } = await startAuthSession(redis, {
+        realmId: REALM,
+        clientId: 'notes-backend',
+        endUserIp: '198.51.100.23',
+        ttlSeconds: 600,
+      });
+      const round = await takeAuthSession(
+        redis,
+        { realmId: REALM, clientId: 'notes-backend', handle, endUserIp: '198.51.100.23' },
+        { warn: vi.fn() } as never
+      );
+      if (!round.taken) throw new Error('expected the handle to be taken');
+      const attached = (await attachAuthSessionUser(redis, round.state, USER)) as AuthSessionState;
+      await bindAuthSession(redis, attached);
+      return attached;
+    };
+    const other = await live();
+    const own = await live();
+    const { accounts } = harness({ redis: memory, roundAuthSession: own.transactionId });
+
+    await accounts.end(INPUT);
+
+    const isLive = async (state: AuthSessionState) =>
+      (await memory.get(REDIS_KEYS.AUTH_SESSION_TRANSACTION(REALM, state.transactionId))) !== null;
+    expect(await isLive(other)).toBe(false);
+    expect(await isLive(own)).toBe(true);
   });
 
   it('keeps the end when a step after the commit fails, and logs it', async () => {

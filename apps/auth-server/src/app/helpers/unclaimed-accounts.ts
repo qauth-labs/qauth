@@ -4,6 +4,7 @@ import {
 } from '@qauth-labs/fastify-plugin-sign-in-engine';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 
+import { endUserAuthSessions } from './auth-session';
 import { EVENT_CLIENT_ID_MAX_LENGTH } from './interaction-record';
 import { deleteSessionSideRecord } from './session-side-record';
 import { emitUserEvent, type EventTransaction } from './user-events';
@@ -31,8 +32,10 @@ import { emitUserEvent, type EventTransaction } from './user-events';
  *    which names the ended account and `successor`, the id the owner's new
  *    account takes: the one record of both, which are never linked.
  *
- * After the commit the sessions' side records are dropped and the address's
- * password failures cleared, so the new account starts with none. A session
+ * After the commit the sessions' side records are dropped, every live
+ * `auth_session` transaction of the ended account ends but the round's own
+ * (#647), and the address's password failures are cleared, so the new
+ * account starts with none. A session
  * still cached is ended at its next use: its account is gone
  * (`keepUsableSession`).
  *
@@ -57,6 +60,11 @@ export interface ServerUnclaimedAccountOptions {
   readonly requestOf: () => FastifyRequest | undefined;
   /** Clear the password failures of the address in the realm (the failure ladder's). */
   readonly clearPasswordFailures: (realmId: string, identifier: string) => Promise<void>;
+  /**
+   * The `auth_session` transaction the ending round runs on, if any: it goes
+   * on as the new address's registration, so the end spares it (#647).
+   */
+  readonly roundAuthSession?: () => string | undefined;
 }
 
 /** The engine's {@link UnclaimedAccounts} over the process's repositories. */
@@ -124,7 +132,7 @@ export function createServerUnclaimedAccounts(
       },
       // Neither can undo the end, and neither may fail it: each failure is
       // logged. A side record expires with its session.
-      committed: async ({ realmId, identifier }, read) => {
+      committed: async ({ realmId, userId, identifier }, read) => {
         const after = async (step: string, work: () => Promise<unknown>) => {
           try {
             await work();
@@ -138,6 +146,11 @@ export function createServerUnclaimedAccounts(
         for (const sid of read.sessions) {
           await after('side_record', () => deleteSessionSideRecord(fastify, realmId, sid));
         }
+        await after('auth_sessions', () =>
+          endUserAuthSessions(fastify.redis, realmId, userId, {
+            except: options.roundAuthSession?.(),
+          })
+        );
         await after('failure_ladder', () => options.clearPasswordFailures(realmId, identifier));
       },
     }
