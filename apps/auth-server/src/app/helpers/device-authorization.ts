@@ -453,6 +453,41 @@ export async function releaseDeviceDecision(
   await redis.del(REDIS_KEYS.DEVICE_DECISION_CLAIM(realmId, codeHash));
 }
 
+/** A decision a person makes on a device authorization. */
+export type DeviceDecisionInput =
+  | { readonly kind: 'approved'; readonly approval: DeviceAuthorizationApproval }
+  | { readonly kind: 'denied' };
+
+/**
+ * Decide a device authorization for one answer (#660): claim the decision,
+ * run `write`, which stores the answer's records, and publish the decision
+ * only once `write` has finished, so the polling device never acts on a
+ * decision whose records are not stored. A `write` that throws gives the
+ * claim back and publishes nothing; an answer that finds the decision
+ * claimed or decided runs no `write`. The decision is published as of its
+ * claim: records written for a live authorization keep their decision even
+ * when the codes expire while they are written, and the device is answered
+ * `expired_token` all the same.
+ */
+export async function recordDeviceDecision(
+  redis: Redis,
+  realmId: string,
+  codeHash: string,
+  write: () => Promise<unknown>,
+  decision: DeviceDecisionInput,
+  now: number = Date.now()
+): Promise<DeviceDecisionOutcome> {
+  const claim = await claimDeviceDecision(redis, realmId, codeHash, now);
+  if (claim !== 'claimed') return claim;
+  try {
+    await write();
+  } catch (error) {
+    await releaseDeviceDecision(redis, realmId, codeHash);
+    throw error;
+  }
+  return decideDeviceAuthorization(redis, realmId, codeHash, decision, now);
+}
+
 /** What {@link decideDeviceAuthorization} did. */
 export type DeviceDecisionOutcome =
   /** The decision is recorded and the user code burned. */
@@ -468,15 +503,14 @@ export type DeviceDecisionOutcome =
  * cannot be typed again (ADR-020 §3, single use). The polling device learns
  * it at its next token request: tokens after an approval, `access_denied`
  * after a denial (RFC 8628 §3.5). An answer publishes it under its
- * {@link claimDeviceDecision} claim, once its records are committed.
+ * {@link claimDeviceDecision} claim, once its records are committed
+ * ({@link recordDeviceDecision}).
  */
 export async function decideDeviceAuthorization(
   redis: Redis,
   realmId: string,
   codeHash: string,
-  decision:
-    | { readonly kind: 'approved'; readonly approval: DeviceAuthorizationApproval }
-    | { readonly kind: 'denied' },
+  decision: DeviceDecisionInput,
   now: number = Date.now()
 ): Promise<DeviceDecisionOutcome> {
   const record = parseStored(

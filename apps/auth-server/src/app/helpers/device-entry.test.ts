@@ -418,14 +418,17 @@ describe('the hard stops of code entry (RFC 8628 §5.1)', () => {
         await enter(unknownCode(i), { ip: `192.0.2.${i}` })
       ).result;
     }
-    // A refused entry whose window ends between its count and its give-back.
-    const incr = redis.incr.bind(redis);
-    vi.mocked(redis.incr).mockImplementationOnce(async (key) => {
+    // A refused entry whose window ends after its last count, before its
+    // counts are given back.
+    const incr = vi.mocked(redis.incr).getMockImplementation();
+    if (incr === undefined) throw new Error('the in-memory Redis counts with incr');
+    vi.mocked(redis.incr).mockImplementation(async (key) => {
       const count = await incr(key);
-      vi.setSystemTime(windowStart(windowAt(T0) + 1));
+      if (String(key).includes(':code:')) vi.setSystemTime(windowStart(windowAt(T0) + 1));
       return count;
     });
     await expectThrottled(await enter(unknownCode(50), { ip: '192.0.2.50' }));
+    vi.mocked(redis.incr).mockImplementation(incr);
 
     // The next window allows its limit, and not one entry more.
     for (let i = 0; i < DEVICE_ENTRY_LIMITS.session; i++) {

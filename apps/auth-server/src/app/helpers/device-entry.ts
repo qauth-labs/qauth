@@ -29,15 +29,14 @@ import { isClientUsable } from './client-status';
 import { clientCredentialRefusal } from './client-validity';
 import { forcesLoginPrompt } from './consent';
 import {
-  claimDeviceDecision,
-  decideDeviceAuthorization,
   type DeviceAuthorizationRecord,
+  type DeviceDecisionInput,
   findDeviceAuthorizationByUserCode,
   findPendingDeviceAuthorization,
   formatUserCode,
   type FoundDeviceAuthorization,
   normalizeUserCode,
-  releaseDeviceDecision,
+  recordDeviceDecision,
   USER_CODE_LENGTH,
 } from './device-authorization';
 import { type DeviceAddressContext, deviceLocator } from './device-location';
@@ -124,9 +123,10 @@ export const DEVICE_RESULTS = ['approved', 'denied', 'cancelled', 'expired', 're
 export type DeviceResult = (typeof DEVICE_RESULTS)[number];
 
 /**
- * The window of every code entry limit, in seconds: longer than a user code
- * lives. Windows follow the clock, one after another from the epoch, so an
- * entry and the counts it gives back belong to one window.
+ * The window of every code entry limit, in seconds. Windows follow the
+ * clock, one after another from the epoch, so an entry and the counts it
+ * gives back belong to one window; a user code that lives across the end of
+ * one is counted in each.
  */
 export const DEVICE_ENTRY_WINDOW_SECONDS = 15 * 60;
 
@@ -663,22 +663,10 @@ export async function finishDeviceInteraction(
   // records are not stored, and of two answers only one writes them.
   const decide = async (
     write: () => Promise<unknown>,
-    decision: Parameters<typeof decideDeviceAuthorization>[3]
-  ): Promise<boolean> => {
-    if ((await claimDeviceDecision(fastify.redis, realm.id, held.codeHash)) !== 'claimed') {
-      return false;
-    }
-    try {
-      await write();
-    } catch (error) {
-      await releaseDeviceDecision(fastify.redis, realm.id, held.codeHash);
-      throw error;
-    }
-    return (
-      (await decideDeviceAuthorization(fastify.redis, realm.id, held.codeHash, decision)) ===
-      'decided'
-    );
-  };
+    decision: DeviceDecisionInput
+  ): Promise<boolean> =>
+    (await recordDeviceDecision(fastify.redis, realm.id, held.codeHash, write, decision)) ===
+    'decided';
 
   const deny = async (): Promise<string> => {
     const denied = await decide(
