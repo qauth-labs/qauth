@@ -218,10 +218,11 @@ with the new user and `409` for a registered address (breaking change, listed in
 
 Authenticate with email/password and receive tokens directly (first-party).
 
-:::caution[Legacy: removed before 1.0]
-QAuth offers no password-to-token route: `/auth/login` is removed in phase F1c of
-[ADR-017](/reference/records/adr/017-first-party-login/), before 1.0, with no freeze phase
-(Decision 12). Do not build on it. The developer portal signs in through `/oauth/authorize`, and a
+:::caution[Legacy: removal planned before 1.0]
+`/auth/login` still answers, but it is legacy: phase F1c of
+[ADR-017](/reference/records/adr/017-first-party-login/) removes it before 1.0, with no
+freeze phase (Decision 12), and QAuth keeps no password-to-token route after it. Do not
+build on it. The developer portal signs in through `/oauth/authorize`, and a
 script gets its developer token from the operator's CLI client
 ([Tokens for scripts and CI](#tokens-for-scripts-and-ci)).
 :::
