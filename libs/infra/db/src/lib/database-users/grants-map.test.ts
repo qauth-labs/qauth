@@ -65,11 +65,17 @@ describe('the grants map (#498)', () => {
     }
   });
 
-  it("lets the sign-in engine and the password changes delete a user's required actions, and admin only add (#635, #1107)", () => {
+  it("lets the sign-in engine and the password changes delete a user's required actions, and admin add and clear one (#635, #1107, #700)", () => {
     expect(TABLE_GRANTS['user_required_actions']).toEqual({
       web: ['SELECT', 'INSERT', 'DELETE'],
       api: ['SELECT', 'INSERT', 'DELETE'],
-      admin: ['SELECT', 'INSERT'],
+      admin: ['SELECT', 'INSERT', 'DELETE'],
+    });
+  });
+
+  it('gives the bulk required-action jobs to admin alone, which never deletes one (#700)', () => {
+    expect(TABLE_GRANTS['required_action_jobs']).toEqual({
+      admin: ['SELECT', 'INSERT', 'UPDATE'],
     });
   });
 

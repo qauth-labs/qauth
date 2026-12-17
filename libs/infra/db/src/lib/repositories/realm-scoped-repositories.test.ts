@@ -474,6 +474,22 @@ const CALLS: readonly RealmScopedCall[] = [
     'userRequiredActions.remove',
     (db) => createUserRequiredActionsRepository(db).remove(REALM_ID, ID, 'update_password'),
   ],
+  [
+    'userRequiredActions.findJob',
+    (db) => createUserRequiredActionsRepository(db).findJob(REALM_ID, OTHER_ID, ID),
+  ],
+  [
+    'userRequiredActions.findRunningJob',
+    (db) => createUserRequiredActionsRepository(db).findRunningJob(REALM_ID, OTHER_ID, 'setup_mfa'),
+  ],
+  [
+    'userRequiredActions.takeOverJob',
+    (db) => createUserRequiredActionsRepository(db).takeOverJob(REALM_ID, ID),
+  ],
+  [
+    'userRequiredActions.failJob',
+    (db) => createUserRequiredActionsRepository(db).failJob(REALM_ID, ID),
+  ],
   ['userRecoveryCodes.status', (db) => createUserRecoveryCodesRepository(db).status(REALM_ID, ID)],
   [
     'userRecoveryCodes.findUnused',

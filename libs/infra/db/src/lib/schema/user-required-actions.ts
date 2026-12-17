@@ -21,10 +21,14 @@ import { EPOCH_MS_NOW } from './sql-helpers';
  * - `update_password` — choose a new password. The sign-in engine acts on it
  *   (#635): the person signs in with the old password, then must set a new one
  *   before a session starts.
- * - `setup_mfa` — enrol a second factor (PRO-28). Stored by that work; the
- *   engine does not act on it yet.
- * - `setup_passkey` — register a passkey (PRO-29). As above.
- * - `complete_profile` — fill in missing profile attributes (PRO-29). As above.
+ * - `setup_mfa` — set up an authenticator app as a second factor (#700): the
+ *   engine asks for the set-up after every factor the sign-in needs, unless
+ *   the account holds a usable one or a passkey already.
+ * - `setup_passkey` — register a passkey (#700): the engine asks for one,
+ *   with no skip, unless the account holds one already.
+ * - `complete_profile` — fill in the fields the realm's profile schema
+ *   requires (ADR-020 fork E). The schema is #697's; until it exists, no
+ *   writer asks for this action and the engine does not act on it.
  */
 export const USER_REQUIRED_ACTIONS = [
   'update_password',
@@ -47,6 +51,16 @@ export const USER_REQUIRED_ACTION_SOURCES = ['admin', 'user_report'] as const;
 
 export type UserRequiredActionSource = (typeof USER_REQUIRED_ACTION_SOURCES)[number];
 
+/**
+ * The kind of actor that asked for a required action
+ * (`user_required_actions.requested_by_type`, #700), as an event names its
+ * actor (ADR-019 Decision 8): a person's admin account is a `user`, a service
+ * account (#522) the `client` it signs in with.
+ */
+export const REQUIRED_ACTION_REQUESTER_TYPES = ['user', 'client'] as const;
+
+export type RequiredActionRequesterType = (typeof REQUIRED_ACTION_REQUESTER_TYPES)[number];
+
 const inList = (values: readonly string[]) =>
   sql.raw(values.map((value) => `'${value}'`).join(', '));
 
@@ -59,7 +73,7 @@ const inList = (values: readonly string[]) =>
  *
  * Writing an action the user already owes keeps the first row: the unique
  * index `idx_user_required_actions_user_action_unique` makes it idempotent, so
- * `source` and `created_at` say who asked first, and when.
+ * `source`, `requested_by_*` and `created_at` say who asked first, and when.
  *
  * The user must belong to `realm_id` (`user_required_actions_user_realm_fk`,
  * as `sessions` does), so no writer can attach an action to another realm's
@@ -84,6 +98,21 @@ export const userRequiredActions = pgTable(
     action: varchar('action', { length: 32 }).$type<UserRequiredAction>().notNull(),
     /** Who asked for it. */
     source: varchar('source', { length: 16 }).$type<UserRequiredActionSource>().notNull(),
+    /**
+     * The kind of the admin who asked for it (#700): `user` or `client`. NULL
+     * for an action no admin asked for, and for one a release before #700
+     * wrote; set with `requested_by_id` or not at all
+     * (`user_required_actions_requester_pair`).
+     */
+    requestedByType: varchar('requested_by_type', {
+      length: 8,
+    }).$type<RequiredActionRequesterType>(),
+    /**
+     * The admin who asked for it (#700): its account's id, or its service
+     * account's `client_id`. Not a foreign key: the admin may be of the
+     * operator realm, and the row outlives the admin.
+     */
+    requestedById: varchar('requested_by_id', { length: 255 }),
     /** When the action was first asked for, in epoch ms. */
     createdAt: bigint('created_at', { mode: 'number' }).notNull().default(EPOCH_MS_NOW),
   },
@@ -105,6 +134,10 @@ export const userRequiredActions = pgTable(
     check(
       'user_required_actions_source_known',
       sql`${t.source} in (${inList(USER_REQUIRED_ACTION_SOURCES)})`
+    ),
+    check(
+      'user_required_actions_requester_pair',
+      sql`(${t.requestedByType} is null and ${t.requestedById} is null) or (${t.requestedByType} in (${inList(REQUIRED_ACTION_REQUESTER_TYPES)}) and ${t.requestedById} is not null)`
     ),
   ]
 );

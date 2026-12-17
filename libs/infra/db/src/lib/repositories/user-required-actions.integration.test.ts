@@ -14,7 +14,15 @@ import { requireDockerOrSkip } from '@qauth-labs/shared-testing';
 import { eq } from 'drizzle-orm';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
-import { realms, userRequiredActions, users } from '../schema';
+import {
+  adminGrants,
+  groupMembers,
+  groups,
+  realms,
+  requiredActionJobs,
+  userRequiredActions,
+  users,
+} from '../schema';
 import { type IntegrationDb, setupIntegrationDb } from './integration-setup';
 import {
   createUserRequiredActionsRepository,
@@ -65,8 +73,39 @@ describe('user required actions repository integration (real Postgres, #635)', (
 
     const pending = await repository.listForUser(realmId, userId);
     expect(pending).toEqual([
-      { action: 'update_password', source: 'admin', createdAt: expect.any(Number) },
+      {
+        action: 'update_password',
+        source: 'admin',
+        requestedBy: null,
+        createdAt: expect.any(Number),
+      },
     ]);
+  });
+
+  it('keeps the admin who asked (#700), and refuses half of who asked', async () => {
+    const { realmId, userId } = await seedUser('realm-requester');
+
+    await repository.add({
+      realmId,
+      userId,
+      action: 'setup_passkey',
+      source: 'admin',
+      requestedBy: { type: 'client', id: 'ops-robot' },
+    });
+
+    expect(await repository.listForUser(realmId, userId)).toEqual([
+      {
+        action: 'setup_passkey',
+        source: 'admin',
+        requestedBy: { type: 'client', id: 'ops-robot' },
+        createdAt: expect.any(Number),
+      },
+    ]);
+    await expect(
+      db()
+        .insert(userRequiredActions)
+        .values({ realmId, userId, action: 'setup_mfa', source: 'admin', requestedByType: 'user' })
+    ).rejects.toThrow();
   });
 
   it('keeps the first row when the same action is added again', async () => {
@@ -208,6 +247,163 @@ describe('user required actions repository integration (real Postgres, #635)', (
 
     await db().delete(realms).where(eq(realms.id, second.realmId));
     expect(await db().select().from(userRequiredActions)).toHaveLength(0);
+  });
+
+  describe('a bulk job over a group (#700)', () => {
+    const ADMIN = { type: 'user', id: '0190f5a8-7c3e-7d10-8a4b-3c2d1e0faaaa' } as const;
+
+    /** A realm with a group of `count` members, ids in insertion order. */
+    async function seedGroup(name: string, count: number) {
+      const [realm] = await db().insert(realms).values({ name }).returning({ id: realms.id });
+      const [group] = await db()
+        .insert(groups)
+        .values({ realmId: realm.id, name: 'staff' })
+        .returning({ id: groups.id });
+      const members = await db()
+        .insert(users)
+        .values(Array.from({ length: count }, () => ({ realmId: realm.id })))
+        .returning({ id: users.id });
+      if (members.length > 0) {
+        await db()
+          .insert(groupMembers)
+          .values(members.map(({ id }) => ({ realmId: realm.id, groupId: group.id, userId: id })));
+      }
+      return { realmId: realm.id, groupId: group.id, userIds: members.map(({ id }) => id) };
+    }
+
+    async function runToEnd(realmId: string, jobId: string, batchSize: number) {
+      for (;;) {
+        const job = await repository.runJobBatch(realmId, jobId, batchSize);
+        if (job === undefined || job.state !== 'running') return job;
+      }
+    }
+
+    it('writes the action for every member once, in batches, and counts each', async () => {
+      const { realmId, groupId, userIds } = await seedGroup('realm-bulk', 25);
+      // One member owes it already; one is a service account's; one is an admin.
+      await repository.add({ realmId, userId: userIds[0], action: 'setup_mfa', source: 'admin' });
+      await db().update(users).set({ isServiceAccount: true }).where(eq(users.id, userIds[1]));
+      await db()
+        .insert(adminGrants)
+        .values({ userId: userIds[2], builtInRole: 'viewer', targetRealmId: realmId });
+
+      const started = await repository.startJob({
+        realmId,
+        groupId,
+        action: 'setup_mfa',
+        requestedBy: ADMIN,
+        total: 25,
+      });
+      expect(started).toMatchObject({ state: 'running', total: 25, processed: 0 });
+
+      const done = await runToEnd(realmId, started.id, 10);
+
+      expect(done).toMatchObject({
+        state: 'completed',
+        total: 25,
+        processed: 25,
+        added: 22,
+        alreadyPending: 1,
+        skipped: 2,
+        finishedAt: expect.any(Number),
+      });
+      expect(await repository.listForUser(realmId, userIds[3])).toEqual([
+        {
+          action: 'setup_mfa',
+          source: 'admin',
+          requestedBy: ADMIN,
+          createdAt: expect.any(Number),
+        },
+      ]);
+      expect(await repository.listForUser(realmId, userIds[1])).toEqual([]);
+      expect(await repository.listForUser(realmId, userIds[2])).toEqual([]);
+
+      // Run again: nothing is written twice.
+      const again = await repository.startJob({
+        realmId,
+        groupId,
+        action: 'setup_mfa',
+        requestedBy: ADMIN,
+        total: 25,
+      });
+      expect(await runToEnd(realmId, again.id, 10)).toMatchObject({
+        state: 'completed',
+        added: 0,
+        alreadyPending: 23,
+        skipped: 2,
+      });
+      const rows = await db()
+        .select()
+        .from(userRequiredActions)
+        .where(eq(userRequiredActions.realmId, realmId));
+      expect(rows).toHaveLength(23);
+    });
+
+    it('runs one job per group and action, finds it only in its realm and group, and fails one', async () => {
+      const { realmId, groupId } = await seedGroup('realm-bulk-one', 2);
+      const other = await seedGroup('realm-bulk-other', 1);
+      const job = await repository.startJob({
+        realmId,
+        groupId,
+        action: 'setup_passkey',
+        requestedBy: ADMIN,
+        total: 2,
+      });
+
+      await expect(
+        repository.startJob({
+          realmId,
+          groupId,
+          action: 'setup_passkey',
+          requestedBy: ADMIN,
+          total: 2,
+        })
+      ).rejects.toThrow();
+      expect((await repository.findRunningJob(realmId, groupId, 'setup_passkey'))?.id).toBe(
+        job.id
+      );
+      expect(await repository.findRunningJob(realmId, groupId, 'setup_mfa')).toBeUndefined();
+      expect(await repository.findJob(other.realmId, groupId, job.id)).toBeUndefined();
+      expect(await repository.findJob(realmId, other.groupId, job.id)).toBeUndefined();
+      expect(await repository.takeOverJob(other.realmId, job.id)).toBeUndefined();
+      expect(await repository.takeOverJob(realmId, job.id)).toMatchObject({ state: 'running' });
+
+      await repository.failJob(realmId, job.id);
+      expect(await repository.findJob(realmId, groupId, job.id)).toMatchObject({
+        state: 'failed',
+        finishedAt: expect.any(Number),
+      });
+      expect(await repository.runJobBatch(realmId, job.id, 10)).toBeUndefined();
+      expect(await repository.takeOverJob(realmId, job.id)).toBeUndefined();
+    });
+
+    it('refuses a group of another realm, and goes with its group', async () => {
+      const a = await seedGroup('realm-bulk-a', 0);
+      const b = await seedGroup('realm-bulk-b', 0);
+      await expect(
+        repository.startJob({
+          realmId: b.realmId,
+          groupId: a.groupId,
+          action: 'update_password',
+          requestedBy: ADMIN,
+          total: 0,
+        })
+      ).rejects.toThrow();
+
+      const job = await repository.startJob({
+        realmId: a.realmId,
+        groupId: a.groupId,
+        action: 'update_password',
+        requestedBy: ADMIN,
+        total: 0,
+      });
+      expect(await runToEnd(a.realmId, job.id, 10)).toMatchObject({
+        state: 'completed',
+        processed: 0,
+      });
+      await db().delete(groups).where(eq(groups.id, a.groupId));
+      expect(await db().select().from(requiredActionJobs)).toEqual([]);
+    });
   });
 });
 

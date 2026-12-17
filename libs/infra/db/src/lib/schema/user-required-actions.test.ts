@@ -23,7 +23,7 @@ describe('user_required_actions (#635)', () => {
     expect([...USER_REQUIRED_ACTION_SOURCES]).toEqual(['admin', 'user_report']);
   });
 
-  it('declares one row per user and action, and the CHECKs on both closed sets', () => {
+  it('declares one row per user and action, and the CHECKs on both closed sets and on who asked', () => {
     const config = getTableConfig(userRequiredActions);
     expect(config.name).toBe('user_required_actions');
     const unique = config.indexes.find(
@@ -36,6 +36,7 @@ describe('user_required_actions (#635)', () => {
     ]);
     expect(config.checks.map((check) => check.name).sort()).toEqual([
       'user_required_actions_action_known',
+      'user_required_actions_requester_pair',
       'user_required_actions_source_known',
     ]);
   });
