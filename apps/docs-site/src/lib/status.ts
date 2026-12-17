@@ -366,6 +366,13 @@ export const FEATURE_STATUS: FeatureStatus[] = [
       "The developer portal signs a developer in through the realm's `/oauth/authorize` as the system client, a `private_key_jwt` client with the `web_redirect` profile, with PKCE, `state` and `nonce`, and redeems the code with a client assertion (#710, ADR-017 phase F0). It keeps the tokens on its server, refreshes the access token there, and leaves the browser a session id alone; signing out asks the realm to revoke the refresh token and sends the browser to the realm's end-session endpoint, where the realm ends its own session. The migration runner provisions the system client with the portal's callback, sign-out page, the developer API's audience and the portal's scopes, and the portal refuses to start when the row does not take its key or list its callback.",
   },
   {
+    id: 'scripted-management-tokens',
+    feature: 'Developer tokens for scripts',
+    state: 'shipped',
+    summary:
+      "A script gets its developer token through a public client the operator lists for it in the seed manifest with `management_api_access` (#656, ADR-017 Decision 12): the code flow with PKCE at `/oauth/authorize` and a loopback redirect on any port, with the consent screen on first use, as for any third-party client. The deprecated `/api/clients` and `/api/consents` and a dynamic registration's attribution take its tokens, with every other check they make of the portal's (the developer API's audience alone, no delegated token, an enabled user and client); `/auth/logout` does not. Only the seed manifest sets the flag: dynamic registration, a CIMD document, the developer API and the admin API's realm-file import cannot, and the database refuses it on a dynamic, CIMD, agent or developer-owned client.",
+  },
+  {
     id: 'provider-plugins',
     feature: 'First-party provider plugins',
     state: 'shipped',

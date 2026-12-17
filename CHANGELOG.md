@@ -27,6 +27,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `/oauth/revoke`. Three event types (`authorize_challenge.*`) and the
   `qauth_first_party_steps_total` counter record its answers. See
   [First-party login](https://docs.qauth.dev/integrate/first-party-login/).
+- **Developer tokens for scripts through an operator-listed CLI client**
+  ([#656], ADR-017 Decision 12). `POST /auth/login` is removed before 1.0, so
+  scripts get a supported way first: a public client on the code flow with
+  PKCE and a loopback redirect, which the operator lists in the seed manifest
+  with `management_api_access: true`. The deprecated `/api/clients` and
+  `/api/consents` and a dynamic registration's attribution
+  (`assertManagementToken`) take its tokens, with every other check they make
+  of the portal's: the developer API's audience alone, no delegated token, an
+  enabled user, and a client that is enabled and not suspended. The client is
+  not first party, so the consent screen shows on first use. `POST
+  /auth/logout` still takes only the system client's token. The seed requires
+  the `authorization_code` grant and the developer API's audience with the
+  flag, and refuses it on an agent; only the seed manifest writes it, and the
+  admin API's realm-file import refuses a change of it. Migration 0107 adds
+  the nullable `oauth_clients.management_api_access` column and the CHECK
+  `oauth_clients_management_api_access_operator_only`, which keeps it off
+  dynamic, CIMD, agent and developer-owned clients. See
+  [Tokens for scripts and CI](https://docs.qauth.dev/integrate/api-reference/#tokens-for-scripts-and-ci).
 
 ### Security
 
@@ -8363,6 +8381,7 @@ It adds migrations 0068 and 0069.
 [#653]: https://github.com/qauth-labs/qauth/issues/653
 [#654]: https://github.com/qauth-labs/qauth/issues/654
 [#655]: https://github.com/qauth-labs/qauth/issues/655
+[#656]: https://github.com/qauth-labs/qauth/issues/656
 [#657]: https://github.com/qauth-labs/qauth/issues/657
 [#658]: https://github.com/qauth-labs/qauth/issues/658
 [#661]: https://github.com/qauth-labs/qauth/issues/661
