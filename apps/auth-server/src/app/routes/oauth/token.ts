@@ -216,8 +216,8 @@ type TokenRequestBody =
  * no challenge was sent, and such a code is bound to the authenticated client
  * alone. The code is read in the request's realm, before the client
  * authenticates: whoever names it holds the code already. Any other code, or
- * none, and every other refused body, is refused with the schema's own
- * error, so such a request is answered byte for byte as before.
+ * none, a read that fails, and every other refused body, is refused with the
+ * schema's own error, so such a request is answered byte for byte as before.
  */
 async function tokenRequestBody(
   fastify: FastifyInstance,
@@ -227,10 +227,11 @@ async function tokenRequestBody(
   if (refusal === undefined) return request.body as TokenRequestBody;
   const pkceLess = tokenExchangePkceLessAuthCodeBodySchema.safeParse(request.body);
   if (!pkceLess.success) throw refusal;
-  const code = await fastify.repositories.authorizationCodes.findByCodeIncludingUsed(
-    requestRealm(request).id,
-    pkceLess.data.code
-  );
+  // A read that fails answers as the schema did: the request is refused
+  // either way, and a database fault must not change how.
+  const code = await fastify.repositories.authorizationCodes
+    .findByCodeIncludingUsed(requestRealm(request).id, pkceLess.data.code)
+    .catch(() => undefined);
   if (code === undefined || !isPkceLessChallengeCode(code)) throw refusal;
   return pkceLess.data;
 }

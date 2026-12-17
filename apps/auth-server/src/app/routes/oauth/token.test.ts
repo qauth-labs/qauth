@@ -4649,6 +4649,20 @@ describe('POST /oauth/token route — authorization_code grant', () => {
         }
       );
 
+      it('throws the schema’s own refusal when the code cannot be read, as before the read existed', async () => {
+        const { fastify, ctx } = challengeStub({ codeChallenge: null }, false);
+        (
+          fastify.repositories.authorizationCodes.findByCodeIncludingUsed as unknown as Mock
+        ).mockRejectedValue(new Error('connection terminated'));
+        await tokenRoute(fastify);
+        if (!ctx.handler) throw new Error('Handler missing');
+
+        await expect(ctx.handler(await refusedRequest(), createReply())).rejects.toBe(
+          SCHEMA_REFUSAL
+        );
+        expect(fastify.repositories.oauthClients.findByClientId).not.toHaveBeenCalled();
+      });
+
       it('throws the schema’s own refusal for a code it does not know, and for a body with another fault, without reading a code for the latter', async () => {
         const unknown = challengeStub({ codeChallenge: null }, false);
         (
