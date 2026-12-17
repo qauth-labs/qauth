@@ -4,10 +4,10 @@ import { defineKeys } from '../types';
  * First-party login (ADR-017, ADR-018 §4, issue #646): the keys of
  * `firstPartyLoginEnvSchema`.
  *
- * All three are `experimental`. `FIRST_PARTY_LOGIN_ENABLED` is the switch of
+ * All four are `experimental`. `FIRST_PARTY_LOGIN_ENABLED` is the switch of
  * the experimental item `fipa-challenge-endpoint`, which warns at boot while
- * it is on; the backend peers and their cap act only while it is on, so they
- * may change with it.
+ * it is on; the backend peers, their cap and the `auth_session` lifetime
+ * (#647) act only while it is on, so they may change with it.
  */
 export const FIRST_PARTY_LOGIN_KEYS = defineKeys([
   {
@@ -44,5 +44,16 @@ export const FIRST_PARTY_LOGIN_KEYS = defineKeys([
     default: null,
     since: '0.3.2',
     docs: 'The requests per minute an address listed in `FIRST_PARTY_BACKEND_PEERS` may make to each of the authorization challenge endpoint, `/oauth/token` and `/oauth/revoke`, set together with that list; a boot that sets one of the two without the other is refused.',
+  },
+  {
+    name: 'FIRST_PARTY_AUTH_SESSION_TTL',
+    tier: 'experimental',
+    role: 'deployment',
+    digest: 'shared',
+    digestRoles: ['api'],
+    owner: 'sessions',
+    default: '600',
+    since: '0.3.2',
+    docs: 'How long, in seconds, one `auth_session` transaction of the authorization challenge endpoint lives, counted from its first round; a later round never extends it; from 60 to 900.',
   },
 ]);

@@ -65,6 +65,15 @@ export const firstPartyLoginEnvSchema = z.object({
     (value) => (typeof value === 'string' && value.trim() === '' ? undefined : value),
     z.coerce.number().int().min(1).optional()
   ),
+
+  /**
+   * How long one `auth_session` transaction of the authorization challenge
+   * endpoint lives, in seconds (ADR-017 Decision 6, #647): the rounds of one
+   * native sign-in, linked by a handle that changes every round. Absolute,
+   * counted from round 0; a round never extends it. Default 600 (10
+   * minutes), at least 60, at most 900.
+   */
+  FIRST_PARTY_AUTH_SESSION_TTL: z.coerce.number().int().min(60).max(900).default(600),
 });
 
 /** First-party login environment configuration type. */
