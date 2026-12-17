@@ -7,6 +7,7 @@ import {
 } from '../../testing/interaction-redis';
 import { REDIS_KEYS } from '../constants';
 import {
+  claimDeviceDecision,
   decideDeviceAuthorization,
   DEFAULT_DEVICE_CODE_LIFETIME_SECONDS,
   DEFAULT_DEVICE_CODE_POLL_INTERVAL_SECONDS,
@@ -26,6 +27,7 @@ import {
   readDeviceDecision,
   readDeviceRedemption,
   redeemDeviceAuthorization,
+  releaseDeviceDecision,
   spendDeviceAuthorization,
   startDeviceAuthorization,
   USER_CODE_ALPHABET,
@@ -237,6 +239,45 @@ describe('decideDeviceAuthorization', () => {
       'expired'
     );
     expect(await readDeviceDecision(redis, REALM, codeHash)).toBeUndefined();
+  });
+});
+
+describe('claimDeviceDecision', () => {
+  it('lets one answer hold the decision, and shows the device none until it is published', async () => {
+    const started = await start();
+    const codeHash = deviceCodeHash(started.deviceCode);
+
+    expect(await claimDeviceDecision(redis, REALM, codeHash)).toBe('claimed');
+    expect(await claimDeviceDecision(redis, REALM, codeHash)).toBe('already_decided');
+    // Held, not decided: the device still waits, and the code still names it.
+    expect(await readDeviceDecision(redis, REALM, codeHash)).toBeUndefined();
+    expect(await findDeviceAuthorizationByUserCode(redis, REALM, started.userCode)).toBeDefined();
+
+    expect(await decideDeviceAuthorization(redis, REALM, codeHash, { kind: 'denied' })).toBe(
+      'decided'
+    );
+    expect(await readDeviceDecision(redis, REALM, codeHash)).toEqual({
+      kind: 'denied',
+      decidedAt: T0,
+    });
+    expect(await claimDeviceDecision(redis, REALM, codeHash)).toBe('already_decided');
+  });
+
+  it('may be claimed again once a claim whose writes failed is given back', async () => {
+    const started = await start();
+    const codeHash = deviceCodeHash(started.deviceCode);
+
+    expect(await claimDeviceDecision(redis, REALM, codeHash)).toBe('claimed');
+    await releaseDeviceDecision(redis, REALM, codeHash);
+    expect(await readDeviceDecision(redis, REALM, codeHash)).toBeUndefined();
+    expect(await claimDeviceDecision(redis, REALM, codeHash)).toBe('claimed');
+  });
+
+  it('claims nothing once the codes expired', async () => {
+    const started = await start();
+    const codeHash = deviceCodeHash(started.deviceCode);
+    vi.setSystemTime(T0 + 300_000);
+    expect(await claimDeviceDecision(redis, REALM, codeHash)).toBe('expired');
   });
 });
 

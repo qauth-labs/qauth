@@ -400,6 +400,59 @@ export async function findPendingDeviceAuthorization(
   return { codeHash, record };
 }
 
+/** What {@link claimDeviceDecision} found. */
+export type DeviceDecisionClaim =
+  /** This answer holds the decision: it writes its records, then publishes or releases it. */
+  | 'claimed'
+  /** Another answer holds it, or decided already: this one may decide nothing. */
+  | 'already_decided'
+  /** The codes expired, or the authorization is not known. */
+  | 'expired';
+
+/**
+ * Claim the decision on a device authorization for one answer (#660), before
+ * the answer writes anything: of two answers at once only one holds it. The
+ * holder writes its events, and for an approval the remembered grant, and
+ * only then publishes the decision with {@link decideDeviceAuthorization}, so
+ * a polling device never acts on a decision whose records are not committed;
+ * when those writes fail it gives the claim back with
+ * {@link releaseDeviceDecision}, and the code may be entered again. A claim
+ * the process never publishes nor releases keeps the authorization
+ * undecided: the device is answered `expired_token` once it expires.
+ */
+export async function claimDeviceDecision(
+  redis: Redis,
+  realmId: string,
+  codeHash: string,
+  now: number = Date.now()
+): Promise<DeviceDecisionClaim> {
+  const record = parseStored(
+    await redis.get(REDIS_KEYS.DEVICE_AUTHORIZATION(realmId, codeHash)),
+    recordSchema
+  );
+  if (record === null || record.realmId !== realmId || record.expiresAt <= now) return 'expired';
+  const written = await redis.set(
+    REDIS_KEYS.DEVICE_DECISION_CLAIM(realmId, codeHash),
+    String(now),
+    'PXAT',
+    keptUntil(record),
+    'NX'
+  );
+  return written === 'OK' ? 'claimed' : 'already_decided';
+}
+
+/**
+ * Give back a claim whose answer recorded nothing (#660): its writes failed,
+ * so the authorization is pending again, and another answer may decide it.
+ */
+export async function releaseDeviceDecision(
+  redis: Redis,
+  realmId: string,
+  codeHash: string
+): Promise<void> {
+  await redis.del(REDIS_KEYS.DEVICE_DECISION_CLAIM(realmId, codeHash));
+}
+
 /** What {@link decideDeviceAuthorization} did. */
 export type DeviceDecisionOutcome =
   /** The decision is recorded and the user code burned. */
@@ -414,7 +467,8 @@ export type DeviceDecisionOutcome =
  * first decision wins, and the user code is burned with it, so the code
  * cannot be typed again (ADR-020 §3, single use). The polling device learns
  * it at its next token request: tokens after an approval, `access_denied`
- * after a denial (RFC 8628 §3.5).
+ * after a denial (RFC 8628 §3.5). An answer publishes it under its
+ * {@link claimDeviceDecision} claim, once its records are committed.
  */
 export async function decideDeviceAuthorization(
   redis: Redis,

@@ -108,13 +108,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `authorization.failed` for a refusal (reasons such as `user_code_invalid`,
   `user_code_entry_throttled`, `device_authorization_ended`,
   `device_client_unusable` and `consent_scope_mismatch`), and
-  `interaction.cancelled` for a cancel. The approval is written last in the
-  transaction that stores the remembered grant and the events. The browser ends on `GET /device/status`, or on the realm's ceremony error page
-  with the new code `device_finished`; the interaction events carry the new
+  `interaction.cancelled` for a cancel. A decision is published to the polling
+  device only once its events, and for an approval the remembered grant, are
+  committed, so a device never acts on a decision whose records are missing.
+  The browser ends on `GET /device/status`, or on the realm's ceremony error
+  page with the new code `device_finished`; the interaction events carry the new
   purpose `device`. The code entry runs on a ceremony app that serves
   `/ui/interaction/{id}`, as the reference proxy routes it, whatever
   `INTERACTION_UI_ENABLED` says; the bundled ceremony app's screens for both
-  steps are [#661].
+  steps are [#661]. The distributed reference deployment's proxy sends
+  `/device` and `/device/status` to the web nodes.
 - **Developer tokens for scripts through an operator-listed CLI client**
   ([#656], ADR-017 Decision 12). `POST /auth/login` is removed before 1.0, so
   scripts get a supported way first: a public client on the code flow with

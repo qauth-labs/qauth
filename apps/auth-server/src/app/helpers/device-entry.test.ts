@@ -58,6 +58,16 @@ function sha256Hex(value: string): string {
   return createHash('sha256').update(value).digest('hex');
 }
 
+/** The window of the code-entry limits that `at` falls in. */
+function windowAt(at: number): number {
+  return Math.floor(at / (DEVICE_ENTRY_WINDOW_SECONDS * 1000));
+}
+
+/** When the window `window` of the code-entry limits starts. */
+function windowStart(window: number): number {
+  return window * DEVICE_ENTRY_WINDOW_SECONDS * 1000;
+}
+
 /** The `i`-th of many well-formed user codes no device authorization holds. */
 function unknownCode(i: number): string {
   const letter = (n: number) => USER_CODE_ALPHABET[n % USER_CODE_ALPHABET.length] as string;
@@ -392,14 +402,52 @@ describe('the hard stops of code entry (RFC 8628 §5.1)', () => {
     expect(outcomes.filter((outcome) => outcome.status === 'rejected')).toHaveLength(5);
   });
 
-  it('gives a count left without its window one, so no stop lasts for good', async () => {
-    const sessionKey = `device-entry:${REALM}:session:${sha256Hex('session-a')}`;
+  it('ends a stop with its window, and gives a count left without its expiry one', async () => {
+    const sessionKey = `device-entry:${REALM}:session:${sha256Hex('session-a')}:${windowAt(T0)}`;
     const strings = (redis as unknown as { strings: Map<string, { value: string }> }).strings;
     strings.set(sessionKey, { value: String(DEVICE_ENTRY_LIMITS.session) });
     await expectThrottled(await enter(unknownCode(1)));
-    expect(await redis.ttl(sessionKey)).toBe(DEVICE_ENTRY_WINDOW_SECONDS);
-    vi.setSystemTime(T0 + DEVICE_ENTRY_WINDOW_SECONDS * 1000 + 1000);
+    expect(await redis.ttl(sessionKey)).toBe(2 * DEVICE_ENTRY_WINDOW_SECONDS);
+    vi.setSystemTime(windowStart(windowAt(T0) + 1));
     expect(await (await enter(unknownCode(2))).result).toEqual(INVALID);
+  });
+
+  it('gives a count back to the window that took it, never to the next one', async () => {
+    for (let i = 0; i < DEVICE_ENTRY_LIMITS.session; i++) {
+      await (
+        await enter(unknownCode(i), { ip: `192.0.2.${i}` })
+      ).result;
+    }
+    // A refused entry whose window ends between its count and its give-back.
+    const incr = redis.incr.bind(redis);
+    vi.mocked(redis.incr).mockImplementationOnce(async (key) => {
+      const count = await incr(key);
+      vi.setSystemTime(windowStart(windowAt(T0) + 1));
+      return count;
+    });
+    await expectThrottled(await enter(unknownCode(50), { ip: '192.0.2.50' }));
+
+    // The next window allows its limit, and not one entry more.
+    for (let i = 0; i < DEVICE_ENTRY_LIMITS.session; i++) {
+      expect(
+        await (
+          await enter(unknownCode(100 + i), { ip: `192.0.2.${100 + i}` })
+        ).result
+      ).toEqual(INVALID);
+    }
+    await expectThrottled(await enter(unknownCode(150), { ip: '192.0.2.150' }));
+  });
+
+  it('answers the seconds left in the window with a refusal', async () => {
+    vi.setSystemTime(windowStart(windowAt(T0) + 1) - 90_500);
+    for (let i = 0; i < DEVICE_ENTRY_LIMITS.session; i++) {
+      await (
+        await enter(unknownCode(i), { ip: `192.0.2.${i}` })
+      ).result;
+    }
+    const refused = await enter(unknownCode(50), { ip: '192.0.2.50' });
+    await expectThrottled(refused);
+    expect(refused.reply.header).toHaveBeenCalledWith('Retry-After', '91');
   });
 
   it('stops entries of one user code, from any session and address', async () => {
@@ -439,7 +487,9 @@ describe('the hard stops of code entry (RFC 8628 §5.1)', () => {
     expect(counts).toHaveLength(4);
     for (const [key] of counts) {
       expect(key).toMatch(
-        new RegExp(`^device-entry:${REALM}:(address|session|account|code):[0-9a-f]{64}$`)
+        new RegExp(
+          `^device-entry:${REALM}:(address|session|account|code):[0-9a-f]{64}:${windowAt(T0)}$`
+        )
       );
     }
     // A code that found its device authorization counts against the code

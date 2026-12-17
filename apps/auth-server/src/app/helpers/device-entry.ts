@@ -29,6 +29,7 @@ import { isClientUsable } from './client-status';
 import { clientCredentialRefusal } from './client-validity';
 import { forcesLoginPrompt } from './consent';
 import {
+  claimDeviceDecision,
   decideDeviceAuthorization,
   type DeviceAuthorizationRecord,
   findDeviceAuthorizationByUserCode,
@@ -36,6 +37,7 @@ import {
   formatUserCode,
   type FoundDeviceAuthorization,
   normalizeUserCode,
+  releaseDeviceDecision,
   USER_CODE_LENGTH,
 } from './device-authorization';
 import { type DeviceAddressContext, deviceLocator } from './device-location';
@@ -121,7 +123,11 @@ export const DEVICE_RESULTS = ['approved', 'denied', 'cancelled', 'expired', 're
 
 export type DeviceResult = (typeof DEVICE_RESULTS)[number];
 
-/** The window of every code entry limit, in seconds: longer than a user code lives. */
+/**
+ * The window of every code entry limit, in seconds: longer than a user code
+ * lives. Windows follow the clock, one after another from the epoch, so an
+ * entry and the counts it gives back belong to one window.
+ */
 export const DEVICE_ENTRY_WINDOW_SECONDS = 15 * 60;
 
 /**
@@ -150,14 +156,6 @@ export type DeviceAnswer =
   | { readonly step: 'device_code'; readonly userCode: string }
   | { readonly step: 'device_confirm'; readonly decision: 'confirm' | 'deny' }
   | { readonly step: 'consent'; readonly decision: 'allow' | 'deny'; readonly remember: boolean };
-
-/** Thrown in the approval's transaction to roll it back: another answer decided first. */
-class DecisionLost extends Error {
-  constructor() {
-    super('the device authorization was decided first');
-    this.name = 'DecisionLost';
-  }
-}
 
 /** What an answer that finished a code entry's interaction asks for next. */
 export type DeviceOutcome =
@@ -235,44 +233,55 @@ export function deviceConfirmPersonal(
   };
 }
 
-/** The key one entry bucket counts under: never the address, session, account or code itself. */
-function entryKey(realmId: string, bucket: EntryBucket, value: string): string {
+/**
+ * The key one entry bucket counts under in `window`: never the address,
+ * session, account or code itself.
+ */
+function entryKey(realmId: string, bucket: EntryBucket, value: string, window: number): string {
   return REDIS_KEYS.DEVICE_ENTRY_COUNT(
     realmId,
     bucket,
-    createHash('sha256').update(value).digest('hex')
+    createHash('sha256').update(value).digest('hex'),
+    window
   );
+}
+
+/** The window of the clock an entry at `now` counts in. */
+function entryWindow(now: number): number {
+  return Math.floor(now / (DEVICE_ENTRY_WINDOW_SECONDS * 1000));
 }
 
 /**
  * Take one entry from each bucket, counted before anything is looked up, so
  * that entries sent at once cannot all pass a limit none has reached yet:
- * each count is the bucket's own, in order. A bucket's first count opens its
- * window; a count left without one, as when a process stops between the two
- * calls, gets it at the next entry, so no bucket outlives its window for
- * good. Answers the wait, in seconds, before the first bucket past its limit
- * takes an entry again, with every count given back; `null` when the entry
- * is within every limit, and counted.
+ * each count is the bucket's own, in order. Every key is the bucket's count
+ * in `window`, and lives for two windows from its first entry, so a count
+ * given back late still goes to the window that took it, never to the next
+ * one; a count left without its expiry, as when a process stops between the
+ * two calls, gets it at the next entry. Answers the wait, in seconds, until
+ * `window` ends, with every count given back, when a bucket is past its
+ * limit; `null` when the entry is within every limit, and counted.
  */
 async function takeEntry(
   redis: FastifyInstance['redis'],
-  buckets: readonly (readonly [EntryBucket, string])[]
+  buckets: readonly (readonly [EntryBucket, string])[],
+  window: number
 ): Promise<number | null> {
-  let wait: number | null = null;
+  let spent = false;
   for (const [bucket, key] of buckets) {
     const count = await redis.incr(key);
-    const ttl = await redis.ttl(key);
-    if (count === 1 || ttl < 0) await redis.expire(key, DEVICE_ENTRY_WINDOW_SECONDS);
-    if (wait === null && count > DEVICE_ENTRY_LIMITS[bucket]) {
-      wait = ttl > 0 ? ttl : DEVICE_ENTRY_WINDOW_SECONDS;
+    if (count === 1 || (await redis.ttl(key)) < 0) {
+      await redis.expire(key, 2 * DEVICE_ENTRY_WINDOW_SECONDS);
     }
+    if (count > DEVICE_ENTRY_LIMITS[bucket]) spent = true;
   }
-  if (wait !== null)
-    await giveBack(
-      redis,
-      buckets.map(([, key]) => key)
-    );
-  return wait;
+  if (!spent) return null;
+  await giveBack(
+    redis,
+    buckets.map(([, key]) => key)
+  );
+  const windowEnds = (window + 1) * DEVICE_ENTRY_WINDOW_SECONDS * 1000;
+  return Math.max(1, Math.ceil((windowEnds - Date.now()) / 1000));
 }
 
 /** Give back one entry to each of `keys`: one a limit refused, or that found its code. */
@@ -301,13 +310,14 @@ async function enterUserCode(
   const { redis } = request.server;
   const realmId = requestRealm(request).id;
   const normalized = normalizeUserCode(typed);
+  const window = entryWindow(Date.now());
   const failures: (readonly [EntryBucket, string])[] = [
-    ['address', entryKey(realmId, 'address', clientAddressKey(request))],
-    ['session', entryKey(realmId, 'session', session.sid)],
-    ['account', entryKey(realmId, 'account', session.userId)],
+    ['address', entryKey(realmId, 'address', clientAddressKey(request), window)],
+    ['session', entryKey(realmId, 'session', session.sid, window)],
+    ['account', entryKey(realmId, 'account', session.userId, window)],
   ];
   const buckets = [...failures];
-  if (normalized !== null) buckets.push(['code', entryKey(realmId, 'code', normalized)]);
+  if (normalized !== null) buckets.push(['code', entryKey(realmId, 'code', normalized, window)]);
   const audit: UserEventOptions = {
     realmId,
     userId: session.userId,
@@ -315,7 +325,7 @@ async function enterUserCode(
     actor: 'user',
   };
 
-  const wait = await takeEntry(redis, buckets);
+  const wait = await takeEntry(redis, buckets, window);
   if (wait !== null) {
     await emitUserEvent(
       request,
@@ -648,18 +658,40 @@ export async function finishDeviceInteraction(
   if (pending === undefined || pending.record.id !== held.authorizationId) return ended();
   const { record } = pending;
 
-  const deny = async (): Promise<string> => {
-    const decision = await decideDeviceAuthorization(fastify.redis, realm.id, held.codeHash, {
-      kind: 'denied',
-    });
-    if (decision !== 'decided') return ended();
-    await emitUserEvent(
-      request,
-      'urn:qauth:event:consent.denied:v1-rc.0',
-      { error: 'access_denied', reason: 'device_authorization_denied' },
-      audit
+  // A decision is claimed first, its records written, and only then
+  // published to the polling device: a device never acts on a decision whose
+  // records are not stored, and of two answers only one writes them.
+  const decide = async (
+    write: () => Promise<unknown>,
+    decision: Parameters<typeof decideDeviceAuthorization>[3]
+  ): Promise<boolean> => {
+    if ((await claimDeviceDecision(fastify.redis, realm.id, held.codeHash)) !== 'claimed') {
+      return false;
+    }
+    try {
+      await write();
+    } catch (error) {
+      await releaseDeviceDecision(fastify.redis, realm.id, held.codeHash);
+      throw error;
+    }
+    return (
+      (await decideDeviceAuthorization(fastify.redis, realm.id, held.codeHash, decision)) ===
+      'decided'
     );
-    return deviceEndUrl(fastify, request, 'denied');
+  };
+
+  const deny = async (): Promise<string> => {
+    const denied = await decide(
+      () =>
+        emitUserEvent(
+          request,
+          'urn:qauth:event:consent.denied:v1-rc.0',
+          { error: 'access_denied', reason: 'device_authorization_denied' },
+          audit
+        ),
+      { kind: 'denied' }
+    );
+    return denied ? deviceEndUrl(fastify, request, 'denied') : ended();
   };
   if (outcome.kind === 'denied' || (outcome.kind === 'consent' && outcome.decision === 'deny')) {
     return deny();
@@ -756,66 +788,63 @@ export async function finishDeviceInteraction(
   const grant = subjectGrant(session);
   const agentClient = isAgentClient(client);
   const dangerous = scopes.filter(isDangerousScope);
-  // The remembered grant and the events are written first, and the approval
-  // last, once, in the same transaction: a second answer finds it decided,
-  // and its writes roll back; writes that fail record no approval, and the
-  // code can be entered again. Only a commit that fails after the approval
-  // leaves it without its events.
-  try {
-    await fastify.db.transaction(async (tx) => {
-      if (remember) {
-        await fastify.repositories.oauthConsents.upsertGrant(
-          realm.id,
-          userId,
-          client.id,
-          scopes,
-          resources,
-          tx
-        );
-      }
-      if (dangerous.length > 0) {
-        const scopeMode = agentClient ? highestAgentModeInScopes(scopes) : null;
+  // The remembered grant and the events are committed in one transaction
+  // before the approval is published: a poll that redeems it finds the
+  // consent its refresh token stands on, and writes that fail publish
+  // nothing, so the code can be entered again.
+  const approved = await decide(
+    () =>
+      fastify.db.transaction(async (tx) => {
+        if (remember) {
+          await fastify.repositories.oauthConsents.upsertGrant(
+            realm.id,
+            userId,
+            client.id,
+            scopes,
+            resources,
+            tx
+          );
+        }
+        if (dangerous.length > 0) {
+          const scopeMode = agentClient ? highestAgentModeInScopes(scopes) : null;
+          await emitUserEvent(
+            request,
+            'urn:qauth:event:step_up.elevated:v1-rc.0',
+            {
+              scopes,
+              dangerousScopes: dangerous,
+              ...(scopeMode === null ? {} : { scopeMode }),
+              authenticatedAt: new Date(session.authTime).toISOString(),
+            },
+            { ...audit, tx }
+          );
+        }
         await emitUserEvent(
           request,
-          'urn:qauth:event:step_up.elevated:v1-rc.0',
+          'urn:qauth:event:consent.granted:v1-rc.0',
           {
             scopes,
-            dangerousScopes: dangerous,
-            ...(scopeMode === null ? {} : { scopeMode }),
-            authenticatedAt: new Date(session.authTime).toISOString(),
+            remembered: remember,
+            ...(dangerous.length > 0 ? { dangerousScopes: dangerous } : {}),
           },
           { ...audit, tx }
         );
-      }
-      await emitUserEvent(
-        request,
-        'urn:qauth:event:consent.granted:v1-rc.0',
-        {
-          scopes,
-          remembered: remember,
-          ...(dangerous.length > 0 ? { dangerousScopes: dangerous } : {}),
-        },
-        { ...audit, tx }
-      );
-      const recorded = await decideDeviceAuthorization(fastify.redis, realm.id, held.codeHash, {
-        kind: 'approved',
-        approval: {
-          userId,
-          authTime: grant.authTime,
-          amr: grant.amr === null ? null : [...grant.amr],
-          upstream: grant.upstream,
-          assuranceLevel: grant.assuranceLevel,
-          sessionExpiresAt: grant.sessionExpiresAt,
-          remembered: remember,
-          agentClient,
-        },
-      });
-      if (recorded !== 'decided') throw new DecisionLost();
-    }, MINT_TRANSACTION);
-  } catch (error) {
-    if (error instanceof DecisionLost) return ended();
-    throw error;
-  }
+      }, MINT_TRANSACTION),
+    {
+      kind: 'approved',
+      approval: {
+        userId,
+        authTime: grant.authTime,
+        amr: grant.amr === null ? null : [...grant.amr],
+        upstream: grant.upstream,
+        assuranceLevel: grant.assuranceLevel,
+        sessionExpiresAt: grant.sessionExpiresAt,
+        remembered: remember,
+        agentClient,
+      },
+    }
+  );
+  if (!approved) return ended();
   return deviceEndUrl(fastify, request, 'approved');
 }
 
