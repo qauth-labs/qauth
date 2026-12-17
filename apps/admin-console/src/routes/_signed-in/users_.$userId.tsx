@@ -19,6 +19,7 @@ import {
   useUtcTime,
 } from '../../components/administration';
 import { ConsoleShell, headTranslator, pageTitle } from '../../components/console-shell';
+import { RequiredActionsTab } from '../../components/required-actions';
 import { GroupsTab, RolesTab } from '../../components/user-access';
 import { CopiedLink, CredentialsTab, type UserReview } from '../../components/user-credentials';
 import {
@@ -45,12 +46,15 @@ const user = createServerOnlyFn(loadUser);
 const MAX_NAME_LENGTH = 255;
 
 /**
- * An account's page, `/users/<id>` (#681, ADR-020 §3), in seven tabs: the
+ * An account's page, `/users/<id>` (#681, ADR-020 §3), in eight tabs: the
  * overview; the credentials tab (`?tab=credentials`, #682), which shows
  * how the account signs in and recovers (its sign-in methods without a
  * secret, its recovery codes, its set-up or reset link without the link, its
  * address and its enterprise subjects) and runs the changes of each
- * (`components/user-credentials.tsx`); the Sessions, Consents and Linked
+ * (`components/user-credentials.tsx`); the Required actions tab
+ * (`?tab=required-actions`, #700), which lists what the account's next
+ * sign-in asks of the person, requires another and clears one an admin asked
+ * for (`components/required-actions.tsx`); the Sessions, Consents and Linked
  * accounts tabs (`?tab=sessions`, `?tab=consents`, `?tab=linked-accounts`,
  * #699), which list the account's live sessions and end one or all, list the
  * clients it consented to and revoke one, and list its upstream and wallet
@@ -184,11 +188,17 @@ function UserScreen({ data, view }: { readonly data: ShownUser; readonly view: C
         setCopied(link);
         return;
       }
+      // An action the account owed already is no new request: its first one stands (#700).
+      const outcome =
+        review.done === 'required-action-added' &&
+        (result.data as { changed?: unknown } | null | undefined)?.changed === false
+          ? 'required-action-owed'
+          : review.done;
       // The page loads again: the account as it now stands, its new version, and what was done.
       window.location.assign(
-        review.done === 'deleted'
+        outcome === 'deleted'
           ? usersHref(view, '/users', { done: 'deleted' })
-          : userHref(view, account.id, tab, { done: review.done })
+          : userHref(view, account.id, tab, { done: outcome })
       );
     },
     [review, view, account.id, tab]
@@ -371,6 +381,18 @@ function UserScreen({ data, view }: { readonly data: ShownUser; readonly view: C
           busy={review !== null}
           onReview={setReview}
         />
+      ) : tab === 'required-actions' && data.requiredActions !== null ? (
+        <RequiredActionsTab
+          list={data.requiredActions}
+          security={data.security}
+          realmId={realmId}
+          userId={account.id}
+          subject={view.subject}
+          changeable={editable}
+          nextHref={(cursor) => userHref(view, account.id, 'required-actions', { cursor })}
+          busy={review !== null}
+          onReview={setReview}
+        />
       ) : tab === 'sessions' && data.sessions !== null ? (
         <SessionsTab
           list={data.sessions}
@@ -475,6 +497,8 @@ function TabName({ tab }: { readonly tab: UserTab }) {
       return t('admin.users.tab.overview');
     case 'credentials':
       return t('admin.users.tab.credentials');
+    case 'required-actions':
+      return t('admin.users.tab.required-actions');
     case 'sessions':
       return t('admin.users.tab.sessions');
     case 'consents':
@@ -522,6 +546,12 @@ function DoneNotice({ done }: { readonly done: Exclude<UsersDone, 'deleted'> }) 
       return <ChangeOutcome>{t('admin.users.done.signed-out')}</ChangeOutcome>;
     case 'consent-revoked':
       return <ChangeOutcome>{t('admin.users.done.consent-revoked')}</ChangeOutcome>;
+    case 'required-action-added':
+      return <ChangeOutcome>{t('admin.users.done.required-action-added')}</ChangeOutcome>;
+    case 'required-action-owed':
+      return <ChangeOutcome>{t('admin.users.done.required-action-owed')}</ChangeOutcome>;
+    case 'required-action-cleared':
+      return <ChangeOutcome>{t('admin.users.done.required-action-cleared')}</ChangeOutcome>;
     case 'role-assigned':
       return <ChangeOutcome>{t('admin.users.done.role-assigned')}</ChangeOutcome>;
     case 'role-removed':

@@ -53,6 +53,9 @@ export const USERS_OPERATIONS = [
   'users.sessions.delete',
   'users.sessions.revokeAll',
   'users.consents.delete',
+  // The Required actions tab (#700).
+  'users.requiredActions.add',
+  'users.requiredActions.delete',
   // The Roles and Groups tabs (#683).
   ...ACCESS_OPERATIONS,
 ] as const;
@@ -128,6 +131,10 @@ const DONE_VALUES = [
   'session-ended',
   'signed-out',
   'consent-revoked',
+  // The Required actions tab (#700): an action required, one the account owed already, one cleared.
+  'required-action-added',
+  'required-action-owed',
+  'required-action-cleared',
   // The Roles and Groups tabs (#683).
   'role-assigned',
   'role-removed',
@@ -138,11 +145,13 @@ const DONE_VALUES = [
 const DONE_SET: ReadonlySet<string> = new Set(DONE_VALUES);
 
 /**
- * The tabs of an account's page (#682, #683, #699): the overview
+ * The tabs of an account's page (#682, #683, #699, #700): the overview
  * (`/users/<id>`), with its facts, attributes, names, switch, export and
  * deletion; the credentials tab (`?tab=credentials`), with its sign-in
  * methods, recovery codes, set-up or reset link, address and enterprise
- * subjects, and the changes of each; the Sessions tab (`?tab=sessions`), its
+ * subjects, and the changes of each; the Required actions tab
+ * (`?tab=required-actions`), what its next sign-in asks of the person, and
+ * an action required or cleared; the Sessions tab (`?tab=sessions`), its
  * live sessions, the end of one and the sign-out everywhere; the Consents tab
  * (`?tab=consents`), the clients it consented to, and the revocation of one;
  * the Linked accounts tab (`?tab=linked-accounts`), its upstream and wallet
@@ -154,6 +163,7 @@ const DONE_SET: ReadonlySet<string> = new Set(DONE_VALUES);
 export type UserTab =
   | 'overview'
   | 'credentials'
+  | 'required-actions'
   | 'sessions'
   | 'consents'
   | 'linked-accounts'
@@ -164,6 +174,7 @@ export type UserTab =
 export const USER_TABS: readonly UserTab[] = [
   'overview',
   'credentials',
+  'required-actions',
   'sessions',
   'consents',
   'linked-accounts',
@@ -180,8 +191,8 @@ export function userTabOf(url: URL | undefined): UserTab {
 }
 
 /**
- * A page of one of the account's lists (#699): its sessions, its consents or
- * its linked accounts, as the admin API answers them. A refusal or a failure
+ * A page of one of the account's lists (#699, #700): its sessions, its
+ * consents, its linked accounts or its required actions, as the admin API answers them. A refusal or a failure
  * is the tab's alone: the rest of the page is shown.
  */
 export type TabList<T> =
@@ -240,6 +251,8 @@ export type UserView =
       readonly consents: TabList<AdminSchemas.AdminUserConsent> | null;
       /** The account's upstream and wallet accounts, on the Linked accounts tab; `null` on the others. */
       readonly linkedAccounts: TabList<AdminSchemas.AdminUserLinkedAccount> | null;
+      /** The actions the account's next sign-in asks of the person, on the Required actions tab; `null` on the others. */
+      readonly requiredActions: TabList<AdminSchemas.AdminUserRequiredAction> | null;
       /** What the change before this page load did. */
       readonly done: Exclude<UsersDone, 'deleted'> | null;
       readonly security: SecurityMap;
@@ -475,6 +488,14 @@ export async function loadUser(userId: string): Promise<UserView> {
               (query) => admin.users.linkedAccounts.list({ path, query }),
               cursor,
               'the console could not read the account’s linked accounts'
+            )
+          : null,
+      requiredActions:
+        tab === 'required-actions'
+          ? await tabList(
+              (query) => admin.users.requiredActions.list({ path, query }),
+              cursor,
+              'the console could not read the account’s required actions'
             )
           : null,
       done: done === 'deleted' ? null : done,

@@ -26,7 +26,9 @@ import { currentRequest } from './request-context';
  * realm's flat groups (`groups.list`), one group with its version, its members
  * (`groups.members.list`, each named from `users.get`) and the accounts the
  * member picker found (`users.list`), and, for the Roles and Groups tabs of an
- * account's page, what the account holds (`users.roles.list`).
+ * account's page, what the account holds (`users.roles.list`). A group's page
+ * also reads the job that requires an action of every member (#700,
+ * `groups.requiredActionJobs.get`), which `?job=` names.
  *
  * A role's and a group's change, and its deletion, name its version as the
  * page read it (`If-Match`), so a change made since is refused, never
@@ -46,6 +48,8 @@ export const GROUPS_OPERATIONS = [
   'groups.roles.remove',
   'groups.members.add',
   'groups.members.remove',
+  // An action required of every member, as a job (#700).
+  'groups.requiredActionJobs.create',
 ] as const;
 
 /** The operations of the Roles and Groups tabs of an account's page. */
@@ -83,7 +87,9 @@ export type GroupsDone =
   | 'role-added'
   | 'role-removed'
   | 'member-added'
-  | 'member-removed';
+  | 'member-removed'
+  /** An action required of every member: a job started, or the one running answered (#700). */
+  | 'job-started';
 
 const ROLES_DONE: ReadonlySet<string> = new Set<RolesDone>(['created', 'updated', 'deleted']);
 const GROUPS_DONE: ReadonlySet<string> = new Set<GroupsDone>([
@@ -94,6 +100,7 @@ const GROUPS_DONE: ReadonlySet<string> = new Set<GroupsDone>([
   'role-removed',
   'member-added',
   'member-removed',
+  'job-started',
 ]);
 
 /** The admin's view of the realm's roles. */
@@ -165,6 +172,17 @@ export interface MemberSearch {
   readonly failed: boolean;
 }
 
+/**
+ * The job that requires an action of every member of a group (#700), as the
+ * group's page shows it (`?job=`): its state and its counts, read once per
+ * page load; a link reads it again.
+ */
+export type RequiredActionJobView =
+  | { readonly kind: 'shown'; readonly job: AdminSchemas.AdminRequiredActionJob }
+  /** The group has no such job: unknown, another group's, or another realm's. */
+  | { readonly kind: 'not-found' }
+  | ListFailure;
+
 /** The admin's view of one group. */
 export type GroupView =
   | {
@@ -181,6 +199,10 @@ export type GroupView =
       readonly roles: readonly AdminSchemas.AdminRealmRole[] | null;
       /** The member picker's search (`?q=`), or `null` before one. */
       readonly search: MemberSearch | null;
+      /** The id of the required-action job `?job=` names (#700), or `null` when it names none. */
+      readonly jobId: string | null;
+      /** That job as the admin API answered it, or `null` when `?job=` names none. */
+      readonly job: RequiredActionJobView | null;
       readonly done: Exclude<GroupsDone, 'deleted'> | null;
       readonly security: SecurityMap;
     }
@@ -424,10 +446,40 @@ async function searchMembers(
   };
 }
 
+/** The required-action job `?job=` names: a UUID, lowercased, or `null`. */
+export function jobIdOf(params: URLSearchParams): string | null {
+  const value = params.get('job');
+  return value !== null && UUID_PATTERN.test(value) ? value.toLowerCase() : null;
+}
+
+/**
+ * The group's required-action job (`groups.requiredActionJobs.get`, #700). A
+ * job the group does not hold is not found; a refusal or a failure is the
+ * job's alone: the rest of the page is shown.
+ */
+async function requiredActionJob(
+  admin: Admin,
+  realmId: string,
+  groupId: string,
+  jobId: string
+): Promise<RequiredActionJobView> {
+  try {
+    const answer = await admin.groups.requiredActionJobs.get({
+      path: { realmId, groupId, jobId },
+    });
+    return { kind: 'shown', job: answer.data };
+  } catch (error) {
+    // The group was read already: a 404 here is the job's.
+    if (error instanceof AdminApiError && error.status === 404) return { kind: 'not-found' };
+    return failureOf(error, 'the console could not read the required-action job');
+  }
+}
+
 /**
  * One group of the realm (`groups.get`) with its version, a page of its
- * members (`?cursor=`), the realm's roles for the role picker, and the member
- * picker's search (`?q=`). Another realm's group is not found.
+ * members (`?cursor=`), the realm's roles for the role picker, the member
+ * picker's search (`?q=`) and the required-action job `?job=` names (#700).
+ * Another realm's group is not found.
  */
 export async function loadGroup(groupId: string): Promise<GroupView> {
   const view = await loadConsoleView();
@@ -441,7 +493,8 @@ export async function loadGroup(groupId: string): Promise<GroupView> {
     const answer = await admin.groups.get({ path: { realmId, groupId: id } });
     const cursor = cursorOf(params.get('cursor'));
     const q = memberQueryOf(params);
-    const [members, roles, search] = await Promise.all([
+    const jobId = jobIdOf(params);
+    const [members, roles, search, job] = await Promise.all([
       optional(
         () => membersOf(admin, realmId, id, cursor),
         'the console could not read the members'
@@ -453,6 +506,7 @@ export async function loadGroup(groupId: string): Promise<GroupView> {
             () => searchMembers(admin, realmId, id, q),
             'the console could not search the accounts'
           ),
+      jobId === null ? Promise.resolve(null) : requiredActionJob(admin, realmId, id, jobId),
     ]);
     const done = doneOf<GroupsDone>(url, GROUPS_DONE);
     return {
@@ -465,6 +519,8 @@ export async function loadGroup(groupId: string): Promise<GroupView> {
       membersFirstPage: cursor === undefined,
       roles,
       search: q === null ? null : (search ?? { q, results: [], more: false, failed: true }),
+      jobId,
+      job,
       done: done === 'deleted' ? null : done,
       security: securityOf(GROUPS_OPERATIONS),
     };
