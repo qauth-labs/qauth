@@ -61,9 +61,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   address, user agent and start time. The token endpoint's device grant
   answers `authorization_pending`, `slow_down` (the interval 5 seconds longer
   for that poll and every later one), `access_denied` and `expired_token`; an
-  approval issues its tokens once, and a device code presented again revokes
-  the refresh family and the access tokens it issued
-  (`token.family_revoked`, reason `device_code_replay`); one a refusal spent,
+  approval issues its tokens once, and a device code presented again while
+  its record is kept, until 15 minutes after the codes expire, revokes the
+  refresh family it started (`token.family_revoked`, reason
+  `device_code_replay`) and puts the access tokens recorded for it on the
+  denylist, best-effort: one whose recording failed stays valid until it
+  expires. A device code a refusal spent,
   which issued nothing, is `invalid_grant` with reason `device_code_spent`.
   The endpoint is rate-limited per address (`DEVICE_AUTHORIZATION_RATE_LIMIT`)
   and per confidential client (`DEVICE_AUTHORIZATION_CLIENT_RATE_LIMIT`) over
@@ -71,7 +74,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   alone, since anyone may send its `client_id`. Operators give a client the grant
   through the admin API and developers in the developer portal; dynamic
   registration and CIMD documents cannot, for the remote phishing of RFC 8628
-  §5.4. A client that holds it with `refresh_token` needs no redirect URI.
+  §5.4. A client that holds it with `refresh_token` and without
+  `authorization_code` needs no redirect URI; the developer portal sends no
+  response type for such a client.
   Discovery lists `device_authorization_endpoint` and the grant. Migration
   `0108` adds the grant to the `grant_type` type. The code-entry page that
   approves a device authorization is [#660]: until it ships, none can be

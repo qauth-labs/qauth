@@ -832,8 +832,13 @@ curl -s -X POST http://localhost:3000/oauth/token \
 | `200` with the token response | Approved: the same response as the authorization code grant's.          |
 
 The tokens come once. A device code presented again after it issued them is
-`invalid_grant`, and it revokes what it issued: the refresh family and every
-access token of it (`token.family_revoked`, reason `device_code_replay`).
+`invalid_grant`, and it revokes what it issued: the refresh family
+(`token.family_revoked`, reason `device_code_replay`), and every access token
+recorded for it goes on the denylist. QAuth keeps a device authorization's
+record until 15 minutes after its codes expire; a device code presented after
+that is refused as unknown and revokes nothing. The denylist is best-effort:
+an access token whose recording failed when it was issued stays valid until it
+expires.
 
 The endpoint is rate-limited per address (`DEVICE_AUTHORIZATION_RATE_LIMIT`)
 and, for a confidential client, per client

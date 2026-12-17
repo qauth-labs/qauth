@@ -327,6 +327,18 @@ describe('withoutEmptyParameters', () => {
     });
   });
 
+  it('drops the empty values of a repeated parameter, and the parameter once none is left (RFC 8628 §3.1)', () => {
+    expect(
+      withoutEmptyParameters({ resource: ['', 'https://api.example'], scope: ['', ''] })
+    ).toEqual({ resource: ['https://api.example'] });
+  });
+
+  it('keeps a repeated parameter an array, so one that may appear once is still refused', () => {
+    expect(withoutEmptyParameters({ scope: ['', 'openid', 'email'] })).toEqual({
+      scope: ['openid', 'email'],
+    });
+  });
+
   it('keeps every parameter with a value, a repeated one included', () => {
     const body = { scope: 'openid', resource: ['https://a.example', 'https://b.example'] };
 

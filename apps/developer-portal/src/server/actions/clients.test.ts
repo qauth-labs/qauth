@@ -42,6 +42,7 @@ import {
 import { readAccessToken } from './session.server';
 
 const validSession = { accessToken: 'dev-token' };
+const DEVICE_CODE_GRANT = 'urn:ietf:params:oauth:grant-type:device_code';
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -237,6 +238,19 @@ describe('normalizeCreateInput — input caps & enum validation', () => {
     ).toThrow(/unknown grant type/i);
   });
 
+  it('sends the response types the grants allow: code with authorization_code, none without', () => {
+    expect(
+      normalizeCreateInput({ name: 'tv', grantTypes: [DEVICE_CODE_GRANT, 'refresh_token'] })
+    ).toEqual({ name: 'tv', grantTypes: [DEVICE_CODE_GRANT, 'refresh_token'], responseTypes: [] });
+    expect(
+      normalizeCreateInput({ name: 'web', grantTypes: ['authorization_code', 'refresh_token'] })
+    ).toEqual({
+      name: 'web',
+      grantTypes: ['authorization_code', 'refresh_token'],
+      responseTypes: ['code'],
+    });
+  });
+
   it('surfaces an unknown token endpoint auth method', () => {
     expect(() => normalizeCreateInput({ name: 'ok', tokenEndpointAuthMethod: 'magic' })).toThrow(
       /unknown token endpoint auth method/i
@@ -269,6 +283,13 @@ describe('normalizeUpdateInput — input caps & enum validation', () => {
     expect(normalizeUpdateInput({ id: 'row-1', description: '' })).toEqual({
       id: 'row-1',
       patch: { description: null },
+    });
+  });
+
+  it('sends the response types the new grants allow, so a client can drop authorization_code', () => {
+    expect(normalizeUpdateInput({ id: 'row-1', grantTypes: [DEVICE_CODE_GRANT] })).toEqual({
+      id: 'row-1',
+      patch: { grantTypes: [DEVICE_CODE_GRANT], responseTypes: [] },
     });
   });
 

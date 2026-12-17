@@ -588,9 +588,23 @@ export async function deviceReplayMarked(
 
 /**
  * The form body without the members sent with no value, which RFC 8628 §3.1
- * treats as omitted. A body that is not an object is returned as it came.
+ * treats as omitted: an empty member is dropped, and so are the empty values
+ * of a repeated one (`resource=&resource=…`), which is dropped too once none
+ * is left. A repeated member keeps its array, so a parameter that may appear
+ * once is still refused when two values remain. A body that is not an
+ * object is returned as it came.
  */
 export function withoutEmptyParameters<Body>(body: Body): Body {
   if (typeof body !== 'object' || body === null || Array.isArray(body)) return body;
-  return Object.fromEntries(Object.entries(body).filter(([, value]) => value !== '')) as Body;
+  const kept: [string, unknown][] = [];
+  for (const [name, value] of Object.entries(body)) {
+    if (value === '') continue;
+    if (Array.isArray(value)) {
+      const values = value.filter((member) => member !== '');
+      if (values.length > 0) kept.push([name, values]);
+      continue;
+    }
+    kept.push([name, value]);
+  }
+  return Object.fromEntries(kept) as Body;
 }

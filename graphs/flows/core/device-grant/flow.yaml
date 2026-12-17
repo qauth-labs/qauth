@@ -21,7 +21,8 @@ summary: >-
   shows the user code and the verification URI, and polls the token endpoint with the device code: it is told
   authorization_pending until the person decides, slow_down when it polls before its interval has passed,
   access_denied after a denial and expired_token once the codes expired. An approval issues the tokens once; a device
-  code redeemed again revokes the refresh family and the access tokens it issued.
+  code redeemed again, while its record is kept (until 15 minutes after the codes expire), revokes the refresh family
+  it started and puts the access tokens recorded for it on the denylist, which is best-effort.
 
 scope:
   shows: both endpoints past client authentication, to the response
@@ -426,14 +427,15 @@ states:
     description: >-
       The replay mark is set, the refresh family the redemption started is revoked with the reason
       device_code_replay, token.request_failed and token.family_revoked are recorded in the same transaction, and the
-      access tokens issued from the device code or in the family go on the denylist.
+      access tokens recorded for the device code or the family go on the denylist after the commit, best-effort: one
+      whose recording or denylisting failed stays valid until it expires.
     source: apps/auth-server/src/app/routes/oauth/token.ts:1774
     invoke: { external: tokenStore }
     on:
       DONE:
         target: invalid_grant.replay
         effect: [revoke]
-        say: 'the family and its access tokens are revoked'
+        say: 'the family is revoked, and its recorded access tokens are denylisted'
       FAIL.server:
         target: server_error.revoke
         say: 'the database fails'
