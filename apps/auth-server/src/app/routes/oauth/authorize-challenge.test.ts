@@ -917,6 +917,35 @@ describe('POST /oauth/authorize-challenge (ADR-017, #646)', () => {
       );
       expect(request.log.error).toHaveBeenCalled();
     });
+
+    it('refuses the round 503 when the store cannot end the transaction it took', async () => {
+      const { fastify, registered, memory, redis } = sessionStub();
+      await authorizeChallengeRoute(fastify);
+      const owner = await liveTransaction(redis);
+      const getdel = vi.mocked(memory.getdel).getMockImplementation();
+      if (getdel === undefined) throw new Error('the fake has no getdel');
+      vi.mocked(memory.getdel).mockImplementation(async (key: string) => {
+        if (key.startsWith('auth-session-transaction:')) throw new Error('connection lost');
+        return getdel(key);
+      });
+      const request = sessionRequest({
+        ...(await sessionAssertion()),
+        auth_session: owner.handle,
+      });
+
+      await expect(run(registered, request)).rejects.toMatchObject({
+        statusCode: 503,
+        message: 'temporarily_unavailable',
+        retryAfterSeconds: 5,
+      });
+      expect(emitUserEventMock).not.toHaveBeenCalledWith(
+        expect.anything(),
+        'urn:qauth:event:authorize_challenge.redirected_to_web:v1-rc.0',
+        expect.anything(),
+        expect.anything()
+      );
+      expect(request.log.error).toHaveBeenCalled();
+    });
   });
 
   describe('the wire', () => {

@@ -667,12 +667,22 @@ export default async function (fastify: FastifyInstance) {
         }
         // No sign-in engine behind the endpoint yet (#665): the transaction
         // cannot go on here, so it ends, and the app continues in a browser.
-        // Its handle is spent either way: one the store failed to end can
-        // only be replayed, which ends it.
+        // A store that cannot end it refuses the round (ADR-017 Decision 7);
+        // its handle is spent either way, and can only be replayed, which
+        // ends it.
         try {
           await endAuthSession(fastify.redis, realm.id, state.transactionId, state.userId);
         } catch (err) {
           request.log.error({ err }, 'An auth_session transaction could not be ended');
+          return refuseRequest(
+            request,
+            realm,
+            'session_store_unavailable',
+            new TemporarilyUnavailableError(SESSION_STORE_RETRY_SECONDS, {
+              reason: 'session_store_unavailable',
+            }),
+            { clientId: client.clientId, endUserIp: endUser.ip }
+          );
         }
       }
 
