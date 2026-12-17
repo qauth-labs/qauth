@@ -108,6 +108,18 @@ describe('user required actions repository integration (real Postgres, #635)', (
         .insert(userRequiredActions)
         .values({ realmId, userId, action: 'setup_mfa', source: 'admin', requestedByType: 'user' })
     ).rejects.toThrow();
+    // An id with no type: the CHECK holds the type to a value, never to NULL.
+    await expect(
+      db()
+        .insert(userRequiredActions)
+        .values({
+          realmId,
+          userId,
+          action: 'setup_mfa',
+          source: 'admin',
+          requestedById: 'ops-robot',
+        })
+    ).rejects.toThrow();
   });
 
   it('keeps the first row when the same action is added again', async () => {

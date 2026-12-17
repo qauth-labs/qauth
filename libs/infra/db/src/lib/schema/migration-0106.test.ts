@@ -101,7 +101,7 @@ describe('migration 0106 (who asked for a required action, and bulk jobs)', () =
 
   it('keeps who asked as a pair, or neither, of a known kind', () => {
     expect(statements).toContain(
-      `ALTER TABLE "user_required_actions" ADD CONSTRAINT "user_required_actions_requester_pair" CHECK (("user_required_actions"."requested_by_type" is null and "user_required_actions"."requested_by_id" is null) or ("user_required_actions"."requested_by_type" in (${list(REQUIRED_ACTION_REQUESTER_TYPES)}) and "user_required_actions"."requested_by_id" is not null));`
+      `ALTER TABLE "user_required_actions" ADD CONSTRAINT "user_required_actions_requester_pair" CHECK (("user_required_actions"."requested_by_type" is null and "user_required_actions"."requested_by_id" is null) or ("user_required_actions"."requested_by_type" is not null and "user_required_actions"."requested_by_type" in (${list(REQUIRED_ACTION_REQUESTER_TYPES)}) and "user_required_actions"."requested_by_id" is not null));`
     );
   });
 

@@ -1,5 +1,5 @@
 {
-  "id": "8e962c37-ab26-4c2e-aac1-a7a282cd64c2",
+  "id": "90913221-80c6-43e9-81fb-aa5ce29d8239",
   "prevId": "1f1034a5-0c11-43c2-bde7-f771b65edef8",
   "version": "7",
   "dialect": "postgresql",
@@ -8075,7 +8075,7 @@
         },
         "user_required_actions_requester_pair": {
           "name": "user_required_actions_requester_pair",
-          "value": "(\"user_required_actions\".\"requested_by_type\" is null and \"user_required_actions\".\"requested_by_id\" is null) or (\"user_required_actions\".\"requested_by_type\" in ('user', 'client') and \"user_required_actions\".\"requested_by_id\" is not null)"
+          "value": "(\"user_required_actions\".\"requested_by_type\" is null and \"user_required_actions\".\"requested_by_id\" is null) or (\"user_required_actions\".\"requested_by_type\" is not null and \"user_required_actions\".\"requested_by_type\" in ('user', 'client') and \"user_required_actions\".\"requested_by_id\" is not null)"
         }
       },
       "isRLSEnabled": false

@@ -135,9 +135,11 @@ export const userRequiredActions = pgTable(
       'user_required_actions_source_known',
       sql`${t.source} in (${inList(USER_REQUIRED_ACTION_SOURCES)})`
     ),
+    // Both or neither. `is not null` on the type too: an id with no type
+    // would make the second branch NULL, which a CHECK lets through.
     check(
       'user_required_actions_requester_pair',
-      sql`(${t.requestedByType} is null and ${t.requestedById} is null) or (${t.requestedByType} in (${inList(REQUIRED_ACTION_REQUESTER_TYPES)}) and ${t.requestedById} is not null)`
+      sql`(${t.requestedByType} is null and ${t.requestedById} is null) or (${t.requestedByType} is not null and ${t.requestedByType} in (${inList(REQUIRED_ACTION_REQUESTER_TYPES)}) and ${t.requestedById} is not null)`
     ),
   ]
 );
