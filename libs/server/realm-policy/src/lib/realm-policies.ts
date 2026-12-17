@@ -5,6 +5,7 @@ import {
   CONFIG_KEY_REGISTRY,
   emailEnvSchema,
   envSchemaShape,
+  eventRetentionEnvSchema,
   jwtEnvSchema,
   observabilityEnvSchema,
   passwordEnvSchema,
@@ -84,6 +85,7 @@ const SERVER_ENV_PARSERS: ReadonlyMap<string, z.ZodType> = new Map(
     emailEnvSchema,
     botChallengeEnvSchema,
     webauthnEnvSchema,
+    eventRetentionEnvSchema,
   ].flatMap((schema) => Object.entries(envSchemaShape(schema)))
 );
 

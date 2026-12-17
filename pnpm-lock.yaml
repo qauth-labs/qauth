@@ -2253,6 +2253,9 @@ importers:
       '@qauth-labs/shared-admin-settings':
         specifier: workspace:*
         version: link:../../shared/admin-settings
+      '@qauth-labs/shared-interaction-contract':
+        specifier: workspace:*
+        version: link:../../shared/interaction-contract
       '@qauth-labs/shared-validation':
         specifier: workspace:*
         version: link:../../shared/validation

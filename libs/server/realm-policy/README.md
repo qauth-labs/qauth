@@ -51,14 +51,16 @@ counts as a loosening.
 
 ## Groups and the registry
 
-`REALM_POLICY_REGISTRY` holds the built-in groups: `tokens`, `accounts`, `password`, `bruteForce`,
-`botChallenge`, `passkeys`, `ceremonyApp`, `registration`, `mail`, `posture` and `admin`. Another
-area adds its own:
+`REALM_POLICY_REGISTRY` holds the built-in groups: `tokens`, `sessions`, `accounts`, `password`,
+`bruteForce`, `botChallenge`, `passkeys`, `ceremonyApp`, `registration`, `mail`, `posture`,
+`retention`, `brand`, `localization` and `admin`. The `brand` group refuses a primary and
+background colour pair under 4.5:1 contrast (WCAG 2.2 AA) in its type, so every view, an import
+included, refuses it. Another area adds its own:
 
 ```typescript
 import { registerPolicyGroup } from '@qauth-labs/server-realm-policy';
 
-registerPolicyGroup('sessions', { maxLifespanSeconds: policyField(/* ... */) });
+registerPolicyGroup('mfa', { required: policyField(/* ... */) });
 ```
 
 A group name is taken once, in any case. `createPolicyRegistry()` makes an empty registry, for
