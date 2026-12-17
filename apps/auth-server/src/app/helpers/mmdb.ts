@@ -93,13 +93,9 @@ export function openMmdb(buffer: Buffer): MmdbReader {
     throw new MmdbError('no MaxMind DB metadata section');
   }
   const metadataStart = markerAt + METADATA_MARKER.length;
-  const [raw] = decode(
-    buffer,
-    { base: metadataStart, end: buffer.length },
-    metadataStart,
-    0,
-    { values: 0 }
-  );
+  const [raw] = decode(buffer, { base: metadataStart, end: buffer.length }, metadataStart, 0, {
+    values: 0,
+  });
   const metadata = metadataOf(raw);
   const treeSize = ((metadata.recordSize * 2) / 8) * metadata.nodeCount;
   const dataStart = treeSize + DATA_SECTION_SEPARATOR_BYTES;
@@ -234,7 +230,11 @@ function metadataOf(raw: unknown): MmdbMetadata {
     ipVersion,
     databaseType,
     buildEpoch:
-      typeof buildEpoch === 'number' ? buildEpoch : typeof buildEpoch === 'bigint' ? Number(buildEpoch) : 0,
+      typeof buildEpoch === 'number'
+        ? buildEpoch
+        : typeof buildEpoch === 'bigint'
+          ? Number(buildEpoch)
+          : 0,
   };
 }
 
@@ -358,7 +358,8 @@ function decode(
       // signed 32-bit integer
       if (size > 4) throw new MmdbError('a signed integer is longer than 4 bytes');
       need(section, next, size);
-      const value = size === 4 ? buffer.readInt32BE(next) : (unsigned(buffer, next, size) as number);
+      const value =
+        size === 4 ? buffer.readInt32BE(next) : (unsigned(buffer, next, size) as number);
       return [value, next + size];
     }
     case 11: {

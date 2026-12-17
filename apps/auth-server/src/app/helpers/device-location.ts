@@ -74,7 +74,10 @@ export function networkOf(record: unknown): DeviceAddressContext['network'] {
     typeof number === 'number' && Number.isInteger(number) && number >= 1 && number <= MAX_ASN
       ? number
       : undefined;
-  const name = declaredText(member(record, 'autonomous_system_organization'), NETWORK_NAME_MAX_LENGTH);
+  const name = declaredText(
+    member(record, 'autonomous_system_organization'),
+    NETWORK_NAME_MAX_LENGTH
+  );
   if (asn === undefined && name === undefined) return undefined;
   return { ...(asn === undefined ? {} : { asn }), ...(name === undefined ? {} : { name }) };
 }
