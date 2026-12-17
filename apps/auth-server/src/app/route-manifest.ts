@@ -490,6 +490,23 @@ export const ROUTE_MANIFEST: readonly RouteModule[] = [
     load: () => import('./routes/developer'),
   },
   {
+    // The experimental authorization challenge endpoint (ADR-017, #646):
+    // registers nothing while FIRST_PARTY_LOGIN_ENABLED is off.
+    module: 'oauth/authorize-challenge',
+    prefix: '/oauth',
+    roles: ['api'],
+    plugins: ['egress', 'password'],
+    repositories: [
+      'adminGrants',
+      'events',
+      'oauthClientSecrets',
+      'oauthClients',
+      'protectedResources',
+      'refreshTokens',
+    ],
+    load: () => import('./routes/oauth/authorize-challenge'),
+  },
+  {
     module: 'oauth/authorize',
     prefix: '/oauth',
     roles: ['web'],

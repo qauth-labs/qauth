@@ -359,6 +359,92 @@ describe('CEREMONY_APP_PEERS and CEREMONY_APP_PEER_RATE_LIMIT', () => {
   });
 });
 
+describe('first-party login (ADR-017, #646)', () => {
+  const env = (extra: Record<string, string>) => ({
+    DATABASE_URL: 'postgresql://qauth@127.0.0.1:5432/qauth',
+    JWT_ISSUER: 'https://auth.example.com',
+    EMAIL_FROM_ADDRESS: 'no-reply@auth.example.com',
+    EMAIL_BASE_URL: 'https://auth.example.com',
+    ...extra,
+  });
+  const firstPartyIssues = (extra: Record<string, string>) => {
+    const result = envSchema.safeParse(env(extra));
+    return result.success
+      ? []
+      : result.error.issues.filter((issue) => String(issue.path[0]).startsWith('FIRST_PARTY_'));
+  };
+
+  it('is off by default, with no backend listed', () => {
+    const parsed = envSchema.parse(env({}));
+    expect(parsed.FIRST_PARTY_LOGIN_ENABLED).toBe(false);
+    expect(parsed.FIRST_PARTY_BACKEND_PEERS).toEqual([]);
+    expect(parsed.FIRST_PARTY_BACKEND_PEER_RATE_LIMIT).toBeUndefined();
+  });
+
+  // ADR-017 Phasing: the switch stays refused at boot until #666.
+  it.each(['development', 'production'])(
+    'refuses FIRST_PARTY_LOGIN_ENABLED=true when NODE_ENV is %s',
+    (nodeEnv) => {
+      const issues = firstPartyIssues({ FIRST_PARTY_LOGIN_ENABLED: 'true', NODE_ENV: nodeEnv });
+      expect(issues.map((issue) => issue.path.join('.'))).toEqual(['FIRST_PARTY_LOGIN_ENABLED']);
+      expect(issues[0].message).toContain('#666');
+    }
+  );
+
+  it('takes the switch in the test suites, and false anywhere', () => {
+    expect(firstPartyIssues({ FIRST_PARTY_LOGIN_ENABLED: 'true', NODE_ENV: 'test' })).toEqual([]);
+    expect(
+      firstPartyIssues({ FIRST_PARTY_LOGIN_ENABLED: 'false', NODE_ENV: 'production' })
+    ).toEqual([]);
+    expect(firstPartyIssues({ FIRST_PARTY_LOGIN_ENABLED: 'yes', NODE_ENV: 'test' })).not.toEqual(
+      []
+    );
+  });
+
+  it('boots with the backend peers and their cap together, or both blank', () => {
+    const parsed = envSchema.parse(
+      env({
+        FIRST_PARTY_BACKEND_PEERS: '198.51.100.7, 10.0.4.0/28',
+        FIRST_PARTY_BACKEND_PEER_RATE_LIMIT: '600',
+      })
+    );
+    expect(parsed.FIRST_PARTY_BACKEND_PEERS).toEqual(['198.51.100.7', '10.0.4.0/28']);
+    expect(parsed.FIRST_PARTY_BACKEND_PEER_RATE_LIMIT).toBe(600);
+    expect(
+      firstPartyIssues({ FIRST_PARTY_BACKEND_PEERS: '', FIRST_PARTY_BACKEND_PEER_RATE_LIMIT: '' })
+    ).toEqual([]);
+  });
+
+  it('refuses one of the two without the other, naming the one to set', () => {
+    for (const [extra, missing] of [
+      [{ FIRST_PARTY_BACKEND_PEERS: '198.51.100.7' }, 'FIRST_PARTY_BACKEND_PEER_RATE_LIMIT'],
+      [{ FIRST_PARTY_BACKEND_PEER_RATE_LIMIT: '600' }, 'FIRST_PARTY_BACKEND_PEERS'],
+      [
+        { FIRST_PARTY_BACKEND_PEERS: '', FIRST_PARTY_BACKEND_PEER_RATE_LIMIT: '600' },
+        'FIRST_PARTY_BACKEND_PEERS',
+      ],
+    ] as [Record<string, string>, string][]) {
+      const issues = firstPartyIssues(extra);
+      expect(issues.map((issue) => issue.path.join('.'))).toEqual([missing]);
+      expect(issues[0].message).toContain(
+        'FIRST_PARTY_BACKEND_PEERS and FIRST_PARTY_BACKEND_PEER_RATE_LIMIT'
+      );
+    }
+  });
+
+  it.each(['localhost', 'loopback', '10.0.4.0/33', 'fe80::1%eth0'])(
+    'refuses %s as a backend peer',
+    (entry) => {
+      expect(
+        firstPartyIssues({
+          FIRST_PARTY_BACKEND_PEERS: entry,
+          FIRST_PARTY_BACKEND_PEER_RATE_LIMIT: '600',
+        }).map((issue) => issue.path.join('.'))
+      ).toContain('FIRST_PARTY_BACKEND_PEERS');
+    }
+  );
+});
+
 describe('the key rotation windows (#542)', () => {
   const parse = (extra: Record<string, string>) =>
     envSchema.safeParse({

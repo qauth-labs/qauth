@@ -7,6 +7,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **The authorization challenge endpoint of OAuth 2.0 for First-Party
+  Applications, experimental** ([#646], ADR-017). `POST
+  /oauth/authorize-challenge` serves an operator-flagged `native_backend`
+  client, server to server, while `FIRST_PARTY_LOGIN_ENABLED` is on, and
+  discovery lists it as `authorization_challenge_endpoint` only then; off, the
+  route does not exist. Every request authenticates its client, with a
+  `private_key_jwt` assertion that carries `iat`, lives at most 60 seconds and
+  names the end user's address in `qauth_end_user_ip`; a browser's request, a
+  `DPoP` or `OAuth-Client-Attestation` header and a repeated parameter are
+  refused, and any other client is `unauthorized_client`. Until the endpoint
+  drives the sign-in engine ([#665]) it answers every request that passes
+  with `redirect_to_web`, and the server refuses to boot with the switch on
+  unless `NODE_ENV` is `test` ([#666]). `FIRST_PARTY_BACKEND_PEERS` and
+  `FIRST_PARTY_BACKEND_PEER_RATE_LIMIT` give the listed first-party backends
+  a per-minute cap of their own at the endpoint, `/oauth/token` and
+  `/oauth/revoke`. Three event types (`authorize_challenge.*`) and the
+  `qauth_first_party_steps_total` counter record its answers. See
+  [First-party login](https://docs.qauth.dev/integrate/first-party-login/).
+
 ### Security
 
 - **Dependency advisories: css-what and protobufjs fixed, the development
@@ -8347,6 +8368,8 @@ It adds migrations 0068 and 0069.
 [#661]: https://github.com/qauth-labs/qauth/issues/661
 [#662]: https://github.com/qauth-labs/qauth/issues/662
 [#663]: https://github.com/qauth-labs/qauth/issues/663
+[#665]: https://github.com/qauth-labs/qauth/issues/665
+[#666]: https://github.com/qauth-labs/qauth/issues/666
 [#667]: https://github.com/qauth-labs/qauth/issues/667
 [#668]: https://github.com/qauth-labs/qauth/issues/668
 [#669]: https://github.com/qauth-labs/qauth/issues/669

@@ -10,6 +10,7 @@ import { EVENT_DELIVERY_KEYS } from './event-delivery';
 import { EVENT_RETENTION_KEYS } from './event-retention';
 import { EVENT_TELEMETRY_KEYS } from './event-telemetry';
 import { FEDERATION_KEYS } from './federation';
+import { FIRST_PARTY_LOGIN_KEYS } from './first-party-login';
 import { INTERNAL_LISTENER_KEYS } from './internal-listener';
 import { KEK_KEYS } from './kek';
 import { KEY_ROTATION_KEYS } from './key-rotation';
@@ -48,6 +49,7 @@ export const SERVER_CONFIG_KEYS: readonly ConfigKey[] = [
   ...ACCOUNT_KEYS,
   ...REGISTRATION_KEYS,
   ...RATE_LIMIT_KEYS,
+  ...FIRST_PARTY_LOGIN_KEYS,
   ...FEDERATION_KEYS,
   ...PASSKEY_KEYS,
   ...PLUGIN_KEYS,

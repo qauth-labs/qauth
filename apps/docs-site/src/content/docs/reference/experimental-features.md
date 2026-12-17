@@ -54,7 +54,7 @@ evidence for a condition.
 
 | Item                                                  | Built | Switch                                                                           | Spec  |
 | ----------------------------------------------------- | ----- | -------------------------------------------------------------------------------- | ----- |
-| [`fipa-challenge-endpoint`](#fipa-challenge-endpoint) | no    | `FIRST_PARTY_LOGIN_ENABLED=true`                                                 | draft |
+| [`fipa-challenge-endpoint`](#fipa-challenge-endpoint) | yes   | `FIRST_PARTY_LOGIN_ENABLED=true`, with `NODE_ENV=test`                           | draft |
 | [`node-first-party`](#node-first-party)               | no    | `@qauth-labs/node/first-party`                                                   | draft |
 | [`oid4vp-1.0-base`](#oid4vp-10-base)                  | yes   | `OID4VP_VERIFIER_PROFILE=oid4vp-1.0-base`, with `WALLET_FEDERATION_ENABLED=true` | final |
 | [`attestation-client-auth`](#attestation-client-auth) | no    | none named yet                                                                   | draft |
@@ -67,11 +67,11 @@ evidence for a condition.
 
 - Decided in [ADR-017](/reference/records/adr/017-first-party-login/).
 - Runs in: the auth server.
-- Switch: `FIRST_PARTY_LOGIN_ENABLED=true`. A decision record names it; nothing reads it until the item is built.
+- Switch: `FIRST_PARTY_LOGIN_ENABLED=true`, with `NODE_ENV=test`.
 - Discovery members: `authorization_challenge_endpoint`, only while the item is on.
 - Spec: [OAuth 2.0 for First-Party Applications](https://datatracker.ietf.org/doc/draft-ietf-oauth-first-party-apps/), status `draft`.
-- Built: no. Stable: no.
-- Documented in: no page yet.
+- Built: yes. Stable: no.
+- Documented in: [`/integrate/first-party-login/`](/integrate/first-party-login/).
 
 | Condition                                                     | Holds | Evidence and notes                                    |
 | ------------------------------------------------------------- | ----- | ----------------------------------------------------- |

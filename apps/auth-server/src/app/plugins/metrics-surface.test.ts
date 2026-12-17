@@ -46,6 +46,7 @@ const QAUTH_FAMILIES: readonly Family[] = [
   ['qauth_session_last_seen_writes_total', 'counter', ['result']],
   ['qauth_breached_password_checks_total', 'counter', ['source', 'result', 'reason']],
   ['qauth_signer_refusals_total', 'counter', ['role', 'operation', 'reason']],
+  ['qauth_first_party_steps_total', 'counter', ['step', 'outcome']],
   ['qauth_events_oldest_unread_age_seconds', 'gauge', []],
   ['qauth_events_oldest_age_seconds', 'gauge', ['category']],
   ['qauth_egress_tls_key_exchanges_total', 'counter', ['purpose', 'group', 'post_quantum']],
@@ -213,6 +214,7 @@ async function buildFullApp(telemetry: EventTelemetry): Promise<FastifyInstance>
   app.metrics.sessionLastSeenWrites.inc({ result: 'written' });
   app.metrics.breachedPasswordChecks.inc({ source: 'local', result: 'failed', reason: 'x' });
   app.metrics.signerRefusals.inc({ role: 'web', operation: 'signJws', reason: 'not_allowed' });
+  app.metrics.firstPartySteps.inc({ step: 'initial', outcome: 'redirect_to_web' });
   return app;
 }
 

@@ -154,7 +154,9 @@ export interface EventTypeDefinition<
   readonly subject?: SubjectType;
   /**
    * Fields of `data` this type may carry although they name a person or an
-   * address (payload rule 1). Empty for every type today.
+   * address (payload rule 1): the authorization challenge endpoint's types
+   * carry the address the request came from and where the envelope's address
+   * came from (ADR-017 Decision 11, #646). Empty for every other type.
    */
   readonly personalData?: readonly string[];
   /**

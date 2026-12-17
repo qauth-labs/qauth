@@ -5,7 +5,9 @@ import type { FastifyInstance, FastifyRequest } from 'fastify';
 import {
   authenticateClientAssertion,
   type ClientAssertionCredentials,
+  type ClientAssertionOptions,
   type ClientAssertionRealm,
+  findStoredClient,
 } from './client-assertion';
 import {
   acceptsClientSecret,
@@ -160,7 +162,8 @@ export async function authenticateClientPublicOrConfidential(
   realm: ClientAssertionRealm,
   request: FastifyRequest,
   bodyClientId: string | undefined,
-  bodyClientSecret: string | undefined
+  bodyClientSecret: string | undefined,
+  options: Pick<ClientAuthenticationOptions, 'storedClientsOnly'> = {}
 ): Promise<OAuthClientLike> {
   // Determine whether the request carries any secret material (Basic
   // header or body client_secret). If it does, run the confidential
@@ -180,6 +183,12 @@ export async function authenticateClientPublicOrConfidential(
   // is rejected below for arriving with no credential at all.
   if (!bodyClientId) {
     throw new InvalidClientError();
+  }
+  if (options.storedClientsOnly) {
+    // A stored client only: no CIMD document is fetched or materialised.
+    const stored = await findStoredClient(fastify, realm, bodyClientId);
+    if (!stored || stored.tokenEndpointAuthMethod !== 'none') throw new InvalidClientError();
+    return stored;
   }
   const { client, failure } = await resolveClient(fastify, realm, bodyClientId);
   // CIMD -03 §6.1 (#1178): a metadata document that could not be fetched now,
@@ -218,12 +227,21 @@ export interface ClientAuthenticationOptions {
    */
   beforeCredentialCheck?: (client: OAuthClientLike) => Promise<void>;
   /**
-   * Authenticate an assertion only from a client stored by registration or
-   * by the operator, never from a CIMD client, whose document is then not
-   * fetched ({@link authenticateClientAssertion}'s `storedClientsOnly`). A
-   * secret is always checked against a stored client.
+   * Authenticate only a client stored by registration or by the operator,
+   * never a CIMD client, whose document is then not fetched: an assertion's
+   * client ({@link authenticateClientAssertion}'s `storedClientsOnly`) and a
+   * public client's bare `client_id` alike. A secret is always checked
+   * against a stored client.
    */
   storedClientsOnly?: boolean;
+  /**
+   * Stricter rules for an assertion, a shorter lifetime and a required `iat`,
+   * and a reader of its verified claims ({@link authenticateClientAssertion}'s
+   * options of those names). The authorization challenge endpoint asks for
+   * all three (ADR-017 Decisions 2 and 7, #646). A secret, or a public
+   * client's bare `client_id`, is not affected.
+   */
+  assertion?: Pick<ClientAssertionOptions, 'maxLifetimeSeconds' | 'requireIat' | 'onAccepted'>;
 }
 
 /**
@@ -265,6 +283,7 @@ export async function authenticateClientRequest(
     return authenticateClientAssertion(fastify, realm, creds, {
       beforeSignatureCheck: options.beforeCredentialCheck,
       storedClientsOnly: options.storedClientsOnly,
+      ...options.assertion,
     });
   }
 
@@ -284,6 +303,7 @@ export async function authenticateClientRequest(
     realm,
     request,
     params.client_id,
-    params.client_secret
+    params.client_secret,
+    { storedClientsOnly: options.storedClientsOnly }
   );
 }

@@ -38,12 +38,17 @@ export interface ClientAssertionClaims {
   readonly audience?: string | string[];
   /** The `jti`: a fresh UUID by default. */
   readonly jti?: string;
+  /** The lifetime, `exp - iat`, in seconds: 60 by default. */
+  readonly lifetimeSeconds?: number;
+  /** More claims, such as the `qauth_end_user_ip` of a first-party backend (#646). */
+  readonly extra?: Readonly<Record<string, unknown>>;
 }
 
 /**
  * A client assertion of `clientId`, signed with `key`, for the realm whose
  * issuer is `issuer` (the only audience the server accepts), with a fresh
- * `jti` and a minute of life. `claims` sets another `aud` or `jti`.
+ * `jti` and a minute of life. `claims` sets another `aud`, `jti` or
+ * lifetime, or adds claims.
  */
 export async function signClientAssertion(
   key: ClientAssertionKey,
@@ -52,14 +57,14 @@ export async function signClientAssertion(
   claims: ClientAssertionClaims = {}
 ): Promise<string> {
   const now = Math.floor(Date.now() / 1000);
-  return new SignJWT({})
+  return new SignJWT({ ...claims.extra })
     .setProtectedHeader({ alg: 'ES256', kid: key.jwk.kid ?? 'client-key-1' })
     .setIssuer(clientId)
     .setSubject(clientId)
     .setAudience(claims.audience ?? issuer)
     .setJti(claims.jti ?? randomUUID())
     .setIssuedAt(now)
-    .setExpirationTime(now + 60)
+    .setExpirationTime(now + (claims.lifetimeSeconds ?? 60))
     .sign(key.privateKey);
 }
 

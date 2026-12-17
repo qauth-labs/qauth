@@ -207,6 +207,35 @@ describe('the CORS plugin with CORS_ORIGIN set', () => {
     expect(discovery.headers['access-control-allow-origin']).toBe(SPA_ORIGIN);
   });
 
+  // ADR-017 Decision 1 (#646): an API route no browser may ever call opts out
+  // itself, as the authorization challenge endpoint does.
+  it('leaves out of CORS an API route that sets config.cors = false', async () => {
+    const instance = Fastify({ logger: false });
+    await instance.register(async (scope) => {
+      await scope.register(corsPlugin, options);
+      scope.post(
+        '/oauth/authorize-challenge',
+        { config: { surface: 'api', cors: false } },
+        async () => ({ ok: true })
+      );
+      scope.post('/oauth/token', { config: { surface: 'api' } }, async () => ({ ok: true }));
+    });
+    await instance.ready();
+    app = instance;
+
+    const challenge = await call('POST', '/oauth/authorize-challenge');
+    expect(challenge.statusCode).toBe(200);
+    expect(corsHeaders(challenge)).toEqual([]);
+    expectRefusedPreflight(
+      await preflight('/oauth/authorize-challenge', 'POST'),
+      'POST /oauth/authorize-challenge'
+    );
+    // The token endpoint beside it keeps CORS.
+    expect((await call('POST', '/oauth/token')).headers['access-control-allow-origin']).toBe(
+      SPA_ORIGIN
+    );
+  });
+
   it('allows no origin CORS_ORIGIN does not list', async () => {
     await buildApp(options);
     const token = await booted().inject({

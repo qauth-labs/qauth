@@ -253,6 +253,8 @@ function setEphemeralEnv(surface: FlagSurface): void {
       // operation (#525). DPoP at its default too.
       ADMIN_API_ENABLED: 'false',
       DPOP_ENABLED: 'false',
+      // No authorization challenge endpoint (#646), off by default.
+      FIRST_PARTY_LOGIN_ENABLED: 'false',
     });
     return;
   }
@@ -301,6 +303,13 @@ function setEphemeralEnv(surface: FlagSurface): void {
     // (#525). It takes only DPoP-bound tokens, so it needs DPoP on (#520).
     ADMIN_API_ENABLED: 'true',
     DPOP_ENABLED: 'true',
+    // The authorization challenge endpoint (#646), a built experimental item:
+    // on, as every one is here. The boot refuses its switch unless NODE_ENV is
+    // test until the endpoint drives the sign-in engine (ADR-017 Phasing,
+    // #666), so this surface boots as the test suites do. NODE_ENV changes no
+    // route or schema of either document.
+    FIRST_PARTY_LOGIN_ENABLED: 'true',
+    NODE_ENV: 'test',
   });
 }
 

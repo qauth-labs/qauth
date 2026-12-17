@@ -7,7 +7,7 @@ import {
   CAEP_TOKEN_CLAIMS_CHANGE,
   QAUTH_TOKEN_REVOKED,
 } from '../ssf-mapping';
-import { CLIENT_FIRST_PARTY_PROFILES } from './client';
+import { CLIENT_FIRST_PARTY_FLOWS, CLIENT_FIRST_PARTY_PROFILES } from './client';
 import { count, FIRST_RELEASE, oauthError, reason, recordId, scopeList, scopeMode } from './fields';
 
 /**
@@ -431,6 +431,157 @@ export const userinfoRequestFailed = defineEventType({
   data: z.strictObject(failure()),
 });
 
+/**
+ * The authorization challenge endpoint of OAuth 2.0 for First-Party
+ * Applications (ADR-017, #646), experimental behind
+ * `FIRST_PARTY_LOGIN_ENABLED`. A first-party backend calls it for each of its
+ * users, so the address in the envelope's `request.ip` is the end user's, as
+ * the backend asserted it in its client assertion, whenever the request got
+ * that far (ADR-017 Decision 11): `ipSource` says which address it is, and
+ * `peerIp` keeps the address the request itself came from.
+ */
+
+/** Where an event's `request.ip` came from (ADR-017 Decision 11). */
+export const AUTHORIZE_CHALLENGE_IP_SOURCES = ['asserted', 'peer'] as const;
+
+const authorizeChallengeAddresses = () => ({
+  ipSource: extensibleEnum(AUTHORIZE_CHALLENGE_IP_SOURCES).describe(
+    "Where the envelope's `request.ip` came from. `asserted`: the end user's address, as the client's backend asserted it in the `qauth_end_user_ip` claim of its client assertion. `peer`: the address the request came from, when the request was refused before an asserted address was read. The set may grow in a minor release."
+  ),
+  peerIp: z
+    .union([z.ipv4(), z.ipv6()])
+    .describe(
+      "The address the request came from: the first-party backend's, as QAuth derived it from the connection and `TRUST_PROXY`. An IPv4-mapped IPv6 address is written in its IPv4 form."
+    ),
+});
+
+/**
+ * Why the authorization challenge endpoint refused a request before its
+ * first-party gate, or after it, on the end-user address (#646):
+ *
+ * - `browser_origin`: the request carried `Origin` or `Sec-Fetch-Site`, so a
+ *   browser sent it (ADR-017 Decision 1);
+ * - `unsupported_header`: it carried a `DPoP` or `OAuth-Client-Attestation`
+ *   header, which the endpoint cannot bind yet (ADR-017 Decision 3);
+ * - `unsupported_media_type`: its body is not
+ *   `application/x-www-form-urlencoded` (FiPA §5.1);
+ * - `repeated_parameter`: a parameter appeared twice;
+ * - `body_too_large`: its body is over the endpoint's 16 KiB (`413`);
+ * - `malformed_body`: the form parser could not read its body;
+ * - `invalid_parameter`: a parameter the schema refuses, such as a
+ *   `client_assertion` over 8192 characters;
+ * - `client_authentication_failed`: the client did not authenticate (`401
+ *   invalid_client`, or `503 temporarily_unavailable` when a secret check was
+ *   shed);
+ * - `end_user_ip_missing`, `end_user_ip_malformed`, `end_user_ip_not_public`:
+ *   the client assertion carried no `qauth_end_user_ip`, a value that is not
+ *   an IP address, or, outside `development`, an address no end user
+ *   connects from across the internet (ADR-017 Decision 7).
+ */
+export const AUTHORIZE_CHALLENGE_REQUEST_REFUSAL_REASONS = [
+  'browser_origin',
+  'unsupported_header',
+  'unsupported_media_type',
+  'repeated_parameter',
+  'body_too_large',
+  'malformed_body',
+  'invalid_parameter',
+  'client_authentication_failed',
+  'end_user_ip_missing',
+  'end_user_ip_malformed',
+  'end_user_ip_not_public',
+] as const;
+
+export const authorizeChallengeRequestRejected = defineEventType({
+  name: 'authorize_challenge.request_rejected',
+  version: 1,
+  rc: 0,
+  description:
+    'The authorization challenge endpoint (experimental) refused a request with `invalid_request`, `invalid_client` or `temporarily_unavailable`: a browser sent it, it carried a header the endpoint cannot bind, a body that is not a form, too large or unreadable, a repeated parameter or one the schema refuses, its client did not authenticate (`temporarily_unavailable` when a secret check was shed), or its client assertion carried no usable end-user address.',
+  category: 'user',
+  severity: 'warning',
+  since: 'v0.3.2',
+  data: z.strictObject({
+    error: oauthError(),
+    reason: extensibleEnum(AUTHORIZE_CHALLENGE_REQUEST_REFUSAL_REASONS).describe(
+      '`browser_origin`, `unsupported_header`, `unsupported_media_type`, `repeated_parameter`, `body_too_large`, `malformed_body`, `invalid_parameter`, `client_authentication_failed`, `end_user_ip_missing`, `end_user_ip_malformed` or `end_user_ip_not_public`. The set may grow in a minor release.'
+    ),
+    ...authorizeChallengeAddresses(),
+  }),
+  personalData: ['ipSource', 'peerIp'],
+});
+
+/**
+ * Why the authorization challenge endpoint's first-party gate refused a
+ * client (ADR-017 Decision 2, #646):
+ *
+ * - `cimd_client`: the `client_id` is a Client ID Metadata Document URL that
+ *   no stored client holds. A CIMD client is never first party, so it is
+ *   refused without being authenticated and its document is never fetched;
+ * - `client_disabled`: the client is switched off or suspended;
+ * - `not_first_party`: no operator flagged the client, or its row breaks a
+ *   rule of the profile (a public, secret, dynamic, CIMD or agent client);
+ * - `profile_not_native_backend`: the client is flagged `web_redirect`, which
+ *   signs in on the redirect flow only;
+ * - `authorization_code_grant_missing`: a `native_backend` client without the
+ *   `authorization_code` grant;
+ * - `flow_not_allowed`: the flow the request starts is not in the client's
+ *   `flows`.
+ */
+export const AUTHORIZE_CHALLENGE_CLIENT_REFUSAL_REASONS = [
+  'cimd_client',
+  'client_disabled',
+  'not_first_party',
+  'profile_not_native_backend',
+  'authorization_code_grant_missing',
+  'flow_not_allowed',
+] as const;
+
+export const authorizeChallengeClientRejected = defineEventType({
+  name: 'authorize_challenge.client_rejected',
+  version: 1,
+  rc: 0,
+  description:
+    'The authorization challenge endpoint (experimental) refused a client with `unauthorized_client`: it is not an operator-flagged `native_backend` client with the `authorization_code` grant, or the flow it asked for is not among its `flows` (ADR-017 Decision 2). A CIMD client is refused before it authenticates, its document never fetched, and the event then names no client.',
+  category: 'user',
+  severity: 'warning',
+  since: 'v0.3.2',
+  data: z.strictObject({
+    error: oauthError(),
+    reason: extensibleEnum(AUTHORIZE_CHALLENGE_CLIENT_REFUSAL_REASONS).describe(
+      '`cimd_client`, `client_disabled`, `not_first_party`, `profile_not_native_backend`, `authorization_code_grant_missing` or `flow_not_allowed`. The set may grow in a minor release.'
+    ),
+    profile: extensibleEnum(CLIENT_FIRST_PARTY_PROFILES)
+      .nullable()
+      .describe(
+        "The client's stored first-party profile, `web_redirect` or `native_backend`, or `null` when it has none. The set may grow in a minor release."
+      ),
+    flow: extensibleEnum(CLIENT_FIRST_PARTY_FLOWS).describe(
+      'The flow the request starts: `login`, `register` (`prompt=create`) or `reset`. The set may grow in a minor release.'
+    ),
+    ...authorizeChallengeAddresses(),
+  }),
+  personalData: ['ipSource', 'peerIp'],
+});
+
+export const authorizeChallengeRedirectedToWeb = defineEventType({
+  name: 'authorize_challenge.redirected_to_web',
+  version: 1,
+  rc: 0,
+  description:
+    'The authorization challenge endpoint (experimental) sent a first-party client on to a browser with `redirect_to_web`. Until the endpoint drives the sign-in engine, it answers every request that passes its checks so.',
+  category: 'user',
+  severity: 'info',
+  since: 'v0.3.2',
+  data: z.strictObject({
+    flow: extensibleEnum(CLIENT_FIRST_PARTY_FLOWS).describe(
+      'The flow the request starts: `login`, `register` (`prompt=create`) or `reset`. The set may grow in a minor release.'
+    ),
+    ...authorizeChallengeAddresses(),
+  }),
+  personalData: ['ipSource', 'peerIp'],
+});
+
 export const OAUTH_EVENT_TYPES = [
   authorizationCompleted,
   authorizationFailed,
@@ -449,4 +600,7 @@ export const OAUTH_EVENT_TYPES = [
   tokenIntrospectionFailed,
   userinfoServed,
   userinfoRequestFailed,
+  authorizeChallengeRequestRejected,
+  authorizeChallengeClientRejected,
+  authorizeChallengeRedirectedToWeb,
 ] as const;

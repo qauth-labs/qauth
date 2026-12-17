@@ -1,6 +1,12 @@
 import { InvalidClientError } from '@qauth-labs/shared-errors';
 import type { FastifyInstance } from 'fastify';
-import { createLocalJWKSet, decodeJwt, decodeProtectedHeader, jwtVerify } from 'jose';
+import {
+  createLocalJWKSet,
+  decodeJwt,
+  decodeProtectedHeader,
+  type JWTPayload,
+  jwtVerify,
+} from 'jose';
 
 import { REDIS_KEYS } from '../constants/redis-keys';
 import {
@@ -156,7 +162,7 @@ function isClientAssertionTyp(typ: unknown): boolean {
  * means the assertion is either malformed or an attempt to have one client's
  * key vouch for another client's identity.
  */
-function readAssertionSubject(assertion: string): string | null {
+export function readAssertionSubject(assertion: string): string | null {
   let payload;
   try {
     payload = decodeJwt(assertion);
@@ -169,6 +175,23 @@ function readAssertionSubject(assertion: string): string | null {
   if (iss.length === 0 || iss.length > CLIENT_ASSERTION_MAX_ISSUER_LENGTH) return null;
   if (iss !== sub) return null;
   return iss;
+}
+
+/**
+ * A usable client stored by registration or by the operator, never a CIMD
+ * one: a materialised CIMD row is only a cache of its document, which is not
+ * fetched here. `null` for any other `client_id`, which the caller refuses as
+ * `invalid_client`. The authorization challenge endpoint authenticates only
+ * such clients (ADR-017 Decision 2, #646).
+ */
+export async function findStoredClient(
+  fastify: FastifyInstance,
+  realm: Pick<ClientAssertionRealm, 'id'>,
+  clientId: string
+): Promise<OAuthClientLike | null> {
+  const stored = await fastify.repositories.oauthClients.findByClientId(realm.id, clientId);
+  if (!stored || isCimdClient(stored) || !isClientUsable(stored)) return null;
+  return stored;
 }
 
 /**
@@ -197,14 +220,7 @@ async function findAssertionClient(
   clientId: string,
   storedClientsOnly: boolean
 ): Promise<OAuthClientLike | null> {
-  if (storedClientsOnly) {
-    // A client stored by registration or by the operator, never a CIMD one:
-    // a materialised CIMD row is only a cache of its document, which is not
-    // fetched here.
-    const stored = await fastify.repositories.oauthClients.findByClientId(realm.id, clientId);
-    if (!stored || isCimdClient(stored) || !isClientUsable(stored)) return null;
-    return stored;
-  }
+  if (storedClientsOnly) return findStoredClient(fastify, realm, clientId);
   const { client, failure } = await resolveClient(fastify, realm, clientId);
   if (failure === 'transient') throw cimdUnavailableError();
   if (!client || !isClientUsable(client)) return null;
@@ -275,6 +291,27 @@ export interface ClientAssertionOptions {
    * CIMD client never could introspect.
    */
   readonly storedClientsOnly?: boolean;
+  /**
+   * A stricter ceiling on `exp - iat`, in seconds, than
+   * {@link CLIENT_ASSERTION_MAX_LIFETIME_SECONDS}. The authorization challenge
+   * endpoint asks for 60 (ADR-017 Decision 2, #646). A value above that
+   * default is ignored: an option never loosens the check.
+   */
+  readonly maxLifetimeSeconds?: number;
+  /**
+   * Refuse an assertion without `iat`, so its lifetime is measured from when
+   * it was made rather than from now (ADR-017 Decision 2, #646). Without it an
+   * assertion that has no `iat` is measured from the time of the check.
+   */
+  readonly requireIat?: boolean;
+  /**
+   * Called with the assertion's verified claims once every check has passed
+   * and its `jti` is burned, before the client is returned: the authorization
+   * challenge endpoint reads the end-user address a first-party backend
+   * asserts there (`qauth_end_user_ip`, ADR-017 Decision 7, #646). Never
+   * called for an assertion that is refused.
+   */
+  readonly onAccepted?: (claims: Readonly<JWTPayload>) => void;
 }
 
 /** Parameters carried by an RFC 7523 §2.2 client-authentication request. */
@@ -371,7 +408,10 @@ export async function authenticateClientAssertion(
       subject: claimedClientId,
       audience: acceptedClientAssertionAudiences(realm),
       clockTolerance: CLIENT_ASSERTION_CLOCK_SKEW_LEEWAY_SECONDS,
-      requiredClaims: ['iss', 'sub', 'aud', 'exp', 'jti'],
+      requiredClaims:
+        options.requireIat === true
+          ? ['iss', 'sub', 'aud', 'exp', 'iat', 'jti']
+          : ['iss', 'sub', 'aud', 'exp', 'jti'],
     });
   } catch {
     throw new InvalidClientError('client_assertion signature or claims are invalid');
@@ -395,11 +435,18 @@ export async function authenticateClientAssertion(
   //    long a client assertion may live, or that an `iat` far in the future is
   //    a malformed assertion rather than a valid one.
   const nowSeconds = Math.floor(Date.now() / 1000);
+  if (options.requireIat === true && typeof iat !== 'number') {
+    throw new InvalidClientError('client_assertion iat is missing');
+  }
   const issuedAt = typeof iat === 'number' ? iat : nowSeconds;
   if (typeof iat === 'number' && iat > nowSeconds + CLIENT_ASSERTION_CLOCK_SKEW_LEEWAY_SECONDS) {
     throw new InvalidClientError('client_assertion iat is in the future');
   }
-  if (exp - issuedAt > CLIENT_ASSERTION_MAX_LIFETIME_SECONDS) {
+  const maxLifetimeSeconds = Math.min(
+    options.maxLifetimeSeconds ?? CLIENT_ASSERTION_MAX_LIFETIME_SECONDS,
+    CLIENT_ASSERTION_MAX_LIFETIME_SECONDS
+  );
+  if (exp - issuedAt > maxLifetimeSeconds) {
     throw new InvalidClientError('client_assertion lifetime exceeds the permitted maximum');
   }
 
@@ -409,5 +456,6 @@ export async function authenticateClientAssertion(
   }
   await consumeAssertionJti(fastify, client.clientId, jti, exp);
 
+  options.onAccepted?.(verified.payload);
   return client;
 }

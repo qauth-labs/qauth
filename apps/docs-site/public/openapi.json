@@ -11311,6 +11311,137 @@
         }
       }
     },
+    "/oauth/authorize-challenge": {
+      "post": {
+        "tags": [
+          "OAuth",
+          "First-party login"
+        ],
+        "description": "Experimental (ADR-017): the authorization challenge endpoint of OAuth 2.0 for First-Party Applications, for an operator-flagged native_backend client, server to server. Every request carries client authentication; a private_key_jwt assertion lives at most 60 seconds, carries iat and names the end user's address in qauth_end_user_ip. Until the endpoint drives the sign-in engine, every request that passes its checks is answered 403 redirect_to_web. Registered only while FIRST_PARTY_LOGIN_ENABLED is on.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "client_id": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 2048,
+                    "pattern": "^[\\x20-\\x7E]*$"
+                  },
+                  "client_secret": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "client_assertion_type": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 256
+                  },
+                  "client_assertion": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 8192
+                  },
+                  "prompt": {
+                    "description": "`create` starts registration (OpenID Connect Prompt Create 1.0), a flow the client must list.",
+                    "type": "string",
+                    "maxLength": 256
+                  },
+                  "qauth_interaction_type": {
+                    "description": "The step this request answers or selects. `urn:qauth:ia:password_reset:v1-rc.0` starts the reset flow, which the client must list.",
+                    "type": "string",
+                    "maxLength": 256
+                  }
+                },
+                "additionalProperties": {
+                  "type": "string",
+                  "maxLength": 16384
+                }
+              }
+            }
+          }
+        },
+        "x-qauth-stability": "experimental",
+        "responses": {
+          "200": {
+            "description": "Default Response"
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OAuthError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OAuthError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OAuthError"
+                }
+              }
+            }
+          },
+          "421": {
+            "description": "Misdirected Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OAuthError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too Many Requests",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OAuthError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OAuthError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Service Unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OAuthError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/oauth/authorize": {
       "get": {
         "tags": [

@@ -540,6 +540,9 @@ export async function bootAuthServer(
       // The ceremony app server's addresses and their cap (#982): set
       // together, so a boot that leaves them out must not inherit one.
       key.startsWith('CEREMONY_APP_') ||
+      // The authorization challenge endpoint's switch and the first-party
+      // backends' addresses and cap (#646), set together like the above.
+      key.startsWith('FIRST_PARTY_') ||
       // The mail transport's seeds (#529): SMTP_PASSWORD or RESEND_API_KEY
       // left by one boot would seed the next one's realm.
       key.startsWith('SMTP_') ||

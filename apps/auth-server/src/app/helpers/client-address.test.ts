@@ -128,7 +128,12 @@ describe('rate-limit key functions in the app', () => {
   // named key function in that route file. Token introspection (#750) keys
   // an authenticated client's budget by realm and client, and the refused
   // client authentications by realm and address, under a prefix of their
-  // own; both key functions live in helpers/introspection-budget.ts.
+  // own; both key functions live in helpers/introspection-budget.ts. A
+  // first-party backend listed in FIRST_PARTY_BACKEND_PEERS (#646, ADR-017
+  // Decision 7) counts by realm and its exact address under a prefix of its
+  // own, at the routes that wrap their rateLimit in
+  // withFirstPartyBackendPeerCap; every other request there keeps the
+  // route's own key, realmRateLimitKey at each call site.
   const PUBLIC_KEY_FUNCTIONS = new Set(['realmRateLimitKey']);
   const ADMIN_KEY_FUNCTIONS = new Set(['adminAddressRateLimitKey', 'adminSubjectRateLimitKey']);
   const INTERACTION_KEY_FUNCTIONS = new Set([
@@ -140,6 +145,7 @@ describe('rate-limit key functions in the app', () => {
     'introspectionClientRateLimitKey',
     'introspectionRefusalRateLimitKey',
   ]);
+  const FIRST_PARTY_PEER_KEY_FUNCTIONS = new Set(['firstPartyBackendPeerAwareKey']);
 
   it('derive every key from realmRateLimitKey, or on the admin listener from its own key functions', () => {
     const appDir = resolveAppDir();
@@ -156,7 +162,9 @@ describe('rate-limit key functions in the app', () => {
           ? INTERACTION_KEY_FUNCTIONS
           : file === join('routes', 'oauth', 'introspect.ts')
             ? INTROSPECTION_KEY_FUNCTIONS
-            : PUBLIC_KEY_FUNCTIONS;
+            : file === join('helpers', 'first-party-peer-rate-limit.ts')
+              ? FIRST_PARTY_PEER_KEY_FUNCTIONS
+              : PUBLIC_KEY_FUNCTIONS;
       for (const match of source.matchAll(/keyGenerator\s*:\s*([^,\n}]+)/g)) {
         keyGenerators += 1;
         if (!allowed.has(match[1].trim())) offenders.push(`${file}: ${match[0]}`);

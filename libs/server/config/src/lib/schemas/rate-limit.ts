@@ -3,31 +3,38 @@ import { z } from 'zod';
 import { isAddressOrCidr } from './base';
 
 /**
- * Parse `CEREMONY_APP_PEERS` (#982): a comma-separated list of IP addresses
- * and CIDR ranges, in the form `TRUST_PROXY` takes them, without its named
- * ranges (`loopback`, `linklocal`, `uniquelocal`), which would list every
- * private address rather than one server's, and without a zone id, which the
- * match could not honour. Unset or empty gives the empty list: no address is
- * a listed peer.
+ * The parser of an address list the operator sets for a peer of its own, such
+ * as `CEREMONY_APP_PEERS` (#982) or `FIRST_PARTY_BACKEND_PEERS` (#646): a
+ * comma-separated list of IP addresses and CIDR ranges, in the form
+ * `TRUST_PROXY` takes them, without its named ranges (`loopback`,
+ * `linklocal`, `uniquelocal`), which would list every private address rather
+ * than one server's, and without a zone id, which the match could not honour.
+ * Unset or empty gives the empty list: no address is a listed peer.
+ *
+ * @param variable the variable's name, for the refusal
  */
-export function parseCeremonyAppPeers(
-  raw: string | undefined,
-  ctx: z.RefinementCtx
-): readonly string[] {
-  const entries = (raw ?? '')
-    .split(',')
-    .map((entry) => entry.trim())
-    .filter((entry) => entry.length > 0);
-  const invalid = entries.filter((entry) => entry.includes('%') || !isAddressOrCidr(entry));
-  if (invalid.length > 0) {
-    ctx.addIssue({
-      code: 'custom',
-      message: `CEREMONY_APP_PEERS entries must be IP addresses or CIDR ranges without a zone id, such as 10.0.4.12 or 10.0.4.0/28; invalid: ${invalid.join(', ')}`,
-    });
-    return z.NEVER;
-  }
-  return Object.freeze(entries);
+export function parsePeerAddressList(
+  variable: string
+): (raw: string | undefined, ctx: z.RefinementCtx) => readonly string[] {
+  return (raw, ctx) => {
+    const entries = (raw ?? '')
+      .split(',')
+      .map((entry) => entry.trim())
+      .filter((entry) => entry.length > 0);
+    const invalid = entries.filter((entry) => entry.includes('%') || !isAddressOrCidr(entry));
+    if (invalid.length > 0) {
+      ctx.addIssue({
+        code: 'custom',
+        message: `${variable} entries must be IP addresses or CIDR ranges without a zone id, such as 10.0.4.12 or 10.0.4.0/28; invalid: ${invalid.join(', ')}`,
+      });
+      return z.NEVER;
+    }
+    return Object.freeze(entries);
+  };
 }
+
+/** Parse `CEREMONY_APP_PEERS` (#982), as {@link parsePeerAddressList} reads a list. */
+export const parseCeremonyAppPeers = parsePeerAddressList('CEREMONY_APP_PEERS');
 
 /**
  * Rate limiting environment configuration schema

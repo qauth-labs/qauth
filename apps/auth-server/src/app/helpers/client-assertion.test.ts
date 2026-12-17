@@ -1059,3 +1059,80 @@ describe('the token endpoint — CIMD -03 client authentication (#1178)', () => 
     });
   });
 });
+
+/* -------------------------------------------------------------------------- */
+/*        The authorization challenge endpoint's stricter rules (#646)        */
+/* -------------------------------------------------------------------------- */
+
+describe('authenticateClientAssertion — the stricter options (ADR-017 Decision 2, #646)', () => {
+  const STRICT = { maxLifetimeSeconds: 60, requireIat: true } as const;
+
+  it('accepts an assertion that carries iat and lives at most 60 seconds, and hands over its claims', async () => {
+    const stub = fastifyStub(clientRow({ jwks: jwkSet(es256Jwk) }));
+    const assertion = await makeAssertion({ expOffset: 60 });
+    const onAccepted = vi.fn();
+
+    await expect(
+      authenticateClientAssertion(asFastify(stub), REALM, creds(assertion), {
+        ...STRICT,
+        onAccepted,
+      })
+    ).resolves.toMatchObject({ clientId: CLIENT_ID });
+    expect(onAccepted).toHaveBeenCalledWith(
+      expect.objectContaining({ iss: CLIENT_ID, aud: ISSUER })
+    );
+  });
+
+  it('refuses an assertion that lives longer than 60 seconds', async () => {
+    const stub = fastifyStub(clientRow({ jwks: jwkSet(es256Jwk) }));
+    const assertion = await makeAssertion({ expOffset: 61 });
+    const onAccepted = vi.fn();
+
+    await expect(
+      authenticateClientAssertion(asFastify(stub), REALM, creds(assertion), {
+        ...STRICT,
+        onAccepted,
+      })
+    ).rejects.toMatchObject({ errorDescription: expect.stringMatching(/lifetime exceeds/) });
+    expect(onAccepted).not.toHaveBeenCalled();
+    // The same assertion passes the default ceiling.
+    await expect(
+      authenticateClientAssertion(asFastify(stub), REALM, creds(assertion))
+    ).resolves.toMatchObject({ clientId: CLIENT_ID });
+  });
+
+  it('refuses an assertion without iat when iat is required', async () => {
+    const stub = fastifyStub(clientRow({ jwks: jwkSet(es256Jwk) }));
+    const assertion = await makeAssertion({ iat: null, expOffset: 30 });
+
+    await expect(
+      authenticateClientAssertion(asFastify(stub), REALM, creds(assertion), STRICT)
+    ).rejects.toBeInstanceOf(InvalidClientError);
+    // Without the option an assertion without iat is measured from now.
+    await expect(
+      authenticateClientAssertion(asFastify(stub), REALM, creds(assertion))
+    ).resolves.toMatchObject({ clientId: CLIENT_ID });
+  });
+
+  it('never loosens the default ceiling', async () => {
+    const stub = fastifyStub(clientRow({ jwks: jwkSet(es256Jwk) }));
+    const assertion = await makeAssertion({
+      expOffset: CLIENT_ASSERTION_MAX_LIFETIME_SECONDS + 1,
+    });
+
+    await expect(
+      authenticateClientAssertion(asFastify(stub), REALM, creds(assertion), {
+        maxLifetimeSeconds: CLIENT_ASSERTION_MAX_LIFETIME_SECONDS * 10,
+      })
+    ).rejects.toMatchObject({ errorDescription: expect.stringMatching(/lifetime exceeds/) });
+  });
+
+  it('refuses the token endpoint URL as aud under the stricter options too', async () => {
+    const stub = fastifyStub(clientRow({ jwks: jwkSet(es256Jwk) }));
+    const assertion = await makeAssertion({ aud: TOKEN_ENDPOINT });
+
+    await expect(
+      authenticateClientAssertion(asFastify(stub), REALM, creds(assertion), STRICT)
+    ).rejects.toBeInstanceOf(InvalidClientError);
+  });
+});

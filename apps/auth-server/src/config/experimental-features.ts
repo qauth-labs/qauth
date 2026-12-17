@@ -17,7 +17,10 @@ import { env } from './env';
 /** The settings the switches below read. A new item adds the keys it reads. */
 export type ExperimentalSwitchConfig = Pick<
   typeof env,
-  'WALLET_FEDERATION_ENABLED' | 'OID4VP_VERIFIER_PROFILE' | 'PLUGIN_API_ENABLED'
+  | 'WALLET_FEDERATION_ENABLED'
+  | 'OID4VP_VERIFIER_PROFILE'
+  | 'PLUGIN_API_ENABLED'
+  | 'FIRST_PARTY_LOGIN_ENABLED'
 >;
 
 /**
@@ -25,6 +28,9 @@ export type ExperimentalSwitchConfig = Pick<
  * of the registry, so building one without a reader here fails to compile.
  */
 export const EXPERIMENTAL_SWITCHES: ExperimentalSwitches<ExperimentalSwitchConfig> = {
+  // The authorization challenge endpoint (#646): on, its route is registered
+  // and discovery lists it.
+  'fipa-challenge-endpoint': (config) => config.FIRST_PARTY_LOGIN_ENABLED,
   // The base profile runs only when wallet sign-in is on; with it off, no
   // verifier runs, whatever the profile says.
   'oid4vp-1.0-base': (config) =>

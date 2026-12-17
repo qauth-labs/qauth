@@ -6,6 +6,7 @@ import { env } from '../../../config/env';
 import { MIN_RESPONSE_TIME_MS } from '../../constants';
 import { withoutClientAuthenticationReason } from '../../helpers/client-auth';
 import { authenticateClientRequest } from '../../helpers/client-authentication';
+import { withFirstPartyBackendPeerCap } from '../../helpers/first-party-peer-rate-limit';
 import { realmRateLimitKey } from '../../helpers/realm-rate-limit';
 import { tokenRealm } from '../../helpers/realm-url';
 import { type RealmRow, requestRealm } from '../../helpers/request-realm';
@@ -63,13 +64,16 @@ export default async function (fastify: FastifyInstance) {
         // An OAuth protocol endpoint: errors answer the RFC 6749 §5.2 body
         // (ADR-019 Decision 7, #513).
         errorFormat: 'oauth',
-        rateLimit: {
+        // A first-party backend listed in FIRST_PARTY_BACKEND_PEERS counts
+        // under its own per-minute cap here (ADR-017 Decision 7, #646); every
+        // other request keeps the route's cap.
+        rateLimit: withFirstPartyBackendPeerCap({
           // Consistent with introspection — both are confidential-client,
           // token-bearing endpoints (#211 follow-up; reuses the introspect cap).
           max: env.INTROSPECT_RATE_LIMIT,
           timeWindow: env.INTROSPECT_RATE_WINDOW * 1000,
           keyGenerator: realmRateLimitKey,
-        },
+        }),
       },
     },
     async (request, reply) => {
