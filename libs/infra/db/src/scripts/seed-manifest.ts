@@ -50,6 +50,9 @@ const responseTypeZ = z.enum(responseTypeEnum.enumValues);
 const tokenEndpointAuthMethodZ = z.enum(tokenEndpointAuthMethodEnum.enumValues);
 const agentModeZ = z.enum(agentModeEnum.enumValues);
 
+/** The grants a client listed for the management API may hold (#656). */
+const MANAGEMENT_API_GRANTS: ReadonlySet<string> = new Set(['authorization_code', 'refresh_token']);
+
 /**
  * A single JWK inside a manifest-supplied key set: public only, with the
  * members its key type needs (`publicJwkSchema`, shared with the system
@@ -413,7 +416,27 @@ export const clientSpecSchema = z
   .refine((spec) => spec.management_api_access !== true || spec.is_agent !== true, {
     message: 'management_api_access cannot be set on an agent (is_agent: true)',
     path: ['management_api_access'],
-  });
+  })
+  // ADR-017 question 8: the CLI client has no first-party profile, so the
+  // ordinary consent rules apply, never the waiver of Decision 9.
+  .refine((spec) => spec.management_api_access !== true || spec.first_party_profile === undefined, {
+    message:
+      'management_api_access cannot be set on a first-party client: the person consents to a script, the waiver never stands for it',
+    path: ['first_party_profile'],
+  })
+  // Only the grants a sign-in at the browser gives: no other grant mints
+  // the client's tokens without the person at `/oauth/authorize`. The CHECK
+  // `oauth_clients_management_api_access_operator_only` holds both rules.
+  .refine(
+    (spec) =>
+      spec.management_api_access !== true ||
+      (spec.grant_types ?? []).every((grant) => MANAGEMENT_API_GRANTS.has(grant)),
+    {
+      message:
+        'management_api_access allows only the authorization_code and refresh_token grants: no other grant may mint management tokens without the person at the browser',
+      path: ['grant_types'],
+    }
+  );
 
 /** Printable ASCII without the space: every character RFC 3986 allows in a URI. */
 const URI_CHARACTERS = /^[\x21-\x7E]*$/;

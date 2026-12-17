@@ -72,7 +72,9 @@ describe('migration 0107 (the management API allowlist)', () => {
         'CHECK ("oauth_clients"."management_api_access" IS NOT TRUE OR ' +
         '("oauth_clients"."dynamic_registered_at" IS NULL AND "oauth_clients"."developer_id" IS NULL ' +
         'AND "oauth_clients"."is_agent" = false AND ' +
-        `coalesce("oauth_clients"."metadata"->>'registrationType', '') NOT IN ('dynamic', 'cimd')));`,
+        `coalesce("oauth_clients"."metadata"->>'registrationType', '') NOT IN ('dynamic', 'cimd') AND ` +
+        '"oauth_clients"."first_party_profile" IS NULL AND ' +
+        `"oauth_clients"."grant_types" <@ '["authorization_code", "refresh_token"]'::jsonb));`,
     ]);
     expect(statements.join('\n')).not.toMatch(
       /\b(DROP|UPDATE|DELETE|INSERT|RENAME|DEFAULT|NOT NULL)\b/
@@ -91,5 +93,15 @@ describe('migration 0107 (the management API allowlist)', () => {
     ]) {
       expect(check).toContain(condition);
     }
+  });
+
+  it('keeps the flag on the CLI client of ADR-017 question 8', () => {
+    // No first-party profile, so the ordinary consent rules apply; and only
+    // the grants a sign-in at the browser gives.
+    const check = statements[1];
+    expect(check).toContain('"oauth_clients"."first_party_profile" IS NULL');
+    expect(check).toContain(
+      `"oauth_clients"."grant_types" <@ '["authorization_code", "refresh_token"]'::jsonb`
+    );
   });
 });

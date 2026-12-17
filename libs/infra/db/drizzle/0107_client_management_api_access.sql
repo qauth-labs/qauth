@@ -12,7 +12,11 @@
 -- client's tokens, as before. The CHECK refuses the flag on a row someone
 -- other than the operator wrote (a developer's, an agent, a dynamic
 -- registration, a CIMD client), as `oauth_clients_first_party_operator_only`
--- refuses a first-party profile. Every existing row holds NULL, so it holds
--- at once. Forward-only: nothing is rewritten.
+-- refuses a first-party profile, and on a client that is not the CLI client
+-- of question 8: one with a first-party profile, whose waiver would stand
+-- for the user's consent, or with a grant beside `authorization_code` and
+-- `refresh_token`, which could mint its tokens without the user at the
+-- browser. Every existing row holds NULL, so it holds at once.
+-- Forward-only: nothing is rewritten.
 ALTER TABLE "oauth_clients" ADD COLUMN "management_api_access" boolean;--> statement-breakpoint
-ALTER TABLE "oauth_clients" ADD CONSTRAINT "oauth_clients_management_api_access_operator_only" CHECK ("oauth_clients"."management_api_access" IS NOT TRUE OR ("oauth_clients"."dynamic_registered_at" IS NULL AND "oauth_clients"."developer_id" IS NULL AND "oauth_clients"."is_agent" = false AND coalesce("oauth_clients"."metadata"->>'registrationType', '') NOT IN ('dynamic', 'cimd')));
+ALTER TABLE "oauth_clients" ADD CONSTRAINT "oauth_clients_management_api_access_operator_only" CHECK ("oauth_clients"."management_api_access" IS NOT TRUE OR ("oauth_clients"."dynamic_registered_at" IS NULL AND "oauth_clients"."developer_id" IS NULL AND "oauth_clients"."is_agent" = false AND coalesce("oauth_clients"."metadata"->>'registrationType', '') NOT IN ('dynamic', 'cimd') AND "oauth_clients"."first_party_profile" IS NULL AND "oauth_clients"."grant_types" <@ '["authorization_code", "refresh_token"]'::jsonb));

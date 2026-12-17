@@ -1070,6 +1070,40 @@ describe('the management API allowlist (#656, ADR-017 Decision 12)', () => {
       'management_api_access cannot be set on an agent'
     );
   });
+
+  it('refuses it on a first-party client: ADR-017 question 8 keeps the ordinary consent rules', () => {
+    expect(
+      messages({
+        ...cliClient,
+        token_endpoint_auth_method: 'private_key_jwt',
+        jwks_uri: 'https://cli.example.com/jwks.json',
+        first_party_profile: 'web_redirect',
+        first_party_reason: 'Our own CLI.',
+      })
+    ).toContain('management_api_access cannot be set on a first-party client');
+  });
+
+  it('allows only the grants a sign-in at the browser gives', () => {
+    expect(
+      parse({ ...cliClient, grant_types: ['authorization_code', 'refresh_token'] }).success
+    ).toBe(true);
+    expect(
+      messages({
+        ...cliClient,
+        grant_types: ['authorization_code', 'urn:ietf:params:oauth:grant-type:jwt-bearer'],
+      })
+    ).toContain(
+      'management_api_access allows only the authorization_code and refresh_token grants'
+    );
+    // Without the flag, the same client may hold it.
+    expect(
+      parse({
+        ...cliClient,
+        grant_types: ['authorization_code', 'urn:ietf:params:oauth:grant-type:jwt-bearer'],
+        management_api_access: false,
+      }).success
+    ).toBe(true);
+  });
 });
 
 describe('resources (#1087)', () => {

@@ -926,8 +926,9 @@ export const oauthClients = pgTable(
      * `UpdateOAuthClient` excludes it, so dynamic registration, CIMD and the
      * developer API can neither set nor clear it. The CHECK
      * `oauth_clients_management_api_access_operator_only` refuses it on a
-     * developer-owned, agent, dynamically registered or CIMD row, whatever
-     * path wrote it.
+     * developer-owned, agent, dynamically registered or CIMD row, on a
+     * first-party one, and beside any grant but `authorization_code` and
+     * `refresh_token`, whatever path wrote it.
      */
     managementApiAccess: boolean('management_api_access'),
     /**
@@ -1092,10 +1093,14 @@ export const oauthClients = pgTable(
     // #656 (ADR-017 Decision 12): the management API's allowlist is
     // operator-set, as a first-party profile is: never on a client someone
     // other than the operator wrote, a developer-owned one, an agent, a
-    // dynamic registration or a CIMD client, on every write path.
+    // dynamic registration or a CIMD client, on every write path. And it is
+    // the CLI client of ADR-017 question 8: no first-party profile, so the
+    // waiver of Decision 9 never stands for the user's consent, and only the
+    // grants a sign-in at the browser gives, so no grant mints its tokens
+    // without the user at `/oauth/authorize`.
     check(
       'oauth_clients_management_api_access_operator_only',
-      sql`${t.managementApiAccess} IS NOT TRUE OR (${t.dynamicRegisteredAt} IS NULL AND ${t.developerId} IS NULL AND ${t.isAgent} = false AND coalesce(${t.metadata}->>'registrationType', '') NOT IN ('dynamic', 'cimd'))`
+      sql`${t.managementApiAccess} IS NOT TRUE OR (${t.dynamicRegisteredAt} IS NULL AND ${t.developerId} IS NULL AND ${t.isAgent} = false AND coalesce(${t.metadata}->>'registrationType', '') NOT IN ('dynamic', 'cimd') AND ${t.firstPartyProfile} IS NULL AND ${t.grantTypes} <@ '["authorization_code", "refresh_token"]'::jsonb)`
     ),
     // #632: a client's own lifetimes, within the bounds of the realm's
     // (`MAX_ACCESS_TOKEN_LIFESPAN_SECONDS`, a day, and
