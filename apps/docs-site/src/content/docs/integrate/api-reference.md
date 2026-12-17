@@ -516,6 +516,36 @@ expires) or `refused` (nothing is decided). Any other value, or none, reads as
 instead, with `code=approval_finished` and `result`, or
 `code=approval_refused`.
 
+### `GET /device`
+
+The `verification_uri` of the device authorization grant (RFC 8628 §3.3,
+#660), on the realm's primary host. A browser that holds a session of the
+realm gets `303` to the ceremony page of a new interaction at the Interaction
+API's `device_code` step, with a flow cookie of its own. **Query**:
+`user_code`, optional, as `verification_uri_complete` carries it: when it
+names a pending device authorization, the interaction starts at the
+`device_confirm` step instead, which is always asked; when it names nothing,
+at `device_code` with `invalid_user_code`; past a hard stop of the code entry,
+at an empty `device_code` step. A browser with no session gets
+`303` to the ceremony page of a sign-in that carries the code, and the code
+entry starts once the sign-in finishes. The redirect carries the interaction
+id alone, never the user code, and every answer carries
+`Cache-Control: no-store` and `Referrer-Policy: no-referrer`. `429` when the
+authorization endpoint's budget for the address is spent; the code entry's
+own hard stops answer on the Interaction API (see the
+[device authorization grant](/integrate/oauth-flow/#device-authorization-grant-rfc-8628)).
+
+### `GET /device/status`
+
+The page a device code entry ends on, when the realm names no ceremony error
+page. **Query**: `result` — `approved` (the device signs in at its next poll;
+the page tells the person to return to it), `denied` (the device gets
+`access_denied`), `cancelled` (nothing is decided; the code works until it
+expires), `expired` (the code expired or was used) or `refused` (the client
+may no longer be approved). Any other value, or none, reads as `expired`. A
+realm that names its ceremony app's error page gets `303` to it instead, with
+`code=device_finished` and `result`.
+
 ---
 
 ## OAuth 2.1
