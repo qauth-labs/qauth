@@ -63,10 +63,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   for that poll and every later one), `access_denied` and `expired_token`; an
   approval issues its tokens once, and a device code presented again revokes
   the refresh family and the access tokens it issued
-  (`token.family_revoked`, reason `device_code_replay`). The endpoint is
-  rate-limited per address (`DEVICE_AUTHORIZATION_RATE_LIMIT`) and per client
-  (`DEVICE_AUTHORIZATION_CLIENT_RATE_LIMIT`) over
-  `DEVICE_AUTHORIZATION_RATE_WINDOW`. Operators give a client the grant
+  (`token.family_revoked`, reason `device_code_replay`); one a refusal spent,
+  which issued nothing, is `invalid_grant` with reason `device_code_spent`.
+  The endpoint is rate-limited per address (`DEVICE_AUTHORIZATION_RATE_LIMIT`)
+  and per confidential client (`DEVICE_AUTHORIZATION_CLIENT_RATE_LIMIT`) over
+  `DEVICE_AUTHORIZATION_RATE_WINDOW`; a public client is counted per address
+  alone, since anyone may send its `client_id`. Operators give a client the grant
   through the admin API and developers in the developer portal; dynamic
   registration and CIMD documents cannot, for the remote phishing of RFC 8628
   §5.4. A client that holds it with `refresh_token` needs no redirect URI.

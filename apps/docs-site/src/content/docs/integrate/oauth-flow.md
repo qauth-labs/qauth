@@ -836,7 +836,16 @@ The tokens come once. A device code presented again after it issued them is
 access token of it (`token.family_revoked`, reason `device_code_replay`).
 
 The endpoint is rate-limited per address (`DEVICE_AUTHORIZATION_RATE_LIMIT`)
-and per client (`DEVICE_AUTHORIZATION_CLIENT_RATE_LIMIT`).
+and, for a confidential client, per client
+(`DEVICE_AUTHORIZATION_CLIENT_RATE_LIMIT`). A public client is counted per
+address alone: its `client_id` is no secret, so a count of its own would let
+anyone shut its devices out. A parameter sent with no value is treated as
+omitted (RFC 8628 §3.1).
+
+A device code refused because the account was disabled, the client
+suspended or the agent's mode lowered since the approval is spent: presented
+again it is `invalid_grant` (reason `device_code_spent`) and revokes nothing,
+since it issued nothing.
 
 ---
 

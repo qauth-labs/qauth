@@ -16,7 +16,7 @@
       "section": "3.1",
       "level": "MUST",
       "quote": "Parameters sent without a value MUST be treated as if they were omitted from the request.",
-      "applies": "apps/auth-server/src/app/routes/oauth/device-authorization.ts — an empty `scope` asks for no scope, as an absent one does.",
+      "applies": "apps/auth-server/src/app/routes/oauth/device-authorization.ts — a member sent with no value is dropped before the body is validated, so an empty `scope` or `resource` is the same request as one without it.",
       "status": "covered",
       "evidenceMatch": "without a value"
     },
