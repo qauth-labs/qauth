@@ -426,12 +426,18 @@ function masked(value: string | null): string | null {
 
 /**
  * What an audit row keeps of an account: its id, whether it is enabled, its
- * names and its invitation's address masked, its invitation's times, and
- * each profile value masked under its field's name and who last edited it.
- * The audit log outlives the account, and a name, an address or a profile
- * value is the person's.
+ * names and its invitation's address masked, its invitation's times, and of
+ * each profile value only its field's name and who last edited it. The audit
+ * log outlives the account, and a name, an address or a profile value is the
+ * person's. A profile value is not masked but left out: a choice's options
+ * are often a letter or two, which a mask's first character gives away.
+ * `profileChanged` names the fields whose value a change moved
+ * ({@link profileChangedBetween}), so the row still tells which it edited.
  */
-export function auditedAccount(state: AccountState): Record<string, unknown> {
+export function auditedAccount(
+  state: AccountState,
+  profileChanged: readonly string[] = []
+): Record<string, unknown> {
   return {
     userId: state.userId,
     enabled: state.enabled,
@@ -448,13 +454,33 @@ export function auditedAccount(state: AccountState): Record<string, unknown> {
     ...(state.profile === undefined
       ? {}
       : {
-          profile: state.profile.map(({ key, source, value }) => ({
-            key,
-            source,
-            value: maskIdentifier(value),
-          })),
+          profile: state.profile.map(({ key, source }) => ({ key, source })),
         }),
+    ...(profileChanged.length === 0 ? {} : { profileChanged }),
   };
+}
+
+/**
+ * The fields whose value or source differs between two states of one
+ * account, by name: what an audit row names in place of the values.
+ */
+export function profileChangedBetween(before: AccountState, after: AccountState): string[] {
+  const rows = (state: AccountState) =>
+    new Map(
+      [...new Set((state.profile ?? []).map(({ key }) => key))].map((key) => [
+        key,
+        JSON.stringify(
+          (state.profile ?? [])
+            .filter((row) => row.key === key)
+            .map(({ source, value }) => [source, value])
+        ),
+      ])
+    );
+  const was = rows(before);
+  const is = rows(after);
+  return [...new Set([...was.keys(), ...is.keys()])]
+    .filter((key) => was.get(key) !== is.get(key))
+    .sort();
 }
 
 /**

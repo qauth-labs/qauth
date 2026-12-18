@@ -18,6 +18,7 @@ import {
   type AccountState,
   accountStateVersion,
   auditedAccount,
+  profileChangedBetween,
   readAccount,
   refuseUnchangeableAccount,
 } from './accounts';
@@ -462,8 +463,16 @@ describe("an admin's edit of an account's profile values (#697)", () => {
     expect(accountStateVersion(change.after.state)).not.toBe(
       accountStateVersion(change.before.state)
     );
-    // The audit row keeps the value masked.
-    expect(JSON.stringify(auditedAccount(change.after.state))).not.toContain('"eng"');
+    // The audit row names the field it moved, and keeps no part of its value.
+    const audited = auditedAccount(
+      change.after.state,
+      profileChangedBetween(change.before.state, change.after.state)
+    );
+    expect(audited).toMatchObject({
+      profile: [{ key: 'department', source: 'admin_reported' }],
+      profileChanged: ['department'],
+    });
+    expect(JSON.stringify(audited)).not.toContain('eng');
   });
 
   it('refuses a field the person edits, and one the schema does not hold, writing nothing', async () => {
@@ -618,14 +627,19 @@ describe("an account's state, version and audit (#1322)", () => {
     }
   });
 
-  it('keeps no name, address or profile value whole in an audit row', () => {
+  it('keeps no name or address whole in an audit row, and no part of a profile value', () => {
     const audited = JSON.stringify(
       auditedAccount({
         ...state,
-        profile: [{ key: 'nickname', source: 'self_reported', value: 'Countess' }],
+        profile: [
+          { key: 'nickname', source: 'self_reported', value: 'Countess' },
+          { key: 'pronouns', source: 'admin_reported', value: 'x' },
+        ],
       })
     );
     expect(audited).not.toContain('Countess');
+    expect(audited).not.toContain('C*');
+    expect(audited).not.toContain('"x');
     expect(audited).toContain('nickname');
     expect(audited).not.toContain('Ada');
     expect(audited).not.toContain('Lovelace');

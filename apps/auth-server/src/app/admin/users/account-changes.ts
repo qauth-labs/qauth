@@ -143,7 +143,8 @@ export async function inviteAccount(
  * field's value the same way. The profile is checked against the realm's
  * user profile schema before anything is written: a field the schema does
  * not hold, one the person edits, or a value the field refuses, refuses the
- * whole patch (422) and nothing changes.
+ * whole patch (422) and nothing changes. A name no field could take never
+ * gets here: the body's schema refuses it (400).
  *
  * @throws AccountAdministrationConflictError for a service account's account
  * @throws UnprocessableContentError naming each refused profile member

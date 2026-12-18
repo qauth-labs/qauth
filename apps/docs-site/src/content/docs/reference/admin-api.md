@@ -380,7 +380,8 @@ schema with the account's value and who wrote it (`self_reported` for the person
 for an admin), and `users.update` takes `profile`, an object of field names and values, for the
 fields an admin edits: `null` or an empty value clears one, and a field the person edits, a field
 the schema does not have, or a value its validators refuse is 422, with a pointer to each field,
-and nothing changes. A value is never verified, so no token carries it. Removing a field from the
+and nothing changes; a name no field could have (a letter, then up to 63 letters and digits) is a
+malformed body, 400. A value is never verified, so no token carries it. Removing a field from the
 schema deletes no value: a field added again under the same name shows it.
 
 **Required actions** (#700). An admin requires of an account what it must do at its next sign-in:

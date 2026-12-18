@@ -487,7 +487,8 @@ export const FUNCTION_GRANTS: FunctionGrants = Object.freeze({
   // a key that names a claim the server sets, so no row of an upstream
   // provider, a wallet or the person's registered address is reached; it
   // refuses a service account's account. `admin` holds no write on
-  // `user_attributes`.
+  // `user_attributes`. The person's own edit (#698) grants its role with
+  // its route.
   '"user_attributes_set_profile_value"(uuid, uuid, text, text, text, bigint)': ['admin'],
   // The admin API's operations on a user's credentials (migration 0100,
   // #1323): the account's one set-up or reset link replaced, its credentials

@@ -34,6 +34,11 @@ import { UnprocessableContentError, type UnprocessableField } from './api-reques
  * reads only verified rows, so no value reaches a token. Removing a field
  * from the schema deletes nothing: its rows stay, unread, and a field added
  * again under the name reads them.
+ *
+ * Only `admin` holds EXECUTE on that function today: the person's path has
+ * no route yet, and the role that serves it (the account API's, #698) gains
+ * the grant with that route. Until then `editor: 'user'` runs only on a
+ * connection that owns the function, as the integration tests' does.
  */
 
 type ProfileServer = Pick<FastifyInstance, 'repositories' | 'policyStore'>;

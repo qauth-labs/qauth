@@ -42,6 +42,7 @@ import {
   adminUserSchema,
   adminUsersOf,
   auditedAccount,
+  profileChangedBetween,
   readAccount,
 } from './accounts';
 
@@ -166,7 +167,7 @@ const profilePatch = z
   })
   .meta({
     description:
-      "The account's profile values (#697), by field name: a member sets the value of a field of the realm's user profile schema whose editor is admin, null or an empty string empties it, and an absent member keeps it. A field the schema does not hold, one the person edits, or a value the field's type or validators refuse, refuses the whole patch (422).",
+      "The account's profile values (#697), by field name: a member sets the value of a field of the realm's user profile schema whose editor is admin, null or an empty string empties it, and an absent member keeps it. A field the schema does not hold, one the person edits, or a value the field's type or validators refuse, refuses the whole patch (422). A member whose name is no field name at all (the pattern) makes the body malformed (400).",
   });
 
 const patchBody = z
@@ -333,7 +334,10 @@ function answerChange(request: FastifyRequest, reply: FastifyReply, change: Acco
   recordAdminChange(request, {
     change: {
       before: auditedAccount(change.before.state),
-      after: auditedAccount(change.after.state),
+      after: auditedAccount(
+        change.after.state,
+        profileChangedBetween(change.before.state, change.after.state)
+      ),
     },
     annotations: {},
   } as AdminChange);
