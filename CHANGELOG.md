@@ -260,7 +260,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   seconds. The realm policy schema steps to `1-rc.4`, and the first boot
   moves a stored value past the floor to it; `FAILED_LOGIN_MAX_ATTEMPTS`
   above 100, or `FAILED_LOGIN_WINDOW` or `FAILED_LOGIN_LOCKOUT_DURATION`
-  under 60, no longer boots.
+  under 60, no longer boots. While nodes of the previous release still run,
+  they ignore `signIn.mfa`, `registration.dynamicRegistrationEnabled` and
+  `registration.cimd.deniedDomains`: finish the roll before relying on them.
 
 ### Security
 
