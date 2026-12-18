@@ -115,7 +115,7 @@ describe('migration 0104 (the end of an unclaimed account)', () => {
     expect(columns).not.toContain('user_id');
   });
 
-  it('runs each function as a definer with a pinned search path, the web role alone executing it', () => {
+  it("runs each function as a definer with a pinned search path, the sign-in engines' roles alone executing it (web, and api for the authorization challenge endpoint, #665)", () => {
     for (const [name, signature] of Object.entries(SIGNATURES)) {
       const body = functionNamed(name);
       expect(body, name).toContain('SECURITY DEFINER');
@@ -127,7 +127,7 @@ describe('migration 0104 (the end of an unclaimed account)', () => {
         ),
       ].map((match) => match[1]);
       expect(unqualified, name).toEqual([]);
-      expect(FUNCTION_GRANTS[signature], name).toEqual(['web']);
+      expect(FUNCTION_GRANTS[signature], name).toEqual(['web', 'api']);
     }
   });
 

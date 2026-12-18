@@ -297,11 +297,12 @@ export const TABLE_GRANTS: TableGrants = Object.freeze({
   // and removes a role, and its user list filters by it (#1322). Nothing
   // updates a row.
   user_roles: { admin: SID },
-  // Each user's session epoch (#642): the owner's password reset, on `web`,
-  // advances it (an upsert: `INSERT … ON CONFLICT DO UPDATE`), and the
-  // browser-session lookup and the sign-in engine, on `web`, read it. Nothing
-  // deletes a row but the user's or the realm's cascade.
-  user_session_epochs: { web: SIU },
+  // Each user's session epoch (#642): the owner's password reset advances it
+  // (an upsert: `INSERT … ON CONFLICT DO UPDATE`), on `web` and, at the
+  // authorization challenge endpoint (#665), on `api`; the browser-session
+  // lookup and the sign-in engine read it. Nothing deletes a row but the
+  // user's or the realm's cascade.
+  user_session_epochs: { web: SIU, api: SIU },
   // `api` creates accounts; `web` and `api` record sign-ins; `admin` finds
   // the account behind an admin token, lists and reads a realm's accounts
   // (#1322), and records an operator's verification of one only through
@@ -509,10 +510,12 @@ export const FUNCTION_GRANTS: FunctionGrants = Object.freeze({
   // The first mailbox proof ends an unclaimed account (migration 0104, #641;
   // ADR-017 Decision 8): the account and its password credential locked while
   // it is unclaimed, and its deletion with the API keys and clients it owns
-  // as a developer, which refuses every account that is not. `web` holds no
-  // DELETE on `users`, `oauth_clients` or `api_keys`.
-  '"users_lock_unclaimed"(uuid, uuid, varchar)': ['web'],
-  '"users_end_unclaimed"(uuid, uuid, varchar)': ['web'],
+  // as a developer, which refuses every account that is not. A registration
+  // or a reset proves the mailbox on the hosted pages, on `web`, and at the
+  // authorization challenge endpoint (#665), on `api`. Neither holds DELETE
+  // on `users`, nor `web` on `oauth_clients` or `api_keys`.
+  '"users_lock_unclaimed"(uuid, uuid, varchar)': ['web', 'api'],
+  '"users_end_unclaimed"(uuid, uuid, varchar)': ['web', 'api'],
   // The administration of admins through the admin API (migration 0096,
   // #1320): an admin account with its one-time enrolment, a new enrolment for
   // one, the removal of one of its credentials, a grant written and one

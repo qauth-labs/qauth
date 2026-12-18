@@ -8,6 +8,7 @@ export * from './lib/bot-challenge';
 export * from './lib/breached-passwords';
 export * from './lib/failure-ladder';
 export * from './lib/fastify-plugin-sign-in-engine';
+export * from './lib/fipa-transport';
 export * from './lib/identifier-digest';
 export * from './lib/interaction-transport';
 export * from './lib/password-attempts';
@@ -75,6 +76,7 @@ export {
   PROOF_OF_WORK_MAX_DIFFICULTY,
   PROOF_OF_WORK_MIN_DIFFICULTY,
   PROOF_OF_WORK_PROVIDER,
+  readIdentifier,
   readPasswordMinLength,
   readSignInTransaction,
   RECOVERY_CODE_COUNT,

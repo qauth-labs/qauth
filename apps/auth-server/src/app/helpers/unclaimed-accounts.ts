@@ -12,7 +12,8 @@ import { emitUserEvent, type EventTransaction } from './user-events';
 /**
  * THE END OF AN UNCLAIMED ACCOUNT AT THE FIRST MAILBOX PROOF (#641; ADR-017
  * Decision 8, PRO-17), as the sign-in engine's registration and reset run it
- * on the hosted pages, in one transaction of the web role:
+ * on the hosted pages (the web role) and at the authorization challenge
+ * endpoint (the api role, #665), in one transaction:
  *
  * 1. The account and its password credential are locked while the account
  *    is unclaimed (`users_lock_unclaimed`, migration 0104): its password

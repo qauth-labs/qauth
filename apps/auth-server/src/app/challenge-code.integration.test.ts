@@ -34,8 +34,7 @@ import {
  * CODES OF THE AUTHORIZATION CHALLENGE ENDPOINT (ADR-017 Decisions 2 and 10,
  * #664), end to end against real Postgres and Redis.
  *
- * The endpoint does not mint codes before it drives the sign-in engine
- * (#665), so the suite mints them the way it will: through
+ * The suite mints codes the way the endpoint's rounds do (#665): through
  * `mintAuthorizationCode`, with the grant a password sign-in, a registration
  * or a reset gives. It proves the issue's integration criteria:
  *

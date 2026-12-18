@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://docs.qauth.dev/schemas/events/authorize_challenge.redirected_to_web.v1-rc.0.json",
   "title": "urn:qauth:event:authorize_challenge.redirected_to_web:v1-rc.0",
-  "description": "The authorize_challenge.redirected_to_web event, v1-rc.0. The authorization challenge endpoint (experimental) sent a first-party client on to a browser with `redirect_to_web`. Until the endpoint drives the sign-in engine, it answers every request that passes its checks so.",
+  "description": "The authorize_challenge.redirected_to_web event, v1-rc.0. The authorization challenge endpoint (experimental) sent a first-party client on to a browser with `redirect_to_web`, FiPA's own continuation: the request listed no step it can render, asked for a consent screen or for a scope the administrative consent does not cover, asked for a registration or a reset under `max_age` or `prompt=login`, or the sign-in needs a step the client did not list or the endpoint cannot serve. A throttle is never answered so. A transaction the round took ends.",
   "type": "object",
   "properties": {
     "id": {
@@ -148,11 +148,23 @@
       "properties": {
         "flow": {
           "type": "string",
-          "description": "The flow the request starts: `login`, `register` (`prompt=create`) or `reset`. The set may grow in a minor release.",
+          "description": "The flow the request starts, or the transaction runs: `login`, `register` (`prompt=create`) or `reset`. The set may grow in a minor release.",
           "x-extensible-enum": [
             "login",
             "register",
             "reset"
+          ]
+        },
+        "reason": {
+          "type": "string",
+          "description": "`no_interaction_types`, `prompt_consent`, `consent_required`, `fresh_sign_in`, `step_not_offered` or `step_not_available`. The set may grow in a minor release.",
+          "x-extensible-enum": [
+            "no_interaction_types",
+            "prompt_consent",
+            "consent_required",
+            "fresh_sign_in",
+            "step_not_offered",
+            "step_not_available"
           ]
         },
         "ipSource": {
@@ -181,6 +193,7 @@
       },
       "required": [
         "flow",
+        "reason",
         "ipSource",
         "peerIp"
       ],

@@ -25,6 +25,7 @@ import {
   startAuthSession,
   takeAuthSession,
 } from '../../helpers/auth-session';
+import { firstPartyFlowAllowed } from '../../helpers/first-party-gate';
 import { emitUserEvent } from '../../helpers/user-events';
 
 vi.mock('../../helpers/user-events', async (importOriginal) => {
@@ -36,6 +37,15 @@ vi.mock('../../helpers/user-events', async (importOriginal) => {
 vi.mock('../../helpers/timing', () => ({
   ensureMinimumResponseTime: vi.fn().mockResolvedValue(undefined),
 }));
+
+// The round itself (#665) has its own tests: here it answers what a test
+// sets, and records what the route handed it.
+const { roundsRun } = vi.hoisted(() => ({ roundsRun: vi.fn() }));
+vi.mock('../../helpers/authorization-challenge-round', async (importOriginal) => {
+  const actual =
+    await importOriginal<typeof import('../../helpers/authorization-challenge-round')>();
+  return { ...actual, createChallengeRounds: () => ({ run: roundsRun }) };
+});
 
 const { ENV } = vi.hoisted(() => ({
   ENV: {
@@ -77,9 +87,19 @@ beforeAll(async () => {
   key = await clientAssertionKey();
 });
 
+/** What the round answers by default: the app continues in a browser. */
+const REDIRECTED = {
+  status: 403,
+  body: { error: 'redirect_to_web', iss: ISSUER },
+  step: 'initial',
+  outcome: 'redirect_to_web',
+};
+
 beforeEach(() => {
   emitUserEventMock.mockClear();
   ENV.FIRST_PARTY_LOGIN_ENABLED = true;
+  roundsRun.mockReset();
+  roundsRun.mockResolvedValue(REDIRECTED);
 });
 
 /** A stored client: by default an operator-flagged `native_backend` backend. */
@@ -139,7 +159,13 @@ function createFastifyStub(client: unknown) {
 function makeReply() {
   let statusCode = 200;
   let body: unknown;
+  const headers: Record<string, string> = {};
   const reply = {
+    headers,
+    header(name: string, value: string) {
+      headers[name.toLowerCase()] = value;
+      return reply;
+    },
     code(c: number) {
       statusCode = c;
       return reply;
@@ -225,24 +251,56 @@ describe('POST /oauth/authorize-challenge (ADR-017, #646)', () => {
     expect(registered.options.schema['x-qauth-stability']).toBe('experimental');
   });
 
-  it('answers a native_backend client 403 redirect_to_web with iss, and records the asserted address', async () => {
+  it('hands a round 0 that passes to the sign-in round, with the asserted address, and sends its answer', async () => {
     const { fastify, registered } = createFastifyStub(backendClient());
     await authorizeChallengeRoute(fastify);
+    roundsRun.mockResolvedValueOnce({
+      status: 403,
+      body: { error: 'insufficient_authorization', iss: ISSUER },
+      step: 'initial',
+      outcome: 'insufficient_authorization',
+    });
 
-    const reply = await call(registered, await assertionBody());
+    const reply = await call(registered, {
+      ...(await assertionBody()),
+      response_type: 'code',
+      interaction_types_supported: 'urn:qauth:ia:password:v1-rc.0',
+    });
 
     expect(reply.statusCode).toBe(403);
-    expect(reply.body).toEqual({ error: 'redirect_to_web', iss: ISSUER });
-    expect(emitUserEventMock).toHaveBeenCalledWith(
+    expect(reply.body).toEqual({ error: 'insufficient_authorization', iss: ISSUER });
+    expect(roundsRun).toHaveBeenCalledWith(
       expect.anything(),
-      'urn:qauth:event:authorize_challenge.redirected_to_web:v1-rc.0',
-      { flow: 'login', ipSource: 'asserted', peerIp: '198.51.100.7' },
-      expect.objectContaining({ clientId: BACKEND_ID, actor: 'client', ip: PUBLIC_IP })
+      expect.objectContaining({
+        endUserIp: PUBLIC_IP,
+        peerIp: '198.51.100.7',
+        environment: 'production',
+        taken: null,
+        body: expect.objectContaining({ response_type: 'code' }),
+        client: expect.objectContaining({ clientId: BACKEND_ID }),
+      })
     );
     expect(fastify.metrics.firstPartySteps.inc).toHaveBeenCalledWith({
       step: 'initial',
-      outcome: 'redirect_to_web',
+      outcome: 'insufficient_authorization',
     });
+  });
+
+  it('sends the Retry-After of a throttled round', async () => {
+    const { fastify, registered } = createFastifyStub(backendClient());
+    await authorizeChallengeRoute(fastify);
+    roundsRun.mockResolvedValueOnce({
+      status: 429,
+      body: { error: 'temporarily_unavailable', iss: ISSUER },
+      retryAfter: 30,
+      step: 'initial',
+      outcome: 'temporarily_unavailable',
+    });
+
+    const reply = await call(registered, await assertionBody());
+
+    expect(reply.statusCode).toBe(429);
+    expect(reply.headers['retry-after']).toBe('30');
   });
 
   it.each([
@@ -610,6 +668,36 @@ describe('POST /oauth/authorize-challenge (ADR-017, #646)', () => {
       );
     });
 
+    it('checks no flow on a later round: its transaction runs the one round 0 started', async () => {
+      const client = backendClient({ firstPartyPolicy: { flows: ['register'] } });
+      const { fastify, registered } = createFastifyStub(client);
+      const memory = createMemoryInteractionRedis();
+      (fastify as unknown as { redis: unknown }).redis = memory;
+      await authorizeChallengeRoute(fastify);
+      const redis = memory as unknown as FastifyInstance['redis'];
+      const sessionRealm = testRealm({
+        id: '0199a000-0000-7000-8000-000000000001',
+        issuer: ISSUER,
+      });
+      const { handle } = await startAuthSession(redis, {
+        realmId: sessionRealm.id,
+        clientId: BACKEND_ID,
+        endUserIp: PUBLIC_IP,
+        ttlSeconds: 600,
+      });
+
+      await run(registered, {
+        ...requestOf({ ...(await assertionBody()), auth_session: handle }),
+        realm: sessionRealm,
+        log: { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() },
+      } as never);
+
+      expect(roundsRun).toHaveBeenCalledWith(
+        expect.anything(),
+        expect.objectContaining({ taken: expect.objectContaining({ clientId: BACKEND_ID }) })
+      );
+    });
+
     it('refuses a flow the client does not list', async () => {
       const { fastify, registered } = createFastifyStub(backendClient());
       await authorizeChallengeRoute(fastify);
@@ -674,11 +762,9 @@ describe('POST /oauth/authorize-challenge (ADR-017, #646)', () => {
       const reply = await run(registered, request);
 
       expect(reply.statusCode).toBe(403);
-      expect(emitUserEventMock).toHaveBeenCalledWith(
+      expect(roundsRun).toHaveBeenCalledWith(
         expect.anything(),
-        'urn:qauth:event:authorize_challenge.redirected_to_web:v1-rc.0',
-        expect.anything(),
-        expect.objectContaining({ ip: '192.168.1.20' })
+        expect.objectContaining({ endUserIp: '192.168.1.20', environment: 'development' })
       );
     });
   });
@@ -719,6 +805,26 @@ describe('POST /oauth/authorize-challenge (ADR-017, #646)', () => {
         ttlSeconds: 600,
       });
     }
+
+    it('bounds the authorization request in the schema, as /oauth/authorize does', () => {
+      const parse = (body: Record<string, string>) =>
+        authorizeChallengeBodySchema.safeParse(body).success;
+      const urn = (index: number) => `urn:qauth:ia:step${index}:v1-rc.0`;
+      const listing = (count: number) => Array.from({ length: count }, (_, i) => urn(i)).join(',');
+      // interaction_types_supported: at most 16 entries and 1024 bytes.
+      expect(parse({ interaction_types_supported: listing(16) })).toBe(true);
+      expect(parse({ interaction_types_supported: listing(17) })).toBe(false);
+      expect(parse({ interaction_types_supported: 'a'.repeat(1025) })).toBe(false);
+      expect(parse({ interaction_types_supported: `${'é'.repeat(513)}` })).toBe(false);
+      // max_age: a digit string of at most ten years, kept as sent.
+      expect(authorizeChallengeBodySchema.parse({ max_age: '0' }).max_age).toBe('0');
+      expect(parse({ max_age: '-1' })).toBe(false);
+      expect(parse({ max_age: '315360001' })).toBe(false);
+      // code_challenge: RFC 7636 §4.2; resource: an absolute URI without fragment.
+      expect(parse({ code_challenge: 'short' })).toBe(false);
+      expect(parse({ resource: 'https://api.example.com/#frag' })).toBe(false);
+      expect(parse({ login_hint: `${'a'.repeat(250)}@b.co` })).toBe(false);
+    });
 
     it('bounds the handle in the schema: exactly 43 base64url characters', () => {
       const parse = (auth_session: string) =>
@@ -826,7 +932,7 @@ describe('POST /oauth/authorize-challenge (ADR-017, #646)', () => {
       expect(next).not.toBeNull();
     });
 
-    it('takes a live handle once, audits a moved end user, ends the transaction and sends the app to the browser', async () => {
+    it('takes a live handle once, audits a moved end user and hands its state to the round', async () => {
       const { fastify, registered, redis } = sessionStub();
       await authorizeChallengeRoute(fastify);
       const owner = await liveTransaction(redis);
@@ -842,6 +948,17 @@ describe('POST /oauth/authorize-challenge (ADR-017, #646)', () => {
       expect(authSessionRoundOf(request as unknown as FastifyRequest)).toBe(
         owner.state.transactionId
       );
+      expect(roundsRun).toHaveBeenCalledWith(
+        request,
+        expect.objectContaining({
+          endUserIp: '192.0.2.200',
+          taken: expect.objectContaining({
+            transactionId: owner.state.transactionId,
+            rounds: 2,
+            ipChanges: 1,
+          }),
+        })
+      );
       expect(emitUserEventMock).toHaveBeenCalledWith(
         expect.anything(),
         'urn:qauth:event:authorize_challenge.end_user_ip_changed:v1-rc.0',
@@ -854,23 +971,107 @@ describe('POST /oauth/authorize-challenge (ADR-017, #646)', () => {
         },
         expect.objectContaining({ clientId: BACKEND_ID, ip: '192.0.2.200' })
       );
-      expect(fastify.metrics.firstPartySteps.inc).toHaveBeenCalledWith({
-        step: 'continued',
-        outcome: 'redirect_to_web',
-      });
-      // The transaction ended: the handle answers `ended`, with no replay.
-      const again = await run(
-        registered,
-        sessionRequest({ ...(await sessionAssertion()), auth_session: owner.handle })
-      );
-      expect(again.body).toEqual({ error: 'invalid_session', iss: ISSUER });
-      expect(emitUserEventMock).toHaveBeenLastCalledWith(
-        expect.anything(),
-        SESSION_EVENT,
-        expect.objectContaining({ reason: 'ended' }),
-        expect.anything()
-      );
     });
+
+    it.each(['dpop_jkt', 'request', 'request_uri'])(
+      'refuses %s on any round, before taking a handle: the transaction stays live',
+      async (parameter) => {
+        const { fastify, registered, redis } = sessionStub();
+        await authorizeChallengeRoute(fastify);
+        const owner = await liveTransaction(redis);
+
+        for (const body of [
+          { ...(await sessionAssertion()), [parameter]: 'value' },
+          { ...(await sessionAssertion()), auth_session: owner.handle, [parameter]: 'value' },
+        ]) {
+          await expect(run(registered, sessionRequest(body))).rejects.toBeInstanceOf(
+            InvalidRequestError
+          );
+        }
+        expect(
+          emitUserEventMock.mock.calls.filter(([, type]) =>
+            String(type).includes('request_rejected')
+          )
+        ).toHaveLength(2);
+        expect(emitUserEventMock).toHaveBeenCalledWith(
+          expect.anything(),
+          'urn:qauth:event:authorize_challenge.request_rejected:v1-rc.0',
+          expect.objectContaining({ reason: 'unsupported_parameter' }),
+          expect.anything()
+        );
+        expect(roundsRun).not.toHaveBeenCalled();
+        const still = await takeAuthSession(
+          redis,
+          {
+            realmId: SESSION_REALM.id,
+            clientId: BACKEND_ID,
+            handle: owner.handle,
+            endUserIp: PUBLIC_IP,
+          },
+          fastify.log
+        );
+        expect(still.taken).toBe(true);
+      }
+    );
+
+    it.each([
+      'response_type',
+      'code_challenge',
+      'scope',
+      'prompt',
+      'max_age',
+      'interaction_types_supported',
+    ])(
+      'refuses %s on a later round before taking its handle: the transaction stays live',
+      async (parameter) => {
+        const { fastify, registered, redis } = sessionStub();
+        await authorizeChallengeRoute(fastify);
+        const owner = await liveTransaction(redis);
+        const values: Record<string, string> = {
+          response_type: 'code',
+          code_challenge: 'E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM',
+          scope: 'openid',
+          prompt: 'login',
+          max_age: '0',
+          interaction_types_supported: 'urn:qauth:ia:password:v1-rc.0',
+        };
+
+        await expect(
+          run(
+            registered,
+            sessionRequest({
+              ...(await sessionAssertion()),
+              auth_session: owner.handle,
+              [parameter]: values[parameter],
+            })
+          )
+        ).rejects.toBeInstanceOf(InvalidRequestError);
+        expect(emitUserEventMock).toHaveBeenCalledWith(
+          expect.anything(),
+          'urn:qauth:event:authorize_challenge.request_rejected:v1-rc.0',
+          {
+            error: 'invalid_request',
+            reason: 'frozen_parameter',
+            ipSource: 'asserted',
+            peerIp: '198.51.100.7',
+          },
+          expect.objectContaining({ clientId: BACKEND_ID, ip: PUBLIC_IP })
+        );
+        expect(roundsRun).not.toHaveBeenCalled();
+        // The handle was not taken: the transaction goes on with it.
+        const still = await takeAuthSession(
+          redis,
+          {
+            realmId: SESSION_REALM.id,
+            clientId: BACKEND_ID,
+            handle: owner.handle,
+            endUserIp: PUBLIC_IP,
+          },
+          fastify.log
+        );
+        expect(still.taken).toBe(true);
+      }
+    );
 
     it('audits nothing of the end user when the address stays', async () => {
       const { fastify, registered, redis } = sessionStub();
@@ -917,35 +1118,6 @@ describe('POST /oauth/authorize-challenge (ADR-017, #646)', () => {
       );
       expect(request.log.error).toHaveBeenCalled();
     });
-
-    it('refuses the round 503 when the store cannot end the transaction it took', async () => {
-      const { fastify, registered, memory, redis } = sessionStub();
-      await authorizeChallengeRoute(fastify);
-      const owner = await liveTransaction(redis);
-      const getdel = vi.mocked(memory.getdel).getMockImplementation();
-      if (getdel === undefined) throw new Error('the fake has no getdel');
-      vi.mocked(memory.getdel).mockImplementation(async (key: string) => {
-        if (key.startsWith('auth-session-transaction:')) throw new Error('connection lost');
-        return getdel(key);
-      });
-      const request = sessionRequest({
-        ...(await sessionAssertion()),
-        auth_session: owner.handle,
-      });
-
-      await expect(run(registered, request)).rejects.toMatchObject({
-        statusCode: 503,
-        message: 'temporarily_unavailable',
-        retryAfterSeconds: 5,
-      });
-      expect(emitUserEventMock).not.toHaveBeenCalledWith(
-        expect.anything(),
-        'urn:qauth:event:authorize_challenge.redirected_to_web:v1-rc.0',
-        expect.anything(),
-        expect.anything()
-      );
-      expect(request.log.error).toHaveBeenCalled();
-    });
   });
 
   describe('the wire', () => {
@@ -972,6 +1144,7 @@ describe('POST /oauth/authorize-challenge (ADR-017, #646)', () => {
       // The code's 200 (FiPA §5.2.1) and every other answer go without one.
       expect(await send(200, { authorization_code: 'code-1', auth_session: handle })).toEqual({
         authorization_code: 'code-1',
+        iss: ISSUER,
       });
       expect(await send(403, { error: 'redirect_to_web', auth_session: handle })).toEqual({
         error: 'redirect_to_web',
@@ -1046,8 +1219,27 @@ describe('firstPartyGateRefusal', () => {
       'authorization_code_grant_missing',
     ],
     ['a policy that does not parse', { firstPartyPolicy: { flows: [] } }, 'not_first_party'],
+    [
+      'a native_backend client without the code response type',
+      { responseTypes: [] },
+      'code_response_type_missing',
+    ],
   ])('refuses %s', (_case, overrides, reason) => {
     expect(firstPartyGateRefusal(backendClient(overrides) as never, 'login')).toBe(reason);
+  });
+});
+
+describe('firstPartyFlowAllowed (#665)', () => {
+  it('lets a client run only a flow it lists, and checks no flow when none is named', () => {
+    const resetter = backendClient({ firstPartyPolicy: { flows: ['login', 'reset'] } }) as never;
+    expect(firstPartyFlowAllowed(resetter, 'reset')).toBe(true);
+    expect(firstPartyFlowAllowed(resetter, 'register')).toBe(false);
+    expect(firstPartyFlowAllowed(null, 'login')).toBe(false);
+    expect(firstPartyFlowAllowed(backendClient({ enabled: false }) as never, 'login')).toBe(false);
+    expect(firstPartyGateRefusal(resetter, null)).toBeNull();
+    expect(firstPartyGateRefusal(backendClient({ enabled: false }) as never, null)).toBe(
+      'client_disabled'
+    );
   });
 });
 

@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://docs.qauth.dev/schemas/events/authorize_challenge.client_rejected.v1-rc.0.json",
   "title": "urn:qauth:event:authorize_challenge.client_rejected:v1-rc.0",
-  "description": "The authorize_challenge.client_rejected event, v1-rc.0. The authorization challenge endpoint (experimental) refused a client with `unauthorized_client`: it is not an operator-flagged `native_backend` client with the `authorization_code` grant, or the flow it asked for is not among its `flows` (ADR-017 Decision 2). A CIMD client is refused before it authenticates, its document never fetched, and the event then names no client.",
+  "description": "The authorize_challenge.client_rejected event, v1-rc.0. The authorization challenge endpoint (experimental) refused a client with `unauthorized_client`: it is not an operator-flagged `native_backend` client with the `authorization_code` grant, the flow it asked for is not among its `flows` (ADR-017 Decision 2), or a registration or a reset the realm or the client no longer allows (Decision 8). A CIMD client is refused before it authenticates, its document never fetched, and the event then names no client.",
   "type": "object",
   "properties": {
     "id": {
@@ -155,14 +155,17 @@
         },
         "reason": {
           "type": "string",
-          "description": "`cimd_client`, `client_disabled`, `not_first_party`, `profile_not_native_backend`, `authorization_code_grant_missing` or `flow_not_allowed`. The set may grow in a minor release.",
+          "description": "`cimd_client`, `client_disabled`, `not_first_party`, `profile_not_native_backend`, `authorization_code_grant_missing`, `code_response_type_missing`, `flow_not_allowed`, `registration_not_allowed` or `reset_not_allowed`. The set may grow in a minor release.",
           "x-extensible-enum": [
             "cimd_client",
             "client_disabled",
             "not_first_party",
             "profile_not_native_backend",
             "authorization_code_grant_missing",
-            "flow_not_allowed"
+            "code_response_type_missing",
+            "flow_not_allowed",
+            "registration_not_allowed",
+            "reset_not_allowed"
           ]
         },
         "profile": {
