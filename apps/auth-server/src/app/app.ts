@@ -81,6 +81,7 @@ import {
 import { lookupPqcSignature } from './helpers/hybrid-token';
 import { createAppKeyDenylist, type KeyDenylistTiming } from './helpers/key-denylist';
 import { keyVariableSettings, kidlessTokenKeyIds } from './helpers/key-variables';
+import { realmMfaPolicyReader } from './helpers/mfa-policy';
 import { SYSTEM_CLIENT_AUDIENCE } from './helpers/oauth-client';
 import { oid4vpResponseKeySecret } from './helpers/oid4vp-response-key';
 import { createRedisWebAuthnChallenges } from './helpers/passkey-sign-in';
@@ -89,7 +90,6 @@ import { logPkceWaivingClients } from './helpers/pkce-waiver-warning';
 import { keepPqcSignature } from './helpers/pqc-signature-store';
 import type { RealmHostLookup } from './helpers/realm-host-cache';
 import { logRefusedMailTransports } from './helpers/realm-mail-transport';
-import { realmMfaPolicyReader } from './helpers/mfa-policy';
 import { POLICIES_READ_FROM_REALM_ROW } from './helpers/realm-policy-readers';
 import {
   realmMailSource,

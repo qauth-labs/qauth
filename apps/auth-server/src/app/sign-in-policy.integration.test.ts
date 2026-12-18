@@ -1,7 +1,7 @@
 import {
-  stepUrn,
   CEREMONY_PAGE_PREFIX,
   INTERACTION_API_PREFIX,
+  stepUrn,
 } from '@qauth-labs/shared-interaction-contract';
 import { requireDockerOrSkip, testPrimaryCredential } from '@qauth-labs/shared-testing';
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify';

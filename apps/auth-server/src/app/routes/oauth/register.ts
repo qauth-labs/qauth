@@ -6,6 +6,7 @@ import { ZodTypeProvider } from 'fastify-type-provider-zod';
 
 import { env } from '../../../config/env';
 import { assertRegistrableBackchannelLogoutDestination } from '../../helpers/backchannel-logout-destination';
+import { dynamicRegistrationEnabledOf } from '../../helpers/cimd-policy';
 import { assertDeveloperClientLimit } from '../../helpers/developer-client-limit';
 import {
   registrationSchemaError,
@@ -13,7 +14,6 @@ import {
   validateAndNormalize,
 } from '../../helpers/dynamic-client-registration';
 import { idTokenAlgorithmProblem } from '../../helpers/id-token-algorithm';
-import { dynamicRegistrationEnabledOf } from '../../helpers/cimd-policy';
 import { dynamicRegistrationScopesOf } from '../../helpers/realm-policy-readers';
 import { realmRateLimitKey } from '../../helpers/realm-rate-limit';
 import { resolveRegistrationDeveloperId } from '../../helpers/registration-attribution';
