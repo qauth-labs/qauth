@@ -70,6 +70,7 @@ const TABLE_DEFAULTS: RealmPolicies = {
     strings: {},
   },
   localization: { overrides: {} },
+  userProfile: { fields: [] },
   admin: { twoAdminMandatoryOperations: [], workloadIssuers: [] },
 };
 
@@ -1393,5 +1394,76 @@ describe('the sign-in policy, the self-registration fields and the brute-force f
     expect(() => defaultsFromEnv({ FAILED_LOGIN_LOCKOUT_DURATION: '30' })).toThrow();
     expect(() => defaultsFromEnv({ FAILED_LOGIN_MAX_ATTEMPTS: '101' })).toThrow();
     expect(defaultsFromEnv({ FAILED_LOGIN_WINDOW: '60' }).bruteForce.windowSeconds).toBe(60);
+  });
+});
+
+describe('the user profile schema (#697)', () => {
+  const department = {
+    name: 'department',
+    label: 'Department',
+    help: null,
+    type: 'choice',
+    required: true,
+    editor: 'admin',
+    validators: [
+      {
+        kind: 'options',
+        options: [
+          { value: 'research', label: 'Research' },
+          { value: 'ops', label: 'Operations' },
+        ],
+      },
+    ],
+  };
+  const nickname = {
+    name: 'nickname',
+    label: 'Nickname',
+    help: 'What we call you.',
+    type: 'text',
+    required: false,
+    editor: 'user',
+    validators: [{ kind: 'length', min: 1, max: 32 }],
+  };
+
+  it('stores its fields, and reads them back as written', () => {
+    const policies = parseRealmPolicies({ userProfile: { fields: [department, nickname] } });
+    expect(policies.userProfile.fields).toEqual([department, nickname]);
+  });
+
+  it('counts every change, an added field, a removed one or a new editor, as an opaque write', () => {
+    const before = withPolicies({ userProfile: { fields: [department] } });
+    for (const fields of [[department, nickname], [], [{ ...department, editor: 'user' }]]) {
+      expect(diffPolicies(before, withPolicies({ userProfile: { fields } })).changes).toEqual([
+        expect.objectContaining({
+          path: 'userProfile.fields',
+          direction: 'neutral',
+          class: 'write',
+          effects: [],
+        }),
+      ]);
+    }
+  });
+
+  it('refuses a field named after a claim the server sets, in any spelling', () => {
+    for (const name of ['email', 'sub', 'emailVerified', 'authTime']) {
+      expect(
+        () => parseRealmPolicies({ userProfile: { fields: [{ ...nickname, name }] } }),
+        name
+      ).toThrow(PolicyValidationError);
+    }
+  });
+
+  it('refuses a repeated name, a validator the type does not take and a pattern validator', () => {
+    for (const fields of [
+      [nickname, { ...nickname, label: 'Again' }],
+      [{ ...nickname, validators: [{ kind: 'dateRange', min: null, max: null }] }],
+      [{ ...nickname, validators: [{ kind: 'pattern', pattern: '(a+)+$' }] }],
+      [{ ...department, validators: [] }],
+      [{ ...nickname, editor: 'anyone' }],
+    ]) {
+      expect(() => parseRealmPolicies({ userProfile: { fields } }), JSON.stringify(fields)).toThrow(
+        PolicyValidationError
+      );
+    }
   });
 });

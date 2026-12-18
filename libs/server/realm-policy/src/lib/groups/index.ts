@@ -50,6 +50,7 @@ import {
   STEP_UP_FRESH_SIGN_IN_MAX_SECONDS,
 } from './sign-in';
 import { TOKENS_POLICY_GROUP } from './tokens';
+import { USER_PROFILE_POLICY_GROUP } from './user-profile';
 
 export type { MailTransportRuleOptions, SignInMethod, SignInMfaMode, WorkloadIssuer };
 export {
@@ -92,6 +93,7 @@ export {
   STEP_UP_FRESH_SIGN_IN_DEFAULT_SECONDS,
   STEP_UP_FRESH_SIGN_IN_MAX_SECONDS,
   TOKENS_POLICY_GROUP,
+  USER_PROFILE_POLICY_GROUP,
   WORKLOAD_SUBJECT_PATTERN,
 };
 
@@ -116,5 +118,6 @@ export const BUILT_IN_POLICY_GROUPS = Object.freeze({
   retention: RETENTION_POLICY_GROUP,
   brand: BRAND_POLICY_GROUP,
   localization: LOCALIZATION_POLICY_GROUP,
+  userProfile: USER_PROFILE_POLICY_GROUP,
   admin: ADMIN_POLICY_GROUP,
 } as const);

@@ -135,6 +135,9 @@ const TABLE: Readonly<Record<string, readonly [string | null, string, string]>> 
   'brand.links.help': [null, 'opaque', 'never'],
   'brand.strings': [null, 'opaque', 'never'],
   'localization.overrides': [null, 'opaque', 'never'],
+  // #697: the user profile schema (ADR-020 fork E). Profile values reach no
+  // token by themselves, so every change is a write.
+  'userProfile.fields': [null, 'opaque', 'never'],
   'admin.twoAdminMandatoryOperations': [null, 'superset-is-stricter', 'any-change'],
   'admin.workloadIssuers': [null, 'subset-is-stricter', 'any-change'],
 };
