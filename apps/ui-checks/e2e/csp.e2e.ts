@@ -2424,3 +2424,105 @@ test.describe('the admin console’s realm settings screens', () => {
     expect(violations, describeViolations(violations)).toEqual([]);
   });
 });
+
+// #696: the sign-in policy screens, end to end with JavaScript on, under the console's own policy,
+// on Acme. Lowering the MFA policy from required to optional is a loosening: the diff says so, and
+// Save opens the step-up dialog, which the admin closes, so nothing is filed and the policy stays
+// required; raising it to required first is a write that saves at once. Tightening Acme's
+// environment ceiling, which the fake realm seeds at development, is a write: it saves at once,
+// with no passkey. Each value is picked from the one stored, so a run on a realm an earlier run
+// changed still changes it.
+test.describe('the admin console’s sign-in policy screens (#696)', () => {
+  test.skip(
+    CONSOLE_SETTINGS_SESSIONS === undefined,
+    'the admin console is not among the apps checked'
+  );
+  const sessions = CONSOLE_SETTINGS_SESSIONS as NonNullable<typeof CONSOLE_SETTINGS_SESSIONS>;
+  const stepUpDialog = (page: Page) => page.getByRole('dialog', { name: 'Approve this change' });
+  const diffRow = (page: Page, path: string) =>
+    page
+      .getByRole('table', { name: 'The changes this save makes' })
+      .locator(`tr[data-path="${path}"]`);
+
+  test('shows lowering the MFA policy from required to optional as a loosening, and asks for a passkey', async ({
+    page,
+  }) => {
+    const origin = new URL(sessions.url).origin;
+    expect((await page.request.post(`${origin}/__checks/sign-in`)).status()).toBe(204);
+    const policy = await watchPolicy(page);
+    await page.goto(`${origin}/settings/sign-in?realm=${ACME_REALM_ID}`, {
+      waitUntil: 'networkidle',
+    });
+    await expect(page.getByRole('heading', { level: 1, name: 'Sign-in methods' })).toBeVisible();
+    const mfa = page.getByRole('combobox', { name: 'MFA policy', exact: true });
+
+    // Required first, unless an earlier run left it so: a write that tightens, saved at once.
+    if ((await mfa.inputValue()) !== 'required') {
+      await mfa.selectOption('required');
+      await page.getByRole('button', { name: 'Review the change' }).click();
+      const raised = diffRow(page, 'signIn.mfa');
+      await expect(raised).toHaveAttribute('data-direction', 'tightening');
+      await expect(raised).toHaveAttribute('data-class', 'write');
+      await page.getByRole('button', { name: 'Save changes' }).click();
+      await expect(page.locator('[data-outcome]')).toContainText('The settings are saved.');
+      await expect(stepUpDialog(page)).toHaveCount(0);
+      await page.reload({ waitUntil: 'networkidle' });
+    }
+    await expect(mfa).toHaveValue('required');
+
+    // Optional: a loosening, a security change, whose Save asks for the passkey.
+    await mfa.selectOption('optional');
+    await page.getByRole('button', { name: 'Review the change' }).click();
+    const lowered = diffRow(page, 'signIn.mfa');
+    await expect(lowered).toHaveAttribute('data-direction', 'loosening');
+    await expect(lowered).toHaveAttribute('data-class', 'security');
+    await page.getByRole('button', { name: 'Save changes' }).click();
+    const dialog = stepUpDialog(page);
+    await expect(dialog).toBeVisible();
+    await expect(dialog.getByRole('button', { name: 'Continue to approval' })).toBeVisible();
+    await dialog.getByRole('button', { name: 'Cancel', exact: true }).click();
+    await expect(dialog).toBeHidden();
+    await expect(page.locator('[data-outcome]')).toHaveCount(0);
+
+    // Nothing was filed: the page loads the policy as required again.
+    await page.reload({ waitUntil: 'networkidle' });
+    await expect(mfa).toHaveValue('required');
+
+    const violations = await policy.read();
+    expect(violations, describeViolations(violations)).toEqual([]);
+  });
+
+  test('saves a tighter environment ceiling at once, with no passkey', async ({ page }) => {
+    const origin = new URL(sessions.url).origin;
+    expect((await page.request.post(`${origin}/__checks/sign-in`)).status()).toBe(204);
+    const policy = await watchPolicy(page);
+    await page.goto(`${origin}/settings/environment?realm=${ACME_REALM_ID}`, {
+      waitUntil: 'networkidle',
+    });
+    await expect(
+      page.getByRole('heading', { level: 1, name: 'Environment posture' })
+    ).toBeVisible();
+    const ceiling = page.getByRole('combobox', { name: 'Environment ceiling', exact: true });
+    const stricter: Readonly<Record<string, string>> = {
+      development: 'staging',
+      staging: 'production',
+    };
+    const next = stricter[await ceiling.inputValue()];
+    expect(next, 'Acme’s ceiling is seeded laxer than production').toBeDefined();
+
+    await ceiling.selectOption(next as string);
+    await page.getByRole('button', { name: 'Review the change' }).click();
+    const tightened = diffRow(page, 'posture.maxEnvironmentLaxity');
+    await expect(tightened).toHaveAttribute('data-direction', 'tightening');
+    await expect(tightened).toHaveAttribute('data-class', 'write');
+    await page.getByRole('button', { name: 'Save changes' }).click();
+    await expect(page.locator('[data-outcome]')).toContainText('The settings are saved.');
+    await expect(stepUpDialog(page)).toHaveCount(0);
+
+    await page.reload({ waitUntil: 'networkidle' });
+    await expect(ceiling).toHaveValue(next as string);
+
+    const violations = await policy.read();
+    expect(violations, describeViolations(violations)).toEqual([]);
+  });
+});

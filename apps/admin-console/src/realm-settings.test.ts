@@ -623,7 +623,7 @@ describe('the sign-in, environment and self-registration settings (#696)', () =>
         operation: 'realms.policies.update',
         request: { path: { realmId: OPERATOR_REALM_ID }, body },
       });
-      expect(answer['kind'], JSON.stringify(body)).not.toBe('preview');
+      expect(answer, JSON.stringify(body)).toMatchObject({ kind: 'refused', status: 422 });
     }
   });
 
