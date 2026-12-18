@@ -1,5 +1,5 @@
 {
-  "policySchemaVersion": "1-rc.3",
+  "policySchemaVersion": "1-rc.4",
   "description": "The realm policy settings, generated from the realm policy schema (libs/server/realm-policy): what the admin console shows beside each setting. Never edited by hand.",
   "settings": [
     {
@@ -165,6 +165,89 @@
       "environmentBound": false
     },
     {
+      "path": "signIn.methods",
+      "summary": "The sign-in methods the realm allows, at least one of password, passkey, wallet and upstream; it is stored, and the sign-in engine does not read it yet, so every method the deployment switches on is still offered.",
+      "docs": "https://docs.qauth.dev/reference/realm-policies/#signin",
+      "default": [
+        "password",
+        "passkey",
+        "wallet",
+        "upstream"
+      ],
+      "secret": false,
+      "direction": "subset-is-stricter",
+      "securityWhen": "loosening",
+      "class": {
+        "tightening": "write",
+        "loosening": "security",
+        "neutral": "security"
+      },
+      "effects": [
+        "credential-path"
+      ],
+      "environmentBound": false
+    },
+    {
+      "path": "signIn.mfa",
+      "summary": "Whether a sign-in must prove a second factor after the first: off, optional (the person may add one), required, or required only of accounts with an admin role in the realm; the sign-in engine reads it on every round.",
+      "docs": "https://docs.qauth.dev/reference/realm-policies/#signin",
+      "default": "off",
+      "secret": false,
+      "direction": "ordered",
+      "order": [
+        "off",
+        "optional",
+        "required_for_admins",
+        "required"
+      ],
+      "securityWhen": "loosening",
+      "class": {
+        "tightening": "write",
+        "loosening": "security",
+        "neutral": "security"
+      },
+      "effects": [
+        "credential-path"
+      ],
+      "environmentBound": false
+    },
+    {
+      "path": "signIn.passkeyFirst",
+      "summary": "Whether the hosted sign-in asks for a passkey first, with the password beside it, while passkeys are on; it is stored, and the sign-in engine does not read it yet, so it always asks for a passkey first.",
+      "docs": "https://docs.qauth.dev/reference/realm-policies/#signin",
+      "default": true,
+      "secret": false,
+      "direction": "true-is-stricter",
+      "securityWhen": "loosening",
+      "class": {
+        "tightening": "write",
+        "loosening": "security",
+        "neutral": "security"
+      },
+      "effects": [
+        "credential-path"
+      ],
+      "environmentBound": false
+    },
+    {
+      "path": "signIn.stepUp.freshSignInSeconds",
+      "summary": "How many seconds, 0 to 3600, a sign-in counts as fresh when a dangerous scope or `prompt=login` asks for one; it is stored, and the server does not read it yet, so a sign-in counts as fresh for 120 seconds.",
+      "docs": "https://docs.qauth.dev/reference/realm-policies/#signin",
+      "default": 120,
+      "secret": false,
+      "direction": "lower-is-stricter",
+      "securityWhen": "loosening",
+      "class": {
+        "tightening": "write",
+        "loosening": "security",
+        "neutral": "security"
+      },
+      "effects": [
+        "credential-path"
+      ],
+      "environmentBound": false
+    },
+    {
       "path": "password.minLength",
       "summary": "The fewest characters (Unicode code points, after NFC normalisation) a new password may have, from 8 to 64; below 15 is a recorded deviation from NIST SP 800-63B-4 while a password can be the only factor.",
       "docs": "https://docs.qauth.dev/reference/realm-policies/#password",
@@ -243,7 +326,7 @@
     },
     {
       "path": "bruteForce.maxAttempts",
-      "summary": "How many failed sign-ins within the window lock an identifier out.",
+      "summary": "How many failed sign-ins within the window lock an identifier out, at most 100 (the floor).",
       "docs": "https://docs.qauth.dev/reference/realm-policies/#bruteforce",
       "default": 5,
       "secret": false,
@@ -261,7 +344,7 @@
     },
     {
       "path": "bruteForce.windowSeconds",
-      "summary": "The window, in seconds, over which failed sign-ins are counted, at most 86400 (a day).",
+      "summary": "The window, in seconds, over which failed sign-ins are counted, from 60 (the floor) to 86400 (a day).",
       "docs": "https://docs.qauth.dev/reference/realm-policies/#bruteforce",
       "default": 900,
       "secret": false,
@@ -279,7 +362,7 @@
     },
     {
       "path": "bruteForce.lockoutSeconds",
-      "summary": "How long, in seconds, a locked-out identifier is refused before any password check, at most 86400 (a day).",
+      "summary": "How long, in seconds, a locked-out identifier is refused before any password check, from 60 (the floor) to 86400 (a day).",
       "docs": "https://docs.qauth.dev/reference/realm-policies/#bruteforce",
       "default": 900,
       "secret": false,
@@ -364,6 +447,24 @@
       "environmentBound": false
     },
     {
+      "path": "registration.dynamicRegistrationEnabled",
+      "summary": "Whether a client may register itself at `POST /oauth/register` (RFC 7591 dynamic client registration); off, the endpoint refuses every registration and discovery no longer names it.",
+      "docs": "https://docs.qauth.dev/reference/realm-policies/#registration",
+      "default": true,
+      "secret": false,
+      "direction": "false-is-stricter",
+      "securityWhen": "loosening",
+      "class": {
+        "tightening": "write",
+        "loosening": "security",
+        "neutral": "security"
+      },
+      "effects": [
+        "token-content"
+      ],
+      "environmentBound": false
+    },
+    {
       "path": "registration.dynamicRegistrationAllowedScopes",
       "summary": "The scopes a dynamically registered client may hold; a scope outside the list is dropped from the registration, and no scope of the reserved qauth: namespace can be listed.",
       "docs": "https://docs.qauth.dev/reference/realm-policies/#registration",
@@ -433,6 +534,24 @@
       "default": [],
       "secret": false,
       "direction": "subset-is-stricter",
+      "securityWhen": "loosening",
+      "class": {
+        "tightening": "write",
+        "loosening": "security",
+        "neutral": "security"
+      },
+      "effects": [
+        "token-content"
+      ],
+      "environmentBound": true
+    },
+    {
+      "path": "registration.cimd.deniedDomains",
+      "summary": "The hosts a metadata-document client_id may never have, whatever the trust policy and the allowlist say, stored in lower case; an entry `*.example.com` denies every subdomain of `example.com` but not `example.com` itself.",
+      "docs": "https://docs.qauth.dev/reference/realm-policies/#registration",
+      "default": [],
+      "secret": false,
+      "direction": "superset-is-stricter",
       "securityWhen": "loosening",
       "class": {
         "tightening": "write",

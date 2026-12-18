@@ -4,6 +4,7 @@ import { PolicyDefinitionError } from './field';
 import { createPolicyStore, type RealmPolicyStorage } from './policy-store';
 import { defaultsFromEnv } from './realm-policies';
 import {
+  BRUTE_FORCE_FLOOR_UPGRADE,
   CEREMONY_APP_ERROR_PAGE_FILL_UPGRADE,
   type PolicySchemaUpgrade,
   REALM_POLICY_UPGRADES,
@@ -183,9 +184,11 @@ describe('the workload issuer entries (1-rc.2 to 1-rc.3, #526)', () => {
     ...(admin === undefined ? {} : { admin }),
   });
 
-  it('goes from 1-rc.2 to 1-rc.3, the last step of the list', () => {
+  it('goes from 1-rc.2 to 1-rc.3, the step of the list from 1-rc.2', () => {
     expect(WORKLOAD_ISSUER_ENTRIES_UPGRADE).toMatchObject({ from: '1-rc.2', to: '1-rc.3' });
-    expect(REALM_POLICY_UPGRADES.at(-1)).toBe(WORKLOAD_ISSUER_ENTRIES_UPGRADE);
+    expect(REALM_POLICY_UPGRADES.find((entry) => entry.from === '1-rc.2')).toBe(
+      WORKLOAD_ISSUER_ENTRIES_UPGRADE
+    );
   });
 
   it('removes a stored issuer URL, leaving the rest of the group and the document', () => {
@@ -213,5 +216,44 @@ describe('the workload issuer entries (1-rc.2 to 1-rc.3, #526)', () => {
       documentWith({ workloadIssuers: 'https://ci.example.com' })
     );
     expect(upgrade(documentWith('x'))).toEqual(documentWith('x'));
+  });
+});
+
+describe('the brute-force floor (1-rc.3 to 1-rc.4, #696)', () => {
+  const { upgrade } = BRUTE_FORCE_FLOOR_UPGRADE;
+  /** A 1-rc.3 document with `bruteForce`, and a group the step does not touch. */
+  const documentWith = (bruteForce?: unknown): Record<string, unknown> => ({
+    tokens: { accessTokenLifespanSeconds: 900 },
+    ...(bruteForce === undefined ? {} : { bruteForce }),
+  });
+
+  it('goes from 1-rc.3 to 1-rc.4, the last step of the list', () => {
+    expect(BRUTE_FORCE_FLOOR_UPGRADE).toMatchObject({ from: '1-rc.3', to: '1-rc.4' });
+    expect(REALM_POLICY_UPGRADES.at(-1)).toBe(BRUTE_FORCE_FLOOR_UPGRADE);
+  });
+
+  it('reads a value past the floor as the floor, which is stricter', () => {
+    expect(
+      upgrade(
+        documentWith({ enabled: false, maxAttempts: 500, windowSeconds: 1, lockoutSeconds: 30 })
+      )
+    ).toEqual(
+      documentWith({ enabled: false, maxAttempts: 100, windowSeconds: 60, lockoutSeconds: 60 })
+    );
+  });
+
+  it('keeps a value within the floor, the floor itself included', () => {
+    const within = { enabled: true, maxAttempts: 100, windowSeconds: 60, lockoutSeconds: 86_400 };
+    expect(upgrade(documentWith({ ...within }))).toEqual(documentWith(within));
+    const defaults = { enabled: true, maxAttempts: 5, windowSeconds: 900, lockoutSeconds: 900 };
+    expect(upgrade(documentWith({ ...defaults }))).toEqual(documentWith(defaults));
+  });
+
+  it('leaves a document without the group, and a value that is no number, unchanged', () => {
+    expect(upgrade(documentWith())).toEqual(documentWith());
+    expect(upgrade(documentWith('x'))).toEqual(documentWith('x'));
+    expect(upgrade(documentWith({ maxAttempts: '500', lockoutSeconds: null }))).toEqual(
+      documentWith({ maxAttempts: '500', lockoutSeconds: null })
+    );
   });
 });

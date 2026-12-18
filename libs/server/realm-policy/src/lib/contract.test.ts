@@ -64,6 +64,12 @@ const TABLE: Readonly<Record<string, readonly [string | null, string, string]>> 
   // after a password-only sign-in removable with the password for longer; a
   // shorter one leaves the owner less time to undo an intruder's.
   'accounts.newFactorWindowDays': ['NEW_FACTOR_WINDOW_DAYS', 'opaque', 'any-change'],
+  // #696: the sign-in policy of ADR-020 §2 B. No key seeds it: env only
+  // seeds what a deployment had before, and none set these.
+  'signIn.methods': [null, 'subset-is-stricter', 'loosening'],
+  'signIn.mfa': [null, 'ordered', 'loosening'],
+  'signIn.passkeyFirst': [null, 'true-is-stricter', 'loosening'],
+  'signIn.stepUp.freshSignInSeconds': [null, 'lower-is-stricter', 'loosening'],
   'password.minLength': ['PASSWORD_MIN_LENGTH', 'higher-is-stricter', 'loosening'],
   'password.minScore': ['PASSWORD_MIN_SCORE', 'higher-is-stricter', 'loosening'],
   'password.breachListSource': ['PASSWORD_BREACH_LIST_SOURCE', 'ordered', 'loosening'],
@@ -84,6 +90,8 @@ const TABLE: Readonly<Record<string, readonly [string | null, string, string]>> 
   // no interaction: no effect of the closed list, and neither way is stricter.
   // Seeded by CEREMONY_APP_ERROR_PAGE since #1118.
   'ceremonyApp.errorPage': ['CEREMONY_APP_ERROR_PAGE', 'opaque', 'never'],
+  // #696: the self-registration screen's switch and denylist, seeded by no key.
+  'registration.dynamicRegistrationEnabled': [null, 'false-is-stricter', 'loosening'],
   'registration.dynamicRegistrationAllowedScopes': [
     'DEFAULT_DYNAMIC_REGISTRATION_SCOPES',
     'subset-is-stricter',
@@ -92,6 +100,7 @@ const TABLE: Readonly<Record<string, readonly [string | null, string, string]>> 
   'registration.cimd.enabled': ['CIMD_ENABLED', 'false-is-stricter', 'loosening'],
   'registration.cimd.trustPolicy': ['CIMD_TRUST_POLICY', 'ordered', 'loosening'],
   'registration.cimd.trustedDomains': ['CIMD_TRUSTED_DOMAINS', 'subset-is-stricter', 'loosening'],
+  'registration.cimd.deniedDomains': [null, 'superset-is-stricter', 'loosening'],
   'mail.provider': ['EMAIL_PROVIDER', 'opaque', 'any-change'],
   'mail.fromAddress': ['EMAIL_FROM_ADDRESS', 'opaque', 'any-change'],
   'mail.fromName': ['EMAIL_FROM_NAME', 'opaque', 'any-change'],
@@ -135,6 +144,7 @@ const GROUP_EFFECTS: Readonly<Record<string, readonly string[]>> = {
   tokens: ['posture-loosening'],
   sessions: ['posture-loosening'],
   accounts: ['credential-path'],
+  signIn: ['credential-path'],
   password: ['credential-path'],
   bruteForce: ['credential-path'],
   botChallenge: ['credential-path'],
@@ -156,6 +166,7 @@ const ENVIRONMENT_BOUND = (path: string) =>
   path.startsWith('mail.') ||
   [
     'registration.cimd.trustedDomains',
+    'registration.cimd.deniedDomains',
     'posture.maxEnvironmentLaxity',
     'admin.workloadIssuers',
   ].includes(path);

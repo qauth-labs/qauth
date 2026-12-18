@@ -16,7 +16,7 @@ export const REALM_POLICIES_PAGE_PATH =
   'apps/docs-site/src/content/docs/reference/realm-policies.md';
 
 /** The date the page's hand-written prose was last checked; change it with the prose. */
-export const REALM_POLICIES_PAGE_LAST_VERIFIED = '2026-11-18';
+export const REALM_POLICIES_PAGE_LAST_VERIFIED = '2026-12-18';
 
 /** Where the schema lives, as the page names it. */
 const SOURCE_PATH = 'libs/server/realm-policy';
@@ -212,6 +212,8 @@ needs what its strictest change needs.
   schema upgrade drops (1-rc.2 drops a stored \`null\` of \`ceremonyApp.errorPage\`, once). 1-rc.3
   removes a stored \`admin.workloadIssuers\` entry that is an issuer URL alone: an entry names the
   issuer, audience and subject of a workload token and its service account, which a URL does not.
+  1-rc.4 raises a stored brute-force value past the floor to the floor: at most 100 attempts, a
+  window and a lockout of at least 60 seconds.
 - A field added within a schema version always has a default, so a stored document that predates
   it still parses.
 - **Secret** fields, such as the SMTP password, are write-only. Their value is never stored in the
@@ -234,8 +236,8 @@ The schema version is a string. Until QAuth 1.0.0 it is \`1-rc.<M>\`, and nothin
 promised: a breaking change raises \`<M>\`
 ([ADR-018 §5](/reference/records/adr/018-1-0-scope-and-stability/)). From the release that ships
 1.0.0 it is \`1\`, and inside version 1 every change is additive: a new field comes with a default,
-and no field is removed. Other areas add their groups to the same schema, such as browser sessions
-and sign-in methods; a group's name is taken once.
+and no field is removed. Other areas add their groups to the same schema, such as upstream
+providers; a group's name is taken once.
 
 A realm keeps its policies under the schema version they were written in. A release that changes
 the version reads a document of an older one through an upgrade it ships, which never reads a

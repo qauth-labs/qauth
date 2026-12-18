@@ -9,6 +9,9 @@
  * - `1-rc.3`: an entry of `admin.workloadIssuers` names the issuer, audience
  *   and subject of a CI workload token and the service account it acts as,
  *   instead of an issuer URL alone; a stored URL entry is removed (#526).
+ * - `1-rc.4`: the brute-force floor (ADR-020 §3, #696): `bruteForce.maxAttempts`
+ *   is at most 100, `bruteForce.windowSeconds` and `bruteForce.lockoutSeconds`
+ *   at least 60; a stored value past the floor reads as the floor.
  *
  * The admin API's realm representation carries it as `policySchemaVersion`,
  * the realm row stores it beside the policies, and the realm file names it
@@ -69,7 +72,7 @@
  *    release boots; only a change the previous release reads as strictly
  *    may roll.
  */
-export const REALM_POLICY_SCHEMA_VERSION = '1-rc.3';
+export const REALM_POLICY_SCHEMA_VERSION = '1-rc.4';
 
 /**
  * The schema version of the first stored policy documents (migration 0046,

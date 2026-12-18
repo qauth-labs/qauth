@@ -35,14 +35,21 @@ const TABLE_DEFAULTS: RealmPolicies = {
   },
   sessions: { maxLifespanSeconds: null, idleTimeoutSeconds: null },
   accounts: { requireVerifiedAccount: true, allowSignUp: false, newFactorWindowDays: 7 },
+  signIn: {
+    methods: ['password', 'passkey', 'wallet', 'upstream'],
+    mfa: 'off',
+    passkeyFirst: true,
+    stepUp: { freshSignInSeconds: 120 },
+  },
   password: { minLength: 15, minScore: 2, breachListSource: 'off' },
   bruteForce: { enabled: true, maxAttempts: 5, windowSeconds: 900, lockoutSeconds: 900 },
   botChallenge: { requiredAtSignUp: false, difficulty: 18 },
   passkeys: { offerAfterSignIn: true },
   ceremonyApp: { errorPage: null },
   registration: {
+    dynamicRegistrationEnabled: true,
     dynamicRegistrationAllowedScopes: ['openid', 'profile', 'email', 'offline_access'],
-    cimd: { enabled: true, trustPolicy: 'accept-any-https', trustedDomains: [] },
+    cimd: { enabled: true, trustPolicy: 'accept-any-https', trustedDomains: [], deniedDomains: [] },
   },
   mail: {
     provider: 'mock',
@@ -1249,5 +1256,142 @@ describe('registerPolicyGroup on the shared registry', () => {
         .changes.map((change) => [change.path, change.class])
     ).toEqual([['testOnlyGroup.delaySeconds', 'security']]);
     expect(REALM_POLICY_REGISTRY.field('testOnlyGroup.delaySeconds')).toBeUndefined();
+  });
+});
+
+describe('the sign-in policy, the self-registration fields and the brute-force floor (#696)', () => {
+  const change = (before: Record<string, unknown>, after: Record<string, unknown>) =>
+    diffPolicies(withPolicies(before as never), withPolicies(after as never)).changes;
+  const signIn = (members: Record<string, unknown>) => ({
+    signIn: { ...TABLE_DEFAULTS.signIn, ...members },
+  });
+
+  it('counts lowering the MFA policy as a loosening security change, and raising it as a write', () => {
+    expect(change(signIn({ mfa: 'required' }), signIn({ mfa: 'optional' }))).toEqual([
+      expect.objectContaining({
+        path: 'signIn.mfa',
+        before: 'required',
+        after: 'optional',
+        direction: 'loosening',
+        class: 'security',
+        effects: ['credential-path'],
+      }),
+    ]);
+    expect(change(signIn({ mfa: 'required' }), signIn({ mfa: 'required_for_admins' }))).toEqual([
+      expect.objectContaining({ direction: 'loosening', class: 'security' }),
+    ]);
+    expect(change(signIn({ mfa: 'off' }), signIn({ mfa: 'required_for_admins' }))).toEqual([
+      expect.objectContaining({ direction: 'tightening', class: 'write', effects: [] }),
+    ]);
+  });
+
+  it('counts allowing another method, passkey-first off and a longer step-up window as loosenings', () => {
+    for (const [before, after] of [
+      [signIn({ methods: ['passkey'] }), signIn({ methods: ['passkey', 'password'] })],
+      [signIn({ passkeyFirst: true }), signIn({ passkeyFirst: false })],
+      [
+        signIn({ stepUp: { freshSignInSeconds: 60 } }),
+        signIn({ stepUp: { freshSignInSeconds: 600 } }),
+      ],
+    ] as const) {
+      expect(change(before, after), JSON.stringify(after)).toEqual([
+        expect.objectContaining({ direction: 'loosening', class: 'security' }),
+      ]);
+    }
+    expect(change(signIn({}), signIn({ methods: ['passkey', 'password'] }))).toEqual([
+      expect.objectContaining({ direction: 'tightening', class: 'write' }),
+    ]);
+  });
+
+  it('refuses no method, a repeated one, an unknown one and a step-up window past an hour', () => {
+    for (const members of [
+      { methods: [] },
+      { methods: ['password', 'password'] },
+      { methods: ['sms'] },
+      { mfa: 'always' },
+      { stepUp: { freshSignInSeconds: 3601 } },
+      { stepUp: { freshSignInSeconds: -1 } },
+    ]) {
+      expect(() => parseRealmPolicies({ signIn: members }), JSON.stringify(members)).toThrow(
+        PolicyValidationError
+      );
+    }
+  });
+
+  it('counts switching dynamic registration on, and taking a host off the CIMD denylist, as loosenings', () => {
+    const registration = (members: Record<string, unknown>) => ({
+      registration: {
+        ...TABLE_DEFAULTS.registration,
+        ...members,
+        cimd: { ...TABLE_DEFAULTS.registration.cimd, ...((members['cimd'] as object) ?? {}) },
+      },
+    });
+    expect(
+      change(
+        registration({ dynamicRegistrationEnabled: false }),
+        registration({ dynamicRegistrationEnabled: true })
+      )
+    ).toEqual([
+      expect.objectContaining({
+        path: 'registration.dynamicRegistrationEnabled',
+        direction: 'loosening',
+        class: 'security',
+        effects: ['token-content'],
+      }),
+    ]);
+    expect(
+      change(
+        registration({ cimd: { deniedDomains: ['bad.example', '*.evil.example'] } }),
+        registration({ cimd: { deniedDomains: ['bad.example'] } })
+      )
+    ).toEqual([
+      expect.objectContaining({
+        path: 'registration.cimd.deniedDomains',
+        direction: 'loosening',
+        class: 'security',
+      }),
+    ]);
+    expect(
+      change(registration({}), registration({ cimd: { deniedDomains: ['bad.example'] } }))
+    ).toEqual([expect.objectContaining({ direction: 'tightening', class: 'write' })]);
+  });
+
+  it('stores a denied domain in lower case and refuses a bare top-level domain or an address', () => {
+    expect(
+      parseRealmPolicies({ registration: { cimd: { deniedDomains: ['Bad.Example'] } } })
+        .registration.cimd.deniedDomains
+    ).toEqual(['bad.example']);
+    for (const domain of ['com', '*.com', '10.0.0.1']) {
+      expect(
+        () => parseRealmPolicies({ registration: { cimd: { deniedDomains: [domain] } } }),
+        domain
+      ).toThrow(PolicyValidationError);
+    }
+  });
+
+  it('refuses a brute-force value below the floor, and a password minimum below 8', () => {
+    for (const members of [
+      { maxAttempts: 101 },
+      { windowSeconds: 59 },
+      { lockoutSeconds: 59 },
+      { lockoutSeconds: 1 },
+    ]) {
+      expect(() => parseRealmPolicies({ bruteForce: members }), JSON.stringify(members)).toThrow(
+        PolicyValidationError
+      );
+    }
+    expect(
+      parseRealmPolicies({
+        bruteForce: { maxAttempts: 100, windowSeconds: 60, lockoutSeconds: 60 },
+      }).bruteForce
+    ).toMatchObject({ maxAttempts: 100, windowSeconds: 60, lockoutSeconds: 60 });
+    expect(() => parseRealmPolicies({ password: { minLength: 7 } })).toThrow(PolicyValidationError);
+    expect(parseRealmPolicies({ password: { minLength: 8 } }).password.minLength).toBe(8);
+  });
+
+  it('refuses an environment that would seed a brute-force value below the floor', () => {
+    expect(() => defaultsFromEnv({ FAILED_LOGIN_LOCKOUT_DURATION: '30' })).toThrow();
+    expect(() => defaultsFromEnv({ FAILED_LOGIN_MAX_ATTEMPTS: '101' })).toThrow();
+    expect(defaultsFromEnv({ FAILED_LOGIN_WINDOW: '60' }).bruteForce.windowSeconds).toBe(60);
   });
 });
