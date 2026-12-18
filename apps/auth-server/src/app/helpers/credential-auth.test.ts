@@ -221,3 +221,98 @@ describe('verifyPasswordCredential and a passkey-bound account (#651)', () => {
     expect(check.status).toBe('ok');
   });
 });
+
+/**
+ * The password-only login routes and the realm's MFA policy (#696): an
+ * account the policy asks a second factor of cannot sign in where none can be
+ * asked, and the refusal is a wrong password's, naming no account. A policy
+ * that cannot be read refuses too.
+ */
+describe("verifyPasswordCredential and the realm's MFA policy (#696)", () => {
+  let server: FastifyInstance;
+  let hash: string;
+
+  beforeAll(async () => {
+    server = Fastify();
+    await server.register(passwordPlugin, {
+      hashConfig: { memoryCost: 1024, timeCost: 1, parallelism: 1 },
+    });
+    await server.ready();
+    hash = await server.passwordHasher.hashPassword(COMPOSED);
+  });
+
+  afterAll(async () => {
+    await server.close();
+  });
+
+  function serverWith(read: () => Promise<{ realm: string; client: string }>, admin = false) {
+    const listLive = vi.fn(async () => (admin ? [{ id: 'grant-1' }] : []));
+    const fastify = {
+      passwordHasher: server.passwordHasher,
+      repositories: {
+        userCredentials: {
+          findByRealmProviderSub: vi.fn(async () => ({
+            id: 'cred-1',
+            userId: 'user-1',
+            realmId: REALM_ID,
+            providerType: 'password',
+            externalSub: EMAIL,
+            credentialData: buildPasswordCredentialData(hash, true, null),
+            disabledAt: null,
+          })),
+          findAllByUserIdAndType: vi.fn(async () => []),
+        },
+        adminGrants: { listLive },
+      },
+      signInMfaPolicy: { read: vi.fn(read) },
+      passwordAttempts: { hardActionArmed: vi.fn(async () => false) },
+      providerRegistry: { resolve: () => createPasswordProvider() },
+      log: { error: vi.fn(), info: vi.fn() },
+    } as unknown as FastifyInstance;
+    return { fastify, listLive };
+  }
+
+  const check = (fastify: FastifyInstance, password = COMPOSED) =>
+    verifyPasswordCredential(fastify, { realmId: REALM_ID, email: EMAIL, password });
+
+  it('refuses a right password when the realm requires a second factor, naming no account', async () => {
+    const { fastify } = serverWith(async () => ({ realm: 'required', client: 'off' }));
+    expect(await check(fastify)).toEqual({ status: 'invalid' });
+    expect(fastify.signInMfaPolicy.read).toHaveBeenCalledWith(
+      expect.objectContaining({ realmId: REALM_ID })
+    );
+    // A wrong password is refused as before, the account named for the ladder.
+    expect(await check(fastify, 'café-terrace-at-noon')).toEqual({
+      status: 'invalid',
+      userId: 'user-1',
+    });
+  });
+
+  it('refuses an admin under required_for_admins, and signs in an account with no admin grant', async () => {
+    const policy = async () => ({ realm: 'required_for_admins', client: 'off' });
+    const admin = serverWith(policy, true);
+    expect(await check(admin.fastify)).toEqual({ status: 'invalid' });
+    expect(admin.listLive).toHaveBeenCalledWith(REALM_ID, 'user-1');
+
+    expect((await check(serverWith(policy, false).fastify)).status).toBe('ok');
+  });
+
+  it('signs in under an optional or switched-off policy', async () => {
+    for (const realm of ['off', 'optional']) {
+      const { fastify, listLive } = serverWith(async () => ({ realm, client: 'off' }));
+      expect((await check(fastify)).status, realm).toBe('ok');
+      expect(listLive).not.toHaveBeenCalled();
+    }
+  });
+
+  it('refuses when the policy cannot be read, as a wrong password', async () => {
+    const { fastify } = serverWith(async () => {
+      throw new Error('the realm of the sign-in has no policies to read');
+    });
+    expect(await check(fastify)).toEqual({ status: 'invalid' });
+    expect(fastify.log.error).toHaveBeenCalledWith(
+      expect.objectContaining({ credentialId: 'cred-1' }),
+      'a password login was refused: the MFA policy could not be read'
+    );
+  });
+});

@@ -2,7 +2,6 @@ import {
   normalisePasskeyNickname,
   WEBAUTHN_PROVIDER_TYPE,
 } from '@qauth-labs/fastify-plugin-federation';
-import { NO_SECOND_FACTOR_POLICY } from '@qauth-labs/fastify-plugin-sign-in-engine';
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 
 import type { CredentialTarget } from './account-operation-guard';
@@ -15,6 +14,7 @@ import {
 } from './credential-removal';
 import type { EngineMailer } from './engine-mail';
 import { ACCOUNT_PAGES_ENGINE_CLIENT_ID } from './interaction-record';
+import { secondFactorRequiredOf } from './mfa-policy';
 import { requestRealm } from './request-realm';
 import { emitUserEvent } from './user-events';
 
@@ -56,27 +56,6 @@ export interface AccountOwner {
 /** Whether a credential is a second factor: a passkey or an authenticator app. */
 export { isSecondFactor } from './credential-removal';
 
-/**
- * Whether the realm's MFA policy requires a second factor of the account,
- * as the engine reads it (`secondFactorRequired`): `required`, or
- * `required_for_admins` for an account holding an admin grant.
- */
-async function secondFactorRequired(
-  fastify: FastifyInstance,
-  realmId: string,
-  userId: string
-): Promise<boolean> {
-  // As the engines read it: the realm's `signIn.mfa` (#696), or a suite's reader.
-  const policy = await (fastify.signInMfaPolicy ?? NO_SECOND_FACTOR_POLICY).read({
-    realmId,
-    clientId: ACCOUNT_PAGES_ENGINE_CLIENT_ID,
-  });
-  const modes = [policy.realm, policy.client];
-  if (modes.includes('required')) return true;
-  if (!modes.includes('required_for_admins')) return false;
-  return (await fastify.repositories.adminGrants.listLive(realmId, userId)).length > 0;
-}
-
 // ── Removal ──────────────────────────────────────────────────────────────────
 
 /** What a removal did. */
@@ -114,7 +93,12 @@ export async function removeCredential(
   now: number = Date.now()
 ): Promise<CredentialRemovalResult> {
   const { realmId, userId } = owner;
-  const mfaRequired = await secondFactorRequired(fastify, realmId, userId);
+  // As the engines read it: the realm's `signIn.mfa` (#696), or a suite's reader.
+  const mfaRequired = await secondFactorRequiredOf(fastify, {
+    realmId,
+    userId,
+    clientId: ACCOUNT_PAGES_ENGINE_CLIENT_ID,
+  });
   let address: string | undefined;
   const outcome = await fastify.db.transaction(async (tx) => {
     const store = ownerCredentialStore(fastify, owner, tx);

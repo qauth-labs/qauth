@@ -1,5 +1,10 @@
 import type { RealmPolicyStoreOfRealms } from '@qauth-labs/fastify-plugin-realm-policy';
-import type { MfaPolicy, MfaPolicyReader } from '@qauth-labs/fastify-plugin-sign-in-engine';
+import {
+  type MfaPolicy,
+  type MfaPolicyReader,
+  NO_SECOND_FACTOR_POLICY,
+} from '@qauth-labs/fastify-plugin-sign-in-engine';
+import type { FastifyInstance } from 'fastify';
 
 /**
  * The MFA policy the sign-in engines read (ADR-020 §2 B, ADR-017 Decision 4,
@@ -27,4 +32,25 @@ export function realmMfaPolicyReader(sources: {
       return Object.freeze({ realm: snapshot.policies.signIn.mfa, client: 'off' });
     },
   });
+}
+
+/**
+ * Whether the MFA policy the engines read (`fastify.signInMfaPolicy`) asks a
+ * second factor of the account, as the engine decides it
+ * (`secondFactorRequired`): `required`, or `required_for_admins` for an
+ * account that holds a live admin grant in the realm, for the stricter of the
+ * realm's and the client's policy. A read that fails throws.
+ */
+export async function secondFactorRequiredOf(
+  fastify: FastifyInstance,
+  input: { readonly realmId: string; readonly userId: string; readonly clientId: string }
+): Promise<boolean> {
+  const policy = await (fastify.signInMfaPolicy ?? NO_SECOND_FACTOR_POLICY).read({
+    realmId: input.realmId,
+    clientId: input.clientId,
+  });
+  const modes = [policy.realm, policy.client];
+  if (modes.includes('required')) return true;
+  if (!modes.includes('required_for_admins')) return false;
+  return (await fastify.repositories.adminGrants.listLive(input.realmId, input.userId)).length > 0;
 }
