@@ -1,0 +1,253 @@
+# An account's profile form on its page in the admin console (#681, #697; ADR-020 §3 and §5), as the console draws it
+# (ProfileForm in apps/admin-console/src/routes/_signed-in/users_.$userId.tsx, each profile field by ProfileValueField
+# in apps/admin-console/src/components/user-profile-values.tsx), with the change review every administration screen
+# shares (apps/admin-console/src/components/administration.tsx).
+#
+# - The form runs in the page's script, so it needs JavaScript (no `script`).
+# - A field an admin edits is drawn once per field (`repeat`): its label, "(required)" after it when every account must
+#   hold a value, its help text when it has one, its control, and its problem under it. The text field here stands for
+#   each type's control: a text field, a date field, or a select of the field's options with "No choice" first. A
+#   field the person edits is drawn once per field too: its label, its value or Not set, and that the person edits it.
+# - The diff is the design system's DiffBeforeSave, drawn by flows/admin/settings-change/ui.yaml; here its table, a
+#   row for each changed profile field and its two buttons stand for it. A profile change is a write, so Save opens no
+#   step-up dialog.
+# - Not drawn: the shell (flows/admin/server-info/ui.yaml), the account's name, its tabs, its facts and attributes,
+#   the enabled switch and the deletion (flows/admin/user-delete/ui.yaml), and the rows of the changed names in the
+#   diff.
+schema: delurio-graph/0
+kind: ui
+id: admin.user-profile-values
+flow: admin.user-profile-values
+status: captured
+title: An account's profile form in the admin console
+catalog: catalog/en.json
+locales: [en]
+task: { key: UserProfileValues.task }
+changes: { key: UserProfileValues.changes }
+samples:
+  errorCode: conflict
+  label: Department
+  help: The team the person works in.
+  value: '1990-04-01'
+  profile.adminFields:
+    - label: Department
+      help: The team the person works in.
+      problem: The value is not one the field allows.
+  profile.personFields:
+    - label: Date of birth
+      value: '1990-04-01'
+  profile.changes:
+    - label: Department
+
+nodes:
+  accountPage:
+    type: page
+    component: Page
+    in: [accountShown, reviewing, saving, notMade, accountMoved]
+    frame: never
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:104
+
+  # The profile form, on a person's account.
+  profileHeading:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: UserProfileValues.heading }
+    when: "kind == 'person'"
+    in: [accountShown, reviewing, saving, notMade, accountMoved]
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:708
+  # The second when the realm has a profile field.
+  profileBody:
+    type: text
+    component: Text
+    text: { oneOf: [UserProfileValues.body, UserProfileValues.bodySchema] }
+    when: "kind == 'person'"
+    in: [accountShown, reviewing, saving, notMade, accountMoved]
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:711
+  firstNameField:
+    type: field
+    component: TextField
+    role: textbox
+    text: { key: UserProfileValues.firstName }
+    value: { literal: '' }
+    when: "kind == 'person'"
+    in: [accountShown, reviewing, saving, notMade, accountMoved]
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:727
+  lastNameField:
+    type: field
+    component: TextField
+    role: textbox
+    text: { key: UserProfileValues.lastName }
+    value: { literal: '' }
+    when: "kind == 'person'"
+    in: [accountShown, reviewing, saving, notMade, accountMoved]
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:738
+
+  # A field an admin edits: its control, disabled while a review is open.
+  adminValueField:
+    type: field
+    component: TextField
+    role: textbox
+    text: { oneOf: [UserProfileValues.requiredLabel, UserProfileValues.label] }
+    value: { literal: '' }
+    emits: TYPE
+    repeat: profile.adminFields
+    when: "kind == 'person' and adminFields"
+    in: [accountShown, reviewing, saving, notMade, accountMoved]
+    disabledIn: [reviewing, saving, notMade, accountMoved]
+    disabledWhen: 'not changeable'
+    source: apps/admin-console/src/components/user-profile-values.tsx:138
+  adminValueHelp:
+    type: text
+    component: Text
+    text: { key: UserProfileValues.help, params: { help: row.help } }
+    repeat: profile.adminFields
+    when: "kind == 'person' and adminFields"
+    in: [accountShown, reviewing, saving, notMade, accountMoved]
+    source: apps/admin-console/src/components/user-profile-values.tsx:119
+  # Why the server would refuse what is typed, under the control that describes it.
+  adminValueProblem:
+    type: text
+    component: Text
+    text:
+      {
+        oneOf:
+          [
+            UserProfileValues.valueRequired,
+            UserProfileValues.valueTooShort,
+            UserProfileValues.valueTooLong,
+            UserProfileValues.valueNotAllowed,
+            UserProfileValues.valueInvalidFormat,
+          ],
+      }
+    repeat: profile.adminFields
+    when: "kind == 'person' and adminFields and change == 'refused'"
+    in: [accountShown]
+    source: apps/admin-console/src/components/user-profile-values.tsx:149
+
+  # A field the person edits: its value, read-only.
+  personValueLabel:
+    type: text
+    component: Text
+    text: { oneOf: [UserProfileValues.requiredLabel, UserProfileValues.label] }
+    repeat: profile.personFields
+    when: "kind == 'person' and personFields"
+    in: [accountShown, reviewing, saving, notMade, accountMoved]
+    source: apps/admin-console/src/components/user-profile-values.tsx:93
+  personValue:
+    type: text
+    component: Text
+    text: { oneOf: [UserProfileValues.value, UserProfileValues.notSet] }
+    repeat: profile.personFields
+    when: "kind == 'person' and personFields"
+    in: [accountShown, reviewing, saving, notMade, accountMoved]
+    source: apps/admin-console/src/components/user-profile-values.tsx:96
+  personEdits:
+    type: text
+    component: Text
+    text: { key: UserProfileValues.personEdits }
+    repeat: profile.personFields
+    when: "kind == 'person' and personFields"
+    in: [accountShown, reviewing, saving, notMade, accountMoved]
+    source: apps/admin-console/src/components/user-profile-values.tsx:97
+
+  reviewButton:
+    type: action
+    component: Button
+    role: button
+    intent: confirm
+    name: { key: UserProfileValues.review }
+    text: { key: UserProfileValues.review }
+    emits: REVIEW
+    when: "kind == 'person'"
+    in: [accountShown, reviewing, saving, notMade, accountMoved]
+    disabledIn: [reviewing, saving, notMade, accountMoved]
+    disabledWhen: 'not reviewable'
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:759
+
+  # The review: the change's diff, then the save (flows/admin/settings-change/ui.yaml).
+  reviewHeading:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: UserProfileValues.reviewHeading }
+    in: [reviewing, saving, notMade]
+    source: apps/admin-console/src/components/administration.tsx:148
+  changesTable:
+    type: list
+    component: List
+    role: table
+    name: { key: UserProfileValues.changesCaption }
+    in: [reviewing, saving, notMade]
+    source: libs/ui/src/interactive/diff-before-save.tsx:176
+  # Each profile field whose value changed, named by its label.
+  changeLabel:
+    type: text
+    component: Text
+    text: { key: UserProfileValues.changeLabel, params: { label: row.label } }
+    repeat: profile.changes
+    in: [reviewing, saving, notMade]
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:256
+  saveButton:
+    type: action
+    component: Button
+    role: button
+    intent: confirm
+    name: { key: UserProfileValues.save }
+    text: { key: UserProfileValues.save }
+    emits: SAVE
+    in: [reviewing, saving, notMade]
+    disabledIn: [saving]
+    source: libs/ui/src/interactive/diff-before-save.tsx:266
+  backButton:
+    type: action
+    component: Button
+    role: button
+    intent: dismiss
+    name: { key: UserProfileValues.back }
+    text: { key: UserProfileValues.back }
+    emits: CANCEL
+    in: [reviewing, saving, notMade]
+    disabledIn: [saving]
+    source: libs/ui/src/interactive/diff-before-save.tsx:263
+  # Why the change did not run.
+  notMadeAlert:
+    type: alert
+    component: Alert
+    role: alert
+    tone: warning
+    text: { oneOf: [UserProfileValues.refusedChange, UserProfileValues.lost] }
+    in: [notMade]
+    source: apps/admin-console/src/components/administration.tsx:161
+  # The account changed since the page loaded (412): the review closed, and the page says so.
+  movedNotice:
+    type: alert
+    component: Alert
+    role: alert
+    tone: warning
+    text: { key: UserProfileValues.moved }
+    in: [accountMoved]
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:356
+  reloadLink:
+    type: action
+    component: LinkButton
+    role: link
+    name: { key: UserProfileValues.reload }
+    text: { key: UserProfileValues.reload }
+    emits: RELOAD
+    in: [accountMoved]
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:360
+
+rules:
+  - id: same-check-as-the-server
+    rule: >-
+      A value of a field an admin edits is checked as it is typed by the one check of a profile value the server runs;
+      a value it refuses says why under its control, and the change is not reviewed until none is refused.
+  - id: person-fields-read-only
+    rule: >-
+      A field the person edits is shown with its value and that the person edits it; no control on the page changes
+      it, and the change never carries it.
+  - id: only-changed-values-sent
+    rule: >-
+      The change carries the values that changed alone, an emptied field as none, and each is a row of the diff named
+      by its field's label.

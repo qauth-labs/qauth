@@ -1,0 +1,252 @@
+# An account's profile on its page in the admin console (#681, #697; ADR-020 §3 and §5): the profile form of an
+# account's Overview tab, its first and last name and the fields of the realm's profile schema
+# (flows/admin/user-profile), saved through users.update, a write.
+#
+# - Written with the console's code, so every state cites it (`source:`): the account's page and its ProfileForm
+#   (apps/admin-console/src/routes/_signed-in/users_.$userId.tsx), each profile field as the form draws it
+#   (ProfileValueField and the change's helpers in apps/admin-console/src/components/user-profile-values.tsx), and
+#   ChangeReview, which shows a change's diff and runs it (apps/admin-console/src/components/administration.tsx).
+# - A field an admin edits is a control of its type, checked as the admin types by the one check of a profile value
+#   the server runs (profileValueProblem of @qauth-labs/shared-user-profile); whether what is typed is taken is a fact
+#   of the context (`change`), not a state per keystroke. A field the person edits is shown with its value, and no
+#   control changes it.
+# - The review is the console's own description of the change (describedChange): one row for each name that changed
+#   and one for each profile field whose value changed, named by the field's label (`profile.<name>`); the request's
+#   body carries `profile` with the changed values alone, an emptied one as null. users.update is a write: Save saves
+#   at once, with If-Match naming the account's version as the page read it.
+# - The step-up function is an `external` effect: users.update and its checks (#681, #697: the value's own check
+#   again, and a field the person edits refused) are the admin API's.
+# - Exits are what the console says once the change ran, named in camelCase: the account's page, loaded again.
+schema: delurio-graph/0
+kind: flow
+id: admin.user-profile-values
+status: captured
+title: Edit an account's profile from its page in the admin console
+summary: >-
+  An account's Overview tab holds its profile form: the first and last name, then each field of the realm's profile
+  in its order. A field an admin edits is a text field, a date field or a select of its options, with its help text;
+  what the admin types is checked as the server checks it, and a value it would refuse says why under the field and
+  keeps Review the change disabled. A field the person edits shows its value, or Not set, and that the person edits
+  it. Review the change shows the change's diff: each name and each field whose value changed, by its label. Save
+  saves it at once, and the page loads again and says the profile was saved. A service account's account shows no
+  form.
+
+scope:
+  shows: "one change of an account's profile made on its Overview tab, from its form to the page the console loads after it"
+  world: open # what is not drawn is not ruled out; only `outOfView` and `assertions` are binding
+  outOfView:
+    - "opening the account's page: users.get on the realm the pages act on, which answers the account's profile with
+      the realm's fields, each with its value"
+    - "the Overview tab's other changes: the enabled switch, and the deletion (flows/admin/user-delete)"
+    - "the realm's profile schema itself, which the user profile page edits (flows/admin/user-profile)"
+    - "the admin API's own checks of users.update (#681, #697): the permission, the If-Match, each value's check
+      again, and a value of a field the person edits, which it refuses"
+    - 'which field is typed in: the controls change the form alone, and the change (`change`) stands for them'
+
+context:
+  kind:
+    values: [person, serviceAccount]
+    initial: any
+    say:
+      person: "the account is a person's"
+      serviceAccount: "it is a service account's: the page shows no profile form"
+  version:
+    values: [held, none]
+    initial: any
+    say:
+      held: 'the admin API answered the account with its version (ETag), which the page names in If-Match'
+      none: 'it gave none: the page says it changes nothing, and the form waits'
+  moved:
+    values: [false, true]
+    initial: false
+    say:
+      'false': 'no change made on the page was refused for naming an old version'
+      'true': 'the admin API refused one with 412: the account changed since the page loaded'
+  # Read by the form alone (ui.yaml).
+  adminFields:
+    values: [false, true]
+    initial: any
+    say:
+      'false': 'the realm has no profile field an admin edits'
+      'true': 'it has one or more: each is a control of its type'
+  personFields:
+    values: [false, true]
+    initial: any
+    say:
+      'false': 'the realm has no profile field the person edits'
+      'true': 'it has one or more: each is shown with its value'
+  change:
+    values: [none, taken, refused]
+    initial: none
+    say:
+      none: 'the form is as the account is: nothing is changed'
+      taken: 'a name or a value is changed, and the check of each changed value takes it'
+      refused: >-
+        a changed value is one the server would refuse: an emptied required field, a text too short or too long or
+        not of its format, a date out of its range, or a choice that is not one of its options
+  reviewed:
+    values: [false, true]
+    initial: false
+    say:
+      'false': 'no review was opened'
+      'true': 'a review was opened on the change as it stood'
+
+guards:
+  changeable: "kind == 'person' and version == 'held' and not moved"
+  reviewable: "kind == 'person' and version == 'held' and not moved and change == 'taken'"
+
+effects:
+  typeValue: { havoc: [change] }
+  openReview: { set: { reviewed: true } }
+  markMoved: { set: { moved: true } }
+  readAgain: { set: { moved: false, change: none } }
+
+failures:
+  saving:
+    from: stepUpFunction
+    refused: [forbidden, not_found, bad_request, conflict, server_error, bad_response]
+    moved: [precondition_failed]
+    unanswered: [network, timeout]
+
+# The main story: an admin sets a value of a field an admin edits, reviews the change, and saves it at once.
+main:
+  given:
+    kind: person
+    version: held
+    adminFields: true
+  events: [TYPE, REVIEW, SAVE, DONE]
+
+initial: accountShown
+states:
+  accountShown:
+    title: Show the account's profile form on its Overview tab
+    description: >-
+      The form under the account's facts: the first and last name, then each field of the realm's profile in its
+      order, a control for a field an admin edits and the value for one the person edits. A changed value the server
+      would refuse says why under its control. Review the change waits until something changed, nothing is refused
+      and the page holds the account's current version.
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:468
+    on:
+      TYPE:
+        target: accountShown
+        guard: changeable
+        effect: [typeValue]
+        say: 'the admin types a name, or a value of a field an admin edits'
+        source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:755
+      REVIEW:
+        target: reviewing
+        guard: reviewable
+        effect: [openReview]
+        say: 'the admin presses Review the change: nothing is sent yet'
+        source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:721
+      NAVIGATE:
+        target: left
+        say: 'the admin leaves the Overview tab, by another tab, All users or the navigation'
+        source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:337
+
+  reviewing:
+    title: Review the profile change before saving it
+    description: >-
+      The change's diff, as the console describes it: each changed name, and each profile field whose value changed by
+      its label, from the account's value or none to the new one or none, marked as a write; the page says it saves
+      at once. The form's controls and the page's other changes wait while the review is open.
+    source: apps/admin-console/src/components/administration.tsx:104
+    on:
+      SAVE:
+        target: saving
+        say: 'the admin presses Save changes: a write saves at once, with no passkey'
+        source: libs/ui/src/interactive/diff-before-save.tsx:138
+      CANCEL:
+        target: accountShown
+        say: 'the admin presses Back to editing: the form again, with what they typed; nothing is sent'
+        source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:371
+
+  saving:
+    title: Save the profile change through the step-up function
+    description: >-
+      users.update with the changed names and the `profile` member of the changed values, and If-Match with the
+      account's version, a write the function runs at once. Save shows it is busy, and Back to editing waits.
+    source: apps/admin-console/src/components/administration.tsx:140
+    invoke: { external: stepUpFunction }
+    on:
+      DONE:
+        target: profileSaved
+        say: 'the change ran: the console loads the page again with ?done=updated'
+        source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:204
+      FAIL.refused:
+        target: notMade
+        say: 'the admin API refuses the change, a value its check refuses among them, with its code'
+        source: apps/admin-console/src/components/administration.tsx:161
+      FAIL.unanswered:
+        target: notMade
+        say: 'the console stops answering: the change may have run or not'
+        source: apps/admin-console/src/components/administration.tsx:161
+      FAIL.moved:
+        target: accountMoved
+        effect: [markMoved]
+        say: 'the admin API answers 412: the account changed since the page read its version, so the review closes'
+        source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:215
+
+  notMade:
+    title: Say the profile was not saved
+    description: 'Under the diff, what the step-up function answered. Nothing changed, and the diff stays.'
+    source: apps/admin-console/src/components/administration.tsx:161
+    on:
+      SAVE:
+        target: saving
+        say: 'the admin presses Save changes again'
+        source: libs/ui/src/interactive/diff-before-save.tsx:266
+      CANCEL:
+        target: accountShown
+        say: 'the admin goes back'
+        source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:371
+
+  accountMoved:
+    title: Say the account changed since the page loaded
+    description: >-
+      The review is gone, and the page says the account changed since it loaded, so the change was not made, with a
+      link that loads the page again. Until then the form waits.
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:355
+    on:
+      RELOAD:
+        target: accountShown
+        effect: [readAgain]
+        say: 'the admin follows Load the page again: the page reads the account as it now stands, with its version'
+        source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:360
+      NAVIGATE:
+        target: left
+        say: 'the admin leaves the Overview tab, by another tab, All users or the navigation'
+        source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:337
+
+  # The outcomes.
+
+  profileSaved:
+    type: final
+    title: Say the profile was saved, on the account's page loaded again
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:543
+    response:
+      body:
+        outcome: >-
+          saved: the page loads again with ?done=updated, says the profile was saved, and shows the account's names
+          and profile values as the admin API now holds them
+
+  left:
+    type: final
+    title: Leave the Overview tab with the profile as it was
+    response:
+      body: { outcome: 'left: the account is as it was' }
+
+assertions:
+  - id: refused-value-never-reviewed
+    never: "state in ['reviewing', 'saving', 'notMade', 'profileSaved'] and change != 'taken'"
+    say: >-
+      A change is reviewed, and saved, only when something changed and the server's check of a profile value takes
+      every changed value
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:720
+  - id: no-profile-change-of-a-service-accounts-account
+    never: "state in ['reviewing', 'saving', 'notMade', 'profileSaved'] and kind == 'serviceAccount'"
+    say: "The page offers no profile change of a service account's account"
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:466
+  - id: never-saved-unreviewed
+    never: "state in ['saving', 'profileSaved'] and not reviewed"
+    say: 'No profile change is saved before the admin has seen its diff'

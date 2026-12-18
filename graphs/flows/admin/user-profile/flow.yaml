@@ -1,0 +1,584 @@
+# The user profile page of the admin console (#697; ADR-020 fork E): /settings/user-profile, which edits the realm's
+# user profile schema, the realm policy userProfile.fields: the fields a realm's accounts have beyond their
+# identifiers, in the order a form shows them, and who edits each.
+#
+# - Written with the console's code, so every state cites it (`source:`): the page
+#   (apps/admin-console/src/routes/_signed-in/settings/user-profile.tsx), its loader (loadUserProfileSettings in
+#   apps/admin-console/src/server/user-profile.ts, which reads the policies through loadRealmPolicies in
+#   apps/admin-console/src/server/realm-settings.ts), the screen (UserProfileScreen, ProfileFieldsControl, FieldForm and
+#   ValuePreview in apps/admin-console/src/components/user-profile-settings.tsx), and the editor every settings screen
+#   shares (usePolicyEditor and PolicyForm in apps/admin-console/src/components/realm-policy.tsx), which saves through
+#   ChangeReview (apps/admin-console/src/components/administration.tsx).
+# - The list of fields is one setting, userProfile.fields: adding, editing, moving and removing a field change the
+#   draft of that setting alone, and the editor previews and saves it as the settings screens do
+#   (flows/admin/realm-settings). Every change of userProfile.fields is a write (its securityWhen is never): the
+#   preview calls it one, and Save saves at once, with no passkey.
+# - The field form holds the schema to the admin API's own rules with the same function (profileSchemaProblems of
+#   @qauth-labs/shared-user-profile); whether its draft is taken is a fact of the context (`draft`), not a state per
+#   keystroke. The value try-out runs the one check of a value the server runs (profileValueProblem); what it says is
+#   the context's `sample`, which the page alone reads (ui.yaml).
+# - Removing a saved field some account holds a value of asks first, through the design system's typed confirmation
+#   (libs/ui/src/interactive/confirm-dialog.tsx, flows/admin/typed-confirmation): the admin types the field's name.
+#   Which fields hold values is read when the page opens, one users.list of one account per field; when that read is
+#   refused or fails, the console cannot tell, and every saved field asks. Removing a field deletes no value.
+# - The admin API and the step-up function are `external` effects: realms.get, users.list and the policies'
+#   operations (#589) and their checks are the API's.
+# - Exits are the page as it answers: its loader's answers are HTTP answers named `user_profile_page.<what it shows>`
+#   and `sign_in_required.<cause>`; a change's outcome is what the page says, named in camelCase.
+schema: delurio-graph/0
+kind: flow
+id: admin.user-profile
+status: captured
+title: Edit the realm's user profile schema from the admin console
+summary: >-
+  The user profile page lists the realm's profile fields in the order a form shows them, each with its label, its
+  name, its type, whether it is required and who edits it: the person or an admin. Add field opens a form for a new
+  field: its name, set once, its label, help text, type (text, date or choice), who edits it, whether it is required,
+  and its rules by type (the shortest and longest text and its format, the earliest and latest date, or the options).
+  The form says what the schema's rules refuse as the admin types, and keeps Add to the list disabled until there is
+  nothing; Try a value says whether the server would accept a value. Edit opens the same form on a field, whose name
+  is fixed. Move up and Move down order the fields. Remove takes a field off the list at once, unless it is saved and
+  some account holds a value of it, or the console could not tell: then a dialog asks the admin to type its name.
+  Review the change shows the admin API's preview of the new list, and Save saves it at once: every change is a write.
+
+scope:
+  shows: "one opening of the console's user profile page, and one change of the realm's profile fields made on it"
+  world: open # what is not drawn is not ruled out; only `outOfView` and `assertions` are binding
+  outOfView:
+    - "the console's gate and its read of the realm before the page's own loader runs (flows/admin/console-sign-in)"
+    - "the admin API's own checks of the schema (#589, #697): the same rules as the form's, and the ETag of the
+      policies"
+    - "an account's profile values, which its page edits (flows/admin/user-profile-values) and the person's own
+      account console shows"
+    - 'which field is added, edited, moved or removed: the controls change the draft list alone, and the draft
+      (`edit`) stands for it'
+    - 'the review of the change, its diff and its Save, as the design system draws them (flows/admin/settings-change)'
+
+context:
+  stored:
+    values: [known, unknown]
+    initial: known
+    say:
+      known: 'the console read which of the saved fields some account holds a value of'
+      unknown: 'it could not tell: the admin may not list the accounts (users.read), or the list failed'
+  room:
+    values: [free, full]
+    initial: any
+    say:
+      free: 'the list holds fewer fields than a realm may have'
+      full: 'it holds as many as a realm may have: Add field is disabled'
+  form:
+    values: [adding, editingField]
+    initial: adding
+    say:
+      adding: 'the field form is a new field: its name is typed'
+      editingField: 'it is a field of the list: its name is fixed, and shown'
+  fieldType:
+    values: [text, date, choice]
+    initial: text
+    say:
+      text: "the form's type is text: its rules are the shortest and longest value and a format"
+      date: 'it is a date: its rules are the earliest and the latest date'
+      choice: 'it is a choice: its rule is the options, one a line'
+  draft:
+    values: [taken, refused]
+    initial: any
+    say:
+      taken: "the form's field is one the schema's rules take, in the list as it would stand"
+      refused: >-
+        a rule refuses it: a name that is none, a claim the server sets or another field's, a label or help text past
+        its length, length bounds out of order, dates out of order, no option, an option's value repeated
+  sample:
+    values: [empty, accepted, refused]
+    initial: empty
+    say:
+      empty: 'Try a value is empty'
+      accepted: 'it holds a value the server would accept'
+      refused: 'it holds one the server would refuse, by the check it runs'
+  kept:
+    values: [false, true]
+    initial: false
+    say:
+      'false': "the form's draft is not put on the list"
+      'true': 'Add to the list or Keep the change put it on the list'
+  target:
+    values: [unsaved, savedEmpty, savedHeld]
+    initial: any
+    say:
+      unsaved: 'the field the admin removes is not saved yet: it holds no value'
+      savedEmpty: 'it is saved, and no account holds a value of it, as far as the console read'
+      savedHeld: 'it is saved, and some account holds a value of it'
+  removed:
+    values: [none, atOnce, confirmed]
+    initial: none
+    say:
+      none: 'no field is removed yet'
+      atOnce: 'the field is taken off the list at once'
+      confirmed: 'it is taken off once the admin typed its name'
+  typed:
+    values: [false, true]
+    initial: false
+    say:
+      'false': "the dialog's field does not hold the field's name"
+      'true': 'it holds it exactly, but for spaces around it'
+  edit:
+    values: [none, valid, invalid]
+    initial: none
+    say:
+      none: 'the list is as saved: nothing is changed yet'
+      valid: 'it is changed, and the schema takes it'
+      invalid: 'it is changed, and the schema refuses it: a field the rules no longer take stays on it'
+  previewClass:
+    values: [none, write]
+    initial: none
+    say:
+      none: 'no preview has answered yet'
+      write: 'the preview called the change a write, as it calls every change of userProfile.fields'
+
+guards:
+  roomLeft: "room == 'free'"
+  draftTaken: "draft == 'taken'"
+  asksFirst: "target != 'unsaved' and (stored == 'unknown' or target == 'savedHeld')"
+  phraseTyped: 'typed'
+  reviewable: "edit == 'valid'"
+  resettable: "edit != 'none'"
+
+effects:
+  couldNotTell: { set: { stored: unknown } }
+  openAdd: { set: { form: adding, fieldType: text, draft: refused, kept: false, sample: empty } }
+  openEdit: { set: { form: editingField, kept: false, sample: empty } }
+  # a saved field's draft is what the field is, which the rules may no longer take
+  readField: { havoc: [fieldType, draft] }
+  typeDraft: { havoc: [fieldType, draft] }
+  trySample: { havoc: [sample] }
+  keepDraft: { set: { kept: true } }
+  # what the list now is, against the saved one
+  change: { havoc: [edit] }
+  pickField: { havoc: [target] }
+  forget: { set: { removed: none, typed: false } }
+  removeAtOnce: { set: { removed: atOnce } }
+  removeConfirmed: { set: { removed: confirmed } }
+  typePhrase: { set: { typed: true } }
+  undo: { set: { edit: none } }
+  answeredWrite: { set: { previewClass: write } }
+
+failures:
+  readingPolicies:
+    from: adminApi
+    signedOut: [session_ended, session_not_found, unauthorized]
+    refused: [forbidden, not_found]
+    failed: [server_error, network, timeout, undeclared_answer]
+  checkingValues:
+    from: adminApi
+    signedOut: [session_ended, session_not_found, unauthorized]
+    refused: [forbidden, not_found]
+    failed: [server_error, network, timeout, undeclared_answer]
+  previewing:
+    from: stepUpFunction
+    refused: [forbidden, not_found, bad_request, server_error, bad_response, admin_api_unavailable]
+    session: [session_ended]
+    freshSignIn: [insufficient_user_authentication]
+    unanswered: [network, timeout]
+  saving:
+    from: stepUpFunction
+    refused:
+      [forbidden, not_found, bad_request, conflict, precondition_failed, server_error, bad_response]
+    unanswered: [network, timeout]
+
+# The main story: an admin adds a field, reviews the admin API's preview, and saves it at once.
+main:
+  given:
+    room: free
+  events: [OPEN_PAGE, DONE, DONE, ADD, TYPE, KEEP, REVIEW, DONE, SAVE, DONE]
+
+initial: idle
+states:
+  idle:
+    title: Wait for the user profile page to open
+    source: apps/admin-console/src/routes/_signed-in/settings/user-profile.tsx:17
+    on:
+      OPEN_PAGE:
+        target: readingPolicies
+        say: "a signed-in admin opens the console's /settings/user-profile"
+        source: apps/admin-console/src/routes/_signed-in/settings/user-profile.tsx:18
+
+  readingPolicies:
+    title: Read the realm's policies through the admin API, as the admin
+    description: >-
+      realms.get on the realm the pages act on, for its policies, userProfile.fields among them: the list of fields as
+      saved, or none.
+    source: apps/admin-console/src/server/user-profile.ts:53
+    invoke: { external: adminApi }
+    on:
+      DONE:
+        target: checkingValues
+        say: 'the admin API answers the realm and its policies'
+        source: apps/admin-console/src/server/realm-settings.ts:80
+      FAIL.signedOut:
+        target: sign_in_required.session_ended
+        say: 'the session ended, or the admin API refused its token with 401'
+        source: apps/admin-console/src/server/administration.ts:155
+      FAIL.refused:
+        target: user_profile_page.refused
+        say: "it refuses the realm with 403 for the admin's role or token, or 404 for a realm outside their grants"
+        source: apps/admin-console/src/server/administration.ts:157
+      FAIL.failed:
+        target: user_profile_page.failed
+        say: 'any other refusal or failure, logged by what it is'
+        source: apps/admin-console/src/server/administration.ts:158
+
+  checkingValues:
+    title: Ask which saved fields some account holds a value of
+    description: >-
+      One users.list of one account for each saved field, filtered by the attribute of the field's name, whatever
+      source wrote it: a field with an account in its answer holds values. A realm with no field asks nothing.
+    source: apps/admin-console/src/server/user-profile.ts:61
+    invoke: { external: adminApi }
+    on:
+      DONE:
+        target: editing
+        say: 'the admin API answers each list: the fields that hold values are known'
+        source: apps/admin-console/src/server/user-profile.ts:68
+      FAIL.refused:
+        target: editing
+        effect: [couldNotTell]
+        say: >-
+          it refuses a list with 403 or 404, as for an admin who may not read the accounts: the console cannot tell,
+          and the page still opens
+        source: apps/admin-console/src/server/administration.ts:169
+      FAIL.failed:
+        target: editing
+        effect: [couldNotTell]
+        say: 'a list fails: the failure is logged, the console cannot tell, and the page still opens'
+        source: apps/admin-console/src/server/user-profile.ts:72
+      FAIL.signedOut:
+        target: sign_in_required.session_ended
+        say: 'the session ended, or the admin API refused its token with 401'
+        source: apps/admin-console/src/server/administration.ts:155
+
+  editing:
+    title: Show the realm's profile fields, and let the admin change the list
+    description: >-
+      Each field in its order, with its label, its name, its type, whether it is required and who edits it, and Edit,
+      Move up, Move down and Remove; Add field under them, disabled when the list is full. A list the schema's rules
+      refuse says so under it. Review the change waits until the list changed and the schema takes it; Undo my edits
+      waits until it changed.
+    source: apps/admin-console/src/components/user-profile-settings.tsx:365
+    on:
+      ADD:
+        target: fieldForm
+        guard: roomLeft
+        effect: [openAdd]
+        say: 'the admin presses Add field: an empty form for a new text field the person edits'
+        source: apps/admin-console/src/components/user-profile-settings.tsx:444
+      EDIT_FIELD:
+        target: fieldForm
+        effect: [openEdit, readField]
+        say: "the admin presses a field's Edit: the form, filled from the field"
+        source: apps/admin-console/src/components/user-profile-settings.tsx:394
+      MOVE:
+        target: editing
+        effect: [change]
+        say: 'the admin presses Move up or Move down: the field changes places with its neighbour'
+        source: apps/admin-console/src/components/user-profile-settings.tsx:404
+      REMOVE:
+        target: choosingRemoval
+        effect: [pickField, forget]
+        say: "the admin presses a field's Remove"
+        source: apps/admin-console/src/components/user-profile-settings.tsx:425
+      REVIEW:
+        target: previewing
+        guard: reviewable
+        say: 'the admin presses Review the change'
+        source: apps/admin-console/src/components/realm-policy.tsx:379
+      RESET:
+        target: editing
+        guard: resettable
+        effect: [undo]
+        say: 'the admin presses Undo my edits: the list shows the saved fields again'
+        source: apps/admin-console/src/components/realm-policy.tsx:388
+
+  fieldForm:
+    title: Edit a field in its form
+    description: >-
+      The form under the list: the name, typed for a new field, fixed and shown for a saved one; the label, the help
+      text, the type, who edits it, whether every account must hold a value, and the rules of its type. What the
+      schema's rules refuse in the list as it would stand is said under the controls as the admin types; Try a value
+      says whether the server would accept a value, or to fix the field first. Add to the list, or Keep the change,
+      waits until nothing is refused.
+    source: apps/admin-console/src/components/user-profile-settings.tsx:450
+    on:
+      TYPE:
+        target: fieldForm
+        effect: [typeDraft]
+        say: "the admin changes one of the field's members"
+        source: apps/admin-console/src/components/user-profile-settings.tsx:512
+      TRY:
+        target: fieldForm
+        effect: [trySample]
+        say: 'the admin types a value in Try a value'
+        source: apps/admin-console/src/components/user-profile-settings.tsx:701
+      KEEP:
+        target: editing
+        guard: draftTaken
+        effect: [keepDraft, change]
+        say: 'the admin presses Add to the list or Keep the change: the field goes on the list, nothing is sent yet'
+        source: apps/admin-console/src/components/user-profile-settings.tsx:660
+      CANCEL:
+        target: editing
+        say: 'the admin presses Cancel: the form closes, and the list is as it was'
+        source: apps/admin-console/src/components/user-profile-settings.tsx:665
+
+  choosingRemoval:
+    title: Decide whether removing the field asks first
+    description: >-
+      A field that is not saved goes at once. A saved field asks first when some account holds a value of it, or
+      when the console could not tell.
+    source: apps/admin-console/src/components/user-profile-settings.tsx:355
+    always:
+      - guard: asksFirst
+        target: confirmingRemoval
+        say: 'a saved field that holds values, or may: the typed confirmation opens'
+        source: apps/admin-console/src/components/user-profile-settings.tsx:427
+      - target: editing
+        effect: [removeAtOnce, change]
+        say: 'a field not saved, or one no account holds a value of: it leaves the list at once'
+        source: apps/admin-console/src/components/user-profile-settings.tsx:428
+
+  confirmingRemoval:
+    title: Ask for the field's name, typed
+    description: >-
+      The design system's typed confirmation (flows/admin/typed-confirmation): an alert dialog titled with the field's
+      name, which says that accounts hold values of it, or that the console could not tell, and that removing it
+      hides them from every form but deletes none; and a field for the phrase, the field's name. Remove field stays
+      disabled until the field holds it.
+    source: apps/admin-console/src/components/user-profile-settings.tsx:465
+    on:
+      TYPE:
+        target: confirmingRemoval
+        effect: [typePhrase]
+        say: "the admin types the field's name"
+        source: libs/ui/src/interactive/confirm-dialog.tsx:105
+      CONFIRM:
+        target: editing
+        guard: phraseTyped
+        effect: [removeConfirmed, change]
+        say: 'the admin presses Remove field with the name typed: the field leaves the list, nothing is sent yet'
+        source: apps/admin-console/src/components/user-profile-settings.tsx:470
+      CANCEL:
+        target: editing
+        say: 'Cancel or Escape close the dialog: the field stays'
+        source: apps/admin-console/src/components/user-profile-settings.tsx:471
+
+  previewing:
+    title: Ask the step-up function for the change's preview
+    description: >-
+      The new list as a merge patch of the realm's policies: the function asks the admin API's
+      realms.policies.preview, which changes nothing and answers the diff, the change's class and the policies' ETag.
+      While it is on its way, Review shows it is busy and the list waits.
+    source: apps/admin-console/src/components/realm-policy.tsx:254
+    invoke: { external: stepUpFunction }
+    on:
+      DONE:
+        target: reviewing
+        effect: [answeredWrite]
+        say: "the function answers the admin API's preview: a write"
+        source: apps/admin-console/src/components/realm-policy.tsx:286
+      FAIL.refused:
+        target: previewFailed
+        say: 'the function or the admin API refuses the preview, with its code'
+        source: apps/admin-console/src/components/realm-policy.tsx:270
+      FAIL.session:
+        target: previewFailed
+        say: 'the session ended'
+        source: apps/admin-console/src/components/realm-policy.tsx:262
+      FAIL.unanswered:
+        target: previewFailed
+        say: 'the console stops answering'
+        source: apps/admin-console/src/components/realm-policy.tsx:258
+      FAIL.freshSignIn:
+        target: signInAgain
+        say: 'the sign-in is older than five minutes'
+        source: apps/admin-console/src/components/realm-policy.tsx:266
+      FAIL.moved:
+        target: previewFailed
+        say: 'the preview read a list another admin changed after the page loaded'
+        source: apps/admin-console/src/components/realm-policy.tsx:278
+
+  previewFailed:
+    title: Say the preview could not be had
+    description: >-
+      An error alert under the list: the refusal with its code, the session that ended, the console that stopped
+      answering, or a list another admin changed since the page loaded. Nothing changed, and the list stays as edited, its
+      buttons enabled; the alert stays until the next review or Undo my edits.
+    source: apps/admin-console/src/components/realm-policy.tsx:373
+    on:
+      ADD:
+        target: fieldForm
+        guard: roomLeft
+        effect: [openAdd]
+        say: 'the admin presses Add field'
+        source: apps/admin-console/src/components/user-profile-settings.tsx:444
+      EDIT_FIELD:
+        target: fieldForm
+        effect: [openEdit, readField]
+        say: "the admin presses a field's Edit"
+        source: apps/admin-console/src/components/user-profile-settings.tsx:394
+      MOVE:
+        target: editing
+        effect: [change]
+        say: 'the admin presses Move up or Move down'
+        source: apps/admin-console/src/components/user-profile-settings.tsx:404
+      REMOVE:
+        target: choosingRemoval
+        effect: [pickField, forget]
+        say: "the admin presses a field's Remove"
+        source: apps/admin-console/src/components/user-profile-settings.tsx:425
+      REVIEW:
+        target: previewing
+        guard: reviewable
+        say: 'the admin presses Review the change again'
+        source: apps/admin-console/src/components/realm-policy.tsx:379
+      RESET:
+        target: editing
+        guard: resettable
+        effect: [undo]
+        say: 'the admin presses Undo my edits: the edits and the alert go'
+        source: apps/admin-console/src/components/realm-policy.tsx:331
+
+  reviewing:
+    title: Review the change before saving it
+    description: >-
+      The admin API's own preview under the list: the profile fields, from the saved list to the new one, marked as a
+      write; the page says it saves at once. The list, Review and Undo wait while the review is open.
+    source: apps/admin-console/src/components/realm-policy.tsx:395
+    on:
+      SAVE:
+        target: saving
+        say: >-
+          the admin presses Save changes: a write, as the preview says of every change of the profile fields, saves at
+          once, with no passkey
+        source: libs/ui/src/interactive/diff-before-save.tsx:138
+      CANCEL:
+        target: editing
+        say: 'the admin presses Back to editing: nothing is sent, and the list stays as edited'
+        source: apps/admin-console/src/components/realm-policy.tsx:400
+
+  saving:
+    title: Save the write through the step-up function
+    description: >-
+      realms.policies.update with the ETag the preview read, a write the function runs at once. Save shows it is busy,
+      and Back to editing waits.
+    source: apps/admin-console/src/components/administration.tsx:140
+    invoke: { external: stepUpFunction }
+    on:
+      DONE:
+        target: saved
+        say: "the change ran: the function answers the admin API's answer, the policies as saved"
+        source: apps/admin-console/src/components/administration.tsx:132
+      FAIL.refused:
+        target: notMade
+        say: 'the admin API refuses the change, such as for policies changed since the preview (412)'
+        source: apps/admin-console/src/components/administration.tsx:161
+      FAIL.unanswered:
+        target: notMade
+        say: 'the console stops answering: the change may have run or not'
+        source: apps/admin-console/src/components/administration.tsx:161
+
+  notMade:
+    title: Say the change was not made
+    description: 'Under the diff, what the step-up function answered. Nothing changed, and the diff stays.'
+    source: apps/admin-console/src/components/administration.tsx:161
+    on:
+      SAVE:
+        target: saving
+        say: 'the admin presses Save changes again'
+        source: libs/ui/src/interactive/diff-before-save.tsx:266
+      CANCEL:
+        target: editing
+        say: 'the admin goes back to editing'
+        source: apps/admin-console/src/components/realm-policy.tsx:400
+
+  # The outcome of a change, which takes the focus.
+
+  saved:
+    type: final
+    title: Say the profile fields were saved
+    description: >-
+      The editor takes the policies the save answered and forgets the edits; the list shows the fields as saved.
+    source: apps/admin-console/src/components/realm-policy.tsx:369
+    response:
+      body:
+        outcome: 'saved: the list shows the profile fields as saved'
+
+  signInAgain:
+    type: final
+    title: Go to a fresh sign-in
+    description: "The page goes to the console's sign-in with ?fresh, which comes back to this page (flows/admin/console-sign-in)."
+    source: apps/admin-console/src/components/realm-policy.tsx:267
+    response:
+      body: { outcome: 'not previewed: the browser goes to the sign-in, and nothing changed' }
+
+  # The loader's answers.
+
+  user_profile_page.refused:
+    type: final
+    title: Tell an admin their role does not let them read the realm's settings
+    source: apps/admin-console/src/components/administration.tsx:176
+    response:
+      status: 200
+      headers:
+        Content-Type: text/html
+        Cache-Control: no-store
+      body: "the user profile page with the notice that their role does not let them read the realm's settings"
+
+  user_profile_page.failed:
+    type: final
+    title: Say the realm's profile fields could not be read
+    source: apps/admin-console/src/components/administration.tsx:178
+    response:
+      status: 200
+      headers:
+        Content-Type: text/html
+        Cache-Control: no-store
+      body: "the user profile page with an error alert, and the admin API's trace id to quote when it gave one"
+
+  sign_in_required.session_ended:
+    type: final
+    title: Send a browser whose session ended to the signed-out page
+    source: apps/admin-console/src/server/administration.ts:155
+    response:
+      status: 307
+      headers:
+        Location: /signed-out
+        Cache-Control: no-store
+
+assertions:
+  - id: profile-schema-never-steps-up
+    never: "state in ['saving', 'saved'] and previewClass != 'write'"
+    say: >-
+      A change of the profile fields is saved at once only on a preview that calls it a write, as the admin API calls
+      every change of userProfile.fields: it never asks for a passkey
+    source: libs/ui/src/interactive/diff-before-save.tsx:136
+  - id: field-with-values-never-removed-unasked
+    never: "removed == 'atOnce' and target != 'unsaved' and (stored == 'unknown' or target == 'savedHeld')"
+    say: >-
+      A saved field some account holds a value of, or any saved field when the console could not tell, never leaves
+      the list without the admin typing its name
+    source: apps/admin-console/src/components/user-profile-settings.tsx:356
+  - id: removal-confirmed-only-typed
+    never: "removed == 'confirmed' and not typed"
+    say: "A removal the dialog asks for runs only once the field's name is typed"
+    source: libs/ui/src/interactive/confirm-dialog.tsx:63
+  - id: refused-draft-never-listed
+    never: "kept and draft == 'refused'"
+    say: "A field the schema's rules refuse is never put on the list: Add to the list and Keep the change wait"
+    source: apps/admin-console/src/components/user-profile-settings.tsx:660
+  - id: nothing-previewed-unchanged
+    never: "state in ['previewing', 'reviewing', 'saving'] and edit == 'none'"
+    say: 'A list the admin did not change is never previewed nor saved'
+    source: apps/admin-console/src/components/realm-policy.tsx:251
+  - id: refused-list-never-previewed
+    never: "state in ['previewing', 'reviewing', 'saving'] and edit == 'invalid'"
+    say: "A list the schema's rules refuse is never sent: Review the change waits"
+    source: apps/admin-console/src/components/realm-policy.tsx:377

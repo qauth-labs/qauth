@@ -172,7 +172,7 @@ states:
       NAVIGATE:
         target: left
         say: 'the admin leaves the tab, by the Overview tab, All users or the navigation'
-        source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:313
+        source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:337
 
   confirming:
     title: Ask the admin to confirm the removal
@@ -212,7 +212,7 @@ states:
       CANCEL:
         target: tabShown
         say: 'the admin presses Back to editing: nothing is sent'
-        source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:347
+        source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:371
 
   steppingUp:
     title: Run the removal through the step-up
@@ -226,7 +226,7 @@ states:
       DONE:
         target: removed
         say: 'the removal ran: the console loads the tab again with ?done= and what it removed'
-        source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:201
+        source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:207
       FAIL.notRun:
         target: notMade
         say: >-
@@ -239,24 +239,24 @@ states:
         effect: [markMoved]
         say: >-
           the admin API answers 412: the account changed since the page read its version, so the review closes
-        source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:209
+        source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:215
 
   accountMoved:
     title: Say the account changed since the page loaded
     description: >-
       The review is gone, and the page says the account changed since it loaded, so the change was not made, with a
       link that loads the tab again. Until then every removal is disabled.
-    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:331
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:355
     on:
       RELOAD:
         target: tabShown
         effect: [readAgain]
         say: 'the admin follows Load the page again: the tab reads the account as it now stands, with its version'
-        source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:336
+        source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:360
       NAVIGATE:
         target: left
         say: 'the admin leaves the tab, by the Overview tab, All users or the navigation'
-        source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:313
+        source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:337
 
   notMade:
     title: Say the credential was not removed
@@ -272,14 +272,14 @@ states:
       CANCEL:
         target: tabShown
         say: 'the admin goes back'
-        source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:347
+        source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:371
 
   # The outcomes.
 
   removed:
     type: final
     title: Say the credential was removed, on the Credentials tab loaded again
-    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:532
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:556
     response:
       body:
         outcome: >-

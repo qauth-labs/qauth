@@ -1,0 +1,687 @@
+# The admin console's user profile page (#697; ADR-020 fork E), as the console draws it: the page
+# (apps/admin-console/src/routes/_signed-in/settings/user-profile.tsx), the screen
+# (apps/admin-console/src/components/user-profile-settings.tsx: the list of fields, the field form and Try a value),
+# the typed confirmation of a removal (libs/ui/src/interactive/confirm-dialog.tsx, drawn by
+# flows/admin/typed-confirmation/ui.yaml) and the form every settings screen shares (PolicyForm in realm-policy.tsx),
+# in the shell of every signed-in page (drawn by flows/admin/server-info/ui.yaml).
+#
+# - The page hydrates: the list's buttons, the field form, Review the change, Undo my edits and Save run in the page's
+#   script, so the page needs JavaScript (no `script`). The policies render on the server.
+# - Each field of the list is drawn once per field (`repeat`): its label and name, what it is (its type, whether it is
+#   required, who edits it), and its four buttons. Move up is disabled on the first field and Move down on the last.
+# - The field form's controls are native elements: text fields, selects, a checkbox and, for a choice, a text area of
+#   one option a line. The rules of a type show for that type alone.
+# - The diff and the step-up dialog over it are the design system's DiffBeforeSave and StepUpDialog, drawn by
+#   flows/admin/settings-change/ui.yaml; here the diff's table and its two buttons stand for them. A change of the
+#   profile fields is a write, so Save opens no step-up dialog.
+# - Not drawn: the shell (flows/admin/server-info/ui.yaml); the text the list shows when the realm has no field; the
+#   setting's row around the list (its label and its mark when it is not the default); and, while a field form is
+#   open, the list's buttons and Review the change and Undo my edits, which the console leaves enabled beside it.
+schema: delurio-graph/0
+kind: ui
+id: admin.user-profile
+flow: admin.user-profile
+status: captured
+title: The admin console's user profile page
+catalog: catalog/en.json
+locales: [en]
+task: { key: UserProfile.task }
+changes: { key: UserProfile.changes }
+samples:
+  realm: Acme
+  traceId: 7f3a9c1e-2b4d-4e6f-8a0b-1c2d3e4f5a6b
+  errorCode: precondition_failed
+  field: department
+  phrase: department
+  reason: The value is not one the field allows.
+  maxFields: '50'
+  maxLabel: '100'
+  maxHelp: '200'
+  maxValue: '255'
+  profile.fields:
+    - label: Department
+      name: department
+      type: Choice
+      requirement: Required
+      editor: An admin edits it
+    - label: Date of birth
+      name: birthDate
+      type: Date
+      requirement: Optional
+      editor: The person edits it
+
+focus:
+  saved: outcome
+
+nodes:
+  userProfilePage:
+    type: page
+    component: Page
+    in:
+      - editing
+      - fieldForm
+      - confirmingRemoval
+      - previewing
+      - previewFailed
+      - reviewing
+      - saving
+      - notMade
+      - saved
+      - user_profile_page.refused
+      - user_profile_page.failed
+    frame: never
+    source: apps/admin-console/src/routes/_signed-in/settings/user-profile.tsx:32
+  heading:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: UserProfile.heading }
+    in:
+      - editing
+      - fieldForm
+      - confirmingRemoval
+      - previewing
+      - previewFailed
+      - reviewing
+      - saving
+      - notMade
+      - saved
+      - user_profile_page.refused
+      - user_profile_page.failed
+    source: apps/admin-console/src/components/administration.tsx:470
+  body:
+    type: text
+    component: Text
+    text: { key: UserProfile.body, params: { realm: realm } }
+    in:
+      - editing
+      - fieldForm
+      - confirmingRemoval
+      - previewing
+      - previewFailed
+      - reviewing
+      - saving
+      - notMade
+      - saved
+      - user_profile_page.refused
+      - user_profile_page.failed
+    source: apps/admin-console/src/routes/_signed-in/settings/user-profile.tsx:37
+  refusedNotice:
+    type: status
+    component: Status
+    role: status
+    tone: info
+    text: { key: UserProfile.refused }
+    in: [user_profile_page.refused]
+    source: apps/admin-console/src/components/administration.tsx:176
+  # With the admin API's trace id when it named the request.
+  failedAlert:
+    type: alert
+    component: Alert
+    role: alert
+    tone: danger
+    text: { oneOf: [UserProfile.failedWithTrace, UserProfile.failed] }
+    in: [user_profile_page.failed]
+    source: apps/admin-console/src/components/administration.tsx:178
+
+  # A change's outcome.
+  outcome:
+    type: status
+    component: Status
+    role: status
+    tone: success
+    text: { key: UserProfile.saved }
+    in: [saved]
+    source: apps/admin-console/src/components/realm-policy.tsx:369
+  # Why the preview could not be had.
+  previewAlert:
+    type: alert
+    component: Alert
+    role: alert
+    tone: danger
+    text:
+      {
+        oneOf:
+          [UserProfile.lost, UserProfile.signedOut, UserProfile.refusedChange, UserProfile.moved],
+      }
+    in: [previewFailed]
+    source: apps/admin-console/src/components/realm-policy.tsx:373
+
+  # The section of the profile fields.
+  section:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: UserProfile.section }
+    in:
+      [
+        editing,
+        fieldForm,
+        confirmingRemoval,
+        previewing,
+        previewFailed,
+        reviewing,
+        saving,
+        notMade,
+        saved,
+      ]
+    source: apps/admin-console/src/components/user-profile-settings.tsx:289
+  sectionBody:
+    type: text
+    component: Text
+    text: { key: UserProfile.sectionBody }
+    in:
+      [
+        editing,
+        fieldForm,
+        confirmingRemoval,
+        previewing,
+        previewFailed,
+        reviewing,
+        saving,
+        notMade,
+        saved,
+      ]
+    source: apps/admin-console/src/components/user-profile-settings.tsx:290
+  # The list, in the order a form shows the fields.
+  fieldList:
+    type: list
+    component: List
+    role: list
+    in:
+      [
+        editing,
+        fieldForm,
+        confirmingRemoval,
+        previewing,
+        previewFailed,
+        reviewing,
+        saving,
+        notMade,
+        saved,
+      ]
+    source: apps/admin-console/src/components/user-profile-settings.tsx:368
+  fieldName:
+    type: text
+    component: Text
+    text: { key: UserProfile.fieldName, params: { label: row.label, name: row.name } }
+    repeat: profile.fields
+    in:
+      [
+        editing,
+        fieldForm,
+        confirmingRemoval,
+        previewing,
+        previewFailed,
+        reviewing,
+        saving,
+        notMade,
+        saved,
+      ]
+    source: apps/admin-console/src/components/user-profile-settings.tsx:376
+  fieldSummary:
+    type: text
+    component: Text
+    text:
+      {
+        key: UserProfile.fieldSummary,
+        params: { type: row.type, requirement: row.requirement, editor: row.editor },
+      }
+    repeat: profile.fields
+    in:
+      [
+        editing,
+        fieldForm,
+        confirmingRemoval,
+        previewing,
+        previewFailed,
+        reviewing,
+        saving,
+        notMade,
+        saved,
+      ]
+    source: apps/admin-console/src/components/user-profile-settings.tsx:379
+  # Each button is named by the field's label. The list waits while a preview or a review is open.
+  editButton:
+    type: action
+    component: Button
+    role: button
+    intent: secondary
+    name: { key: UserProfile.editLabel, params: { field: row.label } }
+    text: { key: UserProfile.edit }
+    emits: EDIT_FIELD
+    repeat: profile.fields
+    in: [editing, confirmingRemoval, previewing, previewFailed, reviewing, saving, notMade, saved]
+    disabledIn: [previewing, reviewing, saving, notMade]
+    source: apps/admin-console/src/components/user-profile-settings.tsx:389
+  moveUpButton:
+    type: action
+    component: Button
+    role: button
+    intent: secondary
+    name: { key: UserProfile.moveUpLabel, params: { field: row.label } }
+    text: { key: UserProfile.moveUp }
+    emits: MOVE
+    repeat: profile.fields
+    in: [editing, confirmingRemoval, previewing, previewFailed, reviewing, saving, notMade, saved]
+    disabledIn: [previewing, reviewing, saving, notMade]
+    source: apps/admin-console/src/components/user-profile-settings.tsx:398
+  moveDownButton:
+    type: action
+    component: Button
+    role: button
+    intent: secondary
+    name: { key: UserProfile.moveDownLabel, params: { field: row.label } }
+    text: { key: UserProfile.moveDown }
+    emits: MOVE
+    repeat: profile.fields
+    in: [editing, confirmingRemoval, previewing, previewFailed, reviewing, saving, notMade, saved]
+    disabledIn: [previewing, reviewing, saving, notMade]
+    source: apps/admin-console/src/components/user-profile-settings.tsx:408
+  removeButton:
+    type: action
+    component: Button
+    role: button
+    intent: secondary
+    name: { key: UserProfile.removeLabel, params: { field: row.label } }
+    text: { key: UserProfile.remove }
+    emits: REMOVE
+    repeat: profile.fields
+    in: [editing, confirmingRemoval, previewing, previewFailed, reviewing, saving, notMade, saved]
+    disabledIn: [previewing, reviewing, saving, notMade]
+    source: apps/admin-console/src/components/user-profile-settings.tsx:420
+  # In place of the field form, while none is open; disabled when the list is full.
+  addButton:
+    type: action
+    component: Button
+    role: button
+    intent: secondary
+    name: { key: UserProfile.add }
+    text: { key: UserProfile.add }
+    emits: ADD
+    in: [editing, confirmingRemoval, previewing, previewFailed, reviewing, saving, notMade, saved]
+    disabledIn: [previewing, reviewing, saving, notMade]
+    disabledWhen: 'not roomLeft'
+    source: apps/admin-console/src/components/user-profile-settings.tsx:440
+  # Under the list, when a field on it is one the schema's rules refuse.
+  listError:
+    type: text
+    component: Text
+    text: { key: UserProfile.invalid }
+    when: "edit == 'invalid'"
+    in: [editing, previewFailed]
+    source: libs/ui/src/primitives/setting-row.tsx:140
+
+  # The field form.
+  formHeading:
+    type: text
+    component: Heading
+    role: heading
+    text: { oneOf: [UserProfile.addHeading, UserProfile.editHeading] }
+    in: [fieldForm]
+    source: apps/admin-console/src/components/user-profile-settings.tsx:523
+  nameField:
+    type: field
+    component: TextField
+    role: textbox
+    text: { key: UserProfile.name }
+    value: { literal: '' }
+    emits: TYPE
+    when: "form == 'adding'"
+    in: [fieldForm]
+    source: apps/admin-console/src/components/user-profile-settings.tsx:527
+  nameHelp:
+    type: text
+    component: Text
+    text: { key: UserProfile.nameHelp }
+    when: "form == 'adding'"
+    in: [fieldForm]
+    source: apps/admin-console/src/components/user-profile-settings.tsx:530
+  # A saved field keeps its name: its values are stored under it.
+  nameFixed:
+    type: text
+    component: Text
+    text: { key: UserProfile.nameFixed, params: { field: field } }
+    when: "form == 'editingField'"
+    in: [fieldForm]
+    source: apps/admin-console/src/components/user-profile-settings.tsx:537
+  labelField:
+    type: field
+    component: TextField
+    role: textbox
+    text: { key: UserProfile.label }
+    value: { literal: '' }
+    emits: TYPE
+    in: [fieldForm]
+    source: apps/admin-console/src/components/user-profile-settings.tsx:540
+  helpField:
+    type: field
+    component: TextField
+    role: textbox
+    text: { key: UserProfile.help }
+    value: { literal: '' }
+    emits: TYPE
+    in: [fieldForm]
+    source: apps/admin-console/src/components/user-profile-settings.tsx:547
+  typeSelect:
+    type: field
+    component: Select
+    role: combobox
+    text: { key: UserProfile.type }
+    value: { key: UserProfile.typeText }
+    emits: TYPE
+    in: [fieldForm]
+    source: apps/admin-console/src/components/user-profile-settings.tsx:554
+  editorSelect:
+    type: field
+    component: Select
+    role: combobox
+    text: { key: UserProfile.editor }
+    value: { key: UserProfile.editorUser }
+    emits: TYPE
+    in: [fieldForm]
+    source: apps/admin-console/src/components/user-profile-settings.tsx:561
+  requiredBox:
+    type: field
+    component: Checkbox
+    role: checkbox
+    text: { key: UserProfile.required }
+    checked: false
+    emits: TYPE
+    in: [fieldForm]
+    source: apps/admin-console/src/components/user-profile-settings.tsx:572
+  # A text field's rules.
+  minLengthField:
+    type: field
+    component: TextField
+    role: textbox
+    text: { key: UserProfile.minLength }
+    value: { literal: '' }
+    emits: TYPE
+    when: "fieldType == 'text'"
+    in: [fieldForm]
+    source: apps/admin-console/src/components/user-profile-settings.tsx:585
+  maxLengthField:
+    type: field
+    component: TextField
+    role: textbox
+    text: { key: UserProfile.maxLength }
+    value: { literal: '' }
+    emits: TYPE
+    when: "fieldType == 'text'"
+    in: [fieldForm]
+    source: apps/admin-console/src/components/user-profile-settings.tsx:593
+  formatSelect:
+    type: field
+    component: Select
+    role: combobox
+    text: { key: UserProfile.format }
+    value: { key: UserProfile.formatNone }
+    emits: TYPE
+    when: "fieldType == 'text'"
+    in: [fieldForm]
+    source: apps/admin-console/src/components/user-profile-settings.tsx:601
+  # A date field's rules: the browser's date fields.
+  earliestField:
+    type: field
+    component: TextField
+    role: textbox
+    text: { key: UserProfile.earliest }
+    value: { literal: '' }
+    emits: TYPE
+    when: "fieldType == 'date'"
+    in: [fieldForm]
+    source: apps/admin-console/src/components/user-profile-settings.tsx:616
+  latestField:
+    type: field
+    component: TextField
+    role: textbox
+    text: { key: UserProfile.latest }
+    value: { literal: '' }
+    emits: TYPE
+    when: "fieldType == 'date'"
+    in: [fieldForm]
+    source: apps/admin-console/src/components/user-profile-settings.tsx:623
+  # A choice's options, one a line.
+  optionsField:
+    type: field
+    component: TextField
+    role: textbox
+    text: { key: UserProfile.options }
+    value: { literal: '' }
+    emits: TYPE
+    when: "fieldType == 'choice'"
+    in: [fieldForm]
+    source: apps/admin-console/src/components/user-profile-settings.tsx:640
+  optionsHelp:
+    type: text
+    component: Text
+    text: { key: UserProfile.optionsHelp }
+    when: "fieldType == 'choice'"
+    in: [fieldForm]
+    source: apps/admin-console/src/components/user-profile-settings.tsx:637
+  # What the schema's rules refuse, each said once, as the admin types.
+  problems:
+    type: text
+    component: Text
+    text:
+      {
+        oneOf:
+          [
+            UserProfile.problemTooMany,
+            UserProfile.problemName,
+            UserProfile.problemReserved,
+            UserProfile.problemDuplicate,
+            UserProfile.problemLabel,
+            UserProfile.problemHelp,
+            UserProfile.problemLength,
+            UserProfile.problemDateRange,
+            UserProfile.problemOptionsMissing,
+            UserProfile.problemOptions,
+            UserProfile.problemDuplicateOption,
+            UserProfile.problemShape,
+          ],
+      }
+    when: "draft == 'refused'"
+    in: [fieldForm]
+    source: apps/admin-console/src/components/user-profile-settings.tsx:652
+  # Try a value: the one check of a value the server runs.
+  tryField:
+    type: field
+    component: TextField
+    role: textbox
+    text: { key: UserProfile.tryLabel }
+    value: { literal: '' }
+    emits: TRY
+    in: [fieldForm]
+    source: apps/admin-console/src/components/user-profile-settings.tsx:693
+  tryUnusable:
+    type: text
+    component: Text
+    text: { key: UserProfile.tryUnusable }
+    when: "draft == 'refused'"
+    in: [fieldForm]
+    source: apps/admin-console/src/components/user-profile-settings.tsx:706
+  tryAccepted:
+    type: text
+    component: Text
+    text: { oneOf: [UserProfile.tryAccepted, UserProfile.tryEmptyAccepted] }
+    when: "draft == 'taken' and sample != 'refused'"
+    in: [fieldForm]
+    source: apps/admin-console/src/components/user-profile-settings.tsx:707
+  tryRefused:
+    type: text
+    component: Text
+    text: { key: UserProfile.tryRefused, params: { reason: reason } }
+    when: "draft == 'taken' and sample == 'refused'"
+    in: [fieldForm]
+    source: apps/admin-console/src/components/user-profile-settings.tsx:711
+  keepButton:
+    type: action
+    component: Button
+    role: button
+    intent: confirm
+    name: { oneOf: [UserProfile.saveAdd, UserProfile.saveEdit] }
+    text: { oneOf: [UserProfile.saveAdd, UserProfile.saveEdit] }
+    emits: KEEP
+    in: [fieldForm]
+    disabledWhen: 'not draftTaken'
+    source: apps/admin-console/src/components/user-profile-settings.tsx:660
+  cancelFormButton:
+    type: action
+    component: Button
+    role: button
+    intent: dismiss
+    name: { key: UserProfile.cancel }
+    text: { key: UserProfile.cancel }
+    emits: CANCEL
+    in: [fieldForm]
+    source: apps/admin-console/src/components/user-profile-settings.tsx:665
+
+  # The typed confirmation of a removal.
+  confirmDialog:
+    type: page
+    component: Page
+    role: alertdialog
+    name: { labelledBy: confirmTitle }
+    initialFocus: phraseField
+    in: [confirmingRemoval]
+    source: libs/ui/src/interactive/confirm-dialog.tsx:68
+  confirmTitle:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: UserProfile.confirmTitle, params: { field: field } }
+    in: [confirmingRemoval]
+    source: apps/admin-console/src/components/user-profile-settings.tsx:466
+  # That accounts hold values of the field, or that the console could not tell.
+  confirmBody:
+    type: text
+    component: Text
+    text: { oneOf: [UserProfile.confirmBodyStored, UserProfile.confirmBodyUnknown] }
+    in: [confirmingRemoval]
+    source: apps/admin-console/src/components/user-profile-settings.tsx:474
+  phraseField:
+    type: field
+    component: TextField
+    role: textbox
+    text: { key: UserProfile.typeLabel, params: { phrase: phrase } }
+    value: { literal: '' }
+    emits: TYPE
+    in: [confirmingRemoval]
+    source: libs/ui/src/interactive/confirm-dialog.tsx:105
+  cancelButton:
+    type: action
+    component: Button
+    role: button
+    intent: dismiss
+    name: { key: UserProfile.cancel }
+    text: { key: UserProfile.cancel }
+    emits: CANCEL
+    in: [confirmingRemoval]
+    source: libs/ui/src/interactive/confirm-dialog.tsx:75
+  confirmButton:
+    type: action
+    component: Button
+    role: button
+    intent: confirm
+    name: { key: UserProfile.confirm }
+    text: { key: UserProfile.confirm }
+    emits: CONFIRM
+    in: [confirmingRemoval]
+    disabledWhen: 'not typed'
+    source: libs/ui/src/interactive/confirm-dialog.tsx:78
+
+  # The form's buttons.
+  reviewButton:
+    type: action
+    component: Button
+    role: button
+    intent: confirm
+    name: { key: UserProfile.review }
+    text: { key: UserProfile.review }
+    emits: REVIEW
+    in: [editing, confirmingRemoval, previewing, previewFailed, reviewing, saving, notMade, saved]
+    disabledIn: [previewing, reviewing, saving, notMade, saved]
+    disabledWhen: 'not reviewable'
+    source: apps/admin-console/src/components/realm-policy.tsx:375
+  resetButton:
+    type: action
+    component: Button
+    role: button
+    intent: secondary
+    name: { key: UserProfile.reset }
+    text: { key: UserProfile.reset }
+    emits: RESET
+    in: [editing, confirmingRemoval, previewing, previewFailed, reviewing, saving, notMade, saved]
+    disabledIn: [previewing, reviewing, saving, notMade, saved]
+    disabledWhen: 'not resettable'
+    source: apps/admin-console/src/components/realm-policy.tsx:383
+
+  # The review: the admin API's preview, then the save (flows/admin/settings-change/ui.yaml).
+  reviewHeading:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: UserProfile.reviewHeading }
+    in: [reviewing, saving, notMade]
+    source: apps/admin-console/src/components/administration.tsx:148
+  changesTable:
+    type: list
+    component: List
+    role: table
+    name: { key: UserProfile.changesCaption }
+    in: [reviewing, saving, notMade]
+    source: libs/ui/src/interactive/diff-before-save.tsx:176
+  saveButton:
+    type: action
+    component: Button
+    role: button
+    intent: confirm
+    name: { key: UserProfile.save }
+    text: { key: UserProfile.save }
+    emits: SAVE
+    in: [reviewing, saving, notMade]
+    disabledIn: [saving]
+    source: libs/ui/src/interactive/diff-before-save.tsx:266
+  backButton:
+    type: action
+    component: Button
+    role: button
+    intent: dismiss
+    name: { key: UserProfile.back }
+    text: { key: UserProfile.back }
+    emits: CANCEL
+    in: [reviewing, saving, notMade]
+    disabledIn: [saving]
+    source: libs/ui/src/interactive/diff-before-save.tsx:263
+  # Why the change did not run.
+  notMadeAlert:
+    type: alert
+    component: Alert
+    role: alert
+    tone: warning
+    text: { oneOf: [UserProfile.refusedChange, UserProfile.lost] }
+    in: [notMade]
+    source: apps/admin-console/src/components/administration.tsx:161
+
+edges:
+  - { labelledBy: [confirmDialog, confirmTitle] }
+
+rules:
+  - id: diff-before-every-save
+    rule: >-
+      No change of the profile fields is saved before the admin has seen the admin API's own preview of it, and the
+      save names the ETag that preview read: a realm whose policies changed since is refused, never overwritten.
+  - id: same-rules-as-the-server
+    rule: >-
+      The field form refuses what the admin API would refuse, with the same function, and says why as the admin types;
+      Try a value answers with the one check of a value the server runs.
+  - id: name-set-once
+    rule: >-
+      A field's name is typed only when the field is added: a saved field's form shows its name and no control
+      changes it, since its values are stored under it.
+  - id: removal-deletes-no-value
+    rule: >-
+      Removing a field takes it off the schema alone: the values accounts hold of it stay, and a field added again
+      under its name shows them. A saved field that holds values, or may, is removed only once its name is typed.
