@@ -563,14 +563,18 @@ function hostMatches(host: string, entry: string): boolean {
  * Apply the realm's domain trust policy (`registration.cimd.trustPolicy`,
  * `trustedDomains` and `deniedDomains`, #534, #696) to a CIMD client_id URL
  * host. Throws {@link InvalidClientError} when the host is not trusted. A
- * denied host is refused whatever the policy and the allowlist say. Runs
+ * denied host is refused whatever the policy and the allowlist say, written
+ * with a trailing dot or without. Runs
  * AFTER the structural checks and BEFORE the document cache, so a document
  * another realm resolved never reaches a realm that does not trust its host;
  * it is a coarse-grained, operator-set gate, not a security boundary on its
  * own.
  */
 export function enforceTrustPolicy(host: string, policy: CimdPolicy): void {
-  const h = host.toLowerCase();
+  // In lower case and without the trailing dots of a fully qualified name:
+  // `evil.example.` names the same host as `evil.example`, and the egress
+  // client fetches it so, so a denied host may not hide behind its root dot.
+  const h = host.toLowerCase().replace(/\.+$/, '');
   if (policy.deniedDomains.some((entry) => hostMatches(h, entry))) {
     throw new InvalidClientError('client_id host is on the CIMD denylist');
   }

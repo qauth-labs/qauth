@@ -337,6 +337,18 @@ describe('fetchAndValidateCimdDocument', () => {
     }
     expect(egressGet).not.toHaveBeenCalled();
 
+    // The host's fully qualified spelling, with its root dot, is the same host.
+    for (const deniedDomains of [['app.example.com'], ['*.example.com']]) {
+      await expect(
+        fetchAndValidateCimdDocument(fastify, 'https://app.example.com./client.json', {
+          ...POLICY,
+          deniedDomains,
+        }),
+        JSON.stringify(deniedDomains)
+      ).rejects.toMatchObject({ errorDescription: 'client_id host is on the CIMD denylist' });
+    }
+    expect(egressGet).not.toHaveBeenCalled();
+
     // A sibling or a parent of a denied host is not denied.
     for (const deniedDomains of [['other.example.com'], ['*.app.example.com']]) {
       const doc = await fetchAndValidateCimdDocument(fastify, CLIENT_ID, {
