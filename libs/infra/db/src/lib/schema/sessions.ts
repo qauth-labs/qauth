@@ -66,8 +66,15 @@ export type SessionRevokedReason = (typeof SESSION_REVOKED_REASONS)[number];
  *   code's ID token has a `sid` that the account's session endings name in
  *   their back-channel logout tokens.
  * - `reset` — the same, for a password reset.
+ * - `app_sign_in` — the logout-only session of a sign-in at the authorization
+ *   challenge endpoint (ADR-017 Decision 10, amended 2026-12-18): a native
+ *   app's backend signed the user in, and no browser was there to hold a
+ *   session. It records the sign-in's `amr` and `auth_time`, as the code
+ *   does, and serves what a registration's does: the code's `sid`, and the
+ *   refresh family its code starts under the administrative consent (#958),
+ *   which lives no longer than it.
  */
-export const SESSION_KINDS = ['browser', 'registration', 'reset'] as const;
+export const SESSION_KINDS = ['browser', 'registration', 'reset', 'app_sign_in'] as const;
 
 export type SessionKind = (typeof SESSION_KINDS)[number];
 
@@ -268,9 +275,10 @@ export const sessionClients = pgTable(
  * ADR-017 Decisions 8 and 10, amended 2026-11-15): one row per session and
  * family, written by the refresh-token repository in the transaction that
  * stores a family's first token, and only when the code that started it names
- * a session of kind `registration` or `reset`. Ending that one session reads
- * it to revoke those families, whose tokens carry no `auth_time` for the
- * sweep a browser session's end makes. A family the administrative consent
+ * a logout-only session (any kind but `browser`). Ending that one session
+ * reads it to revoke those families: a registration's or a reset's tokens
+ * carry no `auth_time` for the sweep a browser session's end makes, and an
+ * app sign-in's (#665) are found both ways. A family the administrative consent
  * started (#958, ADR-017 Decision 9) is linked to its code's session of any
  * kind: the refresh grant reads the link to refuse the family once that
  * session has ended or been purged.

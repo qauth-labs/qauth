@@ -32,8 +32,13 @@ export type SessionRevokedReason = (typeof SESSION_REVOKED_REASONS)[number];
  *   service never hands one out as a {@link BrowserSession}; it lists and
  *   ends as a browser session does, and lapses at its absolute end alone,
  *   since no browser uses it to keep it from going idle.
+ * - `app_sign_in` — the same, for a sign-in at the authorization challenge
+ *   endpoint (ADR-017 Decision 10, amended 2026-12-18): a native app's
+ *   backend signed the user in, and no browser holds a session. It records
+ *   the sign-in's `amr` and `auth_time`, and is still never a
+ *   {@link BrowserSession}.
  */
-export const SESSION_KINDS = ['browser', 'registration', 'reset'] as const;
+export const SESSION_KINDS = ['browser', 'registration', 'reset', 'app_sign_in'] as const;
 
 export type SessionKind = (typeof SESSION_KINDS)[number];
 

@@ -33,19 +33,9 @@ export interface AuthorizationCodeSession {
   readonly sid: string;
 }
 
-/**
- * The logout-only session a code is issued under (#1144; ADR-017 Decisions 8
- * and 10, amended 2026-11-15): a registration or a password reset finished
- * the interaction and signed nobody in. The mint writes the session's row
- * (`sessions.kind` `registration` or `reset`) in its own transaction, with
- * no `amr`, and stores its `sid` on the code, so the ID token names a session
- * the account's endings reach by back-channel logout. No cookie names it, and
- * no authorization request is ever decided for it.
- */
-export interface AuthorizationCodeLogoutOnlySession {
+/** What every logout-only session a mint writes holds ({@link AuthorizationCodeLogoutOnlySession}). */
+interface LogoutOnlySessionFields {
   readonly realmId: string;
-  /** What finished the interaction. */
-  readonly logoutOnly: 'registration' | 'reset';
   /** Its absolute end (epoch ms): the realm's browser session lifetime from now. */
   readonly expiresAt: number;
   /** The client address of the request that finished it, for the account page. */
@@ -53,6 +43,36 @@ export interface AuthorizationCodeLogoutOnlySession {
   /** The `User-Agent` of that request, for the account page. */
   readonly userAgent: string | null;
 }
+
+/**
+ * The logout-only session a code is issued under (#1144; ADR-017 Decisions 8
+ * and 10, amended 2026-11-15 and 2026-12-18), which no browser holds. The mint
+ * writes the session's row in its own transaction and stores its `sid` on the
+ * code, so the ID token names a session the account's endings reach by
+ * back-channel logout, and a refresh family the code starts is bound to it.
+ * No cookie names it, and no authorization request is ever decided for it.
+ *
+ * - `registration`, `reset`: a registration or a password reset finished the
+ *   interaction and signed nobody in. The row holds no `amr`.
+ * - `app_sign_in`: a sign-in at the authorization challenge endpoint (#665),
+ *   where a native app's backend signed the user in. The row holds the
+ *   code's `amr`, `auth_time` and upstream provider, and what else the
+ *   sign-in recorded, as a browser session's does: a recovery code taken in
+ *   place of a lost factor, and the new credentials it bound or proved
+ *   (#1064), so removing one of those while it is new ends this session too.
+ */
+export type AuthorizationCodeLogoutOnlySession =
+  | (LogoutOnlySessionFields & {
+      /** What finished the interaction. */
+      readonly logoutOnly: 'registration' | 'reset';
+    })
+  | (LogoutOnlySessionFields & {
+      readonly logoutOnly: 'app_sign_in';
+      /** The sign-in took a recovery code in place of a lost factor (#663). */
+      readonly recoveryCodeUsed: boolean;
+      /** The account's new credentials the sign-in bound or proved (#1064). */
+      readonly newCredentialIds: readonly string[];
+    });
 
 /** Whether `session` is one the mint writes ({@link AuthorizationCodeLogoutOnlySession}). */
 export function isLogoutOnlyCodeSession(
@@ -354,13 +374,14 @@ async function mintIn(
     );
     if (client === undefined || !waivesPkce(client)) throw new PkceChallengeRequiredError();
   }
-  // A registration or a reset (#1144): its logout-only session is written
-  // here, in the code's transaction, so a code that is not written leaves no
-  // session behind.
+  // A registration, a reset (#1144) or an app's sign-in at the authorization
+  // challenge endpoint (#665): its logout-only session is written here, in
+  // the code's transaction, so a code that is not written leaves no session
+  // behind.
   const session =
     grant.session === null || !isLogoutOnlyCodeSession(grant.session)
       ? grant.session
-      : await logoutOnlySessionIn(fastify, grant.userId, grant.session, tx);
+      : await logoutOnlySessionIn(fastify, grant, grant.session, tx);
   // Recorded first, under the session's share lock: a session that ended
   // gets no code at all.
   if (
@@ -428,24 +449,58 @@ async function mintIn(
 }
 
 /**
- * Write the logout-only session of a registration or a reset (#1144) in `tx`:
- * the account's, with no `amr`, an authentication time that is only its
- * creation (the code copies none), and the end the grant computed.
+ * Write a logout-only session in `tx`: the account's, with the end the grant
+ * computed and no assurance level (a code of either kind carries none).
+ *
+ * - A registration's or a reset's (#1144) holds no `amr`, and an
+ *   authentication time that is only its creation: the code copies none.
+ * - An app sign-in's (#665) holds the sign-in the code carries: its `amr`,
+ *   `auth_time` and upstream provider, the columns a browser session's sign-in
+ *   fills, so the session's `auth_time` is the one its refresh family
+ *   carries, and so are its recovery code and new credentials. A grant
+ *   without an authentication time is a defect in the caller: an app sign-in
+ *   always has one.
  */
 async function logoutOnlySessionIn(
   fastify: Pick<FastifyInstance, 'repositories'>,
-  userId: string,
+  grant: AuthorizationCodeGrant,
   session: AuthorizationCodeLogoutOnlySession,
   tx: AuthorizationCodeTransaction
 ): Promise<AuthorizationCodeSession> {
   const at = Date.now();
+  let signIn: {
+    readonly authTime: number;
+    readonly amr: string[];
+    readonly upstream: string | null;
+    readonly recoveryCodeUsed: boolean;
+    readonly newCredentialIds: string[];
+  };
+  if (session.logoutOnly === 'app_sign_in') {
+    if (grant.authTime === null) {
+      throw new Error('an app sign-in session is written only for a code that records a sign-in');
+    }
+    signIn = {
+      authTime: grant.authTime,
+      amr: storedAmr(grant) ?? [],
+      upstream: storedUpstream(grant),
+      recoveryCodeUsed: session.recoveryCodeUsed,
+      newCredentialIds: [...session.newCredentialIds],
+    };
+  } else {
+    signIn = {
+      authTime: at,
+      amr: [],
+      upstream: null,
+      recoveryCodeUsed: false,
+      newCredentialIds: [],
+    };
+  }
   const row = await fastify.repositories.sessions.create(
     {
       realmId: session.realmId,
-      userId,
+      userId: grant.userId,
       kind: session.logoutOnly,
-      authTime: at,
-      amr: [],
+      ...signIn,
       assuranceLevel: null,
       ipAddress: session.ipAddress,
       userAgent: session.userAgent,

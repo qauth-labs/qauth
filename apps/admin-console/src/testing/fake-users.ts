@@ -247,7 +247,7 @@ interface FakeClient {
 /** An account's live session, as `users.sessions.list` answers it (#699). */
 interface FakeSession {
   readonly sessionId: string;
-  readonly kind: 'browser' | 'registration' | 'reset';
+  readonly kind: 'browser' | 'registration' | 'reset' | 'app_sign_in';
   readonly signedInAt: string;
   readonly createdAt: string;
   readonly lastSeenAt: string;

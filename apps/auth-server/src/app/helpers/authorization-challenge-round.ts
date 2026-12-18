@@ -701,9 +701,13 @@ interface ChallengeMint {
  * Mint the round's authorization code (ADR-017 Decision 10, #664) under the
  * administrative consent (Decision 9), and record it, in one transaction:
  * `consent.administrative`, with this endpoint's path, and
- * `authorization.completed`. A sign-in's code carries its `amr` and
- * `auth_time`, and names no session: no browser holds one. A registration
- * or a reset carries neither, and leaves a logout-only session (#1144).
+ * `authorization.completed`. No browser holds a session here, so every code
+ * names a logout-only session the mint writes, which lasts the realm's
+ * browser session lifetime: its `sid` is what back-channel logout and
+ * RP-initiated logout name, and a refresh family the code starts lives no
+ * longer than it (#958). A sign-in's code carries its `amr` and `auth_time`,
+ * and its session (`app_sign_in`, #665) records them too. A registration or
+ * a reset carries neither, and leaves a session of its own kind (#1144).
  */
 async function mintChallengeCode(
   fastify: FastifyInstance,
@@ -713,8 +717,15 @@ async function mintChallengeCode(
   const { realm, client, endUserIp, grant, signIn } = mint;
   const finished = finishedBy(signIn);
   const signedIn = signedInOf(signIn);
-  const expiresAt =
-    finished === null ? null : Date.now() + (realm.ssoMaxLifespan ?? env.SESSION_COOKIE_TTL) * 1000;
+  const expiresAt = Date.now() + (realm.ssoMaxLifespan ?? env.SESSION_COOKIE_TTL) * 1000;
+  const sessionFields = {
+    realmId: realm.id,
+    expiresAt,
+    // The end user's address, as the backend asserted it; the request's
+    // `User-Agent` is the backend's.
+    ipAddress: endUserIp,
+    userAgent: null,
+  };
   const userEvent = {
     realmId: realm.id,
     userId: signIn.subject,
@@ -750,21 +761,20 @@ async function mintChallengeCode(
         agentClient: isAgentClient(client),
         consentBasis: 'administrative',
         session:
-          finished === null || expiresAt === null
-            ? null
+          finished !== null
+            ? { ...sessionFields, logoutOnly: finished }
             : {
-                realmId: realm.id,
-                logoutOnly: finished,
-                expiresAt,
-                // The end user's address, as the backend asserted it; the
-                // request's `User-Agent` is the backend's.
-                ipAddress: endUserIp,
-                userAgent: null,
+                ...sessionFields,
+                logoutOnly: 'app_sign_in',
+                recoveryCodeUsed: signedIn?.recoveryCode === true,
+                newCredentialIds: [...(signedIn?.newCredentials ?? [])],
               },
       },
       tx
     );
-    if (minted === 'session_ended') throw new Error('a challenge code names no browser session');
+    // The session was written in this transaction, so nothing can have
+    // ended it.
+    if (minted === 'session_ended') throw new Error('a challenge code lost the session it wrote');
     await emitUserEvent(
       request,
       'urn:qauth:event:consent.administrative:v1-rc.0',

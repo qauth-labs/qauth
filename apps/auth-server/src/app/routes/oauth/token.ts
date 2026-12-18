@@ -1553,10 +1553,12 @@ async function handleAuthorizationCode(
   // rule instead, and never to a stored one: it starts a family while the
   // administrative consent still stands for it (`administrativeFamilyStarts`).
   // `/consents` lists no row for such a family, so the family is bound to
-  // what the user does hold, the browser session behind the code, and to the
+  // what the user does hold, the session behind the code, and to the
   // operator's profile: the refresh grant refuses it once either has gone
   // (`administrativeFamilyLapse`), and the session's end caps it whatever the
-  // realm's `sso_max_lifespan`.
+  // realm's `sso_max_lifespan`. That session is a browser's, or, for a code
+  // of the authorization challenge endpoint, the logout-only session its
+  // mint wrote: an app's sign-in (#665), a registration or a reset (#1144).
   const agentCode = authCode.agentClient || isAgentClient(client);
   let familyBasis: ConsentBasis | null = null;
   if (client.grantTypes.includes('refresh_token')) {
@@ -1579,9 +1581,9 @@ async function handleAuthorizationCode(
       ? {
           ...fastify.jwtUtils.generateRefreshToken(),
           // The realm's `sso_max_lifespan` caps the family from its start,
-          // and never past the browser session that backed the code
-          // (ADR-019 Decision 3, #552); that session's end caps an
-          // administrative family whatever the realm sets (#958).
+          // and never past the session that backed the code (ADR-019
+          // Decision 3, #552); that session's end caps an administrative
+          // family whatever the realm sets (#958).
           expiresAt: refreshTokenExpiresAt(
             familyCreatedAt,
             ctx.tokenLifetimes.refreshTokenLifespanSeconds,
@@ -2540,11 +2542,13 @@ function sessionLiveAt(
  * It does while the administrative consent still stands for the code's
  * scopes (`administrativeConsentStands`: the client's first-party profile
  * resolves now, no scope is dangerous, the client is no agent, now or when
- * the code was approved), and while the browser session behind the code is
- * live: the family is bound to that session, so a code that names none, or
- * whose session has ended, starts none. The session's revocation also spends
- * its codes; a code redeemed while it ends starts a family that its first
- * refresh refuses ({@link administrativeFamilyLapse}).
+ * the code was approved), and while the session behind the code is live: a
+ * browser's, or the logout-only session the authorization challenge
+ * endpoint's mint wrote for an app's sign-in (#665), a registration or a
+ * reset (#1144). The family is bound to that session, so a code that names
+ * none, or whose session has ended, starts none. The session's revocation
+ * also spends its codes; a code redeemed while it ends starts a family that
+ * its first refresh refuses ({@link administrativeFamilyLapse}).
  */
 async function administrativeFamilyStarts(
   ctx: HandlerContext<TokenExchangeAuthCodeBody>,

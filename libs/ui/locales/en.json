@@ -4251,6 +4251,10 @@
     "message": "Password reset (logout only)",
     "description": "A session a password reset left, which signs nothing in and serves only the logout (#699)."
   },
+  "admin.users.sessions.kind.app-sign-in": {
+    "message": "App sign-in (logout only)",
+    "description": "A session a sign-in at the authorization challenge endpoint left: a native app's backend signed the person in, no browser holds it, and it serves only the logout and the app's refresh tokens (#665)."
+  },
   "admin.users.sessions.signed-in": {
     "message": "Signed in {time}",
     "description": "When the person signed in for this session. {time} is a date and time in UTC (#699)."

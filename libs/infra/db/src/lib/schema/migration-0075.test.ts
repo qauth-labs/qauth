@@ -59,7 +59,8 @@ describe('migration 0075 (logout-only sessions)', () => {
       `ALTER TABLE "sessions" ADD COLUMN "kind" text DEFAULT 'browser' NOT NULL;`,
       `ALTER TABLE "sessions" ADD CONSTRAINT "sessions_kind_valid" CHECK ("sessions"."kind" IN ('browser', 'registration', 'reset')) NOT VALID;`,
     ]);
-    expect(SESSION_KINDS).toEqual(['browser', 'registration', 'reset']);
+    // The kinds this migration knew come first; 0110 adds `app_sign_in`.
+    expect(SESSION_KINDS.slice(0, 3)).toEqual(['browser', 'registration', 'reset']);
     expect(getTableConfig(sessions).checks.map((check) => check.name)).toContain(
       'sessions_kind_valid'
     );

@@ -1,35 +1,31 @@
 /**
- * Migration 0110 makes the realm policies' counter watch the four columns
- * that became policy fields in #695: the session limits and the event
- * retention. It replaces the function and the trigger of migration 0046 in
- * place, with the same rules and four more columns, and writes no row. The
- * behaviour is held by `migration-0110.integration.test.ts` against a real
- * Postgres.
+ * Migration 0110 lets a sign-in at the authorization challenge endpoint leave
+ * a logout-only session (#665; ADR-017 Decision 10, amended 2026-12-18):
+ * `sessions_kind_valid` takes `app_sign_in`. Postgres cannot widen a CHECK in
+ * place, so it is dropped and added again, not validated, with a superset of
+ * its values in the same transaction; nothing is rewritten, and a release
+ * before this one, which never writes the new kind, keeps working during a
+ * rolling upgrade.
  */
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 
+import { getTableConfig } from 'drizzle-orm/pg-core';
 import { describe, expect, it } from 'vitest';
 
+import { SESSION_KINDS, sessions } from './sessions';
+
 const DRIZZLE_DIR = path.resolve(__dirname, '..', '..', '..', 'drizzle');
-const MIGRATION_TAG = '0110_realm_policy_session_retention_columns';
+const MIGRATION_TAG = '0110_app_sign_in_sessions';
 const MIGRATION_IDX = 110;
 
-/** The columns the counter watches: 0046's, then the four of #695. */
-const WATCHED = [
-  'policies',
-  'policy_schema_version',
-  'access_token_lifespan',
-  'refresh_token_lifespan',
-  'dynamic_registration_allowed_scopes',
-  'max_environment_laxity',
-  'sso_max_lifespan',
-  'sso_idle_timeout',
-  'user_event_retention_days',
-  'admin_event_retention_days',
-];
+interface JournalEntry {
+  idx: number;
+  tag: string;
+  when: number;
+}
 
-const journal: { entries: { idx: number; tag: string }[] } = JSON.parse(
+const journal: { entries: JournalEntry[] } = JSON.parse(
   readFileSync(path.join(DRIZZLE_DIR, 'meta/_journal.json'), 'utf8')
 );
 
@@ -48,7 +44,7 @@ function statementsOf(tag: string): string[] {
     .map((statement) => statement.replace(/\s+/g, ' '));
 }
 
-describe('migration 0110 (the session and retention policy columns)', () => {
+describe('migration 0110 (the logout-only session of an app sign-in)', () => {
   const statements = statementsOf(MIGRATION_TAG);
 
   it('is in the journal, after 0109', () => {
@@ -57,33 +53,32 @@ describe('migration 0110 (the session and retention policy columns)', () => {
     expect(journal.entries[MIGRATION_IDX - 1]?.tag).toBe('0109_authorization_code_issued_via');
   });
 
-  it('replaces the function and the trigger in place, and writes no row', () => {
-    expect(statements).toHaveLength(2);
-    expect(statements[0]).toMatch(
-      /^CREATE OR REPLACE FUNCTION "realms_policies_version"\(\) RETURNS trigger /
-    );
-    expect(statements[1]).toMatch(/^CREATE OR REPLACE TRIGGER "realms_policies_version" /);
-    expect(
-      statements.filter((statement) =>
-        /\b(UPDATE realms|INSERT|DELETE|DROP|TRUNCATE)\b/.test(statement)
-      )
-    ).toEqual([]);
+  it('chains its snapshot from the one before, and comes after it in time', () => {
+    const snapshotOf = (idx: number): { id: string; prevId: string } =>
+      JSON.parse(
+        readFileSync(
+          path.join(DRIZZLE_DIR, `meta/${String(idx).padStart(4, '0')}_snapshot.json`),
+          'utf8'
+        )
+      );
+    expect(snapshotOf(MIGRATION_IDX).prevId).toBe(snapshotOf(MIGRATION_IDX - 1).id);
+    const when = (idx: number) => journal.entries[idx]?.when ?? 0;
+    expect(when(MIGRATION_IDX)).toBeGreaterThan(when(MIGRATION_IDX - 1));
   });
 
-  it('keeps the rules of 0046 and watches the four columns of #695', () => {
-    const [fn, trigger] = statements;
-    expect(fn).toContain('SET search_path = pg_catalog, pg_temp');
-    expect(fn).toContain('IF NEW."policies_version" < OLD."policies_version" THEN');
-    expect(fn).toContain("CONSTRAINT = 'realms_policies_version_forward_only'");
-    expect(fn).toContain(
-      'IF OLD."policies_version" > 0 AND NEW."policies_version" = OLD."policies_version" AND'
+  it('widens the kind CHECK, not validated, with a superset of its values, and does nothing else', () => {
+    expect(statements).toEqual([
+      `ALTER TABLE "sessions" DROP CONSTRAINT "sessions_kind_valid";`,
+      `ALTER TABLE "sessions" ADD CONSTRAINT "sessions_kind_valid" CHECK ("sessions"."kind" IN ('browser', 'registration', 'reset', 'app_sign_in')) NOT VALID;`,
+    ]);
+    expect(statements.join('\n')).not.toMatch(/\b(UPDATE|DELETE|INSERT|RENAME)\b/);
+  });
+
+  it('is what the schema declares', () => {
+    expect(SESSION_KINDS).toEqual(['browser', 'registration', 'reset', 'app_sign_in']);
+    const check = getTableConfig(sessions).checks.find(
+      (candidate) => candidate.name === 'sessions_kind_valid'
     );
-    for (const column of WATCHED) {
-      expect(fn).toContain(`NEW."${column}" IS DISTINCT FROM OLD."${column}"`);
-    }
-    expect(fn).toContain('NEW."policies_version" := OLD."policies_version" + 1;');
-    expect(trigger).toBe(
-      `CREATE OR REPLACE TRIGGER "realms_policies_version" BEFORE UPDATE OF ${['policies', 'policy_schema_version', 'policies_version', ...WATCHED.slice(2)].map((column) => `"${column}"`).join(', ')} ON "realms" FOR EACH ROW EXECUTE FUNCTION "realms_policies_version"();`
-    );
+    expect(check).toBeDefined();
   });
 });

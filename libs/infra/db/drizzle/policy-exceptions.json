@@ -24,6 +24,12 @@
       "statement": "drop-constraint",
       "reason": "Drops audit_logs_user_id_users_id_fk so an audit row keeps the id of a deleted account rather than NULL (ADR-017 Decision 8: the end of an unclaimed account keeps its audit rows and their old id). The old release writes audit_logs.user_id only for an account that exists, and reads it through an inner join on users, which drops a deleted account's rows as it dropped their NULLs before. No value the old release writes or reads changes meaning.",
       "issue": "#641"
+    },
+    {
+      "migration": "0110_app_sign_in_sessions.sql",
+      "statement": "drop-constraint",
+      "reason": "Widens sessions_kind_valid with app_sign_in: the CHECK is dropped and added again, in the same transaction, with a superset of its values. Every kind the old release writes still passes.",
+      "issue": "#665"
     }
   ]
 }

@@ -1,5 +1,5 @@
 {
-  "id": "7452039e-f630-4662-8087-5d1cd754aadb",
+  "id": "d5918980-3254-481b-8dc2-614074c11a2f",
   "prevId": "67510d56-8e37-45db-8873-c27685c60344",
   "version": "7",
   "dialect": "postgresql",
@@ -6559,7 +6559,7 @@
         },
         "sessions_kind_valid": {
           "name": "sessions_kind_valid",
-          "value": "\"sessions\".\"kind\" IN ('browser', 'registration', 'reset')"
+          "value": "\"sessions\".\"kind\" IN ('browser', 'registration', 'reset', 'app_sign_in')"
         }
       },
       "isRLSEnabled": false
