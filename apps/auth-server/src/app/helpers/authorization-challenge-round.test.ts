@@ -320,7 +320,7 @@ describe('round 0', () => {
     expect(memory.strings.size).toBe(0);
   });
 
-  it('answers the next step 403 insufficient_authorization with a handle the next round takes', async () => {
+  it('answers the next step 403 insufficient_authorization with a handle the next round takes (FiPA draft-04 §5.2.2.1)', async () => {
     const fastify = stub();
     const { engines } = fakeEngines(() => stepResult(offer('password', ['password_reset'])));
 
@@ -417,26 +417,29 @@ describe('redirect_to_web (ADR-017 Decision 4)', () => {
       'fresh_sign_in',
     ],
     ['a registration under prompt=login', { prompt: 'create login' }, 'fresh_sign_in'],
-  ])('sends %s to a browser, starting nothing', async (_case, overrides, reason) => {
-    const fastify = stub();
-    const { engines } = fakeEngines(() => stepResult(offer('password')));
-    const body = Object.fromEntries(
-      Object.entries({ ...ROUND_0, ...overrides }).filter(([, value]) => value !== undefined)
-    ) as Record<string, string>;
+  ])(
+    'sends %s to a browser, starting nothing (FiPA draft-04 §5.2.2.1, §5.2.2.1.1)',
+    async (_case, overrides, reason) => {
+      const fastify = stub();
+      const { engines } = fakeEngines(() => stepResult(offer('password')));
+      const body = Object.fromEntries(
+        Object.entries({ ...ROUND_0, ...overrides }).filter(([, value]) => value !== undefined)
+      ) as Record<string, string>;
 
-    const answer = await round(fastify, engines, body);
+      const answer = await round(fastify, engines, body);
 
-    expect(answer).toEqual({
-      status: 403,
-      body: { error: 'redirect_to_web', iss: ISSUER },
-      step: 'initial',
-      outcome: 'redirect_to_web',
-    });
-    expect(
-      lastEvent('urn:qauth:event:authorize_challenge.redirected_to_web:v1-rc.0')
-    ).toMatchObject({ reason });
-    expect(memory.strings.size).toBe(0);
-  });
+      expect(answer).toEqual({
+        status: 403,
+        body: { error: 'redirect_to_web', iss: ISSUER },
+        step: 'initial',
+        outcome: 'redirect_to_web',
+      });
+      expect(
+        lastEvent('urn:qauth:event:authorize_challenge.redirected_to_web:v1-rc.0')
+      ).toMatchObject({ reason });
+      expect(memory.strings.size).toBe(0);
+    }
+  );
 
   it('sends a step the client did not list to a browser', async () => {
     const fastify = stub();

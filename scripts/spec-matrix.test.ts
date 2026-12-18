@@ -389,6 +389,16 @@ describe('spec-matrix — the gate on `covered` rows', () => {
     expect(result.status).toBe(EXIT_OK);
     expect(readFileSync(join(result.outDir, 'matrix.md'), 'utf8')).toContain(tagged);
   });
+
+  it('keeps a bare FiPA § off a registered spec named before it: FiPA is a foreign anchor (#666)', () => {
+    // `oauth-first-party-apps` is registered under `FiPA draft-04` only. A bare
+    // `FiPA §2` names no revision: without the anchor it would prove RFC 9999 §2.
+    const bare = run({
+      reportBody: report([{ fullName: 'RFC 9999 — the endpoint answers (FiPA §2)' }]),
+    });
+
+    expect(bare.status).toBe(EXIT_GATE);
+  });
 });
 
 describe('spec-matrix — evidenceMatch narrows what counts as proof', () => {

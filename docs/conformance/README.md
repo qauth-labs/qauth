@@ -353,3 +353,31 @@ the code entry and of discovery, and by the wire suite. The container-backed sui
 (`apps/auth-server/src/app/device-grant.integration.test.ts`) proves the grant
 end to end, a replayed device code and the code entry's controls included, but integration suites are not in
 the reports the gate reads.
+
+## Scope of increment 10 — the authorization challenge endpoint (#666)
+
+Registered, unsealed: **OAuth 2.0 for First-Party Applications**, as
+`oauth-first-party-apps`, under its draft revision only — `FiPA draft-04` and
+`draft-ietf-oauth-first-party-apps-04`, the revision
+[ADR-017](../adr/017-first-party-login.md) builds on. As with OAuth 2.1, section
+numbers move between drafts, so the bare `FiPA` token is a foreign anchor in
+the joiner: a `FiPA §…` that names no revision neither proves a row nor is read
+as a section of a spec named before it.
+
+The rows cover what the endpoint owes: client authentication on every request
+(§4.1), the first-party gate (§5), `response_type` and a matching `client_id`
+(§5.1), the error answers and their 403s (§5.2, §5.2.2.1), no `request_uri` in
+`redirect_to_web` (§5.2.2.1.1), the `auth_session` handle (§5.3.1), the
+discovery member (§8) and the per-transaction budgets (§9.3). Two rows are
+waived, both with ADR-017 as the decision: tokens are not sender-constrained
+(§9.5) and the `auth_session` is not bound to a DPoP key (§9.6.1) until F3
+(#716), and the endpoint refuses a `DPoP` header until then.
+
+§8 defines `authorization_challenge_endpoint` without a keyword; its row carries
+§4.1's SHOULD, which points to §8 for the member, and is proven by the
+discovery test that cites §8. The rows are proven by the unit tests of the
+route, the round, the request check, the `auth_session` store, the client
+assertion and discovery. The container-backed suite
+(`apps/auth-server/src/app/authorize-challenge.integration.test.ts`) proves
+the same behaviour end to end, but integration suites are not in the reports
+the gate reads.

@@ -531,7 +531,7 @@ describe('POST /oauth/authorize-challenge (ADR-017, #646)', () => {
     });
   });
 
-  describe('client authentication', () => {
+  describe('client authentication (FiPA draft-04 §4.1)', () => {
     it.each([
       [
         'an aud set to the token URL',
@@ -591,7 +591,7 @@ describe('POST /oauth/authorize-challenge (ADR-017, #646)', () => {
     });
   });
 
-  describe('the first-party gate', () => {
+  describe('the first-party gate (FiPA draft-04 §5)', () => {
     it.each([
       [
         'a public client',
