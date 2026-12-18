@@ -253,8 +253,9 @@ const PROFILE_FIELD_NAME = /^[a-z][a-zA-Z0-9]{0,63}$/;
 /** The claims the server sets itself, folded as the admin API compares them (#697). */
 const SERVER_SET_CLAIMS: ReadonlySet<string> = new Set(
   [
-    'iss', 'sub', 'exp', 'iat', 'nbf', 'jti', 'sid', 'act', 'cnf', 'client_id', 'scope', 'amr',
-    'acr', 'auth_time', 'nonce', 'azp', 'at_hash', 'c_hash', 'email', 'email_verified', 'tree_id',
+    'iss', 'sub', 'aud', 'exp', 'iat', 'nbf', 'jti', 'sid', 'act', 'cnf', 'client_id',
+    'client_name', 'scope', 'token_use', 'amr', 'acr', 'auth_time', 'nonce', 'azp', 'at_hash',
+    'c_hash', 'email', 'email_verified', 'tree_id',
   ].map((claim) => claim.replaceAll('_', ''))
 );
 

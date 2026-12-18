@@ -21,18 +21,27 @@ describe('a field named after a claim the server sets', () => {
     expect(isServerSetClaim(claim)).toBe(true);
   });
 
-  it.each(['email', 'sub', 'iss', 'scope', 'emailVerified', 'authTime', 'clientId', 'treeId'])(
-    'refuses a field named %s, in any spelling',
-    (name) => {
-      expect(profileSchemaProblems([field({ name })])).toEqual([
-        {
-          path: [0, 'name'],
-          code: 'reserved_name',
-          message: 'names a claim the server sets itself, which no profile field may take',
-        },
-      ]);
-    }
-  );
+  it.each([
+    'email',
+    'sub',
+    'iss',
+    'scope',
+    'emailVerified',
+    'authTime',
+    'clientId',
+    'treeId',
+    'aud',
+    'tokenUse',
+    'clientName',
+  ])('refuses a field named %s, in any spelling', (name) => {
+    expect(profileSchemaProblems([field({ name })])).toEqual([
+      {
+        path: [0, 'name'],
+        code: 'reserved_name',
+        message: 'names a claim the server sets itself, which no profile field may take',
+      },
+    ]);
+  });
 
   it('takes a name that only starts like one', () => {
     expect(codes([field({ name: 'emailAlias' }), field({ name: 'subTeam' })])).toEqual([]);

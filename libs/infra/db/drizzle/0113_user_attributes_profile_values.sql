@@ -46,9 +46,9 @@ BEGIN
   IF p_attr_key IS NULL
      OR p_attr_key !~ '^[a-z][a-zA-Z0-9]{0,63}$'
      OR lower(p_attr_key) IN (
-       'iss', 'sub', 'exp', 'iat', 'nbf', 'jti', 'sid', 'treeid', 'act', 'cnf',
-       'clientid', 'scope', 'amr', 'acr', 'authtime', 'nonce', 'azp', 'athash',
-       'chash', 'email', 'emailverified'
+       'iss', 'sub', 'aud', 'exp', 'iat', 'nbf', 'jti', 'sid', 'treeid', 'act',
+       'cnf', 'clientid', 'clientname', 'scope', 'tokenuse', 'amr', 'acr',
+       'authtime', 'nonce', 'azp', 'athash', 'chash', 'email', 'emailverified'
      ) THEN
     RAISE EXCEPTION 'user_attributes_set_profile_value: not a profile field name'
       USING ERRCODE = '22023';

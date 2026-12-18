@@ -130,11 +130,15 @@ export function lengthOf(value: string): number {
  * one's name, in any spelling ({@link isServerSetClaim}). A field's values are
  * `user_attributes` rows under its name, and claim resolution reads some of
  * these keys (the address of `email`); a field of that name would write a row
- * the server reads as its own.
+ * the server reads as its own. The issue's list, with the access token's own
+ * claims beside it (`aud`, `client_name`, `token_use`) and `tree_id`.
+ * Migration 0113's write function holds the same list, folded, and its test
+ * compares the two: a name added here takes a migration of the function.
  */
 export const SERVER_SET_CLAIMS = Object.freeze([
   'iss',
   'sub',
+  'aud',
   'exp',
   'iat',
   'nbf',
@@ -144,7 +148,9 @@ export const SERVER_SET_CLAIMS = Object.freeze([
   'act',
   'cnf',
   'client_id',
+  'client_name',
   'scope',
+  'token_use',
   'amr',
   'acr',
   'auth_time',
