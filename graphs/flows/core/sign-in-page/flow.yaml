@@ -64,6 +64,10 @@ scope:
       address to meet the lockout: at or below it, the login limit refuses that address with its 429 by the request
       after its last counted failure, and the lockout page is never shown to it, though the lockout still holds against
       attempts on the same account from other addresses. binding.yaml sets the limit above the threshold"
+    - "a right password of an account that holds a passkey or an authenticator app (#651, #653), or that the realm's
+      MFA policy asks a second factor of (signIn.mfa: required, or required_for_admins for an account with an admin
+      grant, #696), answers like a wrong password, though the ladder's hard action never disables a password for it:
+      this route cannot ask for the factor. A policy that cannot be read refuses the same way"
     - 'a password credential whose credential_data is malformed, or whose provider identity disagrees with its row,
       answers like a wrong password and logs an error; one whose users row is missing answers like a disabled user
       and logs an error. Neither happens in normal operation'
@@ -511,15 +515,15 @@ states:
           target: invalid_credentials.unknown_identifier
           effect: [verifyDecoy, waitFloor]
           say: 'no credential has this address; the decoy hash is verified, and the floor waited out'
-          source: apps/auth-server/src/app/helpers/credential-auth.ts:81
+          source: apps/auth-server/src/app/helpers/credential-auth.ts:92
         - guard: wrongPassword
           target: invalid_credentials.wrong_password
           effect: [waitFloor]
           say: 'the password does not verify against the hash; the floor is waited out'
-          source: apps/auth-server/src/app/helpers/credential-auth.ts:111
+          source: apps/auth-server/src/app/helpers/credential-auth.ts:122
         - target: checkingVerified
           say: 'the password is right'
-          source: apps/auth-server/src/app/helpers/credential-auth.ts:132
+          source: apps/auth-server/src/app/helpers/credential-auth.ts:143
       FAIL.server:
         target: server_error.store
         say: 'the database fails'
@@ -1133,7 +1137,7 @@ assertions:
   - id: unknown-address-verifies-the-decoy
     never: "state == 'invalid_credentials.unknown_identifier' and not decoyVerified"
     say: 'An address with no account still costs one Argon2id verification, against the decoy hash'
-    source: apps/auth-server/src/app/helpers/credential-auth.ts:82
+    source: apps/auth-server/src/app/helpers/credential-auth.ts:93
   - id: a-session-always-has-a-fresh-sid
     never: 'sessionCreated and not freshSid'
     say: >-
