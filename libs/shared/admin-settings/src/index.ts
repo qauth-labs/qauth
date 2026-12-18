@@ -4,10 +4,13 @@ import type { AdminPermissionCatalogFile } from './lib/permissions';
 import realmPolicySettings from './lib/realm-policy-settings.json';
 import securityHeaders from './lib/security-headers.json';
 import type { RealmPolicySettingsFile } from './lib/settings';
+import type { SignInFactsFile } from './lib/sign-in';
+import signInFacts from './lib/sign-in-facts.json';
 
 export type * from './lib/headers';
 export type * from './lib/permissions';
 export type * from './lib/settings';
+export type * from './lib/sign-in';
 
 /**
  * The realm policy settings, as generated from the realm policy schema
@@ -27,3 +30,10 @@ export const ADMIN_PERMISSION_CATALOG = adminPermissions as AdminPermissionCatal
  * plugin (`pnpm nx test auth-server -- -u`).
  */
 export const SECURITY_HEADERS = securityHeaders as SecurityHeadersFile;
+
+/**
+ * The fixed sign-in values the admin console shows read-only (#696): the
+ * authenticator app codes, the password failure ladder and the brute-force
+ * floor, as generated from the auth server (`pnpm nx test auth-server -- -u`).
+ */
+export const SIGN_IN_FACTS = signInFacts as SignInFactsFile;
