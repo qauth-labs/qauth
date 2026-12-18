@@ -336,14 +336,16 @@ export async function brandLogoRoutes(fastify: FastifyInstance): Promise<void> {
       const tx = adminTransaction(request);
       const repository = request.server.repositories.realmBrandLogos;
       // The version the pipeline read and If-Match allowed: the write is
-      // conditional on it, so a logo stored in between is 412.
+      // conditional on it, so a logo stored in between is 412. `*` asks for
+      // no particular logo: the upload replaces whatever is stored then.
       const { stateVersion } = requestClassification(request);
       if (stateVersion === null) throw new Error('An upload is classified against its logo');
+      const anyLogo = request.headers['if-match']?.trim() === '*';
       const expectedSha256 = stateVersion === NO_BRAND_LOGO_VERSION ? null : stateVersion;
       const before = (await repository.listByRealm(realmId, tx)).find(
         (entry) => entry.scheme === scheme
       );
-      if ((before?.sha256 ?? null) !== expectedSha256) {
+      if (!anyLogo && (before?.sha256 ?? null) !== expectedSha256) {
         throw new PreconditionFailedError({ operation: BRAND_LOGO_OPERATION_IDS.put });
       }
       const stored = await repository.put(
@@ -356,7 +358,7 @@ export async function brandLogoRoutes(fastify: FastifyInstance): Promise<void> {
           image: logo.image,
           sha256: logo.sha256,
         },
-        { expectedSha256 },
+        anyLogo ? {} : { expectedSha256 },
         tx
       );
       if (stored === undefined) {
