@@ -691,6 +691,25 @@ export interface UserAttributesRepository {
     verified: boolean,
     tx?: DbClient
   ): Promise<UserAttributeRow | undefined>;
+  /**
+   * Write one profile value of a person's account of the realm (#697),
+   * through `user_attributes_set_profile_value` (migration 0113): `value`
+   * under `source`, unverified, and the field's row of the other profile
+   * source deleted, so one row holds it; `null` deletes both. The admin role
+   * holds no write on `user_attributes`. The database refuses another
+   * source, and a key that is not a field name or names a claim the server
+   * sets itself.
+   *
+   * @returns whether the realm holds the account as a person's account
+   */
+  setProfileValue(
+    realmId: string,
+    userId: string,
+    attrKey: string,
+    source: 'self_reported' | 'admin_reported',
+    value: string | null,
+    tx: DbClient
+  ): Promise<boolean>;
 }
 
 /**

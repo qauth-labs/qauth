@@ -169,5 +169,27 @@ export function createUserAttributesRepository(defaultDb: DbClient): UserAttribu
         .returning();
       return row;
     },
+
+    /**
+     * Write one profile value of a person's account of the realm (#697)
+     * through `user_attributes_set_profile_value` (migration 0113): the value
+     * under `source`, unverified, and the field's row of the other profile
+     * source deleted; `null` deletes both. An id of another shape names no
+     * account.
+     */
+    async setProfileValue(
+      realmId: string,
+      userId: string,
+      attrKey: string,
+      source: 'self_reported' | 'admin_reported',
+      value: string | null,
+      tx: DbClient
+    ): Promise<boolean> {
+      if (!UUID_SHAPE.test(userId)) return false;
+      const { rows } = await tx.execute<{ account_id: string }>(
+        sql`select "account_id" from "user_attributes_set_profile_value"(${realmId}::uuid, ${userId}::uuid, ${attrKey}::text, ${source}::text, ${value}::text, ${Date.now()}::bigint)`
+      );
+      return rows.length > 0;
+    },
   };
 }

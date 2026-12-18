@@ -1740,6 +1740,9 @@ importers:
       '@qauth-labs/shared-testing':
         specifier: workspace:*
         version: link:../../shared/testing
+      '@qauth-labs/shared-user-profile':
+        specifier: workspace:*
+        version: link:../../shared/user-profile
       '@types/pg':
         specifier: 'catalog:'
         version: 8.23.1

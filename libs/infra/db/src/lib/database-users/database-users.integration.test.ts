@@ -807,6 +807,98 @@ describe('the roles’ database users (real Postgres, #498)', () => {
     }
   });
 
+  it("lets admin write an account's profile values through 0113's function alone, and no other source's row (#697)", async () => {
+    if (!ctx) throw new Error('no ctx');
+    const ownerDb = ctx.database.db;
+    const realmId = await seedRealm();
+    const person = await createUsersRepository(ownerDb).create(
+      { realmId },
+      testPrimaryCredential()
+    );
+    const ownerAttributes = createUserAttributesRepository(ownerDb);
+    await ownerAttributes.upsertMany(person.id, [
+      { source: 'self_reported', attrKey: 'department', attrValue: 'ops', verified: false },
+      { source: 'self_reported', attrKey: 'email', attrValue: 'p@example.com', verified: false },
+      { source: 'oidc_example', attrKey: 'department', attrValue: 'idp', verified: false },
+    ]);
+    const adminDb = drizzle(roleUser('admin')) as unknown as Database;
+    const attributes = createUserAttributesRepository(adminDb);
+    const rows = async () =>
+      (await ownerAttributes.listForAccount(realmId, person.id)).map(
+        ({ key, source, value, verified }) => `${key} ${source} ${value} ${verified}`
+      );
+
+    // The admin's value replaces the person's, unverified; the upstream row stays.
+    expect(
+      await adminDb.transaction((tx) =>
+        attributes.setProfileValue(realmId, person.id, 'department', 'admin_reported', 'eng', tx)
+      )
+    ).toBe(true);
+    expect(await rows()).toEqual([
+      'department admin_reported eng false',
+      'department oidc_example idp false',
+      'email self_reported p@example.com false',
+    ]);
+    // Emptied: both profile rows go, no other.
+    expect(
+      await adminDb.transaction((tx) =>
+        attributes.setProfileValue(realmId, person.id, 'department', 'admin_reported', null, tx)
+      )
+    ).toBe(true);
+    expect(await rows()).toEqual([
+      'department oidc_example idp false',
+      'email self_reported p@example.com false',
+    ]);
+    // Another realm's account is none of the realm's.
+    expect(
+      await adminDb.transaction((tx) =>
+        attributes.setProfileValue(randomUUID(), person.id, 'department', 'admin_reported', 'x', tx)
+      )
+    ).toBe(false);
+
+    // Never another source, a server-set claim in any spelling, or a value past 255 characters.
+    const call = (key: string, source: string, value: string | null) =>
+      roleUser('admin').query(
+        'SELECT * FROM user_attributes_set_profile_value($1::uuid, $2::uuid, $3, $4, $5, 1)',
+        [realmId, person.id, key, source, value]
+      );
+    for (const [key, source, value] of [
+      ['department', 'oidc_example', 'x'],
+      ['department', 'wallet', 'x'],
+      ['email', 'admin_reported', 'x'],
+      ['emailVerified', 'admin_reported', 'true'],
+      ['Sub', 'admin_reported', 'x'],
+      ['clientId', 'admin_reported', 'x'],
+      ['department', 'admin_reported', 'x'.repeat(256)],
+      ['department', 'admin_reported', ''],
+    ] as const) {
+      expect(await sqlState(call(key, source, value)), `${key} ${source}`).toBe('22023');
+    }
+    expect(await rows()).toEqual([
+      'department oidc_example idp false',
+      'email self_reported p@example.com false',
+    ]);
+    // Nor a table write of its own.
+    for (const statement of [
+      `UPDATE user_attributes SET attr_value = 'x' WHERE user_id = '${person.id}'`,
+      `DELETE FROM user_attributes WHERE user_id = '${person.id}'`,
+    ]) {
+      expect(await sqlState(roleUser('admin').query(statement)), statement).toBe(DENIED);
+    }
+    // No other role runs the function.
+    for (const role of DATABASE_ROLES.filter((role) => role !== 'admin')) {
+      expect(
+        await sqlState(
+          roleUser(role).query(
+            'SELECT * FROM user_attributes_set_profile_value($1::uuid, $2::uuid, $3, $4, $5, 1)',
+            [realmId, person.id, 'department', 'self_reported', 'x']
+          )
+        ),
+        role
+      ).toBe(DENIED);
+    }
+  });
+
   it('lets every role keep its node in the list through the functions alone, and only its own (#499)', async () => {
     const node = {
       id: '00000000-0000-4000-8000-000000000499',

@@ -317,8 +317,12 @@ describe('the grants map (#498)', () => {
     // The links of a session's refresh families it reads, to end one
     // client's part of a session (#625), and writes none.
     expect(privilegesOf('admin', 'session_refresh_families')).toEqual(['SELECT']);
-    // Its attributes it reads for the user list (#1322), and writes none.
+    // Its attributes it reads for the user list (#1322), and writes a
+    // profile value through migration 0113's function alone (#697).
     expect(privilegesOf('admin', 'user_attributes')).toEqual(['SELECT']);
+    expect(
+      FUNCTION_GRANTS['"user_attributes_set_profile_value"(uuid, uuid, text, text, text, bigint)']
+    ).toEqual(['admin']);
   });
 
   it('gives admin the account functions of 0098 and reads alone of what its user list shows (#1322)', () => {
