@@ -23519,6 +23519,30 @@
             },
             "additionalProperties": false
           },
+          "signIn": {
+            "type": "object",
+            "properties": {
+              "methods": {
+                "description": "The sign-in methods the realm allows, at least one of password, passkey, wallet and upstream; it is stored, and the sign-in engine does not read it yet, so every method the deployment switches on is still offered. null gives it its default; the merged value is checked against the policy schema (422)."
+              },
+              "mfa": {
+                "description": "Whether a sign-in must prove a second factor after the first: off, optional (the person may add one), required, or required of realm admins only; the sign-in engine reads it every round, and `/auth/login` and `/ui/login` refuse the password of an account it asks one of. null gives it its default; the merged value is checked against the policy schema (422)."
+              },
+              "passkeyFirst": {
+                "description": "Whether the hosted sign-in asks for a passkey first, with the password beside it, while passkeys are on; it is stored, and the sign-in engine does not read it yet, so it always asks for a passkey first. null gives it its default; the merged value is checked against the policy schema (422)."
+              },
+              "stepUp": {
+                "type": "object",
+                "properties": {
+                  "freshSignInSeconds": {
+                    "description": "How many seconds, 0 to 3600, a sign-in counts as fresh when a dangerous scope or `prompt=login` asks for one; it is stored, and the server does not read it yet, so a sign-in counts as fresh for 120 seconds. null gives it its default; the merged value is checked against the policy schema (422)."
+                  }
+                },
+                "additionalProperties": false
+              }
+            },
+            "additionalProperties": false
+          },
           "password": {
             "type": "object",
             "properties": {
@@ -23541,13 +23565,13 @@
                 "description": "Whether repeated failed sign-ins for one identifier lock it out for a while; when off, failures are only logged. null gives it its default; the merged value is checked against the policy schema (422)."
               },
               "maxAttempts": {
-                "description": "How many failed sign-ins within the window lock an identifier out. null gives it its default; the merged value is checked against the policy schema (422)."
+                "description": "How many failed sign-ins within the window lock an identifier out, at most 100 (the floor). null gives it its default; the merged value is checked against the policy schema (422)."
               },
               "windowSeconds": {
-                "description": "The window, in seconds, over which failed sign-ins are counted, at most 86400 (a day). null gives it its default; the merged value is checked against the policy schema (422)."
+                "description": "The window, in seconds, over which failed sign-ins are counted, from 60 (the floor) to 86400 (a day). null gives it its default; the merged value is checked against the policy schema (422)."
               },
               "lockoutSeconds": {
-                "description": "How long, in seconds, a locked-out identifier is refused before any password check, at most 86400 (a day). null gives it its default; the merged value is checked against the policy schema (422)."
+                "description": "How long, in seconds, a locked-out identifier is refused before any password check, from 60 (the floor) to 86400 (a day). null gives it its default; the merged value is checked against the policy schema (422)."
               }
             },
             "additionalProperties": false
@@ -23585,6 +23609,9 @@
           "registration": {
             "type": "object",
             "properties": {
+              "dynamicRegistrationEnabled": {
+                "description": "Whether a client may register itself at `POST /oauth/register` (RFC 7591 dynamic client registration); off, the endpoint refuses every registration and discovery no longer names it. null gives it its default; the merged value is checked against the policy schema (422)."
+              },
               "dynamicRegistrationAllowedScopes": {
                 "description": "The scopes a dynamically registered client may hold; a scope outside the list is dropped from the registration, and no scope of the reserved qauth: namespace can be listed. null gives it its default; the merged value is checked against the policy schema (422)."
               },
@@ -23599,6 +23626,9 @@
                   },
                   "trustedDomains": {
                     "description": "The hosts the allowlist policy accepts, stored in lower case; an entry `*.example.com` accepts every subdomain of `example.com` but not `example.com` itself. null gives it its default; the merged value is checked against the policy schema (422)."
+                  },
+                  "deniedDomains": {
+                    "description": "The hosts a metadata-document client_id may never have, whatever the trust policy and the allowlist say, stored in lower case; an entry `*.example.com` denies every subdomain of `example.com` but not `example.com` itself. null gives it its default; the merged value is checked against the policy schema (422)."
                   }
                 },
                 "additionalProperties": false
@@ -28527,6 +28557,69 @@
             ],
             "description": "This realm's sandbox, or null. Read-only."
           },
+          "passkeyRelyingParty": {
+            "type": "object",
+            "properties": {
+              "domain": {
+                "description": "The WebAuthn relying party ID (RP ID) the realm's passkeys are bound to: the domain an operator set, or the issuer's host. Null while the realm has none to take it from.",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "lockedAt": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "format": "date-time",
+                    "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "When the first passkey bound the RP ID, from which time it never changes, or null while no passkey has."
+              },
+              "userVerification": {
+                "type": "string",
+                "const": "required",
+                "description": "Every passkey ceremony requires user verification (ADR-017 Decision 5)."
+              }
+            },
+            "required": [
+              "domain",
+              "lockedAt",
+              "userVerification"
+            ],
+            "additionalProperties": false,
+            "description": "The realm's passkey policy, read-only: set when the realm is created, and locked by its first passkey (#696)."
+          },
+          "botChallenge": {
+            "type": "object",
+            "properties": {
+              "provider": {
+                "type": "string",
+                "enum": [
+                  "pow",
+                  "hosted"
+                ],
+                "description": "The provider of the bot challenge: the built-in proof of work (`pow`), or a hosted one (`hosted`)."
+              },
+              "hostedName": {
+                "description": "The name the hosted provider goes by, or null for the proof of work.",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "provider",
+              "hostedName"
+            ],
+            "additionalProperties": false,
+            "description": "The deployment's bot challenge provider (BOT_CHALLENGE_PROVIDER), read-only: the same for every realm; when the challenge is asked is the realm's `botChallenge` policy (#696)."
+          },
           "policySchemaVersion": {
             "type": "string",
             "description": "The version of the realm policy schema `policies` follows (ADR-018 §5)."
@@ -28622,6 +28715,58 @@
                 ],
                 "additionalProperties": false
               },
+              "signIn": {
+                "type": "object",
+                "properties": {
+                  "methods": {
+                    "minItems": 1,
+                    "maxItems": 4,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "enum": [
+                        "password",
+                        "passkey",
+                        "wallet",
+                        "upstream"
+                      ]
+                    }
+                  },
+                  "mfa": {
+                    "type": "string",
+                    "enum": [
+                      "off",
+                      "optional",
+                      "required",
+                      "required_for_admins"
+                    ]
+                  },
+                  "passkeyFirst": {
+                    "type": "boolean"
+                  },
+                  "stepUp": {
+                    "type": "object",
+                    "properties": {
+                      "freshSignInSeconds": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 3600
+                      }
+                    },
+                    "required": [
+                      "freshSignInSeconds"
+                    ],
+                    "additionalProperties": false
+                  }
+                },
+                "required": [
+                  "methods",
+                  "mfa",
+                  "passkeyFirst",
+                  "stepUp"
+                ],
+                "additionalProperties": false
+              },
               "password": {
                 "type": "object",
                 "properties": {
@@ -28660,16 +28805,16 @@
                   "maxAttempts": {
                     "type": "integer",
                     "minimum": 1,
-                    "maximum": 9007199254740991
+                    "maximum": 100
                   },
                   "windowSeconds": {
                     "type": "integer",
-                    "minimum": 1,
+                    "minimum": 60,
                     "maximum": 86400
                   },
                   "lockoutSeconds": {
                     "type": "integer",
-                    "minimum": 1,
+                    "minimum": 60,
                     "maximum": 86400
                   }
                 },
@@ -28735,6 +28880,9 @@
               "registration": {
                 "type": "object",
                 "properties": {
+                  "dynamicRegistrationEnabled": {
+                    "type": "boolean"
+                  },
                   "dynamicRegistrationAllowedScopes": {
                     "maxItems": 100,
                     "type": "array",
@@ -28765,17 +28913,28 @@
                           "maxLength": 253,
                           "pattern": "^(?:\\*\\.)?(?:[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?\\.)+(?![0-9]+$)[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?$"
                         }
+                      },
+                      "deniedDomains": {
+                        "maxItems": 100,
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "maxLength": 253,
+                          "pattern": "^(?:\\*\\.)?(?:[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?\\.)+(?![0-9]+$)[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?$"
+                        }
                       }
                     },
                     "required": [
                       "enabled",
                       "trustPolicy",
-                      "trustedDomains"
+                      "trustedDomains",
+                      "deniedDomains"
                     ],
                     "additionalProperties": false
                   }
                 },
                 "required": [
+                  "dynamicRegistrationEnabled",
                   "dynamicRegistrationAllowedScopes",
                   "cimd"
                 ],
@@ -29200,6 +29359,7 @@
               "tokens",
               "sessions",
               "accounts",
+              "signIn",
               "password",
               "bruteForce",
               "botChallenge",
@@ -29228,6 +29388,8 @@
           "hosts",
           "sandboxOf",
           "sandbox",
+          "passkeyRelyingParty",
+          "botChallenge",
           "policySchemaVersion",
           "policies"
         ],
@@ -29392,6 +29554,69 @@
             ],
             "description": "This realm's sandbox, or null. Read-only."
           },
+          "passkeyRelyingParty": {
+            "type": "object",
+            "properties": {
+              "domain": {
+                "description": "The WebAuthn relying party ID (RP ID) the realm's passkeys are bound to: the domain an operator set, or the issuer's host. Null while the realm has none to take it from.",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "lockedAt": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "format": "date-time",
+                    "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "When the first passkey bound the RP ID, from which time it never changes, or null while no passkey has."
+              },
+              "userVerification": {
+                "type": "string",
+                "const": "required",
+                "description": "Every passkey ceremony requires user verification (ADR-017 Decision 5)."
+              }
+            },
+            "required": [
+              "domain",
+              "lockedAt",
+              "userVerification"
+            ],
+            "additionalProperties": false,
+            "description": "The realm's passkey policy, read-only: set when the realm is created, and locked by its first passkey (#696)."
+          },
+          "botChallenge": {
+            "type": "object",
+            "properties": {
+              "provider": {
+                "type": "string",
+                "enum": [
+                  "pow",
+                  "hosted"
+                ],
+                "description": "The provider of the bot challenge: the built-in proof of work (`pow`), or a hosted one (`hosted`)."
+              },
+              "hostedName": {
+                "description": "The name the hosted provider goes by, or null for the proof of work.",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "provider",
+              "hostedName"
+            ],
+            "additionalProperties": false,
+            "description": "The deployment's bot challenge provider (BOT_CHALLENGE_PROVIDER), read-only: the same for every realm; when the challenge is asked is the realm's `botChallenge` policy (#696)."
+          },
           "policySchemaVersion": {
             "type": "string",
             "description": "The version of the realm policy schema `policies` follows (ADR-018 §5)."
@@ -29487,6 +29712,58 @@
                 ],
                 "additionalProperties": false
               },
+              "signIn": {
+                "type": "object",
+                "properties": {
+                  "methods": {
+                    "minItems": 1,
+                    "maxItems": 4,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "enum": [
+                        "password",
+                        "passkey",
+                        "wallet",
+                        "upstream"
+                      ]
+                    }
+                  },
+                  "mfa": {
+                    "type": "string",
+                    "enum": [
+                      "off",
+                      "optional",
+                      "required",
+                      "required_for_admins"
+                    ]
+                  },
+                  "passkeyFirst": {
+                    "type": "boolean"
+                  },
+                  "stepUp": {
+                    "type": "object",
+                    "properties": {
+                      "freshSignInSeconds": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 3600
+                      }
+                    },
+                    "required": [
+                      "freshSignInSeconds"
+                    ],
+                    "additionalProperties": false
+                  }
+                },
+                "required": [
+                  "methods",
+                  "mfa",
+                  "passkeyFirst",
+                  "stepUp"
+                ],
+                "additionalProperties": false
+              },
               "password": {
                 "type": "object",
                 "properties": {
@@ -29525,16 +29802,16 @@
                   "maxAttempts": {
                     "type": "integer",
                     "minimum": 1,
-                    "maximum": 9007199254740991
+                    "maximum": 100
                   },
                   "windowSeconds": {
                     "type": "integer",
-                    "minimum": 1,
+                    "minimum": 60,
                     "maximum": 86400
                   },
                   "lockoutSeconds": {
                     "type": "integer",
-                    "minimum": 1,
+                    "minimum": 60,
                     "maximum": 86400
                   }
                 },
@@ -29600,6 +29877,9 @@
               "registration": {
                 "type": "object",
                 "properties": {
+                  "dynamicRegistrationEnabled": {
+                    "type": "boolean"
+                  },
                   "dynamicRegistrationAllowedScopes": {
                     "maxItems": 100,
                     "type": "array",
@@ -29630,17 +29910,28 @@
                           "maxLength": 253,
                           "pattern": "^(?:\\*\\.)?(?:[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?\\.)+(?![0-9]+$)[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?$"
                         }
+                      },
+                      "deniedDomains": {
+                        "maxItems": 100,
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "maxLength": 253,
+                          "pattern": "^(?:\\*\\.)?(?:[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?\\.)+(?![0-9]+$)[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?$"
+                        }
                       }
                     },
                     "required": [
                       "enabled",
                       "trustPolicy",
-                      "trustedDomains"
+                      "trustedDomains",
+                      "deniedDomains"
                     ],
                     "additionalProperties": false
                   }
                 },
                 "required": [
+                  "dynamicRegistrationEnabled",
                   "dynamicRegistrationAllowedScopes",
                   "cimd"
                 ],
@@ -30065,6 +30356,7 @@
               "tokens",
               "sessions",
               "accounts",
+              "signIn",
               "password",
               "bruteForce",
               "botChallenge",
@@ -30100,6 +30392,8 @@
           "hosts",
           "sandboxOf",
           "sandbox",
+          "passkeyRelyingParty",
+          "botChallenge",
           "policySchemaVersion",
           "policies",
           "notices"
@@ -30174,6 +30468,69 @@
             ],
             "description": "This realm's sandbox, or null. Read-only."
           },
+          "passkeyRelyingParty": {
+            "type": "object",
+            "properties": {
+              "domain": {
+                "description": "The WebAuthn relying party ID (RP ID) the realm's passkeys are bound to: the domain an operator set, or the issuer's host. Null while the realm has none to take it from.",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              },
+              "lockedAt": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "format": "date-time",
+                    "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "When the first passkey bound the RP ID, from which time it never changes, or null while no passkey has."
+              },
+              "userVerification": {
+                "type": "string",
+                "const": "required",
+                "description": "Every passkey ceremony requires user verification (ADR-017 Decision 5)."
+              }
+            },
+            "required": [
+              "domain",
+              "lockedAt",
+              "userVerification"
+            ],
+            "additionalProperties": false,
+            "description": "The realm's passkey policy, read-only: set when the realm is created, and locked by its first passkey (#696)."
+          },
+          "botChallenge": {
+            "type": "object",
+            "properties": {
+              "provider": {
+                "type": "string",
+                "enum": [
+                  "pow",
+                  "hosted"
+                ],
+                "description": "The provider of the bot challenge: the built-in proof of work (`pow`), or a hosted one (`hosted`)."
+              },
+              "hostedName": {
+                "description": "The name the hosted provider goes by, or null for the proof of work.",
+                "type": [
+                  "string",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "provider",
+              "hostedName"
+            ],
+            "additionalProperties": false,
+            "description": "The deployment's bot challenge provider (BOT_CHALLENGE_PROVIDER), read-only: the same for every realm; when the challenge is asked is the realm's `botChallenge` policy (#696)."
+          },
           "policySchemaVersion": {
             "type": "string",
             "description": "The version of the realm policy schema `policies` follows (ADR-018 §5)."
@@ -30269,6 +30626,58 @@
                 ],
                 "additionalProperties": false
               },
+              "signIn": {
+                "type": "object",
+                "properties": {
+                  "methods": {
+                    "minItems": 1,
+                    "maxItems": 4,
+                    "type": "array",
+                    "items": {
+                      "type": "string",
+                      "enum": [
+                        "password",
+                        "passkey",
+                        "wallet",
+                        "upstream"
+                      ]
+                    }
+                  },
+                  "mfa": {
+                    "type": "string",
+                    "enum": [
+                      "off",
+                      "optional",
+                      "required",
+                      "required_for_admins"
+                    ]
+                  },
+                  "passkeyFirst": {
+                    "type": "boolean"
+                  },
+                  "stepUp": {
+                    "type": "object",
+                    "properties": {
+                      "freshSignInSeconds": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "maximum": 3600
+                      }
+                    },
+                    "required": [
+                      "freshSignInSeconds"
+                    ],
+                    "additionalProperties": false
+                  }
+                },
+                "required": [
+                  "methods",
+                  "mfa",
+                  "passkeyFirst",
+                  "stepUp"
+                ],
+                "additionalProperties": false
+              },
               "password": {
                 "type": "object",
                 "properties": {
@@ -30307,16 +30716,16 @@
                   "maxAttempts": {
                     "type": "integer",
                     "minimum": 1,
-                    "maximum": 9007199254740991
+                    "maximum": 100
                   },
                   "windowSeconds": {
                     "type": "integer",
-                    "minimum": 1,
+                    "minimum": 60,
                     "maximum": 86400
                   },
                   "lockoutSeconds": {
                     "type": "integer",
-                    "minimum": 1,
+                    "minimum": 60,
                     "maximum": 86400
                   }
                 },
@@ -30382,6 +30791,9 @@
               "registration": {
                 "type": "object",
                 "properties": {
+                  "dynamicRegistrationEnabled": {
+                    "type": "boolean"
+                  },
                   "dynamicRegistrationAllowedScopes": {
                     "maxItems": 100,
                     "type": "array",
@@ -30412,17 +30824,28 @@
                           "maxLength": 253,
                           "pattern": "^(?:\\*\\.)?(?:[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?\\.)+(?![0-9]+$)[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?$"
                         }
+                      },
+                      "deniedDomains": {
+                        "maxItems": 100,
+                        "type": "array",
+                        "items": {
+                          "type": "string",
+                          "maxLength": 253,
+                          "pattern": "^(?:\\*\\.)?(?:[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?\\.)+(?![0-9]+$)[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?$"
+                        }
                       }
                     },
                     "required": [
                       "enabled",
                       "trustPolicy",
-                      "trustedDomains"
+                      "trustedDomains",
+                      "deniedDomains"
                     ],
                     "additionalProperties": false
                   }
                 },
                 "required": [
+                  "dynamicRegistrationEnabled",
                   "dynamicRegistrationAllowedScopes",
                   "cimd"
                 ],
@@ -30847,6 +31270,7 @@
               "tokens",
               "sessions",
               "accounts",
+              "signIn",
               "password",
               "bruteForce",
               "botChallenge",
@@ -30976,6 +31400,8 @@
           "hosts",
           "sandboxOf",
           "sandbox",
+          "passkeyRelyingParty",
+          "botChallenge",
           "policySchemaVersion",
           "policies",
           "formerOperatorRealm",

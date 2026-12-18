@@ -357,6 +357,18 @@ export interface AdminRealmPolicyPatchInput {
     /** How many days, 0 to 30, a passkey or authenticator app bound after a sign-in that proved only the password stays new: the password alone may remove it, and it does not count as the account's strongest factor for a reset or a change; 0 means no window. null gives it its default; the merged value is checked against the policy schema (422). */
     newFactorWindowDays?: unknown;
   };
+  signIn?: {
+    /** The sign-in methods the realm allows, at least one of password, passkey, wallet and upstream; it is stored, and the sign-in engine does not read it yet, so every method the deployment switches on is still offered. null gives it its default; the merged value is checked against the policy schema (422). */
+    methods?: unknown;
+    /** Whether a sign-in must prove a second factor after the first: off, optional (the person may add one), required, or required of realm admins only; the sign-in engine reads it every round, and `/auth/login` and `/ui/login` refuse the password of an account it asks one of. null gives it its default; the merged value is checked against the policy schema (422). */
+    mfa?: unknown;
+    /** Whether the hosted sign-in asks for a passkey first, with the password beside it, while passkeys are on; it is stored, and the sign-in engine does not read it yet, so it always asks for a passkey first. null gives it its default; the merged value is checked against the policy schema (422). */
+    passkeyFirst?: unknown;
+    stepUp?: {
+      /** How many seconds, 0 to 3600, a sign-in counts as fresh when a dangerous scope or `prompt=login` asks for one; it is stored, and the server does not read it yet, so a sign-in counts as fresh for 120 seconds. null gives it its default; the merged value is checked against the policy schema (422). */
+      freshSignInSeconds?: unknown;
+    };
+  };
   password?: {
     /** The fewest characters (Unicode code points, after NFC normalisation) a new password may have, from 8 to 64; below 15 is a recorded deviation from NIST SP 800-63B-4 while a password can be the only factor. null gives it its default; the merged value is checked against the policy schema (422). */
     minLength?: unknown;
@@ -368,11 +380,11 @@ export interface AdminRealmPolicyPatchInput {
   bruteForce?: {
     /** Whether repeated failed sign-ins for one identifier lock it out for a while; when off, failures are only logged. null gives it its default; the merged value is checked against the policy schema (422). */
     enabled?: unknown;
-    /** How many failed sign-ins within the window lock an identifier out. null gives it its default; the merged value is checked against the policy schema (422). */
+    /** How many failed sign-ins within the window lock an identifier out, at most 100 (the floor). null gives it its default; the merged value is checked against the policy schema (422). */
     maxAttempts?: unknown;
-    /** The window, in seconds, over which failed sign-ins are counted, at most 86400 (a day). null gives it its default; the merged value is checked against the policy schema (422). */
+    /** The window, in seconds, over which failed sign-ins are counted, from 60 (the floor) to 86400 (a day). null gives it its default; the merged value is checked against the policy schema (422). */
     windowSeconds?: unknown;
-    /** How long, in seconds, a locked-out identifier is refused before any password check, at most 86400 (a day). null gives it its default; the merged value is checked against the policy schema (422). */
+    /** How long, in seconds, a locked-out identifier is refused before any password check, from 60 (the floor) to 86400 (a day). null gives it its default; the merged value is checked against the policy schema (422). */
     lockoutSeconds?: unknown;
   };
   botChallenge?: {
@@ -390,6 +402,8 @@ export interface AdminRealmPolicyPatchInput {
     errorPage?: unknown;
   };
   registration?: {
+    /** Whether a client may register itself at `POST /oauth/register` (RFC 7591 dynamic client registration); off, the endpoint refuses every registration and discovery no longer names it. null gives it its default; the merged value is checked against the policy schema (422). */
+    dynamicRegistrationEnabled?: unknown;
     /** The scopes a dynamically registered client may hold; a scope outside the list is dropped from the registration, and no scope of the reserved qauth: namespace can be listed. null gives it its default; the merged value is checked against the policy schema (422). */
     dynamicRegistrationAllowedScopes?: unknown;
     cimd?: {
@@ -399,6 +413,8 @@ export interface AdminRealmPolicyPatchInput {
       trustPolicy?: unknown;
       /** The hosts the allowlist policy accepts, stored in lower case; an entry `*.example.com` accepts every subdomain of `example.com` but not `example.com` itself. null gives it its default; the merged value is checked against the policy schema (422). */
       trustedDomains?: unknown;
+      /** The hosts a metadata-document client_id may never have, whatever the trust policy and the allowlist say, stored in lower case; an entry `*.example.com` denies every subdomain of `example.com` but not `example.com` itself. null gives it its default; the merged value is checked against the policy schema (422). */
+      deniedDomains?: unknown;
     };
   };
   mail?: {
@@ -1677,6 +1693,22 @@ export interface AdminRealm {
   sandboxOf: string | null;
   /** This realm's sandbox, or null. Read-only. */
   sandbox: string | null;
+  /** The realm's passkey policy, read-only: set when the realm is created, and locked by its first passkey (#696). */
+  passkeyRelyingParty: {
+    /** The WebAuthn relying party ID (RP ID) the realm's passkeys are bound to: the domain an operator set, or the issuer's host. Null while the realm has none to take it from. */
+    domain: string | null;
+    /** When the first passkey bound the RP ID, from which time it never changes, or null while no passkey has. */
+    lockedAt: string | null;
+    /** Every passkey ceremony requires user verification (ADR-017 Decision 5). */
+    userVerification: 'required';
+  };
+  /** The deployment's bot challenge provider (BOT_CHALLENGE_PROVIDER), read-only: the same for every realm; when the challenge is asked is the realm's `botChallenge` policy (#696). */
+  botChallenge: {
+    /** The provider of the bot challenge: the built-in proof of work (`pow`), or a hosted one (`hosted`). */
+    provider: 'pow' | 'hosted';
+    /** The name the hosted provider goes by, or null for the proof of work. */
+    hostedName: string | null;
+  };
   /** The version of the realm policy schema `policies` follows (ADR-018 §5). */
   policySchemaVersion: string;
   /** The realm policies, every field set; a secret field shows only whether it is set, as <name>Set. */
@@ -1695,6 +1727,14 @@ export interface AdminRealm {
       requireVerifiedAccount: boolean;
       allowSignUp: boolean;
       newFactorWindowDays: number;
+    };
+    signIn: {
+      methods: Array<'password' | 'passkey' | 'wallet' | 'upstream'>;
+      mfa: 'off' | 'optional' | 'required' | 'required_for_admins';
+      passkeyFirst: boolean;
+      stepUp: {
+        freshSignInSeconds: number;
+      };
     };
     password: {
       minLength: number;
@@ -1718,11 +1758,13 @@ export interface AdminRealm {
       errorPage: string | null;
     };
     registration: {
+      dynamicRegistrationEnabled: boolean;
       dynamicRegistrationAllowedScopes: string[];
       cimd: {
         enabled: boolean;
         trustPolicy: 'accept-any-https' | 'allowlist';
         trustedDomains: string[];
+        deniedDomains: string[];
       };
     };
     mail: {
@@ -1837,6 +1879,22 @@ export interface AdminRealmCreated {
   sandboxOf: string | null;
   /** This realm's sandbox, or null. Read-only. */
   sandbox: string | null;
+  /** The realm's passkey policy, read-only: set when the realm is created, and locked by its first passkey (#696). */
+  passkeyRelyingParty: {
+    /** The WebAuthn relying party ID (RP ID) the realm's passkeys are bound to: the domain an operator set, or the issuer's host. Null while the realm has none to take it from. */
+    domain: string | null;
+    /** When the first passkey bound the RP ID, from which time it never changes, or null while no passkey has. */
+    lockedAt: string | null;
+    /** Every passkey ceremony requires user verification (ADR-017 Decision 5). */
+    userVerification: 'required';
+  };
+  /** The deployment's bot challenge provider (BOT_CHALLENGE_PROVIDER), read-only: the same for every realm; when the challenge is asked is the realm's `botChallenge` policy (#696). */
+  botChallenge: {
+    /** The provider of the bot challenge: the built-in proof of work (`pow`), or a hosted one (`hosted`). */
+    provider: 'pow' | 'hosted';
+    /** The name the hosted provider goes by, or null for the proof of work. */
+    hostedName: string | null;
+  };
   /** The version of the realm policy schema `policies` follows (ADR-018 §5). */
   policySchemaVersion: string;
   /** The realm policies, every field set; a secret field shows only whether it is set, as <name>Set. */
@@ -1855,6 +1913,14 @@ export interface AdminRealmCreated {
       requireVerifiedAccount: boolean;
       allowSignUp: boolean;
       newFactorWindowDays: number;
+    };
+    signIn: {
+      methods: Array<'password' | 'passkey' | 'wallet' | 'upstream'>;
+      mfa: 'off' | 'optional' | 'required' | 'required_for_admins';
+      passkeyFirst: boolean;
+      stepUp: {
+        freshSignInSeconds: number;
+      };
     };
     password: {
       minLength: number;
@@ -1878,11 +1944,13 @@ export interface AdminRealmCreated {
       errorPage: string | null;
     };
     registration: {
+      dynamicRegistrationEnabled: boolean;
       dynamicRegistrationAllowedScopes: string[];
       cimd: {
         enabled: boolean;
         trustPolicy: 'accept-any-https' | 'allowlist';
         trustedDomains: string[];
+        deniedDomains: string[];
       };
     };
     mail: {
@@ -1978,6 +2046,22 @@ export interface AdminOperatorRealmSplit {
   sandboxOf: string | null;
   /** This realm's sandbox, or null. Read-only. */
   sandbox: string | null;
+  /** The realm's passkey policy, read-only: set when the realm is created, and locked by its first passkey (#696). */
+  passkeyRelyingParty: {
+    /** The WebAuthn relying party ID (RP ID) the realm's passkeys are bound to: the domain an operator set, or the issuer's host. Null while the realm has none to take it from. */
+    domain: string | null;
+    /** When the first passkey bound the RP ID, from which time it never changes, or null while no passkey has. */
+    lockedAt: string | null;
+    /** Every passkey ceremony requires user verification (ADR-017 Decision 5). */
+    userVerification: 'required';
+  };
+  /** The deployment's bot challenge provider (BOT_CHALLENGE_PROVIDER), read-only: the same for every realm; when the challenge is asked is the realm's `botChallenge` policy (#696). */
+  botChallenge: {
+    /** The provider of the bot challenge: the built-in proof of work (`pow`), or a hosted one (`hosted`). */
+    provider: 'pow' | 'hosted';
+    /** The name the hosted provider goes by, or null for the proof of work. */
+    hostedName: string | null;
+  };
   /** The version of the realm policy schema `policies` follows (ADR-018 §5). */
   policySchemaVersion: string;
   /** The realm policies, every field set; a secret field shows only whether it is set, as <name>Set. */
@@ -1996,6 +2080,14 @@ export interface AdminOperatorRealmSplit {
       requireVerifiedAccount: boolean;
       allowSignUp: boolean;
       newFactorWindowDays: number;
+    };
+    signIn: {
+      methods: Array<'password' | 'passkey' | 'wallet' | 'upstream'>;
+      mfa: 'off' | 'optional' | 'required' | 'required_for_admins';
+      passkeyFirst: boolean;
+      stepUp: {
+        freshSignInSeconds: number;
+      };
     };
     password: {
       minLength: number;
@@ -2019,11 +2111,13 @@ export interface AdminOperatorRealmSplit {
       errorPage: string | null;
     };
     registration: {
+      dynamicRegistrationEnabled: boolean;
       dynamicRegistrationAllowedScopes: string[];
       cimd: {
         enabled: boolean;
         trustPolicy: 'accept-any-https' | 'allowlist';
         trustedDomains: string[];
+        deniedDomains: string[];
       };
     };
     mail: {

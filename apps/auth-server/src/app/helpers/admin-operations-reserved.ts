@@ -185,6 +185,21 @@ const REALM_POLICIES = (() => {
       trustedDomains: ['clients.example'],
     },
   };
+  document['registration'] = {
+    ...document['registration'],
+    dynamicRegistrationEnabled: false,
+    cimd: {
+      ...(document['registration']['cimd'] as Record<string, unknown>),
+      deniedDomains: ['bad.example'],
+    },
+  };
+  document['signIn'] = {
+    ...document['signIn'],
+    methods: ['passkey'],
+    mfa: 'required',
+    passkeyFirst: true,
+    stepUp: { freshSignInSeconds: 60 },
+  };
   document['admin'] = { ...document['admin'], twoAdminMandatoryOperations: ['keys.rotate'] };
   return {
     version: 7,
@@ -529,6 +544,21 @@ export const RESERVED_OPERATIONS: readonly ReservedOperation[] = Object.freeze([
         'credential-path',
       ]),
       policyCase('lets anyone sign up', { accounts: { allowSignUp: true } }, ['credential-path']),
+      // #696 registered the sign-in policy.
+      policyCase('lowers the MFA policy', { signIn: { mfa: 'optional' } }, ['credential-path']),
+      policyCase(
+        'allows another sign-in method',
+        { signIn: { methods: ['passkey', 'password'] } },
+        ['credential-path']
+      ),
+      policyCase('switches passkey-first off', { signIn: { passkeyFirst: false } }, [
+        'credential-path',
+      ]),
+      policyCase(
+        'lengthens the step-up window',
+        { signIn: { stepUp: { freshSignInSeconds: 600 } } },
+        ['credential-path']
+      ),
       policyCase('lengthens the new-factor window', { accounts: { newFactorWindowDays: 30 } }, [
         'credential-path',
       ]),
@@ -567,6 +597,16 @@ export const RESERVED_OPERATIONS: readonly ReservedOperation[] = Object.freeze([
       policyCase(
         'widens the scopes dynamic registration allows',
         { registration: { dynamicRegistrationAllowedScopes: ['openid', 'offline_access'] } },
+        ['token-content']
+      ),
+      policyCase(
+        'switches dynamic registration on',
+        { registration: { dynamicRegistrationEnabled: true } },
+        ['token-content']
+      ),
+      policyCase(
+        'takes a host off the CIMD denylist',
+        { registration: { cimd: { deniedDomains: [] } } },
         ['token-content']
       ),
       policyCase('changes the mail transport', { mail: { provider: 'resend' } }, [

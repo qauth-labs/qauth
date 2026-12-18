@@ -10,6 +10,14 @@ import { isOperatorVerified, normalizeEmail } from '@qauth-labs/shared-validatio
 import type { FastifyInstance } from 'fastify';
 
 import { verifyAgainstDecoyHash } from './decoy-hash';
+import { secondFactorRequiredOf } from './mfa-policy';
+
+/**
+ * The client the realm's MFA policy is read for on these password-only routes
+ * (#696): a URN, which no registered or CIMD client's id can be, so no
+ * client's own policy applies, and the realm's alone decides.
+ */
+const PASSWORD_ROUTES_CLIENT_ID = 'urn:qauth:password-routes';
 
 /**
  * Credential row type, derived from the decorated repository so this app-scope
@@ -39,6 +47,9 @@ type UserCredential = NonNullable<
  * - a right password of an account that holds a passkey (#651) → a generic
  *   invalid result naming no account: the downgrade rule asks for the
  *   passkey, which these routes cannot
+ * - a right password of an account the realm's MFA policy asks a second
+ *   factor of (`signIn.mfa`, #696) → the same: these routes cannot ask for
+ *   one, so the policy cannot be passed by signing in here instead
  * - a password the failure ladder's hard action disabled
  *   (`user_credentials.disabled_at`, #615) → the same decoy and a generic
  *   invalid result, but only while the hard action is armed; while it is not,
@@ -148,6 +159,33 @@ export async function verifyPasswordCredential(
       );
       return { status: 'invalid' };
     }
+  }
+
+  // The realm's MFA policy (#696; ADR-020 §2 B), as the engine reads it on
+  // every round: an account it asks a second factor of may not sign in where
+  // none can be asked, as an account that holds one may not. Refused as a
+  // wrong password, for the same reasons. A policy that cannot be read
+  // refuses too (fail closed), still as a wrong password: never a 500 here.
+  let secondFactorRequired: boolean;
+  try {
+    secondFactorRequired = await secondFactorRequiredOf(fastify, {
+      realmId: params.realmId,
+      userId: credential.userId,
+      clientId: PASSWORD_ROUTES_CLIENT_ID,
+    });
+  } catch (error) {
+    fastify.log.error(
+      { err: error, credentialId: credential.id },
+      'a password login was refused: the MFA policy could not be read'
+    );
+    return { status: 'invalid' };
+  }
+  if (secondFactorRequired) {
+    fastify.log.info(
+      { credentialId: credential.id },
+      "a password login was refused: the realm's MFA policy asks a second factor of the account"
+    );
+    return { status: 'invalid' };
   }
 
   const provider = fastify.providerRegistry.resolve(PASSWORD_PROVIDER_TYPE);

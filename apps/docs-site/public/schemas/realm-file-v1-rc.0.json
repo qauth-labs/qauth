@@ -27,7 +27,7 @@
     "policies": {
       "title": "QAuth realm policies",
       "description": "The realm's policies, in the shape of the policies of the admin API's realm representation, without the <name>Set flag of a secret field: groups of camelCase fields, each matched by its path. A field left out takes its default.",
-      "x-qauth-schema-version": "1-rc.3",
+      "x-qauth-schema-version": "1-rc.4",
       "type": "object",
       "properties": {
         "tokens": {
@@ -223,6 +223,123 @@
           },
           "additionalProperties": false
         },
+        "signIn": {
+          "default": {},
+          "type": "object",
+          "properties": {
+            "methods": {
+              "default": [
+                "password",
+                "passkey",
+                "wallet",
+                "upstream"
+              ],
+              "minItems": 1,
+              "maxItems": 4,
+              "type": "array",
+              "items": {
+                "type": "string",
+                "enum": [
+                  "password",
+                  "passkey",
+                  "wallet",
+                  "upstream"
+                ],
+                "not": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z][A-Za-z0-9+.-]*://[^/?#\\s]*@"
+                }
+              },
+              "description": "The sign-in methods the realm allows, at least one of password, passkey, wallet and upstream; it is stored, and the sign-in engine does not read it yet, so every method the deployment switches on is still offered.",
+              "uniqueItems": true,
+              "x-qauth-policy": {
+                "docs": "https://docs.qauth.dev/reference/realm-policies/#signin",
+                "seedEnv": null,
+                "direction": "subset-is-stricter",
+                "securityWhen": "loosening",
+                "effects": [
+                  "credential-path"
+                ],
+                "secret": false,
+                "environmentBound": false
+              }
+            },
+            "mfa": {
+              "default": "off",
+              "type": "string",
+              "enum": [
+                "off",
+                "optional",
+                "required",
+                "required_for_admins"
+              ],
+              "description": "Whether a sign-in must prove a second factor after the first: off, optional (the person may add one), required, or required of realm admins only; the sign-in engine reads it every round, and `/auth/login` and `/ui/login` refuse the password of an account it asks one of.",
+              "x-qauth-policy": {
+                "docs": "https://docs.qauth.dev/reference/realm-policies/#signin",
+                "seedEnv": null,
+                "direction": "ordered",
+                "order": [
+                  "off",
+                  "optional",
+                  "required_for_admins",
+                  "required"
+                ],
+                "securityWhen": "loosening",
+                "effects": [
+                  "credential-path"
+                ],
+                "secret": false,
+                "environmentBound": false
+              },
+              "not": {
+                "type": "string",
+                "pattern": "^[A-Za-z][A-Za-z0-9+.-]*://[^/?#\\s]*@"
+              }
+            },
+            "passkeyFirst": {
+              "default": true,
+              "type": "boolean",
+              "description": "Whether the hosted sign-in asks for a passkey first, with the password beside it, while passkeys are on; it is stored, and the sign-in engine does not read it yet, so it always asks for a passkey first.",
+              "x-qauth-policy": {
+                "docs": "https://docs.qauth.dev/reference/realm-policies/#signin",
+                "seedEnv": null,
+                "direction": "true-is-stricter",
+                "securityWhen": "loosening",
+                "effects": [
+                  "credential-path"
+                ],
+                "secret": false,
+                "environmentBound": false
+              }
+            },
+            "stepUp": {
+              "default": {},
+              "type": "object",
+              "properties": {
+                "freshSignInSeconds": {
+                  "default": 120,
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 3600,
+                  "description": "How many seconds, 0 to 3600, a sign-in counts as fresh when a dangerous scope or `prompt=login` asks for one; it is stored, and the server does not read it yet, so a sign-in counts as fresh for 120 seconds.",
+                  "x-qauth-policy": {
+                    "docs": "https://docs.qauth.dev/reference/realm-policies/#signin",
+                    "seedEnv": null,
+                    "direction": "lower-is-stricter",
+                    "securityWhen": "loosening",
+                    "effects": [
+                      "credential-path"
+                    ],
+                    "secret": false,
+                    "environmentBound": false
+                  }
+                }
+              },
+              "additionalProperties": false
+            }
+          },
+          "additionalProperties": false
+        },
         "password": {
           "default": {},
           "type": "object",
@@ -320,8 +437,8 @@
               "default": 5,
               "type": "integer",
               "minimum": 1,
-              "maximum": 9007199254740991,
-              "description": "How many failed sign-ins within the window lock an identifier out.",
+              "maximum": 100,
+              "description": "How many failed sign-ins within the window lock an identifier out, at most 100 (the floor).",
               "x-qauth-policy": {
                 "docs": "https://docs.qauth.dev/reference/realm-policies/#bruteforce",
                 "seedEnv": "FAILED_LOGIN_MAX_ATTEMPTS",
@@ -337,9 +454,9 @@
             "windowSeconds": {
               "default": 900,
               "type": "integer",
-              "minimum": 1,
+              "minimum": 60,
               "maximum": 86400,
-              "description": "The window, in seconds, over which failed sign-ins are counted, at most 86400 (a day).",
+              "description": "The window, in seconds, over which failed sign-ins are counted, from 60 (the floor) to 86400 (a day).",
               "x-qauth-policy": {
                 "docs": "https://docs.qauth.dev/reference/realm-policies/#bruteforce",
                 "seedEnv": "FAILED_LOGIN_WINDOW",
@@ -355,9 +472,9 @@
             "lockoutSeconds": {
               "default": 900,
               "type": "integer",
-              "minimum": 1,
+              "minimum": 60,
               "maximum": 86400,
-              "description": "How long, in seconds, a locked-out identifier is refused before any password check, at most 86400 (a day).",
+              "description": "How long, in seconds, a locked-out identifier is refused before any password check, from 60 (the floor) to 86400 (a day).",
               "x-qauth-policy": {
                 "docs": "https://docs.qauth.dev/reference/realm-policies/#bruteforce",
                 "seedEnv": "FAILED_LOGIN_LOCKOUT_DURATION",
@@ -473,6 +590,22 @@
           "default": {},
           "type": "object",
           "properties": {
+            "dynamicRegistrationEnabled": {
+              "default": true,
+              "type": "boolean",
+              "description": "Whether a client may register itself at `POST /oauth/register` (RFC 7591 dynamic client registration); off, the endpoint refuses every registration and discovery no longer names it.",
+              "x-qauth-policy": {
+                "docs": "https://docs.qauth.dev/reference/realm-policies/#registration",
+                "seedEnv": null,
+                "direction": "false-is-stricter",
+                "securityWhen": "loosening",
+                "effects": [
+                  "token-content"
+                ],
+                "secret": false,
+                "environmentBound": false
+              }
+            },
             "dynamicRegistrationAllowedScopes": {
               "default": [
                 "openid",
@@ -572,6 +705,33 @@
                     "docs": "https://docs.qauth.dev/reference/realm-policies/#registration",
                     "seedEnv": "CIMD_TRUSTED_DOMAINS",
                     "direction": "subset-is-stricter",
+                    "securityWhen": "loosening",
+                    "effects": [
+                      "token-content"
+                    ],
+                    "secret": false,
+                    "environmentBound": true
+                  }
+                },
+                "deniedDomains": {
+                  "default": [],
+                  "maxItems": 100,
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "maxLength": 253,
+                    "pattern": "^(?:\\*\\.)?(?:[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?\\.)+(?![0-9]+$)[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?$",
+                    "not": {
+                      "type": "string",
+                      "pattern": "^[A-Za-z][A-Za-z0-9+.-]*://[^/?#\\s]*@"
+                    }
+                  },
+                  "description": "The hosts a metadata-document client_id may never have, whatever the trust policy and the allowlist say, stored in lower case; an entry `*.example.com` denies every subdomain of `example.com` but not `example.com` itself.",
+                  "uniqueItems": true,
+                  "x-qauth-policy": {
+                    "docs": "https://docs.qauth.dev/reference/realm-policies/#registration",
+                    "seedEnv": null,
+                    "direction": "superset-is-stricter",
                     "securityWhen": "loosening",
                     "effects": [
                       "token-content"

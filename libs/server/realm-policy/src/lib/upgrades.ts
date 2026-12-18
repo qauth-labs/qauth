@@ -1,6 +1,9 @@
 import {
+  MAX_FAILED_LOGIN_ATTEMPTS,
   MAX_FAILED_LOGIN_LOCKOUT_SECONDS,
   MAX_FAILED_LOGIN_WINDOW_SECONDS,
+  MIN_FAILED_LOGIN_LOCKOUT_SECONDS,
+  MIN_FAILED_LOGIN_WINDOW_SECONDS,
 } from '@qauth-labs/server-config';
 
 import { PolicyDefinitionError } from './field';
@@ -131,6 +134,40 @@ export const WORKLOAD_ISSUER_ENTRIES_UPGRADE: PolicySchemaUpgrade = Object.freez
 });
 
 /**
+ * The brute-force floor 1-rc.4 sets, field by field: the strict end a stored
+ * value is raised or lowered to. Higher is stricter for the window and the
+ * lockout, lower for the attempts.
+ */
+const BRUTE_FORCE_FLOOR: readonly (readonly [string, 'at-least' | 'at-most', number])[] = [
+  ['maxAttempts', 'at-most', MAX_FAILED_LOGIN_ATTEMPTS],
+  ['windowSeconds', 'at-least', MIN_FAILED_LOGIN_WINDOW_SECONDS],
+  ['lockoutSeconds', 'at-least', MIN_FAILED_LOGIN_LOCKOUT_SECONDS],
+];
+
+/**
+ * 1-rc.3 to 1-rc.4 (#696): the brute-force floor of ADR-020 §3. At most 100
+ * attempts, a window and a lockout of at least 60 seconds. A stored value
+ * past the floor reads as the floor, which is stricter: fewer attempts, a
+ * longer window, a longer lockout. A previous release's node reads the result
+ * as it reads any stricter value, so the change may roll. Any other value is
+ * left as it is, so one the schema refuses is still refused.
+ */
+export const BRUTE_FORCE_FLOOR_UPGRADE: PolicySchemaUpgrade = Object.freeze({
+  from: '1-rc.3',
+  to: '1-rc.4',
+  upgrade(document: Record<string, unknown>): Record<string, unknown> {
+    const group = document['bruteForce'];
+    if (!isPlainObject(group)) return document;
+    for (const [name, side, floor] of BRUTE_FORCE_FLOOR) {
+      const value = group[name];
+      if (typeof value !== 'number' || !Number.isFinite(value)) continue;
+      if (side === 'at-least' ? value < floor : value > floor) group[name] = floor;
+    }
+    return document;
+  },
+});
+
+/**
  * The upgrades of QAuth's realm policy registry, one per version change,
  * oldest first, from {@link FIRST_REALM_POLICY_SCHEMA_VERSION}. The release
  * that changes `REALM_POLICY_SCHEMA_VERSION` appends its upgrade here, and the
@@ -140,6 +177,7 @@ export const REALM_POLICY_UPGRADES: readonly PolicySchemaUpgrade[] = Object.free
   BRUTE_FORCE_BOUND_UPGRADE,
   CEREMONY_APP_ERROR_PAGE_FILL_UPGRADE,
   WORKLOAD_ISSUER_ENTRIES_UPGRADE,
+  BRUTE_FORCE_FLOOR_UPGRADE,
 ]);
 
 /**

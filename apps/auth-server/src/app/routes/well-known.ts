@@ -10,7 +10,7 @@ import { env } from '../../config/env';
 import { listEnabledExperimental } from '../../config/experimental-features';
 import { JWKS_CACHE_CONTROL } from '../constants';
 import { accountPoliciesOf } from '../helpers/account-policies';
-import { cimdPolicyOf } from '../helpers/cimd-policy';
+import { cimdPolicyOf, dynamicRegistrationEnabledOf } from '../helpers/cimd-policy';
 import {
   buildAuthorizationServerMetadata,
   buildOpenIdConfiguration,
@@ -71,7 +71,8 @@ export default async function (fastify: FastifyInstance) {
    * The input of a realm's discovery documents (#494). The realm decides the
    * issuer, on which every endpoint URL is built (#490), the ID-token
    * signing algorithms, from its published keys (#491), and whether it
-   * accepts CIMD clients, from its policies (#534). The rest are deployment
+   * accepts CIMD clients and dynamic registrations, from its policies (#534,
+   * #696). The rest are deployment
    * switches, the same for every realm: `ID_JAG_ENABLED`, `DPOP_ENABLED`,
    * `HYBRID_SIGNING_ENABLED` and the experimental items.
    */
@@ -84,6 +85,9 @@ export default async function (fastify: FastifyInstance) {
     // here within the resolver's cache time, and a client that cached the
     // document within its own.
     clientIdMetadataDocumentSupported: cimdPolicyOf(fastify, realm).enabled,
+    // RFC 7591 (#696): the registration endpoint, while the realm takes
+    // dynamic registrations, read off the resolver's row as CIMD is.
+    dynamicRegistrationEnabled: dynamicRegistrationEnabledOf(fastify, realm),
     // ADR-011 §4: gates the jwt-bearer grant type and the ID-JAG grant profile.
     // Both are advertised only while the flag is on AND the issuer allowlist is
     // not empty. With an empty list the token endpoint rejects every assertion,

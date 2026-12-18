@@ -1,11 +1,12 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 
-import { MisdirectedRequestError } from '@qauth-labs/shared-errors';
+import { ForbiddenError, MisdirectedRequestError } from '@qauth-labs/shared-errors';
 import type { FastifyInstance } from 'fastify';
 import { ZodTypeProvider } from 'fastify-type-provider-zod';
 
 import { env } from '../../../config/env';
 import { assertRegistrableBackchannelLogoutDestination } from '../../helpers/backchannel-logout-destination';
+import { dynamicRegistrationEnabledOf } from '../../helpers/cimd-policy';
 import { assertDeveloperClientLimit } from '../../helpers/developer-client-limit';
 import {
   registrationSchemaError,
@@ -47,7 +48,7 @@ export default async function (fastify: FastifyInstance) {
     {
       schema: {
         description:
-          "OAuth 2.0 Dynamic Client Registration (RFC 7591). Open-mode — no initial_access_token required. Scope requests are capped to the realm's dynamic_registration_allowed_scopes list, which never holds a scope in QAuth's reserved qauth: namespace. A registration with a developer's access token makes the developer the client's owner; an agent client (is_agent: true) so registered needs an owner whose account is verified, its primary identity proved, and is otherwise refused with 403 access_denied.",
+          "OAuth 2.0 Dynamic Client Registration (RFC 7591). Open-mode — no initial_access_token required — while the realm takes dynamic registrations: one that switched them off (registration.dynamicRegistrationEnabled) refuses every registration with 403 access_denied, and its discovery documents leave registration_endpoint out. Scope requests are capped to the realm's dynamic_registration_allowed_scopes list, which never holds a scope in QAuth's reserved qauth: namespace. A registration with a developer's access token makes the developer the client's owner; an agent client (is_agent: true) so registered needs an owner whose account is verified, its primary identity proved, and is otherwise refused with 403 access_denied.",
         tags: ['OAuth', 'Registration'],
         'x-qauth-stability': 'stable',
         'x-qauth-errors': [400, 401, 403],
@@ -99,6 +100,13 @@ export default async function (fastify: FastifyInstance) {
       const current = await fastify.repositories.realms.findById(realm.id);
       if (!current) {
         throw new MisdirectedRequestError({ reason: 'realm_deleted', realmId: realm.id });
+      }
+      // The realm's switch (ADR-020 §3, #696): a realm that takes no dynamic
+      // registrations refuses every one, before anything else is checked or
+      // hashed. Read from the row just loaded, so a realm an admin closed
+      // refuses at once, on every node.
+      if (!dynamicRegistrationEnabledOf(fastify, current)) {
+        throw new ForbiddenError('Dynamic client registration is switched off in this realm');
       }
       const allowedScopes = dynamicRegistrationScopesOf(fastify.policyStore, current);
 

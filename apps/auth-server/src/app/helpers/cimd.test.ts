@@ -41,6 +41,7 @@ const POLICY: { -readonly [K in keyof CimdPolicy]: CimdPolicy[K] } = {
   enabled: true,
   trustPolicy: 'accept-any-https',
   trustedDomains: [],
+  deniedDomains: [],
 };
 
 function validDoc(overrides: Record<string, unknown> = {}) {
@@ -84,6 +85,7 @@ beforeEach(() => {
   POLICY.enabled = true;
   POLICY.trustPolicy = 'accept-any-https';
   POLICY.trustedDomains = [];
+  POLICY.deniedDomains = [];
 });
 
 describe('isCimdClientId', () => {
@@ -313,6 +315,50 @@ describe('fetchAndValidateCimdDocument', () => {
     expect(doc.client_id).toBe(CLIENT_ID);
   });
 
+  it('refuses a host on the denylist whatever the trust policy, before any fetch (#696)', async () => {
+    const fastify = fastifyStub();
+    egressGet.mockResolvedValue(ok(validDoc()));
+
+    for (const deniedDomains of [['app.example.com'], ['*.example.com'], ['APP.example.com']]) {
+      for (const trust of [
+        { trustPolicy: 'accept-any-https', trustedDomains: [] },
+        { trustPolicy: 'allowlist', trustedDomains: ['app.example.com'] },
+      ] as const) {
+        await expect(
+          fetchAndValidateCimdDocument(fastify, CLIENT_ID, {
+            enabled: true,
+            ...trust,
+            trustedDomains: [...trust.trustedDomains],
+            deniedDomains: deniedDomains.map((entry) => entry.toLowerCase()),
+          }),
+          JSON.stringify({ deniedDomains, trust })
+        ).rejects.toMatchObject({ errorDescription: 'client_id host is on the CIMD denylist' });
+      }
+    }
+    expect(egressGet).not.toHaveBeenCalled();
+
+    // The host's fully qualified spelling, with its root dot, is the same host.
+    for (const deniedDomains of [['app.example.com'], ['*.example.com']]) {
+      await expect(
+        fetchAndValidateCimdDocument(fastify, 'https://app.example.com./client.json', {
+          ...POLICY,
+          deniedDomains,
+        }),
+        JSON.stringify(deniedDomains)
+      ).rejects.toMatchObject({ errorDescription: 'client_id host is on the CIMD denylist' });
+    }
+    expect(egressGet).not.toHaveBeenCalled();
+
+    // A sibling or a parent of a denied host is not denied.
+    for (const deniedDomains of [['other.example.com'], ['*.app.example.com']]) {
+      const doc = await fetchAndValidateCimdDocument(fastify, CLIENT_ID, {
+        ...POLICY,
+        deniedDomains,
+      });
+      expect(doc.client_id).toBe(CLIENT_ID);
+    }
+  });
+
   it('trusts no host under the allowlist policy with no domains (#534)', async () => {
     const fastify = fastifyStub();
     egressGet.mockResolvedValue(ok(validDoc()));
@@ -322,6 +368,7 @@ describe('fetchAndValidateCimdDocument', () => {
         enabled: true,
         trustPolicy: 'allowlist',
         trustedDomains: [],
+        deniedDomains: [],
       })
     ).rejects.toMatchObject({
       errorDescription: 'client_id host is not in the CIMD trust allowlist',
@@ -335,9 +382,12 @@ describe('fetchAndValidateCimdDocument', () => {
   it.each([
     [
       'an allowlist with no domains',
-      { enabled: true, trustPolicy: 'allowlist', trustedDomains: [] },
+      { enabled: true, trustPolicy: 'allowlist', trustedDomains: [], deniedDomains: [] },
     ],
-    ['CIMD switched off', { enabled: false, trustPolicy: 'accept-any-https', trustedDomains: [] }],
+    [
+      'CIMD switched off',
+      { enabled: false, trustPolicy: 'accept-any-https', trustedDomains: [], deniedDomains: [] },
+    ],
   ] as const)(
     'refuses a document another realm cached, for a realm with %s (#534)',
     async (_label, other) => {
@@ -351,6 +401,7 @@ describe('fetchAndValidateCimdDocument', () => {
         fetchAndValidateCimdDocument(fastify, CLIENT_ID, {
           ...other,
           trustedDomains: [...other.trustedDomains],
+          deniedDomains: [],
         })
       ).rejects.toBeInstanceOf(InvalidClientError);
       // Refused before the cache was read, and with no second fetch.

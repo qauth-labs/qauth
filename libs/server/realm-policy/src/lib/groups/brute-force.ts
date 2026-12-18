@@ -1,6 +1,9 @@
 import {
+  MAX_FAILED_LOGIN_ATTEMPTS,
   MAX_FAILED_LOGIN_LOCKOUT_SECONDS,
   MAX_FAILED_LOGIN_WINDOW_SECONDS,
+  MIN_FAILED_LOGIN_LOCKOUT_SECONDS,
+  MIN_FAILED_LOGIN_WINDOW_SECONDS,
 } from '@qauth-labs/server-config';
 import { z } from 'zod';
 
@@ -15,9 +18,15 @@ const link = groupDocsLink('bruteForce');
  *
  * Each loosening is "loosening the brute-force policy" (ADR-019 Decision 7,
  * `credential-path`): switching it off, allowing more attempts, counting them
- * over a shorter window or locking out for less time. The floors these
- * values may not go below arrive with the human-accounts work, as new fields
- * in version 1.
+ * over a shorter window or locking out for less time.
+ *
+ * A floor keeps the thresholds safe (ADR-020 §3, schema version 1-rc.4,
+ * #696): at most 100 attempts (NIST SP 800-63B-4 §3.2.2's bound, where the
+ * sign-in engine's ladder disables a password), and a window and a lockout
+ * of at least a minute each. A realm that stored a looser value under 1-rc.3
+ * reads the floor, which is stricter (`upgrades.ts`). Under the thresholds the
+ * engine's ladder runs whatever they say: an increasing delay from the fifth
+ * failure, and no permanent lockout (ADR-017 Decision 7).
  *
  * The window and the lockout are at most a day (schema version 1-rc.1,
  * #517): anyone who knows an identifier can start its lockout, so a longer
@@ -39,7 +48,7 @@ export const BRUTE_FORCE_POLICY_GROUP = {
       link,
     },
   }),
-  maxAttempts: policyField(z.number().int().min(1), {
+  maxAttempts: policyField(z.number().int().min(1).max(MAX_FAILED_LOGIN_ATTEMPTS), {
     seedEnv: 'FAILED_LOGIN_MAX_ATTEMPTS',
     default: 5,
     direction: 'lower-is-stricter',
@@ -48,36 +57,43 @@ export const BRUTE_FORCE_POLICY_GROUP = {
     secret: false,
     environmentBound: false,
     doc: {
-      summary: 'How many failed sign-ins within the window lock an identifier out.',
-      link,
-    },
-  }),
-  windowSeconds: policyField(z.number().int().min(1).max(MAX_FAILED_LOGIN_WINDOW_SECONDS), {
-    seedEnv: 'FAILED_LOGIN_WINDOW',
-    default: 900,
-    direction: 'higher-is-stricter',
-    securityWhen: 'loosening',
-    effects: ['credential-path'],
-    secret: false,
-    environmentBound: false,
-    doc: {
       summary:
-        'The window, in seconds, over which failed sign-ins are counted, at most 86400 (a day).',
+        'How many failed sign-ins within the window lock an identifier out, at most 100 (the floor).',
       link,
     },
   }),
-  lockoutSeconds: policyField(z.number().int().min(1).max(MAX_FAILED_LOGIN_LOCKOUT_SECONDS), {
-    seedEnv: 'FAILED_LOGIN_LOCKOUT_DURATION',
-    default: 900,
-    direction: 'higher-is-stricter',
-    securityWhen: 'loosening',
-    effects: ['credential-path'],
-    secret: false,
-    environmentBound: false,
-    doc: {
-      summary:
-        'How long, in seconds, a locked-out identifier is refused before any password check, at most 86400 (a day).',
-      link,
-    },
-  }),
+  windowSeconds: policyField(
+    z.number().int().min(MIN_FAILED_LOGIN_WINDOW_SECONDS).max(MAX_FAILED_LOGIN_WINDOW_SECONDS),
+    {
+      seedEnv: 'FAILED_LOGIN_WINDOW',
+      default: 900,
+      direction: 'higher-is-stricter',
+      securityWhen: 'loosening',
+      effects: ['credential-path'],
+      secret: false,
+      environmentBound: false,
+      doc: {
+        summary:
+          'The window, in seconds, over which failed sign-ins are counted, from 60 (the floor) to 86400 (a day).',
+        link,
+      },
+    }
+  ),
+  lockoutSeconds: policyField(
+    z.number().int().min(MIN_FAILED_LOGIN_LOCKOUT_SECONDS).max(MAX_FAILED_LOGIN_LOCKOUT_SECONDS),
+    {
+      seedEnv: 'FAILED_LOGIN_LOCKOUT_DURATION',
+      default: 900,
+      direction: 'higher-is-stricter',
+      securityWhen: 'loosening',
+      effects: ['credential-path'],
+      secret: false,
+      environmentBound: false,
+      doc: {
+        summary:
+          'How long, in seconds, a locked-out identifier is refused before any password check, from 60 (the floor) to 86400 (a day).',
+        link,
+      },
+    }
+  ),
 } as const;

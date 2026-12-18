@@ -7,6 +7,11 @@ import { MAX_FAILED_LOGIN_LOCKOUT_SECONDS } from '@qauth-labs/server-config';
 import type { FastifyRequest } from 'fastify';
 import { describe, expect, it, vi } from 'vitest';
 
+// The deployment's bot challenge provider, which the representation shows.
+vi.mock('../../../config/env', () => ({
+  env: { NODE_ENV: 'test', BOT_CHALLENGE_PROVIDER: 'pow' },
+}));
+
 import { classifyRequest, OPERATION_REGISTRY } from '../../helpers/admin-operations';
 import { ADMIN_SCOPES } from '../../helpers/admin-scopes';
 import { UnprocessableContentError } from '../../helpers/api-request-errors';
@@ -445,6 +450,9 @@ describe('the realm representation (#517)', () => {
     isOperator: false,
     sandboxOfRealmId: null,
     issuer: 'https://example.com',
+    webauthnRpId: null,
+    // Its first passkey locked the RP ID (#696).
+    webauthnRpIdLockedAt: Date.parse('2026-11-01T12:00:00.000Z'),
     createdAt: new Date('2026-11-01T10:00:00.000Z'),
     updatedAt: new Date('2026-11-02T10:00:00.000Z'),
   };
@@ -496,6 +504,14 @@ describe('the realm representation (#517)', () => {
         { host: 'example.com', kind: 'primary' },
         { host: 'api.example.com', kind: 'endpoint' },
       ],
+      // Read-only facts the sign-in screens show (#696): the RP ID, the
+      // issuer's host here, and the deployment's bot challenge provider.
+      passkeyRelyingParty: {
+        domain: 'example.com',
+        lockedAt: '2026-11-01T12:00:00.000Z',
+        userVerification: 'required',
+      },
+      botChallenge: { provider: 'pow', hostedName: null },
       policySchemaVersion: REALM_POLICY_SCHEMA_VERSION,
     });
     const smtp = (body.policies as { mail: { smtp: Record<string, unknown> } }).mail.smtp;
@@ -520,6 +536,8 @@ describe('the realm representation (#517)', () => {
       hosts: [{ host: 'example.com', kind: 'primary' }],
       sandboxOf: null,
       sandbox: null,
+      passkeyRelyingParty: { domain: 'example.com', lockedAt: null, userVerification: 'required' },
+      botChallenge: { provider: 'pow', hostedName: null },
       policySchemaVersion: REALM_POLICY_SCHEMA_VERSION,
       policies,
     });

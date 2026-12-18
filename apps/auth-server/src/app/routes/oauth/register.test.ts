@@ -100,6 +100,7 @@ function egressRefusal(): EgressError {
 function createFastifyStub(
   realmOverrides: Partial<{
     dynamicRegistrationAllowedScopes: string[];
+    dynamicRegistrationEnabled: boolean;
   }> = {}
 ) {
   const ctx: TestContext = {};
@@ -172,7 +173,12 @@ function createFastifyStub(
     // A realm with no policies yet is capped with its fill's list (#516).
     policyStore: {
       ofRealm: vi.fn(() => ({
-        policies: { registration: { dynamicRegistrationAllowedScopes: ['openid', 'profile'] } },
+        policies: {
+          registration: {
+            dynamicRegistrationEnabled: realmOverrides.dynamicRegistrationEnabled ?? true,
+            dynamicRegistrationAllowedScopes: ['openid', 'profile'],
+          },
+        },
       })),
     },
     log: {
@@ -283,6 +289,32 @@ describe('POST /oauth/register — Dynamic Client Registration (RFC 7591)', () =
     expect(typeof result.client_secret).toBe('string');
     expect((result.client_secret as string).length).toBeGreaterThanOrEqual(32);
     expect(result.client_secret_expires_at).toBe(0);
+  });
+
+  it('refuses every registration, before it hashes or stores anything, in a realm that switched it off (#696)', async () => {
+    const { fastify, ctx, state } = createFastifyStub({ dynamicRegistrationEnabled: false });
+    await registerRoute(fastify);
+    const { reply } = createReply();
+
+    await expect(
+      ctx.handler!(
+        {
+          body: {
+            redirect_uris: ['https://app.example/cb'],
+            grant_types: ['authorization_code'],
+            response_types: ['code'],
+            token_endpoint_auth_method: 'client_secret_basic',
+          },
+          ip: '127.0.0.1',
+          headers: {},
+        },
+        reply
+      )
+    ).rejects.toMatchObject({ statusCode: 403 });
+    expect(state.createdClients).toHaveLength(0);
+    expect(fastify.passwordHasher.hashPassword).not.toHaveBeenCalled();
+    // Read from the row the route loaded, not the resolver's.
+    expect(fastify.repositories.realms.findById).toHaveBeenCalled();
   });
 
   it('caps scopes outside the realm allowlist instead of rejecting (RFC 7591 §2)', async () => {

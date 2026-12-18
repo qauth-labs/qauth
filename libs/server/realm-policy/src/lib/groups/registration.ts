@@ -34,13 +34,33 @@ const TRUSTED_DOMAIN_PATTERN = new RegExp(`^(?:\\*\\.)?(?:${LABEL}\\.)+(?![0-9]+
  * Documents (CIMD).
  *
  * Each loosening changes who can receive a token (ADR-019 Decision 7,
- * `token-content`): a scope added to what a dynamically registered client may
- * hold, CIMD switched on, the trust policy widened to any HTTPS host, or a
- * domain added to the allowlist. The trusted domains name hosts of the
- * realm's environment, so a sandbox promotion leaves them out unless they are
+ * `token-content`): dynamic registration switched on, a scope added to what a
+ * dynamically registered client may hold, CIMD switched on, the trust policy
+ * widened to any HTTPS host, a domain added to the allowlist or taken off the
+ * denylist. The trusted and the denied domains name hosts of the realm's
+ * environment, so a sandbox promotion leaves them out unless they are
  * selected.
+ *
+ * The dynamic registration switch and the denylist came with the
+ * self-registration screen (ADR-020 §3, #696), as new fields of version 1
+ * with defaults that change nothing: registration stays open, and no host is
+ * denied. No environment key seeds them.
  */
 export const REGISTRATION_POLICY_GROUP = {
+  dynamicRegistrationEnabled: policyField(z.boolean(), {
+    seedEnv: null,
+    default: true,
+    direction: 'false-is-stricter',
+    securityWhen: 'loosening',
+    effects: ['token-content'],
+    secret: false,
+    environmentBound: false,
+    doc: {
+      summary:
+        'Whether a client may register itself at `POST /oauth/register` (RFC 7591 dynamic client registration); off, the endpoint refuses every registration and discovery no longer names it.',
+      link,
+    },
+  }),
   dynamicRegistrationAllowedScopes: policyField(
     z.array(z.string().max(255).regex(OPEN_SCOPE_PATTERN)).max(100),
     {
@@ -100,6 +120,23 @@ export const REGISTRATION_POLICY_GROUP = {
         doc: {
           summary:
             'The hosts the allowlist policy accepts, stored in lower case; an entry `*.example.com` accepts every subdomain of `example.com` but not `example.com` itself.',
+          link,
+        },
+      }
+    ),
+    deniedDomains: policyField(
+      z.array(z.string().max(253).toLowerCase().regex(TRUSTED_DOMAIN_PATTERN)).max(100),
+      {
+        seedEnv: null,
+        default: [],
+        direction: 'superset-is-stricter',
+        securityWhen: 'loosening',
+        effects: ['token-content'],
+        secret: false,
+        environmentBound: true,
+        doc: {
+          summary:
+            'The hosts a metadata-document client_id may never have, whatever the trust policy and the allowlist say, stored in lower case; an entry `*.example.com` denies every subdomain of `example.com` but not `example.com` itself.',
           link,
         },
       }

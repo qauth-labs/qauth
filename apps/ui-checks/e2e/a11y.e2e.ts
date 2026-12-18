@@ -781,6 +781,92 @@ test('admin-console, the realm settings screens’ reviews, dialog and errors', 
   }
 });
 
+// #696: the sign-in, brute-force, environment and self-registration screens, each review, dialog
+// and error an edit opens: the MFA policy raised and its diff; every sign-in method unticked and
+// its error; a lockout under the floor and its error; the environment ceiling loosened, its diff and
+// the step-up dialog over it; a denied domain that is no domain and its error. Nothing is saved,
+// so the fake realm is left as it was.
+const CONSOLE_SIGN_IN = consoleSettings('sign-in');
+const CONSOLE_BRUTE_FORCE = consoleSettings('brute-force');
+const CONSOLE_ENVIRONMENT = consoleSettings('environment');
+const CONSOLE_SELF_REGISTRATION = consoleSettings('self-registration');
+
+test('admin-console, the sign-in policy screens’ reviews, dialog and errors', async ({ page }) => {
+  test.skip(
+    CONSOLE_SIGN_IN === undefined ||
+      CONSOLE_BRUTE_FORCE === undefined ||
+      CONSOLE_ENVIRONMENT === undefined ||
+      CONSOLE_SELF_REGISTRATION === undefined,
+    'the admin console is not among the apps checked'
+  );
+  type Target = NonNullable<typeof CONSOLE_SIGN_IN>;
+  const diff = (loaded: Page) => loaded.getByRole('table', { name: 'The changes this save makes' });
+  const review = async (loaded: Page) => {
+    await loaded.getByRole('button', { name: 'Review the change' }).click();
+    await expect(diff(loaded)).toBeVisible();
+  };
+  const steps: ReadonlyArray<readonly [Target, (loaded: Page) => Promise<void>]> = [
+    [
+      CONSOLE_SIGN_IN as Target,
+      async (loaded) => {
+        await loaded
+          .getByRole('combobox', { name: 'MFA policy', exact: true })
+          .selectOption('required');
+        await review(loaded);
+      },
+    ],
+    [
+      CONSOLE_SIGN_IN as Target,
+      async (loaded) => {
+        // The setting's row: its label names both the row and the fieldset in it.
+        const methods = loaded.locator('[data-setting="signIn.methods"]');
+        for (const name of ['Password', 'Passkey', 'Wallet', 'Upstream provider']) {
+          await methods.getByRole('checkbox', { name, exact: true }).uncheck();
+        }
+        await expect(methods).toContainText('Choose at least one.');
+        await expect(loaded.getByRole('button', { name: 'Review the change' })).toBeDisabled();
+      },
+    ],
+    [
+      CONSOLE_BRUTE_FORCE as Target,
+      async (loaded) => {
+        await loaded.getByRole('spinbutton', { name: 'Lockout (seconds)', exact: true }).fill('59');
+        await expect(loaded.getByRole('button', { name: 'Review the change' })).toBeDisabled();
+      },
+    ],
+    ...(['diff', 'dialog'] as const).map(
+      (step) =>
+        [
+          CONSOLE_ENVIRONMENT as Target,
+          async (loaded: Page) => {
+            await loaded
+              .getByRole('combobox', { name: 'Environment ceiling', exact: true })
+              .selectOption('development');
+            await review(loaded);
+            if (step === 'dialog') {
+              await loaded.getByRole('button', { name: 'Save changes' }).click();
+              await expect(
+                loaded.getByRole('dialog', { name: 'Approve this change' })
+              ).toBeVisible();
+            }
+          },
+        ] as const
+    ),
+    [
+      CONSOLE_SELF_REGISTRATION as Target,
+      async (loaded) => {
+        await loaded
+          .getByRole('textbox', { name: 'Denied domains', exact: true })
+          .fill('not a domain');
+        await expect(loaded.getByRole('button', { name: 'Review the change' })).toBeDisabled();
+      },
+    ],
+  ];
+  for (const [target, prepare] of steps) {
+    await checkPage(page, target.url, { id: target.id, prepare });
+  }
+});
+
 // #695: the brand screen's logo section with a logo shown, uploaded through its file field: a PNG of
 // one pixel, which the fake admin API stores as it came. The upload goes to the tenant realm's brand
 // page (`?realm=`), so no other check of the brand page, which shows the operator realm, sees it. The

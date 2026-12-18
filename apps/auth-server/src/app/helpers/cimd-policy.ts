@@ -9,7 +9,8 @@ import type { RealmRow } from './request-realm';
  * A realm's Client ID Metadata Document policy (#534): the
  * `registration.cimd` group of its policies. Whether an HTTPS URL is
  * accepted as a `client_id` at all (`enabled`), and which hosts such a URL
- * may name (`trustPolicy`, and `trustedDomains` for the `allowlist` policy).
+ * may name (`trustPolicy`, and `trustedDomains` for the `allowlist` policy),
+ * and which it may never name, whatever the policy (`deniedDomains`, #696).
  */
 export type CimdPolicy = RealmPolicies['registration']['cimd'];
 
@@ -50,4 +51,21 @@ export function cimdPolicyOf(
   realm: RealmRow
 ): CimdPolicy {
   return sources.policyStore.ofRealm(realm).policies.registration.cimd;
+}
+
+/**
+ * Whether a realm takes dynamic client registrations (RFC 7591) at
+ * `/oauth/register` (`registration.dynamicRegistrationEnabled`, ADR-020 §3,
+ * #696), from the realm row the caller holds: no query. Discovery reads it
+ * off the resolver's row; the endpoint reads the row it loads from the
+ * database, so a realm an admin just closed refuses at once.
+ *
+ * @throws PolicyValidationError when the realm's stored policies are not a
+ *   valid policy document
+ */
+export function dynamicRegistrationEnabledOf(
+  sources: { readonly policyStore: Pick<RealmPolicyStoreOfRealms, 'ofRealm'> },
+  realm: RealmRow
+): boolean {
+  return sources.policyStore.ofRealm(realm).policies.registration.dynamicRegistrationEnabled;
 }

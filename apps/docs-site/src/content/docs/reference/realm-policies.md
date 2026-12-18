@@ -3,7 +3,7 @@ title: Realm policies
 description: Every realm policy field with its default, the environment key that seeds it, which way is stricter and when a change is a security operation, generated from the schema in libs/server/realm-policy.
 sidebar:
   order: 8
-lastVerified: '2026-11-18'
+lastVerified: '2026-12-18'
 ---
 
 <!-- Generated from libs/server/realm-policy by its tests. Do not edit by hand: change the schema and run `pnpm nx test docs-checks -- -u`. -->
@@ -39,7 +39,7 @@ is refused, and so is one that selects `smtp` or changes its host, port or TLS m
 the password again, or that names `localhost`, a non-public IP address or a cloud metadata address as
 its SMTP host when the operator's `SMTP_ALLOWED_HOSTS` does not list it (a metadata address never).
 
-Schema version: `1-rc.3`.
+Schema version: `1-rc.4`.
 
 ## How a change is classified
 
@@ -71,6 +71,8 @@ needs what its strictest change needs.
   schema upgrade drops (1-rc.2 drops a stored `null` of `ceremonyApp.errorPage`, once). 1-rc.3
   removes a stored `admin.workloadIssuers` entry that is an issuer URL alone: an entry names the
   issuer, audience and subject of a workload token and its service account, which a URL does not.
+  1-rc.4 raises a stored brute-force value past the floor to the floor: at most 100 attempts, a
+  window and a lockout of at least 60 seconds.
 - A field added within a schema version always has a default, so a stored document that predates
   it still parses.
 - **Secret** fields, such as the SMTP password, are write-only. Their value is never stored in the
@@ -109,6 +111,15 @@ needs what its strictest change needs.
 | `accounts.allowSignUp`            | `false` | `ALLOW_SIGN_UP`            | `false`       | `security` when loosened (`credential-path`), else `write` | Whether a person may create a new account through the hosted sign-in, from an unknown upstream identity (#639) or with `prompt=create` (#640, for a client whose `hosted_flows` name `register`), or through the legacy `POST /auth/register` (since 0.2.1; it answers 403 while this is off). |
 | `accounts.newFactorWindowDays`    | `7`     | `NEW_FACTOR_WINDOW_DAYS`   | not ordered   | `security` on any change (`credential-path`)               | How many days, 0 to 30, a passkey or authenticator app bound after a sign-in that proved only the password stays new: the password alone may remove it, and it does not count as the account's strongest factor for a reset or a change; 0 means no window.                                    |
 
+### `signIn`
+
+| Field                              | Default                                     | Seeded from | Stricter when                                                                  | Class                                                      | Description                                                                                                                                                                                                                                                                    |
+| ---------------------------------- | ------------------------------------------- | ----------- | ------------------------------------------------------------------------------ | ---------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `signIn.methods`                   | `password`, `passkey`, `wallet`, `upstream` | none        | fewer entries                                                                  | `security` when loosened (`credential-path`), else `write` | The sign-in methods the realm allows, at least one of password, passkey, wallet and upstream; it is stored, and the sign-in engine does not read it yet, so every method the deployment switches on is still offered.                                                          |
+| `signIn.mfa`                       | `off`                                       | none        | closer to `required` (`off` < `optional` < `required_for_admins` < `required`) | `security` when loosened (`credential-path`), else `write` | Whether a sign-in must prove a second factor after the first: off, optional (the person may add one), required, or required of realm admins only; the sign-in engine reads it every round, and `/auth/login` and `/ui/login` refuse the password of an account it asks one of. |
+| `signIn.passkeyFirst`              | `true`                                      | none        | `true`                                                                         | `security` when loosened (`credential-path`), else `write` | Whether the hosted sign-in asks for a passkey first, with the password beside it, while passkeys are on; it is stored, and the sign-in engine does not read it yet, so it always asks for a passkey first.                                                                     |
+| `signIn.stepUp.freshSignInSeconds` | `120`                                       | none        | lower                                                                          | `security` when loosened (`credential-path`), else `write` | How many seconds, 0 to 3600, a sign-in counts as fresh when a dangerous scope or `prompt=login` asks for one; it is stored, and the server does not read it yet, so a sign-in counts as fresh for 120 seconds.                                                                 |
+
 ### `password`
 
 | Field                       | Default | Seeded from                   | Stricter when                                             | Class                                                      | Description                                                                                                                                                                                                                                                                               |
@@ -119,12 +130,12 @@ needs what its strictest change needs.
 
 ### `bruteForce`
 
-| Field                       | Default | Seeded from                     | Stricter when | Class                                                      | Description                                                                                                      |
-| --------------------------- | ------- | ------------------------------- | ------------- | ---------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
-| `bruteForce.enabled`        | `true`  | `FAILED_LOGIN_TRACKING_ENABLED` | `true`        | `security` when loosened (`credential-path`), else `write` | Whether repeated failed sign-ins for one identifier lock it out for a while; when off, failures are only logged. |
-| `bruteForce.maxAttempts`    | `5`     | `FAILED_LOGIN_MAX_ATTEMPTS`     | lower         | `security` when loosened (`credential-path`), else `write` | How many failed sign-ins within the window lock an identifier out.                                               |
-| `bruteForce.windowSeconds`  | `900`   | `FAILED_LOGIN_WINDOW`           | higher        | `security` when loosened (`credential-path`), else `write` | The window, in seconds, over which failed sign-ins are counted, at most 86400 (a day).                           |
-| `bruteForce.lockoutSeconds` | `900`   | `FAILED_LOGIN_LOCKOUT_DURATION` | higher        | `security` when loosened (`credential-path`), else `write` | How long, in seconds, a locked-out identifier is refused before any password check, at most 86400 (a day).       |
+| Field                       | Default | Seeded from                     | Stricter when | Class                                                      | Description                                                                                                               |
+| --------------------------- | ------- | ------------------------------- | ------------- | ---------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| `bruteForce.enabled`        | `true`  | `FAILED_LOGIN_TRACKING_ENABLED` | `true`        | `security` when loosened (`credential-path`), else `write` | Whether repeated failed sign-ins for one identifier lock it out for a while; when off, failures are only logged.          |
+| `bruteForce.maxAttempts`    | `5`     | `FAILED_LOGIN_MAX_ATTEMPTS`     | lower         | `security` when loosened (`credential-path`), else `write` | How many failed sign-ins within the window lock an identifier out, at most 100 (the floor).                               |
+| `bruteForce.windowSeconds`  | `900`   | `FAILED_LOGIN_WINDOW`           | higher        | `security` when loosened (`credential-path`), else `write` | The window, in seconds, over which failed sign-ins are counted, from 60 (the floor) to 86400 (a day).                     |
+| `bruteForce.lockoutSeconds` | `900`   | `FAILED_LOGIN_LOCKOUT_DURATION` | higher        | `security` when loosened (`credential-path`), else `write` | How long, in seconds, a locked-out identifier is refused before any password check, from 60 (the floor) to 86400 (a day). |
 
 ### `botChallenge`
 
@@ -147,12 +158,14 @@ needs what its strictest change needs.
 
 ### `registration`
 
-| Field                                           | Default                                        | Seeded from                           | Stricter when                                            | Class                                                    | Description                                                                                                                                                                      |
-| ----------------------------------------------- | ---------------------------------------------- | ------------------------------------- | -------------------------------------------------------- | -------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `registration.dynamicRegistrationAllowedScopes` | `openid`, `profile`, `email`, `offline_access` | `DEFAULT_DYNAMIC_REGISTRATION_SCOPES` | fewer entries                                            | `security` when loosened (`token-content`), else `write` | The scopes a dynamically registered client may hold; a scope outside the list is dropped from the registration, and no scope of the reserved qauth: namespace can be listed.     |
-| `registration.cimd.enabled`                     | `true`                                         | `CIMD_ENABLED`                        | `false`                                                  | `security` when loosened (`token-content`), else `write` | Whether an HTTPS URL is accepted as a client_id, its metadata fetched from that URL (Client ID Metadata Documents).                                                              |
-| `registration.cimd.trustPolicy`                 | `accept-any-https`                             | `CIMD_TRUST_POLICY`                   | closer to `allowlist` (`accept-any-https` < `allowlist`) | `security` when loosened (`token-content`), else `write` | Which hosts a metadata-document client_id may have: any HTTPS host, or only the trusted domains.                                                                                 |
-| `registration.cimd.trustedDomains`              | empty                                          | `CIMD_TRUSTED_DOMAINS`                | fewer entries                                            | `security` when loosened (`token-content`), else `write` | The hosts the allowlist policy accepts, stored in lower case; an entry `*.example.com` accepts every subdomain of `example.com` but not `example.com` itself. Environment-bound. |
+| Field                                           | Default                                        | Seeded from                           | Stricter when                                            | Class                                                    | Description                                                                                                                                                                                                                                      |
+| ----------------------------------------------- | ---------------------------------------------- | ------------------------------------- | -------------------------------------------------------- | -------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `registration.dynamicRegistrationEnabled`       | `true`                                         | none                                  | `false`                                                  | `security` when loosened (`token-content`), else `write` | Whether a client may register itself at `POST /oauth/register` (RFC 7591 dynamic client registration); off, the endpoint refuses every registration and discovery no longer names it.                                                            |
+| `registration.dynamicRegistrationAllowedScopes` | `openid`, `profile`, `email`, `offline_access` | `DEFAULT_DYNAMIC_REGISTRATION_SCOPES` | fewer entries                                            | `security` when loosened (`token-content`), else `write` | The scopes a dynamically registered client may hold; a scope outside the list is dropped from the registration, and no scope of the reserved qauth: namespace can be listed.                                                                     |
+| `registration.cimd.enabled`                     | `true`                                         | `CIMD_ENABLED`                        | `false`                                                  | `security` when loosened (`token-content`), else `write` | Whether an HTTPS URL is accepted as a client_id, its metadata fetched from that URL (Client ID Metadata Documents).                                                                                                                              |
+| `registration.cimd.trustPolicy`                 | `accept-any-https`                             | `CIMD_TRUST_POLICY`                   | closer to `allowlist` (`accept-any-https` < `allowlist`) | `security` when loosened (`token-content`), else `write` | Which hosts a metadata-document client_id may have: any HTTPS host, or only the trusted domains.                                                                                                                                                 |
+| `registration.cimd.trustedDomains`              | empty                                          | `CIMD_TRUSTED_DOMAINS`                | fewer entries                                            | `security` when loosened (`token-content`), else `write` | The hosts the allowlist policy accepts, stored in lower case; an entry `*.example.com` accepts every subdomain of `example.com` but not `example.com` itself. Environment-bound.                                                                 |
+| `registration.cimd.deniedDomains`               | empty                                          | none                                  | more entries                                             | `security` when loosened (`token-content`), else `write` | The hosts a metadata-document client_id may never have, whatever the trust policy and the allowlist say, stored in lower case; an entry `*.example.com` denies every subdomain of `example.com` but not `example.com` itself. Environment-bound. |
 
 ### `mail`
 
@@ -215,8 +228,8 @@ The schema version is a string. Until QAuth 1.0.0 it is `1-rc.<M>`, and nothing 
 promised: a breaking change raises `<M>`
 ([ADR-018 §5](/reference/records/adr/018-1-0-scope-and-stability/)). From the release that ships
 1.0.0 it is `1`, and inside version 1 every change is additive: a new field comes with a default,
-and no field is removed. Other areas add their groups to the same schema, such as browser sessions
-and sign-in methods; a group's name is taken once.
+and no field is removed. Other areas add their groups to the same schema, such as upstream
+providers; a group's name is taken once.
 
 A realm keeps its policies under the schema version they were written in. A release that changes
 the version reads a document of an older one through an upgrade it ships, which never reads a

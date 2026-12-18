@@ -94,6 +94,56 @@ const PAGES = [
     nav: en.t('admin.nav.settings-localization'),
     settings: ['localization.overrides'],
   },
+  // #696: the sign-in policy, the environment and self-registration.
+  {
+    path: '/settings/sign-in',
+    title: en.t('admin.sign-in.title'),
+    nav: en.t('admin.nav.settings-sign-in'),
+    settings: [
+      'signIn.methods',
+      'signIn.passkeyFirst',
+      'signIn.mfa',
+      'signIn.stepUp.freshSignInSeconds',
+    ],
+  },
+  {
+    path: '/settings/password',
+    title: en.t('admin.password.title'),
+    nav: en.t('admin.nav.settings-password'),
+    settings: ['password.minLength', 'password.minScore', 'password.breachListSource'],
+  },
+  {
+    path: '/settings/brute-force',
+    title: en.t('admin.brute-force.title'),
+    nav: en.t('admin.nav.settings-brute-force'),
+    settings: [
+      'bruteForce.enabled',
+      'bruteForce.maxAttempts',
+      'bruteForce.windowSeconds',
+      'bruteForce.lockoutSeconds',
+      'botChallenge.requiredAtSignUp',
+      'botChallenge.difficulty',
+    ],
+  },
+  {
+    path: '/settings/environment',
+    title: en.t('admin.environment.title'),
+    nav: en.t('admin.nav.settings-environment'),
+    settings: ['posture.maxEnvironmentLaxity'],
+  },
+  {
+    path: '/settings/self-registration',
+    title: en.t('admin.self-registration.title'),
+    nav: en.t('admin.nav.settings-self-registration'),
+    settings: [
+      'registration.dynamicRegistrationEnabled',
+      'registration.dynamicRegistrationAllowedScopes',
+      'registration.cimd.enabled',
+      'registration.cimd.trustPolicy',
+      'registration.cimd.trustedDomains',
+      'registration.cimd.deniedDomains',
+    ],
+  },
 ] as const;
 
 async function signedIn(options: Parameters<typeof createSignedInApp>[0] = {}) {
@@ -166,7 +216,7 @@ describe('the realm settings pages', () => {
         // A realm at its defaults: nothing is marked.
         expect(notDefault(html, setting), setting).toBe(false);
       }
-      expect(html, entry.path).toContain('href="https://docs.qauth.dev/reference/realm-policies/#');
+      expect(html, entry.path).toContain('href="https://docs.qauth.dev/');
     }
   });
 
@@ -507,5 +557,117 @@ describe('the brand logo', () => {
     ]) {
       expect((await logo(body)).status, JSON.stringify(body)).toBe(400);
     }
+  });
+});
+
+describe('the sign-in, environment and self-registration settings (#696)', () => {
+  // Acceptance criterion of #696: lowering MFA from required to optional
+  // shows a loosening in the diff and asks for the passkey.
+  it('show lowering the MFA policy from required to optional as a loosening, which waits for the passkey', async () => {
+    const { preview, save, approve, page } = await signedIn();
+    // Raising it is a write: it saves at once.
+    expect(await save({ signIn: { mfa: 'required' } })).toMatchObject({ kind: 'done' });
+    expect(notDefault(await page('/settings/sign-in'), 'signIn.mfa')).toBe(true);
+
+    const body = { signIn: { mfa: 'optional' } };
+    expect(await preview(body)).toMatchObject({
+      class: 'security',
+      approvalRequired: true,
+      changes: [
+        {
+          path: 'signIn.mfa',
+          before: 'required',
+          after: 'optional',
+          direction: 'loosening',
+          class: 'security',
+          effects: ['credential-path'],
+        },
+      ],
+    });
+    const started = await save(body);
+    expect(started).toMatchObject({ kind: 'approval' });
+    expect(await approve(started)).toMatchObject({ kind: 'done' });
+  });
+
+  // Acceptance criterion of #696: tightening the environment ceiling asks
+  // for no passkey.
+  it('save a tighter environment ceiling at once, with no passkey', async () => {
+    const { preview, save, approve, page } = await signedIn();
+    // The ceiling starts at production, the strictest: loosen it first.
+    expect(
+      await approve(await save({ posture: { maxEnvironmentLaxity: 'development' } }))
+    ).toMatchObject({ kind: 'done' });
+
+    const body = { posture: { maxEnvironmentLaxity: 'staging' } };
+    expect(await preview(body)).toMatchObject({
+      class: 'write',
+      approvalRequired: false,
+      changes: [{ path: 'posture.maxEnvironmentLaxity', direction: 'tightening', class: 'write' }],
+    });
+    expect(await save(body)).toMatchObject({ kind: 'done', status: 200 });
+    const html = await page('/settings/environment');
+    expect(notDefault(html, 'posture.maxEnvironmentLaxity')).toBe(true);
+    expect(html).toMatch(/<option value="staging" selected=""/);
+  });
+
+  it('refuse a brute-force value past the floor and a password shorter than 8', async () => {
+    const { post } = await signedIn();
+    for (const body of [
+      { bruteForce: { maxAttempts: 101 } },
+      { bruteForce: { lockoutSeconds: 59 } },
+      { bruteForce: { windowSeconds: 59 } },
+      { password: { minLength: 7 } },
+    ]) {
+      const answer = await post({
+        action: 'preview',
+        operation: 'realms.policies.update',
+        request: { path: { realmId: OPERATOR_REALM_ID }, body },
+      });
+      expect(answer, JSON.stringify(body)).toMatchObject({ kind: 'refused', status: 422 });
+    }
+  });
+
+  it('save the scope ceiling and the CIMD lists, a narrower ceiling and a new denied domain at once', async () => {
+    const { save, page } = await signedIn();
+    expect(
+      await save({
+        registration: {
+          dynamicRegistrationAllowedScopes: ['openid'],
+          cimd: { deniedDomains: ['bad.example.org'] },
+        },
+      })
+    ).toMatchObject({ kind: 'done' });
+    const html = await page('/settings/self-registration');
+    expect(notDefault(html, 'registration.dynamicRegistrationAllowedScopes')).toBe(true);
+    expect(notDefault(html, 'registration.cimd.deniedDomains')).toBe(true);
+    expect(html).toContain('bad.example.org');
+  });
+
+  it('show the values the server fixes read-only, each with what it does and its docs', async () => {
+    const { page } = await signedIn();
+    const signIn = await page('/settings/sign-in');
+    for (const fact of [
+      'passkeys.rpId',
+      'passkeys.rpIdLock',
+      'passkeys.userVerification',
+      'totp.algorithm',
+      'totp.digits',
+      'totp.period',
+    ]) {
+      expect(signIn, fact).toContain(`data-fact="${fact}"`);
+    }
+    expect(signIn).toContain('SHA1');
+    expect(signIn).toContain(escaped(en.t('admin.sign-in.not-enforced')));
+    expect(signIn).toContain('href="https://docs.qauth.dev/reference/realm-policies/#passkeys"');
+
+    const bruteForce = await page('/settings/brute-force');
+    for (const fact of ['bruteForce.floor', 'ladder', 'botChallenge.provider']) {
+      expect(bruteForce, fact).toContain(`data-fact="${fact}"`);
+    }
+    expect(bruteForce).toContain(escaped(en.t('admin.brute-force.provider-pow')));
+
+    const password = await page('/settings/password');
+    expect(password).toContain('data-no-composition=""');
+    expect(password).toContain('data-no-expiry=""');
   });
 });

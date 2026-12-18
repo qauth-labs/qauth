@@ -234,6 +234,38 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   most 256 KiB and 2048 by 2048 pixels and stores it re-encoded, without
   metadata, in `realm_brand_logos` (migration 0112). The sign-in pages
   and the realm mail do not read the brand yet.
+- **The sign-in policy, environment and self-registration screens of the
+  admin console** ([#696], ADR-020). Sign-in methods sets the methods a
+  realm allows, passkey-first, the MFA policy (off, optional, required for
+  admins or required) and the step-up window; the sign-in engine reads the
+  MFA policy on every round, while the methods, passkey-first and the
+  step-up window are stored and not applied yet, which the screen says.
+  Password policy sets the shortest password (15 by default, at least 8),
+  the lowest strength score and the breach list, with no composition rule
+  and no expiry. Brute force sets the failed sign-in thresholds and the bot
+  challenge. Environment sets the laxest environment profile a client may
+  get. Self-registration sets the dynamic-registration switch, its scope
+  ceiling and the CIMD allowed and denied domains, all stored on the realm.
+  The passkey relying party and its lock, the authenticator app values, the
+  brute-force floor, the failure ladder and the bot challenge provider show
+  read-only. Tightening a setting saves at once; loosening one is a
+  security operation, with the diff and a passkey. The realm policies gain
+  the `signIn` group, `registration.dynamicRegistrationEnabled` (a realm
+  that switches it off answers `POST /oauth/register` with 403
+  `access_denied` and leaves `registration_endpoint` out of discovery) and
+  `registration.cimd.deniedDomains` (a denied host is refused whatever the
+  trust policy says, written with a trailing dot or without). The
+  password-only `POST /auth/login` and `POST /ui/login` refuse, as a wrong
+  password, the right password of an account the MFA policy asks a second
+  factor of. The admin API's realm gains `passkeyRelyingParty`
+  and `botChallenge`, read-only. **Upgrading:** the brute-force floor
+  allows at most 100 attempts and a window and a lockout of at least 60
+  seconds. The realm policy schema steps to `1-rc.4`, and the first boot
+  moves a stored value past the floor to it; `FAILED_LOGIN_MAX_ATTEMPTS`
+  above 100, or `FAILED_LOGIN_WINDOW` or `FAILED_LOGIN_LOCKOUT_DURATION`
+  under 60, no longer boots. While nodes of the previous release still run,
+  they ignore `signIn.mfa`, `registration.dynamicRegistrationEnabled` and
+  `registration.cimd.deniedDomains`: finish the roll before relying on them.
 
 ### Security
 
@@ -8608,6 +8640,7 @@ It adds migrations 0068 and 0069.
 [#689]: https://github.com/qauth-labs/qauth/issues/689
 [#694]: https://github.com/qauth-labs/qauth/issues/694
 [#695]: https://github.com/qauth-labs/qauth/issues/695
+[#696]: https://github.com/qauth-labs/qauth/issues/696
 [#700]: https://github.com/qauth-labs/qauth/issues/700
 [#703]: https://github.com/qauth-labs/qauth/issues/703
 [#708]: https://github.com/qauth-labs/qauth/issues/708

@@ -40,9 +40,18 @@ import { POSTURE_POLICY_GROUP } from './posture';
 import { REGISTRATION_POLICY_GROUP } from './registration';
 import { RETENTION_POLICY_GROUP } from './retention';
 import { SESSIONS_POLICY_GROUP } from './sessions';
+import {
+  SIGN_IN_METHODS,
+  SIGN_IN_MFA_MODES,
+  SIGN_IN_POLICY_GROUP,
+  type SignInMethod,
+  type SignInMfaMode,
+  STEP_UP_FRESH_SIGN_IN_DEFAULT_SECONDS,
+  STEP_UP_FRESH_SIGN_IN_MAX_SECONDS,
+} from './sign-in';
 import { TOKENS_POLICY_GROUP } from './tokens';
 
-export type { MailTransportRuleOptions, WorkloadIssuer };
+export type { MailTransportRuleOptions, SignInMethod, SignInMfaMode, WorkloadIssuer };
 export {
   ACCOUNTS_POLICY_GROUP,
   ADMIN_POLICY_GROUP,
@@ -76,7 +85,12 @@ export {
   REGISTRATION_POLICY_GROUP,
   RETENTION_POLICY_GROUP,
   SESSIONS_POLICY_GROUP,
+  SIGN_IN_METHODS,
+  SIGN_IN_MFA_MODES,
+  SIGN_IN_POLICY_GROUP,
   smtpHostRefusal,
+  STEP_UP_FRESH_SIGN_IN_DEFAULT_SECONDS,
+  STEP_UP_FRESH_SIGN_IN_MAX_SECONDS,
   TOKENS_POLICY_GROUP,
   WORKLOAD_SUBJECT_PATTERN,
 };
@@ -84,12 +98,13 @@ export {
 /**
  * The groups this library defines (#514), by name, in the order they are
  * registered and listed. Other areas register theirs on the same registry
- * (sign-in methods, MFA, upstream providers).
+ * (upstream providers).
  */
 export const BUILT_IN_POLICY_GROUPS = Object.freeze({
   tokens: TOKENS_POLICY_GROUP,
   sessions: SESSIONS_POLICY_GROUP,
   accounts: ACCOUNTS_POLICY_GROUP,
+  signIn: SIGN_IN_POLICY_GROUP,
   password: PASSWORD_POLICY_GROUP,
   bruteForce: BRUTE_FORCE_POLICY_GROUP,
   botChallenge: BOT_CHALLENGE_POLICY_GROUP,

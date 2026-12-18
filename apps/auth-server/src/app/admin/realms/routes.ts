@@ -7,15 +7,22 @@ import {
   type RealmPolicyChange,
   RealmPolicyNotFoundError,
 } from '@qauth-labs/fastify-plugin-realm-policy';
+import { BOT_CHALLENGE_PROVIDERS } from '@qauth-labs/server-config';
 import {
   NotFoundError,
   PreconditionFailedError,
   TemporarilyUnavailableError,
 } from '@qauth-labs/shared-errors';
+import {
+  InvalidRealmHostError,
+  RealmWithoutIssuerError,
+  resolveRpId,
+} from '@qauth-labs/shared-validation';
 import type { FastifyInstance, FastifyPluginAsync, FastifyRequest } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 
+import { env } from '../../../config/env';
 import {
   ifMatchHeadersSchema,
   MERGE_PATCH_MEDIA_TYPE,
@@ -153,6 +160,38 @@ export const realmSchema = z
     sandbox: z.uuid().nullable().meta({
       description: "This realm's sandbox, or null. Read-only.",
     }),
+    passkeyRelyingParty: z
+      .object({
+        domain: z.string().nullable().meta({
+          description:
+            "The WebAuthn relying party ID (RP ID) the realm's passkeys are bound to: the domain an operator set, or the issuer's host. Null while the realm has none to take it from.",
+        }),
+        lockedAt: isoTime.nullable().meta({
+          description:
+            'When the first passkey bound the RP ID, from which time it never changes, or null while no passkey has.',
+        }),
+        userVerification: z.literal('required').meta({
+          description: 'Every passkey ceremony requires user verification (ADR-017 Decision 5).',
+        }),
+      })
+      .meta({
+        description:
+          "The realm's passkey policy, read-only: set when the realm is created, and locked by its first passkey (#696).",
+      }),
+    botChallenge: z
+      .object({
+        provider: z.enum(BOT_CHALLENGE_PROVIDERS).meta({
+          description:
+            'The provider of the bot challenge: the built-in proof of work (`pow`), or a hosted one (`hosted`).',
+        }),
+        hostedName: z.string().nullable().meta({
+          description: 'The name the hosted provider goes by, or null for the proof of work.',
+        }),
+      })
+      .meta({
+        description:
+          "The deployment's bot challenge provider (BOT_CHALLENGE_PROVIDER), read-only: the same for every realm; when the challenge is asked is the realm's `botChallenge` policy (#696).",
+      }),
     policySchemaVersion: z.string().meta({
       description: 'The version of the realm policy schema `policies` follows (ADR-018 §5).',
     }),
@@ -225,6 +264,22 @@ export function policyPatchBodySchema(): z.ZodType {
 }
 
 /** The realm's representation and its `ETag`, read in `tx`. */
+/**
+ * The realm's passkey RP ID, or null while it has none: no issuer to take it
+ * from, or a stored one that is no host. A representation shows it and
+ * decides nothing by it; a ceremony reads it with `resolveRpId` and fails.
+ */
+function rpIdOf(row: Parameters<typeof resolveRpId>[0]): string | null {
+  try {
+    return resolveRpId(row);
+  } catch (error) {
+    if (error instanceof RealmWithoutIssuerError || error instanceof InvalidRealmHostError) {
+      return null;
+    }
+    throw error;
+  }
+}
+
 export async function realmResource(
   request: FastifyRequest,
   realmId: string
@@ -248,6 +303,16 @@ export async function realmResource(
       hosts: hosts.map(({ host, kind }) => ({ host, kind })),
       sandboxOf: pairing.sandboxOf,
       sandbox: pairing.sandbox,
+      passkeyRelyingParty: {
+        domain: rpIdOf(row),
+        lockedAt: row.webauthnRpIdLockedAt === null ? null : rfc3339(row.webauthnRpIdLockedAt),
+        userVerification: 'required',
+      },
+      botChallenge: {
+        provider: env.BOT_CHALLENGE_PROVIDER,
+        hostedName:
+          env.BOT_CHALLENGE_PROVIDER === 'hosted' ? (env.BOT_CHALLENGE_HOSTED_NAME ?? null) : null,
+      },
       policySchemaVersion: state.schemaVersion,
       policies: state.policies as RealmResource['policies'],
     },

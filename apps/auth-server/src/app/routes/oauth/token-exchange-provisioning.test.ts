@@ -151,6 +151,8 @@ function createRegisterStub() {
       },
     },
     passwordHasher: { hashPassword: vi.fn(async (v: string) => `argon2id$${v.slice(0, 8)}`) },
+    // The realm's policies: it takes dynamic registrations (#696).
+    policyStore: testPolicyStore(),
     log: { debug: vi.fn(), info: vi.fn(), warn: vi.fn(), error: vi.fn() },
   };
 

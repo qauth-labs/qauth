@@ -44,6 +44,7 @@ const CIMD: { -readonly [K in keyof CimdPolicy]: CimdPolicy[K] } = {
   enabled: true,
   trustPolicy: 'accept-any-https',
   trustedDomains: [],
+  deniedDomains: [],
 };
 
 function ok(body: unknown, headers: Record<string, string> = {}) {
@@ -622,8 +623,18 @@ describe('resolveClient — the CIMD policy of the realm it is given (#534)', ()
 
   it('resolves a URL client_id in a realm that accepts any host and refuses it in one whose allowlist is empty, whatever was cached', async () => {
     const { fastify } = twoRealmStub({
-      [OPEN.id]: { enabled: true, trustPolicy: 'accept-any-https', trustedDomains: [] },
-      [CLOSED.id]: { enabled: true, trustPolicy: 'allowlist', trustedDomains: [] },
+      [OPEN.id]: {
+        enabled: true,
+        trustPolicy: 'accept-any-https',
+        trustedDomains: [],
+        deniedDomains: [],
+      },
+      [CLOSED.id]: {
+        enabled: true,
+        trustPolicy: 'allowlist',
+        trustedDomains: [],
+        deniedDomains: [],
+      },
     });
 
     const open = await resolveClient(fastify, OPEN, CIMD_ID);
@@ -645,7 +656,12 @@ describe('resolveClient — the CIMD policy of the realm it is given (#534)', ()
 
   it('treats a URL client_id as unknown in a realm with CIMD switched off', async () => {
     const { fastify } = twoRealmStub({
-      [CLOSED.id]: { enabled: false, trustPolicy: 'accept-any-https', trustedDomains: [] },
+      [CLOSED.id]: {
+        enabled: false,
+        trustPolicy: 'accept-any-https',
+        trustedDomains: [],
+        deniedDomains: [],
+      },
     });
 
     const cimd = await resolveClient(fastify, CLOSED, CIMD_ID);

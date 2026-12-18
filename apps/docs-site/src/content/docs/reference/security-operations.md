@@ -558,6 +558,10 @@ ships, and may add cases but never drop one or lower its effects.
 - switches brute-force protection off: at least `credential-path`.
 - shortens the lockout: at least `credential-path`.
 - lets anyone sign up: at least `credential-path`.
+- lowers the MFA policy: at least `credential-path`.
+- allows another sign-in method: at least `credential-path`.
+- switches passkey-first off: at least `credential-path`.
+- lengthens the step-up window: at least `credential-path`.
 - lengthens the new-factor window: at least `credential-path`.
 - shortens the new-factor window: at least `credential-path`.
 - raises the environment ceiling: at least `posture-loosening`.
@@ -568,6 +572,8 @@ ships, and may add cases but never drop one or lower its effects.
 - shortens audit-event retention: at least `posture-loosening`.
 - gives a field its looser default: at least `token-content`.
 - widens the scopes dynamic registration allows: at least `token-content`.
+- switches dynamic registration on: at least `token-content`.
+- takes a host off the CIMD denylist: at least `token-content`.
 - changes the mail transport: at least `credential-path`.
 - sets the SMTP password: at least `credential-path`.
 - clears the SMTP password: at least `credential-path`.

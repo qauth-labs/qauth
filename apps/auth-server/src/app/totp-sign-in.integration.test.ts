@@ -39,7 +39,8 @@ import { encodeQrCode, renderQrCodeSvg } from './helpers/qr-code';
  * TOTP AS A SECOND FACTOR ON THE HOSTED PAGES (#653; ADR-017 Decisions 7
  * and 8, ADR-020 §3; `graphs/flows/core/totp`), end to end against real
  * Postgres and Redis, with INTERACTION_UI_ENABLED on and an MFA policy each
- * test sets (the boot's test option: no policy is stored yet).
+ * test sets (the boot's test option, in place of the realm's stored
+ * `signIn.mfa`, #696, which `sign-in-policy.integration.test.ts` covers).
  *
  * The authenticator app is this file's own RFC 6238 code generator (SHA-1,
  * six digits, 30 seconds) over a secret sealed by the server's signer, as a

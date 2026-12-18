@@ -425,6 +425,8 @@ export function createFakeAdministration(options: FakeAdministrationOptions): Fa
       serviceAccount: 'ci-deployer',
     },
   ]);
+  // Acme's environment ceiling is laxer than production (#696), so a check can tighten it.
+  policies.seed(tenantRealmId, 'posture.maxEnvironmentLaxity', 'development');
   policies.seed(operatorRealmId, 'admin.twoAdminMandatoryOperations', [
     'users.passkeys.delete',
     'users.totp.delete',

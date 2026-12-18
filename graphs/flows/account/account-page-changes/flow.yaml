@@ -580,7 +580,7 @@ states:
   renaming:
     title: Rename the passkey under the user's row lock
     description: The name is tidied as an enrolment tidies it; an empty one removes it. The write and user.passkey_renamed commit together.
-    source: apps/auth-server/src/app/helpers/account-credentials.ts:186
+    source: apps/auth-server/src/app/helpers/account-credentials.ts:170
     invoke: { external: accountStore }
     on:
       DONE:
@@ -613,7 +613,7 @@ states:
       it; user.credential_removed says whileNew. The event names the
       authenticator, and goes to the user's Shared Signals streams as a CAEP credential-change. After the commit, the
       owner is mailed at the password's address, when the account has one.
-    source: apps/auth-server/src/app/helpers/account-credentials.ts:157
+    source: apps/auth-server/src/app/helpers/account-credentials.ts:141
     invoke: { external: accountStore }
     on:
       DONE:
@@ -630,22 +630,22 @@ states:
       - guard: missingTarget
         target: not_found.credential
         say: 'the account holds no such passkey, or no authenticator app'
-        source: apps/auth-server/src/app/helpers/account-credentials.ts:165
+        source: apps/auth-server/src/app/helpers/account-credentials.ts:149
       - guard: lastWayIn
         target: conflict.last_credential
         say: 'nothing that signs in on its own would remain: an authenticator app is a second factor, never a way in'
-        source: apps/auth-server/src/app/helpers/account-credentials.ts:171
+        source: apps/auth-server/src/app/helpers/account-credentials.ts:155
       - guard: lastSecondFactor
         target: conflict.second_factor_required
         say: "no second factor would remain, and the realm's MFA policy requires one of the account"
-        source: apps/auth-server/src/app/helpers/account-credentials.ts:174
+        source: apps/auth-server/src/app/helpers/account-credentials.ts:158
       - guard: removingNew
         target: endingOpened
         effect: [removeNew]
         say: >-
           removed while new: the codes and refresh families its sign-ins opened are revoked with it, and the account's
           recovery codes deleted
-        source: apps/auth-server/src/app/helpers/account-credentials.ts:180
+        source: apps/auth-server/src/app/helpers/account-credentials.ts:164
       - target: credential_removed
         effect: [makeChange]
         say: 'removed: it no longer signs the person in'
@@ -658,7 +658,7 @@ states:
       session still live ends with the reason reset, which queues a back-channel logout to each of its clients; then
       their codes and families are swept once more, for one a session minted meanwhile. This browser's session is
       among them only if its own sign-in bound or proved the credential.
-    source: apps/auth-server/src/app/helpers/account-credentials.ts:213
+    source: apps/auth-server/src/app/helpers/account-credentials.ts:197
     invoke: { external: browserSessionStore }
     on:
       DONE:
@@ -1123,13 +1123,13 @@ assertions:
     say: >-
       A credential removed while new never leaves the codes or refresh families of the sign-ins that bound or proved
       it
-    source: apps/auth-server/src/app/helpers/account-credentials.ts:180
+    source: apps/auth-server/src/app/helpers/account-credentials.ts:164
   - id: a-new-factor-takes-the-recovery-codes
     never: 'changed and removingCredential and removingNew and not codesDeleted'
     say: >-
       A credential removed while new never leaves the account's recovery codes, which its binding may have shown to
       whoever bound it
-    source: apps/auth-server/src/app/helpers/account-credentials.ts:190
+    source: apps/auth-server/src/app/helpers/account-credentials.ts:174
   - id: a-recovery-code-only-for-a-removal
     never: "changed and recoveryCodeSignIn and change in ['password', 'recoveryCodes', 'unlink']"
     say: 'A recovery code stands in for the lost factor only to remove a passkey or the authenticator app'
@@ -1137,15 +1137,15 @@ assertions:
   - id: the-last-way-in-stays
     never: "changed and lastWayIn and change in ['passkeyRemove', 'totpRemove', 'unlink']"
     say: 'A removal never leaves the account without a way to sign in'
-    source: apps/auth-server/src/app/helpers/account-credentials.ts:171
+    source: apps/auth-server/src/app/helpers/account-credentials.ts:155
   - id: the-required-second-factor-stays
     never: 'changed and lastSecondFactor and removingCredential'
     say: "A removal never leaves the account without the second factor the realm's policy requires"
-    source: apps/auth-server/src/app/helpers/account-credentials.ts:174
+    source: apps/auth-server/src/app/helpers/account-credentials.ts:158
   - id: only-the-accounts-own
     never: "changed and missingTarget and change in ['passkeyRename', 'passkeyRemove', 'totpRemove', 'unlink']"
     say: "A change touches only a credential of the session's own account"
-    source: apps/auth-server/src/app/helpers/account-credentials.ts:165
+    source: apps/auth-server/src/app/helpers/account-credentials.ts:149
   - id: the-password-meets-the-policy
     never: "changed and changingPassword and password in ['noPassword', 'ladderWaits', 'wrongCurrent', 'breaksPolicy']"
     say: >-

@@ -42,6 +42,9 @@ scope:
       without qauth:developer:write is refused before anything else, and no owner is checked"
     - "the client metadata's own checks (400 invalid_client_metadata or invalid_redirect_uri), which run before the
       owner check: an agent registration that fails them records no refusal, whoever its owner"
+    - "the realm's dynamic-registration switch (registration.dynamicRegistrationEnabled, #696), read from the realm's
+      row before the metadata checks: a realm that switched it off answers 403 access_denied, and nothing is checked,
+      hashed or written"
     - "the back-channel logout URI's address check (#624), which runs after the owner check"
     - 'a failure to record user.agent_ownership_refused, which turns the refusal into a 500 server_error'
     - 'a store failure while the developer’s clients are counted or a client secret is hashed, which answers 500'
@@ -136,21 +139,21 @@ initial: idle
 states:
   idle:
     title: Wait for a registration whose attribution and metadata passed
-    source: apps/auth-server/src/app/routes/oauth/register.ts:76
+    source: apps/auth-server/src/app/routes/oauth/register.ts:77
     on:
       REGISTER:
         target: checkingOwnership
         say: 'POST /oauth/register, anonymous or with a developer token attribution accepted, and valid metadata'
-        source: apps/auth-server/src/app/routes/oauth/register.ts:106
+        source: apps/auth-server/src/app/routes/oauth/register.ts:114
 
   checkingOwnership:
     title: Check the owner of an agent client attributed to a developer
-    source: apps/auth-server/src/app/routes/oauth/register.ts:114
+    source: apps/auth-server/src/app/routes/oauth/register.ts:122
     always:
       - guard: ownerless
         target: countingClients
         say: 'an anonymous registration has no owner, and a client that is no agent owns nothing: no owner is checked'
-        source: apps/auth-server/src/app/routes/oauth/register.ts:114
+        source: apps/auth-server/src/app/routes/oauth/register.ts:122
       - target: readingPrimary
         say: "an agent client of a developer: the developer's account must be a verified owner"
 
@@ -221,7 +224,7 @@ states:
 
   countingClients:
     title: Refuse a developer who owns the maximum of clients
-    source: apps/auth-server/src/app/routes/oauth/register.ts:139
+    source: apps/auth-server/src/app/routes/oauth/register.ts:147
     always:
       - guard: limitReached
         target: access_denied.client_limit
@@ -235,7 +238,7 @@ states:
     description: >-
       Its developer_id is the developer's users.id, or NULL for an anonymous registration; is_agent is what the
       metadata said. A confidential client's secret is stored as its Argon2id hash.
-    source: apps/auth-server/src/app/routes/oauth/register.ts:168
+    source: apps/auth-server/src/app/routes/oauth/register.ts:176
     invoke: { external: clientStore }
     on:
       DONE:
@@ -247,7 +250,7 @@ states:
 
   recordingCreated:
     title: Record the registration
-    source: apps/auth-server/src/app/routes/oauth/register.ts:273
+    source: apps/auth-server/src/app/routes/oauth/register.ts:281
     invoke: { external: eventStore }
     on:
       DONE:
@@ -263,7 +266,7 @@ states:
   registered:
     type: final
     title: Answer with the client's metadata
-    source: apps/auth-server/src/app/routes/oauth/register.ts:336
+    source: apps/auth-server/src/app/routes/oauth/register.ts:344
     response:
       status: 201
       headers:
@@ -359,7 +362,7 @@ assertions:
       created and agentOwner and (noPrimary or unconfirmedPassword or uncheckedPasskey or unprovedType or
       (upstreamIdentity and switchOff))
     say: 'An agent client is never registered to a developer whose primary identity is not proved'
-    source: apps/auth-server/src/app/routes/oauth/register.ts:114
+    source: apps/auth-server/src/app/routes/oauth/register.ts:122
   - id: no-client-beyond-the-maximum
     never: 'created and limitReached'
     say: 'A developer never owns more clients in the realm than MAX_CLIENTS_PER_DEVELOPER'

@@ -257,6 +257,7 @@ describe('CIMD in the discovery documents follows the realm policy (#534)', () =
       enabled: true,
       trustPolicy: 'allowlist',
       trustedDomains: [],
+      deniedDomains: [],
     })) {
       expect(body['client_id_metadata_document_supported']).toBe(true);
     }
@@ -268,6 +269,7 @@ describe('CIMD in the discovery documents follows the realm policy (#534)', () =
       enabled: false,
       trustPolicy: 'accept-any-https',
       trustedDomains: [],
+      deniedDomains: [],
     })) {
       expect(body).not.toHaveProperty('client_id_metadata_document_supported');
     }
@@ -298,6 +300,7 @@ describe('CIMD in the discovery documents follows the realm policy (#534)', () =
       enabled: true,
       trustPolicy: 'accept-any-https',
       trustedDomains: [],
+      deniedDomains: [],
     })) {
       expect(body['client_id_metadata_document_supported']).toBe(true);
     }

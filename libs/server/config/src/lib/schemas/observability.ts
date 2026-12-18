@@ -17,6 +17,28 @@ export const MAX_FAILED_LOGIN_WINDOW_SECONDS = 86_400;
 export const MAX_FAILED_LOGIN_LOCKOUT_SECONDS = 86_400;
 
 /**
+ * The floor of the failed-login lockout (ADR-020 §3, #696): the most failed
+ * logins of one identifier a window may count before the lockout starts.
+ * NIST SP 800-63B-4 §3.2.2 limits consecutive failed attempts on one account
+ * to no more than 100, and the sign-in engine's ladder disables a password at
+ * 100 (ADR-017 Decision 7); a threshold above it would never lock anything
+ * out that the ladder had not already disabled.
+ */
+export const MAX_FAILED_LOGIN_ATTEMPTS = 100;
+
+/**
+ * The floor of the failed-login window, in seconds (ADR-020 §3, #696): a
+ * minute. A shorter window forgets each failure before the next guess comes.
+ */
+export const MIN_FAILED_LOGIN_WINDOW_SECONDS = 60;
+
+/**
+ * The floor of the failed-login lockout, in seconds (ADR-020 §3, #696): a
+ * minute. A shorter lockout lets a guesser go on almost at once.
+ */
+export const MIN_FAILED_LOGIN_LOCKOUT_SECONDS = 60;
+
+/**
  * Observability environment configuration schema.
  *
  * Covers structured logging presentation, request-id propagation, the Prometheus
@@ -67,31 +89,39 @@ export const observabilityEnvSchema = z.object({
 
   /**
    * Number of failed login attempts (per identifier) within the window before
-   * the identifier is temporarily locked out.
+   * the identifier is temporarily locked out. At most
+   * {@link MAX_FAILED_LOGIN_ATTEMPTS}, the floor of the realm policy (#696).
    */
-  FAILED_LOGIN_MAX_ATTEMPTS: z.coerce.number().int().min(1).default(5),
+  FAILED_LOGIN_MAX_ATTEMPTS: z.coerce
+    .number()
+    .int()
+    .min(1)
+    .max(MAX_FAILED_LOGIN_ATTEMPTS)
+    .default(5),
 
   /**
    * Sliding window, in seconds, over which failed attempts are counted. The
    * counter key expires after this window with no further failures, giving a
-   * natural decay/reset. At most {@link MAX_FAILED_LOGIN_WINDOW_SECONDS}.
+   * natural decay/reset. From {@link MIN_FAILED_LOGIN_WINDOW_SECONDS}, the
+   * floor of the realm policy (#696), to {@link MAX_FAILED_LOGIN_WINDOW_SECONDS}.
    */
   FAILED_LOGIN_WINDOW: z.coerce
     .number()
     .int()
-    .min(1)
+    .min(MIN_FAILED_LOGIN_WINDOW_SECONDS)
     .max(MAX_FAILED_LOGIN_WINDOW_SECONDS)
     .default(900),
 
   /**
    * Lockout duration in seconds once `FAILED_LOGIN_MAX_ATTEMPTS` is reached.
    * During the lockout, login attempts for the identifier are rejected before
-   * any credential verification. At most {@link MAX_FAILED_LOGIN_LOCKOUT_SECONDS}.
+   * any credential verification. From {@link MIN_FAILED_LOGIN_LOCKOUT_SECONDS},
+   * the floor of the realm policy (#696), to {@link MAX_FAILED_LOGIN_LOCKOUT_SECONDS}.
    */
   FAILED_LOGIN_LOCKOUT_DURATION: z.coerce
     .number()
     .int()
-    .min(1)
+    .min(MIN_FAILED_LOGIN_LOCKOUT_SECONDS)
     .max(MAX_FAILED_LOGIN_LOCKOUT_SECONDS)
     .default(900),
 });

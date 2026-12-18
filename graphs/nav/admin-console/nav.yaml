@@ -16,7 +16,9 @@
 #   and the Required actions tab of an account's page and a group's required-action job
 #   flows/admin/user-required-actions (#700), and the realm settings pages (/settings/login, /settings/sessions,
 #   /settings/email, /settings/retention, /settings/brand and /settings/localization) flows/admin/realm-settings and
-#   the security headers page flows/admin/security-headers (#695).
+#   the security headers page flows/admin/security-headers (#695), and the sign-in policy pages (/settings/sign-in,
+#   /settings/password, /settings/brute-force, /settings/environment and /settings/self-registration)
+#   flows/admin/realm-settings too (#696).
 # - An account's page has eight tabs, links that load the page again: the Overview (/users/{userId}), the Credentials
 #   tab (?tab=credentials), the Required actions tab (?tab=required-actions), the Sessions tab (?tab=sessions), the
 #   Consents tab (?tab=consents), the Linked accounts tab (?tab=linked-accounts), the Roles tab (?tab=roles) and the
@@ -36,8 +38,8 @@ summary: >-
   and each account's page, with its overview, its credentials, its sessions, its consents, its linked accounts, its
   roles and its groups, the realm's roles and its
   flat groups, each with its page, the approval requests,
-  the realm's admins, its admin roles and its two-admin rule, its settings (login, sessions and tokens, email,
-  event retention, brand and localization) and the security headers, read-only, and, for an admin of the operator realm, the service accounts and the server info of the whole
+  the realm's admins, its admin roles and its two-admin rule, its settings (login, sign-in methods, password policy, brute force,
+  environment, self-registration, sessions and tokens, email, event retention, brand and localization) and the security headers, read-only, and, for an admin of the operator realm, the service accounts and the server info of the whole
   deployment. An operator-realm admin picks the realm the pages act
   on with the realm selector. The sign-in and the sign-out go through the realm's own pages.
 
@@ -50,10 +52,10 @@ frames:
   shell:
     title: Every signed-in page (the console's name, the sections, the realm selector, who is signed in and Sign out)
     menu: Sections
-    source: apps/admin-console/src/components/console-shell.tsx:123
+    source: apps/admin-console/src/components/console-shell.tsx:144
   bare:
     title: The console's name alone (the signed-out page and the error pages)
-    source: apps/admin-console/src/components/console-shell.tsx:140
+    source: apps/admin-console/src/components/console-shell.tsx:161
   realm:
     title: The realm's own pages, outside the console
   docs:
@@ -206,6 +208,36 @@ pages:
     kind: screen
     frame: shell
     source: apps/admin-console/src/routes/_signed-in/settings/login.tsx:17
+  settingsSignIn:
+    route: /settings/sign-in
+    title: Nav.settingsSignIn
+    kind: screen
+    frame: shell
+    source: apps/admin-console/src/routes/_signed-in/settings/sign-in.tsx:18
+  settingsPassword:
+    route: /settings/password
+    title: Nav.settingsPassword
+    kind: screen
+    frame: shell
+    source: apps/admin-console/src/routes/_signed-in/settings/password.tsx:17
+  settingsBruteForce:
+    route: /settings/brute-force
+    title: Nav.settingsBruteForce
+    kind: screen
+    frame: shell
+    source: apps/admin-console/src/routes/_signed-in/settings/brute-force.tsx:17
+  settingsEnvironment:
+    route: /settings/environment
+    title: Nav.settingsEnvironment
+    kind: screen
+    frame: shell
+    source: apps/admin-console/src/routes/_signed-in/settings/environment.tsx:17
+  settingsSelfRegistration:
+    route: /settings/self-registration
+    title: Nav.settingsSelfRegistration
+    kind: screen
+    frame: shell
+    source: apps/admin-console/src/routes/_signed-in/settings/self-registration.tsx:17
   settingsSessions:
     route: /settings/sessions
     title: Nav.settingsSessions
@@ -311,89 +343,114 @@ entries:
     to: start
     how: menu
     label: Nav.overview
-    source: apps/admin-console/src/components/console-shell.tsx:165
+    source: apps/admin-console/src/components/console-shell.tsx:186
   - from: frame:shell
     to: users
     how: menu
     label: Nav.users
-    source: apps/admin-console/src/components/console-shell.tsx:36
+    source: apps/admin-console/src/components/console-shell.tsx:41
   - from: frame:shell
     to: roles
     how: menu
     label: Nav.roles
-    source: apps/admin-console/src/components/console-shell.tsx:38
+    source: apps/admin-console/src/components/console-shell.tsx:43
   - from: frame:shell
     to: groups
     how: menu
     label: Nav.groups
-    source: apps/admin-console/src/components/console-shell.tsx:39
+    source: apps/admin-console/src/components/console-shell.tsx:44
   - from: frame:shell
     to: approvals
     how: menu
     label: Nav.approvals
-    source: apps/admin-console/src/components/console-shell.tsx:41
+    source: apps/admin-console/src/components/console-shell.tsx:46
   - from: frame:shell
     to: admins
     how: menu
     label: Nav.admins
-    source: apps/admin-console/src/components/console-shell.tsx:42
+    source: apps/admin-console/src/components/console-shell.tsx:47
   - from: frame:shell
     to: adminRoles
     how: menu
     label: Nav.adminRoles
-    source: apps/admin-console/src/components/console-shell.tsx:43
+    source: apps/admin-console/src/components/console-shell.tsx:48
   - from: frame:shell
     to: twoAdmin
     how: menu
     label: Nav.twoAdmin
-    source: apps/admin-console/src/components/console-shell.tsx:44
+    source: apps/admin-console/src/components/console-shell.tsx:49
   - from: frame:shell
     to: settingsLogin
     how: menu
     label: Nav.settingsLogin
-    source: apps/admin-console/src/components/console-shell.tsx:46
+    source: apps/admin-console/src/components/console-shell.tsx:51
+  - from: frame:shell
+    to: settingsSignIn
+    how: menu
+    label: Nav.settingsSignIn
+    source: apps/admin-console/src/components/console-shell.tsx:53
+  - from: frame:shell
+    to: settingsPassword
+    how: menu
+    label: Nav.settingsPassword
+    source: apps/admin-console/src/components/console-shell.tsx:54
+  - from: frame:shell
+    to: settingsBruteForce
+    how: menu
+    label: Nav.settingsBruteForce
+    source: apps/admin-console/src/components/console-shell.tsx:55
+  - from: frame:shell
+    to: settingsEnvironment
+    how: menu
+    label: Nav.settingsEnvironment
+    source: apps/admin-console/src/components/console-shell.tsx:56
+  - from: frame:shell
+    to: settingsSelfRegistration
+    how: menu
+    label: Nav.settingsSelfRegistration
+    source: apps/admin-console/src/components/console-shell.tsx:57
   - from: frame:shell
     to: settingsSessions
     how: menu
     label: Nav.settingsSessions
-    source: apps/admin-console/src/components/console-shell.tsx:47
+    source: apps/admin-console/src/components/console-shell.tsx:58
   - from: frame:shell
     to: settingsEmail
     how: menu
     label: Nav.settingsEmail
-    source: apps/admin-console/src/components/console-shell.tsx:48
+    source: apps/admin-console/src/components/console-shell.tsx:59
   - from: frame:shell
     to: settingsRetention
     how: menu
     label: Nav.settingsRetention
-    source: apps/admin-console/src/components/console-shell.tsx:49
+    source: apps/admin-console/src/components/console-shell.tsx:60
   - from: frame:shell
     to: settingsBrand
     how: menu
     label: Nav.settingsBrand
-    source: apps/admin-console/src/components/console-shell.tsx:50
+    source: apps/admin-console/src/components/console-shell.tsx:61
   - from: frame:shell
     to: settingsLocalization
     how: menu
     label: Nav.settingsLocalization
-    source: apps/admin-console/src/components/console-shell.tsx:51
+    source: apps/admin-console/src/components/console-shell.tsx:62
   - from: frame:shell
     to: settingsSecurityHeaders
     how: menu
     label: Nav.settingsSecurityHeaders
-    source: apps/admin-console/src/components/console-shell.tsx:52
+    source: apps/admin-console/src/components/console-shell.tsx:63
   - from: frame:shell
     to: serviceAccounts
     how: menu
     label: Nav.serviceAccounts
     when: operatorAdmin
-    source: apps/admin-console/src/components/console-shell.tsx:54
+    source: apps/admin-console/src/components/console-shell.tsx:65
   - from: frame:shell
     to: serverInfo
     how: menu
     label: Nav.serverInfo
     when: operatorAdmin
-    source: apps/admin-console/src/components/console-shell.tsx:138
+    source: apps/admin-console/src/components/console-shell.tsx:159
   # The realm selector: the same page again, for the realm picked (?realm=<id>); the sections keep it picked.
   - from: start
     to: start
@@ -401,63 +458,63 @@ entries:
     label: Nav.switchRealm
     when: canPickRealm
     data: true
-    source: apps/admin-console/src/components/console-shell.tsx:150
+    source: apps/admin-console/src/components/console-shell.tsx:171
   - from: serverInfo
     to: serverInfo
     how: picker
     label: Nav.switchRealm
     when: canPickRealm
     data: true
-    source: apps/admin-console/src/components/console-shell.tsx:150
+    source: apps/admin-console/src/components/console-shell.tsx:171
   - from: admins
     to: admins
     how: picker
     label: Nav.switchRealm
     when: canPickRealm
     data: true
-    source: apps/admin-console/src/components/console-shell.tsx:150
+    source: apps/admin-console/src/components/console-shell.tsx:171
   - from: adminRoles
     to: adminRoles
     how: picker
     label: Nav.switchRealm
     when: canPickRealm
     data: true
-    source: apps/admin-console/src/components/console-shell.tsx:150
+    source: apps/admin-console/src/components/console-shell.tsx:171
   - from: serviceAccounts
     to: serviceAccounts
     how: picker
     label: Nav.switchRealm
     when: canPickRealm
     data: true
-    source: apps/admin-console/src/components/console-shell.tsx:150
+    source: apps/admin-console/src/components/console-shell.tsx:171
   - from: approvals
     to: approvals
     how: picker
     label: Nav.switchRealm
     when: canPickRealm
     data: true
-    source: apps/admin-console/src/components/console-shell.tsx:150
+    source: apps/admin-console/src/components/console-shell.tsx:171
   - from: users
     to: users
     how: picker
     label: Nav.switchRealm
     when: canPickRealm
     data: true
-    source: apps/admin-console/src/components/console-shell.tsx:150
+    source: apps/admin-console/src/components/console-shell.tsx:171
   - from: roles
     to: roles
     how: picker
     label: Nav.switchRealm
     when: canPickRealm
     data: true
-    source: apps/admin-console/src/components/console-shell.tsx:150
+    source: apps/admin-console/src/components/console-shell.tsx:171
   - from: groups
     to: groups
     how: picker
     label: Nav.switchRealm
     when: canPickRealm
     data: true
-    source: apps/admin-console/src/components/console-shell.tsx:150
+    source: apps/admin-console/src/components/console-shell.tsx:171
   # An account's page: each account of the list, and the account an invitation created, open it.
   - from: users
     to: user
@@ -643,56 +700,91 @@ entries:
     label: Nav.switchRealm
     when: canPickRealm
     data: true
-    source: apps/admin-console/src/components/console-shell.tsx:150
+    source: apps/admin-console/src/components/console-shell.tsx:171
   - from: settingsLogin
     to: settingsLogin
     how: picker
     label: Nav.switchRealm
     when: canPickRealm
     data: true
-    source: apps/admin-console/src/components/console-shell.tsx:150
+    source: apps/admin-console/src/components/console-shell.tsx:171
+  - from: settingsSignIn
+    to: settingsSignIn
+    how: picker
+    label: Nav.switchRealm
+    when: canPickRealm
+    data: true
+    source: apps/admin-console/src/components/console-shell.tsx:171
+  - from: settingsPassword
+    to: settingsPassword
+    how: picker
+    label: Nav.switchRealm
+    when: canPickRealm
+    data: true
+    source: apps/admin-console/src/components/console-shell.tsx:171
+  - from: settingsBruteForce
+    to: settingsBruteForce
+    how: picker
+    label: Nav.switchRealm
+    when: canPickRealm
+    data: true
+    source: apps/admin-console/src/components/console-shell.tsx:171
+  - from: settingsEnvironment
+    to: settingsEnvironment
+    how: picker
+    label: Nav.switchRealm
+    when: canPickRealm
+    data: true
+    source: apps/admin-console/src/components/console-shell.tsx:171
+  - from: settingsSelfRegistration
+    to: settingsSelfRegistration
+    how: picker
+    label: Nav.switchRealm
+    when: canPickRealm
+    data: true
+    source: apps/admin-console/src/components/console-shell.tsx:171
   - from: settingsSessions
     to: settingsSessions
     how: picker
     label: Nav.switchRealm
     when: canPickRealm
     data: true
-    source: apps/admin-console/src/components/console-shell.tsx:150
+    source: apps/admin-console/src/components/console-shell.tsx:171
   - from: settingsEmail
     to: settingsEmail
     how: picker
     label: Nav.switchRealm
     when: canPickRealm
     data: true
-    source: apps/admin-console/src/components/console-shell.tsx:150
+    source: apps/admin-console/src/components/console-shell.tsx:171
   - from: settingsRetention
     to: settingsRetention
     how: picker
     label: Nav.switchRealm
     when: canPickRealm
     data: true
-    source: apps/admin-console/src/components/console-shell.tsx:150
+    source: apps/admin-console/src/components/console-shell.tsx:171
   - from: settingsBrand
     to: settingsBrand
     how: picker
     label: Nav.switchRealm
     when: canPickRealm
     data: true
-    source: apps/admin-console/src/components/console-shell.tsx:150
+    source: apps/admin-console/src/components/console-shell.tsx:171
   - from: settingsLocalization
     to: settingsLocalization
     how: picker
     label: Nav.switchRealm
     when: canPickRealm
     data: true
-    source: apps/admin-console/src/components/console-shell.tsx:150
+    source: apps/admin-console/src/components/console-shell.tsx:171
   - from: settingsSecurityHeaders
     to: settingsSecurityHeaders
     how: picker
     label: Nav.switchRealm
     when: canPickRealm
     data: true
-    source: apps/admin-console/src/components/console-shell.tsx:150
+    source: apps/admin-console/src/components/console-shell.tsx:171
   # Approve, on a request the admin may approve: its approval page, in a new tab.
   - from: approvals
     to: approvalPage
@@ -710,7 +802,7 @@ entries:
     to: signOut
     how: user
     label: Nav.signOut
-    source: apps/admin-console/src/components/console-shell.tsx:214
+    source: apps/admin-console/src/components/console-shell.tsx:235
   - from: signOut
     to: realmEndSession
     how: auto
@@ -823,6 +915,31 @@ goals:
   - id: admin-reaches-the-login-settings
     say: "An admin sees the realm's login settings in one click"
     page: settingsLogin
+    for: [operatorAdmin, realmLocalAdmin]
+    within: 1
+  - id: admin-reaches-the-sign-in-methods
+    say: "An admin sees the realm's sign-in methods and MFA policy in one click"
+    page: settingsSignIn
+    for: [operatorAdmin, realmLocalAdmin]
+    within: 1
+  - id: admin-reaches-the-password-policy
+    say: "An admin sees the realm's password policy in one click"
+    page: settingsPassword
+    for: [operatorAdmin, realmLocalAdmin]
+    within: 1
+  - id: admin-reaches-the-brute-force-settings
+    say: "An admin sees the realm's brute-force thresholds and their floor in one click"
+    page: settingsBruteForce
+    for: [operatorAdmin, realmLocalAdmin]
+    within: 1
+  - id: admin-reaches-the-environment-posture
+    say: "An admin sees the realm's environment ceiling in one click"
+    page: settingsEnvironment
+    for: [operatorAdmin, realmLocalAdmin]
+    within: 1
+  - id: admin-reaches-self-registration
+    say: "An admin sees the realm's dynamic registration and CIMD lists in one click"
+    page: settingsSelfRegistration
     for: [operatorAdmin, realmLocalAdmin]
     within: 1
   - id: admin-reaches-the-session-settings

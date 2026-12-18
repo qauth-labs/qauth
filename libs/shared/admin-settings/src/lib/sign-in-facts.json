@@ -1,0 +1,20 @@
+{
+  "description": "The fixed sign-in values the admin console shows read-only (ADR-020 §2 B and §3): the authenticator app codes, the password failure ladder and the brute-force floor. Generated from the auth server; never edited by hand.",
+  "totp": {
+    "algorithm": "SHA1",
+    "digits": 6,
+    "periodSeconds": 30,
+    "toleranceSteps": 1
+  },
+  "ladder": {
+    "freeFailures": 5,
+    "firstWaitSeconds": 1,
+    "maxWaitSeconds": 900,
+    "hardCeiling": 100
+  },
+  "bruteForceFloor": {
+    "maxAttempts": 100,
+    "minWindowSeconds": 60,
+    "minLockoutSeconds": 60
+  }
+}

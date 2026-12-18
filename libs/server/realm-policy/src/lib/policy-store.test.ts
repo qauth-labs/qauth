@@ -421,6 +421,8 @@ describe('createPolicyStore — update', () => {
       enabled: false,
       trustPolicy: 'accept-any-https',
       trustedDomains: ['example.com'],
+      // Missing from the stored document: its default.
+      deniedDomains: [],
     });
   });
 
@@ -1165,6 +1167,26 @@ describe('createPolicyStore — a document of an older schema version (#908)', (
       skipped: [],
     });
     expect(writes).toHaveLength(1);
+  });
+
+  it('of 1-rc.3 reads a brute-force value past the floor as the floor, and the boot stores it (#696)', async () => {
+    const document = {
+      bruteForce: { enabled: true, maxAttempts: 1000, windowSeconds: 900, lockoutSeconds: 1 },
+    };
+    const memory = memoryStorage([realmWithPolicies({ schemaVersion: '1-rc.3', document })]);
+    const store = createPolicyStore({ storage: memory.storage, seeds: defaultsFromEnv({}) });
+
+    expect((await store.get('realm-a'))?.policies.bruteForce).toEqual({
+      enabled: true,
+      maxAttempts: 100,
+      windowSeconds: 900,
+      lockoutSeconds: 60,
+    });
+    await store.seedRealms();
+    expect(memory.rows.get('realm-a')).toMatchObject({
+      schemaVersion: '1-rc.4',
+      document: { bruteForce: { maxAttempts: 100, lockoutSeconds: 60 } },
+    });
   });
 
   it('is upgraded at boot when it lacks no field, which the boot used to pass over', async () => {
