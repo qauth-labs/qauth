@@ -2343,7 +2343,10 @@ test.describe('the admin console’s realm settings screens', () => {
 
     // A shorter lifetime than the one stored, which the default (900) is not.
     const row = page.locator('[data-setting="tokens.accessTokenLifespanSeconds"]');
-    const field = row.getByLabel('Access token lifetime (seconds)', { exact: true });
+    const field = row.getByRole('spinbutton', {
+      name: 'Access token lifetime (seconds)',
+      exact: true,
+    });
     const next = (await field.inputValue()) === '600' ? '300' : '600';
     await field.fill(next);
     await page.getByRole('button', { name: 'Review the change' }).click();
@@ -2384,7 +2387,7 @@ test.describe('the admin console’s realm settings screens', () => {
     });
     await expect(page.getByRole('heading', { level: 1, name: 'Email' })).toBeVisible();
     await page
-      .getByLabel('Sender address', { exact: true })
+      .getByRole('textbox', { name: 'Sender address', exact: true })
       .fill(`no-reply-${randomBytes(4).toString('hex')}@acme.example`);
     await page.getByRole('button', { name: 'Review the change' }).click();
     const sender = diff.locator('tr[data-path="mail.fromAddress"]');

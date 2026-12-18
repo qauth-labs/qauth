@@ -703,7 +703,9 @@ test('admin-console, the realm settings screens’ reviews, dialog and errors', 
     [
       CONSOLE_SESSIONS as NonNullable<typeof CONSOLE_SESSIONS>,
       async (loaded) => {
-        await loaded.getByLabel('Access token lifetime (seconds)', { exact: true }).fill('600');
+        await loaded
+          .getByRole('spinbutton', { name: 'Access token lifetime (seconds)', exact: true })
+          .fill('600');
         await review(loaded);
       },
     ],
@@ -712,7 +714,9 @@ test('admin-console, the realm settings screens’ reviews, dialog and errors', 
         [
           CONSOLE_EMAIL as NonNullable<typeof CONSOLE_EMAIL>,
           async (loaded: Page) => {
-            await loaded.getByLabel('Sender address', { exact: true }).fill('no-reply@example.com');
+            await loaded
+              .getByRole('textbox', { name: 'Sender address', exact: true })
+              .fill('no-reply@example.com');
             await review(loaded);
             if (step === 'dialog') {
               await loaded.getByRole('button', { name: 'Save changes' }).click();
@@ -726,7 +730,9 @@ test('admin-console, the realm settings screens’ reviews, dialog and errors', 
     [
       CONSOLE_EMAIL as NonNullable<typeof CONSOLE_EMAIL>,
       async (loaded) => {
-        await loaded.getByLabel('Password', { exact: true }).fill('a new SMTP password');
+        await loaded
+          .locator('[data-setting="mail.smtp.password"] input[type="password"]')
+          .fill('a new SMTP password');
         await review(loaded);
       },
     ],
@@ -773,4 +779,40 @@ test('admin-console, the realm settings screens’ reviews, dialog and errors', 
   for (const [target, prepare] of steps) {
     await checkPage(page, target.url, { id: target.id, prepare });
   }
+});
+
+// #695: the brand screen's logo section with a logo shown, uploaded through its file field: a PNG of
+// one pixel, which the fake admin API stores as it came. The upload goes to the tenant realm's brand
+// page (`?realm=`), so no other check of the brand page, which shows the operator realm, sees it. The
+// second scheme's scan opens the page with the logo stored already.
+const TENANT_REALM_ID = '7d1e2f3a-4b5c-4d6e-8f70-81a2b3c4d5e6';
+const ONE_PIXEL_PNG = Buffer.from(
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==',
+  'base64'
+);
+test('admin-console, the brand screen’s logo section with a logo shown', async ({ page }) => {
+  test.skip(CONSOLE_BRAND === undefined, 'the admin console is not among the apps checked');
+  const brand = CONSOLE_BRAND as NonNullable<typeof CONSOLE_BRAND>;
+  const url = new URL(brand.url);
+  url.searchParams.set('realm', TENANT_REALM_ID);
+  await checkPage(page, url.toString(), {
+    id: brand.id,
+    prepare: async (loaded) => {
+      const light = loaded.locator('[data-brand-logo="light"]');
+      const picture = light.getByRole('img', { name: 'Logo for light mode' });
+      if ((await picture.count()) === 0) {
+        await light.getByLabel('Upload a light mode logo (PNG)').setInputFiles({
+          name: 'logo.png',
+          mimeType: 'image/png',
+          buffer: ONE_PIXEL_PNG,
+        });
+        await expect(light.getByRole('status')).toHaveText('Logo saved.');
+      }
+      await expect(picture).toBeVisible();
+      // The picture loaded from the console's own origin, under its policy.
+      await expect
+        .poll(() => picture.evaluate((image) => (image as HTMLImageElement).naturalWidth))
+        .toBe(1);
+    },
+  });
 });
