@@ -1,0 +1,33 @@
+-- #665 (ADR-017 Decision 10, amended 2026-12-18 with the maintainer's
+-- decision of that day): a sign-in at the authorization challenge endpoint
+-- leaves a logout-only session, as a registration or a reset there does
+-- since #1144.
+-- Until now its code named no session: no browser was there to hold one. So
+-- `/oauth/token` started no refresh family for it, since a code the
+-- administrative consent let through starts one only while a live session
+-- stands behind it (#958), and no logout token could name the app's session.
+--
+-- `sessions.kind` takes `app_sign_in`. Such a row records the sign-in's `amr`
+-- and `auth_time`, as the code does; no cookie names it and the session
+-- service never hands it out as a browser session.
+--
+-- Postgres cannot widen a CHECK in place, so it is dropped and added again
+-- with a superset of its values, in this one transaction, as 0097 widens
+-- `sessions_revoked_reason_valid`: no write between the two statements is
+-- possible. It is added NOT VALID, as 0075 added it: every row already there
+-- passed the old CHECK, whose values the new one keeps, so a validating scan
+-- could find nothing and would only hold the table's lock while it read it.
+-- Every row written or updated from now on is checked. Hand-edited:
+-- drizzle-kit models no NOT VALID.
+--
+-- The DROP CONSTRAINT takes the table's ACCESS EXCLUSIVE lock first and holds
+-- it to the runner's commit; nothing here scans the table, so the lock is
+-- brief. A release before this one never writes the new kind. During a
+-- rolling upgrade its nodes read a row with it as a logout-only session
+-- (anything but `browser`): they never hand it out as a browser session, and
+-- end it as they end a registration's; only their account page and admin API
+-- have no name for it. No such row exists unless the operator has switched
+-- the endpoint on (`FIRST_PARTY_LOGIN_ENABLED`). Forward-only: nothing is
+-- rewritten.
+ALTER TABLE "sessions" DROP CONSTRAINT "sessions_kind_valid";--> statement-breakpoint
+ALTER TABLE "sessions" ADD CONSTRAINT "sessions_kind_valid" CHECK ("sessions"."kind" IN ('browser', 'registration', 'reset', 'app_sign_in')) NOT VALID;
