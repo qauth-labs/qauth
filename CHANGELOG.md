@@ -166,6 +166,31 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `code_verifier` is refused as before, byte for byte. Each boot of a server
   that serves `/oauth/token` logs a warning naming every such client. The
   endpoint mints these codes once it drives the sign-in engine ([#665]).
+- **A sign-in at the authorization challenge endpoint leaves a logout-only
+  session, and its code starts a refresh family, experimental** ([#665],
+  ADR-017 Decision 10, amended 2026-12-18). Until now such a code named no
+  session, since no browser holds one there, so `/oauth/token` gave it an
+  access token but no refresh token: a code the administrative consent let
+  through starts a family only while a live session stands behind it
+  ([#958]). The app had to ask for the password again whenever the access
+  token expired, while a registration or a reset at the same endpoint, which
+  leaves a logout-only session since [#1144], got one. Now the mint writes a
+  session of the new kind `app_sign_in` (migration 0110 widens
+  `sessions_kind_valid`, `NOT VALID`). It records the sign-in's `amr`,
+  `auth_time` and upstream provider, a recovery code it took and the new
+  credentials it bound or proved. Like the other logout-only kinds, no cookie
+  names it and it never answers an authorization request. The ID token
+  carries its `sid`, the client is recorded on it, and the refresh family
+  (for a client that holds the `refresh_token` grant) is linked to it and
+  lives no longer than it: the realm's browser session lifetime.
+  RP-initiated logout with the app's ID token ends it and its family while
+  the token's signatures verify (with hybrid signing on, an expired ID token
+  no longer does), as does every ending of the account's sessions, each sending its
+  clients a back-channel logout token. Removing a new factor it proved ends
+  it too. The account page names it "A sign-in in an app", and the admin
+  API's session `kind` gains `app_sign_in`. It is not the recent sign-in an
+  account API operation reads, as before. Registrations and resets are
+  unchanged.
 
 ### Security
 

@@ -221,11 +221,13 @@ function passkeyItem(passkey: AccountPasskey, csrf: string): SafeHtml {
 
 /**
  * What the page calls a logout-only session (#1144): no browser holds it, so
- * it is named for what started it, never "This browser".
+ * it is named for what started it, never "This browser". An app's sign-in at
+ * the authorization challenge endpoint (#665) is one too.
  */
 const LOGOUT_ONLY_SESSION_NAMES = {
   registration: 'A sign-up',
   reset: 'A password reset',
+  app_sign_in: 'A sign-in in an app',
 } as const;
 
 function sessionItem(session: AccountSession, csrf: string): SafeHtml {

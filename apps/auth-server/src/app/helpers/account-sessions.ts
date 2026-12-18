@@ -56,7 +56,8 @@ export interface AccountSession {
   readonly sid: string;
   /**
    * A browser's sign-in, or the logout-only session a registration or a
-   * password reset left (#1144), which no browser holds.
+   * password reset left (#1144), or an app's sign-in at the authorization
+   * challenge endpoint (#665), which no browser holds.
    */
   readonly kind: SessionKind;
   /** Whether it is the caller's own: the page's browser session, or the token's `sid`. */
@@ -240,10 +241,11 @@ export async function endAccountSession(
     'session_ended'
   );
   // And, for a logout-only session (#1144), the families its codes started,
-  // which `session_refresh_families` links to it: its codes carry no
-  // `auth_time`, so the sweep above cannot find them. A browser session's
-  // only links are the families the administrative consent started from it
-  // (#958), which the sweep above has revoked already.
+  // which `session_refresh_families` links to it: a registration's or a
+  // reset's codes carry no `auth_time`, so the sweep above cannot find them.
+  // An app sign-in's (#665) do, so the sweep above has revoked them already,
+  // as it has a browser session's only links, the families the
+  // administrative consent started from it (#958).
   await fastify.repositories.refreshTokens.revokeFamiliesOfSession(
     userId,
     result.session.id,

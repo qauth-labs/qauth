@@ -25,8 +25,8 @@ import { isLinkedCredentialType } from './credential-operations';
  *
  * - **Sessions** are read from Postgres, the source of truth (ADR-019
  *   Decision 3): the account's live sessions, most recently used first, a
- *   browser's sign-in or the logout-only session a registration or a reset
- *   left. Each names the clients it signed in to by the client display rules
+ *   browser's sign-in or the logout-only session a registration, a reset or
+ *   an app's sign-in at the authorization challenge endpoint left. Each names the clients it signed in to by the client display rules
  *   (`clientDisplay`, ADR-019 Decision 6, #900): what the server verified
  *   first, the declared name only as declared, never the raw name as if it
  *   were the client's identity.
@@ -84,9 +84,9 @@ export const adminUserSessionClientSchema = adminUserClientSchema
 export const adminUserSessionSchema = z
   .object({
     sessionId: z.uuid().meta({ description: 'The session: the sid its ID tokens carry.' }),
-    kind: z.enum(['browser', 'registration', 'reset']).meta({
+    kind: z.enum(['browser', 'registration', 'reset', 'app_sign_in']).meta({
       description:
-        "browser: a browser's sign-in, held by its session cookie. registration and reset: the logout-only session a registration or a password reset left, which no browser holds and which signs nothing in; it exists so its clients can be told by back-channel logout when it ends.",
+        "browser: a browser's sign-in, held by its session cookie. registration and reset: the logout-only session a registration or a password reset left, which no browser holds and which signs nothing in; it exists so its clients can be told by back-channel logout when it ends. app_sign_in: the logout-only session of a sign-in at the authorization challenge endpoint, where a native app's backend signed the account in; no browser holds it either, and it signs nothing else in. It exists for the same logout, and a refresh family its code started ends with it.",
     }),
     signedInAt: timestamp.meta({ description: 'When the account authenticated (auth_time).' }),
     createdAt: timestamp,

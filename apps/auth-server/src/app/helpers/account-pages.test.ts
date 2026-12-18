@@ -18,6 +18,7 @@ const REALM_HOST = 'auth.example.com';
 const PASSKEY_ID = '00000000-0000-4000-8000-0000000000a1';
 const SID = '00000000-0000-4000-8000-0000000000c1';
 const OTHER_SID = '00000000-0000-4000-8000-0000000000c2';
+const APP_SID = '00000000-0000-4000-8000-0000000000c3';
 const LINKED_ID = '00000000-0000-4000-8000-0000000000d1';
 
 /** An account with every method, so the overview draws every form. */
@@ -215,7 +216,7 @@ describe('accountPage (#844)', () => {
 });
 
 describe('a logout-only session on the overview (#1144)', () => {
-  it('names a sign-up or a reset, never "This browser", and can end it', () => {
+  it('names a sign-up, a reset or an app sign-in, never "This browser", and can end it', () => {
     const page = accountPage({
       cspNonce: NONCE,
       realmHost: REALM_HOST,
@@ -243,12 +244,26 @@ describe('a logout-only session on the overview (#1144)', () => {
             ipAddress: null,
             clients: [],
           },
+          {
+            sid: APP_SID,
+            kind: 'app_sign_in',
+            current: false,
+            createdAt: Date.UTC(2026, 10, 5),
+            lastSeenAt: Date.UTC(2026, 10, 5),
+            userAgent: null,
+            ipAddress: '192.0.2.9',
+            clients: ['Notes'],
+          },
         ],
       }),
     });
 
     expect(page).toContain('<strong>A sign-up</strong>');
     expect(page).toContain('<strong>A password reset</strong>');
+    // An app's sign-in at the authorization challenge endpoint (#665).
+    expect(page).toContain('<strong>A sign-in in an app</strong>');
+    expect(page).toContain('Signed in to: Notes');
+    expect(page).toContain(`action="${ACCOUNT_PAGE_PATH}/sessions/${APP_SID}/end"`);
     expect(page).not.toContain('This browser');
     expect(page).not.toContain('<strong>Firefox</strong>');
     expect(page).toContain('Signed in to: Photos');
