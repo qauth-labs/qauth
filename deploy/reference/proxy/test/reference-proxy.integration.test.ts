@@ -661,6 +661,28 @@ describe('the reference proxy (#482)', () => {
       expect(headerValues(response, 'cache-control')).toEqual(['public, max-age=3600']);
     });
 
+    // Rule 13 (#666): a native app's backend reads the next step of its
+    // sign-in from the authorization challenge endpoint's 403, and the error
+    // from its 400. The proxy hands both back as the auth server sent them.
+    it.each(['400', '403'])(
+      "passes the authorization challenge endpoint's %s through unchanged",
+      async (status) => {
+        if (!prerequisites) return;
+        const response = await send('/oauth/authorize-challenge', {
+          method: 'POST',
+          headers: { 'x-stub-status': status },
+        });
+
+        expect(response.status).toBe(Number(status));
+        expect(headerValues(response, 'content-type')).toEqual(['application/json']);
+        expect(echoOf(response)).toMatchObject({
+          upstream: 'auth-server',
+          method: 'POST',
+          url: '/oauth/authorize-challenge',
+        });
+      }
+    );
+
     it.each([
       ['the ceremony app', '/ui/login', 'ceremony-app', '/oauth/authorize'],
       ['the auth server', '/oauth/authorize', 'auth-server', '/ui/login'],

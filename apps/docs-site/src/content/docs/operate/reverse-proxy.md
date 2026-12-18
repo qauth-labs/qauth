@@ -4,7 +4,7 @@ description: The checklist and the rules a reverse proxy in front of QAuth follo
 sidebar:
   label: Reverse proxy
   order: 10
-lastVerified: '2026-12-13'
+lastVerified: '2026-12-18'
 ---
 
 QAuth runs behind a reverse proxy ([ADR-019](/reference/records/adr/019-deployment-topology-and-trust-boundaries/),
@@ -56,6 +56,8 @@ Each item is a rule [below](#the-rules). The reference configuration meets every
       groups (rule 11).
 - [ ] A hosted bot challenge, if the auth server runs one, runs on a challenge host of its own,
       and no realm page names a provider's host (rule 12).
+- [ ] The `400` and `403` answers of `POST /oauth/authorize-challenge` pass through unchanged: no
+      error page in their place, no rewritten body (rule 13).
 - [ ] The auth server and the ceremony app are reachable only through the proxy.
 - [ ] `node scripts/check-proxy.mjs https://<realm host>` passes.
 
@@ -161,6 +163,17 @@ Each item is a rule [below](#the-rules). The reference configuration meets every
     the challenge host a domain of its own when you can. On a subdomain of a realm's domain it is
     the same site as the realm, and a browser sends the realm's `SameSite=Lax` session cookie with
     a request from the same site.
+
+13. **Pass the authorization challenge endpoint's errors through unchanged.** While
+    `FIRST_PARTY_LOGIN_ENABLED` is on, `POST /oauth/authorize-challenge` answers each step of a
+    native app's sign-in with a `403` whose JSON body names the next step and carries the
+    `auth_session` of the next round, and a refusal with a `400` whose body names the error
+    ([First-party login](/integrate/first-party-login/#the-answer)). The app's backend reads both.
+    Send every `400` and `403` of that path back as the auth server sent it: the body, its
+    `Content-Type` and its `Cache-Control: no-store`. Put no error page of the proxy, a web
+    application firewall or a CDN in their place (nginx: leave `proxy_intercept_errors` off), and
+    neither rewrite nor cut the body. A proxy that replaces them stops every sign-in at its first
+    step, and one that caches them may hand one user's `auth_session` to another.
 
 ## The reference configuration
 
@@ -306,7 +319,7 @@ one fails, and `2` when the arguments are wrong or the realm host does not answe
 It sees only what a browser sees. It cannot tell which upstream received a request or what that
 upstream received (rule 8's forwarded headers), a `Set-Cookie` the app sends only in answers the
 script does not ask for, the `X-Accel-*` headers (rule 7), the hosts and internal paths (rules 1
-and 9), or a challenge host (rule 12). It assumes the reference ceremony app behind `/ui/`: a replacement that does not refuse
+and 9), a challenge host (rule 12), or the authorization challenge endpoint's answers (rule 13). It assumes the reference ceremony app behind `/ui/`: a replacement that does not refuse
 QAuth cookies hides a proxy that passes them on. And a variant the auth server answers `404` looks
 the same as one the proxy refused. The [tests](#the-tests) prove those rules for the reference
 configuration.
