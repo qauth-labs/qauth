@@ -35,6 +35,7 @@ import { Route as SignedInSettingsSecurityHeadersRouteImport } from './routes/_s
 import { Route as SignedInSettingsSelfRegistrationRouteImport } from './routes/_signed-in/settings/self-registration'
 import { Route as SignedInSettingsSessionsRouteImport } from './routes/_signed-in/settings/sessions'
 import { Route as SignedInSettingsSignInRouteImport } from './routes/_signed-in/settings/sign-in'
+import { Route as SignedInSettingsUserProfileRouteImport } from './routes/_signed-in/settings/user-profile'
 import { Route as SignedInUsersUserIdRouteImport } from './routes/_signed-in/users_.$userId'
 
 const SignedInRoute = SignedInRouteImport.update({
@@ -174,6 +175,12 @@ const SignedInSettingsSignInRoute = SignedInSettingsSignInRouteImport.update({
   path: '/settings/sign-in',
   getParentRoute: () => SignedInRoute,
 } as any)
+const SignedInSettingsUserProfileRoute =
+  SignedInSettingsUserProfileRouteImport.update({
+    id: '/settings/user-profile',
+    path: '/settings/user-profile',
+    getParentRoute: () => SignedInRoute,
+  } as any)
 const SignedInUsersUserIdRoute = SignedInUsersUserIdRouteImport.update({
   id: '/users_/$userId',
   path: '/users/$userId',
@@ -206,6 +213,7 @@ export interface FileRoutesByFullPath {
   '/settings/self-registration': typeof SignedInSettingsSelfRegistrationRoute
   '/settings/sessions': typeof SignedInSettingsSessionsRoute
   '/settings/sign-in': typeof SignedInSettingsSignInRoute
+  '/settings/user-profile': typeof SignedInSettingsUserProfileRoute
   '/users/$userId': typeof SignedInUsersUserIdRoute
 }
 export interface FileRoutesByTo {
@@ -234,6 +242,7 @@ export interface FileRoutesByTo {
   '/settings/self-registration': typeof SignedInSettingsSelfRegistrationRoute
   '/settings/sessions': typeof SignedInSettingsSessionsRoute
   '/settings/sign-in': typeof SignedInSettingsSignInRoute
+  '/settings/user-profile': typeof SignedInSettingsUserProfileRoute
   '/users/$userId': typeof SignedInUsersUserIdRoute
 }
 export interface FileRoutesById {
@@ -264,6 +273,7 @@ export interface FileRoutesById {
   '/_signed-in/settings/self-registration': typeof SignedInSettingsSelfRegistrationRoute
   '/_signed-in/settings/sessions': typeof SignedInSettingsSessionsRoute
   '/_signed-in/settings/sign-in': typeof SignedInSettingsSignInRoute
+  '/_signed-in/settings/user-profile': typeof SignedInSettingsUserProfileRoute
   '/_signed-in/users_/$userId': typeof SignedInUsersUserIdRoute
 }
 export interface FileRouteTypes {
@@ -294,6 +304,7 @@ export interface FileRouteTypes {
     | '/settings/self-registration'
     | '/settings/sessions'
     | '/settings/sign-in'
+    | '/settings/user-profile'
     | '/users/$userId'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -322,6 +333,7 @@ export interface FileRouteTypes {
     | '/settings/self-registration'
     | '/settings/sessions'
     | '/settings/sign-in'
+    | '/settings/user-profile'
     | '/users/$userId'
   id:
     | '__root__'
@@ -351,6 +363,7 @@ export interface FileRouteTypes {
     | '/_signed-in/settings/self-registration'
     | '/_signed-in/settings/sessions'
     | '/_signed-in/settings/sign-in'
+    | '/_signed-in/settings/user-profile'
     | '/_signed-in/users_/$userId'
   fileRoutesById: FileRoutesById
 }
@@ -543,6 +556,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof SignedInSettingsSignInRouteImport
       parentRoute: typeof SignedInRoute
     }
+    '/_signed-in/settings/user-profile': {
+      id: '/_signed-in/settings/user-profile'
+      path: '/settings/user-profile'
+      fullPath: '/settings/user-profile'
+      preLoaderRoute: typeof SignedInSettingsUserProfileRouteImport
+      parentRoute: typeof SignedInRoute
+    }
     '/_signed-in/users_/$userId': {
       id: '/_signed-in/users_/$userId'
       path: '/users/$userId'
@@ -578,6 +598,7 @@ interface SignedInRouteChildren {
   SignedInSettingsSelfRegistrationRoute: typeof SignedInSettingsSelfRegistrationRoute
   SignedInSettingsSessionsRoute: typeof SignedInSettingsSessionsRoute
   SignedInSettingsSignInRoute: typeof SignedInSettingsSignInRoute
+  SignedInSettingsUserProfileRoute: typeof SignedInSettingsUserProfileRoute
   SignedInUsersUserIdRoute: typeof SignedInUsersUserIdRoute
 }
 
@@ -606,6 +627,7 @@ const SignedInRouteChildren: SignedInRouteChildren = {
   SignedInSettingsSelfRegistrationRoute: SignedInSettingsSelfRegistrationRoute,
   SignedInSettingsSessionsRoute: SignedInSettingsSessionsRoute,
   SignedInSettingsSignInRoute: SignedInSettingsSignInRoute,
+  SignedInSettingsUserProfileRoute: SignedInSettingsUserProfileRoute,
   SignedInUsersUserIdRoute: SignedInUsersUserIdRoute,
 }
 

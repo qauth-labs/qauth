@@ -26,6 +26,7 @@ export type ConsoleSection =
   | 'settings-retention'
   | 'settings-brand'
   | 'settings-localization'
+  | 'settings-user-profile'
   | 'settings-security-headers'
   | 'service-accounts'
   | 'server-info';
@@ -60,6 +61,8 @@ const SECTIONS: ReadonlyArray<{
   { id: 'settings-retention', path: '/settings/retention', operatorOnly: false },
   { id: 'settings-brand', path: '/settings/brand', operatorOnly: false },
   { id: 'settings-localization', path: '/settings/localization', operatorOnly: false },
+  // The realm's user profile schema (#697).
+  { id: 'settings-user-profile', path: '/settings/user-profile', operatorOnly: false },
   { id: 'settings-security-headers', path: '/settings/security-headers', operatorOnly: false },
   // Service accounts live in the operator realm (#679).
   { id: 'service-accounts', path: '/service-accounts', operatorOnly: true },
@@ -107,6 +110,8 @@ function sectionName(t: Translator['t'], section: ConsoleSection): string {
       return t('admin.nav.settings-brand');
     case 'settings-localization':
       return t('admin.nav.settings-localization');
+    case 'settings-user-profile':
+      return t('admin.nav.settings-user-profile');
     case 'settings-security-headers':
       return t('admin.nav.settings-security-headers');
     case 'service-accounts':

@@ -216,6 +216,10 @@ describe('the test locale', () => {
       first: 1,
       longest: 15,
       ceiling: 100,
+      // #697: the user profile screen.
+      requirement: 'R',
+      editor: 'E',
+      field: 'F',
     };
     // The text a reader sees, character references read as one character.
     const shownText = (translator: Translator, key: MessageKey) =>

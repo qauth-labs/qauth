@@ -94,6 +94,13 @@ const PAGES = [
     nav: en.t('admin.nav.settings-localization'),
     settings: ['localization.overrides'],
   },
+  // #697: the user profile schema.
+  {
+    path: '/settings/user-profile',
+    title: en.t('admin.user-profile.title'),
+    nav: en.t('admin.nav.settings-user-profile'),
+    settings: ['userProfile.fields'],
+  },
   // #696: the sign-in policy, the environment and self-registration.
   {
     path: '/settings/sign-in',

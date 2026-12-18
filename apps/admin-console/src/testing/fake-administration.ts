@@ -25,7 +25,12 @@
 import { createFakeBrandLogos } from './fake-brand-logos.ts';
 import { createFakeRealmPolicies } from './fake-realm-policies.ts';
 import { createFakeRolesGroups, rolesGroupsTitleOf } from './fake-roles-groups.ts';
-import { createFakeUsers, type FakeInvitationMail, type FakeUsers } from './fake-users.ts';
+import {
+  createFakeUsers,
+  type FakeInvitationMail,
+  type FakeProfileField,
+  type FakeUsers,
+} from './fake-users.ts';
 
 /** A role, as a grant names it. */
 type FakeRoleReference = { readonly builtIn: string } | { readonly customRoleId: string };
@@ -417,6 +422,45 @@ export function createFakeAdministration(options: FakeAdministrationOptions): Fa
     realmIds: [operatorRealmId, tenantRealmId],
     securityOperations: SECURITY_OPERATIONS.map((entry) => entry.operation),
   });
+  // The tenant realm's user profile schema (#697): a choice an admin edits, a date and a text the
+  // person edits. The operator realm keeps the default, no field.
+  policies.seed(tenantRealmId, 'userProfile.fields', [
+    {
+      name: 'department',
+      label: 'Department',
+      help: 'The team the account works in.',
+      type: 'choice',
+      required: true,
+      editor: 'admin',
+      validators: [
+        {
+          kind: 'options',
+          options: [
+            { value: 'eng', label: 'Engineering' },
+            { value: 'ops', label: 'Operations' },
+          ],
+        },
+      ],
+    },
+    {
+      name: 'startDate',
+      label: 'Start date',
+      help: null,
+      type: 'date',
+      required: false,
+      editor: 'admin',
+      validators: [{ kind: 'dateRange', min: '2000-01-01', max: null }],
+    },
+    {
+      name: 'pronouns',
+      label: 'Pronouns',
+      help: null,
+      type: 'text',
+      required: false,
+      editor: 'user',
+      validators: [{ kind: 'length', min: 1, max: 32 }],
+    },
+  ]);
   policies.seed(operatorRealmId, 'admin.workloadIssuers', [
     {
       issuer: 'https://token.actions.githubusercontent.com',
@@ -454,6 +498,11 @@ export function createFakeAdministration(options: FakeAdministrationOptions): Fa
     adminSubject,
     issuer,
     rolesGroups: () => rolesGroups,
+    // The realm's profile schema (#697), as its policies store it.
+    profileFields: (realmId) => {
+      const fields = policies.valueOf(realmId, 'userProfile.fields');
+      return Array.isArray(fields) ? (fields as FakeProfileField[]) : [];
+    },
   });
 
   const etagOf = (realmId: string): string => `"realm-${realmId}-${etags.get(realmId) ?? 0}"`;

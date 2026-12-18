@@ -559,6 +559,9 @@ importers:
       '@qauth-labs/shared-admin-settings':
         specifier: workspace:*
         version: link:../../libs/shared/admin-settings
+      '@qauth-labs/shared-user-profile':
+        specifier: workspace:*
+        version: link:../../libs/shared/user-profile
       '@qauth-labs/ui':
         specifier: workspace:*
         version: link:../../libs/ui
