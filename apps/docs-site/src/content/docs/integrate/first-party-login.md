@@ -10,9 +10,9 @@ experimental: true
 > **Experimental.** The endpoint is item `fipa-challenge-endpoint` of the
 > [experimental-feature registry](/reference/experimental-features/#fipa-challenge-endpoint):
 > it may change in a minor release without a deprecation window, and the server
-> logs a warning at boot while it is on. It stays experimental until FiPA is an
-> RFC. [ADR-017](/reference/records/adr/017-first-party-login/) has the whole
-> design.
+> logs a warning at boot while it is on. It stays experimental until every
+> condition its registry entry lists holds, FiPA becoming an RFC among them.
+> [ADR-017](/reference/records/adr/017-first-party-login/) has the whole design.
 
 OAuth 2.0 for First-Party Applications, an IETF draft ("FiPA"), lets a native
 app (iOS, Android, desktop) sign its users in with its own screens rather than a

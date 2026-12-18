@@ -37,6 +37,7 @@ import {
   type ChallengeAnswer,
   FirstPartyBackend,
 } from '../testing/first-party-client';
+import { SEND_CEILING_ALERT } from './helpers/engine-mail';
 import { createServerDigests } from './helpers/password-attempts';
 import { ROUND_LIMIT_ALERT } from './helpers/round-limits';
 
@@ -63,8 +64,9 @@ import { ROUND_LIMIT_ALERT } from './helpers/round-limits';
  *   `/oauth/revoke`, and an unlisted address held to the routes' caps.
  * - The abuse controls: 200 parallel wrong passwords, the client's failure
  *   ratio counting each account once, its absolute failure budget, a third
- *   party spending the send tiers, the disable ceiling while its hard action
- *   is unarmed, and an MFA policy that needs a second factor.
+ *   party spending the send tiers up to the address's ceiling across three
+ *   apps, the disable ceiling while its hard action is unarmed, and an MFA
+ *   policy that needs a second factor.
  * - The first mailbox proof of an unclaimed account through the endpoint.
  *
  * The switch-off discovery documents are held to the stored snapshot by
@@ -147,6 +149,8 @@ describe('first-party login end to end (ADR-017 F1, #666, real containers)', () 
   let backend: FirstPartyBackend;
   let realmId: string;
   let clientRowId: string;
+  /** The audience of every client assertion: the realm's issuer. */
+  let audience: string;
   /** The issuer every answer carries as `iss`. */
   let issuer: string;
   /** What the MFA policy reader answers: read on every round. */
@@ -229,13 +233,29 @@ describe('first-party login end to end (ADR-017 F1, #666, real containers)', () 
       url: '/.well-known/oauth-authorization-server',
     });
     issuer = (discovery.json() as { issuer: string }).issuer;
+    audience = realm.issuer;
+    const notes = await nativeBackend(NATIVE_ID, 'Notes');
+    clientRowId = notes.rowId;
+    backend = notes.backend;
+  });
+
+  /**
+   * Register an operator-flagged `native_backend` app whose policy lists
+   * sign-in, reset and registration, and its backend, calling from the
+   * listed peer.
+   */
+  async function nativeBackend(
+    clientId: string,
+    name: string
+  ): Promise<{ backend: FirstPartyBackend; rowId: string }> {
+    const app = server();
     const client = await app.repositories.oauthClients.create({
       realmId,
-      clientId: NATIVE_ID,
+      clientId,
       clientSecretHash: 'unused',
       tokenEndpointAuthMethod: 'private_key_jwt',
       jwks: clientJwks(key),
-      name: 'Notes',
+      name,
       redirectUris: [LOOPBACK],
       scopes: SCOPES,
       grantTypes: ['authorization_code', 'refresh_token'],
@@ -243,22 +263,18 @@ describe('first-party login end to end (ADR-017 F1, #666, real containers)', () 
       requirePkce: true,
       provisionedByOperator: true,
     });
-    clientRowId = client.id;
     await app.dbPool.query(
       `UPDATE oauth_clients
-          SET first_party_profile = 'native_backend', first_party_reason = 'The notes app.',
+          SET first_party_profile = 'native_backend', first_party_reason = $2,
               first_party_policy = '{"flows":["login","reset","register"],"email_code_after_password":false,"pkce_required":true}'
         WHERE client_id = $1`,
-      [NATIVE_ID]
+      [clientId, `The ${name.toLowerCase()} app.`]
     );
-    backend = new FirstPartyBackend({
-      app,
-      clientId: NATIVE_ID,
-      key,
-      audience: realm.issuer,
-      peer: BACKEND_PEER,
-    });
-  });
+    return {
+      backend: new FirstPartyBackend({ app, clientId, key, audience, peer: BACKEND_PEER }),
+      rowId: client.id,
+    };
+  }
 
   // ── Helpers ───────────────────────────────────────────────────────────
 
@@ -863,6 +879,77 @@ describe('first-party login end to end (ADR-017 F1, #666, real containers)', () 
     // The owner, from the address the account knows, still gets the code and
     // resets.
     await sleep(300);
+    forgetMails(ACCOUNT);
+    const reset = session(ownerIp);
+    expectStep(
+      await reset.start({ qauth_interaction_type: PASSWORD_RESET, login_hint: ACCOUNT }),
+      EMAIL_CODE
+    );
+    const recovered = await reset.answer(EMAIL_CODE, {
+      otp: await mailedCode(ACCOUNT, 'recovery'),
+    });
+    expectStep(recovered, NEW_PASSWORD);
+    expectCode(await reset.answer(NEW_PASSWORD, { new_password: NEW_PASSWORD_VALUE }));
+    expectCode(await signIn(ACCOUNT, NEW_PASSWORD_VALUE, ownerIp));
+  }, 120_000);
+
+  it('holds an address at its send ceiling across three apps with the same 429 for any address, alerts the operator once, and still lets the owner reset from an address the account knows', async () => {
+    const ownerIp = '198.51.100.78';
+    await registerPasswordAccount(server(), ACCOUNT);
+    expectCode(await signIn(ACCOUNT, E2E_PASSWORD, ownerIp));
+    const apps = [
+      backend,
+      (await nativeBackend('tasks-backend', 'Tasks')).backend,
+      (await nativeBackend('photos-backend', 'Photos')).backend,
+    ];
+    const resetStart = (app: FirstPartyBackend, email: string, endUserIp: string) =>
+      app
+        .session({ endUserIp, listing: LISTING })
+        .start({ qauth_interaction_type: PASSWORD_RESET, login_hint: email });
+
+    // A third party spends ten sends of each address through each of three
+    // apps, from addresses of its own: thirty, the address's ceiling a day.
+    for (const [net, email] of [
+      [3, ACCOUNT],
+      [4, UNKNOWN],
+    ] as const) {
+      for (const [index, app] of apps.entries()) {
+        const answers = await Promise.all(
+          Array.from({ length: 10 }, (_, n) =>
+            resetStart(app, email, `198.18.${net}.${index * 10 + n + 1}`)
+          )
+        );
+        expect(answers.map((answer) => answer.status)).toEqual(Array(10).fill(403));
+      }
+    }
+
+    // The next start of either address, through any app, is the same 429.
+    const capped = await Promise.all([
+      resetStart(apps[0] as FirstPartyBackend, ACCOUNT, '198.18.5.1'),
+      resetStart(apps[1] as FirstPartyBackend, UNKNOWN, '198.18.5.2'),
+    ]);
+    const bodies = capped.map((answer) => {
+      expect(answer.status, JSON.stringify(answer.body)).toBe(429);
+      expect(Number(answer.response.headers['retry-after'])).toBeGreaterThan(0);
+      const body: Record<string, unknown> = { ...answer.body };
+      delete body['auth_session'];
+      return body;
+    });
+    expect(bodies[0]).toMatchObject({ error: 'temporarily_unavailable', iss: issuer });
+    expect(bodies[1]).toEqual(bodies[0]);
+
+    // The operator is alerted once per address, by its HMAC alone, and the
+    // owner gets the ceiling's notice; the address with no account gets none.
+    const alerted = log.filter((line) => line['msg'] === SEND_CEILING_ALERT);
+    expect(alerted).toHaveLength(2);
+    expect(new Set(alerted.map((line) => line['addressHmac'])).size).toBe(2);
+    expect(JSON.stringify(alerted)).not.toContain(ACCOUNT);
+    expect(JSON.stringify(alerted)).not.toContain(UNKNOWN);
+    await nextMail(ACCOUNT, 'send_ceiling');
+    expect((await mailsTo(UNKNOWN)).filter((mail) => mail.template === 'send_ceiling')).toEqual([]);
+
+    // The owner, from the address the account knows, is past every
+    // per-address tier, the ceiling included, and resets.
     forgetMails(ACCOUNT);
     const reset = session(ownerIp);
     expectStep(

@@ -202,8 +202,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   body and time, at the reset and registration starts; a listed backend at
   its volume and an unlisted peer at the route caps; 200 parallel wrong
   passwords; the client's failure ratio, counting each account once, and its
-  absolute budget; a third party spending an address's send tiers; the
-  disable ceiling while its hard action is unarmed; an MFA policy that a
+  absolute budget; a third party spending an address's send tiers, up to its
+  ceiling across three apps; the disable ceiling while its hard action is unarmed; an MFA policy that a
   password-only account cannot meet, changed during a sign-in; and the end
   of an unclaimed account at the first mailbox proof. Discovery with the
   switch off is held to the stored snapshot, and the conformance matrix
