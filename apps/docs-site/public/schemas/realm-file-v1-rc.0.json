@@ -1201,7 +1201,7 @@
                 "propertyNames": {
                   "type": "string",
                   "maxLength": 128,
-                  "pattern": "^(?:ceremony|account|ui)(?:\\.[a-z0-9][a-z0-9-]*){1,8}$"
+                  "pattern": "^(?!ceremony\\.(?:consent|logout|approval)(?:\\.|$))(?:ceremony|account|ui)(?:\\.[a-z0-9][a-z0-9-]*){1,8}$"
                 },
                 "additionalProperties": {
                   "type": "string",

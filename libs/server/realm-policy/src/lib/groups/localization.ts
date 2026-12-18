@@ -10,8 +10,25 @@ import { POLICY_LOCALE_TAG } from './brand';
  * account console (`account.`) or the components they share (`ui.`). The
  * admin console's and the developer portal's own text is the operator's, not
  * the realm's.
+ *
+ * Never a message of the screens where a person decides on another party's
+ * request ({@link PROTECTED_OVERRIDE_SCREENS}): the consent screen, whose
+ * text says who is asking, whether this service verified it, what it may do
+ * and where the answer goes (ADR-019 Decision 6), the sign-out screen, which
+ * says who asked to sign the person out, and the approval screen of a
+ * two-admin rule. Their words are QAuth's in every realm, so a write, which
+ * no passkey guards, cannot make an unverified app read as vetted or swap a
+ * screen's Allow and Deny.
  */
-export const OVERRIDE_KEY_PATTERN = /^(?:ceremony|account|ui)(?:\.[a-z0-9][a-z0-9-]*){1,8}$/;
+export const OVERRIDE_KEY_PATTERN =
+  /^(?!ceremony\.(?:consent|logout|approval)(?:\.|$))(?:ceremony|account|ui)(?:\.[a-z0-9][a-z0-9-]*){1,8}$/;
+
+/** The screens no override reaches: the prefixes of their message keys. */
+export const PROTECTED_OVERRIDE_SCREENS = [
+  'ceremony.consent',
+  'ceremony.logout',
+  'ceremony.approval',
+] as const;
 
 /** The longest key of an override. */
 export const OVERRIDE_KEY_MAX_LENGTH = 128;
@@ -40,7 +57,7 @@ const overrideText = z.string().min(1).max(OVERRIDE_TEXT_MAX_LENGTH).regex(OVERR
 
 const overrideKey = z.string().max(OVERRIDE_KEY_MAX_LENGTH).regex(OVERRIDE_KEY_PATTERN, {
   message:
-    'is a message key of the sign-in pages (ceremony.), the account console (account.) or their components (ui.)',
+    'is a message key of the sign-in pages (ceremony.), the account console (account.) or their components (ui.), and not of the consent, sign-out or approval screen',
 });
 
 /** At most `max` members. */

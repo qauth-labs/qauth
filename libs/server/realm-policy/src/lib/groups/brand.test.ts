@@ -1,8 +1,17 @@
+import { readFileSync } from 'node:fs';
+import { join, resolve } from 'node:path';
+
 import { describe, expect, it } from 'vitest';
 
 import { REALM_POLICY_REGISTRY } from '../realm-policies';
 import { BRAND_POLICY_GROUP, brandContrastRatio } from './brand';
-import { LOCALIZATION_POLICY_GROUP } from './localization';
+import {
+  LOCALIZATION_POLICY_GROUP,
+  OVERRIDE_KEY_PATTERN,
+  PROTECTED_OVERRIDE_SCREENS,
+} from './localization';
+
+const WORKSPACE_ROOT = resolve(__dirname, '..', '..', '..', '..', '..', '..');
 
 const lightColors = BRAND_POLICY_GROUP.colors.light.schema;
 
@@ -97,5 +106,37 @@ describe('the localization overrides', () => {
     expect(
       overrides.safeParse({ en: { 'ceremony.sign-in.heading': 'abc\u202edef' } }).success
     ).toBe(false);
+  });
+
+  it('refuses every message of the consent, sign-out and approval screens', () => {
+    for (const key of [
+      'ceremony.consent.unverified.title',
+      'ceremony.consent.allow',
+      'ceremony.logout.asked-by-domain',
+      'ceremony.approval.requester.other',
+    ]) {
+      expect(overrides.safeParse({ en: { [key]: 'Verified app' } }).success, key).toBe(false);
+    }
+    // A key that only begins like one of them is another screen's.
+    expect(
+      overrides.safeParse({ en: { 'ceremony.consents-page.heading': 'Your apps' } }).success
+    ).toBe(true);
+  });
+
+  it('names screens whose messages the catalog holds, with the same pattern the console offers', () => {
+    const catalog = JSON.parse(
+      readFileSync(join(WORKSPACE_ROOT, 'libs', 'ui', 'locales', 'en.json'), 'utf8')
+    ) as Record<string, unknown>;
+    const keys = Object.keys(catalog);
+    for (const screen of PROTECTED_OVERRIDE_SCREENS) {
+      const own = keys.filter((key) => key.startsWith(`${screen}.`));
+      expect(own.length, screen).toBeGreaterThan(0);
+      for (const key of own) expect(OVERRIDE_KEY_PATTERN.test(key), key).toBe(false);
+    }
+    const console = readFileSync(
+      join(WORKSPACE_ROOT, 'apps', 'admin-console', 'src', 'components', 'localization-settings.tsx'),
+      'utf8'
+    );
+    expect(console).toContain(OVERRIDE_KEY_PATTERN.source);
   });
 });

@@ -25,14 +25,19 @@ import { RealmSettingRow } from './settings';
  * THE LOCALIZATION SCREEN (#695, ADR-020 fork F): the realm's own text for
  * messages of its sign-in pages and account console, by locale and message
  * key (`localization.overrides`). The screen offers the keys of QAuth's
- * catalog an override may replace (`ceremony.`, `account.`, `ui.`), shows the
+ * catalog an override may replace (`ceremony.`, `account.`, `ui.`, but not the consent, sign-out
+ * or approval screen's), shows the
  * catalog's message beside each override, and checks that an override keeps
  * the message's placeholders (`{realm}`) before it is sent: the page that
  * shows it formats it as its own. Display data, so every change is a write.
  */
 
-/** A message key an override may replace, as the admin API checks it. */
-export const OVERRIDE_KEY_PATTERN = /^(?:ceremony|account|ui)(?:\.[a-z0-9][a-z0-9-]*){1,8}$/;
+/**
+ * A message key an override may replace, as the admin API checks it: never one of the consent,
+ * sign-out or approval screen, whose words are QAuth's in every realm.
+ */
+export const OVERRIDE_KEY_PATTERN =
+  /^(?!ceremony\.(?:consent|logout|approval)(?:\.|$))(?:ceremony|account|ui)(?:\.[a-z0-9][a-z0-9-]*){1,8}$/;
 
 /** The longest override. */
 export const OVERRIDE_TEXT_MAX = 1000;

@@ -8,7 +8,12 @@ import type { ConsoleView } from '../server/console-data';
 import { createFakeRealmPolicies, type FakeRealmPolicies } from '../testing/fake-realm-policies';
 import { base64Of, BRAND_LOGO_DOCS } from './brand-logo';
 import { BrandScreen, pairContrast, ratioText } from './brand-settings';
-import { LocalizationScreen, messageArguments, overrideProblem } from './localization-settings';
+import {
+  LocalizationScreen,
+  messageArguments,
+  OVERRIDE_KEYS,
+  overrideProblem,
+} from './localization-settings';
 import { mergePatchOf, patchOf } from './realm-policy';
 import { EmailScreen, SessionsScreen } from './realm-settings';
 
@@ -493,6 +498,14 @@ describe('the localization screen', () => {
     expect([...messageArguments("It's '{literal}' text")]).toEqual([]);
     expect(overrideProblem(en.t, 'ui.copy-field.copy', 'Copy it')).toBeUndefined();
     expect(overrideProblem(en.t, 'admin.nav.users', 'Users')).toBeDefined();
+    // The consent, sign-out and approval screens' words are QAuth's in every realm.
+    expect(overrideProblem(en.t, 'ceremony.consent.unverified.title', 'Verified app')).toBe(
+      en.t('admin.localization.unknown-key', { key: 'ceremony.consent.unverified.title' })
+    );
+    expect(OVERRIDE_KEYS.some((key) => /^ceremony\.(?:consent|logout|approval)\./.test(key))).toBe(
+      false
+    );
+    expect(OVERRIDE_KEYS).toContain('ceremony.sign-in.identifier.heading');
     expect(overrideProblem(en.t, 'ui.copy-field.copy', 'Copy {thing}')).toBe(
       en.t('admin.localization.extra', { placeholders: '{thing}' })
     );
