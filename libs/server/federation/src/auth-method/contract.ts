@@ -5,6 +5,7 @@ import {
 } from '@qauth-labs/plugin-sdk';
 import { DISPLAY_TEXT_PATTERN, stepUrn } from '@qauth-labs/shared-interaction-contract';
 import type { ExperimentalItemId } from '@qauth-labs/shared-stability';
+import { PROFILE_SOURCES } from '@qauth-labs/shared-user-profile';
 
 import { PASSWORD_PROVIDER_TYPE, SELF_REPORTED_SOURCE } from '../providers/password.provider';
 import { WALLET_PROVIDER_TYPE } from '../providers/wallet.provider';
@@ -59,6 +60,7 @@ function sharedValueDrift(): string[] {
     WALLET_PROVIDER_TYPE,
     WEBAUTHN_PROVIDER_TYPE,
     SELF_REPORTED_SOURCE,
+    PROFILE_SOURCES.admin,
   ];
   if (!builtIn.every((type) => RESERVED_AUTH_METHOD_TYPES.includes(type))) {
     drift.push('RESERVED_AUTH_METHOD_TYPES does not reserve every credential type QAuth writes');

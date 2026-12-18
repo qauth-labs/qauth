@@ -7,6 +7,7 @@ import {
   UPSTREAM_STEP_URN,
 } from '@qauth-labs/plugin-sdk';
 import { DISPLAY_TEXT_PATTERN, stepUrn } from '@qauth-labs/shared-interaction-contract';
+import { PROFILE_SOURCES } from '@qauth-labs/shared-user-profile';
 import * as ts from 'typescript';
 import { describe, expect, it } from 'vitest';
 
@@ -169,7 +170,10 @@ describe('the values the SDK writes out still equal their sources', () => {
         WALLET_PROVIDER_TYPE,
         WEBAUTHN_PROVIDER_TYPE,
         SELF_REPORTED_SOURCE,
+        PROFILE_SOURCES.admin,
       ])
     );
+    // The profile sources (#697) are the ones the providers write.
+    expect(PROFILE_SOURCES.user).toBe(SELF_REPORTED_SOURCE);
   });
 });

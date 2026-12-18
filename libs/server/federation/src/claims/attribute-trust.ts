@@ -1,3 +1,5 @@
+import { PROFILE_SOURCES } from '@qauth-labs/shared-user-profile';
+
 import { SELF_REPORTED_SOURCE } from '../providers/password.provider';
 
 /**
@@ -7,6 +9,9 @@ import { SELF_REPORTED_SOURCE } from '../providers/password.provider';
  * value QAuth asserts downstream. The trust order is APP-CODE POLICY (per the
  * schema JSDoc in `identity.ts` — deliberately not a DB constraint), and this
  * module is its single implementation: `wallet > oidc_* > self_reported`,
+ * with `admin_reported` (a profile value an admin entered, #697) ranking as
+ * `self_reported`: neither source proves a value, and each profile value is
+ * written unverified,
  * where a row a method the plugin loader built from an upstream OpenID
  * Connect preset wrote (#671) ranks with `oidc_*`: the server's own client
  * checked its ID token, as it does a configured `oidc_*` provider's. The core
@@ -75,13 +80,13 @@ export function isUpstreamPresetProvenance(provenance: unknown): boolean {
 /**
  * ADR-002 trust rank: `wallet` (3) > `oidc_*` family and a row of a
  * preset-built method ({@link UPSTREAM_PRESET_PROVENANCE}) (2) >
- * `self_reported` (1) > unknown (0, eligible — see module JSDoc). A
- * provenance never changes the rank of QAuth's own sources.
+ * `self_reported` and `admin_reported` (1) > unknown (0, eligible — see
+ * module JSDoc). A provenance never changes the rank of QAuth's own sources.
  */
 export function rankAttributeSource(source: string, provenance?: unknown): number {
   if (source === 'wallet') return 3;
   if (source.startsWith('oidc_')) return 2;
-  if (source === SELF_REPORTED_SOURCE) return 1;
+  if (source === SELF_REPORTED_SOURCE || source === PROFILE_SOURCES.admin) return 1;
   if (isUpstreamPresetProvenance(provenance)) return 2;
   return 0;
 }

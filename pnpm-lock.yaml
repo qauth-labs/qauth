@@ -2119,6 +2119,9 @@ importers:
       '@qauth-labs/shared-stability':
         specifier: workspace:*
         version: link:../../shared/stability
+      '@qauth-labs/shared-user-profile':
+        specifier: workspace:*
+        version: link:../../shared/user-profile
       '@qauth-labs/shared-validation':
         specifier: workspace:*
         version: link:../../shared/validation
