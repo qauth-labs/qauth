@@ -134,7 +134,14 @@ describe('the localization overrides', () => {
       for (const key of own) expect(OVERRIDE_KEY_PATTERN.test(key), key).toBe(false);
     }
     const console = readFileSync(
-      join(WORKSPACE_ROOT, 'apps', 'admin-console', 'src', 'components', 'localization-settings.tsx'),
+      join(
+        WORKSPACE_ROOT,
+        'apps',
+        'admin-console',
+        'src',
+        'components',
+        'localization-settings.tsx'
+      ),
       'utf8'
     );
     expect(console).toContain(OVERRIDE_KEY_PATTERN.source);
