@@ -1,36 +1,35 @@
 /**
- * Migration 0111 adds `realm_brand_logos` (#695): a realm's brand logos, at
- * most one per colour scheme, as the admin API stores them after it
- * re-encodes an upload. One new table, which the previous release never
- * reads or writes, with CHECKs that close its scheme and media type to the
- * lists the code exports and bound its dimensions, size and digest. The
- * rules are held against a real Postgres by
- * `realm-brand-logos.integration.test.ts`.
+ * Migration 0111 makes the realm policies' counter watch the four columns
+ * that became policy fields in #695: the session limits and the event
+ * retention. It replaces the function and the trigger of migration 0046 in
+ * place, with the same rules and four more columns, and writes no row. The
+ * behaviour is held by `migration-0111.integration.test.ts` against a real
+ * Postgres.
  */
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 
 import { describe, expect, it } from 'vitest';
 
-import { TABLE_GRANTS } from '../database-users/grants-map';
-import {
-  BRAND_LOGO_MAX_DIMENSION,
-  BRAND_LOGO_MAX_STORED_BYTES,
-  BRAND_LOGO_MEDIA_TYPES,
-  BRAND_LOGO_SCHEMES,
-} from './realm-brand-logos';
-
 const DRIZZLE_DIR = path.resolve(__dirname, '..', '..', '..', 'drizzle');
-const MIGRATION_TAG = '0111_realm_brand_logos';
+const MIGRATION_TAG = '0111_realm_policy_session_retention_columns';
 const MIGRATION_IDX = 111;
 
-interface JournalEntry {
-  idx: number;
-  tag: string;
-  when: number;
-}
+/** The columns the counter watches: 0046's, then the four of #695. */
+const WATCHED = [
+  'policies',
+  'policy_schema_version',
+  'access_token_lifespan',
+  'refresh_token_lifespan',
+  'dynamic_registration_allowed_scopes',
+  'max_environment_laxity',
+  'sso_max_lifespan',
+  'sso_idle_timeout',
+  'user_event_retention_days',
+  'admin_event_retention_days',
+];
 
-const journal: { entries: JournalEntry[] } = JSON.parse(
+const journal: { entries: { idx: number; tag: string }[] } = JSON.parse(
   readFileSync(path.join(DRIZZLE_DIR, 'meta/_journal.json'), 'utf8')
 );
 
@@ -49,81 +48,42 @@ function statementsOf(tag: string): string[] {
     .map((statement) => statement.replace(/\s+/g, ' '));
 }
 
-const list = (values: readonly string[]) => values.map((value) => `'${value}'`).join(', ');
-
-describe('migration 0111 (the realm brand logos)', () => {
+describe('migration 0111 (the session and retention policy columns)', () => {
   const statements = statementsOf(MIGRATION_TAG);
-  const create = statements[0] ?? '';
 
   it('is in the journal, after 0110', () => {
     const entry = journal.entries.find((candidate) => candidate.tag === MIGRATION_TAG);
     expect(entry?.idx).toBe(MIGRATION_IDX);
-    expect(journal.entries[MIGRATION_IDX - 1]?.tag).toBe(
-      '0110_realm_policy_session_retention_columns'
-    );
+    expect(journal.entries[MIGRATION_IDX - 1]?.tag).toBe('0110_app_sign_in_sessions');
   });
 
-  it('chains its snapshot from the one before, and comes after it in time', () => {
-    const snapshotOf = (idx: number): { id: string; prevId: string } =>
-      JSON.parse(
-        readFileSync(
-          path.join(DRIZZLE_DIR, `meta/${String(idx).padStart(4, '0')}_snapshot.json`),
-          'utf8'
-        )
-      );
-    expect(snapshotOf(MIGRATION_IDX).prevId).toBe(snapshotOf(MIGRATION_IDX - 1).id);
-    const when = (idx: number) => journal.entries[idx]?.when ?? 0;
-    expect(when(MIGRATION_IDX)).toBeGreaterThan(when(MIGRATION_IDX - 1));
-  });
-
-  it('only adds its own table and the foreign key to its realm, which cascades', () => {
+  it('replaces the function and the trigger in place, and writes no row', () => {
     expect(statements).toHaveLength(2);
-    expect(create).toMatch(/^CREATE TABLE "realm_brand_logos" \(/);
-    expect(statements[1]).toBe(
-      'ALTER TABLE "realm_brand_logos" ADD CONSTRAINT "realm_brand_logos_realm_id_realms_id_fk" FOREIGN KEY ("realm_id") REFERENCES "public"."realms"("id") ON DELETE cascade ON UPDATE no action;'
+    expect(statements[0]).toMatch(
+      /^CREATE OR REPLACE FUNCTION "realms_policies_version"\(\) RETURNS trigger /
     );
-    expect(statements.join('\n')).not.toMatch(
-      /^(DROP|UPDATE|DELETE|INSERT|TRUNCATE)\b|\bRENAME\b/m
-    );
+    expect(statements[1]).toMatch(/^CREATE OR REPLACE TRIGGER "realms_policies_version" /);
+    expect(
+      statements.filter((statement) =>
+        /\b(UPDATE realms|INSERT|DELETE|DROP|TRUNCATE)\b/.test(statement)
+      )
+    ).toEqual([]);
   });
 
-  it('keeps one logo per realm and scheme, with its bytes, digest and time', () => {
-    expect(create).toContain('CONSTRAINT "realm_brand_logos_pk" PRIMARY KEY("realm_id","scheme")');
-    expect(create).toContain('"image" "bytea" NOT NULL');
-    expect(create).toContain('"sha256" varchar(64) NOT NULL');
-    expect(create).toContain(
-      '"updated_at" bigint DEFAULT (EXTRACT(EPOCH FROM NOW())::bigint * 1000) NOT NULL'
+  it('keeps the rules of 0046 and watches the four columns of #695', () => {
+    const [fn, trigger] = statements;
+    expect(fn).toContain('SET search_path = pg_catalog, pg_temp');
+    expect(fn).toContain('IF NEW."policies_version" < OLD."policies_version" THEN');
+    expect(fn).toContain("CONSTRAINT = 'realms_policies_version_forward_only'");
+    expect(fn).toContain(
+      'IF OLD."policies_version" > 0 AND NEW."policies_version" = OLD."policies_version" AND'
     );
-  });
-
-  it('closes the scheme and the media type to the lists the code exports', () => {
-    expect(create).toContain(
-      `CONSTRAINT "realm_brand_logos_scheme_known" CHECK ("realm_brand_logos"."scheme" in (${list(BRAND_LOGO_SCHEMES)}))`
+    for (const column of WATCHED) {
+      expect(fn).toContain(`NEW."${column}" IS DISTINCT FROM OLD."${column}"`);
+    }
+    expect(fn).toContain('NEW."policies_version" := OLD."policies_version" + 1;');
+    expect(trigger).toBe(
+      `CREATE OR REPLACE TRIGGER "realms_policies_version" BEFORE UPDATE OF ${['policies', 'policy_schema_version', 'policies_version', ...WATCHED.slice(2)].map((column) => `"${column}"`).join(', ')} ON "realms" FOR EACH ROW EXECUTE FUNCTION "realms_policies_version"();`
     );
-    expect(create).toContain(
-      `CONSTRAINT "realm_brand_logos_media_type_known" CHECK ("realm_brand_logos"."media_type" in (${list(BRAND_LOGO_MEDIA_TYPES)}))`
-    );
-    expect(BRAND_LOGO_SCHEMES).toEqual(['light', 'dark']);
-    expect(BRAND_LOGO_MEDIA_TYPES).toEqual(['image/png']);
-  });
-
-  it('bounds the dimensions as the Interaction API’s Asset does, and the stored size at 1 MiB', () => {
-    expect(BRAND_LOGO_MAX_DIMENSION).toBe(2048);
-    expect(BRAND_LOGO_MAX_STORED_BYTES).toBe(1_048_576);
-    expect(create).toContain(
-      'CONSTRAINT "realm_brand_logos_dimensions" CHECK ("realm_brand_logos"."width" between 1 and 2048 and "realm_brand_logos"."height" between 1 and 2048)'
-    );
-    expect(create).toContain(
-      'CONSTRAINT "realm_brand_logos_image_size" CHECK (octet_length("realm_brand_logos"."image") between 1 and 1048576)'
-    );
-    expect(create).toContain(
-      `CONSTRAINT "realm_brand_logos_sha256_hex" CHECK ("realm_brand_logos"."sha256" ~ '^[0-9a-f]{64}$')`
-    );
-  });
-
-  it('gives the table to the admin role alone', () => {
-    expect(TABLE_GRANTS['realm_brand_logos']).toEqual({
-      admin: ['SELECT', 'INSERT', 'UPDATE', 'DELETE'],
-    });
   });
 });

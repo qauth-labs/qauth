@@ -207,11 +207,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the diff before it saves. The realm policies gain the `sessions`,
   `retention`, `brand` and `localization` groups; the session limits and
   the retention periods are realm columns their policy writes keep in
-  step (migration 0110), and shortening retention or lengthening a
+  step (migration 0111), and shortening retention or lengthening a
   session is a security operation. The admin API gains
   `realms.brand.logos.*`: the server refuses anything but a PNG of at
   most 256 KiB and 2048 by 2048 pixels and stores it re-encoded, without
-  metadata, in `realm_brand_logos` (migration 0111). The sign-in pages
+  metadata, in `realm_brand_logos` (migration 0112). The sign-in pages
   and the realm mail do not read the brand yet.
 
 ### Security

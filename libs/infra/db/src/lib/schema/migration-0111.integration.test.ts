@@ -1,5 +1,5 @@
 /**
- * Migration 0110 (#695) against a real Postgres: the realm policies' counter
+ * Migration 0111 (#695) against a real Postgres: the realm policies' counter
  * now rises when an UPDATE changes a session limit or an event retention and
  * leaves the counter, as it did for the four columns of migration 0046, and
  * keeps every rule it had.
@@ -19,9 +19,9 @@ import {
 import { Pool } from 'pg';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
-const MIGRATION_IDX = 110;
+const MIGRATION_IDX = 111;
 
-describe('migration 0110 — the session and retention policy columns', () => {
+describe('migration 0111 — the session and retention policy columns', () => {
   let container: StartedPostgres | undefined;
   let pool: Pool | undefined;
   let dockerUp = false;

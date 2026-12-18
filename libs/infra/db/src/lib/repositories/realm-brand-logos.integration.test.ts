@@ -1,6 +1,6 @@
 /**
  * Real-Postgres integration tests for the brand logos of each realm
- * (`realm_brand_logos`, migration 0111, issue #695).
+ * (`realm_brand_logos`, migration 0112, issue #695).
  *
  * The rules under test live in the DDL: one logo per realm and scheme, the
  * CHECKs on the scheme, the media type, the dimensions, the stored size and
