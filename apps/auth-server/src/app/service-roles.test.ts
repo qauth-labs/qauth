@@ -181,6 +181,8 @@ describe('what each role loads (the boot-time list)', () => {
       'realmSecrets',
       // The plugin operations (#600).
       'realmAuthMethodPlugins',
+      // A realm's brand logos (#695).
+      'realmBrandLogos',
       // An admin's unlink of an upstream identity names its provider (#1323).
       'realmUpstreamProviders',
       'deploymentNodes',

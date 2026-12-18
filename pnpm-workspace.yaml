@@ -569,6 +569,13 @@ catalog:
   # tldts-core (GHSA advisory database, checked 2026-10-24 and again
   # 2026-10-31). Caret, so a lockfile refresh picks up a newer list.
   tldts: '^7.6.4'
+  # The realm brand logo upload (#695): the admin API decodes an uploaded PNG
+  # and re-encodes it, so what is stored and later served holds no ancillary
+  # chunk (text, EXIF, ICC) and no trailing data. pngjs is pure JavaScript,
+  # with no runtime dependency, and decodes through node:zlib; no advisory
+  # names it (GHSA advisory database, checked 2026-12-18). Exact, as a parser
+  # of untrusted input.
+  pngjs: '7.0.0'
   '@swc-node/register': '~1.12.1'
   '@swc/core': '~1.16.30'
   '@swc/helpers': '~0.5.24'
@@ -605,6 +612,7 @@ catalog:
   srvx: '^1.0.8'
   '@types/node': '^26.6.11'
   '@types/pg': '^8.23.1'
+  '@types/pngjs': '^6.0.5'
   '@types/react': '^19.3.3'
   '@types/react-dom': '^19.3.0'
   '@types/supertest': '^7.2.1'

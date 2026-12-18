@@ -47,6 +47,7 @@
     "@qauth-labs/ui": "workspace:*",
     "fastify-plugin": "catalog:",
     "jose": "catalog:",
+    "pngjs": "catalog:",
     "tldts": "catalog:",
     "zod": "catalog:"
   },
@@ -54,6 +55,7 @@
     "@qauth-labs/shared-account-contract": "workspace:*",
     "@qauth-labs/shared-test-vectors": "workspace:*",
     "@qauth-labs/shared-testing": "workspace:*",
+    "@types/pngjs": "catalog:",
     "@vitest/coverage-v8": "catalog:",
     "@vitest/ui": "catalog:",
     "pino-pretty": "catalog:",

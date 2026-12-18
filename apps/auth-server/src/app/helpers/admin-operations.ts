@@ -90,6 +90,7 @@ import { EXPORT_OPERATION_DEFINITIONS } from '../admin/exports/operations';
 import { IMPORT_OPERATION_DEFINITIONS } from '../admin/imports/operations';
 import { PLUGIN_KEY_OPERATION_DEFINITIONS } from '../admin/plugins/key-operations';
 import { PLUGIN_OPERATION_DEFINITIONS } from '../admin/plugins/operations';
+import { BRAND_LOGO_OPERATION_DEFINITIONS } from '../admin/realms/brand-logo-operations';
 import { REALM_LIFECYCLE_OPERATION_DEFINITIONS } from '../admin/realms/lifecycle-operations';
 import { REALM_OPERATION_DEFINITIONS } from '../admin/realms/operations';
 import { RESOURCE_SERVER_OPERATION_DEFINITIONS } from '../admin/resource-servers/operations';
@@ -1158,6 +1159,7 @@ export const ADMIN_OPERATIONS: readonly AdminOperation[] = Object.freeze(
     ...SECRET_OPERATION_DEFINITIONS,
     ...REALM_OPERATION_DEFINITIONS,
     ...REALM_LIFECYCLE_OPERATION_DEFINITIONS,
+    ...BRAND_LOGO_OPERATION_DEFINITIONS,
     ...PLUGIN_OPERATION_DEFINITIONS,
     ...PLUGIN_KEY_OPERATION_DEFINITIONS,
     ...USER_OPERATION_DEFINITIONS,
