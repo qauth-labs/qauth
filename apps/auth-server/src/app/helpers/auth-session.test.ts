@@ -100,7 +100,7 @@ async function isLive(state: AuthSessionState): Promise<boolean> {
 }
 
 describe('the auth_session handle', () => {
-  it('is 32 CSPRNG bytes as 43 base64url characters, different every time', () => {
+  it('is 32 CSPRNG bytes as 43 base64url characters, different every time (FiPA draft-04 §5.3.1)', () => {
     const handles = new Set(Array.from({ length: 64 }, () => mintAuthSessionHandle()));
     expect(handles.size).toBe(64);
     for (const handle of handles) {
@@ -162,7 +162,7 @@ describe('a round', () => {
     expect(await take('not-a-handle')).toEqual({ taken: false, reason: 'unknown' });
   });
 
-  it("refuses another client's handle without ending the owner's transaction", async () => {
+  it("refuses another client's handle without ending the owner's transaction (FiPA draft-04 §5.3.1)", async () => {
     const { handle, state } = await start();
     expect(await take(handle, STRANGER)).toEqual({
       taken: false,
@@ -280,7 +280,7 @@ describe('the lifetime', () => {
   });
 });
 
-describe('the budgets', () => {
+describe('the budgets (FiPA draft-04 §9.3)', () => {
   it('allows 10 rounds, round 0 included, then ends the transaction', async () => {
     let { handle, state } = await start();
     for (let round = 2; round <= AUTH_SESSION_MAX_ROUNDS; round += 1) {

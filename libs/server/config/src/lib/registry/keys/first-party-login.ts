@@ -21,7 +21,7 @@ export const FIRST_PARTY_LOGIN_KEYS = defineKeys([
     owner: 'accounts',
     default: 'false',
     since: '0.3.2',
-    docs: 'Serve the experimental authorization challenge endpoint of OAuth 2.0 for First-Party Applications, `POST /oauth/authorize-challenge`, for an operator-flagged `native_backend` client, and list it in discovery as `authorization_challenge_endpoint`; until the endpoint drives the sign-in engine it answers every valid request with `redirect_to_web`, and the boot refuses the switch unless `NODE_ENV` is `test`.',
+    docs: 'Serve the experimental authorization challenge endpoint of OAuth 2.0 for First-Party Applications, `POST /oauth/authorize-challenge`, for an operator-flagged `native_backend` client, and list it in discovery as `authorization_challenge_endpoint`; the server logs a warning at boot while it is on, as for every experimental item.',
   },
   {
     name: 'FIRST_PARTY_BACKEND_PEERS',

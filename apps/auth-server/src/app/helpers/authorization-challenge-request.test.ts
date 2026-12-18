@@ -118,13 +118,13 @@ describe('checkChallengeRequest (ADR-017 Decision 3)', () => {
 
   it.each<[string, Record<string, string | undefined>, string, string]>([
     [
-      'no response_type',
+      'no response_type (FiPA draft-04 §5.1)',
       { response_type: undefined },
       'unsupported_response_type',
       'unsupported_response_type',
     ],
     [
-      'response_type=token',
+      'response_type=token (FiPA draft-04 §5.1)',
       { response_type: 'token' },
       'unsupported_response_type',
       'unsupported_response_type',

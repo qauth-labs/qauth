@@ -113,9 +113,15 @@ const SECTION_SHAPE = /^\d+(?:\.\d+)*$/;
  * orphan list. A registered alias still wins over the bare token at the same
  * position because aliases precede this list in the alternation, so a title
  * that spells out `HAIP 1.0 §5.1` reaches the registry.
+ *
+ * `FiPA` is here for the same reason (#666): `oauth-first-party-apps` is
+ * registered under its revision only (`FiPA draft-04`,
+ * `draft-ietf-oauth-first-party-apps-04`), because section numbers move
+ * between drafts. A bare `FiPA §…` names no revision, so it may neither prove
+ * a row nor be read as a section of a registered spec named before it.
  */
 const FOREIGN_ANCHOR =
-  'RFC\\s?\\d{4}[a-z]*|draft-[A-Za-z0-9.-]+|ADR-\\d+|OID4VCI|OID4VP|HAIP|CIMD|SD-JWT|eIDAS|ISO\\/IEC|OpenID|OIDC|OAuth';
+  'RFC\\s?\\d{4}[a-z]*|draft-[A-Za-z0-9.-]+|ADR-\\d+|OID4VCI|OID4VP|HAIP|FiPA|CIMD|SD-JWT|eIDAS|ISO\\/IEC|OpenID|OIDC|OAuth';
 
 /** `§4.2.1.3`, `§2`, or the spelled-out `Section 4.2`. */
 const SECTION_TOKEN = /(?:§|Section\s+)(\d+(?:\.\d+)*)/g;

@@ -402,7 +402,7 @@ describe('authenticateClientAssertion — rejected', () => {
     ).rejects.toMatchObject({ errorDescription: expect.stringMatching(/iss and sub/) });
   });
 
-  it('rejects a body client_id that disagrees with the assertion subject', async () => {
+  it('rejects a body client_id that disagrees with the assertion subject (FiPA draft-04 §5.1)', async () => {
     const stub = fastifyStub(clientRow({ jwks: jwkSet(es256Jwk) }));
     const assertion = await makeAssertion();
 

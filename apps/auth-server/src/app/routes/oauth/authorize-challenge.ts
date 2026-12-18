@@ -68,9 +68,9 @@ export { firstPartyGateRefusal } from '../../helpers/first-party-gate';
  * Applications (FiPA -04 §4.1), EXPERIMENTAL (ADR-017, #646).
  *
  * Registered only while `FIRST_PARTY_LOGIN_ENABLED` is on; off, the route
- * does not exist (404) and discovery says nothing of it. The boot refuses the
- * switch unless `NODE_ENV` is `test` until the endpoint drives the sign-in
- * engine (ADR-017 Phasing, #666).
+ * does not exist (404) and discovery says nothing of it. The end-to-end suite
+ * of ADR-017's first phase (`first-party-login.integration.test.ts`, #666)
+ * proves its exit criteria; the boot refused the switch until it did.
  *
  * The backend of a native app calls it server to server for each of its
  * users, never a browser. Every request, in this order:

@@ -54,7 +54,7 @@ evidence for a condition.
 
 | Item                                                  | Built | Switch                                                                           | Spec  |
 | ----------------------------------------------------- | ----- | -------------------------------------------------------------------------------- | ----- |
-| [`fipa-challenge-endpoint`](#fipa-challenge-endpoint) | yes   | `FIRST_PARTY_LOGIN_ENABLED=true`, with `NODE_ENV=test`                           | draft |
+| [`fipa-challenge-endpoint`](#fipa-challenge-endpoint) | yes   | `FIRST_PARTY_LOGIN_ENABLED=true`                                                 | draft |
 | [`node-first-party`](#node-first-party)               | no    | `@qauth-labs/node/first-party`                                                   | draft |
 | [`oid4vp-1.0-base`](#oid4vp-10-base)                  | yes   | `OID4VP_VERIFIER_PROFILE=oid4vp-1.0-base`, with `WALLET_FEDERATION_ENABLED=true` | final |
 | [`attestation-client-auth`](#attestation-client-auth) | no    | none named yet                                                                   | draft |
@@ -67,18 +67,18 @@ evidence for a condition.
 
 - Decided in [ADR-017](/reference/records/adr/017-first-party-login/).
 - Runs in: the auth server.
-- Switch: `FIRST_PARTY_LOGIN_ENABLED=true`, with `NODE_ENV=test`.
+- Switch: `FIRST_PARTY_LOGIN_ENABLED=true`.
 - Discovery members: `authorization_challenge_endpoint`, only while the item is on.
 - Spec: [OAuth 2.0 for First-Party Applications](https://datatracker.ietf.org/doc/draft-ietf-oauth-first-party-apps/), status `draft`.
 - Built: yes. Stable: no.
 - Documented in: [`/integrate/first-party-login/`](/integrate/first-party-login/).
 
-| Condition                                                     | Holds | Evidence and notes                                    |
-| ------------------------------------------------------------- | ----- | ----------------------------------------------------- |
-| 1. The spec it implements is an RFC or a Final specification. | no    | FiPA is an Internet-Draft.                            |
-| 2. It has seen external use in a beta.                        | no    | No beta has run outside the project.                  |
-| 3. The external audit covered it.                             | no    | The external audit of ADR-018 §8 has not taken place. |
-| 4. Conformance tests exist for it.                            | no    | —                                                     |
+| Condition                                                     | Holds | Evidence and notes                                                                                                                                                                      |
+| ------------------------------------------------------------- | ----- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1. The spec it implements is an RFC or a Final specification. | no    | FiPA is an Internet-Draft.                                                                                                                                                              |
+| 2. It has seen external use in a beta.                        | no    | No beta has run outside the project.                                                                                                                                                    |
+| 3. The external audit covered it.                             | no    | The external audit of ADR-018 §8 has not taken place.                                                                                                                                   |
+| 4. Conformance tests exist for it.                            | no    | The conformance matrix maps the endpoint's FiPA draft-04 requirements (`docs/conformance/requirements/oauth-first-party-apps.json`); no external conformance suite for FiPA exists yet. |
 
 ### node-first-party
 

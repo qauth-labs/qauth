@@ -1,0 +1,154 @@
+{
+  "specId": "oauth-first-party-apps",
+  "note": "Hand-authored, partial: the authorization challenge endpoint of ADR-017 (#646, #647, #665, #666). `quote` is verbatim from the kramdown source of draft-ietf-oauth-first-party-apps-04 (the tag of that name in the OAuth working group's draft repository; the revision docs/spec-pin-log.md pins), with line wrapping and the markdown code backticks removed and nothing else changed. A sentence that holds an {{xref}} keeps it as the source writes it; the §8 quote keeps the source's definition-list colon. Section numbers follow the draft's heading order. Unsealed: the client-side obligations, §4.1's https and parameter MUSTs and the rest of §9 have no row yet.",
+  "requirements": [
+    {
+      "id": "oauth-first-party-apps-4_1-client-authentication",
+      "section": "4.1",
+      "level": "MUST",
+      "quote": "If the authorization server requires client authentication for this client at the Token Endpoint, then the authorization server MUST also require client authentication for this client at the Authorization Challenge Endpoint.",
+      "applies": "POST /oauth/authorize-challenge, every round. Stricter than the condition: every request carries client authentication whatever the token endpoint asks. Only a `private_key_jwt` assertion admits a client (at most 60 seconds, `iat` required, single-use `jti`, `aud` the issuer); a public, secret or dynamically registered client is refused `unauthorized_client` by the first-party gate (§5).",
+      "status": "covered",
+      "evidenceMatch": "client authentication"
+    },
+    {
+      "id": "oauth-first-party-apps-5-first-partyness",
+      "section": "5",
+      "level": "MUST",
+      "quote": "To preserve the security of this specification, the Authorization Server MUST verify the \"first-partyness\" of the client before continuing with the authentication flow.",
+      "applies": "POST /oauth/authorize-challenge — the first-party gate (ADR-017 Decision 2): only a client whose operator set `first_party_profile` to `native_backend`, and only for a flow its `first_party_policy` lists; a CIMD client is refused before it authenticates. Every refusal is 400 `unauthorized_client`.",
+      "status": "covered",
+      "evidenceMatch": "first-party gate"
+    },
+    {
+      "id": "oauth-first-party-apps-5_1-response-type-code",
+      "section": "5.1",
+      "level": "MUST",
+      "quote": "Per {{Section 3.1.1 of RFC6749}}, response_type is required, and for this specification MUST contain the value of code.",
+      "applies": "Round 0 of POST /oauth/authorize-challenge (`checkChallengeRequest`): a missing `response_type`, or any value but `code`, is 400 `unsupported_response_type`.",
+      "status": "covered",
+      "evidenceMatch": "response_type"
+    },
+    {
+      "id": "oauth-first-party-apps-5_1-client-id-matches",
+      "section": "5.1",
+      "level": "MUST",
+      "quote": "The client MAY include the client_id even when one of these conditions applies. If it does, the authorization server MUST verify that the client_id identifies the same client as otherwise determined for the request, and MUST reject the request if it does not.",
+      "applies": "POST /oauth/authorize-challenge authenticates through `authenticateClientRequest`, whose assertion path (`authenticateClientAssertion`) refuses a body `client_id` that is not the assertion's `sub` with `invalid_client`. A later round is also bound to the authenticated client (§5.3.1).",
+      "status": "covered",
+      "evidenceMatch": "client_id that disagrees"
+    },
+    {
+      "id": "oauth-first-party-apps-5_2-error-when-insufficient",
+      "section": "5.2",
+      "level": "MUST",
+      "quote": "If the information is not sufficient for issuing an authorization code, then the authorization server MUST respond with an error response.",
+      "applies": "POST /oauth/authorize-challenge: a round that does not complete the sign-in answers 403 `insufficient_authorization` with the next step, or 403 `redirect_to_web`; only a completed sign-in is a 200 with `authorization_code`.",
+      "status": "covered",
+      "evidenceMatch": "insufficient_authorization|to a browser"
+    },
+    {
+      "id": "oauth-first-party-apps-5_2_2_1-insufficient-authorization-403",
+      "section": "5.2.2.1",
+      "level": "MUST",
+      "quote": "The presented authorization is insufficient, and the authorization server is requesting the client to take additional steps to complete the authorization. The authorization server MUST respond with the HTTP 403 (Forbidden) status code.",
+      "applies": "POST /oauth/authorize-challenge: every next step is 403 `insufficient_authorization` with a new `auth_session` (ADR-017 Decision 3).",
+      "status": "covered",
+      "evidenceMatch": "403 insufficient_authorization"
+    },
+    {
+      "id": "oauth-first-party-apps-5_2_2_1-redirect-to-web-403",
+      "section": "5.2.2.1",
+      "level": "MUST",
+      "quote": "The request is not able to be fulfilled with any further direct interaction with the user. Instead, the client should initiate a new authorization code flow so that the user interacts with the authorization server in a web browser. See {{redirect-to-web}} for details. The authorization server MUST respond with the HTTP 403 (Forbidden) status code.",
+      "applies": "POST /oauth/authorize-challenge: what only a browser can do (no `interaction_types_supported`, `prompt=consent`, a reset or registration under `max_age` or `prompt=login`, a step the client did not list) is 403 `redirect_to_web`.",
+      "status": "covered",
+      "evidenceMatch": "to a browser"
+    },
+    {
+      "id": "oauth-first-party-apps-5_2_2_1_1-no-request-uri-without-pkce",
+      "section": "5.2.2.1.1",
+      "level": "MUST NOT",
+      "quote": "If the client does not include a PKCE code_challenge in the initial authorization challenge request, the authorization server MUST NOT return a request_uri in the redirect_to_web error response, as that would effectively be the same as a PAR request without PKCE.",
+      "applies": "POST /oauth/authorize-challenge: a `redirect_to_web` answer is exactly `{ error, iss }` and never carries a `request_uri`, with or without PKCE; a pushed `request_uri` is deferred to ADR-017 F5. The citing tests assert the exact body, one of them for a round 0 without PKCE from a client whose operator waived it.",
+      "status": "covered",
+      "evidenceMatch": "to a browser"
+    },
+    {
+      "id": "oauth-first-party-apps-5_3_1-opaque",
+      "section": "5.3.1",
+      "level": "MUST",
+      "quote": "The auth_session value is completely opaque to the client, and as such the authorization server MUST adequately protect the value from inspection by the client.",
+      "applies": "`mintAuthSessionHandle` (apps/auth-server/src/app/helpers/auth-session.ts): the handle is 32 CSPRNG bytes and encodes nothing; the transaction state stays in Redis, keyed by the handle's hash (ADR-017 Decision 6).",
+      "status": "covered",
+      "evidenceMatch": "CSPRNG"
+    },
+    {
+      "id": "oauth-first-party-apps-5_3_1-device-binding",
+      "section": "5.3.1",
+      "level": "SHOULD",
+      "quote": "To mitigate the risk of session hijacking, the auth_session SHOULD be bound to the device, and the authorization server SHOULD reject an auth_session if it is presented from a different device than the one it was bound to.",
+      "applies": "The device is the first-party backend that calls the endpoint (ADR-017 Decision 6): a handle is bound to the client that authenticated its round 0, and another client's handle is refused `invalid_session` without ending the owner's transaction. DPoP binding (§9.6.1) is waived below.",
+      "status": "covered",
+      "evidenceMatch": "another client's handle"
+    },
+    {
+      "id": "oauth-first-party-apps-5_3_1-unique",
+      "section": "5.3.1",
+      "level": "MUST",
+      "quote": "The AS MUST ensure that the auth_session value is unique to the session and protected from accidental collisions.",
+      "applies": "`mintAuthSessionHandle`: 256 random bits per handle, a new handle on every round (burn first, then bind).",
+      "status": "covered",
+      "evidenceMatch": "different every time"
+    },
+    {
+      "id": "oauth-first-party-apps-5_3_1-entropy",
+      "section": "5.3.1",
+      "level": "SHOULD",
+      "quote": "For example, if the AS is using a random string for the auth_session value, the value SHOULD have a minimum of 256 bits of entropy.",
+      "applies": "`mintAuthSessionHandle`: 32 CSPRNG bytes (256 bits) as 43 base64url characters.",
+      "status": "covered",
+      "evidenceMatch": "32 CSPRNG bytes"
+    },
+    {
+      "id": "oauth-first-party-apps-8-authorization-challenge-endpoint",
+      "section": "8",
+      "level": "SHOULD",
+      "quote": "\"authorization_challenge_endpoint\": : The URL of the authorization challenge endpoint at which a client can initiate an authorization request and eventually obtain an authorization code.",
+      "applies": "Both discovery documents carry `authorization_challenge_endpoint` (`{issuer}/oauth/authorize-challenge`) while FIRST_PARTY_LOGIN_ENABLED is on, and nothing else changes. §8 defines the member without a keyword; the SHOULD is §4.1's (\"Authorization servers supporting this specification SHOULD include the URL of their authorization challenge endpoint in their authorization server metadata document\"), which points here for the member.",
+      "status": "covered",
+      "evidenceMatch": "authorization_challenge_endpoint"
+    },
+    {
+      "id": "oauth-first-party-apps-9_3-rate-limit-auth-session",
+      "section": "9.3",
+      "level": "SHOULD",
+      "quote": "Implementors SHOULD rate-limit requests from the same auth_session.",
+      "applies": "Per transaction, which every `auth_session` of a sign-in shares (ADR-017 Decision 6): at most 10 rounds, 3 failed answers per step (5 per email code), and FIRST_PARTY_AUTH_SESSION_TTL from round 0; a spent budget ends the transaction. The client, end-user IP and per-account limits of Decision 7 apply on top.",
+      "status": "covered",
+      "evidenceMatch": "budgets"
+    },
+    {
+      "id": "oauth-first-party-apps-9_5-sender-constrained-tokens",
+      "section": "9.5",
+      "level": "SHOULD",
+      "quote": "Tokens issued in response to an authorization challenge request SHOULD be sender-constrained to mitigate the risk of token theft and replay.",
+      "applies": "Tokens from a code the endpoint issued to a `native_backend` client.",
+      "status": "waived",
+      "reason": "Until ADR-017 F3 (#716) the tokens are Bearer, kept on the first-party backend, with short-lived access tokens and refresh tokens bound to the client: a knowing deviation ADR-017 Decision 10 records. From F3, DPoP is on by default for `native_backend` clients, and the deviation remains only for a client whose operator switched it off.",
+      "decision": "docs/adr/017-first-party-login.md",
+      "revisit": "2027-02-28"
+    },
+    {
+      "id": "oauth-first-party-apps-9_6_1-auth-session-dpop-binding",
+      "section": "9.6.1",
+      "level": "SHOULD",
+      "quote": "If the client and authorization server are using DPoP binding of access tokens and/or authorization codes, then the auth_session value SHOULD be protected as well. The authorization server SHOULD associate the auth_session value with the DPoP public key.",
+      "applies": "POST /oauth/authorize-challenge, a later round.",
+      "status": "waived",
+      "reason": "The endpoint does not bind codes or sessions to DPoP yet: it refuses a `DPoP` header and the `dpop_jkt` parameter with 400 `invalid_request`, so no client believes its code or session bound when it is not (ADR-017 Decision 3 and the Phasing status table). The `auth_session` is bound to the authenticated client instead (§5.3.1). ADR-017 F3 (#716) binds the code and the `auth_session` to the backend's DPoP key and ends the refusal.",
+      "decision": "docs/adr/017-first-party-login.md",
+      "revisit": "2027-02-28"
+    }
+  ]
+}

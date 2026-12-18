@@ -288,25 +288,13 @@ describe('listEnabledExperimental', () => {
       expect(listEnabledExperimental().map((enabled) => enabled.id)).not.toContain(id);
     });
 
-    // Off, or refused at boot: the switch of the authorization challenge
-    // endpoint is refused outside the test suites until #666 (ADR-017
-    // Phasing), which its `NODE_ENV=test` requirement records.
     it.each(item.requires.map((setting) => [setting] as const))(
       'is off without %s',
       async (setting) => {
-        type Loaded = Awaited<ReturnType<typeof loadWith>>;
-        const loaded: Loaded | { readonly refused: unknown } = await loadWith([
+        const { listEnabledExperimental } = await loadWith([
           switchSetting,
           ...item.requires.filter((other) => other !== setting),
-        ]).catch((error: unknown) => ({ refused: error }));
-        if ('refused' in loaded) {
-          // The boot's refusal, a ZodError naming the switch.
-          expect(String((loaded.refused as { message?: unknown } | null)?.message)).toContain(
-            String(item.switchKey)
-          );
-          return;
-        }
-        const { listEnabledExperimental } = loaded;
+        ]);
         expect(listEnabledExperimental().map((enabled) => enabled.id)).not.toContain(id);
       }
     );

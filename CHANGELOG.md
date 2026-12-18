@@ -18,10 +18,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `private_key_jwt` assertion that carries `iat`, lives at most 60 seconds and
   names the end user's address in `qauth_end_user_ip`; a browser's request, a
   `DPoP` or `OAuth-Client-Attestation` header and a repeated parameter are
-  refused, and any other client is `unauthorized_client`. Until the endpoint
-  drives the sign-in engine ([#665]) it answers every request that passes
-  with `redirect_to_web`, and the server refuses to boot with the switch on
-  unless `NODE_ENV` is `test` ([#666]). `FIRST_PARTY_BACKEND_PEERS` and
+  refused, and any other client is `unauthorized_client`. Its rounds drive
+  the sign-in engine ([#665]), and the switch boots in any environment since
+  the end-to-end suite of ADR-017's first phase passes ([#666]).
+  `FIRST_PARTY_BACKEND_PEERS` and
   `FIRST_PARTY_BACKEND_PEER_RATE_LIMIT` give the listed first-party backends
   a per-minute cap of their own at the endpoint, `/oauth/token` and
   `/oauth/revoke`. Three event types (`authorize_challenge.*`) and the
@@ -191,6 +191,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   API's session `kind` gains `app_sign_in`. It is not the recent sign-in an
   account API operation reads, as before. Registrations and resets are
   unchanged.
+- **First-party login's end-to-end suite, and `FIRST_PARTY_LOGIN_ENABLED`
+  boots outside the test suites, experimental** ([#666], ADR-017 Phasing F1,
+  ADR-018 §4). One suite drives the authorization challenge endpoint as a
+  native app's backend does, with a raw-HTTP client that signs its
+  assertions and keeps one `auth_session` per sign-in: sign-up with the
+  mailed code that verifies the address, sign-in, reset and sign-out with no
+  browser; the browser fallback to a loopback redirect URI; the rows of
+  ADR-017's status table the endpoint's own suite left; alike answers, in
+  body and time, at the reset and registration starts; a listed backend at
+  its volume and an unlisted peer at the route caps; 200 parallel wrong
+  passwords; the client's failure ratio, counting each account once, and its
+  absolute budget; a third party spending an address's send tiers, up to its
+  ceiling across three apps; the disable ceiling while its hard action is unarmed; an MFA policy that a
+  password-only account cannot meet, changed during a sign-in; and the end
+  of an unclaimed account at the first mailbox proof. Discovery with the
+  switch off is held to the stored snapshot, and the conformance matrix
+  gains the endpoint's FiPA draft-04 requirements. The server no longer
+  refuses `FIRST_PARTY_LOGIN_ENABLED=true` unless `NODE_ENV` is `test`: the
+  switch boots anywhere and logs the experimental item's warning while it
+  is on. The endpoint stays experimental. The reverse-proxy checklist gains
+  a rule: the endpoint's `400`, `403` and `429` answers pass through unchanged.
 
 - **The realm settings screens of the admin console** ([#695], ADR-020).
   Login sets sign-up and the verified-account requirement; Sessions and

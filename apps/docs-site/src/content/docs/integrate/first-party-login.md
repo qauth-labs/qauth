@@ -3,17 +3,15 @@ title: First-party login (FiPA)
 description: The experimental authorization challenge endpoint, POST /oauth/authorize-challenge, for a native app's backend — who may call it, the checks every request passes, a sign-in round by round, what each answer means and the settings that govern it.
 sidebar:
   order: 11
-lastVerified: '2026-12-17'
+lastVerified: '2026-12-18'
 experimental: true
 ---
 
-> **Experimental, and not yet usable outside the test suites.** The endpoint is
-> item `fipa-challenge-endpoint` of the
+> **Experimental.** The endpoint is item `fipa-challenge-endpoint` of the
 > [experimental-feature registry](/reference/experimental-features/#fipa-challenge-endpoint):
 > it may change in a minor release without a deprecation window, and the server
-> logs a warning at boot while it is on. Until its end-to-end suite passes
-> (#666), the server refuses to boot with `FIRST_PARTY_LOGIN_ENABLED=true`
-> unless `NODE_ENV` is `test`.
+> logs a warning at boot while it is on. It stays experimental until every
+> condition its registry entry lists holds, FiPA becoming an RFC among them.
 > [ADR-017](/reference/records/adr/017-first-party-login/) has the whole design.
 
 OAuth 2.0 for First-Party Applications, an IETF draft ("FiPA"), lets a native
@@ -306,7 +304,7 @@ signs out everywhere:
 
 | Variable                              | Default | Meaning                                                                                                                                                            |
 | ------------------------------------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `FIRST_PARTY_LOGIN_ENABLED`           | `false` | Serve the endpoint and list it in discovery. Refused at boot unless `NODE_ENV` is `test`, for now.                                                                 |
+| `FIRST_PARTY_LOGIN_ENABLED`           | `false` | Serve the endpoint and list it in discovery. The server logs the experimental item's warning at boot while it is on.                                               |
 | `FIRST_PARTY_BACKEND_PEERS`           | empty   | The first-party backends' egress addresses, IP addresses and CIDR ranges, which get their own per-minute cap at this endpoint, `/oauth/token` and `/oauth/revoke`. |
 | `FIRST_PARTY_BACKEND_PEER_RATE_LIMIT` | unset   | The requests per minute one listed address may make to each of those three routes. Set together with the list.                                                     |
 | `FIRST_PARTY_AUTH_SESSION_TTL`        | `600`   | How long one sign-in's `auth_session` lives, in seconds, from its first request: 60 to 900.                                                                        |
