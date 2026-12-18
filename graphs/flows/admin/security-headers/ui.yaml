@@ -1,0 +1,83 @@
+# The admin console's security headers page (#695; ADR-020 §5), as the console draws it
+# (apps/admin-console/src/routes/_signed-in/settings/security-headers.tsx), in the shell of every signed-in page
+# (drawn by flows/admin/server-info/ui.yaml).
+#
+# - The page is rendered on the server and holds no control but its links, so it works without JavaScript
+#   (script: optional).
+# - Each header is an item of a list: its name as a heading, its value and its deployment settings as a description
+#   list, what it does, and a link to the docs whose name names the header.
+# - Not drawn: the shell (flows/admin/server-info/ui.yaml), and each header's deployment settings.
+schema: delurio-graph/0
+kind: ui
+id: admin.security-headers
+flow: admin.security-headers
+status: captured
+title: The admin console's security headers page
+catalog: catalog/en.json
+locales: [en]
+task: { key: SecurityHeaders.task }
+samples:
+  securityHeaders.headers:
+    - name: content-security-policy
+      value: "default-src 'self'"
+    - name: referrer-policy
+      value: no-referrer
+
+nodes:
+  securityHeadersPage:
+    type: page
+    component: Page
+    in: [security_headers_page.shown]
+    frame: never
+    script: optional
+    source: apps/admin-console/src/routes/_signed-in/settings/security-headers.tsx:68
+  heading:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: SecurityHeaders.heading }
+    in: [security_headers_page.shown]
+    source: apps/admin-console/src/components/administration.tsx:470
+  body:
+    type: text
+    component: Text
+    text: { key: SecurityHeaders.body }
+    in: [security_headers_page.shown]
+    source: apps/admin-console/src/routes/_signed-in/settings/security-headers.tsx:73
+  headersList:
+    type: list
+    component: List
+    role: list
+    in: [security_headers_page.shown]
+    source: apps/admin-console/src/routes/_signed-in/settings/security-headers.tsx:75
+  headerName:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: SecurityHeaders.name, params: { name: row.name } }
+    repeat: securityHeaders.headers
+    in: [security_headers_page.shown]
+    source: apps/admin-console/src/routes/_signed-in/settings/security-headers.tsx:90
+  headerValue:
+    type: text
+    component: Text
+    text: { key: SecurityHeaders.value, params: { value: row.value } }
+    repeat: securityHeaders.headers
+    in: [security_headers_page.shown]
+    source: apps/admin-console/src/routes/_signed-in/settings/security-headers.tsx:96
+  headerDocs:
+    type: action
+    component: LinkButton
+    role: link
+    name: { key: SecurityHeaders.docsLabel, params: { setting: row.name } }
+    text: { key: SecurityHeaders.docs }
+    emits: NAVIGATE
+    repeat: securityHeaders.headers
+    in: [security_headers_page.shown]
+    source: apps/admin-console/src/routes/_signed-in/settings/security-headers.tsx:108
+
+rules:
+  - id: read-only
+    rule: >-
+      The page changes nothing: the headers are fixed in the server's code or by the deployment's settings, never by a
+      realm, and the page says so.

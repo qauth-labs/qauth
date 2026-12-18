@@ -135,6 +135,13 @@ routes:
     GET /approvals: { flow: [console-sign-in, approvals] }
     GET /admin-roles: { flow: [console-sign-in, admin-roles] }
     GET /two-admin: { flow: [console-sign-in, two-admin] }
+    GET /settings/login: { flow: [console-sign-in, realm-settings] }
+    GET /settings/sessions: { flow: [console-sign-in, realm-settings] }
+    GET /settings/email: { flow: [console-sign-in, realm-settings] }
+    GET /settings/retention: { flow: [console-sign-in, realm-settings] }
+    GET /settings/brand: { flow: [console-sign-in, realm-settings] }
+    GET /settings/localization: { flow: [console-sign-in, realm-settings] }
+    GET /settings/security-headers: { flow: [console-sign-in, security-headers] }
     GET /service-accounts: { flow: [console-sign-in, service-accounts] }
     GET /server-info: { flow: [console-sign-in, server-info] }
     POST /actions/step-up:
@@ -158,6 +165,7 @@ routes:
             user-access,
             user-data,
             user-required-actions,
+            realm-settings,
           ],
       }
   # The routes of the account console (apps/account-console, #684), by app, as the admin console's above: its paths are kept

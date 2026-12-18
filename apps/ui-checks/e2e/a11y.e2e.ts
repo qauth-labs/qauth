@@ -670,3 +670,107 @@ test('admin-console, the required actions’ confirmations and reviews', async (
     await checkPage(page, group.url, { id: group.id, prepare });
   }
 });
+
+// #695: the realm settings screens, each review and error a press or an edit opens: the sessions
+// screen with an access-token lifetime edited and its diff; the email screen's diff of a new
+// sender, the step-up dialog over it, and the diff of a new SMTP password, sealed first; the brand
+// screen with the light colours ticked and their contrast, and dark colours under 4.5:1 and their
+// error; the localization screen with one override, and with one that drops its placeholder.
+// Nothing is saved, so the fake realm is left as it was.
+const consoleSettings = (screen: string) =>
+  TARGETS.find((target) => target.id === `admin-console/settings-${screen}`);
+const CONSOLE_SESSIONS = consoleSettings('sessions');
+const CONSOLE_EMAIL = consoleSettings('email');
+const CONSOLE_BRAND = consoleSettings('brand');
+const CONSOLE_LOCALIZATION = consoleSettings('localization');
+
+test('admin-console, the realm settings screens’ reviews, dialog and errors', async ({ page }) => {
+  test.skip(
+    CONSOLE_SESSIONS === undefined ||
+      CONSOLE_EMAIL === undefined ||
+      CONSOLE_BRAND === undefined ||
+      CONSOLE_LOCALIZATION === undefined,
+    'the admin console is not among the apps checked'
+  );
+  const diff = (loaded: Page) => loaded.getByRole('table', { name: 'The changes this save makes' });
+  const review = async (loaded: Page) => {
+    await loaded.getByRole('button', { name: 'Review the change' }).click();
+    await expect(diff(loaded)).toBeVisible();
+  };
+  const steps: ReadonlyArray<
+    readonly [NonNullable<typeof CONSOLE_SESSIONS>, (loaded: Page) => Promise<void>]
+  > = [
+    [
+      CONSOLE_SESSIONS as NonNullable<typeof CONSOLE_SESSIONS>,
+      async (loaded) => {
+        await loaded.getByLabel('Access token lifetime (seconds)', { exact: true }).fill('600');
+        await review(loaded);
+      },
+    ],
+    ...(['diff', 'dialog'] as const).map(
+      (step) =>
+        [
+          CONSOLE_EMAIL as NonNullable<typeof CONSOLE_EMAIL>,
+          async (loaded: Page) => {
+            await loaded.getByLabel('Sender address', { exact: true }).fill('no-reply@example.com');
+            await review(loaded);
+            if (step === 'dialog') {
+              await loaded.getByRole('button', { name: 'Save changes' }).click();
+              await expect(
+                loaded.getByRole('dialog', { name: 'Approve this change' })
+              ).toBeVisible();
+            }
+          },
+        ] as const
+    ),
+    [
+      CONSOLE_EMAIL as NonNullable<typeof CONSOLE_EMAIL>,
+      async (loaded) => {
+        await loaded.getByLabel('Password', { exact: true }).fill('a new SMTP password');
+        await review(loaded);
+      },
+    ],
+    [
+      CONSOLE_BRAND as NonNullable<typeof CONSOLE_BRAND>,
+      async (loaded) => {
+        const light = loaded.locator('[data-setting="brand.colors.light"]');
+        await light.getByLabel('Use the realm’s own colours').check();
+        await expect(light.locator('output[data-contrast]')).toContainText('Contrast');
+      },
+    ],
+    [
+      CONSOLE_BRAND as NonNullable<typeof CONSOLE_BRAND>,
+      async (loaded) => {
+        const dark = loaded.locator('[data-setting="brand.colors.dark"]');
+        await dark.getByLabel('Use the realm’s own colours').check();
+        await dark.getByLabel(/^Background/).fill('#000000');
+        await dark.getByLabel(/^Primary/).fill('#333333');
+        await expect(dark).toContainText('they must be at least 4.5:1 apart');
+        await expect(loaded.getByRole('button', { name: 'Review the change' })).toBeDisabled();
+      },
+    ],
+    ...(['override', 'missing-placeholder'] as const).map(
+      (step) =>
+        [
+          CONSOLE_LOCALIZATION as NonNullable<typeof CONSOLE_LOCALIZATION>,
+          async (loaded: Page) => {
+            await loaded
+              .getByLabel('Message to override', { exact: true })
+              .fill('ui.setting-row.default');
+            await loaded.getByRole('button', { name: 'Add override', exact: true }).click();
+            const override = loaded.getByLabel('ui.setting-row.default', { exact: true });
+            await expect(override).toHaveValue('The default is {defaultValue}.');
+            if (step === 'missing-placeholder') {
+              await override.fill('The default is fixed.');
+              await expect(
+                loaded.getByText('Keep the placeholders of QAuth’s text: {defaultValue}.')
+              ).toBeVisible();
+            }
+          },
+        ] as const
+    ),
+  ];
+  for (const [target, prepare] of steps) {
+    await checkPage(page, target.url, { id: target.id, prepare });
+  }
+});

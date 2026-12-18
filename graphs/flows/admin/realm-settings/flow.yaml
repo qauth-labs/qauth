@@ -1,0 +1,472 @@
+# The realm settings screens of the admin console (#695; ADR-020 §5, ADR-019 Decision 7): /settings/login,
+# /settings/sessions, /settings/email, /settings/retention, /settings/brand and /settings/localization, each of which
+# edits some of the realm's policies and saves a change through the admin API's preview, the diff and, for a security
+# change, the step-up.
+#
+# - Written with the console's code, so every state cites it (`source:`): the pages
+#   (apps/admin-console/src/routes/_signed-in/settings/*.tsx, which differ only in the screen they draw), their loader
+#   (loadRealmPolicies in apps/admin-console/src/server/realm-settings.ts), the screens
+#   (apps/admin-console/src/components/realm-settings.tsx, brand-settings.tsx and localization-settings.tsx), and
+#   the editor they share (usePolicyEditor and PolicyForm in apps/admin-console/src/components/realm-policy.tsx), which
+#   saves through ChangeReview (apps/admin-console/src/components/administration.tsx).
+# - One graph for the six screens, since they share one editor and one way to save; the screen is a fact of the
+#   context (`screen`), and ui.yaml beside this file draws each screen's settings under it. The read-only security
+#   headers page is flows/admin/security-headers.
+# - The drafts make a JSON Merge Patch (RFC 7396) of the settings that changed. The diff, and whether the save is a
+#   write or a security change, is the admin API's word (realms.policies.preview, through the step-up function's
+#   preview): a change that tightens a setting is a write, one that loosens it a security change; every change of the
+#   realm's mail is a security change, and every change of the brand or the localization a write. The save names the
+#   ETag the preview read: a realm changed since is refused, never overwritten.
+# - The SMTP password is write-only: a new one is sealed for this member of realms.policies.update first
+#   (secrets.seal, a write of the step-up function), so the patch, the approval and the log carry only the sealed
+#   value.
+# - The admin API and the step-up function are `external` effects: realms.get, secrets.seal and the policies'
+#   operations (#589) and their checks are the API's; the step-up dialog, its approval and the wait are
+#   flows/admin/settings-change and flows/admin/console-step-up.
+# - Exits are the page as it answers: its loader's answers are HTTP answers named
+#   `realm_settings_page.<what it shows>` and `sign_in_required.<cause>`; a change's outcome is what the page says,
+#   named in camelCase.
+schema: delurio-graph/0
+kind: flow
+id: admin.realm-settings
+status: captured
+title: Change the realm's settings from the admin console's settings screens
+summary: >-
+  Each settings screen shows some of the realm's policies, every setting in its row with its explanation, a link to
+  its docs and a mark when it is not the default. Login holds sign-up and the verified-account requirement; Sessions
+  and tokens the session and token lifetimes, with a note that refresh-token rotation is always on; Email the
+  transport, the sender and the SMTP server, its password write-only; Event retention the days user and admin events
+  are kept, admin events at least 90; Brand the colours by scheme, which must be 4.5:1 apart, the font, dark mode, the
+  footer links and the texts by language; Localization the realm's own text for QAuth's messages, by language, which
+  must keep each message's placeholders. A draft the screen refuses keeps Review the change disabled. Review asks the
+  admin API for the change's preview and shows its diff; Save saves a write at once and runs a security change
+  through the step-up.
+
+scope:
+  shows: "one opening of one of the console's realm settings screens, and one change of its settings made on it"
+  world: open # what is not drawn is not ruled out; only `outOfView` and `assertions` are binding
+  outOfView:
+    - "the console's gate and its read of the realm before the page's own loader runs (flows/admin/console-sign-in)"
+    - 'the step-up dialog, its note, the approval page and the wait for the decision (flows/admin/settings-change,
+      flows/admin/console-step-up, flows/core/approval); here they are the answers the page reads'
+    - "the admin API's own checks (#589): each setting's bounds, the brand colours' contrast and the overrides'
+      placeholders again, and the ETag of the policies"
+    - 'which setting is edited: the controls change the page alone, and the draft (edit) stands for them'
+    - "the brand's logo, an image the admin API's logo operations store apart from the realm's policies"
+
+context:
+  screen:
+    values: [login, sessions, email, retention, brand, localization]
+    initial: any
+    say:
+      login: 'the login screen, /settings/login'
+      sessions: 'the sessions and tokens screen, /settings/sessions'
+      email: 'the email screen, /settings/email'
+      retention: 'the event retention screen, /settings/retention'
+      brand: 'the brand screen, /settings/brand'
+      localization: 'the localization screen, /settings/localization'
+  edit:
+    values: [none, valid, invalid]
+    initial: any
+    say:
+      none: 'every setting is as saved: nothing is changed yet'
+      valid: 'some setting is changed, and the screen takes every draft'
+      invalid: 'a draft is refused: a number out of bounds, colours under 4.5:1, an override that drops a placeholder'
+  password:
+    values: [keep, new]
+    initial: any
+    say:
+      keep: 'the SMTP password is kept, or cleared, which the patch says itself'
+      new: 'a new SMTP password is typed (the email screen alone draws the field)'
+  saveClass:
+    values: [write, security]
+    initial: any
+    say:
+      write: 'the preview calls the change a write: it tightens every setting it changes'
+      security: 'it calls it a security change: it loosens a setting, or shortens the event retention'
+  # Read by the screens alone (ui.yaml).
+  locales:
+    values: [one, several]
+    initial: any
+    say:
+      one: 'one language is installed, and the brand texts and the overrides edit it'
+      several: 'more than one is installed, or the realm already names another: a language picker shows'
+  passwordSet:
+    values: [unset, set]
+    initial: any
+    say:
+      unset: 'the realm stores no SMTP password'
+      set: 'it stores one, which the screen never shows: it may be kept, replaced or cleared'
+  contrast:
+    values: [enough, low]
+    initial: any
+    say:
+      enough: 'every brand colour pair the realm takes is at least 4.5:1 apart'
+      low: 'a pair the admin picked is under 4.5:1, which the screen refuses'
+
+guards:
+  reviewable: "edit == 'valid' or (screen == 'email' and password == 'new' and edit != 'invalid')"
+  resettable: "edit != 'none' or (screen == 'email' and password == 'new')"
+  sealsPassword: "screen == 'email' and password == 'new'"
+  stepsUp: "screen == 'email' or (saveClass == 'security' and screen != 'brand' and screen != 'localization')"
+
+effects:
+  undo: { set: { edit: none, password: keep } }
+
+failures:
+  readingPolicies:
+    from: adminApi
+    signedOut: [session_ended, session_not_found, unauthorized]
+    refused: [forbidden, not_found]
+    failed: [server_error, network, timeout, undeclared_answer]
+  sealingPassword:
+    from: stepUpFunction
+    refused: [forbidden, not_found, bad_request, server_error, bad_response]
+    session: [session_ended]
+    unanswered: [network, timeout]
+  previewing:
+    from: stepUpFunction
+    refused: [forbidden, not_found, bad_request, server_error, bad_response, admin_api_unavailable]
+    session: [session_ended]
+    freshSignIn: [insufficient_user_authentication]
+    unanswered: [network, timeout]
+  saving:
+    from: stepUpFunction
+    refused:
+      [forbidden, not_found, bad_request, conflict, precondition_failed, server_error, bad_response]
+    unanswered: [network, timeout]
+  steppingUp:
+    from: stepUpFunction
+    notRun:
+      [
+        denied,
+        cancelled,
+        expired,
+        consumed,
+        mismatch,
+        forbidden,
+        not_found,
+        bad_request,
+        conflict,
+        precondition_failed,
+        server_error,
+        bad_response,
+        insufficient_user_authentication,
+        session_ended,
+      ]
+
+# The main story: an admin shortens the access-token lifetime, reviews the admin API's preview, and saves it at once.
+main:
+  given:
+    screen: sessions
+    edit: valid
+    password: keep
+    saveClass: write
+  events: [OPEN_PAGE, DONE, REVIEW, DONE, SAVE, DONE]
+
+initial: idle
+states:
+  idle:
+    title: Wait for a realm settings page to open
+    description: 'Each of the six pages is a route of its own, with the same loader; /settings/login stands for them.'
+    source: apps/admin-console/src/routes/_signed-in/settings/login.tsx:17
+    on:
+      OPEN_PAGE:
+        target: readingPolicies
+        say: "a signed-in admin opens one of the console's /settings pages"
+        source: apps/admin-console/src/routes/_signed-in/settings/login.tsx:18
+
+  readingPolicies:
+    title: Read the realm's policies through the admin API, as the admin
+    description: >-
+      realms.get on the realm the pages act on, for its policies: every setting at its value or its default, a secret
+      only as whether it is set (mail.smtp.passwordSet).
+    source: apps/admin-console/src/server/realm-settings.ts:29
+    invoke: { external: adminApi }
+    on:
+      DONE:
+        target: editing
+        say: 'the admin API answers the realm and its policies'
+        source: apps/admin-console/src/server/realm-settings.ts:35
+      FAIL.signedOut:
+        target: sign_in_required.session_ended
+        say: 'the session ended, or the admin API refused its token with 401'
+        source: apps/admin-console/src/server/administration.ts:155
+      FAIL.refused:
+        target: realm_settings_page.refused
+        say: "it refuses the realm with 403 for the admin's role or token, or 404 for a realm outside their grants"
+        source: apps/admin-console/src/server/administration.ts:157
+      FAIL.failed:
+        target: realm_settings_page.failed
+        say: 'any other refusal or failure, logged by what it is'
+        source: apps/admin-console/src/server/administration.ts:158
+
+  editing:
+    title: Show the screen's settings, and let the admin edit them
+    description: >-
+      Each setting in its row, with its control, its explanation, its docs link and its mark when it is not the
+      default; a draft the screen refuses says why under its control. Review the change waits until something changed
+      and every draft is taken; Undo my edits waits until something changed.
+    source: apps/admin-console/src/components/realm-policy.tsx:368
+    on:
+      REVIEW:
+        target: startingReview
+        guard: reviewable
+        say: 'the admin presses Review the change'
+        source: apps/admin-console/src/components/realm-policy.tsx:379
+      RESET:
+        target: editing
+        guard: resettable
+        effect: [undo]
+        say: 'the admin presses Undo my edits: every setting shows its saved value again'
+        source: apps/admin-console/src/components/realm-policy.tsx:388
+
+  startingReview:
+    title: Seal a new SMTP password first, or ask for the preview at once
+    source: apps/admin-console/src/components/realm-settings.tsx:383
+    always:
+      - guard: sealsPassword
+        target: sealingPassword
+        say: 'a new SMTP password is typed: the screen seals it before the preview'
+        source: apps/admin-console/src/components/realm-settings.tsx:390
+      - target: previewing
+        say: "the drafts' patch goes to the preview as it is"
+        source: apps/admin-console/src/components/realm-settings.tsx:384
+
+  sealingPassword:
+    title: Seal the new SMTP password for this change
+    description: >-
+      secrets.seal, a write the step-up function runs at once, encrypts the password for the member
+      /mail/smtp/password of realms.policies.update in this realm. The preview's patch then carries the sealed value,
+      never the password.
+    source: apps/admin-console/src/components/realm-settings.tsx:392
+    invoke: { external: stepUpFunction }
+    on:
+      DONE:
+        target: previewing
+        say: 'the function answers the sealed value'
+        source: apps/admin-console/src/components/realm-settings.tsx:419
+      FAIL.refused:
+        target: previewFailed
+        say: 'the function or the admin API refuses the seal, or answers no sealed value'
+        source: apps/admin-console/src/components/realm-settings.tsx:410
+      FAIL.session:
+        target: previewFailed
+        say: 'the session ended'
+        source: apps/admin-console/src/components/realm-settings.tsx:414
+      FAIL.unanswered:
+        target: previewFailed
+        say: 'the console stops answering'
+        source: apps/admin-console/src/components/realm-settings.tsx:403
+
+  previewing:
+    title: Ask the step-up function for the change's preview
+    description: >-
+      The merge patch of the settings that changed, as a change of the realm's policies: the function asks the admin
+      API's realms.policies.preview, which changes nothing and answers the diff, each change's class and the policies'
+      ETag. While it is on its way, Review shows it is busy and the settings wait.
+    source: apps/admin-console/src/components/realm-policy.tsx:254
+    invoke: { external: stepUpFunction }
+    on:
+      DONE:
+        target: reviewing
+        say: "the function answers the admin API's preview"
+        source: apps/admin-console/src/components/realm-policy.tsx:286
+      FAIL.refused:
+        target: previewFailed
+        say: 'the function or the admin API refuses the preview, with its code'
+        source: apps/admin-console/src/components/realm-policy.tsx:270
+      FAIL.session:
+        target: previewFailed
+        say: 'the session ended'
+        source: apps/admin-console/src/components/realm-policy.tsx:262
+      FAIL.unanswered:
+        target: previewFailed
+        say: 'the console stops answering'
+        source: apps/admin-console/src/components/realm-policy.tsx:258
+      FAIL.freshSignIn:
+        target: signInAgain
+        say: 'the sign-in is older than five minutes'
+        source: apps/admin-console/src/components/realm-policy.tsx:266
+      FAIL.moved:
+        target: previewFailed
+        say: 'the preview read a setting another admin changed after the page loaded'
+        source: apps/admin-console/src/components/realm-policy.tsx:278
+
+  previewFailed:
+    title: Say the preview could not be had
+    description: >-
+      An error alert under the settings: the refusal with its code, the session that ended, the console that stopped
+      answering, a password that could not be sealed, or a setting another admin changed since the page loaded, which
+      the page does not review against the value it shows. Nothing changed, and the drafts stay.
+    source: apps/admin-console/src/components/realm-policy.tsx:373
+    on:
+      REVIEW:
+        target: startingReview
+        guard: reviewable
+        say: 'the admin presses Review the change again'
+        source: apps/admin-console/src/components/realm-policy.tsx:379
+      RESET:
+        target: editing
+        guard: resettable
+        effect: [undo]
+        say: 'the admin presses Undo my edits: the drafts and the alert go'
+        source: apps/admin-console/src/components/realm-policy.tsx:331
+
+  reviewing:
+    title: Review the change before saving it
+    description: >-
+      The admin API's own preview under the settings: each changed setting by its label, its saved and its new value,
+      marked as tightening or loosening and as a security change or a write, a secret only as set or not set. The save
+      names the ETag the preview read. The settings, Review and Undo wait while the review is open.
+    source: apps/admin-console/src/components/realm-policy.tsx:395
+    on:
+      SAVE:
+        target: choosingSave
+        say: 'the admin presses Save changes'
+        source: libs/ui/src/interactive/diff-before-save.tsx:266
+      CANCEL:
+        target: editing
+        say: 'the admin presses Back to editing: nothing is sent, and the drafts stay'
+        source: apps/admin-console/src/components/realm-policy.tsx:400
+
+  choosingSave:
+    title: Decide whether the save needs the step-up
+    description: >-
+      By the preview alone: a security change opens the step-up dialog, a write saves at once. Every change of the
+      email screen is a security change, and every change of the brand and the localization screens a write.
+    source: libs/ui/src/interactive/diff-before-save.tsx:96
+    always:
+      - guard: stepsUp
+        target: steppingUp
+        say: 'a security change: the step-up dialog opens, and its Continue files the approval'
+        source: libs/ui/src/interactive/diff-before-save.tsx:142
+      - target: saving
+        say: 'a write: the page saves it at once, with no passkey'
+        source: libs/ui/src/interactive/diff-before-save.tsx:138
+
+  saving:
+    title: Save the write through the step-up function
+    description: >-
+      realms.policies.update with the ETag the preview read, a write the function runs at once. Save shows it is busy,
+      and Back to editing waits.
+    source: apps/admin-console/src/components/administration.tsx:140
+    invoke: { external: stepUpFunction }
+    on:
+      DONE:
+        target: saved
+        say: "the change ran: the function answers the admin API's answer, the policies as saved"
+        source: apps/admin-console/src/components/administration.tsx:132
+      FAIL.refused:
+        target: notMade
+        say: 'the admin API refuses the change, such as for policies changed since the preview (412)'
+        source: apps/admin-console/src/components/administration.tsx:161
+      FAIL.unanswered:
+        target: notMade
+        say: 'the console stops answering: the change may have run or not'
+        source: apps/admin-console/src/components/administration.tsx:161
+
+  steppingUp:
+    title: Run the security change through the step-up
+    description: >-
+      The page's security operation posts realms.policies.update to the console's step-up function, which files its
+      approval; the admin approves it with a passkey on the approval page, a second admin too where the realm's
+      two-admin rule names the operation, and the change runs once.
+    source: apps/admin-console/src/components/administration.tsx:140
+    invoke: { external: stepUpFunction }
+    on:
+      DONE:
+        target: saved
+        say: "the change ran: the step-up function answers the admin API's answer"
+        source: apps/admin-console/src/components/administration.tsx:132
+      FAIL.notRun:
+        target: notMade
+        say: >-
+          the approval closed, the admin API refused the change (policies changed since the preview answer 412), the
+          sign-in is older than five minutes, or the session ended
+        source: apps/admin-console/src/components/administration.tsx:161
+
+  notMade:
+    title: Say the change was not made
+    description: 'Under the diff, what the step-up function answered. Nothing changed, and the diff stays.'
+    source: apps/admin-console/src/components/administration.tsx:161
+    on:
+      SAVE:
+        target: choosingSave
+        say: 'the admin presses Save changes again'
+        source: libs/ui/src/interactive/diff-before-save.tsx:266
+      CANCEL:
+        target: editing
+        say: 'the admin goes back to editing'
+        source: apps/admin-console/src/components/realm-policy.tsx:400
+
+  # The outcome of a change, which takes the focus.
+
+  saved:
+    type: final
+    title: Say the settings were saved
+    description: >-
+      The editor takes the policies the save answered and forgets the drafts; each row shows its new saved value, and
+      its mark when that is not the default.
+    source: apps/admin-console/src/components/realm-policy.tsx:369
+    response:
+      body:
+        outcome: 'saved: the rows show the settings as saved, and a changed setting off its default is marked'
+
+  signInAgain:
+    type: final
+    title: Go to a fresh sign-in
+    description: "The page goes to the console's sign-in with ?fresh, which comes back to this page (flows/admin/console-sign-in)."
+    source: apps/admin-console/src/components/realm-policy.tsx:267
+    response:
+      body: { outcome: 'not previewed: the browser goes to the sign-in, and nothing changed' }
+
+  # The loader's answers.
+
+  realm_settings_page.refused:
+    type: final
+    title: Tell an admin their role does not let them read the realm's settings
+    source: apps/admin-console/src/components/administration.tsx:176
+    response:
+      status: 200
+      headers:
+        Content-Type: text/html
+        Cache-Control: no-store
+      body: "the settings page with the notice that their role does not let them read the realm's settings"
+
+  realm_settings_page.failed:
+    type: final
+    title: Say the realm's settings could not be read
+    source: apps/admin-console/src/components/administration.tsx:178
+    response:
+      status: 200
+      headers:
+        Content-Type: text/html
+        Cache-Control: no-store
+      body: "the settings page with an error alert, and the admin API's trace id to quote when it gave one"
+
+  sign_in_required.session_ended:
+    type: final
+    title: Send a browser whose session ended to the signed-out page
+    source: apps/admin-console/src/server/administration.ts:155
+    response:
+      status: 307
+      headers:
+        Location: /signed-out
+        Cache-Control: no-store
+
+assertions:
+  - id: nothing-previewed-unchanged
+    never: "state in ['previewing', 'reviewing', 'saving', 'steppingUp'] and edit == 'none' and password == 'keep'"
+    say: 'Settings the admin did not change are never previewed nor saved'
+    source: apps/admin-console/src/components/realm-policy.tsx:251
+  - id: refused-draft-never-previewed
+    never: "state in ['sealingPassword', 'previewing', 'reviewing', 'saving', 'steppingUp'] and edit == 'invalid'"
+    say: 'A draft the screen refuses is never sent: Review the change waits until every draft is taken'
+    source: apps/admin-console/src/components/realm-policy.tsx:377
+  - id: email-never-saved-without-passkey
+    never: "state == 'saving' and screen == 'email'"
+    say: "A change of the realm's mail is never saved without the admin's passkey"
+  - id: brand-never-steps-up
+    never: "state == 'steppingUp' and screen in ['brand', 'localization']"
+    say: 'A change of the brand or the localization never asks for a passkey'
