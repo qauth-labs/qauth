@@ -356,12 +356,20 @@ describe('policy store over the realms table (integration)', () => {
       'master',
     ]);
     // What each row kept over the environment's seeds, which the boot warns about.
+    // The event retention columns (#695) are never NULL: their defaults, 90
+    // and 365 days, are kept, and match the seeds.
+    const retention = [
+      { path: 'retention.userEventDays', differsFromSeed: false },
+      { path: 'retention.adminEventDays', differsFromSeed: false },
+    ];
     expect(report.filled.find((realm) => realm.realmId === kept)?.keptFromRow).toEqual([
       { path: 'registration.dynamicRegistrationAllowedScopes', differsFromSeed: true },
       { path: 'posture.maxEnvironmentLaxity', differsFromSeed: true },
+      ...retention,
     ]);
     expect(report.filled.find((realm) => realm.realmId === empty)?.keptFromRow).toEqual([
       { path: 'posture.maxEnvironmentLaxity', differsFromSeed: true },
+      ...retention,
     ]);
     const master = await storeOn(db()).get(kept);
     expect(master).toMatchObject({ version: 1, hasPolicies: true });
