@@ -662,9 +662,10 @@ describe('the reference proxy (#482)', () => {
     });
 
     // Rule 13 (#666): a native app's backend reads the next step of its
-    // sign-in from the authorization challenge endpoint's 403, and the error
-    // from its 400. The proxy hands both back as the auth server sent them.
-    it.each(['400', '403'])(
+    // sign-in from the authorization challenge endpoint's 403, a throttle and
+    // the handle to retry with from its 429, and the error from its 400. The
+    // proxy hands each back as the auth server sent it.
+    it.each(['400', '403', '429'])(
       "passes the authorization challenge endpoint's %s through unchanged",
       async (status) => {
         if (!prerequisites) return;

@@ -211,7 +211,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   refuses `FIRST_PARTY_LOGIN_ENABLED=true` unless `NODE_ENV` is `test`: the
   switch boots anywhere and logs the experimental item's warning while it
   is on. The endpoint stays experimental. The reverse-proxy checklist gains
-  a rule: the endpoint's `400` and `403` bodies pass through unchanged.
+  a rule: the endpoint's `400`, `403` and `429` answers pass through unchanged.
 
 - **The realm settings screens of the admin console** ([#695], ADR-020).
   Login sets sign-up and the verified-account requirement; Sessions and
