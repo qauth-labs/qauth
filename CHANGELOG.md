@@ -254,7 +254,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   that switches it off answers `POST /oauth/register` with 403
   `access_denied` and leaves `registration_endpoint` out of discovery) and
   `registration.cimd.deniedDomains` (a denied host is refused whatever the
-  trust policy says). The admin API's realm gains `passkeyRelyingParty`
+  trust policy says, written with a trailing dot or without). The
+  password-only `POST /auth/login` and `POST /ui/login` refuse, as a wrong
+  password, the right password of an account the MFA policy asks a second
+  factor of. The admin API's realm gains `passkeyRelyingParty`
   and `botChallenge`, read-only. **Upgrading:** the brute-force floor
   allows at most 100 attempts and a window and a lockout of at least 60
   seconds. The realm policy schema steps to `1-rc.4`, and the first boot
