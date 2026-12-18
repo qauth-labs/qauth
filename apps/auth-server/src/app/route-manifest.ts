@@ -145,6 +145,7 @@ export const ROUTE_MANIFEST: readonly RouteModule[] = [
       'realms',
       'roles',
       'serviceAccounts',
+      'userAttributes',
       'userCredentials',
       'userRecoveryCodes',
       'users',
