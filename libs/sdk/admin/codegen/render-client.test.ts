@@ -70,6 +70,7 @@ describe('the generator', () => {
     expect(typeOf({ type: 'array', items: { type: 'string' } }, 'x')).toBe('string[]');
     expect(typeOf({}, 'x')).toBe('unknown');
     expect(typeOf({ description: 'anything' }, 'x')).toBe('unknown');
+    expect(typeOf({ type: 'string', contentEncoding: 'base64' }, 'x')).toBe('string');
     expect(
       typeOf(
         {

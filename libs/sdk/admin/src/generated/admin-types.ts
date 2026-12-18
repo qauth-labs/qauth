@@ -154,6 +154,14 @@ export interface AdminPluginKeyActivationRequestInput {
   kid: string;
 }
 
+export interface AdminBrandLogoUploadInput {
+  /** The logo, a PNG of at most 262144 bytes and 2048 by 2048 pixels, as base64. The server re-encodes it and stores only the re-encoded image. */
+  image: string;
+}
+
+/** No body, or an empty object. */
+export type AdminBrandLogoDeleteRequestInput = Record<string, never> | null;
+
 export interface AdminRealmCreateRequestInput {
   /** The realm's name, unique across the deployment's realms. */
   name: string;
@@ -335,6 +343,12 @@ export interface AdminRealmPolicyPatchInput {
     /** How long an access token for the admin API is valid, in seconds, at most 900, so a token whose audience is the admin API never lives longer, whatever the other lifetimes say (ADR-019 Decision 7: admin tokens are short-lived). null gives it its default; the merged value is checked against the policy schema (422). */
     adminAccessTokenLifespanSeconds?: unknown;
   };
+  sessions?: {
+    /** The longest a browser session of the realm lasts, in seconds, counted from sign-in, or null for the deployment’s `SESSION_COOKIE_TTL`. null gives it its default; the merged value is checked against the policy schema (422). */
+    maxLifespanSeconds?: unknown;
+    /** How long a browser session of the realm lasts without being used, in seconds, or null for no idle limit. null gives it its default; the merged value is checked against the policy schema (422). */
+    idleTimeoutSeconds?: unknown;
+  };
   accounts?: {
     /** Whether the legacy login routes (`POST /auth/login`, `POST /ui/login`) refuse an unverified account's right password with the answer a wrong password gets; the Interaction API verifies such an account inline with an emailed code, whatever this says. null gives it its default; the merged value is checked against the policy schema (422). */
     requireVerifiedAccount?: unknown;
@@ -428,6 +442,38 @@ export interface AdminRealmPolicyPatchInput {
   posture?: {
     /** The laxest environment profile a client of the realm may get; a client set to a laxer one gets this one. null gives it its default; the merged value is checked against the policy schema (422). */
     maxEnvironmentLaxity?: unknown;
+  };
+  retention?: {
+    /** How many days the realm keeps its user events, from 1 to 36500, before the retention job deletes them, once every enabled delivery destination has finished them. null gives it its default; the merged value is checked against the policy schema (422). */
+    userEventDays?: unknown;
+    /** How many days the realm keeps its admin events, never fewer than 90 and at most 36500, before the retention job deletes the oldest of them. null gives it its default; the merged value is checked against the policy schema (422). */
+    adminEventDays?: unknown;
+  };
+  brand?: {
+    colors?: {
+      /** The primary and background colours of the sign-in pages in light mode, set together and at least 4.5:1 apart (WCAG 2.2 AA), or null for the ceremony app’s own. null gives it its default; the merged value is checked against the policy schema (422). */
+      light?: unknown;
+      /** The primary and background colours of the sign-in pages in dark mode, set together and at least 4.5:1 apart (WCAG 2.2 AA), or null for the ceremony app’s own. null gives it its default; the merged value is checked against the policy schema (422). */
+      dark?: unknown;
+    };
+    /** The font of the sign-in pages, from the safe list the ceremony app serves from the realm origin; `system` loads none and uses the platform’s interface font. null gives it its default; the merged value is checked against the policy schema (422). */
+    font?: unknown;
+    /** Whether the sign-in pages follow the system’s dark mode and offer a switch; off keeps them light. null gives it its default; the merged value is checked against the policy schema (422). */
+    darkMode?: unknown;
+    links?: {
+      /** The https link to the terms of service the sign-in pages show in their footer. null gives it its default; the merged value is checked against the policy schema (422). */
+      terms?: unknown;
+      /** The https link to the privacy notice the sign-in pages show in their footer. null gives it its default; the merged value is checked against the policy schema (422). */
+      privacy?: unknown;
+      /** The https link to help the sign-in pages show in their footer. null gives it its default; the merged value is checked against the policy schema (422). */
+      help?: unknown;
+    };
+    /** The realm’s own service name, sign-in heading and footer notice, by locale, which the sign-in pages and the realm mail show in place of QAuth’s. null gives it its default; the merged value is checked against the policy schema (422). */
+    strings?: unknown;
+  };
+  localization?: {
+    /** The realm’s own text for messages of its sign-in pages and account console, by locale and message key, shown in place of QAuth’s. null gives it its default; the merged value is checked against the policy schema (422). */
+    overrides?: unknown;
   };
   admin?: {
     /** The admin operations that need a second admin approval in this realm, by operation id. null gives it its default; the merged value is checked against the policy schema (422). */
@@ -1565,6 +1611,49 @@ export interface AdminPluginKeyActivation {
   activatedAt: string;
 }
 
+export interface AdminBrandLogo {
+  /** The colour scheme the logo is for, as the Interaction API’s Brand.logo names it. */
+  scheme: 'light' | 'dark';
+  /** The media type of the stored image: always image/png, as the server re-encodes it. */
+  mediaType: 'image/png';
+  /** Its width, in pixels. */
+  width: number;
+  /** Its height, in pixels. */
+  height: number;
+  /** The stored image’s length, in bytes. */
+  size: number;
+  /** The lower-case hex SHA-256 of the stored image. */
+  sha256: string;
+  /** When it was stored. */
+  updatedAt: string;
+}
+
+export interface AdminBrandLogos {
+  /** The logo for light mode, or null. */
+  light: AdminBrandLogo | null;
+  /** The logo for dark mode, or null. */
+  dark: AdminBrandLogo | null;
+}
+
+export interface AdminBrandLogoImage {
+  /** The colour scheme the logo is for, as the Interaction API’s Brand.logo names it. */
+  scheme: 'light' | 'dark';
+  /** The media type of the stored image: always image/png, as the server re-encodes it. */
+  mediaType: 'image/png';
+  /** Its width, in pixels. */
+  width: number;
+  /** Its height, in pixels. */
+  height: number;
+  /** The stored image’s length, in bytes. */
+  size: number;
+  /** The lower-case hex SHA-256 of the stored image. */
+  sha256: string;
+  /** When it was stored. */
+  updatedAt: string;
+  /** The stored PNG, as base64. */
+  image: string;
+}
+
 export interface AdminRealmHost {
   /** The host, as stored: lower case, ASCII (an IDN in its A-label form), no port. */
   host: string;
@@ -1597,6 +1686,10 @@ export interface AdminRealm {
       developmentAccessTokenLifespanSeconds: number;
       refreshTokenLifespanSeconds: number;
       adminAccessTokenLifespanSeconds: number;
+    };
+    sessions: {
+      maxLifespanSeconds: number | null;
+      idleTimeoutSeconds: number | null;
     };
     accounts: {
       requireVerifiedAccount: boolean;
@@ -1651,6 +1744,49 @@ export interface AdminRealm {
     };
     posture: {
       maxEnvironmentLaxity: 'development' | 'staging' | 'production';
+    };
+    retention: {
+      userEventDays: number;
+      adminEventDays: number;
+    };
+    brand: {
+      colors: {
+        light: {
+          primary: string;
+          background: string;
+        } | null;
+        dark: {
+          primary: string;
+          background: string;
+        } | null;
+      };
+      font:
+        | 'system'
+        | 'inter'
+        | 'noto_sans'
+        | 'atkinson_hyperlegible'
+        | 'ibm_plex_sans'
+        | 'source_sans_3';
+      darkMode: boolean;
+      links: {
+        terms: string | null;
+        privacy: string | null;
+        help: string | null;
+      };
+      strings: {
+        [key: string]: {
+          name?: string;
+          title?: string;
+          footer?: string;
+        };
+      };
+    };
+    localization: {
+      overrides: {
+        [key: string]: {
+          [key: string]: string;
+        };
+      };
     };
     admin: {
       twoAdminMandatoryOperations: string[];
@@ -1711,6 +1847,10 @@ export interface AdminRealmCreated {
       refreshTokenLifespanSeconds: number;
       adminAccessTokenLifespanSeconds: number;
     };
+    sessions: {
+      maxLifespanSeconds: number | null;
+      idleTimeoutSeconds: number | null;
+    };
     accounts: {
       requireVerifiedAccount: boolean;
       allowSignUp: boolean;
@@ -1764,6 +1904,49 @@ export interface AdminRealmCreated {
     };
     posture: {
       maxEnvironmentLaxity: 'development' | 'staging' | 'production';
+    };
+    retention: {
+      userEventDays: number;
+      adminEventDays: number;
+    };
+    brand: {
+      colors: {
+        light: {
+          primary: string;
+          background: string;
+        } | null;
+        dark: {
+          primary: string;
+          background: string;
+        } | null;
+      };
+      font:
+        | 'system'
+        | 'inter'
+        | 'noto_sans'
+        | 'atkinson_hyperlegible'
+        | 'ibm_plex_sans'
+        | 'source_sans_3';
+      darkMode: boolean;
+      links: {
+        terms: string | null;
+        privacy: string | null;
+        help: string | null;
+      };
+      strings: {
+        [key: string]: {
+          name?: string;
+          title?: string;
+          footer?: string;
+        };
+      };
+    };
+    localization: {
+      overrides: {
+        [key: string]: {
+          [key: string]: string;
+        };
+      };
     };
     admin: {
       twoAdminMandatoryOperations: string[];
@@ -1805,6 +1988,10 @@ export interface AdminOperatorRealmSplit {
       refreshTokenLifespanSeconds: number;
       adminAccessTokenLifespanSeconds: number;
     };
+    sessions: {
+      maxLifespanSeconds: number | null;
+      idleTimeoutSeconds: number | null;
+    };
     accounts: {
       requireVerifiedAccount: boolean;
       allowSignUp: boolean;
@@ -1858,6 +2045,49 @@ export interface AdminOperatorRealmSplit {
     };
     posture: {
       maxEnvironmentLaxity: 'development' | 'staging' | 'production';
+    };
+    retention: {
+      userEventDays: number;
+      adminEventDays: number;
+    };
+    brand: {
+      colors: {
+        light: {
+          primary: string;
+          background: string;
+        } | null;
+        dark: {
+          primary: string;
+          background: string;
+        } | null;
+      };
+      font:
+        | 'system'
+        | 'inter'
+        | 'noto_sans'
+        | 'atkinson_hyperlegible'
+        | 'ibm_plex_sans'
+        | 'source_sans_3';
+      darkMode: boolean;
+      links: {
+        terms: string | null;
+        privacy: string | null;
+        help: string | null;
+      };
+      strings: {
+        [key: string]: {
+          name?: string;
+          title?: string;
+          footer?: string;
+        };
+      };
+    };
+    localization: {
+      overrides: {
+        [key: string]: {
+          [key: string]: string;
+        };
+      };
     };
     admin: {
       twoAdminMandatoryOperations: string[];
