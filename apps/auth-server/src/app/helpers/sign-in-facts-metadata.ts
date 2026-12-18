@@ -14,8 +14,9 @@ import {
 /**
  * THE FIXED SIGN-IN VALUES THE ADMIN CONSOLE SHOWS (#696, ADR-020 §2 B and
  * §3): the authenticator app codes (SHA-1, six digits, 30 seconds), the
- * failure ladder that slows a password after its free failures and never
- * locks the account, and the brute-force floor a realm's thresholds stay
+ * failure ladder that slows a password after its free failures, asks for the
+ * bot challenge, and disables the password at its hard ceiling until a reset
+ * (the account itself is never locked), and the brute-force floor a realm's thresholds stay
  * within. The server's code sets them, never a realm, so the console shows
  * them read-only, from a file this module writes
  * (`sign-in-facts-metadata.test.ts`, `pnpm nx test auth-server -- -u`).

@@ -17,14 +17,18 @@ export interface TotpFacts {
   readonly toleranceSteps: number;
 }
 
-/** The failure ladder of a password: the wait that grows with each wrong one, never a lockout. */
+/** The failure ladder of a password: the wait that grows with each wrong one; the account is never locked. */
 export interface LadderFacts {
   /** The wrong passwords in a row an account has before the first wait. */
   readonly freeFailures: number;
   readonly firstWaitSeconds: number;
-  /** The longest wait: the ladder doubles up to it, and never locks the account. */
+  /** The longest wait: the ladder doubles up to it. */
   readonly maxWaitSeconds: number;
-  /** The wrong passwords in a row after which the bot challenge comes before each one. */
+  /**
+   * The wrong passwords in a row at which the password is disabled until its owner resets it,
+   * while the hard action is armed (the hosted reset is on and the deployment can send the
+   * notices). Past the free failures the bot challenge already comes before each attempt.
+   */
   readonly hardCeiling: number;
 }
 

@@ -5860,8 +5860,8 @@
     "description": "The read-only failure ladder. {free}, {first} and {longest} are its numbers."
   },
   "admin.brute-force.ladder-summary": {
-    "message": "Every account is slowed this way, whatever the realm sets, and never locked for good; after {ceiling} failures in a row each attempt passes the bot challenge first.",
-    "description": "What the read-only failure ladder does. {ceiling} is the failures after which the bot challenge comes first."
+    "message": "Every account is slowed this way, whatever the realm sets, and never locked: past the free failures each attempt passes the bot challenge first, and after {ceiling} in a row the password is disabled until its owner resets it, where the hosted reset is on.",
+    "description": "What the read-only failure ladder does. {ceiling} is the failures in a row at which the password is disabled."
   },
   "admin.environment.title": {
     "message": "Environment posture",
