@@ -725,6 +725,9 @@ importers:
       '@qauth-labs/shared-stability':
         specifier: workspace:*
         version: link:../../libs/shared/stability
+      '@qauth-labs/shared-user-profile':
+        specifier: workspace:*
+        version: link:../../libs/shared/user-profile
       '@qauth-labs/shared-validation':
         specifier: workspace:*
         version: link:../../libs/shared/validation

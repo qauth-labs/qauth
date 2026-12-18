@@ -1388,6 +1388,275 @@
           },
           "additionalProperties": false
         },
+        "userProfile": {
+          "default": {},
+          "type": "object",
+          "properties": {
+            "fields": {
+              "default": [],
+              "maxItems": 64,
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "pattern": "^[a-z][a-zA-Z0-9]{0,63}$",
+                    "not": {
+                      "type": "string",
+                      "pattern": "^[A-Za-z][A-Za-z0-9+.-]*://[^/?#\\s]*@"
+                    }
+                  },
+                  "label": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 64,
+                    "pattern": "^[^<>\\p{C}\\p{Z}\\u115F\\u1160\\u3164\\uFFA0](?:[^<>\\p{C}\\p{Zl}\\p{Zp}\\u115F\\u1160\\u3164\\uFFA0]*[^<>\\p{C}\\p{Z}\\u115F\\u1160\\u3164\\uFFA0])?$",
+                    "not": {
+                      "type": "string",
+                      "pattern": "^[A-Za-z][A-Za-z0-9+.-]*://[^/?#\\s]*@"
+                    }
+                  },
+                  "help": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 280,
+                        "pattern": "^[^<>\\p{C}\\p{Z}\\u115F\\u1160\\u3164\\uFFA0](?:[^<>\\p{C}\\p{Zl}\\p{Zp}\\u115F\\u1160\\u3164\\uFFA0]*[^<>\\p{C}\\p{Z}\\u115F\\u1160\\u3164\\uFFA0])?$",
+                        "not": {
+                          "type": "string",
+                          "pattern": "^[A-Za-z][A-Za-z0-9+.-]*://[^/?#\\s]*@"
+                        }
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  },
+                  "type": {
+                    "type": "string",
+                    "enum": [
+                      "text",
+                      "date",
+                      "choice"
+                    ],
+                    "not": {
+                      "type": "string",
+                      "pattern": "^[A-Za-z][A-Za-z0-9+.-]*://[^/?#\\s]*@"
+                    }
+                  },
+                  "required": {
+                    "type": "boolean"
+                  },
+                  "editor": {
+                    "type": "string",
+                    "enum": [
+                      "user",
+                      "admin"
+                    ],
+                    "not": {
+                      "type": "string",
+                      "pattern": "^[A-Za-z][A-Za-z0-9+.-]*://[^/?#\\s]*@"
+                    }
+                  },
+                  "validators": {
+                    "maxItems": 5,
+                    "type": "array",
+                    "items": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "properties": {
+                            "kind": {
+                              "type": "string",
+                              "const": "length",
+                              "not": {
+                                "type": "string",
+                                "pattern": "^[A-Za-z][A-Za-z0-9+.-]*://[^/?#\\s]*@"
+                              }
+                            },
+                            "min": {
+                              "type": "integer",
+                              "minimum": 0,
+                              "maximum": 255
+                            },
+                            "max": {
+                              "type": "integer",
+                              "minimum": 1,
+                              "maximum": 255
+                            }
+                          },
+                          "required": [
+                            "kind",
+                            "min",
+                            "max"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "kind": {
+                              "type": "string",
+                              "const": "email",
+                              "not": {
+                                "type": "string",
+                                "pattern": "^[A-Za-z][A-Za-z0-9+.-]*://[^/?#\\s]*@"
+                              }
+                            }
+                          },
+                          "required": [
+                            "kind"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "kind": {
+                              "type": "string",
+                              "const": "url",
+                              "not": {
+                                "type": "string",
+                                "pattern": "^[A-Za-z][A-Za-z0-9+.-]*://[^/?#\\s]*@"
+                              }
+                            }
+                          },
+                          "required": [
+                            "kind"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "kind": {
+                              "type": "string",
+                              "const": "dateRange",
+                              "not": {
+                                "type": "string",
+                                "pattern": "^[A-Za-z][A-Za-z0-9+.-]*://[^/?#\\s]*@"
+                              }
+                            },
+                            "min": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+                                  "not": {
+                                    "type": "string",
+                                    "pattern": "^[A-Za-z][A-Za-z0-9+.-]*://[^/?#\\s]*@"
+                                  }
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            },
+                            "max": {
+                              "anyOf": [
+                                {
+                                  "type": "string",
+                                  "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+                                  "not": {
+                                    "type": "string",
+                                    "pattern": "^[A-Za-z][A-Za-z0-9+.-]*://[^/?#\\s]*@"
+                                  }
+                                },
+                                {
+                                  "type": "null"
+                                }
+                              ]
+                            }
+                          },
+                          "required": [
+                            "kind",
+                            "min",
+                            "max"
+                          ],
+                          "additionalProperties": false
+                        },
+                        {
+                          "type": "object",
+                          "properties": {
+                            "kind": {
+                              "type": "string",
+                              "const": "options",
+                              "not": {
+                                "type": "string",
+                                "pattern": "^[A-Za-z][A-Za-z0-9+.-]*://[^/?#\\s]*@"
+                              }
+                            },
+                            "options": {
+                              "minItems": 1,
+                              "maxItems": 64,
+                              "type": "array",
+                              "items": {
+                                "type": "object",
+                                "properties": {
+                                  "value": {
+                                    "type": "string",
+                                    "pattern": "^[A-Za-z0-9_.-]{1,64}$",
+                                    "not": {
+                                      "type": "string",
+                                      "pattern": "^[A-Za-z][A-Za-z0-9+.-]*://[^/?#\\s]*@"
+                                    }
+                                  },
+                                  "label": {
+                                    "type": "string",
+                                    "minLength": 1,
+                                    "maxLength": 64,
+                                    "pattern": "^[^<>\\p{C}\\p{Z}\\u115F\\u1160\\u3164\\uFFA0](?:[^<>\\p{C}\\p{Zl}\\p{Zp}\\u115F\\u1160\\u3164\\uFFA0]*[^<>\\p{C}\\p{Z}\\u115F\\u1160\\u3164\\uFFA0])?$",
+                                    "not": {
+                                      "type": "string",
+                                      "pattern": "^[A-Za-z][A-Za-z0-9+.-]*://[^/?#\\s]*@"
+                                    }
+                                  }
+                                },
+                                "required": [
+                                  "value",
+                                  "label"
+                                ],
+                                "additionalProperties": false
+                              }
+                            }
+                          },
+                          "required": [
+                            "kind",
+                            "options"
+                          ],
+                          "additionalProperties": false
+                        }
+                      ]
+                    }
+                  }
+                },
+                "required": [
+                  "name",
+                  "label",
+                  "help",
+                  "type",
+                  "required",
+                  "editor",
+                  "validators"
+                ],
+                "additionalProperties": false
+              },
+              "description": "The fields a realm’s accounts have beyond their identifiers, each with its type, its validators, whether it is required and whether the person or an admin edits it.",
+              "x-qauth-policy": {
+                "docs": "https://docs.qauth.dev/reference/realm-policies/#userprofile",
+                "seedEnv": null,
+                "direction": "opaque",
+                "securityWhen": "never",
+                "effects": [],
+                "secret": false,
+                "environmentBound": false
+              }
+            }
+          },
+          "additionalProperties": false
+        },
         "admin": {
           "default": {},
           "type": "object",

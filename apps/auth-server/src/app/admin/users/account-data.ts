@@ -14,6 +14,7 @@ import {
   pageConsentsForUser,
 } from '../../helpers/consent-management';
 import { upstreamProviderNames } from '../../helpers/upstream-providers';
+import { accountProfileOf, profileFieldsOf } from '../../helpers/user-profile';
 import { consentClientSchema } from '../../schemas/family-consents';
 import { adminUserDetailSchema, readAccount } from './accounts';
 import { isLinkedCredentialType } from './credential-operations';
@@ -50,7 +51,10 @@ import { isLinkedCredentialType } from './credential-operations';
 export type DataTransaction = ConsentTransaction;
 
 /** What these reads take of the server. */
-export type DataServer = Pick<FastifyInstance, 'repositories' | 'authMethodPlugins'>;
+export type DataServer = Pick<
+  FastifyInstance,
+  'repositories' | 'authMethodPlugins' | 'policyStore'
+>;
 
 const timestamp = z.iso.datetime();
 
@@ -491,8 +495,9 @@ export async function exportAccount(
 ): Promise<AdminUserExport> {
   const { realmId, userId } = account;
   const read = await readAccount(server, realmId, userId, tx);
-  const [attributes, consents, names] = await Promise.all([
-    server.repositories.userAttributes.listForAccount(realmId, userId, tx),
+  const { attributes } = read;
+  const [fields, consents, names] = await Promise.all([
+    profileFieldsOf(server, realmId, tx),
     server.repositories.oauthConsents.listActiveForUserWithClient(realmId, userId, tx),
     upstreamProviderNames(server, realmId, tx),
   ]);
@@ -510,6 +515,7 @@ export async function exportAccount(
         verified: attribute.verified,
         expiresAt: attribute.expiresAt === null ? null : rfc3339(attribute.expiresAt),
       })),
+      profile: accountProfileOf(fields, attributes),
     },
     consents: consents.map(adminConsentOf),
     linkedAccounts: linkedAccountsOf(read.user.credentials, names),

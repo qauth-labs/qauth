@@ -228,10 +228,14 @@ export interface AdminUserCreateRequestInput {
   email?: string;
 }
 
-/** A JSON Merge Patch (RFC 7396) of the fixed profile attributes: a member sets the name, null clears it, and an absent member keeps it. */
+/** A JSON Merge Patch (RFC 7396) of the fixed profile attributes and the profile values an admin edits: a member sets the name or the value, null clears it, and an absent member keeps it. */
 export interface AdminUserPatchInput {
   firstName?: string | null;
   lastName?: string | null;
+  /** The account's profile values (#697), by field name: a member sets the value of a field of the realm's user profile schema whose editor is admin, null or an empty string empties it, and an absent member keeps it. A field the schema does not hold, one the person edits, or a value the field's type or validators refuse, refuses the whole patch (422). */
+  profile?: {
+    [key: string]: string | null;
+  };
 }
 
 export type AdminUserLinkCopyRequestInput = {
@@ -490,6 +494,10 @@ export interface AdminRealmPolicyPatchInput {
   localization?: {
     /** The realm’s own text for messages of its sign-in pages and account console, by locale and message key, shown in place of QAuth’s. null gives it its default; the merged value is checked against the policy schema (422). */
     overrides?: unknown;
+  };
+  userProfile?: {
+    /** The fields a realm’s accounts have beyond their identifiers, each with its type, its validators, whether it is required and whether the person or an admin edits it. null gives it its default; the merged value is checked against the policy schema (422). */
+    fields?: unknown;
   };
   admin?: {
     /** The admin operations that need a second admin approval in this realm, by operation id. null gives it its default; the merged value is checked against the policy schema (422). */
@@ -1215,6 +1223,44 @@ export interface AdminUserAttribute {
   expiresAt: string | null;
 }
 
+export interface AdminUserProfileField {
+  name: string;
+  label: string;
+  help: string | null;
+  type: 'text' | 'date' | 'choice';
+  required: boolean;
+  editor: 'user' | 'admin';
+  validators: Array<
+    | {
+        kind: 'length';
+        min: number;
+        max: number;
+      }
+    | {
+        kind: 'email';
+      }
+    | {
+        kind: 'url';
+      }
+    | {
+        kind: 'dateRange';
+        min: string | null;
+        max: string | null;
+      }
+    | {
+        kind: 'options';
+        options: Array<{
+          value: string;
+          label: string;
+        }>;
+      }
+  >;
+  /** The account’s value; null for none. */
+  value: string | null;
+  /** Who last edited the value: self_reported for the person, admin_reported for an admin; null with no value. */
+  source: 'self_reported' | 'admin_reported' | null;
+}
+
 export interface AdminUserDetail {
   id: string;
   /** Whether the account may sign in. A disabled account obtains nothing, and what it was issued before it was disabled stays refused after it is enabled again. */
@@ -1236,6 +1282,8 @@ export interface AdminUserDetail {
   recoveryCodes: AdminUserRecoveryCodes | null;
   /** By key, then source. */
   attributes: AdminUserAttribute[];
+  /** The realm's user profile schema (the userProfile policy group), in its order, each field with the account's value. An admin edits the fields whose editor is admin, through users.update; the person edits the others. */
+  profile: AdminUserProfileField[];
 }
 
 export interface AdminWebhookSubscription {
@@ -1830,6 +1878,41 @@ export interface AdminRealm {
         };
       };
     };
+    userProfile: {
+      fields: Array<{
+        name: string;
+        label: string;
+        help: string | null;
+        type: 'text' | 'date' | 'choice';
+        required: boolean;
+        editor: 'user' | 'admin';
+        validators: Array<
+          | {
+              kind: 'length';
+              min: number;
+              max: number;
+            }
+          | {
+              kind: 'email';
+            }
+          | {
+              kind: 'url';
+            }
+          | {
+              kind: 'dateRange';
+              min: string | null;
+              max: string | null;
+            }
+          | {
+              kind: 'options';
+              options: Array<{
+                value: string;
+                label: string;
+              }>;
+            }
+        >;
+      }>;
+    };
     admin: {
       twoAdminMandatoryOperations: string[];
       workloadIssuers: Array<{
@@ -2016,6 +2099,41 @@ export interface AdminRealmCreated {
         };
       };
     };
+    userProfile: {
+      fields: Array<{
+        name: string;
+        label: string;
+        help: string | null;
+        type: 'text' | 'date' | 'choice';
+        required: boolean;
+        editor: 'user' | 'admin';
+        validators: Array<
+          | {
+              kind: 'length';
+              min: number;
+              max: number;
+            }
+          | {
+              kind: 'email';
+            }
+          | {
+              kind: 'url';
+            }
+          | {
+              kind: 'dateRange';
+              min: string | null;
+              max: string | null;
+            }
+          | {
+              kind: 'options';
+              options: Array<{
+                value: string;
+                label: string;
+              }>;
+            }
+        >;
+      }>;
+    };
     admin: {
       twoAdminMandatoryOperations: string[];
       workloadIssuers: Array<{
@@ -2182,6 +2300,41 @@ export interface AdminOperatorRealmSplit {
           [key: string]: string;
         };
       };
+    };
+    userProfile: {
+      fields: Array<{
+        name: string;
+        label: string;
+        help: string | null;
+        type: 'text' | 'date' | 'choice';
+        required: boolean;
+        editor: 'user' | 'admin';
+        validators: Array<
+          | {
+              kind: 'length';
+              min: number;
+              max: number;
+            }
+          | {
+              kind: 'email';
+            }
+          | {
+              kind: 'url';
+            }
+          | {
+              kind: 'dateRange';
+              min: string | null;
+              max: string | null;
+            }
+          | {
+              kind: 'options';
+              options: Array<{
+                value: string;
+                label: string;
+              }>;
+            }
+        >;
+      }>;
     };
     admin: {
       twoAdminMandatoryOperations: string[];

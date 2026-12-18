@@ -215,6 +215,12 @@ needs what its strictest change needs.
 | ------------------------ | ----------------- | ----------- | ------------- | ------- | --------------------------------------------------------------------------------------------------------------------------------- |
 | `localization.overrides` | `[object Object]` | none        | not ordered   | `write` | The realm’s own text for messages of its sign-in pages and account console, by locale and message key, shown in place of QAuth’s. |
 
+### `userProfile`
+
+| Field                | Default | Seeded from | Stricter when | Class   | Description                                                                                                                                                          |
+| -------------------- | ------- | ----------- | ------------- | ------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `userProfile.fields` | empty   | none        | not ordered   | `write` | The fields a realm’s accounts have beyond their identifiers, each with its type, its validators, whether it is required and whether the person or an admin edits it. |
+
 ### `admin`
 
 | Field                               | Default | Seeded from | Stricter when | Class                                       | Description                                                                                                                                                                     |

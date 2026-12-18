@@ -1,3 +1,4 @@
+import { PROFILE_FIELD_NAME_PATTERN, PROFILE_MAX_FIELDS } from '@qauth-labs/shared-user-profile';
 import { normalizeEmail } from '@qauth-labs/shared-validation';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
@@ -16,6 +17,7 @@ import { type AdminOperation, operationSchemaExtensions } from '../../helpers/ad
 import { type BackgroundTasks, createBackgroundTasks } from '../../helpers/background-tasks';
 import { realmMailLink } from '../../helpers/realm-url';
 import type { RealmRow } from '../../helpers/request-realm';
+import { accountProfileOf, profileFieldsOf } from '../../helpers/user-profile';
 import { requestClassification } from '../../plugins/admin-operations';
 import {
   ADMIN_SECURITY_SCHEME,
@@ -28,9 +30,9 @@ import {
 } from '../pipeline';
 import {
   type AccountChange,
+  editAccount,
   INVITATION_LIFETIME_MS,
   inviteAccount,
-  renameAccount,
   switchAccount,
 } from './account-changes';
 import { ACCOUNT_OPERATION_IDS } from './account-operations';
@@ -148,15 +150,35 @@ const createBody = z
   })
   .meta({ id: 'AdminUserCreateRequest' });
 
+/**
+ * The profile values of a patch, by field name: the realm's user profile
+ * schema checks each one (`helpers/user-profile.ts`). The shape alone is
+ * held here, and a value's length loosely, so a body of any size is not
+ * read into the check.
+ */
+const profilePatch = z
+  .record(
+    z.string().regex(PROFILE_FIELD_NAME_PATTERN, { message: 'is a profile field name' }),
+    z.string().max(1024).nullable()
+  )
+  .refine((profile) => Object.keys(profile).length <= PROFILE_MAX_FIELDS, {
+    message: `names at most ${PROFILE_MAX_FIELDS} fields`,
+  })
+  .meta({
+    description:
+      "The account's profile values (#697), by field name: a member sets the value of a field of the realm's user profile schema whose editor is admin, null or an empty string empties it, and an absent member keeps it. A field the schema does not hold, one the person edits, or a value the field's type or validators refuse, refuses the whole patch (422).",
+  });
+
 const patchBody = z
   .strictObject({
     firstName: personName.nullable().optional(),
     lastName: personName.nullable().optional(),
+    profile: profilePatch.optional(),
   })
   .meta({
     id: 'AdminUserPatch',
     description:
-      'A JSON Merge Patch (RFC 7396) of the fixed profile attributes: a member sets the name, null clears it, and an absent member keeps it.',
+      'A JSON Merge Patch (RFC 7396) of the fixed profile attributes and the profile values an admin edits: a member sets the name or the value, null clears it, and an absent member keeps it.',
   });
 
 const emptyBody = (id: string) =>
@@ -390,7 +412,7 @@ export function accountRoutes(fastify: FastifyInstance): void {
         ...common,
         summary: 'Read an account',
         description:
-          'The account, with its credentials (never a secret), its invitation (never its link) and its attributes. The ETag is the version of the account: an edit, a disable and an enable name it in If-Match. It moves when the account changes, not when it signs in. 404 for an account the realm does not hold.',
+          "The account, with its credentials (never a secret), its invitation (never its link), its attributes, and the realm's user profile schema with the account's value of each field. The ETag is the version of the account: an edit, a disable and an enable name it in If-Match. It moves when the account changes, not when it signs in. 404 for an account the realm does not hold.",
         'x-qauth-errors': [400, 401, 403, 404],
         params: accountParams,
         response: { 200: adminUserDetailSchema },
@@ -399,17 +421,13 @@ export function accountRoutes(fastify: FastifyInstance): void {
     async (request, reply) => {
       const realmId = requestAdminCaller(request).targetRealm.id;
       const tx = adminTransaction(request);
-      const { user, state, recoveryCodes } = await readAccount(
+      const { user, state, recoveryCodes, attributes } = await readAccount(
         request.server,
         realmId,
         request.params.userId,
         tx
       );
-      const attributes = await request.server.repositories.userAttributes.listForAccount(
-        realmId,
-        user.id,
-        tx
-      );
+      const fields = await profileFieldsOf(request.server, realmId, tx);
       reply.header('etag', accountEntityTag(state)).header('cache-control', 'no-store');
       return {
         ...user,
@@ -418,6 +436,7 @@ export function accountRoutes(fastify: FastifyInstance): void {
           ...attribute,
           expiresAt: attribute.expiresAt === null ? null : rfc3339(attribute.expiresAt),
         })),
+        profile: accountProfileOf(fields, attributes),
       };
     }
   );
@@ -483,8 +502,8 @@ export function accountRoutes(fastify: FastifyInstance): void {
         ...common,
         summary: 'Edit an account',
         description:
-          "A JSON Merge Patch (RFC 7396) of the account's fixed profile attributes, its first and last name. If-Match names the ETag of the account (428 without it, 412 when it moved). A service account's account is refused (409). It needs users.write.",
-        'x-qauth-errors': [400, 401, 403, 404, 409, 412, 415, 428],
+          "A JSON Merge Patch (RFC 7396) of the account's fixed profile attributes, its first and last name, and of the profile values an admin edits (profile). If-Match names the ETag of the account (428 without it, 412 when it moved). A service account's account is refused (409). A profile member the realm's user profile schema refuses (a field it does not hold, one the person edits, a value the field's type or validators refuse) refuses the patch, naming each such member (422), and nothing changes. It needs users.write.",
+        'x-qauth-errors': [400, 401, 403, 404, 409, 412, 415, 422, 428],
         consumes: [MERGE_PATCH_MEDIA_TYPE],
         params: accountParams,
         headers: ifMatchHeadersSchema,
@@ -496,7 +515,7 @@ export function accountRoutes(fastify: FastifyInstance): void {
       answerChange(
         request,
         reply,
-        await renameAccount(request, {
+        await editAccount(request, {
           ...changeOf(request, operations.update),
           patch: request.body,
         })

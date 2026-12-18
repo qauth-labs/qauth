@@ -177,7 +177,8 @@ export const ACCOUNT_OPERATION_DEFINITIONS: readonly AdminOperationDefinition[] 
     class: 'write',
     effects: [],
     permissions: ['users.write'],
-    description: "Change an account's first and last name; never a service account's.",
+    description:
+      "Change an account's first and last name and the profile values an admin edits; never a service account's.",
     loadState: loadProfileState,
     stateVersion,
   },

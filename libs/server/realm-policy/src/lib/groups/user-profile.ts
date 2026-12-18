@@ -24,8 +24,13 @@ const displayText = (maxLength: number) =>
 
 const fullDate = z.string().regex(PROFILE_DATE_PATTERN, { message: 'is a full date, YYYY-MM-DD' });
 
-/** One validator of a field (`ProfileValidator` of `@qauth-labs/shared-user-profile`). */
-const validatorSchema = z.discriminatedUnion('kind', [
+/**
+ * One validator of a field (`ProfileValidator` of `@qauth-labs/shared-user-profile`).
+ * A plain union (`anyOf`), not a discriminated one (`oneOf`), which the admin
+ * SDK's generator does not type: each member's `kind` literal tells them
+ * apart all the same.
+ */
+const validatorSchema = z.union([
   z.strictObject({
     kind: z.literal('length'),
     min: z.number().int().min(0).max(PROFILE_VALUE_MAX_LENGTH),
@@ -54,8 +59,11 @@ const validatorSchema = z.discriminatedUnion('kind', [
   }),
 ]);
 
-/** One field of the schema (`ProfileField` of `@qauth-labs/shared-user-profile`). */
-const fieldSchema = z.strictObject({
+/**
+ * One field of the schema (`ProfileField` of `@qauth-labs/shared-user-profile`),
+ * which the admin API's read of an account repeats with the field's value.
+ */
+export const USER_PROFILE_FIELD_SCHEMA = z.strictObject({
   name: z.string().regex(PROFILE_FIELD_NAME_PATTERN, {
     message: 'is a field name: lower camelCase, a letter first, at most 64 characters',
   }),
@@ -91,7 +99,7 @@ const fieldSchema = z.strictObject({
 export const USER_PROFILE_POLICY_GROUP = {
   fields: policyField(
     z
-      .array(fieldSchema)
+      .array(USER_PROFILE_FIELD_SCHEMA)
       .max(PROFILE_MAX_FIELDS)
       .superRefine((fields, context) => {
         for (const problem of profileSchemaProblems(fields)) {
