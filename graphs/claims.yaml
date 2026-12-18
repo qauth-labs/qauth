@@ -88,6 +88,10 @@ operations:
   POST /admin/v1-rc.0/realms/{realmId}/disable: { flow: [realm-disable] }
   POST /admin/v1-rc.0/realms/{realmId}/enable: { flow: [realm-disable] }
   GET /admin/v1-rc.0/realms/{realmId}/server-info: { flow: [server-info] }
+  GET /admin/v1-rc.0/realms/{realmId}/brand/logos: { flow: [brand-logo] }
+  GET /admin/v1-rc.0/realms/{realmId}/brand/logos/{scheme}: { flow: [brand-logo] }
+  PUT /admin/v1-rc.0/realms/{realmId}/brand/logos/{scheme}: { flow: [brand-logo] }
+  DELETE /admin/v1-rc.0/realms/{realmId}/brand/logos/{scheme}: { flow: [brand-logo] }
   DELETE /account/v1-rc.1/linked-accounts/{linkedAccountId}: { flow: [unlink-upstream] }
   POST /oauth/register: { flow: [client-registration] }
   GET /developer/v1-rc.0/clients/{clientId}/secrets: { flow: [client-secret-rotation] }
@@ -135,8 +139,17 @@ routes:
     GET /approvals: { flow: [console-sign-in, approvals] }
     GET /admin-roles: { flow: [console-sign-in, admin-roles] }
     GET /two-admin: { flow: [console-sign-in, two-admin] }
+    GET /settings/login: { flow: [console-sign-in, realm-settings] }
+    GET /settings/sessions: { flow: [console-sign-in, realm-settings] }
+    GET /settings/email: { flow: [console-sign-in, realm-settings] }
+    GET /settings/retention: { flow: [console-sign-in, realm-settings] }
+    GET /settings/brand: { flow: [console-sign-in, realm-settings, brand-logo] }
+    GET /settings/brand/logo/{scheme}: { flow: [brand-logo] }
+    GET /settings/localization: { flow: [console-sign-in, realm-settings] }
+    GET /settings/security-headers: { flow: [console-sign-in, security-headers] }
     GET /service-accounts: { flow: [console-sign-in, service-accounts] }
     GET /server-info: { flow: [console-sign-in, server-info] }
+    POST /actions/brand-logo: { flow: [brand-logo] }
     POST /actions/step-up:
       {
         flow:
@@ -158,6 +171,7 @@ routes:
             user-access,
             user-data,
             user-required-actions,
+            realm-settings,
           ],
       }
   # The routes of the account console (apps/account-console, #684), by app, as the admin console's above: its paths are kept

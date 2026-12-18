@@ -4,17 +4,17 @@ import { describe, expect, it } from 'vitest';
 
 /**
  * The contract between the policy schema and the realm row (#516): the
- * database library maps four fields to columns by path, and cannot import the
+ * database library maps fields to columns by path, and cannot import the
  * schema, so this test holds the two together.
  */
 describe('the column-backed policy fields', () => {
-  it('names four fields of the registry, none of them secret', () => {
+  it('names fields of the registry, none of them secret', () => {
     for (const { path } of REALM_POLICY_COLUMNS) {
       const entry = REALM_POLICY_REGISTRY.field(path);
       expect(entry, path).toBeDefined();
       expect(entry?.field.secret, path).toBe(false);
     }
-    expect(REALM_POLICY_COLUMNS).toHaveLength(4);
+    expect(REALM_POLICY_COLUMNS).toHaveLength(8);
   });
 
   it('round-trips a whole policy document through the columns and realms.policies', () => {
@@ -30,6 +30,10 @@ describe('the column-backed policy fields', () => {
       refreshTokenLifespan: 3600,
       dynamicRegistrationAllowedScopes: ['openid', 'email'],
       maxEnvironmentLaxity: 'production',
+      ssoMaxLifespan: null,
+      ssoIdleTimeout: null,
+      userEventRetentionDays: 90,
+      adminEventRetentionDays: 365,
     });
     const record = realmPolicyRecord({
       id: 'r',

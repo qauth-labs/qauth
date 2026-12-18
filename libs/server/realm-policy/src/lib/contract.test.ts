@@ -54,6 +54,10 @@ const TABLE: Readonly<Record<string, readonly [string | null, string, string]>> 
     'loosening',
   ],
   'tokens.adminAccessTokenLifespanSeconds': [null, 'lower-is-stricter', 'loosening'],
+  // #695: the realm row's sso_max_lifespan and sso_idle_timeout. No key seeds
+  // them: SESSION_COOKIE_TTL is the deployment's lifetime of a realm with none.
+  'sessions.maxLifespanSeconds': [null, 'lower-is-stricter', 'loosening'],
+  'sessions.idleTimeoutSeconds': [null, 'lower-is-stricter', 'loosening'],
   'accounts.requireVerifiedAccount': ['REQUIRE_VERIFIED_ACCOUNT', 'true-is-stricter', 'loosening'],
   'accounts.allowSignUp': ['ALLOW_SIGN_UP', 'false-is-stricter', 'loosening'],
   // #1064: neither way is stricter. A longer window keeps a factor bound
@@ -108,6 +112,20 @@ const TABLE: Readonly<Record<string, readonly [string | null, string, string]>> 
     'never',
   ],
   'posture.maxEnvironmentLaxity': [null, 'ordered', 'loosening'],
+  // #695: the realm row's retention columns (#536). Shortening either is
+  // posture-loosening; lengthening is a write.
+  'retention.userEventDays': ['EVENT_RETENTION_USER_DAYS', 'higher-is-stricter', 'loosening'],
+  'retention.adminEventDays': ['EVENT_RETENTION_ADMIN_DAYS', 'higher-is-stricter', 'loosening'],
+  // #695: display data under qauth:admin:write (ADR-019 Decision 7).
+  'brand.colors.light': [null, 'opaque', 'never'],
+  'brand.colors.dark': [null, 'opaque', 'never'],
+  'brand.font': [null, 'opaque', 'never'],
+  'brand.darkMode': [null, 'opaque', 'never'],
+  'brand.links.terms': [null, 'opaque', 'never'],
+  'brand.links.privacy': [null, 'opaque', 'never'],
+  'brand.links.help': [null, 'opaque', 'never'],
+  'brand.strings': [null, 'opaque', 'never'],
+  'localization.overrides': [null, 'opaque', 'never'],
   'admin.twoAdminMandatoryOperations': [null, 'superset-is-stricter', 'any-change'],
   'admin.workloadIssuers': [null, 'subset-is-stricter', 'any-change'],
 };
@@ -115,6 +133,7 @@ const TABLE: Readonly<Record<string, readonly [string | null, string, string]>> 
 /** The effect of each group's security changes (API-03's tags, as #514 assigns them). */
 const GROUP_EFFECTS: Readonly<Record<string, readonly string[]>> = {
   tokens: ['posture-loosening'],
+  sessions: ['posture-loosening'],
   accounts: ['credential-path'],
   password: ['credential-path'],
   bruteForce: ['credential-path'],
@@ -122,6 +141,7 @@ const GROUP_EFFECTS: Readonly<Record<string, readonly string[]>> = {
   registration: ['token-content'],
   mail: ['credential-path'],
   posture: ['posture-loosening'],
+  retention: ['posture-loosening'],
   admin: ['administration'],
 };
 
@@ -149,8 +169,6 @@ const SECRETS = ['mail.smtp.password', 'mail.resend.apiKey'];
  */
 const SEEDS_NOT_YET_IN_SCHEMA: Readonly<Record<string, string>> = {
   REDIRECT_URI_CUSTOM_SCHEMES: 'registration.redirectUriCustomSchemes',
-  EVENT_RETENTION_USER_DAYS: 'retention.userEventDays',
-  EVENT_RETENTION_ADMIN_DAYS: 'retention.adminEventDays',
 };
 
 describe('every field in every group', () => {

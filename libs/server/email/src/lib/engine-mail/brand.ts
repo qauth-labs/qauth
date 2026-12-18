@@ -89,8 +89,8 @@ export function mailImagesOf(brand: MailBrand): readonly EmailInlineImage[] {
 
 /**
  * The longest service name: the bound of the realm's sender name
- * (`mail.fromName`), which names the realm's mail until the brand settings
- * do (#695), so no sender name falls back to QAuth's.
+ * (`mail.fromName`), which names the realm's mail until the mail reads the
+ * brand settings (#695 stores them), so no sender name falls back to QAuth's.
  */
 const NAME_MAX_LENGTH = 100;
 /** The longest footer notice. */

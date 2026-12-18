@@ -200,6 +200,10 @@ export const TABLE_GRANTS: TableGrants = Object.freeze({
   protected_resources: { web: S, api: S, admin: SIUD },
   // Each realm's AuthMethod plugins (#600): enabled and configured by admin.
   realm_auth_method_plugins: { web: S, admin: SIU },
+  // Each realm's brand logos (#695): the admin API stores, lists, reads and
+  // deletes them. Nothing else reads them yet; the ceremony app and the mail
+  // that show a logo will need their own read.
+  realm_brand_logos: { admin: SIUD },
   realm_hosts: { web: SI, api: SI, admin: SI, signer: SI },
   // The kids an emergency retirement denied (#551): every role's verifiers
   // and key readers check them; only the signer, which marks the key

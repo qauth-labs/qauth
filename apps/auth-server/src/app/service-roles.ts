@@ -165,6 +165,8 @@ export const SERVICE_ROLE_DEFINITIONS: Readonly<Record<ServiceRole, ServiceRoleD
     // and exported from `oauthConsents`. An account's required actions (#700)
     // are listed, added and cleared in `userRequiredActions`, which also runs
     // the bulk jobs over a group's members.
+    // A realm's brand logos (#695) are stored, read and deleted in
+    // `realmBrandLogos`.
     repositories: [
       'users',
       'adminEnrolments',
@@ -190,6 +192,7 @@ export const SERVICE_ROLE_DEFINITIONS: Readonly<Record<ServiceRole, ServiceRoleD
       'oauthClientSecrets',
       'oauthConsents',
       'userRequiredActions',
+      'realmBrandLogos',
     ],
   },
   signer: {

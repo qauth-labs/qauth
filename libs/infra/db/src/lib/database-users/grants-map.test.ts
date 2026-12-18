@@ -79,6 +79,12 @@ describe('the grants map (#498)', () => {
     });
   });
 
+  it("gives each realm's brand logos to admin alone (#695)", () => {
+    expect(TABLE_GRANTS['realm_brand_logos']).toEqual({
+      admin: ['SELECT', 'INSERT', 'UPDATE', 'DELETE'],
+    });
+  });
+
   it("lets the account page and the account API remove an account's credentials (#670, #844, #1108)", () => {
     expect(TABLE_GRANTS['user_credentials']).toEqual({
       web: ['SELECT', 'INSERT', 'UPDATE', 'DELETE'],

@@ -221,8 +221,11 @@ function checkValueFitsDirection(direction: Direction, value: unknown): void {
   const kind = directionKind(direction);
   const fits =
     kind === 'opaque' ||
+    // `null` is a numeric field's "no limit" (a session limit, #695): its type must
+    // accept it, which the caller checks, and a change to or from it counts as a
+    // loosening (`compareDirection` fails closed on it).
     ((kind === 'lower-is-stricter' || kind === 'higher-is-stricter') &&
-      typeof value === 'number') ||
+      (typeof value === 'number' || value === null)) ||
     ((kind === 'true-is-stricter' || kind === 'false-is-stricter') && typeof value === 'boolean') ||
     (kind === 'ordered' && (direction as OrderedDirection).order.includes(value as string)) ||
     (SET_DIRECTIONS.has(kind) &&
@@ -287,8 +290,9 @@ function deepFreeze<T>(value: T): T {
  * - is not secret and has a type that accepts `undefined`, which would let a
  *   member of the representation go missing;
  * - has a default that is not plain JSON, that its type refuses or rewrites,
- *   or that does not fit the direction (a number for `lower-is-stricter`, a
- *   value of the order for `ordered`, a list of strings for a set);
+ *   or that does not fit the direction (a number, or `null` for no limit, for
+ *   `lower-is-stricter`, a value of the order for `ordered`, a list of strings
+ *   for a set);
  * - is `ordered` over a type that accepts a value outside the order, or
  *   refuses one in it;
  * - is secret without being `opaque`, `any-change` and default `null`;

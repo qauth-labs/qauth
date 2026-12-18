@@ -877,9 +877,18 @@ export function createPolicyRegistry(options: PolicyRegistryOptions = {}): Polic
     }
     if (typeof json !== 'object' || json === null) return;
     const node = json as JsonSchemaObject;
-    // Only the closed-object marker: a record's value schema stays.
+    // Only the closed-object marker: a record's value schema stays, opened in
+    // turn (the brand's strings by locale, #695).
     if (node['additionalProperties'] === false) delete node['additionalProperties'];
-    for (const key of ['properties', 'items', 'prefixItems', 'anyOf', 'oneOf', 'allOf']) {
+    for (const key of [
+      'properties',
+      'items',
+      'prefixItems',
+      'anyOf',
+      'oneOf',
+      'allOf',
+      'additionalProperties',
+    ]) {
       const child = node[key];
       if (key === 'properties' && typeof child === 'object' && child !== null) {
         for (const member of Object.values(child)) openObjects(member);

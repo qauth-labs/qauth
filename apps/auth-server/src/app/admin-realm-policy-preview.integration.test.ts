@@ -363,6 +363,41 @@ describe('the preview of a realm policy change (#589, real containers)', () => {
     });
   });
 
+  // Acceptance criteria of #695 against the server itself: a brand colour pair,
+  // the brand strings and an override are writes, which an editor saves at once;
+  // the mail sender is a security change, which asks for an approval.
+  it('saves a brand colour pair, brand strings and an override as writes, and not the sender', async () => {
+    const realm = await tenant('alpha');
+    const editor = await adminWith(realm.id, 'editor');
+    for (const body of [
+      { brand: { colors: { light: { primary: '#1d4ed8', background: '#ffffff' } } } },
+      { brand: { strings: { en: { name: 'Alpha' } } } },
+      {
+        localization: {
+          overrides: { en: { 'ceremony.sign-in.identifier.heading': 'Sign in to Alpha' } },
+        },
+      },
+    ]) {
+      const { etag } = await read(realm.id, editor.token);
+      const answer = await previewed(realm.id, editor.token, body);
+      expect(answer.class, JSON.stringify(body)).toBe('write');
+      expect(answer.approvalRequired, JSON.stringify(body)).toBe(false);
+      const saved = await patch(realm.id, editor.token, body, etag);
+      expect(saved.statusCode, saved.body).toBe(200);
+      expect(saved.json(), JSON.stringify(body)).toMatchObject({ policies: body });
+    }
+
+    const security = await adminWith(realm.id, 'security-admin');
+    const { etag } = await read(realm.id, security.token);
+    const sender = { mail: { fromAddress: 'no-reply@alpha.example.com' } };
+    const answer = await previewed(realm.id, security.token, sender);
+    expect(answer.class).toBe('security');
+    expect(answer.approvalRequired).toBe(true);
+    const refused = await patch(realm.id, security.token, sender, etag);
+    expect(refused.statusCode, refused.body).toBe(403);
+    expect(refused.json()).toMatchObject({ code: 'approval_required' });
+  });
+
   // Acceptance criterion of #589: a tightening is a write, which needs no
   // approval.
   it('reports a tightening as a write that needs no approval', async () => {
@@ -708,7 +743,7 @@ describe('the preview of a realm policy change (#589, real containers)', () => {
     );
     expect(json.statusCode).toBe(415);
 
-    for (const body of [{ tokens: { lifetime: 60 } }, { sessions: {} }, { mail: null }]) {
+    for (const body of [{ tokens: { lifetime: 60 } }, { mfa: {} }, { mail: null }]) {
       const refused = await preview(realm.id, editor.token, body);
       expect(refused.statusCode, JSON.stringify(body)).toBe(400);
       expect(refused.json()).toMatchObject({ code: 'validation_error' });

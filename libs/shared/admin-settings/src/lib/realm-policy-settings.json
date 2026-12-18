@@ -75,6 +75,42 @@
       "environmentBound": false
     },
     {
+      "path": "sessions.maxLifespanSeconds",
+      "summary": "The longest a browser session of the realm lasts, in seconds, counted from sign-in, or null for the deployment’s `SESSION_COOKIE_TTL`.",
+      "docs": "https://docs.qauth.dev/reference/realm-policies/#sessions",
+      "default": null,
+      "secret": false,
+      "direction": "lower-is-stricter",
+      "securityWhen": "loosening",
+      "class": {
+        "tightening": "write",
+        "loosening": "security",
+        "neutral": "security"
+      },
+      "effects": [
+        "posture-loosening"
+      ],
+      "environmentBound": false
+    },
+    {
+      "path": "sessions.idleTimeoutSeconds",
+      "summary": "How long a browser session of the realm lasts without being used, in seconds, or null for no idle limit.",
+      "docs": "https://docs.qauth.dev/reference/realm-policies/#sessions",
+      "default": null,
+      "secret": false,
+      "direction": "lower-is-stricter",
+      "securityWhen": "loosening",
+      "class": {
+        "tightening": "write",
+        "loosening": "security",
+        "neutral": "security"
+      },
+      "effects": [
+        "posture-loosening"
+      ],
+      "environmentBound": false
+    },
+    {
       "path": "accounts.requireVerifiedAccount",
       "summary": "Whether the legacy login routes (`POST /auth/login`, `POST /ui/login`) refuse an unverified account's right password with the answer a wrong password gets; the Interaction API verifies such an account inline with an emailed code, whatever this says.",
       "docs": "https://docs.qauth.dev/reference/realm-policies/#accounts",
@@ -626,6 +662,186 @@
         "posture-loosening"
       ],
       "environmentBound": true
+    },
+    {
+      "path": "retention.userEventDays",
+      "summary": "How many days the realm keeps its user events, from 1 to 36500, before the retention job deletes them, once every enabled delivery destination has finished them.",
+      "docs": "https://docs.qauth.dev/reference/realm-policies/#retention",
+      "default": 90,
+      "secret": false,
+      "direction": "higher-is-stricter",
+      "securityWhen": "loosening",
+      "class": {
+        "tightening": "write",
+        "loosening": "security",
+        "neutral": "security"
+      },
+      "effects": [
+        "posture-loosening"
+      ],
+      "environmentBound": false
+    },
+    {
+      "path": "retention.adminEventDays",
+      "summary": "How many days the realm keeps its admin events, never fewer than 90 and at most 36500, before the retention job deletes the oldest of them.",
+      "docs": "https://docs.qauth.dev/reference/realm-policies/#retention",
+      "default": 365,
+      "secret": false,
+      "direction": "higher-is-stricter",
+      "securityWhen": "loosening",
+      "class": {
+        "tightening": "write",
+        "loosening": "security",
+        "neutral": "security"
+      },
+      "effects": [
+        "posture-loosening"
+      ],
+      "environmentBound": false
+    },
+    {
+      "path": "brand.colors.light",
+      "summary": "The primary and background colours of the sign-in pages in light mode, set together and at least 4.5:1 apart (WCAG 2.2 AA), or null for the ceremony app’s own.",
+      "docs": "https://docs.qauth.dev/reference/realm-policies/#brand",
+      "default": null,
+      "secret": false,
+      "direction": "opaque",
+      "securityWhen": "never",
+      "class": {
+        "tightening": "write",
+        "loosening": "write",
+        "neutral": "write"
+      },
+      "effects": [],
+      "environmentBound": false
+    },
+    {
+      "path": "brand.colors.dark",
+      "summary": "The primary and background colours of the sign-in pages in dark mode, set together and at least 4.5:1 apart (WCAG 2.2 AA), or null for the ceremony app’s own.",
+      "docs": "https://docs.qauth.dev/reference/realm-policies/#brand",
+      "default": null,
+      "secret": false,
+      "direction": "opaque",
+      "securityWhen": "never",
+      "class": {
+        "tightening": "write",
+        "loosening": "write",
+        "neutral": "write"
+      },
+      "effects": [],
+      "environmentBound": false
+    },
+    {
+      "path": "brand.font",
+      "summary": "The font of the sign-in pages, from the safe list the ceremony app serves from the realm origin; `system` loads none and uses the platform’s interface font.",
+      "docs": "https://docs.qauth.dev/reference/realm-policies/#brand",
+      "default": "system",
+      "secret": false,
+      "direction": "opaque",
+      "securityWhen": "never",
+      "class": {
+        "tightening": "write",
+        "loosening": "write",
+        "neutral": "write"
+      },
+      "effects": [],
+      "environmentBound": false
+    },
+    {
+      "path": "brand.darkMode",
+      "summary": "Whether the sign-in pages follow the system’s dark mode and offer a switch; off keeps them light.",
+      "docs": "https://docs.qauth.dev/reference/realm-policies/#brand",
+      "default": true,
+      "secret": false,
+      "direction": "opaque",
+      "securityWhen": "never",
+      "class": {
+        "tightening": "write",
+        "loosening": "write",
+        "neutral": "write"
+      },
+      "effects": [],
+      "environmentBound": false
+    },
+    {
+      "path": "brand.links.terms",
+      "summary": "The https link to the terms of service the sign-in pages show in their footer.",
+      "docs": "https://docs.qauth.dev/reference/realm-policies/#brand",
+      "default": null,
+      "secret": false,
+      "direction": "opaque",
+      "securityWhen": "never",
+      "class": {
+        "tightening": "write",
+        "loosening": "write",
+        "neutral": "write"
+      },
+      "effects": [],
+      "environmentBound": false
+    },
+    {
+      "path": "brand.links.privacy",
+      "summary": "The https link to the privacy notice the sign-in pages show in their footer.",
+      "docs": "https://docs.qauth.dev/reference/realm-policies/#brand",
+      "default": null,
+      "secret": false,
+      "direction": "opaque",
+      "securityWhen": "never",
+      "class": {
+        "tightening": "write",
+        "loosening": "write",
+        "neutral": "write"
+      },
+      "effects": [],
+      "environmentBound": false
+    },
+    {
+      "path": "brand.links.help",
+      "summary": "The https link to help the sign-in pages show in their footer.",
+      "docs": "https://docs.qauth.dev/reference/realm-policies/#brand",
+      "default": null,
+      "secret": false,
+      "direction": "opaque",
+      "securityWhen": "never",
+      "class": {
+        "tightening": "write",
+        "loosening": "write",
+        "neutral": "write"
+      },
+      "effects": [],
+      "environmentBound": false
+    },
+    {
+      "path": "brand.strings",
+      "summary": "The realm’s own service name, sign-in heading and footer notice, by locale, which the sign-in pages and the realm mail show in place of QAuth’s.",
+      "docs": "https://docs.qauth.dev/reference/realm-policies/#brand",
+      "default": {},
+      "secret": false,
+      "direction": "opaque",
+      "securityWhen": "never",
+      "class": {
+        "tightening": "write",
+        "loosening": "write",
+        "neutral": "write"
+      },
+      "effects": [],
+      "environmentBound": false
+    },
+    {
+      "path": "localization.overrides",
+      "summary": "The realm’s own text for messages of its sign-in pages and account console, by locale and message key, shown in place of QAuth’s.",
+      "docs": "https://docs.qauth.dev/reference/realm-policies/#localization",
+      "default": {},
+      "secret": false,
+      "direction": "opaque",
+      "securityWhen": "never",
+      "class": {
+        "tightening": "write",
+        "loosening": "write",
+        "neutral": "write"
+      },
+      "effects": [],
+      "environmentBound": false
     },
     {
       "path": "admin.twoAdminMandatoryOperations",

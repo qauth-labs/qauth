@@ -280,7 +280,7 @@ export function createRealmMailService(options: RealmMailServiceOptions): RealmE
     return createEmailService(provider, {
       ...options.serviceConfig,
       ...(fromAddress === null ? {} : { defaultFrom: formatMailbox(fromName, fromAddress) }),
-      // No brand settings exist yet (#695): the mail is named after the
+      // The brand settings (#695) are not read here yet: the mail is named after the
       // sender its From header shows, so a realm that sends as "delur.io"
       // does not say QAuth in the body. QAuth's mark goes with QAuth's name only.
       brand: resolveMailBrand({ name: fromName }),

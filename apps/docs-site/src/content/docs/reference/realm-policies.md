@@ -94,6 +94,13 @@ needs what its strictest change needs.
 | `tokens.refreshTokenLifespanSeconds`           | `604800` | `REFRESH_TOKEN_LIFESPAN`    | lower         | `security` when loosened (`posture-loosening`), else `write` | How long a refresh token is valid, in seconds, at most 7776000 (90 days), from its issue; a browser-based client's rotated token (a public client with an `https` redirect URI) never outlives the one it replaces, so its family ends with its first (RFC 10017). |
 | `tokens.adminAccessTokenLifespanSeconds`       | `600`    | none                        | lower         | `security` when loosened (`posture-loosening`), else `write` | How long an access token for the admin API is valid, in seconds, at most 900, so a token whose audience is the admin API never lives longer, whatever the other lifetimes say (ADR-019 Decision 7: admin tokens are short-lived).                                  |
 
+### `sessions`
+
+| Field                         | Default | Seeded from | Stricter when | Class                                                        | Description                                                                                                                            |
+| ----------------------------- | ------- | ----------- | ------------- | ------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------- |
+| `sessions.maxLifespanSeconds` | none    | none        | lower         | `security` when loosened (`posture-loosening`), else `write` | The longest a browser session of the realm lasts, in seconds, counted from sign-in, or null for the deployment’s `SESSION_COOKIE_TTL`. |
+| `sessions.idleTimeoutSeconds` | none    | none        | lower         | `security` when loosened (`posture-loosening`), else `write` | How long a browser session of the realm lasts without being used, in seconds, or null for no idle limit.                               |
+
 ### `accounts`
 
 | Field                             | Default | Seeded from                | Stricter when | Class                                                      | Description                                                                                                                                                                                                                                                                                    |
@@ -168,6 +175,32 @@ needs what its strictest change needs.
 | Field                          | Default      | Seeded from | Stricter when                                                     | Class                                                        | Description                                                                                                                                                              |
 | ------------------------------ | ------------ | ----------- | ----------------------------------------------------------------- | ------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `posture.maxEnvironmentLaxity` | `production` | none        | closer to `production` (`development` < `staging` < `production`) | `security` when loosened (`posture-loosening`), else `write` | The laxest environment profile a client of the realm may get; a client set to a laxer one gets this one. Environment-bound. [More](/operate/environment-authorization/). |
+
+### `retention`
+
+| Field                      | Default | Seeded from                  | Stricter when | Class                                                        | Description                                                                                                                                                       |
+| -------------------------- | ------- | ---------------------------- | ------------- | ------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `retention.userEventDays`  | `90`    | `EVENT_RETENTION_USER_DAYS`  | higher        | `security` when loosened (`posture-loosening`), else `write` | How many days the realm keeps its user events, from 1 to 36500, before the retention job deletes them, once every enabled delivery destination has finished them. |
+| `retention.adminEventDays` | `365`   | `EVENT_RETENTION_ADMIN_DAYS` | higher        | `security` when loosened (`posture-loosening`), else `write` | How many days the realm keeps its admin events, never fewer than 90 and at most 36500, before the retention job deletes the oldest of them.                       |
+
+### `brand`
+
+| Field                 | Default           | Seeded from | Stricter when | Class   | Description                                                                                                                                                     |
+| --------------------- | ----------------- | ----------- | ------------- | ------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `brand.colors.light`  | none              | none        | not ordered   | `write` | The primary and background colours of the sign-in pages in light mode, set together and at least 4.5:1 apart (WCAG 2.2 AA), or null for the ceremony app’s own. |
+| `brand.colors.dark`   | none              | none        | not ordered   | `write` | The primary and background colours of the sign-in pages in dark mode, set together and at least 4.5:1 apart (WCAG 2.2 AA), or null for the ceremony app’s own.  |
+| `brand.font`          | `system`          | none        | not ordered   | `write` | The font of the sign-in pages, from the safe list the ceremony app serves from the realm origin; `system` loads none and uses the platform’s interface font.    |
+| `brand.darkMode`      | `true`            | none        | not ordered   | `write` | Whether the sign-in pages follow the system’s dark mode and offer a switch; off keeps them light.                                                               |
+| `brand.links.terms`   | none              | none        | not ordered   | `write` | The https link to the terms of service the sign-in pages show in their footer.                                                                                  |
+| `brand.links.privacy` | none              | none        | not ordered   | `write` | The https link to the privacy notice the sign-in pages show in their footer.                                                                                    |
+| `brand.links.help`    | none              | none        | not ordered   | `write` | The https link to help the sign-in pages show in their footer.                                                                                                  |
+| `brand.strings`       | `[object Object]` | none        | not ordered   | `write` | The realm’s own service name, sign-in heading and footer notice, by locale, which the sign-in pages and the realm mail show in place of QAuth’s.                |
+
+### `localization`
+
+| Field                    | Default           | Seeded from | Stricter when | Class   | Description                                                                                                                       |
+| ------------------------ | ----------------- | ----------- | ------------- | ------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| `localization.overrides` | `[object Object]` | none        | not ordered   | `write` | The realm’s own text for messages of its sign-in pages and account console, by locale and message key, shown in place of QAuth’s. |
 
 ### `admin`
 

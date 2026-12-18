@@ -557,7 +557,7 @@ describe('the realm operations of the admin API (#517, real containers)', () => 
     const editor = await adminWith(realm.id, 'editor');
     const { etag } = await read(realm.id, editor.token);
 
-    for (const body of [{ tokens: { lifetime: 60 } }, { sessions: {} }, { mail: null }]) {
+    for (const body of [{ tokens: { lifetime: 60 } }, { mfa: {} }, { mail: null }]) {
       const refused = await patch(realm.id, editor.token, body, etag);
       expect(refused.statusCode, JSON.stringify(body)).toBe(400);
       expect(refused.json()).toMatchObject({ code: 'validation_error' });

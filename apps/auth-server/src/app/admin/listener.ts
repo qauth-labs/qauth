@@ -45,6 +45,7 @@ import { adminOpenapiOptions } from './openapi-options';
 import { AdminCallsInFlight, adminDpopService, adminPipeline } from './pipeline';
 import { pluginKeyRoutes } from './plugins/key-routes';
 import { pluginRoutes } from './plugins/routes';
+import { brandLogoRoutes } from './realms/brand-logo-routes';
 import { realmLifecycleRoutes } from './realms/lifecycle-routes';
 import { realmRoutes } from './realms/routes';
 import { resourceServerRoutes } from './resource-servers/routes';
@@ -99,6 +100,7 @@ export const ADMIN_ROUTE_MODULES: readonly FastifyPluginAsync[] = Object.freeze(
   secretRoutes,
   realmRoutes,
   realmLifecycleRoutes,
+  brandLogoRoutes,
   pluginRoutes,
   pluginKeyRoutes,
   userRoutes,

@@ -2,11 +2,13 @@
  * TEST SUPPORT: the administration of admins (#1320) as the fake operator
  * realm (`fake-operator-realm.ts`) answers it, for the console's
  * administration screens (#679): `admins.*`, `adminGrants.*`,
- * `adminRoles.*`, `serviceAccounts.*`, the operator realm's
- * `admin.workloadIssuers` policy and every realm's mandatory two-admin set
- * (`admin.twoAdminMandatoryOperations`, #680) with their preview and their
- * update, the security operations a set may name (`securityOperations.list`)
- * and a passkey's removal (`users.passkeys.delete`), the operation an
+ * `adminRoles.*`, `serviceAccounts.*`, every realm's policies with their
+ * preview and their update (`fake-realm-policies.ts`, #695): the operator
+ * realm's `admin.workloadIssuers` and every realm's mandatory two-admin set
+ * (`admin.twoAdminMandatoryOperations`, #680) among them, a secret's sealed
+ * value (`secrets.seal`), the security operations a set may name (`securityOperations.list`)
+ * and a passkey's removal (`users.passkeys.delete`), the realm's brand logos
+ * (`realms.brand.logos.*`, #695: `fake-brand-logos.ts`), the operation an
  * approval request of the approvals screen is for, a realm's accounts
  * (`users.*`, #681: `fake-users.ts`), and its roles and groups (`roles.*`,
  * `users.roles.*` and `groups.*`, #683: `fake-roles-groups.ts`). It holds a few accounts,
@@ -20,6 +22,8 @@
  * answers. Erasable TypeScript only, for Node's type stripping. Never shipped.
  */
 
+import { createFakeBrandLogos } from './fake-brand-logos.ts';
+import { createFakeRealmPolicies } from './fake-realm-policies.ts';
 import { createFakeRolesGroups, rolesGroupsTitleOf } from './fake-roles-groups.ts';
 import { createFakeUsers, type FakeInvitationMail, type FakeUsers } from './fake-users.ts';
 
@@ -97,6 +101,8 @@ export interface FakeAdministration {
   ): AdministrationRoute | undefined;
   /** The realm's policies, as `realms.get` answers them. */
   policiesOf(realmId: string): Record<string, unknown>;
+  /** The realm's stored brand logo of `scheme`, as `realms.brand.logos.list` shows it, or `null`. */
+  brandLogoOf(realmId: string, scheme: 'light' | 'dark'): Record<string, unknown> | null;
   /** The realm's ETag, which a policy update names in `If-Match`. */
   etagOf(realmId: string): string;
   /** The admin accounts of a realm, as the admin API holds them. */
@@ -404,27 +410,33 @@ export function createFakeAdministration(options: FakeAdministrationOptions): Fa
       createdAt: SEEDED,
     },
   ];
-  const workloadIssuers = new Map<string, unknown[]>([
-    [
-      operatorRealmId,
-      [
-        {
-          issuer: 'https://token.actions.githubusercontent.com',
-          audience: 'qauth-admin',
-          subject: 'repo:acme/infra:ref:refs/heads/main',
-          serviceAccount: 'ci-deployer',
-        },
-      ],
-    ],
-    [tenantRealmId, []],
+  // Every realm's policies (#695), from the settings metadata's defaults. The operator realm
+  // trusts one CI issuer, and makes deleting an account's passkey or authenticator app two-admin:
+  // ADR-019's first examples of an operation a realm makes two-admin.
+  const policies = createFakeRealmPolicies({
+    realmIds: [operatorRealmId, tenantRealmId],
+    securityOperations: SECURITY_OPERATIONS.map((entry) => entry.operation),
+  });
+  policies.seed(operatorRealmId, 'admin.workloadIssuers', [
+    {
+      issuer: 'https://token.actions.githubusercontent.com',
+      audience: 'qauth-admin',
+      subject: 'repo:acme/infra:ref:refs/heads/main',
+      serviceAccount: 'ci-deployer',
+    },
   ]);
-  // Deleting an account's passkey or authenticator app: ADR-019's first examples of an operation
-  // a realm makes two-admin.
-  const mandatorySets = new Map<string, string[]>([
-    [operatorRealmId, ['users.passkeys.delete', 'users.totp.delete']],
-    [tenantRealmId, []],
+  policies.seed(operatorRealmId, 'admin.twoAdminMandatoryOperations', [
+    'users.passkeys.delete',
+    'users.totp.delete',
   ]);
+  /** The operations the realm's two-admin set names. */
+  const mandatoryOf = (realmId: string): string[] => {
+    const value = policies.valueOf(realmId, 'admin.twoAdminMandatoryOperations');
+    return Array.isArray(value) ? (value as string[]) : [];
+  };
   const etags = new Map<string, number>();
+  // Every realm's brand logos (#695): none until a test uploads one.
+  const brandLogos = createFakeBrandLogos();
   // The roles and groups read the accounts, and the accounts them: each reads the other lazily.
   const rolesGroups = createFakeRolesGroups({
     operatorRealmId,
@@ -785,50 +797,82 @@ export function createFakeAdministration(options: FakeAdministrationOptions): Fa
       }
     }
     if (resource === 'policies') {
-      const patch = ((body ?? {}) as { admin?: Record<string, unknown> }).admin ?? {};
-      const changes = policyChanges(realmId, patch);
+      const diff = policies.diff(realmId, body ?? {});
+      const refusal = () =>
+        diff.kind === 'refused'
+          ? problem(
+              diff.status,
+              diff.code,
+              diff.status === 400 ? 'Bad Request' : 'Unprocessable Content'
+            )
+          : undefined;
+      const changes = diff.kind === 'diff' ? diff.changes : [];
+      const securityChange = diff.kind === 'refused' || diff.class === 'security';
       if (id === 'preview' && method === 'POST') {
         return read('realms.policies.preview', () => {
-          const changed = changes.length > 0;
+          const refused = refusal();
+          if (refused !== undefined) return refused;
           const required = approvalsRequired(realmId, 'realms.policies.update', body);
           return json(200, {
             etag: etagOf(realmId),
-            class: changed ? 'security' : 'write',
-            effects: changed ? ['administration'] : [],
-            permissions: changed ? ['realms.policies.security'] : ['realms.policies.write'],
-            scopes: changed ? ['qauth:admin:security'] : ['qauth:admin:write'],
-            approvalRequired: changed,
-            twoAdmin: changed ? (required === 2 ? 'mandatory' : 'recommended') : null,
-            eligibleApprovers: changed ? 1 : null,
+            class: securityChange ? 'security' : 'write',
+            effects: [...new Set(changes.flatMap((change) => change.effects))],
+            permissions: securityChange ? ['realms.policies.security'] : ['realms.policies.write'],
+            scopes: securityChange ? ['qauth:admin:security'] : ['qauth:admin:write'],
+            approvalRequired: securityChange,
+            twoAdmin: securityChange ? (required === 2 ? 'mandatory' : 'recommended') : null,
+            eligibleApprovers: securityChange ? 1 : null,
             changes,
           });
         });
       }
       if (id === undefined && method === 'PATCH') {
-        return security('realms.policies.update', {}, () => {
+        // A patch whose every change is a write runs at once, as the admin API runs it: only a
+        // security change asks for an approval.
+        const update = () => {
           const ifMatch = headers.get('if-match');
           if (ifMatch !== '*' && ifMatch !== etagOf(realmId)) {
             return problem(412, 'precondition_failed', 'Precondition Failed');
           }
-          const issuers = patch['workloadIssuers'];
-          if (Array.isArray(issuers)) workloadIssuers.set(realmId, [...issuers]);
-          const mandatory = patch['twoAdminMandatoryOperations'];
-          if (mandatory === null) mandatorySets.set(realmId, []);
-          if (Array.isArray(mandatory)) {
-            const known = new Set(SECURITY_OPERATIONS.map((entry) => entry.operation));
-            if (!mandatory.every((entry) => typeof entry === 'string' && known.has(entry))) {
-              return problem(422, 'invalid_policy', 'Unprocessable Content');
-            }
-            mandatorySets.set(realmId, [...new Set(mandatory as string[])]);
-          }
+          const refused = refusal();
+          if (refused !== undefined) return refused;
+          if (diff.kind === 'diff') diff.apply();
           etags.set(realmId, (etags.get(realmId) ?? 0) + 1);
           return json(
             200,
             { id: realmId, policies: policiesOf(realmId) },
             { etag: etagOf(realmId) }
           );
-        });
+        };
+        return {
+          ...(securityChange
+            ? security('realms.policies.update', {}, update)
+            : {
+                ...read('realms.policies.update', update),
+                title: TITLES['realms.policies.update'] ?? '',
+              }),
+          check: refusal,
+        };
       }
+    }
+    if (resource === 'secrets' && id === 'seal' && method === 'POST') {
+      return read('secrets.seal', () => {
+        const request = (body ?? {}) as Record<string, unknown>;
+        const { operation, member, value } = request;
+        if (
+          typeof operation !== 'string' ||
+          typeof member !== 'string' ||
+          typeof value !== 'string' ||
+          value === ''
+        ) {
+          return problem(400, 'invalid_request', 'Bad Request');
+        }
+        if (operation !== 'realms.policies.update' || member !== '/mail/smtp/password') {
+          return problem(422, 'not_a_secret_member', 'Unprocessable Content');
+        }
+        // The value is never kept: the fake keeps only that it sealed one.
+        return json(200, { operation, member, sealed: policies.seal(realmId, operation, member) });
+      });
     }
     if (resource === 'security-operations' && id === undefined && method === 'GET') {
       return read('securityOperations.list', () => listed(SECURITY_OPERATIONS));
@@ -858,6 +902,9 @@ export function createFakeAdministration(options: FakeAdministrationOptions): Fa
         });
       }
     }
+    // A realm's brand logos (#695): writes, which run at once.
+    const logo = brandLogos.route(method, rest, realmId, body, headers);
+    if (logo !== undefined) return read(logo.operation, logo.run);
     // A realm's roles and groups (#683), then its accounts (#681).
     return (
       rolesGroups.route(method, rest, realmId, body, headers, query) ??
@@ -866,59 +913,11 @@ export function createFakeAdministration(options: FakeAdministrationOptions): Fa
   }
 
   function policiesOf(realmId: string): Record<string, unknown> {
-    return {
-      admin: {
-        twoAdminMandatoryOperations: [...(mandatorySets.get(realmId) ?? [])],
-        workloadIssuers: [...(workloadIssuers.get(realmId) ?? [])],
-      },
-    };
-  }
-
-  /** What a policy patch of the `admin` group changes, as the preview lists it. */
-  function policyChanges(realmId: string, patch: Record<string, unknown>): unknown[] {
-    const changes: unknown[] = [];
-    const issuersBefore = workloadIssuers.get(realmId) ?? [];
-    const issuersAfter = patch['workloadIssuers'];
-    if (
-      Array.isArray(issuersAfter) &&
-      JSON.stringify(issuersAfter) !== JSON.stringify(issuersBefore)
-    ) {
-      changes.push({
-        path: 'admin.workloadIssuers',
-        before: issuersBefore,
-        after: issuersAfter,
-        direction: issuersAfter.length < issuersBefore.length ? 'tightening' : 'loosening',
-        class: 'security',
-        effects: ['administration'],
-        secret: false,
-      });
-    }
-    const setBefore = mandatorySets.get(realmId) ?? [];
-    const setPatch = patch['twoAdminMandatoryOperations'];
-    const setAfter = setPatch === null ? [] : setPatch;
-    if (Array.isArray(setAfter)) {
-      const after = new Set(setAfter as string[]);
-      const before = new Set(setBefore);
-      const removes = setBefore.some((entry) => !after.has(entry));
-      const adds = [...after].some((entry) => !before.has(entry));
-      if (removes || adds) {
-        changes.push({
-          path: 'admin.twoAdminMandatoryOperations',
-          before: setBefore,
-          after: setAfter,
-          // A larger set is stricter: removing from it loosens.
-          direction: removes ? 'loosening' : 'tightening',
-          class: 'security',
-          effects: ['administration'],
-          secret: false,
-        });
-      }
-    }
-    return changes;
+    return policies.representation(realmId);
   }
 
   function approvalsRequired(realmId: string, operation: string, body: unknown): 1 | 2 {
-    const mandatory = mandatorySets.get(realmId) ?? [];
+    const mandatory = mandatoryOf(realmId);
     if (operation === 'realms.policies.update') {
       const admin = (body as { admin?: Record<string, unknown> } | null | undefined)?.admin;
       if (admin !== undefined && Object.hasOwn(admin, 'twoAdminMandatoryOperations')) {
@@ -954,6 +953,7 @@ export function createFakeAdministration(options: FakeAdministrationOptions): Fa
   return {
     route,
     policiesOf,
+    brandLogoOf: brandLogos.logoOf,
     etagOf,
     accounts: (realmId) =>
       accounts

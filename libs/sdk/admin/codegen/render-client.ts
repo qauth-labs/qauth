@@ -46,6 +46,9 @@ const NON_TYPE_KEYWORDS = new Set([
   'deprecated',
   'pattern',
   'format',
+  // How a string carries bytes (base64, #695): the value is still a string.
+  'contentEncoding',
+  'contentMediaType',
   'minLength',
   'maxLength',
   'minimum',

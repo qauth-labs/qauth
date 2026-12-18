@@ -185,8 +185,9 @@ export interface CappedMailerDependencies {
 
 /** Where a realm's mail links point. */
 function contextOf(realm: MailRealm): EngineMailSendContext {
-  // No brand settings exist yet (#695), so no brand is passed: the realm's
-  // mail service names the mail after the realm's sender (`mail.fromName`).
+  // The brand settings (#695) are stored but not read here yet, so no brand
+  // is passed: the realm's mail service names the mail after the realm's
+  // sender (`mail.fromName`).
   return realmMailLink(realm);
 }
 

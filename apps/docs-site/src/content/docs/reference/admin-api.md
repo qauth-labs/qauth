@@ -66,6 +66,28 @@ An admin operation carries the extensions of the
 built on them ([Adding an admin operation](/extend/adding-an-admin-operation/)). A realm's
 representation shows its `issuer` and its `hosts`, the issuer host (`primary`) first.
 
+### The brand logo
+
+A realm's brand holds a logo for light mode and one for dark mode, apart from its policies, so that
+no image is in a policy diff, an audit row or a realm file (#695). Reading them needs `realms.read`;
+uploading and removing them, writes like the rest of the brand, need `realms.policies.write` and no
+approval.
+
+| Operation                                                     | `operationId`               | What it does                                                                                                             |
+| ------------------------------------------------------------- | --------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| `GET /admin/v1-rc.0/realms/{realmId}/brand/logos`             | `realms.brand.logos.list`   | List the realm's logos: for `light` and `dark`, the stored logo's dimensions, size and SHA-256, or `null`.               |
+| `GET /admin/v1-rc.0/realms/{realmId}/brand/logos/{scheme}`    | `realms.brand.logos.get`    | Read one logo with its PNG in base64; its `ETag` is its SHA-256.                                                         |
+| `PUT /admin/v1-rc.0/realms/{realmId}/brand/logos/{scheme}`    | `realms.brand.logos.put`    | Upload a logo, `{ "image": "<base64>" }`, under `If-Match`: the stored logo's SHA-256, `"none"` for a first one, or `*`. |
+| `DELETE /admin/v1-rc.0/realms/{realmId}/brand/logos/{scheme}` | `realms.brand.logos.delete` | Remove a logo.                                                                                                           |
+
+The server keeps only a PNG it wrote itself. It refuses an upload over 256 KiB (`413`) and anything
+that is not a PNG, a malformed PNG, and a width or height outside 1 to 2048 pixels, read from the
+PNG's header before any image data is inflated (`422`, with the reason at `/image`). It decodes the
+pixels with a ceiling of exactly what the dimensions need and stores them re-encoded: 8-bit RGBA,
+not interlaced, with no text, EXIF, colour profile or other ancillary chunk and nothing after the
+image, at most 1 MiB. The audit row records the scheme, size, dimensions and SHA-256, never the
+image.
+
 ### The realm lifecycle
 
 Only operator-realm admins add, disable and delete realms and change their hosts

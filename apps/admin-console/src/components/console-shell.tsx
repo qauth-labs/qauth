@@ -15,6 +15,13 @@ export type ConsoleSection =
   | 'admins'
   | 'admin-roles'
   | 'two-admin'
+  | 'settings-login'
+  | 'settings-sessions'
+  | 'settings-email'
+  | 'settings-retention'
+  | 'settings-brand'
+  | 'settings-localization'
+  | 'settings-security-headers'
   | 'service-accounts'
   | 'server-info';
 
@@ -35,6 +42,14 @@ const SECTIONS: ReadonlyArray<{
   { id: 'admins', path: '/admins', operatorOnly: false },
   { id: 'admin-roles', path: '/admin-roles', operatorOnly: false },
   { id: 'two-admin', path: '/two-admin', operatorOnly: false },
+  // The realm's settings (#695): its policies by area, then the security headers, read-only.
+  { id: 'settings-login', path: '/settings/login', operatorOnly: false },
+  { id: 'settings-sessions', path: '/settings/sessions', operatorOnly: false },
+  { id: 'settings-email', path: '/settings/email', operatorOnly: false },
+  { id: 'settings-retention', path: '/settings/retention', operatorOnly: false },
+  { id: 'settings-brand', path: '/settings/brand', operatorOnly: false },
+  { id: 'settings-localization', path: '/settings/localization', operatorOnly: false },
+  { id: 'settings-security-headers', path: '/settings/security-headers', operatorOnly: false },
   // Service accounts live in the operator realm (#679).
   { id: 'service-accounts', path: '/service-accounts', operatorOnly: true },
   { id: 'server-info', path: '/server-info', operatorOnly: true },
@@ -59,6 +74,20 @@ function sectionName(t: Translator['t'], section: ConsoleSection): string {
       return t('admin.nav.admin-roles');
     case 'two-admin':
       return t('admin.nav.two-admin');
+    case 'settings-login':
+      return t('admin.nav.settings-login');
+    case 'settings-sessions':
+      return t('admin.nav.settings-sessions');
+    case 'settings-email':
+      return t('admin.nav.settings-email');
+    case 'settings-retention':
+      return t('admin.nav.settings-retention');
+    case 'settings-brand':
+      return t('admin.nav.settings-brand');
+    case 'settings-localization':
+      return t('admin.nav.settings-localization');
+    case 'settings-security-headers':
+      return t('admin.nav.settings-security-headers');
     case 'service-accounts':
       return t('admin.nav.service-accounts');
     case 'server-info':

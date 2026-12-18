@@ -178,6 +178,13 @@ describe('policyField', () => {
     ).toThrow(/unchanged by it/);
   });
 
+  it('takes a null default, no limit, for a numeric field whose type accepts null (#695)', () => {
+    const limit = z.number().int().positive().nullable();
+    expect(() => define({ default: null }, limit)).not.toThrow();
+    // The type must still accept it.
+    expect(() => define({ default: null })).toThrow(/value of the type/);
+  });
+
   it('refuses an order that leaves out a value of the enum, or names one it refuses', () => {
     const levels = z.enum(['low', 'mid', 'high']);
     expect(() => define({ default: 'low', direction: ordered(['low', 'high']) }, levels)).toThrow(

@@ -6,9 +6,12 @@ type RealmRowModel = InferSelectModel<typeof realms>;
 
 /**
  * The realm policy fields the realm row keeps in columns of their own
- * (ADR-019 Decision 10, issue #516). The four columns existed before the
- * policies did, so they stay the storage of their fields; every other field
- * is a member of `realms.policies`.
+ * (ADR-019 Decision 10, issue #516). The columns existed before the policies
+ * did, so they stay the storage of their fields; every other field is a
+ * member of `realms.policies`. #516 mapped the token lifetimes, the
+ * registration allowlist and the ceiling; #695 the session limits (#552) and
+ * the event retention (#536), which the session code and the retention job
+ * read from the row.
  *
  * `keptOnFill` says what a realm that has no policies yet (created before
  * migration 0046) keeps when the boot step fills them from the environment.
@@ -16,7 +19,10 @@ type RealmRowModel = InferSelectModel<typeof realms>;
  * value is the realm's policy today:
  *
  * - `always`: `max_environment_laxity`, the ADR-008 ceiling an operator sets
- *   on the row (#196), with no environment key.
+ *   on the row (#196), with no environment key; the session limits, which
+ *   the session code read from the row (NULL, no limit, is the field's
+ *   default anyway); and the event retention, which the retention job read
+ *   from the row and the environment seeded at the realm's creation.
  * - `when-not-empty`: `dynamic_registration_allowed_scopes`. `/oauth/register`
  *   used the list when it held a scope, and `DEFAULT_DYNAMIC_REGISTRATION_SCOPES`
  *   (written into the column at the first registration) when it held none, so
@@ -46,6 +52,26 @@ export const REALM_POLICY_COLUMNS = Object.freeze([
     column: 'maxEnvironmentLaxity',
     keptOnFill: 'always',
   }),
+  Object.freeze({
+    path: 'sessions.maxLifespanSeconds',
+    column: 'ssoMaxLifespan',
+    keptOnFill: 'always',
+  }),
+  Object.freeze({
+    path: 'sessions.idleTimeoutSeconds',
+    column: 'ssoIdleTimeout',
+    keptOnFill: 'always',
+  }),
+  Object.freeze({
+    path: 'retention.userEventDays',
+    column: 'userEventRetentionDays',
+    keptOnFill: 'always',
+  }),
+  Object.freeze({
+    path: 'retention.adminEventDays',
+    column: 'adminEventRetentionDays',
+    keptOnFill: 'always',
+  }),
 ] as const);
 
 /** One entry of {@link REALM_POLICY_COLUMNS}. */
@@ -66,7 +92,7 @@ export interface RealmPolicyRecord {
   readonly version: number;
   /** `realms.policy_schema_version`; NULL while the realm has no policies. */
   readonly schemaVersion: string | null;
-  /** The members of `realms.policies`, with the four column-backed fields set from their columns. */
+  /** The members of `realms.policies`, with the column-backed fields set from their columns. */
   readonly document: Record<string, unknown>;
   /**
    * For a realm with no policies yet: the column values the fill keeps (see
@@ -75,7 +101,7 @@ export interface RealmPolicyRecord {
   readonly keptOnFill: Record<string, unknown>;
 }
 
-/** A policy document split into what the four columns hold and the members of `realms.policies`. */
+/** A policy document split into what the policy columns hold and the members of `realms.policies`. */
 export interface SplitRealmPolicies {
   readonly columns: { -readonly [C in RealmPolicyColumnName]: RealmRowModel[C] };
   readonly members: Record<string, unknown>;
@@ -176,7 +202,7 @@ export function realmPolicyRecord(realm: RealmRowModel): RealmPolicyRecord {
 }
 
 /**
- * Split a whole policy document into the four columns and the members of
+ * Split a whole policy document into the policy columns and the members of
  * `realms.policies`. The document comes from the policy store, which parsed
  * it with the policy schema; the column values are checked again by the
  * row's own rules (CHECKs and the repository's).

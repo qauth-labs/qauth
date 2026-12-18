@@ -2306,3 +2306,121 @@ test.describe('the admin console’s groups screens', () => {
     expect(violations, describeViolations(violations)).toEqual([]);
   });
 });
+
+// #695: the realm settings screens, end to end with JavaScript on, under the console's own
+// policy, on Acme, whose settings no registered page shows. An operator-realm admin shortens
+// Acme's access-token lifetime: the diff names it as a write that tightens, Save saves it at once
+// with no step-up, and its row is then marked as not the default, after a reload too. A change of
+// the realm's mail sender is a security change: Save opens the step-up dialog, which the admin
+// closes, so nothing is filed. A change of a brand colour is a write: it saves at once, with no
+// passkey. Each value is picked from the one stored, so a run on a realm an earlier run changed
+// still changes it.
+const CONSOLE_SETTINGS_SESSIONS = TARGETS.find(
+  (target) => target.id === 'admin-console/settings-sessions'
+);
+
+test.describe('the admin console’s realm settings screens', () => {
+  test.skip(
+    CONSOLE_SETTINGS_SESSIONS === undefined,
+    'the admin console is not among the apps checked'
+  );
+  const sessions = CONSOLE_SETTINGS_SESSIONS as NonNullable<typeof CONSOLE_SETTINGS_SESSIONS>;
+  const stepUpDialog = (page: Page) => page.getByRole('dialog', { name: 'Approve this change' });
+
+  test('changes an access-token lifetime through its diff, then shows it as not the default', async ({
+    page,
+  }) => {
+    const origin = new URL(sessions.url).origin;
+    expect((await page.request.post(`${origin}/__checks/sign-in`)).status()).toBe(204);
+    const policy = await watchPolicy(page);
+    await page.goto(`${origin}/settings/sessions?realm=${ACME_REALM_ID}`, {
+      waitUntil: 'networkidle',
+    });
+    await expect(
+      page.getByRole('heading', { level: 1, name: 'Sessions and tokens' })
+    ).toBeVisible();
+    await expect(page.locator('[data-rotation="always"]')).toBeVisible();
+
+    // A shorter lifetime than the one stored, which the default (900) is not.
+    const row = page.locator('[data-setting="tokens.accessTokenLifespanSeconds"]');
+    const field = row.getByRole('spinbutton', {
+      name: 'Access token lifetime (seconds)',
+      exact: true,
+    });
+    const next = (await field.inputValue()) === '600' ? '300' : '600';
+    await field.fill(next);
+    await page.getByRole('button', { name: 'Review the change' }).click();
+
+    // The diff: a write that tightens, saved at once.
+    const changed = page
+      .getByRole('table', { name: 'The changes this save makes' })
+      .locator('tr[data-path="tokens.accessTokenLifespanSeconds"]');
+    await expect(changed).toContainText(next);
+    await expect(changed).toHaveAttribute('data-direction', 'tightening');
+    await expect(changed).toHaveAttribute('data-class', 'write');
+    await page.getByRole('button', { name: 'Save changes' }).click();
+    await expect(page.locator('[data-outcome]')).toContainText('The settings are saved.');
+    await expect(stepUpDialog(page)).toHaveCount(0);
+    await expect(row).toHaveAttribute('data-not-default', '');
+    await expect(field).toHaveValue(next);
+
+    // Saved: the page loads it again so.
+    await page.reload({ waitUntil: 'networkidle' });
+    await expect(row).toHaveAttribute('data-not-default', '');
+    await expect(field).toHaveValue(next);
+
+    const violations = await policy.read();
+    expect(violations, describeViolations(violations)).toEqual([]);
+  });
+
+  test('asks for a passkey to change the mail sender, and none to change a brand colour', async ({
+    page,
+  }) => {
+    const origin = new URL(sessions.url).origin;
+    expect((await page.request.post(`${origin}/__checks/sign-in`)).status()).toBe(204);
+    const policy = await watchPolicy(page);
+    const diff = page.getByRole('table', { name: 'The changes this save makes' });
+
+    // The sender: a security change, whose Save opens the step-up dialog; closed, nothing is filed.
+    await page.goto(`${origin}/settings/email?realm=${ACME_REALM_ID}`, {
+      waitUntil: 'networkidle',
+    });
+    await expect(page.getByRole('heading', { level: 1, name: 'Email' })).toBeVisible();
+    await page
+      .getByRole('textbox', { name: 'Sender address', exact: true })
+      .fill(`no-reply-${randomBytes(4).toString('hex')}@acme.example`);
+    await page.getByRole('button', { name: 'Review the change' }).click();
+    const sender = diff.locator('tr[data-path="mail.fromAddress"]');
+    await expect(sender).toHaveAttribute('data-class', 'security');
+    await page.getByRole('button', { name: 'Save changes' }).click();
+    const dialog = stepUpDialog(page);
+    await expect(dialog).toBeVisible();
+    await expect(dialog.getByRole('button', { name: 'Continue to approval' })).toBeVisible();
+    await dialog.getByRole('button', { name: 'Cancel', exact: true }).click();
+    await expect(dialog).toBeHidden();
+    await expect(page.locator('[data-outcome]')).toHaveCount(0);
+
+    // A brand colour: a write, saved at once, with no dialog.
+    await page.goto(`${origin}/settings/brand?realm=${ACME_REALM_ID}`, {
+      waitUntil: 'networkidle',
+    });
+    await expect(page.getByRole('heading', { level: 1, name: 'Brand' })).toBeVisible();
+    const light = page.locator('[data-setting="brand.colors.light"]');
+    await light.getByLabel('Use the realm’s own colours').check();
+    const current = await light.locator('code[data-color="primary"]').textContent();
+    const next = current === '#1e40af' ? '#1d4ed8' : '#1e40af';
+    await light.getByLabel(/^Primary/).fill(next);
+    await expect(light.locator('code[data-color="primary"]')).toHaveText(next);
+    await expect(light.locator('output[data-contrast]')).toContainText('Contrast');
+    await page.getByRole('button', { name: 'Review the change' }).click();
+    const colours = diff.locator('tr[data-path="brand.colors.light"]');
+    await expect(colours).toHaveAttribute('data-class', 'write');
+    await page.getByRole('button', { name: 'Save changes' }).click();
+    await expect(page.locator('[data-outcome]')).toContainText('The settings are saved.');
+    await expect(stepUpDialog(page)).toHaveCount(0);
+    await expect(light).toHaveAttribute('data-not-default', '');
+
+    const violations = await policy.read();
+    expect(violations, describeViolations(violations)).toEqual([]);
+  });
+});

@@ -498,11 +498,13 @@ describe('deleting an account', () => {
 });
 
 describe('the step-up function’s writes', () => {
-  it('are the users screens’ writes and a new role alone: any other write is still refused', async () => {
+  it('are the users screens’ writes, a new role and a sealed secret alone: any other write is still refused', async () => {
     expect([...WRITE_OPERATIONS].sort()).toEqual([
       // An action required of every member of a group (#700).
       'groups.requiredActionJobs.create',
       'roles.create',
+      // A secret sealed for a realm policy, which sets nothing until the policy update runs (#695).
+      'secrets.seal',
       // One of an account's consents revoked, one of its sessions ended (#699).
       'users.consents.delete',
       'users.create',

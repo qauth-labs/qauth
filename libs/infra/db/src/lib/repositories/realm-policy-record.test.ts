@@ -12,7 +12,7 @@ import {
 } from './realms.repository';
 
 /**
- * The two storage forms of a realm's policies (#516): four fields in the
+ * The two storage forms of a realm's policies (#516): the fields in the
  * columns that held them before the policies existed, every other one in
  * `realms.policies`. The policy store reads and writes one document; these
  * functions are where it is joined and split.
@@ -106,21 +106,27 @@ const SEED_DOCUMENT = {
   },
   posture: { maxEnvironmentLaxity: 'production' },
   password: { minScore: 2 },
+  sessions: { maxLifespanSeconds: null, idleTimeoutSeconds: 1800 },
+  retention: { userEventDays: 30, adminEventDays: 400 },
 };
 
 describe('REALM_POLICY_COLUMNS', () => {
-  it('keeps exactly the four columns of the issue as storage of their fields', () => {
+  it('keeps exactly the columns of #516 and #695 as storage of their fields', () => {
     expect(REALM_POLICY_COLUMNS.map(({ column, path }) => [column, path])).toEqual([
       ['accessTokenLifespan', 'tokens.accessTokenLifespanSeconds'],
       ['refreshTokenLifespan', 'tokens.refreshTokenLifespanSeconds'],
       ['dynamicRegistrationAllowedScopes', 'registration.dynamicRegistrationAllowedScopes'],
       ['maxEnvironmentLaxity', 'posture.maxEnvironmentLaxity'],
+      ['ssoMaxLifespan', 'sessions.maxLifespanSeconds'],
+      ['ssoIdleTimeout', 'sessions.idleTimeoutSeconds'],
+      ['userEventRetentionDays', 'retention.userEventDays'],
+      ['adminEventRetentionDays', 'retention.adminEventDays'],
     ]);
   });
 });
 
 describe('realmPolicyRecord', () => {
-  it('joins the members of realms.policies and the four columns into one document', () => {
+  it('joins the members of realms.policies and the policy columns into one document', () => {
     const record = realmPolicyRecord(realmRow());
 
     expect(record).toEqual({
@@ -137,6 +143,8 @@ describe('realmPolicyRecord', () => {
         password: { minScore: 3 },
         registration: { dynamicRegistrationAllowedScopes: ['openid'] },
         posture: { maxEnvironmentLaxity: 'staging' },
+        sessions: { maxLifespanSeconds: null, idleTimeoutSeconds: null },
+        retention: { userEventDays: 90, adminEventDays: 365 },
       },
       keptOnFill: {},
     });
@@ -174,7 +182,24 @@ describe('realmPolicyRecord', () => {
       expect(record.keptOnFill).toEqual({
         registration: { dynamicRegistrationAllowedScopes: ['openid'] },
         posture: { maxEnvironmentLaxity: 'staging' },
+        retention: { userEventDays: 90, adminEventDays: 365 },
       });
+    });
+
+    // #695: the session code and the retention job read these columns before
+    // they were policies, so their values are the realm's policy today.
+    it('keeps the session limits it sets and the retention, which the server read before', () => {
+      const record = realmPolicyRecord(
+        realmRow({
+          policies: {},
+          policiesVersion: 0,
+          ssoMaxLifespan: 86400,
+          adminEventRetentionDays: 400,
+        })
+      );
+
+      expect(record.keptOnFill['sessions']).toEqual({ maxLifespanSeconds: 86400 });
+      expect(record.keptOnFill['retention']).toEqual({ userEventDays: 90, adminEventDays: 400 });
     });
 
     it('keeps no empty scope list, for which the server used DEFAULT_DYNAMIC_REGISTRATION_SCOPES', () => {
@@ -182,7 +207,10 @@ describe('realmPolicyRecord', () => {
         realmRow({ policies: {}, policiesVersion: 0, dynamicRegistrationAllowedScopes: [] })
       );
 
-      expect(record.keptOnFill).toEqual({ posture: { maxEnvironmentLaxity: 'staging' } });
+      expect(record.keptOnFill).toEqual({
+        posture: { maxEnvironmentLaxity: 'staging' },
+        retention: { userEventDays: 90, adminEventDays: 365 },
+      });
     });
 
     it('keeps no token lifetime: nothing read those columns, the server ran on the environment', () => {
@@ -194,13 +222,17 @@ describe('realmPolicyRecord', () => {
 });
 
 describe('splitRealmPolicies', () => {
-  it('puts the four fields in their columns and the rest in realms.policies', () => {
+  it('puts the column-backed fields in their columns and the rest in realms.policies', () => {
     expect(splitRealmPolicies(SEED_DOCUMENT)).toEqual({
       columns: {
         accessTokenLifespan: 900,
         refreshTokenLifespan: 604800,
         dynamicRegistrationAllowedScopes: ['openid', 'profile'],
         maxEnvironmentLaxity: 'production',
+        ssoMaxLifespan: null,
+        ssoIdleTimeout: 1800,
+        userEventRetentionDays: 30,
+        adminEventRetentionDays: 400,
       },
       members: {
         tokens: {
@@ -261,7 +293,7 @@ describe('createRealmsRepository — the policy seed (#516)', () => {
     expect(insertedValue(queries[0], 'policies_version')).toBe(1);
   });
 
-  it('stores the seed of the four column-backed fields whatever the creator passes', async () => {
+  it('stores the seed of the column-backed fields whatever the creator passes', async () => {
     const { db, queries } = createRecordingDb();
     // A caller the types do not bind: values the policy schema refuses, which
     // would make every later read of the realm's policies throw.
@@ -297,7 +329,7 @@ describe('createRealmsRepository — the policy seed (#516)', () => {
 
   // Review of #910 (#517): a plain update that names a policy column is a
   // programming error, refused before the database sees it, never dropped.
-  it('refuses a plain update that names a policy column, the four column-backed ones among them', async () => {
+  it('refuses a plain update that names a policy column, the column-backed ones among them', async () => {
     const { db, queries } = createRecordingDb();
     const realms = createRealmsRepository(db);
     const id = '00000000-0000-7000-8000-000000000001';

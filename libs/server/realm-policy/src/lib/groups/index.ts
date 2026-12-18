@@ -1,12 +1,30 @@
 import { ACCOUNTS_POLICY_GROUP } from './accounts';
 import { ADMIN_POLICY_GROUP, WORKLOAD_SUBJECT_PATTERN, type WorkloadIssuer } from './admin';
 import { BOT_CHALLENGE_POLICY_GROUP } from './bot-challenge';
+import {
+  BRAND_COLOR_PATTERN,
+  BRAND_MIN_CONTRAST,
+  BRAND_POLICY_GROUP,
+  BRAND_STRINGS_MAX_LOCALES,
+  brandContrastRatio,
+  POLICY_LOCALE_TAG,
+} from './brand';
 import { BRUTE_FORCE_POLICY_GROUP } from './brute-force';
 import {
   CEREMONY_APP_PAGE_MAX_LENGTH,
   CEREMONY_APP_PAGE_PATTERN,
   CEREMONY_APP_POLICY_GROUP,
 } from './ceremony-app';
+import {
+  LOCALIZATION_POLICY_GROUP,
+  OVERRIDE_KEY_MAX_LENGTH,
+  OVERRIDE_KEY_PATTERN,
+  OVERRIDE_MAX_LOCALES,
+  OVERRIDE_MAX_MESSAGES,
+  OVERRIDE_MAX_TOTAL_LENGTH,
+  OVERRIDE_TEXT_MAX_LENGTH,
+  PROTECTED_OVERRIDE_SCREENS,
+} from './localization';
 import {
   createMailTransportRule,
   MAIL_POLICY_GROUP,
@@ -20,6 +38,8 @@ import { PASSKEYS_POLICY_GROUP } from './passkeys';
 import { PASSWORD_POLICY_GROUP } from './password';
 import { POSTURE_POLICY_GROUP } from './posture';
 import { REGISTRATION_POLICY_GROUP } from './registration';
+import { RETENTION_POLICY_GROUP } from './retention';
+import { SESSIONS_POLICY_GROUP } from './sessions';
 import { TOKENS_POLICY_GROUP } from './tokens';
 
 export type { MailTransportRuleOptions, WorkloadIssuer };
@@ -27,19 +47,35 @@ export {
   ACCOUNTS_POLICY_GROUP,
   ADMIN_POLICY_GROUP,
   BOT_CHALLENGE_POLICY_GROUP,
+  BRAND_COLOR_PATTERN,
+  BRAND_MIN_CONTRAST,
+  BRAND_POLICY_GROUP,
+  BRAND_STRINGS_MAX_LOCALES,
+  brandContrastRatio,
   BRUTE_FORCE_POLICY_GROUP,
   CEREMONY_APP_PAGE_MAX_LENGTH,
   CEREMONY_APP_PAGE_PATTERN,
   CEREMONY_APP_POLICY_GROUP,
   createMailTransportRule,
+  LOCALIZATION_POLICY_GROUP,
   MAIL_POLICY_GROUP,
   mailTransportGaps,
   mailTransportIssues,
   normalizeSmtpHost,
+  OVERRIDE_KEY_MAX_LENGTH,
+  OVERRIDE_KEY_PATTERN,
+  OVERRIDE_MAX_LOCALES,
+  OVERRIDE_MAX_MESSAGES,
+  OVERRIDE_MAX_TOTAL_LENGTH,
+  OVERRIDE_TEXT_MAX_LENGTH,
   PASSKEYS_POLICY_GROUP,
   PASSWORD_POLICY_GROUP,
+  POLICY_LOCALE_TAG,
   POSTURE_POLICY_GROUP,
+  PROTECTED_OVERRIDE_SCREENS,
   REGISTRATION_POLICY_GROUP,
+  RETENTION_POLICY_GROUP,
+  SESSIONS_POLICY_GROUP,
   smtpHostRefusal,
   TOKENS_POLICY_GROUP,
   WORKLOAD_SUBJECT_PATTERN,
@@ -48,11 +84,11 @@ export {
 /**
  * The groups this library defines (#514), by name, in the order they are
  * registered and listed. Other areas register theirs on the same registry
- * (sessions, sign-in methods, MFA, brand, upstream providers, event
- * retention).
+ * (sign-in methods, MFA, upstream providers).
  */
 export const BUILT_IN_POLICY_GROUPS = Object.freeze({
   tokens: TOKENS_POLICY_GROUP,
+  sessions: SESSIONS_POLICY_GROUP,
   accounts: ACCOUNTS_POLICY_GROUP,
   password: PASSWORD_POLICY_GROUP,
   bruteForce: BRUTE_FORCE_POLICY_GROUP,
@@ -62,5 +98,8 @@ export const BUILT_IN_POLICY_GROUPS = Object.freeze({
   registration: REGISTRATION_POLICY_GROUP,
   mail: MAIL_POLICY_GROUP,
   posture: POSTURE_POLICY_GROUP,
+  retention: RETENTION_POLICY_GROUP,
+  brand: BRAND_POLICY_GROUP,
+  localization: LOCALIZATION_POLICY_GROUP,
   admin: ADMIN_POLICY_GROUP,
 } as const);

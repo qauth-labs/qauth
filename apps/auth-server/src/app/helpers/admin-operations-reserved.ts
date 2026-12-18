@@ -509,14 +509,15 @@ export const RESERVED_OPERATIONS: readonly ReservedOperation[] = Object.freeze([
     'realms.policies.update',
     ['credential-path', 'token-content', 'posture-loosening', 'administration'],
     `${ADR_019}, #514, #517`,
-    'Change realm policies: the mail transport and sender, the sign-in, password and brute-force policy, the registration policy, the environment ceiling, token and session lifetimes, the key rotation interval, audit-event retention and the two-admin set; lengthening a lifetime or the rotation interval, or shortening or switching off retention, is posture-loosening.',
+    'Change realm policies: the mail transport and sender, the sign-in, password and brute-force policy, the registration policy, the environment ceiling, token and session lifetimes, the key rotation interval, event retention and the two-admin set; lengthening a lifetime or the rotation interval, or shortening retention, is posture-loosening.',
     [
-      // The cases of this entry, in the representation #517 ships. Five
-      // cases of the first guess name fields no policy group has yet: the
-      // session lifetime (lengthened, and its cap removed), the key rotation
-      // interval, and audit-event retention (shortened, and switched off),
-      // which the realm row holds outside the policies. The issue that
-      // registers each field adds its case back here.
+      // The cases of this entry, in the representation #517 ships. One case
+      // of the first guess names a field no policy group has yet, the key
+      // rotation interval; the issue that registers it adds its case back
+      // here. #695 registered the session lifetimes and event retention:
+      // retention cannot be switched off (admin events keep at least 90
+      // days), and the session cap is off by default, so "removes the cap"
+      // has no case against the default policies.
       policyCase('lowers the password minimum length', { password: { minLength: 8 } }, [
         'credential-path',
       ]),
@@ -549,6 +550,15 @@ export const RESERVED_OPERATIONS: readonly ReservedOperation[] = Object.freeze([
         { tokens: { refreshTokenLifespanSeconds: 2592000 } },
         ['posture-loosening']
       ),
+      policyCase('lengthens the session lifetime', { sessions: { maxLifespanSeconds: 604800 } }, [
+        'posture-loosening',
+      ]),
+      policyCase('shortens user-event retention', { retention: { userEventDays: 30 } }, [
+        'posture-loosening',
+      ]),
+      policyCase('shortens audit-event retention', { retention: { adminEventDays: 90 } }, [
+        'posture-loosening',
+      ]),
       policyCase(
         'gives a field its looser default',
         { registration: { cimd: { trustPolicy: null } } },

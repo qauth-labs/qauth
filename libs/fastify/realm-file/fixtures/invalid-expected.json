@@ -50,8 +50,8 @@
       "message": "the realm representation's flag"
     },
     "unknown-policy-group.json": {
-      "path": ["policies", "sessions"],
-      "message": "\"sessions\" is not a policy group"
+      "path": ["policies", "webhooks"],
+      "message": "\"webhooks\" is not a policy group"
     },
     "unknown-policy-field.json": {
       "path": ["policies", "tokens", "accessTokenLifetime"],

@@ -1,0 +1,1327 @@
+# The admin console's realm settings screens (#695; ADR-020 §5), as the console draws them: the pages
+# (apps/admin-console/src/routes/_signed-in/settings/*.tsx), the login, sessions and tokens, email and event retention
+# screens (apps/admin-console/src/components/realm-settings.tsx), the brand screen (brand-settings.tsx), the
+# localization screen (localization-settings.tsx) and the form they share (PolicyForm in realm-policy.tsx), each
+# setting in its row (RealmSettingRow, apps/admin-console/src/components/settings.tsx, which draws libs/ui's
+# SettingRow), in the shell of every signed-in page (drawn by flows/admin/server-info/ui.yaml).
+#
+# - The pages hydrate: the controls, Review the change, Undo my edits and Save run in the page's script, so the pages
+#   need JavaScript (no `script`). The policies render on the server.
+# - One page per screen; the nodes of a screen's settings show `when` the context names that screen. Every setting's
+#   control is a native element: a checkbox, a number field, a text field, a select or a colour field.
+# - The diff and the step-up dialog over it are the design system's DiffBeforeSave and StepUpDialog, drawn by
+#   flows/admin/settings-change/ui.yaml; here the diff's table and its two buttons stand for them.
+# - The brand's logo is not drawn here: it is its own section, before the colours, which uploads and removes through
+#   the admin API's logo operations, apart from the policies; flows/admin/brand-logo draws it.
+# - Not drawn: the shell (flows/admin/server-info/ui.yaml), each row's explanation and the default it names when it is
+#   not the default, the "No limit" checkboxes under the session lifetimes and the SMTP port, the colour fields of
+#   each pair, and each override's text from QAuth's catalog.
+schema: delurio-graph/0
+kind: ui
+id: admin.realm-settings
+flow: admin.realm-settings
+status: captured
+title: The admin console's realm settings screens
+catalog: catalog/en.json
+locales: [en]
+task: { key: RealmSettings.task }
+changes: { key: RealmSettings.changes }
+samples:
+  realm: Acme
+  traceId: 7f3a9c1e-2b4d-4e6f-8a0b-1c2d3e4f5a6b
+  errorCode: precondition_failed
+  reason: denied
+  setting: Access token lifetime (seconds)
+  ratio: '8.59'
+  lowRatio: '1.41'
+  min: '4.5'
+  max: '86400'
+  placeholders: '{realm}'
+  key: ceremony.sign-in.heading
+
+focus:
+  saved: outcome
+
+nodes:
+  settingsPage:
+    type: page
+    component: Page
+    in:
+      - editing
+      - sealingPassword
+      - previewing
+      - previewFailed
+      - reviewing
+      - saving
+      - steppingUp
+      - notMade
+      - saved
+      - realm_settings_page.refused
+      - realm_settings_page.failed
+    frame: never
+    source: apps/admin-console/src/routes/_signed-in/settings/login.tsx:32
+  heading:
+    type: text
+    component: Heading
+    role: heading
+    text:
+      {
+        oneOf:
+          [
+            RealmSettings.loginHeading,
+            RealmSettings.sessionsHeading,
+            RealmSettings.emailHeading,
+            RealmSettings.retentionHeading,
+            RealmSettings.brandHeading,
+            RealmSettings.localizationHeading,
+          ],
+      }
+    in:
+      - editing
+      - sealingPassword
+      - previewing
+      - previewFailed
+      - reviewing
+      - saving
+      - steppingUp
+      - notMade
+      - saved
+      - realm_settings_page.refused
+      - realm_settings_page.failed
+    source: apps/admin-console/src/components/administration.tsx:470
+  body:
+    type: text
+    component: Text
+    text:
+      {
+        oneOf:
+          [
+            RealmSettings.loginBody,
+            RealmSettings.sessionsBody,
+            RealmSettings.emailBody,
+            RealmSettings.retentionBody,
+            RealmSettings.brandBody,
+            RealmSettings.localizationBody,
+          ],
+      }
+    in:
+      - editing
+      - sealingPassword
+      - previewing
+      - previewFailed
+      - reviewing
+      - saving
+      - steppingUp
+      - notMade
+      - saved
+      - realm_settings_page.refused
+      - realm_settings_page.failed
+    source: apps/admin-console/src/routes/_signed-in/settings/login.tsx:37
+  refusedNotice:
+    type: status
+    component: Status
+    role: status
+    tone: info
+    text: { key: RealmSettings.refused }
+    in: [realm_settings_page.refused]
+    source: apps/admin-console/src/components/administration.tsx:176
+  # With the admin API's trace id when it named the request.
+  failedAlert:
+    type: alert
+    component: Alert
+    role: alert
+    tone: danger
+    text: { oneOf: [RealmSettings.failedWithTrace, RealmSettings.failed] }
+    in: [realm_settings_page.failed]
+    source: apps/admin-console/src/components/administration.tsx:178
+
+  # A change's outcome.
+  outcome:
+    type: status
+    component: Status
+    role: status
+    tone: success
+    text: { key: RealmSettings.saved }
+    in: [saved]
+    source: apps/admin-console/src/components/realm-policy.tsx:369
+  # Why the preview could not be had.
+  previewAlert:
+    type: alert
+    component: Alert
+    role: alert
+    tone: danger
+    text:
+      {
+        oneOf:
+          [
+            RealmSettings.lost,
+            RealmSettings.signedOut,
+            RealmSettings.refusedChange,
+            RealmSettings.moved,
+            RealmSettings.sealFailed,
+          ],
+      }
+    in: [previewFailed]
+    source: apps/admin-console/src/components/realm-policy.tsx:373
+
+  # Every setting's row: the mark when it is not the default, and its docs.
+  notDefaultMark:
+    type: text
+    component: Text
+    text: { key: RealmSettings.notDefault }
+    in:
+      [
+        editing,
+        sealingPassword,
+        previewing,
+        previewFailed,
+        reviewing,
+        saving,
+        steppingUp,
+        notMade,
+        saved,
+      ]
+    source: libs/ui/src/primitives/setting-row.tsx:103
+  docsLink:
+    type: action
+    component: LinkButton
+    role: link
+    name: { key: RealmSettings.docsLabel, params: { setting: setting } }
+    text: { key: RealmSettings.docs }
+    emits: NAVIGATE
+    in:
+      [
+        editing,
+        sealingPassword,
+        previewing,
+        previewFailed,
+        reviewing,
+        saving,
+        steppingUp,
+        notMade,
+        saved,
+      ]
+    source: libs/ui/src/primitives/setting-row.tsx:131
+
+  # The login screen.
+  loginSection:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: Login.section }
+    when: "screen == 'login'"
+    in:
+      [
+        editing,
+        sealingPassword,
+        previewing,
+        previewFailed,
+        reviewing,
+        saving,
+        steppingUp,
+        notMade,
+        saved,
+      ]
+    source: apps/admin-console/src/components/realm-settings.tsx:66
+  loginSectionBody:
+    type: text
+    component: Text
+    text: { key: Login.sectionBody }
+    when: "screen == 'login'"
+    in:
+      [
+        editing,
+        sealingPassword,
+        previewing,
+        previewFailed,
+        reviewing,
+        saving,
+        steppingUp,
+        notMade,
+        saved,
+      ]
+    source: apps/admin-console/src/components/realm-settings.tsx:66
+  allowSignUpBox:
+    type: field
+    component: Checkbox
+    role: checkbox
+    text: { key: Login.allowSignUpText }
+    checked: false
+    when: "screen == 'login'"
+    in:
+      [
+        editing,
+        sealingPassword,
+        previewing,
+        previewFailed,
+        reviewing,
+        saving,
+        steppingUp,
+        notMade,
+        saved,
+      ]
+    source: apps/admin-console/src/components/realm-settings.tsx:72
+  requireVerifiedBox:
+    type: field
+    component: Checkbox
+    role: checkbox
+    text: { key: Login.requireVerifiedText }
+    checked: true
+    when: "screen == 'login'"
+    in:
+      [
+        editing,
+        sealingPassword,
+        previewing,
+        previewFailed,
+        reviewing,
+        saving,
+        steppingUp,
+        notMade,
+        saved,
+      ]
+    source: apps/admin-console/src/components/realm-settings.tsx:85
+
+  # The sessions and tokens screen.
+  sessionsSection:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: Sessions.sessionsSection }
+    when: "screen == 'sessions'"
+    in:
+      [
+        editing,
+        sealingPassword,
+        previewing,
+        previewFailed,
+        reviewing,
+        saving,
+        steppingUp,
+        notMade,
+        saved,
+      ]
+    source: apps/admin-console/src/components/realm-settings.tsx:135
+  maxLifespanField:
+    type: field
+    component: TextField
+    role: spinbutton
+    text: { key: Sessions.maxLifespan }
+    value: { literal: '' }
+    when: "screen == 'sessions'"
+    in:
+      [
+        editing,
+        sealingPassword,
+        previewing,
+        previewFailed,
+        reviewing,
+        saving,
+        steppingUp,
+        notMade,
+        saved,
+      ]
+    source: apps/admin-console/src/components/realm-settings.tsx:144
+  idleTimeoutField:
+    type: field
+    component: TextField
+    role: spinbutton
+    text: { key: Sessions.idleTimeout }
+    value: { literal: '' }
+    when: "screen == 'sessions'"
+    in:
+      [
+        editing,
+        sealingPassword,
+        previewing,
+        previewFailed,
+        reviewing,
+        saving,
+        steppingUp,
+        notMade,
+        saved,
+      ]
+    source: apps/admin-console/src/components/realm-settings.tsx:161
+  tokensSection:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: Sessions.tokensSection }
+    when: "screen == 'sessions'"
+    in:
+      [
+        editing,
+        sealingPassword,
+        previewing,
+        previewFailed,
+        reviewing,
+        saving,
+        steppingUp,
+        notMade,
+        saved,
+      ]
+    source: apps/admin-console/src/components/realm-settings.tsx:174
+  # Refresh-token rotation is no setting: the screen says it is always on.
+  rotationNote:
+    type: text
+    component: Text
+    text: { key: Sessions.rotation }
+    when: "screen == 'sessions'"
+    in:
+      [
+        editing,
+        sealingPassword,
+        previewing,
+        previewFailed,
+        reviewing,
+        saving,
+        steppingUp,
+        notMade,
+        saved,
+      ]
+    source: apps/admin-console/src/components/realm-settings.tsx:175
+  accessTokenField:
+    type: field
+    component: TextField
+    role: spinbutton
+    text: { key: Sessions.accessToken }
+    value: { literal: '900' }
+    when: "screen == 'sessions'"
+    in:
+      [
+        editing,
+        sealingPassword,
+        previewing,
+        previewFailed,
+        reviewing,
+        saving,
+        steppingUp,
+        notMade,
+        saved,
+      ]
+    source: apps/admin-console/src/components/realm-settings.tsx:183
+  developmentAccessTokenField:
+    type: field
+    component: TextField
+    role: spinbutton
+    text: { key: Sessions.developmentAccessToken }
+    value: { literal: '28800' }
+    when: "screen == 'sessions'"
+    in:
+      [
+        editing,
+        sealingPassword,
+        previewing,
+        previewFailed,
+        reviewing,
+        saving,
+        steppingUp,
+        notMade,
+        saved,
+      ]
+    source: apps/admin-console/src/components/realm-settings.tsx:198
+  refreshTokenField:
+    type: field
+    component: TextField
+    role: spinbutton
+    text: { key: Sessions.refreshToken }
+    value: { literal: '604800' }
+    when: "screen == 'sessions'"
+    in:
+      [
+        editing,
+        sealingPassword,
+        previewing,
+        previewFailed,
+        reviewing,
+        saving,
+        steppingUp,
+        notMade,
+        saved,
+      ]
+    source: apps/admin-console/src/components/realm-settings.tsx:215
+  adminAccessTokenField:
+    type: field
+    component: TextField
+    role: spinbutton
+    text: { key: Sessions.adminAccessToken }
+    value: { literal: '600' }
+    when: "screen == 'sessions'"
+    in:
+      [
+        editing,
+        sealingPassword,
+        previewing,
+        previewFailed,
+        reviewing,
+        saving,
+        steppingUp,
+        notMade,
+        saved,
+      ]
+    source: apps/admin-console/src/components/realm-settings.tsx:230
+  # Under a number the screen refuses, on the sessions, email and retention screens.
+  integerError:
+    type: text
+    component: Text
+    text: { key: RealmSettings.integer, params: { min: min, max: max } }
+    when: "edit == 'invalid' and screen in ['sessions', 'email', 'retention']"
+    in: [editing, previewFailed]
+    source: libs/ui/src/primitives/setting-row.tsx:140
+
+  # The email screen: every change is a security change.
+  emailSecurity:
+    type: text
+    component: Text
+    text: { key: Email.security }
+    when: "screen == 'email'"
+    in:
+      [
+        editing,
+        sealingPassword,
+        previewing,
+        previewFailed,
+        reviewing,
+        saving,
+        steppingUp,
+        notMade,
+        saved,
+      ]
+    source: apps/admin-console/src/components/realm-settings.tsx:432
+  senderSection:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: Email.senderSection }
+    when: "screen == 'email'"
+    in:
+      [
+        editing,
+        sealingPassword,
+        previewing,
+        previewFailed,
+        reviewing,
+        saving,
+        steppingUp,
+        notMade,
+        saved,
+      ]
+    source: apps/admin-console/src/components/realm-settings.tsx:433
+  providerSelect:
+    type: field
+    component: Select
+    role: combobox
+    text: { key: Email.provider }
+    value: { key: Email.providerMock }
+    when: "screen == 'email'"
+    in:
+      [
+        editing,
+        sealingPassword,
+        previewing,
+        previewFailed,
+        reviewing,
+        saving,
+        steppingUp,
+        notMade,
+        saved,
+      ]
+    source: apps/admin-console/src/components/realm-settings.tsx:439
+  fromAddressField:
+    type: field
+    component: TextField
+    role: textbox
+    text: { key: Email.fromAddress }
+    value: { literal: '' }
+    when: "screen == 'email'"
+    in:
+      [
+        editing,
+        sealingPassword,
+        previewing,
+        previewFailed,
+        reviewing,
+        saving,
+        steppingUp,
+        notMade,
+        saved,
+      ]
+    source: apps/admin-console/src/components/realm-settings.tsx:457
+  fromNameField:
+    type: field
+    component: TextField
+    role: textbox
+    text: { key: Email.fromName }
+    value: { literal: QAuth }
+    when: "screen == 'email'"
+    in:
+      [
+        editing,
+        sealingPassword,
+        previewing,
+        previewFailed,
+        reviewing,
+        saving,
+        steppingUp,
+        notMade,
+        saved,
+      ]
+    source: apps/admin-console/src/components/realm-settings.tsx:472
+  smtpSection:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: Email.smtpSection }
+    when: "screen == 'email'"
+    in:
+      [
+        editing,
+        sealingPassword,
+        previewing,
+        previewFailed,
+        reviewing,
+        saving,
+        steppingUp,
+        notMade,
+        saved,
+      ]
+    source: apps/admin-console/src/components/realm-settings.tsx:480
+  smtpHostField:
+    type: field
+    component: TextField
+    role: textbox
+    text: { key: Email.smtpHost }
+    value: { literal: '' }
+    when: "screen == 'email'"
+    in:
+      [
+        editing,
+        sealingPassword,
+        previewing,
+        previewFailed,
+        reviewing,
+        saving,
+        steppingUp,
+        notMade,
+        saved,
+      ]
+    source: apps/admin-console/src/components/realm-settings.tsx:487
+  smtpPortField:
+    type: field
+    component: TextField
+    role: spinbutton
+    text: { key: Email.smtpPort }
+    value: { literal: '' }
+    when: "screen == 'email'"
+    in:
+      [
+        editing,
+        sealingPassword,
+        previewing,
+        previewFailed,
+        reviewing,
+        saving,
+        steppingUp,
+        notMade,
+        saved,
+      ]
+    source: apps/admin-console/src/components/realm-settings.tsx:501
+  smtpSecureBox:
+    type: field
+    component: Checkbox
+    role: checkbox
+    text: { key: Email.smtpSecureText }
+    checked: true
+    when: "screen == 'email'"
+    in:
+      [
+        editing,
+        sealingPassword,
+        previewing,
+        previewFailed,
+        reviewing,
+        saving,
+        steppingUp,
+        notMade,
+        saved,
+      ]
+    source: apps/admin-console/src/components/realm-settings.tsx:517
+  smtpUserField:
+    type: field
+    component: TextField
+    role: textbox
+    text: { key: Email.smtpUser }
+    value: { literal: '' }
+    when: "screen == 'email'"
+    in:
+      [
+        editing,
+        sealingPassword,
+        previewing,
+        previewFailed,
+        reviewing,
+        saving,
+        steppingUp,
+        notMade,
+        saved,
+      ]
+    source: apps/admin-console/src/components/realm-settings.tsx:531
+  # Write-only: always empty, and the row's mark says whether a password is set.
+  smtpPasswordField:
+    type: field
+    component: TextField
+    role: textbox
+    text: { key: Email.smtpPassword }
+    value: { literal: '' }
+    when: "screen == 'email'"
+    in:
+      [
+        editing,
+        sealingPassword,
+        previewing,
+        previewFailed,
+        reviewing,
+        saving,
+        steppingUp,
+        notMade,
+        saved,
+      ]
+    source: apps/admin-console/src/components/realm-settings.tsx:547
+  smtpPasswordKept:
+    type: text
+    component: Text
+    text: { key: Email.smtpPasswordKeep }
+    when: "screen == 'email' and passwordSet == 'set'"
+    in:
+      [
+        editing,
+        sealingPassword,
+        previewing,
+        previewFailed,
+        reviewing,
+        saving,
+        steppingUp,
+        notMade,
+        saved,
+      ]
+    source: apps/admin-console/src/components/realm-settings.tsx:551
+  smtpPasswordClearBox:
+    type: field
+    component: Checkbox
+    role: checkbox
+    text: { key: Email.smtpPasswordClear }
+    checked: false
+    when: "screen == 'email' and passwordSet == 'set'"
+    in:
+      [
+        editing,
+        sealingPassword,
+        previewing,
+        previewFailed,
+        reviewing,
+        saving,
+        steppingUp,
+        notMade,
+        saved,
+      ]
+    source: apps/admin-console/src/components/realm-settings.tsx:565
+
+  # The event retention screen.
+  retentionSection:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: Retention.section }
+    when: "screen == 'retention'"
+    in:
+      [
+        editing,
+        sealingPassword,
+        previewing,
+        previewFailed,
+        reviewing,
+        saving,
+        steppingUp,
+        notMade,
+        saved,
+      ]
+    source: apps/admin-console/src/components/realm-settings.tsx:269
+  retentionSectionBody:
+    type: text
+    component: Text
+    text: { key: Retention.sectionBody }
+    when: "screen == 'retention'"
+    in:
+      [
+        editing,
+        sealingPassword,
+        previewing,
+        previewFailed,
+        reviewing,
+        saving,
+        steppingUp,
+        notMade,
+        saved,
+      ]
+    source: apps/admin-console/src/components/realm-settings.tsx:270
+  userEventsField:
+    type: field
+    component: TextField
+    role: spinbutton
+    text: { key: Retention.userEvents }
+    value: { literal: '90' }
+    when: "screen == 'retention'"
+    in:
+      [
+        editing,
+        sealingPassword,
+        previewing,
+        previewFailed,
+        reviewing,
+        saving,
+        steppingUp,
+        notMade,
+        saved,
+      ]
+    source: apps/admin-console/src/components/realm-settings.tsx:278
+  adminEventsField:
+    type: field
+    component: TextField
+    role: spinbutton
+    text: { key: Retention.adminEvents }
+    value: { literal: '365' }
+    when: "screen == 'retention'"
+    in:
+      [
+        editing,
+        sealingPassword,
+        previewing,
+        previewFailed,
+        reviewing,
+        saving,
+        steppingUp,
+        notMade,
+        saved,
+      ]
+    source: apps/admin-console/src/components/realm-settings.tsx:293
+
+  # The brand screen: every change is a write.
+  colorsSection:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: Brand.colorsSection }
+    when: "screen == 'brand'"
+    in:
+      [
+        editing,
+        sealingPassword,
+        previewing,
+        previewFailed,
+        reviewing,
+        saving,
+        steppingUp,
+        notMade,
+        saved,
+      ]
+    source: apps/admin-console/src/components/brand-settings.tsx:168
+  colorsBody:
+    type: text
+    component: Text
+    text: { key: Brand.colorsBody }
+    when: "screen == 'brand'"
+    in:
+      [
+        editing,
+        sealingPassword,
+        previewing,
+        previewFailed,
+        reviewing,
+        saving,
+        steppingUp,
+        notMade,
+        saved,
+      ]
+    source: apps/admin-console/src/components/brand-settings.tsx:169
+  # Once for each scheme, light and dark: ticked, the pair's colour fields and its contrast show.
+  ownColorsBox:
+    type: field
+    component: Checkbox
+    role: checkbox
+    text: { key: Brand.colorsOwn }
+    checked: false
+    when: "screen == 'brand'"
+    in:
+      [
+        editing,
+        sealingPassword,
+        previewing,
+        previewFailed,
+        reviewing,
+        saving,
+        steppingUp,
+        notMade,
+        saved,
+      ]
+    source: apps/admin-console/src/components/brand-settings.tsx:331
+  contrastLine:
+    type: status
+    component: Status
+    role: status
+    text: { key: Brand.contrast, params: { ratio: ratio, min: min } }
+    when: "screen == 'brand' and edit != 'none'"
+    in: [editing, previewing, previewFailed, reviewing, saving, notMade, saved]
+    source: apps/admin-console/src/components/brand-settings.tsx:365
+  contrastError:
+    type: text
+    component: Text
+    text: { key: Brand.contrastLow, params: { ratio: lowRatio, min: min } }
+    when: "screen == 'brand' and contrast == 'low' and edit == 'invalid'"
+    in: [editing, previewFailed]
+    source: libs/ui/src/primitives/setting-row.tsx:140
+  fontSelect:
+    type: field
+    component: Select
+    role: combobox
+    text: { key: Brand.font }
+    value: { key: Brand.fontSystem }
+    when: "screen == 'brand'"
+    in:
+      [
+        editing,
+        sealingPassword,
+        previewing,
+        previewFailed,
+        reviewing,
+        saving,
+        steppingUp,
+        notMade,
+        saved,
+      ]
+    source: apps/admin-console/src/components/brand-settings.tsx:208
+  darkModeBox:
+    type: field
+    component: Checkbox
+    role: checkbox
+    text: { key: Brand.darkModeText }
+    checked: true
+    when: "screen == 'brand'"
+    in:
+      [
+        editing,
+        sealingPassword,
+        previewing,
+        previewFailed,
+        reviewing,
+        saving,
+        steppingUp,
+        notMade,
+        saved,
+      ]
+    source: apps/admin-console/src/components/brand-settings.tsx:224
+  termsField:
+    type: field
+    component: TextField
+    role: textbox
+    text: { key: Brand.linkTerms }
+    value: { literal: '' }
+    when: "screen == 'brand'"
+    in:
+      [
+        editing,
+        sealingPassword,
+        previewing,
+        previewFailed,
+        reviewing,
+        saving,
+        steppingUp,
+        notMade,
+        saved,
+      ]
+    source: apps/admin-console/src/components/brand-settings.tsx:240
+  privacyField:
+    type: field
+    component: TextField
+    role: textbox
+    text: { key: Brand.linkPrivacy }
+    value: { literal: '' }
+    when: "screen == 'brand'"
+    in:
+      [
+        editing,
+        sealingPassword,
+        previewing,
+        previewFailed,
+        reviewing,
+        saving,
+        steppingUp,
+        notMade,
+        saved,
+      ]
+    source: apps/admin-console/src/components/brand-settings.tsx:255
+  helpField:
+    type: field
+    component: TextField
+    role: textbox
+    text: { key: Brand.linkHelp }
+    value: { literal: '' }
+    when: "screen == 'brand'"
+    in:
+      [
+        editing,
+        sealingPassword,
+        previewing,
+        previewFailed,
+        reviewing,
+        saving,
+        steppingUp,
+        notMade,
+        saved,
+      ]
+    source: apps/admin-console/src/components/brand-settings.tsx:270
+  stringsSection:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: Brand.stringsSection }
+    when: "screen == 'brand'"
+    in:
+      [
+        editing,
+        sealingPassword,
+        previewing,
+        previewFailed,
+        reviewing,
+        saving,
+        steppingUp,
+        notMade,
+        saved,
+      ]
+    source: apps/admin-console/src/components/brand-settings.tsx:280
+  # The brand texts and the overrides edit one language at a time; the picker shows once there are more.
+  languageSelect:
+    type: field
+    component: Select
+    role: combobox
+    text: { key: RealmSettings.language }
+    value: { key: RealmSettings.english }
+    when: "screen in ['brand', 'localization'] and locales == 'several'"
+    in:
+      [
+        editing,
+        sealingPassword,
+        previewing,
+        previewFailed,
+        reviewing,
+        saving,
+        steppingUp,
+        notMade,
+        saved,
+      ]
+    source: apps/admin-console/src/components/realm-policy.tsx:649
+  serviceNameField:
+    type: field
+    component: TextField
+    role: textbox
+    text: { key: Brand.stringsName }
+    value: { literal: '' }
+    when: "screen == 'brand'"
+    in:
+      [
+        editing,
+        sealingPassword,
+        previewing,
+        previewFailed,
+        reviewing,
+        saving,
+        steppingUp,
+        notMade,
+        saved,
+      ]
+    source: apps/admin-console/src/components/brand-settings.tsx:439
+  signInHeadingField:
+    type: field
+    component: TextField
+    role: textbox
+    text: { key: Brand.stringsTitle }
+    value: { literal: '' }
+    when: "screen == 'brand'"
+    in:
+      [
+        editing,
+        sealingPassword,
+        previewing,
+        previewFailed,
+        reviewing,
+        saving,
+        steppingUp,
+        notMade,
+        saved,
+      ]
+    source: apps/admin-console/src/components/brand-settings.tsx:439
+  footerField:
+    type: field
+    component: TextField
+    role: textbox
+    text: { key: Brand.stringsFooter }
+    value: { literal: '' }
+    when: "screen == 'brand'"
+    in:
+      [
+        editing,
+        sealingPassword,
+        previewing,
+        previewFailed,
+        reviewing,
+        saving,
+        steppingUp,
+        notMade,
+        saved,
+      ]
+    source: apps/admin-console/src/components/brand-settings.tsx:439
+
+  # The localization screen: every change is a write.
+  localizationSection:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: Localization.section }
+    when: "screen == 'localization'"
+    in:
+      [
+        editing,
+        sealingPassword,
+        previewing,
+        previewFailed,
+        reviewing,
+        saving,
+        steppingUp,
+        notMade,
+        saved,
+      ]
+    source: apps/admin-console/src/components/localization-settings.tsx:172
+  localizationSectionBody:
+    type: text
+    component: Text
+    text: { key: Localization.sectionBody }
+    when: "screen == 'localization'"
+    in:
+      [
+        editing,
+        sealingPassword,
+        previewing,
+        previewFailed,
+        reviewing,
+        saving,
+        steppingUp,
+        notMade,
+        saved,
+      ]
+    source: apps/admin-console/src/components/localization-settings.tsx:173
+  noOverrides:
+    type: text
+    component: Text
+    text: { key: Localization.none }
+    when: "screen == 'localization' and edit == 'none'"
+    in: [editing, saved]
+    source: apps/admin-console/src/components/localization-settings.tsx:258
+  # One for each override of the language: its key labels it.
+  overrideField:
+    type: field
+    component: TextField
+    role: textbox
+    text: { key: Localization.key, params: { key: key } }
+    value: { literal: 'Sign in to {realm}' }
+    when: "screen == 'localization' and edit != 'none'"
+    in: [editing, previewing, previewFailed, reviewing, saving, notMade]
+    source: apps/admin-console/src/components/localization-settings.tsx:280
+  overrideProblem:
+    type: text
+    component: Text
+    text: { oneOf: [Localization.missing, Localization.extra, Localization.empty] }
+    when: "screen == 'localization' and edit == 'invalid'"
+    in: [editing, previewFailed]
+    source: apps/admin-console/src/components/localization-settings.tsx:297
+  removeOverrideButton:
+    type: action
+    component: Button
+    role: button
+    intent: secondary
+    name: { key: Localization.removeLabel, params: { key: key } }
+    text: { key: Localization.remove }
+    when: "screen == 'localization' and edit != 'none'"
+    in: [editing, previewing, previewFailed, reviewing, saving, notMade]
+    disabledIn: [previewing, reviewing, saving, notMade]
+    source: apps/admin-console/src/components/localization-settings.tsx:302
+  addOverrideField:
+    type: field
+    component: TextField
+    role: combobox
+    text: { key: Localization.addLabel }
+    value: { literal: '' }
+    when: "screen == 'localization'"
+    in:
+      [
+        editing,
+        sealingPassword,
+        previewing,
+        previewFailed,
+        reviewing,
+        saving,
+        steppingUp,
+        notMade,
+        saved,
+      ]
+    source: apps/admin-console/src/components/localization-settings.tsx:326
+  addOverrideButton:
+    type: action
+    component: Button
+    role: button
+    intent: secondary
+    name: { key: Localization.add }
+    text: { key: Localization.add }
+    when: "screen == 'localization'"
+    in:
+      [
+        editing,
+        sealingPassword,
+        previewing,
+        previewFailed,
+        reviewing,
+        saving,
+        steppingUp,
+        notMade,
+        saved,
+      ]
+    disabledIn:
+      [
+        editing,
+        sealingPassword,
+        previewing,
+        previewFailed,
+        reviewing,
+        saving,
+        steppingUp,
+        notMade,
+        saved,
+      ]
+    source: apps/admin-console/src/components/localization-settings.tsx:346
+
+  # The form's buttons.
+  reviewButton:
+    type: action
+    component: Button
+    role: button
+    intent: confirm
+    name: { key: RealmSettings.review }
+    text: { key: RealmSettings.review }
+    emits: REVIEW
+    in:
+      [
+        editing,
+        sealingPassword,
+        previewing,
+        previewFailed,
+        reviewing,
+        saving,
+        steppingUp,
+        notMade,
+        saved,
+      ]
+    disabledIn: [sealingPassword, previewing, reviewing, saving, steppingUp, notMade, saved]
+    disabledWhen: 'not reviewable'
+    source: apps/admin-console/src/components/realm-policy.tsx:375
+  resetButton:
+    type: action
+    component: Button
+    role: button
+    intent: secondary
+    name: { key: RealmSettings.reset }
+    text: { key: RealmSettings.reset }
+    emits: RESET
+    in:
+      [
+        editing,
+        sealingPassword,
+        previewing,
+        previewFailed,
+        reviewing,
+        saving,
+        steppingUp,
+        notMade,
+        saved,
+      ]
+    disabledIn: [sealingPassword, previewing, reviewing, saving, steppingUp, notMade, saved]
+    disabledWhen: 'not resettable'
+    source: apps/admin-console/src/components/realm-policy.tsx:383
+
+  # The review: the admin API's preview, then the save or the step-up (flows/admin/settings-change/ui.yaml).
+  reviewHeading:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: RealmSettings.reviewHeading }
+    in: [reviewing, saving, steppingUp, notMade]
+    source: apps/admin-console/src/components/administration.tsx:148
+  changesTable:
+    type: list
+    component: List
+    role: table
+    name: { key: RealmSettings.changesCaption }
+    in: [reviewing, saving, steppingUp, notMade]
+    source: libs/ui/src/interactive/diff-before-save.tsx:176
+  saveButton:
+    type: action
+    component: Button
+    role: button
+    intent: confirm
+    name: { key: RealmSettings.save }
+    text: { key: RealmSettings.save }
+    emits: SAVE
+    in: [reviewing, saving, steppingUp, notMade]
+    disabledIn: [saving, steppingUp]
+    source: libs/ui/src/interactive/diff-before-save.tsx:266
+  backButton:
+    type: action
+    component: Button
+    role: button
+    intent: dismiss
+    name: { key: RealmSettings.back }
+    text: { key: RealmSettings.back }
+    emits: CANCEL
+    in: [reviewing, saving, steppingUp, notMade]
+    disabledIn: [saving, steppingUp]
+    source: libs/ui/src/interactive/diff-before-save.tsx:263
+  # Why the change did not run.
+  notMadeAlert:
+    type: alert
+    component: Alert
+    role: alert
+    tone: warning
+    text:
+      {
+        oneOf:
+          [
+            RealmSettings.closed,
+            RealmSettings.refusedChange,
+            RealmSettings.signInAgain,
+            RealmSettings.signedOut,
+            RealmSettings.lost,
+          ],
+      }
+    in: [notMade]
+    source: apps/admin-console/src/components/administration.tsx:161
+
+rules:
+  - id: diff-before-every-save
+    rule: >-
+      No setting is saved before the admin has seen the admin API's own preview of the change, and the save names the
+      ETag that preview read: a realm whose policies changed since is refused, never overwritten.
+  - id: refuses-before-sending
+    rule: >-
+      A draft the admin API would refuse is refused on the screen first, with why under its control: a number out of
+      bounds, admin events kept fewer than 90 days, brand colours under 4.5:1, an override that drops or adds a
+      placeholder.
+  - id: secret-write-only
+    rule: >-
+      The SMTP password is never shown, only whether one is set; a new one is sealed for this change before it is sent.

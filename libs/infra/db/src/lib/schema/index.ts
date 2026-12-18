@@ -15,6 +15,7 @@ export * from './identity';
 export * from './keys';
 export * from './oid4vp';
 export * from './protected-resources';
+export * from './realm-brand-logos';
 export * from './realm-secrets';
 export * from './required-action-jobs';
 export * from './roles';

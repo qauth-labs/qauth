@@ -1,0 +1,273 @@
+# The logo section of the admin console's brand screen (#695; ADR-020 fork C), as the console draws it
+# (BrandLogoSection in apps/admin-console/src/components/brand-logo.tsx), first on the brand page
+# (apps/admin-console/src/routes/_signed-in/settings/brand.tsx, whose policies flows/admin/realm-settings/ui.yaml
+# draws), with the removal's confirmation (ConfirmRemoval, apps/admin-console/src/components/user-credentials.tsx).
+#
+# - The page hydrates: the file field, Remove and its confirmation run in the page's script, so the section needs
+#   JavaScript (no `script`). The logos render on the server.
+# - One row is drawn, the light mode logo's; the dark mode logo's row is the same, with its own names and a dark
+#   background behind its picture.
+# - The picture loads from the console's own origin (/settings/brand/logo/<scheme>, with the logo's SHA-256 in its
+#   address), so the console's policy (`img-src 'self'`) needs nothing more.
+# - Not drawn: the shell (flows/admin/server-info/ui.yaml) and the brand screen's policies
+#   (flows/admin/realm-settings/ui.yaml).
+schema: delurio-graph/0
+kind: ui
+id: admin.brand-logo
+flow: admin.brand-logo
+status: captured
+title: The admin console's brand logo section
+catalog: catalog/en.json
+locales: [en]
+task: { key: BrandLogo.task }
+changes: { key: BrandLogo.changes }
+samples:
+  traceId: 7f3a9c1e-2b4d-4e6f-8a0b-1c2d3e4f5a6b
+  errorCode: forbidden
+  width: '240'
+  height: '64'
+  kibibytes: '2.0'
+  refusal: 'The logo is 4096 by 64 pixels; each side must be 1 to 2048.'
+
+nodes:
+  brandPage:
+    type: page
+    component: Page
+    in:
+      - showing
+      - fileRefused
+      - uploading
+      - confirmingRemoval
+      - removing
+      - notMade
+      - saved
+      - removed
+      - brand_logo_section.refused
+      - brand_logo_section.failed
+    frame: never
+    source: apps/admin-console/src/routes/_signed-in/settings/brand.tsx:37
+  sectionHeading:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: BrandLogo.section }
+    in:
+      - showing
+      - fileRefused
+      - uploading
+      - confirmingRemoval
+      - removing
+      - notMade
+      - saved
+      - removed
+      - brand_logo_section.refused
+      - brand_logo_section.failed
+    source: apps/admin-console/src/components/brand-logo.tsx:97
+  sectionBody:
+    type: text
+    component: Text
+    text: { key: BrandLogo.body }
+    in:
+      - showing
+      - fileRefused
+      - uploading
+      - confirmingRemoval
+      - removing
+      - notMade
+      - saved
+      - removed
+      - brand_logo_section.refused
+      - brand_logo_section.failed
+    source: apps/admin-console/src/components/brand-logo.tsx:97
+  refusedNotice:
+    type: status
+    component: Status
+    role: status
+    tone: info
+    text: { key: BrandLogo.refused }
+    in: [brand_logo_section.refused]
+    source: apps/admin-console/src/components/administration.tsx:176
+  # With the admin API's trace id when it named the request.
+  failedAlert:
+    type: alert
+    component: Alert
+    role: alert
+    tone: danger
+    text: { oneOf: [BrandLogo.failedWithTrace, BrandLogo.failed] }
+    in: [brand_logo_section.failed]
+    source: apps/admin-console/src/components/administration.tsx:178
+
+  # The light mode logo's row: a group its name labels.
+  rowLabel:
+    type: text
+    component: Text
+    text: { key: BrandLogo.light }
+    in: [showing, fileRefused, uploading, confirmingRemoval, removing, notMade, saved, removed]
+    source: apps/admin-console/src/components/brand-logo.tsx:204
+  picture:
+    type: text
+    component: Text
+    role: img
+    name: { key: BrandLogo.altLight }
+    when: "stored == 'some'"
+    in: [showing, fileRefused, uploading, confirmingRemoval, removing, notMade, saved, removed]
+    source: apps/admin-console/src/components/brand-logo.tsx:213
+  details:
+    type: text
+    component: Text
+    text: { key: BrandLogo.details, params: { width: width, height: height, kibibytes: kibibytes } }
+    when: "stored == 'some'"
+    in: [showing, fileRefused, uploading, confirmingRemoval, removing, notMade, saved, removed]
+    source: apps/admin-console/src/components/brand-logo.tsx:224
+  noneText:
+    type: text
+    component: Text
+    text: { key: BrandLogo.none }
+    when: "stored == 'none'"
+    in: [showing, fileRefused, uploading, confirmingRemoval, removing, notMade, saved, removed]
+    source: apps/admin-console/src/components/brand-logo.tsx:208
+  # A native file field (`accept="image/png"`), described by the explanation and by the error under it.
+  fileField:
+    type: field
+    component: TextField
+    native: file
+    name: { key: BrandLogo.uploadLight }
+    text: { key: BrandLogo.uploadLight }
+    emits: CHOOSE_FILE
+    in: [showing, fileRefused, uploading, confirmingRemoval, removing, notMade, saved, removed]
+    disabledIn: [uploading, removing]
+    source: apps/admin-console/src/components/brand-logo.tsx:238
+  removeButton:
+    type: action
+    component: Button
+    role: button
+    intent: secondary
+    name: { key: BrandLogo.removeLight }
+    text: { key: BrandLogo.removeLight }
+    emits: REMOVE
+    when: "stored == 'some'"
+    in: [showing, fileRefused, uploading, confirmingRemoval, removing, notMade, saved, removed]
+    disabledIn: [uploading, removing]
+    source: apps/admin-console/src/components/brand-logo.tsx:250
+  savingStatus:
+    type: status
+    component: Status
+    role: status
+    tone: info
+    text: { key: BrandLogo.saving }
+    in: [uploading, removing]
+    source: apps/admin-console/src/components/brand-logo.tsx:260
+  savedStatus:
+    type: status
+    component: Status
+    role: status
+    tone: success
+    text: { key: BrandLogo.saved }
+    in: [saved]
+    source: apps/admin-console/src/components/brand-logo.tsx:262
+  removedStatus:
+    type: status
+    component: Status
+    role: status
+    tone: success
+    text: { key: BrandLogo.removed }
+    in: [removed]
+    source: apps/admin-console/src/components/brand-logo.tsx:262
+  # Why the browser refused the file: nothing was sent.
+  fileAlert:
+    type: alert
+    component: Alert
+    role: alert
+    tone: danger
+    text: { oneOf: [BrandLogo.notPng, BrandLogo.tooLarge, BrandLogo.unreadable] }
+    in: [fileRefused]
+    source: apps/admin-console/src/components/brand-logo.tsx:267
+  # Why the change was not made: the admin API's reason for an image, a logo changed meanwhile, an image too large, a
+  # refusal with its code, a console that stopped answering, or a session that ended.
+  notMadeAlert:
+    type: alert
+    component: Alert
+    role: alert
+    tone: danger
+    text:
+      {
+        oneOf:
+          [
+            BrandLogo.refusedImage,
+            BrandLogo.changed,
+            BrandLogo.tooLarge,
+            BrandLogo.refusedChange,
+            BrandLogo.lost,
+            BrandLogo.signedOut,
+          ],
+      }
+    in: [notMade]
+    source: apps/admin-console/src/components/brand-logo.tsx:267
+  summary:
+    type: text
+    component: Text
+    text: { key: BrandLogo.summary }
+    in: [showing, fileRefused, uploading, confirmingRemoval, removing, notMade, saved, removed]
+    source: apps/admin-console/src/components/brand-logo.tsx:271
+  docsLink:
+    type: action
+    component: LinkButton
+    role: link
+    name: { key: BrandLogo.docsLabel }
+    text: { key: BrandLogo.docs }
+    emits: NAVIGATE
+    in: [showing, fileRefused, uploading, confirmingRemoval, removing, notMade, saved, removed]
+    source: apps/admin-console/src/components/brand-logo.tsx:274
+
+  # The confirmation.
+  confirmDialog:
+    type: page
+    component: Page
+    role: alertdialog
+    name: { labelledBy: confirmTitle }
+    in: [confirmingRemoval]
+    source: apps/admin-console/src/components/user-credentials.tsx:951
+  confirmTitle:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: BrandLogo.confirmTitle }
+    in: [confirmingRemoval]
+    source: apps/admin-console/src/components/user-credentials.tsx:953
+  confirmBody:
+    type: text
+    component: Text
+    text: { key: BrandLogo.confirmBody }
+    in: [confirmingRemoval]
+    source: apps/admin-console/src/components/user-credentials.tsx:966
+  cancelButton:
+    type: action
+    component: Button
+    role: button
+    intent: dismiss
+    name: { key: BrandLogo.cancel }
+    text: { key: BrandLogo.cancel }
+    emits: CANCEL
+    in: [confirmingRemoval]
+    source: apps/admin-console/src/components/user-credentials.tsx:957
+  confirmButton:
+    type: action
+    component: Button
+    role: button
+    intent: confirm
+    tone: danger
+    name: { key: BrandLogo.confirm }
+    text: { key: BrandLogo.confirm }
+    emits: CONFIRM
+    in: [confirmingRemoval]
+    source: apps/admin-console/src/components/user-credentials.tsx:960
+
+rules:
+  - id: checks-the-file-first
+    rule: >-
+      A file that is not a PNG, by its type or its first bytes, or is over 256 KiB, is refused in the browser with a
+      message under the field, and nothing is sent.
+  - id: picture-from-own-origin
+    rule: >-
+      The stored logo's picture loads from the console's own origin, never from a data: or blob: address, so the
+      console's policy allows images from its own origin alone.

@@ -1,4 +1,5 @@
 export {
+  BRAND_FONTS,
   isLocaleTag,
   isTraceId,
   LOCALE_TAG_MAX_LENGTH,

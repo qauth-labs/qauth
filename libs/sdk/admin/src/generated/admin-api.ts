@@ -20,6 +20,11 @@ import type {
   AdminAccountVerification,
   AdminAccountVerificationRequestInput,
   AdminAddedClientSecret,
+  AdminBrandLogo,
+  AdminBrandLogoDeleteRequestInput,
+  AdminBrandLogoImage,
+  AdminBrandLogos,
+  AdminBrandLogoUploadInput,
   AdminChangePreview,
   AdminClient,
   AdminClientCreateRequestInput,
@@ -547,6 +552,37 @@ export interface AdminOperations {
     request: { path: { realmId: string }; body: AdminOperatorRealmSplitRequestInput };
     data: AdminOperatorRealmSplit;
     security: true;
+  };
+  /** List a realm's brand logos */
+  'realms.brand.logos.list': {
+    request: { path: { realmId: string } };
+    data: AdminBrandLogos;
+    security: false;
+  };
+  /** Read a realm's brand logo */
+  'realms.brand.logos.get': {
+    request: { path: { realmId: string; scheme: 'light' | 'dark' } };
+    data: AdminBrandLogoImage;
+    security: false;
+  };
+  /** Upload a realm's brand logo */
+  'realms.brand.logos.put': {
+    request: {
+      path: { realmId: string; scheme: 'light' | 'dark' };
+      headers: { 'if-match': string };
+      body: AdminBrandLogoUploadInput;
+    };
+    data: AdminBrandLogo;
+    security: false;
+  };
+  /** Delete a realm's brand logo */
+  'realms.brand.logos.delete': {
+    request: {
+      path: { realmId: string; scheme: 'light' | 'dark' };
+      body?: AdminBrandLogoDeleteRequestInput;
+    };
+    data: undefined;
+    security: false;
   };
   /** List the installed AuthMethod plugins and the realm's state of each */
   'plugins.list': {
@@ -2051,6 +2087,70 @@ export const OPERATIONS = {
     deprecated: false,
     success: [201],
     empty: [],
+  },
+  'realms.brand.logos.list': {
+    method: 'GET',
+    path: '/admin/v1-rc.0/realms/{realmId}/brand/logos',
+    pathParameters: ['realmId'],
+    pathPatterns: {
+      realmId:
+        '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$',
+    },
+    query: [],
+    headers: [],
+    bodyMediaType: undefined,
+    security: false,
+    deprecated: false,
+    success: [200],
+    empty: [],
+  },
+  'realms.brand.logos.get': {
+    method: 'GET',
+    path: '/admin/v1-rc.0/realms/{realmId}/brand/logos/{scheme}',
+    pathParameters: ['realmId', 'scheme'],
+    pathPatterns: {
+      realmId:
+        '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$',
+    },
+    query: [],
+    headers: [],
+    bodyMediaType: undefined,
+    security: false,
+    deprecated: false,
+    success: [200],
+    empty: [],
+  },
+  'realms.brand.logos.put': {
+    method: 'PUT',
+    path: '/admin/v1-rc.0/realms/{realmId}/brand/logos/{scheme}',
+    pathParameters: ['realmId', 'scheme'],
+    pathPatterns: {
+      realmId:
+        '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$',
+    },
+    query: [],
+    headers: ['if-match'],
+    bodyMediaType: 'application/json',
+    security: false,
+    deprecated: false,
+    success: [200],
+    empty: [],
+  },
+  'realms.brand.logos.delete': {
+    method: 'DELETE',
+    path: '/admin/v1-rc.0/realms/{realmId}/brand/logos/{scheme}',
+    pathParameters: ['realmId', 'scheme'],
+    pathPatterns: {
+      realmId:
+        '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$',
+    },
+    query: [],
+    headers: [],
+    bodyMediaType: 'application/json',
+    security: false,
+    deprecated: false,
+    success: [204],
+    empty: [204],
   },
   'plugins.list': {
     method: 'GET',
@@ -4106,6 +4206,32 @@ export function operationFunctions(call: OperationCaller) {
           request: AdminOperations['realms.operator.split']['request'],
           init?: SecurityCallInit
         ) => call('realms.operator.split', request, init),
+      },
+      brand: {
+        logos: {
+          /**
+           * List a realm's brand logos: `realms.brand.logos.list`.
+           */
+          list: (request: AdminOperations['realms.brand.logos.list']['request'], init?: CallInit) =>
+            call('realms.brand.logos.list', request, init),
+          /**
+           * Read a realm's brand logo: `realms.brand.logos.get`.
+           */
+          get: (request: AdminOperations['realms.brand.logos.get']['request'], init?: CallInit) =>
+            call('realms.brand.logos.get', request, init),
+          /**
+           * Upload a realm's brand logo: `realms.brand.logos.put`.
+           */
+          put: (request: AdminOperations['realms.brand.logos.put']['request'], init?: CallInit) =>
+            call('realms.brand.logos.put', request, init),
+          /**
+           * Delete a realm's brand logo: `realms.brand.logos.delete`.
+           */
+          delete: (
+            request: AdminOperations['realms.brand.logos.delete']['request'],
+            init?: CallInit
+          ) => call('realms.brand.logos.delete', request, init),
+        },
       },
       imports: {
         /**

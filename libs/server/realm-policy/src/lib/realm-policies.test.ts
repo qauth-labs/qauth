@@ -33,6 +33,7 @@ const TABLE_DEFAULTS: RealmPolicies = {
     refreshTokenLifespanSeconds: 604800,
     adminAccessTokenLifespanSeconds: 600,
   },
+  sessions: { maxLifespanSeconds: null, idleTimeoutSeconds: null },
   accounts: { requireVerifiedAccount: true, allowSignUp: false, newFactorWindowDays: 7 },
   password: { minLength: 15, minScore: 2, breachListSource: 'off' },
   bruteForce: { enabled: true, maxAttempts: 5, windowSeconds: 900, lockoutSeconds: 900 },
@@ -53,6 +54,15 @@ const TABLE_DEFAULTS: RealmPolicies = {
     invalidateExistingTokensOnResend: true,
   },
   posture: { maxEnvironmentLaxity: 'production' },
+  retention: { userEventDays: 90, adminEventDays: 365 },
+  brand: {
+    colors: { light: null, dark: null },
+    font: 'system',
+    darkMode: true,
+    links: { terms: null, privacy: null, help: null },
+    strings: {},
+  },
+  localization: { overrides: {} },
   admin: { twoAdminMandatoryOperations: [], workloadIssuers: [] },
 };
 

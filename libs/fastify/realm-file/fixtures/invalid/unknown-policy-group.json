@@ -1,8 +1,8 @@
 {
   "realm": "master",
   "policies": {
-    "sessions": {
-      "idleTimeoutSeconds": 3600
+    "webhooks": {
+      "maxDeliveriesPerMinute": 60
     }
   }
 }

@@ -192,6 +192,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   account API operation reads, as before. Registrations and resets are
   unchanged.
 
+- **The realm settings screens of the admin console** ([#695], ADR-020).
+  Login sets sign-up and the verified-account requirement; Sessions and
+  tokens sets the session lifetimes and the token lifetimes, and says that
+  refresh-token rotation is always on, not a setting; Email sets the mail
+  transport and sender, where every change is a security operation that
+  asks for a passkey and the SMTP password is write-only; Event retention
+  sets how long user events (90 days by default) and admin events (365
+  days, never under 90) are kept; Brand sets a logo for light and dark
+  mode, colours refused under 4.5:1 contrast, a font from a safe list,
+  dark mode, footer links and strings by locale, all writes; Localization
+  overrides the sign-in pages' and account console's strings by locale;
+  Security headers lists the fixed headers, read-only. Every screen shows
+  the diff before it saves. The realm policies gain the `sessions`,
+  `retention`, `brand` and `localization` groups; the session limits and
+  the retention periods are realm columns their policy writes keep in
+  step (migration 0111), and shortening retention or lengthening a
+  session is a security operation. The admin API gains
+  `realms.brand.logos.*`: the server refuses anything but a PNG of at
+  most 256 KiB and 2048 by 2048 pixels and stores it re-encoded, without
+  metadata, in `realm_brand_logos` (migration 0112). The sign-in pages
+  and the realm mail do not read the brand yet.
+
 ### Security
 
 - **Dependency advisories: css-what and protobufjs fixed, the development
