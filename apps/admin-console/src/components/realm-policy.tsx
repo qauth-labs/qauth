@@ -346,6 +346,7 @@ export function PolicyForm({
   reviewHeading,
   savedText,
   pending = false,
+  blocked = false,
   onReview,
   onReset,
   children,
@@ -356,6 +357,8 @@ export function PolicyForm({
   readonly savedText: string;
   /** A change the drafts do not hold, such as a new secret, waits too. */
   readonly pending?: boolean;
+  /** The screen holds an edit the drafts do not take yet, such as an open form: Review waits. */
+  readonly blocked?: boolean;
   /** Review in place of `editor.startReview()`, for a screen that adds to the patch. */
   readonly onReview?: () => Promise<void>;
   /** Called besides `editor.reset()`. */
@@ -374,7 +377,7 @@ export function PolicyForm({
       <div className="flex flex-wrap gap-2">
         <Button
           type="button"
-          disabled={editor.busy || nothing || editor.invalid}
+          disabled={editor.busy || nothing || editor.invalid || blocked}
           loading={editor.previewing}
           onClick={() => void (onReview ?? editor.startReview)()}
         >

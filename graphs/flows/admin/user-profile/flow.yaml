@@ -102,12 +102,15 @@ context:
       'false': "the form's draft is not put on the list"
       'true': 'Add to the list or Keep the change put it on the list'
   target:
-    values: [unsaved, savedEmpty, savedHeld]
+    values: [unsaved, savedEmpty, savedHeld, savedSinceLoad]
     initial: any
     say:
       unsaved: 'the field the admin removes is not saved yet: it holds no value'
       savedEmpty: 'it is saved, and no account holds a value of it, as far as the console read'
       savedHeld: 'it is saved, and some account holds a value of it'
+      savedSinceLoad:
+        'it was saved after the page loaded, such as a field added again under the name of one removed earlier: the
+        console never asked whether accounts hold values of it'
   removed:
     values: [none, atOnce, confirmed]
     initial: none
@@ -138,7 +141,7 @@ context:
 guards:
   roomLeft: "room == 'free'"
   draftTaken: "draft == 'taken'"
-  asksFirst: "target != 'unsaved' and (stored == 'unknown' or target == 'savedHeld')"
+  asksFirst: "target in ['savedHeld', 'savedSinceLoad'] or (target == 'savedEmpty' and stored == 'unknown')"
   phraseTyped: 'typed'
   reviewable: "edit == 'valid'"
   resettable: "edit != 'none'"
@@ -263,40 +266,40 @@ states:
       Move up, Move down and Remove; Add field under them, disabled when the list is full. A list the schema's rules
       refuse says so under it. Review the change waits until the list changed and the schema takes it; Undo my edits
       waits until it changed.
-    source: apps/admin-console/src/components/user-profile-settings.tsx:365
+    source: apps/admin-console/src/components/user-profile-settings.tsx:385
     on:
       ADD:
         target: fieldForm
         guard: roomLeft
         effect: [openAdd]
         say: 'the admin presses Add field: an empty form for a new text field the person edits'
-        source: apps/admin-console/src/components/user-profile-settings.tsx:444
+        source: apps/admin-console/src/components/user-profile-settings.tsx:466
       EDIT_FIELD:
         target: fieldForm
         effect: [openEdit, readField]
         say: "the admin presses a field's Edit: the form, filled from the field"
-        source: apps/admin-console/src/components/user-profile-settings.tsx:394
+        source: apps/admin-console/src/components/user-profile-settings.tsx:415
       MOVE:
         target: editing
         effect: [change]
         say: 'the admin presses Move up or Move down: the field changes places with its neighbour'
-        source: apps/admin-console/src/components/user-profile-settings.tsx:404
+        source: apps/admin-console/src/components/user-profile-settings.tsx:425
       REMOVE:
         target: choosingRemoval
         effect: [pickField, forget]
         say: "the admin presses a field's Remove"
-        source: apps/admin-console/src/components/user-profile-settings.tsx:425
+        source: apps/admin-console/src/components/user-profile-settings.tsx:447
       REVIEW:
         target: previewing
         guard: reviewable
         say: 'the admin presses Review the change'
-        source: apps/admin-console/src/components/realm-policy.tsx:379
+        source: apps/admin-console/src/components/realm-policy.tsx:382
       RESET:
         target: editing
         guard: resettable
         effect: [undo]
         say: 'the admin presses Undo my edits: the list shows the saved fields again'
-        source: apps/admin-console/src/components/realm-policy.tsx:388
+        source: apps/admin-console/src/components/realm-policy.tsx:391
 
   fieldForm:
     title: Edit a field in its form
@@ -306,44 +309,45 @@ states:
       schema's rules refuse in the list as it would stand is said under the controls as the admin types; Try a value
       says whether the server would accept a value, or to fix the field first. Add to the list, or Keep the change,
       waits until nothing is refused.
-    source: apps/admin-console/src/components/user-profile-settings.tsx:450
+    source: apps/admin-console/src/components/user-profile-settings.tsx:472
     on:
       TYPE:
         target: fieldForm
         effect: [typeDraft]
         say: "the admin changes one of the field's members"
-        source: apps/admin-console/src/components/user-profile-settings.tsx:512
+        source: apps/admin-console/src/components/user-profile-settings.tsx:534
       TRY:
         target: fieldForm
         effect: [trySample]
         say: 'the admin types a value in Try a value'
-        source: apps/admin-console/src/components/user-profile-settings.tsx:701
+        source: apps/admin-console/src/components/user-profile-settings.tsx:723
       KEEP:
         target: editing
         guard: draftTaken
         effect: [keepDraft, change]
         say: 'the admin presses Add to the list or Keep the change: the field goes on the list, nothing is sent yet'
-        source: apps/admin-console/src/components/user-profile-settings.tsx:660
+        source: apps/admin-console/src/components/user-profile-settings.tsx:682
       CANCEL:
         target: editing
         say: 'the admin presses Cancel: the form closes, and the list is as it was'
-        source: apps/admin-console/src/components/user-profile-settings.tsx:665
+        source: apps/admin-console/src/components/user-profile-settings.tsx:687
 
   choosingRemoval:
     title: Decide whether removing the field asks first
     description: >-
-      A field that is not saved goes at once. A saved field asks first when some account holds a value of it, or
-      when the console could not tell.
-    source: apps/admin-console/src/components/user-profile-settings.tsx:355
+      A field that is not saved goes at once. A saved field asks first unless the console read, when the page loaded,
+      that no account holds a value of it: when some account does, when the console could not tell, and when the field
+      was saved after the page loaded.
+    source: apps/admin-console/src/components/user-profile-settings.tsx:374
     always:
       - guard: asksFirst
         target: confirmingRemoval
         say: 'a saved field that holds values, or may: the typed confirmation opens'
-        source: apps/admin-console/src/components/user-profile-settings.tsx:427
+        source: apps/admin-console/src/components/user-profile-settings.tsx:449
       - target: editing
         effect: [removeAtOnce, change]
         say: 'a field not saved, or one no account holds a value of: it leaves the list at once'
-        source: apps/admin-console/src/components/user-profile-settings.tsx:428
+        source: apps/admin-console/src/components/user-profile-settings.tsx:450
 
   confirmingRemoval:
     title: Ask for the field's name, typed
@@ -352,7 +356,7 @@ states:
       name, which says that accounts hold values of it, or that the console could not tell, and that removing it
       hides them from every form but deletes none; and a field for the phrase, the field's name. Remove field stays
       disabled until the field holds it.
-    source: apps/admin-console/src/components/user-profile-settings.tsx:465
+    source: apps/admin-console/src/components/user-profile-settings.tsx:487
     on:
       TYPE:
         target: confirmingRemoval
@@ -364,11 +368,11 @@ states:
         guard: phraseTyped
         effect: [removeConfirmed, change]
         say: 'the admin presses Remove field with the name typed: the field leaves the list, nothing is sent yet'
-        source: apps/admin-console/src/components/user-profile-settings.tsx:470
+        source: apps/admin-console/src/components/user-profile-settings.tsx:492
       CANCEL:
         target: editing
         say: 'Cancel or Escape close the dialog: the field stays'
-        source: apps/admin-console/src/components/user-profile-settings.tsx:471
+        source: apps/admin-console/src/components/user-profile-settings.tsx:493
 
   previewing:
     title: Ask the step-up function for the change's preview
@@ -411,34 +415,34 @@ states:
       An error alert under the list: the refusal with its code, the session that ended, the console that stopped
       answering, or a list another admin changed since the page loaded. Nothing changed, and the list stays as edited, its
       buttons enabled; the alert stays until the next review or Undo my edits.
-    source: apps/admin-console/src/components/realm-policy.tsx:373
+    source: apps/admin-console/src/components/realm-policy.tsx:376
     on:
       ADD:
         target: fieldForm
         guard: roomLeft
         effect: [openAdd]
         say: 'the admin presses Add field'
-        source: apps/admin-console/src/components/user-profile-settings.tsx:444
+        source: apps/admin-console/src/components/user-profile-settings.tsx:466
       EDIT_FIELD:
         target: fieldForm
         effect: [openEdit, readField]
         say: "the admin presses a field's Edit"
-        source: apps/admin-console/src/components/user-profile-settings.tsx:394
+        source: apps/admin-console/src/components/user-profile-settings.tsx:415
       MOVE:
         target: editing
         effect: [change]
         say: 'the admin presses Move up or Move down'
-        source: apps/admin-console/src/components/user-profile-settings.tsx:404
+        source: apps/admin-console/src/components/user-profile-settings.tsx:425
       REMOVE:
         target: choosingRemoval
         effect: [pickField, forget]
         say: "the admin presses a field's Remove"
-        source: apps/admin-console/src/components/user-profile-settings.tsx:425
+        source: apps/admin-console/src/components/user-profile-settings.tsx:447
       REVIEW:
         target: previewing
         guard: reviewable
         say: 'the admin presses Review the change again'
-        source: apps/admin-console/src/components/realm-policy.tsx:379
+        source: apps/admin-console/src/components/realm-policy.tsx:382
       RESET:
         target: editing
         guard: resettable
@@ -451,7 +455,7 @@ states:
     description: >-
       The admin API's own preview under the list: the profile fields, from the saved list to the new one, marked as a
       write; the page says it saves at once. The list, Review and Undo wait while the review is open.
-    source: apps/admin-console/src/components/realm-policy.tsx:395
+    source: apps/admin-console/src/components/realm-policy.tsx:398
     on:
       SAVE:
         target: saving
@@ -462,7 +466,7 @@ states:
       CANCEL:
         target: editing
         say: 'the admin presses Back to editing: nothing is sent, and the list stays as edited'
-        source: apps/admin-console/src/components/realm-policy.tsx:400
+        source: apps/admin-console/src/components/realm-policy.tsx:403
 
   saving:
     title: Save the write through the step-up function
@@ -497,7 +501,7 @@ states:
       CANCEL:
         target: editing
         say: 'the admin goes back to editing'
-        source: apps/admin-console/src/components/realm-policy.tsx:400
+        source: apps/admin-console/src/components/realm-policy.tsx:403
 
   # The outcome of a change, which takes the focus.
 
@@ -506,7 +510,7 @@ states:
     title: Say the profile fields were saved
     description: >-
       The editor takes the policies the save answered and forgets the edits; the list shows the fields as saved.
-    source: apps/admin-console/src/components/realm-policy.tsx:369
+    source: apps/admin-console/src/components/realm-policy.tsx:372
     response:
       body:
         outcome: 'saved: the list shows the profile fields as saved'
@@ -561,11 +565,17 @@ assertions:
       every change of userProfile.fields: it never asks for a passkey
     source: libs/ui/src/interactive/diff-before-save.tsx:136
   - id: field-with-values-never-removed-unasked
-    never: "removed == 'atOnce' and target != 'unsaved' and (stored == 'unknown' or target == 'savedHeld')"
+    never: "removed == 'atOnce' and target != 'unsaved' and target != 'savedEmpty'"
     say: >-
-      A saved field some account holds a value of, or any saved field when the console could not tell, never leaves
-      the list without the admin typing its name
-    source: apps/admin-console/src/components/user-profile-settings.tsx:356
+      A saved field some account holds a value of, or one saved after the page loaded, which the console never asked
+      about, never leaves the list without the admin typing its name
+    source: apps/admin-console/src/components/user-profile-settings.tsx:374
+  - id: field-of-unknown-values-never-removed-unasked
+    never: "removed == 'atOnce' and target == 'savedEmpty' and stored == 'unknown'"
+    say: >-
+      When the console could not tell which fields hold values, no saved field leaves the list without the admin
+      typing its name
+    source: apps/admin-console/src/components/user-profile-settings.tsx:371
   - id: removal-confirmed-only-typed
     never: "removed == 'confirmed' and not typed"
     say: "A removal the dialog asks for runs only once the field's name is typed"
@@ -573,7 +583,7 @@ assertions:
   - id: refused-draft-never-listed
     never: "kept and draft == 'refused'"
     say: "A field the schema's rules refuse is never put on the list: Add to the list and Keep the change wait"
-    source: apps/admin-console/src/components/user-profile-settings.tsx:660
+    source: apps/admin-console/src/components/user-profile-settings.tsx:682
   - id: nothing-previewed-unchanged
     never: "state in ['previewing', 'reviewing', 'saving'] and edit == 'none'"
     say: 'A list the admin did not change is never previewed nor saved'
@@ -581,4 +591,4 @@ assertions:
   - id: refused-list-never-previewed
     never: "state in ['previewing', 'reviewing', 'saving'] and edit == 'invalid'"
     say: "A list the schema's rules refuse is never sent: Review the change waits"
-    source: apps/admin-console/src/components/realm-policy.tsx:377
+    source: apps/admin-console/src/components/realm-policy.tsx:380

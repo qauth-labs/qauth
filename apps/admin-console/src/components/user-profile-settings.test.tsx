@@ -286,6 +286,59 @@ describe('the user profile screen', () => {
     expect(container.querySelector('[data-profile-field="department"]')).not.toBeNull();
   });
 
+  it('asks before removing a field saved since the page loaded, which the console never asked about', async () => {
+    const store = newStore();
+    stepUpOver(store);
+    mount(<UserProfileScreen data={shown(store, [])} view={VIEW} />);
+    click(button(en.t('admin.user-profile.add')));
+    type(control(en.t('admin.user-profile.form.name')), 'nickname');
+    type(control(en.t('admin.user-profile.form.label')), 'Nickname');
+    click(button(en.t('admin.user-profile.form.save-add')));
+    // Not saved yet: it holds no value, and goes at once.
+    click(removeOf('Nickname'));
+    expect(document.querySelector('[role="alertdialog"]')).toBeNull();
+
+    click(button(en.t('admin.user-profile.add')));
+    type(control(en.t('admin.user-profile.form.name')), 'nickname');
+    type(control(en.t('admin.user-profile.form.label')), 'Nickname');
+    click(button(en.t('admin.user-profile.form.save-add')));
+    click(button(en.t('admin.administration.review')));
+    await settle();
+    click(button(en.t('ui.diff-before-save.save')));
+    await settle();
+    // Saved: values written under the name before, by a field removed earlier, may show again.
+    click(removeOf('Nickname'));
+    expect(document.querySelector('[role="alertdialog"]')?.textContent).toContain(
+      en.t('admin.user-profile.confirm-remove.body-unknown', { field: 'nickname' })
+    );
+  });
+
+  it('holds the list and Review while a field’s form is open', () => {
+    const store = newStore();
+    const nickname = {
+      ...DEPARTMENT,
+      name: 'nickname',
+      label: 'Nickname',
+      type: 'text',
+      validators: [],
+    };
+    store.seed(REALM_ID, 'userProfile.fields', [DEPARTMENT, nickname]);
+    mount(<UserProfileScreen data={shown(store)} view={VIEW} />);
+    click(removeOf('Nickname'));
+    const edit = [...document.querySelectorAll('button')].find(
+      (candidate) =>
+        candidate.getAttribute('aria-label') ===
+        en.t('admin.user-profile.edit-label', { field: 'Department' })
+    );
+    click(edit);
+    expect(removeOf('Department').hasAttribute('disabled')).toBe(true);
+    expect(edit?.hasAttribute('disabled')).toBe(true);
+    expect(button(en.t('admin.administration.review'))?.disabled).toBe(true);
+    click(button(en.t('admin.user-profile.form.cancel')));
+    expect(removeOf('Department').hasAttribute('disabled')).toBe(false);
+    expect(button(en.t('admin.administration.review'))?.disabled).toBe(false);
+  });
+
   it('asks before removing any saved field when the console could not tell which hold values', () => {
     const store = newStore();
     store.seed(REALM_ID, 'userProfile.fields', [DEPARTMENT]);

@@ -726,6 +726,7 @@ function ProfileForm({
           <Label htmlFor={`${id}-first`}>{t('admin.users.field.first-name')}</Label>
           <Input
             id={`${id}-first`}
+            disabled={busy}
             autoComplete="off"
             maxLength={MAX_NAME_LENGTH}
             value={firstName}
@@ -737,6 +738,7 @@ function ProfileForm({
           <Label htmlFor={`${id}-last`}>{t('admin.users.field.last-name')}</Label>
           <Input
             id={`${id}-last`}
+            disabled={busy}
             autoComplete="off"
             maxLength={MAX_NAME_LENGTH}
             value={lastName}

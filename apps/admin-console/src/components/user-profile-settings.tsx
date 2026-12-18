@@ -21,7 +21,7 @@ import { useId, useState } from 'react';
 
 import type { ConsoleView } from '../server/console-data';
 import type { UserProfileView } from '../server/user-profile';
-import { FIELD_CLASS, PolicyForm, SettingsSection, usePolicyEditor } from './realm-policy';
+import { FIELD_CLASS, PolicyForm, SettingsSection, usePolicyEditor, valueAt } from './realm-policy';
 import { RealmSettingRow } from './settings';
 
 /**
@@ -268,6 +268,8 @@ export function UserProfileScreen({
 }) {
   const { t } = useTranslator();
   const labels = { [PATH]: t('admin.user-profile.fields') };
+  // The field form open on the list: while it is, the list and Review wait for it.
+  const [editing, setEditing] = useState<Editing | null>(null);
   const editor = usePolicyEditor({
     csrf: view.csrf,
     realmId: data.realm.id,
@@ -284,6 +286,8 @@ export function UserProfileScreen({
       csrf={view.csrf}
       reviewHeading={t('admin.realm-settings.review-heading')}
       savedText={t('admin.realm-settings.saved')}
+      blocked={editing !== null}
+      onReset={() => setEditing(null)}
     >
       <SettingsSection
         heading={t('admin.user-profile.section')}
@@ -300,7 +304,10 @@ export function UserProfileScreen({
               legend={labels[PATH] as string}
               value={fieldsOf(editor.value(PATH))}
               savedNames={fieldsOf(editor.saved(PATH)).map((saved) => saved.name)}
+              checkedNames={fieldsOf(valueAt(data.policies, PATH)).map((loaded) => loaded.name)}
               stored={data.stored}
+              editing={editing}
+              onEditing={setEditing}
               onChange={(fields) => editor.set(PATH, fields)}
             />
           )}
@@ -322,7 +329,10 @@ function ProfileFieldsControl({
   legend,
   value,
   savedNames,
+  checkedNames,
   stored,
+  editing,
+  onEditing: setEditing,
   onChange,
 }: {
   readonly field: SettingControlProps;
@@ -330,11 +340,16 @@ function ProfileFieldsControl({
   readonly value: readonly ProfileField[];
   /** The names of the stored schema's fields: a field not yet saved holds no value. */
   readonly savedNames: readonly string[];
+  /** The fields the loader asked about: those of the schema as the page loaded it. */
+  readonly checkedNames: readonly string[];
+  /** Which of those hold values, or `null` when the console could not tell. */
   readonly stored: readonly string[] | null;
+  /** The field form open on the list, or `null`. */
+  readonly editing: Editing | null;
+  readonly onEditing: (editing: Editing | null) => void;
   readonly onChange: (fields: ProfileField[]) => void;
 }) {
   const { t } = useTranslator();
-  const [editing, setEditing] = useState<Editing | null>(null);
   const [removing, setRemoving] = useState<string | null>(null);
 
   const move = (index: number, by: -1 | 1) => {
@@ -347,13 +362,18 @@ function ProfileFieldsControl({
   const remove = (name: string) => {
     onChange(value.filter((candidate) => candidate.name !== name));
     setRemoving(null);
-    if (editing !== null && editing.index !== null && value[editing.index]?.name === name) {
-      setEditing(null);
-    }
   };
+  /**
+   * Whether the console knows no account holds a value of the field: the loader asked about it
+   * and found none. A field saved since the page loaded, such as one added again under the name of
+   * a field removed earlier, was never asked about.
+   */
+  const knownEmpty = (name: string) =>
+    stored !== null && checkedNames.includes(name) && !stored.includes(name);
   /** Whether removing the field asks first: a saved field some account may hold a value of. */
-  const asks = (name: string) =>
-    savedNames.includes(name) && (stored === null || stored.includes(name));
+  const asks = (name: string) => savedNames.includes(name) && !knownEmpty(name);
+  // While a field form is open, the list waits: its index names the field it edits.
+  const listBusy = editing !== null;
 
   return (
     <fieldset
@@ -390,6 +410,7 @@ function ProfileFieldsControl({
                   type="button"
                   variant="outline"
                   size="sm"
+                  disabled={listBusy}
                   aria-label={t('admin.user-profile.edit-label', { field: profileField.label })}
                   onClick={() => setEditing({ index, draft: draftOf(profileField) })}
                 >
@@ -399,7 +420,7 @@ function ProfileFieldsControl({
                   type="button"
                   variant="outline"
                   size="sm"
-                  disabled={index === 0}
+                  disabled={listBusy || index === 0}
                   aria-label={t('admin.user-profile.move-up-label', { field: profileField.label })}
                   onClick={() => move(index, -1)}
                 >
@@ -409,7 +430,7 @@ function ProfileFieldsControl({
                   type="button"
                   variant="outline"
                   size="sm"
-                  disabled={index === value.length - 1}
+                  disabled={listBusy || index === value.length - 1}
                   aria-label={t('admin.user-profile.move-down-label', {
                     field: profileField.label,
                   })}
@@ -421,6 +442,7 @@ function ProfileFieldsControl({
                   type="button"
                   variant="outline"
                   size="sm"
+                  disabled={listBusy}
                   aria-label={t('admin.user-profile.remove-label', { field: profileField.label })}
                   onClick={() =>
                     asks(profileField.name)
@@ -471,9 +493,9 @@ function ProfileFieldsControl({
           onCancel={() => setRemoving(null)}
         >
           <p>
-            {stored === null
-              ? t('admin.user-profile.confirm-remove.body-unknown', { field: removing })
-              : t('admin.user-profile.confirm-remove.body-stored', { field: removing })}
+            {stored?.includes(removing)
+              ? t('admin.user-profile.confirm-remove.body-stored', { field: removing })
+              : t('admin.user-profile.confirm-remove.body-unknown', { field: removing })}
           </p>
         </ConfirmDialog>
       )}

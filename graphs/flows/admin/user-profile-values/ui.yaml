@@ -81,7 +81,7 @@ nodes:
     value: { literal: '' }
     when: "kind == 'person'"
     in: [accountShown, reviewing, saving, notMade, accountMoved]
-    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:738
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:739
 
   # A field an admin edits: its control, disabled while a review is open.
   adminValueField:
@@ -163,7 +163,7 @@ nodes:
     in: [accountShown, reviewing, saving, notMade, accountMoved]
     disabledIn: [reviewing, saving, notMade, accountMoved]
     disabledWhen: 'not reviewable'
-    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:759
+    source: apps/admin-console/src/routes/_signed-in/users_.$userId.tsx:761
 
   # The review: the change's diff, then the save (flows/admin/settings-change/ui.yaml).
   reviewHeading:
