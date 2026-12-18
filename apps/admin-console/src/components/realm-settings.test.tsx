@@ -16,6 +16,13 @@ import {
 } from './localization-settings';
 import { mergePatchOf, patchOf } from './realm-policy';
 import { EmailScreen, SessionsScreen } from './realm-settings';
+import {
+  BruteForceScreen,
+  EnvironmentScreen,
+  PasswordScreen,
+  SelfRegistrationScreen,
+  SignInScreen,
+} from './sign-in-settings';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -156,6 +163,7 @@ const policiesOf = (store: FakeRealmPolicies) => ({
   kind: 'shown' as const,
   realm: REALM,
   policies: store.representation(REALM_ID),
+  facts: { passkeyRelyingParty: null, botChallenge: null },
 });
 
 /** A realm with no logo stored. */
@@ -533,5 +541,184 @@ describe('the patch of a settings screen', () => {
       tokens: { accessTokenLifespanSeconds: 600 },
       brand: { colors: { light: { primary: '#1d4ed8', background: '#ffffff' } } },
     });
+  });
+});
+
+/** Choose `value` in a select, as React reads a change. */
+function select(select: Element | null, value: string) {
+  if (!(select instanceof HTMLSelectElement)) throw new Error('no such select');
+  act(() => {
+    select.value = value;
+    select.dispatchEvent(new Event('change', { bubbles: true }));
+  });
+}
+
+/** Type `value` into a text area, as React reads a change. */
+function typeLines(area: Element | null, value: string) {
+  if (!(area instanceof HTMLTextAreaElement)) throw new Error('no such text area');
+  const setter = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')?.set;
+  act(() => {
+    setter?.call(area, value);
+    area.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+}
+
+describe('the sign-in methods screen (#696)', () => {
+  it('shows lowering the MFA policy from required to optional as a loosening, and Save asks for the passkey', async () => {
+    const store = newStore();
+    store.seed(REALM_ID, 'signIn.mfa', 'required');
+    const posted = stepUpOver(store);
+    const container = mount(<SignInScreen data={policiesOf(store)} view={VIEW} />);
+    expect(
+      container.querySelector('[data-setting="signIn.mfa"]')?.hasAttribute('data-not-default')
+    ).toBe(true);
+    select(container.querySelector('[data-setting="signIn.mfa"] select'), 'optional');
+    click(button(en.t('admin.administration.review')));
+    await settle();
+    const change = container.querySelector('tr[data-path="signIn.mfa"]');
+    expect(change?.getAttribute('data-direction')).toBe('loosening');
+    expect(change?.getAttribute('data-class')).toBe('security');
+    click(button(en.t('ui.diff-before-save.save')));
+    await settle();
+    expect(document.querySelector('[role="dialog"]')).not.toBeNull();
+    expect(posted.filter((body) => body['action'] === 'start')).toEqual([]);
+    expect(store.valueOf(REALM_ID, 'signIn.mfa')).toBe('required');
+  });
+
+  it('keeps at least one sign-in method, and says which settings the sign-in does not apply yet', () => {
+    const store = newStore();
+    const posted = stepUpOver(store);
+    const container = mount(<SignInScreen data={policiesOf(store)} view={VIEW} />);
+    expect(container.querySelector('[data-not-enforced]')?.textContent).toBe(
+      en.t('admin.sign-in.not-enforced')
+    );
+    const row = container.querySelector('[data-setting="signIn.methods"]');
+    for (const box of row?.querySelectorAll('input[type="checkbox"]') ?? []) {
+      if ((box as HTMLInputElement).checked) click(box);
+    }
+    expect(row?.textContent).toContain(en.t('admin.realm-settings.choose-one'));
+    expect(button(en.t('admin.administration.review'))?.disabled).toBe(true);
+    expect(posted).toEqual([]);
+  });
+
+  it('shows the passkey relying party and the authenticator app values read-only, marked as fixed', () => {
+    const store = newStore();
+    stepUpOver(store);
+    const data = {
+      ...policiesOf(store),
+      facts: {
+        passkeyRelyingParty: { domain: 'id.acme.example', lockedAt: '2026-11-01T12:00:00.000Z' },
+        botChallenge: null,
+      },
+    };
+    const container = mount(<SignInScreen data={data} view={VIEW} />);
+    const fact = (name: string) => container.querySelector(`[data-fact="${name}"]`);
+    expect(fact('passkeys.rpId')?.textContent).toContain('id.acme.example');
+    expect(fact('passkeys.rpIdLock')?.textContent).toContain(
+      en.t('admin.sign-in.rp-id-locked', { at: '2026-11-01T12:00:00.000Z' })
+    );
+    expect(fact('totp.algorithm')?.textContent).toContain('SHA1');
+    expect(fact('totp.digits')?.querySelector('[data-fact-value]')?.textContent).toBe('6');
+    for (const name of ['passkeys.rpId', 'totp.period']) {
+      expect(fact(name)?.textContent).toContain(en.t('admin.sign-in-facts.fixed'));
+      expect(fact(name)?.querySelector('a[href^="https://docs.qauth.dev/"]')).not.toBeNull();
+      expect(fact(name)?.querySelector('input, select, textarea')).toBeNull();
+    }
+  });
+});
+
+describe('the password and brute-force screens (#696)', () => {
+  it('refuse a password minimum below 8 before anything is sent', () => {
+    const store = newStore();
+    const posted = stepUpOver(store);
+    const container = mount(<PasswordScreen data={policiesOf(store)} view={VIEW} />);
+    const row = container.querySelector('[data-setting="password.minLength"]');
+    type(row?.querySelector('input') ?? null, '7');
+    expect(row?.textContent).toContain(en.t('admin.realm-settings.integer', { min: 8, max: 64 }));
+    expect(button(en.t('admin.administration.review'))?.disabled).toBe(true);
+    expect(posted).toEqual([]);
+  });
+
+  it('refuse a lockout shorter than the floor, and show the floor and the failure ladder', () => {
+    const store = newStore();
+    const posted = stepUpOver(store);
+    const container = mount(<BruteForceScreen data={policiesOf(store)} view={VIEW} />);
+    const row = container.querySelector('[data-setting="bruteForce.lockoutSeconds"]');
+    type(row?.querySelector('input') ?? null, '59');
+    expect(row?.textContent).toContain(
+      en.t('admin.realm-settings.integer', { min: 60, max: 86_400 })
+    );
+    expect(posted).toEqual([]);
+    expect(container.querySelector('[data-fact="bruteForce.floor"]')?.textContent).toContain(
+      en.t('admin.brute-force.floor-value', { attempts: 100, window: 60, lockout: 60 })
+    );
+    expect(container.querySelector('[data-fact="ladder"]')).not.toBeNull();
+    expect(container.querySelector('[data-fact="botChallenge.provider"]')?.textContent).toContain(
+      en.t('admin.brute-force.provider-unknown')
+    );
+  });
+});
+
+describe('the environment screen (#696)', () => {
+  it('saves a tighter ceiling at once, with no passkey', async () => {
+    const store = newStore();
+    store.seed(REALM_ID, 'posture.maxEnvironmentLaxity', 'development');
+    const posted = stepUpOver(store);
+    const container = mount(<EnvironmentScreen data={policiesOf(store)} view={VIEW} />);
+    select(
+      container.querySelector('[data-setting="posture.maxEnvironmentLaxity"] select'),
+      'staging'
+    );
+    click(button(en.t('admin.administration.review')));
+    await settle();
+    const change = container.querySelector('tr[data-path="posture.maxEnvironmentLaxity"]');
+    expect(change?.getAttribute('data-direction')).toBe('tightening');
+    expect(change?.getAttribute('data-class')).toBe('write');
+    click(button(en.t('ui.diff-before-save.save')));
+    await settle();
+    expect(document.querySelector('[role="dialog"]')).toBeNull();
+    expect(posted.map((body) => body['action'])).toEqual(['preview', 'start']);
+    expect(store.valueOf(REALM_ID, 'posture.maxEnvironmentLaxity')).toBe('staging');
+  });
+});
+
+describe('the self-registration screen (#696)', () => {
+  it('saves a new denied domain, lower-cased, one entry on each line', async () => {
+    const store = newStore();
+    const posted = stepUpOver(store);
+    const container = mount(<SelfRegistrationScreen data={policiesOf(store)} view={VIEW} />);
+    typeLines(
+      container.querySelector('[data-setting="registration.cimd.deniedDomains"] textarea'),
+      'Bad.Example.org\n\n*.worse.example\n'
+    );
+    click(button(en.t('admin.administration.review')));
+    await settle();
+    expect(posted[0]).toMatchObject({
+      action: 'preview',
+      request: {
+        body: {
+          registration: { cimd: { deniedDomains: ['bad.example.org', '*.worse.example'] } },
+        },
+      },
+    });
+    click(button(en.t('ui.diff-before-save.save')));
+    await settle();
+    expect(store.valueOf(REALM_ID, 'registration.cimd.deniedDomains')).toEqual([
+      'bad.example.org',
+      '*.worse.example',
+    ]);
+  });
+
+  it('refuses a scope of the reserved namespace before anything is sent', () => {
+    const store = newStore();
+    const posted = stepUpOver(store);
+    const container = mount(<SelfRegistrationScreen data={policiesOf(store)} view={VIEW} />);
+    const row = container.querySelector(
+      '[data-setting="registration.dynamicRegistrationAllowedScopes"]'
+    );
+    typeLines(row?.querySelector('textarea') ?? null, 'openid\nqauth:admin');
+    expect(row?.textContent).toContain(en.t('admin.realm-settings.lines', { max: 100 }));
+    expect(button(en.t('admin.administration.review'))?.disabled).toBe(true);
+    expect(posted).toEqual([]);
   });
 });

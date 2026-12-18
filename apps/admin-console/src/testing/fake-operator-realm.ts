@@ -336,6 +336,14 @@ export async function createFakeOperatorRealm(
     hosts: [],
     sandboxOf: null,
     sandbox: null,
+    // Read-only facts the sign-in screens show (#696): the RP ID is the
+    // issuer's host, which no passkey has locked yet.
+    passkeyRelyingParty: {
+      domain: realm.issuer === null ? null : new URL(realm.issuer).hostname,
+      lockedAt: null,
+      userVerification: 'required',
+    },
+    botChallenge: { provider: 'pow', hostedName: null },
     policySchemaVersion: '1',
   }));
   /** A realm as the admin API represents it, its policies as they stand. */

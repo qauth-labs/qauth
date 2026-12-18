@@ -234,6 +234,16 @@ function contrast(a: string, b: string): number {
   return ((lighter ?? 0) + 0.05) / ((darker ?? 0) + 0.05);
 }
 
+/** The sign-in methods a realm may allow. */
+const SIGN_IN_METHODS: ReadonlySet<string> = new Set(['password', 'passkey', 'wallet', 'upstream']);
+
+/** A CIMD domain entry, in lower case: a host of two labels or more, or `*.` and one. */
+const DOMAIN =
+  /^(?:\*\.)?(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+(?![0-9]+$)[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
+
+/** A scope dynamic registration may grant: no space, quote or backslash, never `qauth:`. */
+const OPEN_SCOPE = /^(?![qQ][aA][uU][tT][hH]:)[\x21\x23-\x5B\x5D-\x7E]{1,255}$/;
+
 /** A localization override's key. */
 const OVERRIDE_KEY = /^(?:ceremony|account|ui)(?:\.[a-z0-9][a-z0-9-]*){1,8}$/;
 
@@ -263,10 +273,35 @@ function valid(document: Record<string, unknown>, known: ReadonlySet<string>): b
     ['retention.userEventDays', 1, 36_500],
     ['retention.adminEventDays', 90, 36_500],
     ['mail.smtp.port', 1, 65_535, true],
+    // #696: the password minimum, the brute-force floor and the step-up window.
+    ['password.minLength', 8, 64],
+    ['password.minScore', 0, 4],
+    ['bruteForce.maxAttempts', 1, 100],
+    ['bruteForce.windowSeconds', 60, 86_400],
+    ['bruteForce.lockoutSeconds', 60, 86_400],
+    ['botChallenge.difficulty', 1, 32],
+    ['signIn.stepUp.freshSignInSeconds', 0, 3_600],
   ];
   if (!bounds.every(([path, min, max, nullable]) => integer(path, min, max, nullable))) {
     return false;
   }
+  const methods = valueAt(document, 'signIn.methods');
+  if (
+    !Array.isArray(methods) ||
+    methods.length === 0 ||
+    new Set(methods).size !== methods.length ||
+    !methods.every((method) => SIGN_IN_METHODS.has(method as string))
+  ) {
+    return false;
+  }
+  for (const path of ['registration.cimd.trustedDomains', 'registration.cimd.deniedDomains']) {
+    const domains = valueAt(document, path);
+    if (!Array.isArray(domains) || domains.length > 100) return false;
+    if (!domains.every((entry) => typeof entry === 'string' && DOMAIN.test(entry))) return false;
+  }
+  const scopes = valueAt(document, 'registration.dynamicRegistrationAllowedScopes');
+  if (!Array.isArray(scopes) || scopes.length > 100) return false;
+  if (!scopes.every((entry) => typeof entry === 'string' && OPEN_SCOPE.test(entry))) return false;
   for (const mode of ['light', 'dark']) {
     const pair = valueAt(document, `brand.colors.${mode}`);
     if (pair === null) continue;

@@ -16,6 +16,11 @@ export type ConsoleSection =
   | 'admin-roles'
   | 'two-admin'
   | 'settings-login'
+  | 'settings-sign-in'
+  | 'settings-password'
+  | 'settings-brute-force'
+  | 'settings-environment'
+  | 'settings-self-registration'
   | 'settings-sessions'
   | 'settings-email'
   | 'settings-retention'
@@ -44,6 +49,12 @@ const SECTIONS: ReadonlyArray<{
   { id: 'two-admin', path: '/two-admin', operatorOnly: false },
   // The realm's settings (#695): its policies by area, then the security headers, read-only.
   { id: 'settings-login', path: '/settings/login', operatorOnly: false },
+  // The sign-in policy, the environment and self-registration (#696).
+  { id: 'settings-sign-in', path: '/settings/sign-in', operatorOnly: false },
+  { id: 'settings-password', path: '/settings/password', operatorOnly: false },
+  { id: 'settings-brute-force', path: '/settings/brute-force', operatorOnly: false },
+  { id: 'settings-environment', path: '/settings/environment', operatorOnly: false },
+  { id: 'settings-self-registration', path: '/settings/self-registration', operatorOnly: false },
   { id: 'settings-sessions', path: '/settings/sessions', operatorOnly: false },
   { id: 'settings-email', path: '/settings/email', operatorOnly: false },
   { id: 'settings-retention', path: '/settings/retention', operatorOnly: false },
@@ -76,6 +87,16 @@ function sectionName(t: Translator['t'], section: ConsoleSection): string {
       return t('admin.nav.two-admin');
     case 'settings-login':
       return t('admin.nav.settings-login');
+    case 'settings-sign-in':
+      return t('admin.nav.settings-sign-in');
+    case 'settings-password':
+      return t('admin.nav.settings-password');
+    case 'settings-brute-force':
+      return t('admin.nav.settings-brute-force');
+    case 'settings-environment':
+      return t('admin.nav.settings-environment');
+    case 'settings-self-registration':
+      return t('admin.nav.settings-self-registration');
     case 'settings-sessions':
       return t('admin.nav.settings-sessions');
     case 'settings-email':

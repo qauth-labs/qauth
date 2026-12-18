@@ -1963,6 +1963,26 @@
     "message": "Login",
     "description": "A section of the admin console's navigation: the realm's sign-up and verified-account settings (#695)."
   },
+  "admin.nav.settings-sign-in": {
+    "message": "Sign-in methods",
+    "description": "A section of the admin console's navigation: the realm's sign-in methods, MFA policy and step-up window (#696)."
+  },
+  "admin.nav.settings-password": {
+    "message": "Password policy",
+    "description": "A section of the admin console's navigation: the realm's password length, strength and breach list (#696)."
+  },
+  "admin.nav.settings-brute-force": {
+    "message": "Brute force",
+    "description": "A section of the admin console's navigation: the realm's failed sign-in thresholds and bot challenge (#696)."
+  },
+  "admin.nav.settings-environment": {
+    "message": "Environment",
+    "description": "A section of the admin console's navigation: the laxest environment profile a client of the realm may get (#696)."
+  },
+  "admin.nav.settings-self-registration": {
+    "message": "Self-registration",
+    "description": "A section of the admin console's navigation: dynamic client registration and the CIMD policy of the realm (#696)."
+  },
   "admin.nav.settings-sessions": {
     "message": "Sessions and tokens",
     "description": "A section of the admin console's navigation: how long the realm's sessions and tokens last (#695)."
@@ -5498,6 +5518,454 @@
   "admin.login.require-verified-text": {
     "message": "Refuse the password of an account that is not verified yet",
     "description": "Beside the checkbox of the verified-account setting: what ticking it does."
+  },
+  "admin.realm-settings.lines": {
+    "message": "One entry on each line, each in the form shown, at most {max}.",
+    "description": "Under a list setting whose lines are not all valid. {max} is the most entries the list may hold."
+  },
+  "admin.realm-settings.choose-one": {
+    "message": "Choose at least one.",
+    "description": "Under a setting of choices when none is ticked."
+  },
+  "admin.sign-in-facts.fixed": {
+    "message": "Fixed",
+    "description": "The mark beside a value QAuth's code fixes, which no realm setting changes."
+  },
+  "admin.sign-in-facts.body": {
+    "message": "QAuth fixes these values for every realm; they are shown so you know what the server does.",
+    "description": "Under the heading of a section of read-only values on a sign-in settings page."
+  },
+  "admin.sign-in-facts.seconds": {
+    "message": "{seconds} seconds",
+    "description": "A read-only value in seconds. {seconds} is the number."
+  },
+  "admin.sign-in.title": {
+    "message": "Sign-in methods",
+    "description": "The title of the sign-in methods page."
+  },
+  "admin.sign-in.heading": {
+    "message": "Sign-in methods",
+    "description": "The heading of the sign-in methods page."
+  },
+  "admin.sign-in.body": {
+    "message": "How people sign in to {realm}: the methods it allows, whether a second factor is required, and how fresh a sign-in must be for a sensitive request.",
+    "description": "Under the heading of the sign-in methods page. {realm} is the realm's name."
+  },
+  "admin.sign-in.methods-section": {
+    "message": "Methods",
+    "description": "The heading of the section of the sign-in methods page that holds the methods and passkey-first."
+  },
+  "admin.sign-in.methods-body": {
+    "message": "Allowing another method or dropping passkey-first is a security change: after the review, your passkey approves it. Narrowing them saves at once.",
+    "description": "Under the heading of the methods section: what each kind of change needs."
+  },
+  "admin.sign-in.not-enforced": {
+    "message": "The realm stores the methods, passkey-first and the step-up window; the sign-in does not apply them yet. The MFA policy applies from the next sign-in step.",
+    "description": "On the sign-in methods page: which of its settings the server applies today."
+  },
+  "admin.sign-in.methods": {
+    "message": "Allowed methods",
+    "description": "The name of the setting signIn.methods on the sign-in methods page and in its diff."
+  },
+  "admin.sign-in.method.password": {
+    "message": "Password",
+    "description": "A sign-in method the realm may allow: the account's password."
+  },
+  "admin.sign-in.method.passkey": {
+    "message": "Passkey",
+    "description": "A sign-in method the realm may allow: a passkey."
+  },
+  "admin.sign-in.method.wallet": {
+    "message": "Wallet",
+    "description": "A sign-in method the realm may allow: a credential wallet."
+  },
+  "admin.sign-in.method.upstream": {
+    "message": "Upstream provider",
+    "description": "A sign-in method the realm may allow: an external identity provider."
+  },
+  "admin.sign-in.passkey-first": {
+    "message": "Passkey first",
+    "description": "The name of the setting signIn.passkeyFirst on the sign-in methods page and in its diff."
+  },
+  "admin.sign-in.passkey-first-text": {
+    "message": "Ask for a passkey first, with the password beside it",
+    "description": "Beside the checkbox of the passkey-first setting: what ticking it does."
+  },
+  "admin.sign-in.mfa-section": {
+    "message": "Multi-factor authentication",
+    "description": "The heading of the section of the sign-in methods page that holds the MFA policy."
+  },
+  "admin.sign-in.mfa-body": {
+    "message": "Lowering the policy is a security change: the diff shows it as a loosening, then your passkey approves it. Raising it saves at once and applies from the next sign-in step.",
+    "description": "Under the heading of the MFA section: what each kind of change needs."
+  },
+  "admin.sign-in.mfa": {
+    "message": "MFA policy",
+    "description": "The name of the setting signIn.mfa on the sign-in methods page and in its diff."
+  },
+  "admin.sign-in.mfa.off": {
+    "message": "Off",
+    "description": "An MFA policy: no second factor is asked for."
+  },
+  "admin.sign-in.mfa.optional": {
+    "message": "Optional",
+    "description": "An MFA policy: a person may add a second factor."
+  },
+  "admin.sign-in.mfa.required-for-admins": {
+    "message": "Required for admins",
+    "description": "An MFA policy: accounts with an admin role in the realm must prove a second factor."
+  },
+  "admin.sign-in.mfa.required": {
+    "message": "Required",
+    "description": "An MFA policy: every sign-in must prove a second factor."
+  },
+  "admin.sign-in.step-up-section": {
+    "message": "Step-up",
+    "description": "The heading of the section of the sign-in methods page that holds the step-up window."
+  },
+  "admin.sign-in.step-up-body": {
+    "message": "A longer window is a security change; a shorter one saves at once.",
+    "description": "Under the heading of the step-up section: what each kind of change needs."
+  },
+  "admin.sign-in.fresh-sign-in": {
+    "message": "Fresh sign-in window (seconds)",
+    "description": "The name of the setting signIn.stepUp.freshSignInSeconds on the sign-in methods page and in its diff."
+  },
+  "admin.sign-in.passkeys-section": {
+    "message": "Passkeys",
+    "description": "The heading of the read-only passkey values on the sign-in methods page."
+  },
+  "admin.sign-in.rp-id": {
+    "message": "Relying party ID",
+    "description": "The name of the read-only passkey relying party ID (RP ID)."
+  },
+  "admin.sign-in.rp-id-none": {
+    "message": "None yet",
+    "description": "The read-only RP ID when the realm has none to take it from."
+  },
+  "admin.sign-in.rp-id-summary": {
+    "message": "The domain every passkey of the realm is bound to: the one set when the realm was created, or its issuer's host.",
+    "description": "What the read-only RP ID is."
+  },
+  "admin.sign-in.rp-id-lock": {
+    "message": "Relying party ID lock",
+    "description": "The name of the read-only lock state of the passkey RP ID."
+  },
+  "admin.sign-in.rp-id-unlocked": {
+    "message": "Not locked: no passkey is bound yet",
+    "description": "The lock state of the RP ID before any passkey is bound."
+  },
+  "admin.sign-in.rp-id-locked": {
+    "message": "Locked since {at}",
+    "description": "The lock state of the RP ID once a passkey bound it. {at} is the time it was locked."
+  },
+  "admin.sign-in.rp-id-lock-summary": {
+    "message": "The first passkey locks the RP ID: changing it then would make every passkey of the realm stop working.",
+    "description": "What the read-only lock state of the RP ID means."
+  },
+  "admin.sign-in.user-verification": {
+    "message": "User verification",
+    "description": "The name of the read-only passkey user verification requirement."
+  },
+  "admin.sign-in.user-verification-required": {
+    "message": "Required",
+    "description": "The read-only passkey user verification requirement: always required."
+  },
+  "admin.sign-in.user-verification-summary": {
+    "message": "Every passkey ceremony asks the authenticator to verify the person, with a PIN or biometrics.",
+    "description": "What the read-only user verification requirement means."
+  },
+  "admin.sign-in.totp-section": {
+    "message": "Authenticator app",
+    "description": "The heading of the read-only authenticator app (TOTP) values on the sign-in methods page."
+  },
+  "admin.sign-in.totp-algorithm": {
+    "message": "Algorithm",
+    "description": "The name of the read-only TOTP hash algorithm."
+  },
+  "admin.sign-in.totp-algorithm-summary": {
+    "message": "The hash of the codes: SHA-1, the one every authenticator app reads.",
+    "description": "What the read-only TOTP algorithm is."
+  },
+  "admin.sign-in.totp-digits": {
+    "message": "Digits",
+    "description": "The name of the read-only number of digits of a TOTP code."
+  },
+  "admin.sign-in.totp-digits-summary": {
+    "message": "How many digits a code has.",
+    "description": "What the read-only TOTP digit count is."
+  },
+  "admin.sign-in.totp-period": {
+    "message": "Period",
+    "description": "The name of the read-only TOTP time step."
+  },
+  "admin.sign-in.totp-period-summary": {
+    "message": "How long one code is valid; the codes of {steps} step before and after it are taken too, for a clock that drifts.",
+    "description": "What the read-only TOTP period is. {steps} is how many steps either side are taken."
+  },
+  "admin.password.title": {
+    "message": "Password policy",
+    "description": "The title of the password policy page."
+  },
+  "admin.password.heading": {
+    "message": "Password policy",
+    "description": "The heading of the password policy page."
+  },
+  "admin.password.body": {
+    "message": "What a new password in {realm} must be: how long, how strong, and whether it may be on a breach list.",
+    "description": "Under the heading of the password policy page. {realm} is the realm's name."
+  },
+  "admin.password.section": {
+    "message": "New passwords",
+    "description": "The heading of the section of the password policy page that holds its settings."
+  },
+  "admin.password.section-body": {
+    "message": "Lowering a value or switching the breach list off is a security change: after the review, your passkey approves it. Raising them saves at once.",
+    "description": "Under the heading of the password section: what each kind of change needs."
+  },
+  "admin.password.no-composition": {
+    "message": "No composition rules: a password never has to mix upper case, digits or symbols, as NIST SP 800-63B-4 advises.",
+    "description": "On the password policy page: why there is no composition setting."
+  },
+  "admin.password.no-expiry": {
+    "message": "No expiry: a password is changed when there is a reason to, never on a schedule.",
+    "description": "On the password policy page: why there is no expiry setting."
+  },
+  "admin.password.min-length": {
+    "message": "Minimum length",
+    "description": "The name of the setting password.minLength on the password policy page and in its diff."
+  },
+  "admin.password.min-score": {
+    "message": "Minimum strength score",
+    "description": "The name of the setting password.minScore on the password policy page and in its diff."
+  },
+  "admin.password.breach-list": {
+    "message": "Breach list",
+    "description": "The name of the setting password.breachListSource on the password policy page and in its diff."
+  },
+  "admin.password.breach-list.off": {
+    "message": "Off",
+    "description": "A breach list source: no check."
+  },
+  "admin.password.breach-list.local": {
+    "message": "Local list",
+    "description": "A breach list source: a list the operator supplies."
+  },
+  "admin.password.breach-list.k-anonymity": {
+    "message": "k-anonymity lookup",
+    "description": "A breach list source: a range lookup that sends only the first five characters of the password's hash."
+  },
+  "admin.brute-force.title": {
+    "message": "Brute-force protection",
+    "description": "The title of the brute-force page."
+  },
+  "admin.brute-force.heading": {
+    "message": "Brute-force protection",
+    "description": "The heading of the brute-force page."
+  },
+  "admin.brute-force.body": {
+    "message": "How {realm} slows repeated failed sign-ins, and when it asks for the bot challenge.",
+    "description": "Under the heading of the brute-force page. {realm} is the realm's name."
+  },
+  "admin.brute-force.section": {
+    "message": "Failed sign-ins",
+    "description": "The heading of the section of the brute-force page that holds the thresholds."
+  },
+  "admin.brute-force.section-body": {
+    "message": "A threshold past the floor is refused. Raising the attempts or shortening the window or the lockout is a security change: after the review, your passkey approves it. The other way saves at once.",
+    "description": "Under the heading of the failed sign-ins section: the floor and what each kind of change needs."
+  },
+  "admin.brute-force.enabled": {
+    "message": "Lockout",
+    "description": "The name of the setting bruteForce.enabled on the brute-force page and in its diff."
+  },
+  "admin.brute-force.enabled-text": {
+    "message": "Refuse an identifier for a while after repeated failed sign-ins",
+    "description": "Beside the checkbox of the lockout setting: what ticking it does."
+  },
+  "admin.brute-force.max-attempts": {
+    "message": "Attempts",
+    "description": "The name of the setting bruteForce.maxAttempts on the brute-force page and in its diff."
+  },
+  "admin.brute-force.window": {
+    "message": "Window (seconds)",
+    "description": "The name of the setting bruteForce.windowSeconds on the brute-force page and in its diff."
+  },
+  "admin.brute-force.lockout": {
+    "message": "Lockout (seconds)",
+    "description": "The name of the setting bruteForce.lockoutSeconds on the brute-force page and in its diff."
+  },
+  "admin.brute-force.challenge-section": {
+    "message": "Bot challenge",
+    "description": "The heading of the section of the brute-force page that holds the bot challenge."
+  },
+  "admin.brute-force.challenge-body": {
+    "message": "Dropping the challenge at sign-up or lowering its difficulty is a security change; the other way saves at once.",
+    "description": "Under the heading of the bot challenge section: what each kind of change needs."
+  },
+  "admin.brute-force.challenge-at-sign-up": {
+    "message": "Challenge at sign-up",
+    "description": "The name of the setting botChallenge.requiredAtSignUp on the brute-force page and in its diff."
+  },
+  "admin.brute-force.challenge-at-sign-up-text": {
+    "message": "Every registration passes the bot challenge first",
+    "description": "Beside the checkbox of the sign-up challenge setting: what ticking it does."
+  },
+  "admin.brute-force.difficulty": {
+    "message": "Difficulty",
+    "description": "The name of the setting botChallenge.difficulty on the brute-force page and in its diff."
+  },
+  "admin.brute-force.provider": {
+    "message": "Provider",
+    "description": "The name of the read-only bot challenge provider of the deployment."
+  },
+  "admin.brute-force.provider-pow": {
+    "message": "Built-in proof of work",
+    "description": "The bot challenge provider: the proof of work QAuth serves itself."
+  },
+  "admin.brute-force.provider-hosted": {
+    "message": "Hosted: {name}",
+    "description": "The bot challenge provider: a hosted service. {name} is the name it goes by."
+  },
+  "admin.brute-force.provider-unknown": {
+    "message": "Not known",
+    "description": "The bot challenge provider when the admin API did not say."
+  },
+  "admin.brute-force.provider-summary": {
+    "message": "The deployment chooses the provider (BOT_CHALLENGE_PROVIDER) for every realm; the realm chooses when it is asked.",
+    "description": "What the read-only bot challenge provider is."
+  },
+  "admin.brute-force.fixed-section": {
+    "message": "Floor and failure ladder",
+    "description": "The heading of the read-only brute-force values on the brute-force page."
+  },
+  "admin.brute-force.floor": {
+    "message": "Floor",
+    "description": "The name of the read-only bounds of the brute-force thresholds."
+  },
+  "admin.brute-force.floor-value": {
+    "message": "At most {attempts} attempts; a window and a lockout of at least {window} and {lockout} seconds",
+    "description": "The read-only brute-force floor. {attempts}, {window} and {lockout} are its numbers."
+  },
+  "admin.brute-force.floor-summary": {
+    "message": "No realm allows more attempts or a shorter window or lockout than this, as NIST SP 800-63B-4 asks.",
+    "description": "What the read-only brute-force floor is."
+  },
+  "admin.brute-force.ladder": {
+    "message": "Failure ladder",
+    "description": "The name of the read-only password failure ladder."
+  },
+  "admin.brute-force.ladder-value": {
+    "message": "{free} free failures, then a wait of {first} second that doubles up to {longest} minutes",
+    "description": "The read-only failure ladder. {free}, {first} and {longest} are its numbers."
+  },
+  "admin.brute-force.ladder-summary": {
+    "message": "Every account is slowed this way, whatever the realm sets, and never locked for good; after {ceiling} failures in a row each attempt passes the bot challenge first.",
+    "description": "What the read-only failure ladder does. {ceiling} is the failures after which the bot challenge comes first."
+  },
+  "admin.environment.title": {
+    "message": "Environment posture",
+    "description": "The title of the environment posture page."
+  },
+  "admin.environment.heading": {
+    "message": "Environment posture",
+    "description": "The heading of the environment posture page."
+  },
+  "admin.environment.body": {
+    "message": "The laxest environment profile a client of {realm} may get; a client set to a laxer one gets this one.",
+    "description": "Under the heading of the environment posture page. {realm} is the realm's name."
+  },
+  "admin.environment.section": {
+    "message": "Environment ceiling",
+    "description": "The heading of the section of the environment posture page."
+  },
+  "admin.environment.section-body": {
+    "message": "Tightening the ceiling saves at once. Loosening it is a security operation: the diff, then your passkey, and a second admin where the realm's two-admin rule asks for one.",
+    "description": "Under the heading of the environment ceiling section: what each kind of change needs."
+  },
+  "admin.environment.ceiling": {
+    "message": "Environment ceiling",
+    "description": "The name of the setting posture.maxEnvironmentLaxity on the environment posture page and in its diff."
+  },
+  "admin.environment.production": {
+    "message": "Production",
+    "description": "An environment profile: the strictest."
+  },
+  "admin.environment.staging": {
+    "message": "Staging",
+    "description": "An environment profile: laxer than production."
+  },
+  "admin.environment.development": {
+    "message": "Development",
+    "description": "An environment profile: the laxest."
+  },
+  "admin.self-registration.title": {
+    "message": "Self-registration",
+    "description": "The title of the self-registration page."
+  },
+  "admin.self-registration.heading": {
+    "message": "Self-registration",
+    "description": "The heading of the self-registration page."
+  },
+  "admin.self-registration.body": {
+    "message": "How a client may come to {realm} without an admin: by registering itself, or by a URL as its client ID. These values are saved on the realm, not in the deployment's environment.",
+    "description": "Under the heading of the self-registration page. {realm} is the realm's name."
+  },
+  "admin.self-registration.dcr-section": {
+    "message": "Dynamic client registration",
+    "description": "The heading of the section of the self-registration page that holds dynamic registration."
+  },
+  "admin.self-registration.dcr-body": {
+    "message": "Switching it on or widening the scopes is a security change: after the review, your passkey approves it. The other way saves at once.",
+    "description": "Under the heading of the dynamic registration section: what each kind of change needs."
+  },
+  "admin.self-registration.enabled": {
+    "message": "Dynamic registration",
+    "description": "The name of the setting registration.dynamicRegistrationEnabled on the self-registration page and in its diff."
+  },
+  "admin.self-registration.enabled-text": {
+    "message": "Clients may register themselves at /oauth/register",
+    "description": "Beside the checkbox of the dynamic registration setting: what ticking it does."
+  },
+  "admin.self-registration.scopes": {
+    "message": "Scope ceiling",
+    "description": "The name of the setting registration.dynamicRegistrationAllowedScopes on the self-registration page and in its diff: one scope on each line."
+  },
+  "admin.self-registration.cimd-section": {
+    "message": "Client ID metadata documents",
+    "description": "The heading of the section of the self-registration page that holds the CIMD policy."
+  },
+  "admin.self-registration.cimd-body": {
+    "message": "One domain on each line; *.example.com covers every subdomain of example.com but not example.com itself. A denied domain is refused whatever the trust policy says.",
+    "description": "Under the heading of the CIMD section: how to write the lists."
+  },
+  "admin.self-registration.cimd-enabled": {
+    "message": "URL client IDs",
+    "description": "The name of the setting registration.cimd.enabled on the self-registration page and in its diff."
+  },
+  "admin.self-registration.cimd-enabled-text": {
+    "message": "Accept an HTTPS URL as a client ID",
+    "description": "Beside the checkbox of the CIMD setting: what ticking it does."
+  },
+  "admin.self-registration.trust-policy": {
+    "message": "Trust policy",
+    "description": "The name of the setting registration.cimd.trustPolicy on the self-registration page and in its diff."
+  },
+  "admin.self-registration.trust-policy.any": {
+    "message": "Any HTTPS host",
+    "description": "A CIMD trust policy: every HTTPS host."
+  },
+  "admin.self-registration.trust-policy.allowlist": {
+    "message": "Only the allowed domains",
+    "description": "A CIMD trust policy: only the hosts of the allow list."
+  },
+  "admin.self-registration.trusted-domains": {
+    "message": "Allowed domains",
+    "description": "The name of the setting registration.cimd.trustedDomains on the self-registration page and in its diff."
+  },
+  "admin.self-registration.denied-domains": {
+    "message": "Denied domains",
+    "description": "The name of the setting registration.cimd.deniedDomains on the self-registration page and in its diff."
   },
   "admin.sessions.title": {
     "message": "Sessions and tokens",
