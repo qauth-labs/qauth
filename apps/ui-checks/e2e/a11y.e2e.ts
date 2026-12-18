@@ -818,7 +818,8 @@ test('admin-console, the sign-in policy screens’ reviews, dialog and errors', 
     [
       CONSOLE_SIGN_IN as Target,
       async (loaded) => {
-        const methods = loaded.getByRole('group', { name: 'Allowed methods', exact: true });
+        // The setting's row: its label names both the row and the fieldset in it.
+        const methods = loaded.locator('[data-setting="signIn.methods"]');
         for (const name of ['Password', 'Passkey', 'Wallet', 'Upstream provider']) {
           await methods.getByRole('checkbox', { name, exact: true }).uncheck();
         }
