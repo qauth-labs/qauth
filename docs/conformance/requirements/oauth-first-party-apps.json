@@ -70,7 +70,7 @@
       "section": "5.2.2.1.1",
       "level": "MUST NOT",
       "quote": "If the client does not include a PKCE code_challenge in the initial authorization challenge request, the authorization server MUST NOT return a request_uri in the redirect_to_web error response, as that would effectively be the same as a PAR request without PKCE.",
-      "applies": "POST /oauth/authorize-challenge: a `redirect_to_web` answer is exactly `{ error, iss }` and never carries a `request_uri`, with or without PKCE; a pushed `request_uri` is deferred to ADR-017 F5. The citing tests assert the exact body (their requests carry PKCE; the body does not depend on it).",
+      "applies": "POST /oauth/authorize-challenge: a `redirect_to_web` answer is exactly `{ error, iss }` and never carries a `request_uri`, with or without PKCE; a pushed `request_uri` is deferred to ADR-017 F5. The citing tests assert the exact body, one of them for a round 0 without PKCE from a client whose operator waived it.",
       "status": "covered",
       "evidenceMatch": "to a browser"
     },

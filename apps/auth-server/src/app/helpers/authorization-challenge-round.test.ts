@@ -191,11 +191,12 @@ function round(
   fastify: FastifyInstance,
   engines: InteractionEngines,
   body: Record<string, string>,
-  taken: AuthSessionState | null = null
+  taken: AuthSessionState | null = null,
+  client: ChallengeClient = CLIENT
 ): Promise<ChallengeRoundAnswer> {
   return createChallengeRounds(fastify, { engines }).run(request, {
     realm: REALM,
-    client: CLIENT,
+    client,
     body,
     endUserIp: END_USER_IP,
     peerIp: '198.51.100.7',
@@ -440,6 +441,33 @@ describe('redirect_to_web (ADR-017 Decision 4)', () => {
       expect(memory.strings.size).toBe(0);
     }
   );
+
+  it('sends a round without PKCE to a browser with no request_uri, for a client whose operator waived PKCE (FiPA draft-04 §5.2.2.1.1)', async () => {
+    const fastify = stub();
+    const { engines } = fakeEngines(() => stepResult(offer('password')));
+    const waived = {
+      ...CLIENT,
+      firstPartyPolicy: { flows: ['login', 'register', 'reset'], pkce_required: false },
+    } as ChallengeClient;
+    const body = Object.fromEntries(
+      Object.entries({
+        ...ROUND_0,
+        code_challenge: undefined,
+        code_challenge_method: undefined,
+        interaction_types_supported: undefined,
+      }).filter(([, value]) => value !== undefined)
+    ) as Record<string, string>;
+
+    const answer = await round(fastify, engines, body, null, waived);
+
+    expect(answer).toEqual({
+      status: 403,
+      body: { error: 'redirect_to_web', iss: ISSUER },
+      step: 'initial',
+      outcome: 'redirect_to_web',
+    });
+    expect(memory.strings.size).toBe(0);
+  });
 
   it('sends a step the client did not list to a browser', async () => {
     const fastify = stub();

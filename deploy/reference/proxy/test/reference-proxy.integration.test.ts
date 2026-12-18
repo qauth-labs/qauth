@@ -675,6 +675,9 @@ describe('the reference proxy (#482)', () => {
 
         expect(response.status).toBe(Number(status));
         expect(headerValues(response, 'content-type')).toEqual(['application/json']);
+        // The stub's own Cache-Control, as it sent it: the proxy neither
+        // replaces nor adds one on this path.
+        expect(headerValues(response, 'cache-control')).toEqual(['public, max-age=3600']);
         expect(echoOf(response)).toMatchObject({
           upstream: 'auth-server',
           method: 'POST',
