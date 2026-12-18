@@ -16,8 +16,9 @@ import { DEFAULT_VCT } from '../testing/mock-wallet';
  * The experimental-feature boot warning against a booted server (#476,
  * ADR-018 §5): a deployment that runs wallet sign-in under the
  * `oid4vp-1.0-base` verifier profile logs one `warn` line naming the item,
- * saying it may change in a minor release, and linking its docs section. A
- * deployment that does not, logs none.
+ * saying it may change in a minor release, and linking its docs section; so
+ * does one that turns the authorization challenge endpoint on (#666). A
+ * deployment that does neither, logs none.
  *
  * The unit tests (`config/experimental-features.test.ts`) check the line
  * itself; this suite checks that a real boot, with Postgres and Redis behind
@@ -94,6 +95,22 @@ describe('the experimental-feature boot warning (real containers)', () => {
         experimentalFeature: 'oid4vp-1.0-base',
         docs: DOCS_LINK,
         msg: `Experimental feature oid4vp-1.0-base is on. It may change in a minor release, without a deprecation window. See ${DOCS_LINK}`,
+      }),
+    ]);
+  });
+
+  // An acceptance criterion of #666: the first-party login switch boots, and
+  // says it is experimental.
+  it('boots with FIRST_PARTY_LOGIN_ENABLED=true and warns once that the authorization challenge endpoint is experimental', async () => {
+    const docs = 'https://docs.qauth.dev/reference/experimental-features/#fipa-challenge-endpoint';
+    const log = await bootLog({ FIRST_PARTY_LOGIN_ENABLED: 'true' });
+
+    expect(experimentalLines(log)).toEqual([
+      expect.objectContaining({
+        level: PINO_WARN_LEVEL,
+        experimentalFeature: 'fipa-challenge-endpoint',
+        docs,
+        msg: `Experimental feature fipa-challenge-endpoint is on. It may change in a minor release, without a deprecation window. See ${docs}`,
       }),
     ]);
   });

@@ -1,3 +1,6 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+
 import {
   PQC_PARALLEL_HYBRID_ID_V1_RC_0,
   PQC_VERSIONS_METADATA_MEMBER,
@@ -766,5 +769,34 @@ describe('the discovery documents, as a snapshot', () => {
     await expect(`${JSON.stringify(documents, null, 2)}\n`).toMatchFileSnapshot(
       './__snapshots__/discovery-documents.json'
     );
+  });
+
+  // #666: the first-party login switch changes discovery by its one member.
+  // With it off, the documents are the snapshot above; with it on, they are
+  // the snapshot plus `authorization_challenge_endpoint` and nothing else.
+  it('are the committed snapshot plus authorization_challenge_endpoint alone while the first-party login switch is on (FiPA draft-04 §8)', () => {
+    const snapshot = JSON.parse(
+      readFileSync(resolve(__dirname, '__snapshots__/discovery-documents.json'), 'utf8')
+    ) as Record<'oauth-authorization-server' | 'openid-configuration', Record<string, unknown>>;
+    const fipa = EXPERIMENTAL_ITEMS.find((item) => item.id === 'fipa-challenge-endpoint');
+    if (fipa === undefined) throw new Error('fipa-challenge-endpoint is not in the registry');
+
+    const on = {
+      'oauth-authorization-server': buildAuthorizationServerMetadata({
+        issuer: ISSUER,
+        experimentalItems: [fipa],
+      }),
+      'openid-configuration': buildOpenIdConfiguration({
+        issuer: ISSUER,
+        experimentalItems: [fipa],
+      }),
+    };
+
+    for (const name of ['oauth-authorization-server', 'openid-configuration'] as const) {
+      expect(on[name]).toEqual({
+        ...snapshot[name],
+        authorization_challenge_endpoint: `${ISSUER}/oauth/authorize-challenge`,
+      });
+    }
   });
 });
