@@ -66,7 +66,7 @@ async function secondFactorRequired(
   realmId: string,
   userId: string
 ): Promise<boolean> {
-  // As the engines read it: the test support's reader, or none required.
+  // As the engines read it: the realm's `signIn.mfa` (#696), or a suite's reader.
   const policy = await (fastify.signInMfaPolicy ?? NO_SECOND_FACTOR_POLICY).read({
     realmId,
     clientId: ACCOUNT_PAGES_ENGINE_CLIENT_ID,

@@ -42,6 +42,7 @@ const CIMD: { -readonly [K in keyof CimdPolicy]: CimdPolicy[K] } = {
   enabled: true,
   trustPolicy: 'accept-any-https',
   trustedDomains: [],
+  deniedDomains: [],
 };
 const TOKEN_ENDPOINT = `${ISSUER}/oauth/token`;
 const CLIENT_ID = 'pkjwt-client';

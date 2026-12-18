@@ -1284,6 +1284,7 @@ describeModes('GET /oauth/authorize — CIMD (Client ID Metadata Documents)', ()
         enabled: false,
         trustPolicy: 'accept-any-https',
         trustedDomains: [],
+        deniedDomains: [],
       });
       await authorizeRoute(fastify);
       const { reply } = createReply();

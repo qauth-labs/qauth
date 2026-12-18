@@ -64,6 +64,14 @@ export interface DiscoveryMetadataInput {
    */
   clientIdMetadataDocumentSupported?: boolean;
   /**
+   * Whether the realm takes dynamic client registrations (RFC 7591) at
+   * `/oauth/register`: `registration.dynamicRegistrationEnabled` (#696).
+   * While it does not, `registration_endpoint` is left out (RFC 8414 §2: it
+   * is OPTIONAL), as the endpoint refuses every registration. Defaults to
+   * true here, as the policy does.
+   */
+  dynamicRegistrationEnabled?: boolean;
+  /**
    * `id_token_signing_alg_values_supported` to advertise (OIDC Discovery 1.0 /
    * RFC 8414). Defaults to {@link DEFAULT_ID_TOKEN_SIGNING_ALG_VALUES} (`EdDSA`).
    * The route passes the plugin's live value: `['RS256','EdDSA']` when an RS256
@@ -258,9 +266,10 @@ export function buildAuthorizationServerMetadata(
     // the device grant was given starts the grant at.
     device_authorization_endpoint: `${base}/oauth/device_authorization`,
     userinfo_endpoint: resolveUserinfoEndpoint(input.issuer),
-    // DCR (#149) lives on a sibling branch; advertise the URL so discovery
-    // stays stable and clients can retry once the endpoint ships.
-    registration_endpoint: `${base}/oauth/register`,
+    // DCR (#149), while the realm takes registrations (#696).
+    ...(input.dynamicRegistrationEnabled === false
+      ? {}
+      : { registration_endpoint: `${base}/oauth/register` }),
     jwks_uri: `${base}/.well-known/jwks.json`,
 
     response_types_supported: ['code'],

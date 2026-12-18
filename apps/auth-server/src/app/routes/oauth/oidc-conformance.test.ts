@@ -129,7 +129,12 @@ async function buildApp(options: BuildAppOptions = {}): Promise<TestServer> {
       {},
       {
         registration: {
-          cimd: { enabled: false, trustPolicy: 'accept-any-https', trustedDomains: [] },
+          cimd: {
+            enabled: false,
+            trustPolicy: 'accept-any-https',
+            trustedDomains: [],
+            deniedDomains: [],
+          },
         },
       }
     ) as never

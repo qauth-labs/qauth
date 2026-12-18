@@ -53,6 +53,7 @@ export {
   type LadderPolicy,
   type MailPassBinding,
   type MailPassFlow,
+  type MfaPolicy,
   type MfaPolicyReader,
   type NewPasswordCheck,
   type NewPasswordPorts,

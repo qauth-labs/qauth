@@ -43,6 +43,23 @@ describe('buildAuthorizationServerMetadata', () => {
     expect(meta['registration_endpoint']).toBe(`${ISSUER}/oauth/register`);
   });
 
+  it('leaves the registration endpoint out while the realm takes no dynamic registrations (#696)', () => {
+    for (const meta of [
+      buildAuthorizationServerMetadata({ issuer: ISSUER, dynamicRegistrationEnabled: false }),
+      buildOpenIdConfiguration({ issuer: ISSUER, dynamicRegistrationEnabled: false }),
+    ]) {
+      expect(meta).not.toHaveProperty('registration_endpoint');
+      // The rest of the document is unchanged.
+      expect(meta['token_endpoint']).toBe(`${ISSUER}/oauth/token`);
+    }
+    for (const meta of [
+      buildAuthorizationServerMetadata({ issuer: ISSUER, dynamicRegistrationEnabled: true }),
+      buildOpenIdConfiguration({ issuer: ISSUER }),
+    ]) {
+      expect(meta['registration_endpoint']).toBe(`${ISSUER}/oauth/register`);
+    }
+  });
+
   it('lists the device authorization endpoint and the device grant (RFC 8628 §4, #659)', () => {
     for (const meta of [
       buildAuthorizationServerMetadata({ issuer: ISSUER }),

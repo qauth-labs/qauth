@@ -33,10 +33,7 @@ import {
   seedKeysSetIn,
 } from '@qauth-labs/fastify-plugin-realm-policy';
 import { sessionServicePlugin } from '@qauth-labs/fastify-plugin-sessions';
-import {
-  type MfaPolicyReader,
-  NO_SECOND_FACTOR_POLICY,
-} from '@qauth-labs/fastify-plugin-sign-in-engine';
+import { type MfaPolicyReader } from '@qauth-labs/fastify-plugin-sign-in-engine';
 import {
   createRepositoryPublishedKeyReader,
   type KidDenylist,
@@ -92,6 +89,7 @@ import { logPkceWaivingClients } from './helpers/pkce-waiver-warning';
 import { keepPqcSignature } from './helpers/pqc-signature-store';
 import type { RealmHostLookup } from './helpers/realm-host-cache';
 import { logRefusedMailTransports } from './helpers/realm-mail-transport';
+import { realmMfaPolicyReader } from './helpers/mfa-policy';
 import { POLICIES_READ_FROM_REALM_ROW } from './helpers/realm-policy-readers';
 import {
   realmMailSource,
@@ -317,10 +315,10 @@ export interface AppOptions {
    */
   authMethodPlugins?: AuthMethodPluginTestSupport;
   /**
-   * TEST SUPPORT — the MFA policy the sign-in engines read (#653) while no
-   * policy is stored (Foundations, the admin console), for a suite that signs
-   * in under a required second factor. Refused unless NODE_ENV is `test`;
-   * `main.ts` never sets it.
+   * TEST SUPPORT — the MFA policy the sign-in engines read (#653) in place of
+   * the realm's `signIn.mfa` (#696), for a suite that sets a client's policy,
+   * which no client stores yet. Refused unless NODE_ENV is `test`; `main.ts`
+   * never sets it.
    */
   mfaPolicy?: MfaPolicyReader;
   /**
@@ -351,8 +349,8 @@ declare module 'fastify' {
     approvalFactor: ApprovalFactor | null;
     /**
      * The MFA policy the sign-in engines read on every round (#653; ADR-017
-     * Decision 4): none required until its storage exists, or the test
-     * switch. Absent on a test's bare instance, which reads none required.
+     * Decision 4): the realm's `signIn.mfa` (#696), or the test switch.
+     * Absent on a test's bare instance, which reads none required.
      */
     signInMfaPolicy?: MfaPolicyReader;
     /**
@@ -1302,12 +1300,15 @@ export async function app(fastify: FastifyInstance, opts: AppOptions) {
   // engines when they are built.
   fastify.decorate('passkeySignIn', env.WEBAUTHN_ENABLED);
 
-  // The MFA policy (#653): none stored yet, so none required, but for a suite
-  // that asks. Read by the sign-in engines on every round.
+  // The MFA policy (#653): the realm's `signIn.mfa` (#696), read from the
+  // realm row on every round by the sign-in engines, or a suite's reader.
   if (mfaPolicyTestSupport !== undefined && env.NODE_ENV !== 'test') {
     throw new Error('the mfaPolicy option is test support: refused unless NODE_ENV is test');
   }
-  fastify.decorate('signInMfaPolicy', mfaPolicyTestSupport ?? NO_SECOND_FACTOR_POLICY);
+  fastify.decorate(
+    'signInMfaPolicy',
+    mfaPolicyTestSupport ?? realmMfaPolicyReader({ policyStore: fastify.policyStore })
+  );
 
   // The approval page's factor (#617): the passkey factor (#623) while
   // passkeys are on, none while they are off, and the test factor of a suite

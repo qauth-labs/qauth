@@ -29,6 +29,13 @@ export const POLICIES_READ_FROM_REALM_ROW: ReadonlySet<string> = new Set([
   'registration.cimd.enabled',
   'registration.cimd.trustPolicy',
   'registration.cimd.trustedDomains',
+  // The CIMD denylist (`enforceTrustPolicy`, #696), which no environment key
+  // seeds: hosts a URL `client_id` may never name, whatever the policy.
+  'registration.cimd.deniedDomains',
+  // `/oauth/register` and discovery (`dynamicRegistrationEnabledOf`, #696),
+  // which no environment key seeds: whether the realm takes dynamic client
+  // registrations at all.
+  'registration.dynamicRegistrationEnabled',
   // `resolveEnvironmentPolicy` (ADR-008): the realm's environment ceiling.
   'posture.maxEnvironmentLaxity',
   // The token endpoint and the legacy `/auth/login` (`tokenLifetimesOf`,
@@ -74,6 +81,10 @@ export const POLICIES_READ_FROM_REALM_ROW: ReadonlySet<string> = new Set([
   // `helpers/passkey-sign-in.ts`, #1083), read on the round that would make
   // it.
   'passkeys.offerAfterSignIn',
+  // The MFA policy (`realmMfaPolicyReader` in `helpers/mfa-policy.ts`,
+  // #696), which no environment key seeds: read by the sign-in engines on
+  // every round, and by a credential removal.
+  'signIn.mfa',
   // The window of a factor bound after a password-only sign-in
   // (`newFactorWindowOf` in `helpers/new-factors.ts`, #1064), read at the
   // binding.
