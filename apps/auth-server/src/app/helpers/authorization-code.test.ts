@@ -510,6 +510,92 @@ describe('mintAuthorizationCode (ADR-017 Decision 10)', () => {
     });
   });
 
+  it('writes an app sign-in’s logout-only session with the sign-in the code carries (#665)', async () => {
+    const { fastify, create, recordClient, tx } = stub();
+    const sessionCreate = vi.fn(async (row: Record<string, unknown>) => ({
+      ...row,
+      id: 'app-sign-in-sid',
+    }));
+    (fastify.repositories.sessions as unknown as { create: typeof sessionCreate }).create =
+      sessionCreate;
+
+    const minted = await mintAuthorizationCode(fastify, {
+      ...CHALLENGE_GRANT,
+      upstream: 'oidc_corp',
+      consentBasis: 'administrative',
+      sessionExpiresAt: 1_700_086_400_000,
+      session: {
+        realmId: 'realm-1',
+        logoutOnly: 'app_sign_in',
+        expiresAt: 1_700_086_400_000,
+        ipAddress: '192.0.2.7',
+        userAgent: null,
+        recoveryCodeUsed: true,
+        newCredentialIds: ['cred-new-1'],
+      },
+    });
+
+    expect(minted).toEqual({ code: expect.any(String) });
+    expect(sessionCreate).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({
+        realmId: 'realm-1',
+        userId: 'user-1',
+        kind: 'app_sign_in',
+        // The code's sign-in, so the session's `auth_time` is its family's.
+        authTime: 1_700_000_000_000,
+        amr: ['pwd'],
+        upstream: 'oidc_corp',
+        recoveryCodeUsed: true,
+        newCredentialIds: ['cred-new-1'],
+        assuranceLevel: null,
+        ipAddress: '192.0.2.7',
+        userAgent: null,
+        expiresAt: 1_700_086_400_000,
+      }),
+      tx
+    );
+    expect(recordClient).toHaveBeenCalledExactlyOnceWith(
+      'realm-1',
+      'app-sign-in-sid',
+      'client-row-1',
+      tx
+    );
+    expect(create.mock.calls[0][0]).toMatchObject({
+      sessionId: 'app-sign-in-sid',
+      authTime: 1_700_000_000_000,
+      amr: ['pwd'],
+      upstream: 'oidc_corp',
+      sessionExpiresAt: 1_700_086_400_000,
+    });
+  });
+
+  it('refuses to write an app sign-in’s session for a code that records no sign-in, and writes nothing (#665)', async () => {
+    const { fastify, create, recordClient } = stub();
+    const sessionCreate = vi.fn();
+    (fastify.repositories.sessions as unknown as { create: typeof sessionCreate }).create =
+      sessionCreate;
+
+    await expect(
+      mintAuthorizationCode(fastify, {
+        ...CHALLENGE_GRANT,
+        authTime: null,
+        amr: null,
+        session: {
+          realmId: 'realm-1',
+          logoutOnly: 'app_sign_in',
+          expiresAt: 1_700_086_400_000,
+          ipAddress: null,
+          userAgent: null,
+          recoveryCodeUsed: false,
+          newCredentialIds: [],
+        },
+      })
+    ).rejects.toThrow('an app sign-in session is written only for a code that records a sign-in');
+    expect(sessionCreate).not.toHaveBeenCalled();
+    expect(recordClient).not.toHaveBeenCalled();
+    expect(create).not.toHaveBeenCalled();
+  });
+
   it('records no client for a code with no session (the Bearer path, #549)', async () => {
     const { fastify, create, recordClient } = stub();
 

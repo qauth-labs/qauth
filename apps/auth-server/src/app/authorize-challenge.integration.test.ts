@@ -54,7 +54,9 @@ import { createServerDigests } from './helpers/password-attempts';
  *   lives on; a used handle replayed by its own client ends the live
  *   transaction, audited as a replay.
  * - The rounds (#665, ADR-017 Decisions 3, 4 and 8): an eager password is a
- *   code in one call; the first 403 is the same, in body and time, for an
+ *   code in one call; a sign-in's code names a logout-only session of kind
+ *   `app_sign_in`, whose refresh family refreshes until the app's
+ *   RP-initiated logout with its ID token ends both; the first 403 is the same, in body and time, for an
  *   account, an unknown address and a disabled account; a wrong password is
  *   the same step with `invalid_credentials` and a new handle; a client that
  *   lists no step, a dangerous scope, `prompt=consent` and a reset under
@@ -812,6 +814,109 @@ describe('the authorization challenge endpoint (#646, real containers)', () => {
         expect(tokens.statusCode, tokens.body).toBe(200);
         const access = decodeJwtClaims((tokens.json() as { access_token: string }).access_token);
         expect(access).toMatchObject({ sub: userId, amr: ['pwd'] });
+      });
+
+      it("binds a sign-in's refresh family to an app sign-in session, which refreshes until the app's logout ends both (#665)", async () => {
+        const userId = await registerPasswordAccount(server(), ACCOUNT_EMAIL);
+        const pkce = pkcePair();
+        const response = await post(
+          ROUTE,
+          await roundZero(
+            {
+              interaction_types_supported: LISTING,
+              login_hint: ACCOUNT_EMAIL,
+              qauth_interaction_type: PASSWORD,
+              password: E2E_PASSWORD,
+            },
+            pkce.challenge
+          )
+        );
+        expect(response.statusCode, response.body).toBe(200);
+
+        const exchanged = await exchange(
+          String((response.json() as Record<string, unknown>)['authorization_code']),
+          pkce.verifier
+        );
+        expect(exchanged.statusCode, exchanged.body).toBe(200);
+        const tokens = exchanged.json() as { id_token: string; refresh_token?: string };
+        // The administrative consent's family (#958), on the session the mint wrote.
+        expect(tokens.refresh_token).toEqual(expect.any(String));
+        const id = decodeJwtClaims(tokens.id_token);
+        expect(id).toMatchObject({ sub: userId, amr: ['pwd'], sid: expect.any(String) });
+        const sid = String(id['sid']);
+
+        // A logout-only session of the sign-in: its methods and time, the end
+        // user's address, the client recorded on it, the family linked to it.
+        const { rows: sessionRows } = await server().dbPool.query<{
+          kind: string;
+          user_id: string;
+          amr: unknown;
+          auth_time: string;
+          ip_address: string | null;
+          user_agent: string | null;
+          revoked_at: string | null;
+        }>(
+          'SELECT kind, user_id, amr, auth_time, ip_address, user_agent, revoked_at FROM sessions WHERE id = $1',
+          [sid]
+        );
+        expect(sessionRows).toEqual([
+          {
+            kind: 'app_sign_in',
+            user_id: userId,
+            amr: ['pwd'],
+            auth_time: expect.any(String),
+            ip_address: END_USER_IP,
+            user_agent: null,
+            revoked_at: null,
+          },
+        ]);
+        expect(Math.floor(Number(sessionRows[0]?.auth_time) / 1000)).toBe(id['auth_time']);
+        const { rows: served } = await server().dbPool.query(
+          `SELECT c.client_id FROM session_clients s JOIN oauth_clients c ON c.id = s.oauth_client_id
+            WHERE s.session_id = $1`,
+          [sid]
+        );
+        expect(served).toEqual([{ client_id: NATIVE_ID }]);
+        const { rows: links } = await server().dbPool.query(
+          'SELECT family_id FROM session_refresh_families WHERE session_id = $1',
+          [sid]
+        );
+        expect(links).toHaveLength(1);
+
+        /** A refresh of the native backend. */
+        const refresh = async (refreshToken: string) =>
+          post('/oauth/token', {
+            grant_type: 'refresh_token',
+            refresh_token: refreshToken,
+            ...(await clientAssertionFields(nativeKey, NATIVE_ID, audience)),
+          });
+        const refreshed = await refresh(tokens.refresh_token as string);
+        expect(refreshed.statusCode, refreshed.body).toBe(200);
+        const rotated = refreshed.json() as { access_token: string; refresh_token: string };
+        expect(decodeJwtClaims(rotated.access_token)).toMatchObject({
+          sub: userId,
+          amr: ['pwd'],
+          auth_time: id['auth_time'],
+        });
+
+        // The app signs out with its ID token: no browser holds the session,
+        // so the hint alone ends it, and its family with it.
+        const logout = await server().inject({
+          method: 'GET',
+          url: `/oauth/end-session?${new URLSearchParams({
+            id_token_hint: tokens.id_token,
+            client_id: NATIVE_ID,
+          }).toString()}`,
+        });
+        expect(logout.statusCode, logout.body).toBe(200);
+        const { rows: ended } = await server().dbPool.query(
+          'SELECT revoked_reason FROM sessions WHERE id = $1',
+          [sid]
+        );
+        expect(ended).toEqual([{ revoked_reason: 'sign_out' }]);
+        const refused = await refresh(rotated.refresh_token);
+        expect(refused.statusCode, refused.body).toBe(400);
+        expect(refused.json()).toMatchObject({ error: 'invalid_grant' });
       });
 
       it('answers the first 403 alike, in body and time, for an account, an unknown address and a disabled account', async () => {

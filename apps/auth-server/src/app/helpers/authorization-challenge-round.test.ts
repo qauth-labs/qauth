@@ -289,10 +289,27 @@ describe('round 0', () => {
         amr: ['pwd'],
         consentBasis: 'administrative',
         remembered: true,
-        session: null,
+        // No browser holds a session here: the code names a logout-only
+        // session of the app's sign-in (#665), which its refresh family is
+        // bound to, and whose end caps that family.
+        sessionExpiresAt: expect.any(Number),
+        session: expect.objectContaining({
+          realmId: REALM.id,
+          logoutOnly: 'app_sign_in',
+          ipAddress: END_USER_IP,
+          userAgent: null,
+          recoveryCodeUsed: false,
+          newCredentialIds: [],
+        }),
       }),
       'tx'
     );
+    const grant = mintMock.mock.calls[0]?.[1] as {
+      sessionExpiresAt: number;
+      session: { expiresAt: number };
+    };
+    expect(grant.session.expiresAt).toBe(grant.sessionExpiresAt);
+    expect(grant.sessionExpiresAt).toBeGreaterThan(Date.now());
     expect(lastEvent('urn:qauth:event:consent.administrative:v1-rc.0')).toEqual({
       basis: 'native_backend',
       scopes: ['openid'],
@@ -607,6 +624,46 @@ describe('the other outcomes', () => {
           logoutOnly: 'registration',
           ipAddress: END_USER_IP,
           userAgent: null,
+        }),
+      }),
+      'tx'
+    );
+  });
+
+  it("records on an app sign-in's session the recovery code and new credentials its sign-in took (#665, #1064)", async () => {
+    const fastify = stub();
+    const authTime = Date.now() - 1000;
+    const { engines } = fakeEngines(
+      () =>
+        ({
+          kind: 'complete',
+          transaction: null,
+          signIn: {
+            subject: USER,
+            amr: ['pwd'],
+            authTime,
+            recoveryCode: true,
+            newCredentials: ['cred-new-1'],
+          },
+        }) as RoundResult
+    );
+
+    await round(fastify, engines, {
+      ...ROUND_0,
+      qauth_interaction_type: PASSWORD,
+      login_hint: 'alice@example.com',
+      password: 'correct horse',
+    });
+
+    expect(mintMock).toHaveBeenCalledWith(
+      fastify,
+      expect.objectContaining({
+        authTime,
+        amr: ['pwd'],
+        session: expect.objectContaining({
+          logoutOnly: 'app_sign_in',
+          recoveryCodeUsed: true,
+          newCredentialIds: ['cred-new-1'],
         }),
       }),
       'tx'

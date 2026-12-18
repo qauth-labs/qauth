@@ -164,8 +164,9 @@ export function createRefreshTokensRepository(defaultDb: DbClient): RefreshToken
         await lockClientTokens(invoker, 'issue', data.oauthClientId);
         const [token] = await invoker.insert(refreshTokens).values(data).returning();
         // A family's first token, from a code (#1144): when the code's session
-        // is a logout-only one (a registration's or a reset's), link the family
-        // to it, so ending that one session ends the family. A browser
+        // is a logout-only one (a registration's, a reset's or an app's sign-in
+        // at the authorization challenge endpoint, #665), link the family to
+        // it, so ending that one session ends the family. A browser
         // session's families carry its `auth_time` instead, and the refresh
         // row itself names no session (#549). A family the administrative
         // consent started (#958) is linked to its session whatever the kind:

@@ -514,6 +514,8 @@ function useSessionKind(): (kind: AdminSchemas.AdminUserSession['kind']) => stri
         return t('admin.users.sessions.kind.registration');
       case 'reset':
         return t('admin.users.sessions.kind.reset');
+      case 'app_sign_in':
+        return t('admin.users.sessions.kind.app-sign-in');
     }
   };
 }

@@ -361,8 +361,12 @@ export async function tokenSessionOf(
   const session = await request.server.repositories.sessions.findById(realmId, sid);
   if (
     session === undefined ||
-    // A logout-only session (#1144) is no sign-in: its code carries no
-    // `auth_time`, so a token never matches it below either.
+    // A logout-only session (#1144) is not the sign-in this reads: a
+    // registration's or a reset's code carries no `auth_time`, so a token
+    // never matches it below either. An app's sign-in at the authorization
+    // challenge endpoint (#665) does carry one; its session is still not
+    // read, so its tokens prove nothing beyond what they carry, as they did
+    // when its code named no session.
     (session.kind !== undefined && session.kind !== 'browser') ||
     session.userId !== claims.sub ||
     (session.revokedAt !== null && session.revokedAt !== undefined) ||

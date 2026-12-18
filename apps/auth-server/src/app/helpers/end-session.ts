@@ -77,7 +77,8 @@ import { emitUserEvent } from './user-events';
  *   accounts and, by its `sid`, that account's session in the browser, and
  *   the client it was issued to may still be used, does it end at once. A valid hint of a client that may
  *   still be used whose `sid` names a logout-only session of its account
- *   (#1144: a registration's or a reset's, which no browser holds) ends that
+ *   (#1144: a registration's, a reset's or an app's sign-in at the
+ *   authorization challenge endpoint, #665, which no browser holds) ends that
  *   one at once too, whatever the browser holds: only the app holds the ID
  *   token that names it. Otherwise a signed-in browser gets the
  *   `logout_confirm` step and nothing ends until the person answers: a
@@ -382,8 +383,8 @@ async function endLogoutSession(
 const SESSION_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /**
- * End the logout-only session a valid hint names (#1144): a registration's or
- * a reset's, live, of the hint's account. No browser holds one, so the
+ * End the logout-only session a valid hint names (#1144): a registration's,
+ * a reset's or an app sign-in's (#665), live, of the hint's account. No browser holds one, so the
  * browser's own session is not what decides; the hint alone, an ID token only
  * the app holds, does. `null` when the hint names no such session, or when
  * another request ended it first.

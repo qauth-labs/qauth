@@ -2027,8 +2027,8 @@ export interface AdminUserSessionClient {
 export interface AdminUserSession {
   /** The session: the sid its ID tokens carry. */
   sessionId: string;
-  /** browser: a browser's sign-in, held by its session cookie. registration and reset: the logout-only session a registration or a password reset left, which no browser holds and which signs nothing in; it exists so its clients can be told by back-channel logout when it ends. */
-  kind: 'browser' | 'registration' | 'reset';
+  /** browser: a browser's sign-in, held by its session cookie. registration and reset: the logout-only session a registration or a password reset left, which no browser holds and which signs nothing in; it exists so its clients can be told by back-channel logout when it ends. app_sign_in: the logout-only session of a sign-in at the authorization challenge endpoint, where a native app's backend signed the account in; no browser holds it either, and it signs nothing else in. It exists for the same logout, and a refresh family its code started ends with it. */
+  kind: 'browser' | 'registration' | 'reset' | 'app_sign_in';
   /** When the account authenticated (auth_time). */
   signedInAt: string;
   createdAt: string;
