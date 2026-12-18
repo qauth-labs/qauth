@@ -109,6 +109,63 @@
           },
           "additionalProperties": false
         },
+        "sessions": {
+          "default": {},
+          "type": "object",
+          "properties": {
+            "maxLifespanSeconds": {
+              "default": null,
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "exclusiveMinimum": 0,
+                  "maximum": 9007199254740991
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The longest a browser session of the realm lasts, in seconds, counted from sign-in, or null for the deployment’s `SESSION_COOKIE_TTL`.",
+              "x-qauth-policy": {
+                "docs": "https://docs.qauth.dev/reference/realm-policies/#sessions",
+                "seedEnv": null,
+                "direction": "lower-is-stricter",
+                "securityWhen": "loosening",
+                "effects": [
+                  "posture-loosening"
+                ],
+                "secret": false,
+                "environmentBound": false
+              }
+            },
+            "idleTimeoutSeconds": {
+              "default": null,
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "exclusiveMinimum": 0,
+                  "maximum": 9007199254740991
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "How long a browser session of the realm lasts without being used, in seconds, or null for no idle limit.",
+              "x-qauth-policy": {
+                "docs": "https://docs.qauth.dev/reference/realm-policies/#sessions",
+                "seedEnv": null,
+                "direction": "lower-is-stricter",
+                "securityWhen": "loosening",
+                "effects": [
+                  "posture-loosening"
+                ],
+                "secret": false,
+                "environmentBound": false
+              }
+            }
+          },
+          "additionalProperties": false
+        },
         "accounts": {
           "default": {},
           "type": "object",
@@ -792,6 +849,380 @@
               "not": {
                 "type": "string",
                 "pattern": "^[A-Za-z][A-Za-z0-9+.-]*://[^/?#\\s]*@"
+              }
+            }
+          },
+          "additionalProperties": false
+        },
+        "retention": {
+          "default": {},
+          "type": "object",
+          "properties": {
+            "userEventDays": {
+              "default": 90,
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 36500,
+              "description": "How many days the realm keeps its user events, from 1 to 36500, before the retention job deletes them, once every enabled delivery destination has finished them.",
+              "x-qauth-policy": {
+                "docs": "https://docs.qauth.dev/reference/realm-policies/#retention",
+                "seedEnv": "EVENT_RETENTION_USER_DAYS",
+                "direction": "higher-is-stricter",
+                "securityWhen": "loosening",
+                "effects": [
+                  "posture-loosening"
+                ],
+                "secret": false,
+                "environmentBound": false
+              }
+            },
+            "adminEventDays": {
+              "default": 365,
+              "type": "integer",
+              "minimum": 90,
+              "maximum": 36500,
+              "description": "How many days the realm keeps its admin events, never fewer than 90 and at most 36500, before the retention job deletes the oldest of them.",
+              "x-qauth-policy": {
+                "docs": "https://docs.qauth.dev/reference/realm-policies/#retention",
+                "seedEnv": "EVENT_RETENTION_ADMIN_DAYS",
+                "direction": "higher-is-stricter",
+                "securityWhen": "loosening",
+                "effects": [
+                  "posture-loosening"
+                ],
+                "secret": false,
+                "environmentBound": false
+              }
+            }
+          },
+          "additionalProperties": false
+        },
+        "brand": {
+          "default": {},
+          "type": "object",
+          "properties": {
+            "colors": {
+              "default": {},
+              "type": "object",
+              "properties": {
+                "light": {
+                  "default": null,
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "primary": {
+                          "type": "string",
+                          "pattern": "^#[0-9a-f]{6}$",
+                          "not": {
+                            "type": "string",
+                            "pattern": "^[A-Za-z][A-Za-z0-9+.-]*://[^/?#\\s]*@"
+                          }
+                        },
+                        "background": {
+                          "type": "string",
+                          "pattern": "^#[0-9a-f]{6}$",
+                          "not": {
+                            "type": "string",
+                            "pattern": "^[A-Za-z][A-Za-z0-9+.-]*://[^/?#\\s]*@"
+                          }
+                        }
+                      },
+                      "required": [
+                        "primary",
+                        "background"
+                      ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "The primary and background colours of the sign-in pages in light mode, set together and at least 4.5:1 apart (WCAG 2.2 AA), or null for the ceremony app’s own.",
+                  "x-qauth-policy": {
+                    "docs": "https://docs.qauth.dev/reference/realm-policies/#brand",
+                    "seedEnv": null,
+                    "direction": "opaque",
+                    "securityWhen": "never",
+                    "effects": [],
+                    "secret": false,
+                    "environmentBound": false
+                  }
+                },
+                "dark": {
+                  "default": null,
+                  "anyOf": [
+                    {
+                      "type": "object",
+                      "properties": {
+                        "primary": {
+                          "type": "string",
+                          "pattern": "^#[0-9a-f]{6}$",
+                          "not": {
+                            "type": "string",
+                            "pattern": "^[A-Za-z][A-Za-z0-9+.-]*://[^/?#\\s]*@"
+                          }
+                        },
+                        "background": {
+                          "type": "string",
+                          "pattern": "^#[0-9a-f]{6}$",
+                          "not": {
+                            "type": "string",
+                            "pattern": "^[A-Za-z][A-Za-z0-9+.-]*://[^/?#\\s]*@"
+                          }
+                        }
+                      },
+                      "required": [
+                        "primary",
+                        "background"
+                      ],
+                      "additionalProperties": false
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "The primary and background colours of the sign-in pages in dark mode, set together and at least 4.5:1 apart (WCAG 2.2 AA), or null for the ceremony app’s own.",
+                  "x-qauth-policy": {
+                    "docs": "https://docs.qauth.dev/reference/realm-policies/#brand",
+                    "seedEnv": null,
+                    "direction": "opaque",
+                    "securityWhen": "never",
+                    "effects": [],
+                    "secret": false,
+                    "environmentBound": false
+                  }
+                }
+              },
+              "additionalProperties": false
+            },
+            "font": {
+              "default": "system",
+              "type": "string",
+              "enum": [
+                "system",
+                "inter",
+                "noto_sans",
+                "atkinson_hyperlegible",
+                "ibm_plex_sans",
+                "source_sans_3"
+              ],
+              "description": "The font of the sign-in pages, from the safe list the ceremony app serves from the realm origin; `system` loads none and uses the platform’s interface font.",
+              "x-qauth-policy": {
+                "docs": "https://docs.qauth.dev/reference/realm-policies/#brand",
+                "seedEnv": null,
+                "direction": "opaque",
+                "securityWhen": "never",
+                "effects": [],
+                "secret": false,
+                "environmentBound": false
+              },
+              "not": {
+                "type": "string",
+                "pattern": "^[A-Za-z][A-Za-z0-9+.-]*://[^/?#\\s]*@"
+              }
+            },
+            "darkMode": {
+              "default": true,
+              "type": "boolean",
+              "description": "Whether the sign-in pages follow the system’s dark mode and offer a switch; off keeps them light.",
+              "x-qauth-policy": {
+                "docs": "https://docs.qauth.dev/reference/realm-policies/#brand",
+                "seedEnv": null,
+                "direction": "opaque",
+                "securityWhen": "never",
+                "effects": [],
+                "secret": false,
+                "environmentBound": false
+              }
+            },
+            "links": {
+              "default": {},
+              "type": "object",
+              "properties": {
+                "terms": {
+                  "default": null,
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "maxLength": 2048,
+                      "pattern": "^https:\\/\\/[!#-;=?-[\\]-~]+$",
+                      "not": {
+                        "type": "string",
+                        "pattern": "^[A-Za-z][A-Za-z0-9+.-]*://[^/?#\\s]*@"
+                      }
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "The https link to the terms of service the sign-in pages show in their footer.",
+                  "x-qauth-policy": {
+                    "docs": "https://docs.qauth.dev/reference/realm-policies/#brand",
+                    "seedEnv": null,
+                    "direction": "opaque",
+                    "securityWhen": "never",
+                    "effects": [],
+                    "secret": false,
+                    "environmentBound": false
+                  }
+                },
+                "privacy": {
+                  "default": null,
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "maxLength": 2048,
+                      "pattern": "^https:\\/\\/[!#-;=?-[\\]-~]+$",
+                      "not": {
+                        "type": "string",
+                        "pattern": "^[A-Za-z][A-Za-z0-9+.-]*://[^/?#\\s]*@"
+                      }
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "The https link to the privacy notice the sign-in pages show in their footer.",
+                  "x-qauth-policy": {
+                    "docs": "https://docs.qauth.dev/reference/realm-policies/#brand",
+                    "seedEnv": null,
+                    "direction": "opaque",
+                    "securityWhen": "never",
+                    "effects": [],
+                    "secret": false,
+                    "environmentBound": false
+                  }
+                },
+                "help": {
+                  "default": null,
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "maxLength": 2048,
+                      "pattern": "^https:\\/\\/[!#-;=?-[\\]-~]+$",
+                      "not": {
+                        "type": "string",
+                        "pattern": "^[A-Za-z][A-Za-z0-9+.-]*://[^/?#\\s]*@"
+                      }
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ],
+                  "description": "The https link to help the sign-in pages show in their footer.",
+                  "x-qauth-policy": {
+                    "docs": "https://docs.qauth.dev/reference/realm-policies/#brand",
+                    "seedEnv": null,
+                    "direction": "opaque",
+                    "securityWhen": "never",
+                    "effects": [],
+                    "secret": false,
+                    "environmentBound": false
+                  }
+                }
+              },
+              "additionalProperties": false
+            },
+            "strings": {
+              "default": {},
+              "type": "object",
+              "propertyNames": {
+                "type": "string",
+                "minLength": 2,
+                "maxLength": 35,
+                "pattern": "^[a-z]{2,3}(?:-[A-Za-z0-9]{1,8})*$"
+              },
+              "additionalProperties": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 64,
+                    "pattern": "^[^<>\\p{C}\\p{Z}\\u115F\\u1160\\u3164\\uFFA0](?:[^<>\\p{C}\\p{Zl}\\p{Zp}\\u115F\\u1160\\u3164\\uFFA0]*[^<>\\p{C}\\p{Z}\\u115F\\u1160\\u3164\\uFFA0])?$",
+                    "not": {
+                      "type": "string",
+                      "pattern": "^[A-Za-z][A-Za-z0-9+.-]*://[^/?#\\s]*@"
+                    }
+                  },
+                  "title": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 120,
+                    "pattern": "^[^<>\\p{C}\\p{Z}\\u115F\\u1160\\u3164\\uFFA0](?:[^<>\\p{C}\\p{Zl}\\p{Zp}\\u115F\\u1160\\u3164\\uFFA0]*[^<>\\p{C}\\p{Z}\\u115F\\u1160\\u3164\\uFFA0])?$",
+                    "not": {
+                      "type": "string",
+                      "pattern": "^[A-Za-z][A-Za-z0-9+.-]*://[^/?#\\s]*@"
+                    }
+                  },
+                  "footer": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 280,
+                    "pattern": "^[^<>\\p{C}\\p{Z}\\u115F\\u1160\\u3164\\uFFA0](?:[^<>\\p{C}\\p{Zl}\\p{Zp}\\u115F\\u1160\\u3164\\uFFA0]*[^<>\\p{C}\\p{Z}\\u115F\\u1160\\u3164\\uFFA0])?$",
+                    "not": {
+                      "type": "string",
+                      "pattern": "^[A-Za-z][A-Za-z0-9+.-]*://[^/?#\\s]*@"
+                    }
+                  }
+                },
+                "additionalProperties": false
+              },
+              "description": "The realm’s own service name, sign-in heading and footer notice, by locale, which the sign-in pages and the realm mail show in place of QAuth’s.",
+              "x-qauth-policy": {
+                "docs": "https://docs.qauth.dev/reference/realm-policies/#brand",
+                "seedEnv": null,
+                "direction": "opaque",
+                "securityWhen": "never",
+                "effects": [],
+                "secret": false,
+                "environmentBound": false
+              }
+            }
+          },
+          "additionalProperties": false
+        },
+        "localization": {
+          "default": {},
+          "type": "object",
+          "properties": {
+            "overrides": {
+              "default": {},
+              "type": "object",
+              "propertyNames": {
+                "type": "string",
+                "minLength": 2,
+                "maxLength": 35,
+                "pattern": "^[a-z]{2,3}(?:-[A-Za-z0-9]{1,8})*$"
+              },
+              "additionalProperties": {
+                "type": "object",
+                "propertyNames": {
+                  "type": "string",
+                  "maxLength": 128,
+                  "pattern": "^(?:ceremony|account|ui)(?:\\.[a-z0-9][a-z0-9-]*){1,8}$"
+                },
+                "additionalProperties": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 1000,
+                  "pattern": "^[^\\u0000-\\u001f\\u007f-\\u009f\\u200e\\u200f\\u202a-\\u202e\\u2066-\\u2069]+$",
+                  "not": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z][A-Za-z0-9+.-]*://[^/?#\\s]*@"
+                  }
+                }
+              },
+              "description": "The realm’s own text for messages of its sign-in pages and account console, by locale and message key, shown in place of QAuth’s.",
+              "x-qauth-policy": {
+                "docs": "https://docs.qauth.dev/reference/realm-policies/#localization",
+                "seedEnv": null,
+                "direction": "opaque",
+                "securityWhen": "never",
+                "effects": [],
+                "secret": false,
+                "environmentBound": false
               }
             }
           },
