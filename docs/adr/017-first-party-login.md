@@ -358,7 +358,9 @@
 >   recorded on it.
 > - The refresh family its code starts is linked to it, ends no later than it, and is refused at
 >   its next refresh once it has ended. RP-initiated logout with the app's ID token ends it at once,
->   with its family. So do ending it on the account page (where it shows as "A sign-in in an app"),
+>   with its family, while the token's signatures verify: with hybrid signing on, an expired ID token
+>   names no session (ADR-022 §5), and a sign-in without `openid` has no ID token to send. So do
+>   ending it on the account page (where it shows as "A sign-in in an app"),
 >   "sign out everywhere", a later reset, a disable, and the removal of a new factor it proved. Each
 >   ending sends its clients a back-channel logout token. `/oauth/revoke` ends the family alone, as
 >   it does for a registration's session.
@@ -1751,7 +1753,7 @@ const r = await qauth.signInWithPassword({
 | `scope`                                     | `scope`. A dangerous scope (`write:*`, `agent:admin`, `agent:exec` and, once ADR-016's pass-through leg lands, its `<kind>:owner-token`; Decision 4) is never granted headlessly. A request that includes one answers `redirect_to_web`, and the sign-in continues in the browser |
 | 400 `invalid_grant` for bad credentials     | 403 `insufficient_authorization`, same step, `qauth_interaction_error: "invalid_credentials"`                                                                                                                                                                                     |
 | —                                           | `code_challenge` (S256) and `interaction_types_supported`, filled by the SDK                                                                                                                                                                                                      |
-| Refresh; logout                             | the same refresh with `private_key_jwt`, while the sign-in's logout-only session lives (Decision 10); `/oauth/revoke` with `private_key_jwt` (F0), or RP-initiated logout with the ID token, which ends that session too                                                          |
+| Refresh; logout                             | the same refresh with `private_key_jwt`, while the sign-in's logout-only session lives (Decision 10); `/oauth/revoke` with `private_key_jwt` (F0), or RP-initiated logout with a still-valid ID token, which ends that session too                                                |
 | User creation or reset through an admin API | the `register` and `reset` flows                                                                                                                                                                                                                                                  |
 
 What an app with a backend changes, beyond the wire mapping:

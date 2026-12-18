@@ -180,10 +180,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `auth_time` and upstream provider, a recovery code it took and the new
   credentials it bound or proved. Like the other logout-only kinds, no cookie
   names it and it never answers an authorization request. The ID token
-  carries its `sid`, the client is recorded on it, and the refresh family is
-  linked to it and lives no longer than it: the realm's browser session
-  lifetime. RP-initiated logout with the app's ID token ends it and its
-  family, as does every ending of the account's sessions, each sending its
+  carries its `sid`, the client is recorded on it, and the refresh family
+  (for a client that holds the `refresh_token` grant) is linked to it and
+  lives no longer than it: the realm's browser session lifetime.
+  RP-initiated logout with the app's ID token ends it and its family while
+  the token's signatures verify (with hybrid signing on, an expired ID token
+  no longer does), as does every ending of the account's sessions, each sending its
   clients a back-channel logout token. Removing a new factor it proved ends
   it too. The account page names it "A sign-in in an app", and the admin
   API's session `kind` gains `app_sign_in`. It is not the recent sign-in an

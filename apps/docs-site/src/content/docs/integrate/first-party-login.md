@@ -276,8 +276,9 @@ A finished sign-in ends in a code, which the backend redeems at
 - **A refresh token** needs a session the user can end (ADR-017 Decision 9).
   No browser holds one here, so every code is issued under a session that
   only signs the user out: a sign-in's records its `amr` and `auth_time`, a
-  registration's or a reset's records neither. The ID token names it in
-  `sid`, and the exchange carries a refresh token, for a client whose
+  registration's or a reset's records neither. When the request's `scope`
+  holds `openid`, the ID token names it in `sid`. The exchange carries a
+  refresh token, for a client whose
   `grant_types` list `refresh_token`, that refreshes until that session ends:
   the realm's browser session lifetime at most. The session ends when the
   user ends it on the account page or signs out everywhere, at a later reset
@@ -288,10 +289,18 @@ A finished sign-in ends in a code, which the backend redeems at
 The backend revokes its refresh token at `/oauth/revoke`, authenticated as on
 every request, which ends the token's refresh family. To end the session the
 sign-in left as well, it sends the person's ID token to
-[RP-initiated logout](/integrate/oauth-flow/#rp-initiated-logout) as `id_token_hint`, with its
-`client_id`: no browser holds that session, so the hint alone ends it at once,
-with its refresh family, and every other client recorded on it is told by
-back-channel logout.
+[RP-initiated logout](/integrate/oauth-flow/#rp-initiated-logout) as
+`id_token_hint`, with its `client_id`. No browser holds that session, so the
+hint alone ends it at once, with its refresh family, and every other client
+recorded on it is told by back-channel logout. Two cases leave the session
+standing until its end, or until the person ends it on the account page or
+signs out everywhere:
+
+- A sign-in without `openid` in its `scope` gets no ID token, so it has no
+  hint to send. Its refresh family still ends at `/oauth/revoke`.
+- With hybrid signing on (`HYBRID_SIGNING_ENABLED`), an ID token past its
+  `exp` names no session any more: its post-quantum signatures are not kept
+  that long. Send the hint while the ID token is still valid.
 
 ## Settings
 
