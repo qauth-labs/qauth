@@ -2586,6 +2586,12 @@ importers:
         specifier: 'catalog:'
         version: 7.2.1
 
+  libs/shared/user-profile:
+    dependencies:
+      tslib:
+        specifier: 'catalog:'
+        version: 2.9.1
+
   libs/shared/validation:
     dependencies:
       tldts:
