@@ -1616,6 +1616,13 @@ test.describe('the admin enrolment', () => {
 // minutes (checks/serve.mts).
 const CONSOLE_ADMINS = TARGETS.find((target) => target.id === 'admin-console/admins');
 const ACME_REALM_ID = '7d1e2f3a-4b5c-4d6e-8f70-81a2b3c4d5e6';
+/**
+ * The lock of every group that saves Acme's policies: the fake realm has one ETag for them all,
+ * which a page reads when it loads and its Save sends back, so a save by a test running beside
+ * another between its load and its Save would make the other's answer 412. Tests that share a
+ * lock never run at the same time; every other test still runs beside them.
+ */
+const ACME_POLICIES = { lock: 'acme-realm-policies' };
 
 test.describe('the admin console’s admins screen', () => {
   test.skip(CONSOLE_ADMINS === undefined, 'the admin console is not among the apps checked');
@@ -1691,7 +1698,7 @@ const ACME_ADMIN_SUBJECT = '2b3c4d5e-6f7a-4b8c-9d0e-1f2a3b4c5d6e';
 const ACME_USER_ID = '9f0a1b2c-3d4e-4f5a-8b6c-7d8e9f0a1b2c';
 const ACME_PASSKEY_ID = '5b3c4d5e-6f7a-4b8c-9d0e-1f2a3b4c5d6e';
 
-test.describe('the admin console’s two-admin rule and approvals inbox', () => {
+test.describe('the admin console’s two-admin rule and approvals inbox', ACME_POLICIES, () => {
   test.skip(CONSOLE_APPROVALS === undefined, 'the admin console is not among the apps checked');
   const approvals = CONSOLE_APPROVALS as NonNullable<typeof CONSOLE_APPROVALS>;
 
@@ -2319,7 +2326,7 @@ const CONSOLE_SETTINGS_SESSIONS = TARGETS.find(
   (target) => target.id === 'admin-console/settings-sessions'
 );
 
-test.describe('the admin console’s realm settings screens', () => {
+test.describe('the admin console’s realm settings screens', ACME_POLICIES, () => {
   test.skip(
     CONSOLE_SETTINGS_SESSIONS === undefined,
     'the admin console is not among the apps checked'
@@ -2432,7 +2439,7 @@ test.describe('the admin console’s realm settings screens', () => {
 // environment ceiling, which the fake realm seeds at development, is a write: it saves at once,
 // with no passkey. Each value is picked from the one stored, so a run on a realm an earlier run
 // changed still changes it.
-test.describe('the admin console’s sign-in policy screens (#696)', () => {
+test.describe('the admin console’s sign-in policy screens (#696)', ACME_POLICIES, () => {
   test.skip(
     CONSOLE_SETTINGS_SESSIONS === undefined,
     'the admin console is not among the apps checked'
