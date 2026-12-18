@@ -63,8 +63,9 @@ import { createServerDigests } from './helpers/password-attempts';
  *   `max_age` continue in a browser; a throttle is 429, never
  *   `redirect_to_web`; and every row of ADR-017's status table is answered.
  *
- * The switch is on here because the suite runs with `NODE_ENV=test`: the
- * server refuses it at any other boot until #666.
+ * The end-to-end suite of ADR-017's first phase, which drives whole
+ * sign-ups, sign-ins, resets and sign-outs and the abuse controls through
+ * this endpoint, is `first-party-login.integration.test.ts` (#666).
  *
  * Locally the suite skips when no Docker daemon is reachable; on CI it fails
  * (`requireDockerOrSkip`).
