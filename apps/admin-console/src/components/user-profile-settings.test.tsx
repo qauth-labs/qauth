@@ -13,7 +13,12 @@ import {
   type ShownUserProfile,
   UserProfileScreen,
 } from './user-profile-settings';
-import { profileChangeOf, profileChangeProblems, profileDraftsOf } from './user-profile-values';
+import {
+  type AccountProfileField,
+  profileChangeOf,
+  profileChangeProblems,
+  profileDraftsOf,
+} from './user-profile-values';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -230,7 +235,9 @@ describe('the user profile screen', () => {
     type(control(en.t('admin.user-profile.form.label')), 'Mail');
     for (const name of ['email', 'emailVerified', 'authTime', 'sub']) {
       type(control(en.t('admin.user-profile.form.name')), name);
-      expect(document.body.textContent, name).toContain(en.t('admin.user-profile.problem.reserved'));
+      expect(document.body.textContent, name).toContain(
+        en.t('admin.user-profile.problem.reserved')
+      );
       expect(button(en.t('admin.user-profile.form.save-add'))?.disabled, name).toBe(true);
     }
     type(control(en.t('admin.user-profile.form.name')), 'Department');
@@ -258,11 +265,15 @@ describe('the user profile screen', () => {
 
   it('asks before removing a field accounts hold values of, and removes one they hold none of at once', () => {
     const store = newStore();
-    const nickname = { ...DEPARTMENT, name: 'nickname', label: 'Nickname', type: 'text', validators: [] };
+    const nickname = {
+      ...DEPARTMENT,
+      name: 'nickname',
+      label: 'Nickname',
+      type: 'text',
+      validators: [],
+    };
     store.seed(REALM_ID, 'userProfile.fields', [DEPARTMENT, nickname]);
-    const container = mount(
-      <UserProfileScreen data={shown(store, ['department'])} view={VIEW} />
-    );
+    const container = mount(<UserProfileScreen data={shown(store, ['department'])} view={VIEW} />);
     click(removeOf('Nickname'));
     expect(container.querySelector('[data-profile-field="nickname"]')).toBeNull();
     expect(document.querySelector('[role="alertdialog"]')).toBeNull();
@@ -315,17 +326,37 @@ describe('a field’s form', () => {
 });
 
 describe('an account’s profile values on its page', () => {
-  const profile = [
-    { ...DEPARTMENT, value: 'eng', source: 'admin_reported' as const },
+  const department: AccountProfileField = {
+    name: 'department',
+    label: 'Department',
+    help: null,
+    type: 'choice',
+    required: false,
+    editor: 'admin',
+    validators: [
+      {
+        kind: 'options',
+        options: [
+          { value: 'eng', label: 'Engineering' },
+          { value: 'ops', label: 'Operations' },
+        ],
+      },
+    ],
+    value: 'eng',
+    source: 'admin_reported',
+  };
+  const profile: AccountProfileField[] = [
+    department,
     {
-      ...DEPARTMENT,
       name: 'nickname',
       label: 'Nickname',
-      type: 'text' as const,
-      editor: 'user' as const,
+      help: null,
+      type: 'text',
+      required: false,
+      editor: 'user',
       validators: [],
       value: 'Al',
-      source: 'self_reported' as const,
+      source: 'self_reported',
     },
   ];
 
@@ -343,7 +374,7 @@ describe('an account’s profile values on its page', () => {
       'not_allowed'
     );
     expect(profileChangeProblems(profile, { department: 'ops' }).size).toBe(0);
-    const required = [{ ...profile[0], required: true }] as typeof profile;
+    const required: AccountProfileField[] = [{ ...department, required: true }];
     expect(profileChangeProblems(required, { department: null }).get('department')).toBe(
       'required'
     );
