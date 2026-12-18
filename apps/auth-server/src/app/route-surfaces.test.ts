@@ -84,8 +84,7 @@ function maximalEnvironment(): Record<string, string> {
     OID4VP_VERIFIER_PROFILE: 'oid4vp-1.0-base',
     OID4VP_SUBJECT_RESOLUTION: 'asserted-lookup',
     OID4VP_SUBJECT_BINDING_CLAIMS: 'family_name,given_name,birth_date',
-    // The authorization challenge endpoint (#646), which the boot allows only
-    // under NODE_ENV=test until #666.
+    // The authorization challenge endpoint (#646).
     FIRST_PARTY_LOGIN_ENABLED: 'true',
     WEBAUTHN_RP_ID: '',
     WEBAUTHN_APPLE_APP_IDS: 'ABCDE12345.com.example.app',

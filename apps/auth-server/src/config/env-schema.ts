@@ -101,9 +101,8 @@ export const envSchema = z
     ...authEnvSchema.shape,
     ...rateLimitEnvSchema.shape,
     // First-party login (ADR-017, #646): FIRST_PARTY_LOGIN_ENABLED, the switch
-    // of the experimental authorization challenge endpoint, refused below
-    // unless NODE_ENV is test, and the first-party backends' addresses and
-    // their cap, set together.
+    // of the experimental authorization challenge endpoint, and the
+    // first-party backends' addresses and their cap, set together.
     ...firstPartyLoginEnvSchema.shape,
     ...emailEnvSchema.shape,
     ...observabilityEnvSchema.shape,
@@ -374,10 +373,9 @@ export const envSchema = z
       });
     }
 
-    // #646 — the authorization challenge endpoint's switch stays refused
-    // outside the test suites until the endpoint drives the sign-in engine
-    // (ADR-017 Phasing, #666), and the first-party backends' addresses and
-    // their cap are set together (ADR-017 Decision 7).
+    // #646 — the first-party backends' addresses and their cap are set
+    // together (ADR-017 Decision 7). The switch itself boots anywhere since
+    // the end-to-end suite of ADR-017's first phase passed (#666).
     for (const problem of firstPartyLoginProblems(env)) {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,

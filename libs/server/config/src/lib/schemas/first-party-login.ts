@@ -31,13 +31,12 @@ export const firstPartyLoginEnvSchema = z.object({
    * endpoint of OAuth 2.0 for First-Party Applications,
    * `POST /oauth/authorize-challenge` (ADR-017 Decision 1, #646), and lists
    * it in discovery as `authorization_challenge_endpoint`. Off (the default),
-   * the route is not registered and discovery says nothing of it.
+   * the route is not registered and discovery says nothing of it. On, the
+   * server logs the experimental item's boot warning (ADR-018 §4).
    *
-   * Refused at boot unless `NODE_ENV` is `test`
-   * ({@link firstPartyLoginProblems}) until the endpoint drives the sign-in
-   * engine and its end-to-end suite passes (ADR-017 Phasing, #666), so it
-   * cannot be switched on before its abuse controls answer there. Parsed by
-   * {@link strictBoolean}.
+   * The boot refused it outside the test suites until the end-to-end suite of
+   * ADR-017's first phase passed (#666), so it could not be switched on
+   * before its abuse controls answered there. Parsed by {@link strictBoolean}.
    */
   FIRST_PARTY_LOGIN_ENABLED: strictBoolean(false),
 
@@ -94,44 +93,29 @@ export type FirstPartyLoginEnv = z.infer<typeof firstPartyLoginEnvSchema>;
 
 /** The variables {@link firstPartyLoginProblems} reads. */
 export interface FirstPartyLoginProblemEnv {
-  readonly FIRST_PARTY_LOGIN_ENABLED: boolean;
   readonly FIRST_PARTY_BACKEND_PEERS: readonly string[];
   readonly FIRST_PARTY_BACKEND_PEER_RATE_LIMIT?: number | undefined;
-  readonly NODE_ENV: string;
 }
 
 /** A refusal of the first-party login settings, naming the variable to change. */
 export interface FirstPartyLoginProblem {
-  readonly variable:
-    | 'FIRST_PARTY_LOGIN_ENABLED'
-    | 'FIRST_PARTY_BACKEND_PEERS'
-    | 'FIRST_PARTY_BACKEND_PEER_RATE_LIMIT';
+  readonly variable: 'FIRST_PARTY_BACKEND_PEERS' | 'FIRST_PARTY_BACKEND_PEER_RATE_LIMIT';
   readonly message: string;
 }
 
 /**
- * The refusals of a boot's first-party login settings (#646):
+ * The refusals of a boot's first-party login settings (#646): one of
+ * `FIRST_PARTY_BACKEND_PEERS` and `FIRST_PARTY_BACKEND_PEER_RATE_LIMIT`
+ * without the other (ADR-017 Decision 7). A list without a cap leaves its
+ * peers no budget, and a cap without a list applies to no address, while the
+ * operator believes the backend is listed. An empty list counts as unset.
  *
- * - `FIRST_PARTY_LOGIN_ENABLED=true` unless `NODE_ENV` is `test`. Until the
- *   endpoint drives the sign-in engine and the end-to-end suite of ADR-017's
- *   first phase passes (#666), it answers every valid request with
- *   `redirect_to_web`, and its abuse controls do not answer there yet
- *   (ADR-017 Phasing). The change that completes that phase removes this
- *   refusal.
- * - One of `FIRST_PARTY_BACKEND_PEERS` and
- *   `FIRST_PARTY_BACKEND_PEER_RATE_LIMIT` without the other (ADR-017
- *   Decision 7): a list without a cap leaves its peers no budget, and a cap
- *   without a list applies to no address, while the operator believes the
- *   backend is listed. An empty list counts as unset.
+ * `FIRST_PARTY_LOGIN_ENABLED` itself is no longer refused: the end-to-end
+ * suite of ADR-017's first phase lifted its refusal outside the test suites
+ * (#666).
  */
 export function firstPartyLoginProblems(env: FirstPartyLoginProblemEnv): FirstPartyLoginProblem[] {
   const problems: FirstPartyLoginProblem[] = [];
-  if (env.FIRST_PARTY_LOGIN_ENABLED && env.NODE_ENV !== 'test') {
-    problems.push({
-      variable: 'FIRST_PARTY_LOGIN_ENABLED',
-      message: `FIRST_PARTY_LOGIN_ENABLED cannot be switched on yet: the authorization challenge endpoint answers every request with redirect_to_web until it drives the sign-in engine and its end-to-end suite passes (ADR-017, #666), so it is refused unless NODE_ENV is test (it is ${env.NODE_ENV}). Remove it, or set it to false.`,
-    });
-  }
   const listed = env.FIRST_PARTY_BACKEND_PEERS.length > 0;
   const capped = env.FIRST_PARTY_BACKEND_PEER_RATE_LIMIT !== undefined;
   if (listed !== capped) {

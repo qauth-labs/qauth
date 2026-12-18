@@ -397,18 +397,21 @@ describe('first-party login (ADR-017, #646)', () => {
     }
   });
 
-  // ADR-017 Phasing: the switch stays refused at boot until #666.
-  it.each(['development', 'production'])(
-    'refuses FIRST_PARTY_LOGIN_ENABLED=true when NODE_ENV is %s',
+  // ADR-017 Phasing: the end-to-end suite of the first phase lifted the
+  // refusal of the switch outside the test suites (#666).
+  it.each(['development', 'production', 'test'])(
+    'takes FIRST_PARTY_LOGIN_ENABLED=true when NODE_ENV is %s',
     (nodeEnv) => {
-      const issues = firstPartyIssues({ FIRST_PARTY_LOGIN_ENABLED: 'true', NODE_ENV: nodeEnv });
-      expect(issues.map((issue) => issue.path.join('.'))).toEqual(['FIRST_PARTY_LOGIN_ENABLED']);
-      expect(issues[0].message).toContain('#666');
+      expect(firstPartyIssues({ FIRST_PARTY_LOGIN_ENABLED: 'true', NODE_ENV: nodeEnv })).toEqual(
+        []
+      );
+      expect(
+        envSchema.parse(env({ FIRST_PARTY_LOGIN_ENABLED: 'true', NODE_ENV: nodeEnv }))
+      ).toMatchObject({ FIRST_PARTY_LOGIN_ENABLED: true });
     }
   );
 
-  it('takes the switch in the test suites, and false anywhere', () => {
-    expect(firstPartyIssues({ FIRST_PARTY_LOGIN_ENABLED: 'true', NODE_ENV: 'test' })).toEqual([]);
+  it('takes false anywhere, and refuses a value that is not a boolean', () => {
     expect(
       firstPartyIssues({ FIRST_PARTY_LOGIN_ENABLED: 'false', NODE_ENV: 'production' })
     ).toEqual([]);
