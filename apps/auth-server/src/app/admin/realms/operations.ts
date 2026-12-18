@@ -7,6 +7,7 @@ import {
 } from '@qauth-labs/fastify-plugin-realm-policy';
 import { NotFoundError } from '@qauth-labs/shared-errors';
 import type { FastifyRequest } from 'fastify';
+import type { z } from 'zod';
 
 // Values from the classification module, never from the registry, which
 // imports this one: see `helpers/admin-classification.ts`.
@@ -87,6 +88,46 @@ const pointerToken = (key: string): string => key.replace(/~/g, '~0').replace(/\
 /** The JSON Pointer of a field's segments in the policies, and so in a patch body. */
 const pointerOf = (segments: readonly string[]): string =>
   segments.map((segment) => `/${pointerToken(segment)}`).join('');
+
+/**
+ * Whether a field's value holds members of its own: an object (a brand colour
+ * pair) or a record (the brand strings, the localization overrides), nullable
+ * or not. A merge patch names such a field's members as leaves below it.
+ */
+function holdsMembers(schema: z.ZodType): boolean {
+  let def = schema._zod.def as { readonly type: string; readonly innerType?: z.ZodType };
+  while (
+    (def.type === 'nullable' || def.type === 'optional' || def.type === 'default') &&
+    def.innerType !== undefined
+  ) {
+    def = def.innerType._zod.def as typeof def;
+  }
+  return def.type === 'object' || def.type === 'record';
+}
+
+let memberFieldPointers: readonly string[] | undefined;
+
+/**
+ * The fields whose value holds members ({@link holdsMembers}), secrets aside
+ * (a sealed value has its own leaf), as JSON Pointers: read from the registry
+ * on first use, as the classifier is, never at load.
+ */
+function fieldsWithMembers(): readonly string[] {
+  memberFieldPointers ??= REALM_POLICY_REGISTRY.fields()
+    .filter((entry) => !entry.field.secret && holdsMembers(entry.field.schema))
+    .map((entry) => pointerOf(entry.segments));
+  return memberFieldPointers;
+}
+
+/**
+ * The field a leaf of a patch body changes: the field itself, or, for a leaf
+ * below a field whose value holds members (`/brand/colors/light/primary`),
+ * that field (`/brand/colors/light`), which is classified as one value. A
+ * leaf below any other field stays as it is, and fails the patch closed.
+ */
+function fieldOfLeaf(leaf: string): string {
+  return fieldsWithMembers().find((pointer) => leaf.startsWith(`${pointer}/`)) ?? leaf;
+}
 
 /**
  * The members of a patch body that carry a secret (#984): each secret field
@@ -176,8 +217,9 @@ export function classificationOfPolicyChange(change: PolicyChange): Classificati
 /**
  * The classification of a policy patch (API-03), which always needs
  * `realms.read` too: it answers the realm. The fields it changes are
- * the leaf paths of its body (`mergePatchLeafPaths`), so a member the table
- * does not hold fails the request closed; each is classified by its change in
+ * the leaf paths of its body (`mergePatchLeafPaths`), a leaf below a field
+ * whose value holds members taken as that field ({@link fieldOfLeaf}), so a
+ * member the table does not hold fails the request closed; each is classified by its change in
  * the merged document. A change the leaves do not account for (a group set
  * to `null`, which the route refuses anyway) fails it closed too.
  */
@@ -186,7 +228,7 @@ export function classifyPolicyPatch(
   state: RealmPolicyState
 ): Classification {
   const diff = policyPatchDiff(request.body, state);
-  const leaves = new Set(mergePatchLeafPaths(request.body));
+  const leaves = new Set(mergePatchLeafPaths(request.body).map(fieldOfLeaf));
   const byPath = new Map(diff.changes.map((change) => [change.path, change]));
   const fields: Record<string, FieldRule<RealmPolicyState>> = {};
   for (const entry of REALM_POLICY_REGISTRY.fields()) {

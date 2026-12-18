@@ -171,6 +171,36 @@ describe('the classification of a policy patch (#517)', () => {
     expect(classify({ password: { minScore: null } })).toEqual(WRITE);
   });
 
+  // The review of #695: a field whose value holds members (a colour pair, a record of strings or
+  // overrides) is one field, whose members a patch names as deeper leaves.
+  it('classifies a brand colour pair, the brand strings and the overrides by their own field', () => {
+    expect(
+      classify({ brand: { colors: { light: { primary: '#1d4ed8', background: '#ffffff' } } } })
+    ).toEqual(WRITE);
+    expect(classify({ brand: { strings: { en: { name: 'Acme' } } } })).toEqual(WRITE);
+    expect(classify({ brand: { links: { help: 'https://help.acme.example' } } })).toEqual(WRITE);
+    expect(
+      classify({
+        localization: { overrides: { en: { 'ceremony.sign-in.identifier.heading': 'Hi' } } },
+      })
+    ).toEqual(WRITE);
+    // A security field beside them still makes the patch a security change.
+    expect(
+      classify({
+        brand: { colors: { dark: { primary: '#93c5fd', background: '#0f172a' } } },
+        mail: { fromAddress: 'no-reply@acme.example' },
+      }).class
+    ).toBe('security');
+  });
+
+  it('never classifies a leaf below a field whose value holds no members as that field', () => {
+    // Refused, never a write: the value is not the field's.
+    expect(() => classify({ tokens: { accessTokenLifespanSeconds: { seconds: 300 } } })).toThrow();
+    expect(() =>
+      classify({ brand: { colors: { light: { primary: '#1d4ed8', background: '#fff', x: 1 } } } })
+    ).toThrow();
+  });
+
   it('makes a patch that changes nothing a write', () => {
     expect(classify({})).toEqual(WRITE);
     expect(classify({ password: { minScore: 2 } })).toEqual(WRITE);
