@@ -37,9 +37,7 @@ import {
   type ChallengeAnswer,
   FirstPartyBackend,
 } from '../testing/first-party-client';
-import { SEND_CEILING_ALERT } from './helpers/engine-mail';
 import { createServerDigests } from './helpers/password-attempts';
-import { ROUND_LIMIT_ALERT } from './helpers/round-limits';
 
 /**
  * THE END-TO-END SUITE OF ADR-017'S FIRST PHASE (F1, #666), against real
@@ -78,6 +76,11 @@ import { ROUND_LIMIT_ALERT } from './helpers/round-limits';
  * Locally the suite skips when no Docker daemon is reachable; on CI it fails
  * (`requireDockerOrSkip`).
  */
+
+/** `ROUND_LIMIT_ALERT`, written out: importing it would load the env module first. */
+const ROUND_LIMIT_ALERT = 'a sign-in round limit was crossed';
+/** `SEND_CEILING_ALERT`, written out: importing it would load the env module first. */
+const SEND_CEILING_ALERT = 'an address met the per-address send ceiling';
 
 const NATIVE_ID = 'notes-backend';
 /** The loopback redirect URI the native app registers; its port varies per run (RFC 8252 §7.3). */
