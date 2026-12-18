@@ -1,12 +1,12 @@
 import adminPermissions from './lib/admin-permissions.json';
+import type { SecurityHeadersFile } from './lib/headers';
 import type { AdminPermissionCatalogFile } from './lib/permissions';
 import realmPolicySettings from './lib/realm-policy-settings.json';
-import type { SecurityHeadersFile } from './lib/security-headers';
 import securityHeaders from './lib/security-headers.json';
 import type { RealmPolicySettingsFile } from './lib/settings';
 
+export type * from './lib/headers';
 export type * from './lib/permissions';
-export type * from './lib/security-headers';
 export type * from './lib/settings';
 
 /**
