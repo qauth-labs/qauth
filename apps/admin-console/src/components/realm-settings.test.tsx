@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 import type { ConsoleView } from '../server/console-data';
 import { createFakeRealmPolicies, type FakeRealmPolicies } from '../testing/fake-realm-policies';
+import { base64Of, BRAND_LOGO_DOCS } from './brand-logo';
 import { BrandScreen, pairContrast, ratioText } from './brand-settings';
 import { LocalizationScreen, messageArguments, overrideProblem } from './localization-settings';
 import { mergePatchOf, patchOf } from './realm-policy';
@@ -152,6 +153,9 @@ const policiesOf = (store: FakeRealmPolicies) => ({
   policies: store.representation(REALM_ID),
 });
 
+/** A realm with no logo stored. */
+const NO_LOGOS = { kind: 'shown' as const, light: null, dark: null };
+
 const newStore = () => createFakeRealmPolicies({ realmIds: [REALM_ID], securityOperations: [] });
 
 describe('the sessions and tokens screen', () => {
@@ -256,7 +260,7 @@ describe('the brand screen', () => {
   it('saves a brand colour pair at once, with no passkey, and shows its contrast', async () => {
     const store = newStore();
     const posted = stepUpOver(store);
-    const container = mount(<BrandScreen data={policiesOf(store)} view={VIEW} />);
+    const container = mount(<BrandScreen data={policiesOf(store)} view={VIEW} logos={NO_LOGOS} />);
     const row = () => container.querySelector('[data-setting="brand.colors.light"]');
     click(row()?.querySelector('input[type="checkbox"]'));
     expect(row()?.querySelector('output')?.getAttribute('data-contrast')).toBe(
@@ -281,7 +285,7 @@ describe('the brand screen', () => {
   it('refuses a pair under 4.5:1 in the form', () => {
     const store = newStore();
     stepUpOver(store);
-    const container = mount(<BrandScreen data={policiesOf(store)} view={VIEW} />);
+    const container = mount(<BrandScreen data={policiesOf(store)} view={VIEW} logos={NO_LOGOS} />);
     const row = container.querySelector('[data-setting="brand.colors.dark"]');
     click(row?.querySelector('input[type="checkbox"]'));
     type(row?.querySelector('input[type="color"]') ?? null, '#334155');
@@ -292,6 +296,175 @@ describe('the brand screen', () => {
       })
     );
     expect(button(en.t('admin.administration.review'))?.disabled).toBe(true);
+  });
+});
+
+/** A stored logo, as the admin API shows it. */
+const LIGHT_LOGO = {
+  scheme: 'light' as const,
+  mediaType: 'image/png' as const,
+  width: 240,
+  height: 64,
+  size: 2048,
+  sha256: 'a'.repeat(64),
+  updatedAt: '2026-12-01T09:00:00.000Z',
+};
+
+/** The first bytes of a PNG, and a few more: enough for the page's check. */
+const PNG_BYTES = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13]);
+
+/** The brand logo route, answering each post with `answer`; every body posted is kept. */
+function logoRouteAnswering(answer: (body: Record<string, unknown>) => unknown) {
+  const posted: { url: string; body: Record<string, unknown> }[] = [];
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (url: string, init?: RequestInit) => {
+      const body = JSON.parse(String(init?.body)) as Record<string, unknown>;
+      posted.push({ url, body });
+      return new Response(JSON.stringify(answer(body)), { status: 200 });
+    })
+  );
+  return posted;
+}
+
+/** Choose `file` in a file field, as the browser hands it to React. */
+function choose(input: Element | null | undefined, file: File) {
+  if (!(input instanceof HTMLInputElement)) throw new Error('no file field');
+  Object.defineProperty(input, 'files', { configurable: true, value: [file] });
+  act(() => {
+    input.dispatchEvent(new Event('change', { bubbles: true }));
+  });
+}
+
+describe('the brand screen’s logos', () => {
+  const row = (container: HTMLElement, scheme: string) =>
+    container.querySelector(`[data-brand-logo="${scheme}"]`);
+
+  it('show a stored logo from the console’s own origin, with its dimensions and size', () => {
+    logoRouteAnswering(() => ({}));
+    const container = mount(
+      <BrandScreen
+        data={policiesOf(newStore())}
+        view={VIEW}
+        logos={{ kind: 'shown', light: LIGHT_LOGO, dark: null }}
+      />
+    );
+    const image = row(container, 'light')?.querySelector('img');
+    expect(image?.getAttribute('src')).toBe(`/settings/brand/logo/light?v=${'a'.repeat(64)}`);
+    expect(image?.getAttribute('alt')).toBe(en.t('admin.brand.logo.alt-light'));
+    expect(row(container, 'light')?.textContent).toContain(
+      en.t('admin.brand.logo.details', { width: 240, height: 64, kibibytes: '2.0' })
+    );
+    expect(row(container, 'dark')?.textContent).toContain(en.t('admin.brand.logo.none'));
+    expect(row(container, 'light')?.querySelector('a')?.getAttribute('href')).toBe(BRAND_LOGO_DOCS);
+  });
+
+  it('upload a PNG at once, with no review and no passkey, naming no logo for a first upload', async () => {
+    const posted = logoRouteAnswering(() => ({ kind: 'done', logo: LIGHT_LOGO }));
+    const container = mount(
+      <BrandScreen data={policiesOf(newStore())} view={VIEW} logos={NO_LOGOS} />
+    );
+    choose(
+      row(container, 'light')?.querySelector('input[type="file"]'),
+      new File([PNG_BYTES], 'logo.png', { type: 'image/png' })
+    );
+    await settle();
+    expect(posted).toHaveLength(1);
+    expect(posted[0]?.url).toBe('/actions/brand-logo');
+    expect(posted[0]?.body).toEqual({
+      csrf: 'csrf-1',
+      realmId: REALM_ID,
+      scheme: 'light',
+      action: 'put',
+      ifMatch: '"none"',
+      image: base64Of(PNG_BYTES),
+    });
+    expect(document.querySelector('[role="dialog"]')).toBeNull();
+    expect(row(container, 'light')?.querySelector('img')).not.toBeNull();
+    expect(row(container, 'light')?.querySelector('[role="status"]')?.textContent).toBe(
+      en.t('admin.brand.logo.saved')
+    );
+  });
+
+  it('refuse a file that is not a PNG, or one over 256 KiB, in the browser, sending nothing', async () => {
+    const posted = logoRouteAnswering(() => ({}));
+    const container = mount(
+      <BrandScreen data={policiesOf(newStore())} view={VIEW} logos={NO_LOGOS} />
+    );
+    const input = () => row(container, 'dark')?.querySelector('input[type="file"]');
+    choose(input(), new File(['GIF89a'], 'logo.gif', { type: 'image/gif' }));
+    await settle();
+    expect(row(container, 'dark')?.querySelector('[role="alert"]')?.textContent).toBe(
+      en.t('admin.brand.logo.not-png')
+    );
+    // Named a PNG, but not one.
+    choose(input(), new File(['<svg/>'], 'logo.png', { type: 'image/png' }));
+    await settle();
+    expect(row(container, 'dark')?.querySelector('[role="alert"]')?.textContent).toBe(
+      en.t('admin.brand.logo.not-png')
+    );
+    choose(input(), new File([new Uint8Array(256 * 1024 + 1)], 'big.png', { type: 'image/png' }));
+    await settle();
+    expect(row(container, 'dark')?.querySelector('[role="alert"]')?.textContent).toBe(
+      en.t('admin.brand.logo.too-large')
+    );
+    expect(input()?.getAttribute('aria-describedby')).toContain(
+      row(container, 'dark')?.querySelector('[role="alert"]')?.id
+    );
+    expect(posted).toEqual([]);
+  });
+
+  it('show the admin API’s reason for an image it refused, and a logo changed meanwhile', async () => {
+    let answer: unknown = {
+      kind: 'refused',
+      status: 422,
+      code: 'unprocessable_content',
+      refusal: 'The logo is 4096 by 64 pixels; each side must be 1 to 2048.',
+    };
+    const posted = logoRouteAnswering(() => answer);
+    const container = mount(
+      <BrandScreen
+        data={policiesOf(newStore())}
+        view={VIEW}
+        logos={{ kind: 'shown', light: LIGHT_LOGO, dark: null }}
+      />
+    );
+    const input = () => row(container, 'light')?.querySelector('input[type="file"]');
+    choose(input(), new File([PNG_BYTES], 'wide.png', { type: 'image/png' }));
+    await settle();
+    expect(posted[0]?.body['ifMatch']).toBe(`"${'a'.repeat(64)}"`);
+    expect(row(container, 'light')?.querySelector('[role="alert"]')?.textContent).toBe(
+      en.t('admin.brand.logo.refused-image', {
+        refusal: 'The logo is 4096 by 64 pixels; each side must be 1 to 2048.',
+      })
+    );
+    answer = { kind: 'refused', status: 412, code: 'precondition_failed' };
+    choose(input(), new File([PNG_BYTES], 'logo.png', { type: 'image/png' }));
+    await settle();
+    expect(row(container, 'light')?.querySelector('[role="alert"]')?.textContent).toBe(
+      en.t('admin.brand.logo.changed')
+    );
+  });
+
+  it('remove a logo once the removal is confirmed', async () => {
+    const posted = logoRouteAnswering(() => ({ kind: 'done', logo: null }));
+    const container = mount(
+      <BrandScreen
+        data={policiesOf(newStore())}
+        view={VIEW}
+        logos={{ kind: 'shown', light: LIGHT_LOGO, dark: null }}
+      />
+    );
+    click(button(en.t('admin.brand.logo.remove-light')));
+    expect(document.querySelector('[role="alertdialog"]')?.textContent).toContain(
+      en.t('admin.brand.logo.confirm-title-light')
+    );
+    expect(posted).toEqual([]);
+    click(button(en.t('admin.brand.logo.confirm')));
+    await settle();
+    expect(posted.map((entry) => entry.body['action'])).toEqual(['delete']);
+    expect(row(container, 'light')?.querySelector('img')).toBeNull();
+    expect(row(container, 'light')?.textContent).toContain(en.t('admin.brand.logo.removed'));
   });
 });
 

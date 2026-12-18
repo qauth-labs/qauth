@@ -2,6 +2,8 @@ import { randomUUID } from 'node:crypto';
 
 import { installedLocales, resolveLocale } from '@qauth-labs/ui/i18n';
 
+import { answerBrandLogoImage, brandLogoInputOf, runBrandLogoAction } from './brand-logo';
+import { BRAND_LOGO_ACTION_PATH, brandLogoSchemeOf } from './brand-logo-path';
 import {
   CALLBACK_PATH,
   type ConsoleAuth,
@@ -41,6 +43,12 @@ export const STEP_UP_PATH = '/actions/step-up';
 
 /** The largest body the step-up function reads: an operation's request. */
 export const MAX_STEP_UP_BODY_BYTES = 64 * 1024;
+
+/**
+ * The largest body the brand logo's route reads (`brand-logo.ts`): the base64 of a 256 KiB PNG,
+ * and the JSON around it.
+ */
+export const MAX_BRAND_LOGO_BODY_BYTES = 352 * 1024;
 
 /** One stretch of a path decoded as Start decodes it: `decodeURI`, escape by escape if that fails. */
 function decodeStretch(stretch: string): string {
@@ -86,8 +94,9 @@ export function reachesServerFunctions(pathname: string): boolean {
 }
 
 /**
- * The largest request body the console accepts: 1 MiB. It reads two: the
- * sign-out form and the step-up function's JSON, which takes 64 KiB at most.
+ * The largest request body the console accepts: 1 MiB. It reads three: the
+ * sign-out form, the step-up function's JSON, which takes 64 KiB at most, and
+ * the brand logo's, 352 KiB at most.
  * A body declared larger gets `413` and the connection closes; a `POST`
  * anywhere else gets `405`, and a `GET`'s body is discarded unread.
  */
@@ -165,8 +174,8 @@ const plain = (status: number, body: string, headers: Record<string, string> = {
  *
  * 1. A body declared larger than 1 MiB gets `413`, before anything reads it
  *    (srvx also stops a body that streams past the limit).
- * 2. A `POST` is taken at the sign-out route and the step-up function's
- *    only; any other method but `GET` and `HEAD` gets `405`.
+ * 2. A `POST` is taken at the sign-out route, the step-up function's and
+ *    the brand logo's only; any other method but `GET` and `HEAD` gets `405`.
  * 3. `GET /health` answers `200` for the container's health check.
  * 4. A path under `/assets/` is a file of the client build, served
  *    `immutable` by `assets`; a missing one gets a `404` page with
@@ -180,10 +189,14 @@ const plain = (status: number, body: string, headers: Record<string, string> = {
  *    64 KiB at most, from the console's own pages, with the session's check
  *    value; it answers JSON. It starts and continues a security operation,
  *    and previews the change of one whose preview the admin API offers.
- * 8. `GET /users/<id>/export`, an account's data as a JSON file
- *    (`user-export.ts`, #699), made from the console's own pages or typed by
- *    the admin (`Sec-Fetch-Site`), for a signed-in admin.
- * 9. Everything else is a page: `render` answers it, `no-store`. A signed-in
+ * 8. `POST /actions/brand-logo` (`brand-logo.ts`, #695): the same rules as
+ *    the step-up function's, with JSON of 352 KiB at most; it uploads or
+ *    removes one of the realm's logos.
+ * 9. `GET /users/<id>/export`, an account's data as a JSON file
+ *    (`user-export.ts`, #699), and `GET /settings/brand/logo/<scheme>`, a
+ *    stored logo's PNG (`brand-logo.ts`, #695), each made from the console's
+ *    own pages or typed by the admin (`Sec-Fetch-Site`), for a signed-in admin.
+ * 10. Everything else is a page: `render` answers it, `no-store`. A signed-in
  *    page redirects to the signed-out page while the request has no session.
  *    A page that fails gets a `500` error page and a log line.
  *
@@ -259,11 +272,12 @@ export function createConsoleHandler(
       return plain(413, 'Request body too large.', { connection: 'close' });
     }
 
-    const posts = pathname === LOGOUT_PATH || pathname === STEP_UP_PATH;
+    const posts =
+      pathname === LOGOUT_PATH || pathname === STEP_UP_PATH || pathname === BRAND_LOGO_ACTION_PATH;
     if (request.method === 'POST' && posts) {
       return pathname === LOGOUT_PATH
         ? signOut(request, traceId, locale, signedIn)
-        : runStepUp(request, traceId, signedIn);
+        : runStepUp(request, pathname, traceId, signedIn);
     }
     if (request.method !== 'GET' && request.method !== 'HEAD') {
       return plain(405, 'Method not allowed.', {
@@ -305,6 +319,9 @@ export function createConsoleHandler(
 
     const exported = exportedUserOf(pathname);
     if (exported !== undefined) return answerUserExport(request, exported, traceId, locale);
+
+    const logo = brandLogoSchemeOf(pathname);
+    if (logo !== undefined) return answerBrandLogoImage(request, logo, traceId, locale);
 
     let response: Response;
     try {
@@ -348,12 +365,18 @@ export function createConsoleHandler(
     return auth.logout(admin);
   }
 
-  /** `POST /actions/step-up`: the step-up function, for the console's own pages. */
+  /**
+   * `POST /actions/step-up`: the step-up function, for the console's own pages; and
+   * `POST /actions/brand-logo`, which the same rules admit, with its own body limit.
+   */
   async function runStepUp(
     request: Request,
+    pathname: string,
     traceId: string,
     signedIn: () => Promise<SignedInAdmin | undefined>
   ): Promise<Response> {
+    const limit =
+      pathname === BRAND_LOGO_ACTION_PATH ? MAX_BRAND_LOGO_BODY_BYTES : MAX_STEP_UP_BODY_BYTES;
     if (auth === undefined) return json(404, { kind: 'refused', status: 404, code: 'not_found' });
     if (!fromOwnPages(request, auth.settings.publicOrigin)) {
       return json(403, { kind: 'refused', status: 403, code: 'forbidden' });
@@ -361,13 +384,13 @@ export function createConsoleHandler(
     if (!/^application\/json(?:\s*;|$)/i.test(request.headers.get('content-type') ?? '')) {
       return json(415, { kind: 'refused', status: 415, code: 'unsupported_media_type' });
     }
-    if (Number(request.headers.get('content-length')) > MAX_STEP_UP_BODY_BYTES) {
+    if (Number(request.headers.get('content-length')) > limit) {
       return json(413, { kind: 'refused', status: 413, code: 'payload_too_large' });
     }
     const admin = await signedIn();
     if (admin === undefined) return json(401, { kind: 'signedOut' });
     const text = await request.text();
-    if (text.length > MAX_STEP_UP_BODY_BYTES) {
+    if (text.length > limit) {
       return json(413, { kind: 'refused', status: 413, code: 'payload_too_large' });
     }
     let body: unknown;
@@ -383,6 +406,7 @@ export function createConsoleHandler(
     if (!isCsrfValue(auth.settings.sessionSecret, admin.session.id, csrf)) {
       return json(403, { kind: 'refused', status: 403, code: 'forbidden' });
     }
+    if (pathname === BRAND_LOGO_ACTION_PATH) return brandLogo(body, admin, traceId);
     // The page sends its own path: it sends no Referer (`Referrer-Policy: no-referrer`).
     const returnTo = returnPathOf((body as Record<string, unknown>)['returnTo']);
     if ((body as Record<string, unknown>)['action'] === 'preview') {
@@ -426,6 +450,23 @@ export function createConsoleHandler(
       });
     }
     return json(200, result);
+  }
+
+  /** `POST /actions/brand-logo`, its checks passed: the upload or the removal of a logo. */
+  async function brandLogo(body: object, admin: SignedInAdmin, traceId: string): Promise<Response> {
+    const input = brandLogoInputOf(body);
+    if (input === undefined) {
+      return json(400, { kind: 'refused', status: 400, code: 'bad_request' });
+    }
+    try {
+      return json(200, await runBrandLogoAction(admin.admin, input));
+    } catch (error) {
+      log('error', 'a brand logo change could not reach the admin API', {
+        traceId,
+        error: error instanceof Error ? error.name : 'a non-error value',
+      });
+      return json(200, { kind: 'refused', status: 502, code: 'admin_api_unavailable' });
+    }
   }
 }
 

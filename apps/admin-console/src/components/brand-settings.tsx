@@ -7,6 +7,8 @@ import {
 } from '@qauth-labs/ui/i18n';
 import { useId, useState } from 'react';
 
+import type { BrandLogosView } from '../server/brand-logo';
+import { BrandLogoSection } from './brand-logo';
 import {
   BooleanControl,
   editableLocales,
@@ -24,12 +26,14 @@ import type { PolicyScreenProps } from './realm-settings';
 import { RealmSettingRow } from './settings';
 
 /**
- * THE BRAND SCREEN (#695, ADR-020 fork C): the colours, font, dark mode, footer
- * links and per-locale strings the realm's sign-in pages and mail take. None
- * of it changes who can sign in, what a token asserts or where a link goes, so
- * every change is a write: it saves once the diff is reviewed, with no
- * passkey. A colour pair is set as a pair, and the screen measures it as the
- * admin API does: under 4.5:1 (WCAG 2.2 AA) it is refused before it is sent.
+ * THE BRAND SCREEN (#695, ADR-020 fork C): the logos, colours, font, dark mode,
+ * footer links and per-locale strings the realm's sign-in pages and mail take.
+ * None of it changes who can sign in, what a token asserts or where a link
+ * goes, so every change is a write: a policy saves once the diff is reviewed,
+ * with no passkey, and a logo once it is uploaded or its removal confirmed
+ * (`brand-logo.tsx`). A colour pair is set as a pair, and the screen measures
+ * it as the admin API does: under 4.5:1 (WCAG 2.2 AA) it is refused before it
+ * is sent.
  */
 
 /** The contrast a brand colour pair must reach: WCAG 2.2 AA, SC 1.4.3. */
@@ -115,8 +119,12 @@ function stringsCheck(t: Translator['t']): PolicyCheck {
   };
 }
 
-/** The brand screen. */
-export function BrandScreen({ data, view }: PolicyScreenProps) {
+/** The brand screen: the realm's policies, and its logos, which the admin API stores apart. */
+export function BrandScreen({
+  data,
+  view,
+  logos,
+}: PolicyScreenProps & { readonly logos: BrandLogosView }) {
   const { t } = useTranslator();
   const labels = {
     'brand.colors.light': t('admin.brand.colors-light'),
@@ -149,11 +157,13 @@ export function BrandScreen({ data, view }: PolicyScreenProps) {
       reviewHeading={t('admin.realm-settings.review-heading')}
       savedText={t('admin.realm-settings.saved')}
     >
-      {/*
-       * THE LOGO goes here: its own section, before the colours. The logo is an image the admin
-       * API's logo operations store (`realms.brand.logos.*`), not a realm policy, so it is
-       * uploaded and saved apart from the settings below.
-       */}
+      {/* The logo is no realm policy: it is uploaded and saved apart from the settings below. */}
+      <BrandLogoSection
+        csrf={view.csrf}
+        realmId={data.realm.id}
+        {...(view.selected.id === view.realm.id ? {} : { realmQuery: view.selected.id })}
+        logos={logos}
+      />
       <SettingsSection
         heading={t('admin.brand.colors-section')}
         body={t('admin.brand.colors-body')}

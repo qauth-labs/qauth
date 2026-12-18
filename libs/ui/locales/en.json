@@ -5791,6 +5791,122 @@
     "message": "Each text is one line, without angle brackets, and without spaces at its start or end.",
     "description": "Under the brand texts when one of them cannot be saved."
   },
+  "admin.brand.logo.section": {
+    "message": "Logo",
+    "description": "The heading of the section of the brand page about the realm's logos."
+  },
+  "admin.brand.logo.body": {
+    "message": "A PNG the sign-in pages show above the form, one for light mode and one for dark mode. A logo is saved as soon as you upload it, and removed as soon as you confirm: it needs no review and no passkey.",
+    "description": "Under the heading of the logo section of the brand page."
+  },
+  "admin.brand.logo.light": {
+    "message": "Light mode logo",
+    "description": "The name of the light mode logo on the brand page."
+  },
+  "admin.brand.logo.dark": {
+    "message": "Dark mode logo",
+    "description": "The name of the dark mode logo on the brand page."
+  },
+  "admin.brand.logo.alt-light": {
+    "message": "Logo for light mode",
+    "description": "The text alternative of the stored light mode logo's picture on the brand page."
+  },
+  "admin.brand.logo.alt-dark": {
+    "message": "Logo for dark mode",
+    "description": "The text alternative of the stored dark mode logo's picture on the brand page."
+  },
+  "admin.brand.logo.summary": {
+    "message": "The picture the realm's sign-in pages show in this colour scheme: a PNG of at most 256 KiB and 2048 by 2048 pixels, which QAuth checks and re-encodes before it stores it.",
+    "description": "The one-sentence explanation of a logo on the brand page, before its docs link."
+  },
+  "admin.brand.logo.details": {
+    "message": "{width} × {height} pixels, {kibibytes} KiB",
+    "description": "Beside a stored logo: its size. {width} and {height} are its width and height in pixels, {kibibytes} its stored size in KiB, with one decimal."
+  },
+  "admin.brand.logo.none": {
+    "message": "No logo is set.",
+    "description": "Where a logo would show, when the realm has none for that colour scheme."
+  },
+  "admin.brand.logo.upload-light": {
+    "message": "Upload a light mode logo (PNG)",
+    "description": "The label of the file field that uploads the light mode logo."
+  },
+  "admin.brand.logo.upload-dark": {
+    "message": "Upload a dark mode logo (PNG)",
+    "description": "The label of the file field that uploads the dark mode logo."
+  },
+  "admin.brand.logo.remove-light": {
+    "message": "Remove the light mode logo",
+    "description": "The button that removes the light mode logo, after a confirmation."
+  },
+  "admin.brand.logo.remove-dark": {
+    "message": "Remove the dark mode logo",
+    "description": "The button that removes the dark mode logo, after a confirmation."
+  },
+  "admin.brand.logo.confirm-title-light": {
+    "message": "Remove the light mode logo?",
+    "description": "The title of the dialog that confirms the removal of the light mode logo."
+  },
+  "admin.brand.logo.confirm-title-dark": {
+    "message": "Remove the dark mode logo?",
+    "description": "The title of the dialog that confirms the removal of the dark mode logo."
+  },
+  "admin.brand.logo.confirm-body": {
+    "message": "The sign-in pages stop showing it at once. You can upload another at any time.",
+    "description": "The body of the dialog that confirms a logo's removal."
+  },
+  "admin.brand.logo.confirm": {
+    "message": "Remove logo",
+    "description": "The button of the confirmation dialog that removes the logo."
+  },
+  "admin.brand.logo.saving": {
+    "message": "Saving the logo…",
+    "description": "A status under a logo while its upload or removal is on its way."
+  },
+  "admin.brand.logo.saved": {
+    "message": "Logo saved.",
+    "description": "A status under a logo once its upload was stored."
+  },
+  "admin.brand.logo.removed": {
+    "message": "Logo removed.",
+    "description": "A status under a logo once it was removed."
+  },
+  "admin.brand.logo.not-png": {
+    "message": "Choose a PNG file: only image/png is taken.",
+    "description": "Under a logo's file field when the file chosen is not a PNG; nothing was sent."
+  },
+  "admin.brand.logo.too-large": {
+    "message": "This file is larger than 256 KiB. Choose a smaller PNG.",
+    "description": "Under a logo's file field when the file is over 256 KiB."
+  },
+  "admin.brand.logo.unreadable": {
+    "message": "The browser could not read this file.",
+    "description": "Under a logo's file field when the browser could not read the file chosen."
+  },
+  "admin.brand.logo.refused-image": {
+    "message": "The admin API refused this logo: {refusal}",
+    "description": "Under a logo's file field when the admin API refused the image. {refusal} is the admin API's reason, in English, such as that it is not a PNG or too large in pixels."
+  },
+  "admin.brand.logo.changed": {
+    "message": "The logo changed after this page loaded. Reload the page to see the logo as it is now, then try again.",
+    "description": "Under a logo's file field when another admin uploaded or removed the logo meanwhile (412)."
+  },
+  "admin.brand.logo.refused": {
+    "message": "The admin API refused the change ({errorCode}).",
+    "description": "Under a logo's file field when the admin API refused the upload or the removal. {errorCode} is its error code."
+  },
+  "admin.brand.logo.lost": {
+    "message": "The console stopped answering, so the change may have been made or not. Reload the page to see where it stands.",
+    "description": "Under a logo's file field when the console did not answer the upload or the removal."
+  },
+  "admin.brand.logo.signed-out": {
+    "message": "Your session ended. Sign in again to go on.",
+    "description": "Under a logo's file field when the session ended before the upload or the removal."
+  },
+  "admin.brand.logo.refused-read": {
+    "message": "Your role does not let you read this realm's logos.",
+    "description": "In the logo section when the admin API refuses to list the realm's logos to this admin."
+  },
   "admin.localization.title": {
     "message": "Localization",
     "description": "The title of the localization page."

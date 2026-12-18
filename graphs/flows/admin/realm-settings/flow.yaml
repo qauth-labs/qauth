@@ -52,7 +52,8 @@ scope:
     - "the admin API's own checks (#589): each setting's bounds, the brand colours' contrast and the overrides'
       placeholders again, and the ETag of the policies"
     - 'which setting is edited: the controls change the page alone, and the draft (edit) stands for them'
-    - "the brand's logo, an image the admin API's logo operations store apart from the realm's policies"
+    - "the brand's logo, an image the admin API's logo operations store apart from the realm's policies
+      (flows/admin/brand-logo)"
 
 context:
   screen:

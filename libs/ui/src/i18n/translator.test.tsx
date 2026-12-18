@@ -202,6 +202,10 @@ describe('the test locale', () => {
       original: 'O',
       placeholders: 'P',
       header: 'H',
+      width: 512,
+      height: 128,
+      kibibytes: '12.5',
+      refusal: 'R',
     };
     // The text a reader sees, character references read as one character.
     const shownText = (translator: Translator, key: MessageKey) =>

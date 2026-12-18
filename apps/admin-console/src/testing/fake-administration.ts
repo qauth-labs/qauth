@@ -7,7 +7,8 @@
  * realm's `admin.workloadIssuers` and every realm's mandatory two-admin set
  * (`admin.twoAdminMandatoryOperations`, #680) among them, a secret's sealed
  * value (`secrets.seal`), the security operations a set may name (`securityOperations.list`)
- * and a passkey's removal (`users.passkeys.delete`), the operation an
+ * and a passkey's removal (`users.passkeys.delete`), the realm's brand logos
+ * (`realms.brand.logos.*`, #695: `fake-brand-logos.ts`), the operation an
  * approval request of the approvals screen is for, a realm's accounts
  * (`users.*`, #681: `fake-users.ts`), and its roles and groups (`roles.*`,
  * `users.roles.*` and `groups.*`, #683: `fake-roles-groups.ts`). It holds a few accounts,
@@ -21,6 +22,7 @@
  * answers. Erasable TypeScript only, for Node's type stripping. Never shipped.
  */
 
+import { createFakeBrandLogos } from './fake-brand-logos.ts';
 import { createFakeRealmPolicies } from './fake-realm-policies.ts';
 import { createFakeRolesGroups, rolesGroupsTitleOf } from './fake-roles-groups.ts';
 import { createFakeUsers, type FakeInvitationMail, type FakeUsers } from './fake-users.ts';
@@ -99,6 +101,8 @@ export interface FakeAdministration {
   ): AdministrationRoute | undefined;
   /** The realm's policies, as `realms.get` answers them. */
   policiesOf(realmId: string): Record<string, unknown>;
+  /** The realm's stored brand logo of `scheme`, as `realms.brand.logos.list` shows it, or `null`. */
+  brandLogoOf(realmId: string, scheme: 'light' | 'dark'): Record<string, unknown> | null;
   /** The realm's ETag, which a policy update names in `If-Match`. */
   etagOf(realmId: string): string;
   /** The admin accounts of a realm, as the admin API holds them. */
@@ -431,6 +435,8 @@ export function createFakeAdministration(options: FakeAdministrationOptions): Fa
     return Array.isArray(value) ? (value as string[]) : [];
   };
   const etags = new Map<string, number>();
+  // Every realm's brand logos (#695): none until a test uploads one.
+  const brandLogos = createFakeBrandLogos();
   // The roles and groups read the accounts, and the accounts them: each reads the other lazily.
   const rolesGroups = createFakeRolesGroups({
     operatorRealmId,
@@ -896,6 +902,9 @@ export function createFakeAdministration(options: FakeAdministrationOptions): Fa
         });
       }
     }
+    // A realm's brand logos (#695): writes, which run at once.
+    const logo = brandLogos.route(method, rest, realmId, body, headers);
+    if (logo !== undefined) return read(logo.operation, logo.run);
     // A realm's roles and groups (#683), then its accounts (#681).
     return (
       rolesGroups.route(method, rest, realmId, body, headers, query) ??
@@ -944,6 +953,7 @@ export function createFakeAdministration(options: FakeAdministrationOptions): Fa
   return {
     route,
     policiesOf,
+    brandLogoOf: brandLogos.logoOf,
     etagOf,
     accounts: (realmId) =>
       accounts

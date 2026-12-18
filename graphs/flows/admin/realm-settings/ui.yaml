@@ -11,8 +11,8 @@
 #   control is a native element: a checkbox, a number field, a text field, a select or a colour field.
 # - The diff and the step-up dialog over it are the design system's DiffBeforeSave and StepUpDialog, drawn by
 #   flows/admin/settings-change/ui.yaml; here the diff's table and its two buttons stand for them.
-# - The brand's logo is not drawn yet: it comes as its own section, before the colours, with the admin API's logo
-#   operations, and its graph with it.
+# - The brand's logo is not drawn here: it is its own section, before the colours, which uploads and removes through
+#   the admin API's logo operations, apart from the policies; flows/admin/brand-logo draws it.
 # - Not drawn: the shell (flows/admin/server-info/ui.yaml), each row's explanation and the default it names when it is
 #   not the default, the "No limit" checkboxes under the session lifetimes and the SMTP port, the colour fields of
 #   each pair, and each override's text from QAuth's catalog.
@@ -824,7 +824,7 @@ nodes:
         notMade,
         saved,
       ]
-    source: apps/admin-console/src/components/brand-settings.tsx:158
+    source: apps/admin-console/src/components/brand-settings.tsx:168
   colorsBody:
     type: text
     component: Text
@@ -842,7 +842,7 @@ nodes:
         notMade,
         saved,
       ]
-    source: apps/admin-console/src/components/brand-settings.tsx:159
+    source: apps/admin-console/src/components/brand-settings.tsx:169
   # Once for each scheme, light and dark: ticked, the pair's colour fields and its contrast show.
   ownColorsBox:
     type: field
@@ -863,7 +863,7 @@ nodes:
         notMade,
         saved,
       ]
-    source: apps/admin-console/src/components/brand-settings.tsx:321
+    source: apps/admin-console/src/components/brand-settings.tsx:331
   contrastLine:
     type: status
     component: Status
@@ -871,7 +871,7 @@ nodes:
     text: { key: Brand.contrast, params: { ratio: ratio, min: min } }
     when: "screen == 'brand' and edit != 'none'"
     in: [editing, previewing, previewFailed, reviewing, saving, notMade, saved]
-    source: apps/admin-console/src/components/brand-settings.tsx:355
+    source: apps/admin-console/src/components/brand-settings.tsx:365
   contrastError:
     type: text
     component: Text
@@ -898,7 +898,7 @@ nodes:
         notMade,
         saved,
       ]
-    source: apps/admin-console/src/components/brand-settings.tsx:198
+    source: apps/admin-console/src/components/brand-settings.tsx:208
   darkModeBox:
     type: field
     component: Checkbox
@@ -918,7 +918,7 @@ nodes:
         notMade,
         saved,
       ]
-    source: apps/admin-console/src/components/brand-settings.tsx:214
+    source: apps/admin-console/src/components/brand-settings.tsx:224
   termsField:
     type: field
     component: TextField
@@ -938,7 +938,7 @@ nodes:
         notMade,
         saved,
       ]
-    source: apps/admin-console/src/components/brand-settings.tsx:230
+    source: apps/admin-console/src/components/brand-settings.tsx:240
   privacyField:
     type: field
     component: TextField
@@ -958,7 +958,7 @@ nodes:
         notMade,
         saved,
       ]
-    source: apps/admin-console/src/components/brand-settings.tsx:245
+    source: apps/admin-console/src/components/brand-settings.tsx:255
   helpField:
     type: field
     component: TextField
@@ -978,7 +978,7 @@ nodes:
         notMade,
         saved,
       ]
-    source: apps/admin-console/src/components/brand-settings.tsx:260
+    source: apps/admin-console/src/components/brand-settings.tsx:270
   stringsSection:
     type: text
     component: Heading
@@ -997,7 +997,7 @@ nodes:
         notMade,
         saved,
       ]
-    source: apps/admin-console/src/components/brand-settings.tsx:270
+    source: apps/admin-console/src/components/brand-settings.tsx:280
   # The brand texts and the overrides edit one language at a time; the picker shows once there are more.
   languageSelect:
     type: field
@@ -1038,7 +1038,7 @@ nodes:
         notMade,
         saved,
       ]
-    source: apps/admin-console/src/components/brand-settings.tsx:429
+    source: apps/admin-console/src/components/brand-settings.tsx:439
   signInHeadingField:
     type: field
     component: TextField
@@ -1058,7 +1058,7 @@ nodes:
         notMade,
         saved,
       ]
-    source: apps/admin-console/src/components/brand-settings.tsx:429
+    source: apps/admin-console/src/components/brand-settings.tsx:439
   footerField:
     type: field
     component: TextField
@@ -1078,7 +1078,7 @@ nodes:
         notMade,
         saved,
       ]
-    source: apps/admin-console/src/components/brand-settings.tsx:429
+    source: apps/admin-console/src/components/brand-settings.tsx:439
 
   # The localization screen: every change is a write.
   localizationSection:

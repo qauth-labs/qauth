@@ -204,6 +204,11 @@ export interface FakeOperatorRealm {
   readonly userAccounts: (realmId: string) => readonly Record<string, unknown>[];
   /** The set-up mails `users.create` sent, oldest first: whom to, never the link. */
   readonly invitationMails: () => readonly FakeInvitationMail[];
+  /** The realm's stored brand logo of `scheme` (#695), as the admin API shows it, or `null`. */
+  readonly brandLogoOf: (
+    realmId: string,
+    scheme: 'light' | 'dark'
+  ) => Record<string, unknown> | null;
   /** Sign `subject` in at the next sign-ins, as another admin of the realm. */
   signInAs(subject: string): void;
   /** Make the admin's sign-in older than five minutes, as a security operation refuses. */
@@ -1085,6 +1090,7 @@ export async function createFakeOperatorRealm(
     adminAccounts: (id) => administration.accounts(id),
     userAccounts: (id) => administration.userAccounts(id),
     invitationMails: () => administration.invitationMails(),
+    brandLogoOf: (id, scheme) => administration.brandLogoOf(id, scheme),
     issuedTokens: () => [...issued],
     signInAs(subject) {
       nextSubject = subject;

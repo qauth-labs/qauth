@@ -229,7 +229,7 @@ pages:
     title: Nav.settingsBrand
     kind: screen
     frame: shell
-    source: apps/admin-console/src/routes/_signed-in/settings/brand.tsx:17
+    source: apps/admin-console/src/routes/_signed-in/settings/brand.tsx:19
   settingsLocalization:
     route: /settings/localization
     title: Nav.settingsLocalization

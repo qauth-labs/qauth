@@ -5,17 +5,22 @@ import { createServerOnlyFn } from '@tanstack/react-start';
 import { ListFailureNotice, ScreenHeading } from '../../../components/administration';
 import { BrandScreen } from '../../../components/brand-settings';
 import { ConsoleShell, headTranslator, pageTitle } from '../../../components/console-shell';
+import { loadBrandLogos } from '../../../server/brand-logo';
 import { loadRealmPolicies } from '../../../server/realm-settings';
 import { useConsoleView } from '../../_signed-in';
 
 const realmPolicies = createServerOnlyFn(loadRealmPolicies);
+const brandLogos = createServerOnlyFn(loadBrandLogos);
 
 /**
- * The brand page, `/settings/brand` (#695): the colours, font, dark mode, footer links and
+ * The brand page, `/settings/brand` (#695): the logos, colours, font, dark mode, footer links and
  * per-locale strings of the realm's sign-in pages. Every change is a write: no passkey.
  */
 export const Route = createFileRoute('/_signed-in/settings/brand')({
-  loader: () => realmPolicies(),
+  loader: async () => {
+    const [policies, logos] = await Promise.all([realmPolicies(), brandLogos()]);
+    return { policies, logos };
+  },
   shouldReload: false,
   head: ({ matches }) => {
     const translator = headTranslator(matches);
@@ -27,7 +32,7 @@ export const Route = createFileRoute('/_signed-in/settings/brand')({
 function Page() {
   const { t } = useTranslator();
   const view = useConsoleView();
-  const data = Route.useLoaderData();
+  const { policies: data, logos } = Route.useLoaderData();
   return (
     <ConsoleShell view={view} current="settings-brand">
       <section aria-labelledby="settings-brand-heading" className="flex flex-col gap-6">
@@ -37,7 +42,7 @@ function Page() {
           body={t('admin.brand.body', { realm: view.selected.name })}
         />
         {data.kind === 'shown' ? (
-          <BrandScreen data={data} view={view} />
+          <BrandScreen data={data} view={view} logos={logos} />
         ) : (
           <ListFailureNotice failure={data} refused={t('admin.realm-settings.refused')} />
         )}

@@ -2,6 +2,8 @@ import { SECURITY_HEADERS } from '@qauth-labs/shared-admin-settings';
 import { translatorFor } from '@qauth-labs/ui/i18n';
 import { describe, expect, it, vi } from 'vitest';
 
+import { BRAND_LOGO_DOCS } from './components/brand-logo';
+import { BRAND_LOGO_ACTION_PATH, brandLogoImageHref } from './server/brand-logo-path';
 import { csrfValue } from './server/csrf';
 import { OPERATOR_REALM_ID, TENANT_REALM_ID } from './testing/fake-operator-realm';
 import { readPage } from './testing/page-code';
@@ -385,5 +387,125 @@ describe('a change of the realm settings', () => {
     expect(html).not.toContain('correct horse battery staple');
     expect(html).not.toContain(sealed);
     expect(html).toContain(escaped(en.t('admin.email.smtp-password-clear')));
+  });
+});
+
+/** A PNG of one pixel by one: the smallest logo the admin API takes. */
+const ONE_PIXEL_PNG =
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
+
+describe('the brand logo', () => {
+  async function logoSession() {
+    const setup = await signedIn();
+    const csrf = csrfValue(TEST_SESSION_SECRET, setup.browser.cookies.get(SESSION_COOKIE) ?? '');
+    const logo = async (body: Record<string, unknown>) => {
+      const response = await setup.browser.fetch(BRAND_LOGO_ACTION_PATH, {
+        method: 'POST',
+        headers: { origin: CONSOLE_ORIGIN, 'content-type': 'application/json' },
+        body: JSON.stringify({ csrf, realmId: OPERATOR_REALM_ID, scheme: 'light', ...body }),
+      });
+      return { status: response.status, body: (await response.json()) as Record<string, unknown> };
+    };
+    const picture = (path: string, site: string | null = 'same-origin') =>
+      setup.browser.fetch(path, { headers: site === null ? {} : { 'sec-fetch-site': site } });
+    return { ...setup, logo, picture };
+  }
+
+  it('is its own section of the brand page, each scheme with its explanation and docs link', async () => {
+    const { page } = await logoSession();
+    const html = await page('/settings/brand');
+    expect(html).toContain(escaped(en.t('admin.brand.logo.section')));
+    expect(html).toContain('data-brand-logo="light"');
+    expect(html).toContain('data-brand-logo="dark"');
+    expect(html).toContain(escaped(en.t('admin.brand.logo.summary')));
+    expect(html).toContain(`href="${BRAND_LOGO_DOCS}"`);
+    expect(html).toContain(escaped(en.t('admin.brand.logo.none')));
+    // Before the colours.
+    expect(html.indexOf('data-brand-logo="light"')).toBeLessThan(
+      html.indexOf('data-setting="brand.colors.light"')
+    );
+  });
+
+  it('uploads a PNG at once, a write with no approval, naming no logo for a first upload', async () => {
+    const { logo, page, realm } = await logoSession();
+    const sent = realm.requests.length;
+    const answer = await logo({ action: 'put', ifMatch: '"none"', image: ONE_PIXEL_PNG });
+    expect(answer.body).toMatchObject({
+      kind: 'done',
+      logo: { scheme: 'light', width: 1, height: 1, mediaType: 'image/png' },
+    });
+    const put = realm.requests.slice(sent).find((request) => request.method === 'PUT');
+    expect(put?.url).toContain(`/realms/${OPERATOR_REALM_ID}/brand/logos/light`);
+    expect(put?.headers.get('if-match')).toBe('"none"');
+    expect(put?.headers.get('qauth-approval')).toBeNull();
+    expect(realm.approvals()).toEqual([]);
+
+    const sha256 = (answer.body['logo'] as { sha256: string }).sha256;
+    const html = await page('/settings/brand');
+    expect(html).toContain(`src="${escaped(brandLogoImageHref('light', sha256))}"`);
+    expect(html).toContain(`alt="${en.t('admin.brand.logo.alt-light')}"`);
+    expect(html).toContain(
+      escaped(en.t('admin.brand.logo.details', { width: 1, height: 1, kibibytes: '0.1' }))
+    );
+  });
+
+  it('serves the stored PNG from the console’s origin, image/png and nosniff, to a signed-in admin alone', async () => {
+    const { logo, picture, app } = await logoSession();
+    await logo({ action: 'put', ifMatch: '"none"', image: ONE_PIXEL_PNG });
+    const response = await picture('/settings/brand/logo/light?v=x');
+    expect(response.status).toBe(200);
+    expect(response.headers.get('content-type')).toBe('image/png');
+    expect(response.headers.get('x-content-type-options')).toBe('nosniff');
+    expect(response.headers.get('cache-control')).toBe('private, no-store');
+    expect(response.headers.get('content-disposition')).toBe('inline');
+    expect(response.headers.get('content-security-policy')).toContain("default-src 'none'");
+    expect(Buffer.from(await response.arrayBuffer()).toString('base64')).toBe(ONE_PIXEL_PNG);
+
+    // No session: no picture.
+    const signedOut = await app.fetch('/settings/brand/logo/light', {
+      headers: { 'sec-fetch-site': 'same-origin' },
+    });
+    expect(signedOut.status).toBe(401);
+    expect(signedOut.headers.get('content-type')).not.toBe('image/png');
+    // Another site's request, or none.
+    for (const site of ['cross-site', null]) {
+      expect((await picture('/settings/brand/logo/light', site)).status, String(site)).toBe(403);
+    }
+    // A scheme with no logo.
+    expect((await picture('/settings/brand/logo/dark')).status).toBe(404);
+  });
+
+  it('shows why the admin API refused an image, refuses a stale If-Match, and removes a logo', async () => {
+    const { logo, picture, realm } = await logoSession();
+    const notPng = Buffer.from('GIF89a, not a PNG at all').toString('base64');
+    const refused = await logo({ action: 'put', ifMatch: '"none"', image: notPng });
+    expect(refused.body).toMatchObject({
+      kind: 'refused',
+      status: 422,
+      refusal: 'The logo is not a PNG; only image/png is taken.',
+    });
+
+    const first = await logo({ action: 'put', ifMatch: '"none"', image: ONE_PIXEL_PNG });
+    expect(first.body).toMatchObject({ kind: 'done' });
+    // Another logo is stored now: an upload that names none is refused.
+    expect(
+      (await logo({ action: 'put', ifMatch: '"none"', image: ONE_PIXEL_PNG })).body
+    ).toMatchObject({ kind: 'refused', status: 412 });
+
+    expect((await logo({ action: 'delete' })).body).toEqual({ kind: 'done', logo: null });
+    expect(realm.brandLogoOf(OPERATOR_REALM_ID, 'light')).toBeNull();
+    expect((await picture('/settings/brand/logo/light')).status).toBe(404);
+  });
+
+  it('refuses a post that is not an upload or a removal of a logo', async () => {
+    const { logo } = await logoSession();
+    for (const body of [
+      { action: 'put', ifMatch: 'none', image: ONE_PIXEL_PNG },
+      { action: 'put', ifMatch: '"none"', image: 'not base64!' },
+      { action: 'delete', scheme: 'sepia' },
+      { action: 'replace' },
+    ]) {
+      expect((await logo(body)).status, JSON.stringify(body)).toBe(400);
+    }
   });
 });
