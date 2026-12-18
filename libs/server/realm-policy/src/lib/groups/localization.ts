@@ -43,6 +43,13 @@ export const OVERRIDE_MAX_LOCALES = 32;
 export const OVERRIDE_MAX_MESSAGES = 1000;
 
 /**
+ * The longest the overrides of every locale together may be, as JSON: the
+ * policy document is read with the realm, so its size stays bounded well
+ * under the admin API's body limit.
+ */
+export const OVERRIDE_MAX_TOTAL_LENGTH = 256 * 1024;
+
+/**
  * One line of text with no control character (C0, C1) and no bidirectional
  * override or isolate (ADR-019 Decision 6): an override is shown as a message
  * of QAuth's own, so it may not reorder or hide what is around it.
@@ -91,6 +98,9 @@ export const LOCALIZATION_POLICY_GROUP = {
       )
       .refine(atMost(OVERRIDE_MAX_LOCALES), {
         message: `names at most ${OVERRIDE_MAX_LOCALES} locales`,
+      })
+      .refine((overrides) => JSON.stringify(overrides).length <= OVERRIDE_MAX_TOTAL_LENGTH, {
+        message: `are at most ${OVERRIDE_MAX_TOTAL_LENGTH} characters long together, as JSON`,
       }),
     {
       seedEnv: null,

@@ -108,6 +108,16 @@ describe('the localization overrides', () => {
     ).toBe(false);
   });
 
+  it('refuses overrides longer than 256 KiB together', () => {
+    const locale = (text: string) =>
+      Object.fromEntries(
+        Array.from({ length: 300 }, (_, index) => [`account.page-${index}.text`, text])
+      );
+    // 300 messages of 900 characters in one locale: about 280 000 characters.
+    expect(overrides.safeParse({ en: locale('a'.repeat(900)) }).success).toBe(false);
+    expect(overrides.safeParse({ en: locale('a'.repeat(100)) }).success).toBe(true);
+  });
+
   it('refuses every message of the consent, sign-out and approval screens', () => {
     for (const key of [
       'ceremony.consent.unverified.title',
