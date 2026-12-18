@@ -31,6 +31,7 @@ import {
   createOid4vpRequestStatesRepository,
   createProtectedResourcesRepository,
   createRealmAuthMethodPluginsRepository,
+  createRealmBrandLogosRepository,
   createRealmPublicKeysRepository,
   createRealmSecretsRepository,
   createRealmsRepository,
@@ -62,6 +63,7 @@ import {
   type Oid4vpRequestStatesRepository,
   type ProtectedResourcesRepository,
   type RealmAuthMethodPluginsRepository,
+  type RealmBrandLogosRepository,
   type RealmPublicKeysRepository,
   type RealmSecretsRepository,
   type RealmsRepository,
@@ -235,6 +237,12 @@ declare module 'fastify' {
        */
       realmAuthMethodPlugins: RealmAuthMethodPluginsRepository;
       /**
+       * Each realm's brand logos, one per colour scheme (#695): the admin API
+       * stores the PNG it re-encoded from an upload, lists, reads and deletes
+       * them.
+       */
+      realmBrandLogos: RealmBrandLogosRepository;
+      /**
        * Each realm's generic upstream OpenID Connect providers (ADR-020,
        * #639): the admin API adds, changes and removes them (#714), the
        * sign-in pages list the enabled ones, and the upstream callback loads
@@ -327,6 +335,7 @@ const ALL_REPOSITORIES: Readonly<Record<RepositoryName, true>> = {
   realmPublicKeys: true,
   realmSecrets: true,
   realmAuthMethodPlugins: true,
+  realmBrandLogos: true,
   realmUpstreamProviders: true,
   deploymentNodes: true,
   protectedResources: true,
@@ -446,6 +455,7 @@ export const databasePlugin = fp<DatabasePluginOptions>(
       realmPublicKeys: () => createRealmPublicKeysRepository(database.db),
       realmSecrets: () => createRealmSecretsRepository(database.db),
       realmAuthMethodPlugins: () => createRealmAuthMethodPluginsRepository(database.db),
+      realmBrandLogos: () => createRealmBrandLogosRepository(database.db),
       realmUpstreamProviders: () => createRealmUpstreamProvidersRepository(database.db),
       deploymentNodes: () => createDeploymentNodesRepository(database.db),
       protectedResources: () => createProtectedResourcesRepository(database.db),

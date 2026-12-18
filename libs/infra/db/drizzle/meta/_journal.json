@@ -778,6 +778,13 @@
       "when": 1797514586046,
       "tag": "0110_realm_policy_session_retention_columns",
       "breakpoints": true
+    },
+    {
+      "idx": 111,
+      "version": "7",
+      "when": 1797551125952,
+      "tag": "0111_realm_brand_logos",
+      "breakpoints": true
     }
   ]
 }
