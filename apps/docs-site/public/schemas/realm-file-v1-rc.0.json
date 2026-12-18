@@ -1046,7 +1046,7 @@
                     {
                       "type": "string",
                       "maxLength": 2048,
-                      "pattern": "^https:\\/\\/[!#-;=?-[\\]-~]+$",
+                      "pattern": "^https:\\/\\/[!#$%&'()*+,\\-./0-9:;=?@A-Z[\\]^_`a-z{|}~]+$",
                       "not": {
                         "type": "string",
                         "pattern": "^[A-Za-z][A-Za-z0-9+.-]*://[^/?#\\s]*@"
@@ -1073,7 +1073,7 @@
                     {
                       "type": "string",
                       "maxLength": 2048,
-                      "pattern": "^https:\\/\\/[!#-;=?-[\\]-~]+$",
+                      "pattern": "^https:\\/\\/[!#$%&'()*+,\\-./0-9:;=?@A-Z[\\]^_`a-z{|}~]+$",
                       "not": {
                         "type": "string",
                         "pattern": "^[A-Za-z][A-Za-z0-9+.-]*://[^/?#\\s]*@"
@@ -1100,7 +1100,7 @@
                     {
                       "type": "string",
                       "maxLength": 2048,
-                      "pattern": "^https:\\/\\/[!#-;=?-[\\]-~]+$",
+                      "pattern": "^https:\\/\\/[!#$%&'()*+,\\-./0-9:;=?@A-Z[\\]^_`a-z{|}~]+$",
                       "not": {
                         "type": "string",
                         "pattern": "^[A-Za-z][A-Za-z0-9+.-]*://[^/?#\\s]*@"

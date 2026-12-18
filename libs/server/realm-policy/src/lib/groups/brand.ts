@@ -74,9 +74,9 @@ const colorPair = z
 
 /**
  * Printable ASCII without space, `"`, `<`, `>` and `\`, after `https://`: the
- * Interaction API's `httpsUrl` (`Brand.links`).
+ * Interaction API's `httpsUrl` (`Brand.links`), spelled class by class.
  */
-const HTTPS_URL_PATTERN = /^https:\/\/[!#-;=?-[\]-~]+$/;
+const HTTPS_URL_PATTERN = /^https:\/\/[!#$%&'()*+,\-./0-9:;=?@A-Z[\]^_`a-z{|}~]+$/;
 
 /** Whether `value` is an `https` URL with a host and no user or password. */
 function isPlainHttpsUrl(value: string): boolean {
