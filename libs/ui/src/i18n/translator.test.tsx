@@ -206,6 +206,16 @@ describe('the test locale', () => {
       height: 128,
       kibibytes: '12.5',
       refusal: 'R',
+      // The sign-in policy screens of the admin console (#696).
+      at: 'A',
+      steps: 1,
+      attempts: 100,
+      window: 60,
+      lockout: 60,
+      free: 5,
+      first: 1,
+      longest: 15,
+      ceiling: 100,
     };
     // The text a reader sees, character references read as one character.
     const shownText = (translator: Translator, key: MessageKey) =>
