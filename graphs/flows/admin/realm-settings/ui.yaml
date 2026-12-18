@@ -1,7 +1,9 @@
-# The admin console's realm settings screens (#695; ADR-020 §5), as the console draws them: the pages
+# The admin console's realm settings screens (#695, #696; ADR-020 §5), as the console draws them: the pages
 # (apps/admin-console/src/routes/_signed-in/settings/*.tsx), the login, sessions and tokens, email and event retention
 # screens (apps/admin-console/src/components/realm-settings.tsx), the brand screen (brand-settings.tsx), the
-# localization screen (localization-settings.tsx) and the form they share (PolicyForm in realm-policy.tsx), each
+# localization screen (localization-settings.tsx), the sign-in methods, password policy, brute-force, environment
+# posture and self-registration screens (sign-in-settings.tsx, whose list controls are list-controls.tsx), each value
+# the server fixes in a read-only row there (FactRow), and the form they share (PolicyForm in realm-policy.tsx), each
 # setting in its row (RealmSettingRow, apps/admin-console/src/components/settings.tsx, which draws libs/ui's
 # SettingRow), in the shell of every signed-in page (drawn by flows/admin/server-info/ui.yaml).
 #
@@ -38,6 +40,13 @@ samples:
   max: '86400'
   placeholders: '{realm}'
   key: ceremony.sign-in.heading
+  seconds: '30'
+  attempts: '100'
+  window: '60'
+  lockout: '60'
+  free: '5'
+  first: '1'
+  longest: '15'
 
 focus:
   saved: outcome
@@ -74,6 +83,11 @@ nodes:
             RealmSettings.retentionHeading,
             RealmSettings.brandHeading,
             RealmSettings.localizationHeading,
+            RealmSettings.signInHeading,
+            RealmSettings.passwordHeading,
+            RealmSettings.bruteForceHeading,
+            RealmSettings.environmentHeading,
+            RealmSettings.selfRegistrationHeading,
           ],
       }
     in:
@@ -102,6 +116,11 @@ nodes:
             RealmSettings.retentionBody,
             RealmSettings.brandBody,
             RealmSettings.localizationBody,
+            RealmSettings.signInBody,
+            RealmSettings.passwordBody,
+            RealmSettings.bruteForceBody,
+            RealmSettings.environmentBody,
+            RealmSettings.selfRegistrationBody,
           ],
       }
     in:
@@ -460,12 +479,12 @@ nodes:
         saved,
       ]
     source: apps/admin-console/src/components/realm-settings.tsx:230
-  # Under a number the screen refuses, on the sessions, email and retention screens.
+  # Under a number the screen refuses, on the sessions, email, retention, sign-in, password and brute-force screens.
   integerError:
     type: text
     component: Text
     text: { key: RealmSettings.integer, params: { min: min, max: max } }
-    when: "edit == 'invalid' and screen in ['sessions', 'email', 'retention']"
+    when: "edit == 'invalid' and screen in ['sessions', 'email', 'retention', 'signIn', 'passwordPolicy', 'bruteForce']"
     in: [editing, previewFailed]
     source: libs/ui/src/primitives/setting-row.tsx:140
 
@@ -1207,6 +1226,1175 @@ nodes:
       ]
     source: apps/admin-console/src/components/localization-settings.tsx:346
 
+  # The sign-in methods screen (#696). Methods, passkey-first and the step-up window are stored; the sign-in does
+  # not apply them yet, which the screen says. The MFA policy applies from the next sign-in step.
+  signInMethodsSection:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: SignIn.methodsSection }
+    when: "screen == 'signIn'"
+    in:
+      [
+        editing,
+        sealingPassword,
+        previewing,
+        previewFailed,
+        reviewing,
+        saving,
+        steppingUp,
+        notMade,
+        saved,
+      ]
+    source: apps/admin-console/src/components/sign-in-settings.tsx:134
+  signInNotEnforced:
+    type: text
+    component: Text
+    text: { key: SignIn.notEnforced }
+    when: "screen == 'signIn'"
+    in:
+      [
+        editing,
+        sealingPassword,
+        previewing,
+        previewFailed,
+        reviewing,
+        saving,
+        steppingUp,
+        notMade,
+        saved,
+      ]
+    source: apps/admin-console/src/components/sign-in-settings.tsx:138
+  methodPasswordBox:
+    type: field
+    component: Checkbox
+    role: checkbox
+    text: { key: SignIn.methodPassword }
+    checked: true
+    when: "screen == 'signIn'"
+    in:
+      [
+        editing,
+        sealingPassword,
+        previewing,
+        previewFailed,
+        reviewing,
+        saving,
+        steppingUp,
+        notMade,
+        saved,
+      ]
+    source: apps/admin-console/src/components/sign-in-settings.tsx:154
+  methodPasskeyBox:
+    type: field
+    component: Checkbox
+    role: checkbox
+    text: { key: SignIn.methodPasskey }
+    checked: true
+    when: "screen == 'signIn'"
+    in:
+      [
+        editing,
+        sealingPassword,
+        previewing,
+        previewFailed,
+        reviewing,
+        saving,
+        steppingUp,
+        notMade,
+        saved,
+      ]
+    source: apps/admin-console/src/components/sign-in-settings.tsx:155
+  methodWalletBox:
+    type: field
+    component: Checkbox
+    role: checkbox
+    text: { key: SignIn.methodWallet }
+    checked: true
+    when: "screen == 'signIn'"
+    in:
+      [
+        editing,
+        sealingPassword,
+        previewing,
+        previewFailed,
+        reviewing,
+        saving,
+        steppingUp,
+        notMade,
+        saved,
+      ]
+    source: apps/admin-console/src/components/sign-in-settings.tsx:156
+  methodUpstreamBox:
+    type: field
+    component: Checkbox
+    role: checkbox
+    text: { key: SignIn.methodUpstream }
+    checked: true
+    when: "screen == 'signIn'"
+    in:
+      [
+        editing,
+        sealingPassword,
+        previewing,
+        previewFailed,
+        reviewing,
+        saving,
+        steppingUp,
+        notMade,
+        saved,
+      ]
+    source: apps/admin-console/src/components/sign-in-settings.tsx:157
+  passkeyFirstBox:
+    type: field
+    component: Checkbox
+    role: checkbox
+    text: { key: SignIn.passkeyFirstText }
+    checked: true
+    when: "screen == 'signIn'"
+    in:
+      [
+        editing,
+        sealingPassword,
+        previewing,
+        previewFailed,
+        reviewing,
+        saving,
+        steppingUp,
+        notMade,
+        saved,
+      ]
+    source: apps/admin-console/src/components/sign-in-settings.tsx:163
+  mfaSection:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: SignIn.mfaSection }
+    when: "screen == 'signIn'"
+    in:
+      [
+        editing,
+        sealingPassword,
+        previewing,
+        previewFailed,
+        reviewing,
+        saving,
+        steppingUp,
+        notMade,
+        saved,
+      ]
+    source: apps/admin-console/src/components/sign-in-settings.tsx:176
+  mfaBody:
+    type: text
+    component: Text
+    text: { key: SignIn.mfaBody }
+    when: "screen == 'signIn'"
+    in:
+      [
+        editing,
+        sealingPassword,
+        previewing,
+        previewFailed,
+        reviewing,
+        saving,
+        steppingUp,
+        notMade,
+        saved,
+      ]
+    source: apps/admin-console/src/components/sign-in-settings.tsx:176
+  mfaSelect:
+    type: field
+    component: Select
+    role: combobox
+    text: { key: SignIn.mfa }
+    value: { key: SignIn.mfaOff }
+    when: "screen == 'signIn'"
+    in:
+      [
+        editing,
+        sealingPassword,
+        previewing,
+        previewFailed,
+        reviewing,
+        saving,
+        steppingUp,
+        notMade,
+        saved,
+      ]
+    source: apps/admin-console/src/components/sign-in-settings.tsx:178
+  stepUpSection:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: SignIn.stepUpSection }
+    when: "screen == 'signIn'"
+    in:
+      [
+        editing,
+        sealingPassword,
+        previewing,
+        previewFailed,
+        reviewing,
+        saving,
+        steppingUp,
+        notMade,
+        saved,
+      ]
+    source: apps/admin-console/src/components/sign-in-settings.tsx:200
+  freshSignInField:
+    type: field
+    component: TextField
+    role: spinbutton
+    text: { key: SignIn.freshSignIn }
+    value: { literal: '120' }
+    when: "screen == 'signIn'"
+    in:
+      [
+        editing,
+        sealingPassword,
+        previewing,
+        previewFailed,
+        reviewing,
+        saving,
+        steppingUp,
+        notMade,
+        saved,
+      ]
+    source: apps/admin-console/src/components/sign-in-settings.tsx:204
+  passkeysSection:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: SignIn.passkeysSection }
+    when: "screen == 'signIn'"
+    in:
+      [
+        editing,
+        sealingPassword,
+        previewing,
+        previewFailed,
+        reviewing,
+        saving,
+        steppingUp,
+        notMade,
+        saved,
+      ]
+    source: apps/admin-console/src/components/sign-in-settings.tsx:220
+  rpIdFact:
+    type: text
+    component: Text
+    text: { key: SignIn.rpId }
+    when: "screen == 'signIn'"
+    in:
+      [
+        editing,
+        sealingPassword,
+        previewing,
+        previewFailed,
+        reviewing,
+        saving,
+        steppingUp,
+        notMade,
+        saved,
+      ]
+    source: apps/admin-console/src/components/sign-in-settings.tsx:224
+  rpIdLockFact:
+    type: text
+    component: Text
+    text: { key: SignIn.rpIdLock }
+    when: "screen == 'signIn'"
+    in:
+      [
+        editing,
+        sealingPassword,
+        previewing,
+        previewFailed,
+        reviewing,
+        saving,
+        steppingUp,
+        notMade,
+        saved,
+      ]
+    source: apps/admin-console/src/components/sign-in-settings.tsx:237
+  rpIdLockValue:
+    type: text
+    component: Text
+    text: { key: SignIn.rpIdUnlocked }
+    when: "screen == 'signIn'"
+    in:
+      [
+        editing,
+        sealingPassword,
+        previewing,
+        previewFailed,
+        reviewing,
+        saving,
+        steppingUp,
+        notMade,
+        saved,
+      ]
+    source: apps/admin-console/src/components/sign-in-settings.tsx:237
+  userVerificationFact:
+    type: text
+    component: Text
+    text: { key: SignIn.userVerification }
+    when: "screen == 'signIn'"
+    in:
+      [
+        editing,
+        sealingPassword,
+        previewing,
+        previewFailed,
+        reviewing,
+        saving,
+        steppingUp,
+        notMade,
+        saved,
+      ]
+    source: apps/admin-console/src/components/sign-in-settings.tsx:248
+  totpSection:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: SignIn.totpSection }
+    when: "screen == 'signIn'"
+    in:
+      [
+        editing,
+        sealingPassword,
+        previewing,
+        previewFailed,
+        reviewing,
+        saving,
+        steppingUp,
+        notMade,
+        saved,
+      ]
+    source: apps/admin-console/src/components/sign-in-settings.tsx:256
+  totpAlgorithmFact:
+    type: text
+    component: Text
+    text: { key: SignIn.totpAlgorithm }
+    when: "screen == 'signIn'"
+    in:
+      [
+        editing,
+        sealingPassword,
+        previewing,
+        previewFailed,
+        reviewing,
+        saving,
+        steppingUp,
+        notMade,
+        saved,
+      ]
+    source: apps/admin-console/src/components/sign-in-settings.tsx:260
+  totpDigitsFact:
+    type: text
+    component: Text
+    text: { key: SignIn.totpDigits }
+    when: "screen == 'signIn'"
+    in:
+      [
+        editing,
+        sealingPassword,
+        previewing,
+        previewFailed,
+        reviewing,
+        saving,
+        steppingUp,
+        notMade,
+        saved,
+      ]
+    source: apps/admin-console/src/components/sign-in-settings.tsx:267
+  totpPeriodFact:
+    type: text
+    component: Text
+    text: { key: SignIn.totpPeriod }
+    when: "screen == 'signIn'"
+    in:
+      [
+        editing,
+        sealingPassword,
+        previewing,
+        previewFailed,
+        reviewing,
+        saving,
+        steppingUp,
+        notMade,
+        saved,
+      ]
+    source: apps/admin-console/src/components/sign-in-settings.tsx:274
+  totpPeriodValue:
+    type: text
+    component: Text
+    text: { key: SignInFacts.seconds, params: { seconds: seconds } }
+    when: "screen == 'signIn'"
+    in:
+      [
+        editing,
+        sealingPassword,
+        previewing,
+        previewFailed,
+        reviewing,
+        saving,
+        steppingUp,
+        notMade,
+        saved,
+      ]
+    source: apps/admin-console/src/components/sign-in-settings.tsx:274
+  fixedMark:
+    type: text
+    component: Text
+    text: { key: SignInFacts.fixed }
+    when: "screen in ['signIn', 'bruteForce']"
+    in:
+      [
+        editing,
+        sealingPassword,
+        previewing,
+        previewFailed,
+        reviewing,
+        saving,
+        steppingUp,
+        notMade,
+        saved,
+      ]
+    source: apps/admin-console/src/components/sign-in-settings.tsx:80
+  factsBody:
+    type: text
+    component: Text
+    text: { key: SignInFacts.body }
+    when: "screen in ['signIn', 'bruteForce']"
+    in:
+      [
+        editing,
+        sealingPassword,
+        previewing,
+        previewFailed,
+        reviewing,
+        saving,
+        steppingUp,
+        notMade,
+        saved,
+      ]
+    source: apps/admin-console/src/components/sign-in-settings.tsx:220
+
+  # The password policy screen (#696): no composition rule and no expiry, which the screen says.
+  passwordSection:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: Password.section }
+    when: "screen == 'passwordPolicy'"
+    in:
+      [
+        editing,
+        sealingPassword,
+        previewing,
+        previewFailed,
+        reviewing,
+        saving,
+        steppingUp,
+        notMade,
+        saved,
+      ]
+    source: apps/admin-console/src/components/sign-in-settings.tsx:315
+  passwordSectionBody:
+    type: text
+    component: Text
+    text: { key: Password.sectionBody }
+    when: "screen == 'passwordPolicy'"
+    in:
+      [
+        editing,
+        sealingPassword,
+        previewing,
+        previewFailed,
+        reviewing,
+        saving,
+        steppingUp,
+        notMade,
+        saved,
+      ]
+    source: apps/admin-console/src/components/sign-in-settings.tsx:318
+  noComposition:
+    type: text
+    component: Text
+    text: { key: Password.noComposition }
+    when: "screen == 'passwordPolicy'"
+    in:
+      [
+        editing,
+        sealingPassword,
+        previewing,
+        previewFailed,
+        reviewing,
+        saving,
+        steppingUp,
+        notMade,
+        saved,
+      ]
+    source: apps/admin-console/src/components/sign-in-settings.tsx:319
+  noExpiry:
+    type: text
+    component: Text
+    text: { key: Password.noExpiry }
+    when: "screen == 'passwordPolicy'"
+    in:
+      [
+        editing,
+        sealingPassword,
+        previewing,
+        previewFailed,
+        reviewing,
+        saving,
+        steppingUp,
+        notMade,
+        saved,
+      ]
+    source: apps/admin-console/src/components/sign-in-settings.tsx:320
+  minLengthField:
+    type: field
+    component: TextField
+    role: spinbutton
+    text: { key: Password.minLength }
+    value: { literal: '15' }
+    when: "screen == 'passwordPolicy'"
+    in:
+      [
+        editing,
+        sealingPassword,
+        previewing,
+        previewFailed,
+        reviewing,
+        saving,
+        steppingUp,
+        notMade,
+        saved,
+      ]
+    source: apps/admin-console/src/components/sign-in-settings.tsx:325
+  minScoreField:
+    type: field
+    component: TextField
+    role: spinbutton
+    text: { key: Password.minScore }
+    value: { literal: '2' }
+    when: "screen == 'passwordPolicy'"
+    in:
+      [
+        editing,
+        sealingPassword,
+        previewing,
+        previewFailed,
+        reviewing,
+        saving,
+        steppingUp,
+        notMade,
+        saved,
+      ]
+    source: apps/admin-console/src/components/sign-in-settings.tsx:340
+  breachListSelect:
+    type: field
+    component: Select
+    role: combobox
+    text: { key: Password.breachList }
+    value: { key: Password.breachListOff }
+    when: "screen == 'passwordPolicy'"
+    in:
+      [
+        editing,
+        sealingPassword,
+        previewing,
+        previewFailed,
+        reviewing,
+        saving,
+        steppingUp,
+        notMade,
+        saved,
+      ]
+    source: apps/admin-console/src/components/sign-in-settings.tsx:355
+
+  # The brute-force screen (#696): the thresholds within the floor, the bot challenge, and what the server fixes.
+  bruteForceSection:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: BruteForce.section }
+    when: "screen == 'bruteForce'"
+    in:
+      [
+        editing,
+        sealingPassword,
+        previewing,
+        previewFailed,
+        reviewing,
+        saving,
+        steppingUp,
+        notMade,
+        saved,
+      ]
+    source: apps/admin-console/src/components/sign-in-settings.tsx:413
+  bruteForceSectionBody:
+    type: text
+    component: Text
+    text: { key: BruteForce.sectionBody }
+    when: "screen == 'bruteForce'"
+    in:
+      [
+        editing,
+        sealingPassword,
+        previewing,
+        previewFailed,
+        reviewing,
+        saving,
+        steppingUp,
+        notMade,
+        saved,
+      ]
+    source: apps/admin-console/src/components/sign-in-settings.tsx:413
+  lockoutEnabledBox:
+    type: field
+    component: Checkbox
+    role: checkbox
+    text: { key: BruteForce.enabledText }
+    checked: true
+    when: "screen == 'bruteForce'"
+    in:
+      [
+        editing,
+        sealingPassword,
+        previewing,
+        previewFailed,
+        reviewing,
+        saving,
+        steppingUp,
+        notMade,
+        saved,
+      ]
+    source: apps/admin-console/src/components/sign-in-settings.tsx:417
+  maxAttemptsField:
+    type: field
+    component: TextField
+    role: spinbutton
+    text: { key: BruteForce.maxAttempts }
+    value: { literal: '5' }
+    when: "screen == 'bruteForce'"
+    in:
+      [
+        editing,
+        sealingPassword,
+        previewing,
+        previewFailed,
+        reviewing,
+        saving,
+        steppingUp,
+        notMade,
+        saved,
+      ]
+    source: apps/admin-console/src/components/sign-in-settings.tsx:430
+  windowField:
+    type: field
+    component: TextField
+    role: spinbutton
+    text: { key: BruteForce.window }
+    value: { literal: '900' }
+    when: "screen == 'bruteForce'"
+    in:
+      [
+        editing,
+        sealingPassword,
+        previewing,
+        previewFailed,
+        reviewing,
+        saving,
+        steppingUp,
+        notMade,
+        saved,
+      ]
+    source: apps/admin-console/src/components/sign-in-settings.tsx:445
+  lockoutField:
+    type: field
+    component: TextField
+    role: spinbutton
+    text: { key: BruteForce.lockout }
+    value: { literal: '900' }
+    when: "screen == 'bruteForce'"
+    in:
+      [
+        editing,
+        sealingPassword,
+        previewing,
+        previewFailed,
+        reviewing,
+        saving,
+        steppingUp,
+        notMade,
+        saved,
+      ]
+    source: apps/admin-console/src/components/sign-in-settings.tsx:460
+  challengeSection:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: BruteForce.challengeSection }
+    when: "screen == 'bruteForce'"
+    in:
+      [
+        editing,
+        sealingPassword,
+        previewing,
+        previewFailed,
+        reviewing,
+        saving,
+        steppingUp,
+        notMade,
+        saved,
+      ]
+    source: apps/admin-console/src/components/sign-in-settings.tsx:476
+  challengeAtSignUpBox:
+    type: field
+    component: Checkbox
+    role: checkbox
+    text: { key: BruteForce.challengeAtSignUpText }
+    checked: false
+    when: "screen == 'bruteForce'"
+    in:
+      [
+        editing,
+        sealingPassword,
+        previewing,
+        previewFailed,
+        reviewing,
+        saving,
+        steppingUp,
+        notMade,
+        saved,
+      ]
+    source: apps/admin-console/src/components/sign-in-settings.tsx:480
+  difficultyField:
+    type: field
+    component: TextField
+    role: spinbutton
+    text: { key: BruteForce.difficulty }
+    value: { literal: '18' }
+    when: "screen == 'bruteForce'"
+    in:
+      [
+        editing,
+        sealingPassword,
+        previewing,
+        previewFailed,
+        reviewing,
+        saving,
+        steppingUp,
+        notMade,
+        saved,
+      ]
+    source: apps/admin-console/src/components/sign-in-settings.tsx:493
+  providerFact:
+    type: text
+    component: Text
+    text: { key: BruteForce.provider }
+    when: "screen == 'bruteForce'"
+    in:
+      [
+        editing,
+        sealingPassword,
+        previewing,
+        previewFailed,
+        reviewing,
+        saving,
+        steppingUp,
+        notMade,
+        saved,
+      ]
+    source: apps/admin-console/src/components/sign-in-settings.tsx:508
+  providerValue:
+    type: text
+    component: Text
+    text: { key: BruteForce.providerPow }
+    when: "screen == 'bruteForce'"
+    in:
+      [
+        editing,
+        sealingPassword,
+        previewing,
+        previewFailed,
+        reviewing,
+        saving,
+        steppingUp,
+        notMade,
+        saved,
+      ]
+    source: apps/admin-console/src/components/sign-in-settings.tsx:508
+  fixedSection:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: BruteForce.fixedSection }
+    when: "screen == 'bruteForce'"
+    in:
+      [
+        editing,
+        sealingPassword,
+        previewing,
+        previewFailed,
+        reviewing,
+        saving,
+        steppingUp,
+        notMade,
+        saved,
+      ]
+    source: apps/admin-console/src/components/sign-in-settings.tsx:524
+  floorFact:
+    type: text
+    component: Text
+    text: { key: BruteForce.floor }
+    when: "screen == 'bruteForce'"
+    in:
+      [
+        editing,
+        sealingPassword,
+        previewing,
+        previewFailed,
+        reviewing,
+        saving,
+        steppingUp,
+        notMade,
+        saved,
+      ]
+    source: apps/admin-console/src/components/sign-in-settings.tsx:528
+  floorValue:
+    type: text
+    component: Text
+    text:
+      {
+        key: BruteForce.floorValue,
+        params: { attempts: attempts, window: window, lockout: lockout },
+      }
+    when: "screen == 'bruteForce'"
+    in:
+      [
+        editing,
+        sealingPassword,
+        previewing,
+        previewFailed,
+        reviewing,
+        saving,
+        steppingUp,
+        notMade,
+        saved,
+      ]
+    source: apps/admin-console/src/components/sign-in-settings.tsx:528
+  ladderFact:
+    type: text
+    component: Text
+    text: { key: BruteForce.ladder }
+    when: "screen == 'bruteForce'"
+    in:
+      [
+        editing,
+        sealingPassword,
+        previewing,
+        previewFailed,
+        reviewing,
+        saving,
+        steppingUp,
+        notMade,
+        saved,
+      ]
+    source: apps/admin-console/src/components/sign-in-settings.tsx:539
+  ladderValue:
+    type: text
+    component: Text
+    text: { key: BruteForce.ladderValue, params: { free: free, first: first, longest: longest } }
+    when: "screen == 'bruteForce'"
+    in:
+      [
+        editing,
+        sealingPassword,
+        previewing,
+        previewFailed,
+        reviewing,
+        saving,
+        steppingUp,
+        notMade,
+        saved,
+      ]
+    source: apps/admin-console/src/components/sign-in-settings.tsx:539
+
+  # The environment posture screen (#696): tightening saves at once, loosening steps up.
+  environmentSection:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: Environment.section }
+    when: "screen == 'environment'"
+    in:
+      [
+        editing,
+        sealingPassword,
+        previewing,
+        previewFailed,
+        reviewing,
+        saving,
+        steppingUp,
+        notMade,
+        saved,
+      ]
+    source: apps/admin-console/src/components/sign-in-settings.tsx:576
+  environmentSectionBody:
+    type: text
+    component: Text
+    text: { key: Environment.sectionBody }
+    when: "screen == 'environment'"
+    in:
+      [
+        editing,
+        sealingPassword,
+        previewing,
+        previewFailed,
+        reviewing,
+        saving,
+        steppingUp,
+        notMade,
+        saved,
+      ]
+    source: apps/admin-console/src/components/sign-in-settings.tsx:576
+  ceilingSelect:
+    type: field
+    component: Select
+    role: combobox
+    text: { key: Environment.ceiling }
+    value: { key: Environment.production }
+    when: "screen == 'environment'"
+    in:
+      [
+        editing,
+        sealingPassword,
+        previewing,
+        previewFailed,
+        reviewing,
+        saving,
+        steppingUp,
+        notMade,
+        saved,
+      ]
+    source: apps/admin-console/src/components/sign-in-settings.tsx:580
+
+  # The self-registration screen (#696): one scope or domain on each line of its lists.
+  dcrSection:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: SelfRegistration.dcrSection }
+    when: "screen == 'selfRegistration'"
+    in:
+      [
+        editing,
+        sealingPassword,
+        previewing,
+        previewFailed,
+        reviewing,
+        saving,
+        steppingUp,
+        notMade,
+        saved,
+      ]
+    source: apps/admin-console/src/components/sign-in-settings.tsx:637
+  dcrBody:
+    type: text
+    component: Text
+    text: { key: SelfRegistration.dcrBody }
+    when: "screen == 'selfRegistration'"
+    in:
+      [
+        editing,
+        sealingPassword,
+        previewing,
+        previewFailed,
+        reviewing,
+        saving,
+        steppingUp,
+        notMade,
+        saved,
+      ]
+    source: apps/admin-console/src/components/sign-in-settings.tsx:637
+  dcrEnabledBox:
+    type: field
+    component: Checkbox
+    role: checkbox
+    text: { key: SelfRegistration.enabledText }
+    checked: true
+    when: "screen == 'selfRegistration'"
+    in:
+      [
+        editing,
+        sealingPassword,
+        previewing,
+        previewFailed,
+        reviewing,
+        saving,
+        steppingUp,
+        notMade,
+        saved,
+      ]
+    source: apps/admin-console/src/components/sign-in-settings.tsx:641
+  scopesField:
+    type: field
+    component: TextField
+    role: textbox
+    text: { key: SelfRegistration.scopes }
+    value: { literal: "openid\nprofile\nemail\noffline_access" }
+    when: "screen == 'selfRegistration'"
+    in:
+      [
+        editing,
+        sealingPassword,
+        previewing,
+        previewFailed,
+        reviewing,
+        saving,
+        steppingUp,
+        notMade,
+        saved,
+      ]
+    source: apps/admin-console/src/components/sign-in-settings.tsx:654
+  cimdSection:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: SelfRegistration.cimdSection }
+    when: "screen == 'selfRegistration'"
+    in:
+      [
+        editing,
+        sealingPassword,
+        previewing,
+        previewFailed,
+        reviewing,
+        saving,
+        steppingUp,
+        notMade,
+        saved,
+      ]
+    source: apps/admin-console/src/components/sign-in-settings.tsx:670
+  cimdBody:
+    type: text
+    component: Text
+    text: { key: SelfRegistration.cimdBody }
+    when: "screen == 'selfRegistration'"
+    in:
+      [
+        editing,
+        sealingPassword,
+        previewing,
+        previewFailed,
+        reviewing,
+        saving,
+        steppingUp,
+        notMade,
+        saved,
+      ]
+    source: apps/admin-console/src/components/sign-in-settings.tsx:670
+  cimdEnabledBox:
+    type: field
+    component: Checkbox
+    role: checkbox
+    text: { key: SelfRegistration.cimdEnabledText }
+    checked: true
+    when: "screen == 'selfRegistration'"
+    in:
+      [
+        editing,
+        sealingPassword,
+        previewing,
+        previewFailed,
+        reviewing,
+        saving,
+        steppingUp,
+        notMade,
+        saved,
+      ]
+    source: apps/admin-console/src/components/sign-in-settings.tsx:674
+  trustPolicySelect:
+    type: field
+    component: Select
+    role: combobox
+    text: { key: SelfRegistration.trustPolicy }
+    value: { key: SelfRegistration.trustAny }
+    when: "screen == 'selfRegistration'"
+    in:
+      [
+        editing,
+        sealingPassword,
+        previewing,
+        previewFailed,
+        reviewing,
+        saving,
+        steppingUp,
+        notMade,
+        saved,
+      ]
+    source: apps/admin-console/src/components/sign-in-settings.tsx:687
+  trustedDomainsField:
+    type: field
+    component: TextField
+    role: textbox
+    text: { key: SelfRegistration.trustedDomains }
+    value: { literal: '' }
+    when: "screen == 'selfRegistration'"
+    in:
+      [
+        editing,
+        sealingPassword,
+        previewing,
+        previewFailed,
+        reviewing,
+        saving,
+        steppingUp,
+        notMade,
+        saved,
+      ]
+    source: apps/admin-console/src/components/sign-in-settings.tsx:706
+  deniedDomainsField:
+    type: field
+    component: TextField
+    role: textbox
+    text: { key: SelfRegistration.deniedDomains }
+    value: { literal: '' }
+    when: "screen == 'selfRegistration'"
+    in:
+      [
+        editing,
+        sealingPassword,
+        previewing,
+        previewFailed,
+        reviewing,
+        saving,
+        steppingUp,
+        notMade,
+        saved,
+      ]
+    source: apps/admin-console/src/components/sign-in-settings.tsx:720
+
+  # Under a list the screen refuses (#696).
+  choicesError:
+    type: text
+    component: Text
+    text: { key: RealmSettings.chooseOne }
+    when: "edit == 'invalid' and screen == 'signIn'"
+    in: [editing, previewFailed]
+    source: apps/admin-console/src/components/list-controls.tsx:146
+  linesError:
+    type: text
+    component: Text
+    text: { key: RealmSettings.lines, params: { max: max } }
+    when: "edit == 'invalid' and screen == 'selfRegistration'"
+    in: [editing, previewFailed]
+    source: apps/admin-console/src/components/list-controls.tsx:135
+
   # The form's buttons.
   reviewButton:
     type: action
@@ -1322,6 +2510,12 @@ rules:
       A draft the admin API would refuse is refused on the screen first, with why under its control: a number out of
       bounds, admin events kept fewer than 90 days, brand colours under 4.5:1, an override that drops or adds a
       placeholder.
+  - id: fixed-values-read-only
+    rule: >-
+      What QAuth's code fixes for every realm (the passkey relying party and its lock, user verification, the
+      authenticator app codes, the brute-force floor, the failure ladder and the deployment's bot challenge provider)
+      is shown read-only beside the settings, each with what it does, its docs and the mark that it is fixed; no
+      control edits it.
   - id: secret-write-only
     rule: >-
       The SMTP password is never shown, only whether one is set; a new one is sealed for this change before it is sent.

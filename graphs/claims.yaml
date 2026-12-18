@@ -140,6 +140,11 @@ routes:
     GET /admin-roles: { flow: [console-sign-in, admin-roles] }
     GET /two-admin: { flow: [console-sign-in, two-admin] }
     GET /settings/login: { flow: [console-sign-in, realm-settings] }
+    GET /settings/sign-in: { flow: [console-sign-in, realm-settings] }
+    GET /settings/password: { flow: [console-sign-in, realm-settings] }
+    GET /settings/brute-force: { flow: [console-sign-in, realm-settings] }
+    GET /settings/environment: { flow: [console-sign-in, realm-settings] }
+    GET /settings/self-registration: { flow: [console-sign-in, realm-settings] }
     GET /settings/sessions: { flow: [console-sign-in, realm-settings] }
     GET /settings/email: { flow: [console-sign-in, realm-settings] }
     GET /settings/retention: { flow: [console-sign-in, realm-settings] }
