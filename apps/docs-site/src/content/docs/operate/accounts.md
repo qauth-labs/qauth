@@ -709,7 +709,8 @@ An admin deletes an account through the admin API's `users.delete`
 The deletion is immediate and cannot be undone. In one transaction, it:
 
 - ends every session the account holds: each browser session, and each
-  logout-only session a sign-up or a password reset left. Every client a
+  logout-only session a sign-up, a password reset or an app's sign-in at the
+  authorization challenge endpoint left. Every client a
   session signed in to that has a back-channel logout URI is queued one logout
   token per session, in that same transaction, so no session survives the
   deletion and no notice is lost. The delivery role sends the tokens after the

@@ -109,7 +109,8 @@ If-Match: *
 It answers `204` with no body. In one transaction, it:
 
 - ends every session the account holds: each browser session, and each
-  logout-only session a sign-up or a password reset left. Every client a
+  logout-only session a sign-up, a password reset or an app's sign-in at the
+  authorization challenge endpoint left. Every client a
   session signed in to that has a back-channel logout URI, the app itself
   included, is sent one logout token per session
   ([OpenID Connect Back-Channel Logout](https://openid.net/specs/openid-connect-backchannel-1_0.html)).

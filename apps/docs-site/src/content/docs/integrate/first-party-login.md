@@ -273,10 +273,25 @@ A finished sign-in ends in a code, which the backend redeems at
 - **The tokens** carry the sign-in's `amr` (`["pwd"]` for a password) and
   `auth_time`, in the ID token and the JWT access token, and keep them across
   refreshes. The tokens of a registration or a password reset carry neither.
-- **A refresh token** needs a session the user can end (ADR-017 Decision 9):
-  a registration's or a reset's code is issued under a session that only
-  signs the user out, so its exchange may carry one. A sign-in's code is
-  issued under no session for now, and its exchange carries no refresh token.
+- **A refresh token** needs a session the user can end (ADR-017 Decision 9).
+  No browser holds one here, so every code is issued under a session that
+  only signs the user out: a sign-in's records its `amr` and `auth_time`, a
+  registration's or a reset's records neither. The ID token names it in
+  `sid`, and the exchange carries a refresh token, for a client whose
+  `grant_types` list `refresh_token`, that refreshes until that session ends:
+  the realm's browser session lifetime at most. The session ends when the
+  user ends it on the account page or signs out everywhere, at a later reset
+  or a disable, or when the app signs out.
+
+## Signing out
+
+The backend revokes its refresh token at `/oauth/revoke`, authenticated as on
+every request, which ends the token's refresh family. To end the session the
+sign-in left as well, it sends the person's ID token to
+[RP-initiated logout](/integrate/oauth-flow/#rp-initiated-logout) as `id_token_hint`, with its
+`client_id`: no browser holds that session, so the hint alone ends it at once,
+with its refresh family, and every other client recorded on it is told by
+back-channel logout.
 
 ## Settings
 

@@ -335,6 +335,35 @@
 > §4.1.3 asks ("present if and only if a code_challenge parameter was present"); the route keeps
 > requiring the parameter for every other request, so their refusals are unchanged. The three
 > CHECKs are added `NOT VALID`. Decision 10's schema block is edited in place.
+>
+> **Amended 2026-12-18** with #665, the maintainer's decision of that day: a sign-in at the
+> authorization challenge endpoint leaves a logout-only session, as a registration or a reset there
+> has since #1144. Until then its code named no session, since no browser holds one there. The
+> amendment of 2026-12-09 (#958) starts a refresh family on such a code only while a live session
+> stands behind it, so `/oauth/token` gave a sign-in's code an access token and no refresh token,
+> and the app had to ask for the password again whenever that token expired. The wire table of
+> Decision 12, whose apps refresh with `private_key_jwt`, could not hold. Decisions 8 and 9 stand:
+> the administrative consent's rule for a family is unchanged, and the new session satisfies it.
+> Now:
+>
+> - The code mint writes a session row of kind `app_sign_in` (migration 0110). Unlike a
+>   registration's, it records the sign-in, as a browser session does: its `amr`, `auth_time` and
+>   upstream provider, which are the code's, a recovery code it took and the new credentials it
+>   bound or proved (#1064). Its end is a browser session's lifetime from now, and the end user's
+>   address is the one the backend asserted.
+> - It is a logout-only session in every other respect. No cookie names it, the session service
+>   never hands it out as a browser session, and it is not subject to the idle limit. It is not the
+>   recent sign-in behind an account API token: its tokens prove what they carry and no more, as
+>   they did when the code named no session. The ID token carries its `sid`, and the client is
+>   recorded on it.
+> - The refresh family its code starts is linked to it, ends no later than it, and is refused at
+>   its next refresh once it has ended. RP-initiated logout with the app's ID token ends it at once,
+>   with its family. So do ending it on the account page (where it shows as "A sign-in in an app"),
+>   "sign out everywhere", a later reset, a disable, and the removal of a new factor it proved. Each
+>   ending sends its clients a back-channel logout token. `/oauth/revoke` ends the family alone, as
+>   it does for a registration's session.
+>
+> Decision 9's consent bullet, Decision 10 and Decision 12's wire table are edited in place.
 
 ## Context
 
@@ -1466,8 +1495,9 @@ every other path requires consent.**
   refresh family, for a client whose `grant_types` list `refresh_token`, only when, at the exchange,
   the client's profile still resolves, it is no agent, none of the code's scopes is dangerous
   (`isDangerousScope`) or a reserved admin scope (`qauth:admin:*`, dangerous by the decision on
-  #959), and the browser session behind the code is live. The family carries the
-  same basis through every rotation. It ends at the earliest of: the end of that browser session,
+  #959), and the session behind the code is live: a browser's, or the logout-only session the
+  authorization challenge endpoint's mint writes for a sign-in, a registration or a reset (#665,
+  #1144; amended 2026-12-18). The family carries the same basis through every rotation. It ends at the earliest of: the end of that session,
   whatever the realm's `sso_max_lifespan` (which caps it too when set); the session's revocation
   (sign-out, the account pages, a password reset, a new sign-in of the account in the same
   browser, which replaces its session, or a sixth account there, which pushes the least recently
@@ -1487,8 +1517,8 @@ Why the refresh family is conditional (#958). A refresh token issued with no con
 access the user cannot see in `/consents`. Refusing it outright would make the portal sign the user
 in again at every access token expiry. Granting it like a stored consent's would give a client a
 family that outlives everything the user can see or end. Binding it to the operator's profile and to
-the browser session keeps both ends in view: the operator ends it by removing the profile, the user
-by ending the session, and it can last no longer than that session. A dangerous scope never reaches
+the session behind the code keeps both ends in view: the operator ends it by removing the profile,
+the user by ending the session, and it can last no longer than that session. A dangerous scope never reaches
 it, as the waiver never covers one: only a stored consent, which the user can revoke, gives such a
 scope a family.
 
@@ -1558,6 +1588,12 @@ refresh_tokens.authorization_code_id uuid NULL → authorization_codes(id) ON DE
   So a token from a transaction that proved only a mailbox never passes a resource server's
   `max_age` check. OpenID Connect Core 1.0 §2 "ID Token" requires `auth_time` when `max_age` is
   requested, and these paths are never offered under `max_age`.
+- Every challenge code names a logout-only session that the mint writes in the code's transaction,
+  since no browser holds one there (amended 2026-12-18, #665; #1144 for a registration or a reset).
+  A sign-in's is of kind `app_sign_in` and records the sign-in's `amr`, `auth_time` and upstream
+  provider; a registration's or a reset's records none. The ID token carries its `sid`, the client
+  is recorded on it for back-channel logout, and the refresh family the code starts is linked to it
+  (`session_refresh_families`) and ends no later than it (Decision 9).
 
 | Transaction                                              | `amr` (RFC 8176 §2 and the IANA-registered `pop`) |
 | -------------------------------------------------------- | ------------------------------------------------- |
@@ -1715,7 +1751,7 @@ const r = await qauth.signInWithPassword({
 | `scope`                                     | `scope`. A dangerous scope (`write:*`, `agent:admin`, `agent:exec` and, once ADR-016's pass-through leg lands, its `<kind>:owner-token`; Decision 4) is never granted headlessly. A request that includes one answers `redirect_to_web`, and the sign-in continues in the browser |
 | 400 `invalid_grant` for bad credentials     | 403 `insufficient_authorization`, same step, `qauth_interaction_error: "invalid_credentials"`                                                                                                                                                                                     |
 | —                                           | `code_challenge` (S256) and `interaction_types_supported`, filled by the SDK                                                                                                                                                                                                      |
-| Refresh; logout                             | the same refresh with `private_key_jwt`; `/oauth/revoke` with `private_key_jwt` (F0)                                                                                                                                                                                              |
+| Refresh; logout                             | the same refresh with `private_key_jwt`, while the sign-in's logout-only session lives (Decision 10); `/oauth/revoke` with `private_key_jwt` (F0), or RP-initiated logout with the ID token, which ends that session too                                                          |
 | User creation or reset through an admin API | the `register` and `reset` flows                                                                                                                                                                                                                                                  |
 
 What an app with a backend changes, beyond the wire mapping:
