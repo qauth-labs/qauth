@@ -1,7 +1,7 @@
 {
   "SecurityHeaders.body": "The headers the auth server sets on every answer, for every realm. They are fixed in its code or by the deployment’s settings, so they cannot be changed here.",
   "SecurityHeaders.docs": "Read about the security headers",
-  "SecurityHeaders.docsLabel": "Read about the security headers: {setting}",
+  "SecurityHeaders.docsLabel": "Read about the security headers: {header}",
   "SecurityHeaders.heading": "Security headers",
   "SecurityHeaders.name": "{name}",
   "SecurityHeaders.task": "See the security headers the auth server sets",

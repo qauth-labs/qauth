@@ -81,7 +81,7 @@ function pairCheck(t: Translator['t']): PolicyCheck {
     if (ratio === undefined) return t('admin.brand.color-invalid');
     return ratio >= BRAND_MIN_CONTRAST
       ? undefined
-      : t('admin.brand.contrast-low', { given: ratioText(ratio), min: BRAND_MIN_CONTRAST });
+      : t('admin.brand.contrast-low', { ratio: ratioText(ratio), min: BRAND_MIN_CONTRAST });
   };
 }
 
@@ -362,7 +362,7 @@ function ColorPairControl({
         >
           {ratio === undefined
             ? t('admin.brand.color-invalid')
-            : t('admin.brand.contrast', { given: ratioText(ratio), min: BRAND_MIN_CONTRAST })}
+            : t('admin.brand.contrast', { ratio: ratioText(ratio), min: BRAND_MIN_CONTRAST })}
         </output>
       )}
     </fieldset>

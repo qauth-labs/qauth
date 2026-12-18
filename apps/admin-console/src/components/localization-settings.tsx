@@ -108,7 +108,7 @@ export function overrideProblem(
   key: string,
   value: unknown
 ): string | undefined {
-  if (!OVERRIDABLE.has(key)) return t('admin.localization.unknown-key', { setting: key });
+  if (!OVERRIDABLE.has(key)) return t('admin.localization.unknown-key', { key });
   if (typeof value !== 'string' || value.trim() === '') return t('admin.localization.empty');
   if (value.length > OVERRIDE_TEXT_MAX || FORBIDDEN_TEXT.test(value)) {
     return t('admin.localization.line', { max: OVERRIDE_TEXT_MAX });
@@ -118,13 +118,13 @@ export function overrideProblem(
   const missing = [...catalog].filter((name) => !own.has(name));
   if (missing.length > 0) {
     return t('admin.localization.missing', {
-      phrase: missing.map((name) => `{${name}}`).join(', '),
+      placeholders: missing.map((name) => `{${name}}`).join(', '),
     });
   }
   const extra = [...own].filter((name) => !catalog.has(name));
   if (extra.length > 0) {
     return t('admin.localization.extra', {
-      phrase: extra.map((name) => `{${name}}`).join(', '),
+      placeholders: extra.map((name) => `{${name}}`).join(', '),
     });
   }
   return undefined;
@@ -224,11 +224,11 @@ function OverridesControl({
   const add = () => {
     const key = adding.trim();
     if (!OVERRIDABLE.has(key)) {
-      setAddError(t('admin.localization.unknown-key', { setting: key }));
+      setAddError(t('admin.localization.unknown-key', { key }));
       return;
     }
     if (Object.hasOwn(messages, key)) {
-      setAddError(t('admin.localization.already', { setting: key }));
+      setAddError(t('admin.localization.already', { key }));
       return;
     }
     if (Object.keys(messages).length >= OVERRIDE_MAX_MESSAGES) {
@@ -274,7 +274,7 @@ function OverridesControl({
                 </label>
                 {catalog === null ? null : (
                   <p id={`${id}-${key}-catalog`} className="text-muted-foreground text-sm">
-                    {t('admin.localization.catalog', { defaultValue: catalog })}
+                    {t('admin.localization.catalog', { original: catalog })}
                   </p>
                 )}
                 <input
@@ -303,7 +303,7 @@ function OverridesControl({
                     type="button"
                     variant="outline"
                     size="sm"
-                    aria-label={t('admin.localization.remove-label', { setting: key })}
+                    aria-label={t('admin.localization.remove-label', { key })}
                     onClick={() => {
                       const next = { ...messages };
                       delete next[key];

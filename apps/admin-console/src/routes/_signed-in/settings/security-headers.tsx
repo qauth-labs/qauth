@@ -108,7 +108,7 @@ function HeaderRow({ header }: { readonly header: SecurityHeaderEntry }) {
       <Link
         href={SECURITY_HEADERS_DOCS}
         className="self-start text-sm"
-        aria-label={t('admin.security-headers.docs-label', { setting: header.name })}
+        aria-label={t('admin.security-headers.docs-label', { header: header.name })}
       >
         {t('admin.security-headers.docs')}
       </Link>

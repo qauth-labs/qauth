@@ -287,7 +287,7 @@ describe('the brand screen', () => {
     type(row?.querySelector('input[type="color"]') ?? null, '#334155');
     expect(row?.textContent).toContain(
       en.t('admin.brand.contrast-low', {
-        given: ratioText(pairContrast({ primary: '#334155', background: '#0f172a' }) ?? 0),
+        ratio: ratioText(pairContrast({ primary: '#334155', background: '#0f172a' }) ?? 0),
         min: 4.5,
       })
     );
@@ -304,7 +304,7 @@ describe('the localization screen', () => {
     type(add, 'admin.nav.users');
     click(button(en.t('admin.localization.add')));
     expect(container.textContent).toContain(
-      en.t('admin.localization.unknown-key', { setting: 'admin.nav.users' })
+      en.t('admin.localization.unknown-key', { key: 'admin.nav.users' })
     );
     type(add, 'ui.copy-field.copy');
     click(button(en.t('admin.localization.add')));
@@ -321,7 +321,7 @@ describe('the localization screen', () => {
     expect(overrideProblem(en.t, 'ui.copy-field.copy', 'Copy it')).toBeUndefined();
     expect(overrideProblem(en.t, 'admin.nav.users', 'Users')).toBeDefined();
     expect(overrideProblem(en.t, 'ui.copy-field.copy', 'Copy {thing}')).toBe(
-      en.t('admin.localization.extra', { phrase: '{thing}' })
+      en.t('admin.localization.extra', { placeholders: '{thing}' })
     );
     expect(overrideProblem(en.t, 'ui.copy-field.copy', 'two\nlines')).toBeDefined();
   });

@@ -5720,12 +5720,12 @@
     "description": "The label of the background colour field of a colour pair, before its #rrggbb value."
   },
   "admin.brand.contrast": {
-    "message": "Contrast {given}:1 (at least {min}:1)",
-    "description": "Under a colour pair: the contrast of its two colours. {given} is the ratio, {min} the least allowed."
+    "message": "Contrast {ratio}:1 (at least {min}:1)",
+    "description": "Under a colour pair: the contrast of its two colours. {ratio} is the ratio, {min} the least allowed."
   },
   "admin.brand.contrast-low": {
-    "message": "These colours are only {given}:1 apart; they must be at least {min}:1 apart.",
-    "description": "Under a colour pair whose contrast is too low to save. {given} is the ratio, {min} the least allowed."
+    "message": "These colours are only {ratio}:1 apart; they must be at least {min}:1 apart.",
+    "description": "Under a colour pair whose contrast is too low to save. {ratio} is the ratio, {min} the least allowed."
   },
   "admin.brand.color-invalid": {
     "message": "Pick two colours.",
@@ -5820,16 +5820,16 @@
     "description": "Shown in place of the list of overrides when the language has none."
   },
   "admin.localization.catalog": {
-    "message": "QAuth’s text: {defaultValue}",
-    "description": "Under the key of an override: the message it replaces. {defaultValue} is the message as QAuth's catalog writes it."
+    "message": "QAuth’s text: {original}",
+    "description": "Under the key of an override: the message it replaces. {original} is the message as QAuth's catalog writes it."
   },
   "admin.localization.remove": {
     "message": "Remove",
     "description": "The button of an override that removes it."
   },
   "admin.localization.remove-label": {
-    "message": "Remove the override of {setting}",
-    "description": "The accessible name of the remove button of an override. {setting} is the message key."
+    "message": "Remove the override of {key}",
+    "description": "The accessible name of the remove button of an override. {key} is the message key."
   },
   "admin.localization.add-label": {
     "message": "Message to override",
@@ -5840,12 +5840,12 @@
     "description": "The button that adds an override of the message whose key is typed."
   },
   "admin.localization.already": {
-    "message": "{setting} is already overridden in this language.",
-    "description": "Under the add field when the message already has an override. {setting} is the message key."
+    "message": "{key} is already overridden in this language.",
+    "description": "Under the add field when the message already has an override. {key} is the message key."
   },
   "admin.localization.unknown-key": {
-    "message": "{setting} is not a message of the sign-in pages or the account console.",
-    "description": "Under the add field, or an override, whose key is not one an override may replace. {setting} is the key."
+    "message": "{key} is not a message of the sign-in pages or the account console.",
+    "description": "Under the add field, or an override, whose key is not one an override may replace. {key} is the key."
   },
   "admin.localization.empty": {
     "message": "Enter the text, or remove the override.",
@@ -5856,12 +5856,12 @@
     "description": "Under an override whose text is too long or holds a line break or control character. {max} is the longest it may be."
   },
   "admin.localization.missing": {
-    "message": "Keep the placeholders of QAuth’s text: {phrase}.",
-    "description": "Under an override that leaves out placeholders of the message it replaces. {phrase} lists them, each in braces."
+    "message": "Keep the placeholders of QAuth’s text: {placeholders}.",
+    "description": "Under an override that leaves out placeholders of the message it replaces. {placeholders} lists them, each in braces."
   },
   "admin.localization.extra": {
-    "message": "Remove the placeholders QAuth’s text does not have: {phrase}.",
-    "description": "Under an override that names placeholders the message it replaces does not. {phrase} lists them, each in braces."
+    "message": "Remove the placeholders QAuth’s text does not have: {placeholders}.",
+    "description": "Under an override that names placeholders the message it replaces does not. {placeholders} lists them, each in braces."
   },
   "admin.localization.too-many": {
     "message": "A language overrides at most {max} messages.",
@@ -5900,8 +5900,8 @@
     "description": "The link under each security header to the docs that explain them."
   },
   "admin.security-headers.docs-label": {
-    "message": "Read about the security headers: {setting}",
-    "description": "The accessible name of the docs link of a security header. {setting} is the header's name."
+    "message": "Read about the security headers: {header}",
+    "description": "The accessible name of the docs link of a security header. {header} is the header's name."
   },
   "admin.security-headers.explain.content-security-policy": {
     "message": "Lets the page load scripts, styles and images only from the server itself, with a fresh nonce on each answer, and keeps it out of frames.",

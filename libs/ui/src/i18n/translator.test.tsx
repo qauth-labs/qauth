@@ -196,6 +196,12 @@ describe('the test locale', () => {
       resourceUri: 'R',
       // An account's required actions in the admin console (#700).
       action: 'A',
+      // The realm settings screens of the admin console (#695).
+      ratio: '4.5',
+      key: 'K',
+      original: 'O',
+      placeholders: 'P',
+      header: 'H',
     };
     // The text a reader sees, character references read as one character.
     const shownText = (translator: Translator, key: MessageKey) =>

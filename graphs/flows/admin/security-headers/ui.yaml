@@ -69,7 +69,7 @@ nodes:
     type: action
     component: LinkButton
     role: link
-    name: { key: SecurityHeaders.docsLabel, params: { setting: row.name } }
+    name: { key: SecurityHeaders.docsLabel, params: { header: row.name } }
     text: { key: SecurityHeaders.docs }
     emits: NAVIGATE
     repeat: securityHeaders.headers

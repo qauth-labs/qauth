@@ -32,11 +32,11 @@ samples:
   errorCode: precondition_failed
   reason: denied
   setting: Access token lifetime (seconds)
-  given: '8.59'
-  lowGiven: '1.41'
+  ratio: '8.59'
+  lowRatio: '1.41'
   min: '4.5'
   max: '86400'
-  phrase: '{realm}'
+  placeholders: '{realm}'
   key: ceremony.sign-in.heading
 
 focus:
@@ -868,14 +868,14 @@ nodes:
     type: status
     component: Status
     role: status
-    text: { key: Brand.contrast, params: { given: given, min: min } }
+    text: { key: Brand.contrast, params: { ratio: ratio, min: min } }
     when: "screen == 'brand' and edit != 'none'"
     in: [editing, previewing, previewFailed, reviewing, saving, notMade, saved]
     source: apps/admin-console/src/components/brand-settings.tsx:355
   contrastError:
     type: text
     component: Text
-    text: { key: Brand.contrastLow, params: { given: lowGiven, min: min } }
+    text: { key: Brand.contrastLow, params: { ratio: lowRatio, min: min } }
     when: "screen == 'brand' and contrast == 'low' and edit == 'invalid'"
     in: [editing, previewFailed]
     source: libs/ui/src/primitives/setting-row.tsx:140
@@ -1147,7 +1147,7 @@ nodes:
     component: Button
     role: button
     intent: secondary
-    name: { key: Localization.removeLabel, params: { setting: key } }
+    name: { key: Localization.removeLabel, params: { key: key } }
     text: { key: Localization.remove }
     when: "screen == 'localization' and edit != 'none'"
     in: [editing, previewing, previewFailed, reviewing, saving, notMade]
