@@ -454,7 +454,7 @@ export const REALM_FILE_SECTIONS: readonly RealmFileSection[] = Object.freeze([
     kind: 'list',
     naturalKey: 'resource',
     summary:
-      "The realm's protected resources the operator registers: each one's resource indicator (RFC 8707), the scopes it defines with their consent texts, who may ask for them, and the algorithm of its access tokens when it is not the realm's own, matched by resource. A resource server a developer registered is never in a file, and neither is a resource server's name or approval status.",
+      "The realm's protected resources the operator registers: each one's resource indicator (RFC 8707), the scopes it defines with their consent texts, who may ask for them, the algorithm of its access tokens when it is not the realm's own, its name and its approval status, matched by resource. A resource server a developer registered is never in a file.",
     schema: () => realmFileResourceSchema,
     canonical: (value) => sortedEntries(value, 'resource', canonicalResource),
   },

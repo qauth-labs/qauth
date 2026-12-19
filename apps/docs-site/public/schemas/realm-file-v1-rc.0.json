@@ -2386,7 +2386,7 @@
         ],
         "additionalProperties": false
       },
-      "description": "The realm's protected resources the operator registers: each one's resource indicator (RFC 8707), the scopes it defines with their consent texts, who may ask for them, and the algorithm of its access tokens when it is not the realm's own, matched by resource. A resource server a developer registered is never in a file, and neither is a resource server's name or approval status."
+      "description": "The realm's protected resources the operator registers: each one's resource indicator (RFC 8707), the scopes it defines with their consent texts, who may ask for them, the algorithm of its access tokens when it is not the realm's own, its name and its approval status, matched by resource. A resource server a developer registered is never in a file."
     },
     "scopes": {
       "type": "array",

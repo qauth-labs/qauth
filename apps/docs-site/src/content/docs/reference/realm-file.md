@@ -381,8 +381,7 @@ The developer portal's system client, as the migration runner provisions it:
 - Ids the server generates, and timestamps.
 - The pairing of a sandbox realm with its live realm.
 - Clients a developer owns and dynamically registered clients.
-- Resource servers a developer registered, and a resource server's name and
-  approval status.
+- Resource servers a developer registered.
 
 ## Validation
 
@@ -591,8 +590,9 @@ the same digest, quoted.
   once in `createdClientSecrets` (`id`, `client_id`, `clientSecret`); only
   its Argon2id hash is stored, and no log line, event or audit row holds it.
   A realm file never sets a secret.
-- **A registered resource** is approved, belongs to no developer and has no
-  name; a change of one keeps its name and its status.
+- **A registered resource** belongs to no developer, and has the entry's
+  `name` and `status`: none and `approved` when the entry leaves them out,
+  and a change sets them as it sets the rest.
 - **Recorded**: one audit row holds the digest, the realm's id, the source
   (for a promotion, the sandbox's id and the selected paths) and how many
   values were withheld, the prune flag, every change with its values masked as the plan
