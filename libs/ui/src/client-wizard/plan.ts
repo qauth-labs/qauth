@@ -271,9 +271,7 @@ export function planOf(type: AppType, details: AppDetails, host: AppHost): Clien
   const forTheAdmin: AdminSetting[] = [];
   if (profile.dpop !== 'off' && !host.setsDpop) forTheAdmin.push('dpop');
   if (profile.agent && !host.setsAgent) forTheAdmin.push('agent');
-  if (method === 'private_key_jwt' && !(keysAsked(type, details, host) && jwksUri.length > 0)) {
-    forTheAdmin.push('keys');
-  }
+  if (method === 'private_key_jwt' && !host.setsKeys) forTheAdmin.push('keys');
   return {
     type,
     name: details.name.trim(),

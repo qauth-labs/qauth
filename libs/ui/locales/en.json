@@ -35,6 +35,466 @@
     "message": "Read the {package} guide",
     "description": "A link under a code snippet to the documentation page that explains it. {package} is the package's name, such as \"@qauth-labs/node\"."
   },
+  "ui.client-wizard.steps.label": {
+    "message": "Steps",
+    "description": "The name screen readers give the list of the add-app wizard's steps."
+  },
+  "ui.client-wizard.steps.type": {
+    "message": "What you are building",
+    "description": "The add-app wizard's first step, in its list of steps: the person picks the kind of app."
+  },
+  "ui.client-wizard.steps.details": {
+    "message": "Details",
+    "description": "The add-app wizard's second step, in its list of steps: the client's name, redirect URIs and scopes."
+  },
+  "ui.client-wizard.steps.review": {
+    "message": "Review",
+    "description": "The add-app wizard's third step, in its list of steps: the client before it is created."
+  },
+  "ui.client-wizard.steps.created": {
+    "message": "Your client",
+    "description": "The add-app wizard's last step, in its list of steps: the created client and the code that uses it."
+  },
+  "ui.client-wizard.type.heading": {
+    "message": "What are you building?",
+    "description": "The heading of the add-app wizard's first step."
+  },
+  "ui.client-wizard.type.legend": {
+    "message": "Pick the kind of app that will use QAuth. Your answer sets how the client authenticates, its redirect URIs, PKCE and DPoP; you can change the details next.",
+    "description": "The question of the add-app wizard's first step, above its six answers. PKCE and DPoP are protocol names: keep them."
+  },
+  "ui.client-wizard.type.missing": {
+    "message": "Pick what you are building to continue.",
+    "description": "The error when Continue is pressed on the add-app wizard's first step with no answer picked."
+  },
+  "ui.client-wizard.type.web.title": {
+    "message": "A web app with a backend",
+    "description": "An answer of the add-app wizard's first step: an app whose server signs people in and keeps the tokens."
+  },
+  "ui.client-wizard.type.web.description": {
+    "message": "A server renders the pages or answers the browser, and keeps the tokens. It authenticates with a secret or a signed key.",
+    "description": "Explains the answer \"A web app with a backend\" of the add-app wizard's first step."
+  },
+  "ui.client-wizard.type.spa.title": {
+    "message": "A single-page app",
+    "description": "An answer of the add-app wizard's first step: an app that runs in the browser alone."
+  },
+  "ui.client-wizard.type.spa.description": {
+    "message": "Runs in the browser alone, such as a React or Vue app with no server of its own. A public client: it holds no secret.",
+    "description": "Explains the answer \"A single-page app\" of the add-app wizard's first step. React and Vue are product names: keep them."
+  },
+  "ui.client-wizard.type.native.title": {
+    "message": "A mobile or desktop app",
+    "description": "An answer of the add-app wizard's first step: an app installed on a phone or a computer."
+  },
+  "ui.client-wizard.type.native.description": {
+    "message": "Installed on a phone or a computer. A public client that signs people in through the system browser.",
+    "description": "Explains the answer \"A mobile or desktop app\" of the add-app wizard's first step."
+  },
+  "ui.client-wizard.type.mcp-server.title": {
+    "message": "An MCP server",
+    "description": "An answer of the add-app wizard's first step: a Model Context Protocol server. MCP is a protocol name: keep it."
+  },
+  "ui.client-wizard.type.mcp-server.description": {
+    "message": "Offers tools to AI agents and accepts their tokens. It is registered as a resource server, not as a client.",
+    "description": "Explains the answer \"An MCP server\" of the add-app wizard's first step."
+  },
+  "ui.client-wizard.type.agent.title": {
+    "message": "An agent",
+    "description": "An answer of the add-app wizard's first step: an AI agent that acts for a signed-in person."
+  },
+  "ui.client-wizard.type.agent.description": {
+    "message": "Acts for a signed-in person at other services through token exchange. It authenticates with a signed key, never a secret.",
+    "description": "Explains the answer \"An agent\" of the add-app wizard's first step."
+  },
+  "ui.client-wizard.type.machine.title": {
+    "message": "A machine client",
+    "description": "An answer of the add-app wizard's first step: a service, job or script with no person signing in."
+  },
+  "ui.client-wizard.type.machine.description": {
+    "message": "A service, job or script with no one signing in. It gets tokens of its own with the client credentials grant.",
+    "description": "Explains the answer \"A machine client\" of the add-app wizard's first step."
+  },
+  "ui.client-wizard.type.advanced-intro": {
+    "message": "Know exactly what you want?",
+    "description": "On the add-app wizard's first step, the sentence before the link to the full client form."
+  },
+  "ui.client-wizard.type.advanced": {
+    "message": "Use the full form",
+    "description": "The link from the add-app wizard's first step to the form that sets every member of a client."
+  },
+  "ui.client-wizard.cancel": {
+    "message": "Cancel",
+    "description": "The add-app wizard's button that leaves it for the client list, creating nothing."
+  },
+  "ui.client-wizard.continue": {
+    "message": "Continue",
+    "description": "The add-app wizard's button that opens the next step."
+  },
+  "ui.client-wizard.back": {
+    "message": "Back",
+    "description": "The add-app wizard's button that opens the step before, keeping what was typed."
+  },
+  "ui.client-wizard.details.heading": {
+    "message": "Tell us about your app",
+    "description": "The heading of the add-app wizard's second step, where the person names the client and gives its redirect URIs."
+  },
+  "ui.client-wizard.details.chosen": {
+    "message": "Kind of app: {type}",
+    "description": "On the add-app wizard's second step, the answer picked on the first. {type} is that answer, such as \"A single-page app\"."
+  },
+  "ui.client-wizard.details.bff-title": {
+    "message": "Consider a backend for frontend",
+    "description": "The title of the note a single-page app gets on the add-app wizard's second step."
+  },
+  "ui.client-wizard.details.bff": {
+    "message": "A single-page app keeps its tokens in the browser, where any script on the page can reach them. The recommended pattern is a backend for frontend (BFF): a small server signs in for the app and keeps the tokens, and the browser holds only a session cookie.",
+    "description": "The note a single-page app gets on the add-app wizard's second step. BFF is the usual abbreviation of \"backend for frontend\": keep it."
+  },
+  "ui.client-wizard.details.bff-switch": {
+    "message": "Set it up as a web app with a backend instead",
+    "description": "The button in the backend-for-frontend note that changes the answer to \"A web app with a backend\"."
+  },
+  "ui.client-wizard.details.name": {
+    "message": "Name",
+    "description": "The label of the client's name, on the add-app wizard's second step and its review."
+  },
+  "ui.client-wizard.details.description": {
+    "message": "Description",
+    "description": "The label of the client's description, on the add-app wizard's second step and its review."
+  },
+  "ui.client-wizard.details.description-help": {
+    "message": "Optional. A note for you and your team.",
+    "description": "The help under the client's description on the add-app wizard's second step."
+  },
+  "ui.client-wizard.details.environment": {
+    "message": "Environment",
+    "description": "The label of the client's environment (development, staging or production), on the add-app wizard's second step and its review."
+  },
+  "ui.client-wizard.details.environment-fixed": {
+    "message": "Environment: {environment}, the only one a client made here can have.",
+    "description": "On the add-app wizard's second step when one environment is allowed. {environment} is its name, such as \"Production\"."
+  },
+  "ui.client-wizard.details.no-redirect": {
+    "message": "A machine client signs no one in, so it has no redirect URI.",
+    "description": "On the add-app wizard's second step for a machine client, in place of the redirect URI field."
+  },
+  "ui.client-wizard.details.redirect-uris": {
+    "message": "Redirect URIs",
+    "description": "The label of the client's redirect URIs, the addresses people come back to after they sign in."
+  },
+  "ui.client-wizard.details.redirect-help-web": {
+    "message": "One per line. Use https URLs: QAuth sends people back to exactly these after they sign in.",
+    "description": "The help under the redirect URI field of a web app, a single-page app or an agent outside development."
+  },
+  "ui.client-wizard.details.redirect-help-web-development": {
+    "message": "One per line. Use https URLs, or http://localhost and http://127.0.0.1 URLs while you build.",
+    "description": "The help under the redirect URI field of a development web app, single-page app or agent. Keep the URLs as they are."
+  },
+  "ui.client-wizard.details.redirect-help-native": {
+    "message": "One per line. Use a scheme named after a domain you own, such as com.example.app:/callback, a loopback URL such as http://127.0.0.1/callback, or an https URL your app claims.",
+    "description": "The help under the redirect URI field of a mobile or desktop app. Keep the URLs as they are."
+  },
+  "ui.client-wizard.details.scopes": {
+    "message": "Scopes",
+    "description": "The label of the client's scopes, on the add-app wizard's second step and its review."
+  },
+  "ui.client-wizard.details.scopes-help": {
+    "message": "Separated by spaces. openid signs people in; your realm allows only the scopes on its list.",
+    "description": "The help under the scopes field of a client that signs people in. openid is a scope name: keep it."
+  },
+  "ui.client-wizard.details.scopes-help-machine": {
+    "message": "Separated by spaces: the scopes of the APIs the client calls. Your realm allows only the scopes on its list.",
+    "description": "The help under the scopes field of a machine client."
+  },
+  "ui.client-wizard.details.method": {
+    "message": "Authentication",
+    "description": "The label of how the client authenticates at the token endpoint, on the add-app wizard's second step and its review."
+  },
+  "ui.client-wizard.details.method-key-only": {
+    "message": "Authentication: a signed key (private_key_jwt). An agent never authenticates with a secret.",
+    "description": "On the add-app wizard's second step for an agent, which has one authentication method. private_key_jwt is a protocol name: keep it."
+  },
+  "ui.client-wizard.details.method-public": {
+    "message": "Authentication: none. A public client holds no secret; PKCE protects its sign-ins.",
+    "description": "On the add-app wizard's second step for a single-page, mobile or desktop app. PKCE is a protocol name: keep it."
+  },
+  "ui.client-wizard.method.none": {
+    "message": "None (a public client)",
+    "description": "An authentication method: the client holds no secret."
+  },
+  "ui.client-wizard.method.client-secret-basic": {
+    "message": "Client secret, in the Authorization header (client_secret_basic)",
+    "description": "An authentication method. Authorization is an HTTP header name and client_secret_basic a protocol name: keep both."
+  },
+  "ui.client-wizard.method.client-secret-post": {
+    "message": "Client secret, in the request body (client_secret_post)",
+    "description": "An authentication method. client_secret_post is a protocol name: keep it."
+  },
+  "ui.client-wizard.method.private-key-jwt": {
+    "message": "Signed key (private_key_jwt), with no secret to leak",
+    "description": "An authentication method: the client signs a short-lived token with its private key. private_key_jwt is a protocol name: keep it."
+  },
+  "ui.client-wizard.details.jwks-uri": {
+    "message": "Key set URL (JWKS)",
+    "description": "The label of the URL of the client's public keys. JWKS is the usual abbreviation of \"JSON Web Key Set\": keep it."
+  },
+  "ui.client-wizard.details.jwks-uri-help": {
+    "message": "Optional. The https URL of the client's public keys. Leave it empty to add the keys on the client's page later.",
+    "description": "The help under the key set URL field."
+  },
+  "ui.client-wizard.details.dpop": {
+    "message": "Bind its tokens to a key (DPoP)",
+    "description": "The checkbox that binds the client's access tokens to a key it holds. DPoP is a protocol name: keep it."
+  },
+  "ui.client-wizard.details.dpop-help": {
+    "message": "A stolen token is of no use without the client's key. Recommended for apps that keep tokens in a browser or on a device.",
+    "description": "The help beside the DPoP checkbox."
+  },
+  "ui.client-wizard.problem.name-required": {
+    "message": "Enter a name.",
+    "description": "The error when the client's name is empty."
+  },
+  "ui.client-wizard.problem.name-too-long": {
+    "message": "Use at most 255 characters.",
+    "description": "The error when the client's name is too long."
+  },
+  "ui.client-wizard.problem.description-too-long": {
+    "message": "Use at most 2,000 characters.",
+    "description": "The error when the client's description is too long."
+  },
+  "ui.client-wizard.problem.redirect-required": {
+    "message": "Enter at least one redirect URI.",
+    "description": "The error when a client that signs people in has no redirect URI."
+  },
+  "ui.client-wizard.problem.redirect-too-many": {
+    "message": "Enter at most 20 redirect URIs.",
+    "description": "The error when a client has too many redirect URIs."
+  },
+  "ui.client-wizard.problem.redirect-too-long": {
+    "message": "Use at most 2,000 characters in each redirect URI.",
+    "description": "The error when a redirect URI is too long."
+  },
+  "ui.client-wizard.problem.redirect-invalid": {
+    "message": "{uri} is not an absolute URI.",
+    "description": "The error when a redirect URI is not a whole URI, such as \"/callback\". {uri} is the URI as typed."
+  },
+  "ui.client-wizard.problem.redirect-fragment": {
+    "message": "{uri} has a fragment (#), which a redirect URI cannot have.",
+    "description": "The error when a redirect URI has a fragment. {uri} is the URI as typed."
+  },
+  "ui.client-wizard.problem.redirect-https": {
+    "message": "{uri} is not an https URL.",
+    "description": "The error when a web app's redirect URI is not https. {uri} is the URI as typed."
+  },
+  "ui.client-wizard.problem.redirect-loopback": {
+    "message": "{uri} is a loopback URL, which only a development client may use. Use an https URL.",
+    "description": "The error when a staging or production web app has an http://localhost redirect URI. {uri} is the URI as typed."
+  },
+  "ui.client-wizard.problem.redirect-native": {
+    "message": "{uri} is not a redirect URI a mobile or desktop app can use. Use a scheme named after a domain, such as com.example.app:/callback, a loopback URL or an https URL.",
+    "description": "The error when a mobile or desktop app's redirect URI has the wrong form. {uri} is the URI as typed."
+  },
+  "ui.client-wizard.problem.scopes-too-many": {
+    "message": "Enter at most 100 scopes.",
+    "description": "The error when a client has too many scopes."
+  },
+  "ui.client-wizard.problem.scope-too-long": {
+    "message": "Use at most 255 characters in each scope.",
+    "description": "The error when a scope is too long."
+  },
+  "ui.client-wizard.problem.jwks-uri": {
+    "message": "Enter an https URL with no fragment.",
+    "description": "The error when the key set URL is not an https URL."
+  },
+  "ui.client-wizard.review.heading": {
+    "message": "Review your client",
+    "description": "The heading of the add-app wizard's third step, and the name of its list of the client's settings."
+  },
+  "ui.client-wizard.review.failed": {
+    "message": "The client was not created",
+    "description": "The title of the error when the server refused to create the client."
+  },
+  "ui.client-wizard.review.type": {
+    "message": "Kind of app",
+    "description": "The label of the answer picked on the add-app wizard's first step, in its review."
+  },
+  "ui.client-wizard.review.kind": {
+    "message": "Client type",
+    "description": "The label of whether the client is public or confidential, in the add-app wizard's review."
+  },
+  "ui.client-wizard.review.kind-public": {
+    "message": "Public: it holds no secret",
+    "description": "A client type, in the add-app wizard's review."
+  },
+  "ui.client-wizard.review.kind-confidential": {
+    "message": "Confidential: it authenticates itself",
+    "description": "A client type, in the add-app wizard's review."
+  },
+  "ui.client-wizard.review.grants": {
+    "message": "Grant types",
+    "description": "The label of the ways the client gets tokens, in the add-app wizard's review."
+  },
+  "ui.client-wizard.grant.authorization-code": {
+    "message": "Authorization code: people sign in",
+    "description": "A grant type, in the add-app wizard's review."
+  },
+  "ui.client-wizard.grant.refresh-token": {
+    "message": "Refresh token: it stays signed in",
+    "description": "A grant type, in the add-app wizard's review."
+  },
+  "ui.client-wizard.grant.client-credentials": {
+    "message": "Client credentials: no one signs in",
+    "description": "A grant type, in the add-app wizard's review."
+  },
+  "ui.client-wizard.grant.token-exchange": {
+    "message": "Token exchange: it acts for the person",
+    "description": "A grant type, in the add-app wizard's review: an agent exchanges a person's token for one that names both."
+  },
+  "ui.client-wizard.review.no-redirect": {
+    "message": "None",
+    "description": "In the add-app wizard's review, the redirect URIs of a client that has none."
+  },
+  "ui.client-wizard.review.pkce": {
+    "message": "PKCE",
+    "description": "The label of whether the client must send PKCE, in the add-app wizard's review. PKCE is a protocol name: keep it."
+  },
+  "ui.client-wizard.review.pkce-required": {
+    "message": "Required, with S256",
+    "description": "In the add-app wizard's review: the client must send PKCE. S256 is a method name: keep it."
+  },
+  "ui.client-wizard.review.pkce-unused": {
+    "message": "Not used: no one signs in",
+    "description": "In the add-app wizard's review, PKCE for a machine client."
+  },
+  "ui.client-wizard.review.dpop": {
+    "message": "DPoP",
+    "description": "The label of whether the client's tokens are bound to a key, in the add-app wizard's review. DPoP is a protocol name: keep it."
+  },
+  "ui.client-wizard.review.dpop-on": {
+    "message": "On: its tokens are bound to its key",
+    "description": "In the add-app wizard's review, DPoP switched on."
+  },
+  "ui.client-wizard.review.dpop-off": {
+    "message": "Off",
+    "description": "In the add-app wizard's review, DPoP switched off."
+  },
+  "ui.client-wizard.review.dpop-admin": {
+    "message": "Recommended; your realm's admin turns it on",
+    "description": "In the add-app wizard's review, DPoP for an app that should have it, which this page cannot switch on."
+  },
+  "ui.client-wizard.review.no-scopes": {
+    "message": "None yet",
+    "description": "In the add-app wizard's review, the scopes of a client that has none."
+  },
+  "ui.client-wizard.review.create": {
+    "message": "Create client",
+    "description": "The button on the add-app wizard's review that creates the client."
+  },
+  "ui.client-wizard.review.creating": {
+    "message": "Creating the client…",
+    "description": "The create button's label while the client is being created."
+  },
+  "ui.client-wizard.admin.title": {
+    "message": "Your realm's admin sets these, not this page:",
+    "description": "The title of the list of settings a developer cannot set, in the add-app wizard's review."
+  },
+  "ui.client-wizard.admin.before-use": {
+    "message": "Before the client works, ask your realm's admin to:",
+    "description": "The title of the list of settings a developer cannot set, on the add-app wizard's last step."
+  },
+  "ui.client-wizard.admin.dpop": {
+    "message": "Turn on DPoP, which binds its tokens to a key",
+    "description": "A setting the realm's admin sets. DPoP is a protocol name: keep it."
+  },
+  "ui.client-wizard.admin.agent": {
+    "message": "Mark it as an agent, so it may exchange tokens for the people it acts for",
+    "description": "A setting the realm's admin sets for an agent."
+  },
+  "ui.client-wizard.admin.keys": {
+    "message": "Register its public keys, which it signs with (private_key_jwt)",
+    "description": "A setting the realm's admin sets for a client that authenticates with a signed key. private_key_jwt is a protocol name: keep it."
+  },
+  "ui.client-wizard.created.heading": {
+    "message": "{app} is ready",
+    "description": "The heading of the add-app wizard's last step. {app} is the client's name."
+  },
+  "ui.client-wizard.created.public": {
+    "message": "A public client holds no secret: your app needs only the client ID.",
+    "description": "On the add-app wizard's last step, for a single-page, mobile or desktop app."
+  },
+  "ui.client-wizard.created.secret-elsewhere": {
+    "message": "No secret was shown here. Generate one on the client's page.",
+    "description": "On the add-app wizard's last step, when a client that uses a secret was created without one being shown."
+  },
+  "ui.client-wizard.created.key": {
+    "message": "This client authenticates with a signed key (private_key_jwt), so it has no secret. Its public keys must be registered before it can get a token.",
+    "description": "On the add-app wizard's last step, for a client that authenticates with a signed key. private_key_jwt is a protocol name: keep it."
+  },
+  "ui.client-wizard.created.next": {
+    "message": "Use it in your code",
+    "description": "The heading of the code to copy on the add-app wizard's last step."
+  },
+  "ui.client-wizard.created.code": {
+    "message": "Example code",
+    "description": "The name of a copy field holding a code snippet that uses no SDK package, on the add-app wizard's last step."
+  },
+  "ui.client-wizard.created.guide": {
+    "message": "Read the guide",
+    "description": "A link under a code snippet to the documentation page that explains it."
+  },
+  "ui.client-wizard.created.clients": {
+    "message": "Back to clients",
+    "description": "The link from the add-app wizard's last step to the client list."
+  },
+  "ui.client-wizard.created.open": {
+    "message": "Open {app}",
+    "description": "The link from the add-app wizard's last step to the client's page. {app} is the client's name."
+  },
+  "ui.client-wizard.environment.development": {
+    "message": "Development",
+    "description": "An environment of a client."
+  },
+  "ui.client-wizard.environment.development-description": {
+    "message": "Loopback redirect URIs and longer-lived tokens, for building on your own machine.",
+    "description": "Explains the development environment, on the add-app wizard's second step."
+  },
+  "ui.client-wizard.environment.staging": {
+    "message": "Staging",
+    "description": "An environment of a client."
+  },
+  "ui.client-wizard.environment.staging-description": {
+    "message": "Production's rules, for testing before a release.",
+    "description": "Explains the staging environment, on the add-app wizard's second step."
+  },
+  "ui.client-wizard.environment.production": {
+    "message": "Production",
+    "description": "An environment of a client."
+  },
+  "ui.client-wizard.environment.production-description": {
+    "message": "The strictest rules: https redirect URIs and short-lived tokens.",
+    "description": "Explains the production environment, on the add-app wizard's second step."
+  },
+  "ui.client-wizard.resource-server.heading": {
+    "message": "Register your MCP server as a resource server",
+    "description": "The heading of the add-app wizard's step for an MCP server. MCP is a protocol name: keep it."
+  },
+  "ui.client-wizard.resource-server.explanation": {
+    "message": "An MCP server does not sign in and holds no client credentials: it accepts the access tokens agents bring and checks them. QAuth knows it as a resource server, named by its URL, which agents ask tokens for.",
+    "description": "Explains why an MCP server is not a client, on the add-app wizard's step for an MCP server."
+  },
+  "ui.client-wizard.resource-server.not-yet": {
+    "message": "You cannot register a resource server on this page yet. Until you can, protect the server with the code below.",
+    "description": "On the add-app wizard's step for an MCP server, before the link to the MCP quickstart."
+  },
+  "ui.client-wizard.resource-server.quickstart": {
+    "message": "Read the MCP quickstart",
+    "description": "A link to the documentation page that sets up an MCP server with QAuth."
+  },
+  "ui.client-wizard.resource-server.register": {
+    "message": "Register a resource server",
+    "description": "The link from the add-app wizard's step for an MCP server to the page that registers one."
+  },
   "ui.error-page.trace-id-label": {
     "message": "Trace ID",
     "description": "The label of an error page's trace ID, the code support uses to find the request. ui.error-page.trace-id puts it in front of the code."

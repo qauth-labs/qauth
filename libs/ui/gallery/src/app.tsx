@@ -6,6 +6,7 @@ const MODES = ['light', 'dark'] as const;
 const ENTRY_POINTS = {
   static: '@qauth-labs/ui',
   interactive: '@qauth-labs/ui/interactive',
+  'client-wizard': '@qauth-labs/ui/client-wizard',
 } as const;
 
 /**

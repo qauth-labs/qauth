@@ -235,6 +235,10 @@ describe('the test locale', () => {
       loosening: 1,
       neutral: 1,
       digest: 'D',
+      // #603: the add-app wizard.
+      app: 'A',
+      environment: 'E',
+      uri: 'U',
     };
     // The text a reader sees, character references read as one character.
     const shownText = (translator: Translator, key: MessageKey) =>

@@ -6,6 +6,23 @@
 import { type ReactNode, useId, useState } from 'react';
 
 import {
+  AddAppWizard,
+  AppCreatedStep,
+  type AppDetails,
+  AppDetailsStep,
+  type AppHost,
+  AppReviewStep,
+  type AppType,
+  AppTypeStep,
+  type ClientPlan,
+  detailsFor,
+  detailsProblems,
+  environmentsWithin,
+  planOf,
+  ResourceServerStep,
+  WizardSteps,
+} from '../../src/client-wizard/index';
+import {
   Alert,
   applyBrand,
   AppShell,
@@ -61,7 +78,7 @@ import {
 } from '../../src/interactive/index';
 
 /** The entry point an export comes from. */
-export type EntryPoint = 'static' | 'interactive';
+export type EntryPoint = 'static' | 'interactive' | 'client-wizard';
 
 /**
  * One state of a page. The names the design system documents are `default`, `focus`, `disabled`,
@@ -596,6 +613,94 @@ function stepUpState(
       <Text size="sm">Minimum password length: from 15 to 10, which loosens it.</Text>
     </StepUpDialog>
   ));
+}
+
+/** The developer portal: its developer API sets none of the operator's settings (#603). */
+const PORTAL_HOST: AppHost = {
+  environments: ['production'],
+  setsDpop: false,
+  setsAgent: false,
+  setsKeys: false,
+};
+
+/** The admin console of a realm whose clients may be development ones. */
+const CONSOLE_HOST: AppHost = {
+  environments: environmentsWithin('development'),
+  setsDpop: true,
+  setsAgent: true,
+  setsKeys: true,
+};
+
+const WIZARD_LINKS = {
+  clients: '#clients',
+  advanced: '#advanced',
+  client: (id: string) => `#client-${id}`,
+};
+
+function noCreate() {
+  return Promise.resolve({ ok: false as const, message: 'The gallery creates no client.' });
+}
+
+function wizardDetails(type: AppType, host: AppHost, change: Partial<AppDetails>) {
+  return { ...detailsFor(type, host), name: 'Notes', ...change };
+}
+
+/** A plan the gallery shows: the answer's defaults with sample details. */
+function samplePlan(type: AppType, host: AppHost, change: Partial<AppDetails>): ClientPlan {
+  const plan = planOf(type, wizardDetails(type, host, change), host);
+  if (plan === undefined) throw new Error(`${type} makes no client`);
+  return plan;
+}
+
+const AGENT_PLAN = samplePlan('agent', PORTAL_HOST, {
+  description: 'Reads and files notes for the people who sign in.',
+  redirectUris: 'https://agent.example.com/callback',
+});
+const MACHINE_PLAN = samplePlan('machine', PORTAL_HOST, {
+  name: 'Nightly export',
+  scopes: 'notes:read',
+});
+const SPA_PLAN = samplePlan('spa', PORTAL_HOST, {
+  redirectUris: 'https://notes.example.com/callback',
+});
+
+function DetailsSample({
+  type,
+  host,
+  change,
+  problems,
+}: {
+  type: AppType;
+  host: AppHost;
+  change: Partial<AppDetails>;
+  problems?: Parameters<typeof AppDetailsStep>[0]['problems'];
+}) {
+  const [details, setDetails] = useState(() => wizardDetails(type, host, change));
+  return (
+    <AppDetailsStep
+      type={type}
+      host={host}
+      details={details}
+      problems={problems}
+      onChange={setDetails}
+      onChooseBackend={() => undefined}
+      onBack={() => undefined}
+      onContinue={() => undefined}
+    />
+  );
+}
+
+function TypeStepSample({ missing }: { missing?: boolean }) {
+  const [selected, setSelected] = useState<AppType | undefined>(undefined);
+  return (
+    <AppTypeStep
+      selected={selected}
+      missing={missing}
+      links={WIZARD_LINKS}
+      onSelect={setSelected}
+      onContinue={() => undefined}
+    />
+  );
 }
 
 function confirmState(
@@ -1389,6 +1494,170 @@ export const REGISTRY: readonly GalleryEntry[] = [
       confirmState('failed', 'Open, failed', {
         error: { message: 'The realm still has live sessions.', traceId: '00f067aa0ba902b7' },
       }),
+    ],
+  },
+  {
+    id: 'add-app-wizard',
+    title: 'AddAppWizard',
+    entry: 'client-wizard',
+    exports: [
+      'AddAppWizard',
+      'AppTypeStep',
+      'AppDetailsStep',
+      'ResourceServerStep',
+      'WizardSteps',
+      'APP_PROFILES',
+      'APP_TYPES',
+      'CLIENT_ENVIRONMENTS',
+      'DETAILS_LIMITS',
+      'TOKEN_EXCHANGE_GRANT',
+      'authMethodOf',
+      'detailsFor',
+      'detailsProblems',
+      'environmentOf',
+      'environmentsWithin',
+      'isAppType',
+      'isSecretMethod',
+      'keysAsked',
+      'linesOf',
+      'planOf',
+      'profileOf',
+      'redirectUriProblem',
+      'scopesOf',
+      'showsSecret',
+    ],
+    notes:
+      'The wizard’s first steps: what is being built, the details of three answers (a single-page app on the developer portal, an agent on the admin console, and a web app whose details were refused) and the MCP server’s answer. Its constants and functions plan the client these steps make and have no state of their own. The controls are native, so focus is the focus ring of base.css; nothing here is disabled or loading (the review page shows its loading state).',
+    states: [
+      {
+        name: 'default',
+        render: () => <AddAppWizard host={PORTAL_HOST} create={noCreate} links={WIZARD_LINKS} />,
+      },
+      { name: 'invalid', render: () => <TypeStepSample missing /> },
+      {
+        name: 'details, single-page app',
+        render: () => (
+          <DetailsSample
+            type="spa"
+            host={PORTAL_HOST}
+            change={{ redirectUris: 'https://notes.example.com/callback' }}
+          />
+        ),
+      },
+      {
+        name: 'details, agent on the admin console',
+        render: () => (
+          <DetailsSample
+            type="agent"
+            host={CONSOLE_HOST}
+            change={{ redirectUris: 'https://agent.example.com/callback' }}
+          />
+        ),
+      },
+      {
+        name: 'details, refused',
+        render: () => (
+          <DetailsSample
+            type="web"
+            host={PORTAL_HOST}
+            change={{ name: '', redirectUris: 'http://localhost:3000/callback' }}
+            problems={detailsProblems(
+              'web',
+              wizardDetails('web', PORTAL_HOST, {
+                name: '',
+                redirectUris: 'http://localhost:3000/callback',
+              }),
+              PORTAL_HOST
+            )}
+          />
+        ),
+      },
+      {
+        name: 'steps',
+        render: () => (
+          <WizardSteps current="review" steps={['type', 'details', 'review', 'created']} />
+        ),
+      },
+      {
+        name: 'MCP server',
+        render: () => <ResourceServerStep links={{}} onBack={() => undefined} />,
+      },
+    ],
+  },
+  {
+    id: 'app-review-step',
+    title: 'AppReviewStep and AppCreatedStep',
+    entry: 'client-wizard',
+    exports: ['AppReviewStep', 'AppCreatedStep'],
+    notes:
+      'The wizard’s last steps: the review before the client is created, also while it is created and after the server refused it, and the created client with its secret once, as a public client and as an agent that signs with a key. The controls are native, so focus is the focus ring of base.css; the review has no invalid state of its own (the details step refuses what is wrong).',
+    states: [
+      {
+        name: 'default',
+        render: () => (
+          <AppReviewStep plan={AGENT_PLAN} onBack={() => undefined} onCreate={() => undefined} />
+        ),
+      },
+      {
+        name: 'loading',
+        render: () => (
+          <AppReviewStep plan={SPA_PLAN} busy onBack={() => undefined} onCreate={() => undefined} />
+        ),
+      },
+      {
+        name: 'failed',
+        render: () => (
+          <AppReviewStep
+            plan={MACHINE_PLAN}
+            error="The realm does not allow the scope notes:read."
+            onBack={() => undefined}
+            onCreate={() => undefined}
+          />
+        ),
+      },
+      {
+        name: 'created, with a secret',
+        render: () => (
+          <AppCreatedStep
+            plan={MACHINE_PLAN}
+            client={{
+              id: 'c-1',
+              clientId: 'app-7d1f0c',
+              name: 'Nightly export',
+              clientSecret: 'qs_9b2e4c1d7a5f3e8b0c6d2a4f1e7b9c3d',
+            }}
+            issuer="https://auth.example.com/realms/acme"
+            links={WIZARD_LINKS}
+          />
+        ),
+      },
+      {
+        name: 'created, public client',
+        render: () => (
+          <AppCreatedStep
+            plan={SPA_PLAN}
+            client={{ id: 'c-2', clientId: 'app-1a2b3c', name: 'Notes' }}
+            issuer="https://auth.example.com/realms/acme"
+            links={WIZARD_LINKS}
+          />
+        ),
+      },
+      {
+        name: 'created, agent',
+        render: () => (
+          <AppCreatedStep
+            plan={AGENT_PLAN}
+            client={{
+              id: 'c-3',
+              clientId: 'app-9f8e7d',
+              name: 'Notes',
+              clientSecret: 'qs_never_shown_to_a_key_client',
+            }}
+            issuer="https://auth.example.com/realms/acme"
+            links={WIZARD_LINKS}
+          />
+        ),
+      },
     ],
   },
 ];

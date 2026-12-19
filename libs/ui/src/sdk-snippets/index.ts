@@ -288,8 +288,7 @@ export function snippetsFor(screen: SnippetScreen, values: SnippetValues = {}): 
  */
 export interface AppSnippet {
   readonly id:
-    | 'sign-in'
-    | 'protect-api'
+    | SdkSnippet['id']
     | 'browser-sign-in'
     | 'native-settings'
     | 'agent-delegation'

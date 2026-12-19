@@ -176,8 +176,11 @@ describe('each answer’s client payload', () => {
     expect(
       planOf('spa', filled('spa', CONSOLE, { dpop: false }), CONSOLE)?.dpopBoundAccessTokens
     ).toBe(false);
-    // A key set left out for now: the client's credentials take it later.
-    expect(planOf('agent', filled('agent', CONSOLE), CONSOLE)?.forTheAdmin).toEqual(['keys']);
+    // A key set left out for now is registered on the client's page later, by the same admin.
+    expect(planOf('agent', filled('agent', CONSOLE), CONSOLE)).toMatchObject({
+      jwksUri: null,
+      forTheAdmin: [],
+    });
   });
 
   it('keeps the description, and drops repeated and empty lines and scopes', () => {
