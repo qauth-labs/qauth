@@ -311,6 +311,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   catalog as its `scopes` section, which the import diffs by scope and the
   export writes. The admin console lists the catalog and edits a scope's
   texts, flag and clients.
+- **Realm file export and import screens in the admin console** ([#707],
+  ADR-020 fork G, ADR-019 Decision 11). `/realm-file` downloads the realm's
+  file as the admin API exports it and says what it holds and leaves out: no
+  secret value, host, key, user or id. `/realm-file/import` runs a file's
+  dry run and shows the plan as a table, each change with which way it moves,
+  its class and the permissions it needs; deletions are shown apart and
+  planned only when the admin asks for a prune, and each secret the import
+  cannot carry links to the screen where it is set. Apply runs through the
+  console's step-up: a plan with a security change files an approval bound to
+  the plan's digest (sent in the body and as `If-Match`), a plan of writes
+  alone runs at once, and a plan that moved since the review is refused and
+  planned again. The header's Sandbox/Live switch moves between a live realm
+  and its paired sandbox, and Promote to live opens the same review for the
+  sandbox, every value that describes its environment unselected until the
+  admin selects it. The approvals inbox marks a request a service account
+  filed, such as an import from CI.
 
 ### Security
 
@@ -8708,6 +8724,7 @@ It adds migrations 0068 and 0069.
 [#702]: https://github.com/qauth-labs/qauth/issues/702
 [#703]: https://github.com/qauth-labs/qauth/issues/703
 [#706]: https://github.com/qauth-labs/qauth/issues/706
+[#707]: https://github.com/qauth-labs/qauth/issues/707
 [#708]: https://github.com/qauth-labs/qauth/issues/708
 [#709]: https://github.com/qauth-labs/qauth/issues/709
 [#710]: https://github.com/qauth-labs/qauth/issues/710

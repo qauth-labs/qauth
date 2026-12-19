@@ -103,7 +103,7 @@ nodes:
       - service_accounts_page.operator_only
       - service_accounts_page.refused
       - service_accounts_page.failed
-    source: apps/admin-console/src/components/administration.tsx:470
+    source: apps/admin-console/src/components/administration.tsx:473
 
   body:
     type: text
@@ -177,7 +177,7 @@ nodes:
           ServiceAccounts.issuersSaved,
         ]
     in: [created, granted, toggled, deleted, issuersSaved]
-    source: apps/admin-console/src/components/administration.tsx:453
+    source: apps/admin-console/src/components/administration.tsx:456
 
   # Why the preview of a workload issuer change could not be had.
 
@@ -372,7 +372,7 @@ nodes:
     text: { key: ServiceAccounts.role }
     value: { literal: viewer }
     in: [choosingGrant]
-    source: apps/admin-console/src/components/administration.tsx:416
+    source: apps/admin-console/src/components/administration.tsx:419
 
   targetSelect:
     type: field
@@ -381,7 +381,7 @@ nodes:
     text: { key: ServiceAccounts.target }
     value: { key: ServiceAccounts.thisRealm, params: { realm: realm } }
     in: [choosingGrant]
-    source: apps/admin-console/src/components/administration.tsx:425
+    source: apps/admin-console/src/components/administration.tsx:428
 
   grantReviewButton:
     type: action
@@ -392,7 +392,7 @@ nodes:
     text: { key: ServiceAccounts.review }
     emits: REVIEW
     in: [choosingGrant]
-    source: apps/admin-console/src/components/administration.tsx:434
+    source: apps/admin-console/src/components/administration.tsx:437
 
   grantCancel:
     type: action
@@ -403,7 +403,7 @@ nodes:
     text: { key: ServiceAccounts.cancel }
     emits: CANCEL
     in: [choosingGrant]
-    source: apps/admin-console/src/components/administration.tsx:437
+    source: apps/admin-console/src/components/administration.tsx:440
 
   # A new workload issuer; while its preview is on its way, Review shows it is busy and Cancel waits.
 

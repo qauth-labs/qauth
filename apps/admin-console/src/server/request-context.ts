@@ -34,6 +34,12 @@ export interface RequestContext {
   /** The URL the request was made to, as the server received it. */
   readonly url?: URL;
   /**
+   * The request's `Sec-Fetch-Site`, or `null` when it carries none: `same-origin` for a link or a
+   * form of the console's own pages, `none` for an address typed or a bookmark, `cross-site` or
+   * `same-site` for a link from another page.
+   */
+  readonly fetchSite?: string | null;
+  /**
    * The admin the request's session cookie names, found on first ask and
    * kept for the rest of the request; `undefined` when it names none. It
    * holds the session's admin API client, which loaders call: never put it in

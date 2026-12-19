@@ -20,6 +20,11 @@ export interface RealmSummary {
   readonly name: string;
   readonly issuer: string | null;
   readonly operator: boolean;
+  /**
+   * The live realm this realm is the paired sandbox of (ADR-019 Decision 11), or `null`: the
+   * Sandbox/Live switch pairs the realms by it.
+   */
+  readonly sandboxOf: string | null;
 }
 
 /** What every signed-in page knows. */
@@ -55,13 +60,14 @@ export function isRealmRefused(error: unknown): boolean {
 }
 
 function summaryOf(
-  realm: Pick<AdminSchemas.AdminRealmSummary, 'id' | 'name' | 'issuer' | 'operator'>
+  realm: Pick<AdminSchemas.AdminRealmSummary, 'id' | 'name' | 'issuer' | 'operator' | 'sandboxOf'>
 ): RealmSummary {
   return {
     id: realm.id,
     name: realm.name,
     issuer: realm.issuer ?? null,
     operator: realm.operator === true,
+    sandboxOf: realm.sandboxOf ?? null,
   };
 }
 
@@ -136,9 +142,12 @@ async function readConsoleView(): Promise<ConsoleView> {
         name: new URL(settings.issuer).host,
         issuer: settings.issuer,
         operator: error instanceof AdminApiError && error.status === 404,
+        sandboxOf: null,
       };
     }
     let realms: readonly RealmSummary[] = [realm];
+    // Whether the list holds every realm the admin may pick, or its first page alone.
+    let whole = true;
     if (realm.operator) {
       try {
         const page = await admin.realms.list({
@@ -146,6 +155,7 @@ async function readConsoleView(): Promise<ConsoleView> {
           query: { limit: REALM_LIST_LIMIT },
         });
         realms = page.data.items.map(summaryOf);
+        whole = page.data.nextCursor === null;
         if (!realms.some((entry) => entry.id === realm.id)) realms = [realm, ...realms];
       } catch (error) {
         // A grant without realms.read on the operator realm, or none on it: its own realm alone.
@@ -165,6 +175,7 @@ async function readConsoleView(): Promise<ConsoleView> {
       }
     }
     selected ??= realm;
+    if (!whole) realms = await withPairOf(admin, selected, realms);
     return {
       displayName: signedIn.displayName,
       subject: signedIn.session.sub ?? null,
@@ -177,6 +188,31 @@ async function readConsoleView(): Promise<ConsoleView> {
   } catch (error) {
     if (isSignedOut(error)) throw redirect({ to: SIGNED_OUT_PATH });
     throw logged(error, 'the console could not read the realm');
+  }
+}
+
+/**
+ * `realms`, with the realm `selected` is paired with when the list's first page left it out
+ * (#707): the live realm of a sandbox, or a live realm's sandbox, which only `realms.get` names.
+ * The Sandbox/Live switch and the promotion read the pair from the realms the admin may pick.
+ */
+async function withPairOf(
+  admin: SignedInAdmin['admin'],
+  selected: RealmSummary,
+  realms: readonly RealmSummary[]
+): Promise<readonly RealmSummary[]> {
+  if (realms.some((entry) => entry.sandboxOf === selected.id)) return realms;
+  try {
+    const pairedId =
+      selected.sandboxOf ??
+      (await admin.realms.get({ path: { realmId: selected.id } })).data.sandbox;
+    if (pairedId === null || realms.some((entry) => entry.id === pairedId)) return realms;
+    const paired = summaryOf((await admin.realms.get({ path: { realmId: pairedId } })).data);
+    return [...realms, paired];
+  } catch (error) {
+    // A pair the admin may not read is no pair of theirs.
+    if (!isRealmRefused(error)) throw error;
+    return realms;
   }
 }
 

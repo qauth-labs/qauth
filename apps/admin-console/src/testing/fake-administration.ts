@@ -14,7 +14,9 @@
  * `users.roles.*` and `groups.*`, #683: `fake-roles-groups.ts`), and its scope catalog
  * with the clients its picker lists (`scopes.*` and `clients.list`, #702: `fake-scopes.ts`), and
  * its events, their types and its retention (`events.list`, `eventTypes.list` and
- * `eventRetention.get`, #706: `fake-events.ts`). It holds a few accounts,
+ * `eventRetention.get`, #706: `fake-events.ts`), and its realm file, exported, planned and
+ * imported, a promotion from its paired sandbox among them (`realms.export` and
+ * `realms.imports.*`, #707: `fake-realm-files.ts`). It holds a few accounts,
  * roles and service accounts per realm, with fixed dates, so a screen reads
  * the same on every run.
  *
@@ -27,6 +29,7 @@
 
 import { createFakeBrandLogos } from './fake-brand-logos.ts';
 import { createFakeEvents } from './fake-events.ts';
+import { createFakeRealmFiles, realmFilesTitleOf } from './fake-realm-files.ts';
 import { createFakeRealmPolicies } from './fake-realm-policies.ts';
 import { createFakeRolesGroups, rolesGroupsTitleOf } from './fake-roles-groups.ts';
 import { createFakeScopes, scopesTitleOf } from './fake-scopes.ts';
@@ -121,6 +124,10 @@ export interface FakeAdministration {
   userAccounts(realmId: string): readonly Record<string, unknown>[];
   /** The set-up mails `users.create` sent, oldest first. */
   invitationMails(): readonly FakeInvitationMail[];
+  /** The realm file `realmId` holds now (#707), as `realms.export` answers it. */
+  realmFileOf(realmId: string): Record<string, unknown> | undefined;
+  /** The bodies of the realm-file imports that ran (#707), oldest first. */
+  appliedImports(): readonly Record<string, unknown>[];
   /** What an approval page calls `operation`, or `undefined` for one of no administration. */
   titleOf(operation: string): string | undefined;
   /**
@@ -148,6 +155,8 @@ export interface FakeAdministration {
 export interface FakeAdministrationOptions {
   readonly operatorRealmId: string;
   readonly tenantRealmId: string;
+  /** The realm with no account (Globex), whose paired sandbox the end-to-end test promotes. */
+  readonly emptyRealmId: string;
   /** The signed-in admin's account, in the operator realm. */
   readonly adminSubject: string;
   /** An operator-realm account whose grant names the tenant realm alone. */
@@ -284,7 +293,7 @@ const FIELD_LABELS: Readonly<Record<string, string>> = {
 
 /** The administration's state, seeded with fixed dates. */
 export function createFakeAdministration(options: FakeAdministrationOptions): FakeAdministration {
-  const { operatorRealmId, tenantRealmId, adminSubject, issuer } = options;
+  const { operatorRealmId, tenantRealmId, emptyRealmId, adminSubject, issuer } = options;
   const SEEDED = '2026-11-01T00:00:00.000Z';
   const accounts: FakeAccount[] = [
     {
@@ -503,6 +512,8 @@ export function createFakeAdministration(options: FakeAdministrationOptions): Fa
   });
   // Every realm's scope catalog, and its clients the client picker lists (#702).
   const scopes = createFakeScopes({ operatorRealmId, tenantRealmId });
+  // Every realm's realm file, with the paired sandboxes of Acme and Globex (#707).
+  const realmFiles = createFakeRealmFiles({ operatorRealmId, tenantRealmId, emptyRealmId });
   // Every realm's events, read only (#706): the second approver is the second security admin.
   const events = createFakeEvents({
     operatorRealmId,
@@ -973,9 +984,10 @@ export function createFakeAdministration(options: FakeAdministrationOptions): Fa
     // A realm's brand logos (#695): writes, which run at once.
     const logo = brandLogos.route(method, rest, realmId, body, headers);
     if (logo !== undefined) return read(logo.operation, logo.run);
-    // A realm's events (#706), its scope catalog and its clients (#702), its roles and groups
-    // (#683), then its accounts (#681).
+    // A realm's realm file (#707), its events (#706), its scope catalog and its clients (#702),
+    // its roles and groups (#683), then its accounts (#681).
     return (
+      realmFiles.route(method, rest, realmId, body, headers) ??
       events.route(method, rest, realmId, query ?? new URLSearchParams()) ??
       scopes.route(method, rest, realmId, body, headers, query ?? new URLSearchParams()) ??
       rolesGroups.route(method, rest, realmId, body, headers, query) ??
@@ -1031,11 +1043,15 @@ export function createFakeAdministration(options: FakeAdministrationOptions): Fa
         .filter((account) => account.realmId === realmId)
         .map((account) => representation(account, realmId)),
     userAccounts: (realmId) => users.accounts(realmId),
+    realmFileOf: (realmId) => realmFiles.fileOf(realmId),
+    appliedImports: () => realmFiles.applied(),
     invitationMails: () => users.mails(),
     titleOf: (operation) =>
       Object.hasOwn(TITLES, operation)
         ? TITLES[operation]
-        : (rolesGroupsTitleOf(operation) ?? scopesTitleOf(operation)),
+        : (rolesGroupsTitleOf(operation) ??
+          scopesTitleOf(operation) ??
+          realmFilesTitleOf(operation)),
     approvalsRequired,
     approverOf,
     fieldsOf: (operation, params) =>

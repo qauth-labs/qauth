@@ -305,11 +305,13 @@ export function NativeCheckbox({
   checked,
   onChange,
   description,
+  disabled = false,
   children,
 }: {
   readonly checked: boolean;
   readonly onChange: (checked: boolean) => void;
   readonly description?: string;
+  readonly disabled?: boolean;
   readonly children: ReactNode;
 }) {
   const id = useId();
@@ -319,6 +321,7 @@ export function NativeCheckbox({
         id={id}
         type="checkbox"
         checked={checked}
+        disabled={disabled}
         onChange={(event) => onChange(event.target.checked)}
         aria-describedby={description === undefined ? undefined : `${id}-help`}
         className="accent-primary mt-0.5 size-5 shrink-0"

@@ -83,7 +83,7 @@ nodes:
         createNotMade,
         deleted,
       ]
-    source: apps/admin-console/src/components/administration.tsx:470
+    source: apps/admin-console/src/components/administration.tsx:473
   groupsBody:
     type: text
     component: Text
@@ -98,7 +98,7 @@ nodes:
         createNotMade,
         deleted,
       ]
-    source: apps/admin-console/src/components/administration.tsx:473
+    source: apps/admin-console/src/components/administration.tsx:476
   # The deletion before this page load: a success alert that takes the focus.
   deletedNotice:
     type: status

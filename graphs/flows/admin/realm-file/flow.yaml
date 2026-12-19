@@ -1,0 +1,854 @@
+# Exporting a realm as a realm file, and reviewing and importing one, from the admin console (#707; ADR-020 fork G,
+# ADR-019 Decision 11, ADR-018 §5, ADR-021's rule that a change is reviewed before it runs): the Export screen,
+# /realm-file, with the file's download, /realm-file/download, and the Review diff and import screen,
+# /realm-file/import, which takes a file the admin picks, or, with ?source=sandbox, plans the promotion of the realm's
+# paired sandbox into it.
+#
+# - Written with the console's code, so every state cites it (`source:`): the Export screen
+#   (apps/admin-console/src/routes/_signed-in/realm-file.tsx), the import screen
+#   (apps/admin-console/src/routes/_signed-in/realm-file_.import.tsx), the plan's review and its Apply
+#   (apps/admin-console/src/components/realm-file.tsx), the console's server side of the realm file
+#   (apps/admin-console/src/server/realm-file.ts: the download, the dry run, the apply and the promotion's plan), the
+#   addresses and the pairing of a sandbox with its live realm (apps/admin-console/src/server/realm-file-path.ts), and
+#   the route that takes the dry run and the apply (apps/admin-console/src/server/handler.ts).
+# - An import is two steps, and the console runs the first on its own: the dry run (realms.imports.plan) shows every
+#   change the import would make, each one's direction (tightening, loosening or neutral), its class (a write or a
+#   security change) and the permissions it needs, and applies nothing. Apply runs the plan the page shows, naming its
+#   digest, in the body and as If-Match, through the console's step-up function (flows/admin/console-step-up).
+# - Importing is no privilege of its own (ADR-019 Decision 11): the admin API authorizes each change as the operation
+#   it equals. A plan whose class is not a write, or that needs an approval, opens the step-up dialog and waits for an
+#   approval bound to the plan's digest; a plan of writes alone runs at once, with no passkey. The page reads the class
+#   from the plan (`planClass`) and decides nothing of it. The dialog, its note, the approval and the wait are
+#   flows/admin/settings-change and flows/admin/console-step-up, whose answers are the classes here.
+# - A plan that moved since the dry run (the realm or the source changed) is refused with 409 plan_changed and nothing
+#   is applied: the page offers Plan again, and the new plan needs a new approval.
+# - Deletions are planned only when the admin turns on "Delete what the source leaves out" (`prune`), and the review
+#   lists them apart from the other changes.
+# - A promotion's every value that describes the sandbox's environment (its ceiling, a client's environment, an http or
+#   loopback redirect URI) is left out until the admin selects it, one by one, in a GET form that loads the page again
+#   with ?select= (`selection`): the form works without JavaScript, the plan after it holds what was selected.
+# - A secret the import needs and cannot carry (the plan's secretsToSet) links to the screen where it is set,
+#   /settings/email for the mail's (flows/admin/realm-settings); a client the import created shows its secret once.
+# - Exits are what the console says once a file is downloaded, once the import screen cannot plan a promotion, or when
+#   the admin leaves; each stage of an import is a state of the page.
+schema: delurio-graph/0
+kind: flow
+id: admin.realm-file
+status: captured
+title: Export a realm as a file, and review, import and promote one, from the admin console
+summary: >-
+  The realm file screen says what the realm's file holds (its policies with no secret value, the clients its operator
+  manages, its scope catalog, roles and groups) and what it leaves out (every secret, hosts and keys, users, the ids the
+  server assigns, and the clients a developer owns), and downloads it. The import screen takes a realm file the admin
+  picks, shows the admin API's plan of its import, every change with the way it moves, its class and the permissions it
+  needs, deletions apart and only when asked for, and the secrets to set after it. Apply runs a plan of writes at once;
+  a plan with a security change goes through the step-up dialog, a fresh passkey and an approval bound to the plan. On
+  a live realm paired with a sandbox, the same screen promotes the sandbox: the environment-bound values stay out until
+  the admin selects them.
+
+scope:
+  shows: 'one visit of the realm file screens: a download, or an import of a file or a promotion, from its plan to its end'
+  world: open # what is not drawn is not ruled out; only `outOfView` and `assertions` are binding
+  outOfView:
+    - "the console's gate and its read of the realm before the pages' own loaders run (flows/admin/console-sign-in)"
+    - "the pairing of a realm with its sandbox and the Sandbox/Live switch that opens a promotion from any page: the
+      switch is the shell's (apps/admin-console/src/components/console-shell.tsx, the nav graph), and its Promote to
+      live link is the same address as the Export screen's"
+    - "the route's own checks of POST /actions/realm-import: a request the console's own pages made, JSON of 1 MiB at
+      most, a signed-in admin and the check value, the same as the step-up function's (flows/admin/console-step-up)"
+    - 'the step-up dialog, its note to the approvers, the approval page and the wait for the decision
+      (flows/admin/settings-change, flows/admin/console-step-up, flows/core/approval); here they are the answers the
+      page reads'
+    - "the admin API's own checks of an import (#707): the permission each change needs, the format and the sections of
+      a realm file (an unknown section is named), the digest of the plan and the If-Match"
+    - 'the realm picker, which opens the same screen for the realm picked; and a request for the file made again for
+      another realm'
+    - "a file the admin picks again, or the prune box turned over, after the plan's Apply was pressed: the page offers
+      them as it does at the review, and they plan again as they do there"
+
+context:
+  origin:
+    values: [file, promotion]
+    initial: file
+    say:
+      file: 'the import screen takes a realm file the admin picks'
+      promotion: "it plans the promotion of the realm's paired sandbox (?source=sandbox)"
+  realm:
+    values: [unpaired, liveOfPair, sandboxOfPair]
+    initial: any
+    say:
+      unpaired: 'the realm the pages act on has no paired sandbox the admin may pick, or the admin is not an operator-realm admin'
+      liveOfPair: 'it is a live realm with a paired sandbox the admin may pick'
+      sandboxOfPair: 'it is the paired sandbox of a live realm the admin may pick'
+  picked:
+    values: [readable, tooLarge, notJson]
+    initial: any
+    say:
+      readable: 'the file the admin picks is a JSON object of 1 MB at most'
+      tooLarge: 'it is larger than 1 MB'
+      notJson: 'it is not a JSON object'
+  prune:
+    values: [off, on]
+    initial: off
+    say:
+      'off': 'the import deletes nothing'
+      'on': 'the admin turned on "Delete what the source leaves out"'
+  selection:
+    values: [none, some]
+    initial: none
+    say:
+      none: "no value that describes the sandbox's environment is selected"
+      some: 'the admin selected some, one by one'
+  changes:
+    values: [some, none]
+    initial: any
+    say:
+      some: 'the plan lists at least one change'
+      none: 'it lists none: the realm already matches'
+  planClass:
+    values: [write, security]
+    initial: any
+    say:
+      write: "the plan's class is a write and it needs no approval: every change is an ordinary write"
+      security: 'it holds a security change, or the admin API says it needs an approval'
+  deletions:
+    values: [none, some]
+    initial: none
+    say:
+      none: 'the plan lists no deletion'
+      some: 'it lists at least one, apart from the other changes'
+  environment:
+    values: [withheld, promoted]
+    initial: withheld
+    say:
+      withheld: "the promotion's plan leaves out every value that describes the sandbox's environment"
+      promoted: 'it carries the ones the admin selected'
+  secrets:
+    values: [none, listed]
+    initial: any
+    say:
+      none: 'the plan needs no secret the import cannot carry'
+      listed: "it lists secrets to set once it ran (the plan's secretsToSet)"
+  madeSecrets:
+    values: [false, true]
+    initial: any
+    say:
+      'false': 'the import created no client with a secret'
+      'true': 'it created clients with a secret, which the page shows once'
+  issued:
+    values: [false, true]
+    initial: any
+    say:
+      'false': 'the admin API refused the apply with a code alone'
+      'true': 'it refused the file at the apply, naming each issue under the member it names (a 422)'
+  asked:
+    values: [false, true]
+    initial: false
+    say:
+      'false': 'the admin did not press Apply for the plan shown'
+      'true': 'they pressed Apply for it'
+
+guards:
+  hasPair: "realm != 'unpaired'"
+  noSandbox: "realm != 'liveOfPair'"
+  fromFile: "origin == 'file'"
+  fromPromotion: "origin == 'promotion'"
+  unreadable: "picked != 'readable'"
+  pruneOff: "prune == 'off'"
+  filePruneOff: "origin == 'file' and prune == 'off'"
+  selectionNone: "selection == 'none'"
+  pruneOffSelectionNone: "prune == 'off' and selection == 'none'"
+  pruneOffSelected: "prune == 'off' and selection == 'some'"
+  applicable: "changes == 'some'"
+  applicableSecurity: "changes == 'some' and planClass == 'security'"
+
+effects:
+  openFile: { set: { origin: file, prune: 'off' } }
+  openPromotion: { set: { origin: promotion, selection: none, prune: 'off' }, havoc: [realm] }
+  openLivePromotion:
+    { set: { origin: promotion, realm: liveOfPair, selection: none, prune: 'off' } }
+  updateSelection: { havoc: [selection, prune] }
+  pickFile: { havoc: [picked] }
+  turnPruneOn: { set: { prune: 'on' } }
+  turnPruneOff: { set: { prune: 'off' } }
+  pressApply: { set: { asked: true } }
+  planAgain: { set: { asked: false } }
+  planned: { set: { asked: false, deletions: none } }
+  plannedPruned: { set: { asked: false }, havoc: [deletions] }
+  withholdEnvironment: { set: { environment: withheld } }
+  promoteSelected: { set: { environment: promoted } }
+
+failures:
+  downloading:
+    from: realmFileExport
+    notRun: [cross_site, not_found, unavailable, session_ended]
+  planning:
+    from: importRoute
+    invalid: [unprocessable_entity]
+    notPlanned:
+      [
+        forbidden,
+        not_found,
+        bad_request,
+        payload_too_large,
+        server_error,
+        bad_response,
+        admin_api_unavailable,
+        insufficient_user_authentication,
+        session_ended,
+        network,
+        timeout,
+      ]
+  planningPromotion:
+    from: adminApi
+    invalid: [unprocessable_entity]
+    signedOut: [unauthorized]
+    refused: [forbidden, not_found]
+    failed: [bad_request, conflict, server_error, network, timeout]
+  applyingWrites:
+    from: stepUpFunction
+    moved: [plan_changed]
+    notRun:
+      [
+        forbidden,
+        not_found,
+        bad_request,
+        unprocessable_entity,
+        conflict,
+        server_error,
+        bad_response,
+        admin_api_unavailable,
+        insufficient_user_authentication,
+        session_ended,
+        network,
+        timeout,
+      ]
+  steppingUp:
+    from: stepUpFunction
+    moved: [plan_changed]
+    notRun:
+      [
+        denied,
+        cancelled,
+        expired,
+        consumed,
+        mismatch,
+        forbidden,
+        not_found,
+        bad_request,
+        unprocessable_entity,
+        conflict,
+        server_error,
+        bad_response,
+        admin_api_unavailable,
+        insufficient_user_authentication,
+        session_ended,
+        network,
+        timeout,
+      ]
+
+# The main story: an admin opens the import screen, picks a realm file, reads its plan of ordinary writes and applies
+# it, and the page says the import ran.
+main:
+  given:
+    changes: some
+    planClass: write
+  events: [OPEN_IMPORT, PICK, DONE, APPLY, DONE]
+
+initial: idle
+states:
+  idle:
+    title: Wait for a realm file screen to open
+    description: >-
+      The Export screen, the import screen, and the file's own address, which the Export screen links to, an admin
+      types or another site links to.
+    source: apps/admin-console/src/routes/_signed-in/realm-file.tsx:29
+    on:
+      OPEN_EXPORT:
+        target: exportShown
+        say: "a signed-in admin opens the console's /realm-file"
+        source: apps/admin-console/src/routes/_signed-in/realm-file.tsx:34
+      OPEN_IMPORT:
+        target: fileImportShown
+        effect: [openFile]
+        say: "a signed-in admin opens the console's /realm-file/import, which asks for a file"
+        source: apps/admin-console/src/routes/_signed-in/realm-file_.import.tsx:73
+      OPEN_PROMOTION:
+        target: openingPromotion
+        effect: [openPromotion]
+        say: >-
+          a signed-in admin opens /realm-file/import?source=sandbox, as the Sandbox/Live switch's Promote to live
+          leads there, on any realm: a selection or a prune in the address counts only from the page's own form
+          (Sec-Fetch-Site: same-origin), so a link of another page, or an address pasted, opens it with nothing
+          selected and no prune, and the page says the link asked for them
+        source: apps/admin-console/src/routes/_signed-in/realm-file_.import.tsx:61
+      REQUEST_FILE:
+        target: downloading
+        say: "the browser asks for /realm-file/download: from the console's own pages, typed, or from another site"
+        source: apps/admin-console/src/server/handler.ts:340
+
+  # The Export screen and the file.
+
+  exportShown:
+    title: Show what the realm file holds and leaves out, and its download
+    description: >-
+      The realm's name and what an export is: one JSON file to keep in version control, review and import. What the
+      file holds (the realm's policies without any secret value, the clients its operator manages, its scope catalog,
+      roles and groups) and what it leaves out (every secret value, hosts and signing keys, users, credentials and
+      sessions, the ids the server assigns, and clients a developer owns or that registered themselves), then a link
+      that downloads the file, named <realm>.realm.json. The Import section links to the import screen and, on a
+      realm paired with a sandbox, to the promotion of the sandbox.
+    source: apps/admin-console/src/routes/_signed-in/realm-file.tsx:44
+    on:
+      DOWNLOAD:
+        target: downloading
+        say: 'the admin follows the link that downloads the file'
+        source: apps/admin-console/src/routes/_signed-in/realm-file.tsx:73
+      IMPORT:
+        target: fileImportShown
+        effect: [openFile]
+        say: 'the admin follows Review and import a realm file'
+        source: apps/admin-console/src/routes/_signed-in/realm-file.tsx:90
+      PROMOTE:
+        target: openingPromotion
+        guard: hasPair
+        effect: [openLivePromotion]
+        say: 'the admin follows Promote the sandbox to the live realm, a link to the live realm of the pair'
+        source: apps/admin-console/src/routes/_signed-in/realm-file.tsx:96
+      NAVIGATE:
+        target: left
+        say: 'the admin leaves the screen by the navigation'
+
+  downloading:
+    title: Download the realm's file
+    description: >-
+      The browser asks the console for /realm-file/download on the realm the page acts on. The console answers only a
+      request its own pages made (Sec-Fetch-Site same-origin, or none for an address typed), reads realms.export as the
+      admin, and answers it as a JSON file to download, never cached.
+    source: apps/admin-console/src/server/realm-file.ts:270
+    invoke: { external: realmFileExport }
+    on:
+      DONE:
+        target: downloaded
+        say: 'the admin API answered the export: the browser saves <realm>.realm.json'
+        source: apps/admin-console/src/server/realm-file.ts:285
+      FAIL.notRun:
+        target: downloadRefused
+        say: >-
+          another site made the request (403), the admin may not export the realm or it is not theirs (404), the admin
+          API refused or failed the read (502), or the session ended (the browser is sent to the signed-out page)
+        source: apps/admin-console/src/server/realm-file.ts:275
+
+  # The import screen, with a file.
+
+  fileImportShown:
+    title: Ask for a realm file
+    description: >-
+      The heading and what the screen does, then the file picker (a JSON file as an export writes it, 1 MB at most;
+      picking one runs its dry run) and the box that turns on deletions, off by default. Nothing is sent until the
+      admin picks a file.
+    source: apps/admin-console/src/routes/_signed-in/realm-file_.import.tsx:90
+    on:
+      PICK:
+        target: readingFile
+        effect: [pickFile]
+        say: 'the admin picks a file'
+        source: apps/admin-console/src/routes/_signed-in/realm-file_.import.tsx:201
+      TOGGLE_PRUNE:
+        - guard: pruneOff
+          target: fileImportShown
+          effect: [turnPruneOn]
+          say: 'the admin turns on Delete what the source leaves out: no file yet, so nothing is planned'
+          source: apps/admin-console/src/routes/_signed-in/realm-file_.import.tsx:181
+        - target: fileImportShown
+          effect: [turnPruneOff]
+          say: 'the admin turns it off again'
+          source: apps/admin-console/src/routes/_signed-in/realm-file_.import.tsx:181
+      NAVIGATE:
+        target: left
+        say: 'the admin leaves the screen, by Back to the realm file or the navigation'
+        source: apps/admin-console/src/routes/_signed-in/realm-file_.import.tsx:103
+
+  readingFile:
+    title: Read the file the admin picked, in the browser
+    description: >-
+      The browser reads the file the picker gave: one larger than 1 MB, or that is not a JSON object (JSON text, an
+      array or a plain value is none), is not sent. A realm file is posted to its dry run.
+    source: apps/admin-console/src/routes/_signed-in/realm-file_.import.tsx:149
+    always:
+      - guard: unreadable
+        target: unreadableFile
+        say: 'the file is larger than 1 MB or is not a JSON object: nothing is sent'
+        source: apps/admin-console/src/routes/_signed-in/realm-file_.import.tsx:159
+      - target: planning
+        effect: [planAgain]
+        say: 'the file is a JSON object of 1 MB at most: the page posts its dry run'
+        source: apps/admin-console/src/routes/_signed-in/realm-file_.import.tsx:178
+
+  unreadableFile:
+    title: Say the file cannot be read
+    description: >-
+      An error alert: the file is larger than 1 MB, or is not a JSON object. The browser read it, and nothing was sent.
+    source: apps/admin-console/src/routes/_signed-in/realm-file_.import.tsx:256
+    on:
+      PICK:
+        target: readingFile
+        effect: [pickFile]
+        say: 'the admin picks a file'
+        source: apps/admin-console/src/routes/_signed-in/realm-file_.import.tsx:201
+      TOGGLE_PRUNE:
+        - guard: pruneOff
+          target: unreadableFile
+          effect: [turnPruneOn]
+          say: 'the admin turns on Delete what the source leaves out: there is no file to plan'
+          source: apps/admin-console/src/routes/_signed-in/realm-file_.import.tsx:181
+        - target: unreadableFile
+          effect: [turnPruneOff]
+          say: 'the admin turns it off again'
+          source: apps/admin-console/src/routes/_signed-in/realm-file_.import.tsx:181
+      NAVIGATE:
+        target: left
+        say: 'the admin leaves the screen'
+        source: apps/admin-console/src/routes/_signed-in/realm-file_.import.tsx:103
+
+  planning:
+    title: Ask the import route for the file's plan
+    description: >-
+      The page posts the file, whether to prune and the realm to POST /actions/realm-import with the action plan. The
+      route asks the admin API's realms.imports.plan with mode dry-run, which changes nothing and answers every change,
+      the plan's class and permissions, its secrets to set and the digest an approval binds to. While it is on its way,
+      the page says it is planning and the file picker is disabled.
+    source: apps/admin-console/src/routes/_signed-in/realm-file_.import.tsx:135
+    invoke: { external: importRoute }
+    on:
+      DONE:
+        - guard: pruneOff
+          target: reviewing
+          effect: [planned]
+          say: 'the admin API answers the plan of a file, with no deletion as none was asked for'
+          source: apps/admin-console/src/routes/_signed-in/realm-file_.import.tsx:274
+        - target: reviewing
+          effect: [plannedPruned]
+          say: 'the admin API answers the plan of a file, with the deletions of what the file leaves out, if there are any'
+          source: apps/admin-console/src/routes/_signed-in/realm-file_.import.tsx:274
+      FAIL.invalid:
+        target: invalidFile
+        say: 'the admin API refuses the file with 422, naming each member at fault'
+        source: apps/admin-console/src/server/realm-file.ts:180
+      FAIL.notPlanned:
+        target: planNotMade
+        say: >-
+          the route or the admin API refuses the dry run with its code, the sign-in is older than five minutes, the
+          session ended, or the console stops answering
+        source: apps/admin-console/src/routes/_signed-in/realm-file_.import.tsx:285
+
+  invalidFile:
+    title: Say what the admin API refused in the file
+    description: >-
+      An error alert titled that the realm file cannot be imported into this realm, and under it each issue the admin
+      API named, under the member of the file it names, such as an unknown section, never quoting a value; the trace ID
+      when it gave one. No plan is shown, and Apply is not offered.
+    source: apps/admin-console/src/routes/_signed-in/realm-file_.import.tsx:266
+    on:
+      PICK:
+        target: readingFile
+        effect: [pickFile]
+        say: 'the admin picks a file'
+        source: apps/admin-console/src/routes/_signed-in/realm-file_.import.tsx:201
+      TOGGLE_PRUNE:
+        - guard: pruneOff
+          target: planning
+          effect: [turnPruneOn, planAgain]
+          say: 'the admin turns on Delete what the source leaves out: the page plans the same file again'
+          source: apps/admin-console/src/routes/_signed-in/realm-file_.import.tsx:184
+        - target: planning
+          effect: [turnPruneOff, planAgain]
+          say: 'the admin turns it off: the page plans the same file again'
+          source: apps/admin-console/src/routes/_signed-in/realm-file_.import.tsx:184
+      NAVIGATE:
+        target: left
+        say: 'the admin leaves the screen'
+        source: apps/admin-console/src/routes/_signed-in/realm-file_.import.tsx:103
+
+  planNotMade:
+    title: Say the plan could not be made
+    description: >-
+      An alert under the file: the refusal with its code, a link to sign in again, that the session ended, or that the
+      console stopped answering. Nothing was applied and no plan is shown.
+    source: apps/admin-console/src/routes/_signed-in/realm-file_.import.tsx:285
+    on:
+      PICK:
+        target: readingFile
+        effect: [pickFile]
+        say: 'the admin picks a file'
+        source: apps/admin-console/src/routes/_signed-in/realm-file_.import.tsx:201
+      NAVIGATE:
+        target: left
+        say: 'the admin leaves the screen'
+        source: apps/admin-console/src/routes/_signed-in/realm-file_.import.tsx:103
+
+  # The import screen, with the promotion of the sandbox.
+
+  openingPromotion:
+    title: Plan the promotion of the realm's paired sandbox, as the page loads
+    description: >-
+      The page's loader reads the address (?source=sandbox, each ?select= and ?prune=true). Only the live realm of a
+      pair the admin may pick promotes: any other realm, a sandbox included, gets the page's notice that it has no
+      paired sandbox to promote from, and no read of the admin API is made.
+    source: apps/admin-console/src/server/realm-file.ts:339
+    always:
+      - guard: noSandbox
+        target: promotionNoSandbox
+        say: 'the realm the pages act on is not the live realm of a pair the admin may pick'
+        source: apps/admin-console/src/server/realm-file.ts:348
+      - target: planningPromotion
+        say: "the realm is a live realm with a paired sandbox: the loader plans the sandbox's promotion"
+        source: apps/admin-console/src/server/realm-file.ts:353
+
+  planningPromotion:
+    title: Ask the admin API for the promotion's plan
+    description: >-
+      realms.imports.plan with mode dry-run, the paired sandbox as the source, each value the address selects promoted
+      and every other value that describes the sandbox's environment withheld (its ceiling, a client's environment, an
+      http or loopback redirect URI), and the prune the address asks for. It changes nothing.
+    source: apps/admin-console/src/server/realm-file.ts:353
+    invoke: { external: adminApi }
+    on:
+      DONE:
+        - guard: pruneOffSelectionNone
+          target: reviewing
+          effect: [planned, withholdEnvironment]
+          say: 'the admin API answers the plan: no deletion, and every environment value left out'
+          source: apps/admin-console/src/server/realm-file.ts:360
+        - guard: pruneOffSelected
+          target: reviewing
+          effect: [planned, promoteSelected]
+          say: 'the admin API answers the plan: no deletion, and the selected environment values carried'
+          source: apps/admin-console/src/server/realm-file.ts:360
+        - guard: selectionNone
+          target: reviewing
+          effect: [plannedPruned, withholdEnvironment]
+          say: 'the admin API answers the plan: the deletions of what the sandbox leaves out, and every environment value left out'
+          source: apps/admin-console/src/server/realm-file.ts:360
+        - target: reviewing
+          effect: [plannedPruned, promoteSelected]
+          say: 'the admin API answers the plan: the deletions, and the selected environment values carried'
+          source: apps/admin-console/src/server/realm-file.ts:360
+      FAIL.invalid:
+        target: promotionInvalid
+        say: 'the admin API refuses the promotion with 422: a selected value the sandbox no longer holds, among them'
+        source: apps/admin-console/src/server/realm-file.ts:366
+      FAIL.signedOut:
+        target: sign_in_required.session_ended
+        say: 'the admin API refuses the token with 401'
+        source: apps/admin-console/src/server/realm-file.ts:377
+      FAIL.refused:
+        target: promotionRefused
+        say: "the admin API refuses the dry run with 403 for the admin's role, or 404"
+        source: apps/admin-console/src/server/realm-file.ts:384
+      FAIL.failed:
+        target: promotionFailed
+        say: 'any other refusal or failure, logged by what it is'
+        source: apps/admin-console/src/server/realm-file.ts:386
+
+  # The plan's review, shared by a file and a promotion.
+
+  reviewing:
+    title: Show the plan and ask for Apply
+    description: >-
+      The plan, under its heading: how many changes it holds and how many tighten, loosen or are neutral, whether it
+      holds a security change (Apply then needs qauth:admin:security, a fresh passkey and an approval bound to the
+      plan) or writes alone (Apply runs it at once), the permissions it needs, its digest, and a warning for each the
+      admin API gave. A table of the changes: each one's target (the section, the item by its natural key, the field),
+      its value now and once imported, a secret's never shown, and its direction, class and permissions, a value that
+      describes the sandbox's environment marked, and one that needs a secret. Then the deletions, apart: none unless
+      the admin asked for them, then each one in a table of its own. Then the secrets to set, each linking to its
+      screen; and Apply, with the note of what it does. A plan with no change says the realm already matches, and
+      Apply waits. In a promotion the environment-bound values stand over the plan, each unselected until the admin
+      selects it. Nothing is applied until Apply is pressed.
+    source: apps/admin-console/src/components/realm-file.tsx:418
+    on:
+      APPLY:
+        - guard: applicableSecurity
+          target: steppingUp
+          effect: [pressApply]
+          say: >-
+            the admin presses Apply on a plan with a security change: the step-up dialog opens, and its Continue files
+            the approval bound to the plan's digest
+          source: apps/admin-console/src/components/realm-file.tsx:408
+        - guard: applicable
+          target: applyingWrites
+          effect: [pressApply]
+          say: 'the admin presses Apply on a plan of writes alone: it runs at once, with no passkey'
+          source: apps/admin-console/src/components/realm-file.tsx:413
+      PICK:
+        target: readingFile
+        guard: fromFile
+        effect: [pickFile]
+        say: 'the admin picks another realm file: its dry run replaces the plan shown'
+        source: apps/admin-console/src/routes/_signed-in/realm-file_.import.tsx:201
+      TOGGLE_PRUNE:
+        - guard: filePruneOff
+          target: planning
+          effect: [turnPruneOn, planAgain]
+          say: 'the admin turns on Delete what the source leaves out: the page plans the same file again'
+          source: apps/admin-console/src/routes/_signed-in/realm-file_.import.tsx:184
+        - guard: fromFile
+          target: planning
+          effect: [turnPruneOff, planAgain]
+          say: 'the admin turns it off: the page plans the same file again'
+          source: apps/admin-console/src/routes/_signed-in/realm-file_.import.tsx:184
+      UPDATE_PLAN:
+        target: openingPromotion
+        guard: fromPromotion
+        effect: [updateSelection]
+        say: >-
+          the admin presses Update the plan: the form, a GET form, loads the page again with the values selected one by
+          one (?select=) and whether to prune (?prune=true)
+        source: apps/admin-console/src/routes/_signed-in/realm-file_.import.tsx:417
+      NAVIGATE:
+        target: left
+        say: "the admin leaves the screen, by Back to the realm file, a secret's link or the navigation"
+        source: apps/admin-console/src/routes/_signed-in/realm-file_.import.tsx:103
+
+  applyingWrites:
+    title: Run the plan of writes through the step-up function
+    description: >-
+      The page's operation realms.imports.apply goes to POST /actions/realm-import with the action apply, the plan's
+      digest and the source again; the route runs it through the step-up function, which sends it with the digest as
+      If-Match, a write it runs at once. Apply shows it is busy.
+    source: apps/admin-console/src/components/realm-file.tsx:413
+    invoke: { external: stepUpFunction }
+    on:
+      DONE:
+        target: applied
+        say: 'the import ran: the function answers the admin API'
+        source: apps/admin-console/src/components/realm-file.tsx:574
+      FAIL.moved:
+        target: planMoved
+        say: 'the admin API answers 409 plan_changed: the realm or the source moved since the dry run, and nothing was applied'
+        source: apps/admin-console/src/components/realm-file.tsx:601
+      FAIL.notRun:
+        target: notApplied
+        say: >-
+          the admin API refuses the import (a file it refuses names each issue), the sign-in is older than five minutes,
+          the session ended, or the console stops answering
+        source: apps/admin-console/src/components/realm-file.tsx:613
+
+  steppingUp:
+    title: Run the plan with a security change through the step-up
+    description: >-
+      The page's security operation realms.imports.apply opens the step-up dialog, which says the import needs a fresh
+      passkey and an approval, with an optional note to the approvers; its Continue files the approval, bound to the
+      plan's digest, and the page waits for it under Apply. The admin approves it with a passkey on the approval page,
+      a second admin too where the realm's two-admin rule names the operation, and the import runs once.
+    source: apps/admin-console/src/components/realm-file.tsx:541
+    invoke: { external: stepUpFunction }
+    on:
+      DONE:
+        target: applied
+        say: 'the approval was given and the import ran: the function answers the admin API'
+        source: apps/admin-console/src/components/realm-file.tsx:574
+      FAIL.moved:
+        target: planMoved
+        say: >-
+          the admin API answers 409 plan_changed, as the approval is filed or as it runs: the realm or the source moved
+          since the dry run, and nothing was applied
+        source: apps/admin-console/src/components/realm-file.tsx:601
+      FAIL.notRun:
+        target: notApplied
+        say: >-
+          the approval is declined, withdrawn, expired or used, the admin API refuses the import, the sign-in is older
+          than five minutes, the session ended, or the console stops answering
+        source: apps/admin-console/src/components/realm-file.tsx:622
+
+  notApplied:
+    title: Say the import did not run
+    description: >-
+      Under Apply, what the step-up answered: the approval closed, the refusal with its code, or, for a file the admin
+      API refuses at the apply, each issue it named under the member it names; a link to sign in again, that the
+      session ended, or that the console stopped answering and the import may have run or not. Nothing changed that
+      the page knows of, and the plan stays.
+    source: apps/admin-console/src/components/realm-file.tsx:622
+    on:
+      APPLY:
+        - guard: applicableSecurity
+          target: steppingUp
+          effect: [pressApply]
+          say: 'the admin presses Apply again on a plan with a security change'
+          source: apps/admin-console/src/components/realm-file.tsx:408
+        - guard: applicable
+          target: applyingWrites
+          effect: [pressApply]
+          say: 'the admin presses Apply again on a plan of writes alone'
+          source: apps/admin-console/src/components/realm-file.tsx:413
+      NAVIGATE:
+        target: left
+        say: 'the admin leaves the screen'
+        source: apps/admin-console/src/routes/_signed-in/realm-file_.import.tsx:103
+
+  planMoved:
+    title: Say the plan changed since it was reviewed
+    description: >-
+      A warning under Apply that the plan changed since the admin reviewed it, the realm or the source moved, and
+      nothing was applied, with Plan again. Apply stays disabled until the page plans again: the new plan is another
+      plan, and needs a new approval.
+    source: apps/admin-console/src/components/realm-file.tsx:601
+    on:
+      PLAN_AGAIN:
+        - guard: fromFile
+          target: planning
+          effect: [planAgain]
+          say: 'the admin presses Plan again: the page posts the same file to the dry run again'
+          source: apps/admin-console/src/components/realm-file.tsx:606
+        - guard: fromPromotion
+          target: openingPromotion
+          effect: [planAgain]
+          say: 'the admin presses Plan again: the page loads again, and plans the promotion as the realm and the sandbox now are'
+          source: apps/admin-console/src/routes/_signed-in/realm-file_.import.tsx:365
+      NAVIGATE:
+        target: left
+        say: 'the admin leaves the screen'
+        source: apps/admin-console/src/routes/_signed-in/realm-file_.import.tsx:103
+
+  applied:
+    title: Say the import ran
+    description: >-
+      A success alert that takes the focus: the import ran. For each client the import created with a secret, the
+      secret in a field to copy, with a note that it is not shown again. Plan again plans the import as the realm now
+      is; Apply stays disabled for the plan that ran.
+    source: apps/admin-console/src/components/realm-file.tsx:574
+    on:
+      PLAN_AGAIN:
+        - guard: fromFile
+          target: planning
+          effect: [planAgain]
+          say: 'the admin presses Plan again: the page posts the same file to the dry run again'
+          source: apps/admin-console/src/components/realm-file.tsx:593
+        - guard: fromPromotion
+          target: openingPromotion
+          effect: [planAgain]
+          say: 'the admin presses Plan again: the page loads again, and plans the promotion as the realm now is'
+          source: apps/admin-console/src/routes/_signed-in/realm-file_.import.tsx:365
+      NAVIGATE:
+        target: left
+        say: 'the admin leaves the screen'
+        source: apps/admin-console/src/routes/_signed-in/realm-file_.import.tsx:103
+
+  # The outcomes.
+
+  downloaded:
+    type: final
+    title: Save the realm's file
+    source: apps/admin-console/src/server/realm-file.ts:285
+    response:
+      status: 200
+      headers:
+        Content-Type: application/json; charset=utf-8
+        Content-Disposition: 'attachment; filename="<realm>.realm.json"'
+        Cache-Control: no-store
+      body: "the realm's file as the admin API exports it (realms.export): policies with no secret value, the clients its operator manages, its scope catalog, roles and groups; the browser saves it and the page stays as it was"
+
+  downloadRefused:
+    type: final
+    title: Save no file
+    source: apps/admin-console/src/server/realm-file.ts:293
+    response:
+      body:
+        outcome: >-
+          download refused: the browser saves no file; another site's request gets 403, the realm that is not the
+          admin's the console's not-found page, a failed read the console's unavailable page, and a request with no
+          session is sent to the signed-out page
+
+  promotionNoSandbox:
+    type: final
+    title: Say the realm has no paired sandbox to promote from
+    source: apps/admin-console/src/routes/_signed-in/realm-file_.import.tsx:303
+    response:
+      body:
+        outcome: >-
+          no sandbox: the page says the realm has no paired sandbox the admin can promote from, and to pick the live
+          realm of a pair in the realm selector; no plan is made, and the link back to the realm file stays
+
+  promotionRefused:
+    type: final
+    title: Tell an admin their role does not let them promote
+    source: apps/admin-console/src/routes/_signed-in/realm-file_.import.tsx:307
+    response:
+      body:
+        outcome: >-
+          refused: the page says the admin's role does not let them promote this realm's sandbox, and plans nothing
+
+  promotionFailed:
+    type: final
+    title: Say the promotion could not be planned
+    source: apps/admin-console/src/routes/_signed-in/realm-file_.import.tsx:307
+    response:
+      body:
+        outcome: >-
+          failed: an error alert says the admin API could not answer, with its trace ID when it gave one; no plan is
+          shown
+
+  promotionInvalid:
+    type: final
+    title: Say the promotion cannot be made as selected
+    source: apps/admin-console/src/routes/_signed-in/realm-file_.import.tsx:309
+    response:
+      body:
+        outcome: >-
+          invalid: an error alert names each issue the admin API gave under the member it names, with a link that
+          starts the promotion again with nothing selected
+
+  sign_in_required.session_ended:
+    type: final
+    title: Send a browser whose session ended to the signed-out page
+    source: apps/admin-console/src/server/realm-file.ts:377
+    response:
+      status: 307
+      headers:
+        Location: /signed-out
+        Cache-Control: no-store
+
+  left:
+    type: final
+    title: Leave the realm file screens with nothing changed
+    response:
+      body: { outcome: 'left: the realm is as it was' }
+
+assertions:
+  - id: nothing-applied-without-apply
+    never: "state in ['applyingWrites', 'steppingUp', 'applied'] and not asked"
+    say: 'An import runs only after the admin presses Apply for the plan shown: the dry run and the review apply nothing'
+    source: apps/admin-console/src/components/realm-file.tsx:407
+  - id: a-dry-run-applies-nothing
+    never: "state in ['planning', 'planningPromotion', 'reviewing'] and asked"
+    say: 'Planning, and planning again after a moved plan or an import that ran, start from a plan Apply was not pressed for'
+    source: apps/admin-console/src/server/realm-file.ts:205
+  - id: security-plan-never-runs-without-the-step-up
+    never: "state == 'applyingWrites' and planClass == 'security'"
+    say: 'A plan with a security change is never run at once: it goes through the step-up, a fresh passkey and an approval'
+    source: apps/admin-console/src/components/realm-file.tsx:408
+  - id: an-empty-plan-is-never-applied
+    never: "state in ['applyingWrites', 'steppingUp', 'applied'] and changes == 'none'"
+    say: 'A plan with no change is never applied: Apply waits'
+    source: apps/admin-console/src/components/realm-file.tsx:527
+  - id: deletions-only-with-prune
+    never: "state in ['reviewing', 'applyingWrites', 'steppingUp', 'notApplied', 'planMoved', 'applied'] and prune == 'off' and deletions == 'some'"
+    say: 'A plan lists no deletion unless the admin turned on Delete what the source leaves out: nothing is deleted by default'
+    source: apps/admin-console/src/server/realm-file.ts:206
+  - id: environment-values-stay-out-until-selected
+    never: >-
+      state in ['reviewing', 'applyingWrites', 'steppingUp', 'notApplied', 'planMoved', 'applied'] and origin ==
+      'promotion' and selection == 'none' and environment == 'promoted'
+    say: "A promotion carries none of the sandbox's environment-bound values until the admin selects it"
+    source: apps/admin-console/src/server/realm-file-path.ts:73
+  - id: only-the-live-realm-of-a-pair-is-promoted-into
+    never: "state in ['planningPromotion'] and realm != 'liveOfPair'"
+    say: "A promotion is planned only into the live realm of a pair, from the pair's own sandbox"
+    source: apps/admin-console/src/server/realm-file.ts:348
+  - id: an-unreadable-file-is-never-sent
+    never: >-
+      state in ['planning', 'reviewing', 'applyingWrites', 'steppingUp', 'applied'] and origin == 'file' and picked !=
+      'readable'
+    say: 'A file that is larger than 1 MB or is not a JSON object is never sent to the dry run'
+    source: apps/admin-console/src/routes/_signed-in/realm-file_.import.tsx:159

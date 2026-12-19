@@ -175,18 +175,18 @@ states:
   browser:
     title: A browser at the admin console
     description: 'Every request of this flow is the browser at the console: a page, the sign-in routes or the sign-out form.'
-    source: apps/admin-console/src/server/handler.ts:260
+    source: apps/admin-console/src/server/handler.ts:274
     on:
       SIGN_IN:
         target: startingSignIn
         say: >-
           the browser sends GET /auth/login: the signed-out page's Sign in, a link with ?fresh from a security
           operation that needs a fresh sign-in, or the address itself
-        source: apps/admin-console/src/server/handler.ts:299
+        source: apps/admin-console/src/server/handler.ts:316
       CALLBACK:
         target: takingCallback
         say: 'the browser comes to GET /auth/callback with an answer that this browser did not get from the realm just now'
-        source: apps/admin-console/src/server/handler.ts:317
+        source: apps/admin-console/src/server/handler.ts:334
       OPEN_PAGE:
         target: gatingPage
         say: 'the browser asks for a signed-in page of the console, such as / or /server-info'
@@ -194,7 +194,7 @@ states:
       SIGN_OUT:
         target: checkingSignOut
         say: "the admin presses Sign out in the console's header: the form posts to POST /auth/logout"
-        source: apps/admin-console/src/server/handler.ts:278
+        source: apps/admin-console/src/server/handler.ts:295
       OPEN_SIGNED_OUT:
         target: showingSignedOut
         say: 'the browser asks for /signed-out'
@@ -212,11 +212,11 @@ states:
       - guard: notSetUp
         target: not_found.sign_in_not_set_up
         say: 'the console has no sign-in settings'
-        source: apps/admin-console/src/server/handler.ts:301
+        source: apps/admin-console/src/server/handler.ts:318
       - guard: tooManyStarts
         target: too_many_requests.sign_in_starts
         say: 'the browser started 20 sign-ins this minute: no pending login is kept, so none of the admins is pushed out'
-        source: apps/admin-console/src/server/handler.ts:306
+        source: apps/admin-console/src/server/handler.ts:323
       - guard: foreignReturnTo
         target: sign_in_failed.return_to
         say: 'returnTo is no path of the console: the SDK refuses it, and the console logs the refusal'
@@ -269,7 +269,7 @@ states:
       - guard: notSetUp
         target: not_found.sign_in_not_set_up
         say: 'the console has no sign-in settings'
-        source: apps/admin-console/src/server/handler.ts:301
+        source: apps/admin-console/src/server/handler.ts:318
       - guard: noLoginCookie
         target: sign_in_failed.no_login_cookie
         say: 'no single login cookie names a sign-in'
@@ -365,7 +365,7 @@ states:
       FAIL.server:
         target: server_error.session_store
         say: 'the session cannot be kept: the request fails'
-        source: apps/admin-console/src/server/handler.ts:254
+        source: apps/admin-console/src/server/handler.ts:268
 
   # A signed-in page.
 
@@ -374,12 +374,12 @@ states:
     description: >-
       The loader of every signed-in page runs on the server alone. It reads the admin the session cookie names, and
       fails closed: anything but a live session of the console sends the browser to the signed-out page.
-    source: apps/admin-console/src/server/console-data.ts:72
+    source: apps/admin-console/src/server/console-data.ts:78
     always:
       - guard: notSetUp
         target: sign_in_required.not_set_up
         say: 'the console has no sign-in settings: no request is signed in'
-        source: apps/admin-console/src/server/console-data.ts:75
+        source: apps/admin-console/src/server/console-data.ts:81
       - guard: noSession
         target: sign_in_required.no_session
         say: 'no live session'
@@ -396,7 +396,7 @@ states:
     description: >-
       realms.get on the console's own realm, as the admin: the session's DPoP-bound token and a fresh proof of its key
       on the call.
-    source: apps/admin-console/src/server/console-data.ts:127
+    source: apps/admin-console/src/server/console-data.ts:133
     invoke: { external: adminApi }
     on:
       DONE:
@@ -407,19 +407,19 @@ states:
         say: >-
           the admin may not read it: 403 for a grant without realms.read, or 404 for an operator-realm admin whose
           grants name other realms alone; the page names it from the settings, as the operator realm on a 404
-        source: apps/admin-console/src/server/console-data.ts:129
+        source: apps/admin-console/src/server/console-data.ts:135
       FAIL.signedOut:
         target: sign_in_required.session_ended
         say: 'the session ended (the realm refused its refresh token), or the admin API refused its token with 401'
-        source: apps/admin-console/src/server/console-data.ts:178
+        source: apps/admin-console/src/server/console-data.ts:189
       FAIL.server:
         target: server_error.realm_read
         say: 'any other refusal or failure: the route fails, and the error is logged by what it is, never its message'
-        source: apps/admin-console/src/server/console-data.ts:179
+        source: apps/admin-console/src/server/console-data.ts:190
 
   choosingRealms:
     title: Find the realms the admin may pick
-    source: apps/admin-console/src/server/console-data.ts:142
+    source: apps/admin-console/src/server/console-data.ts:151
     always:
       - guard: isOperatorRealm
         target: listingRealms
@@ -432,7 +432,7 @@ states:
     description: >-
       realms.list, one page of 200; the console realm stays in the list. A realm picked by its id that the list does
       not hold is read on its own and added; one the admin may not read leaves the console's realm selected.
-    source: apps/admin-console/src/server/console-data.ts:144
+    source: apps/admin-console/src/server/console-data.ts:153
     invoke: { external: adminApi }
     on:
       DONE:
@@ -441,39 +441,39 @@ states:
       FAIL.forbidden:
         target: page_shown
         say: 'a grant without realms.read on the operator realm, or none on it: its own realm alone'
-        source: apps/admin-console/src/server/console-data.ts:152
+        source: apps/admin-console/src/server/console-data.ts:162
       FAIL.signedOut:
         target: sign_in_required.session_ended
         say: 'the session ended, or the admin API refused its token with 401'
-        source: apps/admin-console/src/server/console-data.ts:178
+        source: apps/admin-console/src/server/console-data.ts:189
       FAIL.server:
         target: server_error.realm_read
         say: 'any other refusal or failure'
-        source: apps/admin-console/src/server/console-data.ts:179
+        source: apps/admin-console/src/server/console-data.ts:190
 
   # The sign-out.
 
   checkingSignOut:
     title: Check the sign-out post
     description: "It must come from the console's own pages and carry the check value of the session it ends."
-    source: apps/admin-console/src/server/handler.ts:344
+    source: apps/admin-console/src/server/handler.ts:365
     always:
       - guard: notSetUp
         target: not_found.sign_in_not_set_up
         say: 'the console has no sign-in settings'
-        source: apps/admin-console/src/server/handler.ts:350
+        source: apps/admin-console/src/server/handler.ts:371
       - guard: foreignOrigin
         target: forbidden.foreign_origin
         say: "the post is not from the console's own pages"
-        source: apps/admin-console/src/server/handler.ts:351
+        source: apps/admin-console/src/server/handler.ts:372
       - guard: notSignedIn
         target: signed_out.no_session
         say: 'no session to end'
-        source: apps/admin-console/src/server/handler.ts:355
+        source: apps/admin-console/src/server/handler.ts:376
       - guard: wrongCsrf
         target: forbidden.csrf
         say: "the form's check value is not the session's"
-        source: apps/admin-console/src/server/handler.ts:362
+        source: apps/admin-console/src/server/handler.ts:383
       - target: findingEndSession
         say: "the post is the admin's own"
 
@@ -519,7 +519,7 @@ states:
       FAIL.server:
         target: server_error.session_store_sign_out
         say: 'the store cannot drop it: the request fails'
-        source: apps/admin-console/src/server/handler.ts:254
+        source: apps/admin-console/src/server/handler.ts:268
 
   answeringSignOut:
     title: Send the browser on, signed out
@@ -567,7 +567,7 @@ states:
     type: final
     title: Show the signed-in page
     description: "The page asked for, in the console's shell: its sections, the realm selector, who is signed in and the sign-out form."
-    source: apps/admin-console/src/server/handler.ts:340
+    source: apps/admin-console/src/server/handler.ts:361
     response:
       status: 200
       headers:
@@ -697,7 +697,7 @@ states:
   sign_in_required.not_set_up:
     type: final
     title: Send a browser to the signed-out page while the console cannot sign anyone in
-    source: apps/admin-console/src/server/console-data.ts:75
+    source: apps/admin-console/src/server/console-data.ts:81
     response:
       status: 307
       headers:
@@ -707,7 +707,7 @@ states:
   sign_in_required.no_session:
     type: final
     title: Send a browser without a session to the signed-out page
-    source: apps/admin-console/src/server/console-data.ts:75
+    source: apps/admin-console/src/server/console-data.ts:81
     response:
       status: 307
       headers:
@@ -717,7 +717,7 @@ states:
   sign_in_required.unbound_session:
     type: final
     title: Send a browser whose session holds no DPoP key to the signed-out page
-    source: apps/admin-console/src/server/console-data.ts:75
+    source: apps/admin-console/src/server/console-data.ts:81
     response:
       status: 307
       headers:
@@ -727,7 +727,7 @@ states:
   sign_in_required.session_ended:
     type: final
     title: Send a browser whose session ended to the signed-out page
-    source: apps/admin-console/src/server/console-data.ts:178
+    source: apps/admin-console/src/server/console-data.ts:189
     response:
       status: 307
       headers:
@@ -762,7 +762,7 @@ states:
   signed_out.no_session:
     type: final
     title: Send a sign-out with no session to end to the signed-out page
-    source: apps/admin-console/src/server/handler.ts:356
+    source: apps/admin-console/src/server/handler.ts:377
     response:
       status: 303
       headers:
@@ -772,7 +772,7 @@ states:
   forbidden.foreign_origin:
     type: final
     title: Refuse a sign-out that is not from the console's own pages
-    source: apps/admin-console/src/server/handler.ts:352
+    source: apps/admin-console/src/server/handler.ts:373
     response:
       status: 403
       headers:
@@ -784,7 +784,7 @@ states:
   forbidden.csrf:
     type: final
     title: Refuse a sign-out without the session's check value
-    source: apps/admin-console/src/server/handler.ts:363
+    source: apps/admin-console/src/server/handler.ts:384
     response:
       status: 403
       headers:
@@ -795,7 +795,7 @@ states:
   too_many_requests.sign_in_starts:
     type: final
     title: Refuse a browser that started too many sign-ins
-    source: apps/admin-console/src/server/handler.ts:311
+    source: apps/admin-console/src/server/handler.ts:328
     response:
       status: 429
       headers:
@@ -807,7 +807,7 @@ states:
   not_found.sign_in_not_set_up:
     type: final
     title: Answer the sign-in routes as missing while the console has no sign-in settings
-    source: apps/admin-console/src/server/handler.ts:301
+    source: apps/admin-console/src/server/handler.ts:318
     response:
       status: 404
       headers:
@@ -817,7 +817,7 @@ states:
   server_error.session_store:
     type: final
     title: Fail a sign-in whose session cannot be kept
-    source: apps/admin-console/src/server/handler.ts:254
+    source: apps/admin-console/src/server/handler.ts:268
     response:
       status: 500
       headers:
@@ -827,7 +827,7 @@ states:
   server_error.session_store_sign_out:
     type: final
     title: Fail a sign-out whose session cannot be dropped
-    source: apps/admin-console/src/server/handler.ts:254
+    source: apps/admin-console/src/server/handler.ts:268
     response:
       status: 500
       headers:
@@ -894,4 +894,4 @@ assertions:
   - id: sign-out-only-from-the-console
     never: "state in ['signed_out.end_session', 'signed_out.no_end_session'] and (origin == 'foreign' or csrf == 'wrong')"
     say: "A session ends only by a post from the console's own pages with the session's check value"
-    source: apps/admin-console/src/server/handler.ts:362
+    source: apps/admin-console/src/server/handler.ts:383

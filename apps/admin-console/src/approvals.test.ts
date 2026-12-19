@@ -5,7 +5,13 @@ import { describe, expect, it, vi } from 'vitest';
 import { ruleMovedSince, setChangeNeeds } from './components/approvals';
 import { approvalLinkOf, loadApproverCount, statusOf, tabOf } from './server/approvals';
 import { csrfValue } from './server/csrf';
-import { ADMIN_SUBJECT, OPERATOR_REALM_ID, TENANT_REALM_ID } from './testing/fake-operator-realm';
+import {
+  ADMIN_SUBJECT,
+  CI_SERVICE_ACCOUNT_USER,
+  OPERATOR_REALM_ID,
+  SERVICE_ACCOUNT_IMPORT_APPROVAL_ID,
+  TENANT_REALM_ID,
+} from './testing/fake-operator-realm';
 import { readPage } from './testing/page-code';
 import { CONSOLE_ORIGIN, NONCE } from './testing/render';
 import { createSignedInApp, TEST_ISSUER, TEST_SESSION_SECRET } from './testing/signed-in';
@@ -42,6 +48,8 @@ const SEEDED = {
   own: 'e6000000-0000-4000-8000-000000000004',
   /** The signed-in admin's own, approved and run. */
   used: 'e6000000-0000-4000-8000-000000000005',
+  /** A realm-file import the service account `ci-deployer` filed from CI (#707), the newest. */
+  serviceImport: SERVICE_ACCOUNT_IMPORT_APPROVAL_ID,
 } as const;
 
 /** The operations a server-rendered list of checkboxes has checked, in its order. */
@@ -130,14 +138,21 @@ describe('the approvals page', () => {
     const { page } = await signedIn();
     const html = await page('/approvals?tab=waiting');
     expect(html).toMatch(/<a href="\/approvals\?tab=waiting" aria-current="page"/);
-    const [waiting, ...blocked] = cards(html);
+    const [serviceImport, waiting, ...blocked] = cards(html);
+    // A service account's request, filed from CI, waits for a person's approval like any other,
+    // its requester marked as a service account (#707).
+    expect(serviceImport).toBe(SEEDED.serviceImport);
+    expect(html).toContain('Apply a realm-file import');
+    expect(html).toContain(`${CI_SERVICE_ACCOUNT_USER} ${en.t('admin.approvals.service-account')}`);
     expect(waiting).toBe(SEEDED.waiting);
     expect(html).toContain(
       `data-approval="${SEEDED.waiting}" data-status="pending" data-standing="may-approve"`
     );
     expect(html).toContain(en.t('admin.approvals.may-approve'));
     // Approve opens the ceremony app's approval page, in a new tab.
-    const approve = html.match(new RegExp(`<a [^>]*>${en.t('admin.approvals.approve')}</a>`))?.[0];
+    const approve = html
+      .match(new RegExp(`<a [^>]*>${en.t('admin.approvals.approve')}</a>`, 'g'))
+      ?.find((link) => link.includes(SEEDED.waiting));
     expect(approve).toContain(
       `href="${TEST_ISSUER}/approvals/${OPERATOR_REALM_ID}/${SEEDED.waiting}"`
     );
@@ -165,7 +180,7 @@ describe('the approvals page', () => {
     expect(html).toContain(escaped(en.t('admin.approvals.refusal.requester-passkey')));
     // Their own requests are not waiting for them.
     expect(html).not.toContain(`data-approval="${SEEDED.own}"`);
-    expect(html.match(/>Approve on the approval page<\/a>/g)).toHaveLength(1);
+    expect(html.match(/>Approve on the approval page<\/a>/g)).toHaveLength(2);
   });
 
   it('warns that fewer than two admins can approve, with the break-glass runbook', async () => {
@@ -261,7 +276,7 @@ describe('withdrawing a request', () => {
         })
       ).body
     ).toMatchObject({ kind: 'refused', status: 403 });
-    expect(cards(await page('/approvals?tab=waiting'))[0]).toBe(SEEDED.waiting);
+    expect(cards(await page('/approvals?tab=waiting'))).toContain(SEEDED.waiting);
   });
 
   it('asks the admin to sign in again when their sign-in is older than five minutes', async () => {
@@ -411,8 +426,8 @@ describe('the approvals screens’ rules', () => {
   });
 
   it('count an operator-realm admin on another realm only through a grant there whose role approves, and only one with a credential', async () => {
-    const OPERATOR = { id: 'op', name: 'Operator', issuer: null, operator: true };
-    const ACME = { id: 'acme', name: 'Acme', issuer: null, operator: false };
+    const OPERATOR = { id: 'op', name: 'Operator', issuer: null, operator: true, sandboxOf: null };
+    const ACME = { id: 'acme', name: 'Acme', issuer: null, operator: false, sandboxOf: null };
     const grant = (builtIn: string, targetRealmId: string | null) => ({
       id: `${builtIn}-${targetRealmId}`,
       role: { builtIn },

@@ -182,6 +182,12 @@ export type StepUpResult =
       readonly code: string;
       readonly title?: string;
       readonly traceId?: string;
+      /**
+       * The members of the request the admin API named at fault (a 422's issues), each under its
+       * JSON Pointer, when it named any: a realm file's, for one (#707). Its messages name a
+       * member, never a value.
+       */
+      readonly issues?: readonly { readonly pointer: string; readonly message: string }[];
     }
   | {
       readonly kind: 'signInAgain';
@@ -314,6 +320,9 @@ function refusalOf(error: unknown, returnTo: string): StepUpResult | undefined {
       code: code ?? 'unknown',
       ...(title === undefined ? {} : { title }),
       ...(traceId === undefined ? {} : { traceId }),
+      ...(status === 422 && error.errors.length > 0
+        ? { issues: error.errors.map(({ pointer, message }) => ({ pointer, message })) }
+        : {}),
     };
   }
   return undefined;

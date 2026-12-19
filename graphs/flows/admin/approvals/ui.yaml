@@ -80,7 +80,7 @@ nodes:
       - withdrawn
       - approvals_page.refused
       - approvals_page.failed
-    source: apps/admin-console/src/components/administration.tsx:470
+    source: apps/admin-console/src/components/administration.tsx:473
   body:
     type: text
     component: Text
@@ -309,7 +309,7 @@ nodes:
     repeat: approvals.rows
     when: "requests != 'none'"
     in: [listing, reviewing, steppingUp, notMade, withdrawn]
-    source: apps/admin-console/src/components/approvals.tsx:184
+    source: apps/admin-console/src/components/approvals.tsx:187
   # Where the admin stands: that they may approve, or the two-admin rule's reason why not.
   cardStanding:
     type: text
@@ -331,7 +331,7 @@ nodes:
     repeat: approvals.rows
     when: "requests != 'none'"
     in: [listing, reviewing, steppingUp, notMade, withdrawn]
-    source: apps/admin-console/src/components/approvals.tsx:193
+    source: apps/admin-console/src/components/approvals.tsx:196
   # Opens the request's approval page in a new tab (flows/core/approval); the console approves nothing.
   approveLink:
     type: action
@@ -343,7 +343,7 @@ nodes:
     repeat: approvals.rows
     when: "requests != 'none'"
     in: [listing, reviewing, steppingUp, notMade, withdrawn]
-    source: apps/admin-console/src/components/approvals.tsx:196
+    source: apps/admin-console/src/components/approvals.tsx:199
   # On the admin's own pending request; disabled while a review is open.
   withdrawButton:
     type: action
@@ -357,7 +357,7 @@ nodes:
     when: 'withdrawable'
     in: [listing, reviewing, steppingUp, notMade]
     disabledIn: [reviewing, steppingUp, notMade]
-    source: apps/admin-console/src/components/approvals.tsx:207
+    source: apps/admin-console/src/components/approvals.tsx:210
   # A native <summary>: it opens and closes the card's details in place.
   detailsSummary:
     type: action
@@ -368,7 +368,7 @@ nodes:
     repeat: approvals.rows
     when: "requests != 'none'"
     in: [listing, reviewing, steppingUp, notMade, withdrawn]
-    source: apps/admin-console/src/components/approvals.tsx:220
+    source: apps/admin-console/src/components/approvals.tsx:223
   # The operation as the admin API rendered it when the request was filed: typed lines, never HTML.
   detailsTable:
     type: list
@@ -378,7 +378,7 @@ nodes:
     repeat: approvals.rows
     when: "requests != 'none'"
     in: [listing, reviewing, steppingUp, notMade, withdrawn]
-    source: apps/admin-console/src/components/approvals.tsx:256
+    source: apps/admin-console/src/components/approvals.tsx:259
   noteQuote:
     type: text
     component: Text
@@ -387,7 +387,7 @@ nodes:
     repeat: approvals.rows
     when: "requests != 'none'"
     in: [listing, reviewing, steppingUp, notMade, withdrawn]
-    source: apps/admin-console/src/components/approvals.tsx:234
+    source: apps/admin-console/src/components/approvals.tsx:237
 
   # On the waiting tab: the other admins' pending requests this admin cannot approve, each with why.
   blockedHeading:
@@ -431,7 +431,7 @@ nodes:
     repeat: approvals.blocked
     when: "tab == 'waiting' and blocked == 'some'"
     in: [listing, reviewing, steppingUp, notMade, withdrawn]
-    source: apps/admin-console/src/components/approvals.tsx:193
+    source: apps/admin-console/src/components/approvals.tsx:196
 
 rules:
   - id: the-console-approves-nothing

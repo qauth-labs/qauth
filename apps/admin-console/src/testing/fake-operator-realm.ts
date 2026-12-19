@@ -44,6 +44,7 @@ import {
 } from 'jose';
 
 import { createFakeAdministration } from './fake-administration.ts';
+import { ACME_SANDBOX_REALM_ID, GLOBEX_SANDBOX_REALM_ID } from './fake-realm-files.ts';
 import type { FakeInvitationMail } from './fake-users.ts';
 
 /** The id of the operator realm the fake serves. */
@@ -87,6 +88,10 @@ export type FakeCallerRefusal =
   | 'no_passkey'
   | 'no_factor';
 
+/** The realm-file import a service account filed from CI (#707), waiting for a person's approval. */
+export const SERVICE_ACCOUNT_IMPORT_APPROVAL_ID = 'e6000000-0000-4000-8000-000000000006';
+/** The account of the operator realm's service account `ci-deployer`, which filed it. */
+export const CI_SERVICE_ACCOUNT_USER = 'c3000000-0000-4000-8000-0000000000a1';
 /** The admin API's prefix. */
 const ADMIN_PREFIX = '/admin/v1-rc.0/realms/';
 
@@ -116,6 +121,8 @@ interface FakeApproval {
   readonly body: unknown;
   /** The account that filed it. */
   readonly requester: string;
+  /** Whether a person or a service account filed it; a person, when absent. */
+  readonly requesterKind?: 'human' | 'service_account';
   /** The requester's note, as they typed it. */
   readonly reason: string | null;
   readonly approvalsRequired: number;
@@ -169,6 +176,11 @@ export interface FakeOperatorRealmOptions {
   readonly twoAdmin?: 'recommended' | 'mandatory';
   /** How many other admins could approve; 0 shows the single-admin warning. Default 1. */
   readonly eligibleApprovers?: number;
+  /**
+   * The most realms one page of `realms.list` holds, whatever the console asks: a smaller page
+   * leaves the paired sandboxes past the first page (#707). Default: every realm.
+   */
+  readonly realmPageSize?: number;
 }
 
 export interface FakeOperatorRealm {
@@ -204,6 +216,10 @@ export interface FakeOperatorRealm {
   readonly userAccounts: (realmId: string) => readonly Record<string, unknown>[];
   /** The set-up mails `users.create` sent, oldest first: whom to, never the link. */
   readonly invitationMails: () => readonly FakeInvitationMail[];
+  /** The realm file `realmId` holds now (#707), as `realms.export` answers it. */
+  readonly realmFileOf: (realmId: string) => Record<string, unknown> | undefined;
+  /** The bodies of the realm-file imports that ran (#707), oldest first. */
+  readonly appliedImports: () => readonly Record<string, unknown>[];
   /** The realm's stored brand logo of `scheme` (#695), as the admin API shows it, or `null`. */
   readonly brandLogoOf: (
     realmId: string,
@@ -305,6 +321,7 @@ export async function createFakeOperatorRealm(
   const administration = createFakeAdministration({
     operatorRealmId: OPERATOR_REALM_ID,
     tenantRealmId: TENANT_REALM_ID,
+    emptyRealmId: EMPTY_REALM_ID,
     adminSubject: ADMIN_SUBJECT,
     acmeAdminSubject: ACME_ADMIN_SUBJECT,
     issuer,
@@ -323,29 +340,67 @@ export async function createFakeOperatorRealm(
       name: 'Acme',
       operator: false,
       issuer: operator ? 'https://acme.example' : issuer,
+      sandbox: ACME_SANDBOX_REALM_ID,
     },
     // A realm with no account yet (#681): the users page's empty state.
     ...(operator
-      ? [{ id: EMPTY_REALM_ID, name: 'Globex', operator: false, issuer: 'https://globex.example' }]
+      ? [
+          {
+            id: EMPTY_REALM_ID,
+            name: 'Globex',
+            operator: false,
+            issuer: 'https://globex.example',
+            sandbox: GLOBEX_SANDBOX_REALM_ID,
+          },
+          // The paired sandboxes of Acme and Globex (#707): the Sandbox/Live switch and the
+          // promotion read them.
+          {
+            id: ACME_SANDBOX_REALM_ID,
+            name: 'Acme sandbox',
+            operator: false,
+            issuer: 'https://acme-sandbox.example',
+            sandboxOf: TENANT_REALM_ID,
+          },
+          {
+            id: GLOBEX_SANDBOX_REALM_ID,
+            name: 'Globex sandbox',
+            operator: false,
+            issuer: 'https://globex-sandbox.example',
+            sandboxOf: EMPTY_REALM_ID,
+          },
+        ]
       : []),
-  ].map((realm) => ({
-    ...realm,
-    enabled: true,
-    createdAt: '2026-11-01T00:00:00.000Z',
-    updatedAt: '2026-11-01T00:00:00.000Z',
-    hosts: [],
-    sandboxOf: null,
-    sandbox: null,
-    // Read-only facts the sign-in screens show (#696): the RP ID is the
-    // issuer's host, which no passkey has locked yet.
-    passkeyRelyingParty: {
-      domain: realm.issuer === null ? null : new URL(realm.issuer).hostname,
-      lockedAt: null,
-      userVerification: 'required',
-    },
-    botChallenge: { provider: 'pow', hostedName: null },
-    policySchemaVersion: '1',
-  }));
+  ].map(
+    ({
+      sandbox,
+      sandboxOf,
+      ...realm
+    }: {
+      id: string;
+      name: string;
+      operator: boolean;
+      issuer: string;
+      sandbox?: string;
+      sandboxOf?: string;
+    }) => ({
+      ...realm,
+      enabled: true,
+      createdAt: '2026-11-01T00:00:00.000Z',
+      updatedAt: '2026-11-01T00:00:00.000Z',
+      hosts: [],
+      sandboxOf: sandboxOf ?? null,
+      sandbox: sandbox ?? null,
+      // Read-only facts the sign-in screens show (#696): the RP ID is the
+      // issuer's host, which no passkey has locked yet.
+      passkeyRelyingParty: {
+        domain: realm.issuer === null ? null : new URL(realm.issuer).hostname,
+        lockedAt: null,
+        userVerification: 'required',
+      },
+      botChallenge: { provider: 'pow', hostedName: null },
+      policySchemaVersion: '1',
+    })
+  );
   /** A realm as the admin API represents it, its policies as they stand. */
   const realmOf = (realm: (typeof realms)[number]) => ({
     ...realm,
@@ -554,7 +609,11 @@ export async function createFakeOperatorRealm(
     }
     if (route === 'GET realms') {
       const items = operator ? realms : realms.filter((realm) => realm.id === realmId);
-      return json(200, { items: items.map(realmOf), nextCursor: null });
+      const page = items.slice(0, options.realmPageSize ?? items.length);
+      return json(200, {
+        items: page.map(realmOf),
+        nextCursor: page.length < items.length ? 'next' : null,
+      });
     }
     if (route === 'GET server-info') {
       if (!operator) return problem(403, 'forbidden', 'Forbidden');
@@ -733,7 +792,11 @@ export async function createFakeOperatorRealm(
       params: approval.params,
       query: {},
       reason: approval.reason,
-      requester: { kind: 'human', realmId, accountId: approval.requester },
+      requester: {
+        kind: approval.requesterKind ?? 'human',
+        realmId,
+        accountId: approval.requester,
+      },
       approvalsRequired: approval.approvalsRequired,
       approvals: approval.approvals.map((given) => ({
         realmId,
@@ -787,7 +850,10 @@ export async function createFakeOperatorRealm(
       (given) => given.accountId === approval.requester
     ).length;
     const othersGiven = approval.approvals.length - fromRequester;
-    const othersNeeded = approval.approvalsRequired - 1;
+    // A person's own passkey approval is one of those the request needs; a service account
+    // gives none, so every approval it needs is another admin's.
+    const othersNeeded =
+      approval.approvalsRequired - ((approval.requesterKind ?? 'human') === 'human' ? 1 : 0);
     const pending = shownStatus(approval) === 'pending';
     const readable =
       isRequester || hasApproved || (approver?.approves === true && othersGiven < othersNeeded);
@@ -875,7 +941,8 @@ export async function createFakeOperatorRealm(
    * admin may approve, with a note in markup; one the two-admin rule keeps them from approving
    * (their role changed in the week before it), and one whose every passkey they could approve
    * with is registered to its requester; and two of their own, one waiting for a second admin
-   * and one used.
+   * and one used; and a realm-file import a service account filed from CI (#707), which a
+   * person must approve, since a service account gives no approval of its own.
    */
   function seededApprovals(): FakeApproval[] {
     const FAR = '2030-01-01T09:00:00.000Z';
@@ -968,6 +1035,25 @@ export async function createFakeOperatorRealm(
         createdAt: '2026-11-25T09:00:00.000Z',
         expiresAt: '2026-11-25T09:05:00.000Z',
         usedAt: '2026-11-25T09:02:00.000Z',
+      }),
+      seeded(SERVICE_ACCOUNT_IMPORT_APPROVAL_ID, {
+        operation: 'realms.imports.apply',
+        method: 'POST',
+        params: {},
+        body: {
+          mode: 'apply',
+          prune: false,
+          planDigest: 'Xq3n0Cq8yJ1y8fK2m9mVZb3l1r4c3oJp6gQ0t5wZk2E',
+          file: {
+            format: 'urn:qauth:realm-file:v1-rc.0',
+            realm: 'Operator',
+            roles: [{ role: 'release-manager', description: 'Ships releases' }],
+          },
+        },
+        requester: CI_SERVICE_ACCOUNT_USER,
+        requesterKind: 'service_account',
+        reason: 'Release 2026.12: import the release roles',
+        createdAt: '2026-12-03T09:00:00.000Z',
       }),
     ];
   }
@@ -1098,6 +1184,8 @@ export async function createFakeOperatorRealm(
     adminAccounts: (id) => administration.accounts(id),
     userAccounts: (id) => administration.userAccounts(id),
     invitationMails: () => administration.invitationMails(),
+    realmFileOf: (id) => administration.realmFileOf(id),
+    appliedImports: () => administration.appliedImports(),
     brandLogoOf: (id, scheme) => administration.brandLogoOf(id, scheme),
     issuedTokens: () => [...issued],
     signInAs(subject) {

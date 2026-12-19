@@ -1,9 +1,10 @@
-import { AppShell, Button, Text } from '@qauth-labs/ui';
+import { AppShell, Button, buttonVariants, Text } from '@qauth-labs/ui';
 import { SOURCE_LOCALE, type Translator, translatorFor, useTranslator } from '@qauth-labs/ui/i18n';
 import { rootRouteId } from '@tanstack/react-router';
 import { type ReactNode, useId } from 'react';
 
 import type { ConsoleView } from '../server/console-data';
+import { environmentPairOf, promotionHref } from '../server/realm-file-path';
 
 /** The console's sections, in the navigation's order. */
 export type ConsoleSection =
@@ -18,6 +19,7 @@ export type ConsoleSection =
   | 'admins'
   | 'admin-roles'
   | 'two-admin'
+  | 'realm-file'
   | 'settings-login'
   | 'settings-sign-in'
   | 'settings-password'
@@ -56,6 +58,8 @@ const SECTIONS: ReadonlyArray<{
   { id: 'admins', path: '/admins', operatorOnly: false },
   { id: 'admin-roles', path: '/admin-roles', operatorOnly: false },
   { id: 'two-admin', path: '/two-admin', operatorOnly: false },
+  // The realm file: its export, and the review and import of one (#707).
+  { id: 'realm-file', path: '/realm-file', operatorOnly: false },
   // The realm's settings (#695): its policies by area, then the security headers, read-only.
   { id: 'settings-login', path: '/settings/login', operatorOnly: false },
   // The sign-in policy, the environment and self-registration (#696).
@@ -102,6 +106,8 @@ function sectionName(t: Translator['t'], section: ConsoleSection): string {
       return t('admin.nav.admin-roles');
     case 'two-admin':
       return t('admin.nav.two-admin');
+    case 'realm-file':
+      return t('admin.nav.realm-file');
     case 'settings-login':
       return t('admin.nav.settings-login');
     case 'settings-sign-in':
@@ -153,8 +159,11 @@ export function sectionHref(path: string, view: ConsoleView): string {
  *   the operator realm sees only what concerns their realm;
  * - the realm selector, for an operator-realm admin with more than one realm
  *   to pick from: a form that reloads the page for the realm picked;
- * - the slot of the Sandbox/Live switch (ADM-06), which `environmentSwitch`
- *   fills once it exists;
+ * - the Sandbox/Live switch (ADM-06), for an operator-realm admin on a realm
+ *   paired with a sandbox, or on the sandbox (ADR-019 Decision 11): Live and
+ *   Sandbox open the page for each realm of the pair, and "Promote to live"
+ *   opens the review of the sandbox's promotion (#707);
+ *   `environmentSwitch` puts another in its place;
  * - who is signed in, and the sign-out form, with the session's check value.
  *
  * Every control is a native link, button or select inside a form: the shell
@@ -188,9 +197,9 @@ export function ConsoleShell({
         view === undefined ? undefined : (
           <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
             {view.operator && view.realms.length > 1 ? <RealmSelector view={view} /> : null}
-            {/* The Sandbox/Live switch (ADM-06) goes here. */}
+            {/* The Sandbox/Live switch (ADM-06). */}
             <div data-slot="environment-switch" className="contents">
-              {environmentSwitch}
+              {environmentSwitch ?? <EnvironmentSwitch view={view} current={current} />}
             </div>
             <SignOut view={view} />
           </div>
@@ -216,6 +225,67 @@ export function ConsoleShell({
     >
       {children}
     </AppShell>
+  );
+}
+
+/**
+ * The Sandbox/Live switch (ADM-06, ADR-019 Decision 11): on a live realm with a paired sandbox, or
+ * on the sandbox, two links that open the current section for each realm of the pair, the one the
+ * pages act on marked current, and "Promote to live", which opens the review of the sandbox's
+ * promotion into the live realm (#707). Nothing for a realm with no pair the admin may pick.
+ */
+function EnvironmentSwitch({
+  view,
+  current,
+}: {
+  readonly view: ConsoleView;
+  readonly current: ConsoleSection | undefined;
+}) {
+  const { t } = useTranslator();
+  const pair = environmentPairOf(view);
+  if (pair === null) return null;
+  const path = SECTIONS.find((section) => section.id === current)?.path ?? '/';
+  const hrefOf = (realmId: string) =>
+    realmId === view.realm.id
+      ? path
+      : `${path}?${new URLSearchParams({ realm: realmId }).toString()}`;
+  const tab = (on: boolean) =>
+    `inline-flex min-h-10 items-center px-3 text-sm font-medium ${
+      on ? 'bg-primary text-primary-foreground' : 'text-foreground hover:bg-muted'
+    }`;
+  return (
+    <nav
+      aria-label={t('admin.environment-switch.label')}
+      data-environment-switch={pair.current}
+      className="flex flex-wrap items-center gap-2"
+    >
+      <ul className="rounded-control border-border flex overflow-hidden border">
+        <li>
+          <a
+            href={hrefOf(pair.live.id)}
+            aria-current={pair.current === 'live' ? 'true' : undefined}
+            className={tab(pair.current === 'live')}
+          >
+            {t('admin.environment-switch.live')}
+          </a>
+        </li>
+        <li>
+          <a
+            href={hrefOf(pair.sandbox.id)}
+            aria-current={pair.current === 'sandbox' ? 'true' : undefined}
+            className={tab(pair.current === 'sandbox')}
+          >
+            {t('admin.environment-switch.sandbox')}
+          </a>
+        </li>
+      </ul>
+      <a
+        href={promotionHref(pair.live.id)}
+        className={buttonVariants({ variant: 'outline', size: 'sm' })}
+      >
+        {t('admin.environment-switch.promote')}
+      </a>
+    </nav>
   );
 }
 

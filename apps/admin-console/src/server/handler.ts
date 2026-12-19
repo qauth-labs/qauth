@@ -16,6 +16,8 @@ import { isCsrfValue } from './csrf';
 import { errorResponse } from './error-document';
 import { newNonce, withHeaders, withSecurityHeaders } from './headers';
 import { consoleLogger, type Logger } from './log';
+import { answerRealmFileDownload, realmImportInputOf, runRealmImport } from './realm-file';
+import { REALM_FILE_DOWNLOAD_PATH, REALM_IMPORT_ACTION_PATH } from './realm-file-path';
 import { runInRequest } from './request-context';
 import { createSignInLimit, type SignInLimit } from './sign-in-limit';
 import { createStepUp, previewInputOf, type StepUp, stepUpInputOf } from './step-up';
@@ -49,6 +51,12 @@ export const MAX_STEP_UP_BODY_BYTES = 64 * 1024;
  * and the JSON around it.
  */
 export const MAX_BRAND_LOGO_BODY_BYTES = 352 * 1024;
+
+/**
+ * The largest body the realm-file import route reads (`realm-file.ts`, #707): a realm file and
+ * the JSON around it, as the admin API's own limit on an import's body (1 MiB).
+ */
+export const MAX_REALM_IMPORT_BODY_BYTES = 1024 * 1024;
 
 /** One stretch of a path decoded as Start decodes it: `decodeURI`, escape by escape if that fails. */
 function decodeStretch(stretch: string): string {
@@ -94,9 +102,9 @@ export function reachesServerFunctions(pathname: string): boolean {
 }
 
 /**
- * The largest request body the console accepts: 1 MiB. It reads three: the
- * sign-out form, the step-up function's JSON, which takes 64 KiB at most, and
- * the brand logo's, 352 KiB at most.
+ * The largest request body the console accepts: 1 MiB. It reads four: the
+ * sign-out form, the step-up function's JSON, which takes 64 KiB at most,
+ * the brand logo's, 352 KiB at most, and a realm-file import's, 1 MiB.
  * A body declared larger gets `413` and the connection closes; a `POST`
  * anywhere else gets `405`, and a `GET`'s body is discarded unread.
  */
@@ -174,8 +182,9 @@ const plain = (status: number, body: string, headers: Record<string, string> = {
  *
  * 1. A body declared larger than 1 MiB gets `413`, before anything reads it
  *    (srvx also stops a body that streams past the limit).
- * 2. A `POST` is taken at the sign-out route, the step-up function's and
- *    the brand logo's only; any other method but `GET` and `HEAD` gets `405`.
+ * 2. A `POST` is taken at the sign-out route, the step-up function's, the
+ *    brand logo's and the realm-file import's only; any other method but
+ *    `GET` and `HEAD` gets `405`.
  * 3. `GET /health` answers `200` for the container's health check.
  * 4. A path under `/assets/` is a file of the client build, served
  *    `immutable` by `assets`; a missing one gets a `404` page with
@@ -191,9 +200,13 @@ const plain = (status: number, body: string, headers: Record<string, string> = {
  *    and previews the change of one whose preview the admin API offers.
  * 8. `POST /actions/brand-logo` (`brand-logo.ts`, #695): the same rules as
  *    the step-up function's, with JSON of 352 KiB at most; it uploads or
- *    removes one of the realm's logos.
+ *    removes one of the realm's logos. `POST /actions/realm-import`
+ *    (`realm-file.ts`, #707): the same rules, with JSON of 1 MiB at most; it
+ *    plans the import of a realm file or a promotion, and applies one through
+ *    the step-up function.
  * 9. `GET /users/<id>/export`, an account's data as a JSON file
- *    (`user-export.ts`, #699), and `GET /settings/brand/logo/<scheme>`, a
+ *    (`user-export.ts`, #699), `GET /realm-file/download`, the realm's file
+ *    (`realm-file.ts`, #707), and `GET /settings/brand/logo/<scheme>`, a
  *    stored logo's PNG (`brand-logo.ts`, #695), each made from the console's
  *    own pages or typed by the admin (`Sec-Fetch-Site`), for a signed-in admin.
  * 10. Everything else is a page: `render` answers it, `no-store`. A signed-in
@@ -234,6 +247,7 @@ export function createConsoleHandler(
       nonce,
       log,
       url: new URL(request.url),
+      fetchSite: request.headers.get('sec-fetch-site'),
       signedIn: () => {
         signedIn ??= auth === undefined ? Promise.resolve(undefined) : auth.signedIn(request);
         return signedIn;
@@ -273,7 +287,10 @@ export function createConsoleHandler(
     }
 
     const posts =
-      pathname === LOGOUT_PATH || pathname === STEP_UP_PATH || pathname === BRAND_LOGO_ACTION_PATH;
+      pathname === LOGOUT_PATH ||
+      pathname === STEP_UP_PATH ||
+      pathname === BRAND_LOGO_ACTION_PATH ||
+      pathname === REALM_IMPORT_ACTION_PATH;
     if (request.method === 'POST' && posts) {
       return pathname === LOGOUT_PATH
         ? signOut(request, traceId, locale, signedIn)
@@ -319,6 +336,10 @@ export function createConsoleHandler(
 
     const exported = exportedUserOf(pathname);
     if (exported !== undefined) return answerUserExport(request, exported, traceId, locale);
+
+    if (pathname === REALM_FILE_DOWNLOAD_PATH) {
+      return answerRealmFileDownload(request, traceId, locale);
+    }
 
     const logo = brandLogoSchemeOf(pathname);
     if (logo !== undefined) return answerBrandLogoImage(request, logo, traceId, locale);
@@ -367,7 +388,8 @@ export function createConsoleHandler(
 
   /**
    * `POST /actions/step-up`: the step-up function, for the console's own pages; and
-   * `POST /actions/brand-logo`, which the same rules admit, with its own body limit.
+   * `POST /actions/brand-logo` and `POST /actions/realm-import`, which the same rules admit, each
+   * with its own body limit.
    */
   async function runStepUp(
     request: Request,
@@ -376,7 +398,11 @@ export function createConsoleHandler(
     signedIn: () => Promise<SignedInAdmin | undefined>
   ): Promise<Response> {
     const limit =
-      pathname === BRAND_LOGO_ACTION_PATH ? MAX_BRAND_LOGO_BODY_BYTES : MAX_STEP_UP_BODY_BYTES;
+      pathname === BRAND_LOGO_ACTION_PATH
+        ? MAX_BRAND_LOGO_BODY_BYTES
+        : pathname === REALM_IMPORT_ACTION_PATH
+          ? MAX_REALM_IMPORT_BODY_BYTES
+          : MAX_STEP_UP_BODY_BYTES;
     if (auth === undefined) return json(404, { kind: 'refused', status: 404, code: 'not_found' });
     if (!fromOwnPages(request, auth.settings.publicOrigin)) {
       return json(403, { kind: 'refused', status: 403, code: 'forbidden' });
@@ -409,6 +435,7 @@ export function createConsoleHandler(
     if (pathname === BRAND_LOGO_ACTION_PATH) return brandLogo(body, admin, traceId);
     // The page sends its own path: it sends no Referer (`Referrer-Policy: no-referrer`).
     const returnTo = returnPathOf((body as Record<string, unknown>)['returnTo']);
+    if (pathname === REALM_IMPORT_ACTION_PATH) return realmImport(body, admin, returnTo, traceId);
     if ((body as Record<string, unknown>)['action'] === 'preview') {
       const previewInput = previewInputOf(body);
       if (previewInput === undefined) {
@@ -443,6 +470,43 @@ export function createConsoleHandler(
     }
     if (result.kind === 'refused' && result.status >= 500) {
       log('error', 'a security operation failed', {
+        traceId,
+        status: result.status,
+        code: result.code,
+        upstreamTraceId: result.traceId,
+      });
+    }
+    return json(200, result);
+  }
+
+  /**
+   * `POST /actions/realm-import`, its checks passed: the dry run of an import, or its apply
+   * through the step-up function. It runs those two operations of the admin API and no other.
+   */
+  async function realmImport(
+    body: object,
+    admin: SignedInAdmin,
+    returnTo: string,
+    traceId: string
+  ): Promise<Response> {
+    const input = realmImportInputOf(body);
+    if (input === undefined) {
+      return json(400, { kind: 'refused', status: 400, code: 'bad_request' });
+    }
+    let result: Awaited<ReturnType<typeof runRealmImport>>;
+    try {
+      // The request is the admin's, whichever of their sessions continues it.
+      const owner = admin.session.sub ?? `session:${admin.session.id}`;
+      result = await runRealmImport(admin.admin, owner, input, returnTo, stepUp);
+    } catch (error) {
+      log('error', 'a realm-file import could not reach the admin API', {
+        traceId,
+        error: error instanceof Error ? error.name : 'a non-error value',
+      });
+      result = { kind: 'refused', status: 502, code: 'admin_api_unavailable' };
+    }
+    if (result.kind === 'refused' && result.status >= 500) {
+      log('error', 'a realm-file import failed', {
         traceId,
         status: result.status,
         code: result.code,
