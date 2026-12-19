@@ -343,6 +343,7 @@ function createFastifyStub() {
       },
       // No registered protected resource (#1087): the client's list alone.
       protectedResources: { listByRealm: async () => [] },
+      realmScopes: { listByRealm: async () => [] },
       oauthConsents: {
         // Deny-by-default: no stored consent means no refresh token on the
         // authorization_code grant, so those tests opt IN by overriding this.

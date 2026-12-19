@@ -60,6 +60,7 @@ import {
   withoutSelectAccountPrompt,
 } from './authorization-interaction';
 import type { InteractionRequest, InteractionStep } from './interaction-record';
+import { catalogOf, catalogScopeDisplay } from './scope-catalog';
 
 /**
  * THE AUTHORIZATION REQUEST'S INTERACTIONS (#628): the first step of each,
@@ -162,6 +163,7 @@ const fastify = {
   repositories: {
     // No registered protected resource (#1087): the client's list alone.
     protectedResources: { listByRealm: async () => [] },
+    realmScopes: { listByRealm: async () => [] },
     oauthConsents: { upsertGrant },
     users: { findById: findUser },
     userSessionEpochs: { find: findEpoch },
@@ -235,9 +237,10 @@ describe('consentStep', () => {
   });
 
   it('carries QAuth’s own text for the scopes it defines, and none for any other (#629)', () => {
-    // No realm scope catalog yet: a scope QAuth does not define has no text,
-    // and the screen shows the scope value. A scope named after an
-    // Object.prototype member is no defined scope either.
+    // Without the realm's scope catalog, the one every realm starts with: a
+    // scope QAuth does not define has no text, and the screen shows the scope
+    // value. A scope named after an Object.prototype member is no defined
+    // scope either.
     const step = consentStep(
       ['openid', 'profile', 'email', 'offline_access', 'read:notes', 'constructor', 'toString'],
       [],
@@ -261,6 +264,61 @@ describe('consentStep', () => {
       { scope: 'read:notes', sensitive: false, dangerous: false },
       { scope: 'constructor', sensitive: false, dangerous: false },
       { scope: 'toString', sensitive: false, dangerous: false },
+    ]);
+  });
+
+  it('carries the realm’s scope catalog text and flag, a registered resource’s first (#702)', () => {
+    const catalog = catalogOf([
+      {
+        scope: 'read:notes',
+        text: { en: 'Read your notes', de: 'Ihre Notizen lesen' },
+        sensitive: true,
+        anyClient: true,
+        clientIds: [],
+        system: false,
+      },
+      {
+        scope: 'email',
+        text: { en: 'See the address you sign in with' },
+        sensitive: false,
+        anyClient: true,
+        clientIds: [],
+        system: true,
+      },
+      {
+        scope: 'write:notes',
+        text: { en: 'Change <b>your</b> notes' },
+        sensitive: false,
+        anyClient: true,
+        clientIds: [],
+        system: false,
+      },
+    ]);
+    const step = consentStep(['email', 'read:notes', 'write:notes', 'agent:readonly'], [], {
+      ...SUBJECT,
+      catalogScope: (scope) => catalogScopeDisplay(scope, catalog, ['de-AT']),
+      resourceScope: (scope) =>
+        scope === 'write:notes' ? { text: 'Edit notes at the API', sensitive: false } : undefined,
+    }) as InteractionStep;
+    expect(step.params['scopes']).toEqual([
+      // A system scope's text is the realm's.
+      {
+        scope: 'email',
+        text: 'See the address you sign in with',
+        sensitive: false,
+        dangerous: false,
+      },
+      // In the interaction's language, and flagged as the realm flags it.
+      { scope: 'read:notes', text: 'Ihre Notizen lesen', sensitive: true, dangerous: false },
+      // The registered resource's text comes first.
+      { scope: 'write:notes', text: 'Edit notes at the API', sensitive: false, dangerous: true },
+      // A system scope the realm left alone keeps QAuth's text.
+      {
+        scope: 'agent:readonly',
+        text: 'Read your data, without changing it',
+        sensitive: false,
+        dangerous: false,
+      },
     ]);
   });
 

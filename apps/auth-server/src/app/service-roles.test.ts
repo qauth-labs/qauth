@@ -188,6 +188,8 @@ describe('what each role loads (the boot-time list)', () => {
       'deploymentNodes',
       // The resource server operations (#1087).
       'protectedResources',
+      // The scope catalog operations (#702).
+      'realmScopes',
       // The role and group operations (#1324).
       'roles',
       'groups',

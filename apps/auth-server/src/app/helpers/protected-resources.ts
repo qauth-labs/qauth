@@ -1,6 +1,7 @@
-import { DISPLAY_TEXT_PATTERN } from '@qauth-labs/shared-interaction-contract';
-import { consentTextFor, PROTECTED_RESOURCE_LIMITS } from '@qauth-labs/shared-validation';
+import { consentTextFor } from '@qauth-labs/shared-validation';
 import type { FastifyInstance } from 'fastify';
+
+import { isShowableConsentText } from './consent-text';
 
 /**
  * THE SCOPES OF A REGISTERED PROTECTED RESOURCE (#1087).
@@ -240,25 +241,9 @@ export function resourceScopeDisplay(
   if (entry === undefined) return undefined;
   const text = consentTextFor(entry.text, locales);
   return {
-    text: text !== undefined && isShowable(text) ? text : undefined,
+    text: text !== undefined && isShowableConsentText(text) ? text : undefined,
     sensitive: entry.sensitive === true,
   };
-}
-
-const DISPLAY_TEXT = new RegExp(DISPLAY_TEXT_PATTERN, 'u');
-
-/**
- * Whether a stored text is one the consent step can show. The admin API and
- * the seed manifest store no other, but a row written by hand is read too:
- * such a text is left out, and the step shows the scope's value, rather than
- * the step refusing to render.
- */
-function isShowable(text: string): boolean {
-  return (
-    typeof text === 'string' &&
-    text.length <= PROTECTED_RESOURCE_LIMITS.textMaxLength &&
-    DISPLAY_TEXT.test(text)
-  );
 }
 
 /** The most `ui_locales` tags the consent step reads. */

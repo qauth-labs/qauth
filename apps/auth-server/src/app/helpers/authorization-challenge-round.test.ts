@@ -175,7 +175,10 @@ function stub() {
   return {
     redis: memory,
     policyStore: testPolicyStore(),
-    repositories: { protectedResources: { listByRealm: vi.fn(async () => []) } },
+    repositories: {
+      protectedResources: { listByRealm: vi.fn(async () => []) },
+      realmScopes: { listByRealm: vi.fn(async () => []) },
+    },
     db: { transaction: vi.fn(async (run: (tx: unknown) => unknown) => run('tx')) },
   } as unknown as FastifyInstance;
 }

@@ -35,7 +35,7 @@ import {
 } from './client-auth';
 import { clientDisplay } from './client-display';
 import { isAgentClient } from './client-resolution';
-import { forcesLoginPrompt, standardScopeText } from './consent';
+import { forcesLoginPrompt } from './consent';
 import {
   continueInteraction,
   type InteractionContinuation,
@@ -60,6 +60,12 @@ import {
 import { buildRealmUrl, realmIssuer } from './realm-url';
 import { registrationSwitchAllowed } from './registration';
 import { requestRealm } from './request-realm';
+import {
+  catalogScopeDisplay,
+  scopeCatalogOf,
+  SYSTEM_SCOPE_CATALOG,
+  withCatalogCeiling,
+} from './scope-catalog';
 import { highestAgentModeInScopes } from './scope-modes';
 import { readSessionSideRecord } from './session-side-record';
 import { evaluateStepUp, isDangerousScope, parsePromptMode } from './step-up';
@@ -307,7 +313,20 @@ export interface ConsentStepSubject {
   readonly resourceScope?: (
     scope: string
   ) => { readonly text: string | undefined; readonly sensitive: boolean } | undefined;
+  /**
+   * The realm's scope catalog's text and sensitivity for a scope it holds
+   * (#702), the text in the interaction's locale, English when it has none
+   * in it; `undefined` for a scope the catalog does not hold, which shows its
+   * value. A registered resource's own text comes first. Left out, the
+   * catalog every realm starts with: the system scopes, with QAuth's texts.
+   */
+  readonly catalogScope?: (
+    scope: string
+  ) => { readonly text: string | undefined; readonly sensitive: boolean } | undefined;
 }
+
+/** The catalog every realm starts with: the system scopes, with QAuth's texts in English. */
+const shippedCatalogScope = (scope: string) => catalogScopeDisplay(scope, SYSTEM_SCOPE_CATALOG, []);
 
 /**
  * The consent step for `scopes` at `resources` (#629), or the error the
@@ -316,12 +335,12 @@ export interface ConsentStepSubject {
  * outside it never reaches this step: the request is refused first"), or an
  * audience it cannot carry.
  *
- * - Each scope carries QAuth's own text for a scope it defines
- *   (`standardScopeText`), and whether it is dangerous, by the server's own
- *   classification (`isDangerousScope`). A registered protected resource's
- *   scope (#1087) carries the resource's text in the interaction's locale,
- *   English when it has none in it, and is sensitive when the realm flags it
- *   so; no other scope is marked sensitive.
+ * - Each scope carries the text the realm's scope catalog holds for it
+ *   (#702), and whether the catalog flags it as sensitive; a registered
+ *   protected resource's scope (#1087) the resource's text and flag
+ *   instead. Each text is in the interaction's locale, English when it has
+ *   none in it, and a scope with none shows its value. Whether a scope is
+ *   dangerous is the server's own classification (`isDangerousScope`).
  * - `audience`: where the tokens may be used when the request names no
  *   resource, exactly the `aud` `/oauth/token` gives them from the client's
  *   configured audience (the resources are the audience otherwise).
@@ -346,12 +365,13 @@ export function consentStep(
     name: CONSENT_STEP,
     params: {
       scopes: scopes.map((scope) => {
-        const registered = subject.resourceScope?.(scope);
-        const text = registered === undefined ? standardScopeText(scope) : registered.text;
+        const shown =
+          subject.resourceScope?.(scope) ?? (subject.catalogScope ?? shippedCatalogScope)(scope);
+        const text = shown?.text;
         return {
           scope,
           ...(text === undefined ? {} : { text }),
-          sensitive: registered?.sensitive ?? false,
+          sensitive: shown?.sensitive ?? false,
           dangerous: isDangerousScope(scope),
         };
       }),
@@ -478,9 +498,11 @@ export async function authorizationInteractionStart(
   // it started with. First, as on the consent page: a redirect it cannot show
   // refuses the step, and no error is sent to it.
   const display = clientDisplay(client, { redirectUri: query.redirect_uri });
-  // A registered protected resource's own words for its scopes (#1087), in
-  // the request's `ui_locales` (OpenID Connect Core 1.0 §3.1.2.1).
+  // A registered protected resource's own words for its scopes (#1087), and
+  // the realm's scope catalog's for every other scope it holds (#702), in the
+  // request's `ui_locales` (OpenID Connect Core 1.0 §3.1.2.1).
   const registered = await registeredResourcesOf(fastify, target.realm.id);
+  const catalog = await scopeCatalogOf(fastify, target.realm.id);
   const locales = uiLocalesOf(query.ui_locales);
   const step = consentStep(outcome.scopes, outcome.resources, {
     clientAudience: userGrantDefaultAudience(client),
@@ -488,6 +510,7 @@ export async function authorizationInteractionStart(
     ssoMaxLifespan: target.realm.ssoMaxLifespan,
     resourceScope: (scope) =>
       resourceScopeDisplay(scope, client, outcome.resources, registered, locales),
+    catalogScope: (scope) => catalogScopeDisplay(scope, catalog, locales),
   });
   if (typeof step === 'string') {
     return {
@@ -869,10 +892,12 @@ export async function finishConsent(
   // them must still be in the client's allowlist, or for a registered
   // protected resource's scope still granted by a resource the request names
   // (#1087): an owner who removed one since the step was shown, or an
-  // operator who closed the resource to the client, gets no code for it.
+  // operator who closed the resource to the client, gets no code for it. So
+  // does one whose realm's scope catalog closed a scope to the client (#702).
   const scopes = shownScopes(step);
   const registered = await registeredResourcesOf(fastify, realm.id);
-  if (!sameSet(grantRequestedScopes(scopes.join(' '), client, resources, registered), scopes)) {
+  const ceiling = withCatalogCeiling(client, await scopeCatalogOf(fastify, realm.id));
+  if (!sameSet(grantRequestedScopes(scopes.join(' '), ceiling, resources, registered), scopes)) {
     return refuse(
       'invalid_scope',
       'consent_scope_mismatch',

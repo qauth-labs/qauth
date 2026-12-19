@@ -112,6 +112,10 @@ async function buildApp(options: BuildAppOptions = {}): Promise<TestServer> {
   const row = testRealm({ id: realmId, issuer: ISSUER });
 
   const app = Fastify({ logger: false });
+  // The realm's scope catalog (#702): the system scopes alone.
+  app.decorate('repositories', {
+    realmScopes: { listByRealm: async () => [] },
+  } as unknown as never);
   await app.register(jwtPlugin, {
     signer: signer.signer,
     // As app.ts wires it: a request's tokens are its realm's.

@@ -25,7 +25,6 @@ import {
   agentPersistenceLine,
   canSkipConsent,
   consentCovers,
-  describeScope,
   forcesLoginPrompt,
   STORED_CONSENT_LINE,
 } from '../../helpers/consent';
@@ -50,6 +49,11 @@ import {
 import { realmRateLimitKey } from '../../helpers/realm-rate-limit';
 import { realmIssuer } from '../../helpers/realm-url';
 import { requestRealm } from '../../helpers/request-realm';
+import {
+  catalogScopeDisplay,
+  scopeCatalogOf,
+  withCatalogCeiling,
+} from '../../helpers/scope-catalog';
 import { highestAgentModeInScopes } from '../../helpers/scope-modes';
 import { csrfTokensEqual, generateCsrfToken } from '../../helpers/session-cookie';
 import {
@@ -230,9 +234,10 @@ function consentPage(opts: {
   audience: string[];
   scopes: string[];
   /**
-   * The consent text of a registered protected resource's scope (#1087), in
+   * The consent text of a registered protected resource's scope (#1087), or
+   * of the realm's scope catalog for every other scope it holds (#702), in
    * the request's `ui_locales` or English, by scope. A scope it does not hold
-   * is described by QAuth's own text, or shown as its value.
+   * is shown as its value.
    */
   scopeTexts: ReadonlyMap<string, string>;
   csrfToken: string;
@@ -254,9 +259,7 @@ function consentPage(opts: {
   agent?: { ssoMaxLifespanSeconds: number | null; storedConsent: boolean };
 }): string {
   const scopeRows = opts.scopes.length
-    ? opts.scopes.map(
-        (s) => html`<li><code>${s}</code> — ${opts.scopeTexts.get(s) ?? describeScope(s)}</li>`
-      )
+    ? opts.scopes.map((s) => html`<li><code>${s}</code> — ${opts.scopeTexts.get(s) ?? s}</li>`)
     : [html`<li><em>No scopes requested.</em></li>`];
 
   const hidden = [
@@ -534,17 +537,28 @@ export default async function (fastify: FastifyInstance) {
       // grant, so what the user approves is what the token is issued for.
       const resources = query.resource ?? [];
 
-      // The client's allowlist, and a registered protected resource's scopes
-      // for the resources the request names (#1087): the rule /oauth/authorize
-      // applies, so the screen lists what the code will carry.
+      // The client's allowlist under the realm's scope catalog (#702), and a
+      // registered protected resource's scopes for the resources the request
+      // names (#1087): the rule /oauth/authorize applies, so the screen lists
+      // what the code will carry.
       const registered = await registeredResourcesOf(fastify, realm.id);
-      const scopes = grantRequestedScopes(query.scope, client, resources, registered);
-      // The resource's own words for its scopes, in the request's
-      // `ui_locales` (OpenID Connect Core 1.0 §3.1.2.1) or English.
+      const catalog = await scopeCatalogOf(fastify, realm.id);
+      const scopes = grantRequestedScopes(
+        query.scope,
+        withCatalogCeiling(client, catalog),
+        resources,
+        registered
+      );
+      // The resource's own words for its scopes, and the catalog's for every
+      // other scope it holds, in the request's `ui_locales` (OpenID Connect
+      // Core 1.0 §3.1.2.1) or English.
       const locales = uiLocalesOf(query.ui_locales);
       const scopeTexts = new Map<string, string>();
       for (const scope of scopes) {
-        const text = resourceScopeDisplay(scope, client, resources, registered, locales)?.text;
+        const text = (
+          resourceScopeDisplay(scope, client, resources, registered, locales) ??
+          catalogScopeDisplay(scope, catalog, locales)
+        )?.text;
         if (text !== undefined) scopeTexts.set(scope, text);
       }
 
@@ -888,7 +902,7 @@ export default async function (fastify: FastifyInstance) {
       // open to the client. The resources themselves are checked below.
       const postedScopes = grantRequestedScopes(
         body.scope,
-        client,
+        withCatalogCeiling(client, await scopeCatalogOf(fastify, realm.id)),
         side.consentResources[client.clientId] ?? [],
         await registeredResourcesOf(fastify, realm.id)
       );

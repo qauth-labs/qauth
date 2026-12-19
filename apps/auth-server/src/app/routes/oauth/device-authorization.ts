@@ -35,6 +35,7 @@ import { grantRequestedScopes, registeredResourcesOf } from '../../helpers/prote
 import { realmRateLimitKey } from '../../helpers/realm-rate-limit';
 import { buildRealmUrl } from '../../helpers/realm-url';
 import { requestRealm } from '../../helpers/request-realm';
+import { scopeCatalogOf, withCatalogCeiling } from '../../helpers/scope-catalog';
 import { ensureMinimumResponseTime } from '../../helpers/timing';
 import { emitUserEvent, oauthErrorCode, type UserEventOptions } from '../../helpers/user-events';
 import {
@@ -257,8 +258,10 @@ export default async function (fastify: FastifyInstance) {
 
       // Deny by default, as at the authorization endpoint: only scopes the
       // client may have, and a registered resource's scopes only for that
-      // resource (#1087). An empty `scope` is no scope (RFC 8628 §3.1).
-      const scopes = grantRequestedScopes(body.scope, client, resources, registered);
+      // resource (#1087), and none the realm's scope catalog keeps from the
+      // client (#702). An empty `scope` is no scope (RFC 8628 §3.1).
+      const ceiling = withCatalogCeiling(client, await scopeCatalogOf(fastify, realm.id));
+      const scopes = grantRequestedScopes(body.scope, ceiling, resources, registered);
 
       const started = await startDeviceAuthorization(fastify.redis, {
         realmId: realm.id,

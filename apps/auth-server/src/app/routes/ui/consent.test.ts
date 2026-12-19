@@ -176,6 +176,7 @@ function makeFastify() {
       },
       // No registered protected resource (#1087): the client's list alone.
       protectedResources: { listByRealm: async () => [] },
+      realmScopes: { listByRealm: async () => [] },
       oauthConsents: {
         upsertGrant: vi.fn().mockResolvedValue({}),
         // No stored consent unless a test says otherwise (#916).
