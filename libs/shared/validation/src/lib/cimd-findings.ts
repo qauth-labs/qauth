@@ -569,7 +569,10 @@ function schemaFindings(
         SCHEMA_REASON
       );
     }
-    findings.set(`${result.code}:${result.field ?? ''}`, result);
+    // Keyed by the message too: one member may draw distinct refusals (an
+    // `oct` key that publishes `k` is both symmetric and a published private
+    // half), and each keeps its own fix.
+    findings.set(`${result.code}:${result.field ?? ''}:${result.message}`, result);
   }
   return [...findings.values()];
 }

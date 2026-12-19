@@ -465,6 +465,22 @@ describe('cimdDocumentFindings: each rule has a failing and a passing fixture', 
     expect(codesOf(findings)).toEqual(['client_id_mismatch', 'field_invalid']);
   });
 
+  it('keeps both refusals of an oct key that publishes k, the rotation among them', () => {
+    const { findings } = cimdDocumentFindings(
+      URL_,
+      doc({
+        token_endpoint_auth_methods_supported: ['private_key_jwt'],
+        jwks: { keys: [{ kty: 'oct', k: 'c2VjcmV0' }] },
+      }),
+      OPTIONS
+    );
+    const refused = findings.filter((entry) => entry.code === 'jwks_key_refused');
+    expect(refused).toHaveLength(2);
+    expect(refused.map((entry) => entry.hint)).toEqual(
+      expect.arrayContaining([expect.stringMatching(/^Rotate the key/)])
+    );
+  });
+
   it('reports every problem, not only the first', () => {
     const codes = documentCodes(
       doc({
