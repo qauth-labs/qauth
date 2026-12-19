@@ -7,6 +7,7 @@ import {
   useRef,
   useState,
 } from 'react';
+import { flushSync } from 'react-dom';
 
 import { useTranslator } from '../i18n';
 import { cn } from '../lib/utils';
@@ -874,6 +875,8 @@ export interface AppCreatedStepProps {
   /** The realm's issuer, for the snippet. */
   readonly issuer?: string;
   readonly links: Pick<AddAppLinks, 'clients' | 'client'>;
+  /** The secret was shown and is gone: the page was left, and the browser brought it back. */
+  readonly secretGone?: boolean;
   readonly headingRef?: Ref<HTMLHeadingElement>;
 }
 
@@ -881,7 +884,14 @@ export interface AppCreatedStepProps {
  * Step 4: the client, its secret once when it authenticates with one, and the code that uses it.
  * The secret is a prop and is never stored: when the page leaves this step, it is gone.
  */
-export function AppCreatedStep({ plan, client, issuer, links, headingRef }: AppCreatedStepProps) {
+export function AppCreatedStep({
+  plan,
+  client,
+  issuer,
+  links,
+  secretGone = false,
+  headingRef,
+}: AppCreatedStepProps) {
   const { t, rich } = useTranslator();
   const codeId = useId();
   const secret = showsSecret(plan) ? client.clientSecret : undefined;
@@ -904,9 +914,11 @@ export function AppCreatedStep({ plan, client, issuer, links, headingRef }: AppC
         <Text size="sm">
           {plan.tokenEndpointAuthMethod === 'none'
             ? t('ui.client-wizard.created.public')
-            : isSecretMethod(plan.tokenEndpointAuthMethod)
-              ? t('ui.client-wizard.created.secret-elsewhere')
-              : t('ui.client-wizard.created.key')}
+            : !isSecretMethod(plan.tokenEndpointAuthMethod)
+              ? t('ui.client-wizard.created.key')
+              : secretGone
+                ? t('ui.client-wizard.created.secret-gone')
+                : t('ui.client-wizard.created.secret-elsewhere')}
         </Text>
       )}
       <AdminNote settings={plan.forTheAdmin} title={t('ui.client-wizard.admin.before-use')} />
@@ -998,6 +1010,7 @@ type WizardState =
       readonly type: AppType;
       readonly plan: ClientPlan;
       readonly client: CreatedClient;
+      readonly secretGone?: boolean;
     };
 
 function startOf(type: AppType | undefined): WizardState {
@@ -1036,6 +1049,27 @@ export function AddAppWizard({ host, create, links, issuer, initialType }: AddAp
     }
     heading.current?.focus();
   }, [stepKey]);
+
+  useEffect(() => {
+    // The secret is shown once. A page the browser keeps to bring back on Back (its back/forward
+    // cache) keeps what it shows, so the secret is taken off it as the page is left, before the
+    // browser keeps it: Back after "Open", or after signing out, shows no secret.
+    function forgetSecret() {
+      flushSync(() =>
+        setState((current) =>
+          current.step === 'created' && current.client.clientSecret !== undefined
+            ? {
+                ...current,
+                client: { ...current.client, clientSecret: undefined },
+                secretGone: true,
+              }
+            : current
+        )
+      );
+    }
+    window.addEventListener('pagehide', forgetSecret);
+    return () => window.removeEventListener('pagehide', forgetSecret);
+  }, []);
 
   useEffect(() => {
     if (problems.length === 0) return;
@@ -1149,6 +1183,7 @@ export function AddAppWizard({ host, create, links, issuer, initialType }: AddAp
         client={state.client}
         issuer={issuer}
         links={links}
+        secretGone={state.secretGone}
         headingRef={heading}
       />
     );

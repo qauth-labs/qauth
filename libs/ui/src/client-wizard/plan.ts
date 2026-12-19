@@ -151,8 +151,10 @@ function strictestOf(environments: readonly ClientEnvironment[]): ClientEnvironm
  * never laxer than these for the browser-based forms).
  *
  * - Every form: an absolute URI with no fragment (OAuth 2.1).
- * - `web`: `https`, or a loopback `http` URL for a development client. A production or staging
- *   client's browser-based app is served over `https` (ADR-008, as #603 sets it).
+ * - `web`: `https`, or a loopback `http` URL for a development client: a production or staging
+ *   client's browser-based app is served over `https`. The rule is #603's, stricter than the
+ *   server's: under ADR-008's loopback carve-out the server accepts a loopback URL in every
+ *   environment that enforces PKCE, and the full form registers one.
  * - `native`: a private-use scheme named after a domain (RFC 8252 §7.1), a loopback `http` URL
  *   (§7.3) in any environment, as ADR-008's loopback carve-out allows, or `https` (§7.2).
  */

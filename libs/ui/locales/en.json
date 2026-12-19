@@ -427,6 +427,10 @@
     "message": "A public client holds no secret: your app needs only the client ID.",
     "description": "On the add-app wizard's last step, for a single-page, mobile or desktop app."
   },
+  "ui.client-wizard.created.secret-gone": {
+    "message": "The secret is no longer shown. If you did not copy it, make a new one on the client's page.",
+    "description": "On the add-app wizard's last step, brought back by the browser's Back button after the page was left: the client's secret, shown once, was taken off the page."
+  },
   "ui.client-wizard.created.secret-elsewhere": {
     "message": "No secret was shown here. Generate one on the client's page.",
     "description": "On the add-app wizard's last step, when a client that uses a secret was created without one being shown."
@@ -460,7 +464,7 @@
     "description": "An environment of a client."
   },
   "ui.client-wizard.environment.development-description": {
-    "message": "Loopback redirect URIs and longer-lived tokens, for building on your own machine.",
+    "message": "Loopback redirect URIs for a browser-based app, and longer-lived tokens, for building on your own machine.",
     "description": "Explains the development environment, on the add-app wizard's second step."
   },
   "ui.client-wizard.environment.staging": {
@@ -476,7 +480,7 @@
     "description": "An environment of a client."
   },
   "ui.client-wizard.environment.production-description": {
-    "message": "The strictest rules: https redirect URIs and short-lived tokens.",
+    "message": "The strictest rules: https redirect URIs for a browser-based app, and short-lived tokens.",
     "description": "Explains the production environment, on the add-app wizard's second step."
   },
   "ui.client-wizard.resource-server.heading": {

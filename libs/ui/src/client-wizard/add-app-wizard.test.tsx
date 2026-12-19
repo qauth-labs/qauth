@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen, within } from '@testing-library/react';
+import { act, cleanup, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { renderToString } from 'react-dom/server';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -93,16 +93,25 @@ describe('AddAppWizard', () => {
     await user.tab();
     expect(document.activeElement).toBe(screen.getByRole('textbox', { name: 'Name' }));
     await user.keyboard('Notes');
-    await user.click(screen.getByRole('textbox', { name: 'Redirect URIs' }));
+    await user.tab();
+    await user.tab();
+    expect(document.activeElement).toBe(screen.getByRole('textbox', { name: 'Redirect URIs' }));
     await user.keyboard('https://notes.example.com/callback');
-    await user.click(screen.getByRole('button', { name: 'Continue' }));
+    // Enter in the one-line Scopes field submits the step.
+    await user.tab();
+    expect(document.activeElement).toBe(screen.getByRole('textbox', { name: 'Scopes' }));
+    await user.keyboard('{Enter}');
 
     // Step 3: review, then create.
     expect(document.activeElement).toBe(
       screen.getByRole('heading', { name: 'Review your client' })
     );
     expect(screen.getByText('Public: it holds no secret')).toBeTruthy();
-    await user.click(screen.getByRole('button', { name: 'Create client' }));
+    await user.tab();
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Back' }));
+    await user.tab();
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Create client' }));
+    await user.keyboard('{Enter}');
     expect(create).toHaveBeenCalledWith(
       expect.objectContaining({
         type: 'spa',
@@ -158,6 +167,12 @@ describe('AddAppWizard', () => {
     await user.click(screen.getByRole('button', { name: 'Continue' }));
     await user.click(screen.getByRole('button', { name: 'Create client' }));
     expect(screen.getByRole('group', { name: 'Client secret' }).textContent).toContain('s3cret');
+    // The page is left ("Open Notes", signing out): the secret goes before the browser keeps it.
+    act(() => {
+      window.dispatchEvent(new Event('pagehide'));
+    });
+    expect(screen.queryByText('s3cret')).toBeNull();
+    expect(screen.getByText(/The secret is no longer shown/)).toBeTruthy();
     cleanup();
 
     render(

@@ -36,7 +36,7 @@ export const TOKEN_EXCHANGE_GRANT = 'urn:ietf:params:oauth:grant-type:token-exch
 /**
  * The form a client's redirect URIs take:
  *
- * - `web`: an `https` URL of the app; a loopback `http` URL only for a development client
+ * - `web`: an `https` URL of the app; a loopback `http` URL only for a development client (#603)
  *   (ADR-008).
  * - `native`: a private-use scheme (RFC 8252 §7.1, such as `com.example.app:/callback`), a
  *   loopback `http` URL (§7.3) or an `https` URL the app claims (§7.2). ADR-008 allows the
