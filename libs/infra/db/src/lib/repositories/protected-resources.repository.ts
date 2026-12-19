@@ -2,7 +2,11 @@ import { and, asc, desc, eq, lt, or, sql } from 'drizzle-orm';
 
 import type { DbClient } from '../../types';
 import type { KeysetPage } from '../../types/repository';
-import { protectedResources, type ProtectedResourceScope } from '../schema/protected-resources';
+import {
+  protectedResources,
+  type ProtectedResourceScope,
+  type ProtectedResourceStatus,
+} from '../schema/protected-resources';
 import { EPOCH_MS_NOW } from '../schema/sql-helpers';
 
 /**
@@ -14,6 +18,11 @@ import { EPOCH_MS_NOW } from '../schema/sql-helpers';
  * The repository stores what it is given: the writers check the resource
  * indicator, the scopes and their texts before they call it. The table's
  * CHECKs hold the shapes besides.
+ *
+ * A developer's own resources (#605) are read and written through the
+ * `owner_user_id = $owner` methods alone ({@link ProtectedResourcesRepository.pageByOwner},
+ * {@link ProtectedResourcesRepository.findOwned}): the equality is the only
+ * tenant boundary between developers, and it is never widened (ADR-012).
  */
 
 /** One protected resource of a realm. */
@@ -33,6 +42,12 @@ export interface ProtectedResource {
    * access-token algorithm.
    */
   readonly accessTokenSigningAlg: ProtectedResourceAccessTokenAlg | null;
+  /** What it is called where it is listed (#605), or `null`. */
+  readonly name: string | null;
+  /** The developer who registered it through the developer API (#605), or `null` for an operator's. */
+  readonly ownerUserId: string | null;
+  /** Where it stands (#605): only `approved` is in force. */
+  readonly status: ProtectedResourceStatus;
   /** Raised by one with every write. */
   readonly version: number;
   readonly createdAt: number;
@@ -69,6 +84,22 @@ export interface ProtectedResourceSettings {
   readonly clientIds: readonly string[];
   /** `RS256`, an ML-DSA set (#1241), or `null` for the realm's own access-token algorithm (#1177). */
   readonly accessTokenSigningAlg: ProtectedResourceAccessTokenAlg | null;
+  /**
+   * What it is called (#605). Left out, a registration stores none and a
+   * change keeps the stored name; `null` removes it.
+   */
+  readonly name?: string | null;
+  /**
+   * Where it stands (#605). Left out, a registration is `approved`, as every
+   * operator's is, and a change keeps the stored status.
+   */
+  readonly status?: ProtectedResourceStatus;
+}
+
+/** What a registration sets: the settings, and the developer it belongs to (#605). */
+export interface ProtectedResourceRegistration extends ProtectedResourceSettings {
+  /** The developer who registers it through the developer API; left out for an operator's. */
+  readonly ownerUserId?: string;
 }
 
 /** The protected resource repository (#1087). Every method takes the realm first. */
@@ -95,13 +126,39 @@ export interface ProtectedResourcesRepository {
     tx?: DbClient
   ): Promise<ProtectedResource | undefined>;
   /**
+   * One page of the protected resources `ownerUserId` registered in the
+   * realm (#605), newest first by `created_at` and then `id`: never one of
+   * another developer's, and never an operator's.
+   */
+  pageByOwner(
+    realmId: string,
+    ownerUserId: string,
+    page: KeysetPage,
+    tx?: DbClient
+  ): Promise<ProtectedResource[]>;
+  /** How many protected resources `ownerUserId` registered in the realm (#605). */
+  countByOwner(realmId: string, ownerUserId: string, tx?: DbClient): Promise<number>;
+  /**
+   * The protected resource `id` of the realm when `ownerUserId` registered
+   * it (#605), or `undefined`: one of another developer, or an operator's,
+   * is not found. With `forUpdate`, locked `FOR NO KEY UPDATE` in `tx` until
+   * it commits.
+   */
+  findOwned(
+    realmId: string,
+    ownerUserId: string,
+    id: string,
+    tx?: DbClient,
+    options?: { readonly forUpdate?: boolean }
+  ): Promise<ProtectedResource | undefined>;
+  /**
    * Register `resource` in the realm at version 1. Answers the new row, or
    * `undefined` when the realm already registered the resource.
    */
   create(
     realmId: string,
     resource: string,
-    settings: ProtectedResourceSettings,
+    settings: ProtectedResourceRegistration,
     tx?: DbClient
   ): Promise<ProtectedResource | undefined>;
   /**
@@ -146,6 +203,9 @@ function columnsOf(settings: ProtectedResourceSettings) {
     accessTokenSigningAlg: isProtectedResourceAccessTokenAlg(settings.accessTokenSigningAlg)
       ? settings.accessTokenSigningAlg
       : null,
+    // Left out, kept (an update) or the column's default (a registration).
+    ...(settings.name === undefined ? {} : { name: settings.name }),
+    ...(settings.status === undefined ? {} : { status: settings.status }),
   };
 }
 
@@ -227,11 +287,63 @@ export function createProtectedResourcesRepository(
       return row;
     },
 
+    async pageByOwner(realmId, ownerUserId, page, tx) {
+      if (!isUuid(realmId) || !isUuid(ownerUserId)) return [];
+      const after = page.after;
+      return (tx ?? defaultDb)
+        .select()
+        .from(protectedResources)
+        .where(
+          and(
+            eq(protectedResources.realmId, realmId),
+            // The owner's own rows: never `OR owner_user_id IS NULL` (ADR-012).
+            eq(protectedResources.ownerUserId, ownerUserId),
+            after === undefined
+              ? undefined
+              : or(
+                  lt(protectedResources.createdAt, after.at),
+                  and(
+                    eq(protectedResources.createdAt, after.at),
+                    lt(protectedResources.id, after.id)
+                  )
+                )
+          )
+        )
+        .orderBy(desc(protectedResources.createdAt), desc(protectedResources.id))
+        .limit(page.limit);
+    },
+
+    async countByOwner(realmId, ownerUserId, tx) {
+      if (!isUuid(realmId) || !isUuid(ownerUserId)) return 0;
+      const [row] = await (tx ?? defaultDb)
+        .select({ count: sql<number>`count(*)::int` })
+        .from(protectedResources)
+        .where(
+          and(
+            eq(protectedResources.realmId, realmId),
+            eq(protectedResources.ownerUserId, ownerUserId)
+          )
+        );
+      return row?.count ?? 0;
+    },
+
+    async findOwned(realmId, ownerUserId, id, tx, options) {
+      if (!isUuid(realmId) || !isUuid(ownerUserId) || !isUuid(id)) return undefined;
+      const query = (tx ?? defaultDb)
+        .select()
+        .from(protectedResources)
+        .where(and(ofRealm(realmId, id), eq(protectedResources.ownerUserId, ownerUserId)))
+        .limit(1);
+      const [row] = await (options?.forUpdate === true ? query.for('no key update') : query);
+      return row;
+    },
+
     async create(realmId, resource, settings, tx) {
       if (!isUuid(realmId)) return undefined;
+      const ownerUserId = isUuid(settings.ownerUserId) ? settings.ownerUserId : null;
       const [row] = await (tx ?? defaultDb)
         .insert(protectedResources)
-        .values({ realmId, resource, ...columnsOf(settings) })
+        .values({ realmId, resource, ...columnsOf(settings), ownerUserId })
         .onConflictDoNothing({ target: [protectedResources.realmId, protectedResources.resource] })
         .returning();
       return row;

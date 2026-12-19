@@ -73,9 +73,10 @@ describe('migration 0086 (protected_resources.access_token_signing_alg)', () => 
   });
 
   it('needs no grant of its own: the roles that read and write the table reach the column', () => {
+    // #605 let `api` write the table too, for the developer API.
     expect(TABLE_GRANTS['protected_resources']).toEqual({
       web: ['SELECT'],
-      api: ['SELECT'],
+      api: ['SELECT', 'INSERT', 'UPDATE', 'DELETE'],
       admin: ['SELECT', 'INSERT', 'UPDATE', 'DELETE'],
     });
   });

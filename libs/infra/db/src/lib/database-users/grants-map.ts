@@ -198,8 +198,9 @@ export const TABLE_GRANTS: TableGrants = Object.freeze({
   oid4vp_request_states: { web: SIU, api: SIUD },
   // The protected resources each realm registered (#1087): read by every
   // path that grants a user's scopes (`web` authorizes and shows consent,
-  // `api` redeems codes and refreshes), written by the admin API.
-  protected_resources: { web: S, api: S, admin: SIUD },
+  // `api` redeems codes and refreshes), written by the admin API and, for a
+  // developer's own (#605), by the developer API on `api`.
+  protected_resources: { web: S, api: SIUD, admin: SIUD },
   // Each realm's AuthMethod plugins (#600): enabled and configured by admin.
   realm_auth_method_plugins: { web: S, admin: SIU },
   // Each realm's brand logos (#695): the admin API stores, lists, reads and

@@ -3,6 +3,7 @@ import {
   bigint,
   boolean,
   check,
+  index,
   integer,
   jsonb,
   pgTable,
@@ -11,7 +12,7 @@ import {
   varchar,
 } from 'drizzle-orm/pg-core';
 
-import { realms } from './core';
+import { realms, users } from './core';
 import { EPOCH_MS_NOW, JSONB_EMPTY_ARRAY } from './sql-helpers';
 
 /**
@@ -25,6 +26,25 @@ export interface ProtectedResourceScope {
   readonly text: Readonly<Record<string, string>>;
   readonly sensitive: boolean;
 }
+
+/**
+ * Where a protected resource stands (#605): a resource a developer registers
+ * through the developer API waits for an admin (`pending`) when the realm's
+ * `resourceServers.approvalRequired` policy says so, and is `approved`
+ * otherwise; an admin approves it, `rejects` it, or `disables` any resource.
+ * Only an `approved` resource is in force: one in any other state binds no
+ * scope and is the audience of no token (`invalid_target`). Every resource an
+ * operator registers (the admin API, the seed manifest) is `approved`.
+ */
+export const PROTECTED_RESOURCE_STATUSES = Object.freeze([
+  'pending',
+  'approved',
+  'rejected',
+  'disabled',
+] as const);
+
+/** A status of {@link PROTECTED_RESOURCE_STATUSES}. */
+export type ProtectedResourceStatus = (typeof PROTECTED_RESOURCE_STATUSES)[number];
 
 /**
  * The protected resources a realm registered (RFC 8707 resource indicators,
@@ -59,11 +79,22 @@ export interface ProtectedResourceScope {
  *   classical signature, for a resource server that verifies ML-DSA. NULL,
  *   the default, signs them as every access token: with the realm's
  *   classical key, EdDSA, or ES384 on a realm whose key is P-384 (#1245).
+ * - `name` (#605): what the resource is called where it is listed, the
+ *   developer portal and the admin API; NULL when it was registered without
+ *   one. It reaches no token and no consent screen.
+ * - `owner_user_id` (#605): the developer who registered the resource
+ *   through the developer API, who alone sees and changes it there (ADR-012);
+ *   NULL for a resource an operator registered. Deleting the account leaves
+ *   the resource to the operator.
+ * - `status` (#605): a {@link ProtectedResourceStatus}. Only `approved` is in
+ *   force. A release before this one names no such column: its inserts take
+ *   the default, `approved`, which is what such a write means.
  * - `version` rises by one with every write: the admin API's entity tag.
  *
- * Written by the admin API (`resourceServers.*`, security operations) and
- * the seed manifest's `resources` section; read by every path that grants a
- * user's scopes. Deleting the realm deletes its rows.
+ * Written by the admin API (`resourceServers.*`, security operations), the
+ * seed manifest's `resources` section and, for a developer's own resources,
+ * the developer API (#605); read by every path that grants a user's scopes.
+ * Deleting the realm deletes its rows.
  */
 export const protectedResources = pgTable(
   'protected_resources',
@@ -90,6 +121,15 @@ export const protectedResources = pgTable(
     accessTokenSigningAlg: varchar('access_token_signing_alg', { length: 16 }).$type<
       'RS256' | 'ML-DSA-44' | 'ML-DSA-65' | 'ML-DSA-87'
     >(),
+    /** What the resource is called where it is listed (#605); never in a token. */
+    name: varchar('name', { length: 200 }),
+    /** The developer who registered it through the developer API (#605), or NULL. */
+    ownerUserId: uuid('owner_user_id').references(() => users.id, { onDelete: 'set null' }),
+    /** Where it stands (#605): only `approved` is in force. */
+    status: varchar('status', { length: 16 })
+      .$type<ProtectedResourceStatus>()
+      .notNull()
+      .default('approved'),
     /** Raised by one with every write. */
     version: integer('version').notNull().default(1),
     createdAt: bigint('created_at', { mode: 'number' }).notNull().default(EPOCH_MS_NOW),
@@ -98,6 +138,8 @@ export const protectedResources = pgTable(
   (t) => [
     // Also the index of a realm's list: `realm_id` leads it.
     unique('protected_resources_realm_resource').on(t.realmId, t.resource),
+    // A developer's own list (#605), newest first.
+    index('idx_protected_resources_owner').on(t.realmId, t.ownerUserId, t.createdAt, t.id),
     check(
       'protected_resources_resource_form',
       sql`${t.resource} <> '' AND strpos(${t.resource}, '#') = 0`
@@ -110,6 +152,11 @@ export const protectedResources = pgTable(
       sql`NOT ${t.anyClient} OR ${t.clientIds} = '[]'::jsonb`
     ),
     check('protected_resources_version_positive', sql`${t.version} > 0`),
+    check(
+      'protected_resources_status',
+      sql`${t.status} IN ('pending', 'approved', 'rejected', 'disabled')`
+    ),
+    check('protected_resources_name_form', sql`${t.name} IS NULL OR ${t.name} <> ''`),
     // The realm's own algorithm (NULL), or one the realm also signs with.
     check(
       'protected_resources_access_token_signing_alg',
