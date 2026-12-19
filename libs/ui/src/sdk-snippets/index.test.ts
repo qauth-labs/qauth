@@ -126,6 +126,8 @@ describe('the add-app wizard’s snippets (#603)', () => {
     for (const authMethod of ['client_secret_basic', 'private_key_jwt'] as const) {
       const unscoped = machineTokenSnippet({ authMethod }).code;
       expect(unscoped, authMethod).not.toMatch(/scope|notes:read/);
+      // A new client's audience is its own id: a resource it was not given is invalid_target.
+      expect(unscoped, authMethod).not.toMatch(/resource:|api\.example\.com/);
       // The secret, or the assertion, goes only where the issuer's own document says.
       expect(unscoped, authMethod).toContain(
         "if (metadata.issuer !== ISSUER) throw new Error('the discovery document names another issuer');"
@@ -170,8 +172,16 @@ describe('the add-app wizard’s snippets (#603)', () => {
     const { code } = agentSnippet();
     expect(code).toContain("method: 'private_key_jwt',");
     expect(code).toContain('dpop: true');
-    expect(code).toContain('sessions.exchangeToken(session');
     expect(code).not.toMatch(/clientSecret|QAUTH_CLIENT_SECRET/);
+    // The exchange asks for no more than the sign-in holds: QAuth refuses a wider scope or a
+    // resource outside the sign-in token's audience.
+    expect(code).toContain('sessions.exchangeToken(session);');
+    expect(code).not.toMatch(/resource:|notes:read/);
+    const scoped = agentSnippet({ scopes: ['openid', 'profile', 'notes:read'] }).code;
+    expect(scoped).toContain("scopes: ['openid', 'profile', 'notes:read'],");
+    expect(scoped).toContain(
+      "sessions.exchangeToken(session, {\n    scope: ['notes:read'],\n  });"
+    );
   });
 
   it('write the new values as string literals they cannot leave', () => {

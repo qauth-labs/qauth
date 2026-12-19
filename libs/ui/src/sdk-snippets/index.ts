@@ -76,6 +76,16 @@ function filled(values: SnippetValues) {
   };
 }
 
+/** The scopes of the sign-in itself, which name no API. */
+const SIGN_IN_SCOPES: ReadonlySet<string> = new Set([
+  'openid',
+  'profile',
+  'email',
+  'address',
+  'phone',
+  'offline_access',
+]);
+
 /** A list of scopes as a JavaScript array of string literals. */
 function scopeList(scopes: readonly string[]): string {
   return `[${scopes.map(literal).join(', ')}]`;
@@ -362,6 +372,11 @@ export function agentSnippet(values: SnippetValues = {}): AppSnippet {
   const v = filled(values);
   const redirect = serverRedirect(values, 'https://agent.example.com');
   const scopes = scopeList(values.scopes ?? ['openid', 'profile']);
+  // The exchange narrows the sign-in token and never widens it: QAuth refuses a scope or a
+  // resource that token does not hold. It asks for the API's scopes the agent signs in with, or
+  // for nothing, which keeps them all.
+  const apiScopes = (values.scopes ?? []).filter((scope) => !SIGN_IN_SCOPES.has(scope));
+  const exchange = apiScopes.length === 0 ? '' : `, {\n    scope: ${scopeList(apiScopes)},\n  }`;
   return {
     id: 'agent-delegation',
     packageName: '@qauth-labs/node',
@@ -395,14 +410,13 @@ await app.register(qauthLogin, {
   },
 });
 
-// Then the agent acts for them at an API: the token names the user and the agent.
+// Then the agent acts for them at an API: the token names the user and the agent. It keeps
+// the sign-in token's audience, the API an administrator lists for the agent, and its scopes
+// or fewer: an exchange never widens them.
 app.get('/notes', async (request, reply) => {
   const session = await sessions.get(toWebRequest(request, ORIGIN));
   if (!session) return reply.redirect('/login');
-  const delegated = await sessions.exchangeToken(session, {
-    resource: 'https://api.example.com',
-    scope: ['notes:read'],
-  });
+  const delegated = await sessions.exchangeToken(session${exchange});
   const answer = await session.fetch(
     'https://api.example.com/notes',
     {},
@@ -416,7 +430,7 @@ app.get('/notes', async (request, reply) => {
 
 /**
  * A machine client gets tokens of its own with the client credentials grant: no user, and a
- * token bound to the API it is for (RFC 8707).
+ * token for the API an administrator lists in the client's audience, its own id until then.
  */
 export function machineTokenSnippet(values: SnippetValues = {}): AppSnippet {
   const v = filled(values);
@@ -453,8 +467,9 @@ const jwt = await new SignJWT({})
   .sign(await importJWK(key, key.alg));
 
 // Then a POST to metadata.token_endpoint with grant_type client_credentials,
-// ${scopes === '' ? '' : `scope ${literal(scopes)}, `}the API's resource, and the JWT in the two
-// parameters the guide's private_key_jwt section names.
+// ${scopes === '' ? '' : `scope ${literal(scopes)}, `}and the JWT in the two parameters the
+// guide's private_key_jwt section names. The token is for the API an administrator lists in
+// the client's audience.
 `,
     };
   }
@@ -479,14 +494,15 @@ const CLIENT_ID = ${v.clientId};
 const metadata = await (await fetch(\`\${ISSUER}/.well-known/openid-configuration\`)).json();
 ${issuerCheck}
 
+// The token is for the API an administrator lists in the client's audience. With several
+// listed, the resource parameter asks for one of them (RFC 8707); any other is refused.
 const response = await fetch(metadata.token_endpoint, {
   method: 'POST',
   headers: {
     'content-type': 'application/x-www-form-urlencoded',${authorization}
   },
   body: new URLSearchParams({
-    grant_type: 'client_credentials',${scopes === '' ? '' : `\n    scope: ${literal(scopes)},`}
-    resource: 'https://api.example.com', // the API the token is for${credentials}
+    grant_type: 'client_credentials',${scopes === '' ? '' : `\n    scope: ${literal(scopes)},`}${credentials}
   }),
 });
 if (!response.ok) throw new Error(\`the token request was refused (\${response.status})\`);
