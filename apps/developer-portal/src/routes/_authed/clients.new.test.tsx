@@ -6,6 +6,10 @@ vi.mock('../../server/actions/clients', () => ({
   createClientFn: vi.fn(),
 }));
 
+vi.mock('../../server/actions/portal-issuer', () => ({
+  portalIssuerFn: vi.fn(),
+}));
+
 vi.mock('@tanstack/react-router', async (importOriginal) => {
   const actual = await importOriginal<typeof import('@tanstack/react-router')>();
   return {
@@ -25,7 +29,13 @@ const PageComponent = Route.options.component as NonNullable<typeof Route.option
 
 /** Renders the page on the server, its query `search`, as the router would. */
 function renderAt(search: NewClientSearch): string {
-  const match = { id: Route.id, routeId: Route.id, search, context: {} };
+  const match = {
+    id: Route.id,
+    routeId: Route.id,
+    search,
+    context: {},
+    loaderData: { issuer: 'https://auth.example.org/realms/dev' },
+  };
   const router = {
     isServer: true,
     options: {},
@@ -51,6 +61,13 @@ describe('NewClientPage', () => {
     const html = renderAt({ type: 'spa' });
     expect(html).toContain('Tell us about your app');
     expect(html).toContain('Consider a backend for frontend');
+  });
+
+  it('names the realm’s issuer in the code it shows', () => {
+    // An MCP server's answer shows the resource server's snippet at once.
+    const html = renderAt({ type: 'mcp-server' });
+    expect(html).toContain('https://auth.example.org/realms/dev');
+    expect(html).not.toContain('https://auth.example.com');
   });
 
   it('keeps the full form for a developer who knows what they want', () => {

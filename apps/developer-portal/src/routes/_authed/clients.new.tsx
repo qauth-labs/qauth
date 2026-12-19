@@ -19,6 +19,7 @@ import {
 import { clientErrorMessage } from '../../components/client-error';
 import { ClientForm, type ClientFormValues } from '../../components/client-form';
 import { createClientFn } from '../../server/actions/clients';
+import { portalIssuerFn } from '../../server/actions/portal-issuer';
 import type { ClientWithSecret } from '../../server/auth-server-client';
 
 /**
@@ -33,6 +34,8 @@ function newClientSearch(raw: Record<string, unknown>): NewClientSearch {
 
 export const Route = createFileRoute('/_authed/clients/new')({
   validateSearch: newClientSearch,
+  // The realm's issuer, for the snippets of the wizard's last step.
+  loader: () => portalIssuerFn(),
   component: NewClientPage,
 });
 
@@ -59,6 +62,7 @@ function NewClientPage() {
 
 function Wizard({ search }: { search: NewClientSearch }) {
   const router = useRouter();
+  const { issuer } = Route.useLoaderData();
 
   async function create(plan: ClientPlan): Promise<CreateOutcome> {
     const result = await createClientFn({ data: createInputOf(plan) });
@@ -77,6 +81,7 @@ function Wizard({ search }: { search: NewClientSearch }) {
         create={create}
         links={PORTAL_WIZARD_LINKS}
         initialType={search.type}
+        {...(issuer === null ? {} : { issuer })}
       />
     </>
   );
