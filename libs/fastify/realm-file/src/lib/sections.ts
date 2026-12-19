@@ -8,11 +8,17 @@ import {
 import { systemClientSpecSchema } from '@qauth-labs/infra-db/system-client';
 import { isSetDirection, REALM_POLICY_REGISTRY } from '@qauth-labs/server-realm-policy';
 import {
+  ANY_CLIENT,
+  catalogScopeClientsSchema,
+  catalogScopeNameProblem,
+  catalogScopeTextSchema,
   GROUP_ROLES_MAX,
   groupAttributesSchema,
   groupNameSchema,
+  isSystemScope,
   roleDescriptionSchema,
   roleNameSchema,
+  SCOPE_CATALOG_LIMITS,
 } from '@qauth-labs/shared-validation';
 import { z } from 'zod';
 
@@ -155,6 +161,62 @@ export const realmFileGroupSchema = z
     });
   });
 
+/**
+ * A `scopes` entry (ADR-020 §3, #702): a scope of the realm's catalog, with
+ * its consent text by locale, whether the realm flags it as sensitive, and
+ * the clients it is open to. Matched by its value, exactly: there are no
+ * parameterized scopes. A system scope (`openid`, `profile`, `email`,
+ * `offline_access`, the agent modes) may be listed to set its text, and
+ * keeps its meaning: never sensitive, open to every client. No other scope
+ * of QAuth's own, and none of the reserved `qauth:` namespace.
+ */
+export const realmFileScopeSchema = z
+  .strictObject({
+    scope: z
+      .string()
+      .max(SCOPE_CATALOG_LIMITS.scopeMaxLength)
+      .describe(
+        'The scope value, matched exactly against what a client asks for: a system scope, or a scope of the realm (RFC 6749 §3.3 characters, no *, { or }, none of QAuth’s own and no qauth: scope).'
+      ),
+    text: catalogScopeTextSchema.describe(
+      'The consent text by BCP 47 locale; en is always among them, and shown when no other locale matches.'
+    ),
+    sensitive: z
+      .boolean()
+      .optional()
+      .describe(
+        'Whether the realm flags the scope as sensitive: the consent step marks it. Left out: false. A system scope never is.'
+      ),
+    clients: catalogScopeClientsSchema
+      .optional()
+      .describe(
+        'The clients the scope is open to: any_client, or the client_ids listed. A client gets it only when its own scopes list it too. Left out: any_client, which a system scope always is.'
+      ),
+  })
+  .superRefine((entry, ctx) => {
+    if (isSystemScope(entry.scope)) {
+      if (entry.sensitive === true) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['sensitive'],
+          message: `${entry.scope} is a system scope, which keeps its meaning: it is never sensitive`,
+        });
+      }
+      if (entry.clients !== undefined && entry.clients !== ANY_CLIENT) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['clients'],
+          message: `${entry.scope} is a system scope, which keeps its meaning: it is open to any_client`,
+        });
+      }
+      return;
+    }
+    const problem = catalogScopeNameProblem(entry.scope);
+    if (problem !== undefined) {
+      ctx.addIssue({ code: 'custom', path: ['scope'], message: `the scope ${problem}` });
+    }
+  });
+
 /** One section of the realm file. */
 export interface RealmFileSection {
   /** Its top-level key. */
@@ -287,6 +349,17 @@ function canonicalResource(entry: unknown): unknown {
   return canonical;
 }
 
+/**
+ * A scope of the catalog in canonical order: its consent texts by locale in
+ * code unit order, and the clients it is open to sorted, a set.
+ */
+function canonicalCatalogScope(entry: unknown): unknown {
+  if (!isRecord(entry)) return structuredClone(entry);
+  const canonical = canonicalScope(entry) as Record<string, unknown>;
+  if (isStringList(canonical['clients'])) canonical['clients'] = sortedSet(canonical['clients']);
+  return canonical;
+}
+
 /** A role's key, from an entry that may not be one. */
 function roleEntryKey(entry: unknown): string {
   if (!isRecord(entry) || typeof entry['role'] !== 'string') return '';
@@ -377,6 +450,15 @@ export const REALM_FILE_SECTIONS: readonly RealmFileSection[] = Object.freeze([
       "The realm's protected resources: each one's resource indicator (RFC 8707), the scopes it defines with their consent texts, who may ask for them, and the algorithm of its access tokens when it is not the realm's own, matched by resource.",
     schema: () => resourceSpecSchema,
     canonical: (value) => sortedEntries(value, 'resource', canonicalResource),
+  },
+  {
+    name: 'scopes',
+    kind: 'list',
+    naturalKey: 'scope',
+    summary:
+      "The realm's scope catalog (ADR-020 §3): each scope's consent text by locale, whether it is sensitive and the clients it is open to, matched by scope. A system scope is listed only to set its text, and is never removed; no parameterized scopes.",
+    schema: () => realmFileScopeSchema,
+    canonical: (value) => sortedEntries(value, 'scope', canonicalCatalogScope),
   },
   {
     name: 'roles',

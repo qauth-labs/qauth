@@ -2340,6 +2340,79 @@
       },
       "description": "The realm's protected resources: each one's resource indicator (RFC 8707), the scopes it defines with their consent texts, who may ask for them, and the algorithm of its access tokens when it is not the realm's own, matched by resource."
     },
+    "scopes": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "scope": {
+            "type": "string",
+            "maxLength": 128,
+            "description": "The scope value, matched exactly against what a client asks for: a system scope, or a scope of the realm (RFC 6749 §3.3 characters, no *, { or }, none of QAuth’s own and no qauth: scope).",
+            "not": {
+              "type": "string",
+              "pattern": "^[A-Za-z][A-Za-z0-9+.-]*://[^/?#\\s]*@"
+            }
+          },
+          "text": {
+            "type": "object",
+            "propertyNames": {
+              "type": "string",
+              "maxLength": 35,
+              "pattern": "^[a-z]{2,3}(?:-[A-Za-z0-9]{1,8})*$"
+            },
+            "additionalProperties": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 280,
+              "pattern": "^[^<>\\p{C}\\p{Z}\\u115F\\u1160\\u3164\\uFFA0](?:[^<>\\p{C}\\p{Zl}\\p{Zp}\\u115F\\u1160\\u3164\\uFFA0]*[^<>\\p{C}\\p{Z}\\u115F\\u1160\\u3164\\uFFA0])?$",
+              "not": {
+                "type": "string",
+                "pattern": "^[A-Za-z][A-Za-z0-9+.-]*://[^/?#\\s]*@"
+              }
+            },
+            "description": "The consent text by BCP 47 locale; en is always among them, and shown when no other locale matches."
+          },
+          "sensitive": {
+            "description": "Whether the realm flags the scope as sensitive: the consent step marks it. Left out: false. A system scope never is.",
+            "type": "boolean"
+          },
+          "clients": {
+            "description": "The clients the scope is open to: any_client, or the client_ids listed. A client gets it only when its own scopes list it too. Left out: any_client, which a system scope always is.",
+            "anyOf": [
+              {
+                "type": "string",
+                "const": "any_client",
+                "not": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z][A-Za-z0-9+.-]*://[^/?#\\s]*@"
+                }
+              },
+              {
+                "minItems": 1,
+                "maxItems": 100,
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 255,
+                  "not": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z][A-Za-z0-9+.-]*://[^/?#\\s]*@"
+                  }
+                }
+              }
+            ]
+          }
+        },
+        "required": [
+          "scope",
+          "text"
+        ],
+        "additionalProperties": false
+      },
+      "description": "The realm's scope catalog (ADR-020 §3): each scope's consent text by locale, whether it is sensitive and the clients it is open to, matched by scope. A system scope is listed only to set its text, and is never removed; no parameterized scopes."
+    },
     "roles": {
       "type": "array",
       "items": {

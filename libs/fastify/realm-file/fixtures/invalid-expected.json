@@ -6,8 +6,8 @@
       "message": "\"clinets\" is not a section"
     },
     "unknown-section.json": {
-      "path": ["scopes"],
-      "message": "\"scopes\" is not a section"
+      "path": ["mappers"],
+      "message": "\"mappers\" is not a section"
     },
     "wrong-format.json": {
       "path": ["format"],

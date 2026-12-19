@@ -101,6 +101,23 @@
       "clients": "any_client"
     }
   ],
+  "scopes": [
+    {
+      "scope": "openid",
+      "text": {
+        "en": "Prove who you are"
+      }
+    },
+    {
+      "scope": "notes:read",
+      "text": {
+        "de": "Deine Notizen lesen",
+        "en": "Read your notes"
+      },
+      "sensitive": false,
+      "clients": ["https://client.example.com/oauth/metadata.json"]
+    }
+  ],
   "system_client": {
     "redirect_uris": ["https://portal.example.com/auth/callback"],
     "jwks_uri": "https://portal.example.com/.well-known/jwks.json"

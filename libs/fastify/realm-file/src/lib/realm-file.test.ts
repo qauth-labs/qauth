@@ -138,7 +138,7 @@ describe('the top-level keys', () => {
   // Acceptance criterion: a section unknown to this server version is
   // rejected with the section name. The growth rules name the sections a
   // later release may add; none is skipped.
-  it.each(['scopes', 'mappers', 'identityProviders', 'agentTypes', 'brand'])(
+  it.each(['mappers', 'identityProviders', 'agentTypes', 'brand'])(
     'refuse a section of a later release, %s, naming it',
     (section) => {
       const issues = issuesOf({ realm: 'master', [section]: [] });
@@ -511,6 +511,7 @@ describe('natural keys', () => {
       clients: 'client_id',
       cimd_clients: 'client_id',
       resources: 'resource',
+      scopes: 'scope',
       roles: 'role',
       groups: 'group',
       system_client: 'client_id',
@@ -558,6 +559,59 @@ describe('natural keys', () => {
         message: expect.stringContaining('is listed at roles.0 already'),
       }),
     ]);
+  });
+
+  it('take a scope of the catalog, and a system scope listed for its text (#702)', () => {
+    expect(
+      safeParseRealmFile({
+        realm: 'master',
+        scopes: [
+          { scope: 'openid', text: { en: 'Prove who you are' } },
+          { scope: 'agent:exec', text: { en: 'Act for you' }, clients: 'any_client' },
+          {
+            scope: 'notes:read',
+            text: { en: 'Read your notes', de: 'Deine Notizen lesen' },
+            sensitive: true,
+            clients: ['notes-app'],
+          },
+        ],
+      })
+    ).toMatchObject({ success: true });
+  });
+
+  it('refuse a scope listed twice, a parameterized or qauth: one, and a system scope that changes its meaning (#702)', () => {
+    const text = { en: 'Read your notes' };
+    expect(
+      issuesOf({
+        realm: 'master',
+        scopes: [
+          { scope: 'notes:read', text },
+          { scope: 'notes:read', text },
+        ],
+      })
+    ).toEqual([
+      expect.objectContaining({
+        path: ['scopes', 1, 'scope'],
+        message: expect.stringContaining('is listed at scopes.0 already'),
+      }),
+    ]);
+    for (const scope of ['notes:*', 'notes:{id}', 'qauth:admin:write', 'Agent:readonly', '']) {
+      expect(issuesOf({ realm: 'master', scopes: [{ scope, text }] }), scope).toEqual([
+        expect.objectContaining({ path: ['scopes', 0, 'scope'] }),
+      ]);
+    }
+    expect(
+      issuesOf({ realm: 'master', scopes: [{ scope: 'email', text, sensitive: true }] })
+    ).toEqual([expect.objectContaining({ path: ['scopes', 0, 'sensitive'] })]);
+    expect(
+      issuesOf({ realm: 'master', scopes: [{ scope: 'email', text, clients: ['web'] }] })
+    ).toEqual([expect.objectContaining({ path: ['scopes', 0, 'clients'] })]);
+    expect(
+      issuesOf({ realm: 'master', scopes: [{ scope: 'notes:read', text: { de: 'x' } }] })
+    ).toHaveLength(1);
+    expect(
+      issuesOf({ realm: 'master', scopes: [{ scope: 'notes:read', text, system: true }] })
+    ).toHaveLength(1);
   });
 
   it('refuse a group listed twice, and a role listed twice in one group', () => {
