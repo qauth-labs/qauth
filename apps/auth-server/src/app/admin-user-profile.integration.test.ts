@@ -327,7 +327,21 @@ describe('the user profile schema and its values (#697, real containers)', () =>
       { ...NICKNAME, value: 'Countess', source: 'self_reported' },
     ]);
 
-    // Emptied by the admin: the row goes.
+    // A required field is not emptied: the patch is refused, and its row stays.
+    const required = await editProfile(realm.id, userId, token, { department: null });
+    expect(required.statusCode, required.body).toBe(422);
+    expect(required.json<{ errors: { pointer: string }[] }>().errors).toEqual([
+      expect.objectContaining({ pointer: '/profile/department' }),
+    ]);
+    expect(await storedRows(userId)).toEqual([
+      'department admin_reported eng false',
+      'nickname self_reported Countess false',
+    ]);
+
+    // Once the field is optional, the admin empties it: the row goes.
+    expect(
+      (await setSchema(realm.id, token, [{ ...DEPARTMENT, required: false }, NICKNAME])).statusCode
+    ).toBe(200);
     expect((await editProfile(realm.id, userId, token, { department: null })).statusCode).toBe(200);
     expect(await storedRows(userId)).toEqual(['nickname self_reported Countess false']);
   });
