@@ -2922,3 +2922,46 @@ test.describe('the developer portal’s add-app wizard', () => {
     expect(violations, describeViolations(violations)).toEqual([]);
   });
 });
+
+// #604: the developer portal's CIMD validator, end to end with JavaScript on, under the portal's
+// own policy. A developer pastes the URL of a document the stub developer API refuses, sends it
+// with Enter, and sees the verdict and the findings grouped by severity, each with its fix; the
+// URL lands in the page's query, so the result is a link.
+const PORTAL_CIMD = TARGETS.find((target) => target.id === 'developer-portal/cimd');
+
+test.describe('the developer portal’s CIMD validator', () => {
+  test.skip(PORTAL_CIMD === undefined, 'the developer portal is not among the apps checked');
+  const cimd = PORTAL_CIMD as NonNullable<typeof PORTAL_CIMD>;
+
+  test('shows the fix hint of a bad document', async ({ page }) => {
+    const policy = await watchPolicy(page);
+    await page.goto(cimd.url, { waitUntil: 'networkidle' });
+    await expect(
+      page.getByRole('heading', { level: 1, name: 'Validate a client metadata document' })
+    ).toBeVisible();
+
+    const url = page.getByRole('textbox', { name: 'Document URL' });
+    await url.fill('https://bad.example.com/oauth/client.json');
+    await url.press('Enter');
+
+    await expect(page).toHaveURL(
+      /\/cimd\?url=https%3A%2F%2Fbad\.example\.com%2Foauth%2Fclient\.json$/
+    );
+    await expect(
+      page.getByRole('alert').filter({ hasText: 'This realm would refuse the client.' })
+    ).toBeVisible();
+    await expect(page.getByRole('heading', { level: 3, name: 'Errors (2)' })).toBeVisible();
+    await expect(page.getByRole('heading', { level: 3, name: 'Warnings (1)' })).toBeVisible();
+    await expect(page.getByRole('heading', { level: 3, name: 'Notes (1)' })).toBeVisible();
+    await expect(
+      page.getByText(
+        'How to fix: Use https, or plain http only to 127.0.0.1, [::1] or localhost (RFC 8252 §7.3).'
+      )
+    ).toBeVisible();
+    await expect(page.getByText('redirect_uris[0]', { exact: true })).toBeVisible();
+    await expect(url).toHaveValue('https://bad.example.com/oauth/client.json');
+
+    const violations = await policy.read();
+    expect(violations, describeViolations(violations)).toEqual([]);
+  });
+});

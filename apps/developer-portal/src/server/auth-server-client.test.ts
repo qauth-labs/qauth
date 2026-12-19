@@ -944,6 +944,37 @@ describe('authServerClient consents (#524)', () => {
   });
 });
 
+describe('authServerClient CIMD validator (#604)', () => {
+  it('posts the URL to the developer API with the token, and reads the findings', async () => {
+    const answer = {
+      verdict: 'refused',
+      findings: [
+        {
+          code: 'url_not_https',
+          severity: 'error',
+          field: 'url',
+          message: 'The URL does not use https.',
+          hint: 'Serve the document over https.',
+        },
+      ],
+    };
+    mockFetches({ status: 200, body: answer });
+
+    const result = await authServerClient.validateCimd('at', 'http://app.example.com/c.json');
+
+    expect(result).toEqual({ ok: true, data: answer });
+    expect(fetchCall()[0]).toBe('http://auth-server:3001/developer/v1-rc.0/cimd/validate');
+    expect(fetchCall()[1].method).toBe('POST');
+    expect(fetchCall()[1].headers).toMatchObject({
+      Authorization: 'Bearer at',
+      'Content-Type': 'application/json',
+    });
+    expect(JSON.parse(fetchCall()[1].body as string)).toEqual({
+      url: 'http://app.example.com/c.json',
+    });
+  });
+});
+
 describe('authServerClient API keys (#524)', () => {
   const wireKey = {
     id: 'key-1',

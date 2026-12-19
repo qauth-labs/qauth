@@ -273,6 +273,29 @@ export interface ConsentListData {
   consents: Consent[];
 }
 
+/** How much a CIMD finding matters (#604). */
+export type CimdFindingSeverity = 'error' | 'warning' | 'info';
+
+/**
+ * One finding of the CIMD validator (`POST /developer/v1-rc.0/cimd/validate`,
+ * #604): a stable `code`, its `severity`, the member of the document it is
+ * about (`url` for the URL, `null` for the document or the fetch as a whole),
+ * what QAuth found and how to fix it. It quotes nothing of the document.
+ */
+export interface CimdFinding {
+  code: string;
+  severity: CimdFindingSeverity;
+  field: string | null;
+  message: string;
+  hint: string;
+}
+
+/** What authorization would make of a URL now, and every finding. */
+export interface CimdValidation {
+  verdict: 'accepted' | 'refused' | 'unavailable';
+  findings: CimdFinding[];
+}
+
 export interface ClientListData {
   clients: OAuthClient[];
 }
@@ -933,6 +956,19 @@ export const authServerClient = {
       method: 'DELETE',
       headers: { Authorization: `Bearer ${accessToken}` },
       skipContentType: true,
+    });
+  },
+
+  /**
+   * Validate the Client ID Metadata Document at `url` against the developer's
+   * realm (#604). The answer holds findings only: the auth-server never sends
+   * the document back.
+   */
+  validateCimd(accessToken: string, url: string): Promise<Result<CimdValidation>> {
+    return apiRequest<CimdValidation>(`${DEVELOPER_API}/cimd/validate`, {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${accessToken}` },
+      body: JSON.stringify({ url }),
     });
   },
 

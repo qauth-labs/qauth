@@ -39,6 +39,10 @@ function AuthedLayout() {
               <Link to="/consents" className="text-body hover:text-foreground text-sm">
                 Authorized apps
               </Link>
+              {/* #604: what a realm makes of a client's metadata document. */}
+              <Link to="/cimd" className="text-body hover:text-foreground text-sm">
+                Validate CIMD
+              </Link>
             </nav>
           </div>
           <div className="flex min-w-0 items-center gap-4">
