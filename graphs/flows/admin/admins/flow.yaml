@@ -183,16 +183,16 @@ states:
       not offered. On the operator realm, where it applies: this realm, another realm or every realm; a custom role
       applies only to its own realm, and account-closer never to every realm. A realm-local admin's grant applies to
       their own realm. Adding an admin also asks how long the enrolment link lives, 1 to 1440 minutes, 60 by default.
-    source: apps/admin-console/src/components/administration.tsx:350
+    source: apps/admin-console/src/components/administration.tsx:353
     on:
       REVIEW:
         target: reviewing
         say: 'the admin presses Review the change'
-        source: apps/admin-console/src/components/administration.tsx:434
+        source: apps/admin-console/src/components/administration.tsx:437
       CANCEL:
         target: listing
         say: 'the admin presses Cancel: nothing is sent'
-        source: apps/admin-console/src/components/administration.tsx:437
+        source: apps/admin-console/src/components/administration.tsx:440
 
   reviewing:
     title: Review the change before saving it

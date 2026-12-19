@@ -336,7 +336,9 @@ The realm file screens (#707, ADR-020 fork G, ADR-019 Decision 11, ADR-018 §5) 
 - A promotion (`?source=sandbox`) is planned on the server as the page loads. Each value that
   describes the sandbox's environment (the environment ceiling, a client's environment, an `http`
   or loopback redirect URI) is withheld until the admin selects it in the page's `GET` form, one by
-  one; the live realm keeps its own meanwhile.
+  one; the live realm keeps its own meanwhile. The selection and the prune are taken only from the
+  page's own form (`Sec-Fetch-Site: same-origin`): a link of another page, or an address pasted,
+  opens the promotion with nothing selected and no prune, and says the link asked for them.
 - The approvals inbox marks a request a service account filed, such as an import from CI: a
   person's approval runs it.
 

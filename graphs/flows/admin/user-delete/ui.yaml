@@ -50,7 +50,7 @@ nodes:
     role: heading
     text: { key: UserDelete.heading, params: { person: person } }
     in: [accountShown, confirming, reviewing, steppingUp, notMade, accountMoved]
-    source: apps/admin-console/src/components/administration.tsx:470
+    source: apps/admin-console/src/components/administration.tsx:473
   serviceAccountNotice:
     type: status
     component: Status

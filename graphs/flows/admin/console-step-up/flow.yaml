@@ -259,50 +259,50 @@ states:
     description: >-
       Only the console's own pages may post here, with JSON of 64 KiB at most and the check value of the session
       they are signed in with. A body that is not a JSON object is refused before its check value is read.
-    source: apps/admin-console/src/server/handler.ts:393
+    source: apps/admin-console/src/server/handler.ts:394
     always:
       - guard: notSetUp
         target: not_found.not_set_up
         say: 'the console has no sign-in settings'
-        source: apps/admin-console/src/server/handler.ts:405
+        source: apps/admin-console/src/server/handler.ts:406
       - guard: foreignOrigin
         target: forbidden.foreign_origin
         say: "the post is not from the console's own pages"
-        source: apps/admin-console/src/server/handler.ts:406
+        source: apps/admin-console/src/server/handler.ts:407
       - guard: notJson
         target: unsupported_media_type.not_json
         say: 'the post is not JSON'
-        source: apps/admin-console/src/server/handler.ts:409
+        source: apps/admin-console/src/server/handler.ts:410
       - guard: declaredTooLarge
         target: payload_too_large.declared
         say: 'it declares a body larger than 64 KiB'
-        source: apps/admin-console/src/server/handler.ts:412
+        source: apps/admin-console/src/server/handler.ts:413
       - guard: noSession
         target: signed_out.no_session
         say: 'the browser is not signed in'
-        source: apps/admin-console/src/server/handler.ts:416
+        source: apps/admin-console/src/server/handler.ts:417
       - guard: readTooLarge
         target: payload_too_large.read
         say: 'the body read is larger than 64 KiB'
-        source: apps/admin-console/src/server/handler.ts:418
+        source: apps/admin-console/src/server/handler.ts:419
       - guard: notObject
         target: bad_request.input
         say: 'the body is not a JSON object'
-        source: apps/admin-console/src/server/handler.ts:427
+        source: apps/admin-console/src/server/handler.ts:428
       - guard: wrongCsrf
         target: forbidden.csrf
         say: "the body's check value is not the session's"
-        source: apps/admin-console/src/server/handler.ts:431
+        source: apps/admin-console/src/server/handler.ts:432
       - guard: badInput
         target: bad_request.input
         say: >-
           the body is neither a start, a continue nor a preview of an operation the function previews: nothing is
           sent
-        source: apps/admin-console/src/server/handler.ts:440
+        source: apps/admin-console/src/server/handler.ts:441
       - guard: isPreview
         target: checkingPreview
         say: 'a preview'
-        source: apps/admin-console/src/server/handler.ts:444
+        source: apps/admin-console/src/server/handler.ts:445
       - guard: isStart
         target: checkingOperation
         say: 'a start'
@@ -420,7 +420,7 @@ states:
       FAIL.unanswered:
         target: refused.unavailable
         say: 'the admin API cannot be reached, or answers what its document does not declare: logged, and answered 502'
-        source: apps/admin-console/src/server/handler.ts:468
+        source: apps/admin-console/src/server/handler.ts:469
 
   filingApproval:
     title: File the approval of exactly this request
@@ -449,7 +449,7 @@ states:
       FAIL.unanswered:
         target: refused.unavailable
         say: 'the admin API cannot be reached, or answers what its document does not declare: logged, and answered 502'
-        source: apps/admin-console/src/server/handler.ts:468
+        source: apps/admin-console/src/server/handler.ts:469
 
   awaitingDecision:
     title: Answer that the operation waits for its approval
@@ -525,7 +525,7 @@ states:
       FAIL.unanswered:
         target: refused.unavailable
         say: 'the admin API cannot be reached: logged, and answered 502'
-        source: apps/admin-console/src/server/handler.ts:468
+        source: apps/admin-console/src/server/handler.ts:469
 
   retrying:
     title: Send the same request again, with the approval
@@ -560,7 +560,7 @@ states:
       FAIL.unanswered:
         target: refused.unavailable
         say: 'the admin API cannot be reached: logged, and answered 502'
-        source: apps/admin-console/src/server/handler.ts:468
+        source: apps/admin-console/src/server/handler.ts:469
 
   # The answers once the post passed the route's checks: 200 JSON, by kind.
 
@@ -695,7 +695,7 @@ states:
     type: final
     title: Answer that the admin API could not be reached or read
     description: 'The cause goes to the log by its name, with the request trace id.'
-    source: apps/admin-console/src/server/handler.ts:468
+    source: apps/admin-console/src/server/handler.ts:469
     response:
       status: 200
       headers:
@@ -754,7 +754,7 @@ states:
   signed_out.no_session:
     type: final
     title: Refuse a post from a browser that is not signed in
-    source: apps/admin-console/src/server/handler.ts:416
+    source: apps/admin-console/src/server/handler.ts:417
     response:
       status: 401
       headers:
@@ -766,7 +766,7 @@ states:
   not_found.not_set_up:
     type: final
     title: Answer the step-up function as missing while the console has no sign-in settings
-    source: apps/admin-console/src/server/handler.ts:405
+    source: apps/admin-console/src/server/handler.ts:406
     response:
       status: 404
       headers:
@@ -780,7 +780,7 @@ states:
   forbidden.foreign_origin:
     type: final
     title: Refuse a post that is not from the console's own pages
-    source: apps/admin-console/src/server/handler.ts:407
+    source: apps/admin-console/src/server/handler.ts:408
     response:
       status: 403
       headers:
@@ -794,7 +794,7 @@ states:
   forbidden.csrf:
     type: final
     title: Refuse a post without the session's check value
-    source: apps/admin-console/src/server/handler.ts:432
+    source: apps/admin-console/src/server/handler.ts:433
     response:
       status: 403
       headers:
@@ -808,7 +808,7 @@ states:
   unsupported_media_type.not_json:
     type: final
     title: Refuse a post that is not JSON
-    source: apps/admin-console/src/server/handler.ts:410
+    source: apps/admin-console/src/server/handler.ts:411
     response:
       status: 415
       headers:
@@ -822,7 +822,7 @@ states:
   payload_too_large.declared:
     type: final
     title: Refuse a post that declares more than 64 KiB
-    source: apps/admin-console/src/server/handler.ts:413
+    source: apps/admin-console/src/server/handler.ts:414
     response:
       status: 413
       headers:
@@ -836,7 +836,7 @@ states:
   payload_too_large.read:
     type: final
     title: Refuse a post whose body runs past 64 KiB
-    source: apps/admin-console/src/server/handler.ts:419
+    source: apps/admin-console/src/server/handler.ts:420
     response:
       status: 413
       headers:
@@ -850,7 +850,7 @@ states:
   bad_request.input:
     type: final
     title: Refuse a body that is no JSON object, or neither a start, a continue nor a preview the function takes
-    source: apps/admin-console/src/server/handler.ts:455
+    source: apps/admin-console/src/server/handler.ts:456
     response:
       status: 400
       headers:
@@ -871,7 +871,7 @@ assertions:
       state in ['sendingPreview', 'sendingOperation', 'filingApproval', 'waitingForDecision', 'retrying'] and (origin ==
       'foreign' or csrf == 'wrong' or session != 'live' or contentType != 'json')
     say: "The admin API is called only for a JSON post from the console's own pages, with the session's check value"
-    source: apps/admin-console/src/server/handler.ts:431
+    source: apps/admin-console/src/server/handler.ts:432
   - id: a-write-files-no-approval
     never: "state == 'filingApproval' and operation == 'write'"
     say: 'A write of the users screens files no approval: it runs, or is refused, at once'

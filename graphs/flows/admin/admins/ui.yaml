@@ -92,7 +92,7 @@ nodes:
       - deleted
       - admins_page.refused
       - admins_page.failed
-    source: apps/admin-console/src/components/administration.tsx:470
+    source: apps/admin-console/src/components/administration.tsx:473
   body:
     type: text
     component: Text
@@ -138,7 +138,7 @@ nodes:
     text:
       oneOf: [Admins.added, Admins.granted, Admins.removed, Admins.removedLast, Admins.deleted]
     in: [added, granted, removed, removedLast, deleted]
-    source: apps/admin-console/src/components/administration.tsx:453
+    source: apps/admin-console/src/components/administration.tsx:456
   # A CopyField: the link as code, with a copy button where the browser allows it.
   enrolmentLink:
     type: text
@@ -232,7 +232,7 @@ nodes:
     text: { key: Admins.role }
     value: { literal: viewer }
     in: [choosingGrant]
-    source: apps/admin-console/src/components/administration.tsx:416
+    source: apps/admin-console/src/components/administration.tsx:419
   # Only on the operator realm: a realm-local admin's grant applies to their own realm.
   targetSelect:
     type: field
@@ -242,7 +242,7 @@ nodes:
     value: { key: Admins.thisRealm, params: { realm: realm } }
     when: "pageRealm == 'operator'"
     in: [choosingGrant]
-    source: apps/admin-console/src/components/administration.tsx:425
+    source: apps/admin-console/src/components/administration.tsx:428
   reviewButton:
     type: action
     component: Button
@@ -252,7 +252,7 @@ nodes:
     text: { key: Admins.review }
     emits: REVIEW
     in: [choosingGrant]
-    source: apps/admin-console/src/components/administration.tsx:434
+    source: apps/admin-console/src/components/administration.tsx:437
   formCancel:
     type: action
     component: Button
@@ -262,7 +262,7 @@ nodes:
     text: { key: Admins.cancel }
     emits: CANCEL
     in: [choosingGrant]
-    source: apps/admin-console/src/components/administration.tsx:437
+    source: apps/admin-console/src/components/administration.tsx:440
 
   # The review: the change's diff, then the step-up (flows/admin/settings-change/ui.yaml).
   reviewHeading:
