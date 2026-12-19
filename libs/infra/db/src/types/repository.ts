@@ -2949,7 +2949,25 @@ export interface EventReadFilters {
   clientId?: string;
   /** Only events whose `time` is at or after this, in epoch milliseconds. */
   fromTime?: number;
+  /** Only events whose `time` is before this, in epoch milliseconds (#706). */
+  toTime?: number;
+  /** Only events whose actor is this (`actor.id`): a user id, a `client_id` or an operating-system user (#706). */
+  actorId?: string;
+  /**
+   * Only events whose request came from this IP address (`request.ip`),
+   * compared as addresses, so two spellings of one IPv6 address match (#706).
+   * It must be an IPv4 or IPv6 address: Postgres refuses any other text.
+   */
+  requestIp?: string;
+  /**
+   * Only admin events about this target (#706): the `data.target.id` of an
+   * admin change, or the `subject.id` of an admin event that names a subject.
+   */
+  targetId?: string;
 }
+
+/** The time of the oldest event a realm keeps, per category, in epoch milliseconds; `null` when it keeps none. */
+export type OldestEventsKept = Readonly<Record<EventCategory, number | null>>;
 
 /** One read of a realm's stream. */
 export interface EventPage {
@@ -3291,9 +3309,10 @@ export interface EventsRepository {
    * than read past.
    *
    * The rows come through `events_read_page` and `events_read_window_end`
-   * (migration 0084), so a role that holds no `SELECT` on `events`, such as
-   * `admin`, may read them; it needs `EXECUTE` on both and `SELECT` on
-   * `event_retention_marks`.
+   * (migration 0084; the `events_read_page` of migration 0115, which takes
+   * the filters by actor, address, target and end time, #706), so a role
+   * that holds no `SELECT` on `events`, such as `admin`, may read them; it
+   * needs `EXECUTE` on both and `SELECT` on `event_retention_marks`.
    *
    * A read scans at most `EVENT_STREAM_WINDOW` (5000) rows after its start,
    * whatever its filters match. A filtered page shorter than its limit, of a
@@ -3321,7 +3340,7 @@ export interface EventsRepository {
    * @throws {EventPositionError} on a position that does not parse or belongs
    *   to another realm
    * @throws {TypeError} on a realm id that is not a UUID, a limit out of
-   *   range, or a `fromTime` that is not epoch milliseconds
+   *   range, or a `fromTime` or `toTime` that is not epoch milliseconds
    */
   readStream(
     realmId: string,
@@ -3340,4 +3359,15 @@ export interface EventsRepository {
    * event, so it takes no realm.
    */
   oldestUnreadEventAge(): Promise<number>;
+
+  /**
+   * The time of the oldest event the realm still keeps, per category (#706):
+   * how far back a read from `earliest` reaches, after retention (#536). Read
+   * through `events_oldest_kept` (migration 0115), so `admin`, which holds no
+   * `SELECT` on `events`, may call it; it needs `EXECUTE` on it.
+   *
+   * @param client - the database or transaction to read on; the root database when omitted
+   * @throws {TypeError} on a realm id that is not a UUID
+   */
+  oldestKept(realmId: string, client?: DbClient): Promise<OldestEventsKept>;
 }

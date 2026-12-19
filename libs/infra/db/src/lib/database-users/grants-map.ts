@@ -27,7 +27,9 @@ import { DATABASE_ROLES, type DatabaseRole } from './roles';
  *   0055 and 0084, never by SELECT on the table: it holds every realm's
  *   request IPs, user agents and admin diffs (`eventsWriterGrantStatements`).
  *   The event API (#539), on `admin`, reads pages through `events_read_page`
- *   and `events_read_window_end` (0084). They take any realm, as the admin
+ *   and `events_read_window_end` (0084), with the event viewers' filters
+ *   through 0115's `events_read_page`, and the oldest event each category
+ *   keeps through `events_oldest_kept` (#706). They take any realm, as the admin
  *   listener serves an operator's grants on every realm: the admin pipeline
  *   decides which realm a caller reads, not the database. What they bound is
  *   the read itself: committed rows below the caller's own horizon, at most
@@ -446,6 +448,12 @@ export const FUNCTION_GRANTS: FunctionGrants = Object.freeze({
   // realm the admin pipeline authorized.
   '"events_read_page"(uuid, xid8, bigint, integer, text[], text, text, text, bigint)': ['admin'],
   '"events_read_window_end"(uuid, xid8, bigint)': ['admin'],
+  // The same read with the event viewers' filters (actor, request address,
+  // target, end time), and the oldest event each category keeps (migration
+  // 0115, #706): the event API on `admin`, as above.
+  '"events_read_page"(uuid, xid8, bigint, integer, text[], text, text, text, bigint, text, text, text, bigint)':
+    ['admin'],
+  '"events_oldest_kept"(uuid)': ['admin'],
   // An operator's verification of an account (`users.verify`, migration
   // 0070, #1052): what the account's credentials prove, read without their
   // secrets, and the write of the verification's two columns alone.
