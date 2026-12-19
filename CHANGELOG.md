@@ -289,6 +289,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   values of; removing a field deletes no value, and a field added again
   under the same name shows them. An account's page edits the fields an
   admin edits. The realm file carries the schema.
+- **Each realm's scope catalog, with consent texts** ([#702], ADR-020 §3,
+  ADR-019 Decision 7). A realm holds its scopes in a catalog (migration
+  0114): each scope's value, its consent text by locale (English always
+  among them, and shown when the user's locales hold none of the others),
+  whether it is sensitive, and the clients it is open to. Every realm holds
+  the system scopes, `openid`, `profile`, `email`, `offline_access` and the
+  `agent:*` scopes, which keep their meaning and are never removed; only
+  their text changes. The catalog narrows a client's own `scopes` list and
+  never widens it: at `/oauth/authorize`, the device grant and every grant
+  of the token endpoint, a client gets a scope of the catalog only when the
+  catalog opens it to the client. Discovery's `scopes_supported`, the consent
+  page and the Interaction API's consent step read the catalog, so a seeded
+  catalog advertises and shows what QAuth did before. Under
+  `/admin/v1-rc.0/realms/{realmId}/scopes`, `scopes.*` lists, adds, changes
+  and removes scopes; every change is a security operation with the effect
+  `token-content` (`scopes.security`, an approval), a `qauth:` scope, one of
+  QAuth's own and a parameterized one are refused. The realm file holds the
+  catalog as its `scopes` section, which the import diffs by scope and the
+  export writes. The admin console lists the catalog and edits a scope's
+  texts, flag and clients.
 
 ### Security
 
@@ -8665,6 +8685,7 @@ It adds migrations 0068 and 0069.
 [#695]: https://github.com/qauth-labs/qauth/issues/695
 [#696]: https://github.com/qauth-labs/qauth/issues/696
 [#700]: https://github.com/qauth-labs/qauth/issues/700
+[#702]: https://github.com/qauth-labs/qauth/issues/702
 [#703]: https://github.com/qauth-labs/qauth/issues/703
 [#708]: https://github.com/qauth-labs/qauth/issues/708
 [#709]: https://github.com/qauth-labs/qauth/issues/709
