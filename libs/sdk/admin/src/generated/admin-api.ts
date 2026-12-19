@@ -102,6 +102,11 @@ import type {
   AdminRolePage,
   AdminRolePatchInput,
   AdminSandboxRealmCreateRequestInput,
+  AdminScope,
+  AdminScopeCreateRequestInput,
+  AdminScopeDeleteRequestInput,
+  AdminScopePage,
+  AdminScopePatchInput,
   AdminServerInfo,
   AdminServiceAccount,
   AdminServiceAccountCreateRequestInput,
@@ -1370,6 +1375,50 @@ export interface AdminOperations {
       path: { realmId: string; resourceServerId: string };
       body: AdminResourceServerPatchInput;
     };
+    data: AdminChangePreview;
+    security: false;
+  };
+  /** List the scopes of a realm’s catalog */
+  'scopes.list': {
+    request: { path: { realmId: string }; query?: { limit?: number; cursor?: string } };
+    data: AdminScopePage;
+    security: false;
+  };
+  /** Add a scope to the catalog */
+  'scopes.create': {
+    request: { path: { realmId: string }; body: AdminScopeCreateRequestInput };
+    data: AdminScope;
+    security: true;
+  };
+  /** Read a scope of the catalog */
+  'scopes.get': {
+    request: { path: { realmId: string; scopeId: string } };
+    data: AdminScope;
+    security: false;
+  };
+  /** Change a scope of the catalog */
+  'scopes.update': {
+    request: {
+      path: { realmId: string; scopeId: string };
+      headers: { 'if-match': string };
+      body: AdminScopePatchInput;
+    };
+    data: AdminScope;
+    security: true;
+  };
+  /** Remove a scope from the catalog */
+  'scopes.delete': {
+    request: {
+      path: { realmId: string; scopeId: string };
+      headers: { 'if-match': string };
+      body?: AdminScopeDeleteRequestInput;
+    };
+    data: undefined;
+    security: true;
+  };
+  /** Preview a change of a scope of the catalog */
+  'scopes.preview': {
+    request: { path: { realmId: string; scopeId: string }; body: AdminScopePatchInput };
     data: AdminChangePreview;
     security: false;
   };
@@ -3239,6 +3288,110 @@ export const OPERATIONS = {
     success: [200],
     empty: [],
   },
+  'scopes.list': {
+    method: 'GET',
+    path: '/admin/v1-rc.0/realms/{realmId}/scopes',
+    pathParameters: ['realmId'],
+    pathPatterns: {
+      realmId:
+        '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$',
+    },
+    query: ['limit', 'cursor'],
+    headers: [],
+    bodyMediaType: undefined,
+    security: false,
+    deprecated: false,
+    success: [200],
+    empty: [],
+  },
+  'scopes.create': {
+    method: 'POST',
+    path: '/admin/v1-rc.0/realms/{realmId}/scopes',
+    pathParameters: ['realmId'],
+    pathPatterns: {
+      realmId:
+        '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$',
+    },
+    query: [],
+    headers: [],
+    bodyMediaType: 'application/json',
+    security: true,
+    deprecated: false,
+    success: [201],
+    empty: [],
+  },
+  'scopes.get': {
+    method: 'GET',
+    path: '/admin/v1-rc.0/realms/{realmId}/scopes/{scopeId}',
+    pathParameters: ['realmId', 'scopeId'],
+    pathPatterns: {
+      realmId:
+        '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$',
+      scopeId:
+        '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$',
+    },
+    query: [],
+    headers: [],
+    bodyMediaType: undefined,
+    security: false,
+    deprecated: false,
+    success: [200],
+    empty: [],
+  },
+  'scopes.update': {
+    method: 'PATCH',
+    path: '/admin/v1-rc.0/realms/{realmId}/scopes/{scopeId}',
+    pathParameters: ['realmId', 'scopeId'],
+    pathPatterns: {
+      realmId:
+        '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$',
+      scopeId:
+        '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$',
+    },
+    query: [],
+    headers: ['if-match'],
+    bodyMediaType: 'application/merge-patch+json',
+    security: true,
+    deprecated: false,
+    success: [200],
+    empty: [],
+  },
+  'scopes.delete': {
+    method: 'DELETE',
+    path: '/admin/v1-rc.0/realms/{realmId}/scopes/{scopeId}',
+    pathParameters: ['realmId', 'scopeId'],
+    pathPatterns: {
+      realmId:
+        '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$',
+      scopeId:
+        '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$',
+    },
+    query: [],
+    headers: ['if-match'],
+    bodyMediaType: 'application/json',
+    security: true,
+    deprecated: false,
+    success: [204],
+    empty: [204],
+  },
+  'scopes.preview': {
+    method: 'POST',
+    path: '/admin/v1-rc.0/realms/{realmId}/scopes/{scopeId}/preview',
+    pathParameters: ['realmId', 'scopeId'],
+    pathPatterns: {
+      realmId:
+        '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$',
+      scopeId:
+        '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$',
+    },
+    query: [],
+    headers: [],
+    bodyMediaType: 'application/merge-patch+json',
+    security: false,
+    deprecated: false,
+    success: [200],
+    empty: [],
+  },
   'roles.list': {
     method: 'GET',
     path: '/admin/v1-rc.0/realms/{realmId}/roles',
@@ -4803,6 +4956,44 @@ export function operationFunctions(call: OperationCaller) {
        */
       preview: (request: AdminOperations['resourceServers.preview']['request'], init?: CallInit) =>
         call('resourceServers.preview', request, init),
+    },
+    scopes: {
+      /**
+       * List the scopes of a realm’s catalog: `scopes.list`.
+       */
+      list: (request: AdminOperations['scopes.list']['request'], init?: CallInit) =>
+        call('scopes.list', request, init),
+      /**
+       * Add a scope to the catalog: `scopes.create`.
+       *
+       * A security operation: when the API answers that it waits for a human approval, the call resolves to a `pendingApproval` result.
+       */
+      create: (request: AdminOperations['scopes.create']['request'], init?: SecurityCallInit) =>
+        call('scopes.create', request, init),
+      /**
+       * Read a scope of the catalog: `scopes.get`.
+       */
+      get: (request: AdminOperations['scopes.get']['request'], init?: CallInit) =>
+        call('scopes.get', request, init),
+      /**
+       * Change a scope of the catalog: `scopes.update`.
+       *
+       * A security operation: when the API answers that it waits for a human approval, the call resolves to a `pendingApproval` result.
+       */
+      update: (request: AdminOperations['scopes.update']['request'], init?: SecurityCallInit) =>
+        call('scopes.update', request, init),
+      /**
+       * Remove a scope from the catalog: `scopes.delete`.
+       *
+       * A security operation: when the API answers that it waits for a human approval, the call resolves to a `pendingApproval` result.
+       */
+      delete: (request: AdminOperations['scopes.delete']['request'], init?: SecurityCallInit) =>
+        call('scopes.delete', request, init),
+      /**
+       * Preview a change of a scope of the catalog: `scopes.preview`.
+       */
+      preview: (request: AdminOperations['scopes.preview']['request'], init?: CallInit) =>
+        call('scopes.preview', request, init),
     },
     roles: {
       /**
