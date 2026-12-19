@@ -105,6 +105,17 @@ describe('the user events page', () => {
     expect(elsewhere).toContain(escaped(en.t('admin.events.detail.missing')));
   });
 
+  it('shows in the drawer all the event recorded, the members the page does not show included', async () => {
+    const { page } = await signedIn();
+    const opened = await page(`/user-events?event=${GRACE_TOKENS_EVENT_ID}`);
+    expect(opened).toContain(`data-event-drawer="${GRACE_TOKENS_EVENT_ID}"`);
+    // The agent that acted for the user through the client, which no field of the drawer names.
+    expect(opened).toContain('&quot;delegationChain&quot;: [');
+    expect(opened).toContain('&quot;research-agent&quot;');
+    expect(opened).toContain(`&quot;id&quot;: &quot;${GRACE_TOKENS_EVENT_ID}&quot;`);
+    expect(opened).toContain('&quot;grantType&quot;: &quot;authorization_code&quot;');
+  });
+
   it('narrows by IP address, in any spelling, and by type', async () => {
     const { page } = await signedIn();
     expect(listed(await page('/user-events?ip=2001%3ADB8%3A0%3A%3A5'))).toEqual([
@@ -344,7 +355,8 @@ describe('what the event viewers load', () => {
       actor: 'an-admin',
       target: 'docs-app',
     });
-    // An id pasted in upper case reads as events record it; a client id keeps its case.
+    // A user's id pasted in upper case reads as events record it; a client id keeps its case,
+    // and so do the actor and the target, which may name a client.
     const id = 'E1000000-0000-4000-8000-00000000000A';
     expect(eventQueryOf('user', { user: id, client: 'Notes-App' })).toEqual({
       category: 'user',
@@ -353,8 +365,8 @@ describe('what the event viewers load', () => {
     });
     expect(eventQueryOf('admin', { actor: id, target: id })).toEqual({
       category: 'admin',
-      actor: id.toLowerCase(),
-      target: id.toLowerCase(),
+      actor: id,
+      target: id,
     });
   });
 

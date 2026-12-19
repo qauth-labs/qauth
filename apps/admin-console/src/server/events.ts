@@ -133,8 +133,12 @@ export interface ShownEvent {
   readonly diff: readonly ShownChange[] | null;
   /** The approvals an admin change ran on; `null` for an event that records none. */
   readonly approvals: readonly ShownApproval[] | null;
-  /** The event's `data` as indented JSON, as the admin API answered it. */
-  readonly data: string;
+  /**
+   * The whole event as indented JSON, as the admin API answered it: every
+   * member the page shows and those it does not, such as the actor's
+   * delegation chain.
+   */
+  readonly recorded: string;
 }
 
 /** How long the realm keeps one category of its events, and how far back they reach. */
@@ -287,18 +291,22 @@ function dayAfter(day: string): string {
   return date.toISOString();
 }
 
-/** An id as events record it: a UUID in lower case, as an admin may paste one in upper case. */
-const idOf = (value: string) => (UUID_PATTERN.test(value) ? value.toLowerCase() : value);
+/**
+ * A user's id as events record it: an account's UUID in lower case, as an
+ * admin may paste one in upper case. The actor and the target may name a
+ * client, whose id keeps its case, so they are sent as typed.
+ */
+const userIdOf = (value: string) => (UUID_PATTERN.test(value) ? value.toLowerCase() : value);
 
 /** The query `events.list` takes for a viewer's valid `filters`. */
 export function eventQueryOf(category: EventCategory, filters: EventFilters): EventFilterQuery {
   return {
     category,
-    ...(filters.user === undefined ? {} : { subject: idOf(filters.user) }),
+    ...(filters.user === undefined ? {} : { subject: userIdOf(filters.user) }),
     ...(filters.client === undefined ? {} : { client: filters.client }),
     ...(filters.ip === undefined ? {} : { ip: filters.ip }),
-    ...(filters.actor === undefined ? {} : { actor: idOf(filters.actor) }),
-    ...(filters.target === undefined ? {} : { target: idOf(filters.target) }),
+    ...(filters.actor === undefined ? {} : { actor: filters.actor }),
+    ...(filters.target === undefined ? {} : { target: filters.target }),
     ...(filters.type === undefined ? {} : { type: [filters.type] }),
     ...(filters.from === undefined ? {} : { from: startOf(filters.from) }),
     ...(filters.to === undefined ? {} : { to: dayAfter(filters.to) }),
@@ -437,7 +445,7 @@ export function shownEventOf(event: AdminSchemas.AdminEvent): ShownEvent | null 
     target: category === 'admin' ? (changeTarget ?? subject) : null,
     diff: diffOf(data),
     approvals: approvalsOf(data, actor),
-    data: JSON.stringify(event['data'] ?? {}, null, 2),
+    recorded: JSON.stringify(event, null, 2),
   };
 }
 

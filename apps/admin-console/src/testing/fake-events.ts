@@ -186,7 +186,8 @@ function operatorEvents(realm: string, options: FakeEventsOptions): FakeEvent[] 
       time: '2026-12-01T08:00:05.000Z',
       realm,
       category: 'user',
-      actor: { type: 'client', id: 'docs-app' },
+      // An agent acting for Grace through docs-app (RFC 8693): the drawer's JSON shows its chain.
+      actor: { type: 'client', id: 'docs-app', delegationChain: ['research-agent'] },
       subject: grace,
       client: docs,
       request: fromIpv4,

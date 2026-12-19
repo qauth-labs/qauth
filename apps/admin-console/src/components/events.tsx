@@ -775,7 +775,7 @@ function EventDrawer({
               {t('admin.events.detail.data')}
             </summary>
             <pre className="mt-3 overflow-x-auto font-mono text-xs break-all whitespace-pre-wrap">
-              {event.data}
+              {event.recorded}
             </pre>
           </details>
         </>

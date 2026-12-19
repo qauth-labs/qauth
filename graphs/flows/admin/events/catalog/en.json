@@ -7,7 +7,7 @@
   "Events.refused": "Your admin role does not let you read this realm's events.",
   "Events.failed": "The admin API could not answer.",
   "Events.failedWithTrace": "The admin API could not answer. If it keeps failing, give support the trace ID {traceId}.",
-  "Events.retentionUser": "This realm keeps its user events for {days, plural, one {# day} other {# days}}.",
+  "Events.retentionUser": "This realm keeps its user events for {days, plural, one {# day} other {# days}}, and longer while a delivery destination has not taken them.",
   "Events.retentionAdmin": "This realm keeps its admin events for {days, plural, one {# day} other {# days}}.",
   "Events.retentionOldest": "The oldest it holds is from {time} (UTC).",
   "Events.retentionNone": "It holds none yet.",

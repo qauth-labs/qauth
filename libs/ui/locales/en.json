@@ -2076,8 +2076,8 @@
     "description": "Shown when the admin API refuses to show the realm's events to the signed-in admin."
   },
   "admin.events.retention.user": {
-    "message": "This realm keeps its user events for {days, plural, one {# day} other {# days}}.",
-    "description": "How long the realm keeps its user events before they are deleted. {days} is a number of days."
+    "message": "This realm keeps its user events for {days, plural, one {# day} other {# days}}, and longer while a delivery destination has not taken them.",
+    "description": "How long the realm keeps its user events before they are deleted: the retention deletes none a delivery destination has not taken yet. {days} is a number of days."
   },
   "admin.events.retention.admin": {
     "message": "This realm keeps its admin events for {days, plural, one {# day} other {# days}}.",
