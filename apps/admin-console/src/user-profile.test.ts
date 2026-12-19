@@ -105,7 +105,9 @@ describe('the user profile page', () => {
   it('shows the realm’s fields under its own navigation entry, none at the realm’s defaults', async () => {
     const { page } = await signedIn();
     const html = await page('/settings/user-profile');
-    expect(html).toContain(`<title>${escaped(en.t('admin.user-profile.title'))} · Admin console</title>`);
+    expect(html).toContain(
+      `<title>${escaped(en.t('admin.user-profile.title'))} · Admin console</title>`
+    );
     expect(html).toContain('data-setting="userProfile.fields"');
     expect(html).toContain(escaped(en.t('admin.user-profile.none')));
   });
