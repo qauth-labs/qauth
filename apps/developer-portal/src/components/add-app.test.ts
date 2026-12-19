@@ -109,5 +109,7 @@ describe('the add-app wizard on the developer portal', () => {
   it('links to the client list, the full form and a client by its id', () => {
     expect(PORTAL_WIZARD_LINKS.advanced).toBe('/clients/new?form=advanced');
     expect(PORTAL_WIZARD_LINKS.client('a/b')).toBe('/clients/a%2Fb');
+    // #605: the MCP server's answer leads to the resource server registration.
+    expect(PORTAL_WIZARD_LINKS.resourceServer).toBe('/resource-servers/new');
   });
 });

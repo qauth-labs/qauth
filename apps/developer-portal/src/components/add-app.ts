@@ -66,4 +66,6 @@ export const PORTAL_WIZARD_LINKS = Object.freeze({
   clients: '/clients',
   advanced: '/clients/new?form=advanced',
   client: (id: string) => `/clients/${encodeURIComponent(id)}`,
+  // #605: an MCP server is registered as a resource server, not a client.
+  resourceServer: '/resource-servers/new',
 });

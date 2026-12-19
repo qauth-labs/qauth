@@ -975,6 +975,89 @@ describe('authServerClient CIMD validator (#604)', () => {
   });
 });
 
+describe('authServerClient resource servers (#605)', () => {
+  const wire = {
+    id: '0190b9f2-6a1e-7c3d-9a40-2b7d5e1f0b01',
+    resource: 'https://mcp.example.com/notes',
+    name: 'Notes',
+    scopes: [{ scope: 'notes:read', text: { en: 'Read your notes' }, sensitive: false }],
+    status: 'pending',
+    createdAt: '2025-06-15T15:06:40.000Z',
+    updatedAt: '2025-06-15T15:06:40.000Z',
+  };
+  const mapped = {
+    id: wire.id,
+    resource: wire.resource,
+    name: 'Notes',
+    scopes: [{ scope: 'notes:read', text: { en: 'Read your notes' }, sensitive: false }],
+    status: 'pending',
+    createdAt: 1750000000000,
+    updatedAt: 1750000000000,
+  };
+
+  it('lists the developer’s own, one page at a time, mapping the times', async () => {
+    mockFetches(
+      { status: 200, body: { items: [wire], nextCursor: 'page-2' } },
+      { status: 200, body: { items: [{ ...wire, name: null }], nextCursor: null } }
+    );
+    const result = await authServerClient.listResourceServers('at');
+    expect(result).toEqual({
+      ok: true,
+      data: { resourceServers: [mapped, { ...mapped, name: null }] },
+    });
+    expect(fetchCall()[0]).toBe(
+      'http://auth-server:3001/developer/v1-rc.0/resource-servers?limit=200'
+    );
+    expect(fetchCall(1)[0]).toBe(
+      'http://auth-server:3001/developer/v1-rc.0/resource-servers?limit=200&cursor=page-2'
+    );
+    expect(fetchCall()[1].headers).toMatchObject({ Authorization: 'Bearer at' });
+  });
+
+  it('reads one by its id, and answers another developer’s as not found', async () => {
+    mockFetches({ status: 200, body: wire });
+    await expect(authServerClient.getResourceServer('at', 'a/b')).resolves.toEqual({
+      ok: true,
+      data: mapped,
+    });
+    expect(fetchCall()[0]).toBe('http://auth-server:3001/developer/v1-rc.0/resource-servers/a%2Fb');
+
+    mockFetches({
+      status: 404,
+      body: { type: 'about:blank', title: 'Not Found', status: 404, code: 'not_found' },
+      headers: { 'content-type': 'application/problem+json' },
+    });
+    const missing = await authServerClient.getResourceServer('at', wire.id);
+    expect(missing.ok).toBe(false);
+    if (!missing.ok) expect(missing.error.code).toBe('NOT_FOUND');
+  });
+
+  it('registers one with what the form gives, and reads a duplicate as a conflict', async () => {
+    const input = {
+      resource: wire.resource,
+      name: 'Notes',
+      scopes: [{ scope: 'notes:read', text: { en: 'Read your notes' } }],
+    };
+    mockFetches({ status: 201, body: wire });
+    await expect(authServerClient.createResourceServer('at', input)).resolves.toEqual({
+      ok: true,
+      data: mapped,
+    });
+    expect(fetchCall()[0]).toBe('http://auth-server:3001/developer/v1-rc.0/resource-servers');
+    expect(fetchCall()[1].method).toBe('POST');
+    expect(JSON.parse(fetchCall()[1].body as string)).toEqual(input);
+
+    mockFetches({
+      status: 409,
+      body: { type: 'about:blank', title: 'Conflict', status: 409, code: 'already_exists' },
+      headers: { 'content-type': 'application/problem+json' },
+    });
+    const duplicate = await authServerClient.createResourceServer('at', input);
+    expect(duplicate.ok).toBe(false);
+    if (!duplicate.ok) expect(duplicate.error.code).toBe('CONFLICT');
+  });
+});
+
 describe('authServerClient API keys (#524)', () => {
   const wireKey = {
     id: 'key-1',

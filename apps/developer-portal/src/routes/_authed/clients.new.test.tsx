@@ -70,6 +70,13 @@ describe('NewClientPage', () => {
     expect(html).not.toContain('https://auth.example.com');
   });
 
+  it('leads an MCP server to the resource server registration (#605)', () => {
+    const html = renderAt({ type: 'mcp-server' });
+    expect(html).toContain('href="/resource-servers/new"');
+    expect(html).toContain('Register a resource server');
+    expect(html).not.toContain('You cannot register a resource server on this page yet');
+  });
+
   it('keeps the full form for a developer who knows what they want', () => {
     const html = renderAt({ form: 'advanced' });
     expect(html).toContain('New OAuth client');

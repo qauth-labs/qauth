@@ -24,6 +24,10 @@
  *   create (the add-app wizard's, #603) answers the client it asks for and
  *   stores nothing either. A CIMD validation (#604) answers by the URL's
  *   host: a document refused, one that cannot be read now, or one accepted.
+ *   Two resource servers of the developer's (#605), `notes` pending an
+ *   administrator's approval and `files` approved; a registration answers a
+ *   pending one and is kept for this run, answered by its id and never
+ *   listed, so the list every check reads stays the same.
  * - `127.0.0.1:4461`, the portal: `dist/apps/developer-portal/server/index.mjs`,
  *   which the command in `pages.json` builds first, with a client key made
  *   for this run alone. Its public URL is the front's. Before it starts, the
@@ -178,6 +182,77 @@ const CLIENTS = {
 } as const;
 
 type StubClient = (typeof CLIENTS)[keyof typeof CLIENTS];
+
+interface StubScope {
+  scope: string;
+  text: Record<string, string>;
+  sensitive: boolean;
+}
+
+/** A resource server of the developer's (#605), as the developer API shows it. */
+function resourceServer(
+  id: string,
+  resource: string,
+  name: string,
+  status: 'pending' | 'approved',
+  scopes: StubScope[]
+) {
+  return {
+    id,
+    resource,
+    name,
+    scopes,
+    status,
+    createdAt: '2026-12-15T09:00:00.000Z',
+    updatedAt: '2026-12-15T09:00:00.000Z',
+  };
+}
+
+type StubResourceServer = ReturnType<typeof resourceServer>;
+
+const RESOURCE_SERVERS: Readonly<Record<string, StubResourceServer>> = {
+  notes: resourceServer('notes', 'https://mcp.example.com/notes', 'Notes MCP server', 'pending', [
+    { scope: 'notes:read', text: { en: 'Read your notes' }, sensitive: false },
+    { scope: 'notes:write', text: { en: 'Change and delete your notes' }, sensitive: true },
+  ]),
+  files: resourceServer('files', 'https://files.example.com/api', 'Files API', 'approved', [
+    { scope: 'files:read', text: { en: 'Read your files' }, sensitive: false },
+  ]),
+};
+
+/**
+ * The resource servers registered in this run, by id: a check that registers
+ * one opens its page. They are never listed, so every check reads the same
+ * list, and at most {@link CREATED_RESOURCE_SERVERS_MAX} are kept.
+ */
+const createdResourceServers = new Map<string, StubResourceServer>();
+const CREATED_RESOURCE_SERVERS_MAX = 100;
+
+/** The developer API's answer to a registration (#605): pending, as a realm that asks for an approval answers. */
+function createdResourceServer(input: Record<string, unknown>): StubResourceServer {
+  const scopes = (Array.isArray(input['scopes']) ? input['scopes'] : []).flatMap(
+    (entry: unknown): StubScope[] => {
+      if (typeof entry !== 'object' || entry === null) return [];
+      const { scope, text, sensitive } = entry as Record<string, unknown>;
+      if (typeof scope !== 'string' || typeof text !== 'object' || text === null) return [];
+      return [
+        { scope, text: { ...(text as Record<string, string>) }, sensitive: sensitive === true },
+      ];
+    }
+  );
+  const id = `created-${createdResourceServers.size + 1}`;
+  const created = resourceServer(
+    id,
+    typeof input['resource'] === 'string' ? input['resource'] : '',
+    typeof input['name'] === 'string' ? input['name'] : '',
+    'pending',
+    scopes
+  );
+  if (createdResourceServers.size < CREATED_RESOURCE_SERVERS_MAX) {
+    createdResourceServers.set(id, created);
+  }
+  return created;
+}
 
 /**
  * The developer API's answers to a CIMD validation (#604), by the URL's host,
@@ -387,6 +462,28 @@ const api = createServer((request, response) => {
         response.destroy();
       });
     return;
+  }
+  if (path === `${DEVELOPER}/resource-servers` && request.method === 'GET') {
+    json(response, 200, page(Object.values(RESOURCE_SERVERS)));
+    return;
+  }
+  if (path === `${DEVELOPER}/resource-servers` && request.method === 'POST') {
+    body(request)
+      .then((input) => json(response, 201, createdResourceServer(input)))
+      .catch(() => {
+        response.destroy();
+      });
+    return;
+  }
+  if (path.startsWith(`${DEVELOPER}/resource-servers/`) && request.method === 'GET') {
+    const id = decodeURIComponent(path.slice(`${DEVELOPER}/resource-servers/`.length));
+    const stub = Object.hasOwn(RESOURCE_SERVERS, id)
+      ? RESOURCE_SERVERS[id]
+      : createdResourceServers.get(id);
+    if (stub !== undefined) {
+      json(response, 200, stub, { etag: '"ui-checks-1"' });
+      return;
+    }
   }
   if (path === `${DEVELOPER}/clients` && request.method === 'GET') {
     json(response, 200, page(Object.values(CLIENTS).map((stub) => stub.client)));

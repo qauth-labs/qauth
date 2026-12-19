@@ -26,7 +26,7 @@ function AuthedLayout() {
             <span className="font-display text-foreground text-xl whitespace-nowrap">
               QAuth Developer Portal
             </span>
-            <nav className="flex items-center gap-4">
+            <nav className="flex flex-wrap items-center gap-x-4 gap-y-1">
               <Link to="/clients" className="text-body hover:text-foreground text-sm">
                 Clients
               </Link>
@@ -42,6 +42,10 @@ function AuthedLayout() {
               {/* #604: what a realm makes of a client's metadata document. */}
               <Link to="/cimd" className="text-body hover:text-foreground text-sm">
                 Validate CIMD
+              </Link>
+              {/* #605: the MCP servers and APIs that take the realm's tokens. */}
+              <Link to="/resource-servers" className="text-body hover:text-foreground text-sm">
+                Resource servers
               </Link>
             </nav>
           </div>
