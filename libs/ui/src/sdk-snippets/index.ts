@@ -421,7 +421,10 @@ app.get('/notes', async (request, reply) => {
 export function machineTokenSnippet(values: SnippetValues = {}): AppSnippet {
   const v = filled(values);
   const method = values.authMethod ?? 'client_secret_basic';
-  const scope = literal((values.scopes ?? []).join(' ') || 'notes:read');
+  // The client's own scopes, or none asked: a scope it does not hold is invalid_scope.
+  const scopes = (values.scopes ?? []).join(' ');
+  // RFC 8414 §3.3: the metadata of another issuer is not used, and the secret never sent to it.
+  const issuerCheck = `if (metadata.issuer !== ISSUER) throw new Error('the discovery document names another issuer');`;
   if (method === 'private_key_jwt') {
     return {
       id: 'machine-token',
@@ -433,6 +436,7 @@ import { importJWK, SignJWT } from 'jose'; // npm install jose
 const ISSUER = ${v.issuer};
 const CLIENT_ID = ${v.clientId};
 const metadata = await (await fetch(\`\${ISSUER}/.well-known/openid-configuration\`)).json();
+${issuerCheck}
 // The private half of the key whose public half the client's key set holds.
 const key = JSON.parse(await readFile('client-key.jwk', 'utf8'));
 
@@ -442,15 +446,15 @@ const jwt = await new SignJWT({})
   .setProtectedHeader({ alg: key.alg, kid: key.kid })
   .setIssuer(CLIENT_ID)
   .setSubject(CLIENT_ID)
-  .setAudience(metadata.issuer)
+  .setAudience(ISSUER)
   .setJti(crypto.randomUUID())
   .setIssuedAt()
   .setExpirationTime('1m')
   .sign(await importJWK(key, key.alg));
 
 // Then a POST to metadata.token_endpoint with grant_type client_credentials,
-// scope ${scope} and the API's resource, the JWT in the two parameters the
-// guide's private_key_jwt section names.
+// ${scopes === '' ? '' : `scope ${literal(scopes)}, `}the API's resource, and the JWT in the two
+// parameters the guide's private_key_jwt section names.
 `,
     };
   }
@@ -473,6 +477,7 @@ const jwt = await new SignJWT({})
     code: `const ISSUER = ${v.issuer};
 const CLIENT_ID = ${v.clientId};
 const metadata = await (await fetch(\`\${ISSUER}/.well-known/openid-configuration\`)).json();
+${issuerCheck}
 
 const response = await fetch(metadata.token_endpoint, {
   method: 'POST',
@@ -480,8 +485,7 @@ const response = await fetch(metadata.token_endpoint, {
     'content-type': 'application/x-www-form-urlencoded',${authorization}
   },
   body: new URLSearchParams({
-    grant_type: 'client_credentials',
-    scope: ${scope},
+    grant_type: 'client_credentials',${scopes === '' ? '' : `\n    scope: ${literal(scopes)},`}
     resource: 'https://api.example.com', // the API the token is for${credentials}
   }),
 });

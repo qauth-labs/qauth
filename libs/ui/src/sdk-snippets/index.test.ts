@@ -118,8 +118,25 @@ describe('the add-app wizard’s snippets (#603)', () => {
       'client_secret: process.env.QAUTH_CLIENT_SECRET!'
     );
     const assertion = machineTokenSnippet({ authMethod: 'private_key_jwt' }).code;
-    expect(assertion).toContain('.setAudience(metadata.issuer)');
+    expect(assertion).toContain('.setAudience(ISSUER)');
     expect(assertion).not.toMatch(/client_secret|QAUTH_CLIENT_SECRET/);
+  });
+
+  it('give a machine client its own scopes, or none, and only the issuer’s own metadata', () => {
+    for (const authMethod of ['client_secret_basic', 'private_key_jwt'] as const) {
+      const unscoped = machineTokenSnippet({ authMethod }).code;
+      expect(unscoped, authMethod).not.toMatch(/scope|notes:read/);
+      // The secret, or the assertion, goes only where the issuer's own document says.
+      expect(unscoped, authMethod).toContain(
+        "if (metadata.issuer !== ISSUER) throw new Error('the discovery document names another issuer');"
+      );
+      expect(
+        machineTokenSnippet({ authMethod, scopes: ['notes:read', 'notes:write'] }).code
+      ).toContain("'notes:read notes:write'");
+    }
+    expect(machineTokenSnippet({ scopes: ['notes:read'] }).code).toContain(
+      "\n    scope: 'notes:read',\n"
+    );
   });
 
   it('spell none of the words the portal’s checks take for its sign-in code in a bundle', () => {
