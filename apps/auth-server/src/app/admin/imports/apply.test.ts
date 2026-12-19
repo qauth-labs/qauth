@@ -161,6 +161,8 @@ class FakeRealm {
       scopes: [],
       roles: [],
       groups: [],
+      resources: [],
+      unmanagedResources: new Map(),
       reservedClientId: () => undefined,
     };
   }

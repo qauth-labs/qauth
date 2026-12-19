@@ -16,7 +16,7 @@ line does both through the admin API
 shows a dry-run diff of every change, authorized change by change
 ([ADR-019](/reference/records/adr/019-deployment-topology-and-trust-boundaries/),
 Decision 11). The export, that dry run and applying an import are served now,
-for the `policies`, `clients`, `scopes`, `roles` and `groups` sections ([The export](#the-export),
+for the `policies`, `clients`, `resources`, `scopes`, `roles` and `groups` sections ([The export](#the-export),
 [The import plan](#the-import-plan), [Applying an import](#applying-an-import)), and so is
 promoting a sandbox realm's configuration to its live realm
 ([Promoting a sandbox](#promoting-a-sandbox)). The format itself is fixed now, and it is inside the 1.0
@@ -61,9 +61,11 @@ reaches. Its `policies` and `clients` go through the same plan and apply as
   writes a `failed` row of its own, with who ran it and the name of the
   error.
 
-`cimd_clients`, `resources` and `system_client`, which an import does not
-plan yet, the seed applies as it always did, each entry converged on the
-file. A file that lists any scope of the catalog, role or group the seed
+`cimd_clients`, `resources` and `system_client` the seed applies as it
+always did, each entry converged on the file: `cimd_clients` and
+`system_client` an import does not plan yet, and the seed keeps its own step
+for `resources`, which removes no resource. It refuses an entry whose
+indicator a developer registered through the developer API. A file that lists any scope of the catalog, role or group the seed
 refuses, naming the section: a realm's scope catalog, roles and groups are
 imported through the admin API, which authorizes each change. An empty
 `scopes`, `roles` or `groups`, as the export of a realm that never changed
@@ -286,6 +288,14 @@ list of `client_id`s, and `access_token_signing_alg`, `RS256` or an ML-DSA set
 when its access tokens are not the realm's own algorithm
 ([Registering a protected resource's scopes](/operate/docker/#registering-a-protected-resources-scopes)).
 
+The section describes the resources the operator registers. A resource
+server a developer registered through the developer API is never in a file,
+as a developer's client is not: the export leaves it out, a file that lists
+its indicator is refused, and a pruning import never removes it. Neither is
+a resource server's name or its approval status (`pending`, `approved`,
+`rejected`, `disabled`): an import leaves both as they are, and a resource
+it registers is approved.
+
 ### `scopes`
 
 Natural key: `scope`, the scope value, matched exactly.
@@ -370,6 +380,8 @@ The developer portal's system client, as the migration runner provisions it:
 - Ids the server generates, and timestamps.
 - The pairing of a sandbox realm with its live realm.
 - Clients a developer owns and dynamically registered clients.
+- Resource servers a developer registered, and a resource server's name and
+  approval status.
 
 ## Validation
 
@@ -407,18 +419,21 @@ file (`realms.export`, a read: `qauth:admin:read` is enough). Its
   every field, `clients`, every client the operator manages, `scopes`, every
   scope of the realm's catalog but a system scope at the text QAuth ships,
   `roles`, every role of the realm, and `groups`, every group with its
-  `default`, `attributes` and `roles`; each list is `[]` when there is none,
+  `default`, `attributes` and `roles`, and `resources`, every resource the
+  operator registers; each list is `[]` when there is none,
   so the file describes the whole section. The other sections are written once the
   import plans them. No account is named: neither who holds a role nor who
   belongs to a group.
 - **No secret**: a secret policy field, such as `mail.smtp.password`, is left
   out, with no `Set` flag or other marker; no client's secret or private key
   member is in it. A client a developer owns, one that registered itself, a
-  CIMD client, the system client and a service account's are left out.
+  CIMD client, the system client and a service account's are left out, and
+  so is a resource server a developer registered.
 - **Where the realm runs**: fields bound to the environment stay, such as a
   client's `environment` and `posture.maxEnvironmentLaxity`. The file
   describes the realm as it is.
 - **Canonical**: members in a fixed order, `clients` sorted by `client_id`,
+  `resources` by indicator with each one's scopes by value,
   `scopes` by scope with each one's texts by locale, `roles` by name with
   client roles by `<client_id>/<role>`, `groups` by name, every set sorted, two-space JSON with a final newline. Two exports of the
   same state are byte-identical, and an import of the file into the same
@@ -445,6 +460,11 @@ nothing.
   `realms.policies.update` judges it, a client field as `clients.update`
   does, and creating or deleting a client is a security change with the
   effect `token-content`, as `clients.create` and `clients.delete` are.
+  Every change of `resources` is a security change with the effect
+  `token-content` (`resourceServers.security`), as the resource server
+  operations are: a resource registered or removed, or a change of its
+  `scopes` (replaced whole), `clients` (a set) or
+  `access_token_signing_alg`.
   Every change of the scope catalog is a security change with the effect
   `token-content` (`scopes.security`), as the scope operations are: a scope
   added, removed, or a change of its `text` (replaced whole), `sensitive` or
@@ -459,7 +479,8 @@ nothing.
   (for `redirect_uris` and `post_logout_redirect_uris`, a change that adds
   or removes a URI that uses `http` or a loopback host; for a client
   created or deleted, one that is not `production`, has a back-channel
-  logout URI, or has such a URI);
+  logout URI, or has such a URI; for a resource registered or removed, one
+  whose indicator uses `http` or a loopback host);
   `selected` marks such a value a [promotion](#promoting-a-sandbox)
   selected; `needsSecret` marks a change that leaves the realm needing a
   secret it does not hold.
@@ -478,7 +499,7 @@ nothing.
   form of the realm id, the base `policies_version`, the prune flag and the
   changes. Anything the plan would do, and the base version, changes it.
 - **Nothing is deleted** unless the request sets `prune: true`: a client, a
-  scope of the catalog, a role or a group the file leaves out stays, and a section the file leaves
+  resource, a scope of the catalog, a role or a group the file leaves out stays, and a section the file leaves
   out says nothing. A role or a group is matched by its name, so renaming
   one in a file deletes it, with every assignment or membership, when the
   import prunes, and creates another. A client a pruning import deletes
@@ -489,6 +510,11 @@ nothing.
   scope to any client or lists a client more, and tightens when it only
   takes clients away. A system scope is never removed, even when the import
   prunes.
+- **A resource's direction**: a resource registered or removed loosens
+  (removing it lifts the binding of its scopes to it); `scopes` loosens
+  when it adds a scope, changes a consent text or clears a sensitive flag,
+  and tightens when it only removes scopes or flags them; `clients` as a
+  scope's; `access_token_signing_alg` is neutral.
 - **A role's direction**: a role created is neutral, a role deleted
   tightens. A group created tightens nothing and is neutral, unless it is a
   default group, which loosens; a role added to a group, or `default`
@@ -498,8 +524,9 @@ nothing.
   for a file, and names the sandbox for a promotion; `withheld` lists what a
   promotion left as the realm holds it, and is empty for a file.
 - **Refused** (422, each issue a pointer into the request's `file`): a file
-  the parser refuses; a file that holds `cimd_clients`, `resources` or
-  `system_client`, which the import does not plan yet; and a file whose
+  the parser refuses; a file that holds `cimd_clients` or `system_client`,
+  which the import does not plan yet; a file whose `resources` lists the
+  indicator of a resource server a developer registered; and a file whose
   `clients` names a client no realm file manages: a developer's, one that
   registered itself, a CIMD client, the system client or a service
   account's, or would create one under the system client's `client_id` or
@@ -549,16 +576,19 @@ the same digest, quoted.
   a change of one, or a created client that sets one, is refused (422).
   The seed manifest sets them on the host.
 - **One transaction**: the policies first, as one change conditional on the
-  plan's base `policies_version`, then the clients, then the scope catalog,
-  then the roles, then the groups, each in the plan's order. Each scope,
-  role or group the plan changes or deletes is locked and must still hold what the plan replaces, or the
-  answer is 409 `plan_changed`. A failure anywhere rolls back every change.
+  plan's base `policies_version`, then the clients, then the resources, then
+  the scope catalog, then the roles, then the groups, each in the plan's
+  order. Each resource, scope, role or group the plan changes or deletes is
+  locked and must still hold what the plan replaces, or the answer is 409
+  `plan_changed`; so is a resource a developer registered meanwhile. A failure anywhere rolls back every change.
 - **A created client** belongs to no developer, is provisioned by the
   operator and is enabled. One whose `token_endpoint_auth_method` is
   `client_secret_basic` or `client_secret_post` gets a new secret, answered
   once in `createdClientSecrets` (`id`, `client_id`, `clientSecret`); only
   its Argon2id hash is stored, and no log line, event or audit row holds it.
   A realm file never sets a secret.
+- **A registered resource** is approved, belongs to no developer and has no
+  name; a change of one keeps its name and its status.
 - **Recorded**: one audit row holds the digest, the realm's id, the source
   (for a promotion, the sandbox's id and the selected paths) and how many
   values were withheld, the prune flag, every change with its values masked as the plan
@@ -587,11 +617,12 @@ against the live realm (ADR-019 Decision 11, ADR-020 §4). A body names
   environment-bound (`posture.maxEnvironmentLaxity`, every `mail` field,
   `registration.cimd.trustedDomains`, `admin.workloadIssuers`), a client's
   `environment` and `backchannel_logout_uri`, a client created or deleted
-  whole that is environment-bound, and each redirect URI or post-logout
+  whole that is environment-bound, a resource registered or removed whose
+  indicator uses `http` or a loopback host, and each redirect URI or post-logout
   redirect URI that uses `http` or a loopback host, weighed one by one. A
   withheld value is planned as unchanged, never as a delete, even with
   `prune: true`. The plan lists each in `withheld`, as a path and a reason:
-  `/policies/<field path>`, `/clients/<client_id>`,
+  `/policies/<field path>`, `/clients/<client_id>`, `/resources/<resource>`,
   `/clients/<client_id>/<member>`, or
   `/clients/<client_id>/<member>/<uri>`, each segment escaped as a JSON
   Pointer token.

@@ -10,6 +10,10 @@
  * so dropping an entry removes nothing; the admin API's
  * `resourceServers.delete` does.
  *
+ * An entry never takes over a resource server a developer registered
+ * through the developer API (#605): its indicator is refused, and nothing
+ * of the run is applied.
+ *
  * The manifest is the operator's own file, run with the database's
  * credentials, as the first-party profile of a `clients` entry is: the admin
  * API's approval does not apply to it. The report says, per resource, what
@@ -168,6 +172,11 @@ export async function applyResourceEntry(
       found === undefined ? await repository.findByResource(realmId, spec.resource, client) : found;
     if (current === undefined) {
       throw new Error(`${spec.resource}: the registration went away while the seed ran`);
+    }
+    if (current.ownerUserId !== null) {
+      throw new Error(
+        `${spec.resource}: a developer registered this resource server, and a seed never takes it over`
+      );
     }
     const locked = await repository.findByIdForUpdate(realmId, current.id, client);
     if (locked === undefined) {

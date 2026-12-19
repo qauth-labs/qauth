@@ -2,6 +2,7 @@ import type {
   RealmFile,
   RealmFileClient,
   RealmFileGroup,
+  RealmFileResource,
   RealmFileRole,
   RealmFileScope,
 } from '@qauth-labs/realm-file';
@@ -85,6 +86,16 @@ export interface ImportState {
   readonly roles: readonly RealmFileRole[];
   /** The realm's groups (#1324), each as a file lists it, by name. No member of one. */
   readonly groups: readonly RealmFileGroup[];
+  /**
+   * The resources the operator registers (#1087), each as a file lists it,
+   * by indicator: no resource server a developer registered (#605).
+   */
+  readonly resources: readonly RealmFileResource[];
+  /**
+   * The indicators of the realm's resource servers that no realm file
+   * describes, each with why: one a developer registered (#605).
+   */
+  readonly unmanagedResources: ReadonlyMap<string, string>;
 }
 
 /**

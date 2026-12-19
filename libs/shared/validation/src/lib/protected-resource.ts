@@ -1,5 +1,6 @@
 import { z } from 'zod';
 
+import { isLoopbackHost } from './redirect-target';
 import { isReservedAudience } from './reserved-audiences';
 import { isReservedQauthScope } from './reserved-scopes';
 
@@ -264,18 +265,6 @@ export const protectedResourceNameSchema = z
     CONSENT_TEXT,
     'a name holds no < or >, no control or invisible character, and no space at its start or end'
   );
-
-/** Whether `host`, a URL's hostname, is a loopback host: `localhost`, `::1` or 127.0.0.0/8. */
-function isLoopbackHost(host: string): boolean {
-  const bare = host.toLowerCase().replace(/^\[|\]$/g, '');
-  if (bare === 'localhost' || bare === '::1') return true;
-  const octets = bare.split('.');
-  return (
-    octets.length === 4 &&
-    octets[0] === '127' &&
-    octets.every((octet) => /^\d{1,3}$/.test(octet) && Number(octet) <= 255)
-  );
-}
 
 /**
  * What is wrong with `value` as the indicator of a resource server a

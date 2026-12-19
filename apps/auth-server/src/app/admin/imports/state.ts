@@ -3,6 +3,7 @@ import {
   type RealmFileClient,
   realmFileClientSchema,
   type RealmFileGroup,
+  type RealmFileResource,
   type RealmFileRole,
   type RealmFileScope,
   roleKeyOf,
@@ -336,6 +337,56 @@ async function namedClients(
   return rows;
 }
 
+/** A protected resource row, as the repository reads it. */
+type ResourceRow = Awaited<
+  ReturnType<FastifyInstance['repositories']['protectedResources']['listByRealm']>
+>[number];
+
+/**
+ * A resource the operator registers, as a realm file lists it (#1087): its
+ * scopes with every member, `any_client` or its clients, and its access
+ * token algorithm only when it is not the realm's own.
+ */
+export function realmFileResourceOf(
+  row: Pick<
+    ResourceRow,
+    'resource' | 'scopes' | 'anyClient' | 'clientIds' | 'accessTokenSigningAlg'
+  >
+): RealmFileResource {
+  return {
+    resource: row.resource,
+    scopes: row.scopes.map((entry) => ({
+      scope: entry.scope,
+      text: { ...entry.text },
+      sensitive: entry.sensitive === true,
+    })),
+    clients: row.anyClient ? ANY_CLIENT : [...row.clientIds],
+    ...(row.accessTokenSigningAlg === null
+      ? {}
+      : { access_token_signing_alg: row.accessTokenSigningAlg }),
+  };
+}
+
+/**
+ * The realm's resources (#1087, #605), read in `tx`: those the operator
+ * registers, as a file lists them, and the indicators of those a developer
+ * registered, which no realm file describes.
+ */
+async function registeredResources(
+  server: ImportStateServer,
+  realmId: string,
+  tx: ImportReadTransaction
+): Promise<Pick<ImportState, 'resources' | 'unmanagedResources'>> {
+  const rows = await server.repositories.protectedResources.listByRealm(realmId, tx);
+  const resources: RealmFileResource[] = [];
+  const unmanagedResources = new Map<string, string>();
+  for (const row of rows) {
+    if (row.ownerUserId === null) resources.push(realmFileResourceOf(row));
+    else unmanagedResources.set(row.resource, 'a resource server a developer registered');
+  }
+  return { resources, unmanagedResources };
+}
+
 /**
  * The state an import of the realm `realm` is planned against, read through
  * `server` in `tx`: the admin handler's transaction, or none in the stages
@@ -376,6 +427,11 @@ export async function readImportState(
     only === undefined ? await rolesAndGroups(server, realm.id, tx) : { roles: [], groups: [] };
   // Nor the scope catalog (#702), which it applies neither.
   const scopes = only === undefined ? await scopeCatalog(server, realm.id, tx) : [];
+  // Nor the resources (#1087), which it converges through a step of its own.
+  const { resources, unmanagedResources } =
+    only === undefined
+      ? await registeredResources(server, realm.id, tx)
+      : { resources: [], unmanagedResources: new Map<string, string>() };
   const serviceAccountClients = new Set(accounts.map((account) => account.clientId));
   const clients: RealmFileClient[] = [];
   const unmanagedClients = new Map<string, string>();
@@ -406,5 +462,7 @@ export async function readImportState(
     scopes,
     roles,
     groups,
+    resources,
+    unmanagedResources,
   };
 }

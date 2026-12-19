@@ -746,6 +746,29 @@
           },
           "additionalProperties": false
         },
+        "resourceServers": {
+          "default": {},
+          "type": "object",
+          "properties": {
+            "approvalRequired": {
+              "default": true,
+              "type": "boolean",
+              "description": "Whether a resource server a developer registers through the developer API waits for an admin to approve it before any token names it; off, it is in force as it is registered.",
+              "x-qauth-policy": {
+                "docs": "https://docs.qauth.dev/reference/realm-policies/#resourceservers",
+                "seedEnv": null,
+                "direction": "true-is-stricter",
+                "securityWhen": "loosening",
+                "effects": [
+                  "token-content"
+                ],
+                "secret": false,
+                "environmentBound": false
+              }
+            }
+          },
+          "additionalProperties": false
+        },
         "mail": {
           "default": {},
           "type": "object",
@@ -2338,7 +2361,7 @@
         ],
         "additionalProperties": false
       },
-      "description": "The realm's protected resources: each one's resource indicator (RFC 8707), the scopes it defines with their consent texts, who may ask for them, and the algorithm of its access tokens when it is not the realm's own, matched by resource."
+      "description": "The realm's protected resources the operator registers: each one's resource indicator (RFC 8707), the scopes it defines with their consent texts, who may ask for them, and the algorithm of its access tokens when it is not the realm's own, matched by resource. A resource server a developer registered is never in a file, and neither is a resource server's name or approval status."
     },
     "scopes": {
       "type": "array",

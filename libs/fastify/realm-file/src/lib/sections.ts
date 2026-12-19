@@ -53,6 +53,13 @@ const realmFileKeySetSchema = z.strictObject({
 });
 
 /**
+ * A `resources` entry (#1087): the seed manifest's protected resource, as it
+ * is. A resource server a developer registers (#605) is never one: a realm
+ * file never names an account.
+ */
+export const realmFileResourceSchema = resourceSpecSchema;
+
+/**
  * A `clients` entry: a seed-manifest client, with its OAuth metadata names
  * (RFC 7591), and its ADR-008 environment, which the manifest does not set.
  * Strict, like the manifest's: a member it does not name is refused, a secret
@@ -447,8 +454,8 @@ export const REALM_FILE_SECTIONS: readonly RealmFileSection[] = Object.freeze([
     kind: 'list',
     naturalKey: 'resource',
     summary:
-      "The realm's protected resources: each one's resource indicator (RFC 8707), the scopes it defines with their consent texts, who may ask for them, and the algorithm of its access tokens when it is not the realm's own, matched by resource.",
-    schema: () => resourceSpecSchema,
+      "The realm's protected resources the operator registers: each one's resource indicator (RFC 8707), the scopes it defines with their consent texts, who may ask for them, and the algorithm of its access tokens when it is not the realm's own, matched by resource. A resource server a developer registered is never in a file, and neither is a resource server's name or approval status.",
+    schema: () => realmFileResourceSchema,
     canonical: (value) => sortedEntries(value, 'resource', canonicalResource),
   },
   {
