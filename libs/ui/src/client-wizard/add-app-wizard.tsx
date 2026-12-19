@@ -243,7 +243,7 @@ const FIELD_CLASS =
   'rounded-control border-input text-foreground flex w-full min-w-0 border bg-transparent px-3 py-2 text-base md:text-sm placeholder:text-muted-foreground focus-visible:border-ring aria-invalid:border-destructive aria-invalid:focus-visible:outline-destructive';
 
 const CHOICE_CLASS =
-  'rounded-control border-border has-[:checked]:border-primary grid cursor-pointer grid-cols-[auto_1fr] items-start gap-x-3 gap-y-1 border p-3';
+  'rounded-control border-border has-[:checked]:border-primary grid cursor-pointer grid-cols-[auto_1fr] content-start items-start gap-x-3 gap-y-1 border p-3';
 
 /** The steps, the current one marked, as a list a screen reader names. */
 export function WizardSteps({ current, steps }: { current: StepName; steps: readonly StepName[] }) {
@@ -454,7 +454,12 @@ export function AppDetailsStep({
           <p>{t('ui.client-wizard.details.bff')}</p>
           {onChooseBackend ? (
             <p>
-              <Button type="button" variant="link" onClick={onChooseBackend}>
+              <Button
+                type="button"
+                variant="link"
+                className="justify-start text-left"
+                onClick={onChooseBackend}
+              >
                 {t('ui.client-wizard.details.bff-switch')}
               </Button>
             </p>

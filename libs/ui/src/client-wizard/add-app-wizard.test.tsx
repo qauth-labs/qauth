@@ -30,6 +30,12 @@ const LINKS = {
 
 afterEach(cleanup);
 
+/** Fills a field as a paste does: one input event, not one per key, so a test stays quick. */
+async function fill(user: ReturnType<typeof userEvent.setup>, field: HTMLElement, text: string) {
+  await user.click(field);
+  await user.paste(text);
+}
+
 function created(clientSecret?: string): (plan: ClientPlan) => Promise<CreateOutcome> {
   return vi.fn(async (plan: ClientPlan) => ({
     ok: true as const,
@@ -122,8 +128,9 @@ describe('AddAppWizard', () => {
   it('refuses a loopback redirect URI of a production web app and focuses the field', async () => {
     const user = userEvent.setup();
     render(<AddAppWizard host={PORTAL} create={created()} links={LINKS} initialType="web" />);
-    await user.type(screen.getByRole('textbox', { name: 'Name' }), 'Notes');
-    await user.type(
+    await fill(user, screen.getByRole('textbox', { name: 'Name' }), 'Notes');
+    await fill(
+      user,
       screen.getByRole('textbox', { name: 'Redirect URIs' }),
       'http://localhost:3000/callback'
     );
@@ -142,8 +149,9 @@ describe('AddAppWizard', () => {
     render(
       <AddAppWizard host={PORTAL} create={created('s3cret')} links={LINKS} initialType="web" />
     );
-    await user.type(screen.getByRole('textbox', { name: 'Name' }), 'Notes');
-    await user.type(
+    await fill(user, screen.getByRole('textbox', { name: 'Name' }), 'Notes');
+    await fill(
+      user,
       screen.getByRole('textbox', { name: 'Redirect URIs' }),
       'https://notes.example.com/callback'
     );
@@ -157,8 +165,9 @@ describe('AddAppWizard', () => {
     );
     expect(screen.queryByRole('radio')).toBeNull();
     expect(screen.getByText(/An agent never authenticates with a secret/)).toBeTruthy();
-    await user.type(screen.getByRole('textbox', { name: 'Name' }), 'Notes agent');
-    await user.type(
+    await fill(user, screen.getByRole('textbox', { name: 'Name' }), 'Notes agent');
+    await fill(
+      user,
       screen.getByRole('textbox', { name: 'Redirect URIs' }),
       'https://agent.example.com/callback'
     );
@@ -187,12 +196,14 @@ describe('AddAppWizard', () => {
       (screen.getByRole('checkbox', { name: /Bind its tokens to a key/ }) as HTMLInputElement)
         .checked
     ).toBe(true);
-    await user.type(screen.getByRole('textbox', { name: 'Name' }), 'Notes agent');
-    await user.type(
+    await fill(user, screen.getByRole('textbox', { name: 'Name' }), 'Notes agent');
+    await fill(
+      user,
       screen.getByRole('textbox', { name: 'Redirect URIs' }),
       'https://agent.example.com/callback'
     );
-    await user.type(
+    await fill(
+      user,
       screen.getByRole('textbox', { name: 'Key set URL (JWKS)' }),
       'https://agent.example.com/jwks.json'
     );
@@ -233,8 +244,8 @@ describe('AddAppWizard', () => {
     }));
     render(<AddAppWizard host={PORTAL} create={create} links={LINKS} initialType="machine" />);
     expect(screen.queryByRole('textbox', { name: 'Redirect URIs' })).toBeNull();
-    await user.type(screen.getByRole('textbox', { name: 'Name' }), 'Export');
-    await user.type(screen.getByRole('textbox', { name: 'Scopes' }), 'notes:read');
+    await fill(user, screen.getByRole('textbox', { name: 'Name' }), 'Export');
+    await fill(user, screen.getByRole('textbox', { name: 'Scopes' }), 'notes:read');
     await user.click(screen.getByRole('button', { name: 'Continue' }));
     await user.click(screen.getByRole('button', { name: 'Create client' }));
     expect(screen.getByText('Scope notes:read is not allowed.')).toBeTruthy();
