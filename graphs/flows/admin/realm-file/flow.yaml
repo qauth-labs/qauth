@@ -353,17 +353,17 @@ states:
         target: readingFile
         effect: [pickFile]
         say: 'the admin picks a file'
-        source: apps/admin-console/src/routes/_signed-in/realm-file_.import.tsx:194
+        source: apps/admin-console/src/routes/_signed-in/realm-file_.import.tsx:201
       TOGGLE_PRUNE:
         - guard: pruneOff
           target: fileImportShown
           effect: [turnPruneOn]
           say: 'the admin turns on Delete what the source leaves out: no file yet, so nothing is planned'
-          source: apps/admin-console/src/routes/_signed-in/realm-file_.import.tsx:175
+          source: apps/admin-console/src/routes/_signed-in/realm-file_.import.tsx:181
         - target: fileImportShown
           effect: [turnPruneOff]
           say: 'the admin turns it off again'
-          source: apps/admin-console/src/routes/_signed-in/realm-file_.import.tsx:175
+          source: apps/admin-console/src/routes/_signed-in/realm-file_.import.tsx:181
       NAVIGATE:
         target: left
         say: 'the admin leaves the screen, by Back to the realm file or the navigation'
@@ -374,38 +374,38 @@ states:
     description: >-
       The browser reads the file the picker gave: one larger than 1 MB, or that is not a JSON object (JSON text, an
       array or a plain value is none), is not sent. A realm file is posted to its dry run.
-    source: apps/admin-console/src/routes/_signed-in/realm-file_.import.tsx:147
+    source: apps/admin-console/src/routes/_signed-in/realm-file_.import.tsx:149
     always:
       - guard: unreadable
         target: unreadableFile
         say: 'the file is larger than 1 MB or is not a JSON object: nothing is sent'
-        source: apps/admin-console/src/routes/_signed-in/realm-file_.import.tsx:155
+        source: apps/admin-console/src/routes/_signed-in/realm-file_.import.tsx:159
       - target: planning
         effect: [planAgain]
         say: 'the file is a JSON object of 1 MB at most: the page posts its dry run'
-        source: apps/admin-console/src/routes/_signed-in/realm-file_.import.tsx:172
+        source: apps/admin-console/src/routes/_signed-in/realm-file_.import.tsx:178
 
   unreadableFile:
     title: Say the file cannot be read
     description: >-
       An error alert: the file is larger than 1 MB, or is not a JSON object. The browser read it, and nothing was sent.
-    source: apps/admin-console/src/routes/_signed-in/realm-file_.import.tsx:249
+    source: apps/admin-console/src/routes/_signed-in/realm-file_.import.tsx:256
     on:
       PICK:
         target: readingFile
         effect: [pickFile]
         say: 'the admin picks a file'
-        source: apps/admin-console/src/routes/_signed-in/realm-file_.import.tsx:194
+        source: apps/admin-console/src/routes/_signed-in/realm-file_.import.tsx:201
       TOGGLE_PRUNE:
         - guard: pruneOff
           target: unreadableFile
           effect: [turnPruneOn]
           say: 'the admin turns on Delete what the source leaves out: there is no file to plan'
-          source: apps/admin-console/src/routes/_signed-in/realm-file_.import.tsx:175
+          source: apps/admin-console/src/routes/_signed-in/realm-file_.import.tsx:181
         - target: unreadableFile
           effect: [turnPruneOff]
           say: 'the admin turns it off again'
-          source: apps/admin-console/src/routes/_signed-in/realm-file_.import.tsx:175
+          source: apps/admin-console/src/routes/_signed-in/realm-file_.import.tsx:181
       NAVIGATE:
         target: left
         say: 'the admin leaves the screen'
@@ -418,7 +418,7 @@ states:
       route asks the admin API's realms.imports.plan with mode dry-run, which changes nothing and answers every change,
       the plan's class and permissions, its secrets to set and the digest an approval binds to. While it is on its way,
       the page says it is planning and the file picker is disabled.
-    source: apps/admin-console/src/routes/_signed-in/realm-file_.import.tsx:133
+    source: apps/admin-console/src/routes/_signed-in/realm-file_.import.tsx:135
     invoke: { external: importRoute }
     on:
       DONE:
@@ -426,11 +426,11 @@ states:
           target: reviewing
           effect: [planned]
           say: 'the admin API answers the plan of a file, with no deletion as none was asked for'
-          source: apps/admin-console/src/routes/_signed-in/realm-file_.import.tsx:267
+          source: apps/admin-console/src/routes/_signed-in/realm-file_.import.tsx:274
         - target: reviewing
           effect: [plannedPruned]
           say: 'the admin API answers the plan of a file, with the deletions of what the file leaves out, if there are any'
-          source: apps/admin-console/src/routes/_signed-in/realm-file_.import.tsx:267
+          source: apps/admin-console/src/routes/_signed-in/realm-file_.import.tsx:274
       FAIL.invalid:
         target: invalidFile
         say: 'the admin API refuses the file with 422, naming each member at fault'
@@ -440,7 +440,7 @@ states:
         say: >-
           the route or the admin API refuses the dry run with its code, the sign-in is older than five minutes, the
           session ended, or the console stops answering
-        source: apps/admin-console/src/routes/_signed-in/realm-file_.import.tsx:278
+        source: apps/admin-console/src/routes/_signed-in/realm-file_.import.tsx:285
 
   invalidFile:
     title: Say what the admin API refused in the file
@@ -448,23 +448,23 @@ states:
       An error alert titled that the realm file cannot be imported into this realm, and under it each issue the admin
       API named, under the member of the file it names, such as an unknown section, never quoting a value; the trace ID
       when it gave one. No plan is shown, and Apply is not offered.
-    source: apps/admin-console/src/routes/_signed-in/realm-file_.import.tsx:259
+    source: apps/admin-console/src/routes/_signed-in/realm-file_.import.tsx:266
     on:
       PICK:
         target: readingFile
         effect: [pickFile]
         say: 'the admin picks a file'
-        source: apps/admin-console/src/routes/_signed-in/realm-file_.import.tsx:194
+        source: apps/admin-console/src/routes/_signed-in/realm-file_.import.tsx:201
       TOGGLE_PRUNE:
         - guard: pruneOff
           target: planning
           effect: [turnPruneOn, planAgain]
           say: 'the admin turns on Delete what the source leaves out: the page plans the same file again'
-          source: apps/admin-console/src/routes/_signed-in/realm-file_.import.tsx:177
+          source: apps/admin-console/src/routes/_signed-in/realm-file_.import.tsx:184
         - target: planning
           effect: [turnPruneOff, planAgain]
           say: 'the admin turns it off: the page plans the same file again'
-          source: apps/admin-console/src/routes/_signed-in/realm-file_.import.tsx:177
+          source: apps/admin-console/src/routes/_signed-in/realm-file_.import.tsx:184
       NAVIGATE:
         target: left
         say: 'the admin leaves the screen'
@@ -475,13 +475,13 @@ states:
     description: >-
       An alert under the file: the refusal with its code, a link to sign in again, that the session ended, or that the
       console stopped answering. Nothing was applied and no plan is shown.
-    source: apps/admin-console/src/routes/_signed-in/realm-file_.import.tsx:278
+    source: apps/admin-console/src/routes/_signed-in/realm-file_.import.tsx:285
     on:
       PICK:
         target: readingFile
         effect: [pickFile]
         say: 'the admin picks a file'
-        source: apps/admin-console/src/routes/_signed-in/realm-file_.import.tsx:194
+        source: apps/admin-console/src/routes/_signed-in/realm-file_.import.tsx:201
       NAVIGATE:
         target: left
         say: 'the admin leaves the screen'
@@ -586,18 +586,18 @@ states:
         guard: fromFile
         effect: [pickFile]
         say: 'the admin picks another realm file: its dry run replaces the plan shown'
-        source: apps/admin-console/src/routes/_signed-in/realm-file_.import.tsx:194
+        source: apps/admin-console/src/routes/_signed-in/realm-file_.import.tsx:201
       TOGGLE_PRUNE:
         - guard: filePruneOff
           target: planning
           effect: [turnPruneOn, planAgain]
           say: 'the admin turns on Delete what the source leaves out: the page plans the same file again'
-          source: apps/admin-console/src/routes/_signed-in/realm-file_.import.tsx:177
+          source: apps/admin-console/src/routes/_signed-in/realm-file_.import.tsx:184
         - guard: fromFile
           target: planning
           effect: [turnPruneOff, planAgain]
           say: 'the admin turns it off: the page plans the same file again'
-          source: apps/admin-console/src/routes/_signed-in/realm-file_.import.tsx:177
+          source: apps/admin-console/src/routes/_signed-in/realm-file_.import.tsx:184
       UPDATE_PLAN:
         target: openingPromotion
         guard: fromPromotion
@@ -605,7 +605,7 @@ states:
         say: >-
           the admin presses Update the plan: the form, a GET form, loads the page again with the values selected one by
           one (?select=) and whether to prune (?prune=true)
-        source: apps/admin-console/src/routes/_signed-in/realm-file_.import.tsx:410
+        source: apps/admin-console/src/routes/_signed-in/realm-file_.import.tsx:417
       NAVIGATE:
         target: left
         say: "the admin leaves the screen, by Back to the realm file, a secret's link or the navigation"
@@ -705,7 +705,7 @@ states:
           target: openingPromotion
           effect: [planAgain]
           say: 'the admin presses Plan again: the page loads again, and plans the promotion as the realm and the sandbox now are'
-          source: apps/admin-console/src/routes/_signed-in/realm-file_.import.tsx:358
+          source: apps/admin-console/src/routes/_signed-in/realm-file_.import.tsx:365
       NAVIGATE:
         target: left
         say: 'the admin leaves the screen'
@@ -729,7 +729,7 @@ states:
           target: openingPromotion
           effect: [planAgain]
           say: 'the admin presses Plan again: the page loads again, and plans the promotion as the realm now is'
-          source: apps/admin-console/src/routes/_signed-in/realm-file_.import.tsx:358
+          source: apps/admin-console/src/routes/_signed-in/realm-file_.import.tsx:365
       NAVIGATE:
         target: left
         say: 'the admin leaves the screen'
@@ -763,7 +763,7 @@ states:
   promotionNoSandbox:
     type: final
     title: Say the realm has no paired sandbox to promote from
-    source: apps/admin-console/src/routes/_signed-in/realm-file_.import.tsx:296
+    source: apps/admin-console/src/routes/_signed-in/realm-file_.import.tsx:303
     response:
       body:
         outcome: >-
@@ -773,7 +773,7 @@ states:
   promotionRefused:
     type: final
     title: Tell an admin their role does not let them promote
-    source: apps/admin-console/src/routes/_signed-in/realm-file_.import.tsx:300
+    source: apps/admin-console/src/routes/_signed-in/realm-file_.import.tsx:307
     response:
       body:
         outcome: >-
@@ -782,7 +782,7 @@ states:
   promotionFailed:
     type: final
     title: Say the promotion could not be planned
-    source: apps/admin-console/src/routes/_signed-in/realm-file_.import.tsx:300
+    source: apps/admin-console/src/routes/_signed-in/realm-file_.import.tsx:307
     response:
       body:
         outcome: >-
@@ -792,7 +792,7 @@ states:
   promotionInvalid:
     type: final
     title: Say the promotion cannot be made as selected
-    source: apps/admin-console/src/routes/_signed-in/realm-file_.import.tsx:302
+    source: apps/admin-console/src/routes/_signed-in/realm-file_.import.tsx:309
     response:
       body:
         outcome: >-
@@ -851,4 +851,4 @@ assertions:
       state in ['planning', 'reviewing', 'applyingWrites', 'steppingUp', 'applied'] and origin == 'file' and picked !=
       'readable'
     say: 'A file that is larger than 1 MB or is not a JSON object is never sent to the dry run'
-    source: apps/admin-console/src/routes/_signed-in/realm-file_.import.tsx:155
+    source: apps/admin-console/src/routes/_signed-in/realm-file_.import.tsx:159

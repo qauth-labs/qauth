@@ -332,7 +332,7 @@ nodes:
     text: { key: RealmFile.fileHeading }
     when: fromFile
     in: [fileImportShown, planning, unreadableFile, invalidFile, planNotMade, reviewing]
-    source: apps/admin-console/src/routes/_signed-in/realm-file_.import.tsx:184
+    source: apps/admin-console/src/routes/_signed-in/realm-file_.import.tsx:191
   # An <input type=file>: no ARIA role, so the node says what it is natively. Disabled while the dry run runs.
   fileInput:
     type: field
@@ -343,14 +343,14 @@ nodes:
     when: fromFile
     in: [fileImportShown, planning, unreadableFile, invalidFile, planNotMade, reviewing]
     disabledIn: [planning]
-    source: apps/admin-console/src/routes/_signed-in/realm-file_.import.tsx:190
+    source: apps/admin-console/src/routes/_signed-in/realm-file_.import.tsx:197
   fileHelp:
     type: text
     component: Text
     text: { key: RealmFile.fileHelp }
     when: fromFile
     in: [fileImportShown, planning, unreadableFile, invalidFile, planNotMade, reviewing]
-    source: apps/admin-console/src/routes/_signed-in/realm-file_.import.tsx:201
+    source: apps/admin-console/src/routes/_signed-in/realm-file_.import.tsx:208
   # Off by default: nothing is deleted. Turning it over plans the same file again.
   pruneBox:
     type: field
@@ -361,14 +361,14 @@ nodes:
     emits: TOGGLE_PRUNE
     when: fromFile
     in: [fileImportShown, unreadableFile, invalidFile, reviewing]
-    source: apps/admin-console/src/routes/_signed-in/realm-file_.import.tsx:203
+    source: apps/admin-console/src/routes/_signed-in/realm-file_.import.tsx:210
   pruneHelp:
     type: text
     component: Text
     text: { key: RealmFile.pruneHelp }
     when: fromFile
     in: [fileImportShown, unreadableFile, invalidFile, reviewing]
-    source: apps/admin-console/src/routes/_signed-in/realm-file_.import.tsx:207
+    source: apps/admin-console/src/routes/_signed-in/realm-file_.import.tsx:214
 
   # What the dry run of a file answered, before a plan.
   planningStatus:
@@ -378,7 +378,7 @@ nodes:
     tone: info
     text: { key: RealmFile.planning }
     in: [planning]
-    source: apps/admin-console/src/routes/_signed-in/realm-file_.import.tsx:245
+    source: apps/admin-console/src/routes/_signed-in/realm-file_.import.tsx:252
   unreadableAlert:
     type: alert
     component: Alert
@@ -386,7 +386,7 @@ nodes:
     tone: danger
     text: { oneOf: [RealmFile.tooLarge, RealmFile.notJson] }
     in: [unreadableFile]
-    source: apps/admin-console/src/routes/_signed-in/realm-file_.import.tsx:251
+    source: apps/admin-console/src/routes/_signed-in/realm-file_.import.tsx:258
   # The admin API refused the file: each issue it named, under the member it names, never quoting a value.
   invalidAlert:
     type: alert
@@ -395,7 +395,7 @@ nodes:
     tone: danger
     text: { key: RealmFile.invalid }
     in: [invalidFile]
-    source: apps/admin-console/src/routes/_signed-in/realm-file_.import.tsx:261
+    source: apps/admin-console/src/routes/_signed-in/realm-file_.import.tsx:268
   planNotMadeAlert:
     type: alert
     component: Alert
@@ -403,7 +403,7 @@ nodes:
     tone: warning
     text: { oneOf: [RealmFile.refused, RealmFile.signInAgain, RealmFile.signedOut, RealmFile.lost] }
     in: [planNotMade]
-    source: apps/admin-console/src/routes/_signed-in/realm-file_.import.tsx:278
+    source: apps/admin-console/src/routes/_signed-in/realm-file_.import.tsx:285
 
   # A promotion that cannot be shown.
   noSandboxAlert:
@@ -413,7 +413,7 @@ nodes:
     tone: info
     text: { key: RealmFile.noSandbox }
     in: [promotionNoSandbox]
-    source: apps/admin-console/src/routes/_signed-in/realm-file_.import.tsx:296
+    source: apps/admin-console/src/routes/_signed-in/realm-file_.import.tsx:303
   promotionRefusedAlert:
     type: status
     component: Status
@@ -437,7 +437,7 @@ nodes:
     tone: danger
     text: { key: RealmFile.promoteInvalid }
     in: [promotionInvalid]
-    source: apps/admin-console/src/routes/_signed-in/realm-file_.import.tsx:306
+    source: apps/admin-console/src/routes/_signed-in/realm-file_.import.tsx:313
   promotionRestartLink:
     type: action
     component: LinkButton
@@ -446,7 +446,7 @@ nodes:
     text: { key: RealmFile.restart }
     emits: NAVIGATE
     in: [promotionInvalid]
-    source: apps/admin-console/src/routes/_signed-in/realm-file_.import.tsx:311
+    source: apps/admin-console/src/routes/_signed-in/realm-file_.import.tsx:318
   # The issues of a refused file or promotion, one line each, and the trace ID.
   invalidIssue:
     type: text
@@ -470,21 +470,21 @@ nodes:
     name: { labelledBy: environmentLegend }
     when: fromPromotion
     in: [reviewing]
-    source: apps/admin-console/src/routes/_signed-in/realm-file_.import.tsx:395
+    source: apps/admin-console/src/routes/_signed-in/realm-file_.import.tsx:402
   environmentLegend:
     type: text
     component: Text
     text: { key: RealmFile.environmentHeading }
     when: fromPromotion
     in: [reviewing]
-    source: apps/admin-console/src/routes/_signed-in/realm-file_.import.tsx:396
+    source: apps/admin-console/src/routes/_signed-in/realm-file_.import.tsx:403
   environmentBody:
     type: text
     component: Text
     text: { key: RealmFile.environmentBody }
     when: fromPromotion
     in: [reviewing]
-    source: apps/admin-console/src/routes/_signed-in/realm-file_.import.tsx:399
+    source: apps/admin-console/src/routes/_signed-in/realm-file_.import.tsx:406
   environmentOption:
     type: field
     component: Checkbox
@@ -494,7 +494,7 @@ nodes:
     repeat: plan.options
     when: fromPromotion
     in: [reviewing]
-    source: apps/admin-console/src/routes/_signed-in/realm-file_.import.tsx:423
+    source: apps/admin-console/src/routes/_signed-in/realm-file_.import.tsx:430
   environmentWhy:
     type: text
     component: Text
@@ -502,7 +502,7 @@ nodes:
     repeat: plan.options
     when: fromPromotion
     in: [reviewing]
-    source: apps/admin-console/src/routes/_signed-in/realm-file_.import.tsx:437
+    source: apps/admin-console/src/routes/_signed-in/realm-file_.import.tsx:444
   promotionPruneBox:
     type: field
     component: Checkbox
@@ -511,7 +511,7 @@ nodes:
     checked: "prune == 'on'"
     when: fromPromotion
     in: [reviewing]
-    source: apps/admin-console/src/routes/_signed-in/realm-file_.import.tsx:449
+    source: apps/admin-console/src/routes/_signed-in/realm-file_.import.tsx:456
   updatePlanButton:
     type: action
     component: Button
@@ -522,7 +522,7 @@ nodes:
     emits: UPDATE_PLAN
     when: fromPromotion
     in: [reviewing]
-    source: apps/admin-console/src/routes/_signed-in/realm-file_.import.tsx:410
+    source: apps/admin-console/src/routes/_signed-in/realm-file_.import.tsx:417
 
   # The plan.
   planHeading:

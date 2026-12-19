@@ -411,15 +411,15 @@ states:
       FAIL.signedOut:
         target: sign_in_required.session_ended
         say: 'the session ended (the realm refused its refresh token), or the admin API refused its token with 401'
-        source: apps/admin-console/src/server/console-data.ts:185
+        source: apps/admin-console/src/server/console-data.ts:189
       FAIL.server:
         target: server_error.realm_read
         say: 'any other refusal or failure: the route fails, and the error is logged by what it is, never its message'
-        source: apps/admin-console/src/server/console-data.ts:186
+        source: apps/admin-console/src/server/console-data.ts:190
 
   choosingRealms:
     title: Find the realms the admin may pick
-    source: apps/admin-console/src/server/console-data.ts:149
+    source: apps/admin-console/src/server/console-data.ts:151
     always:
       - guard: isOperatorRealm
         target: listingRealms
@@ -432,7 +432,7 @@ states:
     description: >-
       realms.list, one page of 200; the console realm stays in the list. A realm picked by its id that the list does
       not hold is read on its own and added; one the admin may not read leaves the console's realm selected.
-    source: apps/admin-console/src/server/console-data.ts:151
+    source: apps/admin-console/src/server/console-data.ts:153
     invoke: { external: adminApi }
     on:
       DONE:
@@ -441,15 +441,15 @@ states:
       FAIL.forbidden:
         target: page_shown
         say: 'a grant without realms.read on the operator realm, or none on it: its own realm alone'
-        source: apps/admin-console/src/server/console-data.ts:159
+        source: apps/admin-console/src/server/console-data.ts:162
       FAIL.signedOut:
         target: sign_in_required.session_ended
         say: 'the session ended, or the admin API refused its token with 401'
-        source: apps/admin-console/src/server/console-data.ts:185
+        source: apps/admin-console/src/server/console-data.ts:189
       FAIL.server:
         target: server_error.realm_read
         say: 'any other refusal or failure'
-        source: apps/admin-console/src/server/console-data.ts:186
+        source: apps/admin-console/src/server/console-data.ts:190
 
   # The sign-out.
 
@@ -727,7 +727,7 @@ states:
   sign_in_required.session_ended:
     type: final
     title: Send a browser whose session ended to the signed-out page
-    source: apps/admin-console/src/server/console-data.ts:185
+    source: apps/admin-console/src/server/console-data.ts:189
     response:
       status: 307
       headers:
