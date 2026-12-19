@@ -136,6 +136,8 @@ routes:
     GET /roles/{roleId}: { flow: [console-sign-in, roles] }
     GET /groups: { flow: [console-sign-in, groups] }
     GET /groups/{groupId}: { flow: [console-sign-in, groups, user-required-actions] }
+    GET /scopes: { flow: [console-sign-in, scopes] }
+    GET /scopes/{scopeId}: { flow: [console-sign-in, scopes] }
     GET /admins: { flow: [console-sign-in, admins] }
     GET /approvals: { flow: [console-sign-in, approvals] }
     GET /admin-roles: { flow: [console-sign-in, admin-roles] }
@@ -181,6 +183,7 @@ routes:
             realm-settings,
             user-profile,
             user-profile-values,
+            scopes,
           ],
       }
   # The routes of the account console (apps/account-console, #684), by app, as the admin console's above: its paths are kept
