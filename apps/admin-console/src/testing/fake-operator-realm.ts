@@ -176,6 +176,11 @@ export interface FakeOperatorRealmOptions {
   readonly twoAdmin?: 'recommended' | 'mandatory';
   /** How many other admins could approve; 0 shows the single-admin warning. Default 1. */
   readonly eligibleApprovers?: number;
+  /**
+   * The most realms one page of `realms.list` holds, whatever the console asks: a smaller page
+   * leaves the paired sandboxes past the first page (#707). Default: every realm.
+   */
+  readonly realmPageSize?: number;
 }
 
 export interface FakeOperatorRealm {
@@ -604,7 +609,11 @@ export async function createFakeOperatorRealm(
     }
     if (route === 'GET realms') {
       const items = operator ? realms : realms.filter((realm) => realm.id === realmId);
-      return json(200, { items: items.map(realmOf), nextCursor: null });
+      const page = items.slice(0, options.realmPageSize ?? items.length);
+      return json(200, {
+        items: page.map(realmOf),
+        nextCursor: page.length < items.length ? 'next' : null,
+      });
     }
     if (route === 'GET server-info') {
       if (!operator) return problem(403, 'forbidden', 'Forbidden');

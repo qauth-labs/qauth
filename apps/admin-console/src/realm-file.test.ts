@@ -377,6 +377,22 @@ describe('the promotion of a paired sandbox', () => {
     expect(unknown).toContain('/source/select/0');
   });
 
+  it('finds the pair of a realm the first page of the realm list leaves out', async () => {
+    // The list's first page holds the operator realm and Acme alone: no sandbox, nor Globex.
+    const setup = await createSignedInApp({ realmPageSize: 2 });
+    await setup.browser.signIn();
+    const page = async (path: string) => (await setup.browser.fetch(path)).text();
+    const acme = await page(`/realm-file?realm=${TENANT_REALM_ID}`);
+    expect(acme).toContain('data-environment-switch');
+    expect(acme).toContain(`realm=${ACME_SANDBOX_REALM_ID}`);
+    const sandbox = await page(`/users?realm=${ACME_SANDBOX_REALM_ID}`);
+    expect(sandbox).toContain('data-environment-switch');
+    expect(sandbox).toContain(`href="/users?realm=${TENANT_REALM_ID}"`);
+    const globex = await page(`/realm-file/import?realm=${EMPTY_REALM_ID}&source=sandbox`);
+    expect(globex).not.toContain(en.t('admin.realm-file.promote.no-sandbox'));
+    expect(globex).toContain('data-path="password.minLength"');
+  });
+
   it('applies the promotion with the selection, through the step-up', async () => {
     const { importAction, stepUp, realm } = await signedIn();
     const select = ['/policies/posture/maxEnvironmentLaxity'];
