@@ -1,0 +1,881 @@
+# The admin console's event viewers (#706; ADR-020 §3, ADR-019 Decision 7): the user events page (/user-events) and
+# the admin events page (/admin-events), as the console draws both (apps/admin-console/src/components/events.tsx), in
+# the shell of every signed-in page (drawn by flows/admin/server-info/ui.yaml).
+#
+# - The page is rendered on the server, and every control of it is a native link, a submit button, a select or a text
+#   field inside a form, so it works without JavaScript (script: optional): the filters are a GET form to the page, an
+#   event's title links to the same page with ?event=<id>, which opens the detail drawer, the next page is a link with
+#   the cursor, and Back to the oldest events a link without it. Each of them loads the page again, so each sends
+#   NAVIGATE.
+# - The two pages differ by their category (category): the user events page filters by user, client and IP address and
+#   lists each event's user, client and IP address; the admin events page filters by the admin who acted and the target
+#   and lists who made each change, its target and its operation, and its drawer shows the change's diff and approvals.
+#   Both filter by type, a native <select> of the category's types by their titles, and by days, text fields that take
+#   YYYY-MM-DD in UTC.
+# - Each event is named by the readable title its type has in the registry, with the raw type under it. When the event
+#   types could not be read, it is named by its raw type alone, and when the retention could not be read the retention
+#   note is left out (descriptions: unread).
+# - An admin change's diff is always shown, every secret's value as the admin API masked it, ***, and marked as a
+#   secret; the approvals name who requested the change, and for each approval the approver's account, the passkey
+#   credential it was given with, who created the approver's account and when it was given.
+# - Not drawn: the shell (flows/admin/server-info/ui.yaml), the cells of each row beside its time and its title (the
+#   user, client and IP address of a user event, and who made an admin change, its target and its operation), the
+#   values beside each label of the drawer but the type and the id, the folded JSON of all the event recorded, and the
+#   focus the drawer takes when it opens, which the page's script gives it.
+schema: delurio-graph/0
+kind: ui
+id: admin.events
+flow: admin.events
+status: captured
+title: The admin console's user events and admin events pages
+catalog: catalog/en.json
+locales: [en]
+task: { key: Events.task }
+samples:
+  realm: Acme
+  traceId: 7f3a9c1e-2b4d-4e6f-8a0b-1c2d3e4f5a6b
+  days: '90'
+  time: November 1, 2026 at 8:00 AM
+  title: Client changed
+  type: urn:qauth:event:admin.client_updated:v1-rc.0
+  eventId: 0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d
+  events.rows:
+    - time: November 20, 2026 at 9:30 AM
+      title: Client changed
+      type: urn:qauth:event:admin.client_updated:v1-rc.0
+  event.diff:
+    - path: /client_name
+      before: '"Notes"'
+      after: '"Acme Notes"'
+    - path: /client_secret
+      before: '***'
+      after: '***'
+  event.approvals:
+    - number: '1'
+      approverId: e1000000-0000-4000-8000-000000000002
+      credentialId: c2VjdXJpdHkta2V5LTE
+
+nodes:
+  eventsPage:
+    type: page
+    component: Page
+    in:
+      - events_page.listed
+      - events_page.none_on_page
+      - events_page.filter_refused
+      - events_page.nothing_yet
+      - events_page.event_open
+      - events_page.event_not_on_page
+      - events_page.refused
+      - events_page.failed
+    script: optional
+    frame: never
+    source: apps/admin-console/src/components/events.tsx:92
+
+  # The page's heading and what it lists.
+  userHeading:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: Events.userHeading }
+    when: "category == 'user'"
+    in:
+      - events_page.listed
+      - events_page.none_on_page
+      - events_page.filter_refused
+      - events_page.nothing_yet
+      - events_page.event_open
+      - events_page.event_not_on_page
+      - events_page.refused
+      - events_page.failed
+    source: apps/admin-console/src/components/events.tsx:97
+  adminHeading:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: Events.adminHeading }
+    when: "category == 'admin'"
+    in:
+      - events_page.listed
+      - events_page.none_on_page
+      - events_page.filter_refused
+      - events_page.nothing_yet
+      - events_page.event_open
+      - events_page.event_not_on_page
+      - events_page.refused
+      - events_page.failed
+    source: apps/admin-console/src/components/events.tsx:97
+  userBody:
+    type: text
+    component: Text
+    text: { key: Events.userBody, params: { realm: realm } }
+    when: "category == 'user'"
+    in:
+      - events_page.listed
+      - events_page.none_on_page
+      - events_page.filter_refused
+      - events_page.nothing_yet
+      - events_page.event_open
+      - events_page.event_not_on_page
+      - events_page.refused
+      - events_page.failed
+    source: apps/admin-console/src/components/events.tsx:101
+  adminBody:
+    type: text
+    component: Text
+    text: { key: Events.adminBody, params: { realm: realm } }
+    when: "category == 'admin'"
+    in:
+      - events_page.listed
+      - events_page.none_on_page
+      - events_page.filter_refused
+      - events_page.nothing_yet
+      - events_page.event_open
+      - events_page.event_not_on_page
+      - events_page.refused
+      - events_page.failed
+    source: apps/admin-console/src/components/events.tsx:102
+  refusedNotice:
+    type: status
+    component: Status
+    role: status
+    tone: info
+    text: { key: Events.refused }
+    in: [events_page.refused]
+    source: apps/admin-console/src/components/administration.tsx:176
+  # With the admin API's trace id when it named the request.
+  failedAlert:
+    type: alert
+    component: Alert
+    role: alert
+    tone: danger
+    text: { oneOf: [Events.failedWithTrace, Events.failed] }
+    in: [events_page.failed]
+    source: apps/admin-console/src/components/administration.tsx:178
+
+  # How long the realm keeps the category's events, and the oldest it holds.
+  retentionDays:
+    type: text
+    component: Text
+    text: { oneOf: [Events.retentionUser, Events.retentionAdmin], params: { days: days } }
+    when: "descriptions == 'read'"
+    in:
+      - events_page.listed
+      - events_page.none_on_page
+      - events_page.filter_refused
+      - events_page.nothing_yet
+      - events_page.event_open
+      - events_page.event_not_on_page
+    source: apps/admin-console/src/components/events.tsx:151
+  retentionOldest:
+    type: text
+    component: Text
+    text: { oneOf: [Events.retentionOldest, Events.retentionNone], params: { time: time } }
+    when: "descriptions == 'read'"
+    in:
+      - events_page.listed
+      - events_page.none_on_page
+      - events_page.filter_refused
+      - events_page.nothing_yet
+      - events_page.event_open
+      - events_page.event_not_on_page
+    source: apps/admin-console/src/components/events.tsx:153
+
+  # A realm that holds no event of the category yet.
+  emptyHeading:
+    type: text
+    component: Heading
+    role: heading
+    text: { oneOf: [Events.emptyUserHeading, Events.emptyAdminHeading] }
+    in: [events_page.nothing_yet]
+    source: apps/admin-console/src/components/events.tsx:166
+  emptyBody:
+    type: text
+    component: Text
+    text: { oneOf: [Events.emptyUserBody, Events.emptyAdminBody] }
+    in: [events_page.nothing_yet]
+    source: apps/admin-console/src/components/events.tsx:171
+  emptyGuide:
+    type: action
+    component: LinkButton
+    role: link
+    name: { key: Events.emptyGuide }
+    text: { key: Events.emptyGuide }
+    emits: NAVIGATE
+    in: [events_page.nothing_yet]
+    source: apps/admin-console/src/components/events.tsx:176
+
+  # The filters: a GET form to the page, a search landmark named "Filter the events".
+  invalidNotice:
+    type: alert
+    component: Alert
+    role: alert
+    tone: danger
+    text: { key: Events.invalidNotice }
+    in: [events_page.filter_refused]
+    source: apps/admin-console/src/components/events.tsx:303
+  userField:
+    type: field
+    component: TextField
+    role: textbox
+    text: { key: Events.filterUser }
+    value: { literal: '' }
+    when: "category == 'user'"
+    in:
+      - events_page.listed
+      - events_page.none_on_page
+      - events_page.filter_refused
+      - events_page.event_open
+      - events_page.event_not_on_page
+    source: apps/admin-console/src/components/events.tsx:308
+  clientField:
+    type: field
+    component: TextField
+    role: textbox
+    text: { key: Events.filterClient }
+    value: { literal: '' }
+    when: "category == 'user'"
+    in:
+      - events_page.listed
+      - events_page.none_on_page
+      - events_page.filter_refused
+      - events_page.event_open
+      - events_page.event_not_on_page
+    source: apps/admin-console/src/components/events.tsx:309
+  ipField:
+    type: field
+    component: TextField
+    role: textbox
+    text: { key: Events.filterIp }
+    value: { literal: '' }
+    when: "category == 'user'"
+    in:
+      - events_page.listed
+      - events_page.none_on_page
+      - events_page.filter_refused
+      - events_page.event_open
+      - events_page.event_not_on_page
+    source: apps/admin-console/src/components/events.tsx:310
+  actorField:
+    type: field
+    component: TextField
+    role: textbox
+    text: { key: Events.filterActor }
+    value: { literal: '' }
+    when: "category == 'admin'"
+    in:
+      - events_page.listed
+      - events_page.none_on_page
+      - events_page.filter_refused
+      - events_page.event_open
+      - events_page.event_not_on_page
+    source: apps/admin-console/src/components/events.tsx:314
+  targetField:
+    type: field
+    component: TextField
+    role: textbox
+    text: { key: Events.filterTarget }
+    value: { literal: '' }
+    when: "category == 'admin'"
+    in:
+      - events_page.listed
+      - events_page.none_on_page
+      - events_page.filter_refused
+      - events_page.event_open
+      - events_page.event_not_on_page
+    source: apps/admin-console/src/components/events.tsx:315
+  # A native <select> of the category's types, each by its title; a type the list does not hold stays chosen by itself.
+  typeSelect:
+    type: field
+    component: Select
+    role: combobox
+    text: { key: Events.filterType }
+    value: { key: Events.filterAnyType }
+    in:
+      - events_page.listed
+      - events_page.none_on_page
+      - events_page.filter_refused
+      - events_page.event_open
+      - events_page.event_not_on_page
+    source: apps/admin-console/src/components/events.tsx:252
+  fromField:
+    type: field
+    component: TextField
+    role: textbox
+    text: { key: Events.filterFrom }
+    value: { literal: '' }
+    in:
+      - events_page.listed
+      - events_page.none_on_page
+      - events_page.filter_refused
+      - events_page.event_open
+      - events_page.event_not_on_page
+    source: apps/admin-console/src/components/events.tsx:319
+  toField:
+    type: field
+    component: TextField
+    role: textbox
+    text: { key: Events.filterTo }
+    value: { literal: '' }
+    in:
+      - events_page.listed
+      - events_page.none_on_page
+      - events_page.filter_refused
+      - events_page.event_open
+      - events_page.event_not_on_page
+    source: apps/admin-console/src/components/events.tsx:326
+  daysHelp:
+    type: text
+    component: Text
+    text: { key: Events.daysHelp }
+    in:
+      - events_page.listed
+      - events_page.none_on_page
+      - events_page.filter_refused
+      - events_page.event_open
+      - events_page.event_not_on_page
+    source: apps/admin-console/src/components/events.tsx:333
+  # Under each marked filter, what it takes; the field is aria-invalid and described by it.
+  fieldError:
+    type: text
+    component: Text
+    text:
+      {
+        oneOf:
+          [
+            Events.invalidIp,
+            Events.invalidType,
+            Events.invalidDay,
+            Events.invalidTo,
+            Events.invalidText,
+          ],
+      }
+    in: [events_page.filter_refused]
+    source: apps/admin-console/src/components/events.tsx:235
+  submitButton:
+    type: action
+    component: Button
+    role: button
+    intent: confirm
+    name: { key: Events.filterSubmit }
+    text: { key: Events.filterSubmit }
+    emits: NAVIGATE
+    in:
+      - events_page.listed
+      - events_page.none_on_page
+      - events_page.filter_refused
+      - events_page.event_open
+      - events_page.event_not_on_page
+    source: apps/admin-console/src/components/events.tsx:338
+  # Shown while the address names a filter: the page with none.
+  clearLink:
+    type: action
+    component: LinkButton
+    role: link
+    name: { key: Events.filterClear }
+    text: { key: Events.filterClear }
+    emits: NAVIGATE
+    when: "filters != 'none'"
+    in:
+      - events_page.listed
+      - events_page.none_on_page
+      - events_page.filter_refused
+      - events_page.event_open
+      - events_page.event_not_on_page
+    source: apps/admin-console/src/components/events.tsx:340
+
+  # The table of the page's events, oldest first.
+  eventsTable:
+    type: list
+    component: List
+    role: table
+    name: { oneOf: [Events.tableUser, Events.tableAdmin] }
+    in:
+      - events_page.listed
+      - events_page.none_on_page
+      - events_page.filter_refused
+      - events_page.event_open
+      - events_page.event_not_on_page
+    source: apps/admin-console/src/components/events.tsx:486
+  timeHeader:
+    type: text
+    component: Text
+    role: columnheader
+    text: { key: Events.columnTime }
+    in:
+      - events_page.listed
+      - events_page.none_on_page
+      - events_page.filter_refused
+      - events_page.event_open
+      - events_page.event_not_on_page
+    source: apps/admin-console/src/components/events.tsx:435
+  eventHeader:
+    type: text
+    component: Text
+    role: columnheader
+    text: { key: Events.columnEvent }
+    in:
+      - events_page.listed
+      - events_page.none_on_page
+      - events_page.filter_refused
+      - events_page.event_open
+      - events_page.event_not_on_page
+    source: apps/admin-console/src/components/events.tsx:440
+  userHeader:
+    type: text
+    component: Text
+    role: columnheader
+    text: { key: Events.columnUser }
+    when: "category == 'user'"
+    in:
+      - events_page.listed
+      - events_page.none_on_page
+      - events_page.filter_refused
+      - events_page.event_open
+      - events_page.event_not_on_page
+    source: apps/admin-console/src/components/events.tsx:451
+  clientHeader:
+    type: text
+    component: Text
+    role: columnheader
+    text: { key: Events.columnClient }
+    when: "category == 'user'"
+    in:
+      - events_page.listed
+      - events_page.none_on_page
+      - events_page.filter_refused
+      - events_page.event_open
+      - events_page.event_not_on_page
+    source: apps/admin-console/src/components/events.tsx:456
+  ipHeader:
+    type: text
+    component: Text
+    role: columnheader
+    text: { key: Events.columnIp }
+    when: "category == 'user'"
+    in:
+      - events_page.listed
+      - events_page.none_on_page
+      - events_page.filter_refused
+      - events_page.event_open
+      - events_page.event_not_on_page
+    source: apps/admin-console/src/components/events.tsx:461
+  adminHeader:
+    type: text
+    component: Text
+    role: columnheader
+    text: { key: Events.columnAdmin }
+    when: "category == 'admin'"
+    in:
+      - events_page.listed
+      - events_page.none_on_page
+      - events_page.filter_refused
+      - events_page.event_open
+      - events_page.event_not_on_page
+    source: apps/admin-console/src/components/events.tsx:470
+  targetHeader:
+    type: text
+    component: Text
+    role: columnheader
+    text: { key: Events.columnTarget }
+    when: "category == 'admin'"
+    in:
+      - events_page.listed
+      - events_page.none_on_page
+      - events_page.filter_refused
+      - events_page.event_open
+      - events_page.event_not_on_page
+    source: apps/admin-console/src/components/events.tsx:475
+  operationHeader:
+    type: text
+    component: Text
+    role: columnheader
+    text: { key: Events.columnOperation }
+    when: "category == 'admin'"
+    in:
+      - events_page.listed
+      - events_page.none_on_page
+      - events_page.filter_refused
+      - events_page.event_open
+      - events_page.event_not_on_page
+    source: apps/admin-console/src/components/events.tsx:480
+  # Each event's row: its time in UTC, and its title, a link that opens it in the drawer, with its raw type under it.
+  eventTime:
+    type: text
+    component: Text
+    role: cell
+    text: { key: Events.eventTime, params: { time: row.time } }
+    repeat: events.rows
+    when: "answer == 'events'"
+    in: [events_page.listed, events_page.event_open, events_page.event_not_on_page]
+    source: apps/admin-console/src/components/events.tsx:436
+  eventLink:
+    type: action
+    component: LinkButton
+    role: link
+    name: { key: Events.eventTitle, params: { title: row.title } }
+    text: { key: Events.eventTitle, params: { title: row.title } }
+    emits: NAVIGATE
+    repeat: events.rows
+    when: "answer == 'events'"
+    in: [events_page.listed, events_page.event_open, events_page.event_not_on_page]
+    source: apps/admin-console/src/components/events.tsx:360
+  eventType:
+    type: text
+    component: Text
+    text: { key: Events.eventType, params: { type: row.type } }
+    repeat: events.rows
+    when: "answer == 'events' and descriptions == 'read'"
+    in: [events_page.listed, events_page.event_open, events_page.event_not_on_page]
+    source: apps/admin-console/src/components/events.tsx:365
+  # Why the table is empty: a marked filter, the read reached a stretch the filters do not match, or the newest event.
+  emptyText:
+    type: text
+    component: Text
+    text: { oneOf: [Events.emptyInvalid, Events.emptyReadOn, Events.emptyLater] }
+    in: [events_page.none_on_page, events_page.filter_refused]
+    source: apps/admin-console/src/components/events.tsx:493
+  # The table's own pages link (libs/ui DataTable), while the read answered a cursor to read on from.
+  nextPage:
+    type: action
+    component: LinkButton
+    role: link
+    name: { key: Events.nextPage }
+    text: { key: Events.nextPage }
+    emits: NAVIGATE
+    when: "more == 'yes'"
+    in:
+      - events_page.listed
+      - events_page.none_on_page
+      - events_page.event_open
+      - events_page.event_not_on_page
+    source: apps/admin-console/src/components/events.tsx:504
+  # On a page read from a cursor: the same filters from the oldest event the realm keeps.
+  firstPage:
+    type: action
+    component: LinkButton
+    role: link
+    name: { key: Events.firstPage }
+    text: { key: Events.firstPage }
+    emits: NAVIGATE
+    when: "page == 'later'"
+    in:
+      - events_page.listed
+      - events_page.none_on_page
+      - events_page.filter_refused
+      - events_page.event_open
+      - events_page.event_not_on_page
+    source: apps/admin-console/src/components/events.tsx:508
+
+  # The detail drawer (?event=), above the table, rendered by the server.
+  drawerTitle:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: Events.drawerTitle, params: { title: title } }
+    in: [events_page.event_open]
+    source: apps/admin-console/src/components/events.tsx:754
+  drawerMissingHeading:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: Events.detailHeading }
+    in: [events_page.event_not_on_page]
+    source: apps/admin-console/src/components/events.tsx:754
+  drawerMissing:
+    type: text
+    component: Text
+    text: { key: Events.detailMissing }
+    in: [events_page.event_not_on_page]
+    source: apps/admin-console/src/components/events.tsx:759
+  # The page as it was, without the event.
+  drawerClose:
+    type: action
+    component: LinkButton
+    role: link
+    name: { key: Events.detailClose }
+    text: { key: Events.detailClose }
+    emits: NAVIGATE
+    in: [events_page.event_open, events_page.event_not_on_page]
+    source: apps/admin-console/src/components/events.tsx:756
+  fieldType:
+    type: text
+    component: Text
+    text: { key: Events.fieldType }
+    in: [events_page.event_open]
+    source: apps/admin-console/src/components/events.tsx:685
+  fieldTypeValue:
+    type: text
+    component: Text
+    text: { key: Events.fieldTypeValue, params: { type: type } }
+    in: [events_page.event_open]
+    source: apps/admin-console/src/components/events.tsx:685
+  # What QAuth records it for, and its severity, from the registry.
+  fieldAbout:
+    type: text
+    component: Text
+    text: { key: Events.fieldAbout }
+    when: "descriptions == 'read'"
+    in: [events_page.event_open]
+    source: apps/admin-console/src/components/events.tsx:689
+  fieldSeverity:
+    type: text
+    component: Text
+    text: { key: Events.fieldSeverity }
+    when: "descriptions == 'read'"
+    in: [events_page.event_open]
+    source: apps/admin-console/src/components/events.tsx:693
+  fieldTime:
+    type: text
+    component: Text
+    text: { key: Events.fieldTime }
+    in: [events_page.event_open]
+    source: apps/admin-console/src/components/events.tsx:696
+  fieldId:
+    type: text
+    component: Text
+    text: { key: Events.fieldId }
+    in: [events_page.event_open]
+    source: apps/admin-console/src/components/events.tsx:697
+  fieldIdValue:
+    type: text
+    component: Text
+    text: { key: Events.fieldIdValue, params: { eventId: eventId } }
+    in: [events_page.event_open]
+    source: apps/admin-console/src/components/events.tsx:697
+  fieldActor:
+    type: text
+    component: Text
+    text: { key: Events.fieldActor }
+    in: [events_page.event_open]
+    source: apps/admin-console/src/components/events.tsx:700
+  fieldOperation:
+    type: text
+    component: Text
+    text: { key: Events.fieldOperation }
+    when: "category == 'admin'"
+    in: [events_page.event_open]
+    source: apps/admin-console/src/components/events.tsx:707
+  fieldTarget:
+    type: text
+    component: Text
+    text: { key: Events.fieldTarget }
+    when: "category == 'admin'"
+    in: [events_page.event_open]
+    source: apps/admin-console/src/components/events.tsx:712
+  fieldUser:
+    type: text
+    component: Text
+    text: { key: Events.fieldUser }
+    when: "category == 'user'"
+    in: [events_page.event_open]
+    source: apps/admin-console/src/components/events.tsx:719
+  fieldClient:
+    type: text
+    component: Text
+    text: { key: Events.fieldClient }
+    in: [events_page.event_open]
+    source: apps/admin-console/src/components/events.tsx:725
+  fieldIp:
+    type: text
+    component: Text
+    text: { key: Events.fieldIp }
+    in: [events_page.event_open]
+    source: apps/admin-console/src/components/events.tsx:730
+  fieldUserAgent:
+    type: text
+    component: Text
+    text: { key: Events.fieldUserAgent }
+    in: [events_page.event_open]
+    source: apps/admin-console/src/components/events.tsx:735
+  fieldTrace:
+    type: text
+    component: Text
+    text: { key: Events.fieldTrace }
+    in: [events_page.event_open]
+    source: apps/admin-console/src/components/events.tsx:740
+
+  # An admin change's diff: always shown, field by field, every secret masked.
+  diffTable:
+    type: list
+    component: List
+    role: table
+    name: { key: Events.diffHeading }
+    when: "category == 'admin'"
+    in: [events_page.event_open]
+    source: apps/admin-console/src/components/events.tsx:537
+  diffFieldHeader:
+    type: text
+    component: Text
+    role: columnheader
+    text: { key: Events.diffField }
+    when: "category == 'admin'"
+    in: [events_page.event_open]
+    source: apps/admin-console/src/components/events.tsx:542
+  diffBeforeHeader:
+    type: text
+    component: Text
+    role: columnheader
+    text: { key: Events.diffBefore }
+    when: "category == 'admin'"
+    in: [events_page.event_open]
+    source: apps/admin-console/src/components/events.tsx:550
+  diffAfterHeader:
+    type: text
+    component: Text
+    role: columnheader
+    text: { key: Events.diffAfter }
+    when: "category == 'admin'"
+    in: [events_page.event_open]
+    source: apps/admin-console/src/components/events.tsx:555
+  diffPath:
+    type: text
+    component: Text
+    role: rowheader
+    text: { key: Events.diffPath, params: { path: row.path } }
+    repeat: event.diff
+    when: "category == 'admin'"
+    in: [events_page.event_open]
+    source: apps/admin-console/src/components/events.tsx:545
+  # A secret's value reads *** with "(secret, masked)" beside it; a field that did not exist reads "Not set".
+  diffBeforeValue:
+    type: text
+    component: Text
+    role: cell
+    text: { key: Events.diffValue, params: { value: row.before } }
+    repeat: event.diff
+    when: "category == 'admin'"
+    in: [events_page.event_open]
+    source: apps/admin-console/src/components/events.tsx:551
+  diffAfterValue:
+    type: text
+    component: Text
+    role: cell
+    text: { key: Events.diffValue, params: { value: row.after } }
+    repeat: event.diff
+    when: "category == 'admin'"
+    in: [events_page.event_open]
+    source: apps/admin-console/src/components/events.tsx:556
+  diffMasked:
+    type: text
+    component: Text
+    text: { key: Events.diffMasked }
+    when: "category == 'admin'"
+    in: [events_page.event_open]
+    source: apps/admin-console/src/components/events.tsx:525
+  diffNote:
+    type: text
+    component: Text
+    text: { key: Events.diffNote }
+    when: "category == 'admin'"
+    in: [events_page.event_open]
+    source: apps/admin-console/src/components/events.tsx:563
+
+  # The approvals an admin change ran on.
+  approvalsHeading:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: Events.approvalsHeading }
+    when: "category == 'admin'"
+    in: [events_page.event_open]
+    source: apps/admin-console/src/components/events.tsx:577
+  requesterLabel:
+    type: text
+    component: Text
+    text: { key: Events.approvalsRequester }
+    when: "category == 'admin'"
+    in: [events_page.event_open]
+    source: apps/admin-console/src/components/events.tsx:584
+  approvalsNone:
+    type: text
+    component: Text
+    text: { key: Events.approvalsNone }
+    when: "category == 'admin' and approvals == 'none'"
+    in: [events_page.event_open]
+    source: apps/admin-console/src/components/events.tsx:590
+  # Each approval: the requester's own step-up, or another admin's approval.
+  approvalTitle:
+    type: text
+    component: Text
+    text: { oneOf: [Events.approvalsOwn, Events.approvalsApproval], params: { number: row.number } }
+    repeat: event.approvals
+    when: "category == 'admin' and approvals == 'some'"
+    in: [events_page.event_open]
+    source: apps/admin-console/src/components/events.tsx:600
+  approverLabel:
+    type: text
+    component: Text
+    text: { key: Events.approvalsApprover }
+    repeat: event.approvals
+    when: "category == 'admin' and approvals == 'some'"
+    in: [events_page.event_open]
+    source: apps/admin-console/src/components/events.tsx:608
+  approverValue:
+    type: text
+    component: Text
+    text: { key: Events.fieldValue, params: { value: row.approverId } }
+    repeat: event.approvals
+    when: "category == 'admin' and approvals == 'some'"
+    in: [events_page.event_open]
+    source: apps/admin-console/src/components/events.tsx:609
+  credentialLabel:
+    type: text
+    component: Text
+    text: { key: Events.approvalsCredential }
+    repeat: event.approvals
+    when: "category == 'admin' and approvals == 'some'"
+    in: [events_page.event_open]
+    source: apps/admin-console/src/components/events.tsx:614
+  credentialValue:
+    type: text
+    component: Text
+    text: { key: Events.fieldValue, params: { value: row.credentialId } }
+    repeat: event.approvals
+    when: "category == 'admin' and approvals == 'some'"
+    in: [events_page.event_open]
+    source: apps/admin-console/src/components/events.tsx:615
+  createdByLabel:
+    type: text
+    component: Text
+    text: { key: Events.approvalsCreatedBy }
+    repeat: event.approvals
+    when: "category == 'admin' and approvals == 'some'"
+    in: [events_page.event_open]
+    source: apps/admin-console/src/components/events.tsx:620
+  approvedAtLabel:
+    type: text
+    component: Text
+    text: { key: Events.approvalsApprovedAt }
+    repeat: event.approvals
+    when: "category == 'admin' and approvals == 'some'"
+    in: [events_page.event_open]
+    source: apps/admin-console/src/components/events.tsx:625
+
+  # A native <summary>: it opens and closes all the event recorded, as JSON, in place.
+  dataSummary:
+    type: action
+    component: Button
+    native: summary
+    name: { key: Events.detailData }
+    text: { key: Events.detailData }
+    in: [events_page.event_open]
+    source: apps/admin-console/src/components/events.tsx:770
+
+rules:
+  - id: read-only
+    rule: >-
+      Nothing on either page changes or deletes an event: the admin events are the realm's append-only log, and only
+      the retention deletes the oldest.
+  - id: works-without-javascript
+    rule: >-
+      The filters are a GET form, an event opens by a link to the page with ?event=<id> that the server renders, and
+      the pages are links, so a filtered list, a page of it and an open event each have an address of their own.
+  - id: no-secret-in-a-diff
+    rule: >-
+      A secret's value in an admin change's diff is shown only as the admin API masked it, ***, and marked as a secret.
+  - id: nothing-read-with-a-refused-filter
+    rule: >-
+      A filter the admin API would refuse is marked, with what it takes, and no event is read until it is corrected.
+  - id: times-in-utc
+    rule: "An event's time, the days of the filters and the oldest event held are said in UTC."
