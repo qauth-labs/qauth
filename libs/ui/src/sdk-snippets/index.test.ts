@@ -1,11 +1,17 @@
 import { describe, expect, it } from 'vitest';
 
+import { APP_TYPES } from '../client-wizard/app-types';
 import {
+  agentSnippet,
+  browserSignInSnippet,
   createClientSnippet,
+  machineTokenSnippet,
+  nativeSettingsSnippet,
   protectApiSnippet,
   requireUpstreamSnippet,
   signInSnippet,
   snippetsFor,
+  snippetsForApp,
 } from './index';
 
 describe('the empty states’ SDK snippets', () => {
@@ -48,5 +54,102 @@ describe('the empty states’ SDK snippets', () => {
     const { code } = createClientSnippet();
     expect(code).toContain("outcome.kind === 'pendingApproval'");
     expect(code).toContain('waitForApproval');
+  });
+});
+
+describe('the add-app wizard’s snippets (#603)', () => {
+  it('give each answer the code for what it builds', () => {
+    const ids = Object.fromEntries(
+      APP_TYPES.map((type) => [type, snippetsForApp(type).map((snippet) => snippet.id)])
+    );
+    expect(ids).toEqual({
+      web: ['sign-in'],
+      spa: ['browser-sign-in'],
+      native: ['native-settings'],
+      'mcp-server': ['protect-api'],
+      agent: ['agent-delegation'],
+      machine: ['machine-token'],
+    });
+    for (const type of APP_TYPES) {
+      for (const snippet of snippetsForApp(type)) {
+        expect(snippet.guide.startsWith('https://docs.qauth.dev/')).toBe(true);
+        if (snippet.packageName !== undefined) {
+          expect(snippet.install).toBe(`npm install ${snippet.packageName}`);
+          expect(snippet.code).toContain(`from '${snippet.packageName}`);
+        } else {
+          expect(snippet.install).toBeUndefined();
+        }
+      }
+    }
+  });
+
+  it('fill in the new client: its id, its first redirect URI as registered, and its scopes', () => {
+    const values = {
+      issuer: 'https://id.acme.test',
+      clientId: 'notes-web',
+      redirectUri: 'https://notes.acme.test/auth/callback',
+      scopes: ['openid', 'email'],
+    };
+    const web = signInSnippet(values).code;
+    expect(web).toContain("const ORIGIN = 'https://notes.acme.test';");
+    expect(web).toContain("redirectUri: 'https://notes.acme.test/auth/callback',");
+    expect(web).toContain("scopes: ['openid', 'email'],");
+    const browser = browserSignInSnippet(values).code;
+    expect(browser).toContain("const REDIRECT_URI = 'https://notes.acme.test/auth/callback';");
+    expect(browser).toContain("scope: 'openid email',");
+    const native = nativeSettingsSnippet({ ...values, redirectUri: 'test.acme.notes:/cb' }).code;
+    expect(native).toContain("redirectUri: 'test.acme.notes:/cb',");
+    // The redirect URI exactly as registered: no slash added to a bare origin.
+    expect(signInSnippet({ redirectUri: 'https://app.example.com' }).code).toContain(
+      "redirectUri: 'https://app.example.com',"
+    );
+  });
+
+  it('authenticate as the client does, and with a secret only from the environment', () => {
+    expect(signInSnippet({ authMethod: 'client_secret_post' }).code).toContain(
+      "method: 'client_secret_post',"
+    );
+    const keyed = signInSnippet({ authMethod: 'private_key_jwt' }).code;
+    expect(keyed).toContain("method: 'private_key_jwt',");
+    expect(keyed).not.toContain('clientSecret');
+    expect(keyed.startsWith("import { readFile } from 'node:fs/promises';")).toBe(true);
+    expect(machineTokenSnippet().code).toContain('authorization: `Basic');
+    expect(machineTokenSnippet({ authMethod: 'client_secret_post' }).code).toContain(
+      'client_secret: process.env.QAUTH_CLIENT_SECRET!'
+    );
+    const assertion = machineTokenSnippet({ authMethod: 'private_key_jwt' }).code;
+    expect(assertion).toContain('.setAudience(metadata.issuer)');
+    expect(assertion).not.toMatch(/client_secret|QAUTH_CLIENT_SECRET/);
+  });
+
+  it('keep a browser app’s tokens off storage and check state and iss', () => {
+    const { code } = browserSignInSnippet();
+    expect(code).toContain("code_challenge_method: 'S256'");
+    expect(code).toContain("params.get('iss') !== metadata.issuer");
+    expect(code).not.toContain('localStorage.setItem');
+    expect(code).not.toMatch(/client_secret/);
+  });
+
+  it('give an agent a signed key, DPoP and token exchange, never a secret', () => {
+    const { code } = agentSnippet();
+    expect(code).toContain("method: 'private_key_jwt',");
+    expect(code).toContain('dpop: true');
+    expect(code).toContain('sessions.exchangeToken(session');
+    expect(code).not.toMatch(/clientSecret|QAUTH_CLIENT_SECRET/);
+  });
+
+  it('write the new values as string literals they cannot leave', () => {
+    for (const type of APP_TYPES) {
+      for (const snippet of snippetsForApp(type, {
+        clientId: "x');\nprocess.exit(1);//",
+        redirectUri: "https://a.example.com/'+alert(1)+'",
+        scopes: ["'+alert(1)+'"],
+      })) {
+        expect(snippet.code.split('\n').filter((line) => line.startsWith('process.exit'))).toEqual(
+          []
+        );
+        expect(snippet.code).not.toContain("'+alert(1)+'");
+      }
+    }
   });
 });
