@@ -207,8 +207,10 @@ An MCP server, or any API that takes the realm's access tokens, is registered as
   line: the scope, a space, then the words a user is asked to allow. The page refuses a form it
   cannot read before it sends anything (`apps/developer-portal/src/components/resource-server-form.ts`),
   and the developer API refuses a URL that is not `https` (an `http` URL of a loopback host only in
-  a development realm), one with a fragment, one the realm already registers, one of QAuth's own
-  scopes, and a developer's 21st resource server. The add-app wizard's MCP server answer leads
+  a development realm), one with a fragment or a trailing slash, one the realm already registers or
+  names as another party's client's audience or `client_id`, one of QAuth's own scopes, a scope the
+  realm already holds for someone else (in its scope catalog, or defined or listed by a resource
+  server or a client the developer does not own), and a developer's 21st resource server. The add-app wizard's MCP server answer leads
   here.
 - **Detail** (`/resource-servers/$resourceServerId`) says where the server stands: pending until an
   admin approves it while the realm asks for an approval (`resourceServers.approvalRequired`, on by

@@ -4147,7 +4147,7 @@
         "tags": [
           "Developer API"
         ],
-        "description": "Register a resource server owned by the token's developer: its resource indicator, its name and the scopes it defines, each with its consent texts. Its scopes are open to every client of the realm. While the realm asks for an administrator's approval (resourceServers.approvalRequired, on by default) it starts pending, and no token names it until an administrator approves it; the developer is told by mail. Otherwise it is approved at once. An indicator that is not an https URL (or, in a development realm, an http URL of a loopback host), or that has a fragment, is 422; one the realm already registered is 409. A developer registers at most 20 resource servers (403).",
+        "description": "Register a resource server owned by the token's developer: its resource indicator, its name and the scopes it defines, each with its consent texts. Its scopes are open to every client of the realm. While the realm asks for an administrator's approval (resourceServers.approvalRequired, on by default) it starts pending, and no token names it until an administrator approves it; the developer is told by mail. Otherwise it is approved at once. An indicator that is not an https URL (or, in a development realm, an http URL of a loopback host), or that has a fragment or a trailing slash, is 422; one the realm already registered, or that a client the developer does not own names as an audience or as its client_id, is 409. A scope the realm already holds (in its scope catalog, defined by a resource server the developer does not own, or listed by a client the developer does not own) is 422. A developer registers at most 20 resource servers (403).",
         "requestBody": {
           "required": true,
           "content": {
@@ -4381,7 +4381,7 @@
         "tags": [
           "Developer API"
         ],
-        "description": "Change the name or the scopes of one of the token's developer's resource servers with a JSON Merge Patch (RFC 7396); scopes replace the stored ones whole. If-Match names its current ETag: 428 without it, 412 when it changed since. While the realm asks for an administrator's approval, a change that grants more (a scope added, a consent text changed, a sensitive flag cleared) returns an approved resource server to pending, and a change of a pending or rejected one submits it again; otherwise it is approved. One an administrator disabled is 403. Another developer's is 404.",
+        "description": "Change the name or the scopes of one of the token's developer's resource servers with a JSON Merge Patch (RFC 7396); scopes replace the stored ones whole. If-Match names its current ETag: 428 without it, 412 when it changed since. While the realm asks for an administrator's approval, a change that grants more (a scope added, a consent text changed, a sensitive flag cleared) returns an approved resource server to pending, and a change of a pending or rejected one submits it again; otherwise it is approved. A scope it adds that the realm already holds (in its scope catalog, defined by a resource server the developer does not own, or listed by a client the developer does not own) is 422. One an administrator disabled is 403. Another developer's is 404.",
         "requestBody": {
           "required": true,
           "content": {

@@ -1,10 +1,11 @@
 import type { RealmPolicyStoreOfRealms } from '@qauth-labs/fastify-plugin-realm-policy';
-import { ForbiddenError } from '@qauth-labs/shared-errors';
+import { ForbiddenError, UniqueConstraintError } from '@qauth-labs/shared-errors';
 import {
   ANY_CLIENT,
   developerResourceIndicatorProblem,
   type ProtectedResourceStatus,
 } from '@qauth-labs/shared-validation';
+import type { FastifyInstance } from 'fastify';
 
 import {
   resourceServerChangeLines,
@@ -35,7 +36,17 @@ import type { RealmRow } from './request-realm';
  *   neither change nor delete it (403), so deleting it and registering the
  *   indicator again does not undo the admin's decision.
  * - Its indicator is an `https` URL, or in a development realm an `http` URL
- *   of a loopback host; it has no fragment and is unique in the realm.
+ *   of a loopback host; it has no fragment and no trailing slash, and is
+ *   unique in the realm. It is no audience the realm issues tokens for
+ *   already: none of a client's `audience` and no client's `client_id`
+ *   (a CIMD client's), unless the developer owns that client. A pending one
+ *   is the audience of no token, so registering an audience in use would
+ *   stop its tokens.
+ * - None of its scopes is already the realm's: in its scope catalog, defined
+ *   by a resource server the developer does not own, or listed by a client
+ *   the developer does not own. Once approved, a resource server's scopes
+ *   are granted only for it, so one in use would be taken from the clients
+ *   that hold it, or granted for the resource under another's name.
  * - Its scopes are open to every client of the realm (`any_client`), the
  *   MCP model: any MCP client may connect. An admin narrows them with the
  *   admin API.
@@ -125,6 +136,91 @@ export function assertDeveloperResourceIndicator(
       [{ pointer: '/resource', message: `resource ${problem}` }],
       'The resource server was refused.'
     );
+  }
+}
+
+/** What the developer API reads to tell whether an indicator or a scope is already the realm's. */
+export interface RegistrationUseSources {
+  readonly oauthClients: Pick<
+    FastifyInstance['repositories']['oauthClients'],
+    'namesAudienceOfOthers' | 'scopesListedByOthers'
+  >;
+  readonly protectedResources: Pick<
+    FastifyInstance['repositories']['protectedResources'],
+    'listByRealm'
+  >;
+  readonly realmScopes: Pick<FastifyInstance['repositories']['realmScopes'], 'listByRealm'>;
+}
+
+/** The transaction the developer API reads in. */
+type ReadTransaction = Parameters<FastifyInstance['repositories']['realmScopes']['listByRealm']>[1];
+
+/** The 409 of an indicator the realm already registers or uses: one answer for both. */
+export function indicatorTaken(): UniqueConstraintError {
+  return new UniqueConstraintError('protected_resources_realm_resource');
+}
+
+/**
+ * Refuse an indicator a client of the realm the developer does not own
+ * already names as an audience or as its `client_id` (#605): its tokens name
+ * it today, and a pending registration would stop them.
+ *
+ * @throws UniqueConstraintError (409), as for an indicator the realm registers
+ */
+export async function assertIndicatorUnused(
+  repositories: RegistrationUseSources,
+  realmId: string,
+  developerId: string,
+  resource: string,
+  tx: ReadTransaction
+): Promise<void> {
+  if (await repositories.oauthClients.namesAudienceOfOthers(realmId, developerId, resource, tx)) {
+    throw indicatorTaken();
+  }
+}
+
+/**
+ * Refuse each of `added`, the scopes a registration or a change adds, that
+ * the realm already holds for someone else (#605): in its scope catalog,
+ * defined by a resource server `developerId` does not own, or listed by a
+ * client `developerId` does not own. `scopes` is the whole list, which the
+ * pointers index.
+ *
+ * @throws UnprocessableContentError naming each such scope
+ */
+export async function assertScopesUnused(
+  repositories: RegistrationUseSources,
+  realmId: string,
+  developerId: string,
+  scopes: readonly { readonly scope: string }[],
+  added: ReadonlySet<string>,
+  tx: ReadTransaction
+): Promise<void> {
+  if (added.size === 0) return;
+  const wanted = [...added];
+  const [catalog, registrations, listed] = await Promise.all([
+    repositories.realmScopes.listByRealm(realmId, tx),
+    repositories.protectedResources.listByRealm(realmId, tx),
+    repositories.oauthClients.scopesListedByOthers(realmId, developerId, wanted, tx),
+  ]);
+  const taken = new Set<string>(listed);
+  for (const entry of catalog) if (added.has(entry.scope)) taken.add(entry.scope);
+  for (const row of registrations) {
+    if (row.ownerUserId === developerId) continue;
+    for (const entry of row.scopes) if (added.has(entry.scope)) taken.add(entry.scope);
+  }
+  const problems = scopes.flatMap((entry, index) =>
+    taken.has(entry.scope)
+      ? [
+          {
+            pointer: `/scopes/${index}/scope`,
+            message: `scope ${entry.scope} is already in use in the realm: give your server's scopes names of their own, such as ones that start with its name`,
+          },
+        ]
+      : []
+  );
+  if (problems.length > 0) {
+    throw new UnprocessableContentError(problems, 'The resource server was refused.');
   }
 }
 

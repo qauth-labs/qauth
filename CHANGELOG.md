@@ -335,9 +335,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   (`/developer/v1-rc.0/resource-servers`, permissions `resourceServers.read`
   and `resourceServers.write`) registers, lists the developer's own, reads,
   changes and deletes them, and another developer's answers 404. The
-  indicator is an absolute `https` URL with no fragment (an `http` URL of a
-  loopback host in a development realm) and unique in the realm; a developer
-  registers at most 20. A protected resource now has a `name`, an `owner` and
+  indicator is an absolute `https` URL with no fragment and no trailing
+  slash (an `http` URL of a loopback host in a development realm), unique in
+  the realm and no audience the realm's tokens already name for a client the
+  developer does not own; none of its scopes is one the realm already holds
+  for someone else (its scope catalog, another party's resource server or
+  client); a developer registers at most 20. A protected resource now has a `name`, an `owner` and
   a `status` (`pending`, `approved`, `rejected`, `disabled`; migration 0116),
   and only an approved one is in force: any other binds no scope, and a
   request that names it is refused with `invalid_target` at

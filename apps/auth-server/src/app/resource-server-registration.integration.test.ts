@@ -40,7 +40,9 @@ import { ADMIN_SCOPE_LIST } from './helpers/admin-scopes';
  * 3. Once an admin approves it through the admin API, the same request is
  *    answered, and its developer is told by mail.
  * 4. An indicator with a fragment, one the realm already registered and one
- *    that is not `https` in a production realm are refused.
+ *    that is not `https` in a production realm are refused, and so are an
+ *    indicator a client of the realm already names as its audience and a
+ *    scope another party's client or resource server already holds.
  * 5. With the realm's approval policy off, a new resource server is approved
  *    at once.
  *
@@ -347,11 +349,12 @@ describe("a developer's resource server (#605, real containers)", () => {
 
   it('keeps a pending resource server out of every token until an admin approves it, and tells its developer', async () => {
     const owner = await developer();
-    await machineClient(NOTES);
     const created = await register(owner.token, { resource: NOTES });
     expect(created.statusCode, created.body).toBe(201);
     const server = created.json<ResourceServerBody>();
     expect(server.status).toBe('pending');
+    // An operator's client for it, made once it is registered.
+    await machineClient(NOTES);
 
     const refused = await tokenRequest(NOTES);
     expect(refused.statusCode, refused.body).toBe(400);
@@ -380,6 +383,8 @@ describe("a developer's resource server (#605, real containers)", () => {
 
     for (const resource of [
       'https://notes.example.com/mcp#tools',
+      // resource-guard accepts only the audience without the slash.
+      'https://notes.example.com/mcp/',
       'http://notes.example.com/mcp',
       // Loopback http is for a development realm; the default realm is production.
       'http://localhost:8088/mcp',
@@ -401,6 +406,50 @@ describe("a developer's resource server (#605, real containers)", () => {
     expect(rows.map((row) => row.resource)).toEqual([NOTES]);
   });
 
+  it("refuses an indicator a client already names as its audience, and a scope another party's client or resource server holds", async () => {
+    const owner = await developer();
+    const other = await developer();
+    const REPORTS = 'https://reports.example.com/mcp';
+    // An operator's client whose tokens name REPORTS today, and list reports:run.
+    await machineClient(REPORTS);
+
+    const inUse = await register(owner.token, { resource: REPORTS });
+    expect(inUse.statusCode, inUse.body).toBe(409);
+    const response = await tokenRequest(REPORTS);
+    expect(response.statusCode, response.body).toBe(200);
+
+    const listed = await register(owner.token, {
+      resource: NOTES,
+      scopes: [NOTES_READ, { scope: MACHINE.scope, text: { en: 'Run your reports' } }],
+    });
+    expect(listed.statusCode, listed.body).toBe(422);
+    expect(listed.json()).toMatchObject({
+      code: 'unprocessable_content',
+      errors: [expect.objectContaining({ pointer: '/scopes/1/scope' })],
+    });
+
+    expect((await register(owner.token, { resource: NOTES })).statusCode).toBe(201);
+    // The same developer's second server may define the same scope; another's may not.
+    const own = await register(owner.token, { resource: 'https://notes-2.example.com/mcp' });
+    expect(own.statusCode, own.body).toBe(201);
+    const taken = await register(other.token, { resource: 'https://memo.example.com/mcp' });
+    expect(taken.statusCode, taken.body).toBe(422);
+    expect(taken.json()).toMatchObject({
+      errors: [expect.objectContaining({ pointer: '/scopes/0/scope' })],
+    });
+
+    // A change may not add one either.
+    const server = own.json<ResourceServerBody>();
+    const read = await call('GET', `${RESOURCE_SERVERS}/${server.id}`, owner.token);
+    const added = await call('PATCH', `${RESOURCE_SERVERS}/${server.id}`, owner.token, {
+      payload: JSON.stringify({
+        scopes: [NOTES_READ, { scope: MACHINE.scope, text: { en: 'Run your reports' } }],
+      }),
+      headers: { 'content-type': MERGE_PATCH, 'if-match': String(read.headers['etag']) },
+    });
+    expect(added.statusCode, added.body).toBe(422);
+  });
+
   it("starts a resource server approved when the realm's approval policy is off", async () => {
     const realm = await defaultRealm();
     const current = await app().policyStore.get(realm.id);
@@ -413,10 +462,10 @@ describe("a developer's resource server (#605, real containers)", () => {
     app().realmHostCache.clear();
 
     const owner = await developer();
-    await machineClient(NOTES);
     const created = await register(owner.token, { resource: NOTES });
     expect(created.statusCode, created.body).toBe(201);
     expect(created.json<ResourceServerBody>().status).toBe('approved');
+    await machineClient(NOTES);
     expect((await tokenRequest(NOTES)).statusCode).toBe(200);
   });
 });

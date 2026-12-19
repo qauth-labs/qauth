@@ -107,6 +107,23 @@ describe('a resource server a developer registers (#605)', () => {
     }
   });
 
+  it('has no trailing slash, which resource-guard takes off the audience it accepts', () => {
+    for (const options of [production, development]) {
+      for (const value of ['https://mcp.example/', 'https://mcp.example/mcp/']) {
+        expect(developerResourceIndicatorProblem(value, options), value).toMatch(
+          /ends with a slash/
+        );
+      }
+      expect(developerResourceIndicatorProblem('https://mcp.example', options)).toBeUndefined();
+    }
+    expect(developerResourceIndicatorProblem('http://localhost:3000/', development)).toMatch(
+      /ends with a slash/
+    );
+    expect(developerResourceIndicatorProblem('http://localhost:3000/', production)).toMatch(
+      /use https/
+    );
+  });
+
   it('is a plain http URL of a loopback host only in a development realm', () => {
     for (const value of [
       'http://localhost:3000/mcp',

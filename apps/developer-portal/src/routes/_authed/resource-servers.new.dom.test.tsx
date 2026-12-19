@@ -104,7 +104,7 @@ describe('registering a resource server (#605)', () => {
     fill('scopes', 'notes:read Read your notes');
     await submit();
     expect(container.textContent).toContain(
-      'This realm already has a resource server at this URL.'
+      'This realm already has a resource server at this URL, or a client that is issued tokens for it.'
     );
     expect(navigate).not.toHaveBeenCalled();
   });

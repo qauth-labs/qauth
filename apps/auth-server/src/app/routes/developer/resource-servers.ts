@@ -1,11 +1,6 @@
 import { isDeepStrictEqual } from 'node:util';
 
-import {
-  ForbiddenError,
-  NotFoundError,
-  PreconditionFailedError,
-  UniqueConstraintError,
-} from '@qauth-labs/shared-errors';
+import { ForbiddenError, NotFoundError, PreconditionFailedError } from '@qauth-labs/shared-errors';
 import {
   PROTECTED_RESOURCE_LIMITS,
   PROTECTED_RESOURCE_STATUSES,
@@ -37,7 +32,10 @@ import { type RealmRow, requestRealm } from '../../helpers/request-realm';
 import {
   assertApprovable,
   assertDeveloperResourceIndicator,
+  assertIndicatorUnused,
+  assertScopesUnused,
   disabledByAdmin,
+  indicatorTaken,
   MAX_RESOURCE_SERVERS_PER_DEVELOPER,
   resourceServerApprovalRequired,
   statusAfterDeveloperChange,
@@ -70,9 +68,6 @@ const RESOURCE_SERVER_LIST = 'developer.resourceServers';
 
 /** The entity a missing resource server is named as. */
 const RESOURCE_SERVER_ENTITY = 'ResourceServer';
-
-/** The unique constraint a second registration of one indicator in a realm meets. */
-const REALM_RESOURCE_CONSTRAINT = 'protected_resources_realm_resource';
 
 /** RFC 9562: the form of a developer's account id, the owner of their rows. */
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -267,7 +262,7 @@ export function registerDeveloperResourceServerRoutes(fastify: FastifyInstance):
       preValidation: writeResourceServers.guard,
       schema: {
         operationId: 'developer.resourceServers.create',
-        description: `Register a resource server owned by the token's developer: its resource indicator, its name and the scopes it defines, each with its consent texts. Its scopes are open to every client of the realm. While the realm asks for an administrator's approval (resourceServers.approvalRequired, on by default) it starts pending, and no token names it until an administrator approves it; the developer is told by mail. Otherwise it is approved at once. An indicator that is not an https URL (or, in a development realm, an http URL of a loopback host), or that has a fragment, is 422; one the realm already registered is 409. A developer registers at most ${MAX_RESOURCE_SERVERS_PER_DEVELOPER} resource servers (403).`,
+        description: `Register a resource server owned by the token's developer: its resource indicator, its name and the scopes it defines, each with its consent texts. Its scopes are open to every client of the realm. While the realm asks for an administrator's approval (resourceServers.approvalRequired, on by default) it starts pending, and no token names it until an administrator approves it; the developer is told by mail. Otherwise it is approved at once. An indicator that is not an https URL (or, in a development realm, an http URL of a loopback host), or that has a fragment or a trailing slash, is 422; one the realm already registered, or that a client the developer does not own names as an audience or as its client_id, is 409. A scope the realm already holds (in its scope catalog, defined by a resource server the developer does not own, or listed by a client the developer does not own) is 422. A developer registers at most ${MAX_RESOURCE_SERVERS_PER_DEVELOPER} resource servers (403).`,
         tags: TAGS,
         security: familyTokenSecurity(),
         'x-qauth-stability': 'stable',
@@ -297,6 +292,15 @@ export function registerDeveloperResourceServerRoutes(fastify: FastifyInstance):
             `Resource server limit reached: a developer registers at most ${MAX_RESOURCE_SERVERS_PER_DEVELOPER} resource servers`
           );
         }
+        await assertIndicatorUnused(fastify.repositories, realm.id, developerId, resource, tx);
+        await assertScopesUnused(
+          fastify.repositories,
+          realm.id,
+          developerId,
+          normalised,
+          new Set(normalised.map((entry) => entry.scope)),
+          tx
+        );
         const created = await fastify.repositories.protectedResources.create(
           realm.id,
           resource,
@@ -311,7 +315,7 @@ export function registerDeveloperResourceServerRoutes(fastify: FastifyInstance):
           },
           tx
         );
-        if (created === undefined) throw new UniqueConstraintError(REALM_RESOURCE_CONSTRAINT);
+        if (created === undefined) throw indicatorTaken();
         return created;
       });
       const representation = toDeveloperResourceServer(row);
@@ -366,7 +370,7 @@ export function registerDeveloperResourceServerRoutes(fastify: FastifyInstance):
       schema: {
         operationId: 'developer.resourceServers.update',
         description:
-          "Change the name or the scopes of one of the token's developer's resource servers with a JSON Merge Patch (RFC 7396); scopes replace the stored ones whole. If-Match names its current ETag: 428 without it, 412 when it changed since. While the realm asks for an administrator's approval, a change that grants more (a scope added, a consent text changed, a sensitive flag cleared) returns an approved resource server to pending, and a change of a pending or rejected one submits it again; otherwise it is approved. One an administrator disabled is 403. Another developer's is 404.",
+          "Change the name or the scopes of one of the token's developer's resource servers with a JSON Merge Patch (RFC 7396); scopes replace the stored ones whole. If-Match names its current ETag: 428 without it, 412 when it changed since. While the realm asks for an administrator's approval, a change that grants more (a scope added, a consent text changed, a sensitive flag cleared) returns an approved resource server to pending, and a change of a pending or rejected one submits it again; otherwise it is approved. A scope it adds that the realm already holds (in its scope catalog, defined by a resource server the developer does not own, or listed by a client the developer does not own) is 422. One an administrator disabled is 403. Another developer's is 404.",
         tags: TAGS,
         security: familyTokenSecurity(),
         'x-qauth-stability': 'stable',
@@ -412,6 +416,15 @@ export function registerDeveloperResourceServerRoutes(fastify: FastifyInstance):
         const scopes = patch.scopes === undefined ? current.scopes : normalisedScopes(patch.scopes);
         if (name === existing.name && isDeepStrictEqual(scopes, current.scopes)) return existing;
         assertApprovable({ resource: existing.resource, name, scopes });
+        const before = new Set(current.scopes.map((entry) => entry.scope));
+        await assertScopesUnused(
+          fastify.repositories,
+          realm.id,
+          developerId,
+          scopes,
+          new Set(scopes.map((entry) => entry.scope).filter((scope) => !before.has(scope))),
+          tx
+        );
         const status = statusAfterDeveloperChange(
           current.status,
           { before: current.scopes, after: scopes },

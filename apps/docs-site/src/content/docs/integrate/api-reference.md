@@ -1414,12 +1414,20 @@ The caller's resource servers, newest first, one page at a time (`limit`, `curso
 ### `POST /developer/v1-rc.0/resource-servers`
 
 Register a resource server. **Body**: `resource`, `name` and `scopes`. `resource` is an `https` URL
-with no fragment, unique in the realm; a development realm also takes an `http` URL of a loopback
-host (`localhost`, `127.0.0.1`, `::1`). No scope may be one of QAuth's own (`openid`, `profile`,
-`email`, `offline_access`, `agent:*`, `qauth:*`). **`201 Created`**, with the representation, its
-`ETag` and `Location`. Errors: `400`, `401`, `403` (a developer registers at most 20 resource
-servers), `409` (the realm already registered the indicator), `422` (an indicator that is not
-`https`, has a fragment, or a resource server an approver could not be shown in full).
+with no fragment and no trailing slash (write `https://mcp.example.com`, as
+`@qauth-labs/resource-guard` serves it), unique in the realm; a development realm also takes an
+`http` URL of a loopback host (`localhost`, `127.0.0.1`, `::1`). It may not be an audience the
+realm's tokens name already: one of the `audience` values or the `client_id` of a client the
+caller does not own. No scope may be one of QAuth's own (`openid`, `profile`, `email`,
+`offline_access`, `agent:*`, `qauth:*`), nor one the realm already holds for someone else: in its
+scope catalog, defined by a resource server the caller does not own, or listed by a client the
+caller does not own. A resource server's scopes are granted only for it once it is approved, so
+such a scope would be taken from the clients that hold it. **`201 Created`**, with the
+representation, its `ETag` and `Location`. Errors: `400`, `401`, `403` (a developer registers at
+most 20 resource servers), `409` (the realm already registered the indicator, or names it as a
+client's audience or `client_id`), `422` (an indicator that is not `https`, has a fragment or a
+trailing slash, a scope already in use, each at its `/scopes/{index}/scope`, or a resource server
+an approver could not be shown in full).
 
 ### `GET /developer/v1-rc.0/resource-servers/{resourceServerId}`
 
@@ -1434,7 +1442,8 @@ grants more (a scope added, a consent text changed, a sensitive flag cleared) re
 resource server to `pending`, and a change of a pending or rejected one submits it again; a change
 that only removes scopes, flags one sensitive or renames it keeps it approved. **`200 OK`** with the
 representation. Errors: `400`, `401`, `403` (an administrator disabled it), `404`, `412`, `415`,
-`422`, `428`.
+`422` (a scope it adds that the realm already holds for someone else, as for a registration, or a
+resource server an approver could not be shown in full), `428`.
 
 ### `DELETE /developer/v1-rc.0/resource-servers/{resourceServerId}`
 

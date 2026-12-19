@@ -546,6 +546,55 @@ export function createOAuthClientsRepository(defaultDb: DbClient): OAuthClientsR
       return row?.value ?? 0;
     },
 
+    async namesAudienceOfOthers(
+      realmId: string,
+      developerId: string,
+      value: string,
+      tx?: DbClient
+    ): Promise<boolean> {
+      const invoker = tx ?? defaultDb;
+      const [row] = await invoker
+        .select({ id: oauthClients.id })
+        .from(oauthClients)
+        .where(
+          and(
+            eq(oauthClients.realmId, realmId),
+            sql`${oauthClients.developerId} IS DISTINCT FROM ${developerId}`,
+            or(
+              eq(oauthClients.clientId, value),
+              sql`${oauthClients.audience} @> ${JSON.stringify([value])}::jsonb`
+            )
+          )
+        )
+        .limit(1);
+      return row !== undefined;
+    },
+
+    async scopesListedByOthers(
+      realmId: string,
+      developerId: string,
+      scopes: readonly string[],
+      tx?: DbClient
+    ): Promise<string[]> {
+      if (scopes.length === 0) return [];
+      const invoker = tx ?? defaultDb;
+      const wanted = [...new Set(scopes)];
+      // Each listed scope of the realm's other clients that is one of
+      // `wanted`; a developer's own clients do not count.
+      const { rows } = await invoker.execute<{ scope: string }>(sql`
+        SELECT DISTINCT listed.scope
+        FROM ${oauthClients}
+        CROSS JOIN LATERAL jsonb_array_elements_text(${oauthClients.scopes}) AS listed(scope)
+        WHERE ${oauthClients.realmId} = ${realmId}
+          AND ${oauthClients.developerId} IS DISTINCT FROM ${developerId}
+          AND listed.scope IN (${sql.join(
+            wanted.map((scope) => sql`${scope}`),
+            sql`, `
+          )})
+      `);
+      return rows.map((row) => row.scope);
+    },
+
     /**
      * Idempotently materialise a CIMD client keyed by (realm_id, client_id).
      *

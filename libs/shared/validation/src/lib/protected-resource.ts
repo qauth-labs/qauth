@@ -280,15 +280,21 @@ export function developerResourceIndicatorProblem(
   const problem = protectedResourceIndicatorProblem(value);
   if (problem !== undefined) return problem;
   const url = new URL(value);
-  if (url.protocol === 'https:') return undefined;
   if (url.protocol === 'http:' && isLoopbackHost(url.hostname)) {
+    if (!options.loopbackAllowed) {
+      return 'is a plain http URL, which only a development realm takes, and only for a loopback host: use https';
+    }
+  } else if (url.protocol !== 'https:') {
     return options.loopbackAllowed
-      ? undefined
-      : 'is a plain http URL, which only a development realm takes, and only for a loopback host: use https';
+      ? 'is not an https URL, nor an http URL of a loopback host (localhost, 127.0.0.1, ::1)'
+      : 'is not an https URL';
   }
-  return options.loopbackAllowed
-    ? 'is not an https URL, nor an http URL of a loopback host (localhost, 127.0.0.1, ::1)'
-    : 'is not an https URL';
+  // @qauth-labs/resource-guard takes a trailing slash off its `resource`, and
+  // accepts only a token whose audience is the value without it.
+  if (value.endsWith('/')) {
+    return 'ends with a slash: write it without one (https://mcp.example.com, not https://mcp.example.com/), as @qauth-labs/resource-guard serves it';
+  }
+  return undefined;
 }
 
 /** A scope a protected resource defines, as the schemas above take it. */
