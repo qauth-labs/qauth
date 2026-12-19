@@ -201,6 +201,8 @@ describe('the add-app wizard’s clients, created by the developer portal (#603,
         ...wizard.detailsFor(type, portal.PORTAL_HOST),
         name: `Notes ${type}`,
         redirectUris: REDIRECT[type],
+        // A machine client needs a scope; the realm's default registration list names no API.
+        ...(type === 'machine' ? { scopes: 'email' } : {}),
       };
       expect(wizard.detailsProblems(type, details, portal.PORTAL_HOST), type).toEqual([]);
       const plan = wizard.planOf(type, details, portal.PORTAL_HOST);
@@ -251,6 +253,7 @@ describe('the add-app wizard’s clients, created by the developer portal (#603,
     });
     expect(created.machine).toMatchObject({
       tokenEndpointAuthMethod: 'client_secret_basic',
+      scopes: ['email'],
       grantTypes: ['client_credentials'],
       responseTypes: [],
       redirectUris: [],

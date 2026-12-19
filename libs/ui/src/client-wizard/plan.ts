@@ -66,6 +66,7 @@ export type DetailsProblemCode =
   | 'redirect-https'
   | 'redirect-loopback'
   | 'redirect-native'
+  | 'scopes-required'
   | 'scopes-too-many'
   | 'scope-too-long'
   | 'jwks-uri';
@@ -221,7 +222,11 @@ export function detailsProblems(
   }
 
   const scopes = scopesOf(details.scopes);
-  if (scopes.length > DETAILS_LIMITS.scopes) {
+  if (scopes.length === 0 && profile.grantTypes.includes('client_credentials')) {
+    // A client credentials token carries only the client's own scopes, and the server issues
+    // none without one (`scope_required`): a machine client with none could never get a token.
+    problems.push({ field: 'scopes', code: 'scopes-required' });
+  } else if (scopes.length > DETAILS_LIMITS.scopes) {
     problems.push({ field: 'scopes', code: 'scopes-too-many' });
   } else if (scopes.some((scope) => scope.length > DETAILS_LIMITS.scope)) {
     problems.push({ field: 'scopes', code: 'scope-too-long' });

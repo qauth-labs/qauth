@@ -46,11 +46,16 @@ const REDIRECT: Record<AppType, string> = {
   machine: '',
 };
 
+/** A machine client asks for a scope of the API it calls; the other answers keep theirs. */
+const SCOPES: Partial<Record<AppType, string>> = { machine: 'notes:read' };
+
 function filled(type: AppType, host: AppHost, change: Partial<AppDetails> = {}): AppDetails {
+  const scopes = SCOPES[type];
   return {
     ...detailsFor(type, host),
     name: 'Notes',
     redirectUris: REDIRECT[type],
+    ...(scopes === undefined ? {} : { scopes }),
     ...change,
   };
 }
@@ -134,7 +139,7 @@ describe('each answer’s client payload', () => {
       'machine',
       {
         redirectUris: [],
-        scopes: [],
+        scopes: ['notes:read'],
         grantTypes: ['client_credentials'],
         responseTypes: [],
         tokenEndpointAuthMethod: 'client_secret_basic',
@@ -300,14 +305,20 @@ describe('the redirect URI rules', () => {
 });
 
 describe('the details’ problems', () => {
-  it('ask for a name, and a redirect URI of each client that signs users in', () => {
+  it('ask for a name, a redirect URI of each client that signs users in, and a machine client’s scope', () => {
     expect(detailsProblems('spa', detailsFor('spa', PORTAL), PORTAL)).toEqual([
       { field: 'name', code: 'name-required' },
       { field: 'redirectUris', code: 'redirect-required' },
     ]);
+    // The server issues a client credentials token with no scope to no one (scope_required).
     expect(detailsProblems('machine', detailsFor('machine', PORTAL), PORTAL)).toEqual([
       { field: 'name', code: 'name-required' },
+      { field: 'scopes', code: 'scopes-required' },
     ]);
+    expect(
+      detailsProblems('spa', filled('spa', PORTAL, { scopes: '' }), PORTAL),
+      'a client that signs people in may hold none'
+    ).toEqual([]);
   });
 
   it('name the first redirect URI that breaks a rule', () => {

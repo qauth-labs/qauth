@@ -279,6 +279,11 @@ describe('AddAppWizard', () => {
     render(<AddAppWizard host={PORTAL} create={create} links={LINKS} initialType="machine" />);
     await fill(user, screen.getByRole('textbox', { name: 'Name' }), 'Export');
     await user.click(screen.getByRole('button', { name: 'Continue' }));
+    // A machine client with no scope could never get a token: the details step says so.
+    expect(screen.getByText(/Enter at least one scope/)).toBeTruthy();
+    expect(create).not.toHaveBeenCalled();
+    await fill(user, screen.getByRole('textbox', { name: 'Scopes' }), 'notes:read');
+    await user.click(screen.getByRole('button', { name: 'Continue' }));
     await user.click(screen.getByRole('button', { name: 'Create client' }));
     expect(screen.getByRole('alert').textContent).toContain('The server could not be reached.');
     const again = screen.getByRole('button', { name: 'Create client' }) as HTMLButtonElement;

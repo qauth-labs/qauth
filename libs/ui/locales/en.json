@@ -295,6 +295,10 @@
     "message": "{uri} is not a redirect URI a mobile or desktop app can use. Use a scheme named after a domain, such as com.example.app:/callback, a loopback URL or an https URL.",
     "description": "The error when a mobile or desktop app's redirect URI has the wrong form. {uri} is the URI as typed."
   },
+  "ui.client-wizard.problem.scopes-required": {
+    "message": "Enter at least one scope: a machine client gets tokens only for the scopes it holds.",
+    "description": "The error when a machine client has no scope. The server issues a machine client no token without one."
+  },
   "ui.client-wizard.problem.scopes-too-many": {
     "message": "Enter at most 100 scopes.",
     "description": "The error when a client has too many scopes."
