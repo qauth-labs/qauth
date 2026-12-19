@@ -397,6 +397,18 @@ CIMD for anything you deploy.
     `invalid_client`, which `/oauth/authorize` answers on its own response,
     never by redirect to the client. A document whose `client_id` no longer
     names its own URL also revokes the client's refresh tokens.
+- **Check a document before an MCP client sends its URL.** The developer
+  portal's **Validate CIMD** page (`/cimd`) takes the URL and shows what the
+  realm would make of it: the verdict authorization would reach (accepted,
+  refused, or unavailable while the document cannot be read) and every
+  finding, grouped into errors, warnings and notes, each with how to fix it.
+  It runs the rules above and the realm's policy, fetches the document as
+  authorization does, never from an address that is not public, and shows no
+  part of it; nothing is stored. The developer API's
+  [`developer.cimd.validate`](/integrate/api-reference/) answers the same to
+  a signed-in developer, and
+  [`qauth cimd validate <url>`](/operate/realm-file/#check-a-client-metadata-document)
+  prints it in a terminal or a CI job, with exit code 1 on an error.
 - **DCR** open mode is rate-limited per IP (30 requests per 60-second window by
   default — `REGISTER_CLIENT_RATE_LIMIT` / `REGISTER_CLIENT_RATE_WINDOW`).
   Tighten or gate it for any internet-facing deployment. See

@@ -4,8 +4,8 @@ import { UsageError } from './errors';
 
 /**
  * A command's flags, parsed with `node:util`'s `parseArgs`: strict (an
- * unknown flag, a missing value or a stray argument is a usage error) and
- * with no positional arguments.
+ * unknown flag, a missing value or a stray argument is a usage error), with
+ * no positional arguments, or with exactly those a command names.
  */
 
 /** The flag specification of a command. */
@@ -32,6 +32,39 @@ export function parseFlags(args: readonly string[], flags: FlagSpec): FlagValues
   } catch (error) {
     throw new UsageError((error as Error).message);
   }
+}
+
+/** A command line of flags and a fixed number of positional arguments. */
+export interface CommandLine {
+  readonly values: FlagValues;
+  readonly positionals: readonly string[];
+}
+
+/**
+ * Parse `args` against `flags`, taking exactly the positional arguments
+ * `names` names, in order, such as `qauth cimd validate <url>`.
+ *
+ * @throws UsageError as {@link parseFlags} does, and on a missing or an extra
+ *   positional argument
+ */
+export function parseCommandLine(
+  args: readonly string[],
+  flags: FlagSpec,
+  names: readonly string[]
+): CommandLine {
+  let parsed: { values: unknown; positionals: string[] };
+  try {
+    parsed = parseArgs({ args: [...args], options: flags, strict: true, allowPositionals: true });
+  } catch (error) {
+    throw new UsageError((error as Error).message);
+  }
+  if (parsed.positionals.length < names.length) {
+    throw new UsageError(`Give ${names[parsed.positionals.length]}.`);
+  }
+  if (parsed.positionals.length > names.length) {
+    throw new UsageError(`Unexpected argument: ${parsed.positionals[names.length]}.`);
+  }
+  return { values: parsed.values as FlagValues, positionals: parsed.positionals };
 }
 
 /** The value of the string flag `name`, if it was given; an empty value is a usage error. */

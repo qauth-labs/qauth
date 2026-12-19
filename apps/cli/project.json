@@ -38,7 +38,7 @@
         }
       },
       "metadata": {
-        "description": "Bundle the operator CLI (#532) into one file, dist/apps/cli/qauth.js, which Node runs alone: `node dist/apps/cli/qauth.js realm export --realm <id>`. It uses nothing but Node's own modules (`node:util` parseArgs, `node:crypto`, `fetch`), so the bundle holds no third-party code. The package is private to the workspace; publishing it is a release decision."
+        "description": "Bundle the operator CLI (#532) into one file, dist/apps/cli/qauth.js, which Node runs alone: `node dist/apps/cli/qauth.js realm export --realm <id>`. It uses Node's own modules (`node:util` parseArgs, `node:crypto`, `fetch`, `node:https`), and one third-party library: zod, through the CIMD rules `qauth cimd validate` shares with the server (@qauth-labs/shared-validation, #604), so that both judge a document alike. shared-validation is marked free of side effects, so the bundle takes only the modules those rules reach. The package is private to the workspace; publishing it is a release decision."
       }
     }
   }

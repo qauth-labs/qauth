@@ -910,6 +910,10 @@ importers:
         version: 8.4.1(@types/node@26.6.11)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)(yaml@2.9.0)
 
   apps/cli:
+    dependencies:
+      '@qauth-labs/shared-validation':
+        specifier: workspace:*
+        version: link:../../libs/shared/validation
     devDependencies:
       vitest:
         specifier: 'catalog:'

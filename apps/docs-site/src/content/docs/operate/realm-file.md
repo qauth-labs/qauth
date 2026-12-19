@@ -8,7 +8,8 @@ lastVerified: '2026-12-04'
 
 The `qauth` command line keeps a realm's configuration in a file you can
 review: it exports a realm as a [realm file](/reference/realm-file/), shows
-what importing a changed file would do, and imports it.
+what importing a changed file would do, and imports it. It also checks a
+client's metadata document ([below](#check-a-client-metadata-document)).
 
 It is a client of the admin API like any other. Every call is authorized,
 approved and audited as another caller's would be: the CLI holds no key of
@@ -258,15 +259,43 @@ new operator realm with the host's
 [`service-accounts create`](/operate/service-accounts/) command, and point
 `--issuer` (`QAUTH_ISSUER`) at the new operator realm's issuer.
 
+## Check a client metadata document
+
+`qauth cimd validate <url>` says what QAuth would make of the Client ID
+Metadata Document (CIMD) at a URL, the URL an MCP client sends as its
+`client_id`: the verdict, then every finding with how to fix it, as the
+developer portal's **Validate CIMD** page shows them. It prints what it
+found, never the document, and exits 1 when a finding is an error, so a CI
+job that publishes a document can check it first.
+
+```console
+qauth cimd validate https://app.example.com/oauth/client.json
+qauth cimd validate https://app.example.com/oauth/client.json --realm 018f2d6e-8a8b-7c3d-9e0f-1a2b3c4d5e6f
+```
+
+- Without `--realm` it needs no server: it checks the URL, fetches the
+  document itself and runs the document's rules, the same ones the server
+  runs. No realm's CIMD policy is applied (its switch, trust policy, allow
+  and deny lists), and the output says so. Like the server, it fetches
+  nothing from an address that is not public, follows no redirect, and gives
+  up after five seconds or 64 KiB.
+- With `--realm`, the admin API validates it against that realm
+  (`cimd.validate`, `clients.read`, `qauth:admin:read`): the realm's policy
+  and the fetch through the server's egress client too, exactly as
+  authorization would. It connects as every command does, above.
+
+`--json` prints the verdict and the findings as JSON, with `"policy":
+"realm"` or `"none"`.
+
 ## Exit codes
 
-| Code | Meaning                                                                     |
-| ---- | --------------------------------------------------------------------------- |
-| 0    | Done: the export written, the plan shown, the import or the split applied.  |
-| 1    | An error: refused by the server, unreachable, declined or expired approval. |
-| 2    | A usage error: a missing or malformed flag. The command's usage follows.    |
-| 3    | An approval is needed: its URL is printed, and nothing was applied.         |
-| 4    | `diff --exit-code` found changes: the realm differs from the file.          |
+| Code | Meaning                                                                                                                      |
+| ---- | ---------------------------------------------------------------------------------------------------------------------------- |
+| 0    | Done: the export written, the plan shown, the import or the split applied.                                                   |
+| 1    | An error: refused by the server, unreachable, declined or expired approval; for `cimd validate`, a finding that is an error. |
+| 2    | A usage error: a missing or malformed flag. The command's usage follows.                                                     |
+| 3    | An approval is needed: its URL is printed, and nothing was applied.                                                          |
+| 4    | `diff --exit-code` found changes: the realm differs from the file.                                                           |
 
 ## In a CI job
 

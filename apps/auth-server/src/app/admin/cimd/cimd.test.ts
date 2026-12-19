@@ -4,7 +4,7 @@ vi.mock('../../../config/env', () => ({
   env: { NODE_ENV: 'test', WALLET_FEDERATION_ENABLED: false, PLUGIN_API_ENABLED: false },
 }));
 
-const validateCimdUrl = vi.fn();
+const { validateCimdUrl } = vi.hoisted(() => ({ validateCimdUrl: vi.fn() }));
 vi.mock('../../helpers/cimd-validation', () => ({ validateCimdUrl }));
 
 const TX = { transaction: 'the handler’s' };
