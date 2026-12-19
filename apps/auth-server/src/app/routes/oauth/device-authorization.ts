@@ -31,7 +31,13 @@ import {
   startDeviceAuthorization,
   withoutEmptyParameters,
 } from '../../helpers/device-authorization';
-import { grantRequestedScopes, registeredResourcesOf } from '../../helpers/protected-resources';
+import {
+  grantRequestedScopes,
+  registeredResourcesOf,
+  RESOURCE_NOT_APPROVED_DESCRIPTION,
+  RESOURCE_NOT_APPROVED_REASON,
+  withheldResources,
+} from '../../helpers/protected-resources';
 import { realmRateLimitKey } from '../../helpers/realm-rate-limit';
 import { buildRealmUrl } from '../../helpers/realm-url';
 import { requestRealm } from '../../helpers/request-realm';
@@ -240,6 +246,15 @@ export default async function (fastify: FastifyInstance) {
       }
       const registered = await registeredResourcesOf(fastify, realm.id);
       if (resources.length > 0 && needsRegisteredResources(resources)) {
+        // #605: a registered resource the realm has not approved is the
+        // audience of no token.
+        if (withheldResources(resources, registered).length > 0) {
+          return refuse(
+            'invalid_target',
+            RESOURCE_NOT_APPROVED_REASON,
+            new InvalidTargetError(RESOURCE_NOT_APPROVED_DESCRIPTION)
+          );
+        }
         if (unlistedAlgorithmResources(client.audience, resources, registered).length > 0) {
           return refuse(
             'invalid_target',

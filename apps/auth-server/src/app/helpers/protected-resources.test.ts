@@ -7,12 +7,14 @@ vi.mock('../../config/env', () => ({ env: { DYNAMIC_CLIENT_BADGE_DAYS: 30 } }));
 import { filterRequestedScopes } from './consent';
 import {
   grantRequestedScopes,
+  isInForce,
   isScopeGrantable,
   type RegisteredResource,
   registeredResourcesOf,
   resourceScopeDisplay,
   scopeCeilingAt,
   uiLocalesOf,
+  withheldResources,
   withoutUngrantedResourceScopes,
 } from './protected-resources';
 
@@ -277,5 +279,43 @@ describe('registeredResourcesOf', () => {
 describe('the consent text a resource stores', () => {
   it('is one the consent step shows: the shared rule is the contract pattern', () => {
     expect(CONSENT_TEXT_PATTERN).toBe(DISPLAY_TEXT_PATTERN);
+  });
+});
+
+describe('a registration not in force (#605)', () => {
+  const NOT_IN_FORCE = ['pending', 'rejected', 'disabled'] as const;
+  const held = (status: string): RegisteredResource => ({ ...files, status });
+
+  it('is every status but approved; a row that states none is in force, as before', () => {
+    expect(isInForce(files)).toBe(true);
+    expect(isInForce(held('approved'))).toBe(true);
+    for (const status of NOT_IN_FORCE) expect(isInForce(held(status)), status).toBe(false);
+    expect(isInForce(held('Approved'))).toBe(false);
+  });
+
+  it('is the audience of no token: withheldResources names it, and nothing else', () => {
+    for (const status of NOT_IN_FORCE) {
+      const registry = [held(status), mail];
+      expect(withheldResources(FILES, registry), status).toEqual([FILES]);
+      expect(withheldResources([MAIL, FILES], registry), status).toEqual([FILES]);
+      expect(withheldResources([MAIL, 'https://unregistered.example/api'], registry)).toEqual([]);
+    }
+    expect(withheldResources(FILES, [held('approved')])).toEqual([]);
+    expect(withheldResources(FILES, [files])).toEqual([]);
+  });
+
+  it('binds no scope: its scopes are decided by the client’s own list, as if it were not registered', () => {
+    const listing = { clientId: 'listing-app', scopes: ['files:read'] };
+    for (const status of NOT_IN_FORCE) {
+      const registry = [held(status), mail];
+      // Not granted for it, to a client that does not list the scope.
+      expect(grantRequestedScopes('files:read', cimd, [FILES], registry), status).toEqual([]);
+      // Granted by the client's own list, with or without the resource.
+      expect(grantRequestedScopes('files:read', listing, [], registry), status).toEqual([
+        'files:read',
+      ]);
+      expect(resourceScopeDisplay('files:read', cimd, [FILES], registry, ['en'])).toBeUndefined();
+      expect(scopeCeilingAt(cimd, [FILES], registry), status).toEqual([]);
+    }
   });
 });

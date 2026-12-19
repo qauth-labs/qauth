@@ -111,6 +111,16 @@ describe('unlistedAlgorithmResources', () => {
     ).toEqual([]);
   });
 
+  it('takes no algorithm from a registration not in force (#605)', () => {
+    for (const status of ['pending', 'rejected', 'disabled']) {
+      const held = [{ ...resource(RSA_RESOURCE, 'RS256'), status }];
+      expect(unlistedAlgorithmResources(null, RSA_RESOURCE, held), status).toEqual([]);
+      expect(accessTokenAlgorithmOf(RSA_RESOURCE, held), status).toEqual({ kind: 'realm' });
+    }
+    const approved = [{ ...resource(RSA_RESOURCE, 'RS256'), status: 'approved' }];
+    expect(unlistedAlgorithmResources(null, RSA_RESOURCE, approved)).toEqual([RSA_RESOURCE]);
+  });
+
   it('lists nothing from a list that is not one', () => {
     for (const listed of [null, undefined, RSA_RESOURCE as unknown as string[]]) {
       expect(unlistedAlgorithmResources(listed, RSA_RESOURCE, REGISTERED)).toEqual([RSA_RESOURCE]);
