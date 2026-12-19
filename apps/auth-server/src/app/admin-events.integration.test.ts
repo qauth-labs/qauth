@@ -464,12 +464,25 @@ describe('the cursor-based event API (#539, real containers)', () => {
       { category: 'user' },
       { client: 'notes-app' },
       { actor: 'someone' },
+      { ip: '203.0.113.7' },
+      { target: other.id },
+      { to: '2100-01-01T00:00:00Z' },
+      { category: 'admin', target: other.id, to: '2100-01-01T00:00:00Z' },
     ];
     for (const query of filters) {
       const filtered = await readEvents(other.id, token, query);
       expect(filtered.statusCode, JSON.stringify(query)).toBe(404);
       expect(filtered.body).not.toContain(written as string);
     }
+    // Nor the event types under its path: the list is the registry's, but the path is the realm's.
+    const typesPath = `/admin/v1-rc.0/realms/${other.id}/event-types`;
+    const types = await admin().inject({
+      method: 'GET',
+      url: typesPath,
+      headers: await adminCallHeaders(token, 'GET', typesPath),
+    });
+    expect(types.statusCode, types.body).toBe(404);
+    expect(types.body).not.toContain('urn:qauth:event:');
     const retentionPath = `/admin/v1-rc.0/realms/${other.id}/event-retention`;
     const retention = await admin().inject({
       method: 'GET',
