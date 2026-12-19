@@ -19,6 +19,13 @@
 
 import type { AppType } from '../client-wizard/app-types';
 
+export {
+  type ProtectedResourceMetadata,
+  protectedResourceMetadata,
+  type ProtectedResourceMetadataInput,
+  type ResourceServerMetadata,
+} from './protected-resource-metadata';
+
 /** The screens that show a snippet, by their id in the UI specification. */
 export type SnippetScreen = 'DEV-01' | 'ADM-16' | 'UPS-07';
 
@@ -55,8 +62,13 @@ export interface SnippetValues {
   readonly authMethod?: 'none' | 'client_secret_basic' | 'client_secret_post' | 'private_key_jwt';
   /** The client's first redirect URI, once it has one. */
   readonly redirectUri?: string;
-  /** The scopes the client holds, once it has them. */
+  /**
+   * The scopes the client holds, once it has them; for a resource server's
+   * snippet (#605), the scopes it defines.
+   */
   readonly scopes?: readonly string[];
+  /** A resource server's indicator (#605), the audience of the tokens it takes. */
+  readonly resource?: string;
 }
 
 const DOCS = 'https://docs.qauth.dev/sdks';
@@ -177,9 +189,19 @@ await app.register(qauthLogin, {
   };
 }
 
-/** An API takes QAuth's access tokens and answers by their scopes. */
+/** The scopes an API's snippet shows when the console knows none. */
+const EXAMPLE_API_SCOPES: readonly string[] = ['notes:read', 'notes:write'];
+
+/**
+ * An API takes QAuth's access tokens and answers by their scopes. A
+ * registered resource server's page (#605) fills in its indicator and the
+ * scopes it defines: the configuration whose metadata
+ * {@link protectedResourceMetadata} writes.
+ */
 export function protectApiSnippet(values: SnippetValues = {}): SdkSnippet {
   const v = filled(values);
+  const scopes =
+    values.scopes !== undefined && values.scopes.length > 0 ? values.scopes : EXAMPLE_API_SCOPES;
   return {
     id: 'protect-api',
     packageName: '@qauth-labs/resource-guard',
@@ -188,12 +210,12 @@ export function protectApiSnippet(values: SnippetValues = {}): SdkSnippet {
     code: `import { resourceGuardPlugin } from '@qauth-labs/resource-guard/fastify';
 
 await app.register(resourceGuardPlugin, {
-  resource: 'https://api.example.com', // the tokens' audience
+  resource: ${literal(values.resource ?? 'https://api.example.com')}, // the tokens' audience
   authorizationServer: ${v.issuer},
-  scopesSupported: ['notes:read', 'notes:write'],
+  scopesSupported: ${scopeList(scopes)},
 });
 
-app.get('/notes', { preHandler: app.requireScopes('notes:read') }, async (request) => {
+app.get('/notes', { preHandler: app.requireScopes(${literal(scopes[0])}) }, async (request) => {
   return { user: request.tokenClaims?.sub };
 });
 `,
