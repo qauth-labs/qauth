@@ -288,6 +288,16 @@ approval of a `security` change, which shows every scope, every consent text, th
 algorithm of the resource server it approves. When a developer's resource server is approved or
 rejected, its owner is told by mail (`resource_server_reviewed`); the mail names no URL.
 
+A developer cannot register a URL the realm registers, or one a client the developer does not own
+names as its `audience` or `client_id`. A URL that clients name only in a request's `resource`, such
+as an MCP server the realm does not register, is stored nowhere, so a developer can register it,
+and while that registration is not approved no token names the URL. Register the realm's own
+resource servers (this API, the realm file or the seed), so no developer can. To remove a
+registration that was not the developer's to make, and keep them from making it again, disable
+their account, which the developer API refuses at once, then delete the registration with
+`resourceServers.delete`; deleting the account instead leaves its resource servers to the operator
+(`owner` becomes `null`).
+
 ## Scope catalog
 
 | Operation                                                       | `operationId`    | What it does                                    |
