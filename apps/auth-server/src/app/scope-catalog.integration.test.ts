@@ -303,11 +303,12 @@ describe("a realm's scope catalog (#702, real containers)", () => {
    * Run an authorization request of `clientId` from the signed-in browser:
    * the consent page is shown, read and allowed. Returns its scope rows and
    * the code. `prompt=consent` shows the page even where an earlier consent
-   * covers the request.
+   * covers the request. `remember` ticks "Remember this decision", which a
+   * refresh token needs.
    */
   async function authorize(
     clientId: string,
-    params: { scope: string; ui_locales?: string; resource?: string }
+    params: { scope: string; ui_locales?: string; resource?: string; remember?: boolean }
   ): Promise<{ shown: Record<string, string>; code: string; verifier: string }> {
     const pkce = pkcePair();
     const query = new URLSearchParams({
@@ -341,6 +342,7 @@ describe("a realm's scope catalog (#702, real containers)", () => {
     }
     form.set('csrf_token', extractCsrfToken(screen.body));
     form.set('decision', 'allow');
+    if (params.remember === true) form.set('allow_forever', '1');
     const decision = await app().inject({
       method: 'POST',
       url: '/ui/consent',
@@ -598,6 +600,7 @@ describe("a realm's scope catalog (#702, real containers)", () => {
     await createClient('notes-app', ['openid', 'offline_access', 'notes:read']);
     const { code, verifier } = await authorize('notes-app', {
       scope: 'openid offline_access notes:read',
+      remember: true,
     });
     const tokens = await exchange('notes-app', code, verifier);
     expect(tokens.refresh_token).toEqual(expect.any(String));

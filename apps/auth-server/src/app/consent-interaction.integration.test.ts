@@ -1397,6 +1397,8 @@ describe('the consent step of the Interaction API (#629, real containers)', () =
     });
     expect(consentParams(step)['scopes']).toContainEqual({
       scope: 'agent:exec',
+      // The realm's scope catalog holds a text for every system scope (#702).
+      text: 'Take actions on your behalf',
       sensitive: false,
       dangerous: true,
     });
