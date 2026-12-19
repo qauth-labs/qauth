@@ -366,6 +366,13 @@ export const FEATURE_STATUS: FeatureStatus[] = [
       "A client's live refresh families and the browser sessions signed in to it are listed, each user by an opaque id and the profile's display name, which a developer sees only when the user shared their profile with the client, never a token, a hash or an address (#625). One family is revoked, after which its refresh token answers `invalid_grant`; one session ends for that client only, which is told by back-channel logout while the user stays signed in to other clients; or all of them at once. The developer API and the portal's Sessions section manage a developer's own clients, where revoking all needs the client's `client_id` typed; the admin API manages every client of a realm, where revoking all is a security operation that runs once approved.",
   },
   {
+    id: 'add-app-wizard',
+    feature: 'Add-app wizard',
+    state: 'partial',
+    summary:
+      "The developer portal creates a client from what the developer is building (#603, ADR-020 §3): a web app with a backend, a single-page app, a mobile or desktop app, an MCP server, an agent or a machine client. Each answer sets the client type, its token endpoint authentication method, the form of its redirect URIs, PKCE and DPoP: a single-page app is a public client, with a note that a backend for frontend is the recommended pattern; an agent authenticates with `private_key_jwt` alone and is never offered a secret; a machine client gets `client_credentials` and no redirect URI. A browser-based app's redirect URIs are `https`, with loopback URLs only for a development client (ADR-008). The review names what the realm's admin sets, which the developer API does not: DPoP, the agent flag and the client's keys. The last step shows the client ID, its secret once when it authenticates with one, and a snippet for what was built; the full form stays for a developer who knows what they want. The wizard is a component of the design system that the admin console shares (`@qauth-labs/ui/client-wizard`). Open: the resource server registration an MCP server's answer leads to (#605), and the admin console's client screens, which show the same wizard (#701).",
+  },
+  {
     id: 'developer-portal-sign-in',
     feature: 'Developer portal sign-in',
     state: 'shipped',

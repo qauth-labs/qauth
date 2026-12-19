@@ -327,6 +327,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   sandbox, every value that describes its environment unselected until the
   admin selects it. The approvals inbox marks a request a service account
   filed, such as an import from CI.
+- **A type-first add-app wizard in the developer portal** ([#603], ADR-020
+  §3). `/clients/new` asks what the developer is building: a web app with a
+  backend, a single-page app, a mobile or desktop app, an MCP server, an
+  agent or a machine client. The answer sets the client type, its token
+  endpoint authentication method, its redirect URIs' form, PKCE and DPoP: a
+  single-page app is a public client with a note that a backend for frontend
+  is the recommended pattern, an agent authenticates with `private_key_jwt`
+  alone, and a machine client gets `client_credentials` and no redirect URI.
+  A browser-based app's redirect URIs are `https`, loopback only in
+  development (ADR-008). The review names what the realm's admin sets, which
+  the developer API does not (DPoP, the agent flag, the client's keys), and
+  the last step shows the client, its secret once when it authenticates with
+  one, and a snippet for what was built. An MCP server's answer leads to the
+  resource server registration instead of a client. `?form=advanced` keeps
+  the full form. The wizard is `@qauth-labs/ui/client-wizard`, so the admin
+  console shows the same one.
 
 ### Security
 
@@ -8650,6 +8666,7 @@ It adds migrations 0068 and 0069.
 [#600]: https://github.com/qauth-labs/qauth/issues/600
 [#601]: https://github.com/qauth-labs/qauth/issues/601
 [#602]: https://github.com/qauth-labs/qauth/issues/602
+[#603]: https://github.com/qauth-labs/qauth/issues/603
 [#606]: https://github.com/qauth-labs/qauth/issues/606
 [#614]: https://github.com/qauth-labs/qauth/issues/614
 [#615]: https://github.com/qauth-labs/qauth/issues/615
