@@ -3,10 +3,14 @@ import { describe, expect, it } from 'vitest';
 import {
   ANY_CLIENT,
   consentTextFor,
+  developerResourceIndicatorProblem,
   isQauthOwnScope,
+  PROTECTED_RESOURCE_STATUSES,
   protectedResourceClientsSchema,
   protectedResourceIndicatorProblem,
+  protectedResourceNameSchema,
   protectedResourceScopesSchema,
+  protectedResourceStatusSchema,
 } from './protected-resource';
 
 describe('protected resource rules (#1087)', () => {
@@ -87,5 +91,67 @@ describe('protected resource rules (#1087)', () => {
     expect(consentTextFor(text, ['de', 'tr'])).toBe('Dosyalarınızı okuma');
     expect(consentTextFor(text, ['de'])).toBe('Read your files');
     expect(consentTextFor(text, [])).toBe('Read your files');
+  });
+});
+
+describe('a resource server a developer registers (#605)', () => {
+  const production = { loopbackAllowed: false };
+  const development = { loopbackAllowed: true };
+
+  it('is an https URL, in every realm', () => {
+    for (const options of [production, development]) {
+      expect(developerResourceIndicatorProblem('https://mcp.example/mcp', options)).toBeUndefined();
+      expect(
+        developerResourceIndicatorProblem('https://localhost:8443/mcp', options)
+      ).toBeUndefined();
+    }
+  });
+
+  it('is a plain http URL of a loopback host only in a development realm', () => {
+    for (const value of [
+      'http://localhost:3000/mcp',
+      'http://127.0.0.1:3000/mcp',
+      'http://127.1.2.3/mcp',
+      'http://[::1]:3000/mcp',
+    ]) {
+      expect(developerResourceIndicatorProblem(value, development), value).toBeUndefined();
+      expect(developerResourceIndicatorProblem(value, production), value).toMatch(/use https/);
+    }
+  });
+
+  it('is never a plain http URL of another host, another scheme, a fragment or a bad URI', () => {
+    for (const options of [production, development]) {
+      expect(developerResourceIndicatorProblem('http://mcp.example/mcp', options)).toMatch(
+        /not an https URL/
+      );
+      expect(developerResourceIndicatorProblem('http://127.0.0.1.example/mcp', options)).toMatch(
+        /not an https URL/
+      );
+      expect(developerResourceIndicatorProblem('urn:example:mcp', options)).toMatch(
+        /not an https URL/
+      );
+      expect(developerResourceIndicatorProblem('https://mcp.example/mcp#x', options)).toMatch(
+        /fragment/
+      );
+      expect(developerResourceIndicatorProblem('/mcp', options)).toMatch(/absolute URI/);
+    }
+  });
+
+  it('takes the four statuses the column holds', () => {
+    expect([...PROTECTED_RESOURCE_STATUSES]).toEqual([
+      'pending',
+      'approved',
+      'rejected',
+      'disabled',
+    ]);
+    expect(protectedResourceStatusSchema.safeParse('approved').success).toBe(true);
+    expect(protectedResourceStatusSchema.safeParse('Approved').success).toBe(false);
+  });
+
+  it('has a name that is a display value of at most 200 characters', () => {
+    expect(protectedResourceNameSchema.safeParse('Files MCP server').success).toBe(true);
+    for (const name of ['', ' padded', 'a<b', 'line\nbreak', 'x'.repeat(201)]) {
+      expect(protectedResourceNameSchema.safeParse(name).success, name).toBe(false);
+    }
   });
 });

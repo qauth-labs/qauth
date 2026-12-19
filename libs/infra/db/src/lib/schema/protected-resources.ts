@@ -1,3 +1,7 @@
+import {
+  PROTECTED_RESOURCE_STATUSES,
+  type ProtectedResourceStatus,
+} from '@qauth-labs/shared-validation';
 import { sql } from 'drizzle-orm';
 import {
   bigint,
@@ -27,24 +31,9 @@ export interface ProtectedResourceScope {
   readonly sensitive: boolean;
 }
 
-/**
- * Where a protected resource stands (#605): a resource a developer registers
- * through the developer API waits for an admin (`pending`) when the realm's
- * `resourceServers.approvalRequired` policy says so, and is `approved`
- * otherwise; an admin approves it, `rejects` it, or `disables` any resource.
- * Only an `approved` resource is in force: one in any other state binds no
- * scope and is the audience of no token (`invalid_target`). Every resource an
- * operator registers (the admin API, the seed manifest) is `approved`.
- */
-export const PROTECTED_RESOURCE_STATUSES = Object.freeze([
-  'pending',
-  'approved',
-  'rejected',
-  'disabled',
-] as const);
-
-/** A status of {@link PROTECTED_RESOURCE_STATUSES}. */
-export type ProtectedResourceStatus = (typeof PROTECTED_RESOURCE_STATUSES)[number];
+// Where a protected resource stands (#605): the list is
+// `@qauth-labs/shared-validation`'s, which the API schemas take too.
+export { PROTECTED_RESOURCE_STATUSES, type ProtectedResourceStatus };
 
 /**
  * The protected resources a realm registered (RFC 8707 resource indicators,
