@@ -20,9 +20,6 @@ import { CimdClientRefusedError } from './cimd-errors';
 import { cimdPolicyOf } from './cimd-policy';
 import { isCimdClient } from './client-kind';
 import { registeredResourcesOf } from './protected-resources';
-
-/** The transaction a caller reads the realm's registered resources in, such as an admin handler's. */
-type RegisteredResourcesTransaction = Parameters<typeof registeredResourcesOf>[2];
 import type { RealmRow } from './request-realm';
 import type { AgentMode } from './scope-modes';
 
@@ -452,12 +449,11 @@ export async function resolveClient(
 export async function isReservedCimdClientId(
   fastify: FastifyInstance,
   realm: RealmRow,
-  clientId: string,
-  tx?: RegisteredResourcesTransaction
+  clientId: string
 ): Promise<boolean> {
   return (
     isConfusableCimdClientId(clientId, realm.issuer) ||
-    (await namesRegisteredResource(fastify, realm, clientId, tx))
+    (await namesRegisteredResource(fastify, realm, clientId))
   );
 }
 
@@ -470,10 +466,9 @@ export async function isReservedCimdClientId(
 async function namesRegisteredResource(
   fastify: FastifyInstance,
   realm: RealmRow,
-  clientId: string,
-  tx?: RegisteredResourcesTransaction
+  clientId: string
 ): Promise<boolean> {
-  const resources = await registeredResourcesOf(fastify, realm.id, tx);
+  const resources = await registeredResourcesOf(fastify, realm.id);
   return resources.some((registered) => registered.resource === clientId);
 }
 

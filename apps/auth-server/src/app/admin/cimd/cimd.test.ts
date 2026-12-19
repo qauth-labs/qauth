@@ -7,12 +7,13 @@ vi.mock('../../../config/env', () => ({
 const { validateCimdUrl } = vi.hoisted(() => ({ validateCimdUrl: vi.fn() }));
 vi.mock('../../helpers/cimd-validation', () => ({ validateCimdUrl }));
 
-const TX = { transaction: 'the handler’s' };
 const REALM = { id: '018f2d6e-8a8b-7c3d-9e0f-1a2b3c4d5e6f', name: 'acme' };
 vi.mock('../pipeline', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../pipeline')>()),
   requestAdminCaller: () => ({ targetRealm: REALM }),
-  adminTransaction: () => TX,
+  adminTransaction: () => {
+    throw new Error('the validation reads nothing in the admin transaction');
+  },
 }));
 
 import { OPERATION_REGISTRY } from '../../helpers/admin-operations';
@@ -25,8 +26,9 @@ import { CIMD_OPERATION_IDS } from './operations';
 /**
  * The admin API's CIMD validator (#604, ADR-020 §3): a read under
  * `clients.read` that runs the developer API's validator against the realm
- * the path names, inside the call's admin transaction, and answers its
- * findings alone; and its route passes the API conventions.
+ * the path names, before the call's admin transaction so its fetch holds no
+ * database connection, and answers its findings alone; and its route passes
+ * the API conventions.
  */
 
 const CIMD_VALIDATE_PATH = '/admin/v1-rc.0/realms/{realmId}/cimd/validate';
@@ -85,7 +87,7 @@ describe('the CIMD validator of the admin API (#604)', () => {
     expect(PERMISSION_REGISTRY.isOperatorRealmOnly('clients.read')).toBe(false);
   });
 
-  it("runs the validator on the path's realm in the call's transaction, and answers only its findings", async () => {
+  it("runs the validator on the path's realm before the call's transaction, and answers only its findings", async () => {
     const [{ default: Fastify }, zod] = await Promise.all([
       import('fastify'),
       import('fastify-type-provider-zod'),
@@ -135,8 +137,7 @@ describe('the CIMD validator of the admin API (#604)', () => {
       expect(validateCimdUrl).toHaveBeenCalledWith(
         expect.anything(),
         REALM,
-        'https://app.example.com/oauth/client.json',
-        TX
+        'https://app.example.com/oauth/client.json'
       );
     } finally {
       await app.close();

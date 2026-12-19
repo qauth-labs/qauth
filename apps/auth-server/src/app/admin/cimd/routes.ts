@@ -1,14 +1,14 @@
-import type { FastifyInstance, FastifyPluginAsync } from 'fastify';
+import type { FastifyInstance, FastifyPluginAsync, FastifyRequest } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
 import { z } from 'zod';
 
 import { type AdminOperation, operationSchemaExtensions } from '../../helpers/admin-operations';
-import { validateCimdUrl } from '../../helpers/cimd-validation';
+import { type CimdValidation, validateCimdUrl } from '../../helpers/cimd-validation';
 import {
   cimdValidationSchema,
   validateCimdRequestSchema,
 } from '../../helpers/cimd-validation-schemas';
-import { ADMIN_SECURITY_SCHEME, adminTransaction, requestAdminCaller } from '../pipeline';
+import { ADMIN_SECURITY_SCHEME, requestAdminCaller } from '../pipeline';
 import { CIMD_OPERATION_IDS } from './operations';
 
 /**
@@ -23,9 +23,10 @@ import { CIMD_OPERATION_IDS } from './operations';
  *
  * - The admin pipeline decides who may call it (`clients.read`) and counts
  *   each caller's calls, as every admin call's (`DEFAULT_ADMIN_RATE_LIMIT`).
- * - The fetch runs in the handler, inside the transaction the call's audit
- *   row commits in, as a webhook destination's check does: it holds one
- *   connection for at most the fetch's timeout (`CIMD_FETCH_TIMEOUT_MS`).
+ * - The validation runs in the route's `preHandler`, after the pipeline's
+ *   stages and before the transaction the call's audit row commits in: the
+ *   fetch, up to `CIMD_FETCH_TIMEOUT_MS`, must not hold a connection of the
+ *   pool every realm's sign-ins share. The handler answers what it found.
  * - Nothing is stored: neither the document nor authorization's document
  *   cache is read or written. The audit row records the URL, as it records
  *   every admin call's body.
@@ -35,6 +36,9 @@ import { CIMD_OPERATION_IDS } from './operations';
 const CIMD_VALIDATE_PATH = '/admin/v1-rc.0/realms/:realmId/cimd/validate';
 
 const realmParams = z.object({ realmId: z.uuid() });
+
+/** Each call's validation, made before its transaction and answered by its handler. */
+const validations = new WeakMap<FastifyRequest, CimdValidation>();
 
 /**
  * The validator's operation, from the registry the admin pipeline classifies
@@ -54,6 +58,13 @@ export const cimdRoutes: FastifyPluginAsync = async (fastify) => {
     CIMD_VALIDATE_PATH,
     {
       config: { operation: operation.id },
+      // After the pipeline's stages and before its transaction: the fetch
+      // holds no database connection while it waits on the client's host.
+      preHandler: async (request) => {
+        const caller = requestAdminCaller(request);
+        const { url } = request.body as { url: string };
+        validations.set(request, await validateCimdUrl(request.server, caller.targetRealm, url));
+      },
       schema: {
         ...operationSchemaExtensions(operation),
         'x-qauth-stability': 'experimental',
@@ -68,15 +79,11 @@ export const cimdRoutes: FastifyPluginAsync = async (fastify) => {
         response: { 200: cimdValidationSchema },
       },
     },
-    async (request, reply) => {
+    async (_request, reply) => {
       reply.header('cache-control', 'no-store');
-      const caller = requestAdminCaller(request);
-      return validateCimdUrl(
-        request.server,
-        caller.targetRealm,
-        request.body.url,
-        adminTransaction(request)
-      );
+      const validation = validations.get(_request);
+      if (validation === undefined) throw new Error('The CIMD validation did not run');
+      return validation;
     }
   );
 };
