@@ -94,8 +94,8 @@ import { BRAND_LOGO_OPERATION_DEFINITIONS } from '../admin/realms/brand-logo-ope
 import { REALM_LIFECYCLE_OPERATION_DEFINITIONS } from '../admin/realms/lifecycle-operations';
 import { REALM_OPERATION_DEFINITIONS } from '../admin/realms/operations';
 import { RESOURCE_SERVER_OPERATION_DEFINITIONS } from '../admin/resource-servers/operations';
-import { SCOPE_OPERATION_DEFINITIONS } from '../admin/scopes/operations';
 import { ROLE_GROUP_OPERATION_DEFINITIONS } from '../admin/roles-groups/operations';
+import { SCOPE_OPERATION_DEFINITIONS } from '../admin/scopes/operations';
 import { SECRET_OPERATION_DEFINITIONS } from '../admin/secrets/operations';
 import { isSecretMemberPattern } from '../admin/secrets/secret-members';
 import { SERVER_INFO_OPERATION_DEFINITIONS } from '../admin/server-info/operations';
