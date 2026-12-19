@@ -450,6 +450,8 @@ function checkLimit(limit: number): number {
 function coveredCategories(filters: EventReadFilters): EventCategory[] {
   let covered: EventCategory[] =
     filters.category === undefined ? [...EVENT_CATEGORIES] : [filters.category];
+  // A target is a member of admin events alone: a read by target covers no user event.
+  if (filters.targetId !== undefined) covered = covered.filter((category) => category === 'admin');
   if (filters.types !== undefined) {
     const ofTypes = new Set<EventCategory>(
       filters.types.flatMap((type) => {
