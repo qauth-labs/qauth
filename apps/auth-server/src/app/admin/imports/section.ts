@@ -3,6 +3,7 @@ import type {
   RealmFileClient,
   RealmFileGroup,
   RealmFileRole,
+  RealmFileScope,
 } from '@qauth-labs/realm-file';
 import { realmFileSection } from '@qauth-labs/realm-file';
 import type { SecurityEffect } from '@qauth-labs/shared-validation';
@@ -71,6 +72,12 @@ export interface ImportState {
    * system client's or a CIMD `client_id`, which no operator client takes.
    */
   readonly reservedClientId: (clientId: string) => string | undefined;
+  /**
+   * The realm's scope catalog (#702), each scope as a file lists it, by
+   * value: every system scope among them, at the text QAuth ships when the
+   * realm has no row of it.
+   */
+  readonly scopes: readonly RealmFileScope[];
   /**
    * The realm's roles (#1324), each as a file lists it: realm roles first,
    * then client roles by `client_id`, each by name. No account that holds one.

@@ -61,6 +61,7 @@ function stateOf(
     setSecrets: [],
     clients: [...managed],
     unmanagedClients: new Map(Object.entries(unmanaged)),
+    scopes: [],
     roles: [],
     groups: [],
     reservedClientId: (clientId) =>

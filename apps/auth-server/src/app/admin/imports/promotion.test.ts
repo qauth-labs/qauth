@@ -75,6 +75,7 @@ function liveState(edit: Partial<ImportState> = {}): ImportState {
     setSecrets: [],
     clients: [client(APP), client(NATIVE)],
     unmanagedClients: new Map(),
+    scopes: [],
     roles: [],
     groups: [],
     reservedClientId: () => undefined,

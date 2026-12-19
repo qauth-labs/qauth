@@ -47,6 +47,7 @@ function stateOf(edit: Partial<ImportState> = {}): ImportState {
     setSecrets: [],
     clients: parseRealmFile({ realm: 'acme', clients: [DESK] }).clients ?? [],
     unmanagedClients: new Map([['dev-app', 'a client a developer owns']]),
+    scopes: [],
     roles: [],
     groups: [],
     reservedClientId: () => undefined,

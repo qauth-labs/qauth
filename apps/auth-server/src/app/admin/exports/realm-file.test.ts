@@ -72,6 +72,7 @@ function stateOf(edit: Partial<ImportState> = {}): ImportState {
     setSecrets: [],
     clients: [client(WORKER), client(APP)],
     unmanagedClients: new Map([['dev-app', 'a client a developer owns']]),
+    scopes: [],
     roles: [],
     groups: [],
     reservedClientId: () => undefined,
@@ -89,6 +90,7 @@ describe('exportRealmFile (#530)', () => {
       'realm',
       'policies',
       'clients',
+      'scopes',
       'roles',
       'groups',
     ]);

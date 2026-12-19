@@ -18,10 +18,11 @@ import { defineSection } from './section';
  */
 
 describe('the section registry (#518)', () => {
-  it('ships policies, clients, roles and groups, keyed as the realm file keys them', () => {
+  it('ships policies, clients, the scope catalog, roles and groups, keyed as the realm file keys them', () => {
     expect(IMPORT_SECTIONS.map(({ name, naturalKey }) => ({ name, naturalKey }))).toEqual([
       { name: 'policies', naturalKey: undefined },
       { name: 'clients', naturalKey: 'client_id' },
+      { name: 'scopes', naturalKey: 'scope' },
       { name: 'roles', naturalKey: 'role' },
       { name: 'groups', naturalKey: 'group' },
     ]);
@@ -71,6 +72,7 @@ describe('the dry-run operation (#518)', () => {
         'realms.import.plan',
         'realms.read',
         'clients.read',
+        'scopes.read',
         'roles.read',
         'groups.read',
       ],
