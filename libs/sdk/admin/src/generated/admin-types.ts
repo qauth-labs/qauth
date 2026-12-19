@@ -1634,6 +1634,36 @@ export interface AdminEventPage {
   nextCursor: string;
 }
 
+/** An event type QAuth records, from its registry, which https://docs.qauth.dev/reference/events/ lists. */
+export interface AdminEventType {
+  /** The type, `urn:qauth:event:<name>:v<N>` or `:v<N>-rc.<M>`, as the events of the type carry it. */
+  type: string;
+  /** What happened, in a few readable words, such as `Signed in`: what an event viewer shows beside the type. No two types of different names share one. */
+  title: string;
+  /** When QAuth emits it, in one or two sentences. */
+  description: string;
+  /** `user`: an end user's own activity. `admin`: an administrator's change. */
+  category: 'user' | 'admin';
+  /** `info`: normal operation. `warning`: a refusal or a failure someone may need to look at. `critical`: a security incident, or an emergency action an operator took. */
+  severity: 'info' | 'warning' | 'critical' | (string & {});
+}
+
+/** How long the realm keeps each category of its events, and the oldest event of each it still holds: how far back a read of its events reaches. */
+export interface AdminEventRetention {
+  user: {
+    /** How many days the realm keeps its user events before the retention job deletes them, once every delivery destination has finished them: the realm policy retention.userEventDays. */
+    retentionDays: number;
+    /** The time of the oldest user event the realm still holds, as an RFC 3339 time in UTC; null when it holds none. */
+    oldestEventTime: string | null;
+  };
+  admin: {
+    /** How many days the realm keeps its admin events, never fewer than 90, before the retention job deletes the oldest of them: the realm policy retention.adminEventDays. */
+    retentionDays: number;
+    /** The time of the oldest admin event the realm still holds, as an RFC 3339 time in UTC; null when it holds none. */
+    oldestEventTime: string | null;
+  };
+}
+
 /** The realm file, format urn:qauth:realm-file:v1-rc.0, whose JSON Schema is https://docs.qauth.dev/schemas/realm-file-v1-rc.0.json: the realm's policies, a secret field left out, the clients the operator manages, and the realm's roles and groups, in canonical order. */
 export type AdminRealmFile = {
   [key: string]: unknown;

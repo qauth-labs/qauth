@@ -30,7 +30,10 @@ import { API_FAMILY_AUDIENCES } from './api-conventions/families';
 
 /**
  * THE CURSOR-BASED EVENT API (#539, ADR-018 §3, ADR-019 Decisions 7 and 8),
- * against a real Postgres and Redis: `GET /admin/v1-rc.0/realms/{realmId}/events`
+ * and what the admin console's event viewers read of it (#706, ADR-020 §3):
+ * every filter, the event types with their readable titles and the realm's
+ * retention with its oldest events, against a real Postgres and Redis:
+ * `GET /admin/v1-rc.0/realms/{realmId}/events`
  * answers a realm's events in stream order, each once, as envelopes the
  * published JSON Schema validates, an admin event with its secret masked; a
  * transaction still open holds back what commits after it; a cursor that
@@ -49,6 +52,23 @@ import { API_FAMILY_AUDIENCES } from './api-conventions/families';
 const ADMIN = API_FAMILY_AUDIENCES.admin;
 const SIGNED_IN = 'urn:qauth:event:user.signed_in:v1-rc.0';
 const SIGNED_OUT = 'urn:qauth:event:user.signed_out:v1-rc.0';
+const USER_DISABLED = 'urn:qauth:event:user.disabled:v1-rc.0';
+
+/** An event as the API answers it, with the members the event viewers' filters read (#706). */
+type Envelope = Record<string, unknown> & {
+  id: string;
+  type: string;
+  category: string;
+  time: string;
+  actor?: { id?: string };
+  subject?: { id: string };
+  client?: { id: string };
+  request?: { ip?: string };
+  data?: { target?: { id: string } };
+};
+
+/** A promise that settles after `ms` milliseconds: events written apart get times apart. */
+const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 /** The SMTP password an admin event records a change of: it must never come back. */
 const SMTP_PASSWORD = `smtp-password-${randomUUID()}`;
@@ -427,6 +447,8 @@ describe('the cursor-based event API (#539, real containers)', () => {
     );
   });
 
+  // Acceptance criteria of #539 and #706: an admin of one realm never reads
+  // another realm's events, filtered or not, nor how long it keeps them.
   it('answers 404 to a token for another realm, and reads it with an operator-realm grant on it', async () => {
     const realm = await tenant('theta');
     const other = await tenant('iota');
@@ -436,11 +458,309 @@ describe('the cursor-based event API (#539, real containers)', () => {
     const refused = await readEvents(other.id, token);
     expect(refused.statusCode, refused.body).toBe(404);
     expect(refused.body).not.toContain(SIGNED_IN);
+    // Nor with the event viewers' filters, nor its retention (#706).
+    const [written] = await idsInStreamOrder(other.id);
+    const filters: Record<string, string>[] = [
+      { category: 'user' },
+      { client: 'notes-app' },
+      { actor: 'someone' },
+    ];
+    for (const query of filters) {
+      const filtered = await readEvents(other.id, token, query);
+      expect(filtered.statusCode, JSON.stringify(query)).toBe(404);
+      expect(filtered.body).not.toContain(written as string);
+    }
+    const retentionPath = `/admin/v1-rc.0/realms/${other.id}/event-retention`;
+    const retention = await admin().inject({
+      method: 'GET',
+      url: retentionPath,
+      headers: await adminCallHeaders(token, 'GET', retentionPath),
+    });
+    expect(retention.statusCode, retention.body).toBe(404);
+    expect(retention.body).not.toContain('oldestEventTime');
 
     const granted = await viewerOf(other.id);
     expect((await page(other.id, granted)).items.map((e) => e.id)).toEqual(
       await idsInStreamOrder(other.id)
     );
+  });
+
+  /** Read on with `query` from earliest, `limit` events a call, until a page comes back short. */
+  async function drainWith(
+    realmId: string,
+    token: string,
+    query: Record<string, string | readonly string[]>,
+    limit: number
+  ): Promise<string[]> {
+    const ids: string[] = [];
+    let cursor = 'earliest';
+    for (;;) {
+      const next = await page(realmId, token, { ...query, cursor, limit });
+      ids.push(...next.items.map((item) => item.id));
+      cursor = next.nextCursor;
+      if (next.items.length < limit) return ids;
+    }
+  }
+
+  // Acceptance criterion of #706: each filter returns only the events it
+  // matches, and paging by cursor, one event a call, skips none of them.
+  it('returns only the events each filter matches, and pages through them one by one without a gap', async () => {
+    const realm = await tenant('lambda');
+    const token = await viewerOf(realm.id);
+    const alice = randomUUID();
+    const bob = randomUUID();
+    const firstAdmin = randomUUID();
+    const secondAdmin = randomUUID();
+    const emit = app().repositories.events;
+    await emit.emitInOwnTransaction({
+      ...signedIn(realm.id, alice),
+      client: { id: 'notes-app' },
+      request: { ip: '203.0.113.7' },
+    });
+    await pause(5);
+    await emit.emitInOwnTransaction({
+      ...signedIn(realm.id, bob),
+      client: { id: 'calendar' },
+      request: { ip: '2001:db8::1' },
+    });
+    await pause(5);
+    await emit.emitInOwnTransaction(signedOut(realm.id, alice));
+    await pause(5);
+    await app().db.transaction((tx) =>
+      emit.emitAdminEvent(tx, {
+        realm: realm.id,
+        actor: { type: 'user', id: firstAdmin },
+        operation: 'clients.update',
+        target: { type: 'client', id: 'notes-app' },
+        before: { name: 'Notes' },
+        after: { name: 'Notes app' },
+      })
+    );
+    await pause(5);
+    await app().db.transaction((tx) =>
+      emit.emitAdminEvent(tx, {
+        realm: realm.id,
+        actor: { type: 'user', id: secondAdmin },
+        operation: 'realms.policies.update',
+        target: { type: 'realm', id: realm.id },
+        before: { brand: { name: 'Lambda' } },
+        after: { brand: { name: 'Lambda Inc.' } },
+      })
+    );
+    await pause(5);
+    await app().db.transaction((tx) =>
+      emit.emit(tx, {
+        type: USER_DISABLED,
+        realm: realm.id,
+        actor: { type: 'user', id: secondAdmin },
+        subject: { type: 'user', id: bob },
+        data: {},
+      })
+    );
+    // Another realm's events, alike in every member a filter reads, never come back.
+    const other = await tenant('mu');
+    await emit.emitInOwnTransaction({
+      ...signedIn(other.id, alice),
+      client: { id: 'notes-app' },
+      request: { ip: '203.0.113.7' },
+    });
+
+    const all = (await page(realm.id, token, { limit: 100 })).items as Envelope[];
+    expect(all.map((event) => event.id)).toEqual(await idsInStreamOrder(realm.id));
+    expect(all).toHaveLength(6);
+    const middle = all[3]?.time as string;
+    const targetOf = (event: Envelope) =>
+      event.category === 'admin' ? [event.data?.target?.id, event.subject?.id] : [];
+    const cases: ReadonlyArray<{
+      readonly query: Record<string, string | readonly string[]>;
+      readonly matches: (event: Envelope) => boolean;
+    }> = [
+      { query: { type: SIGNED_IN }, matches: (event) => event.type === SIGNED_IN },
+      {
+        query: { type: [SIGNED_OUT, USER_DISABLED] },
+        matches: (event) => event.type === SIGNED_OUT || event.type === USER_DISABLED,
+      },
+      { query: { category: 'admin' }, matches: (event) => event.category === 'admin' },
+      { query: { category: 'user' }, matches: (event) => event.category === 'user' },
+      { query: { subject: alice }, matches: (event) => event.subject?.id === alice },
+      { query: { client: 'notes-app' }, matches: (event) => event.client?.id === 'notes-app' },
+      { query: { ip: '203.0.113.7' }, matches: (event) => event.request?.ip === '203.0.113.7' },
+      // Another spelling of the same IPv6 address, and an IPv4-mapped one of the IPv4 address.
+      { query: { ip: '2001:DB8:0:0::1' }, matches: (event) => event.request?.ip === '2001:db8::1' },
+      {
+        query: { ip: '::ffff:203.0.113.7' },
+        matches: (event) => event.request?.ip === '203.0.113.7',
+      },
+      { query: { actor: secondAdmin }, matches: (event) => event.actor?.id === secondAdmin },
+      { query: { actor: alice }, matches: (event) => event.actor?.id === alice },
+      { query: { target: 'notes-app' }, matches: (event) => targetOf(event).includes('notes-app') },
+      { query: { target: bob }, matches: (event) => targetOf(event).includes(bob) },
+      { query: { from: middle }, matches: (event) => Date.parse(event.time) >= Date.parse(middle) },
+      { query: { to: middle }, matches: (event) => Date.parse(event.time) < Date.parse(middle) },
+      {
+        query: { category: 'admin', actor: secondAdmin, target: realm.id, to: middle },
+        matches: () => false,
+      },
+      {
+        query: { category: 'user', client: 'notes-app', ip: '203.0.113.7', actor: alice },
+        matches: (event) =>
+          event.category === 'user' &&
+          event.client?.id === 'notes-app' &&
+          event.request?.ip === '203.0.113.7' &&
+          event.actor?.id === alice,
+      },
+    ];
+    for (const { query, matches } of cases) {
+      const label = JSON.stringify(query);
+      const expected = all.filter(matches).map((event) => event.id);
+      expect(expected.length, label).toBeLessThan(all.length);
+      // One call with room for all, then one event a call: the same events, in the same order.
+      expect(
+        (await page(realm.id, token, { ...query, limit: 100 })).items.map((e) => e.id),
+        label
+      ).toEqual(expected);
+      expect(await drainWith(realm.id, token, query, 1), label).toEqual(expected);
+    }
+    expect(cases.filter(({ matches }) => all.some(matches))).toHaveLength(cases.length - 1);
+
+    const refusedQueries: Record<string, string>[] = [
+      { ip: 'not-an-address' },
+      { ip: '203.0.113.300' },
+      { to: '2026-12-01' },
+      { actor: '' },
+      { target: 't'.repeat(256) },
+    ];
+    for (const query of refusedQueries) {
+      const refused = await readEvents(realm.id, token, query);
+      expect(refused.statusCode, JSON.stringify(query)).toBe(400);
+    }
+  });
+
+  // #706: what the event viewers show beside the events: each type's readable
+  // title, and how long the realm keeps each category and how far back it reaches.
+  it('lists every event type with its readable title, and the realm’s retention with its oldest events', async () => {
+    const realm = await tenant('nu');
+    const token = await viewerOf(realm.id);
+    const get = async (path: string) => {
+      const response = await admin().inject({
+        method: 'GET',
+        url: path,
+        headers: await adminCallHeaders(token, 'GET', path.split('?')[0] as string),
+      });
+      expect(response.statusCode, response.body).toBe(200);
+      expect(response.headers['cache-control']).toBe('no-store');
+      return response.json<Record<string, unknown>>();
+    };
+    const typesPath = `/admin/v1-rc.0/realms/${realm.id}/event-types`;
+    const listed: Array<{ type: string; title: string; category: string }> = [];
+    let cursor: string | null = null;
+    do {
+      const query: string = cursor === null ? '?limit=50' : `?limit=50&cursor=${cursor}`;
+      const next = await get(`${typesPath}${query}`);
+      listed.push(...(next['items'] as typeof listed));
+      cursor = next['nextCursor'] as string | null;
+    } while (cursor !== null);
+    const { EVENT_TYPES } = await import('@qauth-labs/shared-events');
+    expect(listed.map((type) => type.type)).toEqual(EVENT_TYPES.map((type) => type.type));
+    expect(listed.find((type) => type.type === SIGNED_IN)).toMatchObject({
+      title: 'Signed in',
+      category: 'user',
+    });
+    for (const type of listed) expect(type.title, type.type).not.toBe('');
+    const adminTypes = (await get(`${typesPath}?category=admin&limit=200`))[
+      'items'
+    ] as typeof listed;
+    expect(adminTypes.map((type) => type.type)).toEqual(
+      EVENT_TYPES.filter((type) => type.category === 'admin').map((type) => type.type)
+    );
+
+    const retentionPath = `/admin/v1-rc.0/realms/${realm.id}/event-retention`;
+    // The days the realm was seeded with, as its row holds them.
+    const seeded = (
+      await app().dbPool.query<{ user: number; admin: number }>(
+        'SELECT user_event_retention_days AS "user", admin_event_retention_days AS "admin" FROM realms WHERE id = $1',
+        [realm.id]
+      )
+    ).rows[0];
+    expect(await get(retentionPath)).toEqual({
+      user: { retentionDays: seeded?.user, oldestEventTime: null },
+      admin: { retentionDays: seeded?.admin, oldestEventTime: null },
+    });
+    await writeUserEvents(realm.id, 2, 1);
+    await app().db.transaction((tx) =>
+      app().repositories.events.emitAdminEvent(tx, {
+        realm: realm.id,
+        actor: { type: 'user', id: randomUUID() },
+        operation: 'realms.policies.update',
+        target: { type: 'realm', id: realm.id },
+        before: { retention: { userEventDays: 90 } },
+        after: { retention: { userEventDays: 120 } },
+      })
+    );
+    await app().dbPool.query('UPDATE realms SET user_event_retention_days = 120 WHERE id = $1', [
+      realm.id,
+    ]);
+    const { rows } = await app().dbPool.query<{ category: string; oldest: string }>(
+      'SELECT category, min(time)::text AS oldest FROM events WHERE realm_id = $1 GROUP BY category',
+      [realm.id]
+    );
+    const oldest = Object.fromEntries(
+      rows.map((row) => [row.category, new Date(Number(row.oldest)).toISOString()])
+    );
+    expect(await get(retentionPath)).toEqual({
+      user: { retentionDays: 120, oldestEventTime: oldest['user'] },
+      admin: { retentionDays: seeded?.admin, oldestEventTime: oldest['admin'] },
+    });
+  });
+
+  // Acceptance criterion of #706: no operation updates or deletes an event.
+  // The event routes take GET alone, so every other method is no route at
+  // all, and the realm's events and their admin chain stay as they were.
+  it('offers no way to change or delete an event: every other method on the event routes changes nothing', async () => {
+    const realm = await tenant('xi');
+    const token = await viewerOf(realm.id);
+    await writeUserEvents(realm.id, 2, 1);
+    await app().db.transaction((tx) =>
+      app().repositories.events.emitAdminEvent(tx, {
+        realm: realm.id,
+        actor: { type: 'user', id: randomUUID() },
+        operation: 'realms.policies.update',
+        target: { type: 'realm', id: realm.id },
+        before: { brand: { name: 'Xi' } },
+        after: { brand: { name: 'Xi Ltd' } },
+      })
+    );
+    const stored = async () =>
+      (
+        await app().dbPool.query(
+          'SELECT id, type, time, data, hash FROM events WHERE realm_id = $1 ORDER BY xid, seq',
+          [realm.id]
+        )
+      ).rows;
+    const before = await stored();
+    const [first] = (await page(realm.id, token)).items;
+    const base = `/admin/v1-rc.0/realms/${realm.id}`;
+    for (const path of [
+      `${base}/events`,
+      `${base}/events/${first?.id}`,
+      `${base}/event-types`,
+      `${base}/event-retention`,
+    ]) {
+      for (const method of ['POST', 'PUT', 'PATCH', 'DELETE'] as const) {
+        const response = await admin().inject({
+          method,
+          url: path,
+          headers: {
+            ...(await adminCallHeaders(token, method, path)),
+            'content-type': 'application/json',
+          },
+          payload: { data: {} },
+        });
+        expect(response.statusCode, `${method} ${path}`).toBe(404);
+      }
+    }
+    expect(await stored()).toEqual(before);
+    expect(await app().repositories.events.verifyChain(realm.id)).toMatchObject({ ok: true });
   });
 
   it('leaves one audit row per call, recording a read and no change', async () => {

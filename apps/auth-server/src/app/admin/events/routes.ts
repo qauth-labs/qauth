@@ -1,7 +1,10 @@
 import {
   ENVELOPE_SCHEMA_FILE,
   EVENT_CATEGORIES,
+  EVENT_SEVERITIES,
   EVENT_TYPE_PATTERN,
+  EVENT_TYPES,
+  type EventCategory,
   SCHEMA_BASE_URL,
 } from '@qauth-labs/shared-events';
 import type { FastifyInstance, FastifyPluginAsync } from 'fastify';
@@ -11,16 +14,18 @@ import { z } from 'zod';
 import {
   PAGE_CURSOR_MAX_LENGTH,
   pageQuerySchema,
+  pageSchema,
   streamPageSchema,
 } from '../../api-conventions/paging';
 import { type AdminOperation, operationSchemaExtensions } from '../../helpers/admin-operations';
+import { InvalidCursorError } from '../../helpers/api-request-errors';
 import { type EventStreamFilters, readEventStream } from '../../helpers/event-stream';
 import { ADMIN_SECURITY_SCHEME, adminTransaction, requestAdminCaller } from '../pipeline';
 import { EVENT_OPERATION_IDS } from './operations';
 
 /**
- * THE EVENT ROUTE OF THE ADMIN API (ADR-018 §3, ADR-019 Decisions 7 and 8,
- * ADR-020 §4, issue #539).
+ * THE EVENT ROUTES OF THE ADMIN API (ADR-018 §3, ADR-019 Decisions 7 and 8,
+ * ADR-020 §3 and §4, issues #539 and #706).
  *
  * `GET /admin/v1-rc.0/realms/{realmId}/events` answers one page of the
  * realm's events, oldest first, and the cursor to read on from. The read is
@@ -39,6 +44,15 @@ import { EVENT_OPERATION_IDS } from './operations';
 
 /** The path of a realm's events, as the admin listener routes it. */
 const EVENTS_PATH = '/admin/v1-rc.0/realms/:realmId/events';
+
+/** The event types QAuth records (#706), under the realm the caller reads. */
+const EVENT_TYPES_PATH = '/admin/v1-rc.0/realms/:realmId/event-types';
+
+/** How long the realm keeps its events, and the oldest it holds (#706). */
+const EVENT_RETENTION_PATH = '/admin/v1-rc.0/realms/:realmId/event-retention';
+
+/** The cursors of the event type list carry this name. */
+const EVENT_TYPE_LIST = 'admin.eventTypes';
 
 /** The most event types one read names. */
 export const EVENT_TYPE_FILTER_MAX = 50;
@@ -89,6 +103,34 @@ export const eventQuerySchema = pageQuerySchema.extend({
     .datetime({ offset: true })
     .optional()
     .describe('Only events whose `time` is at or after this RFC 3339 time.'),
+  to: z.iso
+    .datetime({ offset: true })
+    .optional()
+    .describe(
+      'Only events whose `time` is before this RFC 3339 time. With `from`, a range: `from` is in it, `to` is not.'
+    ),
+  actor: z
+    .string()
+    .min(1)
+    .max(255)
+    .optional()
+    .describe(
+      "Only events whose actor is this: the envelope's `actor.id`, such as a person's or an admin's account id, a client's `client_id` or an operator's operating-system user."
+    ),
+  ip: z
+    .union([z.ipv4(), z.ipv6()])
+    .optional()
+    .describe(
+      "Only events whose request came from this IP address: the envelope's `request.ip`, compared as an address, so every spelling of an IPv6 address matches. An IPv4-mapped IPv6 address is read in its IPv4 form, as events record it."
+    ),
+  target: z
+    .string()
+    .min(1)
+    .max(255)
+    .optional()
+    .describe(
+      'Only admin events about this target: the `data.target.id` of an admin change, such as a realm id or a `client_id`, or the `subject.id` of an admin event that names a subject, such as `user.disabled`. A user event never matches.'
+    ),
 });
 
 /**
@@ -110,29 +152,226 @@ const eventPageSchema = streamPageSchema(eventItemSchema).meta({
     'A page of the realm’s events, oldest first, and the cursor to read on from. nextCursor is never null: a page with no event still answers where to read on from.',
 });
 
+/**
+ * An IP address as events record it (`eventRequest` in the event contract):
+ * an IPv4-mapped IPv6 address in its IPv4 form, and in lower case.
+ */
+export function recordedAddress(ip: string): string {
+  const mapped = /^::ffff:(\d{1,3}(?:\.\d{1,3}){3})$/i.exec(ip);
+  return mapped ? mapped[1] : ip.toLowerCase();
+}
+
 /** The filters of a read, from its query. */
-function filtersOf(query: z.infer<typeof eventQuerySchema>): EventStreamFilters {
+export function filtersOf(query: z.infer<typeof eventQuerySchema>): EventStreamFilters {
   return {
     ...(query.type === undefined ? {} : { types: query.type }),
     ...(query.category === undefined ? {} : { category: query.category }),
     ...(query.subject === undefined ? {} : { subjectId: query.subject }),
     ...(query.client === undefined ? {} : { clientId: query.client }),
     ...(query.from === undefined ? {} : { fromTime: Date.parse(query.from) }),
+    ...(query.to === undefined ? {} : { toTime: Date.parse(query.to) }),
+    ...(query.actor === undefined ? {} : { actorId: query.actor }),
+    ...(query.ip === undefined ? {} : { requestIp: recordedAddress(query.ip) }),
+    ...(query.target === undefined ? {} : { targetId: query.target }),
   };
 }
 
+/** The query of the event type list: a page, and the category to list. */
+export const eventTypeQuerySchema = pageQuerySchema.extend({
+  category: z
+    .enum(EVENT_CATEGORIES)
+    .optional()
+    .describe('Only the types of `user` events, or only those of `admin` events.'),
+});
+
+/** One event type, as the event type list answers it (#706). */
+const eventTypeSchema = z
+  .object({
+    type: z.string().meta({
+      description:
+        'The type, `urn:qauth:event:<name>:v<N>` or `:v<N>-rc.<M>`, as the events of the type carry it.',
+    }),
+    title: z.string().meta({
+      description:
+        'What happened, in a few readable words, such as `Signed in`: what an event viewer shows beside the type. No two types of different names share one.',
+    }),
+    description: z.string().meta({ description: 'When QAuth emits it, in one or two sentences.' }),
+    category: z.enum(EVENT_CATEGORIES).meta({
+      description: "`user`: an end user's own activity. `admin`: an administrator's change.",
+    }),
+    severity: z.string().meta({
+      'x-extensible-enum': [...EVENT_SEVERITIES],
+      description:
+        '`info`: normal operation. `warning`: a refusal or a failure someone may need to look at. `critical`: a security incident, or an emergency action an operator took.',
+    }),
+  })
+  .meta({
+    id: 'AdminEventType',
+    description:
+      'An event type QAuth records, from its registry, which https://docs.qauth.dev/reference/events/ lists.',
+  });
+
+/** The event types, in the registry's order: the order of the events page. */
+const LISTED_EVENT_TYPES = EVENT_TYPES.map((definition) => ({
+  type: definition.type,
+  title: definition.title,
+  description: definition.description,
+  category: definition.category,
+  severity: definition.severity,
+}));
+
 /**
- * The event operation, from the registry the admin pipeline classifies
- * against. A registry without it, such as a test's, registers no route.
+ * The position after which a page of the event type list starts: after the
+ * type its cursor names, among the types the page lists.
+ *
+ * @throws {InvalidCursorError} when the cursor does not parse, another list
+ *   issued it, or it names no type of the list
  */
-function eventOperation(fastify: FastifyInstance): AdminOperation | undefined {
-  return fastify.adminApi.registry.get(EVENT_OPERATION_IDS.list);
+function eventTypeStart(
+  types: readonly { readonly type: string }[],
+  cursor: string | undefined
+): number {
+  if (cursor === undefined) return 0;
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(Buffer.from(cursor, 'base64url').toString('utf8'));
+  } catch {
+    throw new InvalidCursorError();
+  }
+  const { l, i } = (parsed ?? {}) as { l?: unknown; i?: unknown };
+  const index = types.findIndex((listed) => listed.type === i);
+  if (l !== EVENT_TYPE_LIST || index < 0) throw new InvalidCursorError();
+  return index + 1;
 }
 
-/** Register the event route behind the admin pipeline. */
+/** One category's retention, as `eventRetention.get` answers it (#706). */
+const categoryRetentionSchema = (category: EventCategory) =>
+  z.object({
+    retentionDays: z.int().meta({
+      description:
+        category === 'user'
+          ? 'How many days the realm keeps its user events before the retention job deletes them, once every delivery destination has finished them: the realm policy retention.userEventDays.'
+          : 'How many days the realm keeps its admin events, never fewer than 90, before the retention job deletes the oldest of them: the realm policy retention.adminEventDays.',
+    }),
+    oldestEventTime: z.iso
+      .datetime()
+      .nullable()
+      .meta({
+        description: `The time of the oldest ${category} event the realm still holds, as an RFC 3339 time in UTC; null when it holds none.`,
+      }),
+  });
+
+/** How long the realm keeps its events, and how far back they reach (#706). */
+const eventRetentionSchema = z
+  .object({
+    user: categoryRetentionSchema('user'),
+    admin: categoryRetentionSchema('admin'),
+  })
+  .meta({
+    id: 'AdminEventRetention',
+    description:
+      'How long the realm keeps each category of its events, and the oldest event of each it still holds: how far back a read of its events reaches.',
+  });
+
+/** An epoch-millisecond time as RFC 3339 in UTC, or `null`. */
+const isoTime = (time: number | null) => (time === null ? null : new Date(time).toISOString());
+
+/**
+ * An event operation, from the registry the admin pipeline classifies
+ * against. A registry without it, such as a test's, registers no route.
+ */
+function eventOperation(
+  fastify: FastifyInstance,
+  id: (typeof EVENT_OPERATION_IDS)[keyof typeof EVENT_OPERATION_IDS]
+): AdminOperation | undefined {
+  return fastify.adminApi.registry.get(id);
+}
+
+/** Register the event routes behind the admin pipeline. */
 export const eventRoutes: FastifyPluginAsync = async (fastify) => {
   const typed = fastify.withTypeProvider<ZodTypeProvider>();
-  const operation = eventOperation(fastify);
+  const types = eventOperation(fastify, EVENT_OPERATION_IDS.listTypes);
+  if (types !== undefined) {
+    typed.get(
+      EVENT_TYPES_PATH,
+      {
+        config: { operation: types.id },
+        schema: {
+          ...operationSchemaExtensions(types),
+          'x-qauth-stability': 'experimental',
+          security: [{ [ADMIN_SECURITY_SCHEME]: [] }],
+          summary: 'List the event types',
+          description:
+            "Every event type QAuth records, in the registry's order, one page at a time: its type, the readable title an event viewer shows beside it, when QAuth emits it, its category and its severity. The same for every realm: the registry is QAuth's, not a realm's. It needs events.read.",
+          'x-qauth-errors': [400, 401, 403, 404],
+          params: realmParams,
+          querystring: eventTypeQuerySchema,
+          response: { 200: pageSchema(eventTypeSchema) },
+        },
+      },
+      async (request, reply) => {
+        const { category, cursor, limit } = request.query;
+        const listed =
+          category === undefined
+            ? LISTED_EVENT_TYPES
+            : LISTED_EVENT_TYPES.filter((type) => type.category === category);
+        const start = eventTypeStart(listed, cursor);
+        const page = listed.slice(start, start + limit);
+        const last = page.at(-1);
+        reply.header('cache-control', 'no-store');
+        return {
+          items: page,
+          nextCursor:
+            last !== undefined && start + page.length < listed.length
+              ? Buffer.from(JSON.stringify({ l: EVENT_TYPE_LIST, i: last.type }), 'utf8').toString(
+                  'base64url'
+                )
+              : null,
+        };
+      }
+    );
+  }
+
+  const retention = eventOperation(fastify, EVENT_OPERATION_IDS.getRetention);
+  if (retention !== undefined) {
+    typed.get(
+      EVENT_RETENTION_PATH,
+      {
+        config: { operation: retention.id },
+        schema: {
+          ...operationSchemaExtensions(retention),
+          'x-qauth-stability': 'experimental',
+          security: [{ [ADMIN_SECURITY_SCHEME]: [] }],
+          summary: 'Read how long the realm keeps its events',
+          description:
+            'How many days the realm keeps its user events and its admin events (the realm policies retention.userEventDays and retention.adminEventDays), and the time of the oldest event of each it still holds: how far back a read of the realm’s events reaches. The retention job deletes only the oldest events, and only once the event routes have offered them; no operation changes or deletes an event. It needs events.read.',
+          'x-qauth-errors': [400, 401, 403, 404],
+          params: realmParams,
+          response: { 200: eventRetentionSchema },
+        },
+      },
+      async (request, reply) => {
+        const realm = requestAdminCaller(request).targetRealm;
+        const oldest = await request.server.repositories.events.oldestKept(
+          realm.id,
+          adminTransaction(request)
+        );
+        reply.header('cache-control', 'no-store');
+        return {
+          user: {
+            retentionDays: realm.userEventRetentionDays,
+            oldestEventTime: isoTime(oldest.user),
+          },
+          admin: {
+            retentionDays: realm.adminEventRetentionDays,
+            oldestEventTime: isoTime(oldest.admin),
+          },
+        };
+      }
+    );
+  }
+
+  const operation = eventOperation(fastify, EVENT_OPERATION_IDS.list);
   if (operation === undefined) return;
 
   typed.get(
@@ -146,7 +385,7 @@ export const eventRoutes: FastifyPluginAsync = async (fastify) => {
         security: [{ [ADMIN_SECURITY_SCHEME]: [] }],
         summary: 'Read the events of a realm',
         description:
-          'Answers the realm’s events after the cursor, oldest first, in the order they can no longer change: an event whose transaction is still open is answered on a later call, never before a cursor already handed out. Read on with nextCursor, which is never null, also when no newer event exists yet. Delivery is at least once: an event keeps its id, so a reader drops one it has seen. A cursor that does not parse, or that another realm’s read answered, is refused (400 invalid_cursor). One older than an event retention has deleted is refused (410 cursor_expired): read again from earliest and accept the gap. The filters narrow a page and never move the cursor. One call looks at no more than 5000 events, so a filtered page may be short, or empty, while more events follow. User events are kept for less time than admin events, so an unfiltered read from earliest starts after the newest deleted user event; read with category=admin for the older admin events. It needs events.read.',
+          'Answers the realm’s events after the cursor, oldest first, in the order they can no longer change: an event whose transaction is still open is answered on a later call, never before a cursor already handed out. Read on with nextCursor, which is never null, also when no newer event exists yet. Delivery is at least once: an event keeps its id, so a reader drops one it has seen. A cursor that does not parse, or that another realm’s read answered, is refused (400 invalid_cursor). One older than an event retention has deleted is refused (410 cursor_expired): read again from earliest and accept the gap. The filters narrow a page and never move the cursor. One call looks at no more than 5000 events, so a filtered page may be short, or empty, while more events follow. User events are kept for less time than admin events, so an unfiltered read from earliest starts after the newest deleted user event; read with category=admin for the older admin events. No operation changes or deletes an event: the admin events are the realm’s append-only log. It needs events.read.',
         'x-qauth-errors': [400, 401, 403, 404, 410],
         params: realmParams,
         querystring: eventQuerySchema,

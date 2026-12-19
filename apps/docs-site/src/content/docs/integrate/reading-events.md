@@ -113,18 +113,34 @@ for (;;) {
 
 ## Filters
 
-| Query parameter | Narrows to                                                                                              |
-| --------------- | ------------------------------------------------------------------------------------------------------- |
-| `type`          | Events of this type, such as `urn:qauth:event:user.signed_in:v1-rc.0`. Repeat it for several, up to 50. |
-| `category`      | `user` or `admin` events.                                                                               |
-| `subject`       | Events about this subject: the envelope's `subject.id`.                                                 |
-| `client`        | Events whose request came through this client: the envelope's `client.id`.                              |
-| `from`          | Events whose `time` is at or after this RFC 3339 time.                                                  |
+| Query parameter | Narrows to                                                                                                                                                              |
+| --------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `type`          | Events of this type, such as `urn:qauth:event:user.signed_in:v1-rc.0`. Repeat it for several, up to 50.                                                                 |
+| `category`      | `user` or `admin` events.                                                                                                                                               |
+| `subject`       | Events about this subject: the envelope's `subject.id`.                                                                                                                 |
+| `client`        | Events whose request came through this client: the envelope's `client.id`.                                                                                              |
+| `actor`         | Events this actor caused: the envelope's `actor.id`, such as an account id or a `client_id`.                                                                            |
+| `ip`            | Events whose request came from this IP address: the envelope's `request.ip`, compared as an address, so every spelling of an IPv6 address matches.                      |
+| `target`        | Admin events about this target: an admin change's `data.target.id`, such as a realm id or a `client_id`, or the `subject.id` of an admin event such as `user.disabled`. |
+| `from`          | Events whose `time` is at or after this RFC 3339 time.                                                                                                                  |
+| `to`            | Events whose `time` is before this RFC 3339 time. With `from`, a range that holds `from` and not `to`.                                                                  |
 
 Filters combine with AND. They narrow a page and never move the cursor: a cursor is a position in
 the realm's whole stream, so a reader may change its filters and read on from the cursor it has.
 The events a filter left out before the cursor are behind it: to read them, start again from
 `earliest`.
+
+## Event types and retention
+
+`eventTypes.list` (`GET /admin/v1-rc.0/realms/{realmId}/event-types`) lists every event type QAuth
+records, a page at a time: its type, the few readable words that say what happened (its `title`,
+such as `Signed in`), when QAuth emits it, its category and its severity. The
+[events reference](/reference/events/) is the same list. `eventRetention.get`
+(`GET /admin/v1-rc.0/realms/{realmId}/event-retention`) answers how many days the realm keeps its
+user events and its admin events, and the time of the oldest event of each it still holds: how far
+back a read from `earliest` reaches. Both need `events.read`, as `events.list` does. No operation
+changes or deletes an event: the admin events are the realm's append-only log, and only the
+retention job deletes the oldest events.
 
 ## Refusals
 
