@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 
-import { envelopeJsonSchema } from '@qauth-labs/shared-events';
+import { envelopeJsonSchema, EVENT_TYPES } from '@qauth-labs/shared-events';
 import {
   describeErrors,
   strictValidator,
@@ -673,7 +673,6 @@ describe('the cursor-based event API (#539, real containers)', () => {
       listed.push(...(next['items'] as typeof listed));
       cursor = next['nextCursor'] as string | null;
     } while (cursor !== null);
-    const { EVENT_TYPES } = await import('@qauth-labs/shared-events');
     expect(listed.map((type) => type.type)).toEqual(EVENT_TYPES.map((type) => type.type));
     expect(listed.find((type) => type.type === SIGNED_IN)).toMatchObject({
       title: 'Signed in',
