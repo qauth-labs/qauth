@@ -41,13 +41,23 @@ export function createInputOf(plan: ClientPlan): CreateClientInput {
   };
 }
 
-/** The wizard's last step from a create's answer: the secret travels on, to be shown once. */
+/**
+ * The wizard's last step from a create's answer: the secret travels on, to be shown once, and
+ * only for a client that authenticates with it. A server that still answers a secret for a key
+ * client (`private_key_jwt`) has it dropped here, so the page never holds a credential that the
+ * client does not use (#603).
+ */
 export function createdClientOf(client: ClientWithSecret): CreatedClient {
+  const takesSecret =
+    client.tokenEndpointAuthMethod === 'client_secret_basic' ||
+    client.tokenEndpointAuthMethod === 'client_secret_post';
   return {
     id: client.id,
     clientId: client.clientId,
     name: client.name,
-    ...(client.clientSecret === undefined ? {} : { clientSecret: client.clientSecret }),
+    ...(takesSecret && client.clientSecret !== undefined
+      ? { clientSecret: client.clientSecret }
+      : {}),
   };
 }
 

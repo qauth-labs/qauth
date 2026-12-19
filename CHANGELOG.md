@@ -364,6 +364,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   each (a type without one fails the build); and `eventRetention.get`
   answers each category's retention and its oldest event. All three need
   `events.read`.
+- **A `private_key_jwt` client made through the developer API gets no
+  client secret** ([#603]). The create minted a working secret for every
+  method but `none` and returned it, though a key client never authenticates
+  with it; the secret then sat in the answer and in whatever saw it, and
+  started to authenticate the client if its owner switched it to
+  `client_secret_basic` or `client_secret_post`. Such a client now stores the
+  hash of a value no one is given, as a public client does, and the answer
+  carries no `client_secret`; after a switch to a secret method, the owner
+  makes one under `/developer/v1-rc.0/clients/{clientId}/secrets`. Clients
+  made before keep what they hold.
 - **Dependency advisories: css-what and protobufjs fixed, the development
   tooling's glob and minimatch acceptances checked again**. css-what moves to
   8.1.0, which fixes GHSA-2xp8-p559-r942 and GHSA-9j36-46c5-8qff (deeply

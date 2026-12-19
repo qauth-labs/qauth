@@ -227,8 +227,8 @@ describe('the add-app wizard’s clients, created by the developer portal (#603,
       });
       // The last step shows a secret only when the client authenticates with it.
       if (wizard.showsSecret(plan)) expect(client.clientSecret, type).toMatch(/^[0-9a-f]{64}$/);
-      if (plan.tokenEndpointAuthMethod === 'none')
-        expect(client.clientSecret, type).toBeUndefined();
+      // A public or a key client gets none at all: no credential it never uses (#603).
+      else expect(client.clientSecret, type).toBeUndefined();
     }
 
     expect(created.web).toMatchObject({

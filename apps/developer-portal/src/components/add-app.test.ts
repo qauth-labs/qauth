@@ -82,9 +82,28 @@ describe('the add-app wizard on the developer portal', () => {
       enabled: true,
     };
     expect(createdClientOf(base as never)).toEqual({ id: 'c-1', clientId: 'app-1', name: 'Notes' });
-    expect(createdClientOf({ ...base, clientSecret: 's' } as never)).toMatchObject({
-      clientSecret: 's',
-    });
+    expect(
+      createdClientOf({
+        ...base,
+        tokenEndpointAuthMethod: 'client_secret_basic',
+        clientSecret: 's',
+      } as never)
+    ).toMatchObject({ clientSecret: 's' });
+  });
+
+  it('drops a secret answered for a client that never authenticates with one', () => {
+    for (const method of ['none', 'private_key_jwt'] as const) {
+      expect(
+        createdClientOf({
+          id: 'c-1',
+          clientId: 'app-1',
+          name: 'Agent',
+          tokenEndpointAuthMethod: method,
+          clientSecret: 'never-shown',
+        } as never),
+        method
+      ).toEqual({ id: 'c-1', clientId: 'app-1', name: 'Agent' });
+    }
   });
 
   it('links to the client list, the full form and a client by its id', () => {

@@ -207,7 +207,10 @@ function createdClient(input: Record<string, unknown>) {
     response_types: strings(input['response_types']),
     token_endpoint_auth_method: method,
     lastUsedAt: null,
-    ...(method === 'none' ? {} : { client_secret: 'qs_ui_checks_secret_shown_once_0000' }),
+    // As the developer API answers: a secret only for a method that authenticates with one.
+    ...(method === 'client_secret_basic' || method === 'client_secret_post'
+      ? { client_secret: 'qs_ui_checks_secret_shown_once_0000' }
+      : {}),
   };
 }
 
