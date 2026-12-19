@@ -34,7 +34,7 @@ nodes:
     component: Text
     text: { key: ConsoleSignIn.console }
     in: [signed_out_page, signed_out_page.failed, signed_out_page.not_set_up]
-    source: apps/admin-console/src/components/console-shell.tsx:169
+    source: apps/admin-console/src/components/console-shell.tsx:178
   heading:
     type: text
     component: Heading

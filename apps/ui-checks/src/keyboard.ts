@@ -219,6 +219,9 @@ export async function checkKeyboard(
   // element then counts as reached, and its focus is not judged.
   const initial = await page.evaluate(focusedStop);
   const startsOnCandidate = !initial.left && initial.index !== -1;
+  // A page that focuses a region of its own first (a drawer or a notice with tabindex="-1", out
+  // of the tab order) also starts the walk part way down.
+  const startsPartWay = !initial.left;
   let refocus = false;
   if (startsOnCandidate) {
     await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
@@ -267,7 +270,7 @@ export async function checkKeyboard(
     if (stop.left) {
       // A walk that started on the page's own first focus began part way down: Tab on from the
       // end, as a user would, to reach the controls above it.
-      if (startsOnCandidate && !wrapped) {
+      if (startsPartWay && !wrapped) {
         wrapped = true;
         previous = undefined;
         continue;

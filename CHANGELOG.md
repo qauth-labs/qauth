@@ -314,6 +314,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Security
 
+- **User event and admin event viewers in the admin console** ([#706],
+  ADR-020 §3, ADR-019 Decision 7). `/user-events` lists a realm's user
+  events, filtered by user, client, IP address, type and days;
+  `/admin-events` lists its admin events, filtered by the admin who acted,
+  the target, the type and days. Both are tables, oldest first and paged by
+  the events API's one cursor, with a filter form that works without
+  JavaScript, a detail drawer that shows everything an event recorded, and
+  an empty state that says what QAuth records. An admin change shows its
+  diff, always, with every secret masked, and its approvals: the requester,
+  each approver and the passkey credential of each. Each page says how long
+  the realm keeps the category and the oldest event it holds. Nothing on
+  them changes or deletes an event. The admin API gains what they read:
+  `events.list` filters by `actor`, `ip` (compared as an address), `target`
+  (admin events only) and `to` (migration 0115); `eventTypes.list` lists
+  every event type with the readable title the registry now requires of
+  each (a type without one fails the build); and `eventRetention.get`
+  answers each category's retention and its oldest event. All three need
+  `events.read`.
 - **Dependency advisories: css-what and protobufjs fixed, the development
   tooling's glob and minimatch acceptances checked again**. css-what moves to
   8.1.0, which fixes GHSA-2xp8-p559-r942 and GHSA-9j36-46c5-8qff (deeply
@@ -8689,6 +8707,7 @@ It adds migrations 0068 and 0069.
 [#700]: https://github.com/qauth-labs/qauth/issues/700
 [#702]: https://github.com/qauth-labs/qauth/issues/702
 [#703]: https://github.com/qauth-labs/qauth/issues/703
+[#706]: https://github.com/qauth-labs/qauth/issues/706
 [#708]: https://github.com/qauth-labs/qauth/issues/708
 [#709]: https://github.com/qauth-labs/qauth/issues/709
 [#710]: https://github.com/qauth-labs/qauth/issues/710

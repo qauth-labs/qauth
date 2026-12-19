@@ -32,6 +32,7 @@ export const authorizationCompleted = defineEventType({
   name: 'authorization.completed',
   version: 1,
   rc: 0,
+  title: 'Authorization granted',
   description:
     'The authorization endpoint sent the client back with an authorization response that grants access.',
   category: 'user',
@@ -45,6 +46,7 @@ export const authorizationFailed = defineEventType({
   name: 'authorization.failed',
   version: 1,
   rc: 0,
+  title: 'Authorization refused',
   description:
     'The authorization endpoint, the RFC 8628 device authorization endpoint or the device code-entry page refused a request: an unknown client, a redirect URI that is not registered, a client not allowed the grant, a scope the client may not have, a denial, or a user code that names nothing or is entered past a limit.',
   category: 'user',
@@ -58,6 +60,7 @@ export const stepUpRequired = defineEventType({
   name: 'step_up.required',
   version: 1,
   rc: 0,
+  title: 'Step-up required',
   description:
     'A request needs a fresh sign-in or new consent before it can go on, for example for a dangerous scope (ADR-007 §2).',
   category: 'user',
@@ -85,6 +88,7 @@ export const stepUpElevated = defineEventType({
   name: 'step_up.elevated',
   version: 1,
   rc: 0,
+  title: 'Dangerous scopes granted after a step-up',
   description: 'After a fresh sign-in, a user granted a client dangerous scopes (ADR-007 §2).',
   category: 'user',
   severity: 'info',
@@ -109,6 +113,7 @@ export const consentGranted = defineEventType({
   name: 'consent.granted',
   version: 1,
   rc: 0,
+  title: 'Consent granted',
   description: 'A user granted a client the scopes it asked for.',
   category: 'user',
   severity: 'info',
@@ -141,6 +146,7 @@ export const consentAdministrative = defineEventType({
   name: 'consent.administrative',
   version: 1,
   rc: 0,
+  title: 'Consent skipped for a first-party client',
   description:
     "The consent screen was skipped for an operator-flagged first-party client (ADR-017 Decision 9): the client's first-party profile stood for the user's consent to the requested scopes in its allowlist, none of them dangerous. QAuth stores no consent for the user; an authorization code was issued.",
   category: 'user',
@@ -172,6 +178,7 @@ export const consentDenied = defineEventType({
   name: 'consent.denied',
   version: 1,
   rc: 0,
+  title: 'Consent denied',
   description:
     'Consent was not given: the user declined, or the request did not match what the consent screen showed.',
   category: 'user',
@@ -188,6 +195,7 @@ export const consentRevoked = defineEventType({
   name: 'consent.revoked',
   version: 1,
   rc: 0,
+  title: 'Consent revoked',
   description:
     "A user withdrew a client's consent, or an admin revoked it (#699). QAuth revoked the refresh tokens the consent covered.",
   category: 'user',
@@ -212,6 +220,7 @@ export const tokenIssued = defineEventType({
   name: 'token.issued',
   version: 1,
   rc: 0,
+  title: 'Tokens issued',
   description:
     'The token endpoint issued tokens: for an authorization code, a refresh, client credentials, a token exchange or a JWT bearer assertion.',
   category: 'user',
@@ -273,6 +282,7 @@ export const tokenRequestFailed = defineEventType({
   name: 'token.request_failed',
   version: 1,
   rc: 0,
+  title: 'Token request refused',
   description:
     'The token endpoint refused a request: failed client authentication, an invalid or replayed grant, a scope or resource outside what was granted.',
   category: 'user',
@@ -301,6 +311,7 @@ export const tokenFamilyRevoked = defineEventType({
   name: 'token.family_revoked',
   version: 1,
   rc: 0,
+  title: 'Refresh tokens revoked after a replay',
   description:
     'A replayed grant made QAuth revoke the refresh family it had issued: an authorization code or a device code redeemed a second time, or a refresh token presented after it was rotated or revoked. Emitted only when the replay revoked refresh tokens, beside the `token.request_failed` that refused it.',
   category: 'user',
@@ -349,6 +360,7 @@ export const tokenRevoked = defineEventType({
   name: 'token.revoked',
   version: 1,
   rc: 0,
+  title: 'Token revoked',
   description: 'A client revoked a token at the RFC 7009 revocation endpoint.',
   category: 'user',
   severity: 'info',
@@ -376,6 +388,7 @@ export const tokenRevocationFailed = defineEventType({
   name: 'token.revocation_failed',
   version: 1,
   rc: 0,
+  title: 'Token revocation refused',
   description:
     'The revocation endpoint refused a request, for example on failed client authentication.',
   category: 'user',
@@ -388,6 +401,7 @@ export const tokenIntrospected = defineEventType({
   name: 'token.introspected',
   version: 1,
   rc: 0,
+  title: 'Token introspected',
   description:
     'A resource server introspected an active token (RFC 7662). Recorded once per token and introspecting client, at its first introspection: a repeat while the token lives records nothing.',
   category: 'user',
@@ -408,6 +422,7 @@ export const tokenIntrospectionFailed = defineEventType({
   name: 'token.introspection_failed',
   version: 1,
   rc: 0,
+  title: 'Token introspection refused',
   description:
     'An introspection request failed: client authentication, or a token that is invalid, expired, revoked or not one the caller may inspect.',
   category: 'user',
@@ -421,6 +436,7 @@ export const userinfoServed = defineEventType({
   name: 'userinfo.served',
   version: 1,
   rc: 0,
+  title: 'User info served',
   description: 'The userinfo endpoint returned claims for an access token.',
   category: 'user',
   severity: 'info',
@@ -433,6 +449,7 @@ export const userinfoRequestFailed = defineEventType({
   name: 'userinfo.request_failed',
   version: 1,
   rc: 0,
+  title: 'User info request refused',
   description: 'The userinfo endpoint refused a request.',
   category: 'user',
   severity: 'warning',
@@ -551,6 +568,7 @@ export const authorizeChallengeRequestRejected = defineEventType({
   name: 'authorize_challenge.request_rejected',
   version: 1,
   rc: 0,
+  title: 'Authorization challenge request refused',
   description:
     "The authorization challenge endpoint (experimental) refused a request: a browser sent it, it carried a header the endpoint cannot bind, a body that is not a form, too large or unreadable, a repeated parameter or one the schema refuses, its client did not authenticate (`invalid_client`; `temporarily_unavailable` when a secret check was shed), its client assertion carried no usable end-user address, it carried `dpop_jkt` or a request object, which the endpoint cannot honour, a later round carried a frozen authorization-request parameter or answered a step it was not offered, its authorization request failed a check (with that check's error: `unsupported_response_type`, `unmet_authentication_requirements`, `login_required`, `invalid_scope`, `invalid_target` or `invalid_request`), or a store the round needs failed (`temporarily_unavailable`).",
   category: 'user',
@@ -603,6 +621,7 @@ export const authorizeChallengeClientRejected = defineEventType({
   name: 'authorize_challenge.client_rejected',
   version: 1,
   rc: 0,
+  title: 'Authorization challenge client refused',
   description:
     'The authorization challenge endpoint (experimental) refused a client with `unauthorized_client`: it is not an operator-flagged `native_backend` client with the `authorization_code` grant, the flow it asked for is not among its `flows` (ADR-017 Decision 2), or a registration or a reset the realm or the client no longer allows (Decision 8). A CIMD client is refused before it authenticates, its document never fetched, and the event then names no client.',
   category: 'user',
@@ -654,6 +673,7 @@ export const authorizeChallengeRedirectedToWeb = defineEventType({
   name: 'authorize_challenge.redirected_to_web',
   version: 1,
   rc: 0,
+  title: 'Authorization challenge sent to the browser',
   description:
     "The authorization challenge endpoint (experimental) sent a first-party client on to a browser with `redirect_to_web`, FiPA's own continuation: the request listed no step it can render, asked for a consent screen or for a scope the administrative consent does not cover, asked for a registration or a reset under `max_age` or `prompt=login`, or the sign-in needs a step the client did not list or the endpoint cannot serve. A throttle is never answered so. A transaction the round took ends.",
   category: 'user',
@@ -715,6 +735,7 @@ export const authorizeChallengeSessionRejected = defineEventType({
   name: 'authorize_challenge.session_rejected',
   version: 1,
   rc: 0,
+  title: 'Authorization challenge session refused',
   description:
     "The authorization challenge endpoint (experimental) refused a round's `auth_session` with `invalid_session` (ADR-017 Decision 6): QAuth holds no such handle, it is bound to another client, it was used already (a `replay` while its transaction was live, which ends the transaction), its transaction ended or spent its budget, a round named another user than the transaction's, or the sign-in ended the transaction. The handle itself is never recorded.",
   category: 'user',
@@ -738,6 +759,7 @@ export const authorizeChallengeEndUserIpChanged = defineEventType({
   name: 'authorize_challenge.end_user_ip_changed',
   version: 1,
   rc: 0,
+  title: 'Authorization challenge address changed',
   description:
     "A round of an `auth_session` transaction at the authorization challenge endpoint (experimental) came for another end-user address than the round before, as the client asserted it (ADR-017 Decision 6): a risk signal, which never ends the transaction. The envelope's `request.ip` is the new address.",
   category: 'user',

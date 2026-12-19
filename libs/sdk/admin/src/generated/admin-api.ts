@@ -41,6 +41,8 @@ import type {
   AdminCredentialsUpdated,
   AdminCredentialsUpdateRequestInput,
   AdminEventPage,
+  AdminEventRetention,
+  AdminEventType,
   AdminGrantCreateRequestInput,
   AdminGrantDeleteRequestInput,
   AdminGroup,
@@ -1672,6 +1674,24 @@ export interface AdminOperations {
     data: AdminWebhookRedeliveryQueued;
     security: true;
   };
+  /** List the event types */
+  'eventTypes.list': {
+    request: {
+      path: { realmId: string };
+      query?: { limit?: number; cursor?: string; category?: 'user' | 'admin' };
+    };
+    data: {
+      items: AdminEventType[];
+      nextCursor: string | null;
+    };
+    security: false;
+  };
+  /** Read how long the realm keeps its events */
+  'eventRetention.get': {
+    request: { path: { realmId: string } };
+    data: AdminEventRetention;
+    security: false;
+  };
   /** Read the events of a realm */
   'events.list': {
     request: {
@@ -1684,6 +1704,10 @@ export interface AdminOperations {
         subject?: string;
         client?: string;
         from?: string;
+        to?: string;
+        actor?: string;
+        ip?: string;
+        target?: string;
       };
     };
     data: AdminEventPage;
@@ -3928,6 +3952,38 @@ export const OPERATIONS = {
     success: [202],
     empty: [],
   },
+  'eventTypes.list': {
+    method: 'GET',
+    path: '/admin/v1-rc.0/realms/{realmId}/event-types',
+    pathParameters: ['realmId'],
+    pathPatterns: {
+      realmId:
+        '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$',
+    },
+    query: ['limit', 'cursor', 'category'],
+    headers: [],
+    bodyMediaType: undefined,
+    security: false,
+    deprecated: false,
+    success: [200],
+    empty: [],
+  },
+  'eventRetention.get': {
+    method: 'GET',
+    path: '/admin/v1-rc.0/realms/{realmId}/event-retention',
+    pathParameters: ['realmId'],
+    pathPatterns: {
+      realmId:
+        '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$',
+    },
+    query: [],
+    headers: [],
+    bodyMediaType: undefined,
+    security: false,
+    deprecated: false,
+    success: [200],
+    empty: [],
+  },
   'events.list': {
     method: 'GET',
     path: '/admin/v1-rc.0/realms/{realmId}/events',
@@ -3936,7 +3992,19 @@ export const OPERATIONS = {
       realmId:
         '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$',
     },
-    query: ['limit', 'cursor', 'type', 'category', 'subject', 'client', 'from'],
+    query: [
+      'limit',
+      'cursor',
+      'type',
+      'category',
+      'subject',
+      'client',
+      'from',
+      'to',
+      'actor',
+      'ip',
+      'target',
+    ],
     headers: [],
     bodyMediaType: undefined,
     security: false,
@@ -5090,6 +5158,20 @@ export function operationFunctions(call: OperationCaller) {
           init?: SecurityCallInit
         ) => call('webhooks.deliveries.redeliver', request, init),
       },
+    },
+    eventTypes: {
+      /**
+       * List the event types: `eventTypes.list`.
+       */
+      list: (request: AdminOperations['eventTypes.list']['request'], init?: CallInit) =>
+        call('eventTypes.list', request, init),
+    },
+    eventRetention: {
+      /**
+       * Read how long the realm keeps its events: `eventRetention.get`.
+       */
+      get: (request: AdminOperations['eventRetention.get']['request'], init?: CallInit) =>
+        call('eventRetention.get', request, init),
     },
     events: {
       /**

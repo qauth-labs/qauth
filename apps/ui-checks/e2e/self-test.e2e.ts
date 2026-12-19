@@ -151,5 +151,7 @@ test.describe('the keyboard check', () => {
     expect(message).toContain('focus is not visible on <button> "Cancel"');
     // Focus starts on the last control: Tab goes on from the end to the controls above it.
     await checkKeyboard(page, url('focus-last'));
+    // Focus starts on a region out of the tab order, below controls: the same.
+    await checkKeyboard(page, url('focus-region'));
   });
 });

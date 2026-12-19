@@ -13,6 +13,7 @@ export const webhookTest = defineEventType({
   name: 'webhook.test',
   version: 1,
   rc: 0,
+  title: 'Webhook test event',
   description:
     "An admin asked for a test event on one of the realm's webhook subscriptions (`webhooks.test`). QAuth sends it to that subscription only, signed with the subscription's secrets like every other webhook, so its receiver can check that it gets and verifies QAuth's webhooks. It carries nothing beyond its envelope.",
   category: 'user',
@@ -29,6 +30,7 @@ export const webhookSubscriptionDisabled = defineEventType({
   name: 'webhook.subscription_disabled',
   version: 1,
   rc: 0,
+  title: 'Webhook subscription disabled',
   description:
     "QAuth disabled one of the realm's webhook subscriptions on its own: its last `WEBHOOK_DISABLE_AFTER_FAILURES` events in a row each failed for good, after every retry. It sends the subscription nothing more until an admin enables it again (`webhooks.update`); its delivery history (`webhooks.deliveries.list`) says why each attempt failed. The actor is `system`.",
   category: 'admin',

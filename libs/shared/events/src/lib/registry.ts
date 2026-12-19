@@ -1,7 +1,13 @@
 import { z } from 'zod';
 
 import { adminDiffSchema, scanAdminDiff } from './admin-diff';
-import { EVENT_SEVERITIES, type EventTypeDefinition, RELEASE_TAG_PATTERN } from './definition';
+import {
+  EVENT_SEVERITIES,
+  EVENT_TITLE_MAX,
+  EVENT_TITLE_PATTERN,
+  type EventTypeDefinition,
+  RELEASE_TAG_PATTERN,
+} from './definition';
 import { envelopeSchema, EVENT_CATEGORIES, SUBJECT_TYPES, typedEnvelopeSchema } from './envelope';
 import {
   compareEventVersions,
@@ -166,6 +172,8 @@ export function validateRegistry(
 ): string[] {
   const problems: string[] = [];
   const seen = new Set<string>();
+  /** Each title, and the name of the type that holds it. */
+  const titles = new Map<string, string>();
   for (const definition of definitions) {
     const at = definition.type ?? '(no type)';
     const parsed = typeof definition.type === 'string' ? parseEventType(definition.type) : null;
@@ -201,6 +209,24 @@ export function validateRegistry(
     }
     if (typeof definition.description !== 'string' || definition.description.trim() === '') {
       problems.push(`${at}: the description must say when QAuth emits it`);
+    }
+    // The readable title an event viewer shows beside the type (#706).
+    if (typeof definition.title !== 'string' || definition.title.trim() === '') {
+      problems.push(`${at}: the title must say in a few readable words what happened`);
+    } else if (
+      definition.title.length > EVENT_TITLE_MAX ||
+      !EVENT_TITLE_PATTERN.test(definition.title)
+    ) {
+      problems.push(
+        `${at}: the title must be one line of at most ${EVENT_TITLE_MAX} characters, a capital letter first and no full stop at the end`
+      );
+    } else {
+      const holder = titles.get(definition.title);
+      if (holder !== undefined && holder !== definition.name) {
+        problems.push(`${at}: the title "${definition.title}" is ${holder}'s already`);
+      } else {
+        titles.set(definition.title, definition.name);
+      }
     }
     if (
       definition.subject !== undefined &&

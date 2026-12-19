@@ -1,7 +1,13 @@
 import { describe, expect, expectTypeOf, it } from 'vitest';
 import { z } from 'zod';
 
-import { defineEventType, type EventTypeDefinition, RELEASE_TAG_PATTERN } from './definition';
+import {
+  defineEventType,
+  EVENT_TITLE_MAX,
+  EVENT_TITLE_PATTERN,
+  type EventTypeDefinition,
+  RELEASE_TAG_PATTERN,
+} from './definition';
 import { EXAMPLE_EVENT } from './docs-page';
 import { EVENT_CATEGORIES } from './envelope';
 import { EVENT_TYPE_PATTERN } from './identifier';
@@ -23,6 +29,7 @@ const sample = (overrides: Partial<EventTypeDefinition> = {}): EventTypeDefiniti
   ...defineEventType({
     name: 'sample.happened',
     version: 1,
+    title: 'A sample happened',
     description: 'A sample event.',
     category: 'user',
     severity: 'info',
@@ -48,6 +55,26 @@ describe('the event type registry', () => {
       expect(definition.since).toMatch(RELEASE_TAG_PATTERN);
     }
   );
+
+  // The acceptance criterion of #706: every type has a readable title, which
+  // the event viewers show beside the raw type. A type without one fails the
+  // typecheck (the member is required) and this test.
+  it.each(EVENT_TYPES.map((definition) => [definition.type, definition] as const))(
+    '%s has a readable title',
+    (_type, definition) => {
+      expect(definition.title).toMatch(EVENT_TITLE_PATTERN);
+      expect(definition.title.length).toBeLessThanOrEqual(EVENT_TITLE_MAX);
+      expect(definition.title).not.toContain(definition.name);
+    }
+  );
+
+  it('gives types of different names different titles', () => {
+    const names = new Map<string, Set<string>>();
+    for (const definition of EVENT_TYPES) {
+      names.set(definition.title, (names.get(definition.title) ?? new Set()).add(definition.name));
+    }
+    expect([...names].filter(([, held]) => held.size > 1)).toEqual([]);
+  });
 
   // Nothing about a type is promised before QAuth 1.0.0 (ADR-018 §5). The
   // release that ships 1.0.0 drops the suffix from every type, and this test.
@@ -111,6 +138,12 @@ describe('the registry rules catch a bad entry', () => {
     ['no since', { since: undefined }, 'since must be the release'],
     ['a since that is not a release', { since: '0.2' }, 'since must be the release'],
     ['no description', { description: ' ' }, 'the description must say'],
+    ['no title', { title: undefined }, 'the title must say'],
+    ['an empty title', { title: ' ' }, 'the title must say'],
+    ['a title that ends in a full stop', { title: 'A sample happened.' }, 'no full stop'],
+    ['a title in lower case', { title: 'a sample happened' }, 'a capital letter first'],
+    ['a title of two lines', { title: 'A sample\nhappened' }, 'one line'],
+    ['a title that is too long', { title: `A ${'very '.repeat(12)}long title` }, 'at most 60'],
     ['an unknown subject', { subject: 'realm' }, 'the subject must be one of'],
   ])('fails %s', (_label, overrides, message) => {
     const problems = validate([sample(overrides as Partial<EventTypeDefinition>)]);
@@ -140,6 +173,13 @@ describe('the registry rules catch a bad entry', () => {
     expect(validate([sample({ data, personalData: ['email'] })])).toEqual([]);
   });
 
+  it('fails a title that a type of another name holds', () => {
+    const other = sample({ name: 'sample.other', type: 'urn:qauth:event:sample.other:v1' });
+    expect(validate([sample(), other]).join('\n')).toContain(
+      'the title "A sample happened" is sample.happened\'s already'
+    );
+  });
+
   it('fails a type registered twice', () => {
     expect(validate([sample(), sample()]).join('\n')).toContain('registered twice');
   });
@@ -149,6 +189,7 @@ describe('the registry rules catch a bad entry', () => {
       defineEventType({
         name: 'sample.happened',
         version: 2,
+        title: 'A sample happened',
         description: 'A sample event, version 2.',
         category: 'user',
         severity: 'info',
@@ -180,6 +221,7 @@ describe('the registry rules catch a bad entry', () => {
             name: 'sample.happened',
             version: 1,
             rc,
+            title: 'A sample happened',
             description: 'A sample event.',
             category: 'user',
             severity: 'info',

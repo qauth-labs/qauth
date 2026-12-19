@@ -9,7 +9,7 @@ import {
   getEventType,
   parseEvent,
 } from '@qauth-labs/shared-events';
-import { and, eq, gte, inArray, type SQL, sql } from 'drizzle-orm';
+import { and, eq, gte, inArray, lt, type SQL, sql } from 'drizzle-orm';
 
 import type {
   AdminEventInput,
@@ -29,6 +29,7 @@ import type {
   EventStreamPage,
   EventStreamStart,
   EventTelemetrySink,
+  OldestEventsKept,
   StoredEvent,
 } from '../../types';
 import { afterCommit, trackCommits } from '../events/after-commit';
@@ -400,17 +401,36 @@ function checkRealmId(realmId: string): string {
   return realmId.toLowerCase();
 }
 
+/** Refuse a time filter that is not epoch milliseconds. */
+function checkTimeFilters(filters: EventReadFilters): void {
+  for (const name of ['fromTime', 'toTime'] as const) {
+    const value = filters[name];
+    if (value !== undefined && !Number.isSafeInteger(value)) {
+      throw new TypeError(`events: ${name} must be epoch milliseconds`);
+    }
+  }
+}
+
 function filterConditions(filters: EventReadFilters): SQL[] {
+  checkTimeFilters(filters);
   const conditions: SQL[] = [];
   if (filters.types !== undefined) conditions.push(inArray(events.type, [...filters.types]));
   if (filters.category !== undefined) conditions.push(eq(events.category, filters.category));
   if (filters.subjectId !== undefined) conditions.push(eq(events.subjectId, filters.subjectId));
   if (filters.clientId !== undefined) conditions.push(eq(events.clientId, filters.clientId));
-  if (filters.fromTime !== undefined) {
-    if (!Number.isSafeInteger(filters.fromTime)) {
-      throw new TypeError('events: fromTime must be epoch milliseconds');
-    }
-    conditions.push(gte(events.time, filters.fromTime));
+  if (filters.fromTime !== undefined) conditions.push(gte(events.time, filters.fromTime));
+  if (filters.toTime !== undefined) conditions.push(lt(events.time, filters.toTime));
+  if (filters.actorId !== undefined) conditions.push(eq(events.actorId, filters.actorId));
+  if (filters.requestIp !== undefined) {
+    // As events_read_page compares them (migration 0115): as addresses.
+    conditions.push(
+      sql`case when pg_input_is_valid(${events.requestIp}, 'inet') then ${events.requestIp}::inet = ${filters.requestIp}::inet else false end`
+    );
+  }
+  if (filters.targetId !== undefined) {
+    conditions.push(
+      sql`(${events.category} = 'admin' and ((${events.data} -> 'target' ->> 'id') = ${filters.targetId} or ${events.subjectId} = ${filters.targetId}))`
+    );
   }
   return conditions;
 }
@@ -430,6 +450,8 @@ function checkLimit(limit: number): number {
 function coveredCategories(filters: EventReadFilters): EventCategory[] {
   let covered: EventCategory[] =
     filters.category === undefined ? [...EVENT_CATEGORIES] : [filters.category];
+  // A target is a member of admin events alone: a read by target covers no user event.
+  if (filters.targetId !== undefined) covered = covered.filter((category) => category === 'admin');
   if (filters.types !== undefined) {
     const ofTypes = new Set<EventCategory>(
       filters.types.flatMap((type) => {
@@ -442,13 +464,16 @@ function coveredCategories(filters: EventReadFilters): EventCategory[] {
   return covered;
 }
 
-/** The filter arguments of `events_read_page`, in its order; `NULL` for a filter not set. */
+/**
+ * The filter arguments of `events_read_page` with thirteen arguments
+ * (migration 0115), in its order; `NULL` for a filter not set.
+ */
 function pageFilterArguments(filters: EventReadFilters): SQL {
-  if (filters.fromTime !== undefined && !Number.isSafeInteger(filters.fromTime)) {
-    throw new TypeError('events: fromTime must be epoch milliseconds');
-  }
+  checkTimeFilters(filters);
   const text = (value: string | undefined) =>
     value === undefined ? sql`null::text` : sql`${value}::text`;
+  const time = (value: number | undefined) =>
+    value === undefined ? sql`null::bigint` : sql`${value}::bigint`;
   return sql.join(
     [
       filters.types === undefined
@@ -457,7 +482,11 @@ function pageFilterArguments(filters: EventReadFilters): SQL {
       text(filters.category),
       text(filters.subjectId),
       text(filters.clientId),
-      filters.fromTime === undefined ? sql`null::bigint` : sql`${filters.fromTime}::bigint`,
+      time(filters.fromTime),
+      text(filters.actorId),
+      text(filters.requestIp),
+      text(filters.targetId),
+      time(filters.toTime),
     ],
     sql`, `
   );
@@ -470,7 +499,11 @@ function filtersSet(filters: EventReadFilters): boolean {
     filters.category !== undefined ||
     filters.subjectId !== undefined ||
     filters.clientId !== undefined ||
-    filters.fromTime !== undefined
+    filters.fromTime !== undefined ||
+    filters.toTime !== undefined ||
+    filters.actorId !== undefined ||
+    filters.requestIp !== undefined ||
+    filters.targetId !== undefined
   );
 }
 
@@ -858,6 +891,22 @@ export function createEventsRepository(
         events: page,
         next: encodeEventPosition(compareEventPositions(horizon, begin) > 0 ? horizon : begin),
       };
+    },
+
+    async oldestKept(realmId: string, client: DbClient = defaultDb): Promise<OldestEventsKept> {
+      const realm = checkRealmId(realmId);
+      // Through a function (migration 0115), as the stream's reads are: the
+      // admin role holds no SELECT on events.
+      const { rows } = await client.execute<{ category: string; time: string | null }>(
+        sql`select "kept"."category", "kept"."time"::text as "time" from "events_oldest_kept"(${realm}::uuid) as "kept"`
+      );
+      const kept: Record<EventCategory, number | null> = { user: null, admin: null };
+      for (const row of rows) {
+        if ((EVENT_CATEGORIES as readonly string[]).includes(row.category)) {
+          kept[row.category as EventCategory] = row.time === null ? null : Number(row.time);
+        }
+      }
+      return kept;
     },
 
     async oldestUnreadEventAge() {
