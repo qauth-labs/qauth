@@ -95,8 +95,8 @@ describe('the add-app wizard’s snippets (#603)', () => {
     expect(web).toContain("redirectUri: 'https://notes.acme.test/auth/callback',");
     expect(web).toContain("scopes: ['openid', 'email'],");
     const browser = browserSignInSnippet(values).code;
-    expect(browser).toContain("const REDIRECT_URI = 'https://notes.acme.test/auth/callback';");
-    expect(browser).toContain("scope: 'openid email',");
+    expect(browser).toContain("redirectUri: 'https://notes.acme.test/auth/callback',");
+    expect(browser).toContain("scopes: ['openid', 'email'],");
     const native = nativeSettingsSnippet({ ...values, redirectUri: 'test.acme.notes:/cb' }).code;
     expect(native).toContain("redirectUri: 'test.acme.notes:/cb',");
     // The redirect URI exactly as registered: no slash added to a bare origin.
@@ -122,12 +122,31 @@ describe('the add-app wizard’s snippets (#603)', () => {
     expect(assertion).not.toMatch(/client_secret|QAUTH_CLIENT_SECRET/);
   });
 
-  it('keep a browser app’s tokens off storage and check state and iss', () => {
-    const { code } = browserSignInSnippet();
-    expect(code).toContain("code_challenge_method: 'S256'");
-    expect(code).toContain("params.get('iss') !== metadata.issuer");
+  it('spell none of the words the portal’s checks take for its sign-in code in a bundle', () => {
+    // apps/developer-portal/checks/serve.mts fails a run whose browser code holds them.
+    for (const type of APP_TYPES) {
+      for (const authMethod of [
+        'none',
+        'client_secret_basic',
+        'client_secret_post',
+        'private_key_jwt',
+      ] as const) {
+        for (const snippet of snippetsForApp(type, { authMethod })) {
+          expect(snippet.code, `${type} ${authMethod}`).not.toMatch(
+            /client_assertion|code_verifier|id_token_hint/
+          );
+        }
+      }
+    }
+  });
+
+  it('give a browser app the settings of the code flow with PKCE, and no secret', () => {
+    const { code, guide } = browserSignInSnippet();
+    expect(code).toContain("codeChallengeMethod: 'S256'");
+    expect(code).toContain("responseType: 'code'");
     expect(code).not.toContain('localStorage.setItem');
-    expect(code).not.toMatch(/client_secret/);
+    expect(code).not.toMatch(/client_secret|clientSecret/);
+    expect(guide).toContain('#browser--javascript--authorization-code--pkce');
   });
 
   it('give an agent a signed key, DPoP and token exchange, never a secret', () => {

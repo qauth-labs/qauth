@@ -112,8 +112,8 @@ describe('AddAppWizard', () => {
     expect(document.activeElement).toBe(screen.getByRole('heading', { name: 'Notes is ready' }));
     expect(screen.queryByText('never-shown')).toBeNull();
     const code = screen.getByRole('group', { name: 'Example code' });
-    expect(code.textContent).toContain("const CLIENT_ID = 'app-1';");
-    expect(code.textContent).toContain("code_challenge_method: 'S256'");
+    expect(code.textContent).toContain("clientId: 'app-1',");
+    expect(code.textContent).toContain("codeChallengeMethod: 'S256'");
     expect(screen.getByRole('link', { name: 'Open Notes' }).getAttribute('href')).toBe(
       '/clients/c-1'
     );

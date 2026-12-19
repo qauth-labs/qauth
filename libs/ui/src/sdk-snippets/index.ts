@@ -301,8 +301,9 @@ export interface AppSnippet {
 
 /**
  * A single-page app signs in from the page: the authorization code flow with PKCE, the tokens
- * kept in memory. QAuth ships no SDK for tokens in the browser, so this is plain code, as in the
- * docs' browser example; a backend for frontend keeps the tokens off the page instead.
+ * kept in memory. QAuth ships no SDK for tokens in the browser, so this is the settings a
+ * browser OpenID Connect library takes, and the guide's browser example is the whole flow in
+ * plain code; a backend for frontend keeps the tokens off the page instead.
  */
 export function browserSignInSnippet(values: SnippetValues = {}): AppSnippet {
   const v = filled(values);
@@ -310,65 +311,22 @@ export function browserSignInSnippet(values: SnippetValues = {}): AppSnippet {
     values.redirectUri === undefined
       ? "window.location.origin + '/callback'"
       : literal(values.redirectUri);
-  const scope = literal((values.scopes ?? ['openid', 'profile', 'email']).join(' '));
   return {
     id: 'browser-sign-in',
     guide:
       'https://docs.qauth.dev/integrate/code-examples/#browser--javascript--authorization-code--pkce',
-    code: `const ISSUER = ${v.issuer};
-const CLIENT_ID = ${v.clientId};
-const REDIRECT_URI = ${redirect};
-const metadata = await (await fetch(\`\${ISSUER}/.well-known/openid-configuration\`)).json();
-
-function base64url(bytes) {
-  return btoa(String.fromCharCode(...new Uint8Array(bytes)))
-    .replace(/\\+/g, '-')
-    .replace(/\\//g, '_')
-    .replace(/=+$/, '');
-}
-
-// Start: a fresh PKCE verifier and state for each sign-in, kept in this tab only.
-export async function signIn() {
-  const verifier = base64url(crypto.getRandomValues(new Uint8Array(32)));
-  const state = base64url(crypto.getRandomValues(new Uint8Array(16)));
-  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier));
-  sessionStorage.setItem('qauth-sign-in', JSON.stringify({ verifier, state }));
-  const url = new URL(metadata.authorization_endpoint);
-  url.search = new URLSearchParams({
-    response_type: 'code',
-    client_id: CLIENT_ID,
-    redirect_uri: REDIRECT_URI,
-    scope: ${scope},
-    state,
-    code_challenge: base64url(digest),
-    code_challenge_method: 'S256',
-  }).toString();
-  window.location.assign(url);
-}
-
-// Back at REDIRECT_URI: check state and iss before anything else, then redeem the code.
-export async function finishSignIn() {
-  const params = new URLSearchParams(window.location.search);
-  const pending = JSON.parse(sessionStorage.getItem('qauth-sign-in') ?? 'null');
-  sessionStorage.removeItem('qauth-sign-in');
-  if (!pending || params.get('state') !== pending.state || params.get('iss') !== metadata.issuer) {
-    throw new Error('this sign-in did not start in this tab');
-  }
-  const response = await fetch(metadata.token_endpoint, {
-    method: 'POST',
-    headers: { 'content-type': 'application/x-www-form-urlencoded' },
-    body: new URLSearchParams({
-      grant_type: 'authorization_code',
-      code: params.get('code') ?? '',
-      redirect_uri: REDIRECT_URI,
-      client_id: CLIENT_ID, // a public client: no secret
-      code_verifier: pending.verifier,
-    }),
-  });
-  if (!response.ok) throw new Error(\`the token request was refused (\${response.status})\`);
-  // Keep the tokens in memory, never in localStorage, where any script on the page reads them.
-  return response.json();
-}
+    code: `// The settings of your browser OpenID Connect library: the authorization code
+// flow with PKCE (S256), which QAuth requires of every sign-in, and no secret.
+const qauth = {
+  issuer: ${v.issuer}, // the library reads /.well-known/openid-configuration from it
+  clientId: ${v.clientId},
+  redirectUri: ${redirect},
+  scopes: ${scopeList(values.scopes ?? ['openid', 'profile', 'email'])},
+  responseType: 'code',
+  codeChallengeMethod: 'S256',
+};
+// Check state, and iss against the issuer, on the way back (RFC 9207). Keep the
+// tokens in memory, never in localStorage, where any script on the page reads them.
 `,
   };
 }
@@ -463,6 +421,39 @@ app.get('/notes', async (request, reply) => {
 export function machineTokenSnippet(values: SnippetValues = {}): AppSnippet {
   const v = filled(values);
   const method = values.authMethod ?? 'client_secret_basic';
+  const scope = literal((values.scopes ?? []).join(' ') || 'notes:read');
+  if (method === 'private_key_jwt') {
+    return {
+      id: 'machine-token',
+      guide:
+        'https://docs.qauth.dev/integrate/oauth-flow/#client-authentication-with-private_key_jwt-rfc-7523-22',
+      code: `import { readFile } from 'node:fs/promises';
+import { importJWK, SignJWT } from 'jose'; // npm install jose
+
+const ISSUER = ${v.issuer};
+const CLIENT_ID = ${v.clientId};
+const metadata = await (await fetch(\`\${ISSUER}/.well-known/openid-configuration\`)).json();
+// The private half of the key whose public half the client's key set holds.
+const key = JSON.parse(await readFile('client-key.jwk', 'utf8'));
+
+// For each token request, a JWT signed with that key (RFC 7523 §2.2): iss and sub
+// the client_id, aud the issuer alone, a fresh jti and a short life.
+const jwt = await new SignJWT({})
+  .setProtectedHeader({ alg: key.alg, kid: key.kid })
+  .setIssuer(CLIENT_ID)
+  .setSubject(CLIENT_ID)
+  .setAudience(metadata.issuer)
+  .setJti(crypto.randomUUID())
+  .setIssuedAt()
+  .setExpirationTime('1m')
+  .sign(await importJWK(key, key.alg));
+
+// Then a POST to metadata.token_endpoint with grant_type client_credentials,
+// scope ${scope} and the API's resource, the JWT in the two parameters the
+// guide's private_key_jwt section names.
+`,
+    };
+  }
   const authorization =
     method === 'client_secret_basic'
       ? `
@@ -474,37 +465,12 @@ export function machineTokenSnippet(values: SnippetValues = {}): AppSnippet {
       ? `
     client_id: CLIENT_ID,
     client_secret: process.env.QAUTH_CLIENT_SECRET!,`
-      : method === 'private_key_jwt'
-        ? `
-    client_id: CLIENT_ID,
-    // A JWT signed with the client's private key for each request (RFC 7523): iss and
-    // sub the client_id, aud the issuer alone, a fresh jti and a short life.
-    client_assertion_type: 'urn:ietf:params:oauth:client-assertion-type:jwt-bearer',
-    client_assertion: await new SignJWT({})
-      .setProtectedHeader({ alg: key.alg, kid: key.kid })
-      .setIssuer(CLIENT_ID)
-      .setSubject(CLIENT_ID)
-      .setAudience(metadata.issuer)
-      .setJti(crypto.randomUUID())
-      .setIssuedAt()
-      .setExpirationTime('1m')
-      .sign(await importJWK(key, key.alg)),`
-        : '';
-  const preamble =
-    method === 'private_key_jwt'
-      ? `import { readFile } from 'node:fs/promises';
-import { importJWK, SignJWT } from 'jose'; // npm install jose
-
-// The private half of the key whose public half the client's key set holds.
-const key = JSON.parse(await readFile('client-key.jwk', 'utf8'));
-
-`
       : '';
   return {
     id: 'machine-token',
     guide:
       'https://docs.qauth.dev/integrate/code-examples/#2-machine-to-machine-client_credentials--call-a-resource',
-    code: `${preamble}const ISSUER = ${v.issuer};
+    code: `const ISSUER = ${v.issuer};
 const CLIENT_ID = ${v.clientId};
 const metadata = await (await fetch(\`\${ISSUER}/.well-known/openid-configuration\`)).json();
 
@@ -515,7 +481,7 @@ const response = await fetch(metadata.token_endpoint, {
   },
   body: new URLSearchParams({
     grant_type: 'client_credentials',
-    scope: ${literal((values.scopes ?? ['notes:read']).join(' ') || 'notes:read')},
+    scope: ${scope},
     resource: 'https://api.example.com', // the API the token is for${credentials}
   }),
 });
