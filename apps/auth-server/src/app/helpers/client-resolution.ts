@@ -382,10 +382,7 @@ export async function resolveClient(
     if (!policy.enabled) {
       return { client: null, reason: 'invalid_client', failure: 'unknown' };
     }
-    if (
-      isConfusableCimdClientId(clientId, realm.issuer) ||
-      (await namesRegisteredResource(fastify, realm, clientId))
-    ) {
+    if (await isReservedCimdClientId(fastify, realm, clientId)) {
       return { client: null, reason: 'cimd_client_id_confusable', failure: 'refused' };
     }
     try {
@@ -440,6 +437,24 @@ export async function resolveClient(
 
   // 3. Unknown.
   return { client: null, reason: 'invalid_client', failure: 'unknown' };
+}
+
+/**
+ * Whether a CIMD `client_id` names a party the realm trusts or is (CIMD -03
+ * §10.1, #1178): the realm's issuer, an ID-JAG issuer the deployment trusts,
+ * or a protected resource registered in the realm. Such a `client_id` is
+ * refused before any fetch, by authorization and by the CIMD validator
+ * (#604) alike.
+ */
+export async function isReservedCimdClientId(
+  fastify: FastifyInstance,
+  realm: RealmRow,
+  clientId: string
+): Promise<boolean> {
+  return (
+    isConfusableCimdClientId(clientId, realm.issuer) ||
+    (await namesRegisteredResource(fastify, realm, clientId))
+  );
 }
 
 /**

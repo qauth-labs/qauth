@@ -506,7 +506,8 @@ export const ROUTE_MANIFEST: readonly RouteModule[] = [
     module: 'developer',
     prefix: '/developer/v1-rc.0',
     roles: ['api'],
-    plugins: ['jwt', 'password'],
+    // The egress client fetches the document a CIMD validation names (#604).
+    plugins: ['egress', 'jwt', 'password'],
     repositories: [
       'adminGrants',
       'apiKeys',
@@ -515,6 +516,8 @@ export const ROUTE_MANIFEST: readonly RouteModule[] = [
       'oauthClientSecrets',
       'oauthClients',
       'oauthConsents',
+      // The resources a CIMD client_id must not name (#604, CIMD -03 §10.1).
+      'protectedResources',
       'realms',
       'refreshTokens',
       // A client's sessions (#625), which its developer lists and ends.
