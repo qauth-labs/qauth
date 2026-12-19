@@ -236,6 +236,17 @@ export interface CimdTrustPolicy {
   readonly deniedDomains: readonly string[];
 }
 
+/**
+ * `host` without its trailing dots, in time linear in its length: a host is
+ * caller input here, and a `/\.+$/` replace is quadratic on a long run of dots
+ * that does not end the string.
+ */
+function withoutTrailingDots(host: string): string {
+  let end = host.length;
+  while (end > 0 && host.charCodeAt(end - 1) === 0x2e) end -= 1;
+  return host.slice(0, end);
+}
+
 /** Whether `host` (in lower case) is `entry`, or a subdomain of it for a `*.` entry. */
 function hostMatches(host: string, entry: string): boolean {
   if (entry.startsWith('*.')) {
@@ -257,7 +268,7 @@ export function cimdHostRefusal(
   host: string,
   policy: CimdTrustPolicy
 ): 'denied' | 'not_trusted' | undefined {
-  const h = host.toLowerCase().replace(/\.+$/, '');
+  const h = withoutTrailingDots(host.toLowerCase());
   if (policy.deniedDomains.some((entry) => hostMatches(h, entry))) return 'denied';
   if (policy.trustPolicy === 'accept-any-https') return undefined;
   if (!policy.trustedDomains.some((entry) => hostMatches(h, entry))) return 'not_trusted';

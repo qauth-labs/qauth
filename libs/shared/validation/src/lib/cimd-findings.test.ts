@@ -79,6 +79,14 @@ describe('the realm policy (#534, #696)', () => {
     expect(cimdTrustPolicyFindings('app.example.com', ANY)).toEqual([]);
   });
 
+  it('compares a host without its trailing dots, in linear time on a long run of dots', () => {
+    const denied = { ...ANY, deniedDomains: ['app.example.com'] };
+    expect(codesOf(cimdTrustPolicyFindings('app.example.com...', denied))).toEqual(['host_denied']);
+    const started = performance.now();
+    expect(cimdTrustPolicyFindings(`a${'.'.repeat(100_000)}b`, denied)).toEqual([]);
+    expect(performance.now() - started).toBeLessThan(1_000);
+  });
+
   it('host_not_trusted: a host the allow list does not name, under the allowlist policy', () => {
     const allowlist = {
       ...ANY,
