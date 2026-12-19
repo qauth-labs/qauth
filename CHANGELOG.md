@@ -335,8 +335,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   single-page app is a public client with a note that a backend for frontend
   is the recommended pattern, an agent authenticates with `private_key_jwt`
   alone, and a machine client gets `client_credentials` and no redirect URI.
-  A browser-based app's redirect URIs are `https`, loopback only in
-  development (ADR-008). The review names what the realm's admin sets, which
+  A browser-based app's redirect URIs are `https`, and the wizard takes a
+  loopback one only for a development client, which the portal does not
+  make; the server still accepts one in any environment under ADR-008's
+  loopback carve-out, and the full form registers it. The review names what the realm's admin sets, which
   the developer API does not (DPoP, the agent flag, the client's keys), and
   the last step shows the client, its secret once when it authenticates with
   one, and a snippet for what was built. An MCP server's answer leads to the
@@ -365,7 +367,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   answers each category's retention and its oldest event. All three need
   `events.read`.
 - **A `private_key_jwt` client made through the developer API gets no
-  client secret** ([#603]). The create minted a working secret for every
+  client secret** ([#603]). The create, and the deprecated `/api/clients`
+  that shares it, minted a working secret for every
   method but `none` and returned it, though a key client never authenticates
   with it; the secret then sat in the answer and in whatever saw it, and
   started to authenticate the client if its owner switched it to

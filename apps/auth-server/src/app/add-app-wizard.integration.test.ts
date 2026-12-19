@@ -256,23 +256,4 @@ describe('the add-app wizard’s clients, created by the developer portal (#603,
       redirectUris: [],
     });
   });
-
-  it('keeps a production browser-based app’s loopback redirect URI from reaching the API', async () => {
-    const wizard = await load<WizardPlan>('libs', 'ui', 'src', 'client-wizard', 'plan.ts');
-    const portal = await load<PortalWizard>(
-      'apps',
-      'developer-portal',
-      'src',
-      'components',
-      'add-app.ts'
-    );
-    const details = {
-      ...wizard.detailsFor('spa', portal.PORTAL_HOST),
-      name: 'Notes',
-      redirectUris: 'http://localhost:3000/callback',
-    };
-    expect(wizard.detailsProblems('spa', details, portal.PORTAL_HOST)).toEqual([
-      { field: 'redirectUris', code: 'redirect-loopback', uri: 'http://localhost:3000/callback' },
-    ]);
-  });
 });

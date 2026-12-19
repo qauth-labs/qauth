@@ -161,9 +161,11 @@ All of `/clients` sits under the `_authed` layout.
   public client (with a note that a backend for frontend is the recommended pattern for the
   first); an agent authenticates with `private_key_jwt` alone and is offered no secret method; a
   machine client gets `client_credentials` and no redirect URI. Every client that signs people in
-  requires PKCE. A web app's redirect URIs are `https`, with `http://localhost` only for a
-  development client; a mobile or desktop app's may be a private-use scheme named after a domain,
-  a loopback URL or `https` (RFC 8252). The developer API creates every client in production and
+  requires PKCE. A web app's, a single-page app's or an agent's redirect URIs are `https`: the
+  wizard takes a loopback URL only for a development client, which the portal does not make (the
+  server accepts one in any environment under ADR-008's loopback carve-out, and the full form
+  registers it). A mobile or desktop app's may be a private-use scheme named after a domain, a
+  loopback URL or `https` (RFC 8252). The developer API creates every client in production and
   sets no DPoP, agent flag or keys (#384), so the review names what the realm's admin sets. The
   wizard submits to `createClientFn`, then shows the client ID, the secret once when the client
   authenticates with one (never a `private_key_jwt` client's), and a snippet for what was built
