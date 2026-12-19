@@ -18571,6 +18571,7 @@
           "realms.import.plan",
           "realms.read",
           "clients.read",
+          "scopes.read",
           "roles.read",
           "groups.read"
         ],
@@ -18735,12 +18736,14 @@
           "realms.import.plan",
           "realms.read",
           "clients.read",
+          "scopes.read",
           "roles.read",
           "groups.read",
           "realms.policies.write",
           "realms.policies.security",
           "clients.write",
           "clients.security",
+          "scopes.security",
           "roles.write",
           "roles.security",
           "groups.security"
@@ -26749,6 +26752,116 @@
         ],
         "additionalProperties": false
       },
+      "AdminResourceServerScope": {
+        "type": "object",
+        "properties": {
+          "scope": {
+            "type": "string",
+            "description": "The scope value a client asks for."
+          },
+          "text": {
+            "type": "object",
+            "propertyNames": {
+              "type": "string"
+            },
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "The consent text the consent step shows for the scope, by BCP 47 locale; en is always among them, and shown when no other locale matches."
+          },
+          "sensitive": {
+            "type": "boolean",
+            "description": "Whether the realm flags the scope as sensitive: the consent step marks it."
+          }
+        },
+        "required": [
+          "scope",
+          "text",
+          "sensitive"
+        ],
+        "additionalProperties": false
+      },
+      "AdminResourceServer": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+            "description": "The id the admin API names the resource server by."
+          },
+          "resource": {
+            "type": "string",
+            "description": "The resource indicator (RFC 8707): an absolute URI, matched exactly against the resource of an authorization request. It never changes: a new indicator is a new resource server."
+          },
+          "scopes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AdminResourceServerScope"
+            },
+            "description": "The scopes the resource defines. Each is granted only when the authorization request names this resource, to a client the resource is open to, and with the user’s consent."
+          },
+          "clients": {
+            "anyOf": [
+              {
+                "type": "string",
+                "const": "any_client"
+              },
+              {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            ],
+            "description": "Who may ask for the scopes: any_client, every client of the realm (CIMD and dynamically registered ones included), or the client_ids listed."
+          },
+          "accessTokenSigningAlg": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "RS256",
+                  "ML-DSA-44",
+                  "ML-DSA-65",
+                  "ML-DSA-87"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The algorithm the resource’s access tokens are signed with in place of the realm’s own: RS256, with the realm’s active RS256 token_signing key, for a resource server that verifies RSA signatures only; or ML-DSA-44, ML-DSA-65 or ML-DSA-87, a plain ML-DSA JWS (RFC 9964) with no classical signature, with the realm’s active ml_dsa_token_signing key of the set, for a resource server that verifies ML-DSA. null: the realm’s own algorithm, that of its classical key (EdDSA, or ES384 on a realm whose key is P-384). A token request that names this resource beside an audience of another algorithm is refused (invalid_target), and one for it while the realm holds no active key of the algorithm fails (server_error): no token of another algorithm is issued in its place."
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9007199254740991,
+            "description": "Raised by one with every change: the resource server’s ETag."
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+          }
+        },
+        "required": [
+          "id",
+          "resource",
+          "scopes",
+          "clients",
+          "accessTokenSigningAlg",
+          "version",
+          "createdAt",
+          "updatedAt"
+        ],
+        "additionalProperties": false
+      },
       "AdminImportChange": {
         "type": "object",
         "properties": {
@@ -27047,116 +27160,6 @@
           "warnings",
           "changes",
           "withheld"
-        ],
-        "additionalProperties": false
-      },
-      "AdminResourceServerScope": {
-        "type": "object",
-        "properties": {
-          "scope": {
-            "type": "string",
-            "description": "The scope value a client asks for."
-          },
-          "text": {
-            "type": "object",
-            "propertyNames": {
-              "type": "string"
-            },
-            "additionalProperties": {
-              "type": "string"
-            },
-            "description": "The consent text the consent step shows for the scope, by BCP 47 locale; en is always among them, and shown when no other locale matches."
-          },
-          "sensitive": {
-            "type": "boolean",
-            "description": "Whether the realm flags the scope as sensitive: the consent step marks it."
-          }
-        },
-        "required": [
-          "scope",
-          "text",
-          "sensitive"
-        ],
-        "additionalProperties": false
-      },
-      "AdminResourceServer": {
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "string",
-            "format": "uuid",
-            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
-            "description": "The id the admin API names the resource server by."
-          },
-          "resource": {
-            "type": "string",
-            "description": "The resource indicator (RFC 8707): an absolute URI, matched exactly against the resource of an authorization request. It never changes: a new indicator is a new resource server."
-          },
-          "scopes": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/AdminResourceServerScope"
-            },
-            "description": "The scopes the resource defines. Each is granted only when the authorization request names this resource, to a client the resource is open to, and with the user’s consent."
-          },
-          "clients": {
-            "anyOf": [
-              {
-                "type": "string",
-                "const": "any_client"
-              },
-              {
-                "type": "array",
-                "items": {
-                  "type": "string"
-                }
-              }
-            ],
-            "description": "Who may ask for the scopes: any_client, every client of the realm (CIMD and dynamically registered ones included), or the client_ids listed."
-          },
-          "accessTokenSigningAlg": {
-            "anyOf": [
-              {
-                "type": "string",
-                "enum": [
-                  "RS256",
-                  "ML-DSA-44",
-                  "ML-DSA-65",
-                  "ML-DSA-87"
-                ]
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "The algorithm the resource’s access tokens are signed with in place of the realm’s own: RS256, with the realm’s active RS256 token_signing key, for a resource server that verifies RSA signatures only; or ML-DSA-44, ML-DSA-65 or ML-DSA-87, a plain ML-DSA JWS (RFC 9964) with no classical signature, with the realm’s active ml_dsa_token_signing key of the set, for a resource server that verifies ML-DSA. null: the realm’s own algorithm, that of its classical key (EdDSA, or ES384 on a realm whose key is P-384). A token request that names this resource beside an audience of another algorithm is refused (invalid_target), and one for it while the realm holds no active key of the algorithm fails (server_error): no token of another algorithm is issued in its place."
-          },
-          "version": {
-            "type": "integer",
-            "minimum": 1,
-            "maximum": 9007199254740991,
-            "description": "Raised by one with every change: the resource server’s ETag."
-          },
-          "createdAt": {
-            "type": "string",
-            "format": "date-time",
-            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
-          },
-          "updatedAt": {
-            "type": "string",
-            "format": "date-time",
-            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
-          }
-        },
-        "required": [
-          "id",
-          "resource",
-          "scopes",
-          "clients",
-          "accessTokenSigningAlg",
-          "version",
-          "createdAt",
-          "updatedAt"
         ],
         "additionalProperties": false
       },

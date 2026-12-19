@@ -3,20 +3,20 @@ title: Realm file
 description: The declarative realm file, format urn:qauth:realm-file:v1-rc.0. Its top-level keys and sections, the natural keys an import matches by, what a file never holds, and the rules by which the format grows within version 1.
 sidebar:
   order: 9
-lastVerified: '2026-12-17'
+lastVerified: '2026-12-19'
 ---
 
 A realm file describes one realm's configuration as a JSON document: its
 [policies](/reference/realm-policies/), the clients the operator manages, the
 scopes granted to Client ID Metadata Document (CIMD) clients, the protected
-resources it registers, its roles and groups, and the developer portal's
+resources it registers, its scope catalog, its roles and groups, and the developer portal's
 system client. It holds no secret value. The admin API exports and imports it, and the `qauth` command
 line does both through the admin API
 ([Realm files from the command line](/operate/realm-file/)); an import first
 shows a dry-run diff of every change, authorized change by change
 ([ADR-019](/reference/records/adr/019-deployment-topology-and-trust-boundaries/),
 Decision 11). The export, that dry run and applying an import are served now,
-for the `policies`, `clients`, `roles` and `groups` sections ([The export](#the-export),
+for the `policies`, `clients`, `scopes`, `roles` and `groups` sections ([The export](#the-export),
 [The import plan](#the-import-plan), [Applying an import](#applying-an-import)), and so is
 promoting a sandbox realm's configuration to its live realm
 ([Promoting a sandbox](#promoting-a-sandbox)). The format itself is fixed now, and it is inside the 1.0
@@ -63,10 +63,11 @@ reaches. Its `policies` and `clients` go through the same plan and apply as
 
 `cimd_clients`, `resources` and `system_client`, which an import does not
 plan yet, the seed applies as it always did, each entry converged on the
-file. A file that lists any role or group the seed refuses, naming the
-section: a realm's roles and groups are imported through the admin API,
-which authorizes each change. An empty `roles` or `groups`, as the export of
-a realm with none writes it, the seed takes.
+file. A file that lists any scope of the catalog, role or group the seed
+refuses, naming the section: a realm's scope catalog, roles and groups are
+imported through the admin API, which authorizes each change. An empty
+`scopes`, `roles` or `groups`, as the export of a realm that never changed
+them writes it, the seed takes.
 
 The JSON Schema (draft 2020-12) of the format is published at
 [`/schemas/realm-file-v1-rc.0.json`](/schemas/realm-file-v1-rc.0.json). It is
@@ -180,6 +181,15 @@ members open, and refuses its private ones.
       "clients": "any_client"
     }
   ],
+  "scopes": [
+    { "scope": "openid", "text": { "en": "Prove who you are", "de": "Bestätigen, wer Sie sind" } },
+    {
+      "scope": "notes:read",
+      "text": { "en": "Read your notes" },
+      "sensitive": false,
+      "clients": ["notes-web", "research-agent"]
+    }
+  ],
   "roles": [
     { "role": "editor", "description": "Edits every notebook" },
     { "role": "moderator", "client_id": "notes-web" }
@@ -276,6 +286,30 @@ list of `client_id`s, and `access_token_signing_alg`, `RS256` or an ML-DSA set
 when its access tokens are not the realm's own algorithm
 ([Registering a protected resource's scopes](/operate/docker/#registering-a-protected-resources-scopes)).
 
+### `scopes`
+
+Natural key: `scope`, the scope value, matched exactly.
+
+Each entry is a scope of the realm's catalog
+([ADR-020](/reference/records/adr/020-ui-surfaces-and-acceptance-criteria/) §3):
+`scope`; `text`, its consent text by BCP 47 locale, `en` always among them
+and shown when the user's locales hold none of the others; `sensitive`,
+whether the consent step marks it (left out: `false`); and `clients`,
+`"any_client"` or a list of `client_id`s (left out: `"any_client"`). The
+catalog narrows a client's own `scopes`, never widens them: a client gets a
+scope of the catalog only when its own list holds it and the scope is open
+to it. A scope the catalog does not hold keeps the client's list as its only
+rule, and a scope a registered resource defines (`resources`) keeps the
+resource's.
+
+A name is RFC 6749 §3.3 characters, at most 128, with no `*`, `{` or `}`:
+there are no parameterized scopes. QAuth's own scopes and the reserved
+`qauth:` namespace are refused, but for the **system scopes**: `openid`,
+`profile`, `email`, `offline_access`, `agent:readonly`, `agent:admin` and
+`agent:exec`. Every catalog holds them, and an entry for one sets its text
+only: it is never `sensitive` and always open to `"any_client"`. A system
+scope the file leaves out keeps its text, and none is ever removed.
+
 ### `roles`
 
 Natural key: `role`, the role's name; a client role is matched by its
@@ -370,10 +404,11 @@ file (`realms.export`, a read: `qauth:admin:read` is enough). Its
 `Content-Disposition` names it `<realm>.realm.json`, so a browser saves it.
 
 - **What it holds**: `format`, `realm` (the realm's name), `policies` with
-  every field, `clients`, every client the operator manages, `roles`, every
-  role of the realm, and `groups`, every group with its `default`,
-  `attributes` and `roles`; each list is `[]` when there is none, so the file
-  describes the whole section. The other sections are written once the
+  every field, `clients`, every client the operator manages, `scopes`, every
+  scope of the realm's catalog but a system scope at the text QAuth ships,
+  `roles`, every role of the realm, and `groups`, every group with its
+  `default`, `attributes` and `roles`; each list is `[]` when there is none,
+  so the file describes the whole section. The other sections are written once the
   import plans them. No account is named: neither who holds a role nor who
   belongs to a group.
 - **No secret**: a secret policy field, such as `mail.smtp.password`, is left
@@ -384,8 +419,8 @@ file (`realms.export`, a read: `qauth:admin:read` is enough). Its
   client's `environment` and `posture.maxEnvironmentLaxity`. The file
   describes the realm as it is.
 - **Canonical**: members in a fixed order, `clients` sorted by `client_id`,
-  `roles` by name with client roles by `<client_id>/<role>`, `groups` by
-  name, every set sorted, two-space JSON with a final newline. Two exports of the
+  `scopes` by scope with each one's texts by locale, `roles` by name with
+  client roles by `<client_id>/<role>`, `groups` by name, every set sorted, two-space JSON with a final newline. Two exports of the
   same state are byte-identical, and an import of the file into the same
   realm plans no change.
 - **Refused** (422): a realm holding a value no realm file can hold, such as
@@ -401,8 +436,8 @@ file as `file` answers the plan of importing it into that realm
 nothing.
 
 - **Each change** names its `section`, its item by the natural key (`key`, a
-  client's `client_id`, a role's name or `<client_id>/<role>`, a group's
-  name; `null` for `policies`), the field's `path`, its `op`
+  client's `client_id`, a scope's value, a role's name or
+  `<client_id>/<role>`, a group's name; `null` for `policies`), the field's `path`, its `op`
   (`create`, `update` or `delete`), the value `before` and `after`, its
   `direction` (`tightening`, `loosening` or `neutral`; an unknown direction
   counts as loosening), and the `class`, `effects`, `permissions` and
@@ -410,6 +445,10 @@ nothing.
   `realms.policies.update` judges it, a client field as `clients.update`
   does, and creating or deleting a client is a security change with the
   effect `token-content`, as `clients.create` and `clients.delete` are.
+  Every change of the scope catalog is a security change with the effect
+  `token-content` (`scopes.security`), as the scope operations are: a scope
+  added, removed, or a change of its `text` (replaced whole), `sensitive` or
+  `clients` (a set).
   Creating a role is a write (`roles.write`), as `roles.create` is: no
   account holds it yet. Changing a role's `description` or deleting a role
   is a security change with the effect `token-content` (`roles.security`),
@@ -439,11 +478,17 @@ nothing.
   form of the realm id, the base `policies_version`, the prune flag and the
   changes. Anything the plan would do, and the base version, changes it.
 - **Nothing is deleted** unless the request sets `prune: true`: a client, a
-  role or a group the file leaves out stays, and a section the file leaves
+  scope of the catalog, a role or a group the file leaves out stays, and a section the file leaves
   out says nothing. A role or a group is matched by its name, so renaming
   one in a file deletes it, with every assignment or membership, when the
   import prunes, and creates another. A client a pruning import deletes
   takes its client roles with it, so they are no change of their own.
+- **A scope's direction**: a scope added or removed loosens, and so does a
+  change of its text, which is what users consent to; `sensitive` turned
+  on tightens and turned off loosens; `clients` loosens when it opens the
+  scope to any client or lists a client more, and tightens when it only
+  takes clients away. A system scope is never removed, even when the import
+  prunes.
 - **A role's direction**: a role created is neutral, a role deleted
   tightens. A group created tightens nothing and is neutral, unless it is a
   default group, which loosens; a role added to a group, or `default`
@@ -480,8 +525,8 @@ the same digest, quoted.
   the body is 412.
 - **Each change is authorized** with the permissions and scopes the plan
   lists for it, and the request needs them all, with the dry run's
-  (`realms.import.plan`, `realms.read`, `clients.read`, `roles.read`,
-  `groups.read`): a caller lacking one is refused (403) for the whole
+  (`realms.import.plan`, `realms.read`, `clients.read`, `scopes.read`,
+  `roles.read`, `groups.read`): a caller lacking one is refused (403) for the whole
   import. A plan of neutral client fields
   alone, such as `name`, is a write (`qauth:admin:write`) with no approval;
   a plan that changes nothing is a read.
@@ -504,9 +549,9 @@ the same digest, quoted.
   a change of one, or a created client that sets one, is refused (422).
   The seed manifest sets them on the host.
 - **One transaction**: the policies first, as one change conditional on the
-  plan's base `policies_version`, then the clients, then the roles, then the
-  groups, each in the plan's order. Each role or group the plan changes or
-  deletes is locked and must still hold what the plan replaces, or the
+  plan's base `policies_version`, then the clients, then the scope catalog,
+  then the roles, then the groups, each in the plan's order. Each scope,
+  role or group the plan changes or deletes is locked and must still hold what the plan replaces, or the
   answer is 409 `plan_changed`. A failure anywhere rolls back every change.
 - **A created client** belongs to no developer, is provisioned by the
   operator and is enabled. One whose `token_endpoint_auth_method` is
@@ -567,8 +612,8 @@ against the live realm (ADR-019 Decision 11, ADR-020 §4). A body names
 
 The format grows within version 1 by these rules:
 
-- A later minor release may add an optional section: scopes, mappers,
-  identity providers, resource servers, agent types or brand. The
+- A later minor release may add an optional section: mappers, identity
+  providers, resource servers, agent types or brand. The
   area that builds the feature adds its section.
 - A section is added with its schema, its natural key and its diff rules. No
   section is added without them.
