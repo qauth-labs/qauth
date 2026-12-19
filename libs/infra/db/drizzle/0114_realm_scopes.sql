@@ -37,7 +37,7 @@ CREATE TABLE "realm_scopes" (
 	CONSTRAINT "realm_scopes_realm_scope" UNIQUE("realm_id","scope"),
 	CONSTRAINT "realm_scopes_scope_not_empty" CHECK ("realm_scopes"."scope" <> ''),
 	CONSTRAINT "realm_scopes_scope_not_qauth" CHECK ("realm_scopes"."scope" !~ '^[qQ][aA][uU][tT][hH]:'),
-	CONSTRAINT "realm_scopes_text_english" CHECK (jsonb_typeof("realm_scopes"."text") = 'object' AND jsonb_typeof("realm_scopes"."text" -> 'en') = 'string'),
+	CONSTRAINT "realm_scopes_text_english" CHECK (jsonb_typeof("realm_scopes"."text") = 'object' AND COALESCE(jsonb_typeof("realm_scopes"."text" -> 'en') = 'string', false)),
 	CONSTRAINT "realm_scopes_client_ids_array" CHECK (jsonb_typeof("realm_scopes"."client_ids") = 'array'),
 	CONSTRAINT "realm_scopes_any_client_lists_none" CHECK (NOT "realm_scopes"."any_client" OR "realm_scopes"."client_ids" = '[]'::jsonb),
 	CONSTRAINT "realm_scopes_system_names" CHECK ("realm_scopes"."system" = ("realm_scopes"."scope" IN ('openid', 'profile', 'email', 'offline_access', 'agent:readonly', 'agent:admin', 'agent:exec'))),

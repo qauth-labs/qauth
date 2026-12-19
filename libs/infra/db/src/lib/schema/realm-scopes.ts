@@ -74,9 +74,11 @@ export const realmScopes = pgTable(
     unique('realm_scopes_realm_scope').on(t.realmId, t.scope),
     check('realm_scopes_scope_not_empty', sql`${t.scope} <> ''`),
     check('realm_scopes_scope_not_qauth', sql`${t.scope} !~ '^[qQ][aA][uU][tT][hH]:'`),
+    // `->` gives NULL for a text without `en`, and a CHECK passes on NULL:
+    // COALESCE makes that a refusal.
     check(
       'realm_scopes_text_english',
-      sql`jsonb_typeof(${t.text}) = 'object' AND jsonb_typeof(${t.text} -> 'en') = 'string'`
+      sql`jsonb_typeof(${t.text}) = 'object' AND COALESCE(jsonb_typeof(${t.text} -> 'en') = 'string', false)`
     ),
     check('realm_scopes_client_ids_array', sql`jsonb_typeof(${t.clientIds}) = 'array'`),
     // Open to every client, or to the listed ones: never both.

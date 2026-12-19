@@ -1,5 +1,5 @@
 {
-  "id": "1daefbe8-115b-40e7-915b-79ceccafe6f7",
+  "id": "aed143cc-9373-47e7-9bd1-8ec5c112d2ab",
   "prevId": "dafe2d23-0e0d-42c1-aba1-6e88f15c4b73",
   "version": "7",
   "dialect": "postgresql",
@@ -5401,7 +5401,7 @@
         },
         "realm_scopes_text_english": {
           "name": "realm_scopes_text_english",
-          "value": "jsonb_typeof(\"realm_scopes\".\"text\") = 'object' AND jsonb_typeof(\"realm_scopes\".\"text\" -> 'en') = 'string'"
+          "value": "jsonb_typeof(\"realm_scopes\".\"text\") = 'object' AND COALESCE(jsonb_typeof(\"realm_scopes\".\"text\" -> 'en') = 'string', false)"
         },
         "realm_scopes_client_ids_array": {
           "name": "realm_scopes_client_ids_array",
