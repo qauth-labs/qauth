@@ -1,16 +1,14 @@
 import { InvalidClientMetadataError, InvalidRedirectUriError } from '@qauth-labs/shared-errors';
 import {
-  authorizationResponseParameterIn,
   backchannelLogoutUriProblem,
   type IdTokenSignedResponseAlg,
   isReservedQauthScope,
-  redirectTarget,
+  redirectUriProblem,
 } from '@qauth-labs/shared-validation';
 
-import { hasOnlyUriCharacters } from '../schemas/common';
 import type { DynamicClientRegistrationRequest } from '../schemas/oauth';
 import { TOKEN_EXCHANGE_GRANT_TYPE } from '../schemas/oauth';
-import { isAllowedRedirectUriScheme } from './oauth-redirect';
+import { allowedRedirectUriSchemes } from './oauth-redirect';
 
 /**
  * The grant types a dynamic registration may carry — the DCR subset of the
@@ -93,88 +91,13 @@ export function registrationSchemaError(
  * parameter twice, or a registered `error` beside its `code`
  * (`authorizationResponseParameterIn` in shared-validation).
  */
-const LOOPBACK_HOSTS = new Set(['127.0.0.1', '[::1]', '::1', 'localhost']);
-
 export function validateRedirectUri(uri: string, customSchemes: readonly string[]): void {
-  validateRedirectUriForm(uri, customSchemes);
-  // OAuth 2.1 §2.3 (draft-ietf-oauth-v2-1@17, #929): the server adds the
-  // response's parameters to this query, so one already in it makes the
-  // response ambiguous.
-  const responseParameter = authorizationResponseParameterIn(uri);
-  if (responseParameter !== undefined) {
-    rejectRegistration(
-      'invalid_redirect_uri',
-      `redirect_uri must not carry the authorization response parameter "${responseParameter}" in its query`
-    );
-  }
-}
-
-/**
- * The form a redirect URI and a post-logout redirect URI both take: every rule
- * of {@link validateRedirectUri} but the query rule of #929.
- */
-function validateRedirectUriForm(uri: string, customSchemes: readonly string[]): void {
-  // `new URL()` silently deletes an ASCII tab, LF or CR, so it would accept a
-  // URI carrying one, and the value is stored as sent. The authorization
-  // endpoint trims the requested redirect_uri and refuses one with such a
-  // character inside it (`exactUrl` in schemas/common.ts), so a registered URI
-  // that holds one could never match. Refuse it here instead.
-  if (/[\t\n\r]/.test(uri)) {
-    rejectRegistration('invalid_redirect_uri', 'redirect_uri must not contain a tab or line break');
-  }
-  // Checked before the parse: `new URL()` is quadratic in the distinct
-  // non-ASCII characters of a host, and a registration may carry twenty URIs.
-  // An RFC 3986 URI is ASCII; an IDN host is written in its `xn--` form.
-  if (!hasOnlyUriCharacters(uri)) {
-    rejectRegistration('invalid_redirect_uri', 'redirect_uri must be printable ASCII');
-  }
-
-  let parsed: URL;
-  try {
-    parsed = new URL(uri);
-  } catch {
-    rejectRegistration('invalid_redirect_uri', `${uri} is not a valid URI`);
-  }
-
-  // Reject fragments per RFC 6749 §3.1.2
-  if (parsed.hash && parsed.hash.length > 0) {
-    rejectRegistration('invalid_redirect_uri', 'redirect_uri must not include a fragment');
-  }
-
-  if (redirectTarget(uri) === undefined) {
-    rejectRegistration(
-      'invalid_redirect_uri',
-      'redirect_uri must name a DNS host of valid labels, an IPv4 address or a loopback address, or a scheme of at most 64 characters'
-    );
-  }
-
-  if (parsed.protocol === 'http:') {
-    const host = parsed.hostname.toLowerCase();
-    if (!LOOPBACK_HOSTS.has(host)) {
-      rejectRegistration(
-        'invalid_redirect_uri',
-        'http:// redirect_uri is only permitted for loopback addresses'
-      );
-    }
-    return;
-  }
-
-  if (parsed.protocol === 'https:') {
-    return;
-  }
-
-  // A private-use scheme for a native app (RFC 8252 §7.1): a reverse domain
-  // name such as `com.example.app:/cb`, or a bare scheme the deployment lists
-  // (#774). Any other scheme is refused, whatever it would do in a browser
-  // (found while fixing scan qauth-20261015-005).
-  if (isAllowedRedirectUriScheme(uri, customSchemes)) {
-    return;
-  }
-
-  rejectRegistration(
-    'invalid_redirect_uri',
-    `unsupported scheme: ${parsed.protocol} (use https, http to a loopback host, or a private-use scheme such as com.example.app: per RFC 8252 §7.1)`
-  );
+  // The rule is `redirectUriProblem` of `@qauth-labs/shared-validation` (#604),
+  // which the CIMD validator applies to a document's `redirect_uris` too.
+  const problem = redirectUriProblem(uri, allowedRedirectUriSchemes(customSchemes), {
+    authorizationResponse: true,
+  });
+  if (problem !== undefined) rejectRegistration('invalid_redirect_uri', problem.description);
 }
 
 /**
@@ -188,13 +111,13 @@ function validateRedirectUriForm(uri: string, customSchemes: readonly string[]):
  * and its description names the field.
  */
 export function validatePostLogoutRedirectUri(uri: string, customSchemes: readonly string[]): void {
-  try {
-    validateRedirectUriForm(uri, customSchemes);
-  } catch (err) {
-    if (!(err instanceof InvalidRedirectUriError)) throw err;
+  const problem = redirectUriProblem(uri, allowedRedirectUriSchemes(customSchemes), {
+    authorizationResponse: false,
+  });
+  if (problem !== undefined) {
     rejectRegistration(
       'invalid_client_metadata',
-      `post_logout_redirect_uris: ${err.errorDescription ?? 'invalid URI'}`
+      `post_logout_redirect_uris: ${problem.description}`
     );
   }
 }

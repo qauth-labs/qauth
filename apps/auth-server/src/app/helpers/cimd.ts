@@ -1,24 +1,28 @@
 import { createHash } from 'node:crypto';
 
 import { type EgressError, isEgressError } from '@qauth-labs/fastify-plugin-egress';
-import { InvalidClientError, InvalidRedirectUriError } from '@qauth-labs/shared-errors';
-import { backchannelLogoutUriProblem } from '@qauth-labs/shared-validation';
+import { InvalidClientError } from '@qauth-labs/shared-errors';
+import {
+  backchannelLogoutUriProblem,
+  type CimdAuthMethod,
+  cimdAuthMethodFindings,
+  cimdClientFindings,
+  cimdClientIdProblem,
+  type CimdDocument,
+  cimdDocumentFindings,
+  type CimdDocumentRuleOptions,
+  cimdDocumentSchema,
+  type CimdGrantType,
+  cimdHostRefusal,
+  type CimdRuleFinding,
+} from '@qauth-labs/shared-validation';
 import type { FastifyInstance } from 'fastify';
-import { z } from 'zod';
 
 import { env } from '../../config/env';
-import { OAUTH_CLIENT_ID_MAX_LENGTH } from '../constants';
-import { hasOnlyUriCharacters } from '../schemas/common';
-import { TOKEN_EXCHANGE_GRANT_TYPE } from '../schemas/oauth';
 import { checkBackchannelLogoutDestination } from './backchannel-logout-destination';
 import type { CimdPolicy } from './cimd-policy';
-import {
-  assertJwksMutuallyExclusive,
-  CLIENT_JWKS_URI_MAX_LENGTH,
-  clientJwkSetSchema,
-} from './client-jwks';
-import { validatePostLogoutRedirectUri, validateRedirectUri } from './dynamic-client-registration';
 import { egressGet } from './egress-get';
+import { allowedRedirectUriSchemes } from './oauth-redirect';
 
 /**
  * Client ID Metadata Documents (CIMD) resolver.
@@ -122,137 +126,13 @@ export class CimdClientIdMismatchError extends InvalidClientError {
 }
 
 /**
- * CIMD metadata document shape. Mirrors the RFC 7591 client-metadata
- * vocabulary; the draft requires `client_id` and reuses 7591 field names.
- * We require the three fields the issue calls out (`client_id`,
- * `client_name`, `redirect_uris`) and accept the common optional subset.
- * Unknown fields are stripped (Zod default), per RFC 7591 §3.2 "servers
- * MUST ignore unrecognized metadata".
+ * CIMD metadata document shape (#604 moved it to `@qauth-labs/shared-validation`,
+ * where the CIMD validator of the developer API and the CLI reads it too).
+ * Mirrors the RFC 7591 client-metadata vocabulary; unknown fields are
+ * stripped, per RFC 7591 §3.2 "servers MUST ignore unrecognized metadata".
  */
-export const cimdDocumentSchema = z.object({
-  client_id: z.string().min(1).max(2048),
-  client_name: z.string().min(1).max(255),
-  redirect_uris: z.array(z.string().min(1).max(2048)).min(1).max(20),
-  /**
-   * OpenID Connect RP-Initiated Logout 1.0 §3.1 (#675): where the end-session
-   * route may send the browser after a logout. Bounded like `redirect_uris`,
-   * but never at the cost of the document: the field is optional and newer
-   * than the documents already served, so one that is not a list of at most
-   * 20 bounded strings reads as absent, as does one with an entry the redirect
-   * URI rule refuses (at materialisation). Absent ⇒ `[]` ⇒ never redirect.
-   */
-  post_logout_redirect_uris: z
-    .array(z.string().min(1).max(2048))
-    .max(20)
-    .optional()
-    .catch(undefined),
-  /**
-   * OpenID Connect Back-Channel Logout 1.0 §2.2 (#624): where QAuth POSTs a
-   * logout token when a session of the client ends. Tolerated like
-   * `post_logout_redirect_uris`: a value that is not a bounded string, whose
-   * form `backchannelLogoutUriProblem` refuses, or whose host the egress
-   * client refuses (checked when the document is fetched) reads as absent,
-   * and the client gets no logout token.
-   */
-  backchannel_logout_uri: z.string().min(1).max(2048).optional().catch(undefined),
-  /** Back-Channel Logout 1.0 §2.2: the client needs `sid` in the logout token. */
-  backchannel_logout_session_required: z.boolean().optional().catch(undefined),
-  scope: z.string().max(2048).optional(),
-  /**
-   * RFC 7591 §2 tolerance: `grant_types` / `response_types` /
-   * `token_endpoint_auth_method` accept ANY string values, not just the ones
-   * QAuth implements. A CIMD document describes the client's capabilities
-   * across every AS it talks to (e.g. claude.ai declares
-   * `urn:ietf:params:oauth:grant-type:jwt-bearer`), so an unknown value is
-   * not an error — rejecting the whole document over it breaks interop.
-   * Materialisation (`toCimdClientInsert`) intersects with what QAuth
-   * supports and fails only when nothing usable remains.
-   */
-  grant_types: z.array(z.string().min(1).max(128)).max(16).optional(),
-  response_types: z.array(z.string().min(1).max(64)).max(8).optional(),
-  /**
-   * RFC 7591 §2. CIMD -03 §5 marks it NOT RECOMMENDED and reads it only
-   * where {@link token_endpoint_auth_methods_supported} is absent; when both
-   * are present it must be one of that list.
-   */
-  token_endpoint_auth_method: z.string().min(1).max(64).optional(),
-  /**
-   * OpenID Connect RP Metadata Choices 1.0 §2 (CIMD -03 §5, #1178): every
-   * client authentication method the client can use, which QAuth recognises
-   * without implementing the rest of RP Metadata Choices and picks from
-   * ({@link cimdTokenEndpointAuthMethod}). Not tolerated as the logout fields
-   * are: a value that is not a non-empty list of bounded strings refuses the
-   * document, a terminal failure (-03 §6.1). Read as absent, it would make a
-   * client that asked for `private_key_jwt` a public one.
-   */
-  token_endpoint_auth_methods_supported: z
-    .array(z.string().min(1).max(64))
-    .min(1)
-    .max(16)
-    .optional(),
-  client_uri: z.string().max(2048).optional(),
-  logo_uri: z.string().max(2048).optional(),
-  tos_uri: z.string().max(2048).optional(),
-  policy_uri: z.string().max(2048).optional(),
-  /**
-   * QAuth extension metadata (ADR-007 §2): the document declares itself an
-   * autonomous AI-agent client. Unknown metadata fields are normally stripped
-   * (RFC 7591 §3.2), so we accept this one explicitly to recognise the
-   * indicator. Defaults to a standard (non-agent) client when absent.
-   * Persisted to `oauth_clients.is_agent`; nothing is gated on it yet.
-   *
-   * TRUST: this is self-asserted, unverified client input — it comes from the
-   * client's own externally-fetched metadata document, not anything the AS
-   * established. The CIMD url==client_id binding authenticates *which* URL the
-   * document belongs to, NOT the truthfulness of `is_agent`. Later gating must
-   * treat it as untrusted (verify, don't trust) and default-deny, since a
-   * client can also *omit* it to dodge agent-specific controls.
-   */
-  is_agent: z.boolean().optional(),
-  /**
-   * RFC 7591 §2 inline JWK Set (CIMD §6.2, #384). A CIMD client has no shared
-   * secret with the AS — there was never a registration in which to issue one —
-   * so publishing PUBLIC signature-verification keys in the metadata document
-   * is the only way it can be a CONFIDENTIAL client. Together with
-   * `token_endpoint_auth_method: 'private_key_jwt'` it upgrades the
-   * materialised row from public to assertion-authenticated.
-   *
-   * TRUST: like every other field here this is self-asserted. What makes it
-   * usable is the CIMD binding, not the field: the document was fetched from
-   * the client_id URL over the SSRF-guarded https path and its own `client_id`
-   * had to equal that URL byte-for-byte, so "the party controlling this URL
-   * holds these keys" is exactly what it establishes — and that is precisely
-   * the claim `private_key_jwt` needs. It confers no privilege beyond
-   * authenticating as that URL: scopes stay empty, `is_agent` stays untrusted,
-   * and `max_agent_mode` / `environment` remain operator-set.
-   */
-  jwks: clientJwkSetSchema.optional(),
-  /**
-   * RFC 7591 §2 `jwks_uri` — the by-reference alternative to {@link jwks},
-   * dereferenced only through the SSRF-guarded fetcher and only for an
-   * already-resolved client. Mutually exclusive with `jwks`; a document
-   * carrying both is rejected at materialisation.
-   */
-  jwks_uri: z.string().min(1).max(CLIENT_JWKS_URI_MAX_LENGTH).optional(),
-});
-
-export type CimdDocument = z.infer<typeof cimdDocumentSchema>;
-
-/**
- * Insert payload for a materialised CIMD client. The auth-code,
- * refresh-token, and audit-log tables all carry a NOT-NULL foreign key to
- * `oauth_clients.id`, so a CIMD client must be backed by a real row before a
- * code/token can be issued for it. We therefore idempotently upsert a row
- * keyed by (realm_id, client_id) — see `upsertCimdClient`. This is NOT open
- * registration: the row is keyed by the (validated, SSRF-checked) URL, so
- * re-resolving the same client_id updates one row instead of creating new
- * ones; there is no record to spam.
- */
-export type CimdGrantType =
-  | 'authorization_code'
-  | 'refresh_token'
-  | 'client_credentials'
-  | typeof TOKEN_EXCHANGE_GRANT_TYPE;
+export { cimdDocumentSchema };
+export type { CimdAuthMethod, CimdDocument, CimdGrantType };
 
 /**
  * RFC 8693 token exchange (#381) is admitted here for the same reason it is
@@ -281,59 +161,21 @@ export type CimdGrantType =
  * too, matching DCR: a document's host would start device authorizations no
  * operator or developer answers for, the remote phishing of RFC 8628 §5.4. The
  * device authorization endpoint refuses a CIMD client outright.
+ *
+ * The list is `SUPPORTED_CIMD_GRANT_TYPES` in `@qauth-labs/shared-validation`
+ * (#604); `cimdClientFindings` applies it.
  */
-const SUPPORTED_CIMD_GRANT_TYPES: readonly CimdGrantType[] = [
-  'authorization_code',
-  'refresh_token',
-  'client_credentials',
-  TOKEN_EXCHANGE_GRANT_TYPE,
-];
-
-function isSupportedCimdGrantType(value: string): value is CimdGrantType {
-  return (SUPPORTED_CIMD_GRANT_TYPES as readonly string[]).includes(value);
-}
 
 /**
- * Refuse the whole document unless registration would accept every one of its
- * `redirect_uris` — the same {@link validateRedirectUri} Dynamic Client
- * Registration and the management API apply, which refuse the whole request
- * for one bad URI (ANT-2026-D0XJAT8S follow-up). The rejection becomes an
- * {@link InvalidClientError}, like every other document failure, so the client
- * does not resolve (fail closed); its description keeps DCR's own
- * `invalid_redirect_uri: …` code and text for the audit log.
+ * Insert payload for a materialised CIMD client. The auth-code,
+ * refresh-token, and audit-log tables all carry a NOT-NULL foreign key to
+ * `oauth_clients.id`, so a CIMD client must be backed by a real row before a
+ * code/token can be issued for it. We therefore idempotently upsert a row
+ * keyed by (realm_id, client_id) — see `upsertCimdClient`. This is NOT open
+ * registration: the row is keyed by the (validated, SSRF-checked) URL, so
+ * re-resolving the same client_id updates one row instead of creating new
+ * ones; there is no record to spam.
  */
-function assertRegistrableRedirectUris(uris: readonly string[]): void {
-  for (const uri of uris) {
-    try {
-      validateRedirectUri(uri, env.REDIRECT_URI_CUSTOM_SCHEMES);
-    } catch (err) {
-      const detail =
-        err instanceof InvalidRedirectUriError
-          ? `${err.message}: ${err.errorDescription ?? ''}`
-          : 'invalid_redirect_uri';
-      throw new InvalidClientError(`CIMD document refused: ${detail}`);
-    }
-  }
-}
-
-/**
- * The document's `post_logout_redirect_uris` (#675) as the client registers
- * them: every entry must pass {@link validatePostLogoutRedirectUri}, the
- * redirect URI rule Dynamic Client Registration applies to the same field.
- * Unlike `redirect_uris`, one entry it refuses does not refuse the document:
- * the field is optional, and a client whose document served before QAuth read
- * it must keep resolving. The client then registers none, and the end-session
- * route never redirects for it.
- */
-function registrablePostLogoutRedirectUris(uris: readonly string[]): string[] {
-  try {
-    for (const uri of uris) validatePostLogoutRedirectUri(uri, env.REDIRECT_URI_CUSTOM_SCHEMES);
-  } catch {
-    return [];
-  }
-  return [...uris];
-}
-
 export interface CimdClientInsert {
   realmId: string;
   clientId: string;
@@ -441,59 +283,37 @@ export interface CimdClientInsert {
  * for every unknown `client_id`, including one from an HTTP Basic header or a
  * client assertion that no request schema bounded, and `new URL()` is
  * quadratic in the distinct non-ASCII characters of a host. A CIMD `client_id`
- * is an ASCII URL no longer than {@link OAUTH_CLIENT_ID_MAX_LENGTH}, which is
+ * is an ASCII URL no longer than `OAUTH_CLIENT_ID_MAX_LENGTH`, which is
  * also the document schema's own bound on it.
  */
 export function isCimdClientId(clientId: string): boolean {
-  if (clientId.length > OAUTH_CLIENT_ID_MAX_LENGTH || !hasOnlyUriCharacters(clientId)) {
-    return false;
-  }
-  let parsed: URL;
-  try {
-    parsed = new URL(clientId);
-  } catch {
-    return false;
-  }
-  if (parsed.protocol !== 'https:') return false;
-  // Not the URL QAuth would fetch: the parser rewrote it (-03 §3).
-  if (parsed.href !== clientId) return false;
-  if (parsed.username !== '' || parsed.password !== '') return false;
-  // Require a path component beyond "/". A metadata document lives at a
-  // specific path, not a bare origin.
-  if (parsed.pathname === '' || parsed.pathname === '/') return false;
-  // Fragments are meaningless for a fetch target and a sign of a malformed id;
-  // the parser keeps an empty one, so the string is checked.
-  if (clientId.includes('#')) return false;
-  return true;
+  // `cimdClientIdProblem` (#604) holds the rule, for the validator too; its
+  // length bound is `OAUTH_CLIENT_ID_MAX_LENGTH`'s value.
+  return cimdClientIdProblem(clientId) === undefined;
 }
 
-/**
- * The token endpoint authentication methods QAuth accepts from a CIMD client.
- * Every method built on a shared secret is out (CIMD -03 §4.1): a document is
- * public, so there was never a place to agree on one.
- */
-export type CimdAuthMethod = 'none' | 'private_key_jwt';
-
-/** Whether `value` is an absolute `https` URL, the only kind the egress client fetches. */
-function isHttpsUrl(value: string): boolean {
-  return URL.canParse(value) && new URL(value).protocol === 'https:';
+/** The first error of `findings`, thrown as authorization throws it: `invalid_client` with its reason. */
+function throwFirstError(findings: readonly CimdRuleFinding[]): void {
+  const error = findings.find((finding) => finding.severity === 'error');
+  if (error !== undefined) throw new InvalidClientError(error.reason);
 }
 
 /**
  * The token endpoint authentication method of the client a document
- * describes (CIMD -03 §5, #1178).
+ * describes (CIMD -03 §5, #1178), as `cimdAuthMethodFindings` in
+ * `@qauth-labs/shared-validation` picks it (#604):
  *
- * - The methods are `token_endpoint_auth_methods_supported` when the document
+ * - the methods are `token_endpoint_auth_methods_supported` when the document
  *   has it (RP Metadata Choices 1.0 §2), else the singular
  *   `token_endpoint_auth_method`, else `none`: never RFC 7591's
- *   `client_secret_basic` default.
- * - When both properties are present, the singular value must be one of the
- *   list.
+ *   `client_secret_basic` default;
+ * - when both properties are present, the singular value must be one of the
+ *   list;
  * - QAuth picks `private_key_jwt` when the client offers it, the stronger
  *   choice -03 §5.1 describes for `["none", "private_key_jwt"]`, and the
- *   document must then publish `jwks` or `jwks_uri`. Otherwise `none`. A
- *   method QAuth does not support is no error while another is left.
- * - A document that leaves QAuth no method it supports is refused, and the
+ *   document must then publish `jwks` or an https `jwks_uri`. Otherwise `none`.
+ *   A method QAuth does not support is no error while another is left;
+ * - a document that leaves QAuth no method it supports is refused, and the
  *   authorization and token endpoints answer `invalid_client`.
  *
  * @throws InvalidClientError for a document QAuth cannot take a method from
@@ -504,30 +324,10 @@ export function cimdTokenEndpointAuthMethod(
     'token_endpoint_auth_methods_supported' | 'token_endpoint_auth_method' | 'jwks' | 'jwks_uri'
   >
 ): CimdAuthMethod {
-  const supported = doc.token_endpoint_auth_methods_supported;
-  const single = doc.token_endpoint_auth_method;
-  if (supported !== undefined && single !== undefined && !supported.includes(single)) {
-    throw new InvalidClientError(
-      'CIMD document refused: token_endpoint_auth_method is not one of token_endpoint_auth_methods_supported'
-    );
-  }
-  const declared: readonly string[] = supported ?? (single === undefined ? ['none'] : [single]);
-  if (declared.includes('private_key_jwt')) {
-    // -03 §5: the key the assertion is verified with comes from the document.
-    // A `jwks_uri` that is not an absolute https URL is no key source: the
-    // egress client fetches https only, so the token endpoint could never
-    // read it.
-    if (doc.jwks === undefined && (doc.jwks_uri === undefined || !isHttpsUrl(doc.jwks_uri))) {
-      throw new InvalidClientError(
-        'CIMD document refused: private_key_jwt without jwks or an https jwks_uri'
-      );
-    }
-    return 'private_key_jwt';
-  }
-  if (declared.includes('none')) return 'none';
-  throw new InvalidClientError(
-    'CIMD document refused: no token endpoint authentication method QAuth supports'
-  );
+  const { findings, method } = cimdAuthMethodFindings(doc);
+  throwFirstError(findings);
+  if (method === undefined) throw new InvalidClientError();
+  return method;
 }
 
 /**
@@ -550,38 +350,23 @@ export function isConfusableCimdClientId(clientId: string, realmIssuer: string |
   );
 }
 
-/** Whether `host` (in lower case) is `entry`, or a subdomain of it for a `*.` entry. */
-function hostMatches(host: string, entry: string): boolean {
-  if (entry.startsWith('*.')) {
-    const suffix = entry.slice(1); // ".example.com"
-    return host.endsWith(suffix) && host.length > suffix.length;
-  }
-  return host === entry;
-}
-
 /**
  * Apply the realm's domain trust policy (`registration.cimd.trustPolicy`,
  * `trustedDomains` and `deniedDomains`, #534, #696) to a CIMD client_id URL
- * host. Throws {@link InvalidClientError} when the host is not trusted. A
- * denied host is refused whatever the policy and the allowlist say, written
- * with a trailing dot or without. Runs
- * AFTER the structural checks and BEFORE the document cache, so a document
- * another realm resolved never reaches a realm that does not trust its host;
- * it is a coarse-grained, operator-set gate, not a security boundary on its
- * own.
+ * host, by `cimdHostRefusal` of `@qauth-labs/shared-validation` (#604). Throws
+ * {@link InvalidClientError} when the host is not trusted. A denied host is
+ * refused whatever the policy and the allowlist say, written with a trailing
+ * dot or without. Runs AFTER the structural checks and BEFORE the document
+ * cache, so a document another realm resolved never reaches a realm that does
+ * not trust its host; it is a coarse-grained, operator-set gate, not a
+ * security boundary on its own.
  */
 export function enforceTrustPolicy(host: string, policy: CimdPolicy): void {
-  // In lower case and without the trailing dots of a fully qualified name:
-  // `evil.example.` names the same host as `evil.example`, and the egress
-  // client fetches it so, so a denied host may not hide behind its root dot.
-  const h = host.toLowerCase().replace(/\.+$/, '');
-  if (policy.deniedDomains.some((entry) => hostMatches(h, entry))) {
+  const refusal = cimdHostRefusal(host, policy);
+  if (refusal === 'denied') {
     throw new InvalidClientError('client_id host is on the CIMD denylist');
   }
-  if (policy.trustPolicy === 'accept-any-https') return;
-
-  // allowlist policy: an empty list trusts no host.
-  if (!policy.trustedDomains.some((entry) => hostMatches(h, entry))) {
+  if (refusal === 'not_trusted') {
     throw new InvalidClientError('client_id host is not in the CIMD trust allowlist');
   }
 }
@@ -623,6 +408,15 @@ function cacheKey(clientId: string, prefix = CIMD_CACHE_PREFIX): string {
 }
 
 /**
+ * The options of the document rules on this node: the bare redirect URI
+ * schemes the deployment lists (`REDIRECT_URI_CUSTOM_SCHEMES`, #774), without
+ * any it may never list.
+ */
+export function cimdRuleOptions(): CimdDocumentRuleOptions {
+  return { allowedRedirectSchemes: allowedRedirectUriSchemes(env.REDIRECT_URI_CUSTOM_SCHEMES) };
+}
+
+/**
  * Map a validated CIMD document to the persistence insert payload.
  *
  * A CIMD client has no SHARED SECRET — the AS never registered it, so there was
@@ -648,88 +442,40 @@ export function toCimdClientInsert(
   doc: CimdDocument,
   sentinelSecretHash: string
 ): CimdClientInsert {
-  // The schema tolerates unknown grant/response types (RFC 7591 §2 — the
-  // document describes the client's capabilities across every AS it talks
-  // to); here we keep only what QAuth implements. A document that declares
-  // values but none QAuth supports is unusable — invalid_client, so the
-  // audit log says why instead of a code/token failing later.
-  const declaredGrants = doc.grant_types ?? [];
-  const supportedGrants = declaredGrants.filter(isSupportedCimdGrantType);
-  if (declaredGrants.length > 0 && supportedGrants.length === 0) {
-    throw new InvalidClientError('CIMD document declares no supported grant types');
-  }
-  const defaultedGrants: CimdGrantType[] =
-    supportedGrants.length > 0 ? supportedGrants : ['authorization_code', 'refresh_token'];
-
-  const declaredResponses = doc.response_types ?? [];
-  const supportedResponses = declaredResponses.filter((value): value is 'code' => value === 'code');
-  if (declaredResponses.length > 0 && supportedResponses.length === 0) {
-    throw new InvalidClientError('CIMD document declares no supported response types');
-  }
-  const responseTypes: 'code'[] = supportedResponses.length > 0 ? supportedResponses : ['code'];
-
-  // The document's `redirect_uris` clear the bar every other source of
-  // registered URIs clears (ANT-2026-D0XJAT8S): a plain-http callback on a
-  // non-loopback host would receive the code in cleartext. Unlike an
-  // unsupported grant type, which describes what the client can do elsewhere,
-  // a redirect URI is where QAuth would send a code, so the maintainer decided
-  // (2026-10-19) that one URI registration would refuse makes the whole
-  // document unusable, exactly as Dynamic Client Registration refuses the whole
-  // request. Runs on every resolution, cached documents and rows already
-  // materialised from them included.
-  assertRegistrableRedirectUris(doc.redirect_uris);
-  const redirectUris = [...doc.redirect_uris];
-  // The same bar for where the end-session route may send the browser (#675),
-  // short of refusing the document.
-  const postLogoutRedirectUris = registrablePostLogoutRedirectUris(
-    doc.post_logout_redirect_uris ?? []
-  );
-  // Back-Channel Logout 1.0 §2.2 (#624): the URI's form again, for a document
-  // cached before QAuth read the field; its address was checked at the fetch
-  // and is checked again before every logout token.
-  const backchannelLogoutUri =
-    doc.backchannel_logout_uri !== undefined &&
-    backchannelLogoutUriProblem(doc.backchannel_logout_uri) === undefined
-      ? doc.backchannel_logout_uri
-      : null;
-
-  // CIMD §6.2 / RFC 7591 §2 (#384). A document may register PUBLIC keys so the
-  // client can authenticate with `private_key_jwt` instead of being restricted
-  // to the public, PKCE-only posture it has had until now.
+  // Every rule a document's client meets is `cimdClientFindings` (#604), the
+  // rules the CIMD validator shows, run here on every resolution, cached
+  // documents and rows already materialised from them included. Its first
+  // error refuses the client with `invalid_client`, the finding's reason for
+  // the audit log. In the order checked:
   //
-  // Both forms at once is an RFC 7591 §2 violation and leaves it ambiguous which
-  // key set is authoritative, so the document is rejected outright rather than
-  // materialised with a guess.
-  assertJwksMutuallyExclusive(doc.jwks, doc.jwks_uri, 'CIMD document');
-
-  // CIMD -03 §5 (#1178): the method comes from the methods the document
-  // offers. A document that offers `private_key_jwt` without a key set, or
-  // only methods QAuth does not support, is refused: before -03 it fell back
-  // to a public client. A key set the document did not offer
-  // `private_key_jwt` for is still dropped (below).
-  const usesPrivateKeyJwt = cimdTokenEndpointAuthMethod(doc) === 'private_key_jwt';
-
-  // RFC 8693 token exchange requires a CONFIDENTIAL client: `POST /oauth/token`
-  // authenticates the agent through the confidential client-auth path and
-  // rejects a public client with `invalid_client` before any exchange logic
-  // runs. A CIMD client is public unless it registered a key set for
-  // `private_key_jwt` above, so materialising the grant on a public one would
-  // record a capability it can never use (#381).
-  //
-  // DROPPED rather than rejected, matching how this function already treats a
-  // grant QAuth does not implement — a CIMD document describes the client
-  // across every AS it talks to, so an unusable-here grant is not an error.
-  // The one exception is a document that has NOTHING left afterwards, which is
-  // unusable for the same reason a document declaring no supported grant is,
-  // and gets the same error.
-  const grantTypes: CimdGrantType[] = usesPrivateKeyJwt
-    ? defaultedGrants
-    : defaultedGrants.filter((grant) => grant !== TOKEN_EXCHANGE_GRANT_TYPE);
-  if (grantTypes.length === 0) {
-    throw new InvalidClientError(
-      'CIMD document declares only the token-exchange grant, which requires a confidential client'
-    );
-  }
+  // - RFC 7591 §2 tolerance: `grant_types` / `response_types` values QAuth
+  //   does not implement are ignored (the document describes the client
+  //   across every AS it talks to); a list with none QAuth supports is
+  //   refused.
+  // - The `redirect_uris` clear the bar every other source of registered URIs
+  //   clears (ANT-2026-D0XJAT8S): a plain-http callback on a non-loopback host
+  //   would receive the code in cleartext. A redirect URI is where QAuth would
+  //   send a code, so the maintainer decided (2026-10-19) that one URI
+  //   registration would refuse makes the whole document unusable, exactly as
+  //   Dynamic Client Registration refuses the whole request. The same bar for
+  //   `post_logout_redirect_uris` (#675) costs the client only that list, and
+  //   the form of `backchannel_logout_uri` (#624) only the URI: its address
+  //   was checked at the fetch and is checked again before every logout token.
+  // - CIMD §6.2 / RFC 7591 §2 (#384): `jwks` and `jwks_uri` together leave it
+  //   ambiguous which key set is authoritative, so the document is refused.
+  // - CIMD -03 §5 (#1178): the method comes from the methods the document
+  //   offers. One that offers `private_key_jwt` without a key set, or only
+  //   methods QAuth does not support, is refused. A key set the document did
+  //   not offer `private_key_jwt` for is dropped (below).
+  // - RFC 8693 token exchange requires a CONFIDENTIAL client (#381): on a
+  //   public one it is dropped, not refused, and a document with nothing left
+  //   afterwards is refused.
+  const { findings, client } = cimdClientFindings(doc, cimdRuleOptions());
+  throwFirstError(findings);
+  if (client === undefined) throw new InvalidClientError();
+  const usesPrivateKeyJwt = client.tokenEndpointAuthMethod === 'private_key_jwt';
+  const { grantTypes, responseTypes, redirectUris, postLogoutRedirectUris, backchannelLogoutUri } =
+    client;
 
   return {
     realmId,
@@ -972,26 +718,22 @@ export async function fetchAndValidateCimdDocument(
     return terminal(new InvalidClientError('CIMD document is not valid JSON'));
   }
 
-  const parsed = cimdDocumentSchema.safeParse(json);
-  if (!parsed.success) {
-    // A document that names another `client_id` is a mismatch, whatever else
-    // is wrong with it: the client's refresh tokens are revoked for it
-    // (-03 §6.1), so a malformed field must not hide it.
-    const named = (json as { client_id?: unknown } | null)?.client_id;
-    if (typeof named === 'string' && named !== clientId) {
-      return terminal(new CimdClientIdMismatchError());
-    }
+  // The document's rules (#604): its shape, its `client_id` against the URL
+  // and its client's, the rules the CIMD validator shows.
+  const read = cimdDocumentFindings(clientId, json, cimdRuleOptions());
+  // Core CIMD binding: the document's own client_id MUST equal the URL it
+  // was fetched from, exactly. This stops a document hosted at URL A from
+  // impersonating client B. A document that names another `client_id` is a
+  // mismatch whatever else is wrong with it: the client's refresh tokens are
+  // revoked for it (-03 §6.1), so a malformed field must not hide it.
+  if (read.findings.some((finding) => finding.code === 'client_id_mismatch')) {
+    return terminal(new CimdClientIdMismatchError());
+  }
+  if (read.document === undefined) {
     return terminal(new InvalidClientError('CIMD document is missing required fields'));
   }
 
-  // Core CIMD binding: the document's own client_id MUST equal the URL it
-  // was fetched from, exactly. This stops a document hosted at URL A from
-  // impersonating client B.
-  if (parsed.data.client_id !== clientId) {
-    return terminal(new CimdClientIdMismatchError());
-  }
-
-  const document = await withRegistrableBackchannelLogoutUri(fastify, parsed.data);
+  const document = await withRegistrableBackchannelLogoutUri(fastify, read.document);
   // A document QAuth cannot materialise is invalid, and an invalid document
   // is never cached (CIMD -03 §6.2): its redirect URIs, its grant and
   // response types and its authentication method (-03 §5) are checked before
