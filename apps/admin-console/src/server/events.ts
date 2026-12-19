@@ -23,10 +23,9 @@ import { currentRequest } from './request-context';
  * The events come oldest first from a cursor, as the admin API answers them:
  * one cursor model, which the page's address carries (`?cursor=`). A
  * filtered call of the admin API looks at no more than 5,000 events, so its
- * page may be short, or empty, while more follow: a page reads on, up to
- * {@link EVENT_READS_MAX} calls, until it holds {@link EVENTS_PAGE_SIZE}
- * events or the stream holds no more for now. It reads nothing else, and
- * changes nothing: no operation of the admin API changes or deletes an event.
+ * page may be short, or empty, while more follow: a page reads on, a bounded
+ * number of calls ({@link readEventPage}). It reads nothing else, and changes
+ * nothing: no operation of the admin API changes or deletes an event.
  *
  * What the page shows of an event is narrowed here from the envelope the
  * admin API answered, which the SDK types as an open object: a member of
@@ -274,11 +273,20 @@ export function eventQueryOf(category: EventCategory, filters: EventFilters): Ev
 }
 
 /**
- * A page of the realm's events from `cursor`: it reads on while a filtered
- * call comes back short, up to {@link EVENT_READS_MAX} calls, and stops once
- * it holds {@link EVENTS_PAGE_SIZE} events or a call no longer moves the
- * cursor: the stream holds no more for now. Each call asks for no more than
- * the page still lacks, so the next page starts right after its last event.
+ * A page of the realm's events from `cursor`. A filtered call looks at no
+ * more than 5,000 events, so its answer may be short, or empty, while more
+ * follow: the page reads on, up to {@link EVENT_READS_MAX} calls, and stops
+ * once it holds {@link EVENTS_PAGE_SIZE} events; at the first empty answer
+ * once it holds one, which is the newest events or a stretch the filters do
+ * not match, and the next page reads on from there; or when a call answers
+ * the cursor it was given, as nothing further can be read now. Each call
+ * asks for no more than the page still lacks, so the next page starts right
+ * after its last event.
+ *
+ * The cursor of a read that reached the newest events still moves on every
+ * call (every admin call writes an audit row, which moves the database's
+ * horizon): an unchanged cursor alone never ends a page, so a page with no
+ * event reads all {@link EVENT_READS_MAX} calls.
  */
 export async function readEventPage(
   list: (
@@ -300,6 +308,7 @@ export async function readEventPage(
     at = page.nextCursor;
     if (events.length >= EVENTS_PAGE_SIZE) return { events, nextCursor: at };
     if (!moved) return { events, nextCursor: null };
+    if (page.items.length === 0 && events.length > 0) return { events, nextCursor: at };
   }
   return { events, nextCursor: at ?? null };
 }

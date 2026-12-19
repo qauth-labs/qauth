@@ -295,11 +295,13 @@ describe('what the event viewers load', () => {
   it('reads on while a filtered call comes back short, asking only for what the page lacks', async () => {
     const asked: { limit?: number; cursor?: string }[] = [];
     const answers = [
-      { items: [event(1)], nextCursor: 'c1' },
-      { items: [], nextCursor: 'c2' },
+      // A stretch the filters do not match: an empty answer before the page holds an event.
+      { items: [], nextCursor: 'c1' },
+      { items: [event(1)], nextCursor: 'c2' },
+      { items: Array.from({ length: 20 }, (_, n) => event(n + 2)), nextCursor: 'c3' },
       {
-        items: Array.from({ length: EVENTS_PAGE_SIZE - 1 }, (_, n) => event(n + 2)),
-        nextCursor: 'c3',
+        items: Array.from({ length: EVENTS_PAGE_SIZE - 21 }, (_, n) => event(n + 22)),
+        nextCursor: 'c4',
       },
     ];
     const page = await readEventPage(
@@ -312,11 +314,26 @@ describe('what the event viewers load', () => {
     );
     expect(asked).toEqual([
       { limit: EVENTS_PAGE_SIZE, cursor: undefined },
-      { limit: EVENTS_PAGE_SIZE - 1, cursor: 'c1' },
+      { limit: EVENTS_PAGE_SIZE, cursor: 'c1' },
       { limit: EVENTS_PAGE_SIZE - 1, cursor: 'c2' },
+      { limit: EVENTS_PAGE_SIZE - 21, cursor: 'c3' },
     ]);
     expect(page.events).toHaveLength(EVENTS_PAGE_SIZE);
-    expect(page.nextCursor).toBe('c3');
+    expect(page.nextCursor).toBe('c4');
+  });
+
+  it('stops at the first empty answer once the page holds an event: the next page reads on', async () => {
+    let calls = 0;
+    const page = await readEventPage(
+      async () => {
+        calls += 1;
+        return { items: calls === 1 ? [event(1), event(2)] : [], nextCursor: `c${calls}` };
+      },
+      { category: 'admin' },
+      undefined
+    );
+    expect(calls).toBe(2);
+    expect(page).toEqual({ events: [event(1), event(2)], nextCursor: 'c2' });
   });
 
   it('stops where the cursor no longer moves, and after a bounded number of calls', async () => {

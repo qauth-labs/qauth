@@ -114,11 +114,11 @@ export function EventsPage({
 
 function EventsScreen({ data, view }: { readonly data: ShownEvents; readonly view: ConsoleView }) {
   const titles = new Map((data.types ?? []).map((type) => [type.type, type]));
-  const filtered = Object.keys(data.filters).length > 0;
+  // The realm holds no event of the category: its retention names no oldest one.
   const nothingYet =
-    !filtered &&
+    data.retention?.oldestEventTime === null &&
+    Object.keys(data.filters).length === 0 &&
     data.cursor === null &&
-    data.events.length === 0 &&
     data.selected === null &&
     !data.selectedMissing;
   return (
@@ -481,7 +481,6 @@ function EventTable({
             cell: (event) => <Recorded value={event.operation} mono />,
           },
         ];
-  const filtered = Object.keys(data.filters).length > 0;
   return (
     <div className="flex flex-col gap-3">
       <DataTable
@@ -494,9 +493,9 @@ function EventTable({
         emptyText={
           data.invalid.length > 0
             ? t('admin.events.empty.invalid')
-            : filtered
-              ? t('admin.events.empty.filtered')
-              : t('admin.events.empty.later')
+            : data.nextCursor === null
+              ? t('admin.events.empty.later')
+              : t('admin.events.empty.read-on')
         }
         pages={{
           next:

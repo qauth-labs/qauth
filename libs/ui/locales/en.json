@@ -2111,9 +2111,9 @@
     "message": "Every event type QAuth records",
     "description": "A link to the documentation's list of event types."
   },
-  "admin.events.empty.filtered": {
-    "message": "No event on this page matches the filters.",
-    "description": "Shown in the events table when the filters match no event on the page."
+  "admin.events.empty.read-on": {
+    "message": "No event matches among the events read for this page. The next page reads on from there.",
+    "description": "Shown in the events table when the events read for the page held none that matches: more may follow, on the next page."
   },
   "admin.events.empty.later": {
     "message": "No newer event yet.",
