@@ -142,6 +142,7 @@ export const ROUTE_MANIFEST: readonly RouteModule[] = [
       'oauthClients',
       'protectedResources',
       'realmBrandLogos',
+      'realmScopes',
       'realms',
       'roles',
       'serviceAccounts',

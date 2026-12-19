@@ -94,6 +94,7 @@ import { BRAND_LOGO_OPERATION_DEFINITIONS } from '../admin/realms/brand-logo-ope
 import { REALM_LIFECYCLE_OPERATION_DEFINITIONS } from '../admin/realms/lifecycle-operations';
 import { REALM_OPERATION_DEFINITIONS } from '../admin/realms/operations';
 import { RESOURCE_SERVER_OPERATION_DEFINITIONS } from '../admin/resource-servers/operations';
+import { SCOPE_OPERATION_DEFINITIONS } from '../admin/scopes/operations';
 import { ROLE_GROUP_OPERATION_DEFINITIONS } from '../admin/roles-groups/operations';
 import { SECRET_OPERATION_DEFINITIONS } from '../admin/secrets/operations';
 import { isSecretMemberPattern } from '../admin/secrets/secret-members';
@@ -1146,7 +1147,8 @@ export function createAdminOperationRegistry(
  * and their client-assertion key operations (#1073), an operator's verification of an account (#1052), the
  * account operations: list, read, invite, edit, disable and enable (#1322), the operations
  * on a user's credentials: links, address and removals (#1323), the client
- * operations (#632), the resource server operations (#1087), the role and
+ * operations (#632), the resource server operations (#1087), the scope
+ * catalog operations (#702), the role and
  * group operations (#1324), the realm-file
  * import's dry run (#518), the realm-file export (#530), the webhook
  * subscription operations (#537), the event read (#539), the realm
@@ -1170,6 +1172,7 @@ export const ADMIN_OPERATIONS: readonly AdminOperation[] = Object.freeze(
     ...REQUIRED_ACTION_OPERATION_DEFINITIONS,
     ...CLIENT_OPERATION_DEFINITIONS,
     ...RESOURCE_SERVER_OPERATION_DEFINITIONS,
+    ...SCOPE_OPERATION_DEFINITIONS,
     ...ROLE_GROUP_OPERATION_DEFINITIONS,
     ...IMPORT_OPERATION_DEFINITIONS,
     ...EXPORT_OPERATION_DEFINITIONS,

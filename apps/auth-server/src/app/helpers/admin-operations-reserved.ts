@@ -796,19 +796,19 @@ export const RESERVED_OPERATIONS: readonly ReservedOperation[] = Object.freeze([
   reserve(
     'scopes.create',
     ['token-content'],
-    `${ADR_019}, ${ADR_020}`,
-    'Add a scope to the catalog.'
+    `${ADR_019}, ${ADR_020}, #702`,
+    'Add a scope to the catalog: its consent texts, whether it is sensitive, and the clients it is open to.'
   ),
   reserve(
     'scopes.update',
     ['token-content'],
-    `${ADR_019}, ${ADR_020}`,
-    'Change a scope of the catalog.'
+    `${ADR_019}, ${ADR_020}, #702`,
+    'Change a scope of the catalog: its consent texts, whether it is sensitive, or the clients it is open to; a narrowing too.'
   ),
   reserve(
     'scopes.delete',
     ['token-content'],
-    `${ADR_019}, ${ADR_020}`,
+    `${ADR_019}, ${ADR_020}, #702`,
     'Remove a scope from the catalog.'
   ),
   reserve('mappers.create', ['token-content'], ADR_019, 'Add a token mapper.'),
