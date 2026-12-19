@@ -74,12 +74,30 @@ nodes:
     emits: NAVIGATE
     in: [page_shown]
     source: apps/developer-portal/src/routes/_authed.tsx:39
+  navCimd:
+    type: action
+    component: LinkButton
+    role: link
+    name: { key: PortalSignIn.nav.cimd }
+    text: { key: PortalSignIn.nav.cimd }
+    emits: NAVIGATE
+    in: [page_shown]
+    source: apps/developer-portal/src/routes/_authed.tsx:43
+  navResourceServers:
+    type: action
+    component: LinkButton
+    role: link
+    name: { key: PortalSignIn.nav.resourceServers }
+    text: { key: PortalSignIn.nav.resourceServers }
+    emits: NAVIGATE
+    in: [page_shown]
+    source: apps/developer-portal/src/routes/_authed.tsx:47
   signedInAs:
     type: text
     component: Text
     text: { key: PortalSignIn.signedInAs, params: { person: person } }
     in: [page_shown]
-    source: apps/developer-portal/src/routes/_authed.tsx:45
+    source: apps/developer-portal/src/routes/_authed.tsx:53
   logOutButton:
     type: action
     component: Button
@@ -89,7 +107,7 @@ nodes:
     text: { key: PortalSignIn.logOut }
     emits: SIGN_OUT
     in: [page_shown]
-    source: apps/developer-portal/src/routes/_authed.tsx:56
+    source: apps/developer-portal/src/routes/_authed.tsx:63
 
   # The sign-in page.
   heading:
