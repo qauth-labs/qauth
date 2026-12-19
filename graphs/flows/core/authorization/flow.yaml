@@ -76,8 +76,9 @@ scope:
       when the request names that resource, every resource it names is registered, defines the scope and is open to
       the client, whatever the client's own list holds, and is dropped otherwise; every other scope is granted when the client's allowlist holds it, and a
       client with no allowlist and no open resource is granted none; an empty set is a request like any other; the
-      realm's scope catalog (#702) narrows the allowlist and never widens it: a scope the catalog holds is granted
-      only when the catalog opens it to the client (a system scope, any_client, or the client's client_id listed)"
+      realm's scope catalog (#702) narrows the allowlist, and a resource's grant, and never widens either: a scope
+      the catalog holds is granted only when the catalog opens it to the client too (a system scope, any_client, or
+      the client's client_id listed)"
     - "staging reads as production in every check drawn here; the environment is the stricter of the client's and its
       realm's ceiling, and a development client is spared only the dangerous-scope rule of the step-up gate"
     - 'a code the mint transaction stored whose event store write then failed: the transaction rolls back, and no code

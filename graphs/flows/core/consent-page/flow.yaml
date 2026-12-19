@@ -541,7 +541,8 @@ states:
     description: >-
       The scopes are the request's, filtered by the scope rule (#1087: a scope a registered protected resource defines
       only when each resource the request names defines it and is open to the client, any other scope by the client's
-      allowlist as the realm's scope catalog narrows it, #702); the resources are the request's resource indicators.
+      allowlist; #702: one the realm's scope catalog holds only when it opens it too); the resources are the request's
+      resource indicators.
       Both are written to the session's side record under the client_id, with the session's CSRF value, which is
       reused when it exists (a second tab or a reload keeps the first tab's form valid) and minted otherwise.
       The side record expires with the session; rendering never extends it.

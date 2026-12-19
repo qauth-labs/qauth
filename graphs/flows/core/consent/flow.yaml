@@ -330,14 +330,14 @@ states:
     description: >-
       consentStep: the requested scopes the scope rule grants the client (grantRequestedScopes, #1087: a scope a
       registered protected resource defines only when each resource the request names defines it and is open to the
-      client, any other scope by the client's allowlist as the realm's scope catalog narrows it, #702), in request
-      order, each { scope, text?, sensitive, dangerous } (text is, for a registered resource's scope, the resource's
-      own text, and otherwise the text of the realm's scope catalog (#702), each in the request's ui_locales, else
-      English, none for a scope the catalog does not hold; sensitive is the resource's or the catalog's flag, else
-      false; dangerous is isDangerousScope); the request's resource indicators; when the request named none, the
-      token's aud from the audience an operator configured for the client, without QAuth API audiences
-      (userGrantDefaultAudience); agent ({} or { max_lifespan } from the realm's sso_max_lifespan) for an AI agent
-      client only; remember_default true. A request the step cannot carry is refused with authorization.failed
+      client, any other scope by the client's allowlist; #702: one the realm's scope catalog holds only when it opens
+      it too), in request order, each { scope, text?, sensitive, dangerous } (text is, for a registered resource's
+      scope, the resource's own text, and otherwise the text of the realm's scope catalog (#702), each in the
+      request's ui_locales, else English, none for a scope the catalog does not hold; sensitive is the resource's or
+      the catalog's flag, else false; dangerous is isDangerousScope); the request's resource indicators; when the
+      request named none, the token's aud from the audience an operator configured for the client, without QAuth API
+      audiences (userGrantDefaultAudience); agent ({} or { max_lifespan } from the realm's sso_max_lifespan) for an AI
+      agent client only; remember_default true. A request the step cannot carry is refused with authorization.failed
       (consent_step_unshowable) recorded, to the redirect_uri unless the client registered itself and the person has
       seen no QAuth page yet.
     always:
