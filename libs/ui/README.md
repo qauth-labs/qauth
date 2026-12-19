@@ -54,6 +54,45 @@ A test (`src/entries.test.ts`) follows the static entry's imports and fails if i
 `react-aria-components` or any other component library. The translation entry,
 `@qauth-labs/ui/i18n`, imports none either, so the ceremony app uses it too.
 
+### The add-app wizard
+
+`@qauth-labs/ui/client-wizard` is the type-first add-app wizard (#603, ADR-020 §3 and §5
+criterion 9), one component for the developer portal and the admin console. It asks what is being
+built (a web app with a backend, a single-page app, a mobile or desktop app, an MCP server, an
+agent or a machine client) and sets the client from the answer: its type, token endpoint
+authentication method, redirect URI form, PKCE and DPoP. Its logic (`APP_PROFILES`, `planOf`,
+`detailsProblems`) is plain data and functions, so a server test builds the same client payloads
+the pages send. Its components use native controls and the static primitives, and import no
+component library.
+
+Each surface passes an `AppHost`: the environments the realm allows a new client (ADR-008), and
+whether it sets DPoP, the agent flag and a key set. The developer portal sets none of them, so the
+plan names them for the realm's admin (`forTheAdmin`). The last step shows the client, its secret
+once when it authenticates with one, and the snippet for what was built (`snippetsForApp` of
+`@qauth-labs/ui/sdk-snippets`). An MCP server is no client: the wizard hands it on to the resource
+server registration.
+
+```tsx
+import { AddAppWizard, type AppHost } from '@qauth-labs/ui/client-wizard';
+
+const host: AppHost = {
+  environments: ['production'],
+  setsDpop: false,
+  setsAgent: false,
+  setsKeys: false,
+};
+
+<AddAppWizard
+  host={host}
+  create={async (plan) => ({ ok: true, client: await createClient(plan) })}
+  links={{
+    clients: '/clients',
+    advanced: '/clients/new?advanced',
+    client: (id) => `/clients/${id}`,
+  }}
+/>;
+```
+
 ## Translation
 
 1.0 ships in English only, with the translation machinery in place

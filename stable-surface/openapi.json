@@ -7546,7 +7546,7 @@
         "tags": [
           "Developer API"
         ],
-        "description": "Create an OAuth client owned by the token's developer. The server generates `client_id` and, for a confidential client, `client_secret`, which this answer carries once and never again. The checks of dynamic registration apply: the realm's scope allowlist, the redirect URI rules and the per-developer client limit.",
+        "description": "Create an OAuth client owned by the token's developer. The server generates `client_id` and, for a client that authenticates with a secret (`client_secret_basic` or `client_secret_post`), `client_secret`, which this answer carries once and never again; a `private_key_jwt` client gets none. The checks of dynamic registration apply: the realm's scope allowlist, the redirect URI rules and the per-developer client limit.",
         "requestBody": {
           "required": true,
           "content": {

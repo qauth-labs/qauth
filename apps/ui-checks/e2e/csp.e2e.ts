@@ -2866,3 +2866,59 @@ test.describe('the admin console’s sign-in policy screens (#696)', ACME_POLICI
     expect(violations, describeViolations(violations)).toEqual([]);
   });
 });
+
+// #603: the developer portal's add-app wizard, end to end with JavaScript on, under the portal's
+// own policy. A developer picks "A single-page app" by keyboard, gets the backend-for-frontend
+// note, gives the app's name and redirect URI, creates it on the stub developer API (which
+// answers the client it is asked for and stores nothing), and the last step shows the client ID,
+// no secret, and the snippet for a browser app filled with it.
+const PORTAL_NEW_CLIENT = TARGETS.find((target) => target.id === 'developer-portal/client-new');
+
+test.describe('the developer portal’s add-app wizard', () => {
+  test.skip(PORTAL_NEW_CLIENT === undefined, 'the developer portal is not among the apps checked');
+  const newClient = PORTAL_NEW_CLIENT as NonNullable<typeof PORTAL_NEW_CLIENT>;
+
+  test('creates a single-page app by keyboard and shows its snippet', async ({ page }) => {
+    const policy = await watchPolicy(page);
+    await page.goto(newClient.url, { waitUntil: 'networkidle' });
+    await expect(
+      page.getByRole('heading', { level: 2, name: 'What are you building?' })
+    ).toBeVisible();
+
+    await page.getByRole('radio', { name: /^A web app with a backend/ }).focus();
+    await page.keyboard.press('ArrowDown');
+    const spa = page.getByRole('radio', { name: /^A single-page app/ });
+    await expect(spa).toBeChecked();
+    await expect(spa).toBeFocused();
+    await page.keyboard.press('Enter');
+
+    await expect(
+      page.getByRole('heading', { level: 2, name: 'Tell us about your app' })
+    ).toBeFocused();
+    await expect(page.getByText('Consider a backend for frontend')).toBeVisible();
+    await page.getByRole('textbox', { name: 'Name', exact: true }).fill('Notes');
+    await page
+      .getByRole('textbox', { name: 'Redirect URIs' })
+      .fill('https://notes.example.com/callback');
+    await page.getByRole('textbox', { name: 'Name', exact: true }).press('Enter');
+
+    await expect(page.getByRole('heading', { level: 2, name: 'Review your client' })).toBeFocused();
+    await expect(page.getByText('Public: it holds no secret')).toBeVisible();
+    await page.getByRole('button', { name: 'Create client' }).focus();
+    await page.keyboard.press('Enter');
+
+    await expect(page.getByRole('heading', { level: 2, name: 'Notes is ready' })).toBeFocused();
+    await expect(page.getByRole('group', { name: 'Client secret' })).toHaveCount(0);
+    const code = page.getByRole('group', { name: 'Example code' });
+    await expect(code).toContainText("clientId: 'created-app-3f9a1c'");
+    await expect(code).toContainText("redirectUri: 'https://notes.example.com/callback'");
+    await expect(code).toContainText("codeChallengeMethod: 'S256'");
+    await expect(page.getByRole('link', { name: 'Read the guide' })).toHaveAttribute(
+      'href',
+      'https://docs.qauth.dev/integrate/code-examples/#browser--javascript--authorization-code--pkce'
+    );
+
+    const violations = await policy.read();
+    expect(violations, describeViolations(violations)).toEqual([]);
+  });
+});

@@ -153,9 +153,27 @@ All of `/clients` sits under the `_authed` layout.
 
 - **List** (`/clients`, `apps/developer-portal/src/routes/_authed/clients.index.tsx`) calls
   `listClientsFn` on mount and renders one card per client.
-- **Create** (`/clients/new`, `apps/developer-portal/src/routes/_authed/clients.new.tsx`) submits
-  a form to `createClientFn`; on success it shows the one-time secret reveal (below) before
-  routing to the new client's detail page.
+- **Create** (`/clients/new`, `apps/developer-portal/src/routes/_authed/clients.new.tsx`) is the
+  type-first add-app wizard (#603) that the admin console shares
+  (`libs/ui/src/client-wizard/add-app-wizard.tsx`). It asks what the developer is building: a web
+  app with a backend, a single-page app, a mobile or desktop app, an MCP server, an agent or a
+  machine client. The answer sets the client: a single-page app, or a mobile or desktop app, is a
+  public client (with a note that a backend for frontend is the recommended pattern for the
+  first); an agent authenticates with `private_key_jwt` alone and is offered no secret method; a
+  machine client gets `client_credentials` and no redirect URI. Every client that signs people in
+  requires PKCE. A web app's, a single-page app's or an agent's redirect URIs are `https`: the
+  wizard takes a loopback URL only for a development client, which the portal does not make (the
+  server accepts one in any environment under ADR-008's loopback carve-out, and the full form
+  registers it). A mobile or desktop app's may be a private-use scheme named after a domain, a
+  loopback URL or `https` (RFC 8252). The developer API creates every client in production and
+  sets no DPoP, agent flag or keys (#384), so the review names what the realm's admin sets. The
+  wizard submits to `createClientFn`, then shows the client ID, the secret once when the client
+  authenticates with one (never a `private_key_jwt` client's), and a snippet for what was built
+  (`snippetsForApp`, `libs/ui/src/sdk-snippets/index.ts`). An MCP server is registered as a
+  resource server, not as a client: the wizard says so and links to the MCP quickstart.
+  `?type=<answer>` opens the wizard at an answer's details, and `?form=advanced` keeps the full
+  form, which shows the one-time secret reveal (below) before routing to the new client's detail
+  page.
 - **Detail** (`/clients/$clientId`,
   `apps/developer-portal/src/routes/_authed/clients.$clientId.tsx`) loads one client via
   `getClientFn` and is also where edit, delete, the client's secrets (its Credentials), and API-key
@@ -177,7 +195,8 @@ token is attached server-side on every request; the browser never sees it.
 ### The one-time secret reveal and the Credentials section
 
 A confidential client's secret is shown exactly once — at creation
-(`apps/developer-portal/src/routes/_authed/clients.new.tsx:86`, the `SecretReveal` render) or
+(`libs/ui/src/client-wizard/add-app-wizard.tsx:887`, the wizard's last step, or
+`apps/developer-portal/src/routes/_authed/clients.new.tsx:147`, the full form's `SecretReveal`) or
 when a secret is added in the client's Credentials section
 (`apps/developer-portal/src/components/client-secrets-section.tsx:302`) — through the shared
 `SecretReveal` component of the design system (`libs/ui/src/interactive/secret-reveal.tsx`). Its

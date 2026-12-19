@@ -327,6 +327,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   sandbox, every value that describes its environment unselected until the
   admin selects it. The approvals inbox marks a request a service account
   filed, such as an import from CI.
+- **A type-first add-app wizard in the developer portal** ([#603], ADR-020
+  §3). `/clients/new` asks what the developer is building: a web app with a
+  backend, a single-page app, a mobile or desktop app, an MCP server, an
+  agent or a machine client. The answer sets the client type, its token
+  endpoint authentication method, its redirect URIs' form, PKCE and DPoP: a
+  single-page app is a public client with a note that a backend for frontend
+  is the recommended pattern, an agent authenticates with `private_key_jwt`
+  alone, and a machine client gets `client_credentials` and no redirect URI.
+  A browser-based app's redirect URIs are `https`, and the wizard takes a
+  loopback one only for a development client, which the portal does not
+  make; the server still accepts one in any environment under ADR-008's
+  loopback carve-out, and the full form registers it. The review names what the realm's admin sets, which
+  the developer API does not (DPoP, the agent flag, the client's keys), and
+  the last step shows the client, its secret once when it authenticates with
+  one, and a snippet for what was built. An MCP server's answer makes no
+  client: it says an MCP server is registered as a resource server, which is
+  not built yet ([#605]), and gives its snippets and the MCP quickstart.
+  `?form=advanced` keeps the full form. The wizard is
+  `@qauth-labs/ui/client-wizard`, for the admin console to show the same one
+  once its client screens are built ([#701]).
 
 ### Security
 
@@ -348,6 +368,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   each (a type without one fails the build); and `eventRetention.get`
   answers each category's retention and its oldest event. All three need
   `events.read`.
+- **A `private_key_jwt` client made through the developer API gets no
+  client secret** ([#603]). The create, and the deprecated `/api/clients`
+  that shares it, minted a working secret for every
+  method but `none` and returned it, though a key client never authenticates
+  with it; the secret then sat in the answer and in whatever saw it, and
+  started to authenticate the client if its owner switched it to
+  `client_secret_basic` or `client_secret_post`. Such a client now stores the
+  hash of a value no one is given, as a public client does, and the answer
+  carries no `client_secret`; after a switch to a secret method, the owner
+  makes one under `/developer/v1-rc.0/clients/{clientId}/secrets`. Clients
+  made before keep what they hold.
 - **Dependency advisories: css-what and protobufjs fixed, the development
   tooling's glob and minimatch acceptances checked again**. css-what moves to
   8.1.0, which fixes GHSA-2xp8-p559-r942 and GHSA-9j36-46c5-8qff (deeply
@@ -8650,6 +8681,8 @@ It adds migrations 0068 and 0069.
 [#600]: https://github.com/qauth-labs/qauth/issues/600
 [#601]: https://github.com/qauth-labs/qauth/issues/601
 [#602]: https://github.com/qauth-labs/qauth/issues/602
+[#603]: https://github.com/qauth-labs/qauth/issues/603
+[#605]: https://github.com/qauth-labs/qauth/issues/605
 [#606]: https://github.com/qauth-labs/qauth/issues/606
 [#614]: https://github.com/qauth-labs/qauth/issues/614
 [#615]: https://github.com/qauth-labs/qauth/issues/615
@@ -8721,6 +8754,7 @@ It adds migrations 0068 and 0069.
 [#695]: https://github.com/qauth-labs/qauth/issues/695
 [#696]: https://github.com/qauth-labs/qauth/issues/696
 [#700]: https://github.com/qauth-labs/qauth/issues/700
+[#701]: https://github.com/qauth-labs/qauth/issues/701
 [#702]: https://github.com/qauth-labs/qauth/issues/702
 [#703]: https://github.com/qauth-labs/qauth/issues/703
 [#706]: https://github.com/qauth-labs/qauth/issues/706

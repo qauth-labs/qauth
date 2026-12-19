@@ -64,7 +64,8 @@ export const developerClientSchema = z.object({
 export type DeveloperClient = z.infer<typeof developerClientSchema>;
 
 /**
- * The answer of a create: the client, and its secret when it is confidential.
+ * The answer of a create: the client, and its secret when it authenticates
+ * with one (`client_secret_basic`, `client_secret_post`).
  * The plaintext `client_secret` appears here and in a regeneration, never
  * again: only its argon2id hash is stored.
  */

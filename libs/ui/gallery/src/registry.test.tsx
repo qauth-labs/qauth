@@ -3,6 +3,7 @@ import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 
+import * as wizardEntry from '../../src/client-wizard/index';
 import * as staticEntry from '../../src/index';
 import * as interactiveEntry from '../../src/interactive/index';
 import { App } from './app';
@@ -11,6 +12,7 @@ import { type EntryPoint, REGISTRY, stateSlug } from './registry';
 const ENTRIES: Record<EntryPoint, Record<string, unknown>> = {
   static: staticEntry,
   interactive: interactiveEntry,
+  'client-wizard': wizardEntry,
 };
 
 describe('the gallery registry', () => {

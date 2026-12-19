@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from 'react';
+import { type RefObject, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 
 import { useTranslator } from '../i18n/context';
 import { cn } from '../lib/utils';
@@ -22,6 +22,27 @@ export interface CopyFieldProps {
 const COPIED_FOR_MS = 2000;
 
 /**
+ * Whether the element's content is wider than its box, so that it scrolls sideways, measured
+ * again when the value or the element's size changes. A region that scrolls takes the focus, so
+ * that a keyboard can scroll it (WCAG 2.1.1; axe's `scrollable-region-focusable`).
+ */
+function useScrollsSideways<T extends HTMLElement>(value: string): [RefObject<T | null>, boolean] {
+  const ref = useRef<T>(null);
+  const [scrolls, setScrolls] = useState(false);
+  useLayoutEffect(() => {
+    const element = ref.current;
+    if (!element) return;
+    const measure = () => setScrolls(element.scrollWidth > element.clientWidth + 1);
+    measure();
+    if (typeof ResizeObserver === 'undefined') return;
+    const observer = new ResizeObserver(measure);
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [value]);
+  return [ref, scrolls];
+}
+
+/**
  * A read-only value with a copy-to-clipboard button: a client id, a secret shown once, or with
  * `multiline` a code snippet. It holds
  * no state beyond a short "copied" flag: the caller owns the value's lifetime, so a secret is
@@ -33,7 +54,8 @@ const COPIED_FOR_MS = 2000;
  * **Role:** a `group` named by the label, holding the value (`code`) and a `button` named
  * "Copy <label>". A copy is announced through a `status` region.
  *
- * **Keyboard:** Tab reaches the button; Enter or Space copies.
+ * **Keyboard:** Tab reaches the value when it is too wide for its box, so the arrow keys scroll
+ * it, then the button; Enter or Space copies.
  *
  * **States:** default; focus (on the button). It has no disabled, invalid or loading state.
  */
@@ -42,6 +64,8 @@ export function CopyField({ value, label, mono = true, multiline = false }: Copy
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const labelId = useId();
   const { t } = useTranslator();
+  const [block, blockScrolls] = useScrollsSideways<HTMLPreElement>(value);
+  const [line, lineScrolls] = useScrollsSideways<HTMLElement>(value);
 
   useEffect(() => () => clearTimeout(timer.current), []);
 
@@ -64,7 +88,13 @@ export function CopyField({ value, label, mono = true, multiline = false }: Copy
       </span>
       <div className={cn('flex gap-2', multiline ? 'flex-col-reverse items-end' : 'items-stretch')}>
         {multiline ? (
-          <pre className="rounded-control border-input bg-muted text-foreground w-full overflow-x-auto border px-3 py-2 text-sm">
+          <pre
+            ref={block}
+            // A keyboard must reach a region that scrolls to scroll it (WCAG 2.1.1): only while it does.
+            // oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- a scrolling region
+            tabIndex={blockScrolls ? 0 : undefined}
+            className="rounded-control border-input bg-muted text-foreground w-full overflow-x-auto border px-3 py-2 text-sm"
+          >
             <code
               data-testid="copy-field-value"
               className={cn('whitespace-pre', mono ? 'font-mono' : 'font-sans')}
@@ -74,6 +104,10 @@ export function CopyField({ value, label, mono = true, multiline = false }: Copy
           </pre>
         ) : (
           <code
+            ref={line}
+            // A keyboard must reach a region that scrolls to scroll it (WCAG 2.1.1): only while it does.
+            // oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- a scrolling region
+            tabIndex={lineScrolls ? 0 : undefined}
             data-testid="copy-field-value"
             className={cn(
               'rounded-control border-input bg-muted text-foreground flex min-h-9 min-w-0 flex-1 items-center overflow-x-auto border px-3 py-1.5 text-sm whitespace-nowrap',

@@ -618,6 +618,32 @@ describe('POST /api/clients (create) — #86', () => {
     expect(created.clientSecretHash).toContain('argon2id$');
   });
 
+  it('omits client_secret for a private_key_jwt client, which a secret never authenticates (#603)', async () => {
+    const { fastify, ctx } = makeFastify();
+    await clientsRoute(fastify);
+
+    (fastify.repositories.oauthClients.create as unknown as Mock).mockImplementation(
+      async (data: Record<string, unknown>) => makeClientRow({ ...data })
+    );
+
+    const request = authedRequest({
+      body: {
+        name: 'Agent',
+        redirectUris: ['https://agent.example.com/cb'],
+        tokenEndpointAuthMethod: 'private_key_jwt',
+      },
+    });
+    const { reply } = createReply();
+
+    const body = (await route(ctx, 'POST /').handler(request, reply)) as Record<string, unknown>;
+
+    expect(body.clientSecret).toBeUndefined();
+    // The stored hash is of a value no one was given: a later switch to a
+    // secret method needs a secret made on the client's secrets route.
+    const created = (fastify.repositories.oauthClients.create as unknown as Mock).mock.calls[0][0];
+    expect(created.clientSecretHash).toContain('argon2id$');
+  });
+
   it('rejects an invalid (non-loopback http) redirect_uri before persisting', async () => {
     const { fastify, ctx } = makeFastify();
     await clientsRoute(fastify);
