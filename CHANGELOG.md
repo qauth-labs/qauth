@@ -327,6 +327,35 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   sandbox, every value that describes its environment unselected until the
   admin selects it. The approvals inbox marks a request a service account
   filed, such as an import from CI.
+- **Resource server registration in the developer portal and the developer
+  API, with an admin's approval** ([#605], ADR-020 §3, ADR-012). A developer
+  registers an MCP server, or any API that takes the realm's tokens, by its
+  resource indicator, with a name and the scopes it defines, each with the
+  words a user is asked to allow: `developer.resourceServers.*`
+  (`/developer/v1-rc.0/resource-servers`, permissions `resourceServers.read`
+  and `resourceServers.write`) registers, lists the developer's own, reads,
+  changes and deletes them, and another developer's answers 404. The
+  indicator is an absolute `https` URL with no fragment (an `http` URL of a
+  loopback host in a development realm) and unique in the realm; a developer
+  registers at most 20. A protected resource now has a `name`, an `owner` and
+  a `status` (`pending`, `approved`, `rejected`, `disabled`; migration 0116),
+  and only an approved one is in force: any other binds no scope, and a
+  request that names it is refused with `invalid_target` at
+  `/oauth/authorize`, the device and challenge endpoints and every grant of
+  `/oauth/token`, with the failure reason `resource_not_approved`. The new
+  realm policy `resourceServers.approvalRequired` (on by default; turning it
+  off is a loosening, `token-content` change) starts a developer's resource
+  server pending; an admin sets `status` through `resourceServers.update`,
+  behind the approval of a `security` change, and the owner is told by mail
+  when it is approved or rejected. A change that grants more returns an
+  approved one to pending, and one an admin disabled is frozen for its
+  developer. The portal's `/resource-servers` pages list them with their
+  status, register one, and show its RFC 9728 metadata and the
+  `@qauth-labs/resource-guard` configuration that publishes it, and the
+  add-app wizard's MCP server answer leads there. The realm file's
+  `resources` section imports and exports the operator's resource servers,
+  with their natural key the indicator; a developer's is neither exported
+  nor taken over by an import or the seed.
 - **A CIMD validator in the developer portal, the developer and admin APIs
   and the CLI** ([#604], ADR-020 §3). A developer pastes the URL of a
   client's Client ID Metadata Document on the portal's `/cimd` page and sees
@@ -365,8 +394,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the developer API does not (DPoP, the agent flag, the client's keys), and
   the last step shows the client, its secret once when it authenticates with
   one, and a snippet for what was built. An MCP server's answer makes no
-  client: it says an MCP server is registered as a resource server, which is
-  not built yet ([#605]), and gives its snippets and the MCP quickstart.
+  client: it says an MCP server is registered as a resource server, and leads
+  to that registration ([#605]).
   `?form=advanced` keeps the full form. The wizard is
   `@qauth-labs/ui/client-wizard`, for the admin console to show the same one
   once its client screens are built ([#701]).

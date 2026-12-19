@@ -3162,6 +3162,36 @@ request, discovery and the consent page fail with `500` and log
 `permission denied`, as do the scope catalog operations and an import of a
 realm file.
 
+### Resource servers a developer registers: migration 0116
+
+A developer now registers resource servers through the developer API and the portal
+([#605](https://github.com/qauth-labs/qauth/issues/605)). Migration 0116 adds three columns to
+`protected_resources`: `name`, `owner_user_id` (the developer, `NULL` for an operator's resource,
+set to `NULL` when the account is deleted) and `status`, whose default is `approved`. It rewrites
+no row, so every resource registered before stays in force, and the realm file, the seed and the
+admin API go on registering resources that are in force at once.
+
+The new realm policy `resourceServers.approvalRequired` is on in every realm: a resource server a
+developer registers is `pending`, binds no scope and is the audience of no token until an admin
+approves it. An admin turns it off per realm (a loosening, `security` change).
+
+The `api` role now writes `protected_resources`, as the developer API registers, changes and
+deletes a developer's resource servers. A deployment whose migration runner grants the roles'
+database users ([above](#each-role-can-connect-as-a-database-user-of-its-own)), or whose roles
+connect as the one user that owns the tables, needs nothing. One that applies the grants by hand
+applies, before the new version starts:
+
+```sql
+GRANT INSERT, UPDATE, DELETE ON TABLE "protected_resources" TO <api_role>;
+```
+
+Without it a registration fails with `500` and logs `permission denied`.
+
+During a rolling upgrade, a node of the previous release reads every resource as in force: it
+issues a token for a resource server that is pending, rejected or disabled. Finish the rollout
+before developers register resource servers, or keep the portal's new pages from them until it is
+done.
+
 ## Upgrading within 1.x
 
 :::caution[Back up first]

@@ -170,7 +170,8 @@ All of `/clients` sits under the `_authed` layout.
   wizard submits to `createClientFn`, then shows the client ID, the secret once when the client
   authenticates with one (never a `private_key_jwt` client's), and a snippet for what was built
   (`snippetsForApp`, `libs/ui/src/sdk-snippets/index.ts`). An MCP server is registered as a
-  resource server, not as a client: the wizard says so and links to the MCP quickstart.
+  resource server, not as a client: the wizard says so and links to the resource server
+  registration (below).
   `?type=<answer>` opens the wizard at an answer's details, and `?form=advanced` keeps the full
   form, which shows the one-time secret reveal (below) before routing to the new client's detail
   page.
@@ -191,6 +192,36 @@ follows the same shape: read the access token out of the signed session cookie
 result if it's missing or expired, and
 otherwise proxy the call to the auth-server with `Authorization: Bearer <token>`. The access
 token is attached server-side on every request; the browser never sees it.
+
+### Resource servers
+
+An MCP server, or any API that takes the realm's access tokens, is registered as a resource server
+(#605). The pages sit under the `_authed` layout, and the header links them.
+
+- **List** (`/resource-servers`,
+  `apps/developer-portal/src/routes/_authed/resource-servers.index.tsx`) loads the developer's own
+  resource servers on the server (`listResourceServersFn`) and shows each with its status.
+- **Register** (`/resource-servers/new`,
+  `apps/developer-portal/src/routes/_authed/resource-servers.new.tsx`) asks for the server's URL
+  (its resource indicator, the audience of the tokens it takes), a name, and its scopes, one a
+  line: the scope, a space, then the words a user is asked to allow. The page refuses a form it
+  cannot read before it sends anything (`apps/developer-portal/src/components/resource-server-form.ts`),
+  and the developer API refuses a URL that is not `https` (an `http` URL of a loopback host only in
+  a development realm), one with a fragment, one the realm already registers, one of QAuth's own
+  scopes, and a developer's 21st resource server. The add-app wizard's MCP server answer leads
+  here.
+- **Detail** (`/resource-servers/$resourceServerId`) says where the server stands: pending until an
+  admin approves it while the realm asks for an approval (`resourceServers.approvalRequired`, on by
+  default), and no token names it until then (a request for one is refused with
+  `invalid_target`); approved; rejected, which a change submits again; or disabled, which only an
+  admin undoes. It lists the scopes, and gives the protected resource metadata (RFC 9728) the
+  server publishes, with its URL, and the `@qauth-labs/resource-guard` configuration that publishes
+  them, each ready to copy. The metadata is what resource-guard serves for that configuration
+  (`protectedResourceMetadata`, `libs/ui/src/sdk-snippets/protected-resource-metadata.ts`, held to
+  the SDK by its unit test). Another developer's resource server answers 404, and the page says it
+  was not found.
+
+The developer is told by mail when an admin approves or rejects one of their resource servers.
 
 ### The one-time secret reveal and the Credentials section
 
