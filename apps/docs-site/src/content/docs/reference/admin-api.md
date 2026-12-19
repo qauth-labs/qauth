@@ -3,12 +3,12 @@ title: Admin API
 description: Every operation of the admin API, /admin/v1-rc.0, with its operation id, and where the OpenAPI document of each API family is served and published.
 sidebar:
   order: 4
-lastVerified: '2026-12-14'
+lastVerified: '2026-12-19'
 ---
 
 The admin API manages the deployment's realms and each realm: its hosts, its policies, its
-clients and resource servers, its accounts, its roles and groups, its AuthMethod plugins, and the
-approvals of its security operations
+clients and resource servers, its scope catalog, its accounts, its roles and groups, its AuthMethod
+plugins, and the approvals of its security operations
 ([ADR-019](/reference/records/adr/019-deployment-topology-and-trust-boundaries/), Decision 7). It
 is served on the admin listener only, never on the public one. Every operation needs a DPoP-bound
 admin access token, and a Bearer token is refused. A person's admin token comes only from a
@@ -260,6 +260,42 @@ realm holds no active key of it (`token_signing` for RS256,
 `ml_dsa_token_signing` for an ML-DSA set). A token for such a resource is
 issued only to a client whose `audience` lists it. See
 [Access tokens for a resource that verifies RSA only](/operate/keys/#access-tokens-for-a-resource-that-verifies-rsa-only).
+
+## Scope catalog
+
+| Operation                                                       | `operationId`    | What it does                                    |
+| --------------------------------------------------------------- | ---------------- | ----------------------------------------------- |
+| `GET /admin/v1-rc.0/realms/{realmId}/scopes`                    | `scopes.list`    | List the scopes of a realm's catalog.           |
+| `POST /admin/v1-rc.0/realms/{realmId}/scopes`                   | `scopes.create`  | Add a scope to the catalog.                     |
+| `GET /admin/v1-rc.0/realms/{realmId}/scopes/{scopeId}`          | `scopes.get`     | Read a scope of the catalog.                    |
+| `PATCH /admin/v1-rc.0/realms/{realmId}/scopes/{scopeId}`        | `scopes.update`  | Change a scope's consent text, flag or clients. |
+| `DELETE /admin/v1-rc.0/realms/{realmId}/scopes/{scopeId}`       | `scopes.delete`  | Remove a scope from the catalog.                |
+| `POST /admin/v1-rc.0/realms/{realmId}/scopes/{scopeId}/preview` | `scopes.preview` | Preview a change of a scope. Writes nothing.    |
+
+Each realm holds a scope catalog
+([ADR-020](/reference/records/adr/020-ui-surfaces-and-acceptance-criteria/) §3, #702): each
+scope's value, its consent text by BCP 47 locale (`en` always among them, shown when the user's
+locales hold none of the others), whether it is sensitive, and the clients it is open to,
+`any_client` or a list of `client_id`s. The catalog narrows a client's own `scopes`, never widens
+them: a client gets a scope of the catalog at `/oauth/authorize` and at the token endpoint only
+when its own list holds it and the catalog opens it to the client. A scope the catalog does not
+hold keeps the client's list as its only rule. A scope a registered resource server defines keeps
+the resource server's rule and text, and when the catalog holds it too, the catalog narrows that
+rule as well: the client gets it only when both open it to the client. Discovery's
+`scopes_supported` lists the system scopes and the catalog's scopes open to any client, without
+the `agent:*` scopes and the reserved `qauth:` namespace: the name of a scope open only to listed
+clients is not published.
+
+Every realm's catalog holds the system scopes, `openid`, `profile`, `email`, `offline_access`,
+`agent:readonly`, `agent:admin` and `agent:exec`, from its creation. A system scope keeps its
+meaning: it is never sensitive, it is open to every client, and it is never removed (422); only its
+consent text changes. A new scope's value is matched exactly: QAuth's own scopes, a `qauth:` scope
+and a value with `*`, `{` or `}` are refused (there are no parameterized scopes). Every change of
+the catalog is a security operation with the effect `token-content`: `scopes.create`,
+`scopes.update` and `scopes.delete` need `qauth:admin:security`, the permission `scopes.security`
+and an approval, and `qauth:admin:write` changes nothing. A change and a deletion name the
+scope's ETag in `If-Match`. The realm file holds the catalog as its `scopes` section
+([Realm file](/reference/realm-file/#scopes)).
 
 ## Webhook subscriptions
 

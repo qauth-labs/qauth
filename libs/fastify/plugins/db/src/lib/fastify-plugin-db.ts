@@ -33,6 +33,7 @@ import {
   createRealmAuthMethodPluginsRepository,
   createRealmBrandLogosRepository,
   createRealmPublicKeysRepository,
+  createRealmScopesRepository,
   createRealmSecretsRepository,
   createRealmsRepository,
   createRealmUpstreamProvidersRepository,
@@ -65,6 +66,7 @@ import {
   type RealmAuthMethodPluginsRepository,
   type RealmBrandLogosRepository,
   type RealmPublicKeysRepository,
+  type RealmScopesRepository,
   type RealmSecretsRepository,
   type RealmsRepository,
   type RealmUpstreamProvidersRepository,
@@ -265,6 +267,12 @@ declare module 'fastify' {
        */
       protectedResources: ProtectedResourcesRepository;
       /**
+       * Each realm's scope catalog (ADR-020 §3, #702): the admin API and the
+       * realm-file import write it; every path that grants scopes, the
+       * discovery documents and the consent step read it.
+       */
+      realmScopes: RealmScopesRepository;
+      /**
        * Each realm's roles, realm roles and client roles, and which account
        * holds which role directly (ADR-020 §2 D, #1324): the admin API
        * writes them; `effectiveAccessOf` reads what an account holds,
@@ -339,6 +347,7 @@ const ALL_REPOSITORIES: Readonly<Record<RepositoryName, true>> = {
   realmUpstreamProviders: true,
   deploymentNodes: true,
   protectedResources: true,
+  realmScopes: true,
   roles: true,
   groups: true,
   serviceAccounts: true,
@@ -459,6 +468,7 @@ export const databasePlugin = fp<DatabasePluginOptions>(
       realmUpstreamProviders: () => createRealmUpstreamProvidersRepository(database.db),
       deploymentNodes: () => createDeploymentNodesRepository(database.db),
       protectedResources: () => createProtectedResourcesRepository(database.db),
+      realmScopes: () => createRealmScopesRepository(database.db),
       roles: () => createRolesRepository(database.db),
       groups: () => createGroupsRepository(database.db),
       serviceAccounts: () => createServiceAccountsRepository(database.db),

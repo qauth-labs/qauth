@@ -308,33 +308,6 @@ export function isDynamicClientWithinBadgeWindow(
   return ageMs < windowMs;
 }
 
-/**
- * Human-readable description for a scope string. Fallback is the raw
- * scope — that's intentionally legible because our scope naming
- * convention (`read:foo`, `write:foo`) is already close to plain English.
- */
-const SCOPE_DESCRIPTIONS: Record<string, string> = {
-  openid: 'Verify your identity',
-  profile: 'View your basic profile information',
-  email: 'View your email address',
-  offline_access: 'Keep you signed in when you are not using the app',
-};
-
-export function describeScope(scope: string): string {
-  return standardScopeText(scope) ?? scope;
-}
-
-/**
- * QAuth's own consent text for a scope it defines (`openid`, `profile`,
- * `email`, `offline_access`), or `undefined` for any other scope: the consent
- * step's `text` until realms hold a scope catalog (#629). Read as an own
- * member, so a scope named after an `Object.prototype` member, such as
- * `constructor`, has no text.
- */
-export function standardScopeText(scope: string): string | undefined {
-  return Object.hasOwn(SCOPE_DESCRIPTIONS, scope) ? SCOPE_DESCRIPTIONS[scope] : undefined;
-}
-
 const DURATION_UNITS: readonly (readonly [seconds: number, name: string])[] = [
   [86_400, 'day'],
   [3_600, 'hour'],

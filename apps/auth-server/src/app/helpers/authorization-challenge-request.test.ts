@@ -26,7 +26,10 @@ const CHALLENGE = 'E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM';
 const LISTING = 'urn:qauth:ia:password:v1-rc.0';
 
 const fastify = {
-  repositories: { protectedResources: { listByRealm: vi.fn(async () => []) } },
+  repositories: {
+    protectedResources: { listByRealm: vi.fn(async () => []) },
+    realmScopes: { listByRealm: vi.fn(async () => []) },
+  },
 } as unknown as Pick<FastifyInstance, 'repositories'>;
 
 /** An operator-flagged `native_backend` client, as authentication returns its row. */

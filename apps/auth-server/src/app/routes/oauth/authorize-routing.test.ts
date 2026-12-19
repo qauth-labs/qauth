@@ -130,6 +130,7 @@ async function buildServer(
     oauthClients: { findByClientId: vi.fn().mockResolvedValue(CLIENT) },
     // No registered protected resource (#1087): the client's list alone.
     protectedResources: { listByRealm: async () => [] },
+    realmScopes: { listByRealm: async () => [] },
     oauthConsents: {
       findActive,
       // The locked re-read before the code insert sees what the first read saw.

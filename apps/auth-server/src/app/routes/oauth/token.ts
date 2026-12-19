@@ -121,6 +121,12 @@ import {
   rotatedRefreshTokenExpiresAt,
 } from '../../helpers/refresh-family';
 import { type RealmRow, requestRealm } from '../../helpers/request-realm';
+import {
+  catalogOpens,
+  scopeCatalogOf,
+  scopesTheCatalogOpens,
+  withCatalogCeiling,
+} from '../../helpers/scope-catalog';
 import { highestAgentModeInScopes } from '../../helpers/scope-modes';
 import { serviceAccountRefusal } from '../../helpers/service-accounts';
 import { ensureMinimumResponseTime } from '../../helpers/timing';
@@ -1505,13 +1511,14 @@ async function handleAuthorizationCode(
   // and only while it is open to the client: a `resource` that narrows the
   // code's binding drops the scopes of the resources it leaves out, so the
   // token's `aud` and its resource scopes agree, and a resource closed to the
-  // client since the consent drops its own. Every other scope is the code's.
+  // client since the consent drops its own. A scope the realm's scope catalog
+  // has closed to the client since (#702) is dropped too. Every other scope
+  // is the code's.
   const registered = await registeredResourcesOf(fastify, ctx.realmId);
-  const codeScopes = withoutUngrantedResourceScopes(
-    authCode.scopes,
-    client,
-    effectiveResource,
-    registered
+  const codeScopes = scopesTheCatalogOpens(
+    withoutUngrantedResourceScopes(authCode.scopes, client, effectiveResource, registered),
+    client.clientId,
+    await scopeCatalogOf(fastify, ctx.realmId)
   );
 
   // A refresh token is standing access, and the active consent row is the
@@ -2037,13 +2044,13 @@ async function issueDeviceCodeTokens(
     throw err;
   }
 
-  // A registered protected resource's scope only at that resource (#1087).
+  // A registered protected resource's scope only at that resource (#1087),
+  // and none the realm's scope catalog has closed to the client since (#702).
   const registered = await registeredResourcesOf(fastify, ctx.realmId);
-  const grantScopes = withoutUngrantedResourceScopes(
-    record.scopes,
-    client,
-    effectiveResource,
-    registered
+  const grantScopes = scopesTheCatalogOpens(
+    withoutUngrantedResourceScopes(record.scopes, client, effectiveResource, registered),
+    client.clientId,
+    await scopeCatalogOf(fastify, ctx.realmId)
   );
 
   // A refresh token only under a stored consent that covers the grant, for a
@@ -2307,9 +2314,13 @@ async function handleClientCredentials(
   // `toAgentScopeContext`: a non-agent client (incl. one that omitted
   // `is_agent`) or one over its cap can never mint a machine token carrying an
   // agent-mode scope, even if that scope also sits in its raw allowlist.
+  //
+  // The realm's scope catalog (#702) narrows the allowlist: a scope of the
+  // catalog not open to this client is refused, whatever its list holds.
+  const ceiling = withCatalogCeiling(client, await scopeCatalogOf(fastify, ctx.realmId));
   let grantedScopes: string[];
   try {
-    grantedScopes = validateScopes(body.scope, client.scopes, toAgentScopeContext(client));
+    grantedScopes = validateScopes(body.scope, ceiling.scopes, toAgentScopeContext(client));
   } catch (err) {
     await emitRequestFailed(ctx, oauthErrorCode(err), 'scope_not_allowed_for_client');
     throw err;
@@ -2828,7 +2839,12 @@ async function handleRefreshToken(
   // and that is still open to the client, and dropped otherwise, as the code
   // grant drops it, so a narrowed `aud` never carries another resource's
   // scopes. The rotated refresh token keeps what is left.
+  //
+  // The realm's scope catalog (#702) narrows the client's list as it does at
+  // `/oauth/authorize`: a scope it has closed to the client since is refused,
+  // as one taken off the client's list is.
   const registered = await registeredResourcesOf(fastify, ctx.realmId);
+  const ceiling = withCatalogCeiling(client, await scopeCatalogOf(fastify, ctx.realmId));
   grantedScopes = withoutUngrantedResourceScopes(
     grantedScopes,
     client,
@@ -2838,7 +2854,7 @@ async function handleRefreshToken(
   try {
     validateScopes(
       grantedScopes.join(' '),
-      scopeCeilingAt(client, effectiveResource, registered),
+      scopeCeilingAt(ceiling, effectiveResource, registered),
       toAgentScopeContext(client)
     );
   } catch (err) {
@@ -3449,13 +3465,25 @@ async function handleTokenExchange(
   // is withheld, and when nothing else is left the exchange is refused. This
   // is the rule of QAuth's reserved scopes, not GATE 4d, which ADR-014 brings
   // to this branch for every scope behind `AUTHORITY_TREE_ENABLED`.
+  //
+  // A scope the realm's scope catalog does not open to the agent (#702) is
+  // withheld too: the catalog keeps it from every client it is not open to,
+  // on every grant, whatever the subject token carried.
   const registeredScopes = new Set(client.scopes);
+  const catalog = await scopeCatalogOf(ctx.fastify, ctx.realmId);
+  const unregisteredFamily = (scope: string) =>
+    familyScopeOf(scope) !== undefined && !registeredScopes.has(scope);
   const unregistered = grantedScopes.filter(
-    (scope) => familyScopeOf(scope) !== undefined && !registeredScopes.has(scope)
+    (scope) => unregisteredFamily(scope) || !catalogOpens(scope, client.clientId, catalog)
   );
   const delegable = grantedScopes.filter((scope) => !unregistered.includes(scope));
   if (delegable.length === 0 && unregistered.length > 0) {
-    await emitRequestFailed(ctx, 'invalid_scope', 'reserved_scope_not_issued', user.id);
+    // Named for what was withheld: a reserved family scope, or only scopes
+    // the catalog keeps from this client, as the refresh grant names them.
+    const reason = unregistered.some(unregisteredFamily)
+      ? 'reserved_scope_not_issued'
+      : 'scope_not_allowed_for_client';
+    await emitRequestFailed(ctx, 'invalid_scope', reason, user.id);
     throw new InvalidScopeError(`${unregistered.join(' ')} not issued to this agent`);
   }
   const issuedScopes = await issuableScopes(
@@ -3767,9 +3795,11 @@ async function handleWorkloadTokenExchange(
     dpopThumbprint,
   };
 
+  // The client's list under the realm's scope catalog (#702).
+  const ceiling = withCatalogCeiling(client, await scopeCatalogOf(fastify, realm.id));
   let grantedScopes: string[];
   try {
-    grantedScopes = validateScopes(body.scope, client.scopes, toAgentScopeContext(client));
+    grantedScopes = validateScopes(body.scope, ceiling.scopes, toAgentScopeContext(client));
   } catch (err) {
     await emitRequestFailed(ctx, oauthErrorCode(err), 'scope_not_allowed_for_client', userId);
     throw err;
@@ -3942,8 +3972,10 @@ async function mintIdJagForExchange(args: {
   // USER granted to the app that holds it; the registration says what the
   // OPERATOR lets THIS agent hold. The assertion is QAuth's word to a foreign
   // authorization server that its policy was evaluated, so it must satisfy both.
+  // The realm's scope catalog (#702) narrows the registration as everywhere.
+  const ceiling = withCatalogCeiling(client, await scopeCatalogOf(fastify, realmId));
   try {
-    validateScopes(grantedScopes.join(' '), client.scopes, toAgentScopeContext(client));
+    validateScopes(grantedScopes.join(' '), ceiling.scopes, toAgentScopeContext(client));
   } catch (err) {
     await emitFailure(oauthErrorCode(err), 'scope_not_allowed_for_client');
     throw err;
@@ -4255,11 +4287,13 @@ async function handleJwtBearer(
     requestedScopes = assertionScopes;
   }
 
+  // The client's list under the realm's scope catalog (#702).
+  const ceiling = withCatalogCeiling(client, await scopeCatalogOf(fastify, ctx.realmId));
   let grantedScopes: string[];
   try {
     grantedScopes = validateScopes(
       requestedScopes.join(' '),
-      client.scopes,
+      ceiling.scopes,
       toAgentScopeContext(client)
     );
   } catch (err) {

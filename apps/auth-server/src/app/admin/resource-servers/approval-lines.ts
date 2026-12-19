@@ -55,8 +55,12 @@ function shownLength(character: string): number {
   return LONGEST_ESCAPE;
 }
 
-/** Whether `text` is shown in full: its longest shown form fits one line. */
-function fitsLine(text: string): boolean {
+/**
+ * Whether `text` is shown in full: its longest shown form fits one line. The
+ * scope catalog's lines (`../scopes/approval-lines.ts`, #702) are held to it
+ * too.
+ */
+export function fitsLine(text: string): boolean {
   let length = 0;
   for (const character of text) {
     length += shownLength(character);

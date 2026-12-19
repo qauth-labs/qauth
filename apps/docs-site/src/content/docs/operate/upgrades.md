@@ -3126,6 +3126,42 @@ Without them, a password reset at the endpoint, or a registration or a reset
 of an unclaimed account's address, fails with `permission denied` in the log,
 and the endpoint answers `503`.
 
+### Each realm's scope catalog: migration 0114
+
+Each realm now holds a scope catalog: its scopes, their consent texts by
+locale, whether each is sensitive, and the clients each is open to
+([#702](https://github.com/qauth-labs/qauth/issues/702),
+[Admin API](/reference/admin-api/#scope-catalog)). Migration 0114 adds the
+`realm_scopes` table, gives every realm the system scopes (`openid`,
+`profile`, `email`, `offline_access`, `agent:readonly`, `agent:admin` and
+`agent:exec`), and adds a trigger that gives every realm created later
+the same. The first four keep the consent texts QAuth showed before; the
+agent scopes, which the consent page showed by their value alone, now show a
+text of their own. The trigger's function runs as its owner. The migration
+rewrites no other row.
+
+No client gets more or less after the upgrade: the system scopes are open to
+every client, so each client gets what its own `scopes` list, or a
+registered resource server, gave it before, and discovery's
+`scopes_supported` lists the same scopes. A scope an admin adds to the
+catalog later narrows who gets it: only the clients it is open to, among
+those it would be granted to without the catalog.
+
+A deployment whose migration runner grants the roles' database users
+([above](#each-role-can-connect-as-a-database-user-of-its-own)), or whose
+roles connect as the one user that owns the tables, needs nothing. One that
+applies the grants by hand applies, before the new version starts:
+
+```sql
+GRANT SELECT ON TABLE "realm_scopes" TO <web_role>, <api_role>;
+GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE "realm_scopes" TO <admin_role>;
+```
+
+Nothing checks the grants at boot. Without them an authorization or token
+request, discovery and the consent page fail with `500` and log
+`permission denied`, as do the scope catalog operations and an import of a
+realm file.
+
 ## Upgrading within 1.x
 
 :::caution[Back up first]

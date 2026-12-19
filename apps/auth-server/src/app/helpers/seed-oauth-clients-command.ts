@@ -174,12 +174,14 @@ export function parseSeedFile(
   const parsed = safeParseRealmFile(raw, { env: environ });
   if (!parsed.success) throw new SeedFileError(parsed.issues);
   const file = parsed.file;
-  // The seed provisions clients and policies; a realm's roles and groups
-  // (#1324) are imported through the admin API, which plans and authorizes
-  // each change. A file that lists any is refused, never applied in part;
-  // an empty section, as an export of a realm with none writes it, asks
-  // for nothing.
-  const unseeded = (['roles', 'groups'] as const).filter((name) => (file[name]?.length ?? 0) > 0);
+  // The seed provisions clients and policies; a realm's scope catalog
+  // (#702), roles and groups (#1324) are imported through the admin API,
+  // which plans and authorizes each change. A file that lists any is
+  // refused, never applied in part; an empty section, as an export of a
+  // realm with none writes it, asks for nothing.
+  const unseeded = (['scopes', 'roles', 'groups'] as const).filter(
+    (name) => (file[name]?.length ?? 0) > 0
+  );
   if (unseeded.length > 0) {
     throw new SeedFileError(
       unseeded.map((name) => ({

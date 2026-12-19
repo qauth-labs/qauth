@@ -52,7 +52,7 @@
       "section": "3",
       "level": "RECOMMENDED",
       "quote": "scopes_supported: RECOMMENDED. JSON array containing a list of the OAuth 2.0 [RFC6749] scope values that this server supports. The server MUST support the openid scope value. Servers MAY choose not to advertise some supported scope values even when this parameter is used.",
-      "applies": "apps/auth-server/src/app/helpers/discovery.ts — DEFAULT_SCOPES_SUPPORTED is ['openid', 'profile', 'email', 'offline_access'], and buildOpenIdConfiguration spreads the same member onto the OIDC document. `address` and `phone` are deliberately absent and unsupported scopes are dropped rather than rejected, which is why the certification runbook's Step 7 expects those two optional-scope modules to SKIP or WARN rather than fail.",
+      "applies": "apps/auth-server/src/app/helpers/discovery.ts and helpers/scope-catalog.ts — discovery lists the realm's scope catalog (#702) without its agent:* scopes, and a seeded catalog gives ['openid', 'profile', 'email', 'offline_access'], DEFAULT_SCOPES_SUPPORTED; buildOpenIdConfiguration spreads the same member onto the OIDC document. `address` and `phone` are deliberately absent and unsupported scopes are dropped rather than rejected, which is why the certification runbook's Step 7 expects those two optional-scope modules to SKIP or WARN rather than fail.",
       "status": "covered",
       "evidenceMatch": "default scope list"
     },

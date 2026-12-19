@@ -16,6 +16,7 @@ import {
   realmFileClientSchema,
   realmFileGroupSchema,
   realmFileRoleSchema,
+  realmFileScopeSchema,
   realmFileSystemClientSchema,
 } from './sections';
 
@@ -36,13 +37,17 @@ import {
  * generates and timestamps, the sandbox pairing, and clients a developer owns
  * or that registered themselves. Items are matched by natural keys: the realm
  * by its name, which only advises (the caller chooses the target realm), a
- * client by its `client_id`, a protected resource by its `resource`, a role
+ * client by its `client_id`, a protected resource by its `resource`, a scope
+ * of the catalog by its value, a role
  * by its name and client (`roleKeyOf`), a group by its name. Which account
  * holds a role or belongs to a group is never in a file.
  */
 
 /** A `clients` entry, as parsed. */
 export type RealmFileClient = z.output<typeof realmFileClientSchema>;
+
+/** A `scopes` entry, as parsed. */
+export type RealmFileScope = z.output<typeof realmFileScopeSchema>;
 
 /** A `roles` entry, as parsed. */
 export type RealmFileRole = z.output<typeof realmFileRoleSchema>;
@@ -58,6 +63,7 @@ export interface RealmFile {
   readonly clients?: readonly RealmFileClient[];
   readonly cimd_clients?: readonly CimdClientSpec[];
   readonly resources?: readonly ResourceSpec[];
+  readonly scopes?: readonly RealmFileScope[];
   readonly roles?: readonly RealmFileRole[];
   readonly groups?: readonly RealmFileGroup[];
   readonly system_client?: SystemClientSpec;
@@ -124,6 +130,7 @@ function buildSchema(policies: z.ZodType<RealmPolicies>) {
       clients: z.array(realmFileClientSchema).optional(),
       cimd_clients: z.array(cimdClientSpecSchema).optional(),
       resources: z.array(resourceSpecSchema).optional(),
+      scopes: z.array(realmFileScopeSchema).optional(),
       roles: z.array(realmFileRoleSchema).optional(),
       groups: z.array(realmFileGroupSchema).optional(),
       system_client: realmFileSystemClientSchema.optional(),

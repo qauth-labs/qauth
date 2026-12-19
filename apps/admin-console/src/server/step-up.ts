@@ -41,7 +41,7 @@ import { LOGIN_PATH } from './console-auth';
  * the sign-in that asks the realm for the passkey again.
  *
  * Before the start, `preview` asks the admin API what a security operation
- * would change, for the diff the page shows before the step-up (#679,
+ * would change, for the diff the page shows before the step-up (#679, #702,
  * ADR-020 §5 criterion 1): only an operation {@link PREVIEW_OPERATIONS} names,
  * through its preview operation, which changes nothing.
  *
@@ -79,6 +79,8 @@ export const MAX_WAITING_PER_ADMIN = 20;
  */
 export const PREVIEW_OPERATIONS: Readonly<Record<string, AdminOperationId>> = Object.freeze({
   'realms.policies.update': 'realms.policies.preview',
+  // A change of a scope of the realm's catalog (#702).
+  'scopes.update': 'scopes.preview',
 });
 
 /**

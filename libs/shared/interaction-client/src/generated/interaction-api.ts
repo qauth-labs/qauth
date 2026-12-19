@@ -681,7 +681,7 @@ export interface ConsentParams {
   scopes: Array<{
     /** The scope value (RFC 6749 §3.3), from its alphabet without `<` and `>`. A requested scope outside it never reaches this step: the request is refused first. */
     scope: string;
-    /** The consent text the realm’s scope catalog holds for this scope, in the interaction’s locale. Until realms hold a catalog, QAuth’s own text for a scope it defines (`openid`, `profile`, `email`, `offline_access`). Absent when there is none: the screen shows the scope value. */
+    /** The consent text for this scope in the interaction’s locale, else English: a registered protected resource’s own text for a scope it defines, otherwise the text the realm’s scope catalog holds. Absent when there is none: the screen shows the scope value. */
     text?: string;
     /** Whether the realm flagged the scope as sensitive. */
     sensitive: boolean;

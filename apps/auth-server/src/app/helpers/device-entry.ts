@@ -63,6 +63,7 @@ import {
 } from './protected-resources';
 import { buildRealmUrl } from './realm-url';
 import { requestRealm } from './request-realm';
+import { catalogScopeDisplay, scopeCatalogOf, withCatalogCeiling } from './scope-catalog';
 import { highestAgentModeInScopes } from './scope-modes';
 import { evaluateStepUp, isDangerousScope } from './step-up';
 import { uiStylesheetLink } from './ui-assets';
@@ -692,6 +693,9 @@ export async function finishDeviceInteraction(
   const session = await liveBrowserSession(fastify, realm.id, sid, userId);
   if (session === null) return signInAgain();
   const registered = await registeredResourcesOf(fastify, realm.id);
+  // The realm's scope catalog (#702): the consent texts, and the ceiling it
+  // puts on the client's own list.
+  const catalog = await scopeCatalogOf(fastify, realm.id);
 
   if (outcome.kind === 'confirmed') {
     // ADR-020 §3: the consent step always follows, whatever the client may
@@ -706,6 +710,12 @@ export async function finishDeviceInteraction(
           client,
           record.resources,
           registered,
+          continuation.locale === undefined ? [] : [continuation.locale]
+        ),
+      catalogScope: (scope) =>
+        catalogScopeDisplay(
+          scope,
+          catalog,
           continuation.locale === undefined ? [] : [continuation.locale]
         ),
     });
@@ -741,9 +751,11 @@ export async function finishDeviceInteraction(
   if ((step.params['agent'] !== undefined) !== isAgentClient(client)) {
     return refuse('invalid_scope', 'client_agent_changed');
   }
-  // Each scope still in the client's allowlist, or still granted by a
-  // registered protected resource the authorization names (#1087).
-  if (!sameSet(grantRequestedScopes(scopes.join(' '), client, resources, registered), scopes)) {
+  // Each scope still in the client's allowlist and open to it in the realm's
+  // scope catalog (#702), or still granted by a registered protected
+  // resource the authorization names (#1087).
+  const ceiling = withCatalogCeiling(client, catalog);
+  if (!sameSet(grantRequestedScopes(scopes.join(' '), ceiling, resources, registered), scopes)) {
     return refuse('invalid_scope', 'consent_scope_mismatch');
   }
   // ADR-007 §2: the step-up gate. A sign-in too old for a dangerous scope, or

@@ -145,6 +145,7 @@ function makeAuthCodeStub(opts: {
       },
       // No registered protected resource (#1087): the client's list alone.
       protectedResources: { listByRealm: async () => [] },
+      realmScopes: { listByRealm: async () => [] },
       oauthConsents: {
         findActive: vi.fn().mockResolvedValue({
           scopes: ['openid'],

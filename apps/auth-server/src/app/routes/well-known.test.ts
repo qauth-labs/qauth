@@ -46,8 +46,13 @@ async function buildApp(overrides?: {
   policyStore?: unknown;
   /** The request realm's `accounts.allowSignUp` (#640); the seeded default (off) when absent. */
   allowSignUp?: boolean;
+  /** The rows of the request realm's scope catalog (#702); none, the system scopes alone, when absent. */
+  catalog?: readonly Record<string, unknown>[];
 }) {
   const app = Fastify({ logger: false });
+  // The realm's scope catalog (#702), which gives `scopes_supported`.
+  const listByRealm = vi.fn(async () => overrides?.catalog ?? []);
+  app.decorate('repositories', { realmScopes: { listByRealm } } as unknown as never);
 
   const jwks = overrides?.jwks ?? {
     keys: [
@@ -224,6 +229,69 @@ describe('GET /.well-known/oauth-authorization-server', () => {
       expect(res.body).not.toContain('spoofed');
     } finally {
       await app.close();
+    }
+  });
+});
+
+describe("scopes_supported is read from the realm's scope catalog (#702)", () => {
+  const PATHS = ['/.well-known/oauth-authorization-server', '/.well-known/openid-configuration'];
+
+  async function scopesSupported(catalog?: readonly Record<string, unknown>[]) {
+    const app = await buildApp({ catalog });
+    try {
+      return await Promise.all(
+        PATHS.map(async (url) => {
+          const res = await app.inject({ method: 'GET', url });
+          expect(res.statusCode, res.body).toBe(200);
+          return res.json<Record<string, unknown>>()['scopes_supported'];
+        })
+      );
+    } finally {
+      await app.close();
+    }
+  }
+
+  const row = (scope: string, system = false) => ({
+    scope,
+    text: { en: `Text of ${scope}` },
+    sensitive: false,
+    anyClient: true,
+    clientIds: [],
+    system,
+  });
+
+  it('gives the list discovery gave before the catalog for the seeded system scopes', async () => {
+    const seeded = [
+      'openid',
+      'profile',
+      'email',
+      'offline_access',
+      'agent:readonly',
+      'agent:admin',
+      'agent:exec',
+    ].map((scope) => row(scope, true));
+    for (const catalog of [undefined, seeded]) {
+      for (const list of await scopesSupported(catalog)) {
+        expect(list).toEqual(['openid', 'profile', 'email', 'offline_access']);
+      }
+    }
+  });
+
+  it('lists the scopes an operator opened to any client, after the system scopes, but never one open only to some, an agent mode or a qauth: scope', async () => {
+    for (const list of await scopesSupported([
+      row('photos:write'),
+      row('photos:read'),
+      row('qauth:admin:read'),
+      { ...row('notes:read'), anyClient: false, clientIds: ['app'] },
+    ])) {
+      expect(list).toEqual([
+        'openid',
+        'profile',
+        'email',
+        'offline_access',
+        'photos:read',
+        'photos:write',
+      ]);
     }
   });
 });
@@ -484,6 +552,9 @@ describe('GET /.well-known/jwks.json', () => {
 
   it('holds no SET key, even for a realm that runs the SSF transmitter (#865)', async () => {
     const app = Fastify({ logger: false });
+    app.decorate('repositories', {
+      realmScopes: { listByRealm: async () => [] },
+    } as unknown as never);
     const jwks = { keys: [{ kty: 'OKP', crv: 'Ed25519', x: 'x', alg: 'EdDSA', kid: 'token' }] };
     const eventKey = { kid: 'event', publicJwk: { kty: 'OKP', crv: 'Ed25519', kid: 'event' } };
     const getVerificationKeys = vi.fn(async () => [eventKey]);
@@ -576,6 +647,9 @@ describe('pqc_signature_endpoint follows HYBRID_SIGNING_ENABLED (#1232)', () => 
     eventJwks: { keys: Array<Record<string, unknown>> } = { keys: [] }
   ) {
     const app = Fastify({ logger: false });
+    app.decorate('repositories', {
+      realmScopes: { listByRealm: async () => [] },
+    } as unknown as never);
     app.decorate('jwtUtils', {
       getJwks: async () => jwks,
       getIdTokenSigningAlgValuesSupported: async () => ['EdDSA'],

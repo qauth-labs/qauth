@@ -98,6 +98,29 @@ describe('parseSeedFile', () => {
     });
   });
 
+  it("refuses a file with a realm's scope catalog, which only the admin API imports (#702)", () => {
+    expect(
+      issuesOf({
+        realm: 'master',
+        clients: [CLIENT],
+        scopes: [{ scope: 'notes:read', text: { en: 'Read your notes' } }],
+      })
+    ).toEqual({
+      exitCode: 1,
+      issues: [
+        {
+          pointer: '/scopes',
+          message:
+            'the seed does not apply the scopes section: leave it out, and import the realm file through the admin API instead. Nothing was written.',
+        },
+      ],
+    });
+    // An export of a realm that never changed its catalog writes it empty.
+    expect(parseSeedFile({ realm: 'master', clients: [CLIENT], scopes: [] }, {})).toMatchObject({
+      scopes: [],
+    });
+  });
+
   it('takes an empty roles or groups section, as the export of a realm with none writes it', () => {
     const file = parseSeedFile({ realm: 'master', clients: [CLIENT], roles: [], groups: [] }, {});
     expect(file.clients?.[0]).toMatchObject(CLIENT);

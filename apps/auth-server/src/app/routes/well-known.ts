@@ -21,6 +21,7 @@ import { PQC_SIGNATURE_ENDPOINT_PATH } from '../helpers/pqc-signature-store';
 import { realmIssuer } from '../helpers/realm-url';
 import { realmOffersRegistration } from '../helpers/registration';
 import { type RealmRow, requestRealm } from '../helpers/request-realm';
+import { scopeCatalogOf, scopesSupportedOf } from '../helpers/scope-catalog';
 import { SsfNotFoundError } from '../helpers/ssf-errors';
 import { realmRunsTransmitter } from '../helpers/ssf-receiver';
 
@@ -70,7 +71,8 @@ export default async function (fastify: FastifyInstance) {
   /**
    * The input of a realm's discovery documents (#494). The realm decides the
    * issuer, on which every endpoint URL is built (#490), the ID-token
-   * signing algorithms, from its published keys (#491), and whether it
+   * signing algorithms, from its published keys (#491), its scopes, from
+   * its scope catalog (#702), and whether it
    * accepts CIMD clients and dynamic registrations, from its policies (#534,
    * #696). The rest are deployment
    * switches, the same for every realm: `ID_JAG_ENABLED`, `DPOP_ENABLED`,
@@ -79,6 +81,10 @@ export default async function (fastify: FastifyInstance) {
   const buildInput = async (realm: RealmRow): Promise<DiscoveryMetadataInput> => ({
     // ADR-019 Decision 1 (#490): the realm's issuer, from its row.
     issuer: realmIssuer(realm),
+    // ADR-020 §3 (#702): the realm's scope catalog, but the agent modes and
+    // QAuth's reserved `qauth:` namespace. The seeded catalog gives the list
+    // discovery gave before it: openid, profile, email and offline_access.
+    scopesSupported: scopesSupportedOf(await scopeCatalogOf(fastify, realm.id)),
     // CIMD (MCP 2025-11-25): advertise on BOTH AS metadata and OIDC config,
     // while the realm's policy accepts a URL `client_id` (#534), as its
     // client resolution does: read off the resolver's row, so a change shows

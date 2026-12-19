@@ -158,6 +158,7 @@ class FakeRealm {
       setSecrets: [],
       clients: [...this.clients.values()].map(normalizedClientOf),
       unmanagedClients: new Map(),
+      scopes: [],
       roles: [],
       groups: [],
       reservedClientId: () => undefined,

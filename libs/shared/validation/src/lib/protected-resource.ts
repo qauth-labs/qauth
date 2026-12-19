@@ -41,8 +41,9 @@ export const ANY_CLIENT = 'any_client';
 /**
  * RFC 6749 §3.3 scope characters (%x21 / %x23-5B / %x5D-7E), without `<` and
  * `>`: the consent step's scope alphabet, spelled out character by character.
+ * The scope catalog (#702) takes its names from the same alphabet.
  */
-const SCOPE_TOKEN = /^[!#$%&'()*+,\-./0-9:;=?@A-Z[\]^_`a-z{|}~]+$/;
+export const SCOPE_VALUE_PATTERN = /^[!#$%&'()*+,\-./0-9:;=?@A-Z[\]^_`a-z{|}~]+$/;
 
 /** A BCP 47 language tag, as the Interaction API's `uiLocales` carries one. */
 export const LOCALE_TAG_PATTERN = /^[a-z]{2,3}(?:-[A-Za-z0-9]{1,8})*$/;
@@ -151,7 +152,10 @@ export const protectedResourceScopeSchema = z.strictObject({
     .string()
     .min(1)
     .max(PROTECTED_RESOURCE_LIMITS.scopeMaxLength)
-    .regex(SCOPE_TOKEN, 'a scope is printable ASCII with no space, ", <, > or \\ (RFC 6749 §3.3)')
+    .regex(
+      SCOPE_VALUE_PATTERN,
+      'a scope is printable ASCII with no space, ", <, > or \\ (RFC 6749 §3.3)'
+    )
     .refine((scope) => !isQauthOwnScope(scope), {
       error: (issue) =>
         `"${String(issue.input)}" is one of QAuth's own scopes (openid, profile, email, offline_access, agent:*, qauth:*), which a protected resource never defines`,

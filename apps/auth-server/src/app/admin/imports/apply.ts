@@ -28,8 +28,14 @@ import {
 } from './groups-section';
 import { type ImportChange, type ImportPlan, maskUrlCredentials } from './plan';
 import { type StoredRole, storedRoleKey, storedRoleOf } from './roles-section';
+import {
+  SCOPE_CHANGE_MEMBERS,
+  type ScopeChangeMember,
+  type StoredScope,
+  storedScopeOf,
+} from './scopes-section';
 import type { ImportChangeDraft } from './section';
-import { normalizedClientOf, realmFileGroupOf, realmFileRoleOf } from './state';
+import { normalizedClientOf, realmFileGroupOf, realmFileRoleOf, realmFileScopeOf } from './state';
 
 /**
  * APPLYING AN IMPORT PLAN (ADR-019 Decision 11, issue #531): the writes a
@@ -55,6 +61,10 @@ import { normalizedClientOf, realmFileGroupOf, realmFileRoleOf } from './state';
  *   stored, logged or audited: only its Argon2id hash is stored. Every
  *   written client is read back as a realm file would list it, and must be
  *   what the plan says, so a second import of the same file plans nothing.
+ * - **Then the scope catalog** (#702), in the plan's order. Each scope the
+ *   plan changes or removes is locked and read again, and must still hold
+ *   what the plan replaces. A system scope's text alone is written, and a
+ *   system scope is never removed.
  * - **Then roles, then groups** (#1324), in the plan's order. Each role or
  *   group the plan changes or deletes is locked and read again, and must
  *   still hold what the plan replaces. A role is created for its client,
@@ -140,7 +150,7 @@ export type ImportClientEvent =
 export interface ApplyPlanDependencies {
   readonly repositories: Pick<
     FastifyInstance['repositories'],
-    'oauthClients' | 'refreshTokens' | 'roles' | 'groups'
+    'oauthClients' | 'refreshTokens' | 'realmScopes' | 'roles' | 'groups'
   >;
   readonly policyStore: Pick<FastifyInstance['policyStore'], 'update'>;
   /** The stored hash of a client secret: Argon2id, as the server verifies it. */
@@ -378,6 +388,44 @@ type GroupRow = Awaited<
 
 const storedRoleOfRow = (row: RoleRow): StoredRole => storedRoleOf(realmFileRoleOf(row));
 
+/** A catalog scope row as the plan compares it. */
+type ScopeRow = Awaited<
+  ReturnType<ApplyPlanDependencies['repositories']['realmScopes']['listByRealm']>
+>[number];
+
+const storedScopeOfRow = (row: ScopeRow): StoredScope => storedScopeOf(realmFileScopeOf(row));
+
+/** Whether `value` is a scope's clients as the plan holds them: `any_client` or a list. */
+const isScopeClients = (value: unknown): value is StoredScope['clients'] =>
+  value === 'any_client' ||
+  (Array.isArray(value) && value.every((clientId) => typeof clientId === 'string'));
+
+/** Whether `value` is a scope's texts as the plan holds them: text by locale. */
+const isScopeText = (value: unknown): value is StoredScope['text'] =>
+  isRecord(value) && Object.values(value).every((text) => typeof text === 'string');
+
+/** A stored scope of the plan's `after`, as a create gives it. */
+function plannedScope(key: string, value: unknown): StoredScope {
+  if (
+    !isRecord(value) ||
+    value['scope'] !== key ||
+    !isScopeText(value['text']) ||
+    typeof value['sensitive'] !== 'boolean' ||
+    !isScopeClients(value['clients'])
+  ) {
+    throw new ImportApplyError(`The plan adds the scope ${key} with no scope to store`);
+  }
+  return value as unknown as StoredScope;
+}
+
+/** The columns of `realm_scopes` a scope is stored in. */
+const scopeColumnsOf = (scope: StoredScope) => ({
+  text: { ...scope.text },
+  sensitive: scope.sensitive,
+  anyClient: scope.clients === 'any_client',
+  clientIds: scope.clients === 'any_client' ? [] : [...scope.clients],
+});
+
 /** A stored role of the plan's `after`, as a create gives it. */
 function plannedRole(key: string, value: unknown): StoredRole {
   if (
@@ -479,6 +527,104 @@ class PlanApplication {
       if (whole[0]?.op === 'create') await this.create(clientId, whole[0]);
       else if (whole[0]?.op === 'delete') await this.delete(clientId, whole[0]);
       else await this.update(clientId, changes);
+    }
+  }
+
+  async scopes(): Promise<void> {
+    const byKey = changesByKey(this.plan, 'scopes');
+    if (byKey.size === 0) return;
+    const rows = await this.deps.repositories.realmScopes.listByRealm(this.realmId, this.tx);
+    const stored = new Map(rows.map((row) => [row.scope, row] as const));
+    for (const [key, changes] of byKey) {
+      const whole = changes.filter((change) => change.op !== 'update');
+      if (whole.length > 0 && changes.length > 1) {
+        throw new ImportApplyError(`The plan adds or removes the scope ${key} and changes it too`);
+      }
+      if (whole[0]?.op === 'create') {
+        const scope = plannedScope(key, whole[0].after);
+        assertNoCredentials(scope, `The scope ${key}`);
+        const row = await this.deps.repositories.realmScopes.create(
+          this.realmId,
+          key,
+          scopeColumnsOf(scope),
+          this.tx
+        );
+        if (row === undefined) throw new PlanChangedError(`a scope ${key} was added meanwhile`);
+        continue;
+      }
+      const found = stored.get(key);
+      const row =
+        found === undefined
+          ? undefined
+          : await this.deps.repositories.realmScopes.findByIdForUpdate(
+              this.realmId,
+              found.id,
+              this.tx
+            );
+      if (row === undefined) throw new PlanChangedError(`the scope ${key} is gone`);
+      const current = storedScopeOfRow(row);
+      if (whole[0]?.op === 'delete') {
+        if (row.system) {
+          throw new ImportApplyError(`The plan removes ${key}, a system scope, which stays`);
+        }
+        if (!isDeepStrictEqual(maskUrlCredentials(current), whole[0].before)) {
+          throw new PlanChangedError(`the scope ${key} changed`);
+        }
+        if (
+          !(await this.deps.repositories.realmScopes.delete(
+            this.realmId,
+            row.id,
+            row.version,
+            this.tx
+          ))
+        ) {
+          throw new PlanChangedError(`the scope ${key} changed`);
+        }
+        continue;
+      }
+      const next: Record<ScopeChangeMember, unknown> = {
+        text: current.text,
+        sensitive: current.sensitive,
+        clients: current.clients,
+      };
+      for (const change of changes) {
+        const member = SCOPE_CHANGE_MEMBERS.find((name) => name === change.path);
+        if (member === undefined) {
+          throw new ImportApplyError(
+            `The plan changes the scope ${key}'s ${change.path}, no scope field`
+          );
+        }
+        if (!isDeepStrictEqual(maskUrlCredentials(current[member]), change.before)) {
+          throw new PlanChangedError(`the scope ${key}'s ${member} changed`);
+        }
+        assertNoCredentials(change.after, `The change of the scope ${key}'s ${member}`);
+        next[member] = change.after;
+      }
+      if (
+        !isScopeText(next.text) ||
+        typeof next.sensitive !== 'boolean' ||
+        !isScopeClients(next.clients)
+      ) {
+        throw new ImportApplyError(`The plan gives the scope ${key} a value it cannot store`);
+      }
+      if (row.system && (next.sensitive || next.clients !== 'any_client')) {
+        throw new ImportApplyError(
+          `The plan changes the meaning of ${key}, a system scope, whose text alone changes`
+        );
+      }
+      const updated = await this.deps.repositories.realmScopes.update(
+        this.realmId,
+        row.id,
+        scopeColumnsOf({
+          scope: key,
+          text: next.text,
+          sensitive: next.sensitive,
+          clients: next.clients,
+        }),
+        row.version,
+        this.tx
+      );
+      if (updated === undefined) throw new PlanChangedError(`the scope ${key} changed`);
     }
   }
 
@@ -936,7 +1082,7 @@ class PlanApplication {
 
 /**
  * Apply `plan` in `tx`, as `actor`: the realm's policies, then its clients,
- * then its roles and its groups, each against the value the plan replaces,
+ * then its scope catalog, then its roles and its groups, each against the value the plan replaces,
  * and nothing when any of it no longer holds or fails.
  *
  * @throws PlanChangedError when the realm moved since the plan was made
@@ -951,6 +1097,7 @@ export async function applyPlan(
   const application = new PlanApplication(tx, plan, actor, dependencies);
   await application.policies();
   await application.clients();
+  await application.scopes();
   await application.roles();
   await application.groups();
   return { createdClientSecrets: application.secrets };

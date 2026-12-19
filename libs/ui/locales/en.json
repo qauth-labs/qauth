@@ -2035,6 +2035,10 @@
     "message": "Groups",
     "description": "A section of the admin console's navigation: the realm's flat groups (#683)."
   },
+  "admin.nav.scopes": {
+    "message": "Scopes",
+    "description": "A section of the admin console's navigation: the realm's scope catalog, the consent text of each scope and the clients it is open to (#702)."
+  },
   "admin.overview.realm-name": {
     "message": "Realm",
     "description": "A label on the start page, before the name of the realm the pages act on."
@@ -6486,6 +6490,330 @@
   "admin.localization.invalid": {
     "message": "An override cannot be saved yet: see the message under it.",
     "description": "Under the overrides setting when one of its overrides has a problem."
+  },
+  "admin.scopes.title": {
+    "message": "Scopes",
+    "description": "The title of the scope catalog page (#702)."
+  },
+  "admin.scopes.heading": {
+    "message": "Scopes",
+    "description": "The heading of the scope catalog page."
+  },
+  "admin.scopes.body": {
+    "message": "The scope catalog of {realm}: the consent text the consent step shows for each scope, whether it is sensitive, and the clients it is open to. The catalog narrows the scopes a client's own list holds; it never widens them.",
+    "description": "Under the heading of the scope catalog page. {realm} is the realm's name."
+  },
+  "admin.scopes.refused": {
+    "message": "Your role does not let you see this realm's scope catalog.",
+    "description": "Shown when the admin API refuses the scope catalog, or one scope, to the signed-in admin."
+  },
+  "admin.scopes.list": {
+    "message": "Scopes of this realm",
+    "description": "The heading of the list of the realm's scopes."
+  },
+  "admin.scopes.empty.page": {
+    "message": "This page lists no scope. Go back to the first page.",
+    "description": "Shown on a page of the scope catalog that lists none: a later page reached by an old link."
+  },
+  "admin.scopes.done.created": {
+    "message": "The scope was added to the catalog.",
+    "description": "Shown on a scope's page once the scope was created."
+  },
+  "admin.scopes.done.updated": {
+    "message": "The scope was changed.",
+    "description": "Shown on a scope's page once a change of it ran."
+  },
+  "admin.scopes.done.deleted": {
+    "message": "The scope was removed from the catalog.",
+    "description": "Shown on the scope catalog page once a scope was deleted."
+  },
+  "admin.scopes.create.open": {
+    "message": "New scope",
+    "description": "The button that opens the form of a new scope."
+  },
+  "admin.scopes.create.heading": {
+    "message": "New scope",
+    "description": "The heading of the form of a new scope."
+  },
+  "admin.scopes.create.review": {
+    "message": "Review the new scope",
+    "description": "The heading of the review of a new scope."
+  },
+  "admin.scopes.create.effect": {
+    "message": "From then on a client gets this scope only when its own scopes hold it and the scope is open to it. The consent step shows the scope's text in the person's language, or the English one.",
+    "description": "Above the diff of a new scope: what adding it to the catalog does."
+  },
+  "admin.scopes.back": {
+    "message": "Back to the scopes",
+    "description": "The link from a scope's page back to the scope catalog."
+  },
+  "admin.scopes.scope.title": {
+    "message": "Scope",
+    "description": "The title of a scope's page."
+  },
+  "admin.scopes.scope.body": {
+    "message": "A scope of {realm}'s catalog. Each change here needs an approval.",
+    "description": "Under the heading of a scope's page. {realm} is the realm's name."
+  },
+  "admin.scopes.scope.system-body": {
+    "message": "A system scope of {realm}: every catalog holds it, it keeps its meaning and it cannot be deleted. Only its consent text changes, with an approval.",
+    "description": "Under the heading of a system scope's page. {realm} is the realm's name."
+  },
+  "admin.scopes.not-found.heading": {
+    "message": "No such scope",
+    "description": "The heading of a scope's page when the realm's catalog holds no scope with its ID."
+  },
+  "admin.scopes.not-found.body": {
+    "message": "{realm} has no scope with this ID. It may have been deleted.",
+    "description": "Under admin.scopes.not-found.heading. {realm} is the realm's name."
+  },
+  "admin.scopes.details": {
+    "message": "Details",
+    "description": "The heading of a scope's facts on its page."
+  },
+  "admin.scopes.stale": {
+    "message": "The page holds no version of this scope, so it changes nothing. Load the page again.",
+    "description": "Shown on a scope's page when the admin API gave no version of the scope."
+  },
+  "admin.scopes.moved": {
+    "message": "The scope changed since this page loaded, so the change was not made. Load the page again to see the scope as it is now, then make the change again.",
+    "description": "Shown on a scope's page when the scope changed since the page read it."
+  },
+  "admin.scopes.update.heading": {
+    "message": "Change the scope",
+    "description": "The heading of the form that changes a scope's consent text, sensitive flag and clients."
+  },
+  "admin.scopes.update.system-heading": {
+    "message": "Change the consent text",
+    "description": "The heading of a system scope's form, which changes its consent text alone."
+  },
+  "admin.scopes.update.review": {
+    "message": "Review the change of the scope",
+    "description": "The heading of the review of a scope's change."
+  },
+  "admin.scopes.update.effect": {
+    "message": "The consent step shows the scope as saved from then on. Tokens issued before keep what they carry until they expire.",
+    "description": "Above the diff of a scope's change: what saving it does."
+  },
+  "admin.scopes.delete.heading": {
+    "message": "Remove the scope",
+    "description": "The heading of the section that deletes a scope."
+  },
+  "admin.scopes.delete.body": {
+    "message": "Removing the scope from the catalog stops it narrowing who gets it: every client whose own scopes hold it may get it again, and the consent step shows the scope's value in place of a text. It cannot be undone.",
+    "description": "What deleting a scope does: on its page, in its confirmation and above its diff."
+  },
+  "admin.scopes.delete.open": {
+    "message": "Remove scope",
+    "description": "The button that opens the confirmation of a scope's deletion."
+  },
+  "admin.scopes.delete.confirm-title": {
+    "message": "Remove the scope {scope}?",
+    "description": "The title of the confirmation of a scope's deletion. {scope} is the scope's value."
+  },
+  "admin.scopes.delete.confirm": {
+    "message": "Review the removal",
+    "description": "The button of the confirmation that opens the deletion's diff."
+  },
+  "admin.scopes.delete.review": {
+    "message": "Review the removal of the scope",
+    "description": "The heading of the review of a scope's deletion."
+  },
+  "admin.scopes.field.id": {
+    "message": "ID",
+    "description": "The label of a scope's ID."
+  },
+  "admin.scopes.field.scope": {
+    "message": "Scope",
+    "description": "The label of a scope's value, the string a client asks for."
+  },
+  "admin.scopes.field.kind": {
+    "message": "Kind",
+    "description": "The label of whether a scope is a system scope or one the realm added."
+  },
+  "admin.scopes.field.texts": {
+    "message": "Consent text",
+    "description": "The label of a scope's consent texts, one per language."
+  },
+  "admin.scopes.field.text-in": {
+    "message": "Consent text ({locale})",
+    "description": "The label of a scope's consent text in one language. {locale} is its BCP 47 tag, such as en."
+  },
+  "admin.scopes.field.sensitive": {
+    "message": "Sensitive",
+    "description": "The label of whether the realm flags a scope as sensitive."
+  },
+  "admin.scopes.field.clients": {
+    "message": "Open to",
+    "description": "The label of the clients a scope is open to."
+  },
+  "admin.scopes.field.created": {
+    "message": "Created",
+    "description": "The label of when a scope was created."
+  },
+  "admin.scopes.field.updated": {
+    "message": "Last changed",
+    "description": "The label of when a scope last changed."
+  },
+  "admin.scopes.kind.system": {
+    "message": "System scope",
+    "description": "The kind of one of QAuth's own scopes, which every catalog holds."
+  },
+  "admin.scopes.kind.added": {
+    "message": "Added to this realm",
+    "description": "The kind of a scope the realm's admins added."
+  },
+  "admin.scopes.sensitive.yes": {
+    "message": "Yes: the consent step marks it",
+    "description": "Shown for a scope the realm flags as sensitive."
+  },
+  "admin.scopes.sensitive.no": {
+    "message": "No",
+    "description": "Shown for a scope the realm does not flag as sensitive."
+  },
+  "admin.scopes.clients.any": {
+    "message": "Any client",
+    "description": "Shown for a scope open to every client of the realm whose own scopes hold it."
+  },
+  "admin.scopes.clients.any-option": {
+    "message": "Any client of the realm whose own scopes hold it",
+    "description": "The choice that opens a scope to every client of the realm."
+  },
+  "admin.scopes.clients.listed-option": {
+    "message": "Only the clients listed below",
+    "description": "The choice that opens a scope to the clients the picker lists alone."
+  },
+  "admin.scopes.scope-help": {
+    "message": "The value a client asks for, matched exactly: letters, digits and punctuation, up to 128, with no space, no asterisk and no curly brace, since a scope carries no parameter. It never changes once added. QAuth's own scopes are in every catalog already.",
+    "description": "The help of a new scope's value."
+  },
+  "admin.scopes.scope-invalid": {
+    "message": "Enter a scope of up to 128 letters, digits and punctuation, with no space, quotation mark, backslash, angle bracket, asterisk or curly brace, that is none of QAuth's own scopes (openid, profile, email, offline_access, agent: or qauth: ones).",
+    "description": "Shown under a new scope's value when the admin API would refuse it."
+  },
+  "admin.scopes.system-form": {
+    "message": "A system scope keeps its meaning: it is never sensitive and stays open to any client. Only its consent text changes.",
+    "description": "Above a system scope's form."
+  },
+  "admin.scopes.texts-help": {
+    "message": "The text the consent step shows for the scope, in the person's language, or in English when none matches. Up to {count} characters each, as plain text.",
+    "description": "The help of a scope's consent texts. {count} is the longest text."
+  },
+  "admin.scopes.texts-invalid": {
+    "message": "Give each language once, with a tag such as en or pt-BR, and a text of up to {count} characters with no angle bracket, no control character and no space at either end. English is always given.",
+    "description": "Shown when a scope's consent texts are not what the admin API takes. {count} is the longest text."
+  },
+  "admin.scopes.text.fallback": {
+    "message": "English (en)",
+    "description": "The label of a scope's English consent text, which every scope has."
+  },
+  "admin.scopes.text.locale": {
+    "message": "Language {count}",
+    "description": "The label of the tag of a further language of a scope's consent text. {count} is its number."
+  },
+  "admin.scopes.text.text": {
+    "message": "Text in language {count}",
+    "description": "The label of the consent text in a further language. {count} is its number."
+  },
+  "admin.scopes.text.remove": {
+    "message": "Remove",
+    "description": "The button that removes a further language's consent text from the form."
+  },
+  "admin.scopes.text.remove-label": {
+    "message": "Remove language {count}",
+    "description": "The accessible name of the button that removes a further language. {count} is its number."
+  },
+  "admin.scopes.text.add": {
+    "message": "Add a language",
+    "description": "The button that adds a further language's consent text to the form."
+  },
+  "admin.scopes.sensitive-help": {
+    "message": "The consent step marks a sensitive scope, so the person reads it before agreeing.",
+    "description": "The help of a scope's sensitive flag."
+  },
+  "admin.scopes.clients-help": {
+    "message": "A client gets the scope only when its own scopes hold it and the scope is open to it: the catalog narrows a client's list, never widens it.",
+    "description": "The help of the clients a scope is open to."
+  },
+  "admin.scopes.clients-invalid": {
+    "message": "List one client at least, and {count} at most, or open the scope to any client.",
+    "description": "Shown when a scope open to listed clients lists none, or too many. {count} is the most it lists."
+  },
+  "admin.scopes.picker.picked": {
+    "message": "Clients the scope is open to",
+    "description": "The accessible name of the list of the clients a scope is open to, in its form."
+  },
+  "admin.scopes.picker.none-picked": {
+    "message": "No client is listed yet.",
+    "description": "Shown in a scope's form when it lists no client yet."
+  },
+  "admin.scopes.picker.remove": {
+    "message": "Remove",
+    "description": "The button that takes a client out of a scope's list."
+  },
+  "admin.scopes.picker.remove-label": {
+    "message": "Remove {client}",
+    "description": "The accessible name of the button that takes a client out of a scope's list. {client} is its client_id."
+  },
+  "admin.scopes.picker.unreadable": {
+    "message": "The console could not read the realm's clients. Type a client_id below.",
+    "description": "Shown in place of the client search when the realm's clients could not be read."
+  },
+  "admin.scopes.picker.query": {
+    "message": "Find a client",
+    "description": "The label of the search of the realm's clients."
+  },
+  "admin.scopes.picker.help": {
+    "message": "By client_id or name, among the realm's clients.",
+    "description": "The help of the search of the realm's clients."
+  },
+  "admin.scopes.picker.help-more": {
+    "message": "By client_id or name, among the first {count} clients of the realm. Type the client_id of another below.",
+    "description": "The help of the search of the realm's clients when the realm holds more than the console read. {count} is how many it read."
+  },
+  "admin.scopes.picker.found": {
+    "message": "Clients found",
+    "description": "The accessible name of the list of the clients the search found."
+  },
+  "admin.scopes.picker.add": {
+    "message": "Add",
+    "description": "The button that adds a client the search found to a scope's list."
+  },
+  "admin.scopes.picker.add-label": {
+    "message": "Add {client}",
+    "description": "The accessible name of the button that adds a client. {client} is its client_id."
+  },
+  "admin.scopes.picker.no-match": {
+    "message": "No other client of the realm matches {phrase}.",
+    "description": "Shown when the search of the realm's clients finds none. {phrase} is what was searched for."
+  },
+  "admin.scopes.picker.all-picked": {
+    "message": "Every client the console read is listed already.",
+    "description": "Shown when the client search has nothing more to offer."
+  },
+  "admin.scopes.picker.more": {
+    "message": "More clients match: the first {count} are shown. Type more of the name or client_id.",
+    "description": "Shown under the client search when more clients match than it shows. {count} is how many it shows."
+  },
+  "admin.scopes.picker.typed": {
+    "message": "Client ID",
+    "description": "The label of the field that takes any client_id."
+  },
+  "admin.scopes.picker.typed-add": {
+    "message": "Add client",
+    "description": "The button that adds the client_id typed to a scope's list."
+  },
+  "admin.scopes.picker.typed-help": {
+    "message": "Any client_id, such as the https URL of a client registered from a Client ID Metadata Document, which the search does not find.",
+    "description": "The help of the field that takes any client_id."
+  },
+  "admin.scopes.picker.typed-invalid": {
+    "message": "Enter one line of up to 255 characters, while the scope lists fewer than {count} clients.",
+    "description": "Shown under the client_id field when what was typed cannot be listed. {count} is the most clients a scope lists."
+  },
+  "admin.scopes.picker.typed-picked": {
+    "message": "The scope lists this client already.",
+    "description": "Shown under the client_id field when the client is listed already."
   },
   "admin.user-profile.title": {
     "message": "User profile",

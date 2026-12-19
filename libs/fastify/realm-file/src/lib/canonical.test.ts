@@ -121,6 +121,25 @@ describe('canonicalRealmFile', () => {
     expect(staff?.roles).toEqual([{ role: 'editor', client_id: 'api' }, { role: 'viewer' }]);
   });
 
+  it("sorts the catalog's scopes by value, each one's texts by locale and its clients (#702)", () => {
+    const canonicalFile = canonicalRealmFile(
+      parseRealmFile({
+        realm: 'master',
+        scopes: [
+          {
+            scope: 'notes:write',
+            text: { en: 'Change notes', de: 'Notizen ändern' },
+            clients: ['web', 'api'],
+          },
+          { scope: 'email', text: { en: 'See your address' } },
+        ],
+      })
+    );
+    expect(canonicalFile.scopes?.map(({ scope }) => scope)).toEqual(['email', 'notes:write']);
+    expect(Object.keys(canonicalFile.scopes?.[1]?.text ?? {})).toEqual(['de', 'en']);
+    expect(canonicalFile.scopes?.[1]?.clients).toEqual(['api', 'web']);
+  });
+
   it("sorts a client's sets, each value once, nested ones included", () => {
     const web = canonicalRealmFile(file()).clients?.find(({ client_id }) => client_id === 'web');
     expect(web?.grant_types).toEqual(['authorization_code', 'refresh_token']);

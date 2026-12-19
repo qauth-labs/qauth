@@ -375,16 +375,16 @@ initial: idle
 states:
   idle:
     title: Wait for a request whose client authenticated, or a browser at the code-entry page
-    source: apps/auth-server/src/app/routes/oauth/device-authorization.ts:154
+    source: apps/auth-server/src/app/routes/oauth/device-authorization.ts:155
     on:
       START:
         target: checkingDeviceGrant
         say: 'POST /oauth/device_authorization, by a client that authenticated'
-        source: apps/auth-server/src/app/routes/oauth/device-authorization.ts:154
+        source: apps/auth-server/src/app/routes/oauth/device-authorization.ts:155
       POLL:
         target: checkingTokenGrant
         say: 'POST /oauth/token with the device_code grant, by a client that authenticated'
-        source: apps/auth-server/src/app/routes/oauth/token.ts:544
+        source: apps/auth-server/src/app/routes/oauth/token.ts:550
       OPEN:
         target: readingEntrySession
         effect: [fromPage]
@@ -399,27 +399,27 @@ states:
 
   checkingDeviceGrant:
     title: Refuse a client that does not hold the device grant
-    source: apps/auth-server/src/app/routes/oauth/device-authorization.ts:209
+    source: apps/auth-server/src/app/routes/oauth/device-authorization.ts:210
     always:
       - guard: grantMissing
         target: unauthorized_client.device_authorization
         say: "the client's grant_types do not list the device grant"
-        source: apps/auth-server/src/app/routes/oauth/device-authorization.ts:209
+        source: apps/auth-server/src/app/routes/oauth/device-authorization.ts:210
       - target: checkingScope
         say: 'the client holds the grant'
 
   checkingScope:
     title: Check the scope and the resources as the authorization endpoint does
-    source: apps/auth-server/src/app/routes/oauth/device-authorization.ts:219
+    source: apps/auth-server/src/app/routes/oauth/device-authorization.ts:220
     always:
       - guard: modeBeyond
         target: invalid_scope.agent_scope_mode
         say: "an agent mode beyond the client's"
-        source: apps/auth-server/src/app/routes/oauth/device-authorization.ts:219
+        source: apps/auth-server/src/app/routes/oauth/device-authorization.ts:220
       - guard: targetRefused
         target: invalid_target.resources
         say: 'a QAuth API audience the client does not list, or resources that take different algorithms'
-        source: apps/auth-server/src/app/routes/oauth/device-authorization.ts:233
+        source: apps/auth-server/src/app/routes/oauth/device-authorization.ts:234
       - target: storingCodes
         say: 'the scope and the resources may be granted'
 
@@ -429,7 +429,7 @@ states:
       A device code of 256 random bits and a user code of 8 characters of BCDFGHJKLMNPQRSTVWXZ, each stored only as its
       SHA-256, with the client, the scopes, the resources, the address, the user agent and the start time, to expire
       after DEVICE_CODE_LIFETIME seconds.
-    source: apps/auth-server/src/app/routes/oauth/device-authorization.ts:263
+    source: apps/auth-server/src/app/routes/oauth/device-authorization.ts:266
     invoke: { external: deviceAuthorizationStore }
     on:
       DONE:
@@ -443,18 +443,18 @@ states:
 
   checkingTokenGrant:
     title: Refuse a client that does not hold the device grant
-    source: apps/auth-server/src/app/routes/oauth/token.ts:1823
+    source: apps/auth-server/src/app/routes/oauth/token.ts:1830
     always:
       - guard: grantMissing
         target: unauthorized_client.token
         say: "the client's grant_types do not list the device grant"
-        source: apps/auth-server/src/app/routes/oauth/token.ts:1823
+        source: apps/auth-server/src/app/routes/oauth/token.ts:1830
       - target: readingCode
         say: 'the client holds the grant'
 
   readingCode:
     title: Read the device authorization the device code names, and its decision
-    source: apps/auth-server/src/app/routes/oauth/token.ts:1830
+    source: apps/auth-server/src/app/routes/oauth/token.ts:1837
     invoke: { external: deviceAuthorizationStore }
     on:
       DONE:
@@ -466,46 +466,46 @@ states:
 
   decidingCode:
     title: Answer by what the device authorization has come to
-    source: apps/auth-server/src/app/routes/oauth/token.ts:1836
+    source: apps/auth-server/src/app/routes/oauth/token.ts:1843
     always:
       - guard: unknownCode
         target: invalid_grant.unknown_code
         say: 'the code names no device authorization of the realm'
-        source: apps/auth-server/src/app/routes/oauth/token.ts:1830
+        source: apps/auth-server/src/app/routes/oauth/token.ts:1837
       - guard: otherClientCode
         target: invalid_grant.client_mismatch
         say: 'the device authorization was issued to another client'
-        source: apps/auth-server/src/app/routes/oauth/token.ts:1836
+        source: apps/auth-server/src/app/routes/oauth/token.ts:1843
       - guard: spentBefore
         target: invalid_grant.spent
         say: 'the device code was spent: it issued nothing, so there is nothing to revoke'
-        source: apps/auth-server/src/app/routes/oauth/token.ts:1846
+        source: apps/auth-server/src/app/routes/oauth/token.ts:1853
       - guard: redeemedBefore
         target: revokingFamily
         say: 'the device code was redeemed before: a replay'
-        source: apps/auth-server/src/app/routes/oauth/token.ts:1846
+        source: apps/auth-server/src/app/routes/oauth/token.ts:1853
       - guard: expiredCode
         target: expired_token.lifetime
         say: 'the codes expired, decided or not'
-        source: apps/auth-server/src/app/routes/oauth/token.ts:1853
+        source: apps/auth-server/src/app/routes/oauth/token.ts:1860
       - guard: undecided
         target: countingPoll
         say: 'the person has not decided'
-        source: apps/auth-server/src/app/routes/oauth/token.ts:1859
+        source: apps/auth-server/src/app/routes/oauth/token.ts:1866
       - guard: denied
         target: access_denied.user_denied
         say: 'the person denied the request'
-        source: apps/auth-server/src/app/routes/oauth/token.ts:1867
+        source: apps/auth-server/src/app/routes/oauth/token.ts:1874
       - target: checkingAccount
         say: 'the person approved the request'
-        source: apps/auth-server/src/app/routes/oauth/token.ts:1872
+        source: apps/auth-server/src/app/routes/oauth/token.ts:1879
 
   countingPoll:
     title: Hold the device to its polling interval
     description: >-
       A poll let through opens a window of the current interval (SET NX PX); one that finds the window open is a
       slow_down, which lengthens the interval by 5 seconds for this and every later poll.
-    source: apps/auth-server/src/app/routes/oauth/token.ts:1859
+    source: apps/auth-server/src/app/routes/oauth/token.ts:1866
     invoke: { external: deviceAuthorizationStore }
     on:
       DONE:
@@ -517,34 +517,34 @@ states:
 
   decidingPace:
     title: Tell the device to wait, or to slow down
-    source: apps/auth-server/src/app/routes/oauth/token.ts:1860
+    source: apps/auth-server/src/app/routes/oauth/token.ts:1867
     always:
       - guard: tooSoon
         target: slow_down.interval
         say: 'the device polled before its interval had passed'
-        source: apps/auth-server/src/app/routes/oauth/token.ts:1860
+        source: apps/auth-server/src/app/routes/oauth/token.ts:1867
       - target: authorization_pending.undecided
         say: 'the device waited its interval'
-        source: apps/auth-server/src/app/routes/oauth/token.ts:1865
+        source: apps/auth-server/src/app/routes/oauth/token.ts:1872
 
   checkingAccount:
     title: Refuse an approval whose account or client may no longer be issued tokens
-    source: apps/auth-server/src/app/routes/oauth/token.ts:1911
+    source: apps/auth-server/src/app/routes/oauth/token.ts:1918
     always:
       - guard: accountRefused
         target: burningCode
         say: 'the account is gone or disabled since, or the client suspended since'
-        source: apps/auth-server/src/app/routes/oauth/token.ts:1911
+        source: apps/auth-server/src/app/routes/oauth/token.ts:1918
       - guard: agentModeLowered
         target: spendingAgentCode
         say: "the client's agent mode no longer covers the scope"
-        source: apps/auth-server/src/app/routes/oauth/token.ts:1929
+        source: apps/auth-server/src/app/routes/oauth/token.ts:1936
       - target: redeemingCode
         say: 'the account and the client may be issued tokens'
 
   spendingAgentCode:
     title: Spend the device code of an agent whose mode was lowered
-    source: apps/auth-server/src/app/routes/oauth/token.ts:1890
+    source: apps/auth-server/src/app/routes/oauth/token.ts:1897
     invoke: { external: deviceAuthorizationStore }
     on:
       DONE:
@@ -556,7 +556,7 @@ states:
 
   burningCode:
     title: Spend the device code, so it issues nothing after the refusal
-    source: apps/auth-server/src/app/routes/oauth/token.ts:1890
+    source: apps/auth-server/src/app/routes/oauth/token.ts:1897
     invoke: { external: deviceAuthorizationStore }
     on:
       DONE:
@@ -571,7 +571,7 @@ states:
     description: >-
       The tokens are signed first. The redemption names the refresh family the tokens start, and is written with SET
       NX, so of two requests with the device code only one issues tokens.
-    source: apps/auth-server/src/app/routes/oauth/token.ts:2041
+    source: apps/auth-server/src/app/routes/oauth/token.ts:2049
     invoke: { external: deviceAuthorizationStore }
     on:
       DONE:
@@ -583,22 +583,22 @@ states:
 
   decidingRedemption:
     title: Issue the tokens, or treat the request as the replay it is
-    source: apps/auth-server/src/app/routes/oauth/token.ts:2041
+    source: apps/auth-server/src/app/routes/oauth/token.ts:2049
     always:
       - guard: lostToSpent
         target: invalid_grant.spent
         say: 'another request spent the code first'
-        source: apps/auth-server/src/app/routes/oauth/token.ts:2044
+        source: apps/auth-server/src/app/routes/oauth/token.ts:2052
       - guard: lostRace
         target: revokingFamily
         say: 'another request recorded the redemption first'
-        source: apps/auth-server/src/app/routes/oauth/token.ts:2044
+        source: apps/auth-server/src/app/routes/oauth/token.ts:2052
       - target: issuingTokens
         say: 'this request recorded it'
 
   issuingTokens:
     title: Store the refresh token, record the access token against the grant, and record token.issued
-    source: apps/auth-server/src/app/routes/oauth/token.ts:2050
+    source: apps/auth-server/src/app/routes/oauth/token.ts:2057
     invoke: { external: tokenStore }
     on:
       DONE:
@@ -611,7 +611,7 @@ states:
 
   readingReplayMark:
     title: Look for a replay that came while the tokens were issued
-    source: apps/auth-server/src/app/routes/oauth/token.ts:2102
+    source: apps/auth-server/src/app/routes/oauth/token.ts:2109
     invoke: { external: deviceAuthorizationStore }
     on:
       DONE:
@@ -623,12 +623,12 @@ states:
 
   decidingReplayMark:
     title: Answer with the tokens, unless a replay came meanwhile
-    source: apps/auth-server/src/app/routes/oauth/token.ts:2102
+    source: apps/auth-server/src/app/routes/oauth/token.ts:2109
     always:
       - guard: replayedDuringIssue
         target: revokingFamily
         say: 'a replay may have looked for these tokens before they were there: they are revoked here'
-        source: apps/auth-server/src/app/routes/oauth/token.ts:2102
+        source: apps/auth-server/src/app/routes/oauth/token.ts:2109
       - target: tokens_issued
         say: 'no replay came'
 
@@ -639,7 +639,7 @@ states:
       device_code_replay, token.request_failed and token.family_revoked are recorded in the same transaction, and the
       access tokens recorded for the device code or the family go on the denylist after the commit, best-effort: one
       whose recording or denylisting failed stays valid until it expires.
-    source: apps/auth-server/src/app/routes/oauth/token.ts:1774
+    source: apps/auth-server/src/app/routes/oauth/token.ts:1781
     invoke: { external: tokenStore }
     on:
       DONE:
@@ -716,32 +716,32 @@ states:
   readingSignedInSession:
     title: Read the session the sign-in opened
     description: The code entry starts for the account the sign-in signed in, under its session, read again.
-    source: apps/auth-server/src/app/helpers/device-entry.ts:854
+    source: apps/auth-server/src/app/helpers/device-entry.ts:866
     invoke: { external: sessionStore }
     on:
       DONE:
         - guard: sessionGone
           target: refused.session_gone
           say: 'the session ended already, or its account was disabled'
-          source: apps/auth-server/src/app/helpers/device-entry.ts:858
+          source: apps/auth-server/src/app/helpers/device-entry.ts:870
         - target: checkingBroughtCode
           say: 'the session is live'
-          source: apps/auth-server/src/app/helpers/device-entry.ts:860
+          source: apps/auth-server/src/app/helpers/device-entry.ts:872
       FAIL.server:
         target: server_error.session_store
         say: 'the session service fails'
 
   checkingBroughtCode:
     title: Enter the user code the page brought, if any
-    source: apps/auth-server/src/app/helpers/device-entry.ts:413
+    source: apps/auth-server/src/app/helpers/device-entry.ts:414
     always:
       - guard: noCodeBrought
         target: startingCodeStep
         say: 'no user code came: the device_code step asks for one'
-        source: apps/auth-server/src/app/helpers/device-entry.ts:428
+        source: apps/auth-server/src/app/helpers/device-entry.ts:429
       - target: checkingEntryLimits
         say: 'the user_code of verification_uri_complete came: it is entered as a typed one is'
-        source: apps/auth-server/src/app/helpers/device-entry.ts:414
+        source: apps/auth-server/src/app/helpers/device-entry.ts:415
 
   checkingEntryLimits:
     title: Count the entry, and refuse it past a code-entry limit, before the code is looked up
@@ -753,7 +753,7 @@ states:
       back to the window that took them, never to the next one. Past any limit every entry is refused until the
       window ends, a right code too: a hard stop. A refusal records authorization.failed with slow_down and
       user_code_entry_throttled.
-    source: apps/auth-server/src/app/helpers/device-entry.ts:328
+    source: apps/auth-server/src/app/helpers/device-entry.ts:329
     invoke: { external: deviceAuthorizationStore }
     on:
       DONE:
@@ -762,11 +762,11 @@ states:
           say: >-
             a limit is spent, and the code came with the page: the device_code step starts empty, and refuses every
             entry until the window ends
-          source: apps/auth-server/src/app/helpers/device-entry.ts:428
+          source: apps/auth-server/src/app/helpers/device-entry.ts:429
         - guard: limitSpent
           target: too_many_requests.code_entry
           say: 'a limit is spent, and the person typed the code'
-          source: apps/auth-server/src/app/helpers/device-entry.ts:537
+          source: apps/auth-server/src/app/helpers/device-entry.ts:538
         - target: lookingUpCode
           say: 'every count is under its limit'
       FAIL.server:
@@ -781,25 +781,25 @@ states:
       and the account; one that names a pending device authorization gives those counts back, and stays counted
       against itself only. A code that names nothing records authorization.failed with
       invalid_request and user_code_invalid.
-    source: apps/auth-server/src/app/helpers/device-entry.ts:338
+    source: apps/auth-server/src/app/helpers/device-entry.ts:339
     invoke: { external: deviceAuthorizationStore }
     on:
       DONE:
         - guard: 'codeNamesNothing and enteredAtPage'
           target: startingCodeStep
           say: 'the code from the page names nothing: the device_code step starts with invalid_user_code'
-          source: apps/auth-server/src/app/helpers/device-entry.ts:419
+          source: apps/auth-server/src/app/helpers/device-entry.ts:420
         - guard: codeNamesNothing
           target: askingCodeAgain
           say: 'the typed code names nothing'
-          source: apps/auth-server/src/app/helpers/device-entry.ts:541
+          source: apps/auth-server/src/app/helpers/device-entry.ts:542
         - guard: enteredAtPage
           target: checkingClient
           say: 'the code from the page names a pending device authorization'
-          source: apps/auth-server/src/app/helpers/device-entry.ts:416
+          source: apps/auth-server/src/app/helpers/device-entry.ts:417
         - target: finishingAnswer
           say: 'the typed code names a pending device authorization: the device_code interaction finishes'
-          source: apps/auth-server/src/app/helpers/device-entry.ts:543
+          source: apps/auth-server/src/app/helpers/device-entry.ts:544
       FAIL.server:
         target: server_error.code_lookup
         say: 'Redis fails'
@@ -839,7 +839,7 @@ states:
   showingCodeStep:
     title: Return the device_code step
     description: The step holds no personal data and no user code; it can be answered or cancelled.
-    source: apps/auth-server/src/app/helpers/device-entry.ts:192
+    source: apps/auth-server/src/app/helpers/device-entry.ts:193
     response:
       status: 200
       headers:
@@ -867,7 +867,7 @@ states:
     description: >-
       The interaction holds the step again with its error, the same for a code that is malformed, unknown, expired or
       used. A JSON answer gets { result: step, interaction } instead of the redirect.
-    source: apps/auth-server/src/app/helpers/device-entry.ts:541
+    source: apps/auth-server/src/app/helpers/device-entry.ts:542
     response:
       status: 303
       headers:
@@ -883,14 +883,14 @@ states:
     description: >-
       Read by the client's row id, and checked against the client_id the authorization holds. A refusal records
       authorization.failed with unauthorized_client and device_client_unusable, and decides nothing.
-    source: apps/auth-server/src/app/helpers/device-entry.ts:475
+    source: apps/auth-server/src/app/helpers/device-entry.ts:476
     invoke: { external: clientStore }
     on:
       DONE:
         - guard: clientUnusable
           target: refused.client_unusable
           say: 'the client is gone, disabled or suspended, lost the device grant, or its credentials were revoked since'
-          source: apps/auth-server/src/app/helpers/device-entry.ts:476
+          source: apps/auth-server/src/app/helpers/device-entry.ts:477
         - target: startingConfirmation
           say: 'the client may be approved'
       FAIL.server:
@@ -906,7 +906,7 @@ states:
       of the device's address, from the offline databases read once into memory, and the user agent the device
       declared. No request leaves the server for them; without a database the location or the network is absent, and
       the screen says it is unknown.
-    source: apps/auth-server/src/app/helpers/device-entry.ts:501
+    source: apps/auth-server/src/app/helpers/device-entry.ts:502
     invoke: { external: interactionStore }
     on:
       DONE:
@@ -939,7 +939,7 @@ states:
     description: >-
       The screen asks whether the device in front of the person shows this code, and warns that nobody else should
       have given them the code (RFC 8628 §5.4). The client display is the start's, as on the consent step.
-    source: apps/auth-server/src/app/helpers/device-entry.ts:202
+    source: apps/auth-server/src/app/helpers/device-entry.ts:203
     response:
       status: 200
       headers:
@@ -960,7 +960,7 @@ states:
         target: takingTurn
         effect: [moveOn, answerConfirm]
         say: 'the person confirms or denies: { decision: confirm | deny }, with the CSRF value of this view'
-        source: apps/auth-server/src/app/helpers/device-entry.ts:547
+        source: apps/auth-server/src/app/helpers/device-entry.ts:548
       CANCEL:
         target: takingCancel
         say: 'the person cancels'
@@ -970,7 +970,7 @@ states:
     description: >-
       Only to the browser whose flow cookie binds the interaction. Each member is absent when it is unknown: a
       private or unlisted address, no database, a value the database holds that the step's bounds refuse.
-    source: apps/auth-server/src/app/helpers/device-entry.ts:224
+    source: apps/auth-server/src/app/helpers/device-entry.ts:225
     response:
       status: 200
       headers:
@@ -1005,10 +1005,10 @@ states:
         - guard: atCodeStage
           target: checkingEntryLimits
           say: 'an answer to device_code: the typed code is entered'
-          source: apps/auth-server/src/app/helpers/device-entry.ts:536
+          source: apps/auth-server/src/app/helpers/device-entry.ts:537
         - target: finishingAnswer
           say: 'an answer to device_confirm or to the consent step: it finishes the interaction'
-          source: apps/auth-server/src/app/helpers/device-entry.ts:548
+          source: apps/auth-server/src/app/helpers/device-entry.ts:549
       FAIL.expired:
         target: interaction_expired.answered_late
         say: 'the interaction expired or was finished by another answer'
@@ -1029,7 +1029,7 @@ states:
         - guard: atCodeStage
           target: checkingClient
           say: 'the device_code interaction finished: the confirmation is next'
-          source: apps/auth-server/src/app/helpers/device-entry.ts:623
+          source: apps/auth-server/src/app/helpers/device-entry.ts:624
         - target: rereadingAuthorization
           say: 'a device_confirm or consent interaction finished'
           source: apps/auth-server/src/app/routes/interaction-api.ts:1314
@@ -1046,18 +1046,18 @@ states:
       Never by the user code: a code typed again could name another authorization. One that expired, or that another
       answer decided meanwhile, ends the entry as expired, and records authorization.failed with expired_token and
       device_authorization_ended.
-    source: apps/auth-server/src/app/helpers/device-entry.ts:657
+    source: apps/auth-server/src/app/helpers/device-entry.ts:658
     invoke: { external: deviceAuthorizationStore }
     on:
       DONE:
         - guard: noLongerPending
           target: expired.ended
           say: 'the device authorization expired, or is decided'
-          source: apps/auth-server/src/app/helpers/device-entry.ts:658
+          source: apps/auth-server/src/app/helpers/device-entry.ts:659
         - guard: denyVerdict
           target: writingDenial
           say: 'the person denied, at device_confirm or at the consent step'
-          source: apps/auth-server/src/app/helpers/device-entry.ts:684
+          source: apps/auth-server/src/app/helpers/device-entry.ts:685
         - target: checkingClientAtAnswer
           say: 'the person confirmed, or allowed'
       FAIL.server:
@@ -1071,32 +1071,32 @@ states:
       access_denied and device_authorization_denied; then the denial is published with SET NX and the user code
       index is deleted. A denial whose event is not written is not published: the claim is given back. The polling
       device gets access_denied at its next poll.
-    source: apps/auth-server/src/app/helpers/device-entry.ts:672
+    source: apps/auth-server/src/app/helpers/device-entry.ts:673
     invoke: { external: deviceAuthorizationStore }
     on:
       DONE:
         - guard: decidedFirst
           target: expired.decided_first
           say: 'another answer decided first, or the codes expired: this one changed nothing'
-          source: apps/auth-server/src/app/helpers/device-entry.ts:682
+          source: apps/auth-server/src/app/helpers/device-entry.ts:683
         - target: denied
           effect: [recordDenial]
           say: 'the denial is recorded'
-          source: apps/auth-server/src/app/helpers/device-entry.ts:682
+          source: apps/auth-server/src/app/helpers/device-entry.ts:683
       FAIL.server:
         target: server_error.decision_write
         say: 'Redis or the database fails'
 
   checkingClientAtAnswer:
     title: Refuse the answer when the client may no longer be approved
-    source: apps/auth-server/src/app/helpers/device-entry.ts:688
+    source: apps/auth-server/src/app/helpers/device-entry.ts:689
     invoke: { external: clientStore }
     on:
       DONE:
         - guard: clientUnusable
           target: refused.client_unusable
           say: 'the client was disabled, suspended or changed since the code was entered'
-          source: apps/auth-server/src/app/helpers/device-entry.ts:689
+          source: apps/auth-server/src/app/helpers/device-entry.ts:690
         - target: readingSessionAtAnswer
           say: 'the client may be approved'
       FAIL.server:
@@ -1108,7 +1108,7 @@ states:
     description: >-
       A session that ended or whose account was disabled since signs in again, and the code entry starts over after
       it, with the user code it found.
-    source: apps/auth-server/src/app/helpers/device-entry.ts:692
+    source: apps/auth-server/src/app/helpers/device-entry.ts:693
     invoke: { external: sessionStore }
     on:
       DONE:
@@ -1116,15 +1116,15 @@ states:
           target: startingSignIn
           effect: [carryCode]
           say: 'the session is gone: the sign-in again, carrying the user code'
-          source: apps/auth-server/src/app/helpers/device-entry.ts:693
+          source: apps/auth-server/src/app/helpers/device-entry.ts:694
         - guard: atConfirmStage
           target: checkingConsentStep
           effect: [confirm]
           say: 'the person confirmed the device: the consent step is next'
-          source: apps/auth-server/src/app/helpers/device-entry.ts:696
+          source: apps/auth-server/src/app/helpers/device-entry.ts:700
         - target: checkingConsentGuards
           say: 'the person allowed at the consent step'
-          source: apps/auth-server/src/app/helpers/device-entry.ts:726
+          source: apps/auth-server/src/app/helpers/device-entry.ts:736
       FAIL.server:
         target: server_error.session_store
         say: 'the session service fails'
@@ -1134,12 +1134,12 @@ states:
     description: >-
       Always (ADR-020 §3): whatever the client may skip elsewhere, a first-party or trusted client too, and whatever
       the account consented to before. The scopes and resources are the authorization's.
-    source: apps/auth-server/src/app/helpers/device-entry.ts:699
+    source: apps/auth-server/src/app/helpers/device-entry.ts:703
     always:
       - guard: consentUnshowable
         target: refused.consent_unshowable
         say: "the scopes or resources do not fit the step's bounds"
-        source: apps/auth-server/src/app/helpers/device-entry.ts:712
+        source: apps/auth-server/src/app/helpers/device-entry.ts:722
       - target: startingConsent
         say: 'the step can show them'
 
@@ -1148,7 +1148,7 @@ states:
     description: >-
       The consent step of the authorization request, with the client display and the account's identifier as personal
       data; the interaction holds the same device authorization and expires with it, or sooner.
-    source: apps/auth-server/src/app/helpers/device-entry.ts:713
+    source: apps/auth-server/src/app/helpers/device-entry.ts:723
     invoke: { external: interactionStore }
     on:
       DONE:
@@ -1162,7 +1162,7 @@ states:
   atConsentStep:
     title: Send the browser to the ceremony page of the consent step
     description: 'A form post gets this 303; a JSON answer gets { result: redirect, location }.'
-    source: apps/auth-server/src/app/helpers/device-entry.ts:721
+    source: apps/auth-server/src/app/helpers/device-entry.ts:731
     response:
       status: 303
       headers:
@@ -1178,7 +1178,7 @@ states:
   showingConsentStep:
     title: Return the consent step
     description: As the authorization request's consent step (flows/core/consent), for the device's client.
-    source: apps/auth-server/src/app/helpers/authorization-interaction.ts:333
+    source: apps/auth-server/src/app/helpers/authorization-interaction.ts:352
     response:
       status: 200
       headers:
@@ -1196,7 +1196,7 @@ states:
         target: takingTurn
         effect: [moveOn, answerConsent]
         say: 'the person allows or denies: { decision: allow | deny, remember }'
-        source: apps/auth-server/src/app/helpers/device-entry.ts:551
+        source: apps/auth-server/src/app/helpers/device-entry.ts:552
       CANCEL:
         target: takingCancel
         say: 'the person cancels'
@@ -1206,17 +1206,17 @@ states:
     description: >-
       The grant is the scope set the step showed, never a field of the answer. A refusal records authorization.failed
       with its error and reason; the step-up gate records step_up.required and signs in again, carrying the user code.
-    source: apps/auth-server/src/app/helpers/device-entry.ts:729
+    source: apps/auth-server/src/app/helpers/device-entry.ts:739
     always:
       - guard: consentRefused
         target: refused.consent_guards
         say: 'a guard refuses the grant'
-        source: apps/auth-server/src/app/helpers/device-entry.ts:730
+        source: apps/auth-server/src/app/helpers/device-entry.ts:740
       - guard: stepUpNeeded
         target: startingSignIn
         effect: [carryCode]
         say: 'the step-up gate asks for a fresh sign-in'
-        source: apps/auth-server/src/app/helpers/device-entry.ts:773
+        source: apps/auth-server/src/app/helpers/device-entry.ts:785
       - target: writingApproval
         say: 'every guard passes'
 
@@ -1229,18 +1229,18 @@ states:
       account, its sign-in time and methods, its session's end, whether the grant was remembered, whether the client
       is an agent) and the user code index is deleted. A transaction that fails publishes nothing and gives the
       claim back. The polling device gets its tokens at its next poll, with the consent they stand on stored.
-    source: apps/auth-server/src/app/helpers/device-entry.ts:783
+    source: apps/auth-server/src/app/helpers/device-entry.ts:795
     invoke: { external: deviceAuthorizationStore }
     on:
       DONE:
         - guard: decidedFirst
           target: expired.decided_first
           say: 'another answer decided first, or the codes expired: this one changed nothing'
-          source: apps/auth-server/src/app/helpers/device-entry.ts:835
+          source: apps/auth-server/src/app/helpers/device-entry.ts:847
         - target: approved
           effect: [recordApproval]
           say: 'the approval is recorded'
-          source: apps/auth-server/src/app/helpers/device-entry.ts:836
+          source: apps/auth-server/src/app/helpers/device-entry.ts:848
       FAIL.server:
         target: server_error.decision_write
         say: 'Redis or the database fails'
@@ -1257,7 +1257,7 @@ states:
       DONE:
         target: cancelled
         say: 'the interaction is cancelled'
-        source: apps/auth-server/src/app/helpers/device-entry.ts:873
+        source: apps/auth-server/src/app/helpers/device-entry.ts:885
       FAIL.expired:
         target: interaction_expired.cancelled_late
         say: 'the interaction expired or was finished first'
@@ -1273,12 +1273,12 @@ states:
       The page a code entry ends on when the realm names no error page. It says what its result names; a value that is
       no result reads as expired, the page that claims nothing was decided here, so a crafted URL can claim no
       decision. A realm that names its error page gets a 303 to it with the same result.
-    source: apps/auth-server/src/app/helpers/device-entry.ts:926
+    source: apps/auth-server/src/app/helpers/device-entry.ts:938
     always:
       - guard: errorPageNamed
         target: status.error_page
         say: "the realm names its ceremony app's error page"
-        source: apps/auth-server/src/app/helpers/device-entry.ts:938
+        source: apps/auth-server/src/app/helpers/device-entry.ts:950
       - guard: "result == 'approved'"
         target: status.approved
         say: 'result=approved'
@@ -1296,14 +1296,14 @@ states:
         say: 'result=refused'
       - target: status.not_a_result
         say: 'any other value, or none'
-        source: apps/auth-server/src/app/helpers/device-entry.ts:935
+        source: apps/auth-server/src/app/helpers/device-entry.ts:947
 
   # Exits
 
   codes_issued:
     type: final
     title: Answer the device authorization response
-    source: apps/auth-server/src/app/routes/oauth/device-authorization.ts:276
+    source: apps/auth-server/src/app/routes/oauth/device-authorization.ts:279
     response:
       status: 200
       headers:
@@ -1315,7 +1315,7 @@ states:
   tokens_issued:
     type: final
     title: Answer the tokens of the approval
-    source: apps/auth-server/src/app/routes/oauth/token.ts:2109
+    source: apps/auth-server/src/app/routes/oauth/token.ts:2116
     response:
       status: 200
       headers:
@@ -1327,7 +1327,7 @@ states:
   unauthorized_client.device_authorization:
     type: final
     title: Refuse a device authorization request of a client without the grant
-    source: apps/auth-server/src/app/routes/oauth/device-authorization.ts:209
+    source: apps/auth-server/src/app/routes/oauth/device-authorization.ts:210
     response:
       status: 400
       headers:
@@ -1340,7 +1340,7 @@ states:
   invalid_scope.agent_scope_mode:
     type: final
     title: Refuse an agent mode beyond the client's
-    source: apps/auth-server/src/app/routes/oauth/device-authorization.ts:219
+    source: apps/auth-server/src/app/routes/oauth/device-authorization.ts:220
     response:
       status: 400
       headers:
@@ -1353,7 +1353,7 @@ states:
   invalid_target.resources:
     type: final
     title: Refuse resources the client may not be issued a token for
-    source: apps/auth-server/src/app/routes/oauth/device-authorization.ts:233
+    source: apps/auth-server/src/app/routes/oauth/device-authorization.ts:234
     response:
       status: 400
       headers:
@@ -1366,7 +1366,7 @@ states:
   invalid_scope.agent_mode_lowered:
     type: final
     title: Refuse an approval the agent's lowered mode no longer covers
-    source: apps/auth-server/src/app/routes/oauth/token.ts:1929
+    source: apps/auth-server/src/app/routes/oauth/token.ts:1936
     response:
       status: 400
       headers:
@@ -1379,7 +1379,7 @@ states:
   invalid_grant.spent:
     type: final
     title: Refuse a device code that issued nothing, revoking nothing
-    source: apps/auth-server/src/app/routes/oauth/token.ts:1753
+    source: apps/auth-server/src/app/routes/oauth/token.ts:1760
     response:
       status: 400
       headers:
@@ -1392,7 +1392,7 @@ states:
   unauthorized_client.token:
     type: final
     title: Refuse a device access token request of a client without the grant
-    source: apps/auth-server/src/app/routes/oauth/token.ts:1823
+    source: apps/auth-server/src/app/routes/oauth/token.ts:1830
     response:
       status: 400
       headers:
@@ -1404,7 +1404,7 @@ states:
   invalid_grant.unknown_code:
     type: final
     title: Refuse a device code QAuth does not know
-    source: apps/auth-server/src/app/routes/oauth/token.ts:1833
+    source: apps/auth-server/src/app/routes/oauth/token.ts:1840
     response:
       status: 400
       headers:
@@ -1417,7 +1417,7 @@ states:
   invalid_grant.client_mismatch:
     type: final
     title: Refuse a device code issued to another client
-    source: apps/auth-server/src/app/routes/oauth/token.ts:1838
+    source: apps/auth-server/src/app/routes/oauth/token.ts:1845
     response:
       status: 400
       headers:
@@ -1430,7 +1430,7 @@ states:
   invalid_grant.account_refused:
     type: final
     title: Refuse an approval whose account or client may no longer be issued tokens
-    source: apps/auth-server/src/app/routes/oauth/token.ts:1907
+    source: apps/auth-server/src/app/routes/oauth/token.ts:1914
     response:
       status: 400
       headers:
@@ -1443,7 +1443,7 @@ states:
   invalid_grant.replay:
     type: final
     title: Refuse a device code redeemed before, having revoked what it issued
-    source: apps/auth-server/src/app/routes/oauth/token.ts:1802
+    source: apps/auth-server/src/app/routes/oauth/token.ts:1809
     response:
       status: 400
       headers:
@@ -1456,7 +1456,7 @@ states:
   expired_token.lifetime:
     type: final
     title: Tell the device its codes expired
-    source: apps/auth-server/src/app/routes/oauth/token.ts:1853
+    source: apps/auth-server/src/app/routes/oauth/token.ts:1860
     response:
       status: 400
       headers:
@@ -1469,7 +1469,7 @@ states:
   access_denied.user_denied:
     type: final
     title: Tell the device the person denied the request
-    source: apps/auth-server/src/app/routes/oauth/token.ts:1867
+    source: apps/auth-server/src/app/routes/oauth/token.ts:1874
     response:
       status: 400
       headers:
@@ -1482,7 +1482,7 @@ states:
   slow_down.interval:
     type: final
     title: Tell the device to poll 5 seconds more slowly
-    source: apps/auth-server/src/app/routes/oauth/token.ts:1860
+    source: apps/auth-server/src/app/routes/oauth/token.ts:1867
     response:
       status: 400
       headers:
@@ -1495,7 +1495,7 @@ states:
   authorization_pending.undecided:
     type: final
     title: Tell the device the person has not decided
-    source: apps/auth-server/src/app/routes/oauth/token.ts:1865
+    source: apps/auth-server/src/app/routes/oauth/token.ts:1872
     response:
       status: 400
       headers:
@@ -1591,7 +1591,7 @@ states:
     title: Send the browser to the page that says the device signs in
     description: >-
       A form post gets this 303; a JSON answer gets { result: redirect, location }, as for every ending of the entry.
-    source: apps/auth-server/src/app/helpers/device-entry.ts:836
+    source: apps/auth-server/src/app/helpers/device-entry.ts:848
     response:
       status: 303
       headers:
@@ -1602,7 +1602,7 @@ states:
   denied:
     type: final
     title: Send the browser to the page that says the request is denied
-    source: apps/auth-server/src/app/helpers/device-entry.ts:682
+    source: apps/auth-server/src/app/helpers/device-entry.ts:683
     response:
       status: 303
       headers:
@@ -1613,7 +1613,7 @@ states:
   cancelled:
     type: final
     title: Send the browser to the page that says nothing was decided
-    source: apps/auth-server/src/app/helpers/device-entry.ts:873
+    source: apps/auth-server/src/app/helpers/device-entry.ts:885
     response:
       status: 303
       headers:
@@ -1626,7 +1626,7 @@ states:
     title: Send the browser to the page that says the code can no longer be used, as the authorization ended
     description: >-
       The device authorization expired, or another answer decided it, before this answer was acted on.
-    source: apps/auth-server/src/app/helpers/device-entry.ts:648
+    source: apps/auth-server/src/app/helpers/device-entry.ts:649
     response:
       status: 303
       headers:
@@ -1637,7 +1637,7 @@ states:
   expired.decided_first:
     type: final
     title: Send the browser to the page that says the code can no longer be used, as another decision came first
-    source: apps/auth-server/src/app/helpers/device-entry.ts:835
+    source: apps/auth-server/src/app/helpers/device-entry.ts:847
     response:
       status: 303
       headers:
@@ -1650,7 +1650,7 @@ states:
     title: Send the browser to the page that says the request cannot be approved, as its client may not be
     description: >-
       Nothing is decided: the device keeps polling until the codes expire, and is refused at the token endpoint if the client is still unusable then.
-    source: apps/auth-server/src/app/helpers/device-entry.ts:483
+    source: apps/auth-server/src/app/helpers/device-entry.ts:484
     response:
       status: 303
       headers:
@@ -1661,7 +1661,7 @@ states:
   refused.consent_unshowable:
     type: final
     title: Send the browser to the page that says the request cannot be approved, as its consent cannot be shown
-    source: apps/auth-server/src/app/helpers/device-entry.ts:712
+    source: apps/auth-server/src/app/helpers/device-entry.ts:722
     response:
       status: 303
       headers:
@@ -1672,7 +1672,7 @@ states:
   refused.consent_guards:
     type: final
     title: Send the browser to the page that says the request cannot be approved, as a consent guard refuses it
-    source: apps/auth-server/src/app/helpers/device-entry.ts:652
+    source: apps/auth-server/src/app/helpers/device-entry.ts:653
     response:
       status: 303
       headers:
@@ -1683,7 +1683,7 @@ states:
   refused.session_gone:
     type: final
     title: Send the browser to the page that says the request cannot be approved, as the sign-in's session is gone
-    source: apps/auth-server/src/app/helpers/device-entry.ts:858
+    source: apps/auth-server/src/app/helpers/device-entry.ts:870
     response:
       status: 303
       headers:
@@ -1697,7 +1697,7 @@ states:
     description: >-
       The turn is given back, and the step stays. A form post gets 303 to the ceremony page instead, whose next step
       read says the entry is throttled, with retryAfter.
-    source: apps/auth-server/src/app/helpers/device-entry.ts:539
+    source: apps/auth-server/src/app/helpers/device-entry.ts:540
     response:
       status: 429
       headers:
@@ -1759,7 +1759,7 @@ states:
   status.approved:
     type: final
     title: Say that the device signs in
-    source: apps/auth-server/src/app/helpers/device-entry.ts:941
+    source: apps/auth-server/src/app/helpers/device-entry.ts:953
     response:
       status: 200
       headers:
@@ -1826,7 +1826,7 @@ states:
   status.error_page:
     type: final
     title: Send the status page's browser to the realm's error page
-    source: apps/auth-server/src/app/helpers/device-entry.ts:939
+    source: apps/auth-server/src/app/helpers/device-entry.ts:951
     response:
       status: 303
       headers:
@@ -1966,20 +1966,20 @@ assertions:
   - id: no-tokens-without-an-approval
     never: 'issued and (undecided or denied or expiredCode)'
     say: 'A device code issues tokens only for an approval collected before the codes expired'
-    source: apps/auth-server/src/app/routes/oauth/token.ts:1853
+    source: apps/auth-server/src/app/routes/oauth/token.ts:1860
   - id: no-tokens-without-the-grant
     never: 'issued and grantMissing'
     say: 'A client that does not hold the device grant is never issued tokens by it'
-    source: apps/auth-server/src/app/routes/oauth/token.ts:1823
+    source: apps/auth-server/src/app/routes/oauth/token.ts:1830
   - id: a-replay-is-not-answered-with-tokens
     never: 'issued and redeemedBefore'
     say: 'A device code redeemed before never issues tokens again'
-    source: apps/auth-server/src/app/routes/oauth/token.ts:1846
+    source: apps/auth-server/src/app/routes/oauth/token.ts:1853
   - id: no-approval-without-confirmation
     never: "recorded == 'approved' and not confirmed"
     say: 'The code entry records an approval only after the person confirmed the device at device_confirm'
-    source: apps/auth-server/src/app/helpers/device-entry.ts:696
+    source: apps/auth-server/src/app/helpers/device-entry.ts:700
   - id: no-approval-without-consent
     never: "recorded == 'approved' and not consentShown"
     say: 'The code entry records an approval only after the consent step was shown, whatever the client'
-    source: apps/auth-server/src/app/helpers/device-entry.ts:699
+    source: apps/auth-server/src/app/helpers/device-entry.ts:703

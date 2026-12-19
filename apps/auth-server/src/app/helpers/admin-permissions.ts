@@ -432,6 +432,20 @@ export const ADMIN_PERMISSIONS: readonly AdminPermission[] = Object.freeze([
       'Register, change and delete a resource server of a realm: its scopes, their consent texts and who may ask for them decide what a token for it asserts (#1087).',
   }),
   definePermission({
+    id: 'scopes.read',
+    class: 'read',
+    resource: 'scopes',
+    description:
+      "List and read the scopes of a realm's catalog, with their consent texts, whether each is sensitive and the clients it is open to, and preview a change of one (#702).",
+  }),
+  definePermission({
+    id: 'scopes.security',
+    class: 'security',
+    resource: 'scopes',
+    description:
+      "Add, change and remove a scope of a realm's catalog: its consent texts, its sensitive flag and the clients it is open to decide what a token asserts and what a user consents to (#702).",
+  }),
+  definePermission({
     id: 'roles.read',
     class: 'read',
     resource: 'roles',

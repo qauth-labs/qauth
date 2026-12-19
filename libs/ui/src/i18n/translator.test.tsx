@@ -220,6 +220,8 @@ describe('the test locale', () => {
       requirement: 'R',
       editor: 'E',
       field: 'F',
+      // #702: the scope catalog screens.
+      locale: 'L',
     };
     // The text a reader sees, character references read as one character.
     const shownText = (translator: Translator, key: MessageKey) =>

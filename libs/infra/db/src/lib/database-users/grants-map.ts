@@ -214,6 +214,11 @@ export const TABLE_GRANTS: TableGrants = Object.freeze({
   // The published keys: every role verifies with them; only the signer
   // publishes. A key's deletion removes its row through the foreign key.
   realm_public_keys: { web: S, api: S, admin: S, signer: SIU, delivery: S },
+  // Each realm's scope catalog (#702): read by every path that grants a
+  // user's or a client's scopes, by discovery and by the consent step (`web`
+  // and `api`), written by the admin API. A realm's system scopes are seeded
+  // by the trigger `realms_seed_system_scopes`, as the table's owner.
+  realm_scopes: { web: S, api: S, admin: SIUD },
   // The realms' secret policy values, as ciphertext (#529): the signer seeds
   // them, admin writes them, `api`'s mail sender reads them.
   realm_secrets: { api: S, admin: SIU, signer: SIU },

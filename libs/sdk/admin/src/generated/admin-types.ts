@@ -221,6 +221,29 @@ export interface AdminResourceServerPatchInput {
 /** No body, or an empty object. */
 export type AdminResourceServerDeleteRequestInput = Record<string, never> | null;
 
+export interface AdminScopeCreateRequestInput {
+  scope: string;
+  text: {
+    [key: string]: string;
+  };
+  /** Whether the realm flags the scope as sensitive: the consent step marks it. Left out, false. */
+  sensitive?: boolean;
+  clients: 'any_client' | string[];
+}
+
+export interface AdminScopePatchInput {
+  scope?: string | null;
+  text?: {
+    [key: string]: string;
+  } | null;
+  /** Whether the realm flags the scope as sensitive: the consent step marks it. Left out, false. */
+  sensitive?: boolean | null;
+  clients?: 'any_client' | string[] | null;
+}
+
+/** No body, or an empty object. */
+export type AdminScopeDeleteRequestInput = Record<string, never> | null;
+
 export interface AdminUserCreateRequestInput {
   firstName?: string;
   lastName?: string;
@@ -963,6 +986,34 @@ export interface AdminChangePreview {
   changes: AdminChange[];
 }
 
+export interface AdminResourceServerScope {
+  /** The scope value a client asks for. */
+  scope: string;
+  /** The consent text the consent step shows for the scope, by BCP 47 locale; en is always among them, and shown when no other locale matches. */
+  text: {
+    [key: string]: string;
+  };
+  /** Whether the realm flags the scope as sensitive: the consent step marks it. */
+  sensitive: boolean;
+}
+
+export interface AdminResourceServer {
+  /** The id the admin API names the resource server by. */
+  id: string;
+  /** The resource indicator (RFC 8707): an absolute URI, matched exactly against the resource of an authorization request. It never changes: a new indicator is a new resource server. */
+  resource: string;
+  /** The scopes the resource defines. Each is granted only when the authorization request names this resource, to a client the resource is open to, and with the user’s consent. */
+  scopes: AdminResourceServerScope[];
+  /** Who may ask for the scopes: any_client, every client of the realm (CIMD and dynamically registered ones included), or the client_ids listed. */
+  clients: 'any_client' | string[];
+  /** The algorithm the resource’s access tokens are signed with in place of the realm’s own: RS256, with the realm’s active RS256 token_signing key, for a resource server that verifies RSA signatures only; or ML-DSA-44, ML-DSA-65 or ML-DSA-87, a plain ML-DSA JWS (RFC 9964) with no classical signature, with the realm’s active ml_dsa_token_signing key of the set, for a resource server that verifies ML-DSA. null: the realm’s own algorithm, that of its classical key (EdDSA, or ES384 on a realm whose key is P-384). A token request that names this resource beside an audience of another algorithm is refused (invalid_target), and one for it while the realm holds no active key of the algorithm fails (server_error): no token of another algorithm is issued in its place. */
+  accessTokenSigningAlg: 'RS256' | 'ML-DSA-44' | 'ML-DSA-65' | 'ML-DSA-87' | null;
+  /** Raised by one with every change: the resource server’s ETag. */
+  version: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
 export interface AdminImportChange {
   /** The section of the realm file: policies, clients, roles or groups. */
   section: string;
@@ -1063,34 +1114,6 @@ export interface AdminImportPlan {
   }>;
 }
 
-export interface AdminResourceServerScope {
-  /** The scope value a client asks for. */
-  scope: string;
-  /** The consent text the consent step shows for the scope, by BCP 47 locale; en is always among them, and shown when no other locale matches. */
-  text: {
-    [key: string]: string;
-  };
-  /** Whether the realm flags the scope as sensitive: the consent step marks it. */
-  sensitive: boolean;
-}
-
-export interface AdminResourceServer {
-  /** The id the admin API names the resource server by. */
-  id: string;
-  /** The resource indicator (RFC 8707): an absolute URI, matched exactly against the resource of an authorization request. It never changes: a new indicator is a new resource server. */
-  resource: string;
-  /** The scopes the resource defines. Each is granted only when the authorization request names this resource, to a client the resource is open to, and with the user’s consent. */
-  scopes: AdminResourceServerScope[];
-  /** Who may ask for the scopes: any_client, every client of the realm (CIMD and dynamically registered ones included), or the client_ids listed. */
-  clients: 'any_client' | string[];
-  /** The algorithm the resource’s access tokens are signed with in place of the realm’s own: RS256, with the realm’s active RS256 token_signing key, for a resource server that verifies RSA signatures only; or ML-DSA-44, ML-DSA-65 or ML-DSA-87, a plain ML-DSA JWS (RFC 9964) with no classical signature, with the realm’s active ml_dsa_token_signing key of the set, for a resource server that verifies ML-DSA. null: the realm’s own algorithm, that of its classical key (EdDSA, or ES384 on a realm whose key is P-384). A token request that names this resource beside an audience of another algorithm is refused (invalid_target), and one for it while the realm holds no active key of the algorithm fails (server_error): no token of another algorithm is issued in its place. */
-  accessTokenSigningAlg: 'RS256' | 'ML-DSA-44' | 'ML-DSA-65' | 'ML-DSA-87' | null;
-  /** Raised by one with every change: the resource server’s ETag. */
-  version: number;
-  createdAt: string;
-  updatedAt: string;
-}
-
 export interface AdminRealmRole {
   /** The id the admin API names the role by. */
   id: string;
@@ -1163,6 +1186,27 @@ export interface AdminAccountAccess {
   }>;
   /** Every role the account holds, directly or through a group, once each: realm roles first, then client roles by client_id, each by name. What a mapper (#703) builds its claims from. */
   roles: AdminHeldRole[];
+}
+
+export interface AdminScope {
+  /** The id the admin API names the scope by. */
+  id: string;
+  /** The scope value a client asks for, matched exactly: there are no parameterized scopes. It never changes: another value is another scope. */
+  scope: string;
+  /** The consent text the consent step shows for the scope, by BCP 47 locale; en is always among them, and shown when no other locale matches. */
+  text: {
+    [key: string]: string;
+  };
+  /** Whether the realm flags the scope as sensitive: the consent step marks it. A system scope never is. */
+  sensitive: boolean;
+  /** The clients the scope is open to: any_client, every client of the realm, or the client_ids listed. A client gets the scope only when its own scopes list holds it too: the catalog narrows a client’s list, never widens it. A system scope is open to any_client. */
+  clients: 'any_client' | string[];
+  /** Whether it is one of QAuth’s own scopes (openid, profile, email, offline_access, agent:readonly, agent:admin, agent:exec): every catalog holds them, none can be deleted, and only their consent text changes. */
+  system: boolean;
+  /** Raised by one with every change: the scope’s ETag. */
+  version: number;
+  createdAt: string;
+  updatedAt: string;
 }
 
 export interface AdminUserCredential {
@@ -2438,6 +2482,11 @@ export interface AdminAccountRoleResult {
   held: boolean;
   /** Whether the call changed it: false when the account already held it (assign) or did not (remove). */
   changed: boolean;
+}
+
+export interface AdminScopePage {
+  items: AdminScope[];
+  nextCursor: string | null;
 }
 
 /** One deployment switch, read-only. */

@@ -25,6 +25,7 @@ import {
   scopesOnlyAResourceGrants,
 } from './protected-resources';
 import type { RealmRow } from './request-realm';
+import { scopeCatalogOf, withCatalogCeiling } from './scope-catalog';
 
 /**
  * THE AUTHORIZATION REQUEST OF THE AUTHORIZATION CHALLENGE ENDPOINT (#665;
@@ -305,7 +306,12 @@ export async function checkChallengeRequest(
       return refuse('invalid_target', AUDIENCE_ALGORITHM_CONFLICT_REASON);
     }
   }
-  const scopes = grantRequestedScopes(frozen.scope, client, resources, registered);
+  // The realm's scope catalog (#702) narrows the client's own list.
+  const ceiling =
+    requested.length > 0
+      ? withCatalogCeiling(client, await scopeCatalogOf(fastify, realm.id))
+      : client;
+  const scopes = grantRequestedScopes(frozen.scope, ceiling, resources, registered);
   if (unlistedReservedAudiences(client, resources).length > 0) {
     return refuse('invalid_target', 'reserved_audience_not_listed');
   }
@@ -316,7 +322,7 @@ export async function checkChallengeRequest(
       : administrativeConsentFor(
           fields,
           scopes,
-          scopesOnlyAResourceGrants(scopes, client, registered)
+          scopesOnlyAResourceGrants(scopes, ceiling, registered)
         );
   if (administrativeConsent === null) return { kind: 'redirect', reason: 'consent_required' };
 

@@ -246,16 +246,19 @@ describe('the export of a realm as a realm file (#530, real containers)', () => 
     const parsed = safeParseRealmFile(JSON.parse(first.body));
     expect(parsed.success, JSON.stringify(parsed)).toBe(true);
     const file = first.json<ExportedFile>();
-    // The realm holds no role or group (#1324): both sections are written, empty.
+    // The realm holds no role or group (#1324): both sections are written,
+    // empty. Its scope catalog holds only the system scopes at their shipped
+    // text, which the export leaves out (#702): written, empty too.
     expect(Object.keys(file)).toEqual([
       'format',
       'realm',
       'policies',
       'clients',
+      'scopes',
       'roles',
       'groups',
     ]);
-    expect(file).toMatchObject({ roles: [], groups: [] });
+    expect(file).toMatchObject({ scopes: [], roles: [], groups: [] });
     expect(file).toMatchObject({ format: 'urn:qauth:realm-file:v1-rc.0', realm: 'alpha' });
     expect(file.clients.map((entry) => entry['client_id'])).toEqual(['portal', 'reports']);
     expect(file.clients[0]).toMatchObject({

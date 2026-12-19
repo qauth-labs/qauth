@@ -51,6 +51,7 @@ import { realmRoutes } from './realms/routes';
 import { resourceServerRoutes } from './resource-servers/routes';
 import { groupRoutes } from './roles-groups/groups-routes';
 import { roleRoutes } from './roles-groups/roles-routes';
+import { scopeRoutes } from './scopes/routes';
 import { secretRoutes } from './secrets/routes';
 import { serverInfoRoutes } from './server-info/routes';
 import { userRoutes } from './users/routes';
@@ -106,6 +107,7 @@ export const ADMIN_ROUTE_MODULES: readonly FastifyPluginAsync[] = Object.freeze(
   userRoutes,
   clientRoutes,
   resourceServerRoutes,
+  scopeRoutes,
   roleRoutes,
   groupRoutes,
   importRoutes,

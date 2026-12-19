@@ -21,7 +21,7 @@ import { STEPS } from './steps';
  */
 
 /** The date the page's prose was last checked; change it with the prose. */
-export const INTERACTION_PAGE_LAST_VERIFIED = '2026-12-13';
+export const INTERACTION_PAGE_LAST_VERIFIED = '2026-12-19';
 
 /** The shared test vectors of the built-in proof of work, by their path in the repository. */
 export const PROOF_OF_WORK_VECTORS_PATH = 'test-vectors/interaction/proof-of-work.json';

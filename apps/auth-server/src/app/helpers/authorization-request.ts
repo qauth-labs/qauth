@@ -56,6 +56,7 @@ import {
 } from './protected-resources';
 import { realmIssuer } from './realm-url';
 import { type RealmRow, requestRealm } from './request-realm';
+import { scopeCatalogOf, withCatalogCeiling } from './scope-catalog';
 import { evaluateStepUp, parsePromptMode, stepUpErrorForPromptNone } from './step-up';
 import { emitUserEvent, type UserEventOptions } from './user-events';
 
@@ -513,8 +514,12 @@ export async function decideAuthorization(
   // resource defines (#1087) is granted only for that resource, to a client
   // the resource is open to, whatever the client's own list holds; asked for
   // without it, or with another, it is dropped too.
+  //
+  // The realm's scope catalog (#702) narrows the client's own list: a scope
+  // of the catalog not open to the client is dropped, whatever its list holds.
   const registered = await registeredResourcesOf(fastify, realm.id);
-  const scopes = grantRequestedScopes(query.scope, client, resources, registered);
+  const ceiling = withCatalogCeiling(client, await scopeCatalogOf(fastify, realm.id));
+  const scopes = grantRequestedScopes(query.scope, ceiling, resources, registered);
 
   // RFC 8707 §2 (#509): a QAuth API audience (`urn:qauth:aud:`) is issued
   // only to a client whose `audience` lists it, so a request naming one the
@@ -553,7 +558,7 @@ export async function decideAuthorization(
   // A scope the client gets through a registered resource alone (#1087) is
   // one no operator vouched for this client having: only the user's own
   // consent covers it, never the administrative one.
-  const userConsentOnly = scopesOnlyAResourceGrants(scopes, client, registered);
+  const userConsentOnly = scopesOnlyAResourceGrants(scopes, ceiling, registered);
   const administrativeConsent = administrativeConsentFor(client, scopes, userConsentOnly);
 
   // Show the consent screen unless a previous grant already covers the

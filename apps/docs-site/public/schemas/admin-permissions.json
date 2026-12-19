@@ -31,6 +31,8 @@
     "clients.security",
     "resourceServers.read",
     "resourceServers.security",
+    "scopes.read",
+    "scopes.security",
     "roles.read",
     "roles.write",
     "roles.security",
@@ -401,6 +403,34 @@
       }
     },
     "resourceServers.security": {
+      "type": "object",
+      "required": [
+        "class"
+      ],
+      "properties": {
+        "class": {
+          "type": "string",
+          "enum": [
+            "security"
+          ]
+        }
+      }
+    },
+    "scopes.read": {
+      "type": "object",
+      "required": [
+        "class"
+      ],
+      "properties": {
+        "class": {
+          "type": "string",
+          "enum": [
+            "read"
+          ]
+        }
+      }
+    },
+    "scopes.security": {
       "type": "object",
       "required": [
         "class"

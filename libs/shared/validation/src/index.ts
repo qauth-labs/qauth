@@ -36,6 +36,8 @@ export type * from './lib/reserved-scopes';
 export * from './lib/reserved-scopes';
 export type * from './lib/roles-and-groups';
 export * from './lib/roles-and-groups';
+export type * from './lib/scope-catalog';
+export * from './lib/scope-catalog';
 export type * from './lib/security-effects';
 export * from './lib/security-effects';
 export type * from './lib/url';

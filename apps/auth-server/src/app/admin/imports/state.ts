@@ -4,8 +4,10 @@ import {
   realmFileClientSchema,
   type RealmFileGroup,
   type RealmFileRole,
+  type RealmFileScope,
   roleKeyOf,
 } from '@qauth-labs/realm-file';
+import { ANY_CLIENT, SYSTEM_SCOPES } from '@qauth-labs/shared-validation';
 import type { FastifyInstance } from 'fastify';
 
 import {
@@ -20,8 +22,9 @@ import type { ImportState } from './section';
 /**
  * THE REALM AS AN IMPORT READS IT (issue #518): the stored policies, which
  * secret policy fields are set, every client of the realm, split into those
- * a realm file describes and those it may not name, and its roles and groups
- * (#1324), never who holds or belongs to one. Read in the admin
+ * a realm file describes and those it may not name, its scope catalog
+ * (#702), and its roles and groups (#1324), never who holds or belongs to
+ * one. Read in the admin
  * handler's transaction when there is one, at its READ COMMITTED level: each
  * read sees what was committed when it ran, so a write that commits between
  * two of them can show in one and not the other. The apply (#531) reads it
@@ -219,6 +222,53 @@ async function rolesAndGroups(
   };
 }
 
+/** A stored catalog scope as the repository answers it. */
+type ScopeRow = Awaited<
+  ReturnType<FastifyInstance['repositories']['realmScopes']['listByRealm']>
+>[number];
+
+/**
+ * A stored catalog scope as a realm file lists it (#702): its value, its
+ * texts by locale, its sensitive flag and the clients it is open to.
+ */
+export function realmFileScopeOf(
+  row: Pick<ScopeRow, 'scope' | 'text' | 'sensitive' | 'anyClient' | 'clientIds'>
+): RealmFileScope {
+  return {
+    scope: row.scope,
+    text: Object.fromEntries(
+      Object.keys(row.text)
+        .sort(byCodeUnit)
+        .map((locale) => [locale, row.text[locale]])
+    ),
+    sensitive: row.sensitive,
+    clients: row.anyClient ? ANY_CLIENT : [...row.clientIds].sort(byCodeUnit),
+  };
+}
+
+/**
+ * The realm's scope catalog as a realm file lists it, read in `tx`: each
+ * stored scope, and a system scope the realm has no row of at the text QAuth
+ * ships, by value. Never a `qauth:` scope, which the table refuses.
+ */
+async function scopeCatalog(
+  server: ImportStateServer,
+  realmId: string,
+  tx: ImportReadTransaction
+): Promise<RealmFileScope[]> {
+  const rows = await server.repositories.realmScopes.listByRealm(realmId, tx);
+  const stored = new Set(rows.map((row) => row.scope));
+  return [
+    ...rows.map(realmFileScopeOf),
+    ...SYSTEM_SCOPES.filter((entry) => !stored.has(entry.scope)).map((entry): RealmFileScope => ({
+      scope: entry.scope,
+      text: { ...entry.text },
+      sensitive: false,
+      clients: ANY_CLIENT,
+    })),
+  ].sort((a, b) => byCodeUnit(a.scope, b.scope));
+}
+
 /** How many clients one page reads. */
 const PAGE_SIZE = 200;
 
@@ -324,6 +374,8 @@ export async function readImportState(
   // refuses a file with either section, so it reads neither.
   const { roles, groups } =
     only === undefined ? await rolesAndGroups(server, realm.id, tx) : { roles: [], groups: [] };
+  // Nor the scope catalog (#702), which it applies neither.
+  const scopes = only === undefined ? await scopeCatalog(server, realm.id, tx) : [];
   const serviceAccountClients = new Set(accounts.map((account) => account.clientId));
   const clients: RealmFileClient[] = [];
   const unmanagedClients = new Map<string, string>();
@@ -351,6 +403,7 @@ export async function readImportState(
       }
       return undefined;
     },
+    scopes,
     roles,
     groups,
   };

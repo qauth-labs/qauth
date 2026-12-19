@@ -210,6 +210,22 @@
       "retiredIn": null
     },
     {
+      "id": "scopes.read",
+      "class": "read",
+      "resource": "scopes",
+      "description": "List and read the scopes of a realm's catalog, with their consent texts, whether each is sensitive and the clients it is open to, and preview a change of one (#702).",
+      "operatorRealmOnly": false,
+      "retiredIn": null
+    },
+    {
+      "id": "scopes.security",
+      "class": "security",
+      "resource": "scopes",
+      "description": "Add, change and remove a scope of a realm's catalog: its consent texts, its sensitive flag and the clients it is open to decide what a token asserts and what a user consents to (#702).",
+      "operatorRealmOnly": false,
+      "retiredIn": null
+    },
+    {
       "id": "roles.read",
       "class": "read",
       "resource": "roles",
@@ -316,6 +332,7 @@
         "serviceAccounts.read",
         "clients.read",
         "resourceServers.read",
+        "scopes.read",
         "roles.read",
         "groups.read",
         "webhooks.read",
@@ -347,6 +364,7 @@
         "clients.read",
         "clients.write",
         "resourceServers.read",
+        "scopes.read",
         "roles.read",
         "roles.write",
         "groups.read",
@@ -390,6 +408,8 @@
         "clients.security",
         "resourceServers.read",
         "resourceServers.security",
+        "scopes.read",
+        "scopes.security",
         "roles.read",
         "roles.write",
         "roles.security",
