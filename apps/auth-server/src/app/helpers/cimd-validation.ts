@@ -55,27 +55,32 @@ export interface CimdValidation {
  * document. Authorization's own document cache is neither read nor written,
  * so a validation shows the document as it is now and never changes what
  * authorization serves.
+ *
+ * `tx` is the transaction the realm's registered resources are read in: an
+ * admin handler's, whose repositories refuse a read outside it.
  */
 export async function validateCimdUrl(
   fastify: FastifyInstance,
   realm: RealmRow,
-  url: string
+  url: string,
+  tx?: Parameters<typeof isReservedCimdClientId>[3]
 ): Promise<CimdValidation> {
-  const findings = (await ruleFindings(fastify, realm, url)).map(toCimdFinding);
+  const findings = (await ruleFindings(fastify, realm, url, tx)).map(toCimdFinding);
   return { verdict: cimdVerdict(findings), findings };
 }
 
 async function ruleFindings(
   fastify: FastifyInstance,
   realm: RealmRow,
-  url: string
+  url: string,
+  tx: Parameters<typeof isReservedCimdClientId>[3]
 ): Promise<CimdRuleFinding[]> {
   const urlFindings = cimdUrlFindings(url);
   if (urlFindings.length > 0) return urlFindings;
 
   const policy = cimdPolicyOf(fastify, realm);
   if (!policy.enabled) return [cimdDisabledFinding()];
-  if (await isReservedCimdClientId(fastify, realm, url)) return [cimdReservedClientIdFinding()];
+  if (await isReservedCimdClientId(fastify, realm, url, tx)) return [cimdReservedClientIdFinding()];
   const policyFindings = cimdTrustPolicyFindings(new URL(url).hostname, policy);
   if (policyFindings.length > 0) return policyFindings;
 

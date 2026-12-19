@@ -1,16 +1,14 @@
 import { TooManyRequestsError } from '@qauth-labs/shared-errors';
-import {
-  CIMD_CLIENT_ID_MAX_LENGTH,
-  CIMD_FINDING_CODES,
-  type CimdFindingCode,
-} from '@qauth-labs/shared-validation';
 import type { FastifyInstance } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
-import { z } from 'zod';
 
 import { env } from '../../../config/env';
 import { familyTokenSecurity } from '../../api-conventions/family-documents';
 import { validateCimdUrl } from '../../helpers/cimd-validation';
+import {
+  cimdValidationSchema,
+  validateCimdRequestSchema,
+} from '../../helpers/cimd-validation-schemas';
 import { requireDeveloperId } from '../../helpers/developer-clients';
 import { familyOperation } from '../../helpers/family-token';
 import { realmRateLimitKey } from '../../helpers/realm-rate-limit';
@@ -36,50 +34,6 @@ import { requestRealm } from '../../helpers/request-realm';
  */
 
 const TAGS = ['Developer API'];
-
-/**
- * The URL to validate. Bounded at twice the longest `client_id` QAuth takes,
- * so a URL a little too long still gets its finding (`url_too_long`).
- */
-const validateCimdRequestSchema = z.strictObject({
-  url: z
-    .string()
-    .min(1)
-    .max(CIMD_CLIENT_ID_MAX_LENGTH * 2)
-    .describe(
-      'The URL of the Client ID Metadata Document, as a client would send it as `client_id`.'
-    ),
-});
-
-const cimdFindingSchema = z.object({
-  code: z
-    .enum(CIMD_FINDING_CODES as unknown as [CimdFindingCode, ...CimdFindingCode[]])
-    .describe('What was found, as a stable name.'),
-  severity: z
-    .enum(['error', 'warning', 'info'])
-    .describe(
-      '`error`: authorization refuses the client, or cannot read its document now. `warning`: the client resolves, but QAuth ignores something the document asks for. `info`: QAuth ignores something by design.'
-    ),
-  field: z
-    .string()
-    .nullable()
-    .describe(
-      'The member the finding is about, such as `redirect_uris[1]`; `url` for the URL; `null` for the document or the fetch as a whole.'
-    ),
-  message: z.string().describe('What QAuth found. It quotes nothing of the document.'),
-  hint: z.string().describe('How to fix it.'),
-});
-
-const cimdValidationSchema = z.object({
-  verdict: z
-    .enum(['accepted', 'refused', 'unavailable'])
-    .describe(
-      'What authorization would make of the URL now: `accepted`, the client resolves; `refused`, it answers `invalid_client`; `unavailable`, it cannot read the document now and answers `503`.'
-    ),
-  findings: z
-    .array(cimdFindingSchema)
-    .describe('Every finding, in the order authorization checks them.'),
-});
 
 /** The bucket key of each developer's validations, set once the token is checked. */
 const developerBuckets = new WeakMap<object, string>();

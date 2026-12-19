@@ -237,6 +237,21 @@ of the logout tokens it is sent (#1241): `RS256`, `ES384`, `EdDSA`,
 else 422 at `/idTokenSignedResponseAlg`; `null` takes the realm's own. See
 [Keys for plain ML-DSA tokens](/operate/keys/#keys-for-plain-ml-dsa-tokens).
 
+### Validating a client metadata document
+
+| Operation                                            | `operationId`   | What it does                                                   |
+| ---------------------------------------------------- | --------------- | -------------------------------------------------------------- |
+| `POST /admin/v1-rc.0/realms/{realmId}/cimd/validate` | `cimd.validate` | Say what the realm would make of a client's metadata document. |
+
+It takes `{ "url": "…" }`, the URL an MCP client would send as its `client_id`, and
+answers what the developer API's `developer.cimd.validate` answers: the verdict
+authorization would reach (`accepted`, `refused`, or `unavailable` while the document
+cannot be read) and every finding, each with its code, severity, member and fix. It
+applies the realm's CIMD policy, fetches the document through the egress client only
+if the URL and the policy take it, never from an address that is not public, and
+answers no part of the document. Nothing is stored. It needs `clients.read`, and
+`qauth cimd validate` calls it in remote mode.
+
 ## Resource servers
 
 | Operation                                                                          | `operationId`             | What it does                                           |

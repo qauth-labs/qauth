@@ -1333,6 +1333,85 @@ export interface AdminOperations {
     };
     security: true;
   };
+  /** Validate a client metadata document */
+  'cimd.validate': {
+    request: {
+      path: { realmId: string };
+      body: {
+        /** The URL of the Client ID Metadata Document, as a client would send it as `client_id`. */
+        url: string;
+      };
+    };
+    data: {
+      /** What authorization would make of the URL now: `accepted`, the client resolves; `refused`, it answers `invalid_client`; `unavailable`, it cannot read the document now and answers `503`. */
+      verdict: 'accepted' | 'refused' | 'unavailable';
+      /** Every finding, in the order authorization checks them. */
+      findings: Array<{
+        /** What was found, as a stable name. */
+        code:
+          | 'url_too_long'
+          | 'url_characters'
+          | 'url_unparseable'
+          | 'url_not_https'
+          | 'url_not_normal_form'
+          | 'url_userinfo'
+          | 'url_no_path'
+          | 'url_fragment'
+          | 'cimd_disabled'
+          | 'client_id_reserved'
+          | 'host_denied'
+          | 'host_not_trusted'
+          | 'fetch_address_not_public'
+          | 'fetch_redirect'
+          | 'fetch_refused'
+          | 'fetch_timeout'
+          | 'fetch_network'
+          | 'fetch_busy'
+          | 'document_too_large'
+          | 'http_status'
+          | 'http_unavailable'
+          | 'document_not_json'
+          | 'document_not_object'
+          | 'required_field_missing'
+          | 'field_invalid'
+          | 'field_ignored'
+          | 'jwks_key_refused'
+          | 'client_id_mismatch'
+          | 'redirect_uri_line_break'
+          | 'redirect_uri_characters'
+          | 'redirect_uri_unparseable'
+          | 'redirect_uri_fragment'
+          | 'redirect_uri_target'
+          | 'redirect_uri_http_not_loopback'
+          | 'redirect_uri_scheme'
+          | 'redirect_uri_response_parameter'
+          | 'post_logout_redirect_uris_ignored'
+          | 'backchannel_logout_uri_ignored'
+          | 'grant_types_unsupported'
+          | 'grant_type_ignored'
+          | 'response_types_unsupported'
+          | 'response_type_ignored'
+          | 'jwks_and_jwks_uri'
+          | 'auth_method_not_listed'
+          | 'private_key_jwt_without_keys'
+          | 'auth_method_unsupported'
+          | 'auth_method_ignored'
+          | 'jwks_ignored'
+          | 'token_exchange_ignored'
+          | 'token_exchange_only'
+          | 'scope_ignored';
+        /** `error`: authorization refuses the client, or cannot read its document now. `warning`: the client resolves, but QAuth ignores something the document asks for. `info`: QAuth ignores something by design. */
+        severity: 'error' | 'warning' | 'info';
+        /** The member the finding is about, such as `redirect_uris[1]`; `url` for the URL; `null` for the document or the fetch as a whole. */
+        field: string | null;
+        /** What QAuth found. It quotes nothing of the document. */
+        message: string;
+        /** How to fix it. */
+        hint: string;
+      }>;
+    };
+    security: false;
+  };
   /** List the resource servers of a realm */
   'resourceServers.list': {
     request: { path: { realmId: string }; query?: { limit?: number; cursor?: string } };
@@ -3208,6 +3287,22 @@ export const OPERATIONS = {
     success: [200],
     empty: [],
   },
+  'cimd.validate': {
+    method: 'POST',
+    path: '/admin/v1-rc.0/realms/{realmId}/cimd/validate',
+    pathParameters: ['realmId'],
+    pathPatterns: {
+      realmId:
+        '^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$',
+    },
+    query: [],
+    headers: [],
+    bodyMediaType: 'application/json',
+    security: false,
+    deprecated: false,
+    success: [200],
+    empty: [],
+  },
   'resourceServers.list': {
     method: 'GET',
     path: '/admin/v1-rc.0/realms/{realmId}/resource-servers',
@@ -4980,6 +5075,13 @@ export function operationFunctions(call: OperationCaller) {
           init?: SecurityCallInit
         ) => call('clients.sessions.revokeAll', request, init),
       },
+    },
+    cimd: {
+      /**
+       * Validate a client metadata document: `cimd.validate`.
+       */
+      validate: (request: AdminOperations['cimd.validate']['request'], init?: CallInit) =>
+        call('cimd.validate', request, init),
     },
     resourceServers: {
       /**
