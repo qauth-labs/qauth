@@ -334,7 +334,7 @@ describe('what an approver is shown of a scope operation (#702)', () => {
       clients: ['notes-app', 'cli'],
     });
     expect(shown.title).toBe('Add a scope to the catalog');
-    expect(shown.fields.slice(1)).toEqual([
+    expect(shown.fields?.slice(1)).toEqual([
       { label: 'scope, sensitive', value: 'notes:delete' },
       { label: 'consent text (en)', value: 'notes:delete — Delete your notes' },
       { label: 'consent text (de)', value: 'notes:delete — Deine Notizen löschen' },
@@ -368,14 +368,14 @@ describe('what an approver is shown of a scope operation (#702)', () => {
       { label: 'client added', value: 'cli' },
     ]);
     expect(
-      render(SCOPE_OPERATION_IDS.update, { clients: 'any_client' }, state).fields.slice(1)
+      render(SCOPE_OPERATION_IDS.update, { clients: 'any_client' }, state).fields?.slice(1)
     ).toEqual([{ label: 'open to', before: 'only the clients listed', value: ANY_CLIENT_LINE }]);
     expect(
       render(
         SCOPE_OPERATION_IDS.update,
         { clients: ['cli'] },
         scope({ anyClient: true, clientIds: [] })
-      ).fields.slice(1)
+      ).fields?.slice(1)
     ).toEqual([
       { label: 'open to', before: ANY_CLIENT_LINE, value: 'only the clients listed below' },
       { label: 'open to client', value: 'cli' },
@@ -383,7 +383,7 @@ describe('what an approver is shown of a scope operation (#702)', () => {
   });
 
   it('shows a deletion as the scope stood, and refuses an update or a deletion without it', () => {
-    expect(render(SCOPE_OPERATION_IDS.delete, null, scope()).fields.slice(0, 2)).toEqual([
+    expect(render(SCOPE_OPERATION_IDS.delete, null, scope()).fields?.slice(0, 2)).toEqual([
       { label: 'scope', value: 'notes:read' },
       { label: 'open to', value: 'notes-app https://agent.example.com/client.json' },
     ]);
