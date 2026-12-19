@@ -207,6 +207,10 @@ file's `$id` is its URL. The envelope's own schema accepts an event of any type.
 
 ## Event types
 
+Each type opens with its title, the few words the admin console's event viewers show beside
+the raw type, then says when QAuth emits it. The admin API lists every type with its title
+(`eventTypes.list`).
+
 | Type                                                                                                                | Category | Severity | Since   |
 | ------------------------------------------------------------------------------------------------------------------- | -------- | -------- | ------- |
 | [`urn:qauth:event:user.signed_in:v1-rc.0`](#usersigned_in-v1-rc0)                                                   | user     | info     | v0.2.0  |
@@ -300,7 +304,7 @@ file's `$id` is its URL. The envelope's own schema accepts an event of any type.
 
 ### user.signed_in v1-rc.0
 
-A person signed in: the credential checked out and QAuth started a browser session or issued tokens.
+**Signed in.** A person signed in: the credential checked out and QAuth started a browser session or issued tokens.
 
 - Identifier: `urn:qauth:event:user.signed_in:v1-rc.0`
 - Category: `user` · Severity: `info` · Since: v0.2.0
@@ -314,7 +318,7 @@ A person signed in: the credential checked out and QAuth started a browser sessi
 
 ### user.sign_in_failed v1-rc.0
 
-A sign-in was refused: an unknown identifier, a wrong credential, a locked or disabled account.
+**Sign-in refused.** A sign-in was refused: an unknown identifier, a wrong credential, a locked or disabled account.
 
 - Identifier: `urn:qauth:event:user.sign_in_failed:v1-rc.0`
 - Category: `user` · Severity: `warning` · Since: v0.2.0
@@ -330,7 +334,7 @@ A sign-in was refused: an unknown identifier, a wrong credential, a locked or di
 
 ### user.sign_in_step_passed v1-rc.0
 
-The sign-in engine accepted an answer to one step of a sign-in: the identifier, a solved bot challenge, or a factor that proved who the person is. A refused answer is user.sign_in_failed; the session or the tokens the sign-in leads to are user.signed_in.
+**Sign-in step passed.** The sign-in engine accepted an answer to one step of a sign-in: the identifier, a solved bot challenge, or a factor that proved who the person is. A refused answer is user.sign_in_failed; the session or the tokens the sign-in leads to are user.signed_in.
 
 - Identifier: `urn:qauth:event:user.sign_in_step_passed:v1-rc.0`
 - Category: `user` · Severity: `info` · Since: v0.2.0
@@ -344,7 +348,7 @@ The sign-in engine accepted an answer to one step of a sign-in: the identifier, 
 
 ### user.password_breach_check_failed v1-rc.0
 
-QAuth could not check a password against the realm's breach list (the local list was not loaded, or the range lookup failed or was refused) and took it as not listed: a failed check never blocks a sign-in, a password update or a registration. The subject is the account whose password it was, when one exists.
+**Password breach check failed.** QAuth could not check a password against the realm's breach list (the local list was not loaded, or the range lookup failed or was refused) and took it as not listed: a failed check never blocks a sign-in, a password update or a registration. The subject is the account whose password it was, when one exists.
 
 - Identifier: `urn:qauth:event:user.password_breach_check_failed:v1-rc.0`
 - Category: `user` · Severity: `warning` · Since: v0.2.0
@@ -358,7 +362,7 @@ QAuth could not check a password against the realm's breach list (the local list
 
 ### user.signed_out v1-rc.0
 
-A person signed out, and QAuth ended their browser sessions: the one session the relying party named at the end-session endpoint (OpenID Connect RP-Initiated Logout 1.0), one session the person ended on the hosted account page or through the account API, or every session of the user at `POST /auth/logout` or at "sign out everywhere" on the hosted account page or the account API. A "sign out everywhere" that kept the session the person was using records one event per session it ended.
+**Signed out.** A person signed out, and QAuth ended their browser sessions: the one session the relying party named at the end-session endpoint (OpenID Connect RP-Initiated Logout 1.0), one session the person ended on the hosted account page or through the account API, or every session of the user at `POST /auth/logout` or at "sign out everywhere" on the hosted account page or the account API. A "sign out everywhere" that kept the session the person was using records one event per session it ended.
 
 - Identifier: `urn:qauth:event:user.signed_out:v1-rc.0`
 - Category: `user` · Severity: `info` · Since: v0.2.0
@@ -372,7 +376,7 @@ A person signed out, and QAuth ended their browser sessions: the one session the
 
 ### user.client_session_ended v1-rc.0
 
-A browser session ended that had served a client with a registered `backchannel_logout_uri`, and QAuth queued that client a logout token (OpenID Connect Back-Channel Logout 1.0). One event per client and session, written in the transaction that ended the session, whatever ended it: a sign-out, an admin, a reset, a retired key, the browser limit, a disabled or deleted account or the session lapsing. Also written when an admin (reason `admin`) or the client's own developer (reason `client_owner`) ended only this client's part of the session (#625): the session stays live for the other clients it served. `client` is the client to notify.
+**Session end sent to a client.** A browser session ended that had served a client with a registered `backchannel_logout_uri`, and QAuth queued that client a logout token (OpenID Connect Back-Channel Logout 1.0). One event per client and session, written in the transaction that ended the session, whatever ended it: a sign-out, an admin, a reset, a retired key, the browser limit, a disabled or deleted account or the session lapsing. Also written when an admin (reason `admin`) or the client's own developer (reason `client_owner`) ended only this client's part of the session (#625): the session stays live for the other clients it served. `client` is the client to notify.
 
 - Identifier: `urn:qauth:event:user.client_session_ended:v1-rc.0`
 - Category: `user` · Severity: `info` · Since: v0.2.0
@@ -387,7 +391,7 @@ A browser session ended that had served a client with a registered `backchannel_
 
 ### user.sign_out_failed v1-rc.0
 
-A sign-out request was refused or could not complete.
+**Sign-out refused.** A sign-out request was refused or could not complete.
 
 - Identifier: `urn:qauth:event:user.sign_out_failed:v1-rc.0`
 - Category: `user` · Severity: `warning` · Since: v0.2.0
@@ -400,7 +404,7 @@ A sign-out request was refused or could not complete.
 
 ### user.registered v1-rc.0
 
-A person created an account.
+**Account registered.** A person created an account.
 
 - Identifier: `urn:qauth:event:user.registered:v1-rc.0`
 - Category: `user` · Severity: `info` · Since: v0.2.0
@@ -413,7 +417,7 @@ A person created an account.
 
 ### user.registration_failed v1-rc.0
 
-An account could not be created, for example because the address is in use.
+**Registration refused.** An account could not be created, for example because the address is in use.
 
 - Identifier: `urn:qauth:event:user.registration_failed:v1-rc.0`
 - Category: `user` · Severity: `warning` · Since: v0.2.0
@@ -427,7 +431,7 @@ An account could not be created, for example because the address is in use.
 
 ### user.password_reset v1-rc.0
 
-A person reset their account's password: an emailed code proved the mailbox, every other authenticator the account holds proved it too, and a new password replaced the old one. Every refresh token and browser session the account held ends with it, and so does every sign-in in progress for it.
+**Password reset.** A person reset their account's password: an emailed code proved the mailbox, every other authenticator the account holds proved it too, and a new password replaced the old one. Every refresh token and browser session the account held ends with it, and so does every sign-in in progress for it.
 
 - Identifier: `urn:qauth:event:user.password_reset:v1-rc.0`
 - Category: `user` · Severity: `info` · Since: v0.2.0
@@ -439,7 +443,7 @@ A person reset their account's password: an emailed code proved the mailbox, eve
 
 ### user.recovery_code_used v1-rc.0
 
-A person used one of their recovery codes in place of a second factor on the hosted pages: after the password to sign in, or after the code mailed to their address to reset the password. A code works once; it adds no `amr` value to the sign-in, and the person is told by email.
+**Recovery code used.** A person used one of their recovery codes in place of a second factor on the hosted pages: after the password to sign in, or after the code mailed to their address to reset the password. A code works once; it adds no `amr` value to the sign-in, and the person is told by email.
 
 - Identifier: `urn:qauth:event:user.recovery_code_used:v1-rc.0`
 - Category: `user` · Severity: `warning` · Since: v0.2.0
@@ -453,7 +457,7 @@ A person used one of their recovery codes in place of a second factor on the hos
 
 ### user.recovery_codes_failed v1-rc.0
 
-Wrong recovery codes reached 100 in a row for an account, each after a first proof: the right password at sign-in, or the code mailed to the account’s address in a password reset. Someone who holds one of those is guessing its codes. Every further try waits up to 15 minutes; the person is told by email and the operator alerted. Recorded at most once a day per account.
+**Too many wrong recovery codes.** Wrong recovery codes reached 100 in a row for an account, each after a first proof: the right password at sign-in, or the code mailed to the account’s address in a password reset. Someone who holds one of those is guessing its codes. Every further try waits up to 15 minutes; the person is told by email and the operator alerted. Recorded at most once a day per account.
 
 - Identifier: `urn:qauth:event:user.recovery_codes_failed:v1-rc.0`
 - Category: `user` · Severity: `critical` · Since: v0.2.0
@@ -465,7 +469,7 @@ Wrong recovery codes reached 100 in a row for an account, each after a first pro
 
 ### user.disabled v1-rc.0
 
-An operator or an admin disabled an account: it can no longer sign in or obtain tokens, and every browser session and token issued to it before now stays refused, also after it is enabled again. The operator tool and the admin API (`users.disable`) also end, in the same transaction, the browser sessions, refresh tokens and unredeemed authorization codes the account holds, and record a `user.session_revoked` for each session they ended.
+**Account disabled.** An operator or an admin disabled an account: it can no longer sign in or obtain tokens, and every browser session and token issued to it before now stays refused, also after it is enabled again. The operator tool and the admin API (`users.disable`) also end, in the same transaction, the browser sessions, refresh tokens and unredeemed authorization codes the account holds, and record a `user.session_revoked` for each session they ended.
 
 - Identifier: `urn:qauth:event:user.disabled:v1-rc.0`
 - Category: `admin` · Severity: `warning` · Since: v0.2.0
@@ -477,7 +481,7 @@ An operator or an admin disabled an account: it can no longer sign in or obtain 
 
 ### user.enabled v1-rc.0
 
-An operator or an admin enabled a disabled account again. The person signs in again: what was issued before the account was disabled stays refused.
+**Account enabled.** An operator or an admin enabled a disabled account again. The person signs in again: what was issued before the account was disabled stays refused.
 
 - Identifier: `urn:qauth:event:user.enabled:v1-rc.0`
 - Category: `admin` · Severity: `info` · Since: v0.2.0
@@ -489,7 +493,7 @@ An operator or an admin enabled a disabled account again. The person signs in ag
 
 ### user.session_revoked v1-rc.0
 
-An operator's or an admin's action on an account ended one of its sessions, not the person's own sign-out: the operator tool disabled the account, an admin deleted it, or an admin removed credentials of an admin's account, and ended each session it held, a sign-up's or a reset's logout-only session included; or an admin ended one session of the account, or signed it out everywhere. One event per session ended, in the transaction that ended it.
+**Session ended by an administrator.** An operator's or an admin's action on an account ended one of its sessions, not the person's own sign-out: the operator tool disabled the account, an admin deleted it, or an admin removed credentials of an admin's account, and ended each session it held, a sign-up's or a reset's logout-only session included; or an admin ended one session of the account, or signed it out everywhere. One event per session ended, in the transaction that ended it.
 
 - Identifier: `urn:qauth:event:user.session_revoked:v1-rc.0`
 - Category: `admin` · Severity: `info` · Since: v0.2.4
@@ -504,7 +508,7 @@ An operator's or an admin's action on an account ended one of its sessions, not 
 
 ### user.upstream_linked v1-rc.0
 
-A person linked an upstream identity to their account: the provider proved the identity, and the person then signed in to the account, with its own factors or through another upstream provider whose identity the account already holds, under its MFA policy, in the same browser and the same interaction. The account can sign in through the provider from now on. The person is told by email at the address of the account’s password; an account with no password, such as one made through a provider, has this record alone.
+**Upstream account linked.** A person linked an upstream identity to their account: the provider proved the identity, and the person then signed in to the account, with its own factors or through another upstream provider whose identity the account already holds, under its MFA policy, in the same browser and the same interaction. The account can sign in through the provider from now on. The person is told by email at the address of the account’s password; an account with no password, such as one made through a provider, has this record alone.
 
 - Identifier: `urn:qauth:event:user.upstream_linked:v1-rc.0`
 - Category: `user` · Severity: `info` · Since: v0.2.0
@@ -519,7 +523,7 @@ A person linked an upstream identity to their account: the provider proved the i
 
 ### user.upstream_unlinked v1-rc.0
 
-A person removed an upstream identity from their account through the account API, after a fresh sign-in. The account no longer signs in through that provider; the attributes the provider gave stay. The person is told by email. An admin also removes one through the admin API (`users.linkedAccounts.delete`), with an approval; the actor is then the admin.
+**Upstream account unlinked.** A person removed an upstream identity from their account through the account API, after a fresh sign-in. The account no longer signs in through that provider; the attributes the provider gave stay. The person is told by email. An admin also removes one through the admin API (`users.linkedAccounts.delete`), with an approval; the actor is then the admin.
 
 - Identifier: `urn:qauth:event:user.upstream_unlinked:v1-rc.0`
 - Category: `user` · Severity: `warning` · Since: v0.2.0
@@ -534,7 +538,7 @@ A person removed an upstream identity from their account through the account API
 
 ### user.upstream_link_failed v1-rc.0
 
-An upstream identity could not be linked. `reason`: `already_linked`, another account holds the identity; `provider_linked`, the account already holds an identity of that provider; `account_unavailable`, the account signed in to is gone or disabled. Nothing was linked. The subject is the account the person signed in to, or the one that holds the identity when nobody has signed in yet.
+**Upstream account link refused.** An upstream identity could not be linked. `reason`: `already_linked`, another account holds the identity; `provider_linked`, the account already holds an identity of that provider; `account_unavailable`, the account signed in to is gone or disabled. Nothing was linked. The subject is the account the person signed in to, or the one that holds the identity when nobody has signed in yet.
 
 - Identifier: `urn:qauth:event:user.upstream_link_failed:v1-rc.0`
 - Category: `user` · Severity: `warning` · Since: v0.2.0
@@ -549,7 +553,7 @@ An upstream identity could not be linked. `reason`: `already_linked`, another ac
 
 ### user.password_changed v1-rc.0
 
-A person changed their account's password with the current one, after a fresh sign-in with the account's strongest factor, on the hosted account page. The new password met the realm's password policy. Every other browser session and every refresh token of the account ended; the session the change was made in stays. The person is told by email.
+**Password changed.** A person changed their account's password with the current one, after a fresh sign-in with the account's strongest factor, on the hosted account page. The new password met the realm's password policy. Every other browser session and every refresh token of the account ended; the session the change was made in stays. The person is told by email.
 
 - Identifier: `urn:qauth:event:user.password_changed:v1-rc.0`
 - Category: `user` · Severity: `info` · Since: v0.2.0
@@ -561,7 +565,7 @@ A person changed their account's password with the current one, after a fresh si
 
 ### user.credential_added v1-rc.0
 
-A passkey or an authenticator app (TOTP) was bound to a person’s account, in a step of the hosted pages the person answered: after a sign-in that offered or asked for it, in a recovery that replaced a lost passkey, from the hosted account page after a fresh sign-in, for an admin account the break-glass CLI created, at its one-time enrolment (#621), recorded with `admin.enrolment_completed`, or, for an account an admin created, at its set-up through its set-up link (#1388), recorded with `user.account_set_up`. A passkey an account was registered with is recorded by the registration (`user.registered`). One bound after a sign-in that proved only the password is new for the realm’s `accounts.newFactorWindowDays` (#1064).
+**Passkey or authenticator app added.** A passkey or an authenticator app (TOTP) was bound to a person’s account, in a step of the hosted pages the person answered: after a sign-in that offered or asked for it, in a recovery that replaced a lost passkey, from the hosted account page after a fresh sign-in, for an admin account the break-glass CLI created, at its one-time enrolment (#621), recorded with `admin.enrolment_completed`, or, for an account an admin created, at its set-up through its set-up link (#1388), recorded with `user.account_set_up`. A passkey an account was registered with is recorded by the registration (`user.registered`). One bound after a sign-in that proved only the password is new for the realm’s `accounts.newFactorWindowDays` (#1064).
 
 - Identifier: `urn:qauth:event:user.credential_added:v1-rc.0`
 - Category: `user` · Severity: `info` · Since: v0.2.0
@@ -577,7 +581,7 @@ A passkey or an authenticator app (TOTP) was bound to a person’s account, in a
 
 ### user.credential_removed v1-rc.0
 
-A person removed a passkey or their authenticator app (TOTP) from their account on the hosted account page, after a fresh sign-in with the account’s strongest factor or with a recovery code in place of a lost one; or, while it was new (bound after a sign-in that proved only the password, #1064), after a fresh sign-in with the password. The account no longer signs in with it. An admin removes one from an admin’s account through the admin API (`admins.credentials.update`, #1320), which ends every session of the account, each with a `user.session_revoked`; the event’s actor is then the admin. An admin also removes one from a user’s account through `users.passkeys.delete` or `users.totp.delete`, with an approval; the event’s actor is then the admin.
+**Passkey or authenticator app removed.** A person removed a passkey or their authenticator app (TOTP) from their account on the hosted account page, after a fresh sign-in with the account’s strongest factor or with a recovery code in place of a lost one; or, while it was new (bound after a sign-in that proved only the password, #1064), after a fresh sign-in with the password. The account no longer signs in with it. An admin removes one from an admin’s account through the admin API (`admins.credentials.update`, #1320), which ends every session of the account, each with a `user.session_revoked`; the event’s actor is then the admin. An admin also removes one from a user’s account through `users.passkeys.delete` or `users.totp.delete`, with an approval; the event’s actor is then the admin.
 
 - Identifier: `urn:qauth:event:user.credential_removed:v1-rc.0`
 - Category: `user` · Severity: `warning` · Since: v0.2.0
@@ -594,7 +598,7 @@ A person removed a passkey or their authenticator app (TOTP) from their account 
 
 ### user.passkey_renamed v1-rc.0
 
-A person changed the name they gave one of their passkeys, on the hosted account page. A name is no credential: the passkey signs in as before.
+**Passkey renamed.** A person changed the name they gave one of their passkeys, on the hosted account page. A name is no credential: the passkey signs in as before.
 
 - Identifier: `urn:qauth:event:user.passkey_renamed:v1-rc.0`
 - Category: `user` · Severity: `info` · Since: v0.2.0
@@ -607,7 +611,7 @@ A person changed the name they gave one of their passkeys, on the hosted account
 
 ### user.recovery_codes_regenerated v1-rc.0
 
-A person issued a new set of recovery codes on the hosted account page, after a fresh sign-in with the account’s strongest factor: every code of the old set stopped working, and the new codes were shown once. The person is told by email.
+**New recovery codes issued.** A person issued a new set of recovery codes on the hosted account page, after a fresh sign-in with the account’s strongest factor: every code of the old set stopped working, and the new codes were shown once. The person is told by email.
 
 - Identifier: `urn:qauth:event:user.recovery_codes_regenerated:v1-rc.0`
 - Category: `user` · Severity: `warning` · Since: v0.2.0
@@ -619,7 +623,7 @@ A person issued a new set of recovery codes on the hosted account page, after a 
 
 ### user.recovery_codes_removed v1-rc.0
 
-An admin removed an account’s recovery codes through the admin API (`users.recoveryCodes.delete`), with an approval: none of them signs in or recovers the account any longer. The person is told by email at the account’s contact address; an account with none has this record alone. The actor is the admin.
+**Recovery codes removed by an admin.** An admin removed an account’s recovery codes through the admin API (`users.recoveryCodes.delete`), with an approval: none of them signs in or recovers the account any longer. The person is told by email at the account’s contact address; an account with none has this record alone. The actor is the admin.
 
 - Identifier: `urn:qauth:event:user.recovery_codes_removed:v1-rc.0`
 - Category: `user` · Severity: `warning` · Since: v0.2.12
@@ -631,7 +635,7 @@ An admin removed an account’s recovery codes through the admin API (`users.rec
 
 ### user.identifier_changed v1-rc.0
 
-An admin changed an account’s email address through the admin API (`users.identifiers.update`), with an approval. For an account with a password, it is the address its password signs in with: `credentialId` names that credential, and the new address counts as unconfirmed until its mailbox proves it. For an account with no password, it is the contact address its set-up link goes to, with no `credentialId`: the earlier link stops working and a new one goes to the new address. The old address is told by email. Neither address is in the event.
+**Email address changed by an admin.** An admin changed an account’s email address through the admin API (`users.identifiers.update`), with an approval. For an account with a password, it is the address its password signs in with: `credentialId` names that credential, and the new address counts as unconfirmed until its mailbox proves it. For an account with no password, it is the contact address its set-up link goes to, with no `credentialId`: the earlier link stops working and a new one goes to the new address. The old address is told by email. Neither address is in the event.
 
 - Identifier: `urn:qauth:event:user.identifier_changed:v1-rc.0`
 - Category: `user` · Severity: `warning` · Since: v0.2.12
@@ -645,7 +649,7 @@ An admin changed an account’s email address through the admin API (`users.iden
 
 ### user.setup_link_issued v1-rc.0
 
-An admin issued the account a one-time link that sets up or resets how it signs in: mailed to the account’s own contact address (`users.links.send`), mailed to a new contact address (`users.identifiers.update` on an account with no password) or returned once to the admin who asked (`users.links.copy`, a security operation with an approval). It replaces any earlier link of the account. The link, its token and the address are in no event.
+**Set-up or reset link issued.** An admin issued the account a one-time link that sets up or resets how it signs in: mailed to the account’s own contact address (`users.links.send`), mailed to a new contact address (`users.identifiers.update` on an account with no password) or returned once to the admin who asked (`users.links.copy`, a security operation with an approval). It replaces any earlier link of the account. The link, its token and the address are in no event.
 
 - Identifier: `urn:qauth:event:user.setup_link_issued:v1-rc.0`
 - Category: `user` · Severity: `warning` · Since: v0.2.12
@@ -660,7 +664,7 @@ An admin issued the account a one-time link that sets up or resets how it signs 
 
 ### user.account_set_up v1-rc.0
 
-A person set up an account an admin created with no credential, through its one-time set-up link (`users.create`, `users.links.send`, `users.links.copy`): they chose its password or registered its passkey, and the link was spent. A link that went to the account’s contact address by mail proved the address; a copied one proved none. The person was not signed in: they sign in with what they set up. The link, its token and the address are in no event.
+**Account set up.** A person set up an account an admin created with no credential, through its one-time set-up link (`users.create`, `users.links.send`, `users.links.copy`): they chose its password or registered its passkey, and the link was spent. A link that went to the account’s contact address by mail proved the address; a copied one proved none. The person was not signed in: they sign in with what they set up. The link, its token and the address are in no event.
 
 - Identifier: `urn:qauth:event:user.account_set_up:v1-rc.0`
 - Category: `user` · Severity: `info` · Since: v0.2.12
@@ -676,7 +680,7 @@ A person set up an account an admin created with no credential, through its one-
 
 ### user.wallet_unlinked v1-rc.0
 
-An admin removed a wallet binding from an account through the admin API (`users.linkedAccounts.delete`), with an approval. The account no longer signs in with that wallet. The person is told by email.
+**Wallet unlinked by an admin.** An admin removed a wallet binding from an account through the admin API (`users.linkedAccounts.delete`), with an approval. The account no longer signs in with that wallet. The person is told by email.
 
 - Identifier: `urn:qauth:event:user.wallet_unlinked:v1-rc.0`
 - Category: `user` · Severity: `warning` · Since: v0.2.12
@@ -690,7 +694,7 @@ An admin removed a wallet binding from an account through the admin API (`users.
 
 ### user.id_jag_subject_linked v1-rc.0
 
-An admin linked an enterprise identity provider's subject to an account through the admin API (`users.idJagSubjects.create`, or an import of many with `idJagSubjects.imports.apply`), with an approval (ADR-011 gate 14). An ID-JAG that provider signs for that subject is redeemed, through the `jwt-bearer` grant, for a token whose subject is the account. Nobody signs in with it. The person is told by email. The subject itself is in the admin audit log, not in the event.
+**Enterprise subject linked.** An admin linked an enterprise identity provider's subject to an account through the admin API (`users.idJagSubjects.create`, or an import of many with `idJagSubjects.imports.apply`), with an approval (ADR-011 gate 14). An ID-JAG that provider signs for that subject is redeemed, through the `jwt-bearer` grant, for a token whose subject is the account. Nobody signs in with it. The person is told by email. The subject itself is in the admin audit log, not in the event.
 
 - Identifier: `urn:qauth:event:user.id_jag_subject_linked:v1-rc.0`
 - Category: `user` · Severity: `warning` · Since: v0.3.1
@@ -705,7 +709,7 @@ An admin linked an enterprise identity provider's subject to an account through 
 
 ### user.id_jag_subject_unlinked v1-rc.0
 
-An admin removed the link of an enterprise identity provider's subject from an account through the admin API (`users.idJagSubjects.delete`), with an approval. An ID-JAG for that subject is refused from then on; an access token the grant issued before works until it expires. The person is told by email.
+**Enterprise subject unlinked.** An admin removed the link of an enterprise identity provider's subject from an account through the admin API (`users.idJagSubjects.delete`), with an approval. An ID-JAG for that subject is refused from then on; an access token the grant issued before works until it expires. The person is told by email.
 
 - Identifier: `urn:qauth:event:user.id_jag_subject_unlinked:v1-rc.0`
 - Category: `user` · Severity: `warning` · Since: v0.3.1
@@ -720,7 +724,7 @@ An admin removed the link of an enterprise identity provider's subject from an a
 
 ### user.agent_ownership_refused v1-rc.0
 
-QAuth refused to make an account the owner of an agent, because the account is not verified: its primary identity, the credential that created it, is not proved (ADR-015 Decision 8). A password account proves it with the code mailed to its address, a passkey account with a registration that checked user verification, a wallet account with the presentation QAuth verified, and an upstream account with the sign-in that created it while the provider’s verified switch is on. A credential added later never counts, and the setting that makes password sign-in ask for a confirmed address does not change the rule.
+**Agent ownership refused.** QAuth refused to make an account the owner of an agent, because the account is not verified: its primary identity, the credential that created it, is not proved (ADR-015 Decision 8). A password account proves it with the code mailed to its address, a passkey account with a registration that checked user verification, a wallet account with the presentation QAuth verified, and an upstream account with the sign-in that created it while the provider’s verified switch is on. A credential added later never counts, and the setting that makes password sign-in ask for a confirmed address does not change the rule.
 
 - Identifier: `urn:qauth:event:user.agent_ownership_refused:v1-rc.0`
 - Category: `user` · Severity: `warning` · Since: v0.2.0
@@ -735,7 +739,7 @@ QAuth refused to make an account the owner of an agent, because the account is n
 
 ### user.verified v1-rc.0
 
-An operator verified an account: from now on it counts as verified for the realm’s verified-account sign-in gate and for owning an agent, whatever its primary identity proves, and an unclaimed account is claimed, so a later mailbox proof by someone else no longer ends it. It attests the account, not an address: the account’s `email_verified` is unchanged, and no token says more about its address than before.
+**Account verified.** An operator verified an account: from now on it counts as verified for the realm’s verified-account sign-in gate and for owning an agent, whatever its primary identity proves, and an unclaimed account is claimed, so a later mailbox proof by someone else no longer ends it. It attests the account, not an address: the account’s `email_verified` is unchanged, and no token says more about its address than before.
 
 - Identifier: `urn:qauth:event:user.verified:v1-rc.0`
 - Category: `admin` · Severity: `warning` · Since: v0.2.3
@@ -749,7 +753,7 @@ An operator verified an account: from now on it counts as verified for the realm
 
 ### user.deleted v1-rc.0
 
-An admin deleted an account, at once: the account and everything that hangs off it are gone, its credentials, recovery codes, consents, attributes, upstream identities and refresh tokens included. Every session it held ended first, in the same transaction, each with a `user.session_revoked`, and each client a session had signed in to with a registered `backchannel_logout_uri` was queued a logout token. Its access tokens no longer introspect. A deletion of an id the realm does not hold changes nothing and records no event.
+**Account deleted.** An admin deleted an account, at once: the account and everything that hangs off it are gone, its credentials, recovery codes, consents, attributes, upstream identities and refresh tokens included. Every session it held ended first, in the same transaction, each with a `user.session_revoked`, and each client a session had signed in to with a registered `backchannel_logout_uri` was queued a logout token. Its access tokens no longer introspect. A deletion of an id the realm does not hold changes nothing and records no event.
 
 - Identifier: `urn:qauth:event:user.deleted:v1-rc.0`
 - Category: `admin` · Severity: `warning` · Since: v0.2.8
@@ -761,7 +765,7 @@ An admin deleted an account, at once: the account and everything that hangs off 
 
 ### user.unclaimed_ended v1-rc.0
 
-Someone proved the mailbox of an address in a registration or a password reset on the hosted pages, and the unclaimed account that held the address was ended: an account its password created, whose address nobody had proved and that no operator had verified. The account and everything keyed to it are gone, its credentials of every kind, recovery codes, consents, refresh tokens and sessions, and the clients and API keys it owned as a developer, each with a `client.deleted`; each client a session had signed in to with a registered `backchannel_logout_uri` was queued a logout token. The owner of the address had set a new password, which passed the realm’s policy, before the account was ended; the new account is then created under `successor`, with a `user.registered`, and a registration abandoned before the password ends nothing. The actor is the person who proved the mailbox, named by `successor`; the subject is the ended account.
+**Unclaimed account ended.** Someone proved the mailbox of an address in a registration or a password reset on the hosted pages, and the unclaimed account that held the address was ended: an account its password created, whose address nobody had proved and that no operator had verified. The account and everything keyed to it are gone, its credentials of every kind, recovery codes, consents, refresh tokens and sessions, and the clients and API keys it owned as a developer, each with a `client.deleted`; each client a session had signed in to with a registered `backchannel_logout_uri` was queued a logout token. The owner of the address had set a new password, which passed the realm’s policy, before the account was ended; the new account is then created under `successor`, with a `user.registered`, and a registration abandoned before the password ends nothing. The actor is the person who proved the mailbox, named by `successor`; the subject is the ended account.
 
 - Identifier: `urn:qauth:event:user.unclaimed_ended:v1-rc.0`
 - Category: `user` · Severity: `warning` · Since: v0.3.1
@@ -776,7 +780,7 @@ Someone proved the mailbox of an address in a registration or a password reset o
 
 ### authorization.completed v1-rc.0
 
-The authorization endpoint sent the client back with an authorization response that grants access.
+**Authorization granted.** The authorization endpoint sent the client back with an authorization response that grants access.
 
 - Identifier: `urn:qauth:event:authorization.completed:v1-rc.0`
 - Category: `user` · Severity: `info` · Since: v0.2.0
@@ -787,7 +791,7 @@ The authorization endpoint sent the client back with an authorization response t
 
 ### authorization.failed v1-rc.0
 
-The authorization endpoint, the RFC 8628 device authorization endpoint or the device code-entry page refused a request: an unknown client, a redirect URI that is not registered, a client not allowed the grant, a scope the client may not have, a denial, or a user code that names nothing or is entered past a limit.
+**Authorization refused.** The authorization endpoint, the RFC 8628 device authorization endpoint or the device code-entry page refused a request: an unknown client, a redirect URI that is not registered, a client not allowed the grant, a scope the client may not have, a denial, or a user code that names nothing or is entered past a limit.
 
 - Identifier: `urn:qauth:event:authorization.failed:v1-rc.0`
 - Category: `user` · Severity: `warning` · Since: v0.2.0
@@ -801,7 +805,7 @@ The authorization endpoint, the RFC 8628 device authorization endpoint or the de
 
 ### step_up.required v1-rc.0
 
-A request needs a fresh sign-in or new consent before it can go on, for example for a dangerous scope (ADR-007 §2).
+**Step-up required.** A request needs a fresh sign-in or new consent before it can go on, for example for a dangerous scope (ADR-007 §2).
 
 - Identifier: `urn:qauth:event:step_up.required:v1-rc.0`
 - Category: `user` · Severity: `info` · Since: v0.2.0
@@ -819,7 +823,7 @@ A request needs a fresh sign-in or new consent before it can go on, for example 
 
 ### step_up.elevated v1-rc.0
 
-After a fresh sign-in, a user granted a client dangerous scopes (ADR-007 §2).
+**Dangerous scopes granted after a step-up.** After a fresh sign-in, a user granted a client dangerous scopes (ADR-007 §2).
 
 - Identifier: `urn:qauth:event:step_up.elevated:v1-rc.0`
 - Category: `user` · Severity: `info` · Since: v0.2.0
@@ -836,7 +840,7 @@ After a fresh sign-in, a user granted a client dangerous scopes (ADR-007 §2).
 
 ### consent.granted v1-rc.0
 
-A user granted a client the scopes it asked for.
+**Consent granted.** A user granted a client the scopes it asked for.
 
 - Identifier: `urn:qauth:event:consent.granted:v1-rc.0`
 - Category: `user` · Severity: `info` · Since: v0.2.0
@@ -851,7 +855,7 @@ A user granted a client the scopes it asked for.
 
 ### consent.administrative v1-rc.0
 
-The consent screen was skipped for an operator-flagged first-party client (ADR-017 Decision 9): the client's first-party profile stood for the user's consent to the requested scopes in its allowlist, none of them dangerous. QAuth stores no consent for the user; an authorization code was issued.
+**Consent skipped for a first-party client.** The consent screen was skipped for an operator-flagged first-party client (ADR-017 Decision 9): the client's first-party profile stood for the user's consent to the requested scopes in its allowlist, none of them dangerous. QAuth stores no consent for the user; an authorization code was issued.
 
 - Identifier: `urn:qauth:event:consent.administrative:v1-rc.0`
 - Category: `user` · Severity: `info` · Since: v0.2.0
@@ -867,7 +871,7 @@ The consent screen was skipped for an operator-flagged first-party client (ADR-0
 
 ### consent.denied v1-rc.0
 
-Consent was not given: the user declined, or the request did not match what the consent screen showed.
+**Consent denied.** Consent was not given: the user declined, or the request did not match what the consent screen showed.
 
 - Identifier: `urn:qauth:event:consent.denied:v1-rc.0`
 - Category: `user` · Severity: `info` · Since: v0.2.0
@@ -881,7 +885,7 @@ Consent was not given: the user declined, or the request did not match what the 
 
 ### consent.revoked v1-rc.0
 
-A user withdrew a client's consent, or an admin revoked it (#699). QAuth revoked the refresh tokens the consent covered.
+**Consent revoked.** A user withdrew a client's consent, or an admin revoked it (#699). QAuth revoked the refresh tokens the consent covered.
 
 - Identifier: `urn:qauth:event:consent.revoked:v1-rc.0`
 - Category: `user` · Severity: `info` · Since: v0.2.0
@@ -896,7 +900,7 @@ A user withdrew a client's consent, or an admin revoked it (#699). QAuth revoked
 
 ### token.issued v1-rc.0
 
-The token endpoint issued tokens: for an authorization code, a refresh, client credentials, a token exchange or a JWT bearer assertion.
+**Tokens issued.** The token endpoint issued tokens: for an authorization code, a refresh, client credentials, a token exchange or a JWT bearer assertion.
 
 - Identifier: `urn:qauth:event:token.issued:v1-rc.0`
 - Category: `user` · Severity: `info` · Since: v0.2.0
@@ -919,7 +923,7 @@ The token endpoint issued tokens: for an authorization code, a refresh, client c
 
 ### token.request_failed v1-rc.0
 
-The token endpoint refused a request: failed client authentication, an invalid or replayed grant, a scope or resource outside what was granted.
+**Token request refused.** The token endpoint refused a request: failed client authentication, an invalid or replayed grant, a scope or resource outside what was granted.
 
 - Identifier: `urn:qauth:event:token.request_failed:v1-rc.0`
 - Category: `user` · Severity: `warning` · Since: v0.2.0
@@ -936,7 +940,7 @@ The token endpoint refused a request: failed client authentication, an invalid o
 
 ### token.family_revoked v1-rc.0
 
-A replayed grant made QAuth revoke the refresh family it had issued: an authorization code or a device code redeemed a second time, or a refresh token presented after it was rotated or revoked. Emitted only when the replay revoked refresh tokens, beside the `token.request_failed` that refused it.
+**Refresh tokens revoked after a replay.** A replayed grant made QAuth revoke the refresh family it had issued: an authorization code or a device code redeemed a second time, or a refresh token presented after it was rotated or revoked. Emitted only when the replay revoked refresh tokens, beside the `token.request_failed` that refused it.
 
 - Identifier: `urn:qauth:event:token.family_revoked:v1-rc.0`
 - Category: `user` · Severity: `critical` · Since: v0.2.0
@@ -952,7 +956,7 @@ A replayed grant made QAuth revoke the refresh family it had issued: an authoriz
 
 ### token.revoked v1-rc.0
 
-A client revoked a token at the RFC 7009 revocation endpoint.
+**Token revoked.** A client revoked a token at the RFC 7009 revocation endpoint.
 
 - Identifier: `urn:qauth:event:token.revoked:v1-rc.0`
 - Category: `user` · Severity: `info` · Since: v0.2.0
@@ -966,7 +970,7 @@ A client revoked a token at the RFC 7009 revocation endpoint.
 
 ### token.revocation_failed v1-rc.0
 
-The revocation endpoint refused a request, for example on failed client authentication.
+**Token revocation refused.** The revocation endpoint refused a request, for example on failed client authentication.
 
 - Identifier: `urn:qauth:event:token.revocation_failed:v1-rc.0`
 - Category: `user` · Severity: `warning` · Since: v0.2.0
@@ -980,7 +984,7 @@ The revocation endpoint refused a request, for example on failed client authenti
 
 ### token.introspected v1-rc.0
 
-A resource server introspected an active token (RFC 7662). Recorded once per token and introspecting client, at its first introspection: a repeat while the token lives records nothing.
+**Token introspected.** A resource server introspected an active token (RFC 7662). Recorded once per token and introspecting client, at its first introspection: a repeat while the token lives records nothing.
 
 - Identifier: `urn:qauth:event:token.introspected:v1-rc.0`
 - Category: `user` · Severity: `info` · Since: v0.2.0
@@ -993,7 +997,7 @@ A resource server introspected an active token (RFC 7662). Recorded once per tok
 
 ### token.introspection_failed v1-rc.0
 
-An introspection request failed: client authentication, or a token that is invalid, expired, revoked or not one the caller may inspect.
+**Token introspection refused.** An introspection request failed: client authentication, or a token that is invalid, expired, revoked or not one the caller may inspect.
 
 - Identifier: `urn:qauth:event:token.introspection_failed:v1-rc.0`
 - Category: `user` · Severity: `warning` · Since: v0.2.0
@@ -1007,7 +1011,7 @@ An introspection request failed: client authentication, or a token that is inval
 
 ### userinfo.served v1-rc.0
 
-The userinfo endpoint returned claims for an access token.
+**User info served.** The userinfo endpoint returned claims for an access token.
 
 - Identifier: `urn:qauth:event:userinfo.served:v1-rc.0`
 - Category: `user` · Severity: `info` · Since: v0.2.0
@@ -1018,7 +1022,7 @@ The userinfo endpoint returned claims for an access token.
 
 ### userinfo.request_failed v1-rc.0
 
-The userinfo endpoint refused a request.
+**User info request refused.** The userinfo endpoint refused a request.
 
 - Identifier: `urn:qauth:event:userinfo.request_failed:v1-rc.0`
 - Category: `user` · Severity: `warning` · Since: v0.2.0
@@ -1032,7 +1036,7 @@ The userinfo endpoint refused a request.
 
 ### authorize_challenge.request_rejected v1-rc.0
 
-The authorization challenge endpoint (experimental) refused a request: a browser sent it, it carried a header the endpoint cannot bind, a body that is not a form, too large or unreadable, a repeated parameter or one the schema refuses, its client did not authenticate (`invalid_client`; `temporarily_unavailable` when a secret check was shed), its client assertion carried no usable end-user address, it carried `dpop_jkt` or a request object, which the endpoint cannot honour, a later round carried a frozen authorization-request parameter or answered a step it was not offered, its authorization request failed a check (with that check's error: `unsupported_response_type`, `unmet_authentication_requirements`, `login_required`, `invalid_scope`, `invalid_target` or `invalid_request`), or a store the round needs failed (`temporarily_unavailable`).
+**Authorization challenge request refused.** The authorization challenge endpoint (experimental) refused a request: a browser sent it, it carried a header the endpoint cannot bind, a body that is not a form, too large or unreadable, a repeated parameter or one the schema refuses, its client did not authenticate (`invalid_client`; `temporarily_unavailable` when a secret check was shed), its client assertion carried no usable end-user address, it carried `dpop_jkt` or a request object, which the endpoint cannot honour, a later round carried a frozen authorization-request parameter or answered a step it was not offered, its authorization request failed a check (with that check's error: `unsupported_response_type`, `unmet_authentication_requirements`, `login_required`, `invalid_scope`, `invalid_target` or `invalid_request`), or a store the round needs failed (`temporarily_unavailable`).
 
 - Identifier: `urn:qauth:event:authorize_challenge.request_rejected:v1-rc.0`
 - Category: `user` · Severity: `warning` · Since: v0.3.2
@@ -1048,7 +1052,7 @@ The authorization challenge endpoint (experimental) refused a request: a browser
 
 ### authorize_challenge.client_rejected v1-rc.0
 
-The authorization challenge endpoint (experimental) refused a client with `unauthorized_client`: it is not an operator-flagged `native_backend` client with the `authorization_code` grant, the flow it asked for is not among its `flows` (ADR-017 Decision 2), or a registration or a reset the realm or the client no longer allows (Decision 8). A CIMD client is refused before it authenticates, its document never fetched, and the event then names no client.
+**Authorization challenge client refused.** The authorization challenge endpoint (experimental) refused a client with `unauthorized_client`: it is not an operator-flagged `native_backend` client with the `authorization_code` grant, the flow it asked for is not among its `flows` (ADR-017 Decision 2), or a registration or a reset the realm or the client no longer allows (Decision 8). A CIMD client is refused before it authenticates, its document never fetched, and the event then names no client.
 
 - Identifier: `urn:qauth:event:authorize_challenge.client_rejected:v1-rc.0`
 - Category: `user` · Severity: `warning` · Since: v0.3.2
@@ -1066,7 +1070,7 @@ The authorization challenge endpoint (experimental) refused a client with `unaut
 
 ### authorize_challenge.redirected_to_web v1-rc.0
 
-The authorization challenge endpoint (experimental) sent a first-party client on to a browser with `redirect_to_web`, FiPA's own continuation: the request listed no step it can render, asked for a consent screen or for a scope the administrative consent does not cover, asked for a registration or a reset under `max_age` or `prompt=login`, or the sign-in needs a step the client did not list or the endpoint cannot serve. A throttle is never answered so. A transaction the round took ends.
+**Authorization challenge sent to the browser.** The authorization challenge endpoint (experimental) sent a first-party client on to a browser with `redirect_to_web`, FiPA's own continuation: the request listed no step it can render, asked for a consent screen or for a scope the administrative consent does not cover, asked for a registration or a reset under `max_age` or `prompt=login`, or the sign-in needs a step the client did not list or the endpoint cannot serve. A throttle is never answered so. A transaction the round took ends.
 
 - Identifier: `urn:qauth:event:authorize_challenge.redirected_to_web:v1-rc.0`
 - Category: `user` · Severity: `info` · Since: v0.3.2
@@ -1082,7 +1086,7 @@ The authorization challenge endpoint (experimental) sent a first-party client on
 
 ### authorize_challenge.session_rejected v1-rc.0
 
-The authorization challenge endpoint (experimental) refused a round's `auth_session` with `invalid_session` (ADR-017 Decision 6): QAuth holds no such handle, it is bound to another client, it was used already (a `replay` while its transaction was live, which ends the transaction), its transaction ended or spent its budget, a round named another user than the transaction's, or the sign-in ended the transaction. The handle itself is never recorded.
+**Authorization challenge session refused.** The authorization challenge endpoint (experimental) refused a round's `auth_session` with `invalid_session` (ADR-017 Decision 6): QAuth holds no such handle, it is bound to another client, it was used already (a `replay` while its transaction was live, which ends the transaction), its transaction ended or spent its budget, a round named another user than the transaction's, or the sign-in ended the transaction. The handle itself is never recorded.
 
 - Identifier: `urn:qauth:event:authorize_challenge.session_rejected:v1-rc.0`
 - Category: `user` · Severity: `warning` · Since: v0.3.2
@@ -1098,7 +1102,7 @@ The authorization challenge endpoint (experimental) refused a round's `auth_sess
 
 ### authorize_challenge.end_user_ip_changed v1-rc.0
 
-A round of an `auth_session` transaction at the authorization challenge endpoint (experimental) came for another end-user address than the round before, as the client asserted it (ADR-017 Decision 6): a risk signal, which never ends the transaction. The envelope's `request.ip` is the new address.
+**Authorization challenge address changed.** A round of an `auth_session` transaction at the authorization challenge endpoint (experimental) came for another end-user address than the round before, as the client asserted it (ADR-017 Decision 6): a risk signal, which never ends the transaction. The envelope's `request.ip` is the new address.
 
 - Identifier: `urn:qauth:event:authorize_challenge.end_user_ip_changed:v1-rc.0`
 - Category: `user` · Severity: `info` · Since: v0.3.2
@@ -1115,7 +1119,7 @@ A round of an `auth_session` transaction at the authorization challenge endpoint
 
 ### client.created v1-rc.0
 
-An OAuth client was created: by RFC 7591 dynamic registration, by a developer through the developer API, or by an admin through the admin API.
+**Client created.** An OAuth client was created: by RFC 7591 dynamic registration, by a developer through the developer API, or by an admin through the admin API.
 
 - Identifier: `urn:qauth:event:client.created:v1-rc.0`
 - Category: `user` · Severity: `info` · Since: v0.2.0
@@ -1133,7 +1137,7 @@ An OAuth client was created: by RFC 7591 dynamic registration, by a developer th
 
 ### client.updated v1-rc.0
 
-A developer or an admin changed a client's settings.
+**Client changed.** A developer or an admin changed a client's settings.
 
 - Identifier: `urn:qauth:event:client.updated:v1-rc.0`
 - Category: `user` · Severity: `info` · Since: v0.2.0
@@ -1146,7 +1150,7 @@ A developer or an admin changed a client's settings.
 
 ### client.deleted v1-rc.0
 
-A developer or an admin deleted a client.
+**Client deleted.** A developer or an admin deleted a client.
 
 - Identifier: `urn:qauth:event:client.deleted:v1-rc.0`
 - Category: `user` · Severity: `info` · Since: v0.2.0
@@ -1158,7 +1162,7 @@ A developer or an admin deleted a client.
 
 ### client.secret_rotated v1-rc.0
 
-A developer replaced a client's secret. The old secret stopped working.
+**Client secret replaced.** A developer replaced a client's secret. The old secret stopped working.
 
 - Identifier: `urn:qauth:event:client.secret_rotated:v1-rc.0`
 - Category: `user` · Severity: `info` · Since: v0.2.0
@@ -1170,7 +1174,7 @@ A developer replaced a client's secret. The old secret stopped working.
 
 ### client.secret_added v1-rc.0
 
-A developer or an admin added a secret to a client (#606). A client holds at most two: both authenticate it until one is retired, so the secret rotates with no downtime.
+**Client secret added.** A developer or an admin added a secret to a client (#606). A client holds at most two: both authenticate it until one is retired, so the secret rotates with no downtime.
 
 - Identifier: `urn:qauth:event:client.secret_added:v1-rc.0`
 - Category: `user` · Severity: `info` · Since: v0.3.1
@@ -1184,7 +1188,7 @@ A developer or an admin added a secret to a client (#606). A client holds at mos
 
 ### client.secret_retired v1-rc.0
 
-A developer or an admin retired one of a client's secrets (#606). It stopped working; the client's other secret still authenticates it.
+**Client secret retired.** A developer or an admin retired one of a client's secrets (#606). It stopped working; the client's other secret still authenticates it.
 
 - Identifier: `urn:qauth:event:client.secret_retired:v1-rc.0`
 - Category: `user` · Severity: `info` · Since: v0.3.1
@@ -1198,7 +1202,7 @@ A developer or an admin retired one of a client's secrets (#606). It stopped wor
 
 ### client.access_revoked v1-rc.0
 
-A developer or an admin revoked what users had granted a client, from the client's sessions screen (#625): one refresh family, one user's session with the client, or every refresh family and session of the client at once. The users stay signed in to QAuth and to every other client; each session that ended for the client also wrote it a `user.client_session_ended` when it has a `backchannel_logout_uri`.
+**Client access revoked.** A developer or an admin revoked what users had granted a client, from the client's sessions screen (#625): one refresh family, one user's session with the client, or every refresh family and session of the client at once. The users stay signed in to QAuth and to every other client; each session that ended for the client also wrote it a `user.client_session_ended` when it has a `backchannel_logout_uri`.
 
 - Identifier: `urn:qauth:event:client.access_revoked:v1-rc.0`
 - Category: `user` · Severity: `warning` · Since: v0.3.1
@@ -1216,7 +1220,7 @@ A developer or an admin revoked what users had granted a client, from the client
 
 ### client.suspended v1-rc.0
 
-An operator or an admin suspended a client: it can no longer obtain tokens until the suspension is lifted. The refresh tokens and unredeemed authorization codes it held are revoked with it, so lifting the suspension brings none back.
+**Client suspended.** An operator or an admin suspended a client: it can no longer obtain tokens until the suspension is lifted. The refresh tokens and unredeemed authorization codes it held are revoked with it, so lifting the suspension brings none back.
 
 - Identifier: `urn:qauth:event:client.suspended:v1-rc.0`
 - Category: `admin` · Severity: `warning` · Since: v0.2.0
@@ -1228,7 +1232,7 @@ An operator or an admin suspended a client: it can no longer obtain tokens until
 
 ### client.suspension_lifted v1-rc.0
 
-An operator or an admin lifted a client's suspension.
+**Client suspension lifted.** An operator or an admin lifted a client's suspension.
 
 - Identifier: `urn:qauth:event:client.suspension_lifted:v1-rc.0`
 - Category: `admin` · Severity: `info` · Since: v0.2.0
@@ -1240,7 +1244,7 @@ An operator or an admin lifted a client's suspension.
 
 ### client.first_party_changed v1-rc.0
 
-An operator set, changed or removed a client's first-party profile (ADR-017 Decision 2), its policy or its written reason. Removing the profile revoked every refresh token family of the client in the same transaction.
+**Client first-party profile changed.** An operator set, changed or removed a client's first-party profile (ADR-017 Decision 2), its policy or its written reason. Removing the profile revoked every refresh token family of the client in the same transaction.
 
 - Identifier: `urn:qauth:event:client.first_party_changed:v1-rc.0`
 - Category: `admin` · Severity: `warning` · Since: v0.2.0
@@ -1259,7 +1263,7 @@ An operator set, changed or removed a client's first-party profile (ADR-017 Deci
 
 ### client.verified_domain_changed v1-rc.0
 
-An operator set, replaced or removed an operator-provisioned client's verified domain (ADR-019 Decision 6), the domain the consent screen and every other screen that names the client show first.
+**Client verified domain changed.** An operator set, replaced or removed an operator-provisioned client's verified domain (ADR-019 Decision 6), the domain the consent screen and every other screen that names the client show first.
 
 - Identifier: `urn:qauth:event:client.verified_domain_changed:v1-rc.0`
 - Category: `admin` · Severity: `warning` · Since: v0.2.0
@@ -1274,7 +1278,7 @@ An operator set, replaced or removed an operator-provisioned client's verified d
 
 ### api_key.created v1-rc.0
 
-A developer created an API key for a client.
+**API key created.** A developer created an API key for a client.
 
 - Identifier: `urn:qauth:event:api_key.created:v1-rc.0`
 - Category: `user` · Severity: `info` · Since: v0.2.0
@@ -1286,7 +1290,7 @@ A developer created an API key for a client.
 
 ### api_key.revoked v1-rc.0
 
-A developer revoked an API key. It stopped working.
+**API key revoked.** A developer revoked an API key. It stopped working.
 
 - Identifier: `urn:qauth:event:api_key.revoked:v1-rc.0`
 - Category: `user` · Severity: `info` · Since: v0.2.0
@@ -1298,7 +1302,7 @@ A developer revoked an API key. It stopped working.
 
 ### wallet.linked v1-rc.0
 
-A signed-in user linked a wallet credential to their account.
+**Wallet linked.** A signed-in user linked a wallet credential to their account.
 
 - Identifier: `urn:qauth:event:wallet.linked:v1-rc.0`
 - Category: `user` · Severity: `info` · Since: v0.2.0
@@ -1315,7 +1319,7 @@ A signed-in user linked a wallet credential to their account.
 
 ### wallet.link_failed v1-rc.0
 
-A wallet could not be linked, for example because it is linked to another account.
+**Wallet link refused.** A wallet could not be linked, for example because it is linked to another account.
 
 - Identifier: `urn:qauth:event:wallet.link_failed:v1-rc.0`
 - Category: `user` · Severity: `warning` · Since: v0.2.0
@@ -1329,7 +1333,7 @@ A wallet could not be linked, for example because it is linked to another accoun
 
 ### wallet.presentation_received v1-rc.0
 
-The OpenID4VP response endpoint accepted a wallet presentation. This is not a sign-in: the flow that asked for it decides.
+**Wallet presentation received.** The OpenID4VP response endpoint accepted a wallet presentation. This is not a sign-in: the flow that asked for it decides.
 
 - Identifier: `urn:qauth:event:wallet.presentation_received:v1-rc.0`
 - Category: `user` · Severity: `info` · Since: v0.2.0
@@ -1343,7 +1347,7 @@ The OpenID4VP response endpoint accepted a wallet presentation. This is not a si
 
 ### interaction.created v1-rc.0
 
-A browser ceremony began: the server created an interaction and bound it to the browser that started it with a flow cookie.
+**Sign-in ceremony started.** A browser ceremony began: the server created an interaction and bound it to the browser that started it with a flow cookie.
 
 - Identifier: `urn:qauth:event:interaction.created:v1-rc.0`
 - Category: `user` · Severity: `info` · Since: v0.2.0
@@ -1359,7 +1363,7 @@ A browser ceremony began: the server created an interaction and bound it to the 
 
 ### interaction.answered v1-rc.0
 
-The engine processed an answer to the current step of an interaction. Of two answers to one step, only the one processed is recorded.
+**Sign-in ceremony step answered.** The engine processed an answer to the current step of an interaction. Of two answers to one step, only the one processed is recorded.
 
 - Identifier: `urn:qauth:event:interaction.answered:v1-rc.0`
 - Category: `user` · Severity: `info` · Since: v0.2.0
@@ -1374,7 +1378,7 @@ The engine processed an answer to the current step of an interaction. Of two ans
 
 ### interaction.cancelled v1-rc.0
 
-An interaction ended before it finished, at the request of the browser that started it.
+**Sign-in ceremony cancelled.** An interaction ended before it finished, at the request of the browser that started it.
 
 - Identifier: `urn:qauth:event:interaction.cancelled:v1-rc.0`
 - Category: `user` · Severity: `info` · Since: v0.2.0
@@ -1390,7 +1394,7 @@ An interaction ended before it finished, at the request of the browser that star
 
 ### interaction.expired v1-rc.0
 
-An interaction expired before it finished or was cancelled: it reached its absolute expiry, or its first step went unanswered for too long. It can no longer be read or answered.
+**Sign-in ceremony expired.** An interaction expired before it finished or was cancelled: it reached its absolute expiry, or its first step went unanswered for too long. It can no longer be read or answered.
 
 - Identifier: `urn:qauth:event:interaction.expired:v1-rc.0`
 - Category: `user` · Severity: `info` · Since: v0.2.0
@@ -1404,7 +1408,7 @@ An interaction expired before it finished or was cancelled: it reached its absol
 
 ### request.csrf_rejected v1-rc.0
 
-A form post was refused because its CSRF check failed: the token was missing or did not match.
+**Form refused by its CSRF check.** A form post was refused because its CSRF check failed: the token was missing or did not match.
 
 - Identifier: `urn:qauth:event:request.csrf_rejected:v1-rc.0`
 - Category: `user` · Severity: `warning` · Since: v0.2.0
@@ -1417,7 +1421,7 @@ A form post was refused because its CSRF check failed: the token was missing or 
 
 ### request.account_operation_refused v1-rc.0
 
-An account API call was refused before its operation ran: the token was an act-chain token the operation does not take, the sign-in behind it was too old or lacked the account’s strongest bound factor (ADR-017 Decision 8), or what the guard decides on could not be read.
+**Account API call refused.** An account API call was refused before its operation ran: the token was an act-chain token the operation does not take, the sign-in behind it was too old or lacked the account’s strongest bound factor (ADR-017 Decision 8), or what the guard decides on could not be read.
 
 - Identifier: `urn:qauth:event:request.account_operation_refused:v1-rc.0`
 - Category: `user` · Severity: `info` · Since: v0.2.0
@@ -1433,7 +1437,7 @@ An account API call was refused before its operation ran: the token was an act-c
 
 ### ssf.stream.verification_requested v1-rc.0
 
-A receiver asked for a verification event on one of its Shared Signals Framework streams (SSF 1.0 §8.1.4). QAuth sends the verification Security Event Token to that stream only.
+**Shared Signals stream verification requested.** A receiver asked for a verification event on one of its Shared Signals Framework streams (SSF 1.0 §8.1.4). QAuth sends the verification Security Event Token to that stream only.
 
 - Identifier: `urn:qauth:event:ssf.stream.verification_requested:v1-rc.0`
 - Category: `user` · Severity: `info` · Since: v0.2.0
@@ -1446,7 +1450,7 @@ A receiver asked for a verification event on one of its Shared Signals Framework
 
 ### key.emergency_retired v1-rc.0
 
-An operator retired a published key of the realm that may be compromised (ADR-019 Decision 9): it left the JWKS at once, no verifier in the auth server accepts it, and a new key took its place. A key QAuth does not publish, such as the data-at-rest key, is not recorded as this type.
+**Key retired in an emergency.** An operator retired a published key of the realm that may be compromised (ADR-019 Decision 9): it left the JWKS at once, no verifier in the auth server accepts it, and a new key took its place. A key QAuth does not publish, such as the data-at-rest key, is not recorded as this type.
 
 - Identifier: `urn:qauth:event:key.emergency_retired:v1-rc.0`
 - Category: `admin` · Severity: `critical` · Since: v0.2.0
@@ -1461,7 +1465,7 @@ An operator retired a published key of the realm that may be compromised (ADR-01
 
 ### key.kek_rotated v1-rc.0
 
-An operator started a KEK rotation on a host that holds both KEKs, with `auth-server:keys:rewrap` (ADR-019 Decisions 7 and 9): the run re-wraps every stored key's data key from the old KEK to the new one. The command approves its own run, as whoever holds the host and both KEKs stands outside the approval rule, so every run is announced: once in every realm that holds a stored key, in the transaction that uses the run's approval up and writes its admin audit rows, before any key moves. It announces the run, not its end: a run may stop part way, and only the command's report of the stored keys per KEK reference says whether the old KEK still holds any. A run whose event cannot be written moves no key. No published key changes. A rotation that admins approve through the admin API is recorded as that operation's admin event, not as this type.
+**Key encryption key rotation started.** An operator started a KEK rotation on a host that holds both KEKs, with `auth-server:keys:rewrap` (ADR-019 Decisions 7 and 9): the run re-wraps every stored key's data key from the old KEK to the new one. The command approves its own run, as whoever holds the host and both KEKs stands outside the approval rule, so every run is announced: once in every realm that holds a stored key, in the transaction that uses the run's approval up and writes its admin audit rows, before any key moves. It announces the run, not its end: a run may stop part way, and only the command's report of the stored keys per KEK reference says whether the old KEK still holds any. A run whose event cannot be written moves no key. No published key changes. A rotation that admins approve through the admin API is recorded as that operation's admin event, not as this type.
 
 - Identifier: `urn:qauth:event:key.kek_rotated:v1-rc.0`
 - Category: `admin` · Severity: `critical` · Since: v0.2.11
@@ -1478,7 +1482,7 @@ An operator started a KEK rotation on a host that holds both KEKs, with `auth-se
 
 ### key.next_created v1-rc.0
 
-The scheduled key rotation created the realm's next key for a purpose (ADR-019 Decision 9): a published key is in its JWKS from now on (the realm's, or the SSF transmitter's for an event signing key) but signs nothing yet, and the key it will replace keeps signing. Emitted in the transaction that stores the key.
+**Next key created.** The scheduled key rotation created the realm's next key for a purpose (ADR-019 Decision 9): a published key is in its JWKS from now on (the realm's, or the SSF transmitter's for an event signing key) but signs nothing yet, and the key it will replace keeps signing. Emitted in the transaction that stores the key.
 
 - Identifier: `urn:qauth:event:key.next_created:v1-rc.0`
 - Category: `admin` · Severity: `info` · Since: v0.2.5
@@ -1493,7 +1497,7 @@ The scheduled key rotation created the realm's next key for a purpose (ADR-019 D
 
 ### key.rotated v1-rc.0
 
-The scheduled key rotation switched a purpose of the realm to its next key (ADR-019 Decision 9): from `activatesAt` the new keys sign and the old keys only verify or decrypt, until `retainedUntil`. Emitted in the transaction that writes the switch, which takes effect a little later so every node learns of the new keys first.
+**Key rotated.** The scheduled key rotation switched a purpose of the realm to its next key (ADR-019 Decision 9): from `activatesAt` the new keys sign and the old keys only verify or decrypt, until `retainedUntil`. Emitted in the transaction that writes the switch, which takes effect a little later so every node learns of the new keys first.
 
 - Identifier: `urn:qauth:event:key.rotated:v1-rc.0`
 - Category: `admin` · Severity: `info` · Since: v0.2.5
@@ -1510,7 +1514,7 @@ The scheduled key rotation switched a purpose of the realm to its next key (ADR-
 
 ### admin.change_applied v1-rc.0
 
-An administrator, a service account or an operator changed something in the realm through an admin operation. Emitted for every such change, in its transaction; no setting turns it off. The admin events of a realm form one hash chain.
+**Admin change applied.** An administrator, a service account or an operator changed something in the realm through an admin operation. Emitted for every such change, in its transaction; no setting turns it off. The admin events of a realm form one hash chain.
 
 - Identifier: `urn:qauth:event:admin.change_applied:v1-rc.0`
 - Category: `admin` · Severity: `info` · Since: v0.2.0
@@ -1529,7 +1533,7 @@ An administrator, a service account or an operator changed something in the real
 
 ### admin.break_glass_used v1-rc.0
 
-An operator ran a break-glass command on a host that holds the database credentials and the KEK (ADR-019 Decision 7): `enrol-admin` created an admin account with a one-time enrolment, or `retire-key` retired a key of the realm in an emergency. Whoever holds the host and the KEK stands outside the two-admin rule, so every use is announced. Emitted in the transaction of the command's change, before the change: a command whose event cannot be written changes nothing. The realm's admin audit log records the operating-system user, the host and the command's arguments.
+**Break-glass command used.** An operator ran a break-glass command on a host that holds the database credentials and the KEK (ADR-019 Decision 7): `enrol-admin` created an admin account with a one-time enrolment, or `retire-key` retired a key of the realm in an emergency. Whoever holds the host and the KEK stands outside the two-admin rule, so every use is announced. Emitted in the transaction of the command's change, before the change: a command whose event cannot be written changes nothing. The realm's admin audit log records the operating-system user, the host and the command's arguments.
 
 - Identifier: `urn:qauth:event:admin.break_glass_used:v1-rc.0`
 - Category: `admin` · Severity: `critical` · Since: v0.2.8
@@ -1543,7 +1547,7 @@ An operator ran a break-glass command on a host that holds the database credenti
 
 ### admin.enrolment_completed v1-rc.0
 
-An admin account that the break-glass CLI's `enrol-admin` created registered its first passkey with the one-time enrolment URL (ADR-019 Decision 7, #621), in the browser that opened it. The URL's token is spent in the same transaction, so each enrolment completes once; the account has no password and signs in with the passkey from now on. It cannot approve another admin's request for 7 days. Emitted with the account's `user.credential_added`, in the transaction that stores the passkey.
+**Admin enrolment completed.** An admin account that the break-glass CLI's `enrol-admin` created registered its first passkey with the one-time enrolment URL (ADR-019 Decision 7, #621), in the browser that opened it. The URL's token is spent in the same transaction, so each enrolment completes once; the account has no password and signs in with the passkey from now on. It cannot approve another admin's request for 7 days. Emitted with the account's `user.credential_added`, in the transaction that stores the passkey.
 
 - Identifier: `urn:qauth:event:admin.enrolment_completed:v1-rc.0`
 - Category: `admin` · Severity: `info` · Since: v0.2.10
@@ -1556,7 +1560,7 @@ An admin account that the break-glass CLI's `enrol-admin` created registered its
 
 ### webhook.test v1-rc.0
 
-An admin asked for a test event on one of the realm's webhook subscriptions (`webhooks.test`). QAuth sends it to that subscription only, signed with the subscription's secrets like every other webhook, so its receiver can check that it gets and verifies QAuth's webhooks. It carries nothing beyond its envelope.
+**Webhook test event.** An admin asked for a test event on one of the realm's webhook subscriptions (`webhooks.test`). QAuth sends it to that subscription only, signed with the subscription's secrets like every other webhook, so its receiver can check that it gets and verifies QAuth's webhooks. It carries nothing beyond its envelope.
 
 - Identifier: `urn:qauth:event:webhook.test:v1-rc.0`
 - Category: `user` · Severity: `info` · Since: v0.2.10
@@ -1567,7 +1571,7 @@ An admin asked for a test event on one of the realm's webhook subscriptions (`we
 
 ### webhook.subscription_disabled v1-rc.0
 
-QAuth disabled one of the realm's webhook subscriptions on its own: its last `WEBHOOK_DISABLE_AFTER_FAILURES` events in a row each failed for good, after every retry. It sends the subscription nothing more until an admin enables it again (`webhooks.update`); its delivery history (`webhooks.deliveries.list`) says why each attempt failed. The actor is `system`.
+**Webhook subscription disabled.** QAuth disabled one of the realm's webhook subscriptions on its own: its last `WEBHOOK_DISABLE_AFTER_FAILURES` events in a row each failed for good, after every retry. It sends the subscription nothing more until an admin enables it again (`webhooks.update`); its delivery history (`webhooks.deliveries.list`) says why each attempt failed. The actor is `system`.
 
 - Identifier: `urn:qauth:event:webhook.subscription_disabled:v1-rc.0`
 - Category: `admin` · Severity: `warning` · Since: v0.2.11

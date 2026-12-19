@@ -353,6 +353,7 @@ describe('event types offered to streams', () => {
     const mapped = defineEventType({
       name: 'test.mapped',
       version: 1,
+      title: 'A sample happened',
       description: 'A test type.',
       category: 'user',
       severity: 'info',
@@ -363,6 +364,7 @@ describe('event types offered to streams', () => {
     const unmapped = defineEventType({
       name: 'test.unmapped',
       version: 1,
+      title: 'A sample happened',
       description: 'A test type.',
       category: 'user',
       severity: 'info',

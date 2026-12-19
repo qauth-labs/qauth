@@ -28,6 +28,7 @@ export const userSignedIn = defineEventType({
   name: 'user.signed_in',
   version: 1,
   rc: 0,
+  title: 'Signed in',
   description:
     'A person signed in: the credential checked out and QAuth started a browser session or issued tokens.',
   category: 'user',
@@ -44,6 +45,7 @@ export const userSignInFailed = defineEventType({
   name: 'user.sign_in_failed',
   version: 1,
   rc: 0,
+  title: 'Sign-in refused',
   description:
     'A sign-in was refused: an unknown identifier, a wrong credential, a locked or disabled account.',
   category: 'user',
@@ -67,6 +69,7 @@ export const userSignInStepPassed = defineEventType({
   name: 'user.sign_in_step_passed',
   version: 1,
   rc: 0,
+  title: 'Sign-in step passed',
   description:
     'The sign-in engine accepted an answer to one step of a sign-in: the identifier, a solved bot challenge, or a factor that proved who the person is. A refused answer is user.sign_in_failed; the session or the tokens the sign-in leads to are user.signed_in.',
   category: 'user',
@@ -90,6 +93,7 @@ export const userPasswordBreachCheckFailed = defineEventType({
   name: 'user.password_breach_check_failed',
   version: 1,
   rc: 0,
+  title: 'Password breach check failed',
   description:
     "QAuth could not check a password against the realm's breach list (the local list was not loaded, or the range lookup failed or was refused) and took it as not listed: a failed check never blocks a sign-in, a password update or a registration. The subject is the account whose password it was, when one exists.",
   category: 'user',
@@ -110,6 +114,7 @@ export const userSignedOut = defineEventType({
   name: 'user.signed_out',
   version: 1,
   rc: 0,
+  title: 'Signed out',
   description:
     'A person signed out, and QAuth ended their browser sessions: the one session the relying party named at the end-session endpoint (OpenID Connect RP-Initiated Logout 1.0), one session the person ended on the hosted account page or through the account API, or every session of the user at `POST /auth/logout` or at "sign out everywhere" on the hosted account page or the account API. A "sign out everywhere" that kept the session the person was using records one event per session it ended.',
   category: 'user',
@@ -135,6 +140,7 @@ export const userClientSessionEnded = defineEventType({
   name: 'user.client_session_ended',
   version: 1,
   rc: 0,
+  title: 'Session end sent to a client',
   description:
     "A browser session ended that had served a client with a registered `backchannel_logout_uri`, and QAuth queued that client a logout token (OpenID Connect Back-Channel Logout 1.0). One event per client and session, written in the transaction that ended the session, whatever ended it: a sign-out, an admin, a reset, a retired key, the browser limit, a disabled or deleted account or the session lapsing. Also written when an admin (reason `admin`) or the client's own developer (reason `client_owner`) ended only this client's part of the session (#625): the session stays live for the other clients it served. `client` is the client to notify.",
   category: 'user',
@@ -155,6 +161,7 @@ export const userSignOutFailed = defineEventType({
   name: 'user.sign_out_failed',
   version: 1,
   rc: 0,
+  title: 'Sign-out refused',
   description: 'A sign-out request was refused or could not complete.',
   category: 'user',
   severity: 'warning',
@@ -169,6 +176,7 @@ export const userRegistered = defineEventType({
   name: 'user.registered',
   version: 1,
   rc: 0,
+  title: 'Account registered',
   description: 'A person created an account.',
   category: 'user',
   severity: 'info',
@@ -183,6 +191,7 @@ export const userRegistrationFailed = defineEventType({
   name: 'user.registration_failed',
   version: 1,
   rc: 0,
+  title: 'Registration refused',
   description: 'An account could not be created, for example because the address is in use.',
   category: 'user',
   severity: 'warning',
@@ -202,6 +211,7 @@ export const userPasswordReset = defineEventType({
   name: 'user.password_reset',
   version: 1,
   rc: 0,
+  title: 'Password reset',
   description:
     "A person reset their account's password: an emailed code proved the mailbox, every other authenticator the account holds proved it too, and a new password replaced the old one. Every refresh token and browser session the account held ends with it, and so does every sign-in in progress for it.",
   category: 'user',
@@ -227,6 +237,7 @@ export const userRecoveryCodeUsed = defineEventType({
   name: 'user.recovery_code_used',
   version: 1,
   rc: 0,
+  title: 'Recovery code used',
   description:
     'A person used one of their recovery codes in place of a second factor on the hosted pages: after the password to sign in, or after the code mailed to their address to reset the password. A code works once; it adds no `amr` value to the sign-in, and the person is told by email.',
   category: 'user',
@@ -257,6 +268,7 @@ export const userRecoveryCodesFailed = defineEventType({
   name: 'user.recovery_codes_failed',
   version: 1,
   rc: 0,
+  title: 'Too many wrong recovery codes',
   description:
     'Wrong recovery codes reached 100 in a row for an account, each after a first proof: the right password at sign-in, or the code mailed to the account’s address in a password reset. Someone who holds one of those is guessing its codes. Every further try waits up to 15 minutes; the person is told by email and the operator alerted. Recorded at most once a day per account.',
   category: 'user',
@@ -280,6 +292,7 @@ export const userDisabled = defineEventType({
   name: 'user.disabled',
   version: 1,
   rc: 0,
+  title: 'Account disabled',
   description:
     'An operator or an admin disabled an account: it can no longer sign in or obtain tokens, and every browser session and token issued to it before now stays refused, also after it is enabled again. The operator tool and the admin API (`users.disable`) also end, in the same transaction, the browser sessions, refresh tokens and unredeemed authorization codes the account holds, and record a `user.session_revoked` for each session they ended.',
   category: 'admin',
@@ -297,6 +310,7 @@ export const userEnabled = defineEventType({
   name: 'user.enabled',
   version: 1,
   rc: 0,
+  title: 'Account enabled',
   description:
     'An operator or an admin enabled a disabled account again. The person signs in again: what was issued before the account was disabled stays refused.',
   category: 'admin',
@@ -329,6 +343,7 @@ export const userSessionRevoked = defineEventType({
   name: 'user.session_revoked',
   version: 1,
   rc: 0,
+  title: 'Session ended by an administrator',
   description:
     "An operator's or an admin's action on an account ended one of its sessions, not the person's own sign-out: the operator tool disabled the account, an admin deleted it, or an admin removed credentials of an admin's account, and ended each session it held, a sign-up's or a reset's logout-only session included; or an admin ended one session of the account, or signed it out everywhere. One event per session ended, in the transaction that ended it.",
   category: 'admin',
@@ -381,6 +396,7 @@ export const userDeleted = defineEventType({
   name: 'user.deleted',
   version: 1,
   rc: 0,
+  title: 'Account deleted',
   description:
     'An admin deleted an account, at once: the account and everything that hangs off it are gone, its credentials, recovery codes, consents, attributes, upstream identities and refresh tokens included. Every session it held ended first, in the same transaction, each with a `user.session_revoked`, and each client a session had signed in to with a registered `backchannel_logout_uri` was queued a logout token. Its access tokens no longer introspect. A deletion of an id the realm does not hold changes nothing and records no event.',
   category: 'admin',
@@ -407,6 +423,7 @@ export const userUnclaimedEnded = defineEventType({
   name: 'user.unclaimed_ended',
   version: 1,
   rc: 0,
+  title: 'Unclaimed account ended',
   description:
     'Someone proved the mailbox of an address in a registration or a password reset on the hosted pages, and the unclaimed account that held the address was ended: an account its password created, whose address nobody had proved and that no operator had verified. The account and everything keyed to it are gone, its credentials of every kind, recovery codes, consents, refresh tokens and sessions, and the clients and API keys it owned as a developer, each with a `client.deleted`; each client a session had signed in to with a registered `backchannel_logout_uri` was queued a logout token. The owner of the address had set a new password, which passed the realm’s policy, before the account was ended; the new account is then created under `successor`, with a `user.registered`, and a registration abandoned before the password ends nothing. The actor is the person who proved the mailbox, named by `successor`; the subject is the ended account.',
   category: 'user',
@@ -448,6 +465,7 @@ export const userUpstreamLinked = defineEventType({
   name: 'user.upstream_linked',
   version: 1,
   rc: 0,
+  title: 'Upstream account linked',
   description:
     'A person linked an upstream identity to their account: the provider proved the identity, and the person then signed in to the account, with its own factors or through another upstream provider whose identity the account already holds, under its MFA policy, in the same browser and the same interaction. The account can sign in through the provider from now on. The person is told by email at the address of the account’s password; an account with no password, such as one made through a provider, has this record alone.',
   category: 'user',
@@ -468,6 +486,7 @@ export const userUpstreamUnlinked = defineEventType({
   name: 'user.upstream_unlinked',
   version: 1,
   rc: 0,
+  title: 'Upstream account unlinked',
   description:
     'A person removed an upstream identity from their account through the account API, after a fresh sign-in. The account no longer signs in through that provider; the attributes the provider gave stay. The person is told by email. An admin also removes one through the admin API (`users.linkedAccounts.delete`), with an approval; the actor is then the admin.',
   category: 'user',
@@ -488,6 +507,7 @@ export const userUpstreamLinkFailed = defineEventType({
   name: 'user.upstream_link_failed',
   version: 1,
   rc: 0,
+  title: 'Upstream account link refused',
   description:
     'An upstream identity could not be linked. `reason`: `already_linked`, another account holds the identity; `provider_linked`, the account already holds an identity of that provider; `account_unavailable`, the account signed in to is gone or disabled. Nothing was linked. The subject is the account the person signed in to, or the one that holds the identity when nobody has signed in yet.',
   category: 'user',
@@ -547,6 +567,7 @@ export const userPasswordChanged = defineEventType({
   name: 'user.password_changed',
   version: 1,
   rc: 0,
+  title: 'Password changed',
   description:
     "A person changed their account's password with the current one, after a fresh sign-in with the account's strongest factor, on the hosted account page. The new password met the realm's password policy. Every other browser session and every refresh token of the account ended; the session the change was made in stays. The person is told by email.",
   category: 'user',
@@ -568,6 +589,7 @@ export const userCredentialAdded = defineEventType({
   name: 'user.credential_added',
   version: 1,
   rc: 0,
+  title: 'Passkey or authenticator app added',
   description:
     'A passkey or an authenticator app (TOTP) was bound to a person’s account, in a step of the hosted pages the person answered: after a sign-in that offered or asked for it, in a recovery that replaced a lost passkey, from the hosted account page after a fresh sign-in, for an admin account the break-glass CLI created, at its one-time enrolment (#621), recorded with `admin.enrolment_completed`, or, for an account an admin created, at its set-up through its set-up link (#1388), recorded with `user.account_set_up`. A passkey an account was registered with is recorded by the registration (`user.registered`). One bound after a sign-in that proved only the password is new for the realm’s `accounts.newFactorWindowDays` (#1064).',
   category: 'user',
@@ -594,6 +616,7 @@ export const userCredentialRemoved = defineEventType({
   name: 'user.credential_removed',
   version: 1,
   rc: 0,
+  title: 'Passkey or authenticator app removed',
   description:
     'A person removed a passkey or their authenticator app (TOTP) from their account on the hosted account page, after a fresh sign-in with the account’s strongest factor or with a recovery code in place of a lost one; or, while it was new (bound after a sign-in that proved only the password, #1064), after a fresh sign-in with the password. The account no longer signs in with it. An admin removes one from an admin’s account through the admin API (`admins.credentials.update`, #1320), which ends every session of the account, each with a `user.session_revoked`; the event’s actor is then the admin. An admin also removes one from a user’s account through `users.passkeys.delete` or `users.totp.delete`, with an approval; the event’s actor is then the admin.',
   category: 'user',
@@ -626,6 +649,7 @@ export const userPasskeyRenamed = defineEventType({
   name: 'user.passkey_renamed',
   version: 1,
   rc: 0,
+  title: 'Passkey renamed',
   description:
     'A person changed the name they gave one of their passkeys, on the hosted account page. A name is no credential: the passkey signs in as before.',
   category: 'user',
@@ -641,6 +665,7 @@ export const userRecoveryCodesRegenerated = defineEventType({
   name: 'user.recovery_codes_regenerated',
   version: 1,
   rc: 0,
+  title: 'New recovery codes issued',
   description:
     'A person issued a new set of recovery codes on the hosted account page, after a fresh sign-in with the account’s strongest factor: every code of the old set stopped working, and the new codes were shown once. The person is told by email.',
   category: 'user',
@@ -658,6 +683,7 @@ export const userRecoveryCodesRemoved = defineEventType({
   name: 'user.recovery_codes_removed',
   version: 1,
   rc: 0,
+  title: 'Recovery codes removed by an admin',
   description:
     'An admin removed an account’s recovery codes through the admin API (`users.recoveryCodes.delete`), with an approval: none of them signs in or recovers the account any longer. The person is told by email at the account’s contact address; an account with none has this record alone. The actor is the admin.',
   category: 'user',
@@ -675,6 +701,7 @@ export const userIdentifierChanged = defineEventType({
   name: 'user.identifier_changed',
   version: 1,
   rc: 0,
+  title: 'Email address changed by an admin',
   description:
     'An admin changed an account’s email address through the admin API (`users.identifiers.update`), with an approval. For an account with a password, it is the address its password signs in with: `credentialId` names that credential, and the new address counts as unconfirmed until its mailbox proves it. For an account with no password, it is the contact address its set-up link goes to, with no `credentialId`: the earlier link stops working and a new one goes to the new address. The old address is told by email. Neither address is in the event.',
   category: 'user',
@@ -699,6 +726,7 @@ export const userSetupLinkIssued = defineEventType({
   name: 'user.setup_link_issued',
   version: 1,
   rc: 0,
+  title: 'Set-up or reset link issued',
   description:
     'An admin issued the account a one-time link that sets up or resets how it signs in: mailed to the account’s own contact address (`users.links.send`), mailed to a new contact address (`users.identifiers.update` on an account with no password) or returned once to the admin who asked (`users.links.copy`, a security operation with an approval). It replaces any earlier link of the account. The link, its token and the address are in no event.',
   category: 'user',
@@ -731,6 +759,7 @@ export const userAccountSetUp = defineEventType({
   name: 'user.account_set_up',
   version: 1,
   rc: 0,
+  title: 'Account set up',
   description:
     'A person set up an account an admin created with no credential, through its one-time set-up link (`users.create`, `users.links.send`, `users.links.copy`): they chose its password or registered its passkey, and the link was spent. A link that went to the account’s contact address by mail proved the address; a copied one proved none. The person was not signed in: they sign in with what they set up. The link, its token and the address are in no event.',
   category: 'user',
@@ -756,6 +785,7 @@ export const userWalletUnlinked = defineEventType({
   name: 'user.wallet_unlinked',
   version: 1,
   rc: 0,
+  title: 'Wallet unlinked by an admin',
   description:
     'An admin removed a wallet binding from an account through the admin API (`users.linkedAccounts.delete`), with an approval. The account no longer signs in with that wallet. The person is told by email.',
   category: 'user',
@@ -789,6 +819,7 @@ export const userIdJagSubjectLinked = defineEventType({
   name: 'user.id_jag_subject_linked',
   version: 1,
   rc: 0,
+  title: 'Enterprise subject linked',
   description:
     "An admin linked an enterprise identity provider's subject to an account through the admin API (`users.idJagSubjects.create`, or an import of many with `idJagSubjects.imports.apply`), with an approval (ADR-011 gate 14). An ID-JAG that provider signs for that subject is redeemed, through the `jwt-bearer` grant, for a token whose subject is the account. Nobody signs in with it. The person is told by email. The subject itself is in the admin audit log, not in the event.",
   category: 'user',
@@ -809,6 +840,7 @@ export const userIdJagSubjectUnlinked = defineEventType({
   name: 'user.id_jag_subject_unlinked',
   version: 1,
   rc: 0,
+  title: 'Enterprise subject unlinked',
   description:
     "An admin removed the link of an enterprise identity provider's subject from an account through the admin API (`users.idJagSubjects.delete`), with an approval. An ID-JAG for that subject is refused from then on; an access token the grant issued before works until it expires. The person is told by email.",
   category: 'user',
@@ -860,6 +892,7 @@ export const userAgentOwnershipRefused = defineEventType({
   name: 'user.agent_ownership_refused',
   version: 1,
   rc: 0,
+  title: 'Agent ownership refused',
   description:
     'QAuth refused to make an account the owner of an agent, because the account is not verified: its primary identity, the credential that created it, is not proved (ADR-015 Decision 8). A password account proves it with the code mailed to its address, a passkey account with a registration that checked user verification, a wallet account with the presentation QAuth verified, and an upstream account with the sign-in that created it while the provider’s verified switch is on. A credential added later never counts, and the setting that makes password sign-in ask for a confirmed address does not change the rule.',
   category: 'user',
@@ -897,6 +930,7 @@ export const userVerified = defineEventType({
   name: 'user.verified',
   version: 1,
   rc: 0,
+  title: 'Account verified',
   description:
     'An operator verified an account: from now on it counts as verified for the realm’s verified-account sign-in gate and for owning an agent, whatever its primary identity proves, and an unclaimed account is claimed, so a later mailbox proof by someone else no longer ends it. It attests the account, not an address: the account’s `email_verified` is unchanged, and no token says more about its address than before.',
   category: 'admin',

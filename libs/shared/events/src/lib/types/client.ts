@@ -41,6 +41,7 @@ export const clientCreated = defineEventType({
   name: 'client.created',
   version: 1,
   rc: 0,
+  title: 'Client created',
   description:
     'An OAuth client was created: by RFC 7591 dynamic registration, by a developer through the developer API, or by an admin through the admin API.',
   category: 'user',
@@ -74,6 +75,7 @@ export const clientUpdated = defineEventType({
   name: 'client.updated',
   version: 1,
   rc: 0,
+  title: 'Client changed',
   description: "A developer or an admin changed a client's settings.",
   category: 'user',
   severity: 'info',
@@ -91,6 +93,7 @@ export const clientDeleted = defineEventType({
   name: 'client.deleted',
   version: 1,
   rc: 0,
+  title: 'Client deleted',
   description: 'A developer or an admin deleted a client.',
   category: 'user',
   severity: 'info',
@@ -106,6 +109,7 @@ export const clientSecretRotated = defineEventType({
   name: 'client.secret_rotated',
   version: 1,
   rc: 0,
+  title: 'Client secret replaced',
   description: "A developer replaced a client's secret. The old secret stopped working.",
   category: 'user',
   severity: 'info',
@@ -136,6 +140,7 @@ export const clientSecretAdded = defineEventType({
   name: 'client.secret_added',
   version: 1,
   rc: 0,
+  title: 'Client secret added',
   description:
     'A developer or an admin added a secret to a client (#606). A client holds at most two: both authenticate it until one is retired, so the secret rotates with no downtime.',
   category: 'user',
@@ -160,6 +165,7 @@ export const clientSecretRetired = defineEventType({
   name: 'client.secret_retired',
   version: 1,
   rc: 0,
+  title: 'Client secret retired',
   description:
     "A developer or an admin retired one of a client's secrets (#606). It stopped working; the client's other secret still authenticates it.",
   category: 'user',
@@ -187,6 +193,7 @@ export const clientAccessRevoked = defineEventType({
   name: 'client.access_revoked',
   version: 1,
   rc: 0,
+  title: 'Client access revoked',
   description:
     "A developer or an admin revoked what users had granted a client, from the client's sessions screen (#625): one refresh family, one user's session with the client, or every refresh family and session of the client at once. The users stay signed in to QAuth and to every other client; each session that ended for the client also wrote it a `user.client_session_ended` when it has a `backchannel_logout_uri`.",
   category: 'user',
@@ -218,6 +225,7 @@ export const clientSuspended = defineEventType({
   name: 'client.suspended',
   version: 1,
   rc: 0,
+  title: 'Client suspended',
   description:
     'An operator or an admin suspended a client: it can no longer obtain tokens until the suspension is lifted. The refresh tokens and unredeemed authorization codes it held are revoked with it, so lifting the suspension brings none back.',
   category: 'admin',
@@ -234,6 +242,7 @@ export const clientSuspensionLifted = defineEventType({
   name: 'client.suspension_lifted',
   version: 1,
   rc: 0,
+  title: 'Client suspension lifted',
   description: "An operator or an admin lifted a client's suspension.",
   category: 'admin',
   severity: 'info',
@@ -261,6 +270,7 @@ export const clientFirstPartyChanged = defineEventType({
   name: 'client.first_party_changed',
   version: 1,
   rc: 0,
+  title: 'Client first-party profile changed',
   description:
     "An operator set, changed or removed a client's first-party profile (ADR-017 Decision 2), its policy or its written reason. Removing the profile revoked every refresh token family of the client in the same transaction.",
   category: 'admin',
@@ -313,6 +323,7 @@ export const clientVerifiedDomainChanged = defineEventType({
   name: 'client.verified_domain_changed',
   version: 1,
   rc: 0,
+  title: 'Client verified domain changed',
   description:
     "An operator set, replaced or removed an operator-provisioned client's verified domain (ADR-019 Decision 6), the domain the consent screen and every other screen that names the client show first.",
   category: 'admin',
@@ -337,6 +348,7 @@ export const apiKeyCreated = defineEventType({
   name: 'api_key.created',
   version: 1,
   rc: 0,
+  title: 'API key created',
   description: 'A developer created an API key for a client.',
   category: 'user',
   severity: 'info',
@@ -362,6 +374,7 @@ export const apiKeyRevoked = defineEventType({
   name: 'api_key.revoked',
   version: 1,
   rc: 0,
+  title: 'API key revoked',
   description: 'A developer revoked an API key. It stopped working.',
   category: 'user',
   severity: 'info',

@@ -14,6 +14,7 @@ export const walletLinked = defineEventType({
   name: 'wallet.linked',
   version: 1,
   rc: 0,
+  title: 'Wallet linked',
   description: 'A signed-in user linked a wallet credential to their account.',
   category: 'user',
   severity: 'info',
@@ -49,6 +50,7 @@ export const walletLinkFailed = defineEventType({
   name: 'wallet.link_failed',
   version: 1,
   rc: 0,
+  title: 'Wallet link refused',
   description: 'A wallet could not be linked, for example because it is linked to another account.',
   category: 'user',
   severity: 'warning',
@@ -64,6 +66,7 @@ export const walletPresentationReceived = defineEventType({
   name: 'wallet.presentation_received',
   version: 1,
   rc: 0,
+  title: 'Wallet presentation received',
   description:
     'The OpenID4VP response endpoint accepted a wallet presentation. This is not a sign-in: the flow that asked for it decides.',
   category: 'user',

@@ -31,6 +31,7 @@ const securityType = (overrides: Partial<EventTypeDefinition> = {}): EventTypeDe
     name: 'sample.changed',
     version: 1,
     rc: 0,
+    title: 'A sample happened',
     description: 'A sample security change.',
     category: 'user',
     severity: 'info',

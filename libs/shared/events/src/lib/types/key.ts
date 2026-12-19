@@ -45,6 +45,7 @@ export const keyEmergencyRetired = defineEventType({
   name: 'key.emergency_retired',
   version: 1,
   rc: 0,
+  title: 'Key retired in an emergency',
   description:
     'An operator retired a published key of the realm that may be compromised (ADR-019 Decision 9): it left the JWKS at once, no verifier in the auth server accepts it, and a new key took its place. A key QAuth does not publish, such as the data-at-rest key, is not recorded as this type.',
   category: 'admin',
@@ -86,6 +87,7 @@ export const keyKekRotated = defineEventType({
   name: 'key.kek_rotated',
   version: 1,
   rc: 0,
+  title: 'Key encryption key rotation started',
   description:
     "An operator started a KEK rotation on a host that holds both KEKs, with `auth-server:keys:rewrap` (ADR-019 Decisions 7 and 9): the run re-wraps every stored key's data key from the old KEK to the new one. The command approves its own run, as whoever holds the host and both KEKs stands outside the approval rule, so every run is announced: once in every realm that holds a stored key, in the transaction that uses the run's approval up and writes its admin audit rows, before any key moves. It announces the run, not its end: a run may stop part way, and only the command's report of the stored keys per KEK reference says whether the old KEK still holds any. A run whose event cannot be written moves no key. No published key changes. A rotation that admins approve through the admin API is recorded as that operation's admin event, not as this type.",
   category: 'admin',
@@ -176,6 +178,7 @@ export const keyNextCreated = defineEventType({
   name: 'key.next_created',
   version: 1,
   rc: 0,
+  title: 'Next key created',
   description:
     "The scheduled key rotation created the realm's next key for a purpose (ADR-019 Decision 9): a published key is in its JWKS from now on (the realm's, or the SSF transmitter's for an event signing key) but signs nothing yet, and the key it will replace keeps signing. Emitted in the transaction that stores the key.",
   category: 'admin',
@@ -200,6 +203,7 @@ export const keyRotated = defineEventType({
   name: 'key.rotated',
   version: 1,
   rc: 0,
+  title: 'Key rotated',
   description:
     'The scheduled key rotation switched a purpose of the realm to its next key (ADR-019 Decision 9): from `activatesAt` the new keys sign and the old keys only verify or decrypt, until `retainedUntil`. Emitted in the transaction that writes the switch, which takes effect a little later so every node learns of the new keys first.',
   category: 'admin',
