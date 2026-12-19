@@ -140,7 +140,7 @@ export const userClientSessionEnded = defineEventType({
   name: 'user.client_session_ended',
   version: 1,
   rc: 0,
-  title: 'Session end sent to a client',
+  title: 'Session end queued for a client',
   description:
     "A browser session ended that had served a client with a registered `backchannel_logout_uri`, and QAuth queued that client a logout token (OpenID Connect Back-Channel Logout 1.0). One event per client and session, written in the transaction that ended the session, whatever ended it: a sign-out, an admin, a reset, a retired key, the browser limit, a disabled or deleted account or the session lapsing. Also written when an admin (reason `admin`) or the client's own developer (reason `client_owner`) ended only this client's part of the session (#625): the session stays live for the other clients it served. `client` is the client to notify.",
   category: 'user',

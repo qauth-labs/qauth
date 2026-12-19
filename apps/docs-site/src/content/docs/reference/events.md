@@ -376,7 +376,7 @@ the raw type, then says when QAuth emits it. The admin API lists every type with
 
 ### user.client_session_ended v1-rc.0
 
-**Session end sent to a client.** A browser session ended that had served a client with a registered `backchannel_logout_uri`, and QAuth queued that client a logout token (OpenID Connect Back-Channel Logout 1.0). One event per client and session, written in the transaction that ended the session, whatever ended it: a sign-out, an admin, a reset, a retired key, the browser limit, a disabled or deleted account or the session lapsing. Also written when an admin (reason `admin`) or the client's own developer (reason `client_owner`) ended only this client's part of the session (#625): the session stays live for the other clients it served. `client` is the client to notify.
+**Session end queued for a client.** A browser session ended that had served a client with a registered `backchannel_logout_uri`, and QAuth queued that client a logout token (OpenID Connect Back-Channel Logout 1.0). One event per client and session, written in the transaction that ended the session, whatever ended it: a sign-out, an admin, a reset, a retired key, the browser limit, a disabled or deleted account or the session lapsing. Also written when an admin (reason `admin`) or the client's own developer (reason `client_owner`) ended only this client's part of the session (#625): the session stays live for the other clients it served. `client` is the client to notify.
 
 - Identifier: `urn:qauth:event:user.client_session_ended:v1-rc.0`
 - Category: `user` · Severity: `info` · Since: v0.2.0
@@ -1347,7 +1347,7 @@ the raw type, then says when QAuth emits it. The admin API lists every type with
 
 ### interaction.created v1-rc.0
 
-**Sign-in ceremony started.** A browser ceremony began: the server created an interaction and bound it to the browser that started it with a flow cookie.
+**Browser ceremony started.** A browser ceremony began: the server created an interaction and bound it to the browser that started it with a flow cookie.
 
 - Identifier: `urn:qauth:event:interaction.created:v1-rc.0`
 - Category: `user` · Severity: `info` · Since: v0.2.0
@@ -1363,7 +1363,7 @@ the raw type, then says when QAuth emits it. The admin API lists every type with
 
 ### interaction.answered v1-rc.0
 
-**Sign-in ceremony step answered.** The engine processed an answer to the current step of an interaction. Of two answers to one step, only the one processed is recorded.
+**Browser ceremony step answered.** The engine processed an answer to the current step of an interaction. Of two answers to one step, only the one processed is recorded.
 
 - Identifier: `urn:qauth:event:interaction.answered:v1-rc.0`
 - Category: `user` · Severity: `info` · Since: v0.2.0
@@ -1378,7 +1378,7 @@ the raw type, then says when QAuth emits it. The admin API lists every type with
 
 ### interaction.cancelled v1-rc.0
 
-**Sign-in ceremony cancelled.** An interaction ended before it finished, at the request of the browser that started it.
+**Browser ceremony cancelled.** An interaction ended before it finished, at the request of the browser that started it.
 
 - Identifier: `urn:qauth:event:interaction.cancelled:v1-rc.0`
 - Category: `user` · Severity: `info` · Since: v0.2.0
@@ -1394,7 +1394,7 @@ the raw type, then says when QAuth emits it. The admin API lists every type with
 
 ### interaction.expired v1-rc.0
 
-**Sign-in ceremony expired.** An interaction expired before it finished or was cancelled: it reached its absolute expiry, or its first step went unanswered for too long. It can no longer be read or answered.
+**Browser ceremony expired.** An interaction expired before it finished or was cancelled: it reached its absolute expiry, or its first step went unanswered for too long. It can no longer be read or answered.
 
 - Identifier: `urn:qauth:event:interaction.expired:v1-rc.0`
 - Category: `user` · Severity: `info` · Since: v0.2.0

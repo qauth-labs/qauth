@@ -43,7 +43,7 @@ export const interactionCreated = defineEventType({
   name: 'interaction.created',
   version: 1,
   rc: 0,
-  title: 'Sign-in ceremony started',
+  title: 'Browser ceremony started',
   description:
     'A browser ceremony began: the server created an interaction and bound it to the browser that started it with a flow cookie.',
   category: 'user',
@@ -66,7 +66,7 @@ export const interactionAnswered = defineEventType({
   name: 'interaction.answered',
   version: 1,
   rc: 0,
-  title: 'Sign-in ceremony step answered',
+  title: 'Browser ceremony step answered',
   description:
     'The engine processed an answer to the current step of an interaction. Of two answers to one step, only the one processed is recorded.',
   category: 'user',
@@ -86,7 +86,7 @@ export const interactionCancelled = defineEventType({
   name: 'interaction.cancelled',
   version: 1,
   rc: 0,
-  title: 'Sign-in ceremony cancelled',
+  title: 'Browser ceremony cancelled',
   description:
     'An interaction ended before it finished, at the request of the browser that started it.',
   category: 'user',
@@ -112,7 +112,7 @@ export const interactionExpired = defineEventType({
   name: 'interaction.expired',
   version: 1,
   rc: 0,
-  title: 'Sign-in ceremony expired',
+  title: 'Browser ceremony expired',
   description:
     'An interaction expired before it finished or was cancelled: it reached its absolute expiry, or its first step went unanswered for too long. It can no longer be read or answered.',
   category: 'user',
