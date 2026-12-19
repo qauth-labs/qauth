@@ -421,7 +421,7 @@ nodes:
     when: "fieldType == 'text'"
     in: [fieldForm]
     source: apps/admin-console/src/components/user-profile-settings.tsx:623
-  # A date field's rules: the browser's date fields.
+  # A date field's rules: text fields that take a date as YYYY-MM-DD, as the hint under each says.
   earliestField:
     type: field
     component: TextField

@@ -27,7 +27,9 @@ export type ProfileDrafts = Readonly<Record<string, string>>;
 /** The drafts of the fields an admin edits, filled from the account's values. */
 export function profileDraftsOf(profile: readonly AccountProfileField[]): ProfileDrafts {
   return Object.fromEntries(
-    profile.filter((field) => field.editor === 'admin').map((field) => [field.name, field.value ?? ''])
+    profile
+      .filter((field) => field.editor === 'admin')
+      .map((field) => [field.name, field.value ?? ''])
   );
 }
 
@@ -102,6 +104,7 @@ export function ProfileValueField({
   }
   const describedBy = [
     field.help === null ? null : `${id}-help`,
+    field.type === 'date' ? `${id}-format` : null,
     problem === undefined ? null : `${id}-problem`,
   ]
     .filter((part) => part !== null)
@@ -120,6 +123,11 @@ export function ProfileValueField({
           {field.help}
         </Text>
       )}
+      {field.type === 'date' ? (
+        <Text id={`${id}-format`} size="sm" tone="muted">
+          {t('admin.users.profile-field.date-help')}
+        </Text>
+      ) : null}
       {field.type === 'choice' ? (
         <select
           {...common}
@@ -137,7 +145,7 @@ export function ProfileValueField({
       ) : (
         <Input
           {...common}
-          type={field.type === 'date' ? 'date' : 'text'}
+          type="text"
           autoComplete="off"
           maxLength={PROFILE_VALUE_MAX_LENGTH}
           value={draft}

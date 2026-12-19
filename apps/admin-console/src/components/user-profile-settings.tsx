@@ -637,15 +637,15 @@ function FieldForm({
         <>
           <TextField
             id={`${id}-earliest`}
-            type="date"
             label={t('admin.user-profile.form.earliest')}
+            help={t('admin.user-profile.form.date-help')}
             value={draft.earliest}
             onChange={(earliest) => set({ earliest })}
           />
           <TextField
             id={`${id}-latest`}
-            type="date"
             label={t('admin.user-profile.form.latest')}
+            help={t('admin.user-profile.form.date-help')}
             value={draft.latest}
             onChange={(latest) => set({ latest })}
           />
@@ -714,7 +714,7 @@ function ValuePreview({
       </label>
       <input
         id={id}
-        type={field.type === 'date' ? 'date' : 'text'}
+        type="text"
         autoComplete="off"
         spellCheck={false}
         maxLength={PROFILE_VALUE_MAX_LENGTH * 2}
@@ -744,7 +744,6 @@ function TextField({
   value,
   onChange,
   maxLength,
-  type = 'text',
   inputMode,
 }: {
   readonly id: string;
@@ -753,7 +752,6 @@ function TextField({
   readonly value: string;
   readonly onChange: (value: string) => void;
   readonly maxLength?: number;
-  readonly type?: 'text' | 'date';
   readonly inputMode?: 'numeric';
 }) {
   return (
@@ -768,7 +766,7 @@ function TextField({
       )}
       <input
         id={id}
-        type={type}
+        type="text"
         autoComplete="off"
         spellCheck={false}
         {...(inputMode === undefined ? {} : { inputMode })}

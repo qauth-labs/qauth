@@ -3655,6 +3655,10 @@
     "message": "The person edits this field in their account.",
     "description": "Under a profile field the person edits, which no admin changes."
   },
+  "admin.users.profile-field.date-help": {
+    "message": "A date as YYYY-MM-DD, such as 2026-04-01.",
+    "description": "Under a date field an admin edits on an account's page: the form a date takes."
+  },
   "admin.users.profile-field.no-choice": {
     "message": "No choice",
     "description": "The first option of a choice field on an account's page, which leaves it empty."
@@ -6560,7 +6564,7 @@
     "description": "The button of a field that moves it one place up the list."
   },
   "admin.user-profile.move-up-label": {
-    "message": "Move the field {field} up",
+    "message": "Move up the field {field}",
     "description": "The accessible name of a field's move-up button. {field} is the field's label."
   },
   "admin.user-profile.move-down": {
@@ -6568,7 +6572,7 @@
     "description": "The button of a field that moves it one place down the list."
   },
   "admin.user-profile.move-down-label": {
-    "message": "Move the field {field} down",
+    "message": "Move down the field {field}",
     "description": "The accessible name of a field's move-down button. {field} is the field's label."
   },
   "admin.user-profile.remove": {
@@ -6670,6 +6674,10 @@
   "admin.user-profile.form.latest": {
     "message": "Latest date (optional)",
     "description": "The label of the field of a date field's latest date."
+  },
+  "admin.user-profile.form.date-help": {
+    "message": "A date as YYYY-MM-DD, such as 2026-04-01.",
+    "description": "Under the earliest and the latest date of a date field: the form a date takes."
   },
   "admin.user-profile.form.options": {
     "message": "Options",
