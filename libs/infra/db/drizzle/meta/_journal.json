@@ -799,6 +799,13 @@
       "when": 1797600000000,
       "tag": "0113_user_attributes_profile_values",
       "breakpoints": true
+    },
+    {
+      "idx": 114,
+      "version": "7",
+      "when": 1797652447081,
+      "tag": "0114_realm_scopes",
+      "breakpoints": true
     }
   ]
 }

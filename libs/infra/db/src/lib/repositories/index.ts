@@ -23,6 +23,7 @@ export * from './oauth-clients.repository';
 export * from './oauth-consents.repository';
 export * from './oid4vp-request-states.repository';
 export * from './protected-resources.repository';
+export * from './realm-scopes.repository';
 export * from './realm-auth-method-plugins.repository';
 export * from './realm-brand-logos.repository';
 export * from './realm-keys.repository';
