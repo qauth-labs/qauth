@@ -173,7 +173,7 @@ function typeSection(definition: EventTypeDefinition): string {
   }
   return [
     `### ${typeHeading(definition)}`,
-    definition.description,
+    `**${definition.title}.** ${definition.description}`,
     facts.join('\n'),
     rows.length > 0 ? memberTable(rows) : '`data` has no members: the envelope carries the event.',
   ].join('\n\n');
@@ -354,6 +354,9 @@ change that no one approved.`,
 \`category\` and \`data\` fixed to the type. They are served under \`${SCHEMA_PATH}\`, and each
 file's \`$id\` is its URL. The envelope's own schema accepts an event of any type.`,
     `## Event types`,
+    `Each type opens with its title, the few words the admin console's event viewers show beside
+the raw type, then says when QAuth emits it. The admin API lists every type with its title
+(\`eventTypes.list\`).`,
     summaryTable(definitions),
     ...definitions.map(typeSection),
     `## Earlier event names`,

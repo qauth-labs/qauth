@@ -53,6 +53,10 @@ const SIGNED_OUT = 'urn:qauth:event:user.signed_out:v1-rc.0';
 const READ_PAGE =
   '"events_read_page"(uuid, xid8, bigint, integer, text[], text, text, text, bigint)';
 const WINDOW_END = '"events_read_window_end"(uuid, xid8, bigint)';
+const READ_FILTERED_PAGE =
+  '"events_read_page"(uuid, xid8, bigint, integer, text[], text, text, text, bigint, text, text, text, bigint)';
+const OLDEST_KEPT = '"events_oldest_kept"(uuid)';
+const USER_DISABLED = 'urn:qauth:event:user.disabled:v1-rc.0';
 
 function signedIn(
   realm: string,
@@ -66,6 +70,26 @@ function signedIn(
     subject: { type: 'user', id: userId },
     ...(clientId === undefined ? {} : { client: { id: clientId } }),
     data: { method: 'password' },
+  };
+}
+
+/** A sign-in from `ip`, by the person themselves. */
+function signedInFrom(
+  realm: string,
+  ip: string,
+  userId = randomUUID()
+): EmitEvent<typeof SIGNED_IN> {
+  return { ...signedIn(realm, userId), request: { ip } };
+}
+
+/** An admin's switch of an account: an admin event about the account, with no `data.target`. */
+function disabled(realm: string, adminId: string, userId: string): EmitEvent<typeof USER_DISABLED> {
+  return {
+    type: USER_DISABLED,
+    realm,
+    actor: { type: 'user', id: adminId },
+    subject: { type: 'user', id: userId },
+    data: {},
   };
 }
 
@@ -136,14 +160,18 @@ describe('the event stream read (#539, real Postgres)', () => {
     return store.emitInOwnTransaction(signedIn(realm));
   }
 
-  async function adminEventAt(realm: string, daysAgo: number): Promise<string> {
+  async function adminEventAt(
+    realm: string,
+    daysAgo: number,
+    by: { readonly actorId?: string; readonly targetId?: string } = {}
+  ): Promise<string> {
     at = NOW - daysAgo * DAY_MS;
     return db().transaction((tx: DbTransaction) =>
       store.emitAdminEvent(tx, {
         realm,
-        actor: { type: 'user', id: ADMIN_ID },
+        actor: { type: 'user', id: by.actorId ?? ADMIN_ID },
         operation: 'realms.mail.write',
-        target: { type: 'realm', id: realm },
+        target: { type: 'realm', id: by.targetId ?? realm },
         before: { fromName: 'QAuth' },
         after: { fromName: `Ops ${randomUUID()}` },
       })
@@ -319,6 +347,88 @@ describe('the event stream read (#539, real Postgres)', () => {
     expect((await drain(realm, first.next, 50)).ids).toEqual([viaClient, out, admin]);
   });
 
+  // #706: the event viewers' filters, by actor, request address, target and
+  // end time, each alone and together, on the same position rule.
+  it('narrows by actor, request address, target and end time, and keeps one position for every filter', async () => {
+    const realm = randomUUID();
+    const alice = randomUUID();
+    const otherAdmin = randomUUID();
+    at = NOW - 3 * DAY_MS;
+    const fromV4 = await store.emitInOwnTransaction(signedInFrom(realm, '203.0.113.7', alice));
+    at = NOW - 2 * DAY_MS;
+    const fromV6 = await store.emitInOwnTransaction(signedInFrom(realm, '2001:db8::1'));
+    const change = await adminEventAt(realm, 1, { targetId: 'notes-app' });
+    const byOther = await adminEventAt(realm, 1, { actorId: otherAdmin });
+    at = NOW;
+    const switched = await db().transaction((tx: DbTransaction) =>
+      store.emit(tx, disabled(realm, otherAdmin, alice))
+    );
+    // A user event names no target: one through the client never matches it, and Alice's own
+    // sign-in above is no event about her as a target.
+    const own = await store.emitInOwnTransaction(signedIn(realm, randomUUID(), 'notes-app'));
+    // Another realm's events never come back.
+    await store.emitInOwnTransaction(signedInFrom(randomUUID(), '203.0.113.7'));
+
+    const ids = async (filters: EventReadFilters) =>
+      (await drain(realm, 'earliest', 50, filters)).ids;
+    expect(await ids({ actorId: alice })).toEqual([fromV4]);
+    expect(await ids({ actorId: otherAdmin })).toEqual([byOther, switched]);
+    expect(await ids({ requestIp: '203.0.113.7' })).toEqual([fromV4]);
+    // Two spellings of one IPv6 address are one address.
+    expect(await ids({ requestIp: '2001:0db8:0:0:0:0:0:1' })).toEqual([fromV6]);
+    expect(await ids({ requestIp: '198.51.100.1' })).toEqual([]);
+    expect(await ids({ targetId: 'notes-app' })).toEqual([change]);
+    expect(await ids({ targetId: realm })).toEqual([byOther]);
+    expect(await ids({ targetId: alice })).toEqual([switched]);
+    expect(await ids({ toTime: NOW - 2 * DAY_MS })).toEqual([fromV4]);
+    expect(await ids({ fromTime: NOW - 2 * DAY_MS, toTime: NOW })).toEqual([
+      fromV6,
+      change,
+      byOther,
+    ]);
+    expect(await ids({ category: 'admin', actorId: otherAdmin, targetId: alice })).toEqual([
+      switched,
+    ]);
+    expect(own).toBeDefined();
+
+    // Paged one event at a time, each filter skips none of its matches.
+    expect(await ids({ category: 'admin' })).toEqual([change, byOther, switched]);
+    const one = await drain(realm, 'earliest', 1, { category: 'admin' });
+    expect(one.ids).toEqual([change, byOther, switched]);
+
+    // A position read with one filter reads on with another, or none.
+    const first = await store.readStream(realm, 'earliest', 1, { requestIp: '2001:db8::1' });
+    if (first.expired) throw new Error('the read expired');
+    expect(first.events.map((stored) => stored.event.id)).toEqual([fromV6]);
+    expect((await drain(realm, first.next, 50)).ids).toEqual([change, byOther, switched, own]);
+  });
+
+  it('refuses an end time that is not epoch milliseconds', async () => {
+    await expect(store.readStream(randomUUID(), 'earliest', 10, { toTime: 1.5 })).rejects.toThrow(
+      'toTime must be epoch milliseconds'
+    );
+  });
+
+  it('answers the oldest event each category keeps, and none for a category that holds none', async () => {
+    const realm = randomUUID();
+    expect(await store.oldestKept(realm)).toEqual({ user: null, admin: null });
+    await userEventAt(realm, 200);
+    await userEventAt(realm, 10);
+    await adminEventAt(realm, 400);
+    await adminEventAt(realm, 5);
+    await store.emitInOwnTransaction(signedIn(randomUUID()));
+    expect(await store.oldestKept(realm)).toEqual({
+      user: NOW - 200 * DAY_MS,
+      admin: NOW - 400 * DAY_MS,
+    });
+    // Retention deletes what is past the realm's days: the oldest kept moves on.
+    await prune(realm);
+    expect(await store.oldestKept(realm)).toEqual({
+      user: NOW - 10 * DAY_MS,
+      admin: NOW - 5 * DAY_MS,
+    });
+  });
+
   it('moves each category’s mark to the newest row a retention batch deleted, forward only', async () => {
     const realm = randomUUID();
     const oldUser = await userEventAt(realm, 200);
@@ -465,7 +575,7 @@ describe('the event stream read (#539, real Postgres)', () => {
       await pool().query(`GRANT USAGE ON SCHEMA public TO ${role}`);
       // What the grants map gives `admin` on the event store.
       for (const statement of eventsWriterGrantStatements(role)) await pool().query(statement);
-      for (const fn of [READ_PAGE, WINDOW_END]) {
+      for (const fn of [READ_PAGE, WINDOW_END, READ_FILTERED_PAGE, OLDEST_KEPT]) {
         expect(FUNCTION_GRANTS[fn]).toContain('admin');
         await pool().query(`GRANT EXECUTE ON FUNCTION ${fn} TO ${role}`);
       }
@@ -481,7 +591,7 @@ describe('the event stream read (#539, real Postgres)', () => {
       await reader?.end();
     });
 
-    it('reads pages through the functions of 0084, and no row of events directly', async () => {
+    it('reads pages through the functions of 0084 and 0115, and no row of events directly', async () => {
       if (!reader) throw new Error('no reader pool');
       const realm = randomUUID();
       const written = [
@@ -493,6 +603,11 @@ describe('the event stream read (#539, real Postgres)', () => {
       expect((await drain(realm, 'earliest', 1, { category: 'admin' }, asAdmin)).ids).toEqual([
         written[1],
       ]);
+      // The event viewers' filters (0115) and the oldest event kept.
+      expect(
+        (await drain(realm, 'earliest', 1, { actorId: ADMIN_ID, toTime: NOW + 1 }, asAdmin)).ids
+      ).toEqual([written[1]]);
+      expect(await asAdmin.oldestKept(realm)).toEqual({ user: NOW, admin: NOW });
 
       await expect(reader.query('SELECT id FROM events')).rejects.toMatchObject({ code: '42501' });
       for (const write of [

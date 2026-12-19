@@ -322,12 +322,14 @@ answer; a redelivery of a pending delivery, or to a disabled subscription, is 40
 
 ## Events
 
-| Operation                                    | `operationId` | What it does                                                                         |
-| -------------------------------------------- | ------------- | ------------------------------------------------------------------------------------ |
-| `GET /admin/v1-rc.0/realms/{realmId}/events` | `events.list` | Read the realm's events from a cursor, oldest first, and the cursor to read on from. |
+| Operation                                             | `operationId`        | What it does                                                                                                      |
+| ----------------------------------------------------- | -------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| `GET /admin/v1-rc.0/realms/{realmId}/events`          | `events.list`        | Read the realm's events from a cursor, oldest first, and the cursor to read on from.                              |
+| `GET /admin/v1-rc.0/realms/{realmId}/event-types`     | `eventTypes.list`    | List the event types QAuth records, each with its readable title, when QAuth emits it, its category and severity. |
+| `GET /admin/v1-rc.0/realms/{realmId}/event-retention` | `eventRetention.get` | Read how many days the realm keeps its user and admin events, and the oldest event of each it still holds.        |
 
-It needs `events.read`, which every built-in role holds. Its `nextCursor` is never `null`, the one
-exception to the list shape. [Reading events](/integrate/reading-events/) shows the loop a reader
+Each needs `events.read`, which every built-in role holds. The `nextCursor` of `events.list` is
+never `null`, the one exception to the list shape. No operation changes or deletes an event. [Reading events](/integrate/reading-events/) shows the loop a reader
 runs, and what each answer means.
 
 ## Server info

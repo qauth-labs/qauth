@@ -88,6 +88,9 @@ operations:
   POST /admin/v1-rc.0/realms/{realmId}/disable: { flow: [realm-disable] }
   POST /admin/v1-rc.0/realms/{realmId}/enable: { flow: [realm-disable] }
   GET /admin/v1-rc.0/realms/{realmId}/server-info: { flow: [server-info] }
+  GET /admin/v1-rc.0/realms/{realmId}/events: { flow: [events] }
+  GET /admin/v1-rc.0/realms/{realmId}/event-types: { flow: [events] }
+  GET /admin/v1-rc.0/realms/{realmId}/event-retention: { flow: [events] }
   GET /admin/v1-rc.0/realms/{realmId}/brand/logos: { flow: [brand-logo] }
   GET /admin/v1-rc.0/realms/{realmId}/brand/logos/{scheme}: { flow: [brand-logo] }
   PUT /admin/v1-rc.0/realms/{realmId}/brand/logos/{scheme}: { flow: [brand-logo] }
@@ -138,6 +141,8 @@ routes:
     GET /groups/{groupId}: { flow: [console-sign-in, groups, user-required-actions] }
     GET /scopes: { flow: [console-sign-in, scopes] }
     GET /scopes/{scopeId}: { flow: [console-sign-in, scopes] }
+    GET /user-events: { flow: [console-sign-in, events] }
+    GET /admin-events: { flow: [console-sign-in, events] }
     GET /admins: { flow: [console-sign-in, admins] }
     GET /approvals: { flow: [console-sign-in, approvals] }
     GET /admin-roles: { flow: [console-sign-in, admin-roles] }

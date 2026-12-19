@@ -65,6 +65,7 @@ export const adminChangeApplied = defineEventType({
   name: 'admin.change_applied',
   version: 1,
   rc: 0,
+  title: 'Admin change applied',
   description:
     'An administrator, a service account or an operator changed something in the realm through an admin operation. Emitted for every such change, in its transaction; no setting turns it off. The admin events of a realm form one hash chain.',
   category: 'admin',
@@ -120,6 +121,7 @@ export const adminBreakGlassUsed = defineEventType({
   name: 'admin.break_glass_used',
   version: 1,
   rc: 0,
+  title: 'Break-glass command used',
   description:
     "An operator ran a break-glass command on a host that holds the database credentials and the KEK (ADR-019 Decision 7): `enrol-admin` created an admin account with a one-time enrolment, or `retire-key` retired a key of the realm in an emergency. Whoever holds the host and the KEK stands outside the two-admin rule, so every use is announced. Emitted in the transaction of the command's change, before the change: a command whose event cannot be written changes nothing. The realm's admin audit log records the operating-system user, the host and the command's arguments.",
   category: 'admin',
@@ -144,6 +146,7 @@ export const adminEnrolmentCompleted = defineEventType({
   name: 'admin.enrolment_completed',
   version: 1,
   rc: 0,
+  title: 'Admin enrolment completed',
   description:
     "An admin account that the break-glass CLI's `enrol-admin` created registered its first passkey with the one-time enrolment URL (ADR-019 Decision 7, #621), in the browser that opened it. The URL's token is spent in the same transaction, so each enrolment completes once; the account has no password and signs in with the passkey from now on. It cannot approve another admin's request for 7 days. Emitted with the account's `user.credential_added`, in the transaction that stores the passkey.",
   category: 'admin',

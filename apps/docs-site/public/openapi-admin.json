@@ -20382,11 +20382,282 @@
         }
       }
     },
+    "/admin/v1-rc.0/realms/{realmId}/event-types": {
+      "get": {
+        "operationId": "eventTypes.list",
+        "summary": "List the event types",
+        "description": "Every event type QAuth records, in the registry's order, one page at a time: its type, the readable title an event viewer shows beside it, when QAuth emits it, its category and its severity. The same for every realm: the registry is QAuth's, not a realm's. It needs events.read.",
+        "parameters": [
+          {
+            "schema": {
+              "default": 50,
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 200
+            },
+            "in": "query",
+            "name": "limit",
+            "required": false
+          },
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 512
+            },
+            "in": "query",
+            "name": "cursor",
+            "required": false
+          },
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "user",
+                "admin"
+              ]
+            },
+            "in": "query",
+            "name": "category",
+            "required": false,
+            "description": "Only the types of `user` events, or only those of `admin` events."
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "in": "path",
+            "name": "realmId",
+            "required": true
+          }
+        ],
+        "security": [
+          {
+            "dpopAuth": []
+          }
+        ],
+        "x-qauth-class": "read",
+        "x-qauth-permission": "events.read",
+        "x-qauth-stability": "experimental",
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/AdminEventType"
+                      }
+                    },
+                    "nextCursor": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "items",
+                    "nextCursor"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "421": {
+            "description": "Misdirected Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too Many Requests",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/admin/v1-rc.0/realms/{realmId}/event-retention": {
+      "get": {
+        "operationId": "eventRetention.get",
+        "summary": "Read how long the realm keeps its events",
+        "description": "How many days the realm keeps its user events and its admin events (the realm policies retention.userEventDays and retention.adminEventDays), and the time of the oldest event of each it still holds. A read from earliest starts after the newest event the retention deleted of the categories it covers, so it may not reach an older event the store still holds. The retention job deletes only the oldest events, and only once the event routes have offered them; no operation changes or deletes an event. It needs events.read.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "in": "path",
+            "name": "realmId",
+            "required": true
+          }
+        ],
+        "security": [
+          {
+            "dpopAuth": []
+          }
+        ],
+        "x-qauth-class": "read",
+        "x-qauth-permission": "events.read",
+        "x-qauth-stability": "experimental",
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminEventRetention"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "421": {
+            "description": "Misdirected Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too Many Requests",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/admin/v1-rc.0/realms/{realmId}/events": {
       "get": {
         "operationId": "events.list",
         "summary": "Read the events of a realm",
-        "description": "Answers the realm’s events after the cursor, oldest first, in the order they can no longer change: an event whose transaction is still open is answered on a later call, never before a cursor already handed out. Read on with nextCursor, which is never null, also when no newer event exists yet. Delivery is at least once: an event keeps its id, so a reader drops one it has seen. A cursor that does not parse, or that another realm’s read answered, is refused (400 invalid_cursor). One older than an event retention has deleted is refused (410 cursor_expired): read again from earliest and accept the gap. The filters narrow a page and never move the cursor. One call looks at no more than 5000 events, so a filtered page may be short, or empty, while more events follow. User events are kept for less time than admin events, so an unfiltered read from earliest starts after the newest deleted user event; read with category=admin for the older admin events. It needs events.read.",
+        "description": "Answers the realm’s events after the cursor, oldest first, in the order they can no longer change: an event whose transaction is still open is answered on a later call, never before a cursor already handed out. Read on with nextCursor, which is never null, also when no newer event exists yet. Delivery is at least once: an event keeps its id, so a reader drops one it has seen. A cursor that does not parse, or that another realm’s read answered, is refused (400 invalid_cursor). One older than an event retention has deleted is refused (410 cursor_expired): read again from earliest and accept the gap. The filters narrow a page and never move the cursor. One call looks at no more than 5000 events, so a filtered page may be short, or empty, while more events follow. User events are kept for less time than admin events, so an unfiltered read from earliest starts after the newest deleted user event; read with category=admin for the older admin events. No operation changes or deletes an event: the admin events are the realm’s append-only log. It needs events.read.",
         "parameters": [
           {
             "schema": {
@@ -20470,6 +20741,59 @@
             "name": "from",
             "required": false,
             "description": "Only events whose `time` is at or after this RFC 3339 time."
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "date-time",
+              "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z|([+-](?:[01]\\d|2[0-3]):[0-5]\\d)))$"
+            },
+            "in": "query",
+            "name": "to",
+            "required": false,
+            "description": "Only events whose `time` is before this RFC 3339 time. With `from`, a range: `from` is in it, `to` is not."
+          },
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 255
+            },
+            "in": "query",
+            "name": "actor",
+            "required": false,
+            "description": "Only events whose actor is this: the envelope's `actor.id`, such as a person's or an admin's account id, a client's `client_id` or an operator's operating-system user."
+          },
+          {
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "ipv4",
+                  "pattern": "^(?:(?:25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9][0-9]|[0-9])\\.){3}(?:25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9][0-9]|[0-9])$"
+                },
+                {
+                  "type": "string",
+                  "format": "ipv6",
+                  "pattern": "^(([0-9a-fA-F]{1,4}:){7}[0-9a-fA-F]{1,4}|([0-9a-fA-F]{1,4}:){1,7}:|([0-9a-fA-F]{1,4}:){1,6}:[0-9a-fA-F]{1,4}|([0-9a-fA-F]{1,4}:){1,5}(:[0-9a-fA-F]{1,4}){1,2}|([0-9a-fA-F]{1,4}:){1,4}(:[0-9a-fA-F]{1,4}){1,3}|([0-9a-fA-F]{1,4}:){1,3}(:[0-9a-fA-F]{1,4}){1,4}|([0-9a-fA-F]{1,4}:){1,2}(:[0-9a-fA-F]{1,4}){1,5}|[0-9a-fA-F]{1,4}:((:[0-9a-fA-F]{1,4}){1,6})|:((:[0-9a-fA-F]{1,4}){1,7}|:))$"
+                }
+              ]
+            },
+            "in": "query",
+            "name": "ip",
+            "required": false,
+            "description": "Only events whose request came from this IP address: the envelope's `request.ip`, compared as an address, so every spelling of an IPv6 address matches. An IPv4-mapped IPv6 address is read in its IPv4 form, as events record it."
+          },
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 255
+            },
+            "in": "query",
+            "name": "target",
+            "required": false,
+            "description": "Only admin events about this target: the `data.target.id` of an admin change, such as a realm id or a `client_id`, or the `subject.id` of an admin event that names a subject, such as `user.disabled`. A user event never matches."
           },
           {
             "schema": {
@@ -29409,6 +29733,118 @@
         ],
         "additionalProperties": false,
         "description": "A page of the realm’s events, oldest first, and the cursor to read on from. nextCursor is never null: a page with no event still answers where to read on from."
+      },
+      "AdminEventType": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "description": "The type, `urn:qauth:event:<name>:v<N>` or `:v<N>-rc.<M>`, as the events of the type carry it."
+          },
+          "title": {
+            "type": "string",
+            "description": "What happened, in a few readable words, such as `Signed in`: what an event viewer shows beside the type. No two types of different names share one."
+          },
+          "description": {
+            "type": "string",
+            "description": "When QAuth emits it, in one or two sentences."
+          },
+          "category": {
+            "type": "string",
+            "enum": [
+              "user",
+              "admin"
+            ],
+            "description": "`user`: an end user's own activity. `admin`: an administrator's change."
+          },
+          "severity": {
+            "type": "string",
+            "x-extensible-enum": [
+              "info",
+              "warning",
+              "critical"
+            ],
+            "description": "`info`: normal operation. `warning`: a refusal or a failure someone may need to look at. `critical`: a security incident, or an emergency action an operator took."
+          }
+        },
+        "required": [
+          "type",
+          "title",
+          "description",
+          "category",
+          "severity"
+        ],
+        "additionalProperties": false,
+        "description": "An event type QAuth records, from its registry, which https://docs.qauth.dev/reference/events/ lists."
+      },
+      "AdminEventRetention": {
+        "type": "object",
+        "properties": {
+          "user": {
+            "type": "object",
+            "properties": {
+              "retentionDays": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991,
+                "description": "How many days the realm keeps its user events before the retention job deletes them, once every delivery destination has finished them: the realm policy retention.userEventDays."
+              },
+              "oldestEventTime": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "format": "date-time",
+                    "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "The time of the oldest user event the realm still holds, as an RFC 3339 time in UTC; null when it holds none."
+              }
+            },
+            "required": [
+              "retentionDays",
+              "oldestEventTime"
+            ],
+            "additionalProperties": false
+          },
+          "admin": {
+            "type": "object",
+            "properties": {
+              "retentionDays": {
+                "type": "integer",
+                "minimum": -9007199254740991,
+                "maximum": 9007199254740991,
+                "description": "How many days the realm keeps its admin events, never fewer than 90, before the retention job deletes the oldest of them: the realm policy retention.adminEventDays."
+              },
+              "oldestEventTime": {
+                "anyOf": [
+                  {
+                    "type": "string",
+                    "format": "date-time",
+                    "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "description": "The time of the oldest admin event the realm still holds, as an RFC 3339 time in UTC; null when it holds none."
+              }
+            },
+            "required": [
+              "retentionDays",
+              "oldestEventTime"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "user",
+          "admin"
+        ],
+        "additionalProperties": false,
+        "description": "How long the realm keeps each category of its events, and the oldest event of each it still holds. A read from earliest starts after the newest event the retention deleted of the categories it covers, so it may not reach an older event the store still holds."
       },
       "AdminRealmFile": {
         "type": "object",

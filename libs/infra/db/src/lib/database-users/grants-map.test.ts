@@ -226,6 +226,13 @@ describe('the grants map (#498)', () => {
       ]
     ).toEqual(['admin']);
     expect(FUNCTION_GRANTS['"events_read_window_end"(uuid, xid8, bigint)']).toEqual(['admin']);
+    // The event viewers' read and the oldest event kept (0115, #706).
+    expect(
+      FUNCTION_GRANTS[
+        '"events_read_page"(uuid, xid8, bigint, integer, text[], text, text, text, bigint, text, text, text, bigint)'
+      ]
+    ).toEqual(['admin']);
+    expect(FUNCTION_GRANTS['"events_oldest_kept"(uuid)']).toEqual(['admin']);
     // A trigger on events moves the marks, as the table's owner: no role writes them.
     expect(privilegesOf('admin', 'event_retention_marks')).toEqual(['SELECT']);
     for (const role of ['web', 'api', 'signer', 'delivery'] as const) {

@@ -12,6 +12,7 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as SignedInRouteImport } from './routes/_signed-in'
 import { Route as SignedOutRouteImport } from './routes/signed-out'
 import { Route as SignedInIndexRouteImport } from './routes/_signed-in/index'
+import { Route as SignedInAdminEventsRouteImport } from './routes/_signed-in/admin-events'
 import { Route as SignedInAdminRolesRouteImport } from './routes/_signed-in/admin-roles'
 import { Route as SignedInAdminsRouteImport } from './routes/_signed-in/admins'
 import { Route as SignedInApprovalsRouteImport } from './routes/_signed-in/approvals'
@@ -21,6 +22,7 @@ import { Route as SignedInScopesRouteImport } from './routes/_signed-in/scopes'
 import { Route as SignedInServerInfoRouteImport } from './routes/_signed-in/server-info'
 import { Route as SignedInServiceAccountsRouteImport } from './routes/_signed-in/service-accounts'
 import { Route as SignedInTwoAdminRouteImport } from './routes/_signed-in/two-admin'
+import { Route as SignedInUserEventsRouteImport } from './routes/_signed-in/user-events'
 import { Route as SignedInUsersRouteImport } from './routes/_signed-in/users'
 import { Route as SignedInGroupsGroupIdRouteImport } from './routes/_signed-in/groups_.$groupId'
 import { Route as SignedInRolesRoleIdRouteImport } from './routes/_signed-in/roles_.$roleId'
@@ -52,6 +54,11 @@ const SignedOutRoute = SignedOutRouteImport.update({
 const SignedInIndexRoute = SignedInIndexRouteImport.update({
   id: '/',
   path: '/',
+  getParentRoute: () => SignedInRoute,
+} as any)
+const SignedInAdminEventsRoute = SignedInAdminEventsRouteImport.update({
+  id: '/admin-events',
+  path: '/admin-events',
   getParentRoute: () => SignedInRoute,
 } as any)
 const SignedInAdminRolesRoute = SignedInAdminRolesRouteImport.update({
@@ -97,6 +104,11 @@ const SignedInServiceAccountsRoute = SignedInServiceAccountsRouteImport.update({
 const SignedInTwoAdminRoute = SignedInTwoAdminRouteImport.update({
   id: '/two-admin',
   path: '/two-admin',
+  getParentRoute: () => SignedInRoute,
+} as any)
+const SignedInUserEventsRoute = SignedInUserEventsRouteImport.update({
+  id: '/user-events',
+  path: '/user-events',
   getParentRoute: () => SignedInRoute,
 } as any)
 const SignedInUsersRoute = SignedInUsersRouteImport.update({
@@ -202,6 +214,7 @@ const SignedInUsersUserIdRoute = SignedInUsersUserIdRouteImport.update({
 export interface FileRoutesByFullPath {
   '/': typeof SignedInIndexRoute
   '/signed-out': typeof SignedOutRoute
+  '/admin-events': typeof SignedInAdminEventsRoute
   '/admin-roles': typeof SignedInAdminRolesRoute
   '/admins': typeof SignedInAdminsRoute
   '/approvals': typeof SignedInApprovalsRoute
@@ -211,6 +224,7 @@ export interface FileRoutesByFullPath {
   '/server-info': typeof SignedInServerInfoRoute
   '/service-accounts': typeof SignedInServiceAccountsRoute
   '/two-admin': typeof SignedInTwoAdminRoute
+  '/user-events': typeof SignedInUserEventsRoute
   '/users': typeof SignedInUsersRoute
   '/groups/$groupId': typeof SignedInGroupsGroupIdRoute
   '/roles/$roleId': typeof SignedInRolesRoleIdRoute
@@ -232,6 +246,7 @@ export interface FileRoutesByFullPath {
 }
 export interface FileRoutesByTo {
   '/signed-out': typeof SignedOutRoute
+  '/admin-events': typeof SignedInAdminEventsRoute
   '/admin-roles': typeof SignedInAdminRolesRoute
   '/admins': typeof SignedInAdminsRoute
   '/approvals': typeof SignedInApprovalsRoute
@@ -241,6 +256,7 @@ export interface FileRoutesByTo {
   '/server-info': typeof SignedInServerInfoRoute
   '/service-accounts': typeof SignedInServiceAccountsRoute
   '/two-admin': typeof SignedInTwoAdminRoute
+  '/user-events': typeof SignedInUserEventsRoute
   '/users': typeof SignedInUsersRoute
   '/': typeof SignedInIndexRoute
   '/groups/$groupId': typeof SignedInGroupsGroupIdRoute
@@ -265,6 +281,7 @@ export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/_signed-in': typeof SignedInRouteWithChildren
   '/signed-out': typeof SignedOutRoute
+  '/_signed-in/admin-events': typeof SignedInAdminEventsRoute
   '/_signed-in/admin-roles': typeof SignedInAdminRolesRoute
   '/_signed-in/admins': typeof SignedInAdminsRoute
   '/_signed-in/approvals': typeof SignedInApprovalsRoute
@@ -274,6 +291,7 @@ export interface FileRoutesById {
   '/_signed-in/server-info': typeof SignedInServerInfoRoute
   '/_signed-in/service-accounts': typeof SignedInServiceAccountsRoute
   '/_signed-in/two-admin': typeof SignedInTwoAdminRoute
+  '/_signed-in/user-events': typeof SignedInUserEventsRoute
   '/_signed-in/users': typeof SignedInUsersRoute
   '/_signed-in/': typeof SignedInIndexRoute
   '/_signed-in/groups_/$groupId': typeof SignedInGroupsGroupIdRoute
@@ -299,6 +317,7 @@ export interface FileRouteTypes {
   fullPaths:
     | '/'
     | '/signed-out'
+    | '/admin-events'
     | '/admin-roles'
     | '/admins'
     | '/approvals'
@@ -308,6 +327,7 @@ export interface FileRouteTypes {
     | '/server-info'
     | '/service-accounts'
     | '/two-admin'
+    | '/user-events'
     | '/users'
     | '/groups/$groupId'
     | '/roles/$roleId'
@@ -329,6 +349,7 @@ export interface FileRouteTypes {
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/signed-out'
+    | '/admin-events'
     | '/admin-roles'
     | '/admins'
     | '/approvals'
@@ -338,6 +359,7 @@ export interface FileRouteTypes {
     | '/server-info'
     | '/service-accounts'
     | '/two-admin'
+    | '/user-events'
     | '/users'
     | '/'
     | '/groups/$groupId'
@@ -361,6 +383,7 @@ export interface FileRouteTypes {
     | '__root__'
     | '/_signed-in'
     | '/signed-out'
+    | '/_signed-in/admin-events'
     | '/_signed-in/admin-roles'
     | '/_signed-in/admins'
     | '/_signed-in/approvals'
@@ -370,6 +393,7 @@ export interface FileRouteTypes {
     | '/_signed-in/server-info'
     | '/_signed-in/service-accounts'
     | '/_signed-in/two-admin'
+    | '/_signed-in/user-events'
     | '/_signed-in/users'
     | '/_signed-in/'
     | '/_signed-in/groups_/$groupId'
@@ -417,6 +441,13 @@ declare module '@tanstack/react-router' {
       path: '/'
       fullPath: '/'
       preLoaderRoute: typeof SignedInIndexRouteImport
+      parentRoute: typeof SignedInRoute
+    }
+    '/_signed-in/admin-events': {
+      id: '/_signed-in/admin-events'
+      path: '/admin-events'
+      fullPath: '/admin-events'
+      preLoaderRoute: typeof SignedInAdminEventsRouteImport
       parentRoute: typeof SignedInRoute
     }
     '/_signed-in/admin-roles': {
@@ -480,6 +511,13 @@ declare module '@tanstack/react-router' {
       path: '/two-admin'
       fullPath: '/two-admin'
       preLoaderRoute: typeof SignedInTwoAdminRouteImport
+      parentRoute: typeof SignedInRoute
+    }
+    '/_signed-in/user-events': {
+      id: '/_signed-in/user-events'
+      path: '/user-events'
+      fullPath: '/user-events'
+      preLoaderRoute: typeof SignedInUserEventsRouteImport
       parentRoute: typeof SignedInRoute
     }
     '/_signed-in/users': {
@@ -612,6 +650,7 @@ declare module '@tanstack/react-router' {
 }
 
 interface SignedInRouteChildren {
+  SignedInAdminEventsRoute: typeof SignedInAdminEventsRoute
   SignedInAdminRolesRoute: typeof SignedInAdminRolesRoute
   SignedInAdminsRoute: typeof SignedInAdminsRoute
   SignedInApprovalsRoute: typeof SignedInApprovalsRoute
@@ -621,6 +660,7 @@ interface SignedInRouteChildren {
   SignedInServerInfoRoute: typeof SignedInServerInfoRoute
   SignedInServiceAccountsRoute: typeof SignedInServiceAccountsRoute
   SignedInTwoAdminRoute: typeof SignedInTwoAdminRoute
+  SignedInUserEventsRoute: typeof SignedInUserEventsRoute
   SignedInUsersRoute: typeof SignedInUsersRoute
   SignedInIndexRoute: typeof SignedInIndexRoute
   SignedInGroupsGroupIdRoute: typeof SignedInGroupsGroupIdRoute
@@ -643,6 +683,7 @@ interface SignedInRouteChildren {
 }
 
 const SignedInRouteChildren: SignedInRouteChildren = {
+  SignedInAdminEventsRoute: SignedInAdminEventsRoute,
   SignedInAdminRolesRoute: SignedInAdminRolesRoute,
   SignedInAdminsRoute: SignedInAdminsRoute,
   SignedInApprovalsRoute: SignedInApprovalsRoute,
@@ -652,6 +693,7 @@ const SignedInRouteChildren: SignedInRouteChildren = {
   SignedInServerInfoRoute: SignedInServerInfoRoute,
   SignedInServiceAccountsRoute: SignedInServiceAccountsRoute,
   SignedInTwoAdminRoute: SignedInTwoAdminRoute,
+  SignedInUserEventsRoute: SignedInUserEventsRoute,
   SignedInUsersRoute: SignedInUsersRoute,
   SignedInIndexRoute: SignedInIndexRoute,
   SignedInGroupsGroupIdRoute: SignedInGroupsGroupIdRoute,

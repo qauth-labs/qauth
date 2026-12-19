@@ -22,6 +22,7 @@ export const requestCsrfRejected = defineEventType({
   name: 'request.csrf_rejected',
   version: 1,
   rc: 0,
+  title: 'Form refused by its CSRF check',
   description:
     'A form post was refused because its CSRF check failed: the token was missing or did not match.',
   category: 'user',
@@ -66,6 +67,7 @@ export const requestAccountOperationRefused = defineEventType({
   name: 'request.account_operation_refused',
   version: 1,
   rc: 0,
+  title: 'Account API call refused',
   description:
     'An account API call was refused before its operation ran: the token was an act-chain token the operation does not take, the sign-in behind it was too old or lacked the account’s strongest bound factor (ADR-017 Decision 8), or what the guard decides on could not be read.',
   category: 'user',

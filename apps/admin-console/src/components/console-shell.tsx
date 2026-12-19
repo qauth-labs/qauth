@@ -12,6 +12,8 @@ export type ConsoleSection =
   | 'roles'
   | 'groups'
   | 'scopes'
+  | 'user-events'
+  | 'admin-events'
   | 'approvals'
   | 'admins'
   | 'admin-roles'
@@ -46,6 +48,9 @@ const SECTIONS: ReadonlyArray<{
   { id: 'groups', path: '/groups', operatorOnly: false },
   // The realm's scope catalog (#702).
   { id: 'scopes', path: '/scopes', operatorOnly: false },
+  // The realm's user events and admin events (#706).
+  { id: 'user-events', path: '/user-events', operatorOnly: false },
+  { id: 'admin-events', path: '/admin-events', operatorOnly: false },
   // The approval requests, and the realm's two-admin rule (#680).
   { id: 'approvals', path: '/approvals', operatorOnly: false },
   { id: 'admins', path: '/admins', operatorOnly: false },
@@ -85,6 +90,10 @@ function sectionName(t: Translator['t'], section: ConsoleSection): string {
       return t('admin.nav.groups');
     case 'scopes':
       return t('admin.nav.scopes');
+    case 'user-events':
+      return t('admin.nav.user-events');
+    case 'admin-events':
+      return t('admin.nav.admin-events');
     case 'approvals':
       return t('admin.nav.approvals');
     case 'admins':

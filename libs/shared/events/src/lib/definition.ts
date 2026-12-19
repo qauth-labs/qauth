@@ -20,6 +20,12 @@ export type EventTypeIdOf<
 export const EVENT_SEVERITIES = ['info', 'warning', 'critical'] as const;
 export type EventSeverity = (typeof EVENT_SEVERITIES)[number];
 
+/** The longest readable title a type may have, in characters. */
+export const EVENT_TITLE_MAX = 60;
+
+/** A readable title: a capital letter first, one line, no full stop at the end. */
+export const EVENT_TITLE_PATTERN = /^[A-Z][^\n\r]*[^.\s]$/;
+
 /** A release tag, such as `v0.2.0`. */
 export type ReleaseTag = `v${number}.${number}.${number}`;
 export const RELEASE_TAG_PATTERN = /^v(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/;
@@ -142,6 +148,15 @@ export interface EventTypeDefinition<
    * until QAuth 1.0.0, and a breaking change before then raises it.
    */
   readonly rc?: Rc;
+  /**
+   * What happened, in a few readable words, such as `Signed in` or `Client
+   * secret added`: how an event viewer names the type beside its raw
+   * identifier (#706, ADR-020 §3). Sentence case, at most
+   * {@link EVENT_TITLE_MAX} characters, one line and no full stop, and no two
+   * types of different names share one, so a viewer can tell them apart.
+   * The versions of one type may keep the same title.
+   */
+  readonly title: string;
   /** One or two sentences: when QAuth emits it. */
   readonly description: string;
   readonly category: EventCategory;
