@@ -564,6 +564,24 @@
       "environmentBound": true
     },
     {
+      "path": "resourceServers.approvalRequired",
+      "summary": "Whether a resource server a developer registers through the developer API waits for an admin to approve it before any token names it; off, it is in force as it is registered.",
+      "docs": "https://docs.qauth.dev/reference/realm-policies/#resourceservers",
+      "default": true,
+      "secret": false,
+      "direction": "true-is-stricter",
+      "securityWhen": "loosening",
+      "class": {
+        "tightening": "write",
+        "loosening": "security",
+        "neutral": "security"
+      },
+      "effects": [
+        "token-content"
+      ],
+      "environmentBound": false
+    },
+    {
       "path": "mail.provider",
       "summary": "Which transport sends the realm mail: mock (logs only), resend or smtp.",
       "docs": "https://docs.qauth.dev/reference/realm-policies/#mail",

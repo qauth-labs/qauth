@@ -19,7 +19,8 @@ Most of them already live on the realm row: the access, development access and r
 lifetimes, the verified-account, password and brute-force policy, the environment ceiling, the
 scopes a dynamically registered client may hold, whether and from which hosts the realm accepts a
 Client ID Metadata Document, the mail transport and sender, whether the hosted sign-in offers a
-passkey after a password sign-in, and the ceremony app's error page. The rest are still read from
+passkey after a password sign-in, the ceremony app's error page, and whether a resource server a
+developer registers waits for an admin's approval. The rest are still read from
 the environment, for every realm: the verification link's lifetime and resend rule. The
 `admin` group, which no environment key seeds, is read from the realm row as well: the two-admin
 rule reads its operations, and the operator realm's token endpoint its trusted workload issuers,
@@ -166,6 +167,12 @@ needs what its strictest change needs.
 | `registration.cimd.trustPolicy`                 | `accept-any-https`                             | `CIMD_TRUST_POLICY`                   | closer to `allowlist` (`accept-any-https` < `allowlist`) | `security` when loosened (`token-content`), else `write` | Which hosts a metadata-document client_id may have: any HTTPS host, or only the trusted domains.                                                                                                                                                 |
 | `registration.cimd.trustedDomains`              | empty                                          | `CIMD_TRUSTED_DOMAINS`                | fewer entries                                            | `security` when loosened (`token-content`), else `write` | The hosts the allowlist policy accepts, stored in lower case; an entry `*.example.com` accepts every subdomain of `example.com` but not `example.com` itself. Environment-bound.                                                                 |
 | `registration.cimd.deniedDomains`               | empty                                          | none                                  | more entries                                             | `security` when loosened (`token-content`), else `write` | The hosts a metadata-document client_id may never have, whatever the trust policy and the allowlist say, stored in lower case; an entry `*.example.com` denies every subdomain of `example.com` but not `example.com` itself. Environment-bound. |
+
+### `resourceServers`
+
+| Field                              | Default | Seeded from | Stricter when | Class                                                    | Description                                                                                                                                                                    |
+| ---------------------------------- | ------- | ----------- | ------------- | -------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `resourceServers.approvalRequired` | `true`  | none        | `true`        | `security` when loosened (`token-content`), else `write` | Whether a resource server a developer registers through the developer API waits for an admin to approve it before any token names it; off, it is in force as it is registered. |
 
 ### `mail`
 
