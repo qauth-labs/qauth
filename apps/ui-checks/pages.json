@@ -52,6 +52,8 @@
           ]
         },
         { "id": "tabs", "path": "/tabs" },
+        { "id": "add-app-wizard", "path": "/add-app-wizard" },
+        { "id": "app-review-step", "path": "/app-review-step" },
         { "id": "diff-before-save", "path": "/diff-before-save" },
         {
           "id": "step-up-dialog",
@@ -940,7 +942,7 @@
     },
     {
       "project": "developer-portal",
-      "description": "The developer portal (#625): a signed-in developer's pages, which every link on them leads to: the client list, a new client's form, a client's page with its sessions and refresh tokens (and a client with none), and the apps the developer authorized. Served from a production build, signed in through the portal's own redirect sign-in to a fake realm (#710), behind a front that sends that session's cookie and fails the run on any answer that carries a token, reading a stub developer API that takes only the realm's live access token; the portal's own headers come back unchanged (apps/developer-portal/checks/serve.mts).",
+      "description": "The developer portal (#625): a signed-in developer's pages, which every link on them leads to: the client list, a new client's add-app wizard (#603) at its first question and at each answer's details, and the full form, a client's page with its sessions and refresh tokens (and a client with none), and the apps the developer authorized. Served from a production build, signed in through the portal's own redirect sign-in to a fake realm (#710), behind a front that sends that session's cookie and fails the run on any answer that carries a token, reading a stub developer API that takes only the realm's live access token and answers a create with the client it asks for, storing nothing; the portal's own headers come back unchanged (apps/developer-portal/checks/serve.mts).",
       "server": {
         "command": "pnpm exec vite build --logLevel warn && node checks/serve.mts",
         "cwd": "apps/developer-portal",
@@ -948,7 +950,19 @@
       },
       "pages": [
         { "id": "clients", "path": "/clients" },
-        { "id": "client-new", "path": "/clients/new" },
+        {
+          "id": "client-new",
+          "path": "/clients/new",
+          "states": [
+            { "name": "advanced", "path": "/clients/new?form=advanced" },
+            { "name": "web", "path": "/clients/new?type=web" },
+            { "name": "spa", "path": "/clients/new?type=spa" },
+            { "name": "native", "path": "/clients/new?type=native" },
+            { "name": "mcp-server", "path": "/clients/new?type=mcp-server" },
+            { "name": "agent", "path": "/clients/new?type=agent" },
+            { "name": "machine", "path": "/clients/new?type=machine" }
+          ]
+        },
         {
           "id": "client",
           "path": "/clients/demo",
