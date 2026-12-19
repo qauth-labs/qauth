@@ -55,6 +55,12 @@ export interface RealmScopesRepository {
   pageByRealm(realmId: string, page: KeysetPage, tx?: DbClient): Promise<RealmScope[]>;
   /** The scope `id` of the realm's catalog, or `undefined`. */
   findById(realmId: string, id: string, tx?: DbClient): Promise<RealmScope | undefined>;
+  /**
+   * The scope `id` of the realm's catalog, locked `FOR NO KEY UPDATE` in
+   * `tx` until it ends: the admin handler that changes or removes it reads it
+   * so, and writes it only at the version it read.
+   */
+  findByIdForUpdate(realmId: string, id: string, tx: DbClient): Promise<RealmScope | undefined>;
   /** The realm's catalog entry for `scope`, or `undefined`. */
   findByScope(realmId: string, scope: string, tx?: DbClient): Promise<RealmScope | undefined>;
   /**
@@ -153,6 +159,17 @@ export function createRealmScopesRepository(defaultDb: DbClient): RealmScopesRep
         .from(realmScopes)
         .where(ofRealm(realmId, id))
         .limit(1);
+      return row;
+    },
+
+    async findByIdForUpdate(realmId, id, tx) {
+      if (!isUuid(realmId) || !isUuid(id)) return undefined;
+      const [row] = await tx
+        .select()
+        .from(realmScopes)
+        .where(ofRealm(realmId, id))
+        .limit(1)
+        .for('no key update');
       return row;
     },
 
