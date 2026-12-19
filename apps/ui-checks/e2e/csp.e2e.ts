@@ -2415,6 +2415,178 @@ test.describe('the admin console’s scope catalog screens', () => {
   });
 });
 
+// #707: the realm file screens, end to end with JavaScript on, under the console's own policy.
+// An operator-realm admin exports Globex's sandbox (its file holds no secret), switches to the live
+// realm and promotes the sandbox: every value that describes the sandbox's environment starts
+// unselected, the admin selects the environment ceiling alone, and the plan, which holds a
+// security change, applies through the step-up dialog and the approval page. Then, on the operator
+// realm, a file with a neutral change alone applies at once, with no passkey, and a file with a
+// section the format does not have is refused, naming it. Globex's and the operator realm's realm
+// files are on no registered page.
+const CONSOLE_REALM_FILE = TARGETS.find((target) => target.id === 'admin-console/realm-file');
+const GLOBEX_REALM_ID = '3e4f5a6b-7c8d-4e9f-8a0b-1c2d3e4f5a6b';
+const GLOBEX_SANDBOX_REALM_ID = '4f5a6b7c-8d9e-4fa0-8b1c-2d3e4f5a6b7c';
+
+test.describe('the admin console’s realm file screens', () => {
+  test.skip(CONSOLE_REALM_FILE === undefined, 'the admin console is not among the apps checked');
+  const realmFile = CONSOLE_REALM_FILE as NonNullable<typeof CONSOLE_REALM_FILE>;
+  const origin = () => new URL(realmFile.url).origin;
+
+  test('exports the sandbox, reviews its promotion in live, selects one environment value and applies it with a passkey', async ({
+    page,
+    context,
+  }) => {
+    test.setTimeout(120_000);
+    expect((await page.request.post(`${origin()}/__checks/sign-in`)).status()).toBe(204);
+    const policy = await watchPolicy(page);
+
+    // The sandbox's export: a download that holds no secret.
+    await page.goto(`${origin()}/realm-file?realm=${GLOBEX_SANDBOX_REALM_ID}`, {
+      waitUntil: 'networkidle',
+    });
+    const environment = page.getByRole('navigation', { name: 'Environment' });
+    await expect(environment.getByRole('link', { name: 'Sandbox' })).toHaveAttribute(
+      'aria-current',
+      'true'
+    );
+    const [file] = await Promise.all([
+      page.waitForEvent('download'),
+      page.getByRole('link', { name: 'Download Globex_sandbox.realm.json' }).click(),
+    ]);
+    expect(file.suggestedFilename()).toBe('Globex_sandbox.realm.json');
+    const text = await downloaded(file);
+    expect(JSON.parse(text)).toMatchObject({
+      format: 'urn:qauth:realm-file:v1-rc.0',
+      realm: 'Globex sandbox',
+    });
+    expect(text).not.toMatch(/"(client_secret|clientSecret|secret)"\s*:/);
+
+    // Promote to live: the same review, in the live realm, nothing of the environment selected.
+    await environment.getByRole('link', { name: 'Promote to live' }).click();
+    await page.waitForLoadState('networkidle');
+    await expect(page.getByRole('heading', { level: 1, name: 'Promote to live' })).toBeVisible();
+    const selection = page.getByRole('group', {
+      name: 'Values that describe the sandbox’s environment',
+    });
+    await expect(selection.getByRole('checkbox')).toHaveCount(3);
+    await expect(selection.getByRole('checkbox', { checked: true })).toHaveCount(0);
+    const changes = page.getByRole('table', { name: 'Changes', exact: true });
+    await expect(changes.locator('tr[data-path="password.minLength"]')).toHaveCount(1);
+    await expect(changes.locator('tr[data-path="posture.maxEnvironmentLaxity"]')).toHaveCount(0);
+
+    // One value selected, by keyboard, and the plan made again.
+    const ceiling = selection.getByRole('checkbox', {
+      name: '/policies/posture/maxEnvironmentLaxity',
+    });
+    await ceiling.focus();
+    await page.keyboard.press('Space');
+    await expect(ceiling).toBeChecked();
+    await page.getByRole('button', { name: 'Update the plan' }).click();
+    await page.waitForURL(/[?&]select=/);
+    await page.waitForLoadState('networkidle');
+    await expect(ceiling).toBeChecked();
+    await expect(changes.locator('tr[data-path="posture.maxEnvironmentLaxity"]')).toHaveAttribute(
+      'data-selected',
+      'true'
+    );
+    await expect(changes.locator('tr[data-path="environment"]')).toHaveCount(0);
+    await expect(page.locator('[data-plan-class]')).toHaveAttribute('data-plan-class', 'security');
+
+    // Apply: the step-up dialog, then the passkey on the approval page.
+    await page.getByRole('button', { name: 'Apply this plan' }).click();
+    const dialog = page.getByRole('dialog', { name: 'Approve the import of this plan' });
+    await dialog.getByRole('button', { name: 'Continue to approval' }).click();
+    const approvalLink = dialog.getByRole('link', { name: 'Open the approval page' });
+    await expect(approvalLink).toBeVisible();
+    const [approvalPage] = await Promise.all([context.waitForEvent('page'), approvalLink.click()]);
+    await approvalPage.getByRole('button', { name: 'Approve with a passkey' }).click();
+    await expect(approvalPage.getByRole('status')).toContainText('approved');
+    await approvalPage.close();
+    await expect(page.locator('[data-outcome]')).toContainText('The import ran.', {
+      timeout: 30_000,
+    });
+    // The client the promotion created authenticates with a secret, shown this once.
+    await expect(page.getByText('The client secret of globex-reports')).toBeVisible();
+
+    // The live realm now holds the selected ceiling, and the sandbox's environment no more.
+    await page.goto(`${origin()}/realm-file?realm=${GLOBEX_REALM_ID}`, {
+      waitUntil: 'networkidle',
+    });
+    const [live] = await Promise.all([
+      page.waitForEvent('download'),
+      page.getByRole('link', { name: 'Download Globex.realm.json' }).click(),
+    ]);
+    const promoted = JSON.parse(await downloaded(live)) as {
+      policies: { posture: { maxEnvironmentLaxity: string } };
+      clients: { client_id: string; environment?: string }[];
+    };
+    expect(promoted.policies.posture.maxEnvironmentLaxity).toBe('staging');
+    expect(promoted.clients.find((client) => client.client_id === 'globex-portal')).toMatchObject({
+      environment: 'production',
+    });
+
+    const violations = await policy.read();
+    expect(violations, describeViolations(violations)).toEqual([]);
+  });
+
+  test('applies a file with only neutral changes at once, with no passkey', async ({ page }) => {
+    test.setTimeout(60_000);
+    expect((await page.request.post(`${origin()}/__checks/sign-in`)).status()).toBe(204);
+    const policy = await watchPolicy(page);
+    await page.goto(`${origin()}/realm-file`, { waitUntil: 'networkidle' });
+    const [file] = await Promise.all([
+      page.waitForEvent('download'),
+      page.getByRole('link', { name: 'Download Operator.realm.json' }).click(),
+    ]);
+    const exported = JSON.parse(await downloaded(file)) as {
+      clients: { client_id: string; name: string }[];
+    };
+    const name = `Documentation ${Date.now().toString(36)}`;
+    for (const client of exported.clients) if (client.client_id === 'docs-app') client.name = name;
+
+    await page.getByRole('link', { name: 'Review and import a realm file' }).click();
+    await page.waitForLoadState('networkidle');
+    await page.getByLabel('Realm file', { exact: true }).setInputFiles({
+      name: 'Operator.realm.json',
+      mimeType: 'application/json',
+      buffer: Buffer.from(JSON.stringify(exported)),
+    });
+    const changes = page.getByRole('table', { name: 'Changes', exact: true });
+    const row = changes.locator('tr[data-path="name"]');
+    await expect(row).toContainText(name);
+    await expect(row).toHaveAttribute('data-direction', 'neutral');
+    await expect(row).toHaveAttribute('data-class', 'write');
+    await expect(page.locator('[data-plan-class]')).toHaveAttribute('data-plan-class', 'write');
+    await page.getByRole('button', { name: 'Apply this plan' }).click();
+    await expect(page.locator('[data-outcome]')).toContainText('The import ran.');
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+
+    const violations = await policy.read();
+    expect(violations, describeViolations(violations)).toEqual([]);
+  });
+
+  test('names the section a file holds that the format does not have', async ({ page }) => {
+    expect((await page.request.post(`${origin()}/__checks/sign-in`)).status()).toBe(204);
+    await page.goto(`${origin()}/realm-file/import`, { waitUntil: 'networkidle' });
+    await page.getByLabel('Realm file', { exact: true }).setInputFiles({
+      name: 'later.realm.json',
+      mimeType: 'application/json',
+      buffer: Buffer.from(
+        JSON.stringify({
+          format: 'urn:qauth:realm-file:v1-rc.0',
+          realm: 'Operator',
+          webhooks: [],
+        })
+      ),
+    });
+    const issues = page.locator('[data-import-issues]');
+    await expect(issues).toContainText('The realm file cannot be imported into this realm.');
+    await expect(issues).toContainText('/webhooks');
+    await expect(issues).toContainText('"webhooks" is not a section of a realm file');
+    await expect(page.getByRole('button', { name: 'Apply this plan' })).toHaveCount(0);
+  });
+});
+
 // #706: the user events page, filtered by client through its GET form, and one event opened in
 // the detail drawer, which the server renders and which takes the focus; closing it keeps the
 // filter. With JavaScript on, under the console's enforced policy. It reads and changes nothing.

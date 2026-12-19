@@ -276,7 +276,11 @@ test('admin-console, a waiting request’s details', async ({ page }) => {
   await checkPage(page, target.url, {
     id: target.id,
     prepare: async (loaded) => {
-      await loaded.getByText('Details', { exact: true }).first().click();
+      // Another admin's passkey removal, whose details name the account and the passkey.
+      await loaded
+        .locator('[data-approval="e6000000-0000-4000-8000-000000000001"]')
+        .getByText('Details', { exact: true })
+        .click();
       await expect(
         loaded.getByRole('table', { name: 'What the request does' }).first()
       ).toBeVisible();
@@ -672,6 +676,55 @@ test('admin-console, the scope catalog screens’ forms, confirmations and revie
     for (const prepare of steps) {
       await checkPage(page, shown.url, { id: shown.id, prepare });
     }
+  }
+});
+
+// #707: the review of a realm file's import, which its script shows once a file is picked: the
+// plan's table (a client created, a security change), then the step-up dialog over it. Nothing is
+// applied: the dialog is scanned before Continue, so the fake realm is left as it was. The
+// promotion's plan, which the server renders, is a registered state of its own.
+const CONSOLE_REALM_FILE_IMPORT = TARGETS.find(
+  (target) => target.id === 'admin-console/realm-file-import'
+);
+
+test('admin-console, a realm file’s plan and the step-up dialog over it', async ({ page }) => {
+  test.skip(
+    CONSOLE_REALM_FILE_IMPORT === undefined,
+    'the admin console is not among the apps checked'
+  );
+  const shown = CONSOLE_REALM_FILE_IMPORT as NonNullable<typeof CONSOLE_REALM_FILE_IMPORT>;
+  const pick = async (loaded: Page) => {
+    await loaded.getByLabel('Realm file', { exact: true }).setInputFiles({
+      name: 'Operator.realm.json',
+      mimeType: 'application/json',
+      buffer: Buffer.from(
+        JSON.stringify({
+          format: 'urn:qauth:realm-file:v1-rc.0',
+          realm: 'Operator',
+          clients: [
+            {
+              client_id: 'reports',
+              name: 'Reports',
+              grant_types: ['client_credentials'],
+              token_endpoint_auth_method: 'client_secret_basic',
+            },
+          ],
+        })
+      ),
+    });
+    await expect(loaded.getByRole('table', { name: 'Changes', exact: true })).toBeVisible();
+  };
+  for (const prepare of [
+    pick,
+    async (loaded: Page) => {
+      await pick(loaded);
+      await loaded.getByRole('button', { name: 'Apply this plan' }).click();
+      await expect(
+        loaded.getByRole('dialog', { name: 'Approve the import of this plan' })
+      ).toBeVisible();
+    },
+  ]) {
+    await checkPage(page, shown.url, { id: shown.id, prepare });
   }
 });
 
