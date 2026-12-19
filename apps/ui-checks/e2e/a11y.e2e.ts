@@ -602,6 +602,79 @@ test('admin-console, the roles and groups screens’ forms, confirmations and re
   }
 });
 
+// #702: the scope catalog screens, each form, confirmation and review a press opens: the new
+// scope's form with a second language and the client picker's results, and its review with the
+// step-up dialog; a scope's change, previewed, with the step-up dialog over its diff, and its
+// deletion's confirmation. Nothing is saved: the step-up dialog is scanned before Continue, so the
+// fake realm is left as it was.
+const CONSOLE_SCOPES = TARGETS.find((target) => target.id === 'admin-console/scopes');
+const CONSOLE_SCOPE = TARGETS.find((target) => target.id === 'admin-console/scope');
+
+test('admin-console, the scope catalog screens’ forms, confirmations and reviews', async ({
+  page,
+}) => {
+  test.skip(CONSOLE_SCOPES === undefined, 'the admin console is not among the apps checked');
+  const diff = (loaded: Page) => loaded.getByRole('table', { name: 'The changes this save makes' });
+  const stepUp = async (loaded: Page) => {
+    await expect(diff(loaded)).toBeVisible();
+    await loaded.getByRole('button', { name: 'Save changes' }).click();
+    await expect(loaded.getByRole('dialog', { name: 'Approve this change' })).toBeVisible();
+  };
+  const checks: ReadonlyArray<{
+    readonly target: (typeof TARGETS)[number] | undefined;
+    readonly steps: ReadonlyArray<(loaded: Page) => Promise<void>>;
+  }> = [
+    {
+      target: CONSOLE_SCOPES,
+      steps: [
+        async (loaded) => {
+          await loaded.getByRole('button', { name: 'New scope', exact: true }).click();
+          const form = loaded.getByRole('form', { name: 'New scope' });
+          await form.getByRole('button', { name: 'Add a language' }).click();
+          await form.getByLabel('Language 1', { exact: true }).fill('de');
+          await form.getByRole('radio', { name: 'Only the clients listed below' }).check();
+          await form.getByLabel('Find a client', { exact: true }).fill('docs');
+          await expect(form.getByRole('button', { name: 'Add docs-app' })).toBeVisible();
+        },
+        async (loaded) => {
+          await loaded.getByRole('button', { name: 'New scope', exact: true }).click();
+          const form = loaded.getByRole('form', { name: 'New scope' });
+          await form.getByLabel('Scope', { exact: true }).fill('files:read');
+          await form.getByLabel('English (en)', { exact: true }).fill('Read your files');
+          await form.getByRole('checkbox', { name: 'Sensitive' }).check();
+          await form.getByRole('button', { name: 'Review the change' }).click();
+          await stepUp(loaded);
+        },
+      ],
+    },
+    {
+      target: CONSOLE_SCOPE,
+      steps: [
+        async (loaded) => {
+          const form = loaded.getByRole('form', { name: 'Change the scope' });
+          await form
+            .getByLabel('English (en)', { exact: true })
+            .fill('Read and list your invoices');
+          await form.getByRole('button', { name: 'Review the change' }).click();
+          await stepUp(loaded);
+        },
+        async (loaded) => {
+          await loaded.getByRole('button', { name: 'Remove scope', exact: true }).click();
+          await expect(
+            loaded.getByRole('alertdialog', { name: 'Remove the scope invoices:read?' })
+          ).toBeVisible();
+        },
+      ],
+    },
+  ];
+  for (const { target, steps } of checks) {
+    const shown = target as NonNullable<typeof target>;
+    for (const prepare of steps) {
+      await checkPage(page, shown.url, { id: shown.id, prepare });
+    }
+  }
+});
+
 // #700: required actions, each confirmation and review a press opens: on an account's Required
 // actions tab, an action's review, and a clearance's confirmation and its review; on a group's
 // page, the confirmation of an action required of every member and its review. Each is a write:

@@ -2314,6 +2314,107 @@ test.describe('the admin console’s groups screens', () => {
   });
 });
 
+// #702: the scope catalog screens, end to end with JavaScript on, under the console's own
+// policy, on Acme, whose catalog no registered page lists. An operator-realm admin adds a scope
+// open to two clients, one picked from Acme's clients and one typed (a client_id from a Client ID
+// Metadata Document, which clients.list does not hold), changes its German text, which the admin
+// API previews, and removes it. Each is a security change: its diff, the step-up dialog and the
+// approval page. After each, the page loads again and says what was done. Each run adds a scope
+// of its own value, so a retry finds none taken.
+const CONSOLE_SCOPES_LIST = TARGETS.find((target) => target.id === 'admin-console/scopes');
+
+test.describe('the admin console’s scope catalog screens', () => {
+  test.skip(CONSOLE_SCOPES_LIST === undefined, 'the admin console is not among the apps checked');
+  const scopes = CONSOLE_SCOPES_LIST as NonNullable<typeof CONSOLE_SCOPES_LIST>;
+
+  test('adds a scope, changes its text and removes it, each with a diff and a passkey', async ({
+    page,
+    context,
+  }) => {
+    test.setTimeout(120_000);
+    const origin = new URL(scopes.url).origin;
+    expect((await page.request.post(`${origin}/__checks/sign-in`)).status()).toBe(204);
+    const policy = await watchPolicy(page);
+    const value = `files-${Date.now().toString(36)}:read`;
+    const typed = 'https://agent.example.com/client.json';
+    const diff = page.getByRole('table', { name: 'The changes this save makes' });
+
+    /** Save the change under review, approve it with the passkey, and wait for the page after it. */
+    const approve = async (done: string) => {
+      await page.getByRole('button', { name: 'Save changes' }).click();
+      const dialog = page.getByRole('dialog', { name: 'Approve this change' });
+      await dialog.getByRole('button', { name: 'Continue to approval' }).click();
+      const approvalLink = dialog.getByRole('link', { name: 'Open the approval page' });
+      await expect(approvalLink).toBeVisible();
+      const [approvalPage] = await Promise.all([
+        context.waitForEvent('page'),
+        approvalLink.click(),
+      ]);
+      await approvalPage.getByRole('button', { name: 'Approve with a passkey' }).click();
+      await expect(approvalPage.getByRole('status')).toContainText('approved');
+      await approvalPage.close();
+      await page.waitForURL(new RegExp(`[?&]done=${done}`), { timeout: 30_000 });
+      await page.waitForLoadState('networkidle');
+    };
+
+    // The scope: its form, with a picked client and a typed one, then its diff.
+    await page.goto(`${origin}/scopes?realm=${ACME_REALM_ID}`, { waitUntil: 'networkidle' });
+    await expect(page.getByRole('heading', { level: 1, name: 'Scopes' })).toBeVisible();
+    await page.getByRole('button', { name: 'New scope', exact: true }).click();
+    const form = page.getByRole('form', { name: 'New scope' });
+    await form.getByLabel('Scope', { exact: true }).fill(value);
+    await form.getByLabel('English (en)', { exact: true }).fill('Read your files');
+    await form.getByRole('button', { name: 'Add a language' }).click();
+    await form.getByLabel('Language 1', { exact: true }).fill('de');
+    await form.getByLabel('Text in language 1', { exact: true }).fill('Ihre Dateien lesen');
+    await form.getByRole('radio', { name: 'Only the clients listed below' }).check();
+    await form.getByLabel('Find a client', { exact: true }).fill('portal');
+    await form.getByRole('button', { name: 'Add acme-portal' }).click();
+    await form.getByLabel('Client ID', { exact: true }).fill(typed);
+    await form.getByRole('button', { name: 'Add client', exact: true }).click();
+    await expect(form.getByRole('button', { name: `Remove ${typed}` })).toBeVisible();
+    await form.getByRole('button', { name: 'Review the change' }).click();
+    await expect(diff.locator('tr[data-path="scope"]')).toContainText(value);
+    const clients = diff.locator('tr[data-path="clients"]');
+    await expect(clients).toContainText(typed);
+    await expect(clients).toHaveAttribute('data-class', 'security');
+    await approve('created');
+    await expect(page.getByRole('heading', { level: 1, name: value })).toBeVisible();
+    await expect(page.locator('[data-outcome]')).toContainText(
+      'The scope was added to the catalog.'
+    );
+
+    // Its German text: the admin API's preview, then its diff.
+    const change = page.getByRole('form', { name: 'Change the scope' });
+    await change.getByLabel('Text in language 1', { exact: true }).fill('Ihre Dateien ansehen');
+    await change.getByRole('button', { name: 'Review the change' }).click();
+    const text = diff.locator('tr[data-path="text.de"]');
+    await expect(text).toContainText('Ihre Dateien ansehen');
+    await expect(text).toHaveAttribute('data-class', 'security');
+    await approve('updated');
+    await expect(page.locator('[data-outcome]')).toContainText('The scope was changed.');
+    await expect(page.getByText('Ihre Dateien ansehen').first()).toBeVisible();
+
+    // Its removal: the typed confirmation, then its diff, loosening.
+    await page.getByRole('button', { name: 'Remove scope', exact: true }).click();
+    const confirm = page.getByRole('alertdialog', { name: `Remove the scope ${value}?` });
+    await confirm.getByRole('textbox').fill(value);
+    await confirm.getByRole('button', { name: 'Review the removal', exact: true }).click();
+    await expect(diff.locator('tr[data-path="scope"]')).toHaveAttribute(
+      'data-direction',
+      'loosening'
+    );
+    await approve('deleted');
+    await expect(page.locator('[data-outcome]')).toContainText(
+      'The scope was removed from the catalog.'
+    );
+    await expect(page.getByRole('link', { name: value, exact: true })).toHaveCount(0);
+
+    const violations = await policy.read();
+    expect(violations, describeViolations(violations)).toEqual([]);
+  });
+});
+
 // #695: the realm settings screens, end to end with JavaScript on, under the console's own
 // policy, on Acme, whose settings no registered page shows. An operator-realm admin shortens
 // Acme's access-token lifetime: the diff names it as a write that tightens, Save saves it at once
