@@ -196,6 +196,14 @@ describe('the event operations (#539, #706)', () => {
     it('reads an address as events record it: an IPv4-mapped one in its IPv4 form, in lower case', () => {
       expect(recordedAddress('::ffff:203.0.113.7')).toBe('203.0.113.7');
       expect(recordedAddress('::FFFF:203.0.113.7')).toBe('203.0.113.7');
+      // Every spelling of an IPv4-mapped address: hex groups, written out in full, upper case.
+      expect(recordedAddress('::ffff:cb00:7107')).toBe('203.0.113.7');
+      expect(recordedAddress('0:0:0:0:0:ffff:203.0.113.7')).toBe('203.0.113.7');
+      expect(recordedAddress('0000:0000:0000:0000:0000:FFFF:CB00:7107')).toBe('203.0.113.7');
+      expect(recordedAddress('::ffff:0:0')).toBe('0.0.0.0');
+      // Not mapped: an IPv4-compatible address, and a mapped prefix with more after it.
+      expect(recordedAddress('::203.0.113.7')).toBe('::203.0.113.7');
+      expect(recordedAddress('::1:ffff:cb00:7107')).toBe('::1:ffff:cb00:7107');
       expect(recordedAddress('2001:DB8::1')).toBe('2001:db8::1');
       expect(recordedAddress('203.0.113.7')).toBe('203.0.113.7');
     });

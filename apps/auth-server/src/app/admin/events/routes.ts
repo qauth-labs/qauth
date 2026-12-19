@@ -154,11 +154,27 @@ const eventPageSchema = streamPageSchema(eventItemSchema).meta({
 
 /**
  * An IP address as events record it (`eventRequest` in the event contract):
- * an IPv4-mapped IPv6 address in its IPv4 form, and in lower case.
+ * an IPv4-mapped IPv6 address in its IPv4 form, however it is spelled
+ * (`::ffff:192.0.2.5`, `::ffff:c000:205`, `0:0:0:0:0:ffff:192.0.2.5`), and
+ * any other in lower case; the read compares addresses, not their text.
  */
 export function recordedAddress(ip: string): string {
-  const mapped = /^::ffff:(\d{1,3}(?:\.\d{1,3}){3})$/i.exec(ip);
-  return mapped ? mapped[1] : ip.toLowerCase();
+  if (ip.includes(':')) {
+    let host: string;
+    try {
+      // The URL standard writes an IPv6 address one way: compressed, lower case, hex groups.
+      host = new URL(`http://[${ip}]/`).hostname;
+    } catch {
+      return ip.toLowerCase();
+    }
+    const mapped = /^\[::ffff:([0-9a-f]{1,4}):([0-9a-f]{1,4})\]$/.exec(host);
+    if (mapped) {
+      const high = Number.parseInt(mapped[1] as string, 16);
+      const low = Number.parseInt(mapped[2] as string, 16);
+      return [high >> 8, high & 0xff, low >> 8, low & 0xff].join('.');
+    }
+  }
+  return ip.toLowerCase();
 }
 
 /** The filters of a read, from its query. */
