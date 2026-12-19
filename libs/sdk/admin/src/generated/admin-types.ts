@@ -1114,27 +1114,6 @@ export interface AdminImportPlan {
   }>;
 }
 
-export interface AdminScope {
-  /** The id the admin API names the scope by. */
-  id: string;
-  /** The scope value a client asks for, matched exactly: there are no parameterized scopes. It never changes: another value is another scope. */
-  scope: string;
-  /** The consent text the consent step shows for the scope, by BCP 47 locale; en is always among them, and shown when no other locale matches. */
-  text: {
-    [key: string]: string;
-  };
-  /** Whether the realm flags the scope as sensitive: the consent step marks it. A system scope never is. */
-  sensitive: boolean;
-  /** The clients the scope is open to: any_client, every client of the realm, or the client_ids listed. A client gets the scope only when its own scopes list holds it too: the catalog narrows a client’s list, never widens it. A system scope is open to any_client. */
-  clients: 'any_client' | string[];
-  /** Whether it is one of QAuth’s own scopes (openid, profile, email, offline_access, agent:readonly, agent:admin, agent:exec): every catalog holds them, none can be deleted, and only their consent text changes. */
-  system: boolean;
-  /** Raised by one with every change: the scope’s ETag. */
-  version: number;
-  createdAt: string;
-  updatedAt: string;
-}
-
 export interface AdminRealmRole {
   /** The id the admin API names the role by. */
   id: string;
@@ -1207,6 +1186,27 @@ export interface AdminAccountAccess {
   }>;
   /** Every role the account holds, directly or through a group, once each: realm roles first, then client roles by client_id, each by name. What a mapper (#703) builds its claims from. */
   roles: AdminHeldRole[];
+}
+
+export interface AdminScope {
+  /** The id the admin API names the scope by. */
+  id: string;
+  /** The scope value a client asks for, matched exactly: there are no parameterized scopes. It never changes: another value is another scope. */
+  scope: string;
+  /** The consent text the consent step shows for the scope, by BCP 47 locale; en is always among them, and shown when no other locale matches. */
+  text: {
+    [key: string]: string;
+  };
+  /** Whether the realm flags the scope as sensitive: the consent step marks it. A system scope never is. */
+  sensitive: boolean;
+  /** The clients the scope is open to: any_client, every client of the realm, or the client_ids listed. A client gets the scope only when its own scopes list holds it too: the catalog narrows a client’s list, never widens it. A system scope is open to any_client. */
+  clients: 'any_client' | string[];
+  /** Whether it is one of QAuth’s own scopes (openid, profile, email, offline_access, agent:readonly, agent:admin, agent:exec): every catalog holds them, none can be deleted, and only their consent text changes. */
+  system: boolean;
+  /** Raised by one with every change: the scope’s ETag. */
+  version: number;
+  createdAt: string;
+  updatedAt: string;
 }
 
 export interface AdminUserCredential {
@@ -2442,11 +2442,6 @@ export interface AdminResourceServerPage {
   nextCursor: string | null;
 }
 
-export interface AdminScopePage {
-  items: AdminScope[];
-  nextCursor: string | null;
-}
-
 export interface AdminGroupPage {
   items: AdminGroup[];
   nextCursor: string | null;
@@ -2487,6 +2482,11 @@ export interface AdminAccountRoleResult {
   held: boolean;
   /** Whether the call changed it: false when the account already held it (assign) or did not (remove). */
   changed: boolean;
+}
+
+export interface AdminScopePage {
+  items: AdminScope[];
+  nextCursor: string | null;
 }
 
 /** One deployment switch, read-only. */

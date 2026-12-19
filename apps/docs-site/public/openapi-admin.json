@@ -27163,82 +27163,6 @@
         ],
         "additionalProperties": false
       },
-      "AdminScope": {
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "string",
-            "format": "uuid",
-            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
-            "description": "The id the admin API names the scope by."
-          },
-          "scope": {
-            "type": "string",
-            "description": "The scope value a client asks for, matched exactly: there are no parameterized scopes. It never changes: another value is another scope."
-          },
-          "text": {
-            "type": "object",
-            "propertyNames": {
-              "type": "string"
-            },
-            "additionalProperties": {
-              "type": "string"
-            },
-            "description": "The consent text the consent step shows for the scope, by BCP 47 locale; en is always among them, and shown when no other locale matches."
-          },
-          "sensitive": {
-            "type": "boolean",
-            "description": "Whether the realm flags the scope as sensitive: the consent step marks it. A system scope never is."
-          },
-          "clients": {
-            "anyOf": [
-              {
-                "type": "string",
-                "const": "any_client"
-              },
-              {
-                "type": "array",
-                "items": {
-                  "type": "string"
-                }
-              }
-            ],
-            "description": "The clients the scope is open to: any_client, every client of the realm, or the client_ids listed. A client gets the scope only when its own scopes list holds it too: the catalog narrows a client’s list, never widens it. A system scope is open to any_client."
-          },
-          "system": {
-            "type": "boolean",
-            "description": "Whether it is one of QAuth’s own scopes (openid, profile, email, offline_access, agent:readonly, agent:admin, agent:exec): every catalog holds them, none can be deleted, and only their consent text changes."
-          },
-          "version": {
-            "type": "integer",
-            "minimum": 1,
-            "maximum": 9007199254740991,
-            "description": "Raised by one with every change: the scope’s ETag."
-          },
-          "createdAt": {
-            "type": "string",
-            "format": "date-time",
-            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
-          },
-          "updatedAt": {
-            "type": "string",
-            "format": "date-time",
-            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
-          }
-        },
-        "required": [
-          "id",
-          "scope",
-          "text",
-          "sensitive",
-          "clients",
-          "system",
-          "version",
-          "createdAt",
-          "updatedAt"
-        ],
-        "additionalProperties": false
-      },
       "AdminRealmRole": {
         "type": "object",
         "properties": {
@@ -27500,6 +27424,82 @@
         "required": [
           "groups",
           "roles"
+        ],
+        "additionalProperties": false
+      },
+      "AdminScope": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+            "description": "The id the admin API names the scope by."
+          },
+          "scope": {
+            "type": "string",
+            "description": "The scope value a client asks for, matched exactly: there are no parameterized scopes. It never changes: another value is another scope."
+          },
+          "text": {
+            "type": "object",
+            "propertyNames": {
+              "type": "string"
+            },
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "The consent text the consent step shows for the scope, by BCP 47 locale; en is always among them, and shown when no other locale matches."
+          },
+          "sensitive": {
+            "type": "boolean",
+            "description": "Whether the realm flags the scope as sensitive: the consent step marks it. A system scope never is."
+          },
+          "clients": {
+            "anyOf": [
+              {
+                "type": "string",
+                "const": "any_client"
+              },
+              {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            ],
+            "description": "The clients the scope is open to: any_client, every client of the realm, or the client_ids listed. A client gets the scope only when its own scopes list holds it too: the catalog narrows a client’s list, never widens it. A system scope is open to any_client."
+          },
+          "system": {
+            "type": "boolean",
+            "description": "Whether it is one of QAuth’s own scopes (openid, profile, email, offline_access, agent:readonly, agent:admin, agent:exec): every catalog holds them, none can be deleted, and only their consent text changes."
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9007199254740991,
+            "description": "Raised by one with every change: the scope’s ETag."
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+          }
+        },
+        "required": [
+          "id",
+          "scope",
+          "text",
+          "sensitive",
+          "clients",
+          "system",
+          "version",
+          "createdAt",
+          "updatedAt"
         ],
         "additionalProperties": false
       },
@@ -33495,28 +33495,6 @@
         ],
         "additionalProperties": false
       },
-      "AdminScopePage": {
-        "type": "object",
-        "properties": {
-          "items": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/AdminScope"
-            }
-          },
-          "nextCursor": {
-            "type": [
-              "string",
-              "null"
-            ]
-          }
-        },
-        "required": [
-          "items",
-          "nextCursor"
-        ],
-        "additionalProperties": false
-      },
       "AdminGroupPage": {
         "type": "object",
         "properties": {
@@ -33670,6 +33648,28 @@
           "roleId",
           "held",
           "changed"
+        ],
+        "additionalProperties": false
+      },
+      "AdminScopePage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AdminScope"
+            }
+          },
+          "nextCursor": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "items",
+          "nextCursor"
         ],
         "additionalProperties": false
       },
