@@ -684,6 +684,41 @@ describe('natural keys', () => {
     const issues = issuesOf({ realm: 'master', resources: [resource, resource] });
     expect(issues[0].path).toEqual(['resources', 1, 'resource']);
   });
+
+  it("take a resource's name and status, each optional, and refuse a status or a name it does not know (#605)", () => {
+    const resource = {
+      resource: 'https://mcp.example.com/mcp',
+      scopes: [{ scope: 'files:read', text: { en: 'Read your files' } }],
+      clients: 'any_client',
+    };
+    const file = parseRealmFile({
+      realm: 'master',
+      resources: [
+        resource,
+        { ...resource, resource: 'https://b.example.com/mcp', name: 'Files', status: 'disabled' },
+      ],
+    });
+    expect(file.resources?.map(({ name, status }) => [name, status])).toEqual([
+      [undefined, undefined],
+      ['Files', 'disabled'],
+    ]);
+    for (const status of ['pending', 'approved', 'rejected', 'disabled']) {
+      expect(
+        safeParseRealmFile({ realm: 'master', resources: [{ ...resource, status }] }).success
+      ).toBe(true);
+    }
+    expect(
+      issuesOf({ realm: 'master', resources: [{ ...resource, status: 'paused' }] })[0].path
+    ).toEqual(['resources', 0, 'status']);
+    expect(
+      issuesOf({ realm: 'master', resources: [{ ...resource, name: '<b>Files</b>' }] })[0].path
+    ).toEqual(['resources', 0, 'name']);
+    expect(issuesOf({ realm: 'master', resources: [{ ...resource, name: '' }] })[0].path).toEqual([
+      'resources',
+      0,
+      'name',
+    ]);
+  });
 });
 
 describe('the policies section', () => {
