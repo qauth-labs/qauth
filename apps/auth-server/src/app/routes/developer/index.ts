@@ -7,6 +7,7 @@ import { registerDeveloperClientSecretRoutes } from './client-secrets';
 import { registerDeveloperClientSessionRoutes } from './client-sessions';
 import { registerDeveloperClientRoutes } from './clients';
 import { registerDeveloperConsentRoutes } from './consents';
+import { registerDeveloperResourceServerRoutes } from './resource-servers';
 
 /**
  * THE DEVELOPER API, `/developer/v1-rc.0` (ADR-019 Decision 7, #524).
@@ -57,4 +58,5 @@ export default async function (fastify: FastifyInstance) {
   registerDeveloperClientSessionRoutes(fastify);
   registerDeveloperConsentRoutes(fastify);
   registerDeveloperCimdRoutes(fastify);
+  registerDeveloperResourceServerRoutes(fastify);
 }

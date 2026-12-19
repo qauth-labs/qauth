@@ -1,20 +1,21 @@
 import { isDeepStrictEqual } from 'node:util';
 
-import { ANY_CLIENT } from '@qauth-labs/shared-validation';
-
 import {
   classifyRequest,
   type OperationClassification,
   type OperationRegistry,
   operationStateVersion,
 } from '../../helpers/admin-operations';
-import type { ChangeDirection, PreviewedChange } from '../change-preview';
+import type { PreviewedChange } from '../change-preview';
+import { clientsDirection, scopesDirection, statusDirection } from './directions';
 import {
   applyResourceServerPatch,
   RESOURCE_SERVER_OPERATION_IDS,
   type ResourceServerSettings,
 } from './operations';
 import type { AdminResourceServer } from './representation';
+
+export { clientsDirection, scopesDirection, statusDirection };
 
 /**
  * THE PREVIEW OF A RESOURCE SERVER UPDATE (ADR-019 Decision 7, issue #1087):
@@ -42,50 +43,6 @@ import type { AdminResourceServer } from './representation';
  * Kept apart from `./operations.ts`, which the registry imports: this module
  * reads the registry.
  */
-
-/** Which way a change of the scopes moves. */
-export function scopesDirection(
-  before: AdminResourceServer['scopes'],
-  after: AdminResourceServer['scopes']
-): ChangeDirection {
-  const was = new Map(before.map((entry) => [entry.scope, entry]));
-  const now = new Map(after.map((entry) => [entry.scope, entry]));
-  let tightened = false;
-  for (const entry of after) {
-    const old = was.get(entry.scope);
-    if (old === undefined) return 'loosening';
-    if (old.sensitive && !entry.sensitive) return 'loosening';
-    if (!isDeepStrictEqual(old.text, entry.text)) return 'loosening';
-    if (!old.sensitive && entry.sensitive) tightened = true;
-  }
-  if (before.some((entry) => !now.has(entry.scope))) tightened = true;
-  return tightened ? 'tightening' : 'neutral';
-}
-
-/** Which way a change of who may ask for the scopes moves. */
-export function clientsDirection(
-  before: AdminResourceServer['clients'],
-  after: AdminResourceServer['clients']
-): ChangeDirection {
-  if (before === ANY_CLIENT) return after === ANY_CLIENT ? 'neutral' : 'tightening';
-  if (after === ANY_CLIENT) return 'loosening';
-  if (after.some((clientId) => !before.includes(clientId))) return 'loosening';
-  return before.some((clientId) => !after.includes(clientId)) ? 'tightening' : 'neutral';
-}
-
-/**
- * Which way a change of the status moves (#605): to `approved` puts the
- * resource server in force, a loosening; from it takes it out, a tightening;
- * between two states not in force changes nothing a token carries.
- */
-export function statusDirection(
-  before: AdminResourceServer['status'],
-  after: AdminResourceServer['status']
-): ChangeDirection {
-  if (before === after) return 'neutral';
-  if (after === 'approved') return 'loosening';
-  return before === 'approved' ? 'tightening' : 'neutral';
-}
 
 /** What a resource server patch would change and need. */
 export interface ResourceServerPatchPreview {

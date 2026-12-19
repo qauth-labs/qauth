@@ -240,7 +240,9 @@ export function resourceServerCreateLines(body: unknown, headerLines: number): R
 /**
  * The lines of a change from `state` to `next`, after `headerLines` lines:
  * the resource it acts on; its status and its name beside the ones they
- * replace (#605); each scope removed, each one added whole, and for
+ * replace (#605), and for a change that approves it, all it then grants,
+ * each scope whole and who may ask, in place of what changed; each scope
+ * removed, each one added whole, and for
  * a scope kept its sensitive flag and each consent text it changes, beside
  * the value it replaces; who may ask, each client removed and added; and the
  * algorithm of its access tokens beside the one it replaces (#1177).
@@ -275,6 +277,20 @@ export function resourceServerChangeLines(
       before: state.name ?? NO_NAME_LINE,
       value: name ?? NO_NAME_LINE,
     });
+  }
+  if (status === 'approved' && state.status !== 'approved') {
+    // An approval puts the whole resource server in force: the approver is
+    // shown all it grants, as for a registration, not what changed.
+    next.scopes.forEach((entry, index) => addScope(lines, `/scopes/${index}`, entry, 'scope'));
+    addClients(lines, next.clients, 'client');
+    const algorithm = next.accessTokenSigningAlg ?? null;
+    if (algorithm !== null) {
+      lines.add('/accessTokenSigningAlg', {
+        label: ALGORITHM_LABEL,
+        value: algorithmLine(algorithm),
+      });
+    }
+    return lines.done(headerLines);
   }
 
   const before = new Map(state.scopes.map((entry) => [entry.scope, entry]));

@@ -516,7 +516,8 @@ export const ROUTE_MANIFEST: readonly RouteModule[] = [
       'oauthClientSecrets',
       'oauthClients',
       'oauthConsents',
-      // The resources a CIMD client_id must not name (#604, CIMD -03 §10.1).
+      // The resources a CIMD client_id must not name (#604, CIMD -03 §10.1),
+      // and the resource servers a developer registers (#605).
       'protectedResources',
       'realms',
       'refreshTokens',

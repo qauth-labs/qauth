@@ -611,6 +611,7 @@ describe('what an approver is shown of a resource server operation (#1087)', () 
   it('shows an approval of a developer’s resource server, and a new name, beside what they replace (#605)', () => {
     const pending = server({ status: 'pending', name: 'Notes', ownerUserId: SERVER });
     const shown = render(RESOURCE_SERVER_OPERATION_IDS.update, { status: 'approved' }, pending);
+    // All it then grants, each scope whole, not only the status.
     expect(shown.fields).toEqual([
       { label: 'resource', value: RESOURCE },
       {
@@ -618,7 +619,17 @@ describe('what an approver is shown of a resource server operation (#1087)', () 
         before: 'pending: waiting for an admin, not in force',
         value: 'approved: in force, its scopes bound to it and tokens issued for it',
       },
+      { label: 'scope', value: 'notes:read' },
+      { label: 'consent text (en)', value: 'notes:read — Read your notes' },
+      { label: 'consent text (de)', value: 'notes:read — Deine Notizen lesen' },
+      { label: 'scope, sensitive', value: 'notes:delete' },
+      { label: 'consent text (en)', value: 'notes:delete — Delete your notes' },
+      { label: 'client', value: 'notes-app' },
+      { label: 'client', value: 'https://agent.example.com/client.json' },
     ]);
+    // A rejection shows the status alone.
+    const rejected = render(RESOURCE_SERVER_OPERATION_IDS.update, { status: 'rejected' }, pending);
+    expect(rejected.fields).toHaveLength(2);
     const renamed = render(RESOURCE_SERVER_OPERATION_IDS.update, { name: null }, pending);
     expect(renamed.fields?.[1]).toEqual({ label: 'name', before: 'Notes', value: 'none' });
   });
