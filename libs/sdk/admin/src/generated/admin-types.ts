@@ -190,6 +190,33 @@ export interface AdminRealmHostAddRequestInput {
   host: string;
 }
 
+export interface AdminUserCreateRequestInput {
+  firstName?: string;
+  lastName?: string;
+  /** The account's contact address. The set-up link is mailed to it, and to no other address; it is stored lower case. No account is matched or merged by it. Absent for an account with no address, such as one that will sign in with a passkey alone: no mail is sent. */
+  email?: string;
+}
+
+/** A JSON Merge Patch (RFC 7396) of the fixed profile attributes and the profile values an admin edits: a member sets the name or the value, null clears it, and an absent member keeps it. */
+export interface AdminUserPatchInput {
+  firstName?: string | null;
+  lastName?: string | null;
+  /** The account's profile values (#697), by field name: a member sets the value of a field of the realm's user profile schema whose editor is admin, null or an empty string empties it, and an absent member keeps it. A field the schema does not hold, one the person edits, or a value the field's type or validators refuse, refuses the whole patch (422). A member whose name is no field name at all (the pattern) makes the body malformed (400). */
+  profile?: {
+    [key: string]: string | null;
+  };
+}
+
+export type AdminUserLinkCopyRequestInput = {
+  /** How long the link works, in minutes: 5 to 1440, 60 when absent. */
+  expiresInMinutes?: number;
+} | null;
+
+export interface AdminUserIdentifierUpdateRequestInput {
+  /** The new address: for an account with a password, the address it signs in with; for an account with none, its contact address. */
+  email: string;
+}
+
 export interface AdminResourceServerCreateRequestInput {
   resource: string;
   scopes: Array<{
@@ -202,6 +229,8 @@ export interface AdminResourceServerCreateRequestInput {
   clients: 'any_client' | string[];
   /** RS256: the resource’s access tokens are signed with the realm’s active RS256 token_signing key, for a resource server that verifies RSA signatures only. ML-DSA-44, ML-DSA-65 or ML-DSA-87: a plain ML-DSA JWS with no classical signature, signed with the realm’s active ml_dsa_token_signing key of the set, for a resource server that verifies ML-DSA. Refused (422) while the realm holds no active key of the algorithm. null: the realm’s own algorithm. */
   accessTokenSigningAlg?: 'RS256' | 'ML-DSA-44' | 'ML-DSA-65' | 'ML-DSA-87' | null;
+  /** The name the developer portal and the admin console show for the resource server (#605); left out or null, none. */
+  name?: string | null;
 }
 
 export interface AdminResourceServerPatchInput {
@@ -216,6 +245,10 @@ export interface AdminResourceServerPatchInput {
   clients?: 'any_client' | string[] | null;
   /** RS256: the resource’s access tokens are signed with the realm’s active RS256 token_signing key, for a resource server that verifies RSA signatures only. ML-DSA-44, ML-DSA-65 or ML-DSA-87: a plain ML-DSA JWS with no classical signature, signed with the realm’s active ml_dsa_token_signing key of the set, for a resource server that verifies ML-DSA. Refused (422) while the realm holds no active key of the algorithm. null: the realm’s own algorithm. */
   accessTokenSigningAlg?: 'RS256' | 'ML-DSA-44' | 'ML-DSA-65' | 'ML-DSA-87' | null;
+  /** The name the resource server goes by (#605); null removes it. */
+  name?: string | null;
+  /** approved puts the resource server in force; rejected and disabled take it out, and so does pending (#605). The developer who registered it is told by mail when a change approves or rejects it. null is refused (422). */
+  status?: 'pending' | 'approved' | 'rejected' | 'disabled' | null;
 }
 
 /** No body, or an empty object. */
@@ -243,33 +276,6 @@ export interface AdminScopePatchInput {
 
 /** No body, or an empty object. */
 export type AdminScopeDeleteRequestInput = Record<string, never> | null;
-
-export interface AdminUserCreateRequestInput {
-  firstName?: string;
-  lastName?: string;
-  /** The account's contact address. The set-up link is mailed to it, and to no other address; it is stored lower case. No account is matched or merged by it. Absent for an account with no address, such as one that will sign in with a passkey alone: no mail is sent. */
-  email?: string;
-}
-
-/** A JSON Merge Patch (RFC 7396) of the fixed profile attributes and the profile values an admin edits: a member sets the name or the value, null clears it, and an absent member keeps it. */
-export interface AdminUserPatchInput {
-  firstName?: string | null;
-  lastName?: string | null;
-  /** The account's profile values (#697), by field name: a member sets the value of a field of the realm's user profile schema whose editor is admin, null or an empty string empties it, and an absent member keeps it. A field the schema does not hold, one the person edits, or a value the field's type or validators refuse, refuses the whole patch (422). A member whose name is no field name at all (the pattern) makes the body malformed (400). */
-  profile?: {
-    [key: string]: string | null;
-  };
-}
-
-export type AdminUserLinkCopyRequestInput = {
-  /** How long the link works, in minutes: 5 to 1440, 60 when absent. */
-  expiresInMinutes?: number;
-} | null;
-
-export interface AdminUserIdentifierUpdateRequestInput {
-  /** The new address: for an account with a password, the address it signs in with; for an account with none, its contact address. */
-  email: string;
-}
 
 export interface AdminUserIdJagSubjectLinkRequestInput {
   /** The enterprise identity provider's issuer identifier, as ID_JAG_TRUSTED_ISSUERS lists it; a trailing slash is the same issuer. One the list does not hold is refused (422), whether ID_JAG_ENABLED is on or not. */
@@ -443,6 +449,10 @@ export interface AdminRealmPolicyPatchInput {
       /** The hosts a metadata-document client_id may never have, whatever the trust policy and the allowlist say, stored in lower case; an entry `*.example.com` denies every subdomain of `example.com` but not `example.com` itself. null gives it its default; the merged value is checked against the policy schema (422). */
       deniedDomains?: unknown;
     };
+  };
+  resourceServers?: {
+    /** Whether a resource server a developer registers through the developer API waits for an admin to approve it before any token names it; off, it is in force as it is registered. null gives it its default; the merged value is checked against the policy schema (422). */
+    approvalRequired?: unknown;
   };
   mail?: {
     /** Which transport sends the realm mail: mock (logs only), resend or smtp. null gives it its default; the merged value is checked against the policy schema (422). */
@@ -1008,6 +1018,12 @@ export interface AdminResourceServer {
   clients: 'any_client' | string[];
   /** The algorithm the resource’s access tokens are signed with in place of the realm’s own: RS256, with the realm’s active RS256 token_signing key, for a resource server that verifies RSA signatures only; or ML-DSA-44, ML-DSA-65 or ML-DSA-87, a plain ML-DSA JWS (RFC 9964) with no classical signature, with the realm’s active ml_dsa_token_signing key of the set, for a resource server that verifies ML-DSA. null: the realm’s own algorithm, that of its classical key (EdDSA, or ES384 on a realm whose key is P-384). A token request that names this resource beside an audience of another algorithm is refused (invalid_target), and one for it while the realm holds no active key of the algorithm fails (server_error): no token of another algorithm is issued in its place. */
   accessTokenSigningAlg: 'RS256' | 'ML-DSA-44' | 'ML-DSA-65' | 'ML-DSA-87' | null;
+  /** The name the developer portal and the admin console show for the resource server; null when none was given. */
+  name: string | null;
+  /** The id of the account of the developer who registered the resource server through the developer API, which may read, change and delete it there; null for one an operator registered, or once that account is deleted. */
+  owner: string | null;
+  /** Where the registration stands: pending, waiting for an admin (a developer registered it while the realm asks for approval), approved, rejected or disabled. Only an approved resource server is in force: any other binds no scope, and a request that names it is refused (invalid_target). An admin approves, rejects or disables one with resourceServers.update; the developer is told by mail when it is approved or rejected. */
+  status: 'pending' | 'approved' | 'rejected' | 'disabled';
   /** Raised by one with every change: the resource server’s ETag. */
   version: number;
   createdAt: string;
@@ -1664,7 +1680,7 @@ export interface AdminEventRetention {
   };
 }
 
-/** The realm file, format urn:qauth:realm-file:v1-rc.0, whose JSON Schema is https://docs.qauth.dev/schemas/realm-file-v1-rc.0.json: the realm's policies, a secret field left out, the clients the operator manages, and the realm's roles and groups, in canonical order. */
+/** The realm file, format urn:qauth:realm-file:v1-rc.0, whose JSON Schema is https://docs.qauth.dev/schemas/realm-file-v1-rc.0.json: the realm's policies, a secret field left out, the clients the operator manages, the resources the operator registers, and the realm's roles and groups, in canonical order. */
 export type AdminRealmFile = {
   [key: string]: unknown;
 };
@@ -1889,6 +1905,9 @@ export interface AdminRealm {
         deniedDomains: string[];
       };
     };
+    resourceServers: {
+      approvalRequired: boolean;
+    };
     mail: {
       provider: 'mock' | 'resend' | 'smtp';
       fromAddress: string | null;
@@ -2110,6 +2129,9 @@ export interface AdminRealmCreated {
         deniedDomains: string[];
       };
     };
+    resourceServers: {
+      approvalRequired: boolean;
+    };
     mail: {
       provider: 'mock' | 'resend' | 'smtp';
       fromAddress: string | null;
@@ -2312,6 +2334,9 @@ export interface AdminOperatorRealmSplit {
         deniedDomains: string[];
       };
     };
+    resourceServers: {
+      approvalRequired: boolean;
+    };
     mail: {
       provider: 'mock' | 'resend' | 'smtp';
       fromAddress: string | null;
@@ -2465,6 +2490,22 @@ export interface AdminRealmSandboxPairing {
   live: AdminPairedRealm;
   /** The live realm's sandbox realm, or null when it has none. */
   sandbox: AdminPairedRealm | null;
+}
+
+export interface AdminUserPage {
+  items: AdminUser[];
+  nextCursor: string | null;
+}
+
+export interface AdminUserCopiedLink {
+  /** The one-time link, its only copy: no later read, event or log line holds it. */
+  url: string;
+  expiresAt: string;
+}
+
+export interface AdminUserLinkCopied {
+  user: AdminUser;
+  link: AdminUserCopiedLink;
 }
 
 export interface AdminResourceServerPage {
@@ -2649,22 +2690,6 @@ export interface AdminUserExport {
   consents: AdminUserConsent[];
   /** By id. */
   linkedAccounts: AdminUserLinkedAccount[];
-}
-
-export interface AdminUserPage {
-  items: AdminUser[];
-  nextCursor: string | null;
-}
-
-export interface AdminUserCopiedLink {
-  /** The one-time link, its only copy: no later read, event or log line holds it. */
-  url: string;
-  expiresAt: string;
-}
-
-export interface AdminUserLinkCopied {
-  user: AdminUser;
-  link: AdminUserCopiedLink;
 }
 
 export interface AdminIdJagSubjectPlannedLink {
