@@ -1426,7 +1426,7 @@ such a scope would be taken from the clients that hold it. **`201 Created`**, wi
 representation, its `ETag` and `Location`. Errors: `400`, `401`, `403` (a developer registers at
 most 20 resource servers), `409` (the realm already registered the indicator, or names it as a
 client's audience or `client_id`), `422` (an indicator that is not `https`, has a fragment or a
-trailing slash, a scope already in use, each at its `/scopes/{index}/scope`, or a resource server
+trailing slash, a scope already in use, each named by the pointer of its scope, or a resource server
 an approver could not be shown in full).
 
 ### `GET /developer/v1-rc.0/resource-servers/{resourceServerId}`
