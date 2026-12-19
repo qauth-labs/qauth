@@ -73,11 +73,25 @@ export function clientsDirection(
   return before.some((clientId) => !after.includes(clientId)) ? 'tightening' : 'neutral';
 }
 
+/**
+ * Which way a change of the status moves (#605): to `approved` puts the
+ * resource server in force, a loosening; from it takes it out, a tightening;
+ * between two states not in force changes nothing a token carries.
+ */
+export function statusDirection(
+  before: AdminResourceServer['status'],
+  after: AdminResourceServer['status']
+): ChangeDirection {
+  if (before === after) return 'neutral';
+  if (after === 'approved') return 'loosening';
+  return before === 'approved' ? 'tightening' : 'neutral';
+}
+
 /** What a resource server patch would change and need. */
 export interface ResourceServerPatchPreview {
   /** The patch, as `resourceServers.update` classifies it against `state`. */
   readonly classification: OperationClassification;
-  /** Each member it changes: `scopes`, `clients`, then `accessTokenSigningAlg`. */
+  /** Each member it changes: `status`, `scopes`, `clients`, `accessTokenSigningAlg`, then `name`. */
   readonly changes: readonly PreviewedChange[];
 }
 
@@ -113,6 +127,17 @@ export function previewResourceServerPatch(
     permissions: [...update.permissions],
   };
   const changes: PreviewedChange[] = [];
+  if (state.status !== settings.status) {
+    changes.push({
+      path: 'status',
+      before: state.status,
+      after: settings.status,
+      direction: statusDirection(state.status, settings.status),
+      classification: declared,
+      secret: false,
+      environmentBound: false,
+    });
+  }
   if (!isDeepStrictEqual(state.scopes, settings.scopes)) {
     changes.push({
       path: 'scopes',
@@ -140,6 +165,17 @@ export function previewResourceServerPatch(
       path: 'accessTokenSigningAlg',
       before: state.accessTokenSigningAlg,
       after: settings.accessTokenSigningAlg,
+      direction: 'neutral',
+      classification: declared,
+      secret: false,
+      environmentBound: false,
+    });
+  }
+  if (state.name !== settings.name) {
+    changes.push({
+      path: 'name',
+      before: state.name,
+      after: settings.name,
       direction: 'neutral',
       classification: declared,
       secret: false,

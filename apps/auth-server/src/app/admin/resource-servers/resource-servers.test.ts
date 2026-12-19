@@ -20,7 +20,12 @@ import {
   RESOURCE_SERVER_OPERATION_IDS,
   resourceServerPatchProblems,
 } from './operations';
-import { clientsDirection, previewResourceServerPatch, scopesDirection } from './preview';
+import {
+  clientsDirection,
+  previewResourceServerPatch,
+  scopesDirection,
+  statusDirection,
+} from './preview';
 import {
   type AdminResourceServer,
   adminResourceServerOf,
@@ -65,6 +70,9 @@ function row(overrides: Partial<ProtectedResourceRecord> = {}): ProtectedResourc
     anyClient: false,
     clientIds: ['notes-app', 'https://agent.example.com/client.json'],
     accessTokenSigningAlg: null,
+    name: null,
+    ownerUserId: null,
+    status: 'approved',
     version: 3,
     createdAt: Date.UTC(2026, 10, 1),
     updatedAt: Date.UTC(2026, 10, 2),
@@ -195,6 +203,9 @@ describe('the resource server representation (#1087)', () => {
       scopes: [NOTES_READ, NOTES_DELETE],
       clients: ['notes-app', 'https://agent.example.com/client.json'],
       accessTokenSigningAlg: null,
+      name: null,
+      owner: null,
+      status: 'approved',
       version: 3,
       createdAt: '2026-11-01T00:00:00.000Z',
       updatedAt: '2026-11-02T00:00:00.000Z',
@@ -236,17 +247,45 @@ describe('a merge patch of a resource server (#1087)', () => {
       scopes: [{ ...NOTES_READ, sensitive: false }],
       clients: state.clients,
       accessTokenSigningAlg: null,
+      name: null,
+      status: 'approved',
     });
     expect(applyResourceServerPatch(state, { clients: 'any_client' })).toEqual({
       scopes: state.scopes,
       clients: 'any_client',
       accessTokenSigningAlg: null,
+      name: null,
+      status: 'approved',
     });
     expect(applyResourceServerPatch(state, {})).toEqual({
       scopes: state.scopes,
       clients: state.clients,
       accessTokenSigningAlg: null,
+      name: null,
+      status: 'approved',
     });
+  });
+
+  it('sets the status and the name, keeps them when left out, and refuses a status of null (#605)', () => {
+    const pending = server({ status: 'pending', name: 'Notes', ownerUserId: SERVER });
+    expect(applyResourceServerPatch(pending, { status: 'approved' })).toMatchObject({
+      status: 'approved',
+      name: 'Notes',
+    });
+    expect(applyResourceServerPatch(pending, { name: null })).toMatchObject({
+      status: 'pending',
+      name: null,
+    });
+    expect(applyResourceServerPatch(pending, { name: 'Notes MCP' })).toMatchObject({
+      name: 'Notes MCP',
+    });
+    expect(resourceServerPatchProblems(pending, { status: null })).toEqual([
+      { pointer: '/status', message: 'status is required and has no default' },
+    ]);
+    expect(resourceServerPatchBodySchema.safeParse({ status: 'approved' }).success).toBe(true);
+    expect(resourceServerPatchBodySchema.safeParse({ status: 'Approved' }).success).toBe(false);
+    expect(resourceServerPatchBodySchema.safeParse({ name: ' padded' }).success).toBe(false);
+    expect(resourceServerPatchBodySchema.safeParse({ owner: SERVER }).success).toBe(false);
   });
 
   it("sets the algorithm of its access tokens, keeps it when left out, and null gives back the realm's own (#1177)", () => {
@@ -310,7 +349,7 @@ describe('a merge patch of a resource server (#1087)', () => {
       { scopes: [{ scope: 'openid', text: { en: 'Sign you in' } }] },
       { scopes: [{ scope: 'notes:read', text: { de: 'Lesen' } }] },
       { clients: [] },
-      { name: 'unknown member' },
+      { owner: 'unknown member' },
     ]) {
       expect(resourceServerPatchBodySchema.safeParse(body).success, JSON.stringify(body)).toBe(
         false
@@ -554,8 +593,12 @@ describe('what an approver is shown of a resource server operation (#1087)', () 
   it('shows a deletion as the resource server stood, and refuses an update or a deletion without it', () => {
     const shown = render(RESOURCE_SERVER_OPERATION_IDS.delete, null, server());
     expect(shown.title).toBe('Delete a resource server');
-    expect(shown.fields?.slice(0, 3)).toEqual([
+    expect(shown.fields?.slice(0, 4)).toEqual([
       { label: 'resource', value: RESOURCE },
+      {
+        label: 'status',
+        value: 'approved: in force, its scopes bound to it and tokens issued for it',
+      },
       { label: 'scopes', value: 'notes:read notes:delete' },
       { label: 'clients', value: 'notes-app https://agent.example.com/client.json' },
     ]);
@@ -563,6 +606,21 @@ describe('what an approver is shown of a resource server operation (#1087)', () 
     for (const id of [RESOURCE_SERVER_OPERATION_IDS.update, RESOURCE_SERVER_OPERATION_IDS.delete]) {
       expect(() => render(id, {}), id).toThrow();
     }
+  });
+
+  it('shows an approval of a developer’s resource server, and a new name, beside what they replace (#605)', () => {
+    const pending = server({ status: 'pending', name: 'Notes', ownerUserId: SERVER });
+    const shown = render(RESOURCE_SERVER_OPERATION_IDS.update, { status: 'approved' }, pending);
+    expect(shown.fields).toEqual([
+      { label: 'resource', value: RESOURCE },
+      {
+        label: 'status',
+        before: 'pending: waiting for an admin, not in force',
+        value: 'approved: in force, its scopes bound to it and tokens issued for it',
+      },
+    ]);
+    const renamed = render(RESOURCE_SERVER_OPERATION_IDS.update, { name: null }, pending);
+    expect(renamed.fields?.[1]).toEqual({ label: 'name', before: 'Notes', value: 'none' });
   });
 
   it('refuses a change an approver could not be shown whole, with 422', () => {
@@ -690,6 +748,27 @@ describe('the preview of a resource server update (#1087)', () => {
         state
       ).changes
     ).toEqual([]);
+  });
+
+  it('loosens with an approval, tightens by taking one away, and shows a new name as neutral (#605)', () => {
+    expect(statusDirection('pending', 'approved')).toBe('loosening');
+    expect(statusDirection('rejected', 'approved')).toBe('loosening');
+    expect(statusDirection('approved', 'disabled')).toBe('tightening');
+    expect(statusDirection('approved', 'rejected')).toBe('tightening');
+    expect(statusDirection('pending', 'rejected')).toBe('neutral');
+    expect(statusDirection('approved', 'approved')).toBe('neutral');
+    const pending = server({ status: 'pending', name: 'Notes', ownerUserId: SERVER });
+    const preview = previewResourceServerPatch(
+      OPERATION_REGISTRY,
+      { realmId: REALM, resourceServerId: SERVER },
+      { status: 'approved', name: 'Notes MCP' },
+      pending
+    );
+    expect(preview.changes.map(({ path, direction }) => [path, direction])).toEqual([
+      ['status', 'loosening'],
+      ['name', 'neutral'],
+    ]);
+    expect(preview.classification).toMatchObject({ class: 'security' });
   });
 
   it('loosens with a scope added, a flag cleared or a text changed, and tightens only by taking away', () => {

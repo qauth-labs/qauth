@@ -11,7 +11,9 @@ import {
   protectedResourceAccessTokenAlgSchema,
   protectedResourceClientsSchema,
   protectedResourceIndicatorSchema,
+  protectedResourceNameSchema,
   protectedResourceScopesSchema,
+  protectedResourceStatusSchema,
 } from '@qauth-labs/shared-validation';
 import type { FastifyInstance, FastifyPluginAsync, FastifyRequest } from 'fastify';
 import type { ZodTypeProvider } from 'fastify-type-provider-zod';
@@ -25,6 +27,7 @@ import {
 import { readPage } from '../../api-conventions/cursor';
 import { pageQuerySchema, pageSchema } from '../../api-conventions/paging';
 import { type AdminOperation, operationSchemaExtensions } from '../../helpers/admin-operations';
+import { type BackgroundTasks, createBackgroundTasks } from '../../helpers/background-tasks';
 import { requestClassification } from '../../plugins/admin-operations';
 import { eligibleApproverCount } from '../approvals/eligibility';
 import { callerAccount } from '../approvals/standing';
@@ -37,6 +40,8 @@ import {
   recordAdminChange,
   requestAdminCaller,
 } from '../pipeline';
+import { contactAddressOf, readAccount } from '../users/accounts';
+import { mailAfterCommit } from '../users/credential-routes';
 import { CREATE_HEADER_LINES, resourceServerCreateLines } from './approval-lines';
 import {
   assertAccessTokenKeyHeld,
@@ -81,6 +86,11 @@ import {
  * version the call was classified and approved against (412 otherwise). The
  * call's audit row and its `admin.change_applied` event record the change,
  * before and after, and commit with it.
+ *
+ * A change that approves or rejects a resource server a developer registered
+ * (#605) tells the developer by mail once it committed, at the contact
+ * address of their account; a realm that cannot mail from this server sends
+ * nothing, and logs that.
  */
 
 const RESOURCE_SERVERS_PATH = '/admin/v1-rc.0/realms/:realmId/resource-servers';
@@ -128,6 +138,10 @@ export const resourceServerCreateBodySchema = z
     scopes: protectedResourceScopesSchema,
     clients: protectedResourceClientsSchema,
     accessTokenSigningAlg: accessTokenSigningAlgBodySchema.optional(),
+    name: protectedResourceNameSchema.nullable().optional().meta({
+      description:
+        'The name the developer portal and the admin console show for the resource server (#605); left out or null, none.',
+    }),
   })
   .superRefine((body, context) => {
     for (const problem of resourceServerCreateLines(body, CREATE_HEADER_LINES).problems) {
@@ -141,7 +155,8 @@ export const resourceServerCreateBodySchema = z
  * `scopes` and `clients` replace the stored value whole, and have no default
  * to be removed to (`null`, 422). `accessTokenSigningAlg` sets the algorithm
  * of the resource's access tokens, and `null` removes it, for the realm's own
- * (#1177). `resource` may be named only as it is stored: the indicator never
+ * (#1177). `status` approves, rejects or disables the resource server, and
+ * `name` sets its name, `null` none (#605). `resource` may be named only as it is stored: the indicator never
  * changes (422). No other member (400). One instance for the patch and its
  * preview: the document holds it once.
  */
@@ -151,6 +166,13 @@ export const resourceServerPatchBodySchema = z
     scopes: protectedResourceScopesSchema.nullable().optional(),
     clients: protectedResourceClientsSchema.nullable().optional(),
     accessTokenSigningAlg: accessTokenSigningAlgBodySchema.optional(),
+    name: protectedResourceNameSchema.nullable().optional().meta({
+      description: 'The name the resource server goes by (#605); null removes it.',
+    }),
+    status: protectedResourceStatusSchema.nullable().optional().meta({
+      description:
+        'approved puts the resource server in force; rejected and disabled take it out, and so does pending (#605). The developer who registered it is told by mail when a change approves or rejects it. null is refused (422).',
+    }),
   })
   .meta({ id: 'AdminResourceServerPatch' });
 
@@ -178,7 +200,35 @@ function columnsOf(settings: ResourceServerSettings) {
     anyClient: settings.clients === ANY_CLIENT,
     clientIds: settings.clients === ANY_CLIENT ? [] : settings.clients,
     accessTokenSigningAlg: settings.accessTokenSigningAlg,
+    name: settings.name,
+    status: settings.status,
   };
+}
+
+/**
+ * Tell the developer who registered `after` that an admin approved or
+ * rejected it (#605), once the change committed: only for a change of its
+ * status to one of the two, and only for a resource server a developer owns.
+ */
+async function noticeReview(
+  request: FastifyRequest,
+  tasks: BackgroundTasks,
+  before: AdminResourceServer,
+  after: AdminResourceServer
+): Promise<void> {
+  const outcome = after.status;
+  if (after.owner === null || before.status === outcome) return;
+  if (outcome !== 'approved' && outcome !== 'rejected') return;
+  const realm = requestAdminCaller(request).targetRealm;
+  const owner = await readAccount(request.server, realm.id, after.owner, adminTransaction(request));
+  mailAfterCommit(
+    request,
+    tasks,
+    realm,
+    contactAddressOf(owner.state),
+    () => ({ template: 'resource_server_reviewed', outcome }),
+    'the notice of a reviewed resource server was not sent'
+  );
 }
 
 /**
@@ -240,6 +290,7 @@ export const resourceServerRoutes: FastifyPluginAsync = async (fastify) => {
   const typed = fastify.withTypeProvider<ZodTypeProvider>();
   const operations = resourceServerOperations(fastify);
   if (operations === undefined) return;
+  const tasks = createBackgroundTasks(fastify);
   const common = {
     'x-qauth-stability': 'experimental' as const,
     // A DPoP-bound admin token (#520).
@@ -317,7 +368,7 @@ export const resourceServerRoutes: FastifyPluginAsync = async (fastify) => {
         ...common,
         summary: 'Register a resource server',
         description:
-          'Registers a resource server: its resource indicator (an absolute URI with no fragment, never a QAuth API audience), the scopes it defines, each with its consent text by BCP 47 locale (en always among them) and whether it is sensitive, who may ask for them, any_client or a list of client_ids, and, optionally, accessTokenSigningAlg: RS256 to have its access tokens signed with the realm’s RS256 key, or an ML-DSA set for a plain ML-DSA token, in place of the realm’s own algorithm. Each scope is then granted only when an authorization request names this resource, to a client it is open to, whatever the client’s own scopes list. A security operation: it needs resourceServers.security and an approval, filed with approvals.create for this body; a registration an approver could not be shown in full is refused (400). An indicator the realm already registered is 409. An algorithm the realm holds no active key of is refused (422) when the registration is applied.',
+          'Registers a resource server: its resource indicator (an absolute URI with no fragment, never a QAuth API audience), the scopes it defines, each with its consent text by BCP 47 locale (en always among them) and whether it is sensitive, who may ask for them, any_client or a list of client_ids, and, optionally, accessTokenSigningAlg: RS256 to have its access tokens signed with the realm’s RS256 key, or an ML-DSA set for a plain ML-DSA token, in place of the realm’s own algorithm. Each scope is then granted only when an authorization request names this resource, to a client it is open to, whatever the client’s own scopes list. An operator’s registration is approved, in force at once; name, optional, is what the consoles show for it. A security operation: it needs resourceServers.security and an approval, filed with approvals.create for this body; a registration an approver could not be shown in full is refused (400). An indicator the realm already registered is 409. An algorithm the realm holds no active key of is refused (422) when the registration is applied.',
         'x-qauth-errors': [400, 401, 403, 404, 409, 422],
         params: realmParams,
         body: resourceServerCreateBodySchema,
@@ -327,10 +378,13 @@ export const resourceServerRoutes: FastifyPluginAsync = async (fastify) => {
     async (request, reply) => {
       const realm = requestAdminCaller(request).targetRealm;
       const { resource, scopes, clients } = request.body;
+      // An operator's registration is in force at once (#605).
       const settings: ResourceServerSettings = {
         scopes: normalisedScopes(scopes),
         clients,
         accessTokenSigningAlg: signingAlgOf(request.body.accessTokenSigningAlg),
+        name: request.body.name ?? null,
+        status: 'approved',
       };
       // A registration reads no state before it is filed: the realm's key
       // is checked as it is applied (#1177).
@@ -373,7 +427,7 @@ export const resourceServerRoutes: FastifyPluginAsync = async (fastify) => {
         ...common,
         summary: 'Change a resource server',
         description:
-          'A JSON Merge Patch (RFC 7396) of the resource server: scopes and clients, when named, replace the stored value whole; null removes neither (422). accessTokenSigningAlg: RS256 has its access tokens signed with the realm’s RS256 key, an ML-DSA set as a plain ML-DSA token with the realm’s key of the set, and null returns them to the realm’s own algorithm; an algorithm the realm holds no active key of is refused (422). The resource indicator never changes (422): register another resource server for another one. Every change is a security operation, a narrowing too: it needs resourceServers.security and an approval, and a change an approver could not be shown in full is refused (422). If-Match names the ETag of the resource server (428 without it, 412 when it moved).',
+          'A JSON Merge Patch (RFC 7396) of the resource server: status approves, rejects or disables it (null, 422), and the developer who registered it is told by mail when it is approved or rejected; name sets its name, null none; scopes and clients, when named, replace the stored value whole; null removes neither (422). accessTokenSigningAlg: RS256 has its access tokens signed with the realm’s RS256 key, an ML-DSA set as a plain ML-DSA token with the realm’s key of the set, and null returns them to the realm’s own algorithm; an algorithm the realm holds no active key of is refused (422). The resource indicator never changes (422): register another resource server for another one. Every change is a security operation, a narrowing too: it needs resourceServers.security and an approval, and a change an approver could not be shown in full is refused (422). If-Match names the ETag of the resource server (428 without it, 412 when it moved).',
         'x-qauth-errors': [400, 401, 403, 404, 412, 415, 422, 428],
         consumes: [MERGE_PATCH_MEDIA_TYPE],
         params: resourceServerParams,
@@ -407,6 +461,8 @@ export const resourceServerRoutes: FastifyPluginAsync = async (fastify) => {
             scopes: state.scopes,
             clients: state.clients,
             accessTokenSigningAlg: state.accessTokenSigningAlg,
+            name: state.name,
+            status: state.status,
           },
           settings
         )
@@ -422,6 +478,7 @@ export const resourceServerRoutes: FastifyPluginAsync = async (fastify) => {
           throw new PreconditionFailedError({ operation: operations.update.id });
         }
         after = adminResourceServerOf(updated);
+        await noticeReview(request, tasks, state, after);
       }
       recordAdminChange(request, {
         change: { before: state, after },

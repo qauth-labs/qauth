@@ -50,8 +50,11 @@ import {
  * - `resourceServers.update` takes a JSON Merge Patch: `scopes` and
  *   `clients` replace the stored value whole, and `accessTokenSigningAlg`
  *   sets the algorithm of the resource's access tokens (#1177), `null` the
- *   realm's own. The resource indicator never changes (422): another
- *   indicator is another resource server.
+ *   realm's own. `status` approves, rejects or disables a resource server
+ *   (#605), and `name` sets the name it goes by, `null` none. The resource
+ *   indicator never changes (422): another indicator is another resource
+ *   server. Once a change that approves or rejects a resource server a
+ *   developer registered commits, the developer is told by mail.
  * - A registration or a change that sets an algorithm is refused (422)
  *   while the realm holds no active key of it (an RS256 `token_signing` key,
  *   or an `ml_dsa_token_signing` key of the ML-DSA set, #1241)
@@ -109,13 +112,15 @@ export async function readResourceServerState(
 }
 
 /**
- * What a resource server's write sets: its scopes, who may ask for them, and
- * the algorithm of its access tokens (#1177).
+ * What a resource server's write sets: its scopes, who may ask for them, the
+ * algorithm of its access tokens (#1177), its name and its status (#605).
  */
 export interface ResourceServerSettings {
   readonly scopes: AdminResourceServer['scopes'];
   readonly clients: AdminResourceServer['clients'];
   readonly accessTokenSigningAlg: AdminResourceServer['accessTokenSigningAlg'];
+  readonly name: AdminResourceServer['name'];
+  readonly status: AdminResourceServer['status'];
 }
 
 /** A scope as a body takes it: `sensitive` may be left out, for `false`. */
@@ -142,8 +147,9 @@ const copiedClients = (clients: AdminResourceServer['clients']): AdminResourceSe
  * The settings `body`, a JSON Merge Patch (RFC 7396) of the resource server
  * `state`, gives it: `scopes` and `clients`, when the patch names them,
  * replace the stored value whole; `accessTokenSigningAlg` sets the
- * algorithm, and `null` removes it, for the realm's own; a member it leaves
- * out is kept. The body is the one the route's schema parsed;
+ * algorithm, and `null` removes it, for the realm's own; `name` sets the
+ * name, and `null` removes it; `status` sets the status (#605); a member it
+ * leaves out is kept. The body is the one the route's schema parsed;
  * {@link assertResourceServerPatch} refuses what it cannot apply.
  */
 export function applyResourceServerPatch(
@@ -154,6 +160,8 @@ export function applyResourceServerPatch(
     scopes?: readonly ScopeInput[] | null;
     clients?: AdminResourceServer['clients'] | null;
     accessTokenSigningAlg?: AdminResourceServer['accessTokenSigningAlg'];
+    name?: string | null;
+    status?: AdminResourceServer['status'] | null;
   };
   return {
     scopes: normalisedScopes(
@@ -166,6 +174,8 @@ export function applyResourceServerPatch(
       patch.accessTokenSigningAlg === undefined
         ? state.accessTokenSigningAlg
         : signingAlgOf(patch.accessTokenSigningAlg),
+    name: patch.name === undefined ? state.name : patch.name,
+    status: patch.status === undefined || patch.status === null ? state.status : patch.status,
   };
 }
 
@@ -222,8 +232,8 @@ export function namesAccessTokenSigningAlg(body: unknown): boolean {
 /**
  * What is wrong with `body` as a patch of `state`, each as a JSON Pointer
  * into the body and a message: empty when nothing is. The resource indicator
- * never changes, and `scopes` and `clients` have no default to remove them
- * to.
+ * never changes, and `scopes`, `clients` and `status` have no default to
+ * remove them to.
  */
 export function resourceServerPatchProblems(
   state: AdminResourceServer,
@@ -238,7 +248,7 @@ export function resourceServerPatchProblems(
         'resource is the resource indicator, which never changes: register a resource server for the other indicator, and delete this one',
     });
   }
-  for (const name of ['scopes', 'clients']) {
+  for (const name of ['scopes', 'clients', 'status']) {
     if (Object.hasOwn(patch, name) && patch[name] === null) {
       problems.push({ pointer: `/${name}`, message: `${name} is required and has no default` });
     }
@@ -410,7 +420,7 @@ function renderResourceServerUpdate(input: RenderInput): RenderedOperation {
   const settings = applyResourceServerPatch(state, input.body);
   return {
     title:
-      'Change the scopes of a resource server, who may ask for them, or the algorithm of its access tokens',
+      'Change a resource server: approve, reject or disable it, or change its scopes, who may ask for them, the algorithm of its access tokens or its name',
     fields: shownLines(resourceServerChangeLines(state, settings, UPDATE_HEADER_LINES)),
   };
 }
@@ -443,7 +453,7 @@ export const RESOURCE_SERVER_OPERATION_DEFINITIONS: readonly AdminOperationDefin
       effects: [],
       permissions: ['resourceServers.read'],
       description:
-        'List the resource servers (protected resources) of a realm, newest first, one page at a time, each with its scopes, their consent texts and who may ask for them.',
+        'List the resource servers (protected resources) of a realm, newest first, one page at a time, each with its scopes, their consent texts, who may ask for them, its status and the developer who registered it.',
     },
     {
       id: RESOURCE_SERVER_OPERATION_IDS.get,
@@ -468,7 +478,7 @@ export const RESOURCE_SERVER_OPERATION_DEFINITIONS: readonly AdminOperationDefin
       effects: ['token-content'],
       permissions: ['resourceServers.security'],
       description:
-        'Change the scopes of a resource server, their consent texts and sensitive flags, who may ask for them, or the algorithm of its access tokens, with a JSON Merge Patch against the version it names; each member it names replaces the stored one whole, and the resource indicator never changes.',
+        'Change a resource server with a JSON Merge Patch against the version it names: approve, reject or disable it (status), or change its scopes, their consent texts and sensitive flags, who may ask for them, the algorithm of its access tokens or its name; each member it names replaces the stored one whole, and the resource indicator never changes.',
       loadState: loadResourceServerUpdateState,
       stateVersion: resourceServerStateVersion,
       render: renderResourceServerUpdate,
