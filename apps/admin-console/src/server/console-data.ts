@@ -20,6 +20,11 @@ export interface RealmSummary {
   readonly name: string;
   readonly issuer: string | null;
   readonly operator: boolean;
+  /**
+   * The live realm this realm is the paired sandbox of (ADR-019 Decision 11), or `null`: the
+   * Sandbox/Live switch pairs the realms by it.
+   */
+  readonly sandboxOf: string | null;
 }
 
 /** What every signed-in page knows. */
@@ -55,13 +60,14 @@ export function isRealmRefused(error: unknown): boolean {
 }
 
 function summaryOf(
-  realm: Pick<AdminSchemas.AdminRealmSummary, 'id' | 'name' | 'issuer' | 'operator'>
+  realm: Pick<AdminSchemas.AdminRealmSummary, 'id' | 'name' | 'issuer' | 'operator' | 'sandboxOf'>
 ): RealmSummary {
   return {
     id: realm.id,
     name: realm.name,
     issuer: realm.issuer ?? null,
     operator: realm.operator === true,
+    sandboxOf: realm.sandboxOf ?? null,
   };
 }
 
@@ -136,6 +142,7 @@ async function readConsoleView(): Promise<ConsoleView> {
         name: new URL(settings.issuer).host,
         issuer: settings.issuer,
         operator: error instanceof AdminApiError && error.status === 404,
+        sandboxOf: null,
       };
     }
     let realms: readonly RealmSummary[] = [realm];

@@ -28,7 +28,7 @@ import {
 
 const en = translatorFor('en');
 const REALM_ID = '0b9c4f6e-6c3e-4c84-9d0e-5f3b7d2a1c01';
-const REALM = { id: REALM_ID, name: 'Operator', issuer: null, operator: true };
+const REALM = { id: REALM_ID, name: 'Operator', issuer: null, operator: true, sandboxOf: null };
 const VIEW: ConsoleView = {
   displayName: 'Ada Operator',
   subject: 'a-1',
