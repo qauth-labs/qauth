@@ -1,0 +1,199 @@
+import { AdminApiError, type AdminSchemas } from '@qauth-labs/admin';
+import { redirect } from '@tanstack/react-router';
+
+import {
+  failureOf,
+  LIST_LIMIT,
+  type ListFailure,
+  type SecurityMap,
+  securityOf,
+} from './administration';
+import { SIGNED_OUT_PATH } from './console-auth';
+import {
+  isRealmRefused,
+  isSignedOut,
+  loadConsoleView,
+  logged,
+  type RealmSummary,
+  requireSignedIn,
+} from './console-data';
+import { currentRequest } from './request-context';
+
+/**
+ * WHAT THE SCOPE CATALOG SCREENS LOAD (#702, ADR-020 §3), on the server only,
+ * as the other signed-in pages do (`console-data.ts`): the realm's catalog
+ * (`scopes.list`), one scope with its version (`scopes.get` and its ETag),
+ * and the realm's clients the client picker offers (`clients.list`).
+ *
+ * A scope's change and its deletion name its version as the page read it
+ * (`If-Match`), so a change made since is refused, never overwritten. Every
+ * write of the catalog is a security operation: its approval binds the
+ * scope as it was filed against.
+ */
+
+/** The operations of the scope catalog screens: whether each is a security operation is the admin API document's word. */
+export const SCOPES_OPERATIONS = ['scopes.create', 'scopes.update', 'scopes.delete'] as const;
+
+/** A UUID, as the admin API names a scope. */
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** The most pages of clients the client picker reads: 1,000 clients. */
+const CLIENT_PAGES = 5;
+
+/** What a change on the scope catalog screens did, as a page loaded after it says (`?done=`). */
+export type ScopesDone = 'created' | 'updated' | 'deleted';
+
+const SCOPES_DONE: ReadonlySet<string> = new Set<ScopesDone>(['created', 'updated', 'deleted']);
+
+/** A client the client picker offers: its client_id, and its name. */
+export interface ClientChoice {
+  readonly clientId: string;
+  readonly name: string;
+}
+
+/** The realm's clients, as the client picker offers them. */
+export interface ClientChoices {
+  readonly clients: readonly ClientChoice[];
+  /** Whether the realm holds more clients than the picker read: another is typed by its client_id. */
+  readonly more: boolean;
+}
+
+/** The admin's view of the realm's scope catalog. */
+export type ScopesView =
+  | {
+      readonly kind: 'shown';
+      readonly realm: RealmSummary;
+      readonly scopes: readonly AdminSchemas.AdminScope[];
+      readonly nextCursor: string | null;
+      readonly firstPage: boolean;
+      /** What the change before this page load did: a scope deleted. */
+      readonly done: 'deleted' | null;
+      /** The realm's clients for a new scope's client picker; `null` when the admin cannot read them. */
+      readonly clients: ClientChoices | null;
+      readonly security: SecurityMap;
+    }
+  | ListFailure;
+
+/** The admin's view of one scope of the catalog. */
+export type ScopeView =
+  | {
+      readonly kind: 'shown';
+      readonly realm: RealmSummary;
+      readonly scope: AdminSchemas.AdminScope;
+      /** The scope's version, which a change and a deletion name; `null` when the admin API gave none. */
+      readonly etag: string | null;
+      readonly done: Exclude<ScopesDone, 'deleted'> | null;
+      /**
+       * The realm's clients for the client picker; `null` when the admin cannot read them, and for
+       * a system scope, which stays open to any client.
+       */
+      readonly clients: ClientChoices | null;
+      readonly security: SecurityMap;
+    }
+  /** The realm's catalog holds no scope with this id: unknown, deleted, or another realm's. */
+  | { readonly kind: 'not-found' }
+  | ListFailure;
+
+type Admin = Awaited<ReturnType<typeof requireSignedIn>>['admin'];
+
+/** A cursor as the admin API takes one, or `undefined`. */
+function cursorOf(value: string | null | undefined): string | undefined {
+  return value !== null && value !== undefined && /^[\x21-\x7e]{1,512}$/.test(value)
+    ? value
+    : undefined;
+}
+
+/** What `?done=` says, or `null`. */
+function doneOf(url: URL | undefined): ScopesDone | null {
+  const done = url?.searchParams.get('done');
+  return done !== null && done !== undefined && SCOPES_DONE.has(done) ? (done as ScopesDone) : null;
+}
+
+/**
+ * The realm's clients (`clients.list`), page by page, up to {@link CLIENT_PAGES} pages, for the
+ * client picker; `null` when the admin API refuses them or fails: the picker then takes a typed
+ * client_id alone.
+ */
+async function clientChoices(admin: Admin, realmId: string): Promise<ClientChoices | null> {
+  try {
+    const clients: ClientChoice[] = [];
+    let cursor: string | undefined;
+    for (let read = 0; read < CLIENT_PAGES; read += 1) {
+      const page = await admin.clients.list({
+        path: { realmId },
+        query: { limit: LIST_LIMIT, ...(cursor === undefined ? {} : { cursor }) },
+      });
+      clients.push(
+        ...page.data.items.map((client) => ({ clientId: client.client_id, name: client.name }))
+      );
+      if (page.data.nextCursor === null) return { clients, more: false };
+      cursor = page.data.nextCursor;
+    }
+    return { clients, more: true };
+  } catch (error) {
+    if (isSignedOut(error)) throw redirect({ to: SIGNED_OUT_PATH });
+    if (!isRealmRefused(error)) logged(error, 'the console could not read the clients');
+    return null;
+  }
+}
+
+/** The realm's catalog (`scopes.list`), newest first, a page at a time, and the clients a new scope may be opened to. */
+export async function loadScopes(): Promise<ScopesView> {
+  const view = await loadConsoleView();
+  const { admin } = await requireSignedIn();
+  const { url } = currentRequest();
+  const realmId = view.selected.id;
+  try {
+    const cursor = cursorOf(url?.searchParams.get('cursor'));
+    const [page, clients] = await Promise.all([
+      admin.scopes.list({
+        path: { realmId },
+        query: { limit: LIST_LIMIT, ...(cursor === undefined ? {} : { cursor }) },
+      }),
+      clientChoices(admin, realmId),
+    ]);
+    return {
+      kind: 'shown',
+      realm: view.selected,
+      scopes: page.data.items,
+      nextCursor: page.data.nextCursor,
+      firstPage: cursor === undefined,
+      done: doneOf(url) === 'deleted' ? 'deleted' : null,
+      clients,
+      security: securityOf(SCOPES_OPERATIONS),
+    };
+  } catch (error) {
+    return failureOf(error, 'the console could not read the scope catalog');
+  }
+}
+
+/**
+ * One scope of the realm's catalog (`scopes.get`) with its version, and, for a scope that is not a
+ * system scope, the clients the client picker offers. Another realm's scope is not found.
+ */
+export async function loadScope(scopeId: string): Promise<ScopeView> {
+  const view = await loadConsoleView();
+  if (!UUID_PATTERN.test(scopeId)) return { kind: 'not-found' };
+  const { admin } = await requireSignedIn();
+  const { url } = currentRequest();
+  const realmId = view.selected.id;
+  try {
+    const answer = await admin.scopes.get({ path: { realmId, scopeId: scopeId.toLowerCase() } });
+    // A system scope stays open to any client: its page offers no client picker.
+    const clients = answer.data.system ? null : await clientChoices(admin, realmId);
+    const done = doneOf(url);
+    return {
+      kind: 'shown',
+      realm: view.selected,
+      scope: answer.data,
+      etag: answer.etag ?? null,
+      done: done === 'deleted' ? null : done,
+      clients,
+      security: securityOf(SCOPES_OPERATIONS),
+    };
+  } catch (error) {
+    // The realm selector offers only realms the admin reaches: a 404 here is the scope's.
+    if (error instanceof AdminApiError && error.status === 404) return { kind: 'not-found' };
+    return failureOf(error, 'the console could not read the scope');
+  }
+}

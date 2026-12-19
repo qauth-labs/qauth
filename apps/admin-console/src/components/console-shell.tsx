@@ -11,6 +11,7 @@ export type ConsoleSection =
   | 'users'
   | 'roles'
   | 'groups'
+  | 'scopes'
   | 'approvals'
   | 'admins'
   | 'admin-roles'
@@ -43,6 +44,8 @@ const SECTIONS: ReadonlyArray<{
   // The realm's roles and flat groups (#683).
   { id: 'roles', path: '/roles', operatorOnly: false },
   { id: 'groups', path: '/groups', operatorOnly: false },
+  // The realm's scope catalog (#702).
+  { id: 'scopes', path: '/scopes', operatorOnly: false },
   // The approval requests, and the realm's two-admin rule (#680).
   { id: 'approvals', path: '/approvals', operatorOnly: false },
   { id: 'admins', path: '/admins', operatorOnly: false },
@@ -80,6 +83,8 @@ function sectionName(t: Translator['t'], section: ConsoleSection): string {
       return t('admin.nav.roles');
     case 'groups':
       return t('admin.nav.groups');
+    case 'scopes':
+      return t('admin.nav.scopes');
     case 'approvals':
       return t('admin.nav.approvals');
     case 'admins':
