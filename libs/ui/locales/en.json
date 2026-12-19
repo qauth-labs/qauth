@@ -315,6 +315,10 @@
     "message": "The client was not created",
     "description": "The title of the error when the server refused to create the client."
   },
+  "ui.client-wizard.review.unreachable": {
+    "message": "The server could not be reached. Your details are kept: try again.",
+    "description": "The error shown in the add-app wizard's review when creating the client failed before the server answered, such as a lost connection."
+  },
   "ui.client-wizard.review.type": {
     "message": "Kind of app",
     "description": "The label of the answer picked on the add-app wizard's first step, in its review."

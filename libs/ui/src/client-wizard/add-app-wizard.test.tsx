@@ -255,6 +255,23 @@ describe('AddAppWizard', () => {
     );
   });
 
+  it('says so when the create never reached the server, and lets the developer try again', async () => {
+    const user = userEvent.setup();
+    const create = vi
+      .fn<(plan: ClientPlan) => Promise<CreateOutcome>>()
+      .mockRejectedValueOnce(new TypeError('Failed to fetch'))
+      .mockImplementationOnce(created());
+    render(<AddAppWizard host={PORTAL} create={create} links={LINKS} initialType="machine" />);
+    await fill(user, screen.getByRole('textbox', { name: 'Name' }), 'Export');
+    await user.click(screen.getByRole('button', { name: 'Continue' }));
+    await user.click(screen.getByRole('button', { name: 'Create client' }));
+    expect(screen.getByRole('alert').textContent).toContain('The server could not be reached.');
+    const again = screen.getByRole('button', { name: 'Create client' }) as HTMLButtonElement;
+    expect(again.disabled).toBe(false);
+    await user.click(again);
+    expect(screen.getByRole('heading', { name: 'Export is ready' })).toBeTruthy();
+  });
+
   it('renders on the server with no script, at its first step or at an answer’s details', () => {
     expect(
       renderToString(<AddAppWizard host={PORTAL} create={created()} links={LINKS} />)

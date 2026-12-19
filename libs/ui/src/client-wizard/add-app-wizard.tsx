@@ -1015,6 +1015,7 @@ function startOf(type: AppType | undefined): WizardState {
  * step's heading takes the focus when the step opens; a refused field takes it after Continue.
  */
 export function AddAppWizard({ host, create, links, issuer, initialType }: AddAppWizardProps) {
+  const { t } = useTranslator();
   const [state, setState] = useState<WizardState>(() => startOf(initialType));
   const [details, setDetails] = useState<AppDetails>(() => detailsFor(initialType ?? 'web', host));
   // The answer the details were set up for: another answer starts from its own defaults.
@@ -1071,6 +1072,10 @@ export function AddAppWizard({ host, create, links, issuer, initialType }: AddAp
       } else {
         setError(outcome.message);
       }
+    } catch {
+      // A create that throws (the network, a server function's own refusal) still says so; the
+      // details stay, so the developer can try again.
+      setError(t('ui.client-wizard.review.unreachable'));
     } finally {
       setBusy(false);
     }
