@@ -50,6 +50,7 @@
   },
   "devDependencies": {
     "@qauth-labs/shared-testing": "workspace:*",
+    "@qauth-labs/shared-user-profile": "workspace:*",
     "@types/pg": "catalog:",
     "drizzle-kit": "catalog:",
     "tsx": "catalog:"

@@ -19,6 +19,8 @@ describe('rankAttributeSource (ADR-002 trust order)', () => {
     expect(rankAttributeSource('oidc_google')).toBe(2);
     expect(rankAttributeSource('oidc_azure')).toBe(2);
     expect(rankAttributeSource('self_reported')).toBe(1);
+    // A profile value an admin entered (#697) ranks with the person's own.
+    expect(rankAttributeSource('admin_reported')).toBe(1);
     expect(rankAttributeSource('carrier_pigeon')).toBe(0);
   });
 

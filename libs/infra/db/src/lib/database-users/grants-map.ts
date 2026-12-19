@@ -481,6 +481,15 @@ export const FUNCTION_GRANTS: FunctionGrants = Object.freeze({
   '"users_update_profile"(uuid, uuid, varchar, varchar, bigint)': ['admin'],
   '"users_lock_for_change"(uuid, uuid)': ['admin'],
   '"users_set_enabled"(uuid, uuid, boolean)': ['admin'],
+  // An account's profile values (migration 0113, #697): one field's value
+  // written under the editor's profile source, unverified, and the other
+  // profile source's row of the field deleted. It refuses another source and
+  // a key that names a claim the server sets, so no row of an upstream
+  // provider, a wallet or the person's registered address is reached; it
+  // refuses a service account's account. `admin` holds no write on
+  // `user_attributes`. The person's own edit (#698) grants its role with
+  // its route.
+  '"user_attributes_set_profile_value"(uuid, uuid, text, text, text, bigint)': ['admin'],
   // The admin API's operations on a user's credentials (migration 0100,
   // #1323): the account's one set-up or reset link replaced, its credentials
   // read as a removal reads them (never a secret), one passkey, authenticator

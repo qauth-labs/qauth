@@ -266,6 +266,29 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   under 60, no longer boots. While nodes of the previous release still run,
   they ignore `signIn.mfa`, `registration.dynamicRegistrationEnabled` and
   `registration.cimd.deniedDomains`: finish the roll before relying on them.
+- **The user profile schema, with its admin console screen** ([#697],
+  ADR-020). The realm policies gain the `userProfile` group: the fields a
+  realm's accounts have beyond their identifiers, each with a name, a label,
+  help text, a type (text, date or choice), validators (length, mail
+  address, web address, date range and options), whether it is required,
+  and who edits it, the person or an admin. A field named after a claim the
+  server sets (`sub`, `email`, `auth_time` and the rest, in any case or
+  spelling with or without underscores) is refused, and so is a regular
+  expression validator, which the schema does not have. One check of a
+  value, `@qauth-labs/shared-user-profile`, reads the schema for the server
+  and the consoles. A value is a `user_attributes` row, `self_reported` for
+  the person and `admin_reported` for an admin, written through one
+  database function (migration 0113) and never verified, so no token
+  carries it; `admin_reported` is reserved, so no plugin's auth method may
+  take the name. The admin API's `users.get` and `users.export` answer an
+  account's profile, each field with its value and who wrote it, and
+  `users.update` edits the fields an admin edits (`profile`), refusing one
+  the person edits with 422. The admin console's user profile screen lists,
+  adds, edits, orders and removes fields, tries a value against a field
+  before it is saved, and asks before it removes a field accounts hold
+  values of; removing a field deletes no value, and a field added again
+  under the same name shows them. An account's page edits the fields an
+  admin edits. The realm file carries the schema.
 
 ### Security
 

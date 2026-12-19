@@ -963,6 +963,22 @@
       "environmentBound": false
     },
     {
+      "path": "userProfile.fields",
+      "summary": "The fields a realm’s accounts have beyond their identifiers, each with its type, its validators, whether it is required and whether the person or an admin edits it.",
+      "docs": "https://docs.qauth.dev/reference/realm-policies/#userprofile",
+      "default": [],
+      "secret": false,
+      "direction": "opaque",
+      "securityWhen": "never",
+      "class": {
+        "tightening": "write",
+        "loosening": "write",
+        "neutral": "write"
+      },
+      "effects": [],
+      "environmentBound": false
+    },
+    {
       "path": "admin.twoAdminMandatoryOperations",
       "summary": "The admin operations that need a second admin approval in this realm, by operation id.",
       "docs": "https://docs.qauth.dev/reference/realm-policies/#admin",

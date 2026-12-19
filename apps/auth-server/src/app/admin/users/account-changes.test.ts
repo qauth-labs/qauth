@@ -7,9 +7,9 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { AccountAdministrationConflictError } from '../../helpers/account-administration-errors';
 import {
   DISABLED_ACCOUNT_REVOKE_REASON,
+  editAccount,
   INVITATION_LIFETIME_MS,
   inviteAccount,
-  renameAccount,
   switchAccount,
 } from './account-changes';
 import { ACCOUNT_OPERATION_DEFINITIONS } from './account-operations';
@@ -18,6 +18,7 @@ import {
   type AccountState,
   accountStateVersion,
   auditedAccount,
+  profileChangedBetween,
   readAccount,
   refuseUnchangeableAccount,
 } from './accounts';
@@ -68,6 +69,10 @@ interface Fakes {
   ended?: string[];
   firstName?: string | null;
   notValidBefore?: number | null;
+  /** The account's attribute rows, every source's. */
+  attributes?: { key: string; source: string; value: string }[];
+  /** The realm's user profile schema. */
+  profileFields?: unknown[];
 }
 
 /** A request whose repositories log each call, with whether it passed the transaction and realm. */
@@ -94,6 +99,11 @@ function requestWith(fakes: Fakes = {}) {
       return answer(args);
     };
   const quiet = (answer: () => unknown) => async () => answer();
+  const attributes = (fakes.attributes ?? []).map((row) => ({
+    ...row,
+    verified: false,
+    expiresAt: null,
+  }));
   const invite = vi.fn(async (...args: unknown[]) => {
     steps.push(`invite ${scope(args)}`);
     return { id: USER, createdAt: CREATED };
@@ -137,6 +147,31 @@ function requestWith(fakes: Fakes = {}) {
         },
         adminGrants: { listByUser: quiet(() => fakes.grants ?? []) },
         userRecoveryCodes: { currentSet: quiet(() => undefined) },
+        userAttributes: {
+          listForAccount: quiet(() => attributes.map((row) => ({ ...row }))),
+          setProfileValue: async (...args: unknown[]) => {
+            const [, , key, source, value, tx] = args as [
+              string,
+              string,
+              string,
+              string,
+              string | null,
+              unknown,
+            ];
+            steps.push(
+              `profile ${key}=${value ?? 'null'} ${source} ${scope(args)} ${tx === TX ? 'tx' : 'no-tx'}`
+            );
+            for (let index = attributes.length - 1; index >= 0; index -= 1) {
+              const row = attributes[index];
+              if (row?.key === key && ['self_reported', 'admin_reported'].includes(row.source)) {
+                attributes.splice(index, 1);
+              }
+            }
+            if (value !== null)
+              attributes.push({ key, source, value, verified: false, expiresAt: null });
+            return fakes.written ?? true;
+          },
+        },
         authorizationCodes: {
           invalidateForUser: async (userId: string, tx: unknown) => {
             steps.push(`spend codes ${userId} ${tx === TX ? 'tx' : 'no-tx'}`);
@@ -161,6 +196,14 @@ function requestWith(fakes: Fakes = {}) {
             );
             return (fakes.ended ?? [SID_A, SID_B]).map((id) => ({ session: { id }, clients: [] }));
           },
+        },
+      },
+      policyStore: {
+        get: async (realmId: string, tx: unknown) => {
+          steps.push(
+            `policies ${realmId === REALM ? 'realm' : 'other'} ${tx === TX ? 'tx' : 'no-tx'}`
+          );
+          return { policies: { userProfile: { fields: fakes.profileFields ?? [] } } };
         },
       },
     },
@@ -336,7 +379,7 @@ describe("an admin's enablement of an account (#1322)", () => {
 describe("an admin's edit of an account's names (#1322)", () => {
   it('sets a member, clears a null one and keeps an absent one', async () => {
     const { request } = requestWith();
-    const change = await renameAccount(request, {
+    const change = await editAccount(request, {
       ...context('users.update', await versionOf()),
       patch: { firstName: null },
     });
@@ -347,7 +390,7 @@ describe("an admin's edit of an account's names (#1322)", () => {
 
   it('writes nothing when the patch changes nothing', async () => {
     const { request } = requestWith();
-    const change = await renameAccount(request, {
+    const change = await editAccount(request, {
       ...context('users.update', await versionOf()),
       patch: { firstName: 'Ada' },
     });
@@ -358,17 +401,127 @@ describe("an admin's edit of an account's names (#1322)", () => {
   it("refuses a service account's account, and not an admin's", async () => {
     const service = { boundServiceAccount: true };
     await expect(
-      renameAccount(requestWith(service).request, {
+      editAccount(requestWith(service).request, {
         ...context('users.update', await versionOf(service)),
         patch: { firstName: 'Bot' },
       })
     ).rejects.toMatchObject({ refusal: 'service_account' });
     const admin = { grants: [{ revokedAt: null }] };
-    await renameAccount(requestWith(admin).request, {
+    await editAccount(requestWith(admin).request, {
       ...context('users.update', await versionOf(admin)),
       patch: { firstName: 'Augusta' },
     });
     expect(steps.at(-1)).toBe('rename realm tx');
+  });
+});
+
+describe("an admin's edit of an account's profile values (#697)", () => {
+  const FIELDS = [
+    {
+      name: 'department',
+      label: 'Department',
+      help: null,
+      type: 'choice',
+      required: false,
+      editor: 'admin',
+      validators: [
+        {
+          kind: 'options',
+          options: [
+            { value: 'eng', label: 'Engineering' },
+            { value: 'ops', label: 'Operations' },
+          ],
+        },
+      ],
+    },
+    {
+      name: 'nickname',
+      label: 'Nickname',
+      help: null,
+      type: 'text',
+      required: false,
+      editor: 'user',
+      validators: [],
+    },
+  ];
+
+  it('writes an admin field under admin_reported in the transaction, after the check, and moves the version', async () => {
+    const fakes: Fakes = { profileFields: FIELDS };
+    const { request } = requestWith(fakes);
+    const change = await editAccount(request, {
+      ...context('users.update', await versionOf(fakes)),
+      patch: { profile: { department: 'eng' } },
+    });
+    expect(steps).toEqual([
+      'lock realm tx',
+      'policies realm tx',
+      'profile department=eng admin_reported realm tx tx',
+    ]);
+    expect(change.after.state.profile).toEqual([
+      { key: 'department', source: 'admin_reported', value: 'eng' },
+    ]);
+    expect(accountStateVersion(change.after.state)).not.toBe(
+      accountStateVersion(change.before.state)
+    );
+    // The audit row names the field it moved, and keeps no part of its value.
+    const audited = auditedAccount(
+      change.after.state,
+      profileChangedBetween(change.before.state, change.after.state)
+    );
+    expect(audited).toMatchObject({
+      profile: [{ key: 'department', source: 'admin_reported' }],
+      profileChanged: ['department'],
+    });
+    expect(JSON.stringify(audited)).not.toContain('eng');
+  });
+
+  it('refuses a field the person edits, and one the schema does not hold, writing nothing', async () => {
+    const fakes: Fakes = { profileFields: FIELDS };
+    const refused: Record<string, string>[] = [
+      { nickname: 'Ada' },
+      { shoeSize: '42' },
+      { department: 'sales' },
+    ];
+    for (const profile of refused) {
+      steps.length = 0;
+      const { request } = requestWith(fakes);
+      await expect(
+        editAccount(request, {
+          ...context('users.update', await versionOf(fakes)),
+          patch: { firstName: 'Augusta', profile },
+        })
+      ).rejects.toMatchObject({ statusCode: 422 });
+      expect(
+        steps.filter((step) => step.startsWith('profile') || step.startsWith('rename'))
+      ).toEqual([]);
+    }
+  });
+
+  it('writes nothing for a value the field already holds, and empties one with null', async () => {
+    const fakes: Fakes = {
+      profileFields: FIELDS,
+      attributes: [
+        { key: 'department', source: 'admin_reported', value: 'eng' },
+        { key: 'email', source: 'self_reported', value: 'ada@example.com' },
+      ],
+    };
+    const same = requestWith(fakes);
+    const unchanged = await editAccount(same.request, {
+      ...context('users.update', await versionOf(fakes)),
+      patch: { profile: { department: 'eng' } },
+    });
+    expect(unchanged.after).toBe(unchanged.before);
+    steps.length = 0;
+    const emptied = await editAccount(requestWith(fakes).request, {
+      ...context('users.update', await versionOf(fakes)),
+      patch: { profile: { department: null } },
+    });
+    expect(steps.at(-1)).toBe('profile department=null admin_reported realm tx tx');
+    // The registered address is never a profile value.
+    expect(emptied.before.state.profile).toEqual([
+      { key: 'department', source: 'admin_reported', value: 'eng' },
+    ]);
+    expect(emptied.after.state.profile).toBeUndefined();
   });
 });
 
@@ -468,13 +621,26 @@ describe("an account's state, version and audit (#1322)", () => {
       { ...state, credentials: [] },
       { ...state, invitation: null },
       { ...state, notValidBefore: CREATED },
+      { ...state, profile: [{ key: 'department', source: 'admin_reported', value: 'eng' }] },
     ]) {
       expect(accountStateVersion(moved)).not.toBe(accountStateVersion(state));
     }
   });
 
-  it('keeps no name or address whole in an audit row', () => {
-    const audited = JSON.stringify(auditedAccount(state));
+  it('keeps no name or address whole in an audit row, and no part of a profile value', () => {
+    const audited = JSON.stringify(
+      auditedAccount({
+        ...state,
+        profile: [
+          { key: 'nickname', source: 'self_reported', value: 'Countess' },
+          { key: 'pronouns', source: 'admin_reported', value: 'x' },
+        ],
+      })
+    );
+    expect(audited).not.toContain('Countess');
+    expect(audited).not.toContain('C*');
+    expect(audited).not.toContain('"x');
+    expect(audited).toContain('nickname');
     expect(audited).not.toContain('Ada');
     expect(audited).not.toContain('Lovelace');
     expect(audited).not.toContain('ada@example.com');

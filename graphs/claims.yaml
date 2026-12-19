@@ -128,6 +128,7 @@ routes:
             user-access,
             user-data,
             user-required-actions,
+            user-profile-values,
           ],
       }
     GET /users/{userId}/export: { flow: [user-data] }
@@ -151,6 +152,7 @@ routes:
     GET /settings/brand: { flow: [console-sign-in, realm-settings, brand-logo] }
     GET /settings/brand/logo/{scheme}: { flow: [brand-logo] }
     GET /settings/localization: { flow: [console-sign-in, realm-settings] }
+    GET /settings/user-profile: { flow: [console-sign-in, user-profile] }
     GET /settings/security-headers: { flow: [console-sign-in, security-headers] }
     GET /service-accounts: { flow: [console-sign-in, service-accounts] }
     GET /server-info: { flow: [console-sign-in, server-info] }
@@ -177,6 +179,8 @@ routes:
             user-data,
             user-required-actions,
             realm-settings,
+            user-profile,
+            user-profile-values,
           ],
       }
   # The routes of the account console (apps/account-console, #684), by app, as the admin console's above: its paths are kept

@@ -41,5 +41,6 @@ export {
   type SetSeedKey,
   smtpHostRefusal,
   toRealmPoliciesRepresentation,
+  USER_PROFILE_FIELD_SCHEMA,
   WORKLOAD_SUBJECT_PATTERN,
 } from '@qauth-labs/server-realm-policy';

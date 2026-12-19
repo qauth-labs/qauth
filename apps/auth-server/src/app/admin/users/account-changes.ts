@@ -4,6 +4,7 @@ import { NotFoundError, PreconditionFailedError } from '@qauth-labs/shared-error
 import type { FastifyRequest } from 'fastify';
 
 import { emitUserEvent, type UserEventOptions } from '../../helpers/user-events';
+import { changeProfile } from '../../helpers/user-profile';
 import {
   accountStateVersion,
   type ReadAccount,
@@ -14,7 +15,7 @@ import {
 /**
  * THE CHANGES AN ADMIN MAKES TO AN ACCOUNT (ADR-020 §3, issue #1322), apart
  * from the routes that call them (`./account-routes.ts`), so each step can be
- * tested against fakes of the repositories: invite, rename, disable, enable.
+ * tested against fakes of the repositories: invite, edit, disable, enable.
  *
  * Every read and write passes the handler's transaction and the realm the
  * authority stage resolved. A change locks the account first
@@ -136,27 +137,45 @@ export async function inviteAccount(
 }
 
 /**
- * Change an account's first and last name (`users.update`): a member of the
- * patch sets the name, `null` clears it, an absent member keeps it.
+ * Change an account's first and last name and the profile values an admin
+ * edits (`users.update`, #697): a member of the patch sets the name, `null`
+ * clears it, an absent member keeps it; a member of `profile` sets the
+ * field's value the same way. The profile is checked against the realm's
+ * user profile schema before anything is written: a field the schema does
+ * not hold, one the person edits, or a value the field refuses, refuses the
+ * whole patch (422) and nothing changes. A name no field could take never
+ * gets here: the body's schema refuses it (400).
  *
  * @throws AccountAdministrationConflictError for a service account's account
+ * @throws UnprocessableContentError naming each refused profile member
  */
-export async function renameAccount(
+export async function editAccount(
   request: FastifyRequest,
   context: ChangeContext & {
-    readonly patch: { readonly firstName?: string | null; readonly lastName?: string | null };
+    readonly patch: {
+      readonly firstName?: string | null;
+      readonly lastName?: string | null;
+      readonly profile?: Readonly<Record<string, string | null>>;
+    };
   }
 ): Promise<AccountChange> {
   const before = await lockedAccount(request, context);
   refuseUnchangeableAccount(before.state, 'profile');
   const { patch, realmId, tx } = context;
+  const userId = before.state.userId;
+  const profileChanged = await changeProfile(request.server, {
+    realmId,
+    userId,
+    editor: 'admin',
+    change: patch.profile ?? {},
+    tx,
+  });
   const firstName = patch.firstName === undefined ? before.state.firstName : patch.firstName;
   const lastName = patch.lastName === undefined ? before.state.lastName : patch.lastName;
-  if (firstName === before.state.firstName && lastName === before.state.lastName) {
-    return { before, after: before };
-  }
-  const userId = before.state.userId;
+  const namesChanged = firstName !== before.state.firstName || lastName !== before.state.lastName;
+  if (!namesChanged && profileChanged.length === 0) return { before, after: before };
   if (
+    namesChanged &&
     !(await request.server.repositories.users.updateProfile(
       realmId,
       userId,

@@ -314,8 +314,8 @@ it.
 | -------------------------------------------------------------------------------------- | ------------------------------ | ------------------------------------------------------------------------ |
 | `GET /admin/v1-rc.0/realms/{realmId}/users`                                            | `users.list`                   | List the accounts of a realm, searched and filtered.                     |
 | `POST /admin/v1-rc.0/realms/{realmId}/users`                                           | `users.create`                 | Create an account by invitation, with no password.                       |
-| `GET /admin/v1-rc.0/realms/{realmId}/users/{userId}`                                   | `users.get`                    | Read an account, its credentials, link, recovery codes, attributes.      |
-| `PATCH /admin/v1-rc.0/realms/{realmId}/users/{userId}`                                 | `users.update`                 | Change an account's first and last name.                                 |
+| `GET /admin/v1-rc.0/realms/{realmId}/users/{userId}`                                   | `users.get`                    | Read an account, its credentials, link, codes, attributes, profile.      |
+| `PATCH /admin/v1-rc.0/realms/{realmId}/users/{userId}`                                 | `users.update`                 | Change an account's names and the profile values an admin edits.         |
 | `POST /admin/v1-rc.0/realms/{realmId}/users/{userId}/disable`                          | `users.disable`                | Disable an account, ending its sessions, refresh tokens and codes.       |
 | `POST /admin/v1-rc.0/realms/{realmId}/users/{userId}/enable`                           | `users.enable`                 | Enable a disabled account. A security operation, with an approval.       |
 | `POST /admin/v1-rc.0/realms/{realmId}/users/{userId}/verification`                     | `users.verify`                 | Verify an account as the operator.                                       |
@@ -369,9 +369,20 @@ session or a consent that is not the account's is 404. Ending one session or con
 that holds an admin grant is refused (409): an admin is signed out through
 `users.sessions.revokeAll`, which needs an approval. Each client is named by the client display
 rules: what the server verified first, its declared name only as declared. The export
-(`qauth-user-export/1-rc.0`) holds the account, its attributes, its credentials without any secret
-(no password hash, one-time password secret, key or recovery code), its consents and its linked
-accounts.
+(`qauth-user-export/1-rc.0`) holds the account, its attributes, its profile, its credentials
+without any secret (no password hash, one-time password secret, key or recovery code), its consents
+and its linked accounts.
+
+**Profile values** (#697). The realm's user profile schema (the `userProfile` group of its
+[policies](/reference/realm-policies/#userprofile)) names the fields an account has beyond its
+identifiers, and who edits each: the person or an admin. `users.get` answers every field of the
+schema with the account's value and who wrote it (`self_reported` for the person, `admin_reported`
+for an admin), and `users.update` takes `profile`, an object of field names and values, for the
+fields an admin edits: `null` or an empty value clears one, and a field the person edits, a field
+the schema does not have, or a value its validators refuse is 422, with a pointer to each field,
+and nothing changes; a name no field could have (a letter, then up to 63 letters and digits) is a
+malformed body, 400. A value is never verified, so no token carries it. Removing a field from the
+schema deletes no value: a field added again under the same name shows it.
 
 **Required actions** (#700). An admin requires of an account what it must do at its next sign-in:
 choose a new password (`update_password`), set up an authenticator app (`setup_mfa`) or register a

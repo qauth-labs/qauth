@@ -236,19 +236,19 @@ states:
       Each setting in its row, with its control, its explanation, its docs link and its mark when it is not the
       default; a draft the screen refuses says why under its control. Review the change waits until something changed
       and every draft is taken; Undo my edits waits until something changed.
-    source: apps/admin-console/src/components/realm-policy.tsx:368
+    source: apps/admin-console/src/components/realm-policy.tsx:371
     on:
       REVIEW:
         target: startingReview
         guard: reviewable
         say: 'the admin presses Review the change'
-        source: apps/admin-console/src/components/realm-policy.tsx:379
+        source: apps/admin-console/src/components/realm-policy.tsx:382
       RESET:
         target: editing
         guard: resettable
         effect: [undo]
         say: 'the admin presses Undo my edits: every setting shows its saved value again'
-        source: apps/admin-console/src/components/realm-policy.tsx:388
+        source: apps/admin-console/src/components/realm-policy.tsx:391
 
   startingReview:
     title: Seal a new SMTP password first, or ask for the preview at once
@@ -328,13 +328,13 @@ states:
       An error alert under the settings: the refusal with its code, the session that ended, the console that stopped
       answering, a password that could not be sealed, or a setting another admin changed since the page loaded, which
       the page does not review against the value it shows. Nothing changed, and the drafts stay.
-    source: apps/admin-console/src/components/realm-policy.tsx:373
+    source: apps/admin-console/src/components/realm-policy.tsx:376
     on:
       REVIEW:
         target: startingReview
         guard: reviewable
         say: 'the admin presses Review the change again'
-        source: apps/admin-console/src/components/realm-policy.tsx:379
+        source: apps/admin-console/src/components/realm-policy.tsx:382
       RESET:
         target: editing
         guard: resettable
@@ -348,7 +348,7 @@ states:
       The admin API's own preview under the settings: each changed setting by its label, its saved and its new value,
       marked as tightening or loosening and as a security change or a write, a secret only as set or not set. The save
       names the ETag the preview read. The settings, Review and Undo wait while the review is open.
-    source: apps/admin-console/src/components/realm-policy.tsx:395
+    source: apps/admin-console/src/components/realm-policy.tsx:398
     on:
       SAVE:
         target: choosingSave
@@ -357,7 +357,7 @@ states:
       CANCEL:
         target: editing
         say: 'the admin presses Back to editing: nothing is sent, and the drafts stay'
-        source: apps/admin-console/src/components/realm-policy.tsx:400
+        source: apps/admin-console/src/components/realm-policy.tsx:403
 
   choosingSave:
     title: Decide whether the save needs the step-up
@@ -427,7 +427,7 @@ states:
       CANCEL:
         target: editing
         say: 'the admin goes back to editing'
-        source: apps/admin-console/src/components/realm-policy.tsx:400
+        source: apps/admin-console/src/components/realm-policy.tsx:403
 
   # The outcome of a change, which takes the focus.
 
@@ -437,7 +437,7 @@ states:
     description: >-
       The editor takes the policies the save answered and forgets the drafts; each row shows its new saved value, and
       its mark when that is not the default.
-    source: apps/admin-console/src/components/realm-policy.tsx:369
+    source: apps/admin-console/src/components/realm-policy.tsx:372
     response:
       body:
         outcome: 'saved: the rows show the settings as saved, and a changed setting off its default is marked'
@@ -492,7 +492,7 @@ assertions:
   - id: refused-draft-never-previewed
     never: "state in ['sealingPassword', 'previewing', 'reviewing', 'saving', 'steppingUp'] and edit == 'invalid'"
     say: 'A draft the screen refuses is never sent: Review the change waits until every draft is taken'
-    source: apps/admin-console/src/components/realm-policy.tsx:377
+    source: apps/admin-console/src/components/realm-policy.tsx:380
   - id: email-never-saved-without-passkey
     never: "state == 'saving' and screen == 'email'"
     say: "A change of the realm's mail is never saved without the admin's passkey"

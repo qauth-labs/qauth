@@ -431,6 +431,25 @@ function serverWith(options: {
         ]),
       },
     },
+    policyStore: {
+      get: record('policyStore.get', () => ({
+        policies: {
+          userProfile: {
+            fields: [
+              {
+                name: 'nickname',
+                label: 'Nickname',
+                help: null,
+                type: 'text',
+                required: false,
+                editor: 'user',
+                validators: [],
+              },
+            ],
+          },
+        },
+      })),
+    },
   } as unknown as DataServer;
   return { server, calls };
 }
@@ -662,6 +681,22 @@ describe('an account’s export (#699)', () => {
         invitation: null,
       },
       recoveryCodes: { issuedAt: '2026-01-02T00:00:00.000Z', unused: 9 },
+      attributes: [
+        {
+          key: 'email',
+          value: 'ada@example.com',
+          source: 'self',
+          verified: true,
+          expiresAt: null,
+        },
+        {
+          key: 'nickname',
+          value: 'Countess',
+          source: 'self_reported',
+          verified: false,
+          expiresAt: null,
+        },
+      ],
     });
     const { server, calls } = serverWith({ consents: [consentRow()] });
     const exported = await exportAccount(
@@ -678,7 +713,12 @@ describe('an account’s export (#699)', () => {
       account: {
         id: USER,
         recoveryCodes: { issuedAt: '2026-01-02T00:00:00.000Z', unused: 9 },
-        attributes: [{ key: 'email', value: 'ada@example.com', verified: true }],
+        attributes: [
+          { key: 'email', value: 'ada@example.com', verified: true },
+          { key: 'nickname', value: 'Countess', source: 'self_reported', verified: false },
+        ],
+        // The realm's profile schema, each field with the account's value (#697).
+        profile: [{ name: 'nickname', editor: 'user', value: 'Countess', source: 'self_reported' }],
       },
       consents: [{ id: CONSENT, client: { kind: 'cimd' } }],
       linkedAccounts: [{ id: UPSTREAM, providerName: 'Example ID' }],

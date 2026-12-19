@@ -1,12 +1,15 @@
 import { createHash } from 'node:crypto';
 
 import { canonicalizeJson } from '@qauth-labs/fastify-plugin-db';
+import { USER_PROFILE_FIELD_SCHEMA } from '@qauth-labs/fastify-plugin-realm-policy';
 import { NotFoundError } from '@qauth-labs/shared-errors';
+import { PROFILE_SOURCES } from '@qauth-labs/shared-user-profile';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 
 import { rfc3339 } from '../../api-conventions/time';
 import { AccountAdministrationConflictError } from '../../helpers/account-administration-errors';
+import { profileRowsOf } from '../../helpers/user-profile';
 import { maskIdentifier } from './operations';
 
 /**
@@ -23,13 +26,16 @@ import { maskIdentifier } from './operations';
  * reset link (#1323), the contact address of an account with no password,
  * how it went out and its times: never the link or its token, which the
  * database does not hold either. `users.get` adds when its recovery codes
- * were issued and how many are unused, never a code.
+ * were issued and how many are unused, never a code, its attributes, and the
+ * realm's user profile schema with the account's value of each field (#697).
  *
  * The account's version (its `ETag`, and the state an approval of
  * `users.enable` binds) is the SHA-256 of the canonical JSON of
  * {@link AccountState}: what an admin's change acts on. It leaves out when
  * the account was last updated and last signed in, which every sign-in
- * moves, so a sign-in between a read and a change is no conflict.
+ * moves, so a sign-in between a read and a change is no conflict. Its
+ * profile values are in it once it holds one, so an account that holds none
+ * keeps the version it had before profile values were.
  */
 
 /** The repositories the reads use, with the transaction they read in. */
@@ -43,6 +49,9 @@ type CredentialRow = Awaited<
 >[number];
 type InvitationRow = Awaited<
   ReturnType<FastifyInstance['repositories']['users']['findInvitations']>
+>[number];
+type AttributeRow = Awaited<
+  ReturnType<FastifyInstance['repositories']['userAttributes']['listForAccount']>
 >[number];
 
 const timestamp = z.iso.datetime();
@@ -138,6 +147,18 @@ export const adminUserAttributeSchema = z
   })
   .meta({ id: 'AdminUserAttribute' });
 
+/**
+ * One field of the realm's user profile schema with the account's value, as
+ * `users.get` reads it (#697).
+ */
+export const adminUserProfileFieldSchema = USER_PROFILE_FIELD_SCHEMA.extend({
+  value: z.string().nullable().meta({ description: 'The account’s value; null for none.' }),
+  source: z.enum([PROFILE_SOURCES.user, PROFILE_SOURCES.admin]).nullable().meta({
+    description:
+      'Who last edited the value: self_reported for the person, admin_reported for an admin; null with no value.',
+  }),
+}).meta({ id: 'AdminUserProfileField' });
+
 /** An account with its attributes, as `users.get` reads it. */
 export const adminUserDetailSchema = z
   .object({
@@ -146,6 +167,10 @@ export const adminUserDetailSchema = z
       description: 'The set of recovery codes the account holds; null for none.',
     }),
     attributes: z.array(adminUserAttributeSchema).meta({ description: 'By key, then source.' }),
+    profile: z.array(adminUserProfileFieldSchema).meta({
+      description:
+        "The realm's user profile schema (the userProfile policy group), in its order, each field with the account's value. An admin edits the fields whose editor is admin, through users.update; the person edits the others.",
+    }),
   })
   .meta({ id: 'AdminUserDetail' });
 
@@ -189,6 +214,16 @@ export interface AccountState {
    * none. Not how many are unused, which a sign-in with one moves.
    */
   readonly recoveryCodes: { readonly issuedAt: number } | null;
+  /**
+   * The account's profile values (#697), by name and then source: its rows
+   * of a profile source (`self_reported`, `admin_reported`) under a name no
+   * server-set claim takes. Absent while it holds none.
+   */
+  readonly profile?: readonly {
+    readonly key: string;
+    readonly source: string;
+    readonly value: string;
+  }[];
 }
 
 function byId<T extends { readonly id: string }>(a: T, b: T): number {
@@ -270,6 +305,17 @@ export interface ReadAccount {
   readonly state: AccountState;
   /** Its recovery codes, as `users.get` shows them; `null` for none. */
   readonly recoveryCodes: AdminUserDetail['recoveryCodes'];
+  /** Its attributes, every source's, by key and then source. */
+  readonly attributes: readonly AttributeRow[];
+}
+
+/** By key, then source: the order of `listForAccount`, held whatever reads them. */
+function byKeyThenSource(
+  a: { readonly key: string; readonly source: string },
+  b: { readonly key: string; readonly source: string }
+): number {
+  if (a.key !== b.key) return a.key < b.key ? -1 : 1;
+  return a.source < b.source ? -1 : a.source > b.source ? 1 : 0;
 }
 
 /**
@@ -287,18 +333,23 @@ export async function readAccount(
 ): Promise<ReadAccount> {
   const row = await server.repositories.users.findById(realmId, userId, tx);
   if (row === undefined) throw new NotFoundError('User', userId);
-  const [credentials, invitations, serviceAccount, grants, recoveryCodes] = await Promise.all([
-    server.repositories.userCredentials.listSummariesByUserIds(realmId, [row.id], tx),
-    server.repositories.users.findInvitations(realmId, [row.id], tx),
-    row.isServiceAccount
-      ? Promise.resolve(true)
-      : server.repositories.serviceAccounts
-          .findByUser(realmId, row.id, tx)
-          .then((bound) => bound !== undefined),
-    server.repositories.adminGrants.listByUser(realmId, row.id, tx),
-    server.repositories.userRecoveryCodes.currentSet(realmId, row.id, tx),
-  ]);
+  const [credentials, invitations, serviceAccount, grants, recoveryCodes, attributes] =
+    await Promise.all([
+      server.repositories.userCredentials.listSummariesByUserIds(realmId, [row.id], tx),
+      server.repositories.users.findInvitations(realmId, [row.id], tx),
+      row.isServiceAccount
+        ? Promise.resolve(true)
+        : server.repositories.serviceAccounts
+            .findByUser(realmId, row.id, tx)
+            .then((bound) => bound !== undefined),
+      server.repositories.adminGrants.listByUser(realmId, row.id, tx),
+      server.repositories.userRecoveryCodes.currentSet(realmId, row.id, tx),
+      server.repositories.userAttributes.listForAccount(realmId, row.id, tx),
+    ]);
   const invitation = invitations[0];
+  const profile = profileRowsOf(attributes)
+    .map(({ key, source, value }) => ({ key, source, value }))
+    .sort(byKeyThenSource);
   const user = adminUserOf(row, credentials, invitation);
   const state: AccountState = {
     userId: row.id,
@@ -329,6 +380,7 @@ export async function readAccount(
             usedAt: invitation.usedAt,
           },
     recoveryCodes: recoveryCodes === undefined ? null : { issuedAt: recoveryCodes.issuedAt },
+    ...(profile.length === 0 ? {} : { profile }),
   };
   return {
     user: { ...user, serviceAccount: user.serviceAccount || serviceAccount },
@@ -337,6 +389,7 @@ export async function readAccount(
       recoveryCodes === undefined
         ? null
         : { issuedAt: rfc3339(recoveryCodes.issuedAt), unused: recoveryCodes.unused },
+    attributes,
   };
 }
 
@@ -373,10 +426,18 @@ function masked(value: string | null): string | null {
 
 /**
  * What an audit row keeps of an account: its id, whether it is enabled, its
- * names and its invitation's address masked, and its invitation's times. The
- * audit log outlives the account, and a name or an address is the person's.
+ * names and its invitation's address masked, its invitation's times, and of
+ * each profile value only its field's name and who last edited it. The audit
+ * log outlives the account, and a name, an address or a profile value is the
+ * person's. A profile value is not masked but left out: a choice's options
+ * are often a letter or two, which a mask's first character gives away.
+ * `profileChanged` names the fields whose value a change moved
+ * ({@link profileChangedBetween}), so the row still tells which it edited.
  */
-export function auditedAccount(state: AccountState): Record<string, unknown> {
+export function auditedAccount(
+  state: AccountState,
+  profileChanged: readonly string[] = []
+): Record<string, unknown> {
   return {
     userId: state.userId,
     enabled: state.enabled,
@@ -390,7 +451,36 @@ export function auditedAccount(state: AccountState): Record<string, unknown> {
             delivery: state.invitation.delivery,
             expiresAt: rfc3339(state.invitation.expiresAt),
           },
+    ...(state.profile === undefined
+      ? {}
+      : {
+          profile: state.profile.map(({ key, source }) => ({ key, source })),
+        }),
+    ...(profileChanged.length === 0 ? {} : { profileChanged }),
   };
+}
+
+/**
+ * The fields whose value or source differs between two states of one
+ * account, by name: what an audit row names in place of the values.
+ */
+export function profileChangedBetween(before: AccountState, after: AccountState): string[] {
+  const rows = (state: AccountState) =>
+    new Map(
+      [...new Set((state.profile ?? []).map(({ key }) => key))].map((key) => [
+        key,
+        JSON.stringify(
+          (state.profile ?? [])
+            .filter((row) => row.key === key)
+            .map(({ source, value }) => [source, value])
+        ),
+      ])
+    );
+  const was = rows(before);
+  const is = rows(after);
+  return [...new Set([...was.keys(), ...is.keys()])]
+    .filter((key) => was.get(key) !== is.get(key))
+    .sort();
 }
 
 /**

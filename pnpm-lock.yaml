@@ -559,6 +559,9 @@ importers:
       '@qauth-labs/shared-admin-settings':
         specifier: workspace:*
         version: link:../../libs/shared/admin-settings
+      '@qauth-labs/shared-user-profile':
+        specifier: workspace:*
+        version: link:../../libs/shared/user-profile
       '@qauth-labs/ui':
         specifier: workspace:*
         version: link:../../libs/ui
@@ -725,6 +728,9 @@ importers:
       '@qauth-labs/shared-stability':
         specifier: workspace:*
         version: link:../../libs/shared/stability
+      '@qauth-labs/shared-user-profile':
+        specifier: workspace:*
+        version: link:../../libs/shared/user-profile
       '@qauth-labs/shared-validation':
         specifier: workspace:*
         version: link:../../libs/shared/validation
@@ -1740,6 +1746,9 @@ importers:
       '@qauth-labs/shared-testing':
         specifier: workspace:*
         version: link:../../shared/testing
+      '@qauth-labs/shared-user-profile':
+        specifier: workspace:*
+        version: link:../../shared/user-profile
       '@types/pg':
         specifier: 'catalog:'
         version: 8.23.1
@@ -2116,6 +2125,9 @@ importers:
       '@qauth-labs/shared-stability':
         specifier: workspace:*
         version: link:../../shared/stability
+      '@qauth-labs/shared-user-profile':
+        specifier: workspace:*
+        version: link:../../shared/user-profile
       '@qauth-labs/shared-validation':
         specifier: workspace:*
         version: link:../../shared/validation
@@ -2268,6 +2280,9 @@ importers:
       '@qauth-labs/shared-interaction-contract':
         specifier: workspace:*
         version: link:../../shared/interaction-contract
+      '@qauth-labs/shared-user-profile':
+        specifier: workspace:*
+        version: link:../../shared/user-profile
       '@qauth-labs/shared-validation':
         specifier: workspace:*
         version: link:../../shared/validation
@@ -2585,6 +2600,12 @@ importers:
       '@types/supertest':
         specifier: 'catalog:'
         version: 7.2.1
+
+  libs/shared/user-profile:
+    dependencies:
+      tslib:
+        specifier: 'catalog:'
+        version: 2.9.1
 
   libs/shared/validation:
     dependencies:

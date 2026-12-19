@@ -341,12 +341,15 @@
               // the published SDKs, as any client does: the admin console
               // signs in with @qauth-labs/node and calls the admin API with
               // @qauth-labs/admin (#677). Their pages hydrate, so the
-              // interactive entry of libs/ui is theirs to use. The one other
-              // library they reach is `type:console-metadata`: the settings
-              // metadata the admin API generates from the realm policy
-              // schema (#589, @qauth-labs/shared-admin-settings), pure data
-              // with no workspace dependency, which the settings screens
-              // render (#678).
+              // interactive entry of libs/ui is theirs to use. The other
+              // libraries they reach are `type:console-metadata`, each with
+              // no workspace dependency: the settings metadata the admin API
+              // generates from the realm policy schema (#589,
+              // @qauth-labs/shared-admin-settings), pure data, which the
+              // settings screens render (#678); and the rules of a realm's
+              // user profile schema (#697, @qauth-labs/shared-user-profile),
+              // the one check of a profile value the server, the ceremony
+              // app and both consoles call.
               {
                 "sourceTag": "type:console",
                 "onlyDependOnLibsWithTags": ["scope:ui", "scope:sdk", "type:console-metadata"]

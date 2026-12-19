@@ -792,6 +792,13 @@
       "when": 1797560346303,
       "tag": "0112_realm_brand_logos",
       "breakpoints": true
+    },
+    {
+      "idx": 113,
+      "version": "7",
+      "when": 1797600000000,
+      "tag": "0113_user_attributes_profile_values",
+      "breakpoints": true
     }
   ]
 }

@@ -247,6 +247,39 @@ const OPEN_SCOPE = /^(?![qQ][aA][uU][tT][hH]:)[\x21\x23-\x5B\x5D-\x7E]{1,255}$/;
 /** A localization override's key. */
 const OVERRIDE_KEY = /^(?:ceremony|account|ui)(?:\.[a-z0-9][a-z0-9-]*){1,8}$/;
 
+/** A profile field's name (#697): lower camelCase, a letter first. */
+const PROFILE_FIELD_NAME = /^[a-z][a-zA-Z0-9]{0,63}$/;
+
+/** The claims the server sets itself, folded as the admin API compares them (#697). */
+const SERVER_SET_CLAIMS: ReadonlySet<string> = new Set(
+  [
+    'iss',
+    'sub',
+    'aud',
+    'exp',
+    'iat',
+    'nbf',
+    'jti',
+    'sid',
+    'act',
+    'cnf',
+    'client_id',
+    'client_name',
+    'scope',
+    'token_use',
+    'amr',
+    'acr',
+    'auth_time',
+    'nonce',
+    'azp',
+    'at_hash',
+    'c_hash',
+    'email',
+    'email_verified',
+    'tree_id',
+  ].map((claim) => claim.replaceAll('_', ''))
+);
+
 /**
  * Whether the merged document passes the few rules of the policy schema a screen meets: the
  * operations of the two-admin set, the bounds of the lifetimes and the retention, a brand colour
@@ -324,6 +357,19 @@ function valid(document: Record<string, unknown>, known: ReadonlySet<string>): b
     for (const [key, text] of Object.entries(messages)) {
       if (!OVERRIDE_KEY.test(key) || typeof text !== 'string' || text === '') return false;
     }
+  }
+  // #697: the profile schema's fields, each with a name of its own that no server-set claim takes.
+  const fields = valueAt(document, 'userProfile.fields');
+  if (!Array.isArray(fields) || fields.length > 64) return false;
+  const names = new Set<string>();
+  for (const field of fields) {
+    if (!isPlainObject(field)) return false;
+    const { name, editor } = field;
+    if (typeof name !== 'string' || !PROFILE_FIELD_NAME.test(name)) return false;
+    if (SERVER_SET_CLAIMS.has(name.toLowerCase().replaceAll('_', ''))) return false;
+    if (names.has(name.toLowerCase())) return false;
+    names.add(name.toLowerCase());
+    if (editor !== 'user' && editor !== 'admin') return false;
   }
   return true;
 }

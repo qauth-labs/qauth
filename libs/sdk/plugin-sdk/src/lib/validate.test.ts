@@ -65,6 +65,7 @@ describe('the static checks of the AuthMethod contract', () => {
     'wallet',
     'webauthn',
     'self_reported',
+    'admin_reported',
     'totp',
     'recovery_code',
     'email_code',

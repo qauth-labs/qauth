@@ -1,0 +1,170 @@
+import type { RealmPolicies } from '@qauth-labs/fastify-plugin-realm-policy';
+import { NotFoundError } from '@qauth-labs/shared-errors';
+import {
+  isProfileSource,
+  isServerSetClaim,
+  type ProfileAttributeRow,
+  type ProfileChangeError,
+  type ProfileEditor,
+  type ProfileField,
+  profileSourceOf,
+  type ProfileValue,
+  profileValueOf,
+  type ProfileValueReason,
+  validateProfileChange,
+} from '@qauth-labs/shared-user-profile';
+import type { FastifyInstance } from 'fastify';
+
+import { UnprocessableContentError, type UnprocessableField } from './api-request-errors';
+
+/**
+ * AN ACCOUNT'S PROFILE VALUES (ADR-020 fork E, issue #697): the values of the
+ * fields the realm's user profile schema (`userProfile.fields`) names, read
+ * and written for an admin's edit (`users.update`) and for the person's own
+ * (the account API's profile, #698), through one check of a value
+ * (`validateProfileChange` of `@qauth-labs/shared-user-profile`), which the
+ * consoles and the ceremony app call too.
+ *
+ * A value is one `user_attributes` row under the field's name, unverified:
+ * `self_reported` when the person last edited it, `admin_reported` when an
+ * admin did. Each side edits only the fields the schema gives it, so an
+ * admin never edits a field the person edits, nor the person one an admin
+ * edits. A write keeps one row of the two sources per field
+ * (`user_attributes_set_profile_value`, migration 0113), and claim resolution
+ * reads only verified rows, so no value reaches a token. Removing a field
+ * from the schema deletes nothing: its rows stay, unread, and a field added
+ * again under the name reads them.
+ *
+ * Only `admin` holds EXECUTE on that function today: the person's path has
+ * no route yet, and the role that serves it (the account API's, #698) gains
+ * the grant with that route. Until then `editor: 'user'` runs only on a
+ * connection that owns the function, as the integration tests' does.
+ */
+
+type ProfileServer = Pick<FastifyInstance, 'repositories' | 'policyStore'>;
+type Transaction = Parameters<
+  FastifyInstance['repositories']['userAttributes']['setProfileValue']
+>[5];
+
+/** The message of a profile change the schema refuses. */
+export const PROFILE_CHANGE_REFUSED_MESSAGE = 'The profile change is not valid.';
+
+/** What each refusal of a value says, after the member's path. */
+const REASON_TEXT: Readonly<Record<ProfileValueReason, string>> = {
+  required: 'is required',
+  unknown: 'is not a field of the realm’s profile schema',
+  read_only: 'is not edited by this editor: the schema gives the field to the other one',
+  too_short: 'is shorter than the field’s validator allows',
+  too_long: 'is longer than the field allows',
+  invalid_format: 'is not in the format the field takes',
+  not_allowed: 'is not a value the field allows',
+};
+
+/** A field of the realm's schema, as the stored policies hold it. */
+export type RealmProfileField = RealmPolicies['userProfile']['fields'][number];
+
+/** A field of the realm's schema with its value on one account. */
+export type AccountProfileField<F extends ProfileField = RealmProfileField> = F & ProfileValue;
+
+/**
+ * The realm's user profile schema: its fields, in the order a form shows
+ * them. A realm with no stored policies has none.
+ *
+ * @throws PolicyValidationError when the stored policies are not valid
+ */
+export async function profileFieldsOf(
+  server: Pick<FastifyInstance, 'policyStore'>,
+  realmId: string,
+  tx?: Transaction
+): Promise<readonly RealmProfileField[]> {
+  const snapshot = await server.policyStore.get(realmId, tx);
+  return snapshot?.policies.userProfile.fields ?? [];
+}
+
+/**
+ * Of an account's attribute rows, those that may hold a profile value: a
+ * profile source's rows under a name no server-set claim takes. The address
+ * a person registers is a `self_reported` row of `email`, which is the
+ * address's, not a profile value.
+ */
+export function profileRowsOf(rows: readonly ProfileAttributeRow[]): ProfileAttributeRow[] {
+  return rows.filter((row) => isProfileSource(row.source) && !isServerSetClaim(row.key));
+}
+
+/** Each field of the schema with its value among an account's attribute rows. */
+export function accountProfileOf<F extends ProfileField>(
+  fields: readonly F[],
+  rows: readonly ProfileAttributeRow[]
+): AccountProfileField<F>[] {
+  return fields.map((field) => ({ ...field, ...profileValueOf(field, rows) }));
+}
+
+/** A JSON Pointer segment (RFC 6901). */
+const pointerSegment = (segment: string) => segment.replaceAll('~', '~0').replaceAll('/', '~1');
+
+/**
+ * A refused profile change as the `unprocessable_content` problem document
+ * (422) names it: one field for each refused member, at `/profile/<name>`.
+ */
+export function profileChangeRefusal(
+  errors: readonly ProfileChangeError[]
+): UnprocessableContentError {
+  return new UnprocessableContentError(
+    errors.map((error): UnprocessableField => ({
+      pointer: `/profile/${pointerSegment(error.field)}`,
+      message: `profile.${error.field} ${REASON_TEXT[error.reason]}`,
+    })),
+    PROFILE_CHANGE_REFUSED_MESSAGE
+  );
+}
+
+/**
+ * Write a change of the account's profile values as `editor`: a member sets
+ * the field's value, `null` or an empty string empties it, and an absent
+ * field keeps its own. Every member is checked against the realm's schema
+ * first, and nothing is written unless every one passes. A value the field
+ * already holds is not written again. Each written value goes under the
+ * editor's source, unverified, and the field's row of the other profile
+ * source goes.
+ *
+ * @returns the names of the fields whose value changed
+ * @throws UnprocessableContentError naming each refused member: a field the
+ *   schema does not hold, one the schema gives the other editor, or a value
+ *   the field's type or validators refuse
+ * @throws NotFoundError when the realm holds no such person's account
+ */
+export async function changeProfile(
+  server: ProfileServer,
+  input: {
+    readonly realmId: string;
+    readonly userId: string;
+    readonly editor: ProfileEditor;
+    readonly change: Readonly<Record<string, unknown>>;
+    readonly tx: Transaction;
+  }
+): Promise<readonly string[]> {
+  const { realmId, userId, editor, change, tx } = input;
+  if (Object.keys(change).length === 0) return [];
+  const fields = await profileFieldsOf(server, realmId, tx);
+  const { values, errors } = validateProfileChange(fields, change, editor);
+  if (errors.length > 0) throw profileChangeRefusal(errors);
+  const rows = await server.repositories.userAttributes.listForAccount(realmId, userId, tx);
+  const byName = new Map(fields.map((field) => [field.name, field]));
+  const source = profileSourceOf(editor);
+  const changed: string[] = [];
+  for (const [name, value] of Object.entries(values)) {
+    const field = byName.get(name);
+    if (field === undefined || profileValueOf(field, rows).value === value) continue;
+    const written = await server.repositories.userAttributes.setProfileValue(
+      realmId,
+      userId,
+      name,
+      source,
+      value,
+      tx
+    );
+    if (!written) throw new NotFoundError('User', userId);
+    changed.push(name);
+  }
+  return changed;
+}

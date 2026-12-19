@@ -2003,6 +2003,10 @@
     "message": "Localization",
     "description": "A section of the admin console's navigation: the realm's own text for messages of its sign-in pages (#695)."
   },
+  "admin.nav.settings-user-profile": {
+    "message": "User profile",
+    "description": "A section of the admin console's navigation: the fields a realm's accounts have beyond their identifiers, and who edits each (#697)."
+  },
   "admin.nav.settings-security-headers": {
     "message": "Security headers",
     "description": "A section of the admin console's navigation: the security headers the auth server sets, read-only (#695)."
@@ -3634,6 +3638,30 @@
   "admin.users.profile.review": {
     "message": "Review the profile change",
     "description": "The heading of the review of a change of an account's names."
+  },
+  "admin.users.profile.body-schema": {
+    "message": "The account's first and last name, and the fields of the realm's profile. An empty field clears its value.",
+    "description": "The introduction of the profile form when the realm has profile fields."
+  },
+  "admin.users.profile-field.required-label": {
+    "message": "{label} (required)",
+    "description": "The label of a required profile field on an account's page. {label} is the field's label."
+  },
+  "admin.users.profile-field.not-set": {
+    "message": "Not set",
+    "description": "In place of the value of a profile field the account holds none of."
+  },
+  "admin.users.profile-field.person-edits": {
+    "message": "The person edits this field in their account.",
+    "description": "Under a profile field the person edits, which no admin changes."
+  },
+  "admin.users.profile-field.date-help": {
+    "message": "A date as YYYY-MM-DD, such as 2026-04-01.",
+    "description": "Under a date field an admin edits on an account's page: the form a date takes."
+  },
+  "admin.users.profile-field.no-choice": {
+    "message": "No choice",
+    "description": "The first option of a choice field on an account's page, which leaves it empty."
   },
   "admin.users.access.heading": {
     "message": "Access",
@@ -6458,6 +6486,306 @@
   "admin.localization.invalid": {
     "message": "An override cannot be saved yet: see the message under it.",
     "description": "Under the overrides setting when one of its overrides has a problem."
+  },
+  "admin.user-profile.title": {
+    "message": "User profile",
+    "description": "The title of the user profile page."
+  },
+  "admin.user-profile.heading": {
+    "message": "User profile",
+    "description": "The heading of the user profile page."
+  },
+  "admin.user-profile.body": {
+    "message": "The fields {realm}’s accounts have beyond their sign-in identifiers, in the order a form shows them, and who edits each: the person, or an admin. Changes save once you have reviewed them: they need no passkey.",
+    "description": "Under the heading of the user profile page. {realm} is the realm's name."
+  },
+  "admin.user-profile.section": {
+    "message": "Profile fields",
+    "description": "The heading of the section of the user profile page that lists the fields."
+  },
+  "admin.user-profile.section-body": {
+    "message": "A field’s name is where its values are stored, so it is set once, when the field is added. Removing a field deletes no value: a field added again under the same name shows the values again. No field may take the name of a claim the server sets itself, such as sub or email.",
+    "description": "Under the heading of the profile fields section. sub and email are claim names and stay as written."
+  },
+  "admin.user-profile.fields": {
+    "message": "Profile fields",
+    "description": "The name of the setting userProfile.fields on the user profile page and in its diff."
+  },
+  "admin.user-profile.invalid": {
+    "message": "A field cannot be saved yet: edit it, or remove it.",
+    "description": "Under the profile fields setting when one of its fields breaks a rule of the schema."
+  },
+  "admin.user-profile.none": {
+    "message": "The realm has no profile field: its accounts hold their identifiers and names alone.",
+    "description": "Shown in place of the list of fields when the realm has none."
+  },
+  "admin.user-profile.field-summary": {
+    "message": "{type} · {requirement} · {editor}",
+    "description": "Under a field's label in the list: its type, whether it is required, and who edits it. Each argument is a phrase of its own message."
+  },
+  "admin.user-profile.required": {
+    "message": "Required",
+    "description": "In a field's summary: every account must hold a value."
+  },
+  "admin.user-profile.optional": {
+    "message": "Optional",
+    "description": "In a field's summary: an account may leave the field empty."
+  },
+  "admin.user-profile.type.text": {
+    "message": "Text",
+    "description": "The name of the field type that holds one line of text."
+  },
+  "admin.user-profile.type.date": {
+    "message": "Date",
+    "description": "The name of the field type that holds a calendar date."
+  },
+  "admin.user-profile.type.choice": {
+    "message": "Choice",
+    "description": "The name of the field type that holds one of a list of options."
+  },
+  "admin.user-profile.editor.user": {
+    "message": "The person edits it",
+    "description": "Who edits a field: the account's person, in the account console; an admin reads it."
+  },
+  "admin.user-profile.editor.admin": {
+    "message": "An admin edits it",
+    "description": "Who edits a field: an admin, on the account's page; the person reads it."
+  },
+  "admin.user-profile.edit": {
+    "message": "Edit",
+    "description": "The button of a field that opens its form."
+  },
+  "admin.user-profile.edit-label": {
+    "message": "Edit the field {field}",
+    "description": "The accessible name of a field's edit button. {field} is the field's label."
+  },
+  "admin.user-profile.move-up": {
+    "message": "Move up",
+    "description": "The button of a field that moves it one place up the list."
+  },
+  "admin.user-profile.move-up-label": {
+    "message": "Move up the field {field}",
+    "description": "The accessible name of a field's move-up button. {field} is the field's label."
+  },
+  "admin.user-profile.move-down": {
+    "message": "Move down",
+    "description": "The button of a field that moves it one place down the list."
+  },
+  "admin.user-profile.move-down-label": {
+    "message": "Move down the field {field}",
+    "description": "The accessible name of a field's move-down button. {field} is the field's label."
+  },
+  "admin.user-profile.remove": {
+    "message": "Remove",
+    "description": "The button of a field that removes it from the schema."
+  },
+  "admin.user-profile.remove-label": {
+    "message": "Remove the field {field}",
+    "description": "The accessible name of a field's remove button. {field} is the field's label."
+  },
+  "admin.user-profile.add": {
+    "message": "Add field",
+    "description": "The button that opens the form of a new field."
+  },
+  "admin.user-profile.confirm-remove.title": {
+    "message": "Remove the field {field}?",
+    "description": "The title of the dialog that asks before removing a field some account may hold a value of. {field} is the field's name."
+  },
+  "admin.user-profile.confirm-remove.confirm": {
+    "message": "Remove field",
+    "description": "The confirm button of the dialog that asks before removing a field."
+  },
+  "admin.user-profile.confirm-remove.body-stored": {
+    "message": "Accounts hold values of {field}. Removing the field hides them from every form, but deletes none: add a field named {field} again and they show again.",
+    "description": "The body of the dialog that asks before removing a field accounts hold values of. {field} is the field's name."
+  },
+  "admin.user-profile.confirm-remove.body-unknown": {
+    "message": "The console could not tell whether accounts hold values of {field}. Removing the field hides any from every form, but deletes none: add a field named {field} again and they show again.",
+    "description": "The body of the dialog that asks before removing a field when the console could not list the accounts. {field} is the field's name."
+  },
+  "admin.user-profile.form.add-heading": {
+    "message": "New field",
+    "description": "The heading of the form of a field being added."
+  },
+  "admin.user-profile.form.edit-heading": {
+    "message": "Edit {field}",
+    "description": "The heading of the form of a field being edited. {field} is its label, or its name while the label is empty."
+  },
+  "admin.user-profile.form.name": {
+    "message": "Name",
+    "description": "The label of the field where the admin types a new field's name."
+  },
+  "admin.user-profile.form.name-help": {
+    "message": "Lower camelCase, a letter first, such as department or costCenter. It cannot change once the field is saved.",
+    "description": "Under the name of a new field. department and costCenter are examples of names and stay as written."
+  },
+  "admin.user-profile.form.name-fixed": {
+    "message": "Name: {field}. A field keeps its name: its values are stored under it.",
+    "description": "In the form of a field being edited, in place of the name field. {field} is the field's name."
+  },
+  "admin.user-profile.form.label": {
+    "message": "Label",
+    "description": "The label of the field where the admin types what a form calls the field."
+  },
+  "admin.user-profile.form.help": {
+    "message": "Help text (optional)",
+    "description": "The label of the field where the admin types the sentence a form shows under the field."
+  },
+  "admin.user-profile.form.type": {
+    "message": "Type",
+    "description": "The label of the select of a field's type."
+  },
+  "admin.user-profile.form.editor": {
+    "message": "Who edits it",
+    "description": "The label of the select of who edits a field's value."
+  },
+  "admin.user-profile.form.required": {
+    "message": "Every account must hold a value",
+    "description": "The label of the checkbox that makes a field required."
+  },
+  "admin.user-profile.form.min-length": {
+    "message": "Shortest value (characters, optional)",
+    "description": "The label of the field of a text field's shortest value."
+  },
+  "admin.user-profile.form.max-length": {
+    "message": "Longest value (characters, optional)",
+    "description": "The label of the field of a text field's longest value."
+  },
+  "admin.user-profile.form.format": {
+    "message": "Format",
+    "description": "The label of the select of the format a text field's value must have."
+  },
+  "admin.user-profile.form.format-none": {
+    "message": "Any text",
+    "description": "The format option that asks nothing of a text value beyond one line."
+  },
+  "admin.user-profile.form.format-email": {
+    "message": "A mail address",
+    "description": "The format option that asks a text value to be a mail address."
+  },
+  "admin.user-profile.form.format-url": {
+    "message": "A web address (http or https)",
+    "description": "The format option that asks a text value to be a web address."
+  },
+  "admin.user-profile.form.earliest": {
+    "message": "Earliest date (optional)",
+    "description": "The label of the field of a date field's earliest date."
+  },
+  "admin.user-profile.form.latest": {
+    "message": "Latest date (optional)",
+    "description": "The label of the field of a date field's latest date."
+  },
+  "admin.user-profile.form.date-help": {
+    "message": "A date as YYYY-MM-DD, such as 2026-04-01.",
+    "description": "Under the earliest and the latest date of a date field: the form a date takes."
+  },
+  "admin.user-profile.form.options": {
+    "message": "Options",
+    "description": "The label of the text area of a choice field's options."
+  },
+  "admin.user-profile.form.options-help": {
+    "message": "One option a line: the stored value, a colon, and the label a form shows, such as eng: Engineering.",
+    "description": "Under the options of a choice field. eng: Engineering is an example and stays as written, value first."
+  },
+  "admin.user-profile.form.save-add": {
+    "message": "Add to the list",
+    "description": "The button that adds the new field to the list, before the change is reviewed."
+  },
+  "admin.user-profile.form.save-edit": {
+    "message": "Keep the change",
+    "description": "The button that keeps the field's edit in the list, before the change is reviewed."
+  },
+  "admin.user-profile.form.cancel": {
+    "message": "Cancel",
+    "description": "The button that closes a field's form and keeps nothing it holds."
+  },
+  "admin.user-profile.preview.label": {
+    "message": "Try a value",
+    "description": "The label of the field where the admin tries a value against the field being edited."
+  },
+  "admin.user-profile.preview.unusable": {
+    "message": "Fix the field first, then try a value.",
+    "description": "Under the try-out while the field breaks a rule of the schema."
+  },
+  "admin.user-profile.preview.empty-accepted": {
+    "message": "An empty value is accepted: the field is optional.",
+    "description": "Under an empty try-out of an optional field."
+  },
+  "admin.user-profile.preview.accepted": {
+    "message": "The server would accept this value.",
+    "description": "Under a try-out value the field's validators accept."
+  },
+  "admin.user-profile.preview.refused": {
+    "message": "The server would refuse this value: {reason}",
+    "description": "Under a try-out value the field's validators refuse. {reason} is one of the value messages."
+  },
+  "admin.user-profile.problem.too-many": {
+    "message": "A realm has at most {max} profile fields.",
+    "description": "Under the form when the list would hold too many fields. {max} is the most allowed."
+  },
+  "admin.user-profile.problem.name": {
+    "message": "Enter a name in lower camelCase, a letter first, at most 64 letters and digits.",
+    "description": "Under the form when the field's name is not one a field may take."
+  },
+  "admin.user-profile.problem.reserved": {
+    "message": "The server sets a claim of this name itself: choose another name.",
+    "description": "Under the form when the field's name is that of a claim the server sets, such as sub or email."
+  },
+  "admin.user-profile.problem.duplicate": {
+    "message": "Another field already has this name, in some case.",
+    "description": "Under the form when another field has the same name, letter case aside."
+  },
+  "admin.user-profile.problem.label": {
+    "message": "Enter a label of one line, at most {max} characters.",
+    "description": "Under the form when the label is empty, too long or holds a control character. {max} is the longest it may be."
+  },
+  "admin.user-profile.problem.help": {
+    "message": "Enter help text of one line, at most {max} characters, or none.",
+    "description": "Under the form when the help text is too long or holds a control character. {max} is the longest it may be."
+  },
+  "admin.user-profile.problem.length": {
+    "message": "Enter whole numbers from 0 to {max}, the shortest no longer than the longest.",
+    "description": "Under the form when a text field's length bounds are not whole numbers in range. {max} is the longest a value may be."
+  },
+  "admin.user-profile.problem.date-range": {
+    "message": "Enter dates as YYYY-MM-DD, the earliest no later than the latest.",
+    "description": "Under the form when a date field's range is not two dates in order. YYYY-MM-DD stays as written."
+  },
+  "admin.user-profile.problem.options-missing": {
+    "message": "Enter at least one option.",
+    "description": "Under the form when a choice field has no option."
+  },
+  "admin.user-profile.problem.options": {
+    "message": "Each option needs a value of letters, digits, dots, dashes or underscores, and a label of one line.",
+    "description": "Under the form when an option's value or label is not one an option may have."
+  },
+  "admin.user-profile.problem.duplicate-option": {
+    "message": "Two options have the same value.",
+    "description": "Under the form when two options of a choice field share a value."
+  },
+  "admin.user-profile.problem.shape": {
+    "message": "This field is not one the schema can hold: remove it and add it again.",
+    "description": "Under the form when the stored field breaks a rule the form itself cannot break."
+  },
+  "admin.user-profile.value.required": {
+    "message": "Enter a value: the field is required.",
+    "description": "Why a value is refused: the field is required and the value is empty."
+  },
+  "admin.user-profile.value.too-short": {
+    "message": "The value is too short.",
+    "description": "Why a value is refused: shorter than the field's shortest."
+  },
+  "admin.user-profile.value.too-long": {
+    "message": "The value is too long.",
+    "description": "Why a value is refused: longer than the field's longest."
+  },
+  "admin.user-profile.value.not-allowed": {
+    "message": "The value is not one the field allows.",
+    "description": "Why a value is refused: a choice outside the options, or a date outside the range."
+  },
+  "admin.user-profile.value.invalid-format": {
+    "message": "The value does not have the field’s format.",
+    "description": "Why a value is refused: not one line of text, not a date, or not the mail or web address the field asks for."
   },
   "admin.security-headers.title": {
     "message": "Security headers",

@@ -158,7 +158,23 @@ export interface FakeUsersOptions {
     FakeRolesGroups,
     'holdsDirectly' | 'joinDefaultGroups' | 'forget'
   >;
+  /** The fields of the realm's profile schema (`userProfile.fields`, #697), as its policies store them. */
+  readonly profileFields: (realmId: string) => readonly FakeProfileField[];
 }
+
+/** A field of a realm's profile schema (#697), the members the fake reads. */
+export interface FakeProfileField {
+  readonly name: string;
+  readonly label: string;
+  readonly help: string | null;
+  readonly type: string;
+  readonly required: boolean;
+  readonly editor: 'user' | 'admin';
+  readonly validators: readonly Record<string, unknown>[];
+}
+
+/** The sources of a profile value (#697): the person's, and an admin's. */
+const PROFILE_SOURCES = { user: 'self_reported', admin: 'admin_reported' } as const;
 
 /** Grace Hopper: the operator realm's account a screen opens, with a password, a passkey and an attribute. */
 export const GRACE_USER_ID = 'e1000000-0000-4000-8000-000000000001';
@@ -524,6 +540,16 @@ export function createFakeUsers(options: FakeUsersOptions): FakeUsers {
         },
       ],
       recoveryCodes: { issuedAt: '2026-11-07T08:10:00.000Z', unused: 10 },
+      // Her own value of the tenant realm's profile field the person edits (#697).
+      attributes: [
+        {
+          key: 'pronouns',
+          value: 'she/her',
+          source: 'self_reported',
+          verified: false,
+          expiresAt: null,
+        },
+      ],
     }),
     person({
       id: CHRISTINE_USER_ID,
@@ -758,9 +784,72 @@ export function createFakeUsers(options: FakeUsersOptions): FakeUsers {
     };
   }
 
+  /** The account's profile (#697): each field of the realm's schema, with its value and who wrote it. */
+  function profileOf(user: FakeUser): Record<string, unknown>[] {
+    return options.profileFields(user.realmId).map((field) => {
+      const held = (source: string) =>
+        user.attributes.find(
+          (attribute) => attribute.key === field.name && attribute.source === source
+        );
+      const row =
+        held(PROFILE_SOURCES[field.editor]) ??
+        held(PROFILE_SOURCES[field.editor === 'user' ? 'admin' : 'user']);
+      return { ...field, value: row?.value ?? null, source: row?.source ?? null };
+    });
+  }
+
   /** The account as `users.get` answers it. */
   function detail(user: FakeUser): Record<string, unknown> {
-    return { ...summary(user), recoveryCodes: user.recoveryCodes, attributes: user.attributes };
+    return {
+      ...summary(user),
+      recoveryCodes: user.recoveryCodes,
+      attributes: user.attributes,
+      profile: profileOf(user),
+    };
+  }
+
+  /**
+   * Why the admin API refuses an admin's change of the account's profile values (#697), or
+   * `undefined`: a field the schema does not hold, one the person edits, a value over 255
+   * characters, or a required field emptied is refused 422, and the change is all or nothing. The
+   * fake keeps to those rules: a screen checks the rest first.
+   */
+  function profileRefusal(user: FakeUser, change: unknown): Response | undefined {
+    if (typeof change !== 'object' || change === null || Array.isArray(change)) {
+      return problem(400, 'invalid_request', 'Bad Request');
+    }
+    const fields = options.profileFields(user.realmId);
+    for (const [name, value] of Object.entries(change)) {
+      const field = fields.find((candidate) => candidate.name === name);
+      const refused =
+        field === undefined ||
+        field.editor !== 'admin' ||
+        (value !== null && (typeof value !== 'string' || value.length > 255)) ||
+        (value === null && field.required);
+      if (refused) return problem(422, 'unprocessable_content', 'Unprocessable Content');
+    }
+    return undefined;
+  }
+
+  /** Store the profile values of a change {@link profileRefusal} took, each under an admin's source. */
+  function changeProfile(user: FakeUser, change: Readonly<Record<string, string | null>>): void {
+    for (const [name, value] of Object.entries(change)) {
+      const others = user.attributes.filter(
+        (attribute) =>
+          attribute.key !== name ||
+          (attribute.source !== PROFILE_SOURCES.user && attribute.source !== PROFILE_SOURCES.admin)
+      );
+      user.attributes.splice(0, user.attributes.length, ...others);
+      if (value !== null && value !== '') {
+        user.attributes.push({
+          key: name,
+          value: value as string,
+          source: PROFILE_SOURCES.admin,
+          verified: false,
+          expiresAt: null,
+        });
+      }
+    }
   }
 
   /** Whether `user` matches the list's query, as the admin API filters. */
@@ -966,6 +1055,10 @@ export function createFakeUsers(options: FakeUsersOptions): FakeUsers {
         if (refused !== undefined) return refused;
         if (user.serviceAccount) return problem(409, 'service_account', 'Conflict');
         const patch = (body ?? {}) as Record<string, unknown>;
+        const refusedProfile = Object.hasOwn(patch, 'profile')
+          ? profileRefusal(user, patch['profile'])
+          : undefined;
+        if (refusedProfile !== undefined) return refusedProfile;
         for (const member of ['firstName', 'lastName'] as const) {
           if (!Object.hasOwn(patch, member)) continue;
           const value = patch[member];
@@ -973,6 +1066,9 @@ export function createFakeUsers(options: FakeUsersOptions): FakeUsers {
             return problem(400, 'invalid_request', 'Bad Request');
           }
           user[member] = value as string | null;
+        }
+        if (Object.hasOwn(patch, 'profile')) {
+          changeProfile(user, patch['profile'] as Record<string, string | null>);
         }
         user.version += 1;
         user.updatedAt = new Date().toISOString();

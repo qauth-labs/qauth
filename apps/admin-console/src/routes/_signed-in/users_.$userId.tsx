@@ -28,6 +28,12 @@ import {
   LinkedAccountsTab,
   SessionsTab,
 } from '../../components/user-data';
+import {
+  profileChangeOf,
+  profileChangeProblems,
+  profileDraftsOf,
+  ProfileValueField,
+} from '../../components/user-profile-values';
 import { accountLabel, userPath, usersHref } from '../../components/users';
 import type { ConsoleView } from '../../server/console-data';
 import { userExportPath } from '../../server/user-export-path';
@@ -210,9 +216,13 @@ function UserScreen({ data, view }: { readonly data: ShownUser; readonly view: C
     setReview(null);
   }, []);
 
-  const reviewProfile = (firstName: string, lastName: string) => {
+  const reviewProfile = (
+    firstName: string,
+    lastName: string,
+    profile: Readonly<Record<string, string | null>>
+  ) => {
     const fields: DescribedField[] = [];
-    const body: Record<string, string | null> = {};
+    const body: Record<string, unknown> = {};
     const next = {
       firstName: firstName === '' ? null : firstName,
       lastName: lastName === '' ? null : lastName,
@@ -236,6 +246,20 @@ function UserScreen({ data, view }: { readonly data: ShownUser; readonly view: C
         after: next.lastName,
         direction: 'neutral',
       });
+    }
+    // The profile values an admin edits (#697), each named by its field's label.
+    if (Object.keys(profile).length > 0) {
+      body['profile'] = profile;
+      for (const field of account.profile) {
+        if (!Object.hasOwn(profile, field.name)) continue;
+        fields.push({
+          path: `profile.${field.name}`,
+          label: field.label,
+          before: field.value,
+          after: profile[field.name] ?? null,
+          direction: 'neutral',
+        });
+      }
     }
     setReview({
       heading: t('admin.users.profile.review'),
@@ -650,7 +674,11 @@ function Attributes({ account }: { readonly account: AdminSchemas.AdminUserDetai
   );
 }
 
-/** The fixed profile fields, the first and last name: an empty field clears the name. */
+/**
+ * The account's profile: the fixed fields, the first and last name, where an empty field clears
+ * the name; and the fields of the realm's profile schema (#697), each an admin edits with its
+ * control, each the person edits shown with its value.
+ */
 function ProfileForm({
   account,
   busy,
@@ -658,31 +686,47 @@ function ProfileForm({
 }: {
   readonly account: AdminSchemas.AdminUserDetail;
   readonly busy: boolean;
-  readonly onReview: (firstName: string, lastName: string) => void;
+  readonly onReview: (
+    firstName: string,
+    lastName: string,
+    profile: Readonly<Record<string, string | null>>
+  ) => void;
 }) {
   const { t } = useTranslator();
   const id = useId();
   const [firstName, setFirstName] = useState(account.firstName ?? '');
   const [lastName, setLastName] = useState(account.lastName ?? '');
+  const [drafts, setDrafts] = useState(() => profileDraftsOf(account.profile));
+  const profile = profileChangeOf(account.profile, drafts);
+  const problems = profileChangeProblems(account.profile, profile);
   const changed =
-    firstName.trim() !== (account.firstName ?? '') || lastName.trim() !== (account.lastName ?? '');
+    firstName.trim() !== (account.firstName ?? '') ||
+    lastName.trim() !== (account.lastName ?? '') ||
+    Object.keys(profile).length > 0;
   return (
     <section aria-labelledby={`${id}-heading`} className="flex flex-col gap-4">
       <Heading level={2} id={`${id}-heading`}>
         {t('admin.users.profile.heading')}
       </Heading>
-      <Text>{t('admin.users.profile.body')}</Text>
+      <Text>
+        {account.profile.length === 0
+          ? t('admin.users.profile.body')
+          : t('admin.users.profile.body-schema')}
+      </Text>
       <form
         className="flex flex-col gap-4"
         onSubmit={(event) => {
           event.preventDefault();
-          if (changed && !busy) onReview(firstName.trim(), lastName.trim());
+          if (changed && problems.size === 0 && !busy) {
+            onReview(firstName.trim(), lastName.trim(), profile);
+          }
         }}
       >
         <div className="flex flex-col gap-1.5">
           <Label htmlFor={`${id}-first`}>{t('admin.users.field.first-name')}</Label>
           <Input
             id={`${id}-first`}
+            disabled={busy}
             autoComplete="off"
             maxLength={MAX_NAME_LENGTH}
             value={firstName}
@@ -694,6 +738,7 @@ function ProfileForm({
           <Label htmlFor={`${id}-last`}>{t('admin.users.field.last-name')}</Label>
           <Input
             id={`${id}-last`}
+            disabled={busy}
             autoComplete="off"
             maxLength={MAX_NAME_LENGTH}
             value={lastName}
@@ -701,8 +746,19 @@ function ProfileForm({
             className="sm:max-w-96"
           />
         </div>
+        {account.profile.map((field) => (
+          <ProfileValueField
+            key={field.name}
+            id={`${id}-profile-${field.name}`}
+            field={field}
+            draft={drafts[field.name] ?? ''}
+            problem={problems.get(field.name)}
+            disabled={busy}
+            onChange={(draft) => setDrafts({ ...drafts, [field.name]: draft })}
+          />
+        ))}
         <div>
-          <Button type="submit" disabled={busy || !changed}>
+          <Button type="submit" disabled={busy || !changed || problems.size > 0}>
             {t('admin.administration.review')}
           </Button>
         </div>
