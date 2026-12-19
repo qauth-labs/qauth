@@ -20,7 +20,9 @@
  *   consents, and two public clients of theirs. `demo` has two users signed
  *   in and three refresh tokens, one of the users with no name on their
  *   profile; `empty` has neither. A revocation answers as the API does and
- *   changes nothing, so every check, in any order, reads the same page.
+ *   changes nothing, so every check, in any order, reads the same page. A
+ *   create (the add-app wizard's, #603) answers the client it asks for and
+ *   stores nothing either.
  * - `127.0.0.1:4461`, the portal: `dist/apps/developer-portal/server/index.mjs`,
  *   which the command in `pages.json` builds first, with a client key made
  *   for this run alone. Its public URL is the front's. Before it starts, the
@@ -176,6 +178,39 @@ const CLIENTS = {
 
 type StubClient = (typeof CLIENTS)[keyof typeof CLIENTS];
 
+/** A string array member of a create's body, empty when it is not one. */
+function strings(value: unknown): string[] {
+  return Array.isArray(value)
+    ? value.filter((item): item is string => typeof item === 'string')
+    : [];
+}
+
+/**
+ * The developer API's answer to a create (#603): the client the body asks for,
+ * with a secret when it authenticates with one, as the API shows it once. It
+ * stores nothing, so every check, in any order, reads the same list.
+ */
+function createdClient(input: Record<string, unknown>) {
+  const method =
+    typeof input['token_endpoint_auth_method'] === 'string'
+      ? input['token_endpoint_auth_method']
+      : 'client_secret_basic';
+  return {
+    ...client(
+      'created',
+      typeof input['client_name'] === 'string' ? input['client_name'] : 'New client',
+      typeof input['description'] === 'string' ? input['description'] : null
+    ),
+    redirect_uris: strings(input['redirect_uris']),
+    scopes: strings(input['scopes']),
+    grant_types: strings(input['grant_types']),
+    response_types: strings(input['response_types']),
+    token_endpoint_auth_method: method,
+    lastUsedAt: null,
+    ...(method === 'none' ? {} : { client_secret: 'qs_ui_checks_secret_shown_once_0000' }),
+  };
+}
+
 function json(response: ServerResponse, status: number, body: unknown, headers = {}): void {
   response.writeHead(status, { 'content-type': 'application/json', ...headers });
   response.end(JSON.stringify(body));
@@ -267,6 +302,14 @@ const api = createServer((request, response) => {
   }
   if (path === `${DEVELOPER}/consents` && request.method === 'GET') {
     json(response, 200, page([]));
+    return;
+  }
+  if (path === `${DEVELOPER}/clients` && request.method === 'POST') {
+    body(request)
+      .then((input) => json(response, 201, createdClient(input)))
+      .catch(() => {
+        response.destroy();
+      });
     return;
   }
   if (path === `${DEVELOPER}/clients` && request.method === 'GET') {
