@@ -338,8 +338,10 @@ export interface RealmFileImportView {
  */
 export async function loadRealmFileImport(): Promise<RealmFileImportView> {
   const view = await loadConsoleView();
-  const { url } = currentRequest();
-  const query = importQueryOf(url?.searchParams ?? new URLSearchParams());
+  const { url, fetchSite } = currentRequest();
+  const query = importQueryOf(url?.searchParams ?? new URLSearchParams(), {
+    fromOwnPage: fetchSite === 'same-origin',
+  });
   const realm = view.selected;
   if (!query.promotion) return { realm, query, promotion: null };
   const pair = environmentPairOf(view);

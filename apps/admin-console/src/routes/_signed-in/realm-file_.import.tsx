@@ -2,7 +2,7 @@ import { Alert, Button, Heading, Link, Text } from '@qauth-labs/ui';
 import { useTranslator } from '@qauth-labs/ui/i18n';
 import { createFileRoute } from '@tanstack/react-router';
 import { createServerOnlyFn } from '@tanstack/react-start';
-import { type ChangeEvent, useCallback, useId, useMemo, useState } from 'react';
+import { type ChangeEvent, useCallback, useId, useMemo, useRef, useState } from 'react';
 
 import { ListFailureNotice, NativeCheckbox, ScreenHeading } from '../../components/administration';
 import {
@@ -123,22 +123,30 @@ function FileImport({ view }: { readonly view: ConsoleView }) {
   const [file, setFile] = useState<Readonly<Record<string, unknown>> | null>(null);
   const [prune, setPrune] = useState(false);
   const [state, setState] = useState<FilePlanState>({ kind: 'none' });
+  // An apply runs or waits for its approval: nothing plans again until it ends.
+  const [applying, setApplying] = useState(false);
+  // The last dry run asked: an answer to an earlier one, which a later pick or prune replaced, is
+  // not shown.
+  const latest = useRef(0);
   const source = useMemo<ImportSourceInput | null>(() => (file === null ? null : { file }), [file]);
 
   const plan = useCallback(
     async (content: Readonly<Record<string, unknown>>, withPrune: boolean) => {
+      latest.current += 1;
+      const asked = latest.current;
       setState({ kind: 'planning' });
       const answer = await planRealmImport(
         { realmId: view.selected.id, prune: withPrune, source: { file: content } },
         { csrf: view.csrf }
       );
-      setState(answer ?? { kind: 'lost' });
+      if (asked === latest.current) setState(answer ?? { kind: 'lost' });
     },
     [view.selected.id, view.csrf]
   );
 
   const pick = async (event: ChangeEvent<HTMLInputElement>) => {
     const picked = event.target.files?.[0];
+    latest.current += 1;
     setFile(null);
     if (picked === undefined) {
       setState({ kind: 'none' });
@@ -186,7 +194,7 @@ function FileImport({ view }: { readonly view: ConsoleView }) {
             onChange={(event) => {
               void pick(event);
             }}
-            disabled={state.kind === 'planning'}
+            disabled={state.kind === 'planning' || applying}
             data-realm-file-input=""
             className="text-body file:rounded-control file:border-input file:bg-background file:text-foreground text-sm file:mr-3 file:min-h-10 file:border file:px-3"
           />
@@ -195,6 +203,7 @@ function FileImport({ view }: { readonly view: ConsoleView }) {
         <NativeCheckbox
           checked={prune}
           onChange={togglePrune}
+          disabled={applying}
           description={t('admin.realm-file.prune.help')}
         >
           {t('admin.realm-file.prune.label')}
@@ -207,6 +216,7 @@ function FileImport({ view }: { readonly view: ConsoleView }) {
         onPlanAgain={() => {
           if (file !== null) void plan(file, prune);
         }}
+        onApplying={setApplying}
       />
     </div>
   );
@@ -218,11 +228,13 @@ function FilePlan({
   state,
   source,
   onPlanAgain,
+  onApplying,
 }: {
   readonly view: ConsoleView;
   readonly state: FilePlanState;
   readonly source: ImportSourceInput | null;
   readonly onPlanAgain: () => void;
+  readonly onApplying: (applying: boolean) => void;
 }) {
   const { t } = useTranslator();
   switch (state.kind) {
@@ -260,6 +272,7 @@ function FilePlan({
           plan={state.plan}
           source={source}
           onPlanAgain={onPlanAgain}
+          onApplying={onApplying}
         />
       );
     default:
@@ -314,6 +327,9 @@ function PromotionPlan({
   readonly data: RealmFileImportView;
   readonly plan: ImportPlan;
 }) {
+  const { t } = useTranslator();
+  // An apply runs or waits for its approval: the selection form does not plan again meanwhile.
+  const [applying, setApplying] = useState(false);
   const sandboxId = plan.source.realmId ?? '';
   const select = plan.source.select;
   const source = useMemo<ImportSourceInput>(
@@ -322,12 +338,26 @@ function PromotionPlan({
   );
   return (
     <div className="flex flex-col gap-6">
-      <EnvironmentSelection realmId={data.realm.id} plan={plan} prune={data.query.prune} />
+      {data.query.dropped ? (
+        <Alert variant="warning" data-selection-dropped="">
+          {t('admin.realm-file.environment.dropped')}
+        </Alert>
+      ) : null}
+      <EnvironmentSelection
+        realmId={data.realm.id}
+        plan={plan}
+        prune={data.query.prune}
+        locked={applying}
+      />
       <ImportReview
         view={view}
         plan={plan}
         source={source}
-        onPlanAgain={() => window.location.reload()}
+        // Planned again from what this plan selected, by a navigation of the page's own.
+        onPlanAgain={() =>
+          window.location.assign(promotionHref(data.realm.id, { prune: data.query.prune, select }))
+        }
+        onApplying={setApplying}
       />
     </div>
   );
@@ -342,10 +372,13 @@ function EnvironmentSelection({
   realmId,
   plan,
   prune,
+  locked,
 }: {
   readonly realmId: string;
   readonly plan: ImportPlan;
   readonly prune: boolean;
+  /** An apply runs or waits: Update the plan, which would leave the page, waits too. */
+  readonly locked: boolean;
 }) {
   const { t } = useTranslator();
   const legendId = useId();
@@ -374,7 +407,7 @@ function EnvironmentSelection({
       </fieldset>
       <PruneCheckbox prune={prune} />
       <div>
-        <Button type="submit" variant="outline">
+        <Button type="submit" variant="outline" disabled={locked}>
           {t('admin.realm-file.environment.update')}
         </Button>
       </div>

@@ -50,6 +50,9 @@ async function signedIn() {
   const importAction = (body: Record<string, unknown>) => action('/actions/realm-import', body);
   const stepUp = (body: Record<string, unknown>) => action('/actions/step-up', body);
   const page = async (path: string) => (await setup.browser.fetch(path)).text();
+  /** The page at `path`, loaded by a link or a form of `site` (the console's own pages by default). */
+  const ownPage = async (path: string, site = 'same-origin') =>
+    (await setup.browser.fetch(path, { headers: { 'sec-fetch-site': site } })).text();
   /** The dry run of `file` on `realmId`: its plan. */
   const plan = async (realmId: string, file: unknown, prune = false) => {
     const answer = await importAction({ action: 'plan', realmId, prune, file });
@@ -61,7 +64,7 @@ async function signedIn() {
     setup.realm.requests.filter(
       (request) => request.method === 'POST' && request.url.endsWith('/imports/apply')
     );
-  return { ...setup, csrf, importAction, stepUp, page, plan, applyRequests };
+  return { ...setup, csrf, importAction, stepUp, page, ownPage, plan, applyRequests };
 }
 
 /** The realm file of `realmId` as the fake exports it, changed by `change`. */
@@ -318,7 +321,7 @@ describe('a realm file’s apply', () => {
 
 describe('the promotion of a paired sandbox', () => {
   it('withholds every value that describes the sandbox’s environment until it is selected', async () => {
-    const { page } = await signedIn();
+    const { page, ownPage } = await signedIn();
     const html = await page(`/realm-file/import?realm=${EMPTY_REALM_ID}&source=sandbox`);
     expect(html).toContain('<title>Promote to live · Admin console</title>');
     // Each value is offered unselected.
@@ -339,23 +342,36 @@ describe('the promotion of a paired sandbox', () => {
     // The SMTP password the sandbox's mail needs is set on the Email screen.
     expect(html).toContain(`href="/settings/email?realm=${EMPTY_REALM_ID}"`);
 
-    const selected = await page(
-      `/realm-file/import?realm=${EMPTY_REALM_ID}&source=sandbox&select=${encodeURIComponent('/policies/posture/maxEnvironmentLaxity')}`
-    );
+    const selectedPath = `/realm-file/import?realm=${EMPTY_REALM_ID}&source=sandbox&select=${encodeURIComponent('/policies/posture/maxEnvironmentLaxity')}&prune=true`;
+    // The page's own form selects it.
+    const selected = await ownPage(selectedPath);
+    expect(selected).not.toContain('data-selection-dropped');
     expect(selected).toMatch(
       /<input[^>]*name="select" checked="" value="\/policies\/posture\/maxEnvironmentLaxity"/
     );
     expect(selected).toMatch(/data-path="posture.maxEnvironmentLaxity"[^>]*data-selected="true"/);
     // The others stay withheld.
     expect(selected).not.toContain('data-path="environment"');
+
+    // A link from another page, or an address pasted, selects nothing and prunes nothing: the
+    // page says the link asked for it.
+    for (const site of ['cross-site', 'same-site', 'none']) {
+      const linked = await ownPage(selectedPath, site);
+      expect(linked, site).toContain('data-selection-dropped');
+      expect(linked, site).not.toMatch(/<input[^>]*name="(select|prune)"[^>]*checked/);
+      expect(linked, site).toMatch(
+        /data-path="posture.maxEnvironmentLaxity"|value="\/policies\/posture\/maxEnvironmentLaxity"/
+      );
+      expect(linked, site).not.toMatch(/data-selected="true"/);
+    }
   });
 
   it('says so for a realm with no paired sandbox, and names a selection the sandbox does not hold', async () => {
-    const { page } = await signedIn();
+    const { page, ownPage } = await signedIn();
     expect(await page('/realm-file/import?source=sandbox')).toContain(
       en.t('admin.realm-file.promote.no-sandbox')
     );
-    const unknown = await page(
+    const unknown = await ownPage(
       `/realm-file/import?realm=${EMPTY_REALM_ID}&source=sandbox&select=${encodeURIComponent('/clients/nobody/environment')}`
     );
     expect(unknown).toContain('/source/select/0');
@@ -410,22 +426,35 @@ describe('the Sandbox/Live switch', () => {
 
 describe('what the realm file screens read', () => {
   it('selects no value of the sandbox’s environment until the admin selects it', () => {
-    expect(importQueryOf(new URLSearchParams('source=sandbox'))).toEqual({
+    const own = { fromOwnPage: true };
+    expect(importQueryOf(new URLSearchParams('source=sandbox'), own)).toEqual({
       promotion: true,
       prune: false,
       select: [],
+      dropped: false,
     });
     // A selection counts only for a promotion; each path once, in its order.
-    expect(importQueryOf(new URLSearchParams('select=/a')).select).toEqual([]);
+    expect(importQueryOf(new URLSearchParams('select=/a'), own).select).toEqual([]);
     expect(
-      importQueryOf(new URLSearchParams('source=sandbox&select=/b&select=/a&select=/b&select=c'))
-        .select
+      importQueryOf(
+        new URLSearchParams('source=sandbox&select=/b&select=/a&select=/b&select=c'),
+        own
+      ).select
     ).toEqual(['/b', '/a']);
     const many = new URLSearchParams('source=sandbox');
     for (let index = 0; index < MAX_SELECTED_PATHS + 5; index += 1)
       many.append('select', `/p${index}`);
-    expect(importQueryOf(many).select).toHaveLength(MAX_SELECTED_PATHS);
-    expect(importQueryOf(new URLSearchParams('prune=true')).prune).toBe(true);
+    expect(importQueryOf(many, own).select).toHaveLength(MAX_SELECTED_PATHS);
+    expect(importQueryOf(new URLSearchParams('prune=true'), own).prune).toBe(true);
+    // Only the console's own pages select: another page's link opens the promotion with nothing.
+    expect(
+      importQueryOf(new URLSearchParams('source=sandbox&select=/a&prune=true'), {
+        fromOwnPage: false,
+      })
+    ).toEqual({ promotion: true, prune: false, select: [], dropped: true });
+    expect(
+      importQueryOf(new URLSearchParams('source=sandbox'), { fromOwnPage: false }).dropped
+    ).toBe(false);
     // The plan's withheld values are offered unselected; only those the request selected are selected.
     const plan = {
       withheld: [

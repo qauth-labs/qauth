@@ -352,22 +352,22 @@ function createdSecretsOf(data: unknown): CreatedSecret[] {
 /**
  * The review of a plan, and its Apply. `source` is what the plan was made from, which the apply
  * sends again with the plan's digest; `onPlanAgain` plans the import again, once the plan shown
- * no longer holds (it moved, or it ran).
+ * no longer holds (it moved, or it ran). `onApplying` hears whether the apply runs or waits for
+ * its approval, so the page keeps what would plan again (and drop this review) still meanwhile.
  */
 export function ImportReview({
   view,
   plan,
   source,
   onPlanAgain,
-  busy = false,
+  onApplying,
   importPost,
 }: {
   readonly view: ConsoleView;
   readonly plan: ImportPlan;
   readonly source: ImportSourceInput;
   readonly onPlanAgain: () => void;
-  /** A new plan is being made: Apply waits for it. */
-  readonly busy?: boolean;
+  readonly onApplying?: (applying: boolean) => void;
   /** How the page posts to the import route; `fetch` by default. */
   readonly importPost?: ImportPost;
 }) {
@@ -387,6 +387,11 @@ export function ImportReview({
   const waiting = state.kind === 'waiting' ? state.approval : undefined;
   const running = state.kind === 'running' || waiting !== undefined;
   const ran = result?.kind === 'done';
+  useEffect(() => {
+    onApplying?.(running);
+  }, [onApplying, running]);
+  // A review that goes away no longer applies anything.
+  useEffect(() => () => onApplying?.(false), [onApplying]);
   // The operation ran: the dialog closes.
   useEffect(() => {
     if (stepUpState === null) setDialogOpen(false);
@@ -519,7 +524,7 @@ export function ImportReview({
           <Button
             type="button"
             onClick={apply}
-            disabled={empty || busy || ran || planChanged}
+            disabled={empty || ran || planChanged}
             loading={running}
             data-apply=""
           >

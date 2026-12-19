@@ -47,11 +47,28 @@ export interface ImportQuery {
    * describes the sandbox's environment is withheld by default.
    */
   readonly select: readonly string[];
+  /**
+   * Whether the address selected values or asked for a prune that the screen left out, because
+   * the request did not come from the console's own pages.
+   */
+  readonly dropped: boolean;
 }
 
-/** What `search`, the import screen's query, asks; a value the admin API would refuse is left out. */
-export function importQueryOf(search: URLSearchParams): ImportQuery {
+/**
+ * What `search`, the import screen's query, asks; a value the admin API would refuse is left out.
+ *
+ * The selection and the prune are taken only from a request of the console's own pages
+ * (`fromOwnPage`: `Sec-Fetch-Site: same-origin`), the form that selects them one by one: a link
+ * from another page, or an address pasted, opens the screen with nothing selected and no prune,
+ * so no one else's link chooses for the admin which of the sandbox's environment values move.
+ */
+export function importQueryOf(
+  search: URLSearchParams,
+  { fromOwnPage }: { readonly fromOwnPage: boolean }
+): ImportQuery {
   const promotion = search.get('source') === PROMOTION_SOURCE;
+  const asked = search.get('prune') === 'true' || (promotion && search.has('select'));
+  if (!fromOwnPage) return { promotion, prune: false, select: [], dropped: asked };
   const select: string[] = [];
   if (promotion) {
     for (const path of search.getAll('select')) {
@@ -60,7 +77,7 @@ export function importQueryOf(search: URLSearchParams): ImportQuery {
       if (!select.includes(path)) select.push(path);
     }
   }
-  return { promotion, prune: search.get('prune') === 'true', select };
+  return { promotion, prune: search.get('prune') === 'true', select, dropped: false };
 }
 
 /** A realm, as the environment switch reads it. */

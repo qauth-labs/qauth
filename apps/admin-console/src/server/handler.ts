@@ -247,6 +247,7 @@ export function createConsoleHandler(
       nonce,
       log,
       url: new URL(request.url),
+      fetchSite: request.headers.get('sec-fetch-site'),
       signedIn: () => {
         signedIn ??= auth === undefined ? Promise.resolve(undefined) : auth.signedIn(request);
         return signedIn;

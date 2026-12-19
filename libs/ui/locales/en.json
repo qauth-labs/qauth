@@ -7763,6 +7763,10 @@
     "message": "Update the plan",
     "description": "The button that plans the promotion again with the values selected."
   },
+  "admin.realm-file.environment.dropped": {
+    "message": "The link that opened this page selected values or asked for a prune. Nothing is selected and nothing is deleted until you choose it here.",
+    "description": "Above the promotion’s selection, when the page was opened from a link of another page or an address pasted that named a selection or a prune: the page took neither."
+  },
   "admin.realm-file.direction.tightening": {
     "message": "Tightening",
     "description": "A change of a realm file’s plan that takes power away."
