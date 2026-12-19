@@ -76,10 +76,10 @@ import {
  *   what the plan says, so a second import of the same file plans nothing.
  * - **Then the resources the operator registers** (#1087), in the plan's
  *   order. Each one the plan changes or removes is locked and read again,
- *   and must still be the operator's and hold what the plan replaces. A
- *   registered one is approved, as the admin API's are; a change keeps its
- *   name and status. A resource server a developer registered is never
- *   written.
+ *   and must still be the operator's and hold what the plan replaces. Its
+ *   name and status are the file's (#605): one the file states none of is
+ *   approved, as the admin API's are. A resource server a developer
+ *   registered is never written.
  * - **Then the scope catalog** (#702), in the plan's order. Each scope the
  *   plan changes or removes is locked and read again, and must still hold
  *   what the plan replaces. A system scope's text alone is written, and a
@@ -475,6 +475,8 @@ const resourceSettingsOf = (resource: StoredResource) => ({
   anyClient: resource.clients === 'any_client',
   clientIds: resource.clients === 'any_client' ? [] : [...resource.clients],
   accessTokenSigningAlg: resource.access_token_signing_alg as ResourceRow['accessTokenSigningAlg'],
+  name: resource.name,
+  status: resource.status,
 });
 
 /** A stored role of the plan's `after`, as a create gives it. */
@@ -603,7 +605,7 @@ class PlanApplication {
         const row = await repository.create(
           this.realmId,
           key,
-          { ...resourceSettingsOf(resource), status: 'approved' },
+          resourceSettingsOf(resource),
           this.tx
         );
         if (row === undefined) {
@@ -634,6 +636,8 @@ class PlanApplication {
         scopes: current.scopes,
         clients: current.clients,
         access_token_signing_alg: current.access_token_signing_alg,
+        name: current.name,
+        status: current.status,
       };
       for (const change of changes) {
         const member = RESOURCE_CHANGE_MEMBERS.find((name) => name === change.path);
@@ -652,7 +656,6 @@ class PlanApplication {
       if (resource === undefined) {
         throw new ImportApplyError(`The plan gives the resource ${key} a value it cannot store`);
       }
-      // Its name and status are left as they are: no file holds them.
       const updated = await repository.update(
         this.realmId,
         row.id,

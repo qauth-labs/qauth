@@ -2352,6 +2352,31 @@
               "type": "string",
               "pattern": "^[A-Za-z][A-Za-z0-9+.-]*://[^/?#\\s]*@"
             }
+          },
+          "name": {
+            "description": "What the consoles call the resource server (#605). Left out, an import stores none; the seed keeps the stored name.",
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200,
+            "pattern": "^[^<>\\p{C}\\p{Z}\\u115F\\u1160\\u3164\\uFFA0](?:[^<>\\p{C}\\p{Zl}\\p{Zp}\\u115F\\u1160\\u3164\\uFFA0]*[^<>\\p{C}\\p{Z}\\u115F\\u1160\\u3164\\uFFA0])?$",
+            "not": {
+              "type": "string",
+              "pattern": "^[A-Za-z][A-Za-z0-9+.-]*://[^/?#\\s]*@"
+            }
+          },
+          "status": {
+            "description": "Where the resource server stands (#605): approved, the only status in force, or pending, rejected or disabled, in which it binds no scope and no token names it (invalid_target). Left out, an import makes it approved, as an export leaves out an approved one; the seed registers it approved and keeps a stored status.",
+            "type": "string",
+            "enum": [
+              "pending",
+              "approved",
+              "rejected",
+              "disabled"
+            ],
+            "not": {
+              "type": "string",
+              "pattern": "^[A-Za-z][A-Za-z0-9+.-]*://[^/?#\\s]*@"
+            }
           }
         },
         "required": [

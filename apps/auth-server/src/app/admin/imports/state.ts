@@ -350,7 +350,7 @@ type ResourceRow = Awaited<
 export function realmFileResourceOf(
   row: Pick<
     ResourceRow,
-    'resource' | 'scopes' | 'anyClient' | 'clientIds' | 'accessTokenSigningAlg'
+    'resource' | 'scopes' | 'anyClient' | 'clientIds' | 'accessTokenSigningAlg' | 'name' | 'status'
   >
 ): RealmFileResource {
   return {
@@ -364,6 +364,9 @@ export function realmFileResourceOf(
     ...(row.accessTokenSigningAlg === null
       ? {}
       : { access_token_signing_alg: row.accessTokenSigningAlg }),
+    // #605: left out for none and for approved, as a file leaves them out.
+    ...(row.name === null ? {} : { name: row.name }),
+    ...(row.status === 'approved' ? {} : { status: row.status }),
   };
 }
 

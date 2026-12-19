@@ -143,6 +143,44 @@ describe('the resources section (#1087, #605)', () => {
     expect(plan.class).toBe('security');
   });
 
+  it('plans a status as a security change and a name as a write, and reads either left out as none and approved', () => {
+    const state = stateOf([{ ...NOTES, name: 'Notes', status: 'pending' }]);
+    const plan = planOf(state, [{ ...NOTES, name: 'My notes', status: 'approved' }]);
+    expect(summary(plan)).toEqual([
+      [
+        'resources',
+        NOTES.resource,
+        'name',
+        'update',
+        'write',
+        ['resourceServers.security'],
+        'neutral',
+      ],
+      [
+        'resources',
+        NOTES.resource,
+        'status',
+        'update',
+        'security',
+        ['resourceServers.security'],
+        'loosening',
+      ],
+    ]);
+    expect(plan.changes.map(({ effects }) => effects)).toEqual([[], ['token-content']]);
+    expect(
+      planOf(state, [NOTES]).changes.map(({ path, before, after }) => [path, before, after])
+    ).toEqual([
+      ['name', 'Notes', null],
+      ['status', 'pending', 'approved'],
+    ]);
+    expect(
+      planOf(stateOf([NOTES]), [{ ...NOTES, status: 'disabled' }]).changes.map(
+        ({ path, direction }) => [path, direction]
+      )
+    ).toEqual([['status', 'tightening']]);
+    expect(planOf(stateOf([NOTES]), [{ ...NOTES, status: 'approved' }]).changes).toEqual([]);
+  });
+
   it('keeps a resource the file leaves out unless the import prunes, and a file without the section changes none', () => {
     expect(planOf(stateOf([NOTES, FILES]), [NOTES]).changes).toEqual([]);
     expect(
@@ -194,11 +232,12 @@ describe('the resources section (#1087, #605)', () => {
   });
 
   it('exports every resource the operator registers by indicator, and the export plans no change', () => {
-    const state = stateOf([NOTES, { ...FILES, access_token_signing_alg: 'ML-DSA-65' }], {
+    const disabled = { ...NOTES, name: 'Notes', status: 'disabled' as const };
+    const state = stateOf([disabled, { ...FILES, access_token_signing_alg: 'ML-DSA-65' }], {
       [DEVELOPERS]: 'a resource server a developer registered',
     });
     const file = exportRealmFile(state, [RESOURCES_SECTION]);
-    expect(file.resources).toEqual([{ ...FILES, access_token_signing_alg: 'ML-DSA-65' }, NOTES]);
+    expect(file.resources).toEqual([{ ...FILES, access_token_signing_alg: 'ML-DSA-65' }, disabled]);
     expect(planImport(state, file, { prune: true }).changes).toEqual([]);
     expect(exportRealmFile(stateOf(), [RESOURCES_SECTION]).resources).toEqual([]);
   });
@@ -359,21 +398,25 @@ class FakeRegistry {
 }
 
 describe('applying the resources (#1087, #605)', () => {
-  it('writes each change, keeps a name and a status, and the registry then plans no change against the file', async () => {
+  it("writes each change, the file's name and status too, and the registry then plans no change against the file", async () => {
     const registry = new FakeRegistry();
     registry.add(FILES);
     registry.add(NOTES, { name: 'Notes', status: 'disabled' });
     registry.add({ ...NOTES, resource: DEVELOPERS }, { ownerUserId: ACTOR.id, status: 'pending' });
     const resources = [
-      { ...NOTES, clients: 'any_client' },
+      { ...NOTES, clients: 'any_client', name: 'Notes', status: 'disabled' },
       { ...FILES, resource: 'https://mail.example.com/mcp' },
+      { ...FILES, resource: 'https://chat.example.com/mcp', name: 'Chat', status: 'pending' },
     ];
     await registry.apply(planOf(registry.state(), resources, true));
     expect(registry.writes).toEqual([
+      'create https://chat.example.com/mcp pending',
       'delete https://files.example.com/mcp',
       'create https://mail.example.com/mcp approved',
       'update https://notes.example.com/mcp',
     ]);
+    expect(registry.byResource('https://chat.example.com/mcp')).toMatchObject({ name: 'Chat' });
+    expect(registry.byResource('https://mail.example.com/mcp')).toMatchObject({ name: null });
     expect(registry.byResource(NOTES.resource)).toMatchObject({
       name: 'Notes',
       status: 'disabled',
@@ -382,6 +425,10 @@ describe('applying the resources (#1087, #605)', () => {
     });
     expect(registry.byResource(DEVELOPERS)).toMatchObject({ status: 'pending', version: 1 });
     expect(planOf(registry.state(), resources, true).changes).toEqual([]);
+
+    // A file that leaves them out approves the resource and clears its name.
+    await registry.apply(planOf(registry.state(), [{ ...NOTES, clients: 'any_client' }]));
+    expect(registry.byResource(NOTES.resource)).toMatchObject({ name: null, status: 'approved' });
   });
 
   it('refuses a plan whose resource moved since, or became a developer’s', async () => {

@@ -284,17 +284,18 @@ Natural key: `resource`, the resource indicator
 
 Each entry registers a protected resource: its `resource`, the `scopes` it
 defines with their consent texts by locale, `clients`, `"any_client"` or a
-list of `client_id`s, and `access_token_signing_alg`, `RS256` or an ML-DSA set
+list of `client_id`s, `access_token_signing_alg`, `RS256` or an ML-DSA set
 when its access tokens are not the realm's own algorithm
-([Registering a protected resource's scopes](/operate/docker/#registering-a-protected-resources-scopes)).
+([Registering a protected resource's scopes](/operate/docker/#registering-a-protected-resources-scopes)),
+its `name`, what the consoles call it, and its `status` (#605): `approved`,
+the only status in force, or `pending`, `rejected` or `disabled`, in which it
+binds no scope and no token names it. An entry without a `name` has none, and
+one without a `status` is approved: the export leaves both out then.
 
 The section describes the resources the operator registers. A resource
 server a developer registered through the developer API is never in a file,
 as a developer's client is not: the export leaves it out, a file that lists
-its indicator is refused, and a pruning import never removes it. Neither is
-a resource server's name or its approval status (`pending`, `approved`,
-`rejected`, `disabled`): an import leaves both as they are, and a resource
-it registers is approved.
+its indicator is refused, and a pruning import never removes it.
 
 ### `scopes`
 
@@ -463,8 +464,9 @@ nothing.
   Every change of `resources` is a security change with the effect
   `token-content` (`resourceServers.security`), as the resource server
   operations are: a resource registered or removed, or a change of its
-  `scopes` (replaced whole), `clients` (a set) or
-  `access_token_signing_alg`.
+  `scopes` (replaced whole), `clients` (a set), `access_token_signing_alg`
+  or `status`. A change of its `name` alone is a write, which decides
+  nothing about a token.
   Every change of the scope catalog is a security change with the effect
   `token-content` (`scopes.security`), as the scope operations are: a scope
   added, removed, or a change of its `text` (replaced whole), `sensitive` or
@@ -514,7 +516,9 @@ nothing.
   (removing it lifts the binding of its scopes to it); `scopes` loosens
   when it adds a scope, changes a consent text or clears a sensitive flag,
   and tightens when it only removes scopes or flags them; `clients` as a
-  scope's; `access_token_signing_alg` is neutral.
+  scope's; `status` loosens when it becomes `approved`, tightens when an
+  approved resource leaves it, and is neutral between the other three;
+  `access_token_signing_alg` and `name` are neutral.
 - **A role's direction**: a role created is neutral, a role deleted
   tightens. A group created tightens nothing and is neutral, unless it is a
   default group, which loosens; a role added to a group, or `default`

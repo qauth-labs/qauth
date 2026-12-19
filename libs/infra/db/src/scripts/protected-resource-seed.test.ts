@@ -113,4 +113,21 @@ describe('resourceChanges', () => {
     ]);
     expect(resourceChanges(rsa, { ...rsa })).toEqual([]);
   });
+
+  it('names a name or a status only when the entry states it, and keeps a stored one otherwise (#605)', () => {
+    const stored: ProtectedResourceSettings = { ...before, name: 'Files', status: 'disabled' };
+    expect(resourceChanges(stored, { ...before })).toEqual([]);
+    expect(resourceChanges(stored, { ...before, name: 'Files', status: 'disabled' })).toEqual([]);
+    expect(resourceChanges(stored, { ...before, name: 'Drive', status: 'approved' })).toEqual([
+      'name: Files -> Drive',
+      'status: disabled -> approved',
+    ]);
+    expect(resourceChanges(undefined, { ...before, name: 'Files', status: 'pending' })).toEqual([
+      'scope added: files:read',
+      'scope added: files:write',
+      'open to: a, b',
+      'name: Files',
+      'status: pending',
+    ]);
+  });
 });

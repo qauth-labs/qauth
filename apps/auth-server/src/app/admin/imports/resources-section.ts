@@ -5,10 +5,14 @@ import {
   type RealmFileResource,
   realmFileResourceSchema,
 } from '@qauth-labs/realm-file';
-import { ANY_CLIENT, isLoopbackHost } from '@qauth-labs/shared-validation';
+import {
+  ANY_CLIENT,
+  isLoopbackHost,
+  type ProtectedResourceStatus,
+} from '@qauth-labs/shared-validation';
 
 import type { ChangeDirection } from '../change-preview';
-import { clientsDirection, scopesDirection } from '../resource-servers/directions';
+import { clientsDirection, scopesDirection, statusDirection } from '../resource-servers/directions';
 import {
   defineSection,
   type EnvironmentBoundPath,
@@ -36,9 +40,10 @@ import {
  * - A resource both hold is compared member by member: its `scopes` (each
  *   with its consent texts and sensitive flag, replaced whole), its
  *   `clients` (`any_client` or the listed `client_id`s, a set) and its
- *   `access_token_signing_alg` (left out, the realm's own algorithm), as
- *   `resourceServers.update` changes them. Neither its name nor its status
- *   is in a file: an import leaves both as they are.
+ *   `access_token_signing_alg` (left out, the realm's own algorithm), its
+ *   `name` (left out, none) and its `status` (#605; left out, `approved`,
+ *   the only status in force), as `resourceServers.update` changes them.
+ *   A change of the name is a write: it decides nothing about a token.
  * - A resource the realm registers and the file leaves out stays, unless
  *   the import prunes: then its registration is removed, as
  *   `resourceServers.delete` is. A file without a `resources` section
@@ -69,6 +74,8 @@ export interface StoredResource {
   readonly scopes: readonly StoredResourceScope[];
   readonly clients: typeof ANY_CLIENT | readonly string[];
   readonly access_token_signing_alg: string | null;
+  readonly name: string | null;
+  readonly status: ProtectedResourceStatus;
 }
 
 /** The members of a resource a change names by its path, in the plan's order. */
@@ -76,6 +83,8 @@ export const RESOURCE_CHANGE_MEMBERS = Object.freeze([
   'scopes',
   'clients',
   'access_token_signing_alg',
+  'name',
+  'status',
 ] as const);
 
 export type ResourceChangeMember = (typeof RESOURCE_CHANGE_MEMBERS)[number];
@@ -98,10 +107,15 @@ export function storedResourceOf(entry: RealmFileResource): StoredResource {
     clients:
       entry.clients === ANY_CLIENT ? ANY_CLIENT : [...new Set(entry.clients)].sort(byCodeUnit),
     access_token_signing_alg: entry.access_token_signing_alg ?? null,
+    name: entry.name ?? null,
+    status: entry.status ?? 'approved',
   };
 }
 
-/** A stored resource as a file lists it: `access_token_signing_alg` left out for the realm's own. */
+/**
+ * A stored resource as a file lists it: `access_token_signing_alg` left out
+ * for the realm's own, `name` for none and `status` for `approved`.
+ */
 export function realmFileResourceOf(stored: StoredResource): RealmFileResource {
   return {
     resource: stored.resource,
@@ -117,6 +131,8 @@ export function realmFileResourceOf(stored: StoredResource): RealmFileResource {
           access_token_signing_alg:
             stored.access_token_signing_alg as RealmFileResource['access_token_signing_alg'],
         }),
+    ...(stored.name === null ? {} : { name: stored.name }),
+    ...(stored.status === 'approved' ? {} : { status: stored.status }),
   } as RealmFileResource;
 }
 
@@ -133,7 +149,10 @@ function directionOf(
       after.clients === ANY_CLIENT ? ANY_CLIENT : [...after.clients]
     );
   }
-  // How the resource's tokens are signed, not who gets one or what it grants.
+  // #605: approving one lets tokens name it; taking it out of force stops them.
+  if (member === 'status') return statusDirection(before.status, after.status);
+  // How the resource's tokens are signed, or what it is called: not who
+  // gets one or what it grants.
   return 'neutral';
 }
 
@@ -174,8 +193,8 @@ export function resourceUpdateDrafts(
 ): ImportChangeDraft[] {
   return RESOURCE_CHANGE_MEMBERS.filter(
     (member) => !isDeepStrictEqual(before[member], after[member])
-  ).map((member) =>
-    securityChange(
+  ).map((member) => {
+    const draft = securityChange(
       {
         key: before.resource,
         path: member,
@@ -185,8 +204,10 @@ export function resourceUpdateDrafts(
         direction: directionOf(member, before, after),
       },
       false
-    )
-  );
+    );
+    // A name is what the consoles show: it decides nothing about a token.
+    return member === 'name' ? { ...draft, class: 'write' as const, effects: [] } : draft;
+  });
 }
 
 /** Refuse a file that lists the indicator of a resource server no realm file describes. */

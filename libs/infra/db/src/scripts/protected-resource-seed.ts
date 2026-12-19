@@ -64,6 +64,10 @@ export function settingsOf(spec: ResourceSpec): ProtectedResourceSettings {
     // Left out, the realm's own algorithm (#1177): a run with an entry
     // that no longer names it returns the resource to it.
     accessTokenSigningAlg: spec.access_token_signing_alg ?? null,
+    // #605: left out, a registration stores no name and is approved, and a
+    // run keeps the stored ones: an admin's disabling outlives the seed.
+    ...(spec.name === undefined ? {} : { name: spec.name }),
+    ...(spec.status === undefined ? {} : { status: spec.status }),
   };
 }
 
@@ -109,6 +113,17 @@ export function resourceChanges(
   } else if (before.accessTokenSigningAlg !== after.accessTokenSigningAlg) {
     lines.push(`access tokens: ${accessTokenAlgorithmOf(before)} -> ${algorithm}`);
   }
+  // #605: only a name or a status the entry states is compared.
+  if (after.name !== undefined && after.name !== null && before?.name !== after.name) {
+    lines.push(before?.name ? `name: ${before.name} -> ${after.name}` : `name: ${after.name}`);
+  }
+  if (after.status !== undefined && (before?.status ?? 'approved') !== after.status) {
+    lines.push(
+      before === undefined
+        ? `status: ${after.status}`
+        : `status: ${before.status ?? 'approved'} -> ${after.status}`
+    );
+  }
   return lines;
 }
 
@@ -136,6 +151,8 @@ function settingsOfRow(row: ProtectedResource): ProtectedResourceSettings {
     anyClient: row.anyClient,
     clientIds: row.clientIds,
     accessTokenSigningAlg: row.accessTokenSigningAlg,
+    name: row.name,
+    status: row.status,
   };
 }
 

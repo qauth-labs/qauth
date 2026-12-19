@@ -354,8 +354,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `@qauth-labs/resource-guard` configuration that publishes it, and the
   add-app wizard's MCP server answer leads there. The realm file's
   `resources` section imports and exports the operator's resource servers,
-  with their natural key the indicator; a developer's is neither exported
-  nor taken over by an import or the seed.
+  with their natural key the indicator, now with their `name` and `status`;
+  a developer's is neither exported nor taken over by an import or the
+  seed.
 - **A CIMD validator in the developer portal, the developer and admin APIs
   and the CLI** ([#604], ADR-020 §3). A developer pastes the URL of a
   client's Client ID Metadata Document on the portal's `/cimd` page and sees
