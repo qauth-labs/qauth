@@ -2474,14 +2474,15 @@ test.describe('the admin console’s realm file screens', () => {
     await expect(changes.locator('tr[data-path="password.minLength"]')).toHaveCount(1);
     await expect(changes.locator('tr[data-path="posture.maxEnvironmentLaxity"]')).toHaveCount(0);
 
-    // One value selected, by keyboard, and the plan made again.
+    // From here to the import, by keyboard alone: one value selected, and the plan made again.
     const ceiling = selection.getByRole('checkbox', {
       name: '/policies/posture/maxEnvironmentLaxity',
     });
     await ceiling.focus();
     await page.keyboard.press('Space');
     await expect(ceiling).toBeChecked();
-    await page.getByRole('button', { name: 'Update the plan' }).click();
+    await page.getByRole('button', { name: 'Update the plan' }).focus();
+    await page.keyboard.press('Enter');
     await page.waitForURL(/[?&]select=/);
     await page.waitForLoadState('networkidle');
     await expect(ceiling).toBeChecked();
@@ -2493,11 +2494,15 @@ test.describe('the admin console’s realm file screens', () => {
     await expect(page.locator('[data-plan-class]')).toHaveAttribute('data-plan-class', 'security');
 
     // Apply: the step-up dialog, then the passkey on the approval page.
-    await page.getByRole('button', { name: 'Apply this plan' }).click();
+    await page.getByRole('button', { name: 'Apply this plan' }).focus();
+    await page.keyboard.press('Enter');
     const dialog = page.getByRole('dialog', { name: 'Approve the import of this plan' });
-    await dialog.getByRole('button', { name: 'Continue to approval' }).click();
+    await dialog.getByRole('button', { name: 'Continue to approval' }).focus();
+    await page.keyboard.press('Enter');
     const approvalLink = dialog.getByRole('link', { name: 'Open the approval page' });
     await expect(approvalLink).toBeVisible();
+    // While the approval waits, the selection does not plan again: that would drop the apply.
+    await expect(page.locator('[data-environment-selection] button[type="submit"]')).toBeDisabled();
     const [approvalPage] = await Promise.all([context.waitForEvent('page'), approvalLink.click()]);
     await approvalPage.getByRole('button', { name: 'Approve with a passkey' }).click();
     await expect(approvalPage.getByRole('status')).toContainText('approved');
