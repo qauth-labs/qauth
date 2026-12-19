@@ -20548,7 +20548,7 @@
       "get": {
         "operationId": "eventRetention.get",
         "summary": "Read how long the realm keeps its events",
-        "description": "How many days the realm keeps its user events and its admin events (the realm policies retention.userEventDays and retention.adminEventDays), and the time of the oldest event of each it still holds: how far back a read of the realm’s events reaches. The retention job deletes only the oldest events, and only once the event routes have offered them; no operation changes or deletes an event. It needs events.read.",
+        "description": "How many days the realm keeps its user events and its admin events (the realm policies retention.userEventDays and retention.adminEventDays), and the time of the oldest event of each it still holds. A read from earliest starts after the newest event the retention deleted of the categories it covers, so it may not reach an older event the store still holds. The retention job deletes only the oldest events, and only once the event routes have offered them; no operation changes or deletes an event. It needs events.read.",
         "parameters": [
           {
             "schema": {
@@ -29844,7 +29844,7 @@
           "admin"
         ],
         "additionalProperties": false,
-        "description": "How long the realm keeps each category of its events, and the oldest event of each it still holds: how far back a read of its events reaches."
+        "description": "How long the realm keeps each category of its events, and the oldest event of each it still holds. A read from earliest starts after the newest event the retention deleted of the categories it covers, so it may not reach an older event the store still holds."
       },
       "AdminRealmFile": {
         "type": "object",

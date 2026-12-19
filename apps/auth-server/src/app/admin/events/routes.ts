@@ -286,7 +286,7 @@ const eventRetentionSchema = z
   .meta({
     id: 'AdminEventRetention',
     description:
-      'How long the realm keeps each category of its events, and the oldest event of each it still holds: how far back a read of its events reaches.',
+      'How long the realm keeps each category of its events, and the oldest event of each it still holds. A read from earliest starts after the newest event the retention deleted of the categories it covers, so it may not reach an older event the store still holds.',
   });
 
 /** An epoch-millisecond time as RFC 3339 in UTC, or `null`. */
@@ -360,7 +360,7 @@ export const eventRoutes: FastifyPluginAsync = async (fastify) => {
           security: [{ [ADMIN_SECURITY_SCHEME]: [] }],
           summary: 'Read how long the realm keeps its events',
           description:
-            'How many days the realm keeps its user events and its admin events (the realm policies retention.userEventDays and retention.adminEventDays), and the time of the oldest event of each it still holds: how far back a read of the realm’s events reaches. The retention job deletes only the oldest events, and only once the event routes have offered them; no operation changes or deletes an event. It needs events.read.',
+            'How many days the realm keeps its user events and its admin events (the realm policies retention.userEventDays and retention.adminEventDays), and the time of the oldest event of each it still holds. A read from earliest starts after the newest event the retention deleted of the categories it covers, so it may not reach an older event the store still holds. The retention job deletes only the oldest events, and only once the event routes have offered them; no operation changes or deletes an event. It needs events.read.',
           'x-qauth-errors': [400, 401, 403, 404],
           params: realmParams,
           response: { 200: eventRetentionSchema },

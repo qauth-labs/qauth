@@ -1648,7 +1648,7 @@ export interface AdminEventType {
   severity: 'info' | 'warning' | 'critical' | (string & {});
 }
 
-/** How long the realm keeps each category of its events, and the oldest event of each it still holds: how far back a read of its events reaches. */
+/** How long the realm keeps each category of its events, and the oldest event of each it still holds. A read from earliest starts after the newest event the retention deleted of the categories it covers, so it may not reach an older event the store still holds. */
 export interface AdminEventRetention {
   user: {
     /** How many days the realm keeps its user events before the retention job deletes them, once every delivery destination has finished them: the realm policy retention.userEventDays. */
