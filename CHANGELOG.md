@@ -299,9 +299,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   their text changes. The catalog narrows a client's own `scopes` list and
   never widens it: at `/oauth/authorize`, the device grant and every grant
   of the token endpoint, a client gets a scope of the catalog only when the
-  catalog opens it to the client. Discovery's `scopes_supported`, the consent
-  page and the Interaction API's consent step read the catalog, so a seeded
-  catalog advertises and shows what QAuth did before. Under
+  catalog opens it to the client, whether its own list or a registered
+  resource grants it. Discovery's `scopes_supported` (the system scopes and
+  those open to any client), the consent page and the Interaction API's
+  consent step read the catalog, so a seeded catalog advertises and shows
+  what QAuth did before. Under
   `/admin/v1-rc.0/realms/{realmId}/scopes`, `scopes.*` lists, adds, changes
   and removes scopes; every change is a security operation with the effect
   `token-content` (`scopes.security`, an approval), a `qauth:` scope, one of
