@@ -3471,14 +3471,19 @@ async function handleTokenExchange(
   // on every grant, whatever the subject token carried.
   const registeredScopes = new Set(client.scopes);
   const catalog = await scopeCatalogOf(ctx.fastify, ctx.realmId);
+  const unregisteredFamily = (scope: string) =>
+    familyScopeOf(scope) !== undefined && !registeredScopes.has(scope);
   const unregistered = grantedScopes.filter(
-    (scope) =>
-      (familyScopeOf(scope) !== undefined && !registeredScopes.has(scope)) ||
-      !catalogOpens(scope, client.clientId, catalog)
+    (scope) => unregisteredFamily(scope) || !catalogOpens(scope, client.clientId, catalog)
   );
   const delegable = grantedScopes.filter((scope) => !unregistered.includes(scope));
   if (delegable.length === 0 && unregistered.length > 0) {
-    await emitRequestFailed(ctx, 'invalid_scope', 'reserved_scope_not_issued', user.id);
+    // Named for what was withheld: a reserved family scope, or only scopes
+    // the catalog keeps from this client, as the refresh grant names them.
+    const reason = unregistered.some(unregisteredFamily)
+      ? 'reserved_scope_not_issued'
+      : 'scope_not_allowed_for_client';
+    await emitRequestFailed(ctx, 'invalid_scope', reason, user.id);
     throw new InvalidScopeError(`${unregistered.join(' ')} not issued to this agent`);
   }
   const issuedScopes = await issuableScopes(

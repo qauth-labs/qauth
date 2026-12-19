@@ -277,7 +277,7 @@ describe("scopes_supported is read from the realm's scope catalog (#702)", () =>
     }
   });
 
-  it('lists the scopes an operator added, after the system scopes, but never an agent mode or a qauth: scope', async () => {
+  it('lists the scopes an operator opened to any client, after the system scopes, but never one open only to some, an agent mode or a qauth: scope', async () => {
     for (const list of await scopesSupported([
       row('photos:write'),
       row('photos:read'),
@@ -289,7 +289,6 @@ describe("scopes_supported is read from the realm's scope catalog (#702)", () =>
         'profile',
         'email',
         'offline_access',
-        'notes:read',
         'photos:read',
         'photos:write',
       ]);

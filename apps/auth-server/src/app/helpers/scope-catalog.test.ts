@@ -2,6 +2,11 @@ import { SYSTEM_SCOPES } from '@qauth-labs/shared-validation';
 import { describe, expect, it, vi } from 'vitest';
 
 import {
+  grantRequestedScopes,
+  scopeCeilingAt,
+  withoutUngrantedResourceScopes,
+} from './protected-resources';
+import {
   catalogOf,
   catalogOpens,
   type CatalogScope,
@@ -105,13 +110,54 @@ describe('catalogOpens and the client’s ceiling (#702)', () => {
       )
     ).toEqual(['openid', 'read:photos']);
     const client = { clientId: 'app', scopes: ['openid', 'read:notes', 'write:notes'], extra: 1 };
-    expect(withCatalogCeiling(client, catalog)).toEqual({
+    const ceiling = withCatalogCeiling(client, catalog);
+    expect(ceiling).toEqual({
       clientId: 'app',
       scopes: ['openid', 'read:notes'],
       extra: 1,
+      catalogOpens: expect.any(Function),
     });
+    // It carries the catalog's word for the client, which a resource-bound scope asks.
+    expect(
+      ['read:notes', 'write:notes', 'read:photos', 'unlisted'].map(ceiling.catalogOpens)
+    ).toEqual([true, false, true, true]);
     // A scope open to the client but not on its own list stays off it.
     expect(withCatalogCeiling({ clientId: 'app', scopes: [] }, catalog).scopes).toEqual([]);
+  });
+});
+
+describe('a scope a registered resource defines and the catalog holds too (#702)', () => {
+  const registered = [
+    {
+      resource: 'https://api.example.com',
+      scopes: [{ scope: 'docs:read', text: { en: 'Read your documents' }, sensitive: false }],
+      anyClient: true,
+      clientIds: [],
+    },
+  ];
+  const catalog = catalogOf([row('docs:read', { anyClient: false, clientIds: ['other-app'] })]);
+  const resources = ['https://api.example.com'];
+
+  it('is granted only when the resource and the catalog both open it to the client, on every path', () => {
+    const closed = withCatalogCeiling({ clientId: 'app', scopes: [] }, catalog);
+    const open = withCatalogCeiling({ clientId: 'other-app', scopes: [] }, catalog);
+    // At /oauth/authorize, the consent step and the device flows.
+    expect(grantRequestedScopes('docs:read', closed, resources, registered)).toEqual([]);
+    expect(grantRequestedScopes('docs:read', open, resources, registered)).toEqual(['docs:read']);
+    // At a refresh: the ceiling the family's scopes are checked against.
+    expect(scopeCeilingAt(closed, resources, registered)).toEqual([]);
+    expect(scopeCeilingAt(open, resources, registered)).toEqual(['docs:read']);
+    // At the code and device-code grants.
+    expect(
+      scopesTheCatalogOpens(
+        withoutUngrantedResourceScopes(['docs:read'], closed, resources, registered),
+        'app',
+        catalog
+      )
+    ).toEqual([]);
+    // A client the catalog does not narrow keeps the resource's rule alone.
+    const plain = { clientId: 'app', scopes: [] };
+    expect(grantRequestedScopes('docs:read', plain, resources, registered)).toEqual(['docs:read']);
   });
 });
 
@@ -156,12 +202,13 @@ describe('scopesSupportedOf (#702)', () => {
     ]);
   });
 
-  it('adds the realm’s own scopes, sorted, whoever they are open to', () => {
+  it('adds the realm’s own scopes open to any client, sorted, and never the name of one open only to some', () => {
     expect(
       scopesSupportedOf(
         catalogOf([
           row('write:notes'),
-          row('read:notes', { anyClient: false }),
+          row('read:notes', { sensitive: true }),
+          row('payroll:export', { anyClient: false, clientIds: ['payroll'] }),
           row('agent:custom'),
         ])
       )

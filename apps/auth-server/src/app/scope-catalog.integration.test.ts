@@ -307,7 +307,7 @@ describe("a realm's scope catalog (#702, real containers)", () => {
    */
   async function authorize(
     clientId: string,
-    params: { scope: string; ui_locales?: string }
+    params: { scope: string; ui_locales?: string; resource?: string }
   ): Promise<{ shown: Record<string, string>; code: string; verifier: string }> {
     const pkce = pkcePair();
     const query = new URLSearchParams({
@@ -321,6 +321,7 @@ describe("a realm's scope catalog (#702, real containers)", () => {
       prompt: 'consent',
     });
     if (params.ui_locales !== undefined) query.set('ui_locales', params.ui_locales);
+    if (params.resource !== undefined) query.set('resource', params.resource);
     const response = await app().inject({
       method: 'GET',
       url: `/oauth/authorize?${query.toString()}`,
@@ -419,8 +420,10 @@ describe("a realm's scope catalog (#702, real containers)", () => {
       ]);
     }
 
-    // A scope of the catalog is advertised; a system scope's new text changes nothing.
-    await storedScope('notes:read', ['notes-app']);
+    // A scope of the catalog open to any client is advertised; one open only
+    // to listed clients is not, so its name is not published.
+    await storedScope('notes:read', 'any_client');
+    await storedScope('payroll:export', ['payroll-app']);
     const discovery = await app().inject({
       method: 'GET',
       url: '/.well-known/openid-configuration',
@@ -524,6 +527,31 @@ describe("a realm's scope catalog (#702, real containers)", () => {
     expect(opened.shown['notes:read']).toBe(NOTES_TEXT.en);
     const openedTokens = await exchange('notes-app', opened.code, opened.verifier);
     expect(scopesOf(openedTokens.access_token).sort()).toEqual(['notes:read', 'openid']);
+  });
+
+  it('narrows a scope a registered resource defines too, when the catalog holds it', async () => {
+    const resource = 'https://docs.example.com/mcp';
+    await app().repositories.protectedResources.create(realm.id, resource, {
+      scopes: [{ scope: 'docs:read', text: { en: 'Read your documents' }, sensitive: false }],
+      anyClient: true,
+      clientIds: [],
+      accessTokenSigningAlg: null,
+    });
+    await storedScope('docs:read', ['other-app']);
+    await createClient('notes-app', ['openid']);
+    await createClient('other-app', ['openid']);
+
+    // The resource is open to every client; the catalog only to other-app.
+    const closed = await authorize('notes-app', { scope: 'openid docs:read', resource });
+    expect(Object.keys(closed.shown)).toEqual(['openid']);
+    const closedTokens = await exchange('notes-app', closed.code, closed.verifier);
+    expect(scopesOf(closedTokens.access_token)).toEqual(['openid']);
+
+    const open = await authorize('other-app', { scope: 'openid docs:read', resource });
+    // The resource's own text, which a scope it defines keeps.
+    expect(open.shown['docs:read']).toBe('Read your documents');
+    const openTokens = await exchange('other-app', open.code, open.verifier);
+    expect(scopesOf(openTokens.access_token).sort()).toEqual(['docs:read', 'openid']);
   });
 
   it('refuses a token request for a scope of the catalog that is not open to the client', async () => {

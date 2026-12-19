@@ -23,7 +23,9 @@ import { AGENT_SCOPE_PREFIX } from './scope-modes';
  * scope the catalog does not hold keeps the client's own list as its only
  * rule, as before the catalog. A scope a registered protected resource
  * defines (#1087) follows the resource's own rule, and shows the resource's
- * text.
+ * text; when the catalog holds it too, the catalog narrows that rule as well
+ * (`catalogOpens` on the ceiling `withCatalogCeiling` gives), so the client
+ * gets it only when both open it to the client.
  *
  * The system scopes (`openid`, `profile`, `email`, `offline_access` and the
  * agent modes) are in every catalog, open to every client whose own list
@@ -137,12 +139,22 @@ export function scopesTheCatalogOpens(
  * The client with its own scope list narrowed by the catalog: the list every
  * grant rule reads as the client's ceiling (`grantRequestedScopes`,
  * `validateScopes`, `scopeCeilingAt`), so none of them grants a scope the
- * catalog keeps from the client. Its other members are the client's own.
+ * catalog keeps from the client. It also carries the catalog's word on a
+ * scope a registered protected resource defines (`catalogOpens`), which the
+ * resource's rule grants without the client's own list: the catalog narrows
+ * that grant too, never widens it. Its other members are the client's own.
  */
 export function withCatalogCeiling<
   T extends { readonly clientId: string; readonly scopes: readonly string[] },
->(client: T, catalog: ScopeCatalog): T & { scopes: string[] } {
-  return { ...client, scopes: scopesTheCatalogOpens(client.scopes, client.clientId, catalog) };
+>(
+  client: T,
+  catalog: ScopeCatalog
+): T & { scopes: string[]; catalogOpens: (scope: string) => boolean } {
+  return {
+    ...client,
+    scopes: scopesTheCatalogOpens(client.scopes, client.clientId, catalog),
+    catalogOpens: (scope: string) => catalogOpens(scope, client.clientId, catalog),
+  };
 }
 
 /**
@@ -168,17 +180,19 @@ export function catalogScopeDisplay(
 
 /**
  * Discovery's `scopes_supported` (RFC 8414 §2, OpenID Connect Discovery 1.0
- * §3) from the realm's catalog, by scope value: every scope of the catalog
- * but the agent modes, which only an agent client under its cap is granted
- * (ADR-007 §2) and which discovery never listed, and any scope of the
- * reserved `qauth:` namespace, which the catalog never holds. The seeded
- * catalog gives `openid`, `profile`, `email` and `offline_access`, the list
- * discovery gave before the catalog.
+ * §3) from the realm's catalog, by scope value: the system scopes, then every
+ * scope of the catalog open to any client. A scope open only to listed
+ * clients is not offered to anyone who reads the document, so its name is
+ * not published there. Left out too: the agent modes, which only an agent
+ * client under its cap is granted (ADR-007 §2) and which discovery never
+ * listed, and any scope of the reserved `qauth:` namespace, which the catalog
+ * never holds. The seeded catalog gives `openid`, `profile`, `email` and
+ * `offline_access`, the list discovery gave before the catalog.
  */
 export function scopesSupportedOf(catalog: ScopeCatalog): string[] {
   const system = SYSTEM_SCOPES.map(({ scope }) => scope).filter((scope) => catalog.has(scope));
   const custom = [...catalog.values()]
-    .filter((entry) => !entry.system)
+    .filter((entry) => !entry.system && entry.anyClient)
     .map(({ scope }) => scope)
     .sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
   return [...system, ...custom].filter(

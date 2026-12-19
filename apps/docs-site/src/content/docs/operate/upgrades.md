@@ -3134,15 +3134,18 @@ locale, whether each is sensitive, and the clients each is open to
 [Admin API](/reference/admin-api/#scope-catalog)). Migration 0114 adds the
 `realm_scopes` table, gives every realm the system scopes (`openid`,
 `profile`, `email`, `offline_access`, `agent:readonly`, `agent:admin` and
-`agent:exec`) with the consent texts QAuth showed before, and adds a
-trigger that gives every realm created later the same. The trigger's
-function runs as its owner. The migration rewrites no other row.
+`agent:exec`), and adds a trigger that gives every realm created later
+the same. The first four keep the consent texts QAuth showed before; the
+agent scopes, which the consent page showed by their value alone, now show a
+text of their own. The trigger's function runs as its owner. The migration
+rewrites no other row.
 
-Nothing changes for a client after the upgrade: the system scopes are open
-to every client, so each client gets what its own `scopes` list gave it
-before, and discovery's `scopes_supported` lists the same scopes. A scope an
-admin adds to the catalog later narrows who gets it: only the clients it is
-open to, among those whose own list holds it.
+No client gets more or less after the upgrade: the system scopes are open to
+every client, so each client gets what its own `scopes` list, or a
+registered resource server, gave it before, and discovery's
+`scopes_supported` lists the same scopes. A scope an admin adds to the
+catalog later narrows who gets it: only the clients it is open to, among
+those it would be granted to without the catalog.
 
 A deployment whose migration runner grants the roles' database users
 ([above](#each-role-can-connect-as-a-database-user-of-its-own)), or whose

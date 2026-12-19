@@ -32,7 +32,7 @@ import { scopeCreateBodySchema, scopePatchBodySchema } from './routes';
  * value whole, or the change is refused), the preview, and the routes in the
  * admin document. The routes behind the pipeline, their approvals and their
  * writes are exercised against real containers in
- * `admin-scopes.integration.test.ts`.
+ * `scope-catalog.integration.test.ts`.
  */
 
 const REALM = '018f2d6e-8a8b-7c3d-9e0f-1a2b3c4d5e6f';

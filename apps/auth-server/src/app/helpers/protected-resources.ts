@@ -67,6 +67,13 @@ export interface RegisteredResource {
 export interface ScopeRuleClient {
   readonly clientId: string;
   readonly scopes: readonly string[];
+  /**
+   * Whether the realm's scope catalog (#702) lets the client have `scope`, as
+   * `withCatalogCeiling` sets it: a resource-bound scope the catalog also
+   * holds is granted only when both the resource and the catalog open it to
+   * the client. Absent, the catalog says nothing.
+   */
+  readonly catalogOpens?: (scope: string) => boolean;
 }
 
 /** A realm's registered resources, read once per request. */
@@ -125,7 +132,8 @@ export function grantingEntry(
  * Whether the rule grants `scope` to the client for a request that names
  * `resources`: when a registered resource defines the scope, by the
  * registrations of the resources the request names ({@link grantingEntry}),
- * by the client's own list otherwise.
+ * and then only when the realm's scope catalog opens it to the client too
+ * (#702); by the client's own list otherwise.
  */
 export function isScopeGrantable(
   scope: string,
@@ -134,7 +142,10 @@ export function isScopeGrantable(
   registered: RegisteredResources
 ): boolean {
   if (isResourceBoundScope(scope, registered)) {
-    return grantingEntry(scope, client, resources, registered) !== undefined;
+    return (
+      grantingEntry(scope, client, resources, registered) !== undefined &&
+      (client.catalogOpens?.(scope) ?? true)
+    );
   }
   return client.scopes.includes(scope);
 }
@@ -203,8 +214,9 @@ export function scopesOnlyAResourceGrants(
 
 /**
  * The client's scope ceiling at `resources`: its own list without the scopes a
- * registered resource defines, and with those the rule grants it there. The
- * refresh grant checks the family's scopes against it.
+ * registered resource defines, and with those the rule grants it there and
+ * the realm's scope catalog opens to it (#702). The refresh grant checks the
+ * family's scopes against it.
  */
 export function scopeCeilingAt(
   client: ScopeRuleClient,
@@ -217,7 +229,10 @@ export function scopeCeilingAt(
   // Only a scope the first named resource defines can be granted at all.
   const first = registered.find((resource) => resource.resource === resources[0]);
   for (const entry of first?.scopes ?? []) {
-    if (grantingEntry(entry.scope, client, resources, registered) !== undefined) {
+    if (
+      grantingEntry(entry.scope, client, resources, registered) !== undefined &&
+      (client.catalogOpens?.(entry.scope) ?? true)
+    ) {
       ceiling.add(entry.scope);
     }
   }

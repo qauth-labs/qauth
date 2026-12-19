@@ -279,9 +279,12 @@ locales hold none of the others), whether it is sensitive, and the clients it is
 `any_client` or a list of `client_id`s. The catalog narrows a client's own `scopes`, never widens
 them: a client gets a scope of the catalog at `/oauth/authorize` and at the token endpoint only
 when its own list holds it and the catalog opens it to the client. A scope the catalog does not
-hold keeps the client's list as its only rule, and a scope a registered resource server defines
-keeps the resource server's rule and text. Discovery's `scopes_supported` lists the catalog's
-scopes, without the `agent:*` scopes and the reserved `qauth:` namespace.
+hold keeps the client's list as its only rule. A scope a registered resource server defines keeps
+the resource server's rule and text, and when the catalog holds it too, the catalog narrows that
+rule as well: the client gets it only when both open it to the client. Discovery's
+`scopes_supported` lists the system scopes and the catalog's scopes open to any client, without
+the `agent:*` scopes and the reserved `qauth:` namespace: the name of a scope open only to listed
+clients is not published.
 
 Every realm's catalog holds the system scopes, `openid`, `profile`, `email`, `offline_access`,
 `agent:readonly`, `agent:admin` and `agent:exec`, from its creation. A system scope keeps its

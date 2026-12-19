@@ -299,8 +299,8 @@ whether the consent step marks it (left out: `false`); and `clients`,
 catalog narrows a client's own `scopes`, never widens them: a client gets a
 scope of the catalog only when its own list holds it and the scope is open
 to it. A scope the catalog does not hold keeps the client's list as its only
-rule, and a scope a registered resource defines (`resources`) keeps the
-resource's.
+rule. A scope a registered resource defines (`resources`) keeps the
+resource's rule, which the catalog narrows too when it holds the scope.
 
 A name is RFC 6749 §3.3 characters, at most 128, with no `*`, `{` or `}`:
 there are no parameterized scopes. QAuth's own scopes and the reserved

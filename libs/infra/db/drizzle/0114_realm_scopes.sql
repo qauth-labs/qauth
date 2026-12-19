@@ -3,16 +3,19 @@
 -- whether the realm flags it as sensitive, and the clients it is open to:
 -- every client of the realm (`any_client`) or the listed `client_id`s. The
 -- catalog narrows: a client gets a scope of the catalog only when its own
--- scope list holds it and the catalog opens it to the client. A scope the
--- catalog does not hold keeps the client's own list as its only rule.
+-- scope list (or a registered protected resource) grants it and the catalog
+-- opens it to the client. A scope the catalog does not hold keeps the
+-- client's own list, or its resource's rule, as its only rule.
 --
 -- Every realm holds the system scopes (`openid`, `profile`, `email`,
 -- `offline_access` and the agent modes): this migration seeds the realms that
--- exist, with the texts QAuth showed before the catalog, and the trigger
--- `realms_seed_system_scopes` seeds every realm created after it, whoever
--- creates it. The system scopes keep their meaning, open to every client and
--- never sensitive, so the seeded catalog grants exactly what the client lists
--- granted before it, and discovery's `scopes_supported` is unchanged.
+-- exist, and the trigger `realms_seed_system_scopes` seeds every realm
+-- created after it, whoever creates it. The first four take the texts QAuth
+-- showed before the catalog; the agent modes, which the consent step showed
+-- by their value alone, get a text of their own. The system scopes keep
+-- their meaning, open to every client and never sensitive, so the seeded
+-- catalog grants exactly what the client lists granted before it, and
+-- discovery's `scopes_supported` is unchanged.
 --
 -- Additive: one new table and a trigger that only inserts into it. A node of
 -- the release before this one never reads the table, so during a rolling
@@ -44,7 +47,8 @@ CREATE TABLE "realm_scopes" (
 --> statement-breakpoint
 ALTER TABLE "realm_scopes" ADD CONSTRAINT "realm_scopes_realm_id_realms_id_fk" FOREIGN KEY ("realm_id") REFERENCES "public"."realms"("id") ON DELETE cascade ON UPDATE no action;
 --> statement-breakpoint
--- The system scopes of every realm that exists, with the texts QAuth showed.
+-- The system scopes of every realm that exists: the texts QAuth showed for
+-- the first four, and a text of their own for the agent modes.
 INSERT INTO "realm_scopes" ("realm_id", "scope", "text", "system")
 SELECT r."id", s."scope", s."text", true
   FROM "realms" r
