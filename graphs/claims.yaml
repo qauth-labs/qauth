@@ -107,6 +107,7 @@ operations:
   GET /developer/v1-rc.0/clients/{clientId}/sessions: { flow: [client-sessions] }
   DELETE /developer/v1-rc.0/clients/{clientId}/sessions/{sessionId}: { flow: [client-sessions] }
   POST /developer/v1-rc.0/clients/{clientId}/sessions/revoke-all: { flow: [client-sessions] }
+  POST /developer/v1-rc.0/clients: { flow: [add-app] }
 
 # The routes of the admin console (apps/admin-console, #677), by app: the console answers on its own origin, so its
 # paths are kept apart from the auth server's operations above, some of which they repeat (POST /auth/logout).
@@ -219,6 +220,6 @@ routes:
     GET /login: { flow: [portal-sign-in] }
     GET /dashboard: { flow: [portal-sign-in] }
     GET /clients: { flow: [portal-sign-in] }
-    GET /clients/new: { flow: [portal-sign-in] }
+    GET /clients/new: { flow: [portal-sign-in, add-app] }
     GET /clients/{clientId}: { flow: [portal-sign-in, client-sessions] }
     GET /consents: { flow: [portal-sign-in] }
