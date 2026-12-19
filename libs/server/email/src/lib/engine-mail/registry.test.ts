@@ -61,6 +61,8 @@ const EVERY_MAIL: readonly EngineMail[] = [
   { template: 'admin_account_change', change: 'wallet_unlinked' },
   { template: 'admin_account_change', change: 'id_jag_subject_linked' },
   { template: 'admin_account_change', change: 'id_jag_subject_unlinked' },
+  { template: 'resource_server_reviewed', outcome: 'approved' },
+  { template: 'resource_server_reviewed', outcome: 'rejected' },
 ];
 
 /** The attached QAuth logo's reference: a part of the message, not a link out of it. */
@@ -232,6 +234,38 @@ describe('the engine mail registry (#637)', () => {
       expect(isSwitchedOffByRealm('admin_account_change', new Set(ENGINE_MAIL_NAMES))).toBe(false);
     }
   );
+
+  it.each([
+    ['approved', 'Your resource server was approved', 'Clients can now get access tokens for it'],
+    ['rejected', 'Your resource server was not approved', 'No access token is issued for it'],
+  ] as const)(
+    'tells a developer their resource server was %s, with no link and no switch (#605)',
+    async (outcome, subject, says) => {
+      const mail = { template: 'resource_server_reviewed', outcome } as const;
+      const rendered = await renderEngineMail(mail, {
+        baseUrl: BASE_URL,
+        brand: DEFAULT_MAIL_BRAND,
+      });
+      expect(rendered.subject).toBe(subject);
+      const text = rendered.text.replace(/\s+/g, ' ');
+      expect(text).toContain(says);
+      expect(text).toContain('developer portal');
+      expect(linksOf(rendered.html, rendered.text)).toEqual([]);
+      expect(engineMailCarriesCode(mail)).toBe(false);
+      expect(isSwitchedOffByRealm('resource_server_reviewed', new Set(ENGINE_MAIL_NAMES))).toBe(
+        false
+      );
+    }
+  );
+
+  it('refuses a review notice for an outcome it does not know (#605)', async () => {
+    await expect(
+      renderEngineMail({ template: 'resource_server_reviewed', outcome: 'pending' } as never, {
+        baseUrl: BASE_URL,
+        brand: DEFAULT_MAIL_BRAND,
+      })
+    ).rejects.toBeInstanceOf(EngineMailError);
+  });
 
   it('refuses an administrator notice for a change it does not know (#1323)', async () => {
     await expect(
