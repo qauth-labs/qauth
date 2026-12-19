@@ -27,7 +27,7 @@ function verdictLine(validation: CimdValidation, throughRealm: boolean): string 
       return `${throughRealm ? 'This realm' : 'QAuth'} would refuse the client: authorization answers invalid_client until every error below is fixed.`;
     case 'unavailable':
     default:
-      return 'QAuth cannot read the document now: authorization answers 503 until it can.';
+      return 'QAuth cannot read the document now: until it can, authorization uses a valid copy it fetched earlier, if it holds one, and answers 503 otherwise.';
   }
 }
 

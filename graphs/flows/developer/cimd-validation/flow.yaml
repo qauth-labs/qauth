@@ -89,7 +89,7 @@ context:
       none: 'nothing validated yet'
       accepted: 'authorization would resolve the client'
       refused: 'authorization would answer invalid_client'
-      unavailable: 'authorization would answer 503 until it can read the document'
+      unavailable: 'authorization cannot read the document now: it answers 503 unless it holds a valid copy fetched earlier'
 
 guards:
   anonymous: "caller == 'anonymous'"
@@ -126,8 +126,9 @@ states:
     description: >-
       The portal's page asks for the document's URL. Sent, the URL rides in the page's query, so the form works
       without JavaScript and a result is a link; the page's loader validates it on the portal's server as the page
-      loads.
-    source: apps/developer-portal/src/routes/_authed/cimd.tsx:76
+      loads. A link another site opened (Sec-Fetch-Site neither same-origin nor none) opens with the URL in the form
+      and validates nothing until the developer presses Validate.
+    source: apps/developer-portal/src/routes/_authed/cimd.tsx:78
     on:
       SUBMIT:
         target: checkingCaller
@@ -135,7 +136,7 @@ states:
         say:
           "the developer presses Validate: GET /cimd?url=…, whose loader sends POST /developer/v1-rc.0/cimd/validate
           with the session's token"
-        source: apps/developer-portal/src/server/actions/cimd.server.ts:13
+        source: apps/developer-portal/src/server/actions/cimd.server.ts:41
       CALL:
         target: checkingCaller
         effect: [clearVerdict]
@@ -147,7 +148,7 @@ states:
       The token guard runs first, before the body is validated: a token whose only audience is the developer API, of an
       enabled user of the realm, with qauth:developer:read. Then the developer's validations in this window are
       counted, whatever address they come from.
-    source: apps/auth-server/src/app/routes/developer/cimd.ts:121
+    source: apps/auth-server/src/app/routes/developer/cimd.ts:75
     always:
       - guard: anonymous
         target: unauthorized.token
@@ -156,10 +157,10 @@ states:
       - guard: overLimit
         target: too_many_requests.developer_limit
         say: 'the developer is past CIMD_VALIDATE_USER_RATE_LIMIT in this window'
-        source: apps/auth-server/src/app/routes/developer/cimd.ts:155
+        source: apps/auth-server/src/app/routes/developer/cimd.ts:109
       - target: checkingUrl
         say: 'the developer may validate'
-        source: apps/auth-server/src/app/routes/developer/cimd.ts:158
+        source: apps/auth-server/src/app/routes/developer/cimd.ts:112
 
   checkingUrl:
     title: "Check the URL's form (CIMD -03 §3)"
@@ -200,7 +201,7 @@ states:
         target: showingFindings
         effect: [refuse]
         say: 'a fetch_address_not_public finding, which says why: the egress client dials no such address'
-        source: libs/shared/validation/src/lib/cimd-findings.ts:328
+        source: libs/shared/validation/src/lib/cimd-findings.ts:330
       - guard: fetchMayPass
         target: showingFindings
         effect: [fetch, unavailable]
@@ -238,13 +239,13 @@ states:
       The developer API answers 200 with the verdict and the findings, never the document or its answer's headers,
       with Cache-Control no-store. The page shows the verdict, then the errors, warnings and notes, each with its
       message, its fix, the member it is about and its code.
-    source: apps/developer-portal/src/routes/_authed/cimd.tsx:108
+    source: apps/developer-portal/src/routes/_authed/cimd.tsx:110
     on:
       SUBMIT:
         target: checkingCaller
         effect: [clearVerdict]
         say: 'the developer validates another URL, or the same one again'
-        source: apps/developer-portal/src/server/actions/cimd.server.ts:13
+        source: apps/developer-portal/src/server/actions/cimd.server.ts:41
 
   # The answers.
 
@@ -264,7 +265,7 @@ states:
   too_many_requests.developer_limit:
     type: final
     title: "Refuse a developer's validation past the per-developer limit"
-    source: apps/auth-server/src/app/routes/developer/cimd.ts:155
+    source: apps/auth-server/src/app/routes/developer/cimd.ts:109
     response:
       status: 429
       headers:
@@ -286,12 +287,12 @@ assertions:
   - id: an-anonymous-caller-fetches-nothing
     never: "fetched and caller == 'anonymous'"
     say: 'A caller without an access token never makes QAuth fetch a URL'
-    source: apps/auth-server/src/app/routes/developer/cimd.ts:121
+    source: apps/auth-server/src/app/routes/developer/cimd.ts:75
   - id: a-developer-past-the-limit-fetches-nothing
     never: 'fetched and overLimit'
     say: 'A developer past the per-developer limit never makes QAuth fetch a URL'
-    source: apps/auth-server/src/app/routes/developer/cimd.ts:155
+    source: apps/auth-server/src/app/routes/developer/cimd.ts:109
   - id: accepted-only-for-a-valid-document
     never: "verdict == 'accepted' and (document == 'invalid' or fetch != 'ok' or address == 'notPublic')"
     say: 'Only a document authorization would take is ever reported as accepted'
-    source: libs/shared/validation/src/lib/cimd-findings.ts:161
+    source: libs/shared/validation/src/lib/cimd-findings.ts:163

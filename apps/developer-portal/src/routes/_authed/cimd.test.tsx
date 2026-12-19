@@ -117,6 +117,24 @@ describe('the CIMD validator page (#604)', () => {
     expect(forbidden).not.toContain('Static API keys');
   });
 
+  it('shows the URL of a page another site opened in its form, not validated yet', () => {
+    const html = renderAt(
+      { url: URL_ },
+      {
+        ok: false,
+        error: {
+          code: 'OPENED_FROM_ANOTHER_SITE',
+          message: 'This page was opened from another site. Press Validate to check this URL.',
+          status: 403,
+        },
+      }
+    );
+    expect(html).toContain('Not validated yet.');
+    expect(html).toContain('Press Validate to check this URL.');
+    expect(html).toContain(`value="${URL_}"`);
+    expect(html).not.toContain('could not be validated');
+  });
+
   it('reads only a URL it would send from the query', () => {
     const validateSearch = Route.options.validateSearch as (
       raw: Record<string, unknown>

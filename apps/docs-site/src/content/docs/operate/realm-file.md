@@ -276,7 +276,10 @@ qauth cimd validate https://app.example.com/oauth/client.json --realm 018f2d6e-8
 - Without `--realm` it needs no server: it checks the URL, fetches the
   document itself and runs the document's rules, the same ones the server
   runs. No realm's CIMD policy is applied (its switch, trust policy, allow
-  and deny lists), and the output says so. Like the server, it fetches
+  and deny lists), and the output says so. Nor is the deployment's
+  `REDIRECT_URI_CUSTOM_SCHEMES`: a redirect URI on a bare custom scheme such
+  as `myapp:/callback` is an error here even where the server takes it, so
+  validate such a document with `--realm`. Like the server, it fetches
   nothing from an address that is not public, follows no redirect, and gives
   up after five seconds or 64 KiB.
 - With `--realm`, the admin API validates it against that realm

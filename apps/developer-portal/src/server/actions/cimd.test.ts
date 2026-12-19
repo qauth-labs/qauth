@@ -16,12 +16,14 @@ vi.mock('./session.server', () => ({
   readAccessToken: vi.fn(),
 }));
 
-const { mockSetResponseHeader } = vi.hoisted(() => ({
+const { mockSetResponseHeader, mockGetRequestHeader } = vi.hoisted(() => ({
   mockSetResponseHeader: vi.fn(),
+  mockGetRequestHeader: vi.fn<(name: string) => string | undefined>(),
 }));
 
 vi.mock('@tanstack/react-start/server', () => ({
   setResponseHeader: mockSetResponseHeader,
+  getRequestHeader: mockGetRequestHeader,
 }));
 
 import { CIMD_URL_MAX_LENGTH, cimdUrlOf } from '../../components/cimd-url';
@@ -47,6 +49,40 @@ describe('the CIMD validator server function (#604)', () => {
     expect(authServerClient.validateCimd).toHaveBeenCalledWith('dev-token', URL_);
     expect(mockSetResponseHeader).toHaveBeenCalledWith('Cache-Control', 'no-store');
   });
+
+  it.each(['same-origin', 'none', undefined])(
+    'validates a request whose Sec-Fetch-Site is %s',
+    async (site) => {
+      vi.mocked(readAccessToken).mockResolvedValue('dev-token');
+      mockGetRequestHeader.mockImplementation((name) =>
+        name === 'sec-fetch-site' ? site : undefined
+      );
+      vi.mocked(authServerClient.validateCimd).mockResolvedValue({
+        ok: true,
+        data: { verdict: 'accepted', findings: [] },
+      });
+
+      const result = await validateCimdHandler({ data: { url: URL_ } });
+
+      expect(result.ok).toBe(true);
+      expect(authServerClient.validateCimd).toHaveBeenCalledOnce();
+    }
+  );
+
+  it.each(['cross-site', 'same-site'])(
+    'validates nothing for a page another site opened (Sec-Fetch-Site %s)',
+    async (site) => {
+      vi.mocked(readAccessToken).mockResolvedValue('dev-token');
+      mockGetRequestHeader.mockImplementation((name) =>
+        name === 'sec-fetch-site' ? site : undefined
+      );
+
+      const result = await validateCimdHandler({ data: { url: URL_ } });
+
+      expect(result).toMatchObject({ ok: false, error: { code: 'OPENED_FROM_ANOTHER_SITE' } });
+      expect(authServerClient.validateCimd).not.toHaveBeenCalled();
+    }
+  );
 
   it('answers UNAUTHENTICATED without a session, and calls nothing', async () => {
     vi.mocked(readAccessToken).mockResolvedValue(null);

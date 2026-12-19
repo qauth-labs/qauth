@@ -7,7 +7,7 @@ import { z } from 'zod';
 
 /**
  * The request and the answer of the CIMD validator (#604), as the developer
- * API's `developer.cimd.validate` and the admin API's `clients.validateCimd`
+ * API's `developer.cimd.validate` and the admin API's `cimd.validate`
  * both take and answer them.
  */
 
@@ -48,7 +48,7 @@ export const cimdValidationSchema = z.object({
   verdict: z
     .enum(['accepted', 'refused', 'unavailable'])
     .describe(
-      'What authorization would make of the URL now: `accepted`, the client resolves; `refused`, it answers `invalid_client`; `unavailable`, it cannot read the document now and answers `503`.'
+      'What authorization would make of the document at the URL now, under the realm’s CIMD policy: `accepted`, the client resolves from it (a suspension an operator set still stands); `refused`, it answers `invalid_client`; `unavailable`, it cannot read the document now, and answers `503` unless it still holds a valid copy it fetched earlier.'
     ),
   findings: z
     .array(cimdFindingSchema)

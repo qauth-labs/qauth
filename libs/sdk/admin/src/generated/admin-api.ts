@@ -1343,7 +1343,7 @@ export interface AdminOperations {
       };
     };
     data: {
-      /** What authorization would make of the URL now: `accepted`, the client resolves; `refused`, it answers `invalid_client`; `unavailable`, it cannot read the document now and answers `503`. */
+      /** What authorization would make of the document at the URL now, under the realm’s CIMD policy: `accepted`, the client resolves from it (a suspension an operator set still stands); `refused`, it answers `invalid_client`; `unavailable`, it cannot read the document now, and answers `503` unless it still holds a valid copy it fetched earlier. */
       verdict: 'accepted' | 'refused' | 'unavailable';
       /** Every finding, in the order authorization checks them. */
       findings: Array<{

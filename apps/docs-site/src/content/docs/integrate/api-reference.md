@@ -1356,8 +1356,10 @@ identifiers it reserves), the fetch, and the document's members. A read: `qauth:
 }
 ```
 
-`verdict` is what authorization would make of the URL now: `accepted`, `refused` (it answers
-`invalid_client`), or `unavailable` (it cannot read the document now and answers `503`). Each
+`verdict` is what authorization would make of the document at the URL now, under the realm's CIMD
+policy: `accepted` (the client resolves from it; a suspension an operator set still stands),
+`refused` (it answers `invalid_client`), or `unavailable` (it cannot read the document now, and
+answers `503` unless it still holds a valid copy it fetched earlier). Each
 finding has a stable `code`, a `severity` (`error` refuses the client or makes it unavailable;
 `warning`, QAuth ignores something the document asks for; `info`, QAuth ignores something by
 design), the member it is about as `field` (`url` for the URL, `null` for the document or the fetch

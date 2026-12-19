@@ -29,8 +29,10 @@ function cimdSearch(raw: Record<string, unknown>): CimdSearch {
 export const Route = createFileRoute('/_authed/cimd')({
   validateSearch: cimdSearch,
   loaderDeps: ({ search }) => ({ url: search.url }),
-  // Validated on the server as the page loads, so a URL in the query (a
-  // shared link, the form sent without JavaScript) opens with its findings.
+  // Validated on the server as the page loads, so a URL in the query (the
+  // form sent without JavaScript, a link typed or opened from the portal)
+  // opens with its findings. A link another site opened opens with the URL
+  // in the form, validated once the developer presses Validate.
   loader: async ({ deps }): Promise<Result<CimdValidation> | null> => {
     if (deps.url === undefined) return null;
     const result = await validateCimdFn({ data: { url: deps.url } });
@@ -106,6 +108,10 @@ function CimdValidatorPage() {
 
       {result === null || result === undefined ? null : result.ok ? (
         <ValidationResult validation={result.data} />
+      ) : result.error.code === 'OPENED_FROM_ANOTHER_SITE' ? (
+        <Alert variant="info" title="Not validated yet.">
+          <p>{result.error.message}</p>
+        </Alert>
       ) : (
         <Alert variant="error" title="The document could not be validated.">
           <p>{validatorErrorMessage(result.error)}</p>
@@ -132,7 +138,7 @@ const VERDICTS: Record<
   accepted: {
     variant: 'success',
     title: 'This realm would accept the client.',
-    text: 'Authorization resolves the client from this document. Read any warning below: QAuth ignores what it names.',
+    text: 'Authorization resolves the client from this document, unless an operator suspended it. Read any warning below: QAuth ignores what it names.',
   },
   refused: {
     variant: 'error',
@@ -142,7 +148,7 @@ const VERDICTS: Record<
   unavailable: {
     variant: 'warning',
     title: 'QAuth cannot read the document now.',
-    text: 'Authorization answers 503 until it can. Fix what is below, or try again later.',
+    text: 'Until it can, authorization uses a valid copy it fetched earlier, if it holds one, and answers 503 otherwise. Fix what is below, or try again later.',
   },
 };
 

@@ -144,8 +144,10 @@ export function toCimdFinding(finding: CimdRuleFinding): CimdFinding {
 /**
  * The verdict of a list of findings, as authorization would reach it:
  * `refused` when it refuses the client, `unavailable` when it cannot read the
- * document now (the authorization and token endpoints answer `503`, CIMD -03
- * §6.1), `accepted` when the client resolves.
+ * document now (the authorization and token endpoints answer `503` unless
+ * they still hold a valid copy fetched earlier, CIMD -03 §6.1), `accepted`
+ * when the client resolves from the document. A suspension an operator set
+ * on the client is not the document's, and is not judged here.
  */
 export type CimdVerdict = 'accepted' | 'refused' | 'unavailable';
 
@@ -505,7 +507,7 @@ function fieldOf(path: readonly PropertyKey[]): string | null {
 function issueProblem(issue: z.core.$ZodIssue): string {
   switch (issue.code) {
     case 'invalid_type':
-      return `must be ${issue.expected === 'array' ? 'a list' : `a ${issue.expected}`}`;
+      return `must be ${issue.expected === 'array' ? 'a list' : `${/^[aeiou]/.test(issue.expected) ? 'an' : 'a'} ${issue.expected}`}`;
     case 'too_big':
       return issue.origin === 'array'
         ? `must have at most ${String(issue.maximum)} entries`
