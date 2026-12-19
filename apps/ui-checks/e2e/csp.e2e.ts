@@ -2415,6 +2415,61 @@ test.describe('the admin console’s scope catalog screens', () => {
   });
 });
 
+// #706: the user events page, filtered by client through its GET form, and one event opened in
+// the detail drawer, which the server renders and which takes the focus; closing it keeps the
+// filter. With JavaScript on, under the console's enforced policy. It reads and changes nothing.
+const CONSOLE_USER_EVENTS = TARGETS.find((target) => target.id === 'admin-console/user-events');
+
+test.describe('the admin console’s event viewers', () => {
+  test.skip(CONSOLE_USER_EVENTS === undefined, 'the admin console is not among the apps checked');
+  const userEvents = CONSOLE_USER_EVENTS as NonNullable<typeof CONSOLE_USER_EVENTS>;
+
+  test('filters the user events by client and opens one', async ({ page }) => {
+    const policy = await watchPolicy(page);
+    await page.goto(userEvents.url, { waitUntil: 'networkidle' });
+    await expect(page.getByRole('heading', { level: 1, name: 'User events' })).toBeVisible();
+    const table = page.getByRole('table', { name: 'User events, oldest first' });
+    await expect(table.locator('tbody tr')).toHaveCount(5);
+
+    const filters = page.getByRole('search', { name: 'Filter the events' });
+    await filters.getByLabel('Client ID', { exact: true }).fill('notes-app');
+    await Promise.all([
+      page.waitForURL(/[?&]client=notes-app/),
+      filters.getByRole('button', { name: 'Show events' }).click(),
+    ]);
+    await page.waitForLoadState('networkidle');
+    const rows = table.locator('tbody tr');
+    await expect(rows).toHaveCount(2);
+    for (const row of await rows.all()) await expect(row).toContainText('notes-app');
+    await expect(filters.getByLabel('Client ID', { exact: true })).toHaveValue('notes-app');
+
+    await Promise.all([
+      page.waitForURL(/[?&]event=[0-9a-f-]{36}/),
+      table.getByRole('link', { name: 'Consent granted' }).click(),
+    ]);
+    const drawer = page.getByRole('complementary', { name: 'Consent granted' });
+    await expect(drawer).toBeVisible();
+    await expect(drawer).toBeFocused();
+    await expect(drawer).toContainText('urn:qauth:event:consent.granted:v1-rc.0');
+    await expect(drawer).toContainText('A user granted a client the scopes it asked for.');
+    await expect(drawer).toContainText('notes-app');
+    await expect(drawer).toContainText('2001:db8::5');
+    await expect(rows).toHaveCount(2);
+
+    await Promise.all([
+      page.waitForURL(
+        (url) => !url.searchParams.has('event') && url.searchParams.get('client') === 'notes-app'
+      ),
+      drawer.getByRole('link', { name: 'Close the details' }).click(),
+    ]);
+    await expect(page.getByRole('complementary', { name: 'Consent granted' })).toHaveCount(0);
+    await expect(rows).toHaveCount(2);
+
+    const violations = await policy.read();
+    expect(violations, describeViolations(violations)).toEqual([]);
+  });
+});
+
 // #695: the realm settings screens, end to end with JavaScript on, under the console's own
 // policy, on Acme, whose settings no registered page shows. An operator-realm admin shortens
 // Acme's access-token lifetime: the diff names it as a write that tightens, Save saves it at once
