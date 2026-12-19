@@ -168,7 +168,7 @@ states:
         target: reviewing
         guard: withdrawable
         say: 'the admin presses Withdraw on their own pending request'
-        source: apps/admin-console/src/components/approvals.tsx:213
+        source: apps/admin-console/src/components/approvals.tsx:216
 
   reviewing:
     title: Review the withdrawal before saving it
@@ -276,4 +276,4 @@ assertions:
   - id: withdraw-only-ones-own-pending-request
     never: "state in ['reviewing', 'steppingUp', 'notMade', 'withdrawn'] and requests != 'ownPending'"
     say: "The page withdraws only the admin's own request, and only while it still waits"
-    source: apps/admin-console/src/components/approvals.tsx:205
+    source: apps/admin-console/src/components/approvals.tsx:208
