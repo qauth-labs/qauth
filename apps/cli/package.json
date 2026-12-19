@@ -2,6 +2,9 @@
   "name": "@qauth-labs/cli",
   "version": "0.0.0",
   "private": true,
+  "dependencies": {
+    "@qauth-labs/shared-validation": "workspace:*"
+  },
   "devDependencies": {
     "vitest": "catalog:"
   }

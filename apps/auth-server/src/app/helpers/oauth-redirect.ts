@@ -1,5 +1,6 @@
 import { REFUSED_CUSTOM_REDIRECT_URI_SCHEMES } from '@qauth-labs/server-config';
 import { InvalidRequestError } from '@qauth-labs/shared-errors';
+import { redirectUriSchemeAllowed } from '@qauth-labs/shared-validation';
 
 import type { EnvironmentPolicy } from './environment-policy';
 
@@ -21,15 +22,6 @@ function isIpv4LoopbackHost(host: string): boolean {
   }
   return Number(octets[0]) === 127;
 }
-
-/**
- * An RFC 8252 §7.1 private-use URI scheme: "a URI scheme based on a domain
- * name under [the app's] control, expressed in reverse order", e.g.
- * `com.example.app`. So at least two dot-separated labels, each non-empty;
- * a scheme without a period is not one. Matched against `URL.protocol`, which
- * is lower-cased and carries the trailing colon.
- */
-const PRIVATE_USE_SCHEME = /^[a-z][a-z0-9-]*(?:\.[a-z0-9-]+)+:$/;
 
 /**
  * Whether a redirect URI's scheme may receive an authorization response at
@@ -59,18 +51,17 @@ export function isAllowedRedirectUriScheme(
   redirectUri: string,
   customSchemes: readonly string[]
 ): boolean {
-  let protocol: string;
-  try {
-    protocol = new URL(redirectUri).protocol;
-  } catch {
-    return false;
-  }
-  if (protocol === 'https:' || protocol === 'http:' || PRIVATE_USE_SCHEME.test(protocol)) {
-    return true;
-  }
-  // `URL.protocol` is lower-cased and ends with the colon.
-  const scheme = protocol.slice(0, -1);
-  return customSchemes.includes(scheme) && !REFUSED_CUSTOM_REDIRECT_URI_SCHEMES.has(scheme);
+  return redirectUriSchemeAllowed(redirectUri, allowedRedirectUriSchemes(customSchemes));
+}
+
+/**
+ * The bare schemes of `customSchemes` (`REDIRECT_URI_CUSTOM_SCHEMES`, #774) a
+ * redirect URI may use: every one but those in
+ * `REFUSED_CUSTOM_REDIRECT_URI_SCHEMES`, which boot already refuses to list.
+ * The redirect URI rule of `@qauth-labs/shared-validation` (#604) takes this.
+ */
+export function allowedRedirectUriSchemes(customSchemes: readonly string[]): string[] {
+  return customSchemes.filter((scheme) => !REFUSED_CUSTOM_REDIRECT_URI_SCHEMES.has(scheme));
 }
 
 /**

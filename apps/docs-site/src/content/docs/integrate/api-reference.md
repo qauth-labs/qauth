@@ -1330,6 +1330,49 @@ Revoke one of the caller's consents, with the refresh tokens and the unredeemed 
 the caller holds for that client. **`204 No Content`**. Errors: `400`, `401`, `403`, `404` (a consent of
 another user is the same `404` as one that does not exist).
 
+### `POST /developer/v1-rc.0/cimd/validate`
+
+Validate the Client ID Metadata Document (CIMD) at a URL against the caller's realm before a client
+presents the URL as its `client_id` (#604). It runs every rule authorization applies: the URL's
+form, the realm's CIMD policy (its switch, trust policy, allow list and deny list, and the
+identifiers it reserves), the fetch, and the document's members. A read: `qauth:developer:read`.
+
+**Body**: `{ "url": "https://app.example.com/oauth/client.json" }`.
+
+**`200 OK`**, with `Cache-Control: no-store`:
+
+```json
+{
+  "verdict": "refused",
+  "findings": [
+    {
+      "code": "redirect_uri_http_not_loopback",
+      "severity": "error",
+      "field": "redirect_uris[0]",
+      "message": "The redirect URI uses plain http to a host that is not a loopback address.",
+      "hint": "Use https, or plain http only to 127.0.0.1, [::1] or localhost (RFC 8252 §7.3)."
+    }
+  ]
+}
+```
+
+`verdict` is what authorization would make of the document at the URL now, under the realm's CIMD
+policy: `accepted` (the client resolves from it; a suspension an operator set still stands),
+`refused` (it answers `invalid_client`), or `unavailable` (it cannot read the document now, and
+answers `503` unless it still holds a valid copy it fetched earlier). Each
+finding has a stable `code`, a `severity` (`error` refuses the client or makes it unavailable;
+`warning`, QAuth ignores something the document asks for; `info`, QAuth ignores something by
+design), the member it is about as `field` (`url` for the URL, `null` for the document or the fetch
+as a whole), a `message` and a `hint`.
+
+The document is fetched as authorization fetches it: through the egress client, never from a
+private, loopback, link-local or otherwise non-public address, not even for a development client,
+with the deployment's timeout and size limit, and no redirect followed. The answer never holds
+the document, a value from it, or its answer's headers; nothing is stored, and authorization's
+document cache is neither read nor written. Each call is counted per address
+(`CIMD_VALIDATE_RATE_LIMIT`) and per developer (`CIMD_VALIDATE_USER_RATE_LIMIT`) over
+`CIMD_VALIDATE_RATE_WINDOW` seconds. Errors: `400`, `401`, `403`, `429`.
+
 ---
 
 ## Account API (`account` family, v1-rc.1)

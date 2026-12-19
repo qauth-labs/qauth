@@ -51,6 +51,7 @@ vi.mock('../../../config/env', () => ({
     TOKEN_RATE_LIMIT: 60,
     TOKEN_RATE_WINDOW: 60,
     DEFAULT_DYNAMIC_REGISTRATION_SCOPES: ['openid', 'profile', 'email', 'offline_access'],
+    REDIRECT_URI_CUSTOM_SCHEMES: [] as string[],
     // No signing keys here on purpose: `token.ts` reads none at module scope,
     // and the ADR-011 ID-JAG mint/consume paths — the only ones that would need
     // them — stay off. Signing itself is stubbed on `fastify.jwtUtils` below.

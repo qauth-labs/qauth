@@ -183,6 +183,8 @@ const DEFAULT_ROUTES_ADDED_SINCE: readonly string[] = [
   'GET /developer/v1-rc.0/openapi.json',
   // The reference endpoint of a hybrid token's ML-DSA-65 signature (#1232).
   'GET /pqc/signature',
+  // The developer API's CIMD validator (#604).
+  'POST /developer/v1-rc.0/cimd/validate',
 ];
 
 /** The routes removed since: the metrics moved to the internal listener (#500). */

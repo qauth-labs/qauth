@@ -327,6 +327,29 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   sandbox, every value that describes its environment unselected until the
   admin selects it. The approvals inbox marks a request a service account
   filed, such as an import from CI.
+- **A CIMD validator in the developer portal, the developer and admin APIs
+  and the CLI** ([#604], ADR-020 §3). A developer pastes the URL of a
+  client's Client ID Metadata Document on the portal's `/cimd` page and sees
+  what the realm would make of it: the verdict authorization would reach
+  (`accepted`, `refused`, or `unavailable` while the document cannot be read)
+  and every finding, grouped by severity, each with its code, the member it
+  is about and how to fix it. Authorization and the validator now read a
+  document through one list of rules (`@qauth-labs/shared-validation`), so
+  they reach the same verdict: the URL's form and `client_id`, the required
+  members, the redirect URI rules, the grant types and authentication
+  methods QAuth ignores, `jwks` or `jwks_uri`, the size limit and the realm's
+  CIMD switch, reserved identifiers, trust policy, allow list and deny list.
+  The document is fetched through the egress client as authorization fetches
+  it, never from an address that is not public, and neither stored nor
+  answered: the answer holds findings, not the document or its headers.
+  `developer.cimd.validate` (`POST /developer/v1-rc.0/cimd/validate`,
+  signed-in developers only) is limited per address
+  (`CIMD_VALIDATE_RATE_LIMIT`, 30) and per developer
+  (`CIMD_VALIDATE_USER_RATE_LIMIT`, 10) over `CIMD_VALIDATE_RATE_WINDOW`
+  (60 seconds). The admin API's `cimd.validate` (`clients.read`) answers the
+  same for a realm, and `qauth cimd validate <url>` calls it with `--realm`;
+  without it the CLI runs the rules that need no realm's policy on its own
+  guarded fetch. It exits 1 on an error finding.
 - **A type-first add-app wizard in the developer portal** ([#603], ADR-020
   §3). `/clients/new` asks what the developer is building: a web app with a
   backend, a single-page app, a mobile or desktop app, an MCP server, an
@@ -8682,6 +8705,7 @@ It adds migrations 0068 and 0069.
 [#601]: https://github.com/qauth-labs/qauth/issues/601
 [#602]: https://github.com/qauth-labs/qauth/issues/602
 [#603]: https://github.com/qauth-labs/qauth/issues/603
+[#604]: https://github.com/qauth-labs/qauth/issues/604
 [#605]: https://github.com/qauth-labs/qauth/issues/605
 [#606]: https://github.com/qauth-labs/qauth/issues/606
 [#614]: https://github.com/qauth-labs/qauth/issues/614

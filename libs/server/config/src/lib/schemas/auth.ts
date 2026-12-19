@@ -322,6 +322,23 @@ export const authEnvSchema = z.object({
   DEVICE_AUTHORIZATION_RATE_WINDOW: z.coerce.number().int().min(1).default(60),
 
   /**
+   * Per client address and realm, the most CIMD validations
+   * (`POST /developer/v1-rc.0/cimd/validate`, #604) per window. Each one
+   * fetches a URL the caller names, through the egress client.
+   */
+  CIMD_VALIDATE_RATE_LIMIT: z.coerce.number().int().min(1).default(30),
+
+  /**
+   * Per signed-in developer and realm, the most CIMD validations per window
+   * (#604), whatever address they come from: a developer's validations never
+   * spend another's, and many addresses do not buy one developer more.
+   */
+  CIMD_VALIDATE_USER_RATE_LIMIT: z.coerce.number().int().min(1).default(10),
+
+  /** The window, in seconds, of both CIMD validation limits (default: 60). */
+  CIMD_VALIDATE_RATE_WINDOW: z.coerce.number().int().min(1).default(60),
+
+  /**
    * How long a device code and its user code live, in seconds (RFC 8628
    * §3.2 `expires_in`, ADR-020 §3, #659). Default 300 (5 minutes), at least
    * 60, at most 1800: a short-lived user code is a control against a code

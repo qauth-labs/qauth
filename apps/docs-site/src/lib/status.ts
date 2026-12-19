@@ -373,6 +373,13 @@ export const FEATURE_STATUS: FeatureStatus[] = [
       "The developer portal creates a client from what the developer is building (#603, ADR-020 §3): a web app with a backend, a single-page app, a mobile or desktop app, an MCP server, an agent or a machine client. Each answer sets the client type, its token endpoint authentication method, the form of its redirect URIs, PKCE and DPoP: a single-page app is a public client, with a note that a backend for frontend is the recommended pattern; an agent authenticates with `private_key_jwt` alone and is never offered a secret; a machine client gets `client_credentials` and no redirect URI. A browser-based app's redirect URIs are `https`: the wizard takes a loopback URL only for a development client, which the portal does not make, though the server accepts one in any environment under ADR-008's loopback carve-out and the full form registers it. The review names what the realm's admin sets, which the developer API does not: DPoP, the agent flag and the client's keys. The last step shows the client ID, its secret once when it authenticates with one, and a snippet for what was built; the full form stays for a developer who knows what they want. The wizard is a component of the design system that the admin console shares (`@qauth-labs/ui/client-wizard`). Open: the resource server registration an MCP server's answer leads to (#605), and the admin console's client screens, which show the same wizard (#701).",
   },
   {
+    id: 'cimd-validator',
+    feature: 'CIMD validator',
+    state: 'shipped',
+    summary:
+      "A developer checks a client's Client ID Metadata Document before an MCP client sends its URL as `client_id` (#604, ADR-020 §3): the developer portal's `/cimd` page, the developer API's `developer.cimd.validate`, the admin API's `cimd.validate` and `qauth cimd validate <url>` answer the verdict authorization would reach and every finding, grouped by severity, each with its fix. Authorization and the validator read a document through one list of rules, so they agree. The document is fetched through the egress client, never from an address that is not public, and is neither stored nor answered. The developer operation is for signed-in developers alone and limited per address and per developer. Without a server, the CLI runs the rules that need no realm's policy on its own guarded fetch, and exits 1 on an error finding.",
+  },
+  {
     id: 'developer-portal-sign-in',
     feature: 'Developer portal sign-in',
     state: 'shipped',

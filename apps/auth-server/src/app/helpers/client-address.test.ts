@@ -152,6 +152,12 @@ describe('rate-limit key functions in the app', () => {
     'realmRateLimitKey',
     'deviceAuthorizationClientRateLimitKey',
   ]);
+  // The CIMD validator (#604) also counts each signed-in developer, whatever
+  // address they call from.
+  const CIMD_VALIDATE_KEY_FUNCTIONS = new Set([
+    'realmRateLimitKey',
+    'cimdValidateDeveloperRateLimitKey',
+  ]);
 
   it('derive every key from realmRateLimitKey, or on the admin listener from its own key functions', () => {
     const appDir = resolveAppDir();
@@ -172,7 +178,9 @@ describe('rate-limit key functions in the app', () => {
               ? FIRST_PARTY_PEER_KEY_FUNCTIONS
               : file === join('routes', 'oauth', 'device-authorization.ts')
                 ? DEVICE_AUTHORIZATION_KEY_FUNCTIONS
-                : PUBLIC_KEY_FUNCTIONS;
+                : file === join('routes', 'developer', 'cimd.ts')
+                  ? CIMD_VALIDATE_KEY_FUNCTIONS
+                  : PUBLIC_KEY_FUNCTIONS;
       for (const match of source.matchAll(/keyGenerator\s*:\s*([^,\n}]+)/g)) {
         keyGenerators += 1;
         if (!allowed.has(match[1].trim())) offenders.push(`${file}: ${match[0]}`);

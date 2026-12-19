@@ -22,7 +22,8 @@
  *   profile; `empty` has neither. A revocation answers as the API does and
  *   changes nothing, so every check, in any order, reads the same page. A
  *   create (the add-app wizard's, #603) answers the client it asks for and
- *   stores nothing either.
+ *   stores nothing either. A CIMD validation (#604) answers by the URL's
+ *   host: a document refused, one that cannot be read now, or one accepted.
  * - `127.0.0.1:4461`, the portal: `dist/apps/developer-portal/server/index.mjs`,
  *   which the command in `pages.json` builds first, with a client key made
  *   for this run alone. Its public URL is the front's. Before it starts, the
@@ -178,6 +179,68 @@ const CLIENTS = {
 
 type StubClient = (typeof CLIENTS)[keyof typeof CLIENTS];
 
+/**
+ * The developer API's answers to a CIMD validation (#604), by the URL's host,
+ * in the words the API's findings use: `bad.example.com` holds a document
+ * authorization refuses, with a finding of each severity; `down.example.com`
+ * cannot be read now; any other host holds a document it accepts.
+ */
+function cimdValidation(url: unknown) {
+  const host = typeof url === 'string' && URL.canParse(url) ? new URL(url).hostname : '';
+  if (host === 'bad.example.com') {
+    return {
+      verdict: 'refused',
+      findings: [
+        {
+          code: 'redirect_uri_http_not_loopback',
+          severity: 'error',
+          field: 'redirect_uris[0]',
+          message: 'The redirect URI uses plain http to a host that is not a loopback address.',
+          hint: 'Use https, or plain http only to 127.0.0.1, [::1] or localhost (RFC 8252 §7.3).',
+        },
+        {
+          code: 'private_key_jwt_without_keys',
+          severity: 'error',
+          field: 'jwks',
+          message:
+            'The document offers private_key_jwt but publishes no jwks and no https jwks_uri.',
+          hint: "Publish the client's public keys in jwks or at an https jwks_uri, or stop offering private_key_jwt.",
+        },
+        {
+          code: 'post_logout_redirect_uris_ignored',
+          severity: 'warning',
+          field: 'post_logout_redirect_uris[0]',
+          message:
+            'This post-logout redirect URI uses plain http to a host that is not a loopback address. So QAuth ignores every post_logout_redirect_uris entry, and never redirects after a logout.',
+          hint: 'Make every entry a URI that could be a redirect URI.',
+        },
+        {
+          code: 'grant_type_ignored',
+          severity: 'info',
+          field: 'grant_types[1]',
+          message: 'QAuth does not support this grant type for a CIMD client, and ignores it.',
+          hint: 'Nothing to fix when another authorization server uses it.',
+        },
+      ],
+    };
+  }
+  if (host === 'down.example.com') {
+    return {
+      verdict: 'unavailable',
+      findings: [
+        {
+          code: 'fetch_timeout',
+          severity: 'error',
+          field: null,
+          message: 'QAuth could not read the document in time.',
+          hint: 'Make sure the host answers quickly, then try again.',
+        },
+      ],
+    };
+  }
+  return { verdict: 'accepted', findings: [] };
+}
+
 /** A string array member of a create's body, empty when it is not one. */
 function strings(value: unknown): string[] {
   return Array.isArray(value)
@@ -301,6 +364,16 @@ const api = createServer((request, response) => {
       email: 'developer@example.com',
       email_verified: true,
     });
+    return;
+  }
+  if (path === `${DEVELOPER}/cimd/validate` && request.method === 'POST') {
+    body(request)
+      .then((input) =>
+        json(response, 200, cimdValidation(input['url']), { 'cache-control': 'no-store' })
+      )
+      .catch(() => {
+        response.destroy();
+      });
     return;
   }
   if (path === `${DEVELOPER}/consents` && request.method === 'GET') {

@@ -3780,6 +3780,234 @@
           }
         }
       }
+    },
+    "/developer/v1-rc.0/cimd/validate": {
+      "post": {
+        "operationId": "developer.cimd.validate",
+        "tags": [
+          "Developer API"
+        ],
+        "description": "Validate the Client ID Metadata Document (CIMD) at a URL against this realm: every rule authorization applies to a client whose `client_id` is the URL, from the URL's form, the realm's CIMD policy and the fetch to the document's members. The answer is the verdict authorization would reach now and every finding, each with a code, a severity, the member it is about and a hint at the fix. The document is fetched as authorization fetches it, never from an address that is not public, and neither it nor its answer's headers are stored or returned. Not served from authorization's cache, and not written to it.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "url": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 4096,
+                    "description": "The URL of the Client ID Metadata Document, as a client would send it as `client_id`."
+                  }
+                },
+                "required": [
+                  "url"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearerAuth": []
+          },
+          {
+            "dpopAuth": []
+          }
+        ],
+        "x-qauth-stability": "stable",
+        "x-qauth-class": "read",
+        "x-qauth-permission": "cimd.read",
+        "responses": {
+          "200": {
+            "description": "Default Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "verdict": {
+                      "type": "string",
+                      "enum": [
+                        "accepted",
+                        "refused",
+                        "unavailable"
+                      ],
+                      "description": "What authorization would make of the document at the URL now, under the realm’s CIMD policy: `accepted`, the client resolves from it (a suspension an operator set still stands); `refused`, it answers `invalid_client`; `unavailable`, it cannot read the document now, and answers `503` unless it still holds a valid copy it fetched earlier."
+                    },
+                    "findings": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "code": {
+                            "type": "string",
+                            "enum": [
+                              "url_too_long",
+                              "url_characters",
+                              "url_unparseable",
+                              "url_not_https",
+                              "url_not_normal_form",
+                              "url_userinfo",
+                              "url_no_path",
+                              "url_fragment",
+                              "cimd_disabled",
+                              "client_id_reserved",
+                              "host_denied",
+                              "host_not_trusted",
+                              "fetch_address_not_public",
+                              "fetch_redirect",
+                              "fetch_refused",
+                              "fetch_timeout",
+                              "fetch_network",
+                              "fetch_busy",
+                              "document_too_large",
+                              "http_status",
+                              "http_unavailable",
+                              "document_not_json",
+                              "document_not_object",
+                              "required_field_missing",
+                              "field_invalid",
+                              "field_ignored",
+                              "jwks_key_refused",
+                              "client_id_mismatch",
+                              "redirect_uri_line_break",
+                              "redirect_uri_characters",
+                              "redirect_uri_unparseable",
+                              "redirect_uri_fragment",
+                              "redirect_uri_target",
+                              "redirect_uri_http_not_loopback",
+                              "redirect_uri_scheme",
+                              "redirect_uri_response_parameter",
+                              "post_logout_redirect_uris_ignored",
+                              "backchannel_logout_uri_ignored",
+                              "grant_types_unsupported",
+                              "grant_type_ignored",
+                              "response_types_unsupported",
+                              "response_type_ignored",
+                              "jwks_and_jwks_uri",
+                              "auth_method_not_listed",
+                              "private_key_jwt_without_keys",
+                              "auth_method_unsupported",
+                              "auth_method_ignored",
+                              "jwks_ignored",
+                              "token_exchange_ignored",
+                              "token_exchange_only",
+                              "scope_ignored"
+                            ],
+                            "description": "What was found, as a stable name."
+                          },
+                          "severity": {
+                            "type": "string",
+                            "enum": [
+                              "error",
+                              "warning",
+                              "info"
+                            ],
+                            "description": "`error`: authorization refuses the client, or cannot read its document now. `warning`: the client resolves, but QAuth ignores something the document asks for. `info`: QAuth ignores something by design."
+                          },
+                          "field": {
+                            "description": "The member the finding is about, such as `redirect_uris[1]`; `url` for the URL; `null` for the document or the fetch as a whole.",
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "message": {
+                            "type": "string",
+                            "description": "What QAuth found. It quotes nothing of the document."
+                          },
+                          "hint": {
+                            "type": "string",
+                            "description": "How to fix it."
+                          }
+                        },
+                        "required": [
+                          "code",
+                          "severity",
+                          "field",
+                          "message",
+                          "hint"
+                        ],
+                        "additionalProperties": false
+                      },
+                      "description": "Every finding, in the order authorization checks them."
+                    }
+                  },
+                  "required": [
+                    "verdict",
+                    "findings"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "421": {
+            "description": "Misdirected Request",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too Many Requests",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal Server Error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {

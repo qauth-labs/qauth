@@ -40,8 +40,8 @@ is not limited to the families: every route that is not an OAuth protocol endpoi
 - The account and developer APIs have one scope per operation class, in the same namespace:
   `qauth:account:read` and `qauth:account:write`, `qauth:developer:read` and
   `qauth:developer:write` (#933). An operation needs its family's scope of its `x-qauth-class`, so
-  a developer token with only the read scope lists and reads clients, API keys and consents, and
-  gets 403 on create, update, delete, secret regeneration, API keys and consent revocation. The two
+  a developer token with only the read scope lists and reads clients, API keys and consents,
+  validates a CIMD document, and gets 403 on create, update, delete, secret regeneration, API keys and consent revocation. The two
   scopes are independent, as the admin scopes are: the write scope does not reach a read. No role
   is intersected with them, since the family's operations act on the token's own user, its account
   or the clients it owns ([Family tokens](#family-tokens)). Only an operator can give a client a
@@ -524,10 +524,10 @@ two-admin rule refuses, write a `denied` row of `approvals.approve`.
 
 ### Served routes
 
-| Family    | Routes                                                                                                                                              |
-| --------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
-| account   | `GET /account/v1-rc.1/consents`, `DELETE /account/v1-rc.1/consents/{consentId}`                                                                     |
-| developer | `/developer/v1-rc.0/clients` (list, create, read, update, delete, `regenerate-secret`), its `secrets` and `api-keys`, `/developer/v1-rc.0/consents` |
+| Family    | Routes                                                                                                                                                                                  |
+| --------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| account   | `GET /account/v1-rc.1/consents`, `DELETE /account/v1-rc.1/consents/{consentId}`                                                                                                         |
+| developer | `/developer/v1-rc.0/clients` (list, create, read, update, delete, `regenerate-secret`), its `secrets` and `api-keys`, `/developer/v1-rc.0/consents`, `/developer/v1-rc.0/cimd/validate` |
 
 They replace `/api/clients`, `/api/consents` and the cookie-authenticated `/consents`, which stay as
 deprecated aliases ([Deprecations](#deprecations)) and share their domain logic, so ownership, the
@@ -746,7 +746,8 @@ protocol endpoint.
 
 On the developer and account APIs the scope an operation needs is its family's scope of its
 `x-qauth-class`, `read` or `write` (#933): `clients.read`, `clients.apiKeys.read`,
-`clients.secrets.read`, `clients.sessions.read` and `consents.read` need `qauth:developer:read`;
+`clients.secrets.read`, `clients.sessions.read`, `consents.read` and `cimd.read` need
+`qauth:developer:read`;
 `clients.write`, `clients.apiKeys.write`, `clients.secrets.write`, `clients.sessions.write` and
 `consents.write` need `qauth:developer:write`; the account API's `profile.read` needs
 `qauth:account:read` and its `password.write` `qauth:account:write`. A token without the scope gets
