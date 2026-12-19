@@ -17,6 +17,7 @@ import { Route as SignedInAdminRolesRouteImport } from './routes/_signed-in/admi
 import { Route as SignedInAdminsRouteImport } from './routes/_signed-in/admins'
 import { Route as SignedInApprovalsRouteImport } from './routes/_signed-in/approvals'
 import { Route as SignedInGroupsRouteImport } from './routes/_signed-in/groups'
+import { Route as SignedInRealmFileRouteImport } from './routes/_signed-in/realm-file'
 import { Route as SignedInRolesRouteImport } from './routes/_signed-in/roles'
 import { Route as SignedInScopesRouteImport } from './routes/_signed-in/scopes'
 import { Route as SignedInServerInfoRouteImport } from './routes/_signed-in/server-info'
@@ -25,6 +26,7 @@ import { Route as SignedInTwoAdminRouteImport } from './routes/_signed-in/two-ad
 import { Route as SignedInUserEventsRouteImport } from './routes/_signed-in/user-events'
 import { Route as SignedInUsersRouteImport } from './routes/_signed-in/users'
 import { Route as SignedInGroupsGroupIdRouteImport } from './routes/_signed-in/groups_.$groupId'
+import { Route as SignedInRealmFileImportRouteImport } from './routes/_signed-in/realm-file_.import'
 import { Route as SignedInRolesRoleIdRouteImport } from './routes/_signed-in/roles_.$roleId'
 import { Route as SignedInScopesScopeIdRouteImport } from './routes/_signed-in/scopes_.$scopeId'
 import { Route as SignedInSettingsBrandRouteImport } from './routes/_signed-in/settings/brand'
@@ -81,6 +83,11 @@ const SignedInGroupsRoute = SignedInGroupsRouteImport.update({
   path: '/groups',
   getParentRoute: () => SignedInRoute,
 } as any)
+const SignedInRealmFileRoute = SignedInRealmFileRouteImport.update({
+  id: '/realm-file',
+  path: '/realm-file',
+  getParentRoute: () => SignedInRoute,
+} as any)
 const SignedInRolesRoute = SignedInRolesRouteImport.update({
   id: '/roles',
   path: '/roles',
@@ -119,6 +126,11 @@ const SignedInUsersRoute = SignedInUsersRouteImport.update({
 const SignedInGroupsGroupIdRoute = SignedInGroupsGroupIdRouteImport.update({
   id: '/groups_/$groupId',
   path: '/groups/$groupId',
+  getParentRoute: () => SignedInRoute,
+} as any)
+const SignedInRealmFileImportRoute = SignedInRealmFileImportRouteImport.update({
+  id: '/realm-file_/import',
+  path: '/realm-file/import',
   getParentRoute: () => SignedInRoute,
 } as any)
 const SignedInRolesRoleIdRoute = SignedInRolesRoleIdRouteImport.update({
@@ -219,6 +231,7 @@ export interface FileRoutesByFullPath {
   '/admins': typeof SignedInAdminsRoute
   '/approvals': typeof SignedInApprovalsRoute
   '/groups': typeof SignedInGroupsRoute
+  '/realm-file': typeof SignedInRealmFileRoute
   '/roles': typeof SignedInRolesRoute
   '/scopes': typeof SignedInScopesRoute
   '/server-info': typeof SignedInServerInfoRoute
@@ -227,6 +240,7 @@ export interface FileRoutesByFullPath {
   '/user-events': typeof SignedInUserEventsRoute
   '/users': typeof SignedInUsersRoute
   '/groups/$groupId': typeof SignedInGroupsGroupIdRoute
+  '/realm-file/import': typeof SignedInRealmFileImportRoute
   '/roles/$roleId': typeof SignedInRolesRoleIdRoute
   '/scopes/$scopeId': typeof SignedInScopesScopeIdRoute
   '/settings/brand': typeof SignedInSettingsBrandRoute
@@ -251,6 +265,7 @@ export interface FileRoutesByTo {
   '/admins': typeof SignedInAdminsRoute
   '/approvals': typeof SignedInApprovalsRoute
   '/groups': typeof SignedInGroupsRoute
+  '/realm-file': typeof SignedInRealmFileRoute
   '/roles': typeof SignedInRolesRoute
   '/scopes': typeof SignedInScopesRoute
   '/server-info': typeof SignedInServerInfoRoute
@@ -260,6 +275,7 @@ export interface FileRoutesByTo {
   '/users': typeof SignedInUsersRoute
   '/': typeof SignedInIndexRoute
   '/groups/$groupId': typeof SignedInGroupsGroupIdRoute
+  '/realm-file/import': typeof SignedInRealmFileImportRoute
   '/roles/$roleId': typeof SignedInRolesRoleIdRoute
   '/scopes/$scopeId': typeof SignedInScopesScopeIdRoute
   '/settings/brand': typeof SignedInSettingsBrandRoute
@@ -286,6 +302,7 @@ export interface FileRoutesById {
   '/_signed-in/admins': typeof SignedInAdminsRoute
   '/_signed-in/approvals': typeof SignedInApprovalsRoute
   '/_signed-in/groups': typeof SignedInGroupsRoute
+  '/_signed-in/realm-file': typeof SignedInRealmFileRoute
   '/_signed-in/roles': typeof SignedInRolesRoute
   '/_signed-in/scopes': typeof SignedInScopesRoute
   '/_signed-in/server-info': typeof SignedInServerInfoRoute
@@ -295,6 +312,7 @@ export interface FileRoutesById {
   '/_signed-in/users': typeof SignedInUsersRoute
   '/_signed-in/': typeof SignedInIndexRoute
   '/_signed-in/groups_/$groupId': typeof SignedInGroupsGroupIdRoute
+  '/_signed-in/realm-file_/import': typeof SignedInRealmFileImportRoute
   '/_signed-in/roles_/$roleId': typeof SignedInRolesRoleIdRoute
   '/_signed-in/scopes_/$scopeId': typeof SignedInScopesScopeIdRoute
   '/_signed-in/settings/brand': typeof SignedInSettingsBrandRoute
@@ -322,6 +340,7 @@ export interface FileRouteTypes {
     | '/admins'
     | '/approvals'
     | '/groups'
+    | '/realm-file'
     | '/roles'
     | '/scopes'
     | '/server-info'
@@ -330,6 +349,7 @@ export interface FileRouteTypes {
     | '/user-events'
     | '/users'
     | '/groups/$groupId'
+    | '/realm-file/import'
     | '/roles/$roleId'
     | '/scopes/$scopeId'
     | '/settings/brand'
@@ -354,6 +374,7 @@ export interface FileRouteTypes {
     | '/admins'
     | '/approvals'
     | '/groups'
+    | '/realm-file'
     | '/roles'
     | '/scopes'
     | '/server-info'
@@ -363,6 +384,7 @@ export interface FileRouteTypes {
     | '/users'
     | '/'
     | '/groups/$groupId'
+    | '/realm-file/import'
     | '/roles/$roleId'
     | '/scopes/$scopeId'
     | '/settings/brand'
@@ -388,6 +410,7 @@ export interface FileRouteTypes {
     | '/_signed-in/admins'
     | '/_signed-in/approvals'
     | '/_signed-in/groups'
+    | '/_signed-in/realm-file'
     | '/_signed-in/roles'
     | '/_signed-in/scopes'
     | '/_signed-in/server-info'
@@ -397,6 +420,7 @@ export interface FileRouteTypes {
     | '/_signed-in/users'
     | '/_signed-in/'
     | '/_signed-in/groups_/$groupId'
+    | '/_signed-in/realm-file_/import'
     | '/_signed-in/roles_/$roleId'
     | '/_signed-in/scopes_/$scopeId'
     | '/_signed-in/settings/brand'
@@ -478,6 +502,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof SignedInGroupsRouteImport
       parentRoute: typeof SignedInRoute
     }
+    '/_signed-in/realm-file': {
+      id: '/_signed-in/realm-file'
+      path: '/realm-file'
+      fullPath: '/realm-file'
+      preLoaderRoute: typeof SignedInRealmFileRouteImport
+      parentRoute: typeof SignedInRoute
+    }
     '/_signed-in/roles': {
       id: '/_signed-in/roles'
       path: '/roles'
@@ -532,6 +563,13 @@ declare module '@tanstack/react-router' {
       path: '/groups/$groupId'
       fullPath: '/groups/$groupId'
       preLoaderRoute: typeof SignedInGroupsGroupIdRouteImport
+      parentRoute: typeof SignedInRoute
+    }
+    '/_signed-in/realm-file_/import': {
+      id: '/_signed-in/realm-file_/import'
+      path: '/realm-file/import'
+      fullPath: '/realm-file/import'
+      preLoaderRoute: typeof SignedInRealmFileImportRouteImport
       parentRoute: typeof SignedInRoute
     }
     '/_signed-in/roles_/$roleId': {
@@ -655,6 +693,7 @@ interface SignedInRouteChildren {
   SignedInAdminsRoute: typeof SignedInAdminsRoute
   SignedInApprovalsRoute: typeof SignedInApprovalsRoute
   SignedInGroupsRoute: typeof SignedInGroupsRoute
+  SignedInRealmFileRoute: typeof SignedInRealmFileRoute
   SignedInRolesRoute: typeof SignedInRolesRoute
   SignedInScopesRoute: typeof SignedInScopesRoute
   SignedInServerInfoRoute: typeof SignedInServerInfoRoute
@@ -664,6 +703,7 @@ interface SignedInRouteChildren {
   SignedInUsersRoute: typeof SignedInUsersRoute
   SignedInIndexRoute: typeof SignedInIndexRoute
   SignedInGroupsGroupIdRoute: typeof SignedInGroupsGroupIdRoute
+  SignedInRealmFileImportRoute: typeof SignedInRealmFileImportRoute
   SignedInRolesRoleIdRoute: typeof SignedInRolesRoleIdRoute
   SignedInScopesScopeIdRoute: typeof SignedInScopesScopeIdRoute
   SignedInSettingsBrandRoute: typeof SignedInSettingsBrandRoute
@@ -688,6 +728,7 @@ const SignedInRouteChildren: SignedInRouteChildren = {
   SignedInAdminsRoute: SignedInAdminsRoute,
   SignedInApprovalsRoute: SignedInApprovalsRoute,
   SignedInGroupsRoute: SignedInGroupsRoute,
+  SignedInRealmFileRoute: SignedInRealmFileRoute,
   SignedInRolesRoute: SignedInRolesRoute,
   SignedInScopesRoute: SignedInScopesRoute,
   SignedInServerInfoRoute: SignedInServerInfoRoute,
@@ -697,6 +738,7 @@ const SignedInRouteChildren: SignedInRouteChildren = {
   SignedInUsersRoute: SignedInUsersRoute,
   SignedInIndexRoute: SignedInIndexRoute,
   SignedInGroupsGroupIdRoute: SignedInGroupsGroupIdRoute,
+  SignedInRealmFileImportRoute: SignedInRealmFileImportRoute,
   SignedInRolesRoleIdRoute: SignedInRolesRoleIdRoute,
   SignedInScopesScopeIdRoute: SignedInScopesScopeIdRoute,
   SignedInSettingsBrandRoute: SignedInSettingsBrandRoute,

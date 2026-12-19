@@ -118,7 +118,13 @@ export type SecurityOperationState =
  * the function's last answer, or `undefined` when the console stopped answering (`lost`): it never
  * rejects, so the page is never left waiting on an operation that stopped.
  */
-export function useSecurityOperation(csrf: string): {
+export function useSecurityOperation(
+  csrf: string,
+  options: {
+    /** How the operation's requests are posted: the step-up function's own route by default. */
+    readonly post?: StepUpPost;
+  } = {}
+): {
   readonly state: SecurityOperationState;
   run(
     operation: string,
@@ -127,6 +133,7 @@ export function useSecurityOperation(csrf: string): {
   ): Promise<StepUpResult | undefined>;
   reset(): void;
 } {
+  const { post } = options;
   const [state, setState] = useState<SecurityOperationState>({ kind: 'idle' });
   const running = useRef(false);
   const run = useCallback(
@@ -140,6 +147,7 @@ export function useSecurityOperation(csrf: string): {
           {
             csrf,
             returnTo: `${window.location.pathname}${window.location.search}`,
+            ...(post === undefined ? {} : { post }),
             onApproval: (approval) => setState({ kind: 'waiting', approval }),
           }
         );
@@ -152,7 +160,7 @@ export function useSecurityOperation(csrf: string): {
         running.current = false;
       }
     },
-    [csrf]
+    [csrf, post]
   );
   const reset = useCallback(() => {
     if (!running.current) setState({ kind: 'idle' });

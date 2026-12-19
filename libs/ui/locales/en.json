@@ -2047,6 +2047,10 @@
     "message": "Admin events",
     "description": "A section of the admin console's navigation: every change an admin made in the realm (#706)."
   },
+  "admin.nav.realm-file": {
+    "message": "Realm file",
+    "description": "A section of the admin console's navigation: the realm's export as a realm file, and the review and import of one (#707)."
+  },
   "admin.events.user.title": {
     "message": "User events",
     "description": "The title of the user events page, in the browser's tab."
@@ -3438,6 +3442,10 @@
   "admin.approvals.field.requester": {
     "message": "Requested by",
     "description": "The label of the account that filed an approval request."
+  },
+  "admin.approvals.service-account": {
+    "message": "(service account)",
+    "description": "After the account that filed an approval request, when a service account filed it, such as from CI."
   },
   "admin.approvals.field.requested": {
     "message": "Requested",
@@ -7582,5 +7590,373 @@
   "admin.security-headers.explain.other": {
     "message": "A header the auth server sets on every answer.",
     "description": "What a security header this console does not describe yet does."
+  },
+  "admin.realm-file.title": {
+    "message": "Realm file",
+    "description": "The title of the realm file page (#707), in the browser tab."
+  },
+  "admin.realm-file.heading": {
+    "message": "Realm file",
+    "description": "The heading of the realm file page: the export of the realm as a realm file."
+  },
+  "admin.realm-file.body": {
+    "message": "Export the realm {realm} as a realm file: one JSON file to keep in version control, review, and import into this realm or another.",
+    "description": "Under the heading. {realm} is the realm’s name."
+  },
+  "admin.realm-file.holds.heading": {
+    "message": "What the file holds",
+    "description": "A heading on the realm file page, over what an export writes."
+  },
+  "admin.realm-file.holds.policies": {
+    "message": "The realm’s policies, without any secret value.",
+    "description": "What a realm file holds."
+  },
+  "admin.realm-file.holds.clients": {
+    "message": "The clients the realm’s operator manages.",
+    "description": "What a realm file holds."
+  },
+  "admin.realm-file.holds.catalog": {
+    "message": "The realm’s scope catalog, its roles and its groups.",
+    "description": "What a realm file holds."
+  },
+  "admin.realm-file.leaves.heading": {
+    "message": "What the file leaves out",
+    "description": "A heading on the realm file page, over what no realm file holds."
+  },
+  "admin.realm-file.leaves.secrets": {
+    "message": "Every secret value: client secrets, the SMTP password and any other. An import never sets one: its review links each to the screen where it is set.",
+    "description": "What a realm file leaves out."
+  },
+  "admin.realm-file.leaves.hosts-keys": {
+    "message": "The realm’s hosts and its signing keys.",
+    "description": "What a realm file leaves out."
+  },
+  "admin.realm-file.leaves.users": {
+    "message": "Its users, their credentials and their sessions.",
+    "description": "What a realm file leaves out."
+  },
+  "admin.realm-file.leaves.ids": {
+    "message": "The ids the server assigns: an item is named by its natural key, such as a client’s client_id.",
+    "description": "What a realm file leaves out."
+  },
+  "admin.realm-file.leaves.clients": {
+    "message": "Clients a developer owns or that registered themselves, CIMD clients, service accounts and the system client.",
+    "description": "What a realm file leaves out. CIMD is the client ID metadata document: keep the abbreviation."
+  },
+  "admin.realm-file.download": {
+    "message": "Download {file}",
+    "description": "The link that downloads the realm file. {file} is its file name, such as Acme.realm.json."
+  },
+  "admin.realm-file.import-section.heading": {
+    "message": "Import",
+    "description": "A heading on the realm file page, over the links to the import screens."
+  },
+  "admin.realm-file.import-section.body": {
+    "message": "An import shows every change it would make, and applies nothing until you apply it.",
+    "description": "Under the same heading."
+  },
+  "admin.realm-file.import-section.file": {
+    "message": "Review and import a realm file",
+    "description": "A link to the screen that reviews and imports a realm file."
+  },
+  "admin.realm-file.import-section.promote": {
+    "message": "Promote the sandbox {sandbox} to {live}",
+    "description": "A link to the review of the sandbox’s promotion. {sandbox} is the sandbox realm’s name, {live} the live realm’s."
+  },
+  "admin.realm-file.import.title": {
+    "message": "Review and import a realm file",
+    "description": "The title of the screen that reviews and imports a realm file, in the browser tab."
+  },
+  "admin.realm-file.import.heading": {
+    "message": "Review diff and import a realm file",
+    "description": "The heading of the screen that reviews and imports a realm file."
+  },
+  "admin.realm-file.import.body": {
+    "message": "Pick a realm file to see every change its import would make to the realm {realm}. Nothing is applied until you apply it.",
+    "description": "Under the heading. {realm} is the realm’s name."
+  },
+  "admin.realm-file.promote.title": {
+    "message": "Promote to live",
+    "description": "The title of the screen that promotes a sandbox to its live realm, in the browser tab."
+  },
+  "admin.realm-file.promote.heading": {
+    "message": "Promote to live",
+    "description": "The heading of the screen that promotes a sandbox realm’s configuration to its live realm."
+  },
+  "admin.realm-file.promote.body": {
+    "message": "The changes the configuration of the paired sandbox would make to the realm {realm}. No secret is copied from the sandbox, and nothing is applied until you apply it.",
+    "description": "Under the heading. {realm} is the live realm’s name."
+  },
+  "admin.realm-file.promote.no-sandbox": {
+    "message": "This realm has no paired sandbox you can promote from. Pick the live realm of a pair in the realm selector.",
+    "description": "On the promotion screen, when the realm has no sandbox the admin may read, or is a sandbox itself."
+  },
+  "admin.realm-file.promote.refused": {
+    "message": "Your role does not let you promote this realm’s sandbox.",
+    "description": "On the promotion screen, when the admin API refused the dry run."
+  },
+  "admin.realm-file.promote.invalid": {
+    "message": "The sandbox’s configuration cannot be promoted as selected.",
+    "description": "The heading of the issues the admin API named for a promotion, such as a selected value the sandbox no longer holds."
+  },
+  "admin.realm-file.promote.restart": {
+    "message": "Start the promotion again, with nothing selected",
+    "description": "A link that plans the promotion again with no value selected."
+  },
+  "admin.realm-file.back": {
+    "message": "Back to the realm file",
+    "description": "A link from the import screens back to the realm file page."
+  },
+  "admin.realm-file.file.heading": {
+    "message": "The file",
+    "description": "A heading on the import screen, over the file picker."
+  },
+  "admin.realm-file.file.label": {
+    "message": "Realm file",
+    "description": "The label of the file picker that takes a realm file."
+  },
+  "admin.realm-file.file.help": {
+    "message": "A JSON file as an export writes it, 1 MB at most. Picking one runs its dry run: nothing is applied.",
+    "description": "Under the file picker."
+  },
+  "admin.realm-file.file.too-large": {
+    "message": "The file is larger than 1 MB.",
+    "description": "When the picked file is too large to import."
+  },
+  "admin.realm-file.file.not-json": {
+    "message": "The file is not a realm file: it is not a JSON object.",
+    "description": "When the picked file cannot be read as JSON."
+  },
+  "admin.realm-file.prune.label": {
+    "message": "Delete what the source leaves out",
+    "description": "A checkbox on the import screens: plan the deletion of what the realm has and the file or sandbox does not."
+  },
+  "admin.realm-file.prune.help": {
+    "message": "Off by default: nothing is deleted. On, the plan lists each deletion apart, and the import deletes them.",
+    "description": "Under the same checkbox."
+  },
+  "admin.realm-file.planning": {
+    "message": "Planning the import…",
+    "description": "While the dry run runs."
+  },
+  "admin.realm-file.invalid": {
+    "message": "The realm file cannot be imported into this realm.",
+    "description": "The heading of the issues the admin API named in a refused realm file; each issue follows, under the member it names."
+  },
+  "admin.realm-file.environment.heading": {
+    "message": "Values that describe the sandbox’s environment",
+    "description": "The legend of the promotion’s selection: the sandbox’s environment ceiling, a client’s environment, http and loopback redirect URIs."
+  },
+  "admin.realm-file.environment.body": {
+    "message": "Each is left out of the promotion, and the live realm keeps its own, until you select it here, one by one. Update the plan to see what a selection changes.",
+    "description": "Under the same legend."
+  },
+  "admin.realm-file.environment.none": {
+    "message": "The sandbox holds no such value that differs from the live realm’s.",
+    "description": "In the same selection, when there is none."
+  },
+  "admin.realm-file.environment.selected": {
+    "message": "Selected: the promotion carries it.",
+    "description": "Under a selected value of the same selection."
+  },
+  "admin.realm-file.environment.update": {
+    "message": "Update the plan",
+    "description": "The button that plans the promotion again with the values selected."
+  },
+  "admin.realm-file.direction.tightening": {
+    "message": "Tightening",
+    "description": "A change of a realm file’s plan that takes power away."
+  },
+  "admin.realm-file.direction.loosening": {
+    "message": "Loosening",
+    "description": "A change of a realm file’s plan that gives power."
+  },
+  "admin.realm-file.direction.neutral": {
+    "message": "Neutral",
+    "description": "A change of a realm file’s plan that neither gives nor takes power."
+  },
+  "admin.realm-file.class.security": {
+    "message": "Security change",
+    "description": "The class of a change of a realm file’s plan that needs the step-up."
+  },
+  "admin.realm-file.class.write": {
+    "message": "Write",
+    "description": "The class of a change of a realm file’s plan that needs no approval."
+  },
+  "admin.realm-file.needs": {
+    "message": "Needs {permissions}",
+    "description": "Under a change: the admin permissions it needs. {permissions} is a list of permission names."
+  },
+  "admin.realm-file.mark.environment": {
+    "message": "Describes the environment",
+    "description": "Under a change that describes the sandbox’s environment."
+  },
+  "admin.realm-file.mark.environment-selected": {
+    "message": "Describes the environment: selected",
+    "description": "Under such a change, when the admin selected it to promote."
+  },
+  "admin.realm-file.mark.needs-secret": {
+    "message": "Needs a secret, set once imported",
+    "description": "Under a change that needs a secret the import cannot carry."
+  },
+  "admin.realm-file.secret-value": {
+    "message": "Secret: not shown",
+    "description": "In a plan’s table, in place of a secret value."
+  },
+  "admin.realm-file.no-value": {
+    "message": "None",
+    "description": "In a plan’s table, where a value is absent."
+  },
+  "admin.realm-file.column.target": {
+    "message": "What changes",
+    "description": "A column of a plan’s table: the section, the item and the field."
+  },
+  "admin.realm-file.column.before": {
+    "message": "Now",
+    "description": "A column of a plan’s table: the realm’s value now."
+  },
+  "admin.realm-file.column.after": {
+    "message": "Once imported",
+    "description": "A column of a plan’s table: the value the import sets."
+  },
+  "admin.realm-file.column.change": {
+    "message": "Change",
+    "description": "A column of a plan’s table: which way it moves, its class and the permissions it needs."
+  },
+  "admin.realm-file.op.create": {
+    "message": "Created",
+    "description": "Under what a change changes: the item is created."
+  },
+  "admin.realm-file.op.update": {
+    "message": "Changed",
+    "description": "Under what a change changes: the field is changed."
+  },
+  "admin.realm-file.op.delete": {
+    "message": "Deleted",
+    "description": "Under what a change changes: the item is deleted."
+  },
+  "admin.realm-file.plan.heading": {
+    "message": "The plan",
+    "description": "A heading on the import screens, over the dry run’s plan."
+  },
+  "admin.realm-file.plan.empty": {
+    "message": "The realm already matches: there is nothing to import.",
+    "description": "When the plan holds no change."
+  },
+  "admin.realm-file.plan.counts": {
+    "message": "{count, plural, one {# change} other {# changes}}: {tightening} tightening, {loosening} loosening, {neutral} neutral.",
+    "description": "How many changes the plan holds, by which way they move."
+  },
+  "admin.realm-file.plan.security": {
+    "message": "It holds a security change, so applying it needs <code>{scope}</code>, a fresh passkey and an approval bound to this plan.",
+    "description": "For a plan whose strictest change is a security change. {scope} is the admin permission’s name, qauth:admin:security: keep the <code> tags around it."
+  },
+  "admin.realm-file.plan.write": {
+    "message": "It holds no security change: Apply runs it at once, with no passkey approval.",
+    "description": "For a plan with writes alone."
+  },
+  "admin.realm-file.plan.permissions": {
+    "message": "The permissions it needs: {permissions}.",
+    "description": "The admin permissions the whole plan needs. {permissions} is a list of permission names."
+  },
+  "admin.realm-file.plan.digest": {
+    "message": "Plan digest: <code>{digest}</code>. Apply applies this plan or nothing.",
+    "description": "The plan’s digest, which its approval binds to. Keep the <code> tags around {digest}."
+  },
+  "admin.realm-file.plan.changes": {
+    "message": "Changes",
+    "description": "The caption of the table of a plan’s changes."
+  },
+  "admin.realm-file.deletions.heading": {
+    "message": "Deletions",
+    "description": "A heading on the import screens, over what the import deletes."
+  },
+  "admin.realm-file.deletions.caption": {
+    "message": "Deletions",
+    "description": "The caption of the table of a plan’s deletions."
+  },
+  "admin.realm-file.deletions.none": {
+    "message": "The import deletes nothing: the source leaves nothing out.",
+    "description": "When a prune finds nothing to delete."
+  },
+  "admin.realm-file.deletions.off": {
+    "message": "Nothing is deleted. Turn on “Delete what the source leaves out” to see what the realm has and the source does not.",
+    "description": "When the plan is no prune."
+  },
+  "admin.realm-file.secrets.heading": {
+    "message": "Secrets to set once imported",
+    "description": "A heading over the secrets the import needs and cannot carry."
+  },
+  "admin.realm-file.secrets.body": {
+    "message": "An import sets no secret. Set each of these on its screen once the import ran.",
+    "description": "Under the same heading."
+  },
+  "admin.realm-file.secrets.set": {
+    "message": "Set {path}",
+    "description": "A link to the screen where a secret is set. {path} is the secret’s path, such as mail.smtp.password."
+  },
+  "admin.realm-file.apply.heading": {
+    "message": "Apply",
+    "description": "A heading over the import’s Apply."
+  },
+  "admin.realm-file.apply.security": {
+    "message": "Apply files an approval bound to this plan’s digest; the import runs once it is approved. A plan that changes needs a new approval.",
+    "description": "Over Apply, for a plan with a security change."
+  },
+  "admin.realm-file.apply.write": {
+    "message": "Apply runs the import at once.",
+    "description": "Over Apply, for a plan with writes alone."
+  },
+  "admin.realm-file.apply.action": {
+    "message": "Apply this plan",
+    "description": "The button that applies the plan."
+  },
+  "admin.realm-file.apply.dialog": {
+    "message": "Approve the import of this plan",
+    "description": "The title of the step-up dialog of an import."
+  },
+  "admin.realm-file.apply.dialog-body": {
+    "message": "Import {count, plural, one {# change} other {# changes}} into the realm {realm}, as the plan shows them.",
+    "description": "In the same dialog. {realm} is the realm’s name."
+  },
+  "admin.realm-file.apply.done": {
+    "message": "The import ran.",
+    "description": "After the import was applied."
+  },
+  "admin.realm-file.apply.secrets": {
+    "message": "The import created clients with a secret. Copy each now: it is not shown again.",
+    "description": "After the import, over the secrets of the clients it created."
+  },
+  "admin.realm-file.apply.secret-label": {
+    "message": "The client secret of {client}",
+    "description": "The label of a created client’s secret. {client} is its client_id."
+  },
+  "admin.realm-file.apply.again": {
+    "message": "Plan again",
+    "description": "A button after the import that plans it again, as the realm now is."
+  },
+  "admin.realm-file.apply.plan-changed": {
+    "message": "The plan changed since you reviewed it: the realm or the source moved, and nothing was applied. Plan again, review what changed, and apply the new plan.",
+    "description": "When the admin API refused the apply because the plan differs from the one reviewed."
+  },
+  "admin.realm-file.apply.plan-again": {
+    "message": "Plan again",
+    "description": "The button under the same message."
+  },
+  "admin.environment-switch.label": {
+    "message": "Environment",
+    "description": "The name of the Sandbox/Live switch in the admin console’s header."
+  },
+  "admin.environment-switch.live": {
+    "message": "Live",
+    "description": "The link of the Sandbox/Live switch to the live realm."
+  },
+  "admin.environment-switch.sandbox": {
+    "message": "Sandbox",
+    "description": "The link of the Sandbox/Live switch to the paired sandbox realm."
+  },
+  "admin.environment-switch.promote": {
+    "message": "Promote to live",
+    "description": "The link beside the Sandbox/Live switch that opens the review of the sandbox’s promotion to its live realm."
   }
 }

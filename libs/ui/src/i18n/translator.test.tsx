@@ -225,6 +225,16 @@ describe('the test locale', () => {
       // #706: the event viewers.
       days: 90,
       number: 1,
+      // #707: the realm file screens.
+      file: 'F',
+      sandbox: 'S',
+      live: 'L',
+      permissions: 'P',
+      path: 'P',
+      tightening: 1,
+      loosening: 1,
+      neutral: 1,
+      digest: 'D',
     };
     // The text a reader sees, character references read as one character.
     const shownText = (translator: Translator, key: MessageKey) =>

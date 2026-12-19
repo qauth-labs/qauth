@@ -159,9 +159,12 @@ export function ApprovalCard({
           {
             key: 'requester',
             label: t('admin.approvals.field.requester'),
+            // A service account files from CI (SDK-10, #707): a person's approval runs it.
             value: own
               ? `${row.requester.accountId} ${t('admin.admins.you')}`
-              : row.requester.accountId,
+              : row.requester.kind === 'service_account'
+                ? `${row.requester.accountId} ${t('admin.approvals.service-account')}`
+                : row.requester.accountId,
             mono: true,
           },
           {
