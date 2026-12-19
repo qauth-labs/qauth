@@ -2119,6 +2119,14 @@
     "message": "No newer event yet.",
     "description": "Shown in the events table on a page past the newest event."
   },
+  "admin.events.empty.cursor-expired": {
+    "message": "The events after this page's place were deleted under the realm's retention, so it can no longer be read from there. Read again from the oldest events the realm holds.",
+    "description": "Shown in the events table when the page's cursor points before events the realm's retention deleted: an old address."
+  },
+  "admin.events.empty.cursor-invalid": {
+    "message": "This page's place in the events is not one this realm handed out. Read again from the oldest events the realm holds.",
+    "description": "Shown in the events table when the page's cursor is not one the realm's events have: a changed or another realm's address."
+  },
   "admin.events.empty.invalid": {
     "message": "Correct the marked filters to see events.",
     "description": "Shown in the events table while a filter holds a value the admin API does not take."

@@ -549,7 +549,7 @@ nodes:
       - events_page.none_on_page
       - events_page.event_open
       - events_page.event_not_on_page
-    source: apps/admin-console/src/components/events.tsx:504
+    source: apps/admin-console/src/components/events.tsx:508
   # On a page read from a cursor: the same filters from the oldest event the realm keeps.
   firstPage:
     type: action
@@ -565,7 +565,7 @@ nodes:
       - events_page.filter_refused
       - events_page.event_open
       - events_page.event_not_on_page
-    source: apps/admin-console/src/components/events.tsx:508
+    source: apps/admin-console/src/components/events.tsx:512
 
   # The detail drawer (?event=), above the table, rendered by the server.
   drawerTitle:
@@ -574,20 +574,20 @@ nodes:
     role: heading
     text: { key: Events.drawerTitle, params: { title: title } }
     in: [events_page.event_open]
-    source: apps/admin-console/src/components/events.tsx:754
+    source: apps/admin-console/src/components/events.tsx:758
   drawerMissingHeading:
     type: text
     component: Heading
     role: heading
     text: { key: Events.detailHeading }
     in: [events_page.event_not_on_page]
-    source: apps/admin-console/src/components/events.tsx:754
+    source: apps/admin-console/src/components/events.tsx:758
   drawerMissing:
     type: text
     component: Text
     text: { key: Events.detailMissing }
     in: [events_page.event_not_on_page]
-    source: apps/admin-console/src/components/events.tsx:759
+    source: apps/admin-console/src/components/events.tsx:763
   # The page as it was, without the event.
   drawerClose:
     type: action
@@ -597,19 +597,19 @@ nodes:
     text: { key: Events.detailClose }
     emits: NAVIGATE
     in: [events_page.event_open, events_page.event_not_on_page]
-    source: apps/admin-console/src/components/events.tsx:756
+    source: apps/admin-console/src/components/events.tsx:760
   fieldType:
     type: text
     component: Text
     text: { key: Events.fieldType }
     in: [events_page.event_open]
-    source: apps/admin-console/src/components/events.tsx:685
+    source: apps/admin-console/src/components/events.tsx:689
   fieldTypeValue:
     type: text
     component: Text
     text: { key: Events.fieldTypeValue, params: { type: type } }
     in: [events_page.event_open]
-    source: apps/admin-console/src/components/events.tsx:685
+    source: apps/admin-console/src/components/events.tsx:689
   # What QAuth records it for, and its severity, from the registry.
   fieldAbout:
     type: text
@@ -617,83 +617,83 @@ nodes:
     text: { key: Events.fieldAbout }
     when: "descriptions == 'read'"
     in: [events_page.event_open]
-    source: apps/admin-console/src/components/events.tsx:689
+    source: apps/admin-console/src/components/events.tsx:693
   fieldSeverity:
     type: text
     component: Text
     text: { key: Events.fieldSeverity }
     when: "descriptions == 'read'"
     in: [events_page.event_open]
-    source: apps/admin-console/src/components/events.tsx:693
+    source: apps/admin-console/src/components/events.tsx:697
   fieldTime:
     type: text
     component: Text
     text: { key: Events.fieldTime }
     in: [events_page.event_open]
-    source: apps/admin-console/src/components/events.tsx:696
+    source: apps/admin-console/src/components/events.tsx:700
   fieldId:
     type: text
     component: Text
     text: { key: Events.fieldId }
     in: [events_page.event_open]
-    source: apps/admin-console/src/components/events.tsx:697
+    source: apps/admin-console/src/components/events.tsx:701
   fieldIdValue:
     type: text
     component: Text
     text: { key: Events.fieldIdValue, params: { eventId: eventId } }
     in: [events_page.event_open]
-    source: apps/admin-console/src/components/events.tsx:697
+    source: apps/admin-console/src/components/events.tsx:701
   fieldActor:
     type: text
     component: Text
     text: { key: Events.fieldActor }
     in: [events_page.event_open]
-    source: apps/admin-console/src/components/events.tsx:700
+    source: apps/admin-console/src/components/events.tsx:704
   fieldOperation:
     type: text
     component: Text
     text: { key: Events.fieldOperation }
     when: "category == 'admin'"
     in: [events_page.event_open]
-    source: apps/admin-console/src/components/events.tsx:707
+    source: apps/admin-console/src/components/events.tsx:711
   fieldTarget:
     type: text
     component: Text
     text: { key: Events.fieldTarget }
     when: "category == 'admin'"
     in: [events_page.event_open]
-    source: apps/admin-console/src/components/events.tsx:712
+    source: apps/admin-console/src/components/events.tsx:716
   fieldUser:
     type: text
     component: Text
     text: { key: Events.fieldUser }
     when: "category == 'user'"
     in: [events_page.event_open]
-    source: apps/admin-console/src/components/events.tsx:719
+    source: apps/admin-console/src/components/events.tsx:723
   fieldClient:
     type: text
     component: Text
     text: { key: Events.fieldClient }
     in: [events_page.event_open]
-    source: apps/admin-console/src/components/events.tsx:725
+    source: apps/admin-console/src/components/events.tsx:729
   fieldIp:
     type: text
     component: Text
     text: { key: Events.fieldIp }
     in: [events_page.event_open]
-    source: apps/admin-console/src/components/events.tsx:730
+    source: apps/admin-console/src/components/events.tsx:734
   fieldUserAgent:
     type: text
     component: Text
     text: { key: Events.fieldUserAgent }
     in: [events_page.event_open]
-    source: apps/admin-console/src/components/events.tsx:735
+    source: apps/admin-console/src/components/events.tsx:739
   fieldTrace:
     type: text
     component: Text
     text: { key: Events.fieldTrace }
     in: [events_page.event_open]
-    source: apps/admin-console/src/components/events.tsx:740
+    source: apps/admin-console/src/components/events.tsx:744
 
   # An admin change's diff: always shown, field by field, every secret masked.
   diffTable:
@@ -703,7 +703,7 @@ nodes:
     name: { key: Events.diffHeading }
     when: "category == 'admin'"
     in: [events_page.event_open]
-    source: apps/admin-console/src/components/events.tsx:537
+    source: apps/admin-console/src/components/events.tsx:541
   diffFieldHeader:
     type: text
     component: Text
@@ -711,7 +711,7 @@ nodes:
     text: { key: Events.diffField }
     when: "category == 'admin'"
     in: [events_page.event_open]
-    source: apps/admin-console/src/components/events.tsx:542
+    source: apps/admin-console/src/components/events.tsx:546
   diffBeforeHeader:
     type: text
     component: Text
@@ -719,7 +719,7 @@ nodes:
     text: { key: Events.diffBefore }
     when: "category == 'admin'"
     in: [events_page.event_open]
-    source: apps/admin-console/src/components/events.tsx:550
+    source: apps/admin-console/src/components/events.tsx:554
   diffAfterHeader:
     type: text
     component: Text
@@ -727,7 +727,7 @@ nodes:
     text: { key: Events.diffAfter }
     when: "category == 'admin'"
     in: [events_page.event_open]
-    source: apps/admin-console/src/components/events.tsx:555
+    source: apps/admin-console/src/components/events.tsx:559
   diffPath:
     type: text
     component: Text
@@ -736,7 +736,7 @@ nodes:
     repeat: event.diff
     when: "category == 'admin'"
     in: [events_page.event_open]
-    source: apps/admin-console/src/components/events.tsx:545
+    source: apps/admin-console/src/components/events.tsx:549
   # A secret's value reads *** with "(secret, masked)" beside it; a field that did not exist reads "Not set".
   diffBeforeValue:
     type: text
@@ -746,7 +746,7 @@ nodes:
     repeat: event.diff
     when: "category == 'admin'"
     in: [events_page.event_open]
-    source: apps/admin-console/src/components/events.tsx:551
+    source: apps/admin-console/src/components/events.tsx:555
   diffAfterValue:
     type: text
     component: Text
@@ -755,21 +755,21 @@ nodes:
     repeat: event.diff
     when: "category == 'admin'"
     in: [events_page.event_open]
-    source: apps/admin-console/src/components/events.tsx:556
+    source: apps/admin-console/src/components/events.tsx:560
   diffMasked:
     type: text
     component: Text
     text: { key: Events.diffMasked }
     when: "category == 'admin'"
     in: [events_page.event_open]
-    source: apps/admin-console/src/components/events.tsx:525
+    source: apps/admin-console/src/components/events.tsx:529
   diffNote:
     type: text
     component: Text
     text: { key: Events.diffNote }
     when: "category == 'admin'"
     in: [events_page.event_open]
-    source: apps/admin-console/src/components/events.tsx:563
+    source: apps/admin-console/src/components/events.tsx:567
 
   # The approvals an admin change ran on.
   approvalsHeading:
@@ -779,21 +779,21 @@ nodes:
     text: { key: Events.approvalsHeading }
     when: "category == 'admin'"
     in: [events_page.event_open]
-    source: apps/admin-console/src/components/events.tsx:577
+    source: apps/admin-console/src/components/events.tsx:581
   requesterLabel:
     type: text
     component: Text
     text: { key: Events.approvalsRequester }
     when: "category == 'admin'"
     in: [events_page.event_open]
-    source: apps/admin-console/src/components/events.tsx:584
+    source: apps/admin-console/src/components/events.tsx:588
   approvalsNone:
     type: text
     component: Text
     text: { key: Events.approvalsNone }
     when: "category == 'admin' and approvals == 'none'"
     in: [events_page.event_open]
-    source: apps/admin-console/src/components/events.tsx:590
+    source: apps/admin-console/src/components/events.tsx:594
   # Each approval: the requester's own step-up, or another admin's approval.
   approvalTitle:
     type: text
@@ -802,7 +802,7 @@ nodes:
     repeat: event.approvals
     when: "category == 'admin' and approvals == 'some'"
     in: [events_page.event_open]
-    source: apps/admin-console/src/components/events.tsx:600
+    source: apps/admin-console/src/components/events.tsx:604
   approverLabel:
     type: text
     component: Text
@@ -810,7 +810,7 @@ nodes:
     repeat: event.approvals
     when: "category == 'admin' and approvals == 'some'"
     in: [events_page.event_open]
-    source: apps/admin-console/src/components/events.tsx:608
+    source: apps/admin-console/src/components/events.tsx:612
   approverValue:
     type: text
     component: Text
@@ -818,7 +818,7 @@ nodes:
     repeat: event.approvals
     when: "category == 'admin' and approvals == 'some'"
     in: [events_page.event_open]
-    source: apps/admin-console/src/components/events.tsx:609
+    source: apps/admin-console/src/components/events.tsx:613
   credentialLabel:
     type: text
     component: Text
@@ -826,7 +826,7 @@ nodes:
     repeat: event.approvals
     when: "category == 'admin' and approvals == 'some'"
     in: [events_page.event_open]
-    source: apps/admin-console/src/components/events.tsx:614
+    source: apps/admin-console/src/components/events.tsx:618
   credentialValue:
     type: text
     component: Text
@@ -834,7 +834,7 @@ nodes:
     repeat: event.approvals
     when: "category == 'admin' and approvals == 'some'"
     in: [events_page.event_open]
-    source: apps/admin-console/src/components/events.tsx:615
+    source: apps/admin-console/src/components/events.tsx:619
   createdByLabel:
     type: text
     component: Text
@@ -842,7 +842,7 @@ nodes:
     repeat: event.approvals
     when: "category == 'admin' and approvals == 'some'"
     in: [events_page.event_open]
-    source: apps/admin-console/src/components/events.tsx:620
+    source: apps/admin-console/src/components/events.tsx:624
   approvedAtLabel:
     type: text
     component: Text
@@ -850,7 +850,7 @@ nodes:
     repeat: event.approvals
     when: "category == 'admin' and approvals == 'some'"
     in: [events_page.event_open]
-    source: apps/admin-console/src/components/events.tsx:625
+    source: apps/admin-console/src/components/events.tsx:629
 
   # A native <summary>: it opens and closes all the event recorded, as JSON, in place.
   dataSummary:
@@ -860,7 +860,7 @@ nodes:
     name: { key: Events.detailData }
     text: { key: Events.detailData }
     in: [events_page.event_open]
-    source: apps/admin-console/src/components/events.tsx:770
+    source: apps/admin-console/src/components/events.tsx:774
 
 rules:
   - id: read-only

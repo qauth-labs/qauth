@@ -1,8 +1,7 @@
-import type { AdminSchemas } from '@qauth-labs/admin';
-import { redirect } from '@tanstack/react-router';
+import { AdminApiError, type AdminSchemas } from '@qauth-labs/admin';
+import { isRedirect } from '@tanstack/react-router';
 
 import { failureOf, type ListFailure } from './administration';
-import { SIGNED_OUT_PATH } from './console-auth';
 import {
   isRealmRefused,
   isSignedOut,
@@ -40,8 +39,12 @@ export type EventCategory = 'user' | 'admin';
 /** The most events one page shows. */
 export const EVENTS_PAGE_SIZE = 50;
 
-/** The most calls of `events.list` one page makes while a filtered read comes back short. */
-export const EVENT_READS_MAX = 10;
+/**
+ * The most calls of `events.list` one page makes while a filtered read comes
+ * back short: each counts against the admin's own rate limit, which every
+ * other admin call shares.
+ */
+export const EVENT_READS_MAX = 3;
 
 /** The most pages of `eventTypes.list` a page reads: 600 types. */
 const EVENT_TYPE_PAGES = 3;
@@ -164,6 +167,12 @@ export type EventsView =
       readonly selected: ShownEvent | null;
       /** Whether `?event=` named an event this page does not show. */
       readonly selectedMissing: boolean;
+      /**
+       * Why the page's cursor could not be read from: `expired` when the
+       * events after it were deleted under the realm's retention, `invalid`
+       * when the realm never handed it out; `null` when it was read.
+       */
+      readonly cursorLost: 'expired' | 'invalid' | null;
     }
   | ListFailure;
 
@@ -177,11 +186,16 @@ export type EventFilterQuery = Omit<EventListQuery, 'limit' | 'cursor'>;
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const DATE_PATTERN = /^(\d{4})-(\d{2})-(\d{2})$/;
-/** An event type, as the registry names it. */
+/** An event type, as the registry names it (`EVENT_TYPE_PATTERN` of the event contract). */
 const TYPE_PATTERN =
-  /^urn:qauth:event:[a-z][a-z0-9_]*(?:\.[a-z][a-z0-9_]*)+:v[1-9]\d*(?:-rc\.\d+)?$/;
-/** The characters an IPv4 or IPv6 address is written with; the admin API checks the rest. */
-const ADDRESS_PATTERN = /^[0-9A-Fa-f:.]{2,45}$/;
+  /^urn:qauth:event:[a-z][a-z0-9_]*(?:\.[a-z][a-z0-9_]*)+:v[1-9][0-9]*(?:-rc\.(?:0|[1-9][0-9]*))?$/;
+/** An IPv4 address as the admin API takes one: four decimal parts, none with a leading zero. */
+const IPV4_PATTERN =
+  /^(?:(?:25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9][0-9]|[0-9])\.){3}(?:25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9][0-9]|[0-9])$/;
+/** The characters an IPv6 address is written with. */
+const IPV6_CHARACTERS = /^[0-9A-Fa-f:.]{2,45}$/;
+/** The last day a "to" filter takes: the day after it must still have a four-digit year. */
+const LAST_DAY = '9999-12-30';
 /** A character no admin types in a filter: a control character. */
 // oxlint-disable-next-line no-control-regex -- the control characters are what it finds
 const CONTROL = /[\u0000-\u001f\u007f]/;
@@ -204,16 +218,32 @@ function isDay(value: string): boolean {
   return date.toISOString().slice(0, 10) === value;
 }
 
+/**
+ * Whether `value` is an IP address the admin API takes: an IPv4 one, or an
+ * IPv6 one, which it takes when a URL's host in brackets parses, as here.
+ */
+function isAddress(value: string): boolean {
+  if (IPV4_PATTERN.test(value)) return true;
+  if (!IPV6_CHARACTERS.test(value) || !value.includes(':')) return false;
+  try {
+    new URL(`http://[${value}]/`);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 /** Whether a filter's typed value is one the admin API takes. */
 function filterAccepts(name: EventFilterName, value: string): boolean {
   switch (name) {
     case 'ip':
-      return ADDRESS_PATTERN.test(value) && /[.:]/.test(value);
+      return isAddress(value);
     case 'type':
       return TYPE_PATTERN.test(value);
     case 'from':
-    case 'to':
       return isDay(value);
+    case 'to':
+      return isDay(value) && value <= LAST_DAY;
     default:
       return value.length <= 255 && !CONTROL.test(value);
   }
@@ -257,15 +287,18 @@ function dayAfter(day: string): string {
   return date.toISOString();
 }
 
+/** An id as events record it: a UUID in lower case, as an admin may paste one in upper case. */
+const idOf = (value: string) => (UUID_PATTERN.test(value) ? value.toLowerCase() : value);
+
 /** The query `events.list` takes for a viewer's valid `filters`. */
 export function eventQueryOf(category: EventCategory, filters: EventFilters): EventFilterQuery {
   return {
     category,
-    ...(filters.user === undefined ? {} : { subject: filters.user }),
+    ...(filters.user === undefined ? {} : { subject: idOf(filters.user) }),
     ...(filters.client === undefined ? {} : { client: filters.client }),
     ...(filters.ip === undefined ? {} : { ip: filters.ip }),
-    ...(filters.actor === undefined ? {} : { actor: filters.actor }),
-    ...(filters.target === undefined ? {} : { target: filters.target }),
+    ...(filters.actor === undefined ? {} : { actor: idOf(filters.actor) }),
+    ...(filters.target === undefined ? {} : { target: idOf(filters.target) }),
     ...(filters.type === undefined ? {} : { type: [filters.type] }),
     ...(filters.from === undefined ? {} : { from: startOf(filters.from) }),
     ...(filters.to === undefined ? {} : { to: dayAfter(filters.to) }),
@@ -428,7 +461,8 @@ async function eventTypesOf(
     }
     return types;
   } catch (error) {
-    if (isSignedOut(error)) throw redirect({ to: SIGNED_OUT_PATH });
+    // Signed out: the page's own catch sends the admin to the signed-out page.
+    if (isSignedOut(error)) throw error;
     if (!isRealmRefused(error)) logged(error, 'the console could not read the event types');
     return null;
   }
@@ -444,17 +478,27 @@ async function retentionOf(
     const answer = await admin.eventRetention.get({ path: { realmId } });
     return answer.data[category];
   } catch (error) {
-    if (isSignedOut(error)) throw redirect({ to: SIGNED_OUT_PATH });
+    if (isSignedOut(error)) throw error;
     if (!isRealmRefused(error)) logged(error, 'the console could not read the event retention');
     return null;
   }
+}
+
+/** Why the admin API would not read from a cursor, or `null` when `error` is another. */
+function cursorLostBy(error: unknown): 'expired' | 'invalid' | null {
+  if (!(error instanceof AdminApiError)) return null;
+  if (error.status === 410 && error.code === 'cursor_expired') return 'expired';
+  if (error.status === 400 && error.code === 'invalid_cursor') return 'invalid';
+  return null;
 }
 
 /**
  * A page of the realm's events of `category` (`events.list`), oldest first,
  * from the page's cursor and with its filters; the event types with their
  * titles, and the category's retention. While a filter is one the admin API
- * would refuse, no event is read: the page marks the filter instead.
+ * would refuse, no event is read: the page marks the filter instead. A
+ * cursor the admin API no longer reads from (an old address) shows why, with
+ * the way back to the oldest events.
  */
 export async function loadEvents(category: EventCategory): Promise<EventsView> {
   const view = await loadConsoleView();
@@ -466,14 +510,23 @@ export async function loadEvents(category: EventCategory): Promise<EventsView> {
   const cursor = cursorOf(params.get('cursor'));
   const eventId = params.get('event');
   try {
+    const readPage = async () => {
+      if (invalid.length > 0) return { events: [], nextCursor: null, cursorLost: null };
+      try {
+        const read = await readEventPage(
+          async (query) => (await admin.events.list({ path: { realmId }, query })).data,
+          eventQueryOf(category, filters),
+          cursor
+        );
+        return { ...read, cursorLost: null };
+      } catch (error) {
+        const cursorLost = cursor === undefined ? null : cursorLostBy(error);
+        if (cursorLost === null) throw error;
+        return { events: [], nextCursor: null, cursorLost };
+      }
+    };
     const [page, types, retention] = await Promise.all([
-      invalid.length > 0
-        ? Promise.resolve({ events: [], nextCursor: null })
-        : readEventPage(
-            async (query) => (await admin.events.list({ path: { realmId }, query })).data,
-            eventQueryOf(category, filters),
-            cursor
-          ),
+      readPage(),
       eventTypesOf(admin, realmId, category),
       retentionOf(admin, realmId, category),
     ]);
@@ -496,8 +549,10 @@ export async function loadEvents(category: EventCategory): Promise<EventsView> {
       retention,
       selected,
       selectedMissing: eventId !== null && selected === null,
+      cursorLost: page.cursorLost,
     };
   } catch (error) {
+    if (isRedirect(error)) throw error;
     return failureOf(error, `the console could not read the ${category} events`);
   }
 }

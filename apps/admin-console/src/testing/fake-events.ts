@@ -332,8 +332,12 @@ export function createFakeEvents(options: FakeEventsOptions): FakeEvents {
   const cursorOf = (realmId: string, index: number) =>
     Buffer.from(JSON.stringify({ r: realmId, i: index }), 'utf8').toString('base64url');
 
-  /** The index a read starts after, or `undefined` for a cursor the realm did not hand out. */
-  function startOf(realmId: string, cursor: string | null): number | undefined {
+  /**
+   * The index a read starts after; `expired` for a cursor before events the
+   * retention deleted, which the fake writes with a negative index; or
+   * `undefined` for a cursor the realm did not hand out.
+   */
+  function startOf(realmId: string, cursor: string | null): number | 'expired' | undefined {
     const events = streamOf(realmId);
     if (cursor === null || cursor === 'earliest') return 0;
     if (cursor === 'latest') return events.length;
@@ -342,13 +346,11 @@ export function createFakeEvents(options: FakeEventsOptions): FakeEvents {
         r?: unknown;
         i?: unknown;
       };
-      return parsed.r === realmId &&
-        typeof parsed.i === 'number' &&
-        Number.isInteger(parsed.i) &&
-        parsed.i >= 0 &&
-        parsed.i <= events.length
-        ? parsed.i
-        : undefined;
+      if (parsed.r !== realmId || typeof parsed.i !== 'number' || !Number.isInteger(parsed.i)) {
+        return undefined;
+      }
+      if (parsed.i < 0) return 'expired';
+      return parsed.i <= events.length ? parsed.i : undefined;
     } catch {
       return undefined;
     }
@@ -399,6 +401,7 @@ export function createFakeEvents(options: FakeEventsOptions): FakeEvents {
     if (!(limit >= 1 && limit <= 200)) return validation();
     const start = startOf(realmId, query.get('cursor'));
     if (start === undefined) return invalidCursor();
+    if (start === 'expired') return problem(410, 'cursor_expired', 'Gone');
     const matches = matcher(query);
     if (matches === undefined) return validation();
     const events = streamOf(realmId);

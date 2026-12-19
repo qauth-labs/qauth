@@ -222,6 +222,9 @@ describe('the test locale', () => {
       field: 'F',
       // #702: the scope catalog screens.
       locale: 'L',
+      // #706: the event viewers.
+      days: 90,
+      number: 1,
     };
     // The text a reader sees, character references read as one character.
     const shownText = (translator: Translator, key: MessageKey) =>

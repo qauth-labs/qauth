@@ -23,7 +23,7 @@ import {
   POLICY_CHANGE_EVENT_ID,
   SECOND_ADMIN_PASSKEY_ID,
 } from './testing/fake-events';
-import { ADMIN_SUBJECT, TENANT_REALM_ID } from './testing/fake-operator-realm';
+import { ADMIN_SUBJECT, OPERATOR_REALM_ID, TENANT_REALM_ID } from './testing/fake-operator-realm';
 import { createSignedInApp } from './testing/signed-in';
 
 /**
@@ -145,6 +145,36 @@ describe('the user events page', () => {
     expect(eventReads()).toBeGreaterThan(before);
   });
 
+  it('says why it cannot read on from an old address, and leads back to the oldest events', async () => {
+    const { page } = await signedIn();
+    // A cursor before events the retention deleted: the admin API answers 410.
+    const expired = Buffer.from(JSON.stringify({ r: OPERATOR_REALM_ID, i: -1 })).toString(
+      'base64url'
+    );
+    const gone = await page(`/user-events?client=notes-app&cursor=${expired}`);
+    expect(gone).toContain(escaped(en.t('admin.events.empty.cursor-expired')));
+    expect(gone).toContain(escaped(en.t('admin.events.first-page')));
+    expect(gone).toContain('href="/user-events?client=notes-app"');
+    expect(gone).not.toContain(escaped(en.t('admin.administration.failed')));
+    // A cursor the realm never handed out: the admin API answers 400.
+    const strange = await page('/user-events?cursor=bm90LWEtY3Vyc29y');
+    expect(strange).toContain(escaped(en.t('admin.events.empty.cursor-invalid')));
+    expect(strange).toContain('href="/user-events"');
+  });
+
+  it('sends an admin whose session the admin API no longer takes to the signed-out page', async () => {
+    const { browser, realm } = await signedIn();
+    // The page's own reads: no event is read while a filter is marked, so the retention's 401 decides.
+    realm.failAdminApi('the token was revoked', {
+      route: 'GET event-retention',
+      status: 401,
+      code: 'invalid_token',
+    });
+    const response = await browser.fetch('/user-events?ip=zz');
+    expect(response.status).toBe(307);
+    expect(response.headers.get('location')).toBe('/signed-out');
+  });
+
   it('explains what QAuth records in a realm with no event yet', async () => {
     const { page } = await signedIn();
     const html = await page(`/user-events?realm=${TENANT_REALM_ID}`);
@@ -264,6 +294,32 @@ describe('what the event viewers load', () => {
     ).toEqual(['to']);
   });
 
+  it('refuses exactly the addresses, types and days the admin API refuses', () => {
+    const ipAccepted = (ip: string) =>
+      filtersOf('user', new URLSearchParams({ ip })).invalid.length === 0;
+    for (const ip of [
+      '203.0.113.7',
+      '2001:DB8::5',
+      '::1',
+      '::ffff:203.0.113.7',
+      '::ffff:cb00:7107',
+      '0:0:0:0:0:ffff:203.0.113.7',
+    ]) {
+      expect(ipAccepted(ip), ip).toBe(true);
+    }
+    for (const ip of ['10.0.0', '010.0.0.1', '1.2.3.4.5', '256.0.0.1', 'abc:', 'fe80::1%eth0']) {
+      expect(ipAccepted(ip), ip).toBe(false);
+    }
+    const typeAccepted = (type: string) =>
+      filtersOf('user', new URLSearchParams({ type })).invalid.length === 0;
+    expect(typeAccepted('urn:qauth:event:user.signed_in:v1-rc.0')).toBe(true);
+    expect(typeAccepted('urn:qauth:event:user.signed_in:v1-rc.01')).toBe(false);
+    expect(typeAccepted('urn:qauth:event:user.signed_in:v01')).toBe(false);
+    // The day after the last "to" day must still be a time the admin API reads.
+    expect(filtersOf('user', new URLSearchParams({ to: '9999-12-30' })).invalid).toEqual([]);
+    expect(filtersOf('user', new URLSearchParams({ to: '9999-12-31' })).invalid).toEqual(['to']);
+  });
+
   it('asks the admin API for the category, the filters, and a range of whole days in UTC', () => {
     expect(
       eventQueryOf('user', {
@@ -288,6 +344,18 @@ describe('what the event viewers load', () => {
       actor: 'an-admin',
       target: 'docs-app',
     });
+    // An id pasted in upper case reads as events record it; a client id keeps its case.
+    const id = 'E1000000-0000-4000-8000-00000000000A';
+    expect(eventQueryOf('user', { user: id, client: 'Notes-App' })).toEqual({
+      category: 'user',
+      subject: id.toLowerCase(),
+      client: 'Notes-App',
+    });
+    expect(eventQueryOf('admin', { actor: id, target: id })).toEqual({
+      category: 'admin',
+      actor: id.toLowerCase(),
+      target: id.toLowerCase(),
+    });
   });
 
   const event = (n: number): AdminSchemas.AdminEvent => ({ id: `event-${n}` });
@@ -297,11 +365,10 @@ describe('what the event viewers load', () => {
     const answers = [
       // A stretch the filters do not match: an empty answer before the page holds an event.
       { items: [], nextCursor: 'c1' },
-      { items: [event(1)], nextCursor: 'c2' },
-      { items: Array.from({ length: 20 }, (_, n) => event(n + 2)), nextCursor: 'c3' },
+      { items: Array.from({ length: 21 }, (_, n) => event(n + 1)), nextCursor: 'c2' },
       {
         items: Array.from({ length: EVENTS_PAGE_SIZE - 21 }, (_, n) => event(n + 22)),
-        nextCursor: 'c4',
+        nextCursor: 'c3',
       },
     ];
     const page = await readEventPage(
@@ -315,11 +382,11 @@ describe('what the event viewers load', () => {
     expect(asked).toEqual([
       { limit: EVENTS_PAGE_SIZE, cursor: undefined },
       { limit: EVENTS_PAGE_SIZE, cursor: 'c1' },
-      { limit: EVENTS_PAGE_SIZE - 1, cursor: 'c2' },
-      { limit: EVENTS_PAGE_SIZE - 21, cursor: 'c3' },
+      { limit: EVENTS_PAGE_SIZE - 21, cursor: 'c2' },
     ]);
+    expect(asked.length).toBeLessThanOrEqual(EVENT_READS_MAX);
     expect(page.events).toHaveLength(EVENTS_PAGE_SIZE);
-    expect(page.nextCursor).toBe('c4');
+    expect(page.nextCursor).toBe('c3');
   });
 
   it('stops at the first empty answer once the page holds an event: the next page reads on', async () => {

@@ -493,9 +493,13 @@ function EventTable({
         emptyText={
           data.invalid.length > 0
             ? t('admin.events.empty.invalid')
-            : data.nextCursor === null
-              ? t('admin.events.empty.later')
-              : t('admin.events.empty.read-on')
+            : data.cursorLost === 'expired'
+              ? t('admin.events.empty.cursor-expired')
+              : data.cursorLost === 'invalid'
+                ? t('admin.events.empty.cursor-invalid')
+                : data.nextCursor === null
+                  ? t('admin.events.empty.later')
+                  : t('admin.events.empty.read-on')
         }
         pages={{
           next:
