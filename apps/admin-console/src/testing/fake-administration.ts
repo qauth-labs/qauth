@@ -11,7 +11,9 @@
  * (`realms.brand.logos.*`, #695: `fake-brand-logos.ts`), the operation an
  * approval request of the approvals screen is for, a realm's accounts
  * (`users.*`, #681: `fake-users.ts`), and its roles and groups (`roles.*`,
- * `users.roles.*` and `groups.*`, #683: `fake-roles-groups.ts`). It holds a few accounts,
+ * `users.roles.*` and `groups.*`, #683: `fake-roles-groups.ts`), and its scope catalog
+ * with the clients its picker lists (`scopes.*` and `clients.list`, #702: `fake-scopes.ts`). It
+ * holds a few accounts,
  * roles and service accounts per realm, with fixed dates, so a screen reads
  * the same on every run.
  *
@@ -25,6 +27,7 @@
 import { createFakeBrandLogos } from './fake-brand-logos.ts';
 import { createFakeRealmPolicies } from './fake-realm-policies.ts';
 import { createFakeRolesGroups, rolesGroupsTitleOf } from './fake-roles-groups.ts';
+import { createFakeScopes, scopesTitleOf } from './fake-scopes.ts';
 import {
   createFakeUsers,
   type FakeInvitationMail,
@@ -270,6 +273,7 @@ const FIELD_LABELS: Readonly<Record<string, string>> = {
   grantId: 'Role grant',
   roleId: 'Role',
   groupId: 'Group',
+  scopeId: 'Scope',
   serviceAccountId: 'Service account',
 };
 
@@ -492,6 +496,8 @@ export function createFakeAdministration(options: FakeAdministrationOptions): Fa
     requireAction: (realmId, userId, action, requestedBy) =>
       users.requireAction(realmId, userId, action, requestedBy),
   });
+  // Every realm's scope catalog, and its clients the client picker lists (#702).
+  const scopes = createFakeScopes({ operatorRealmId, tenantRealmId });
   const users: FakeUsers = createFakeUsers({
     operatorRealmId,
     tenantRealmId,
@@ -956,8 +962,10 @@ export function createFakeAdministration(options: FakeAdministrationOptions): Fa
     // A realm's brand logos (#695): writes, which run at once.
     const logo = brandLogos.route(method, rest, realmId, body, headers);
     if (logo !== undefined) return read(logo.operation, logo.run);
-    // A realm's roles and groups (#683), then its accounts (#681).
+    // A realm's scope catalog and its clients (#702), its roles and groups (#683), then its
+    // accounts (#681).
     return (
+      scopes.route(method, rest, realmId, body, headers, query ?? new URLSearchParams()) ??
       rolesGroups.route(method, rest, realmId, body, headers, query) ??
       users.route(method, rest, realmId, body, headers, query)
     );
@@ -1013,7 +1021,9 @@ export function createFakeAdministration(options: FakeAdministrationOptions): Fa
     userAccounts: (realmId) => users.accounts(realmId),
     invitationMails: () => users.mails(),
     titleOf: (operation) =>
-      Object.hasOwn(TITLES, operation) ? TITLES[operation] : rolesGroupsTitleOf(operation),
+      Object.hasOwn(TITLES, operation)
+        ? TITLES[operation]
+        : (rolesGroupsTitleOf(operation) ?? scopesTitleOf(operation)),
     approvalsRequired,
     approverOf,
     fieldsOf: (operation, params) =>
