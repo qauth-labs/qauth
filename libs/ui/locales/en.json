@@ -2039,6 +2039,382 @@
     "message": "Scopes",
     "description": "A section of the admin console's navigation: the realm's scope catalog, the consent text of each scope and the clients it is open to (#702)."
   },
+  "admin.nav.user-events": {
+    "message": "User events",
+    "description": "A section of the admin console's navigation: what the realm's people did, such as their sign-ins (#706)."
+  },
+  "admin.nav.admin-events": {
+    "message": "Admin events",
+    "description": "A section of the admin console's navigation: every change an admin made in the realm (#706)."
+  },
+  "admin.events.user.title": {
+    "message": "User events",
+    "description": "The title of the user events page, in the browser's tab."
+  },
+  "admin.events.user.heading": {
+    "message": "User events",
+    "description": "The heading of the user events page."
+  },
+  "admin.events.user.body": {
+    "message": "What the people of {realm} did, oldest first: their sign-ins and refused sign-ins, sign-outs, the tokens their apps got, their consents and the changes they made to their own account. Narrow the list by user, client, IP address, type and days, and open an event to see all it recorded.",
+    "description": "The explanation under the heading of the user events page. {realm} is the realm's name."
+  },
+  "admin.events.admin.title": {
+    "message": "Admin events",
+    "description": "The title of the admin events page, in the browser's tab."
+  },
+  "admin.events.admin.heading": {
+    "message": "Admin events",
+    "description": "The heading of the admin events page."
+  },
+  "admin.events.admin.body": {
+    "message": "Every change an admin made in {realm}, oldest first: who made it, what it changed, field by field with every secret masked, and who approved it. Narrow the list by the admin, the target, the type and days, and open an event to see the change. No one can change or delete an admin event.",
+    "description": "The explanation under the heading of the admin events page. {realm} is the realm's name."
+  },
+  "admin.events.refused": {
+    "message": "Your admin role does not let you read this realm's events.",
+    "description": "Shown when the admin API refuses to show the realm's events to the signed-in admin."
+  },
+  "admin.events.retention.user": {
+    "message": "This realm keeps its user events for {days, plural, one {# day} other {# days}}.",
+    "description": "How long the realm keeps its user events before they are deleted. {days} is a number of days."
+  },
+  "admin.events.retention.admin": {
+    "message": "This realm keeps its admin events for {days, plural, one {# day} other {# days}}.",
+    "description": "How long the realm keeps its admin events before the oldest are deleted. {days} is a number of days."
+  },
+  "admin.events.retention.oldest": {
+    "message": "The oldest it holds is from {time} (UTC).",
+    "description": "Follows the retention sentence: when the oldest event the realm still holds happened. {time} is a date and time in UTC."
+  },
+  "admin.events.retention.none": {
+    "message": "It holds none yet.",
+    "description": "Follows the retention sentence when the realm holds no event of this kind."
+  },
+  "admin.events.empty.user.heading": {
+    "message": "No user event yet",
+    "description": "The heading shown when the realm has recorded no user event."
+  },
+  "admin.events.empty.user.body": {
+    "message": "QAuth records a user event each time someone signs in or is refused, signs out, gets tokens for an app, consents to an app or revokes a consent, or changes their own account. Each event keeps who it was about, the app, the IP address and the time. Events show here as people use the realm.",
+    "description": "Explains what a user event is, on a realm that has none yet."
+  },
+  "admin.events.empty.admin.heading": {
+    "message": "No admin event yet",
+    "description": "The heading shown when the realm has recorded no admin event."
+  },
+  "admin.events.empty.admin.body": {
+    "message": "QAuth records an admin event for every change an admin makes in the realm, through this console or the admin API: who made it, what it changed, the change field by field with every secret masked, and the approvals it ran on. No setting turns it off, and no one can change or delete one: only the retention deletes the oldest.",
+    "description": "Explains what an admin event is, on a realm that has none yet."
+  },
+  "admin.events.empty.guide": {
+    "message": "Every event type QAuth records",
+    "description": "A link to the documentation's list of event types."
+  },
+  "admin.events.empty.filtered": {
+    "message": "No event on this page matches the filters.",
+    "description": "Shown in the events table when the filters match no event on the page."
+  },
+  "admin.events.empty.later": {
+    "message": "No newer event yet.",
+    "description": "Shown in the events table on a page past the newest event."
+  },
+  "admin.events.empty.invalid": {
+    "message": "Correct the marked filters to see events.",
+    "description": "Shown in the events table while a filter holds a value the admin API does not take."
+  },
+  "admin.events.filters": {
+    "message": "Filter the events",
+    "description": "The name of the events page's filter form, for a screen reader."
+  },
+  "admin.events.filter.user": {
+    "message": "User account id",
+    "description": "The label of the filter by the account an event is about."
+  },
+  "admin.events.filter.client": {
+    "message": "Client ID",
+    "description": "The label of the filter by the client an event's request came through."
+  },
+  "admin.events.filter.ip": {
+    "message": "IP address",
+    "description": "The label of the filter by the IP address an event's request came from."
+  },
+  "admin.events.filter.actor": {
+    "message": "Admin account id",
+    "description": "The label of the filter by the admin, service account or operator who made a change."
+  },
+  "admin.events.filter.target": {
+    "message": "Target",
+    "description": "The label of the filter by what a change changed, such as a client ID or an account id."
+  },
+  "admin.events.filter.type": {
+    "message": "Event type",
+    "description": "The label of the filter by event type."
+  },
+  "admin.events.filter.any-type": {
+    "message": "Any type",
+    "description": "The choice of the event type filter that keeps every type."
+  },
+  "admin.events.filter.from": {
+    "message": "From day",
+    "description": "The label of the filter by the first day of a range of days."
+  },
+  "admin.events.filter.to": {
+    "message": "To day",
+    "description": "The label of the filter by the last day of a range of days."
+  },
+  "admin.events.filter.days-help": {
+    "message": "Days as YYYY-MM-DD, in UTC. Both days are included.",
+    "description": "Help under the day filters."
+  },
+  "admin.events.filter.submit": {
+    "message": "Show events",
+    "description": "The button that applies the filters."
+  },
+  "admin.events.filter.clear": {
+    "message": "Clear the filters",
+    "description": "A link to the events page without filters."
+  },
+  "admin.events.invalid.notice": {
+    "message": "Some filters hold a value the admin API does not take. Correct them to see events.",
+    "description": "Shown above the filters while one holds a value the admin API refuses."
+  },
+  "admin.events.invalid.ip": {
+    "message": "Type an IPv4 or IPv6 address, such as 203.0.113.7.",
+    "description": "Under the IP address filter, when what was typed is not an address."
+  },
+  "admin.events.invalid.type": {
+    "message": "Pick a type from the list.",
+    "description": "Under the event type filter, when it holds no event type."
+  },
+  "admin.events.invalid.day": {
+    "message": "Type a day as YYYY-MM-DD.",
+    "description": "Under a day filter, when what was typed is not a day."
+  },
+  "admin.events.invalid.to": {
+    "message": "Type a day as YYYY-MM-DD, on or after the first day.",
+    "description": "Under the last-day filter, when it is not a day or comes before the first day."
+  },
+  "admin.events.invalid.text": {
+    "message": "Type at most 255 characters, with no control character.",
+    "description": "Under a text filter, when what was typed is too long."
+  },
+  "admin.events.table.user": {
+    "message": "User events, oldest first",
+    "description": "The caption of the user events table."
+  },
+  "admin.events.table.admin": {
+    "message": "Admin events, oldest first",
+    "description": "The caption of the admin events table."
+  },
+  "admin.events.column.time": {
+    "message": "Time (UTC)",
+    "description": "The heading of the events table's column of times."
+  },
+  "admin.events.column.event": {
+    "message": "Event",
+    "description": "The heading of the events table's column of event titles and types."
+  },
+  "admin.events.column.user": {
+    "message": "User",
+    "description": "The heading of the user events table's column of accounts."
+  },
+  "admin.events.column.client": {
+    "message": "Client",
+    "description": "The heading of the user events table's column of clients."
+  },
+  "admin.events.column.ip": {
+    "message": "IP address",
+    "description": "The heading of the user events table's column of IP addresses."
+  },
+  "admin.events.column.admin": {
+    "message": "Made by",
+    "description": "The heading of the admin events table's column of who made each change."
+  },
+  "admin.events.column.target": {
+    "message": "Target",
+    "description": "The heading of the admin events table's column of what each change changed."
+  },
+  "admin.events.column.operation": {
+    "message": "Operation",
+    "description": "The heading of the admin events table's column of admin API operations."
+  },
+  "admin.events.not-recorded": {
+    "message": "Not recorded",
+    "description": "Shown where an event recorded no value, such as no IP address."
+  },
+  "admin.events.first-page": {
+    "message": "Back to the oldest events",
+    "description": "A link to the first page of the events, with the same filters."
+  },
+  "admin.events.party.user": {
+    "message": "Account",
+    "description": "The kind of an actor or a target: an account."
+  },
+  "admin.events.party.client": {
+    "message": "Client",
+    "description": "The kind of an actor or a target: a client, such as a service account's."
+  },
+  "admin.events.party.operator": {
+    "message": "Operator on the server",
+    "description": "The kind of an actor: an operator who ran a command on the server."
+  },
+  "admin.events.party.system": {
+    "message": "QAuth",
+    "description": "The kind of an actor: QAuth itself."
+  },
+  "admin.events.party.realm": {
+    "message": "Realm",
+    "description": "The kind of a target: the realm."
+  },
+  "admin.events.detail.heading": {
+    "message": "Event",
+    "description": "The heading of the detail drawer when the event it names is not on the page."
+  },
+  "admin.events.detail.close": {
+    "message": "Close the details",
+    "description": "A link that closes the event's detail drawer."
+  },
+  "admin.events.detail.missing": {
+    "message": "That event is not on this page. Open it from the page that lists it.",
+    "description": "Shown in the detail drawer when the event it names is not on the page."
+  },
+  "admin.events.detail.data": {
+    "message": "All the event recorded",
+    "description": "The disclosure that shows the event's data as JSON."
+  },
+  "admin.events.field.type": {
+    "message": "Type",
+    "description": "A label in the detail drawer, before the event's raw type."
+  },
+  "admin.events.field.about": {
+    "message": "When QAuth records it",
+    "description": "A label in the detail drawer, before the event type's description."
+  },
+  "admin.events.field.severity": {
+    "message": "Severity",
+    "description": "A label in the detail drawer, before the event type's severity."
+  },
+  "admin.events.field.time": {
+    "message": "Time",
+    "description": "A label in the detail drawer, before when the event happened."
+  },
+  "admin.events.field.id": {
+    "message": "Event id",
+    "description": "A label in the detail drawer, before the event's id."
+  },
+  "admin.events.field.actor": {
+    "message": "Actor",
+    "description": "A label in the detail drawer, before who caused the event."
+  },
+  "admin.events.field.operation": {
+    "message": "Operation",
+    "description": "A label in the detail drawer, before the admin API operation of a change."
+  },
+  "admin.events.field.target": {
+    "message": "Target",
+    "description": "A label in the detail drawer, before what a change changed."
+  },
+  "admin.events.field.user": {
+    "message": "User",
+    "description": "A label in the detail drawer, before the account a user event is about."
+  },
+  "admin.events.field.client": {
+    "message": "Client",
+    "description": "A label in the detail drawer, before the client the request came through."
+  },
+  "admin.events.field.ip": {
+    "message": "IP address",
+    "description": "A label in the detail drawer, before the IP address the request came from."
+  },
+  "admin.events.field.user-agent": {
+    "message": "Browser or app",
+    "description": "A label in the detail drawer, before the request's user agent."
+  },
+  "admin.events.field.trace": {
+    "message": "Trace id",
+    "description": "A label in the detail drawer, before the request's trace id."
+  },
+  "admin.events.severity.info": {
+    "message": "Information",
+    "description": "An event type's severity: normal operation."
+  },
+  "admin.events.severity.warning": {
+    "message": "Warning",
+    "description": "An event type's severity: a refusal or a failure someone may need to look at."
+  },
+  "admin.events.severity.critical": {
+    "message": "Critical",
+    "description": "An event type's severity: a security incident, or an emergency action an operator took."
+  },
+  "admin.events.diff.heading": {
+    "message": "What changed",
+    "description": "The caption of the table of a change's fields."
+  },
+  "admin.events.diff.field": {
+    "message": "Field",
+    "description": "The heading of the diff table's column of changed fields."
+  },
+  "admin.events.diff.before": {
+    "message": "Before",
+    "description": "The heading of the diff table's column of values before the change."
+  },
+  "admin.events.diff.after": {
+    "message": "After",
+    "description": "The heading of the diff table's column of values after the change."
+  },
+  "admin.events.diff.absent": {
+    "message": "Not set",
+    "description": "Shown in the diff table where the field did not exist before or no longer exists after."
+  },
+  "admin.events.diff.masked": {
+    "message": "(secret, masked)",
+    "description": "Shown after a masked secret value in the diff table."
+  },
+  "admin.events.diff.empty": {
+    "message": "The change recorded no field.",
+    "description": "Shown in the diff table when the change listed no field."
+  },
+  "admin.events.diff.note": {
+    "message": "A secret's value is never shown: it reads ***.",
+    "description": "A note under the diff table."
+  },
+  "admin.events.approvals.heading": {
+    "message": "Approvals",
+    "description": "The heading of a change's approvals in the detail drawer."
+  },
+  "admin.events.approvals.requester": {
+    "message": "Requested by",
+    "description": "A label before the admin who made the change."
+  },
+  "admin.events.approvals.none": {
+    "message": "The change needed no approval.",
+    "description": "Shown when a change ran on no approval."
+  },
+  "admin.events.approvals.own": {
+    "message": "Approval {number}: the requester's own step-up",
+    "description": "The heading of an approval the requester gave with their own passkey. {number} is its position."
+  },
+  "admin.events.approvals.approval": {
+    "message": "Approval {number}",
+    "description": "The heading of an approval. {number} is its position."
+  },
+  "admin.events.approvals.approver": {
+    "message": "Approver account",
+    "description": "A label before the account of the admin who approved."
+  },
+  "admin.events.approvals.credential": {
+    "message": "Passkey credential",
+    "description": "A label before the id of the passkey the approval was given with."
+  },
+  "admin.events.approvals.created-by": {
+    "message": "Account created by",
+    "description": "A label before who created the approver's account."
+  },
+  "admin.events.approvals.approved-at": {
+    "message": "Approved at",
+    "description": "A label before when the approval was given."
+  },
   "admin.overview.realm-name": {
     "message": "Realm",
     "description": "A label on the start page, before the name of the realm the pages act on."

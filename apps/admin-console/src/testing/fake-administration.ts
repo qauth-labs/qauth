@@ -12,8 +12,9 @@
  * approval request of the approvals screen is for, a realm's accounts
  * (`users.*`, #681: `fake-users.ts`), and its roles and groups (`roles.*`,
  * `users.roles.*` and `groups.*`, #683: `fake-roles-groups.ts`), and its scope catalog
- * with the clients its picker lists (`scopes.*` and `clients.list`, #702: `fake-scopes.ts`). It
- * holds a few accounts,
+ * with the clients its picker lists (`scopes.*` and `clients.list`, #702: `fake-scopes.ts`), and
+ * its events, their types and its retention (`events.list`, `eventTypes.list` and
+ * `eventRetention.get`, #706: `fake-events.ts`). It holds a few accounts,
  * roles and service accounts per realm, with fixed dates, so a screen reads
  * the same on every run.
  *
@@ -25,6 +26,7 @@
  */
 
 import { createFakeBrandLogos } from './fake-brand-logos.ts';
+import { createFakeEvents } from './fake-events.ts';
 import { createFakeRealmPolicies } from './fake-realm-policies.ts';
 import { createFakeRolesGroups, rolesGroupsTitleOf } from './fake-roles-groups.ts';
 import { createFakeScopes, scopesTitleOf } from './fake-scopes.ts';
@@ -153,6 +155,9 @@ export interface FakeAdministrationOptions {
   /** The realm's issuer, which an enrolment link is under. */
   readonly issuer: string;
 }
+
+/** The operator realm's second security admin, who approves once a week has passed. */
+const SECOND_ADMIN_ACCOUNT = '6c7d8e9f-0a1b-4c2d-8e3f-4a5b6c7d8e9f';
 
 /** The built-in roles, and whether each lets its holder approve (`approvals.approve`). */
 export const BUILT_IN_ROLES: Readonly<Record<string, boolean>> = {
@@ -300,7 +305,7 @@ export function createFakeAdministration(options: FakeAdministrationOptions): Fa
       approvesFrom: '2026-11-08T00:00:00.000Z',
     },
     {
-      id: '6c7d8e9f-0a1b-4c2d-8e3f-4a5b6c7d8e9f',
+      id: SECOND_ADMIN_ACCOUNT,
       realmId: operatorRealmId,
       kind: 'person',
       enabled: true,
@@ -498,6 +503,12 @@ export function createFakeAdministration(options: FakeAdministrationOptions): Fa
   });
   // Every realm's scope catalog, and its clients the client picker lists (#702).
   const scopes = createFakeScopes({ operatorRealmId, tenantRealmId });
+  // Every realm's events, read only (#706): the second approver is the second security admin.
+  const events = createFakeEvents({
+    operatorRealmId,
+    adminSubject,
+    secondAdminSubject: SECOND_ADMIN_ACCOUNT,
+  });
   const users: FakeUsers = createFakeUsers({
     operatorRealmId,
     tenantRealmId,
@@ -962,9 +973,10 @@ export function createFakeAdministration(options: FakeAdministrationOptions): Fa
     // A realm's brand logos (#695): writes, which run at once.
     const logo = brandLogos.route(method, rest, realmId, body, headers);
     if (logo !== undefined) return read(logo.operation, logo.run);
-    // A realm's scope catalog and its clients (#702), its roles and groups (#683), then its
-    // accounts (#681).
+    // A realm's events (#706), its scope catalog and its clients (#702), its roles and groups
+    // (#683), then its accounts (#681).
     return (
+      events.route(method, rest, realmId, query ?? new URLSearchParams()) ??
       scopes.route(method, rest, realmId, body, headers, query ?? new URLSearchParams()) ??
       rolesGroups.route(method, rest, realmId, body, headers, query) ??
       users.route(method, rest, realmId, body, headers, query)
