@@ -278,8 +278,10 @@ function Step({
   children: ReactNode;
 }) {
   const id = useId();
+  // Contained inline: a snippet's longest line scrolls inside the step, and never sets the width
+  // of what holds it (a grid's auto column, a dialog), so the page keeps a phone's width.
   return (
-    <section aria-labelledby={id} className="flex flex-col gap-6">
+    <section aria-labelledby={id} className="flex flex-col gap-6 [contain:inline-size]">
       <Heading level={2} id={id} ref={headingRef} tabIndex={-1} className="text-2xl">
         {title}
       </Heading>

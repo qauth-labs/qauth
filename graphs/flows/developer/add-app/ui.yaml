@@ -195,14 +195,14 @@ nodes:
     role: heading
     text: { key: AddApp.type.heading }
     in: [choosingType, typeMissing]
-    source: libs/ui/src/client-wizard/add-app-wizard.tsx:321
+    source: libs/ui/src/client-wizard/add-app-wizard.tsx:323
   typeGroup:
     type: list
     component: List
     role: group
     name: { key: AddApp.type.legend }
     in: [choosingType, typeMissing]
-    source: libs/ui/src/client-wizard/add-app-wizard.tsx:323
+    source: libs/ui/src/client-wizard/add-app-wizard.tsx:325
   typeMissingAlert:
     type: alert
     component: Alert
@@ -210,7 +210,7 @@ nodes:
     text: { key: AddApp.type.missing }
     tone: danger
     in: [typeMissing]
-    source: libs/ui/src/client-wizard/add-app-wizard.tsx:330
+    source: libs/ui/src/client-wizard/add-app-wizard.tsx:332
   answerWeb:
     type: field
     component: Radio
@@ -220,13 +220,13 @@ nodes:
     checked: "answer == 'web'"
     emits: PICK_WEB
     in: [choosingType, typeMissing]
-    source: libs/ui/src/client-wizard/add-app-wizard.tsx:337
+    source: libs/ui/src/client-wizard/add-app-wizard.tsx:339
   answerWebDescription:
     type: text
     component: Text
     text: { key: AddApp.type.web.description }
     in: [choosingType, typeMissing]
-    source: libs/ui/src/client-wizard/add-app-wizard.tsx:346
+    source: libs/ui/src/client-wizard/add-app-wizard.tsx:348
   answerSpa:
     type: field
     component: Radio
@@ -236,13 +236,13 @@ nodes:
     checked: "answer == 'spa'"
     emits: PICK_SPA
     in: [choosingType, typeMissing]
-    source: libs/ui/src/client-wizard/add-app-wizard.tsx:337
+    source: libs/ui/src/client-wizard/add-app-wizard.tsx:339
   answerSpaDescription:
     type: text
     component: Text
     text: { key: AddApp.type.spa.description }
     in: [choosingType, typeMissing]
-    source: libs/ui/src/client-wizard/add-app-wizard.tsx:346
+    source: libs/ui/src/client-wizard/add-app-wizard.tsx:348
   answerNative:
     type: field
     component: Radio
@@ -252,13 +252,13 @@ nodes:
     checked: "answer == 'native'"
     emits: PICK_NATIVE
     in: [choosingType, typeMissing]
-    source: libs/ui/src/client-wizard/add-app-wizard.tsx:337
+    source: libs/ui/src/client-wizard/add-app-wizard.tsx:339
   answerNativeDescription:
     type: text
     component: Text
     text: { key: AddApp.type.native.description }
     in: [choosingType, typeMissing]
-    source: libs/ui/src/client-wizard/add-app-wizard.tsx:346
+    source: libs/ui/src/client-wizard/add-app-wizard.tsx:348
   answerMcpServer:
     type: field
     component: Radio
@@ -268,13 +268,13 @@ nodes:
     checked: "answer == 'mcpServer'"
     emits: PICK_MCP_SERVER
     in: [choosingType, typeMissing]
-    source: libs/ui/src/client-wizard/add-app-wizard.tsx:337
+    source: libs/ui/src/client-wizard/add-app-wizard.tsx:339
   answerMcpServerDescription:
     type: text
     component: Text
     text: { key: AddApp.type.mcpServer.description }
     in: [choosingType, typeMissing]
-    source: libs/ui/src/client-wizard/add-app-wizard.tsx:346
+    source: libs/ui/src/client-wizard/add-app-wizard.tsx:348
   answerAgent:
     type: field
     component: Radio
@@ -284,13 +284,13 @@ nodes:
     checked: "answer == 'agent'"
     emits: PICK_AGENT
     in: [choosingType, typeMissing]
-    source: libs/ui/src/client-wizard/add-app-wizard.tsx:337
+    source: libs/ui/src/client-wizard/add-app-wizard.tsx:339
   answerAgentDescription:
     type: text
     component: Text
     text: { key: AddApp.type.agent.description }
     in: [choosingType, typeMissing]
-    source: libs/ui/src/client-wizard/add-app-wizard.tsx:346
+    source: libs/ui/src/client-wizard/add-app-wizard.tsx:348
   answerMachine:
     type: field
     component: Radio
@@ -300,19 +300,19 @@ nodes:
     checked: "answer == 'machine'"
     emits: PICK_MACHINE
     in: [choosingType, typeMissing]
-    source: libs/ui/src/client-wizard/add-app-wizard.tsx:337
+    source: libs/ui/src/client-wizard/add-app-wizard.tsx:339
   answerMachineDescription:
     type: text
     component: Text
     text: { key: AddApp.type.machine.description }
     in: [choosingType, typeMissing]
-    source: libs/ui/src/client-wizard/add-app-wizard.tsx:346
+    source: libs/ui/src/client-wizard/add-app-wizard.tsx:348
   advancedIntro:
     type: text
     component: Text
     text: { key: AddApp.type.advancedIntro }
     in: [choosingType, typeMissing]
-    source: libs/ui/src/client-wizard/add-app-wizard.tsx:354
+    source: libs/ui/src/client-wizard/add-app-wizard.tsx:356
   advancedLink:
     type: action
     component: LinkButton
@@ -321,7 +321,7 @@ nodes:
     text: { key: AddApp.type.advanced }
     emits: USE_FULL_FORM
     in: [choosingType, typeMissing]
-    source: libs/ui/src/client-wizard/add-app-wizard.tsx:355
+    source: libs/ui/src/client-wizard/add-app-wizard.tsx:357
   cancelLink:
     type: action
     component: LinkButton
@@ -331,7 +331,7 @@ nodes:
     text: { key: AddApp.cancel }
     emits: CANCEL
     in: [choosingType, typeMissing]
-    source: libs/ui/src/client-wizard/add-app-wizard.tsx:358
+    source: libs/ui/src/client-wizard/add-app-wizard.tsx:360
   continueTypeButton:
     type: action
     component: Button
@@ -341,7 +341,7 @@ nodes:
     text: { key: AddApp.continue }
     emits: CONTINUE
     in: [choosingType, typeMissing]
-    source: libs/ui/src/client-wizard/add-app-wizard.tsx:361
+    source: libs/ui/src/client-wizard/add-app-wizard.tsx:363
 
   # The MCP server's answer: a resource server, not a client.
   resourceHeading:
@@ -350,20 +350,20 @@ nodes:
     role: heading
     text: { key: AddApp.resourceServer.heading }
     in: [resourceServer]
-    source: libs/ui/src/client-wizard/add-app-wizard.tsx:967
+    source: libs/ui/src/client-wizard/add-app-wizard.tsx:969
   resourceExplanation:
     type: text
     component: Text
     text: { key: AddApp.resourceServer.explanation }
     in: [resourceServer]
-    source: libs/ui/src/client-wizard/add-app-wizard.tsx:968
+    source: libs/ui/src/client-wizard/add-app-wizard.tsx:970
   # The portal gives the wizard no link to a resource server registration yet, so it says so.
   resourceNotYet:
     type: text
     component: Text
     text: { key: AddApp.resourceServer.notYet }
     in: [resourceServer]
-    source: libs/ui/src/client-wizard/add-app-wizard.tsx:971
+    source: libs/ui/src/client-wizard/add-app-wizard.tsx:973
   quickstartLink:
     type: action
     component: LinkButton
@@ -372,7 +372,7 @@ nodes:
     text: { key: AddApp.resourceServer.quickstart }
     emits: NAVIGATE
     in: [resourceServer]
-    source: libs/ui/src/client-wizard/add-app-wizard.tsx:972
+    source: libs/ui/src/client-wizard/add-app-wizard.tsx:974
   resourceBackButton:
     type: action
     component: Button
@@ -382,7 +382,7 @@ nodes:
     text: { key: AddApp.back }
     emits: BACK
     in: [resourceServer]
-    source: libs/ui/src/client-wizard/add-app-wizard.tsx:979
+    source: libs/ui/src/client-wizard/add-app-wizard.tsx:981
 
   # Step 2: the details, with the answer's defaults.
   detailsHeading:
@@ -391,13 +391,13 @@ nodes:
     role: heading
     text: { key: AddApp.details.heading }
     in: [askingDetails, detailsRefused]
-    source: libs/ui/src/client-wizard/add-app-wizard.tsx:451
+    source: libs/ui/src/client-wizard/add-app-wizard.tsx:453
   chosenLine:
     type: text
     component: Text
     text: { key: AddApp.details.chosen, params: { type: type } }
     in: [askingDetails, detailsRefused]
-    source: libs/ui/src/client-wizard/add-app-wizard.tsx:452
+    source: libs/ui/src/client-wizard/add-app-wizard.tsx:454
   bffNote:
     type: status
     component: Status
@@ -407,7 +407,7 @@ nodes:
     tone: info
     when: isSpa
     in: [askingDetails, detailsRefused]
-    source: libs/ui/src/client-wizard/add-app-wizard.tsx:454
+    source: libs/ui/src/client-wizard/add-app-wizard.tsx:456
   bffSwitch:
     type: action
     component: Button
@@ -418,7 +418,7 @@ nodes:
     emits: CHOOSE_BACKEND
     when: isSpa
     in: [askingDetails, detailsRefused]
-    source: libs/ui/src/client-wizard/add-app-wizard.tsx:458
+    source: libs/ui/src/client-wizard/add-app-wizard.tsx:460
   nameField:
     type: field
     component: TextField
@@ -427,7 +427,7 @@ nodes:
     text: { key: AddApp.details.name }
     value: { literal: '' }
     in: [askingDetails, detailsRefused]
-    source: libs/ui/src/client-wizard/add-app-wizard.tsx:477
+    source: libs/ui/src/client-wizard/add-app-wizard.tsx:479
   descriptionField:
     type: field
     component: TextField
@@ -436,27 +436,27 @@ nodes:
     text: { key: AddApp.details.description }
     value: { literal: '' }
     in: [askingDetails, detailsRefused]
-    source: libs/ui/src/client-wizard/add-app-wizard.tsx:495
+    source: libs/ui/src/client-wizard/add-app-wizard.tsx:497
   descriptionHelp:
     type: text
     component: Text
     text: { key: AddApp.details.descriptionHelp }
     in: [askingDetails, detailsRefused]
-    source: libs/ui/src/client-wizard/add-app-wizard.tsx:491
+    source: libs/ui/src/client-wizard/add-app-wizard.tsx:493
   # The portal makes every client in production and offers no other environment, so the step says it.
   environmentLine:
     type: text
     component: Text
     text: { key: AddApp.details.environmentFixed, params: { environment: environment } }
     in: [askingDetails, detailsRefused]
-    source: libs/ui/src/client-wizard/add-app-wizard.tsx:531
+    source: libs/ui/src/client-wizard/add-app-wizard.tsx:533
   noRedirectLine:
     type: text
     component: Text
     text: { key: AddApp.details.noRedirect }
     when: isMachine
     in: [askingDetails, detailsRefused]
-    source: libs/ui/src/client-wizard/add-app-wizard.tsx:539
+    source: libs/ui/src/client-wizard/add-app-wizard.tsx:541
   redirectField:
     type: field
     component: TextField
@@ -466,21 +466,21 @@ nodes:
     value: { literal: '' }
     when: signsUsersIn
     in: [askingDetails, detailsRefused]
-    source: libs/ui/src/client-wizard/add-app-wizard.tsx:548
+    source: libs/ui/src/client-wizard/add-app-wizard.tsx:550
   redirectHelpWeb:
     type: text
     component: Text
     text: { key: AddApp.details.redirectHelpWeb }
     when: webRedirect
     in: [askingDetails, detailsRefused]
-    source: libs/ui/src/client-wizard/add-app-wizard.tsx:544
+    source: libs/ui/src/client-wizard/add-app-wizard.tsx:546
   redirectHelpNative:
     type: text
     component: Text
     text: { key: AddApp.details.redirectHelpNative }
     when: isNative
     in: [askingDetails, detailsRefused]
-    source: libs/ui/src/client-wizard/add-app-wizard.tsx:544
+    source: libs/ui/src/client-wizard/add-app-wizard.tsx:546
   scopesField:
     type: field
     component: TextField
@@ -489,21 +489,21 @@ nodes:
     text: { key: AddApp.details.scopes }
     value: { literal: '' }
     in: [askingDetails, detailsRefused]
-    source: libs/ui/src/client-wizard/add-app-wizard.tsx:575
+    source: libs/ui/src/client-wizard/add-app-wizard.tsx:577
   scopesHelp:
     type: text
     component: Text
     text: { key: AddApp.details.scopesHelp }
     when: signsUsersIn
     in: [askingDetails, detailsRefused]
-    source: libs/ui/src/client-wizard/add-app-wizard.tsx:570
+    source: libs/ui/src/client-wizard/add-app-wizard.tsx:572
   scopesHelpMachine:
     type: text
     component: Text
     text: { key: AddApp.details.scopesHelpMachine }
     when: isMachine
     in: [askingDetails, detailsRefused]
-    source: libs/ui/src/client-wizard/add-app-wizard.tsx:569
+    source: libs/ui/src/client-wizard/add-app-wizard.tsx:571
   methodGroup:
     type: list
     component: List
@@ -511,7 +511,7 @@ nodes:
     name: { key: AddApp.details.method }
     when: choosesMethod
     in: [askingDetails, detailsRefused]
-    source: libs/ui/src/client-wizard/add-app-wizard.tsx:589
+    source: libs/ui/src/client-wizard/add-app-wizard.tsx:591
   methodBasic:
     type: field
     component: Radio
@@ -522,7 +522,7 @@ nodes:
     emits: METHOD_BASIC
     when: choosesMethod
     in: [askingDetails, detailsRefused]
-    source: libs/ui/src/client-wizard/add-app-wizard.tsx:595
+    source: libs/ui/src/client-wizard/add-app-wizard.tsx:597
   methodPost:
     type: field
     component: Radio
@@ -533,7 +533,7 @@ nodes:
     emits: METHOD_POST
     when: choosesMethod
     in: [askingDetails, detailsRefused]
-    source: libs/ui/src/client-wizard/add-app-wizard.tsx:595
+    source: libs/ui/src/client-wizard/add-app-wizard.tsx:597
   methodKey:
     type: field
     component: Radio
@@ -544,21 +544,21 @@ nodes:
     emits: METHOD_KEY
     when: choosesMethod
     in: [askingDetails, detailsRefused]
-    source: libs/ui/src/client-wizard/add-app-wizard.tsx:595
+    source: libs/ui/src/client-wizard/add-app-wizard.tsx:597
   methodKeyOnly:
     type: text
     component: Text
     text: { key: AddApp.details.methodKeyOnly }
     when: answer == 'agent'
     in: [askingDetails, detailsRefused]
-    source: libs/ui/src/client-wizard/add-app-wizard.tsx:610
+    source: libs/ui/src/client-wizard/add-app-wizard.tsx:612
   methodPublicLine:
     type: text
     component: Text
     text: { key: AddApp.details.methodPublic }
     when: isPublic
     in: [askingDetails, detailsRefused]
-    source: libs/ui/src/client-wizard/add-app-wizard.tsx:611
+    source: libs/ui/src/client-wizard/add-app-wizard.tsx:613
   # Under each refused field, tied to it: the field is marked invalid and described by it.
   problemMessage:
     type: text
@@ -585,7 +585,7 @@ nodes:
         params: { uri: uri },
       }
     in: [detailsRefused]
-    source: libs/ui/src/client-wizard/add-app-wizard.tsx:396
+    source: libs/ui/src/client-wizard/add-app-wizard.tsx:398
   backDetailsButton:
     type: action
     component: Button
@@ -595,7 +595,7 @@ nodes:
     text: { key: AddApp.back }
     emits: BACK
     in: [askingDetails, detailsRefused]
-    source: libs/ui/src/client-wizard/add-app-wizard.tsx:657
+    source: libs/ui/src/client-wizard/add-app-wizard.tsx:659
   continueDetailsButton:
     type: action
     component: Button
@@ -605,7 +605,7 @@ nodes:
     text: { key: AddApp.continue }
     emits: CONTINUE
     in: [askingDetails, detailsRefused]
-    source: libs/ui/src/client-wizard/add-app-wizard.tsx:660
+    source: libs/ui/src/client-wizard/add-app-wizard.tsx:662
 
   # Step 3: the review.
   reviewHeading:
@@ -614,7 +614,7 @@ nodes:
     role: heading
     text: { key: AddApp.review.heading }
     in: [reviewing, creating, createRefused]
-    source: libs/ui/src/client-wizard/add-app-wizard.tsx:722
+    source: libs/ui/src/client-wizard/add-app-wizard.tsx:724
   refusedAlert:
     type: alert
     component: Alert
@@ -637,20 +637,20 @@ nodes:
       }
     tone: danger
     in: [createRefused]
-    source: libs/ui/src/client-wizard/add-app-wizard.tsx:724
+    source: libs/ui/src/client-wizard/add-app-wizard.tsx:726
   # A description list: each row is a label and its value.
   reviewList:
     type: list
     component: List
     name: { key: AddApp.review.heading }
     in: [reviewing, creating, createRefused]
-    source: libs/ui/src/client-wizard/add-app-wizard.tsx:728
+    source: libs/ui/src/client-wizard/add-app-wizard.tsx:730
   rowTypeLabel:
     type: text
     component: Text
     text: { key: AddApp.review.type }
     in: [reviewing, creating, createRefused]
-    source: libs/ui/src/client-wizard/add-app-wizard.tsx:733
+    source: libs/ui/src/client-wizard/add-app-wizard.tsx:735
   rowTypeValue:
     type: text
     component: Text
@@ -666,191 +666,191 @@ nodes:
           ],
       }
     in: [reviewing, creating, createRefused]
-    source: libs/ui/src/client-wizard/add-app-wizard.tsx:733
+    source: libs/ui/src/client-wizard/add-app-wizard.tsx:735
   rowNameLabel:
     type: text
     component: Text
     text: { key: AddApp.details.name }
     in: [reviewing, creating, createRefused]
-    source: libs/ui/src/client-wizard/add-app-wizard.tsx:736
+    source: libs/ui/src/client-wizard/add-app-wizard.tsx:738
   rowNameValue:
     type: text
     component: Text
     text: { key: AddApp.review.value.name, params: { name: name } }
     in: [reviewing, creating, createRefused]
-    source: libs/ui/src/client-wizard/add-app-wizard.tsx:736
+    source: libs/ui/src/client-wizard/add-app-wizard.tsx:738
   rowKindLabel:
     type: text
     component: Text
     text: { key: AddApp.review.kind }
     in: [reviewing, creating, createRefused]
-    source: libs/ui/src/client-wizard/add-app-wizard.tsx:748
+    source: libs/ui/src/client-wizard/add-app-wizard.tsx:750
   rowKindPublic:
     type: text
     component: Text
     text: { key: AddApp.review.kindPublic }
     when: isPublic
     in: [reviewing, creating, createRefused]
-    source: libs/ui/src/client-wizard/add-app-wizard.tsx:748
+    source: libs/ui/src/client-wizard/add-app-wizard.tsx:750
   rowKindConfidential:
     type: text
     component: Text
     text: { key: AddApp.review.kindConfidential }
     when: not isPublic
     in: [reviewing, creating, createRefused]
-    source: libs/ui/src/client-wizard/add-app-wizard.tsx:748
+    source: libs/ui/src/client-wizard/add-app-wizard.tsx:750
   rowMethodLabel:
     type: text
     component: Text
     text: { key: AddApp.details.method }
     in: [reviewing, creating, createRefused]
-    source: libs/ui/src/client-wizard/add-app-wizard.tsx:756
+    source: libs/ui/src/client-wizard/add-app-wizard.tsx:758
   rowMethodNone:
     type: text
     component: Text
     text: { key: AddApp.method.none }
     when: isPublic
     in: [reviewing, creating, createRefused]
-    source: libs/ui/src/client-wizard/add-app-wizard.tsx:756
+    source: libs/ui/src/client-wizard/add-app-wizard.tsx:758
   rowMethodBasic:
     type: text
     component: Text
     text: { key: AddApp.method.clientSecretBasic }
     when: usesSecret and wire == 'basic'
     in: [reviewing, creating, createRefused]
-    source: libs/ui/src/client-wizard/add-app-wizard.tsx:756
+    source: libs/ui/src/client-wizard/add-app-wizard.tsx:758
   rowMethodPost:
     type: text
     component: Text
     text: { key: AddApp.method.clientSecretPost }
     when: usesSecret and wire == 'post'
     in: [reviewing, creating, createRefused]
-    source: libs/ui/src/client-wizard/add-app-wizard.tsx:756
+    source: libs/ui/src/client-wizard/add-app-wizard.tsx:758
   rowMethodKey:
     type: text
     component: Text
     text: { key: AddApp.method.privateKeyJwt }
     when: usesKey
     in: [reviewing, creating, createRefused]
-    source: libs/ui/src/client-wizard/add-app-wizard.tsx:756
+    source: libs/ui/src/client-wizard/add-app-wizard.tsx:758
   rowGrantsLabel:
     type: text
     component: Text
     text: { key: AddApp.review.grants }
     in: [reviewing, creating, createRefused]
-    source: libs/ui/src/client-wizard/add-app-wizard.tsx:761
+    source: libs/ui/src/client-wizard/add-app-wizard.tsx:763
   grantCode:
     type: text
     component: Text
     text: { key: AddApp.grant.authorizationCode }
     when: signsUsersIn
     in: [reviewing, creating, createRefused]
-    source: libs/ui/src/client-wizard/add-app-wizard.tsx:761
+    source: libs/ui/src/client-wizard/add-app-wizard.tsx:763
   grantRefresh:
     type: text
     component: Text
     text: { key: AddApp.grant.refreshToken }
     when: signsUsersIn
     in: [reviewing, creating, createRefused]
-    source: libs/ui/src/client-wizard/add-app-wizard.tsx:761
+    source: libs/ui/src/client-wizard/add-app-wizard.tsx:763
   grantCredentials:
     type: text
     component: Text
     text: { key: AddApp.grant.clientCredentials }
     when: isMachine
     in: [reviewing, creating, createRefused]
-    source: libs/ui/src/client-wizard/add-app-wizard.tsx:761
+    source: libs/ui/src/client-wizard/add-app-wizard.tsx:763
   grantExchange:
     type: text
     component: Text
     text: { key: AddApp.grant.tokenExchange }
     when: adminAgent
     in: [reviewing, creating, createRefused]
-    source: libs/ui/src/client-wizard/add-app-wizard.tsx:761
+    source: libs/ui/src/client-wizard/add-app-wizard.tsx:763
   rowRedirectLabel:
     type: text
     component: Text
     text: { key: AddApp.details.redirectUris }
     in: [reviewing, creating, createRefused]
-    source: libs/ui/src/client-wizard/add-app-wizard.tsx:772
+    source: libs/ui/src/client-wizard/add-app-wizard.tsx:774
   rowRedirectValue:
     type: text
     component: Text
     text: { key: AddApp.review.value.redirectUris, params: { uris: uris } }
     when: signsUsersIn
     in: [reviewing, creating, createRefused]
-    source: libs/ui/src/client-wizard/add-app-wizard.tsx:772
+    source: libs/ui/src/client-wizard/add-app-wizard.tsx:774
   rowNoRedirect:
     type: text
     component: Text
     text: { key: AddApp.review.noRedirect }
     when: isMachine
     in: [reviewing, creating, createRefused]
-    source: libs/ui/src/client-wizard/add-app-wizard.tsx:772
+    source: libs/ui/src/client-wizard/add-app-wizard.tsx:774
   rowPkceLabel:
     type: text
     component: Text
     text: { key: AddApp.review.pkce }
     in: [reviewing, creating, createRefused]
-    source: libs/ui/src/client-wizard/add-app-wizard.tsx:783
+    source: libs/ui/src/client-wizard/add-app-wizard.tsx:785
   pkceRequired:
     type: text
     component: Text
     text: { key: AddApp.review.pkceRequired }
     when: signsUsersIn
     in: [reviewing, creating, createRefused]
-    source: libs/ui/src/client-wizard/add-app-wizard.tsx:783
+    source: libs/ui/src/client-wizard/add-app-wizard.tsx:785
   pkceUnused:
     type: text
     component: Text
     text: { key: AddApp.review.pkceUnused }
     when: isMachine
     in: [reviewing, creating, createRefused]
-    source: libs/ui/src/client-wizard/add-app-wizard.tsx:783
+    source: libs/ui/src/client-wizard/add-app-wizard.tsx:785
   rowDpopLabel:
     type: text
     component: Text
     text: { key: AddApp.review.dpop }
     in: [reviewing, creating, createRefused]
-    source: libs/ui/src/client-wizard/add-app-wizard.tsx:790
+    source: libs/ui/src/client-wizard/add-app-wizard.tsx:792
   dpopAdmin:
     type: text
     component: Text
     text: { key: AddApp.review.dpopAdmin }
     when: adminDpop
     in: [reviewing, creating, createRefused]
-    source: libs/ui/src/client-wizard/add-app-wizard.tsx:790
+    source: libs/ui/src/client-wizard/add-app-wizard.tsx:792
   dpopOff:
     type: text
     component: Text
     text: { key: AddApp.review.dpopOff }
     when: not adminDpop
     in: [reviewing, creating, createRefused]
-    source: libs/ui/src/client-wizard/add-app-wizard.tsx:790
+    source: libs/ui/src/client-wizard/add-app-wizard.tsx:792
   rowEnvironmentLabel:
     type: text
     component: Text
     text: { key: AddApp.details.environment }
     in: [reviewing, creating, createRefused]
-    source: libs/ui/src/client-wizard/add-app-wizard.tsx:799
+    source: libs/ui/src/client-wizard/add-app-wizard.tsx:801
   rowEnvironmentValue:
     type: text
     component: Text
     text: { key: AddApp.environment.production }
     in: [reviewing, creating, createRefused]
-    source: libs/ui/src/client-wizard/add-app-wizard.tsx:799
+    source: libs/ui/src/client-wizard/add-app-wizard.tsx:801
   rowScopesLabel:
     type: text
     component: Text
     text: { key: AddApp.details.scopes }
     in: [reviewing, creating, createRefused]
-    source: libs/ui/src/client-wizard/add-app-wizard.tsx:804
+    source: libs/ui/src/client-wizard/add-app-wizard.tsx:806
   rowScopesValue:
     type: text
     component: Text
     text: { key: AddApp.review.value.scopes, params: { scopes: scopes } }
     in: [reviewing, creating, createRefused]
-    source: libs/ui/src/client-wizard/add-app-wizard.tsx:804
+    source: libs/ui/src/client-wizard/add-app-wizard.tsx:806
   reviewAdminNote:
     type: status
     component: Status
@@ -860,14 +860,14 @@ nodes:
     tone: info
     when: adminNote
     in: [reviewing, creating, createRefused]
-    source: libs/ui/src/client-wizard/add-app-wizard.tsx:672
+    source: libs/ui/src/client-wizard/add-app-wizard.tsx:674
   reviewAdminList:
     type: list
     component: List
     role: list
     when: adminNote
     in: [reviewing, creating, createRefused]
-    source: libs/ui/src/client-wizard/add-app-wizard.tsx:673
+    source: libs/ui/src/client-wizard/add-app-wizard.tsx:675
   reviewAdminDpop:
     type: text
     component: ListItem
@@ -875,7 +875,7 @@ nodes:
     text: { key: AddApp.admin.dpop }
     when: adminDpop
     in: [reviewing, creating, createRefused]
-    source: libs/ui/src/client-wizard/add-app-wizard.tsx:675
+    source: libs/ui/src/client-wizard/add-app-wizard.tsx:677
   reviewAdminAgent:
     type: text
     component: ListItem
@@ -883,7 +883,7 @@ nodes:
     text: { key: AddApp.admin.agent }
     when: adminAgent
     in: [reviewing, creating, createRefused]
-    source: libs/ui/src/client-wizard/add-app-wizard.tsx:675
+    source: libs/ui/src/client-wizard/add-app-wizard.tsx:677
   reviewAdminKeys:
     type: text
     component: ListItem
@@ -891,7 +891,7 @@ nodes:
     text: { key: AddApp.admin.keys }
     when: usesKey
     in: [reviewing, creating, createRefused]
-    source: libs/ui/src/client-wizard/add-app-wizard.tsx:675
+    source: libs/ui/src/client-wizard/add-app-wizard.tsx:677
   backReviewButton:
     type: action
     component: Button
@@ -902,7 +902,7 @@ nodes:
     emits: BACK
     in: [reviewing, creating, createRefused]
     disabledIn: [creating]
-    source: libs/ui/src/client-wizard/add-app-wizard.tsx:821
+    source: libs/ui/src/client-wizard/add-app-wizard.tsx:823
   createButton:
     type: action
     component: Button
@@ -912,7 +912,7 @@ nodes:
     text: { key: AddApp.review.create }
     emits: CREATE
     in: [reviewing, createRefused]
-    source: libs/ui/src/client-wizard/add-app-wizard.tsx:825
+    source: libs/ui/src/client-wizard/add-app-wizard.tsx:827
   # The same button while the create runs: its label changes and it takes no press.
   creatingButton:
     type: action
@@ -923,7 +923,7 @@ nodes:
     text: { key: AddApp.review.creating }
     in: [creating]
     disabledIn: [creating]
-    source: libs/ui/src/client-wizard/add-app-wizard.tsx:825
+    source: libs/ui/src/client-wizard/add-app-wizard.tsx:827
 
   # Step 4: the created client.
   createdHeading:
@@ -932,14 +932,14 @@ nodes:
     role: heading
     text: { key: AddApp.created.heading, params: { app: app } }
     in: [clientCreated]
-    source: libs/ui/src/client-wizard/add-app-wizard.tsx:900
+    source: libs/ui/src/client-wizard/add-app-wizard.tsx:902
   clientIdGroup:
     type: list
     component: List
     role: group
     name: { key: AddApp.secretReveal.clientId }
     in: [clientCreated]
-    source: libs/ui/src/client-wizard/add-app-wizard.tsx:903
+    source: libs/ui/src/client-wizard/add-app-wizard.tsx:905
   secretWarning:
     type: alert
     component: Alert
@@ -948,7 +948,7 @@ nodes:
     tone: warning
     when: secretShown
     in: [clientCreated]
-    source: libs/ui/src/client-wizard/add-app-wizard.tsx:906
+    source: libs/ui/src/client-wizard/add-app-wizard.tsx:908
   secretGroup:
     type: list
     component: List
@@ -956,28 +956,28 @@ nodes:
     name: { key: AddApp.secretReveal.clientSecret }
     when: secretShown
     in: [clientCreated]
-    source: libs/ui/src/client-wizard/add-app-wizard.tsx:911
+    source: libs/ui/src/client-wizard/add-app-wizard.tsx:913
   createdPublicLine:
     type: text
     component: Text
     text: { key: AddApp.created.public }
     when: isPublic
     in: [clientCreated]
-    source: libs/ui/src/client-wizard/add-app-wizard.tsx:916
+    source: libs/ui/src/client-wizard/add-app-wizard.tsx:918
   createdSecretElsewhereLine:
     type: text
     component: Text
     text: { key: AddApp.created.secretElsewhere }
     when: secretElsewhere
     in: [clientCreated]
-    source: libs/ui/src/client-wizard/add-app-wizard.tsx:921
+    source: libs/ui/src/client-wizard/add-app-wizard.tsx:923
   createdKeyLine:
     type: text
     component: Text
     text: { key: AddApp.created.key }
     when: usesKey
     in: [clientCreated]
-    source: libs/ui/src/client-wizard/add-app-wizard.tsx:918
+    source: libs/ui/src/client-wizard/add-app-wizard.tsx:920
   createdAdminNote:
     type: status
     component: Status
@@ -987,14 +987,14 @@ nodes:
     tone: info
     when: adminNote
     in: [clientCreated]
-    source: libs/ui/src/client-wizard/add-app-wizard.tsx:924
+    source: libs/ui/src/client-wizard/add-app-wizard.tsx:926
   createdAdminList:
     type: list
     component: List
     role: list
     when: adminNote
     in: [clientCreated]
-    source: libs/ui/src/client-wizard/add-app-wizard.tsx:673
+    source: libs/ui/src/client-wizard/add-app-wizard.tsx:675
   createdAdminDpop:
     type: text
     component: ListItem
@@ -1002,7 +1002,7 @@ nodes:
     text: { key: AddApp.admin.dpop }
     when: adminDpop
     in: [clientCreated]
-    source: libs/ui/src/client-wizard/add-app-wizard.tsx:675
+    source: libs/ui/src/client-wizard/add-app-wizard.tsx:677
   createdAdminAgent:
     type: text
     component: ListItem
@@ -1010,7 +1010,7 @@ nodes:
     text: { key: AddApp.admin.agent }
     when: adminAgent
     in: [clientCreated]
-    source: libs/ui/src/client-wizard/add-app-wizard.tsx:675
+    source: libs/ui/src/client-wizard/add-app-wizard.tsx:677
   createdAdminKeys:
     type: text
     component: ListItem
@@ -1018,14 +1018,14 @@ nodes:
     text: { key: AddApp.admin.keys }
     when: usesKey
     in: [clientCreated]
-    source: libs/ui/src/client-wizard/add-app-wizard.tsx:675
+    source: libs/ui/src/client-wizard/add-app-wizard.tsx:677
   nextHeading:
     type: text
     component: Heading
     role: heading
     text: { key: AddApp.created.next }
     in: [clientCreated]
-    source: libs/ui/src/client-wizard/add-app-wizard.tsx:927
+    source: libs/ui/src/client-wizard/add-app-wizard.tsx:929
 
   # The code snippets, the same component on the last step and on the resource server step.
   snippetInstall:
@@ -1035,7 +1035,7 @@ nodes:
     name: { key: AddApp.snippet.install, params: { package: package } }
     when: hasPackage
     in: [clientCreated, resourceServer]
-    source: libs/ui/src/client-wizard/add-app-wizard.tsx:847
+    source: libs/ui/src/client-wizard/add-app-wizard.tsx:849
   snippetCodePackage:
     type: list
     component: List
@@ -1043,7 +1043,7 @@ nodes:
     name: { key: AddApp.snippet.code, params: { package: package } }
     when: hasPackage
     in: [clientCreated, resourceServer]
-    source: libs/ui/src/client-wizard/add-app-wizard.tsx:856
+    source: libs/ui/src/client-wizard/add-app-wizard.tsx:858
   snippetCodePlain:
     type: list
     component: List
@@ -1051,7 +1051,7 @@ nodes:
     name: { key: AddApp.snippet.codePlain }
     when: not hasPackage
     in: [clientCreated, resourceServer]
-    source: libs/ui/src/client-wizard/add-app-wizard.tsx:855
+    source: libs/ui/src/client-wizard/add-app-wizard.tsx:857
   guideLink:
     type: action
     component: LinkButton
@@ -1060,7 +1060,7 @@ nodes:
     text: { key: AddApp.created.guide }
     emits: NAVIGATE
     in: [clientCreated, resourceServer]
-    source: libs/ui/src/client-wizard/add-app-wizard.tsx:863
+    source: libs/ui/src/client-wizard/add-app-wizard.tsx:865
   clientsLink:
     type: action
     component: LinkButton
@@ -1070,7 +1070,7 @@ nodes:
     text: { key: AddApp.created.clients }
     emits: NAVIGATE
     in: [clientCreated]
-    source: libs/ui/src/client-wizard/add-app-wizard.tsx:942
+    source: libs/ui/src/client-wizard/add-app-wizard.tsx:944
   openClientLink:
     type: action
     component: LinkButton
@@ -1080,7 +1080,7 @@ nodes:
     text: { key: AddApp.created.open, params: { app: app } }
     emits: NAVIGATE
     in: [clientCreated]
-    source: libs/ui/src/client-wizard/add-app-wizard.tsx:945
+    source: libs/ui/src/client-wizard/add-app-wizard.tsx:947
 
 edges:
   - { triggers: [continueTypeButton, askingDetails] }

@@ -98,7 +98,7 @@ function EntryPage({ entry }: { entry: GalleryEntry }) {
         {entry.notes ? <Text size="sm">{entry.notes}</Text> : null}
         <ThemeLinks path={`/${entry.id}`} />
       </header>
-      <div className="grid flex-1 grid-cols-1 lg:grid-cols-2">
+      <div className="grid flex-1 lg:grid-cols-2">
         {MODES.map((mode) => (
           <section
             key={mode}

@@ -65,6 +65,25 @@ describe('CopyField', () => {
     expect(writeText).toHaveBeenCalledWith(code);
   });
 
+  it('takes the focus only when its value scrolls sideways, so a keyboard can scroll it', () => {
+    // jsdom lays nothing out: every box is 0 wide, so a value fits until it is said not to.
+    const { unmount } = render(<CopyField label="Sign in" value="short" multiline />);
+    expect(
+      screen.getByTestId('copy-field-value').parentElement?.getAttribute('tabindex')
+    ).toBeNull();
+    unmount();
+
+    const scrollWidth = vi.spyOn(HTMLElement.prototype, 'scrollWidth', 'get').mockReturnValue(900);
+    try {
+      render(<CopyField label="Sign in" value={'x'.repeat(200)} multiline />);
+      const block = screen.getByTestId('copy-field-value').parentElement as HTMLElement;
+      expect(block.tagName).toBe('PRE');
+      expect(block.getAttribute('tabindex')).toBe('0');
+    } finally {
+      scrollWidth.mockRestore();
+    }
+  });
+
   it('renders the label and value on the server', () => {
     const html = renderToString(<CopyField label="Client ID" value="client-123" />);
     expect(html).toContain('Client ID');
