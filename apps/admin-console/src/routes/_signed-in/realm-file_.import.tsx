@@ -122,6 +122,8 @@ function FileImport({ view }: { readonly view: ConsoleView }) {
   const inputId = useId();
   const [file, setFile] = useState<Readonly<Record<string, unknown>> | null>(null);
   const [prune, setPrune] = useState(false);
+  // The prune box as it stands now, which a file read before it changed plans with.
+  const pruneNow = useRef(false);
   const [state, setState] = useState<FilePlanState>({ kind: 'none' });
   // An apply runs or waits for its approval: nothing plans again until it ends.
   const [applying, setApplying] = useState(false);
@@ -147,6 +149,8 @@ function FileImport({ view }: { readonly view: ConsoleView }) {
   const pick = async (event: ChangeEvent<HTMLInputElement>) => {
     const picked = event.target.files?.[0];
     latest.current += 1;
+    // A file picked after this one, while this one is read, replaces it.
+    const picking = latest.current;
     setFile(null);
     if (picked === undefined) {
       setState({ kind: 'none' });
@@ -158,9 +162,11 @@ function FileImport({ view }: { readonly view: ConsoleView }) {
     }
     let content: unknown;
     try {
-      content = JSON.parse(await picked.text());
+      const text = await picked.text();
+      if (picking !== latest.current) return;
+      content = JSON.parse(text);
     } catch {
-      setState({ kind: 'unreadable', reason: 'json' });
+      if (picking === latest.current) setState({ kind: 'unreadable', reason: 'json' });
       return;
     }
     if (typeof content !== 'object' || content === null || Array.isArray(content)) {
@@ -169,11 +175,12 @@ function FileImport({ view }: { readonly view: ConsoleView }) {
     }
     const record = content as Readonly<Record<string, unknown>>;
     setFile(record);
-    await plan(record, prune);
+    await plan(record, pruneNow.current);
   };
 
   const togglePrune = (on: boolean) => {
     setPrune(on);
+    pruneNow.current = on;
     if (file !== null) void plan(file, on);
   };
 
