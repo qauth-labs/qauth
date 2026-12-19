@@ -341,10 +341,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   loopback carve-out, and the full form registers it. The review names what the realm's admin sets, which
   the developer API does not (DPoP, the agent flag, the client's keys), and
   the last step shows the client, its secret once when it authenticates with
-  one, and a snippet for what was built. An MCP server's answer leads to the
-  resource server registration instead of a client. `?form=advanced` keeps
-  the full form. The wizard is `@qauth-labs/ui/client-wizard`, so the admin
-  console shows the same one.
+  one, and a snippet for what was built. An MCP server's answer makes no
+  client: it says an MCP server is registered as a resource server, which is
+  not built yet ([#605]), and gives its snippets and the MCP quickstart.
+  `?form=advanced` keeps the full form. The wizard is
+  `@qauth-labs/ui/client-wizard`, for the admin console to show the same one
+  once its client screens are built ([#701]).
 
 ### Security
 
@@ -8680,6 +8682,7 @@ It adds migrations 0068 and 0069.
 [#601]: https://github.com/qauth-labs/qauth/issues/601
 [#602]: https://github.com/qauth-labs/qauth/issues/602
 [#603]: https://github.com/qauth-labs/qauth/issues/603
+[#605]: https://github.com/qauth-labs/qauth/issues/605
 [#606]: https://github.com/qauth-labs/qauth/issues/606
 [#614]: https://github.com/qauth-labs/qauth/issues/614
 [#615]: https://github.com/qauth-labs/qauth/issues/615
@@ -8751,6 +8754,7 @@ It adds migrations 0068 and 0069.
 [#695]: https://github.com/qauth-labs/qauth/issues/695
 [#696]: https://github.com/qauth-labs/qauth/issues/696
 [#700]: https://github.com/qauth-labs/qauth/issues/700
+[#701]: https://github.com/qauth-labs/qauth/issues/701
 [#702]: https://github.com/qauth-labs/qauth/issues/702
 [#703]: https://github.com/qauth-labs/qauth/issues/703
 [#706]: https://github.com/qauth-labs/qauth/issues/706
