@@ -1,0 +1,247 @@
+# The admin console's token inspector (#607; ADR-020 §5 criterion 3): the page /token-inspector
+# (apps/admin-console/src/routes/_signed-in/token-inspector.tsx) and the shared component it renders
+# (libs/ui/src/interactive/token-inspector.tsx), in the shell of every signed-in page (drawn by
+# flows/admin/server-info/ui.yaml).
+#
+# - The page is a form with a labelled text area and a button. The inspection needs JavaScript (script: actions): the
+#   page is drawn and read without it, and says so where there is none, since a token is never sent in an address; a
+#   form submitted with no script gets a plain 405 (method_not_allowed.no_script).
+# - The token is sent once and forgotten: the field is emptied as the call starts, and the page never shows the token,
+#   only what the realm says of it. A token the realm did not issue gets one sentence and nothing of what it claims,
+#   whatever the reason.
+# - What the realm says of a token the realm issued is a summary, then a list of the token's type, the key that signed
+#   it and that key's state, its subject, client, audience, scopes, jti and sid, when it was issued and expires, and
+#   whether the token was revoked, its session ended and its key retired. The summary says nothing has ended the token,
+#   or that it no longer works and why: it was revoked, its session was ended, its key was retired or it expired. A
+#   value the token does not carry reads None, and a revocation that does not apply to the token reads Does not apply.
+# - The Authority Tree's slot below the details (#723) is empty here.
+# - Not drawn: the shell (flows/admin/server-info/ui.yaml), the search box in its header (flows/admin/search/ui.yaml),
+#   and the live region that says the answer without showing it twice.
+schema: delurio-graph/0
+kind: ui
+id: admin.token-inspector
+flow: admin.token-inspector
+status: captured
+title: The admin console's token inspector
+catalog: catalog/en.json
+locales: [en]
+task: { key: Inspector.task }
+samples:
+  realm: Acme
+  reasons: It was revoked. Its signing key was retired.
+  inspection.rows:
+    - label: Type
+      value: Access token
+    - label: Signing key
+      value: 2026-11-key-1 (EdDSA)
+    - label: Key state
+      value: Active
+    - label: Subject
+      value: 5d3c1a9e-7b24-4f60-9a1d-3c8e2b7f4a10
+    - label: Client
+      value: notes-web
+    - label: Audience
+      value: https://api.example.com
+    - label: Scopes
+      value: openid profile notes:read
+    - label: Token ID (jti)
+      value: 4e9b2a7c-1d3f-4a6b-8c5e-0f7d9a2b3c41
+    - label: Session ID (sid)
+      value: 6c1f3e52-8a4b-4d0e-9b7a-2f5d1c8e3a90
+    - label: Issued
+      value: '2026-11-20T09:30:00.000Z'
+    - label: Expires
+      value: '2026-11-20T09:45:00.000Z'
+    - label: Token revoked
+      value: 'No'
+    - label: Session ended
+      value: 'No'
+    - label: Key retired
+      value: 'No'
+
+nodes:
+  inspectorScreen:
+    type: page
+    component: Page
+    in:
+      - inspectorPage
+      - inspecting
+      - inspectorShowsToken
+      - inspectorNotIssued
+      - inspectorLimited
+      - inspectorFailed
+    script: actions
+    frame: never
+    source: apps/admin-console/src/routes/_signed-in/token-inspector.tsx:28
+  heading:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: Inspector.heading }
+    in:
+      - inspectorPage
+      - inspecting
+      - inspectorShowsToken
+      - inspectorNotIssued
+      - inspectorLimited
+      - inspectorFailed
+    source: apps/admin-console/src/routes/_signed-in/token-inspector.tsx:35
+  intro:
+    type: text
+    component: Text
+    text: { key: Inspector.intro, params: { realm: realm } }
+    in:
+      - inspectorPage
+      - inspecting
+      - inspectorShowsToken
+      - inspectorNotIssued
+      - inspectorLimited
+      - inspectorFailed
+    source: apps/admin-console/src/routes/_signed-in/token-inspector.tsx:38
+
+  # The form: the field is emptied as the call starts, so it is empty in every state but the first.
+  tokenField:
+    type: field
+    component: TextField
+    role: textbox
+    text: { key: Inspector.field }
+    value: { literal: '' }
+    in:
+      - inspectorPage
+      - inspecting
+      - inspectorShowsToken
+      - inspectorNotIssued
+      - inspectorLimited
+      - inspectorFailed
+    source: libs/ui/src/interactive/token-inspector.tsx:340
+  fieldHelp:
+    type: text
+    component: Text
+    text: { key: Inspector.help }
+    in:
+      - inspectorPage
+      - inspecting
+      - inspectorShowsToken
+      - inspectorNotIssued
+      - inspectorLimited
+      - inspectorFailed
+    source: libs/ui/src/interactive/token-inspector.tsx:352
+  inspect:
+    type: action
+    component: Button
+    role: button
+    intent: confirm
+    name: { key: Inspector.submit }
+    text: { key: Inspector.submit }
+    emits: INSPECT
+    disabledIn: [inspecting]
+    in:
+      - inspectorPage
+      - inspecting
+      - inspectorShowsToken
+      - inspectorNotIssued
+      - inspectorLimited
+      - inspectorFailed
+    source: libs/ui/src/interactive/token-inspector.tsx:357
+
+  # What the inspection says.
+  inspectingStatus:
+    type: status
+    component: Status
+    role: status
+    tone: neutral
+    text: { key: Inspector.inspecting }
+    in: [inspecting]
+    source: libs/ui/src/interactive/token-inspector.tsx:362
+  notIssuedNotice:
+    type: status
+    component: Status
+    role: status
+    tone: info
+    text: { key: Inspector.notIssued }
+    in: [inspectorNotIssued]
+    source: libs/ui/src/interactive/token-inspector.tsx:370
+  limitedAlert:
+    type: alert
+    component: Alert
+    role: alert
+    tone: danger
+    text: { key: Inspector.limited }
+    in: [inspectorLimited]
+    source: libs/ui/src/interactive/token-inspector.tsx:370
+  failedAlert:
+    type: alert
+    component: Alert
+    role: alert
+    tone: danger
+    text: { key: Inspector.failed }
+    in: [inspectorFailed]
+    source: libs/ui/src/interactive/token-inspector.tsx:370
+
+  # The details of a token the realm issued.
+  resultHeading:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: Inspector.result }
+    in: [inspectorShowsToken]
+    source: libs/ui/src/interactive/token-inspector.tsx:257
+  validSummary:
+    type: status
+    component: Status
+    role: status
+    tone: success
+    text: { key: Inspector.valid }
+    when: "ended == 'none'"
+    in: [inspectorShowsToken]
+    source: libs/ui/src/interactive/token-inspector.tsx:261
+  endedSummary:
+    type: alert
+    component: Alert
+    role: alert
+    tone: warning
+    text: { key: Inspector.ended }
+    when: "ended == 'some'"
+    in: [inspectorShowsToken]
+    source: libs/ui/src/interactive/token-inspector.tsx:263
+  endedReasons:
+    type: text
+    component: Text
+    text: { key: Inspector.endedReasons, params: { reasons: reasons } }
+    when: "ended == 'some'"
+    in: [inspectorShowsToken]
+    source: libs/ui/src/interactive/token-inspector.tsx:264
+  detailLabel:
+    type: text
+    component: Text
+    role: term
+    text: { key: Inspector.detailLabel, params: { label: row.label } }
+    repeat: inspection.rows
+    in: [inspectorShowsToken]
+    source: libs/ui/src/interactive/token-inspector.tsx:267
+  detailValue:
+    type: text
+    component: Text
+    role: definition
+    text: { key: Inspector.detailValue, params: { value: row.value } }
+    repeat: inspection.rows
+    in: [inspectorShowsToken]
+    source: libs/ui/src/interactive/token-inspector.tsx:267
+
+rules:
+  - id: the-token-is-never-shown-again
+    rule: >-
+      The field is emptied as the inspection starts, and neither the page nor its address, a log or the console's
+      answer holds the token again: the page shows only what the realm says of it.
+  - id: a-foreign-token-says-nothing
+    rule: >-
+      A token the realm did not issue gets one sentence, whether it is no JWT, a forgery, another realm's or another
+      issuer's, and nothing of what it claims.
+  - id: a-retired-key-is-still-read
+    rule: >-
+      A token signed by a key that was retired, in a rotation or in an emergency, is still read, and says its key was
+      retired: it is a report, and nothing takes a token because the page read it.
+  - id: the-inspection-needs-javascript
+    rule: >-
+      The inspection runs only with JavaScript, so a token is never put in an address; the page says so where there is
+      none (ADR-020 §5).

@@ -59,13 +59,13 @@ initial: pageShown
 states:
   pageShown:
     title: Show the page with its destructive action
-    source: libs/ui/gallery/src/registry.tsx:601
+    source: libs/ui/gallery/src/registry.tsx:677
     on:
       OPEN:
         target: confirming
         effect: [clearPhrase]
         say: 'the admin presses the destructive action'
-        source: libs/ui/gallery/src/registry.tsx:607
+        source: libs/ui/gallery/src/registry.tsx:683
 
   confirming:
     title: Ask for the phrase

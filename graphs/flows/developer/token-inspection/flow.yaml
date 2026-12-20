@@ -1,0 +1,324 @@
+# The developer portal's token inspector (#607, ADR-020 §5 criterion 3, ADR-012): a signed-in developer pastes a token
+# one of their clients was issued on the portal's /token-inspector page and reads what the realm says of it: its type,
+# the key that signed it, its claims and times, and whether it, its session or its key was revoked.
+#
+# - Written with the operation, so every state cites the code (`source:`): the portal's page
+#   (apps/developer-portal/src/routes/_authed/token-inspector.tsx) and its server function
+#   (apps/developer-portal/src/server/actions/token-inspector.server.ts), the developer API's route
+#   (apps/auth-server/src/app/routes/developer/search.ts) and the reading of a token
+#   (apps/auth-server/src/app/helpers/token-inspection.ts).
+# - The token goes in a request body only: from the browser to the portal's server, and from there to the developer
+#   API. It is in no address, no query and no log line, it is not stored, and neither the portal nor the API answers
+#   it back. The inspector forgets it as the inspection starts.
+# - A report, not a check: an expired token, or one signed by a key since retired, is read too, and no endpoint takes a
+#   token because it was read here.
+# - One token stands for all of them: `issued` says to whom the realm issued it, if it did.
+# - Exits are HTTP answers of the developer API, named `<error>.<cause>` (graphs/README.md, "Protocol exits"). A
+#   reading answers 200 with the inspection, which the page shows.
+schema: delurio-graph/0
+kind: flow
+id: developer.token-inspection
+status: captured
+title: Inspect a token issued to one of the developer's clients
+summary: >-
+  A signed-in developer pastes a JWT on the portal's /token-inspector page. The developer API verifies its signature
+  with the realm's keys and, when the token was issued to one of the developer's own clients, answers what it is: the
+  type, the key and its state, the subject, client, audience, scopes, jti and sid, the times, and whether the token,
+  its session or its key was revoked. A token of another developer's client, a token the realm did not issue and a
+  string that is no token are one answer, 404, which says nothing of the token and takes as long as the others. Each
+  developer's inspections are counted: past the limit the answer is 429. An anonymous caller is refused.
+
+scope:
+  shows: 'a token inspected from the portal, and the answers the developer API gives a caller that sends it itself'
+  world: open # what is not drawn is not ruled out; only `outOfView` and `assertions` are binding
+  outOfView:
+    - 'the scope check of the token guard: a token without qauth:developer:read is refused with 403 insufficient_scope,
+      which the page answers as a failed inspection'
+    - "the Authority Tree beta's panel (#723), which the inspector shows below the details of an agent's token and
+      which this page leaves empty"
+    - 'how the realm reads each token type, key purpose and key state, and which of them the signature of an ID token,
+      a logout token or a plain ML-DSA token goes through (apps/auth-server/src/app/helpers/token-inspection.ts)'
+    - "the portal answering any failure of the call, a 403, a 5xx or a lost connection, as a failed inspection, with
+      none of the API's words"
+
+context:
+  caller:
+    values: [developer, anonymous]
+    initial: any
+    say:
+      developer: 'a signed-in developer, through the portal or with a token of the developer API'
+      anonymous: 'a caller with no access token'
+  body:
+    values: [valid, invalid]
+    initial: any
+    say:
+      valid: 'a token of one to 16,384 characters in the body'
+      invalid: 'no token, an empty one, or one of more than 16,384 characters'
+  overLimit:
+    values: [false, true]
+    initial: any
+    say:
+      'true': 'the developer has made TOKEN_INSPECT_RATE_LIMIT inspections in this window already'
+  issued:
+    values: [toTheirClient, toAnotherDevelopersClient, notByTheRealm]
+    initial: any
+    say:
+      toTheirClient: "a token the realm issued to one of the developer's own clients"
+      toAnotherDevelopersClient: "a token the realm issued to a client of another developer, or to one that is no client's"
+      notByTheRealm: 'a string that is no JWT, one a key of another realm signed, or one no key of this realm verifies'
+  read: { values: [false, true], initial: false }
+  answered:
+    values: [none, inspection]
+    initial: none
+    say:
+      none: 'nothing answered yet'
+      inspection: 'the reading of a token is answered'
+
+guards:
+  anonymous: "caller == 'anonymous'"
+  invalidBody: "body == 'invalid'"
+  limitReached: 'overLimit'
+  notByTheRealm: "issued == 'notByTheRealm'"
+  notTheirs: "issued != 'toTheirClient'"
+
+effects:
+  readWithKeys: { set: { read: true } }
+  answerInspection: { set: { answered: inspection } }
+  clearAnswer: { set: { read: false, answered: none } }
+
+# The main story: a developer pastes a token of their own client and reads what it is.
+main:
+  given:
+    caller: developer
+    body: valid
+    overLimit: false
+    issued: toTheirClient
+  events: [SUBMIT]
+
+initial: page
+states:
+  page:
+    title: 'The /token-inspector page, with its paste box'
+    description: >-
+      The page asks for the token in a multi-line field. The button posts it to the portal's server function, in the
+      request's body, and the field is emptied as the call starts: the token is not shown again, kept or put in an
+      address.
+    source: apps/developer-portal/src/routes/_authed/token-inspector.tsx:23
+    on:
+      SUBMIT:
+        target: sendingToken
+        effect: [clearAnswer]
+        say: 'the developer presses Inspect'
+        source: apps/developer-portal/src/routes/_authed/token-inspector.tsx:26
+      CALL:
+        target: checkingCaller
+        effect: [clearAnswer]
+        say: 'a caller sends POST /developer/v1-rc.0/tokens/inspect itself'
+
+  sendingToken:
+    title: "Read the token as the developer API's body"
+    description: >-
+      The server function trims the token and takes one of one to 16,384 characters, so a token the API would refuse
+      is refused without a call. Its error names no part of the input.
+    source: apps/developer-portal/src/components/search-query.ts:29
+    always:
+      - guard: invalidBody
+        target: showingFailed
+        say: 'the token is empty or too long: nothing is sent'
+        source: apps/developer-portal/src/server/actions/token-inspector.ts:12
+      - target: checkingCaller
+        say: "the portal's server function sends POST /developer/v1-rc.0/tokens/inspect with the session's token"
+        source: apps/developer-portal/src/server/actions/token-inspector.server.ts:33
+
+  checkingCaller:
+    title: "Check the caller's token"
+    description: >-
+      The token guard runs first, before the body is validated: a token whose only audience is the developer API, of
+      an enabled user of the realm, with qauth:developer:read. The portal's server has no token for a visitor with no
+      session: it answers that the session is over without calling, and the page sends the browser to /login.
+    source: apps/auth-server/src/app/routes/developer/search.ts:122
+    always:
+      - guard: anonymous
+        target: unauthorized.token
+        say: 'the request carries no access token'
+        source: apps/auth-server/src/app/helpers/family-token.ts:264
+      - target: checkingBody
+        say: 'the developer may inspect'
+        source: apps/auth-server/src/app/routes/developer/search.ts:137
+
+  checkingBody:
+    title: "Hold the body to the API's schema"
+    description: 'The token is a string of one to 16,384 characters. A caller that is not the portal may send what the portal never does.'
+    source: apps/auth-server/src/app/helpers/token-inspection.ts:343
+    always:
+      - guard: invalidBody
+        target: validation_error.body
+        say: 'the body holds no token, an empty one or one that is too long'
+        source: apps/auth-server/src/app/helpers/token-inspection.ts:345
+      - target: counting
+        say: 'the body passes'
+        source: apps/auth-server/src/app/routes/developer/search.ts:139
+
+  counting:
+    title: "Count the developer's inspections"
+    description: >-
+      The developer's inspections in this window are counted, whatever address they come from. The count comes before
+      any token is read, so a developer past the limit learns nothing of any token.
+    source: apps/auth-server/src/app/routes/developer/search.ts:142
+    always:
+      - guard: limitReached
+        target: too_many_requests.developer_limit
+        say: 'the developer is past TOKEN_INSPECT_RATE_LIMIT in this window'
+        source: apps/auth-server/src/app/routes/developer/search.ts:147
+      - target: readingToken
+        say: 'the developer may inspect another token'
+        source: apps/auth-server/src/app/routes/developer/search.ts:155
+
+  readingToken:
+    title: "Verify the token's signature with the realm's keys"
+    description: >-
+      The token is read as a report: its header names a key, and the realm's keys, the retired and the compromised
+      ones included, are tried. A string that is no compact JWT, one over the size limit, and one no key of this realm
+      verifies are no token of the realm. Every answer from here, a refusal included, takes at least
+      MIN_RESPONSE_TIME_MS.TOKEN_INSPECT, so the 404s are not told apart by how far the check got.
+    source: apps/auth-server/src/app/helpers/token-inspection.ts:253
+    always:
+      - guard: notByTheRealm
+        target: not_found.not_a_realm_token
+        say: 'no key of this realm verifies it, or it is no token'
+        source: apps/auth-server/src/app/routes/developer/search.ts:166
+      - target: checkingOwner
+        effect: [readWithKeys]
+        say: 'a key of this realm verified it'
+        source: apps/auth-server/src/app/routes/developer/search.ts:155
+
+  checkingOwner:
+    title: "Hold the token to the developer's own clients"
+    description: >-
+      The token's client is found in the realm and compared with the caller: only a client of this developer's makes
+      the token theirs. The inspection is built only after this, and nothing of the token, not even that it is real,
+      is answered for any other.
+    source: apps/auth-server/src/app/routes/developer/search.ts:156
+    always:
+      - guard: notTheirs
+        target: not_found.other_developers_client
+        say: "the token was issued to another developer's client, or to one that is no client's"
+        source: apps/auth-server/src/app/routes/developer/search.ts:166
+      - target: showingInspection
+        effect: [answerInspection]
+        say: "the token was issued to one of the developer's own clients"
+        source: apps/auth-server/src/app/routes/developer/search.ts:167
+
+  showingInspection:
+    title: 'Show what the token is, and whether anything ended it'
+    description: >-
+      The developer API answers 200 with the inspection, Cache-Control no-store, never the token. The page says in one
+      line whether the token still works: it does not once it expired, it or its session was revoked, or its key was
+      retired. Then the details: the type, the key and its state, the subject, client, audience, scopes, jti, sid and
+      times, and the three revocation answers (yes, no, or not applicable). The Authority Tree's slot below stays
+      empty.
+    source: apps/developer-portal/src/routes/_authed/token-inspector.tsx:45
+    on:
+      SUBMIT:
+        target: sendingToken
+        effect: [clearAnswer]
+        say: 'the developer pastes and inspects another token'
+        source: apps/developer-portal/src/routes/_authed/token-inspector.tsx:26
+
+  showingFailed:
+    title: 'Say that the inspection could not be made'
+    description: >-
+      The inspector says it could not be made: no word of what failed, whatever the cause (a token it will not send, a
+      403, a 5xx, a lost connection). The token was forgotten, and the developer pastes it again.
+    source: apps/developer-portal/src/server/actions/token-inspector.server.ts:33
+    on:
+      SUBMIT:
+        target: sendingToken
+        effect: [clearAnswer]
+        say: 'the developer pastes and inspects a token'
+        source: apps/developer-portal/src/routes/_authed/token-inspector.tsx:26
+
+  # The answers.
+
+  unauthorized.token:
+    type: final
+    title: Refuse a request without an access token
+    source: apps/auth-server/src/app/helpers/family-token.ts:264
+    response:
+      status: 401
+      headers:
+        WWW-Authenticate: 'Bearer realm="OAuth"'
+      body:
+        type: https://docs.qauth.dev/reference/problem-types/#unauthorized
+        status: 401
+        code: unauthorized
+
+  validation_error.body:
+    type: final
+    title: Refuse a body that holds no token or one that is too long
+    source: apps/auth-server/src/app/helpers/token-inspection.ts:343
+    response:
+      status: 400
+      body:
+        type: https://docs.qauth.dev/reference/problem-types/#validation-error
+        status: 400
+        code: validation_error
+        trace_id: the request id
+
+  too_many_requests.developer_limit:
+    type: final
+    title: "Refuse a developer's inspection past the per-developer limit"
+    source: apps/auth-server/src/app/routes/developer/search.ts:147
+    response:
+      status: 429
+      headers:
+        retry-after: the seconds until the window resets
+      body:
+        type: https://docs.qauth.dev/reference/problem-types/#too-many-requests
+        status: 429
+        code: too_many_requests
+        page: 'the inspector says there were too many inspections and to try again later'
+
+  not_found.not_a_realm_token:
+    type: final
+    title: Refuse a string that is no token of this realm
+    source: apps/auth-server/src/app/routes/developer/search.ts:166
+    response:
+      status: 404
+      body:
+        type: https://docs.qauth.dev/reference/problem-types/#not-found
+        status: 404
+        code: not_found
+        detail: This realm issued no such token to one of your clients.
+        page: 'the inspector says the realm did not issue the token, in its generic sentence and nothing else'
+
+  not_found.other_developers_client:
+    type: final
+    title: Refuse a token of a client that is not the developer's
+    source: apps/auth-server/src/app/routes/developer/search.ts:166
+    response:
+      status: 404
+      body:
+        type: https://docs.qauth.dev/reference/problem-types/#not-found
+        status: 404
+        code: not_found
+        detail: This realm issued no such token to one of your clients.
+        page: 'the inspector says the realm did not issue the token, in its generic sentence and nothing else'
+
+assertions:
+  - id: an-anonymous-caller-reads-no-token
+    never: "read and caller == 'anonymous'"
+    say: 'A caller without an access token never makes the realm read a token'
+    source: apps/auth-server/src/app/routes/developer/search.ts:122
+  - id: a-developer-past-the-limit-reads-no-token
+    never: 'read and overLimit'
+    say: 'A developer past the per-developer limit never makes the realm read a token'
+    source: apps/auth-server/src/app/routes/developer/search.ts:147
+  - id: only-their-own-token-is-answered
+    never: "answered == 'inspection' and issued != 'toTheirClient'"
+    say: "Only a token issued to one of the developer's own clients is ever inspected: another developer's, one the realm did not issue and a string that is no token get the one 404"
+    source: apps/auth-server/src/app/routes/developer/search.ts:166
+  - id: no-token-without-a-valid-body
+    never: "read and body == 'invalid'"
+    say: 'A body the schema refuses is never read as a token'
+    source: apps/auth-server/src/app/helpers/token-inspection.ts:343

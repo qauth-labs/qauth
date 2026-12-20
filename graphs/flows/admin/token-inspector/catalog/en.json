@@ -1,0 +1,18 @@
+{
+  "Inspector.task": "Inspect a token",
+  "Inspector.heading": "Token inspector",
+  "Inspector.intro": "Paste a token the realm {realm} issued to see its key, its claims and whether anything ended it. The token is sent once and never kept, shown again or logged.",
+  "Inspector.field": "Token",
+  "Inspector.help": "Paste a JWT this realm issued. It is sent once and not kept, shown or logged.",
+  "Inspector.submit": "Inspect",
+  "Inspector.inspecting": "Inspecting…",
+  "Inspector.notIssued": "This realm did not issue this token.",
+  "Inspector.limited": "Too many inspections. Wait a minute and try again.",
+  "Inspector.failed": "The token could not be inspected. Try again.",
+  "Inspector.result": "Token details",
+  "Inspector.valid": "Nothing has ended this token.",
+  "Inspector.ended": "This token no longer works.",
+  "Inspector.endedReasons": "{reasons}",
+  "Inspector.detailLabel": "{label}",
+  "Inspector.detailValue": "{value}"
+}

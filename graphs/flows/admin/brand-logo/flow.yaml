@@ -120,7 +120,7 @@ states:
       LOAD_PICTURE:
         target: checkingSite
         say: "the page's picture of a stored logo loads /settings/brand/logo/<scheme>"
-        source: apps/admin-console/src/server/handler.ts:344
+        source: apps/admin-console/src/server/handler.ts:359
 
   readingLogos:
     title: Read the realm's logos through the admin API, as the admin

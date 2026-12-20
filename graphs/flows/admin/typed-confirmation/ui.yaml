@@ -24,7 +24,7 @@ nodes:
     type: page
     component: Page
     in: [pageShown, confirming, acting, actFailed]
-    source: libs/ui/gallery/src/registry.tsx:601
+    source: libs/ui/gallery/src/registry.tsx:677
   destroyButton:
     type: action
     component: Button
@@ -34,7 +34,7 @@ nodes:
     text: { key: TypedConfirmation.open }
     emits: OPEN
     in: [pageShown, confirming, acting, actFailed]
-    source: libs/ui/gallery/src/registry.tsx:607
+    source: libs/ui/gallery/src/registry.tsx:683
 
   confirmDialog:
     type: page

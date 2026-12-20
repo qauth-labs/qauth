@@ -296,7 +296,7 @@ states:
       FAIL.server:
         target: server_error.store
         say: 'the session store fails'
-        source: apps/auth-server/src/app/routes/auth/logout.ts:226
+        source: apps/auth-server/src/app/routes/auth/logout.ts:233
 
   invalidatingCodes:
     title: Invalidate the user's unredeemed authorization codes
@@ -315,7 +315,7 @@ states:
       FAIL.server:
         target: server_error.store
         say: 'the database fails'
-        source: apps/auth-server/src/app/routes/auth/logout.ts:226
+        source: apps/auth-server/src/app/routes/auth/logout.ts:233
 
   revokingRefreshTokens:
     title: Revoke every active refresh token of the user
@@ -336,7 +336,7 @@ states:
       FAIL.server:
         target: server_error.store
         say: 'the database fails'
-        source: apps/auth-server/src/app/routes/auth/logout.ts:226
+        source: apps/auth-server/src/app/routes/auth/logout.ts:233
 
   revokingAccessToken:
     title: Denylist the token of this request
@@ -349,18 +349,18 @@ states:
       DONE:
         target: recordingSignOut
         say: 'the token is denylisted'
-        source: apps/auth-server/src/app/helpers/token-revocation.ts:30
+        source: apps/auth-server/src/app/helpers/token-revocation.ts:48
       FAIL.server:
         target: server_error.store
         say: 'the cache fails'
-        source: apps/auth-server/src/app/routes/auth/logout.ts:226
+        source: apps/auth-server/src/app/routes/auth/logout.ts:233
 
   recordingSignOut:
     title: Record the sign-out
     description:
       The event urn:qauth:event:user.signed_out:v1-rc.0. A failed write fails the request, after everything
       above has ended.
-    source: apps/auth-server/src/app/routes/auth/logout.ts:212
+    source: apps/auth-server/src/app/routes/auth/logout.ts:219
     invoke: { external: eventStore }
     on:
       DONE:
@@ -370,16 +370,16 @@ states:
           source: apps/auth-server/src/app/routes/auth/logout.ts:190
         - target: signed_out
           say: 'the event is recorded'
-          source: apps/auth-server/src/app/routes/auth/logout.ts:222
+          source: apps/auth-server/src/app/routes/auth/logout.ts:229
       FAIL.server:
         target: server_error.store
         say: 'the event store fails'
-        source: apps/auth-server/src/app/routes/auth/logout.ts:226
+        source: apps/auth-server/src/app/routes/auth/logout.ts:233
 
   signed_out:
     type: final
     title: The user is signed out
-    source: apps/auth-server/src/app/routes/auth/logout.ts:222
+    source: apps/auth-server/src/app/routes/auth/logout.ts:229
     response:
       status: 200
       body: { success: true, message: Successfully logged out }
@@ -644,7 +644,7 @@ assertions:
       "state in ['signed_out', 'signed_out.cookie_cleared'] and not (sessionsEnded and codesInvalidated and
       refreshTokensRevoked)"
     say: 'A 200 answer means the browser sessions, the unredeemed codes and the refresh tokens have all been ended'
-    source: apps/auth-server/src/app/routes/auth/logout.ts:222
+    source: apps/auth-server/src/app/routes/auth/logout.ts:229
   - id: expired-token-not-denylisted
     never: "state == 'revokingAccessToken' and expired"
     say: 'An expired token is never written to the denylist'

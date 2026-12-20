@@ -12,6 +12,8 @@
   "PortalSignIn.nav.authorizedApps": "Authorized apps",
   "PortalSignIn.nav.cimd": "Validate CIMD",
   "PortalSignIn.nav.resourceServers": "Resource servers",
+  "PortalSignIn.nav.tokenInspector": "Token inspector",
+  "PortalSignIn.search": "Search",
   "PortalSignIn.signedInAs": "{person}",
   "PortalSignIn.logOut": "Log out"
 }

@@ -91,6 +91,8 @@ operations:
   GET /admin/v1-rc.0/realms/{realmId}/events: { flow: [events] }
   GET /admin/v1-rc.0/realms/{realmId}/event-types: { flow: [events] }
   GET /admin/v1-rc.0/realms/{realmId}/event-retention: { flow: [events] }
+  GET /admin/v1-rc.0/realms/{realmId}/search: { flow: [search] }
+  POST /admin/v1-rc.0/realms/{realmId}/tokens/inspect: { flow: [token-inspector] }
   GET /admin/v1-rc.0/realms/{realmId}/brand/logos: { flow: [brand-logo] }
   GET /admin/v1-rc.0/realms/{realmId}/brand/logos/{scheme}: { flow: [brand-logo] }
   PUT /admin/v1-rc.0/realms/{realmId}/brand/logos/{scheme}: { flow: [brand-logo] }
@@ -109,6 +111,8 @@ operations:
   POST /developer/v1-rc.0/clients/{clientId}/sessions/revoke-all: { flow: [client-sessions] }
   POST /developer/v1-rc.0/clients: { flow: [add-app] }
   POST /developer/v1-rc.0/cimd/validate: { flow: [cimd-validation] }
+  GET /developer/v1-rc.0/search: { flow: [portal-search] }
+  POST /developer/v1-rc.0/tokens/inspect: { flow: [token-inspection] }
   POST /developer/v1-rc.0/resource-servers: { flow: [resource-server-registration] }
 
 # The routes of the admin console (apps/admin-console, #677), by app: the console answers on its own origin, so its
@@ -146,6 +150,8 @@ routes:
     GET /scopes/{scopeId}: { flow: [console-sign-in, scopes] }
     GET /user-events: { flow: [console-sign-in, events] }
     GET /admin-events: { flow: [console-sign-in, events] }
+    GET /search: { flow: [console-sign-in, search] }
+    GET /token-inspector: { flow: [console-sign-in, token-inspector] }
     GET /admins: { flow: [console-sign-in, admins] }
     GET /approvals: { flow: [console-sign-in, approvals] }
     GET /admin-roles: { flow: [console-sign-in, admin-roles] }
@@ -171,6 +177,8 @@ routes:
     GET /server-info: { flow: [console-sign-in, server-info] }
     POST /actions/brand-logo: { flow: [brand-logo] }
     POST /actions/realm-import: { flow: [realm-file] }
+    POST /actions/search: { flow: [search] }
+    POST /actions/inspect-token: { flow: [token-inspector] }
     POST /actions/step-up:
       {
         flow:
@@ -226,6 +234,8 @@ routes:
     GET /clients/{clientId}: { flow: [portal-sign-in, client-sessions] }
     GET /consents: { flow: [portal-sign-in] }
     GET /cimd: { flow: [portal-sign-in, cimd-validation] }
+    GET /search: { flow: [portal-sign-in, portal-search] }
+    GET /token-inspector: { flow: [portal-sign-in, token-inspection] }
     GET /resource-servers: { flow: [portal-sign-in] }
     GET /resource-servers/new: { flow: [portal-sign-in, resource-server-registration] }
     GET /resource-servers/{resourceServerId}:

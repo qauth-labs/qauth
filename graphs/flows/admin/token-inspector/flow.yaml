@@ -1,0 +1,1081 @@
+# Inspecting a token a realm issued, through the admin API, and the admin console's token inspector and the action it
+# posts to (#607; ADR-020 §5 criterion 3, ADR-019 Decision 9): POST /admin/v1-rc.0/realms/<realmId>/tokens/inspect with
+# the JSON body { token }, the operation tokens.inspect, the console's /token-inspector, and POST /actions/inspect-token.
+#
+# - Written with the operation, so every state cites the code (`source:`): the route
+#   (apps/auth-server/src/app/admin/search/routes.ts), its definition (apps/auth-server/src/app/admin/search/operations.ts),
+#   the reading of the token (apps/auth-server/src/app/helpers/token-inspection.ts), the denylist
+#   (apps/auth-server/src/app/helpers/token-revocation.ts), the rate limit (TOKEN_INSPECT_RATE_LIMIT, in
+#   libs/server/config/src/lib/schemas/auth.ts), the admin pipeline's token guard, authority stage and permission check
+#   (apps/auth-server/src/app/admin/pipeline.ts, apps/auth-server/src/app/helpers/admin-authority.ts), and the console's
+#   page, action and shared component (apps/admin-console/src/routes/_signed-in/token-inspector.tsx,
+#   apps/admin-console/src/server/search.ts, apps/admin-console/src/components/console-search.tsx,
+#   libs/ui/src/interactive/token-inspector.tsx, and the route's checks in apps/admin-console/src/server/handler.ts).
+# - tokens.inspect is a read behind clients.read, which a token uses only with qauth:admin:read: no approval, no fresh
+#   sign-in, no ETag, and it changes and stores nothing. Each admin's inspections are counted
+#   (TOKEN_INSPECT_RATE_LIMIT, 30 by default over TOKEN_INSPECT_RATE_WINDOW, 60 seconds), beside the ceilings every
+#   admin call has, and the one past the limit is answered 429 with Retry-After before anything is read.
+# - An inspector that answers carelessly is a decoding oracle, so it answers for the realm's own tokens alone. The
+#   signature must verify with one of the realm's own public keys, in any state (next, active, retired, compromised),
+#   an expired token being read too, and its `iss` must be the realm's issuer. Any other token, a forgery, another
+#   realm's, a string that is no JWT, one of a realm with no issuer, is one answer, `{ "issuedByRealm": false }`, and
+#   nothing of what it claims. A report is never an acceptance: no endpoint takes a token because it was read here.
+#   Only once both held does the inspector look the token's jti up on the denylist and its sid up among the sessions.
+# - The token is never logged, stored or echoed: it rides in the request body, which no log line and no audit row
+#   holds, and the answer holds its claims, never the token or its signature.
+# - The admin API and the console's own action are `external` effects: the domain graph holds no entity for them, and
+#   the stores the inspection reads (the realm's public keys, the denylist, the sessions) are the admin API's own. The
+#   page posts the token once to the console's action, whose own checks follow the step-up function's
+#   (flows/admin/console-step-up), and forgets it as the call starts.
+# - Exits are HTTP answers of the admin API and of the console's action, named `<error>.<cause>` (graphs/README.md,
+#   "Protocol exits"); a token the realm did not issue is one exit for each cause, `not_issued.<cause>`, which a caller
+#   cannot tell apart and a test must. The page's states are named in camelCase (`inspectorShowsToken`).
+schema: delurio-graph/0
+kind: flow
+id: admin.token-inspector
+status: captured
+title: Inspect a token through the admin API, and from the admin console's token inspector
+summary: >-
+  An admin pastes a token to see what the realm says of it. The admin pipeline lets an admin whose role holds
+  clients.read, with qauth:admin:read in the token, inspect for a realm their grants cover, and counts each admin's
+  inspections. The inspector reads only a JWT the realm itself signed, with one of its keys in any state, for its own
+  issuer; for any other it answers that the realm did not issue it, and nothing more. For a token of the realm it
+  reports its type, the key that signed it and that key's state, its claims, when it was issued and expires, and
+  whether the token was revoked, its session ended, or its key retired. In the console, the page posts the token once
+  to the console's action and shows the answer, never the token.
+
+scope:
+  shows: >-
+    one call of tokens.inspect, one opening of the console's token inspector with one token pasted into it, and one
+    post of the console's action
+  world: open # what is not drawn is not ruled out; only `outOfView` and `assertions` are binding
+  outOfView:
+    - "the admin pipeline's request ceilings, by client address and by token subject (429), and its realm lookup; an
+      admin whose grants do not cover the realm the path names is answered 404 like any caller"
+    - "the audit row every call that reaches a realm within the caller's grants writes, which holds no request body,
+      and a failure of the handler's transaction (500)"
+    - "the console's gate and its read of the realm before the page runs (flows/admin/console-sign-in): a browser
+      without a live session is sent to the signed-out page, and a realm the console cannot read gets its error page"
+    - "the console's rule before the action's route (handler.ts): a body declared larger than 1 MiB answers 413 in
+      plain text, and a request with a method other than POST answers 405"
+    - 'a field left empty, which the page does not send: it posts nothing for a token that is empty once trimmed'
+    - "an Authority Tree token's tree_id, which the answer carries, and the slot of the Authority Tree's page (#723) that
+      shows where such a token sits in its tree"
+    - 'the algorithms a realm signs with (EdDSA, ES256, ES384, RS256 and the ML-DSA ones enabled): a token of another
+      algorithm, or one whose key id is no string, is no token of the realm'
+    - "a hybrid token, which is read by its classical signature alone: its post-quantum half is the token endpoints' to
+      check, not a report's"
+
+context:
+  # The admin API.
+  token:
+    values: [valid, none, refused, expired, badProof]
+    initial: any
+    say:
+      valid: 'a valid admin access token under the DPoP scheme, with a proof of its key for this call'
+      none: 'no Authorization header, or one with no token'
+      refused: >-
+        a token the guard refuses: under the Bearer scheme, of an issuer no enabled realm has, of another audience,
+        delegated, or of an account that is not active
+      expired: 'an admin token that has expired'
+      badProof: 'a valid token whose DPoP proof is missing, used, for another request or under another key'
+  caller:
+    values: [inspector, readScopeMissing, noPermission, otherRealmAdmin]
+    initial: any
+    say:
+      inspector: 'an admin whose role holds clients.read, such as viewer, with qauth:admin:read, on a realm their grants cover'
+      readScopeMissing: 'an admin whose role holds it, with a token without qauth:admin:read'
+      noPermission: 'an admin whose role holds no clients.read, whatever else it holds, such as users.read alone'
+      otherRealmAdmin: "an admin of another realm, whose grants do not cover the realm the path names: realm A's token on realm B"
+  body:
+    values: [valid, malformed]
+    initial: any
+    say:
+      valid: 'a JSON body { token } whose token is 1 to 16,384 characters, on a path whose realm id is a UUID'
+      malformed: 'a body that is not that: no token, an empty one, one of more than 16,384 characters, or not JSON'
+  inspections:
+    values: [underLimit, overLimit]
+    initial: any
+    say:
+      underLimit: 'the admin has inspected fewer tokens than TOKEN_INSPECT_RATE_LIMIT in its window'
+      overLimit: 'this one is past it'
+  pasted:
+    values: [notJwt, unverified, otherIssuer, realmToken]
+    initial: any
+    say:
+      notJwt: >-
+        a string that is no compact JWS, whose algorithm is none the realm signs with, whose header or claims do not
+        decode, or whose key id is no string
+      unverified: >-
+        a JWS none of the realm's keys of its algorithm verifies: a forgery, another realm's token, one whose key id
+        names no key of the realm, or an ML-DSA token whose algorithm the deployment does not enable
+      otherIssuer: "a JWS one of the realm's keys signed, whose iss is not the realm's issuer, or a realm that has no issuer"
+      realmToken: "a JWS one of the realm's keys signed, with the realm's issuer: an access, ID, logout or any other token it issued, even an expired one"
+  keyState:
+    values: [active, next, retired, compromised]
+    initial: any
+    say:
+      active: "the key that signed it signs the realm's tokens now"
+      next: 'it is published and waits to take over'
+      retired: 'it was rotated out, and is published until its window ends'
+      compromised: 'it was retired in an emergency, and verifies nothing any more'
+  # The console's page.
+  ended:
+    values: [none, some]
+    initial: any
+    say:
+      none: 'nothing has ended the token the page shows'
+      some: 'it was revoked, its session was ended, its key was retired, or it expired'
+  # The console's action, POST /actions/inspect-token.
+  setUp:
+    values: [true, false]
+    initial: any
+    say:
+      'true': 'the console is given its sign-in settings'
+      'false': 'it is not: no request is signed in'
+  origin:
+    values: [own, foreign]
+    initial: any
+    say:
+      own: "the post's Origin is the console's, or, from a browser that sends none, Sec-Fetch-Site says same-origin"
+      foreign: 'it comes from another site, or says neither'
+  contentType:
+    values: [json, other]
+    initial: any
+    say:
+      json: 'the post is application/json'
+      other: 'it is anything else, such as a form'
+  declaredSize:
+    values: [within, over]
+    initial: any
+    say:
+      within: 'its Content-Length is 20 KiB or less, or not given'
+      over: 'it declares more than 20 KiB'
+  session:
+    values: [live, none]
+    initial: any
+    say:
+      live: "the browser's session cookie names a live session of the console, with its DPoP key"
+      none: 'it names none'
+  readSize:
+    values: [within, over]
+    initial: any
+    say:
+      within: 'the body read is 20 KiB or less'
+      over: 'it is longer than it declared, past 20 KiB'
+  csrf:
+    values: [valid, wrong]
+    initial: any
+    say:
+      valid: "the JSON body's csrf is the session's check value"
+      wrong: 'it is missing or another value'
+  input:
+    values: [valid, invalid, notObject]
+    initial: any
+    say:
+      valid: 'the body names a realmId that is a UUID and a token of 1 to 16,384 characters once trimmed'
+      invalid: 'it names none of them, or a token that is empty once trimmed or too long: nothing is sent'
+      notObject: 'the body is not JSON, or JSON that is no object'
+
+guards:
+  noToken: "token == 'none'"
+  tokenRefused: "token == 'refused'"
+  tokenExpired: "token == 'expired'"
+  proofRefused: "token == 'badProof'"
+  outsideGrants: "caller == 'otherRealmAdmin'"
+  bodyMalformed: "body == 'malformed'"
+  roleLacksPermission: "caller == 'noPermission'"
+  scopeLacksRead: "caller == 'readScopeMissing'"
+  overLimit: "inspections == 'overLimit'"
+  notAJwt: "pasted == 'notJwt'"
+  noRealmKeyVerifies: "pasted == 'unverified'"
+  otherIssuer: "pasted == 'otherIssuer'"
+  keyEnded: "keyState in ['retired', 'compromised']"
+  notRealmsToken: "pasted != 'realmToken'"
+  notSetUp: 'not setUp'
+  foreignOrigin: "origin == 'foreign'"
+  notJson: "contentType != 'json'"
+  declaredTooLarge: "declaredSize == 'over'"
+  noSession: "session == 'none'"
+  readTooLarge: "readSize == 'over'"
+  notObject: "input == 'notObject'"
+  wrongCsrf: "csrf == 'wrong'"
+  badInput: "input == 'invalid'"
+
+failures:
+  readingKeys:
+    from: realmStore
+    server: [server_error]
+  readingRevocation:
+    from: realmStore
+    server: [server_error]
+  inspecting:
+    from: inspectAction
+    signedOut: [no_session, session_ended]
+    limited: [limited]
+    failed:
+      [
+        bad_request,
+        forbidden,
+        unsupported_media_type,
+        payload_too_large,
+        refused,
+        failed,
+        network,
+        timeout,
+      ]
+  callingInspectionApi:
+    from: adminApi
+    signedOut: [session_ended, session_not_found, unauthorized]
+    limited: [too_many_requests]
+    refused: [forbidden, not_found]
+    failed: [bad_request, server_error, network, timeout, undeclared_answer]
+
+# The main story: an admin opens the token inspector and inspects a token of the realm, signed by its active key.
+main:
+  given:
+    pasted: realmToken
+    keyState: active
+    ended: none
+  events: [OPEN_PAGE, INSPECT, DONE]
+
+initial: idle
+states:
+  idle:
+    title: Wait for a token to inspect
+    source: apps/auth-server/src/app/admin/search/routes.ts:49
+    on:
+      CALL:
+        target: guardingToken
+        say: 'an admin client sends POST /admin/v1-rc.0/realms/<realmId>/tokens/inspect with { token }'
+        source: apps/auth-server/src/app/admin/search/routes.ts:103
+      OPEN_PAGE:
+        target: inspectorPage
+        say: "a signed-in admin opens the console's /token-inspector"
+        source: apps/admin-console/src/routes/_signed-in/token-inspector.tsx:18
+      POST_INSPECTION:
+        target: checkingPost
+        say: "a console page posts JSON to the console's POST /actions/inspect-token"
+        source: apps/admin-console/src/server/handler.ts:456
+
+  # The admin API.
+
+  guardingToken:
+    title: Check the admin token and its proof
+    description: >-
+      Before any realm of the path is read: the token comes under the DPoP scheme only, from an enabled realm's
+      issuer, for the admin audience, names an active account of that realm, and comes with a proof of its key for
+      this very call.
+    source: apps/auth-server/src/app/admin/pipeline.ts:677
+    always:
+      - guard: noToken
+        target: invalid_token.no_token
+        say: 'no token'
+        source: apps/auth-server/src/app/admin/pipeline.ts:684
+      - guard: tokenRefused
+        target: invalid_token.refused
+        say: 'the token is refused'
+        source: apps/auth-server/src/app/admin/pipeline.ts:697
+      - guard: tokenExpired
+        target: invalid_token.expired
+        say: 'the token has expired'
+        source: apps/auth-server/src/app/admin/pipeline.ts:697
+      - guard: proofRefused
+        target: invalid_dpop_proof.refused
+        say: 'the proof is refused'
+        source: apps/auth-server/src/app/admin/pipeline.ts:647
+      - target: resolvingAuthority
+        say: 'the token and its proof are valid'
+
+  resolvingAuthority:
+    title: Find what the caller may do in the realm the path names
+    description: >-
+      The caller's grants and the token's scopes. A realm-local admin acts on their own realm alone; another realm
+      needs a grant of the operator realm's. Before the body is read.
+    source: apps/auth-server/src/app/admin/pipeline.ts:745
+    always:
+      - guard: outsideGrants
+        target: not_found.realm_outside_grants
+        say: "the path names a realm outside the caller's grants: it is answered as a realm that does not exist, and the call is not written to that realm's audit chain"
+        source: apps/auth-server/src/app/helpers/admin-authority.ts:361
+      - target: validatingBody
+        say: 'the realm is within the grants'
+
+  validatingBody:
+    title: Check the path and the body against the operation's schema
+    description: >-
+      Fastify checks them before the handler's hooks run: the realm id is a UUID, and the body is a JSON object with
+      one field, token, a string of 1 to 16,384 characters.
+    source: apps/auth-server/src/app/helpers/token-inspection.ts:343
+    always:
+      - guard: bodyMalformed
+        target: validation_error.body
+        say: 'the schema refuses the path or the body'
+        source: apps/auth-server/src/app/plugins/error-handler.ts:108
+      - target: authorizing
+        say: 'the schema takes them'
+
+  authorizing:
+    title: Check the caller holds clients.read
+    description: >-
+      tokens.inspect is a read with the permission clients.read, which a token uses only with qauth:admin:read: a token
+      is what a client was issued.
+    source: apps/auth-server/src/app/admin/pipeline.ts:788
+    always:
+      - guard: roleLacksPermission
+        target: forbidden.no_permission
+        say: 'the role lacks the permission: no scope would lift it'
+        source: apps/auth-server/src/app/admin/pipeline.ts:808
+      - guard: scopeLacksRead
+        target: insufficient_scope.no_read_scope
+        say: 'only the token withholds it: the challenge names qauth:admin:read'
+        source: apps/auth-server/src/app/admin/pipeline.ts:808
+      - target: countingInspections
+        say: 'the caller holds it'
+        source: apps/auth-server/src/app/admin/search/routes.ts:109
+
+  countingInspections:
+    title: Count the admin's inspection
+    description: >-
+      Each admin's inspections are counted whichever realm they inspect in, by the issuer and subject of their token,
+      before the call's transaction opens: a refused inspection reads nothing. Where no rate limiter is registered,
+      none is counted.
+    source: apps/auth-server/src/app/admin/search/routes.ts:93
+    always:
+      - guard: overLimit
+        target: too_many_requests.inspections
+        say: 'the admin has made TOKEN_INSPECT_RATE_LIMIT inspections in the window: 429 with Retry-After'
+        source: apps/auth-server/src/app/admin/search/routes.ts:112
+      - target: parsingToken
+        say: 'the inspection is within the limit'
+
+  parsingToken:
+    title: Read the token's header and claims, unverified
+    description: >-
+      Only a compact JWS of three base64url parts goes on, whose header and claims decode, whose algorithm is one of
+      EdDSA, ES384, ES256, RS256 and the ML-DSA ones, and whose key id, if it names one, is a string. What is read here
+      is not trusted: it only picks the keys to try and the instant to verify at.
+    source: apps/auth-server/src/app/helpers/token-inspection.ts:259
+    always:
+      - guard: notAJwt
+        target: not_issued.not_a_jwt
+        say: 'the string is no JWT the realm could have signed: nothing is read'
+        source: apps/auth-server/src/app/helpers/token-inspection.ts:259
+      - target: readingKeys
+        say: 'a compact JWS with an algorithm and a key id the realm may use'
+        source: apps/auth-server/src/app/helpers/token-inspection.ts:277
+
+  readingKeys:
+    title: Read the realm's public keys of the token's algorithm
+    description: >-
+      Every key of the realm for the purpose that signs the token's algorithm, whatever its state. The token's key id
+      picks one; a token with none is tried against at most eight.
+    source: apps/auth-server/src/app/helpers/token-inspection.ts:277
+    invoke: { external: realmStore }
+    on:
+      DONE:
+        target: verifyingSignature
+        say: 'the keys are read'
+      FAIL.server:
+        target: server_error.keys
+        say: 'the store fails'
+
+  verifyingSignature:
+    title: Verify the signature with each of the realm's keys
+    description: >-
+      Each candidate key verifies the token at an instant inside the token's own validity, so that an expired token's
+      signature is checked and the token is not refused as expired. A hybrid token is read by its classical signature.
+    source: apps/auth-server/src/app/helpers/token-inspection.ts:285
+    always:
+      - guard: noRealmKeyVerifies
+        target: not_issued.unverified
+        say: 'none of them verifies it'
+        source: apps/auth-server/src/app/helpers/token-inspection.ts:293
+      - target: checkingIssuer
+        say: "one of the realm's keys signed it, whatever that key's state"
+        source: apps/auth-server/src/app/helpers/token-inspection.ts:288
+
+  checkingIssuer:
+    title: Check the token's issuer is the realm's
+    description: >-
+      The signature held, so the claims are the realm's to read; the issuer must be the realm's too (RFC 9700 §4.4,
+      the mix-up defence): a key shared with another issuer would not make another issuer's token this realm's. A
+      realm with no issuer issues nothing.
+    source: apps/auth-server/src/app/helpers/token-inspection.ts:300
+    always:
+      - guard: otherIssuer
+        target: not_issued.other_issuer
+        say: "the iss is not the realm's issuer, or the realm has none"
+        source: apps/auth-server/src/app/helpers/token-inspection.ts:300
+      - target: readingRevocation
+        say: "the iss is the realm's issuer"
+
+  readingRevocation:
+    title: Look up what has ended the token
+    description: >-
+      For an access token with a jti, whether the jti is on the revocation denylist; for a token that names a session
+      by a sid that is a UUID, whether the realm holds it and whether it was revoked; and whether the key that signed
+      it was retired, in a rotation or in an emergency. The type is read from the token's signed typ and its claims.
+    source: apps/auth-server/src/app/helpers/token-inspection.ts:308
+    invoke: { external: realmStore }
+    on:
+      DONE:
+        - guard: keyEnded
+          target: token_read.key_retired
+          say: 'the key that signed it was retired, or retired in an emergency'
+          source: apps/auth-server/src/app/helpers/token-inspection.ts:337
+        - target: token_read.key_current
+          say: 'the key that signed it is active, or the next to take over'
+          source: apps/auth-server/src/app/helpers/token-inspection.ts:337
+      FAIL.server:
+        target: server_error.revocation
+        say: 'the store fails: the denylist or the sessions'
+
+  # The console's page.
+
+  inspectorPage:
+    title: Wait for a token to be pasted
+    description: >-
+      A labelled text area for the token, with what it does with it, and the Inspect button. The page needs JavaScript
+      for the inspection, and says so where there is none.
+    source: apps/admin-console/src/routes/_signed-in/token-inspector.tsx:28
+    on:
+      INSPECT:
+        target: inspecting
+        say: 'the admin pastes a token and presses Inspect'
+        source: libs/ui/src/interactive/token-inspector.tsx:301
+      SUBMIT_WITHOUT_SCRIPT:
+        target: method_not_allowed.no_script
+        say: 'the form is submitted with no JavaScript: it posts the token to the page, which takes no post'
+        source: libs/ui/src/interactive/token-inspector.tsx:332
+
+  inspecting:
+    title: Inspect the token through the console's action
+    description: >-
+      The field is emptied as the call starts, so that the token is never shown again, stored or put in a URL. POST
+      /actions/inspect-token with the realm the pages act on, the token trimmed and the session's check value. The
+      button waits, and a status says it is inspecting.
+    source: apps/admin-console/src/components/console-search.tsx:162
+    invoke: { external: inspectAction }
+    on:
+      DONE:
+        - guard: notRealmsToken
+          target: inspectorNotIssued
+          say: 'the action answers not-issued: one sentence, and nothing of what the token claims'
+          source: apps/admin-console/src/components/console-search.tsx:174
+        - target: inspectorShowsToken
+          say: "the action answers inspected: the token's details"
+          source: apps/admin-console/src/components/console-search.tsx:172
+      FAIL.signedOut:
+        target: sign_in_required.inspector
+        say: 'the action answers signedOut, with 401 or 200: the page sends the browser to the signed-out page'
+        source: apps/admin-console/src/components/console-search.tsx:177
+      FAIL.limited:
+        target: inspectorLimited
+        say: 'the action answers limited: the admin API answered 429'
+        source: apps/admin-console/src/components/console-search.tsx:175
+      FAIL.failed:
+        target: inspectorFailed
+        say: 'the action refuses the post, answers refused or failed, or does not answer: the page says the inspection failed'
+        source: apps/admin-console/src/components/console-search.tsx:180
+
+  inspectorShowsToken:
+    title: Show what the realm says of the token
+    description: >-
+      Whether anything has ended the token, then its type, the signing key and its state, its subject, client,
+      audience, scopes, jti, sid, when it was issued and when it expires, and whether the token was revoked, its session
+      ended and its key retired. The token itself is not shown.
+    source: libs/ui/src/interactive/token-inspector.tsx:365
+    on:
+      INSPECT:
+        target: inspecting
+        say: 'the admin pastes another token and presses Inspect'
+        source: libs/ui/src/interactive/token-inspector.tsx:301
+
+  inspectorNotIssued:
+    title: Say the realm did not issue the token
+    description: 'One sentence, and nothing of what the token claims, whatever the reason.'
+    source: libs/ui/src/interactive/token-inspector.tsx:370
+    on:
+      INSPECT:
+        target: inspecting
+        say: 'the admin pastes another token and presses Inspect'
+        source: libs/ui/src/interactive/token-inspector.tsx:301
+
+  inspectorLimited:
+    title: Say there were too many inspections
+    description: 'An error alert that asks the admin to wait a minute.'
+    source: libs/ui/src/interactive/token-inspector.tsx:370
+    on:
+      INSPECT:
+        target: inspecting
+        say: 'the admin pastes the token again and presses Inspect'
+        source: libs/ui/src/interactive/token-inspector.tsx:301
+
+  inspectorFailed:
+    title: Say the token could not be inspected
+    description: 'An error alert that asks the admin to try again.'
+    source: libs/ui/src/interactive/token-inspector.tsx:370
+    on:
+      INSPECT:
+        target: inspecting
+        say: 'the admin pastes the token again and presses Inspect'
+        source: libs/ui/src/interactive/token-inspector.tsx:301
+
+  # The console's action.
+
+  checkingPost:
+    title: Check the post
+    description: >-
+      Only the console's own pages may post here, with JSON of 20 KiB at most and the check value of the session they
+      are signed in with. A body that is not a JSON object is refused before its check value is read.
+    source: apps/admin-console/src/server/handler.ts:409
+    always:
+      - guard: notSetUp
+        target: not_found.not_set_up
+        say: 'the console has no sign-in settings'
+        source: apps/admin-console/src/server/handler.ts:425
+      - guard: foreignOrigin
+        target: forbidden.foreign_origin
+        say: "the post is not from the console's own pages"
+        source: apps/admin-console/src/server/handler.ts:426
+      - guard: notJson
+        target: unsupported_media_type.not_json
+        say: 'the post is not JSON'
+        source: apps/admin-console/src/server/handler.ts:429
+      - guard: declaredTooLarge
+        target: payload_too_large.declared
+        say: 'it declares a body larger than 20 KiB'
+        source: apps/admin-console/src/server/handler.ts:432
+      - guard: noSession
+        target: signed_out.no_session
+        say: 'the browser is not signed in'
+        source: apps/admin-console/src/server/handler.ts:435
+      - guard: readTooLarge
+        target: payload_too_large.read
+        say: 'the body read is larger than 20 KiB'
+        source: apps/admin-console/src/server/handler.ts:438
+      - guard: notObject
+        target: bad_request.input
+        say: 'the body is not a JSON object'
+        source: apps/admin-console/src/server/handler.ts:447
+      - guard: wrongCsrf
+        target: forbidden.csrf
+        say: "the body's check value is not the session's"
+        source: apps/admin-console/src/server/handler.ts:451
+      - guard: badInput
+        target: bad_request.input
+        say: >-
+          the body names no realmId that is a UUID, or a token that is missing, empty once trimmed or longer than
+          16,384 characters: nothing is sent
+        source: apps/admin-console/src/server/search.ts:137
+      - target: callingInspectionApi
+        say: 'the post passes every check'
+
+  callingInspectionApi:
+    title: Inspect the token through the admin API, as the admin
+    description: >-
+      tokens.inspect on the realm the body names, with the token in the call's body and nowhere else, with the
+      session's DPoP-bound token and a proof of its key. The realm id is the page's: the admin API refuses one outside
+      the admin's grants like any caller. A failure is logged by the name of the error alone, never with the body.
+    source: apps/admin-console/src/server/search.ts:159
+    invoke: { external: adminApi }
+    on:
+      DONE:
+        - guard: notRealmsToken
+          target: inspect_action.not_issued
+          say: 'the admin API answers { issuedByRealm: false }'
+          source: apps/admin-console/src/server/search.ts:169
+        - target: inspect_action.inspected
+          say: "the admin API answers the token's details"
+          source: apps/admin-console/src/server/search.ts:169
+      FAIL.signedOut:
+        target: signed_out.session_ended
+        say: 'the session ended, or the admin API refused its token with 401'
+        source: apps/admin-console/src/server/search.ts:110
+      FAIL.limited:
+        target: inspect_action.limited
+        say: 'the admin API answers 429: the admin inspected too many tokens in the window'
+        source: apps/admin-console/src/server/search.ts:171
+      FAIL.refused:
+        target: refused.admin_api
+        say: "the admin API refuses it with 403 for the admin's role or token, or 404 for a realm outside their grants"
+        source: apps/admin-console/src/server/search.ts:111
+      FAIL.failed:
+        target: failed.admin_api
+        say: 'any other refusal or failure, such as a 400 or a 5xx: logged by its name, and answered failed'
+        source: apps/admin-console/src/server/handler.ts:569
+
+  # The answers of the admin API.
+
+  token_read.key_current:
+    type: final
+    title: Report a token of the realm, signed by a key that is active or next
+    source: apps/auth-server/src/app/helpers/token-inspection.ts:316
+    response:
+      status: 200
+      headers:
+        Content-Type: application/json
+        Cache-Control: no-store
+      body:
+        issuedByRealm: true
+        tokenType: >-
+          access_token, id_token, logout_token or unknown (a token of the realm's keys that is none of those, such as an
+          identity assertion grant), from the token's signed typ and its claims
+        key: '{ kid, algorithm, purpose, state active or next } of the key whose signature verified'
+        claims: >-
+          subject, clientId (the client_id claim, or an ID or logout token's azp or only audience), audience, scopes,
+          jti, sid, treeId, issuedAt and expiresAt as RFC 3339 times, and expired, as the token carries them
+        revocation: >-
+          { token: whether the jti is on the denylist, null for a token that is not an access token or has no jti,
+          session: whether the session its sid names was revoked, null when it names none or the realm holds none by
+          that id, key: false }
+
+  token_read.key_retired:
+    type: final
+    title: Report a token of the realm, signed by a key that was retired
+    source: apps/auth-server/src/app/helpers/token-inspection.ts:337
+    response:
+      status: 200
+      headers:
+        Content-Type: application/json
+        Cache-Control: no-store
+      body:
+        issuedByRealm: true
+        tokenType: 'access_token, id_token, logout_token or unknown, as for a token of a current key'
+        key: '{ kid, algorithm, purpose, state retired, or compromised for a key retired in an emergency }'
+        claims: 'as for a token of a current key'
+        revocation: >-
+          { token: as for a token of a current key, session: as for a token of a current key, key: true }; the report
+          never makes a route take the token, and a compromised key verifies nothing any more
+
+  not_issued.not_a_jwt:
+    type: final
+    title: Answer that the realm did not issue a string that is no JWT it could have signed
+    source: apps/auth-server/src/app/helpers/token-inspection.ts:259
+    response:
+      status: 200
+      headers:
+        Content-Type: application/json
+        Cache-Control: no-store
+      body:
+        issuedByRealm: false
+
+  not_issued.unverified:
+    type: final
+    title: Answer that the realm did not issue a token none of its keys signed
+    source: apps/auth-server/src/app/helpers/token-inspection.ts:293
+    response:
+      status: 200
+      headers:
+        Content-Type: application/json
+        Cache-Control: no-store
+      body:
+        issuedByRealm: false
+
+  not_issued.other_issuer:
+    type: final
+    title: Answer that the realm did not issue a token of another issuer
+    source: apps/auth-server/src/app/helpers/token-inspection.ts:300
+    response:
+      status: 200
+      headers:
+        Content-Type: application/json
+        Cache-Control: no-store
+      body:
+        issuedByRealm: false
+
+  invalid_token.no_token:
+    type: final
+    title: Refuse a call that carries no token
+    source: apps/auth-server/src/app/plugins/error-handler.ts:612
+    response:
+      status: 401
+      headers:
+        WWW-Authenticate: 'DPoP algs="the proof algorithms the server takes"'
+      body:
+        type: https://docs.qauth.dev/reference/problem-types/#unauthorized
+        status: 401
+        code: unauthorized
+        trace_id: the request id
+
+  invalid_token.refused:
+    type: final
+    title: Refuse a token the admin API does not take
+    source: apps/auth-server/src/app/plugins/error-handler.ts:618
+    response:
+      status: 401
+      headers:
+        WWW-Authenticate: >-
+          DPoP error="invalid_token", error_description="The request carries no admin access token this listener
+          accepts", algs="the proof algorithms the server takes"
+      body:
+        type: https://docs.qauth.dev/reference/problem-types/#invalid-access-token
+        status: 401
+        code: invalid_access_token
+        trace_id: the request id
+
+  invalid_token.expired:
+    type: final
+    title: Refuse an expired token
+    source: apps/auth-server/src/app/plugins/error-handler.ts:618
+    response:
+      status: 401
+      headers:
+        WWW-Authenticate: >-
+          DPoP error="invalid_token", error_description="The request carries no admin access token this listener
+          accepts", algs="the proof algorithms the server takes"
+      body:
+        type: https://docs.qauth.dev/reference/problem-types/#access-token-expired
+        status: 401
+        code: access_token_expired
+        trace_id: the request id
+
+  invalid_dpop_proof.refused:
+    type: final
+    title: Refuse a call whose DPoP proof does not hold
+    source: apps/auth-server/src/app/plugins/error-handler.ts:634
+    response:
+      status: 401
+      headers:
+        WWW-Authenticate: 'DPoP error="invalid_dpop_proof", algs="the proof algorithms the server takes"'
+      body:
+        type: https://docs.qauth.dev/reference/problem-types/#invalid-dpop-proof
+        status: 401
+        code: invalid_dpop_proof
+        trace_id: the request id
+
+  not_found.realm_outside_grants:
+    type: final
+    title: Answer a call on a realm outside the caller's grants as a realm that does not exist
+    source: apps/auth-server/src/app/helpers/admin-authority.ts:362
+    response:
+      status: 404
+      body:
+        type: https://docs.qauth.dev/reference/problem-types/#not-found
+        status: 404
+        code: not_found
+        trace_id: the request id
+
+  validation_error.body:
+    type: final
+    title: Refuse a path or a body the schema does not take
+    source: apps/auth-server/src/app/plugins/error-handler.ts:108
+    response:
+      status: 400
+      body:
+        type: https://docs.qauth.dev/reference/problem-types/#validation-error
+        status: 400
+        code: validation_error
+        trace_id: the request id
+
+  forbidden.no_permission:
+    type: final
+    title: Refuse an admin whose role lacks clients.read
+    source: apps/auth-server/src/app/admin/pipeline.ts:808
+    response:
+      status: 403
+      body:
+        type: https://docs.qauth.dev/reference/problem-types/#forbidden
+        status: 403
+        code: forbidden
+        trace_id: the request id
+
+  insufficient_scope.no_read_scope:
+    type: final
+    title: Refuse a token without qauth:admin:read, naming the scope
+    source: apps/auth-server/src/app/admin/pipeline.ts:808
+    response:
+      status: 403
+      headers:
+        WWW-Authenticate: 'DPoP error="insufficient_scope", scope="qauth:admin:read", algs="the proof algorithms the server takes"'
+      body:
+        type: https://docs.qauth.dev/reference/problem-types/#forbidden
+        status: 403
+        code: forbidden
+        trace_id: the request id
+
+  too_many_requests.inspections:
+    type: final
+    title: Refuse an inspection past the admin's limit
+    source: apps/auth-server/src/app/admin/search/routes.ts:114
+    response:
+      status: 429
+      headers:
+        Retry-After: the seconds until the window resets
+      body:
+        type: https://docs.qauth.dev/reference/problem-types/#too-many-requests
+        status: 429
+        code: too_many_requests
+        trace_id: the request id
+
+  server_error.keys:
+    type: final
+    title: Fail when the realm's keys cannot be read
+    source: apps/auth-server/src/app/helpers/token-inspection.ts:277
+    response:
+      status: 500
+      body:
+        type: https://docs.qauth.dev/reference/problem-types/#internal-error
+        status: 500
+        code: internal_error
+        trace_id: the request id
+
+  server_error.revocation:
+    type: final
+    title: Fail when the denylist or the sessions cannot be read
+    source: apps/auth-server/src/app/helpers/token-inspection.ts:309
+    response:
+      status: 500
+      body:
+        type: https://docs.qauth.dev/reference/problem-types/#internal-error
+        status: 500
+        code: internal_error
+        trace_id: the request id
+
+  # Where the page sends the browser, and what a form with no script gets.
+
+  sign_in_required.inspector:
+    type: final
+    title: Send the browser to the signed-out page when the inspector learns the session ended
+    leavesPage: true
+    source: apps/admin-console/src/components/console-search.tsx:178
+    response:
+      status: 200
+      headers:
+        Location: /signed-out
+      body: 'the page loads /signed-out in place of the current page'
+
+  method_not_allowed.no_script:
+    type: final
+    title: Refuse the post of a form that was submitted with no script
+    description: >-
+      The page takes no post: the console answers any method but GET and HEAD, on a path that is no action, with 405.
+      The page tells the admin it needs JavaScript, so a token is never sent in an address, and the token that was
+      posted is read by nothing.
+    source: apps/admin-console/src/server/handler.ts:315
+    response:
+      status: 405
+      headers:
+        Content-Type: text/plain; charset=utf-8
+        Cache-Control: no-store
+        Allow: 'GET, HEAD'
+        Connection: close
+      body: 'Method not allowed.'
+
+  # The console's action.
+
+  inspect_action.inspected:
+    type: final
+    title: Answer what the realm says of the token
+    source: apps/admin-console/src/server/search.ts:169
+    response:
+      status: 200
+      headers:
+        Content-Type: application/json; charset=utf-8
+        Cache-Control: no-store
+      body:
+        kind: inspected
+        inspection: "the admin API's report of the token, never the token"
+
+  inspect_action.not_issued:
+    type: final
+    title: Answer that the realm did not issue the token
+    source: apps/admin-console/src/server/search.ts:169
+    response:
+      status: 200
+      headers:
+        Content-Type: application/json; charset=utf-8
+        Cache-Control: no-store
+      body:
+        kind: not-issued
+
+  inspect_action.limited:
+    type: final
+    title: Answer that the admin inspected too many tokens
+    source: apps/admin-console/src/server/search.ts:171
+    response:
+      status: 200
+      headers:
+        Content-Type: application/json; charset=utf-8
+        Cache-Control: no-store
+      body:
+        kind: limited
+
+  signed_out.session_ended:
+    type: final
+    title: Answer that the session ended
+    source: apps/admin-console/src/server/search.ts:110
+    response:
+      status: 200
+      headers:
+        Content-Type: application/json; charset=utf-8
+        Cache-Control: no-store
+      body:
+        kind: signedOut
+
+  refused.admin_api:
+    type: final
+    title: Pass on the admin API's refusal of the inspection
+    source: apps/admin-console/src/server/search.ts:112
+    response:
+      status: 200
+      headers:
+        Content-Type: application/json; charset=utf-8
+        Cache-Control: no-store
+      body:
+        kind: refused
+        status: "the admin API's status, 403 or 404"
+
+  failed.admin_api:
+    type: final
+    title: Answer that the inspection failed, and log it by its name
+    description: 'The token is in no log line: the action logs the failure by the name of the error and the request trace id.'
+    source: apps/admin-console/src/server/handler.ts:569
+    response:
+      status: 200
+      headers:
+        Content-Type: application/json; charset=utf-8
+        Cache-Control: no-store
+      body:
+        kind: failed
+
+  signed_out.no_session:
+    type: final
+    title: Refuse a post from a browser that is not signed in
+    source: apps/admin-console/src/server/handler.ts:436
+    response:
+      status: 401
+      headers:
+        Content-Type: application/json; charset=utf-8
+        Cache-Control: no-store
+      body:
+        kind: signedOut
+
+  not_found.not_set_up:
+    type: final
+    title: Answer the inspection action as missing while the console has no sign-in settings
+    source: apps/admin-console/src/server/handler.ts:425
+    response:
+      status: 404
+      headers:
+        Content-Type: application/json; charset=utf-8
+        Cache-Control: no-store
+      body:
+        kind: refused
+        status: 404
+        code: not_found
+
+  forbidden.foreign_origin:
+    type: final
+    title: Refuse a post that is not from the console's own pages
+    source: apps/admin-console/src/server/handler.ts:427
+    response:
+      status: 403
+      headers:
+        Content-Type: application/json; charset=utf-8
+        Cache-Control: no-store
+      body:
+        kind: refused
+        status: 403
+        code: forbidden
+
+  forbidden.csrf:
+    type: final
+    title: Refuse a post without the session's check value
+    source: apps/admin-console/src/server/handler.ts:452
+    response:
+      status: 403
+      headers:
+        Content-Type: application/json; charset=utf-8
+        Cache-Control: no-store
+      body:
+        kind: refused
+        status: 403
+        code: forbidden
+
+  unsupported_media_type.not_json:
+    type: final
+    title: Refuse a post that is not JSON
+    source: apps/admin-console/src/server/handler.ts:430
+    response:
+      status: 415
+      headers:
+        Content-Type: application/json; charset=utf-8
+        Cache-Control: no-store
+      body:
+        kind: refused
+        status: 415
+        code: unsupported_media_type
+
+  payload_too_large.declared:
+    type: final
+    title: Refuse a post that declares more than 20 KiB
+    source: apps/admin-console/src/server/handler.ts:433
+    response:
+      status: 413
+      headers:
+        Content-Type: application/json; charset=utf-8
+        Cache-Control: no-store
+      body:
+        kind: refused
+        status: 413
+        code: payload_too_large
+
+  payload_too_large.read:
+    type: final
+    title: Refuse a post whose body runs past 20 KiB
+    source: apps/admin-console/src/server/handler.ts:439
+    response:
+      status: 413
+      headers:
+        Content-Type: application/json; charset=utf-8
+        Cache-Control: no-store
+      body:
+        kind: refused
+        status: 413
+        code: payload_too_large
+
+  bad_request.input:
+    type: final
+    title: Refuse a body that is no JSON object, or no realm id and token the action takes
+    source: apps/admin-console/src/server/handler.ts:555
+    response:
+      status: 400
+      headers:
+        Content-Type: application/json; charset=utf-8
+        Cache-Control: no-store
+      body:
+        kind: refused
+        status: 400
+        code: bad_request
+
+assertions:
+  - id: no-inspection-without-a-valid-token
+    never: "state == 'parsingToken' and token != 'valid'"
+    say: 'Nothing is read before the admin token and its proof are checked'
+    source: apps/auth-server/src/app/admin/pipeline.ts:677
+  - id: only-clients-readers-inspect
+    never: "state == 'parsingToken' and caller != 'inspector'"
+    say: 'Only an admin with clients.read and qauth:admin:read, on a realm their grants cover, inspects a token'
+    source: apps/auth-server/src/app/admin/search/operations.ts:46
+  - id: a-refused-inspection-reads-nothing
+    never: "state == 'readingKeys' and inspections == 'overLimit'"
+    say: 'An admin past the limit has no key read and no token verified'
+    source: apps/auth-server/src/app/admin/search/routes.ts:109
+  - id: only-the-realms-tokens-are-reported
+    never: "state in ['token_read.key_current', 'token_read.key_retired'] and pasted != 'realmToken'"
+    say: "Only a token one of the realm's keys signed, with the realm's issuer, is reported: any other is one answer, and nothing of what it claims"
+    source: apps/auth-server/src/app/helpers/token-inspection.ts:293
+  - id: nothing-is-looked-up-for-another-realms-token
+    never: "state == 'readingRevocation' and pasted != 'realmToken'"
+    say: 'The denylist and the sessions are read only for a token the realm issued, so no one learns from them whether a token is real'
+    source: apps/auth-server/src/app/helpers/token-inspection.ts:308
+  - id: a-retired-key-is-reported-as-retired
+    never: "state == 'token_read.key_current' and keyState in ['retired', 'compromised']"
+    say: 'A token of a retired or compromised key is still read, and its key is reported as retired'
+    source: apps/auth-server/src/app/helpers/token-inspection.ts:337
+  - id: the-action-asks-only-after-its-checks
+    never: "state == 'callingInspectionApi' and (origin == 'foreign' or csrf == 'wrong' or session != 'live' or contentType != 'json')"
+    say: "The admin API is called only for a JSON post from the console's own pages, with the session's check value"
+    source: apps/admin-console/src/server/handler.ts:451
