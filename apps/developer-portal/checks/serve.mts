@@ -763,6 +763,9 @@ function tokensIn(
   return issued.filter((token) => text.includes(token));
 }
 
+/** The test client's tokens the browser was given, each once (#715). */
+const shownTestTokens = new Set<string>();
+
 const front = createServer((request, response) => {
   if (sessionCookie === undefined) {
     response.writeHead(502, { 'content-type': 'text/plain; charset=utf-8' });
@@ -784,12 +787,14 @@ const front = createServer((request, response) => {
         const body = Buffer.concat(chunks);
         // #710: no token the realm issued the portal reaches the browser.
         // #715: a test client's tokens reach it only in the answer to the
-        // flow test console's exchange, a server function's POST.
-        if (
-          tokensIn(realm.issuedTokens(), answer.headers, body).length > 0 ||
-          (request.method !== 'POST' &&
-            tokensIn(realm.issuedTestTokens(), answer.headers, body).length > 0)
-        ) {
+        // flow test console's exchange, a server function's POST, and once:
+        // any other answer that carries one fails the check.
+        const testTokens = tokensIn(realm.issuedTestTokens(), answer.headers, body);
+        const testTokensRefused =
+          testTokens.length > 0 &&
+          (request.method !== 'POST' || testTokens.some((token) => shownTestTokens.has(token)));
+        for (const token of testTokens) shownTestTokens.add(token);
+        if (tokensIn(realm.issuedTokens(), answer.headers, body).length > 0 || testTokensRefused) {
           process.stderr.write(`The portal's answer to ${request.url} carries a token.\n`);
           response.writeHead(500).end();
           process.exitCode = 1;

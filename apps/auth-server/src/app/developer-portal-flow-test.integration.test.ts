@@ -561,6 +561,9 @@ describe("the developer portal's flow test console (#715, real containers)", () 
     expect(answer.kind, JSON.stringify(answer)).toBe('exchanged');
     if (answer.kind !== 'exchanged') return;
     const tokens = [answer.response['access_token'], answer.response['id_token']].map(String);
+    // The finished run, read before anything replaces it.
+    const finished = JSON.stringify(p.runs.get(SESSION));
+    expect(finished).toContain('"finished"');
 
     // And a run that stops, which logs.
     const second = await startAndAuthorize(p, HOST_LIVE, c, dev);
@@ -571,11 +574,12 @@ describe("the developer portal's flow test console (#715, real containers)", () 
     const secrets = [c.secret ?? '', verifier, state, code, ...tokens];
     const log = p.logged.join('\n');
     expect(p.logged.length).toBeGreaterThan(0);
-    const kept = JSON.stringify(p.runs.get(SESSION));
+    const stopped = JSON.stringify(p.runs.get(SESSION));
     for (const value of secrets) {
       expect(value.length).toBeGreaterThan(8);
       expect(log).not.toContain(value);
-      expect(kept).not.toContain(value);
+      expect(finished).not.toContain(value);
+      expect(stopped).not.toContain(value);
     }
 
     // The portal drops a session's run when the session ends (`onSessionEnd`).
