@@ -50,6 +50,7 @@ import {
 } from './interaction-record';
 import { interactionCancelRedirect } from './interaction-redirect';
 import { asksForSignInAgain } from './interaction-switch';
+import { consentAudienceOf } from './mapped-audiences';
 import { buildRedirectUrl } from './oauth-redirect';
 import {
   grantRequestedScopes,
@@ -505,7 +506,16 @@ export async function authorizationInteractionStart(
   const catalog = await scopeCatalogOf(fastify, target.realm.id);
   const locales = uiLocalesOf(query.ui_locales);
   const step = consentStep(outcome.scopes, outcome.resources, {
-    clientAudience: userGrantDefaultAudience(client),
+    // With the resources the realm's audience mappers add (#703), so the
+    // screen still names every place the token may be used.
+    clientAudience: await consentAudienceOf(fastify, {
+      realmId: target.realm.id,
+      client,
+      scopes: outcome.scopes,
+      registered,
+      defaultAudience: userGrantDefaultAudience(client),
+      resources: outcome.resources,
+    }),
     agent: isAgentClient(client),
     ssoMaxLifespan: target.realm.ssoMaxLifespan,
     resourceScope: (scope) =>

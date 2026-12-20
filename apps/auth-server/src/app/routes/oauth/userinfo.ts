@@ -225,8 +225,9 @@ async function handleUserinfo(fastify: FastifyInstance, request: FastifyRequest)
     // read now, so the response follows the account's current roles, groups
     // and attributes. Added last, only where nothing above set the name, and
     // never a claim the server sets itself. A token whose client the realm
-    // no longer holds gets none.
-    if (client !== undefined) {
+    // no longer holds gets none, and neither does the developer portal's
+    // sign-in token, whose own claims no mapper wrote (`/auth/login`).
+    if (client !== undefined && client.clientId !== systemClientId()) {
       const mapped = await resolveMappedClaims(fastify, {
         realmId: realm.id,
         userId: user.id,
@@ -234,6 +235,11 @@ async function handleUserinfo(fastify: FastifyInstance, request: FastifyRequest)
         scopes: grantedScopes,
       });
       addMappedClaims(responseBody, mapped.userinfo);
+      // OIDC's `name` is a string (openid-connect-core-1_0@live §5.1), and the
+      // response schema says so: a mapper that wrote a list or an object
+      // there loses it, rather than every response of the client failing.
+      const name: unknown = responseBody['name'];
+      if (name !== undefined && typeof name !== 'string') delete responseBody['name'];
     }
 
     await emitUserEvent(

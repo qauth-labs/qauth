@@ -1078,7 +1078,9 @@ export type DynamicClientRegistrationResponse = z.infer<
  * (OIDC Core §5.3 / §5.1): `sub` always; `email`, `email_verified`, `name`
  * when available. Beside them, the claims the realm's token mappers give the
  * userinfo response (#703), whatever their names: the object is loose, so
- * the serializer keeps them. No mapper writes a member named here.
+ * the serializer keeps them. No mapper writes `sub`, `email` or
+ * `email_verified`; one may write `name` when the profile claims leave it
+ * unset, and the route keeps it only as the string this schema says it is.
  */
 export const userinfoResponseSchema = z.looseObject({
   sub: z.string().min(1),

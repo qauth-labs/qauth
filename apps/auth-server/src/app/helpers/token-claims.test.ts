@@ -1,6 +1,7 @@
 import type { FastifyInstance } from 'fastify';
 import { describe, expect, it, vi } from 'vitest';
 
+import { mappedAudiencesFor } from './mapped-audiences';
 import { NO_MAPPED_CLAIMS, resolveMappedClaims, withMappedAudiences } from './token-claims';
 
 const REALM = '018f0000-0000-7000-8000-000000000001';
@@ -82,12 +83,18 @@ describe('resolveMappedClaims (#703)', () => {
           attribute: 'department',
         },
         { type: 'attribute', claim: ['nickname'], tokens: ['access_token'], attribute: 'nickname' },
+        { type: 'attribute', claim: ['tier'], tokens: ['access_token'], attribute: 'tier' },
       ],
-      fields: [{ name: 'department', editor: 'admin' }],
+      fields: [
+        { name: 'department', editor: 'admin' },
+        { name: 'tier', editor: 'admin' },
+      ],
       attributes: [
         { key: 'department', source: 'admin_reported', value: 'Sales' },
         // A row under a name the schema does not hold is never read.
         { key: 'nickname', source: 'self_reported', value: 'ada' },
+        // Nor the person's value of a field an admin took over since.
+        { key: 'tier', source: 'self_reported', value: 'gold' },
       ],
     });
     const mapped = await resolveMappedClaims(fastify, request);
@@ -140,6 +147,11 @@ describe('resolveMappedClaims (#703)', () => {
     expect(await audienceOf([resource({ anyClient: false, clientIds: ['other'] })])).toEqual([]);
     expect(await audienceOf([resource({ accessTokenSigningAlg: 'RS256' })])).toEqual([]);
     expect(await audienceOf([resource({ status: 'pending' })])).toEqual([]);
+    // One that defines a scope the token carries: that scope was granted to
+    // the client's own list, never to the resource.
+    expect(
+      await audienceOf([resource({ scopes: [{ scope: 'openid', text: {}, sensitive: false }] })])
+    ).toEqual([]);
     expect(await audienceOf([])).toEqual([]);
   });
 
@@ -163,6 +175,28 @@ describe('resolveMappedClaims (#703)', () => {
     );
   });
 
+  it('gives the consent step the audiences alone, reading nothing of the account', async () => {
+    const { server, fastify } = stub({
+      mappers: [
+        { type: 'audience', resource: RESOURCE },
+        { type: 'role', claim: ['roles'], tokens: ['access_token'] },
+      ],
+      resources: [
+        {
+          resource: RESOURCE,
+          scopes: [],
+          anyClient: true,
+          clientIds: [],
+          accessTokenSigningAlg: null,
+          status: 'approved',
+        },
+      ],
+    });
+    expect(await mappedAudiencesFor(fastify, request)).toEqual([RESOURCE]);
+    expect(server.repositories.roles.effectiveAccessOf).not.toHaveBeenCalled();
+    expect(server.repositories.userAttributes.listForAccount).not.toHaveBeenCalled();
+  });
+
   it('uses the resources the caller read already', async () => {
     const { server, fastify } = stub({ mappers: [{ type: 'audience', resource: RESOURCE }] });
     const mapped = await resolveMappedClaims(fastify, {
@@ -176,35 +210,49 @@ describe('resolveMappedClaims (#703)', () => {
 
 describe('withMappedAudiences (#703)', () => {
   const mapped = { audiences: [RESOURCE] };
+  /** A grant that named no resource, signed with the realm's own algorithm. */
+  const NONE = { signing: undefined, resources: [] };
 
   it('adds the resources after the token’s own audience, each once', () => {
-    expect(withMappedAudiences('orders-app', 'orders-app', mapped, undefined)).toEqual([
+    expect(withMappedAudiences('orders-app', 'orders-app', mapped, NONE)).toEqual([
       'orders-app',
       RESOURCE,
     ]);
-    expect(withMappedAudiences(['a', RESOURCE], 'orders-app', mapped, undefined)).toEqual([
+    expect(withMappedAudiences(['a', RESOURCE], 'orders-app', mapped, NONE)).toEqual([
       'a',
       RESOURCE,
     ]);
-    expect(withMappedAudiences(undefined, 'orders-app', mapped, undefined)).toEqual([
+    expect(withMappedAudiences(undefined, 'orders-app', mapped, NONE)).toEqual([
       'orders-app',
       RESOURCE,
     ]);
   });
 
   it('leaves the audience alone with nothing to add', () => {
-    expect(withMappedAudiences('orders-app', 'orders-app', { audiences: [] }, undefined)).toBe(
+    expect(withMappedAudiences('orders-app', 'orders-app', { audiences: [] }, NONE)).toBe(
       'orders-app'
     );
   });
 
+  it('adds nothing to a token whose request, or the grant it continues, named a resource', () => {
+    expect(
+      withMappedAudiences('https://a.example', 'orders-app', mapped, {
+        signing: undefined,
+        resources: ['https://a.example'],
+      })
+    ).toBe('https://a.example');
+  });
+
   it('adds nothing to a token signed with another algorithm, or to one for a QAuth API', () => {
-    expect(withMappedAudiences('x', 'orders-app', mapped, { algorithm: 'RS256' })).toBe('x');
-    expect(withMappedAudiences('urn:qauth:aud:account', 'orders-app', mapped, undefined)).toBe(
+    expect(
+      withMappedAudiences('x', 'orders-app', mapped, { ...NONE, signing: { algorithm: 'RS256' } })
+    ).toBe('x');
+    expect(withMappedAudiences('urn:qauth:aud:account', 'orders-app', mapped, NONE)).toBe(
       'urn:qauth:aud:account'
     );
-    expect(
-      withMappedAudiences(['x', 'urn:qauth:aud:admin'], 'orders-app', mapped, undefined)
-    ).toEqual(['x', 'urn:qauth:aud:admin']);
+    expect(withMappedAudiences(['x', 'urn:qauth:aud:admin'], 'orders-app', mapped, NONE)).toEqual([
+      'x',
+      'urn:qauth:aud:admin',
+    ]);
   });
 });

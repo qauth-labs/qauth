@@ -5,9 +5,10 @@ import {
   readsAccess,
   type StoredTokenMapper,
 } from '@qauth-labs/shared-claim-mappers';
-import { profileValueOf } from '@qauth-labs/shared-user-profile';
+import { profileSourceOf } from '@qauth-labs/shared-user-profile';
 import type { FastifyInstance } from 'fastify';
 
+import { fittingAudiences } from './mapped-audiences';
 import { isInForce, type RegisteredResources, registeredResourcesOf } from './protected-resources';
 import { profileFieldsOf } from './user-profile';
 
@@ -123,7 +124,15 @@ export async function resolveMappedClaims(
     attribute: (name) => {
       const field = fields.find((candidate) => candidate.name === name);
       if (field === undefined) return undefined;
-      return profileValueOf(field, attributeRows).value ?? undefined;
+      // Only the row of the field's editor now. A value the person wrote
+      // before an admin took the field over is not the admin's, and a token
+      // never says it is: the profile screens still show it until an admin
+      // writes one (`profileValueOf`), the mapper does not.
+      const own = profileSourceOf(field.editor);
+      const row = attributeRows.find(
+        (candidate) => candidate.key === field.name && candidate.source === own
+      );
+      return row?.value ?? undefined;
     },
     realmRoles: () =>
       access.roles.filter((role) => role.clientId === null).map((role) => role.name),
@@ -135,32 +144,38 @@ export async function resolveMappedClaims(
   const output = applyTokenMappers(mappers, subject, {
     registeredResources: new Set(resources.map((resource) => resource.resource)),
   });
-  const faults = output.skipped.filter((skipped) => skipped.reason !== 'claim_taken');
-  if (faults.length > 0) {
-    server.log.warn(
-      { realmId, clientId: client.clientId, mappers: faults },
-      'token mappers skipped: each fails the mapper check it passed when saved'
-    );
-  }
-
-  // An audience the resource itself would refuse is not added: one not open
-  // to the client (the rule its scopes follow, #1087), or one whose tokens
-  // are signed with another algorithm than the realm's (#1177).
-  const audiences = output.audiences.filter((indicator) => {
-    const resource = resources.find((candidate) => candidate.resource === indicator);
-    return (
-      resource !== undefined &&
-      (resource.anyClient || resource.clientIds.includes(client.clientId)) &&
-      (resource.accessTokenSigningAlg ?? null) === null
-    );
-  });
+  logFaults(server, realmId, client.clientId, output.skipped);
 
   return {
     accessToken: output.claims.access_token,
     idToken: output.claims.id_token,
     userinfo: output.claims.userinfo,
-    audiences,
+    audiences: fittingAudiences(output.audiences, resources, client.clientId, request.scopes),
   };
+}
+
+/** Logs the mappers a claim step skipped because they fail their check now. */
+function logFaults(
+  server: ClaimServer,
+  realmId: string,
+  clientId: string,
+  skipped: readonly { readonly id: string; readonly reason: string }[]
+): void {
+  const faults = skipped.filter((entry) => entry.reason !== 'claim_taken');
+  if (faults.length > 0) {
+    server.log.warn(
+      { realmId, clientId, mappers: faults },
+      'token mappers skipped: each fails the mapper check it passed when saved'
+    );
+  }
+}
+
+/** What {@link withMappedAudiences} reads of the grant beside its `aud`. */
+export interface MappedAudienceGrant {
+  /** The access token's signing algorithm, when it is not the realm's own. */
+  readonly signing: object | undefined;
+  /** The RFC 8707 resources the request, or the grant it continues, named. */
+  readonly resources: readonly string[];
 }
 
 /**
@@ -170,18 +185,24 @@ export async function resolveMappedClaims(
  * the audience (its lifespan, the reserved audiences, the signing algorithm,
  * the admin scopes) was taken on the token's own, so `aud` stays as it is:
  *
+ * - for a token whose request, or the grant it continues, named a resource
+ *   (RFC 8707): it is for those resources alone, and the consent the user
+ *   gave named them, so no other resource may replay it;
  * - for a token signed with another algorithm than the realm's (`signing`
  *   names one): a resource that asked for the realm's would not verify it;
  * - for a token to one of QAuth's own APIs (`urn:qauth:…`): a credential for
  *   the admin, account or developer API is never one for a resource server.
+ *
+ * The consent step shows the audiences it adds (`consentAudienceOf`).
  */
 export function withMappedAudiences<A extends string | string[] | undefined>(
   aud: A,
   clientId: string,
   mapped: Pick<MappedClaims, 'audiences'>,
-  signing: object | undefined
+  grant: MappedAudienceGrant
 ): A | string[] {
-  if (mapped.audiences.length === 0 || signing !== undefined) return aud;
+  if (mapped.audiences.length === 0 || grant.signing !== undefined) return aud;
+  if (grant.resources.length > 0) return aud;
   const base = aud === undefined ? [clientId] : [aud].flat();
   if (base.some(isQauthAudience)) return aud;
   const added = mapped.audiences.filter((indicator) => !base.includes(indicator));

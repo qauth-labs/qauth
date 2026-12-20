@@ -173,6 +173,8 @@ export const ROUTE_MANIFEST: readonly RouteModule[] = [
       'realms',
       'refreshTokens',
       'sessions',
+      // The audience mappers the consent step lists (#703).
+      'tokenMappers',
       'userAttributes',
       'userCredentials',
       'userRecoveryCodes',
@@ -223,6 +225,8 @@ export const ROUTE_MANIFEST: readonly RouteModule[] = [
       'roles',
       'serviceAccounts',
       'sessions',
+      // The audience mappers the consent step lists (#703).
+      'tokenMappers',
       'userAttributes',
       'userCredentials',
       'userRecoveryCodes',
@@ -271,6 +275,8 @@ export const ROUTE_MANIFEST: readonly RouteModule[] = [
       'realms',
       'refreshTokens',
       'sessions',
+      // The audience mappers the consent step lists (#703).
+      'tokenMappers',
       'userAttributes',
       'userCredentials',
       'userRecoveryCodes',
@@ -588,6 +594,8 @@ export const ROUTE_MANIFEST: readonly RouteModule[] = [
       'realms',
       'refreshTokens',
       'sessions',
+      // The audience mappers the consent step lists (#703).
+      'tokenMappers',
       'userAttributes',
       'userCredentials',
       'userRecoveryCodes',
@@ -796,6 +804,8 @@ export const ROUTE_MANIFEST: readonly RouteModule[] = [
       'realms',
       'refreshTokens',
       'sessions',
+      // The audience mappers the consent step lists (#703).
+      'tokenMappers',
       'userAttributes',
       'userCredentials',
       'userRecoveryCodes',
@@ -889,6 +899,8 @@ export const ROUTE_MANIFEST: readonly RouteModule[] = [
       'realms',
       'refreshTokens',
       'sessions',
+      // The audience mappers the consent step lists (#703).
+      'tokenMappers',
       'userAttributes',
       'userCredentials',
       'userRecoveryCodes',

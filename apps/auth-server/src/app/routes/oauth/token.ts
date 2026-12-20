@@ -1687,7 +1687,10 @@ async function handleAuthorizationCode(
     scopes: issuedScopes,
     registered,
   });
-  const tokenAud = withMappedAudiences(aud, client.clientId, mapped, accessTokenSigning);
+  const tokenAud = withMappedAudiences(aud, client.clientId, mapped, {
+    signing: accessTokenSigning,
+    resources: effectiveResource,
+  });
 
   // Signed before the transaction below, so that no database connection or
   // row lock is held while a hybrid token waits on the SLH-DSA signing pool
@@ -2150,7 +2153,10 @@ async function issueDeviceCodeTokens(
     scopes: issuedScopes,
     registered,
   });
-  const tokenAud = withMappedAudiences(aud, client.clientId, mapped, accessTokenSigning);
+  const tokenAud = withMappedAudiences(aud, client.clientId, mapped, {
+    signing: accessTokenSigning,
+    resources: effectiveResource,
+  });
 
   // Signed before the redemption, as for a code (#1248). The browser session
   // that approved is on the other device: neither token names it (`sid`).
@@ -2999,7 +3005,10 @@ async function handleRefreshToken(
     scopes: issuedScopes,
     registered,
   });
-  const tokenAud = withMappedAudiences(aud, client.clientId, mapped, accessTokenSigning);
+  const tokenAud = withMappedAudiences(aud, client.clientId, mapped, {
+    signing: accessTokenSigning,
+    resources: effectiveResource,
+  });
 
   // Signed before the transaction below, so that no database connection or
   // row lock is held while a hybrid token waits on the SLH-DSA signing pool

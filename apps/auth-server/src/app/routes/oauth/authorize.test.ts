@@ -284,6 +284,8 @@ function makeFastify() {
       // No registered protected resource (#1087): the client's list alone.
       protectedResources: { listByRealm: async () => [] },
       realmScopes: { listByRealm: async () => [] },
+      // No audience mapper (#703): the consent shows the client's own audience.
+      tokenMappers: { listForToken: async () => [] },
       oauthConsents: {
         findActive,
         // The locked re-read in the code-insert transaction sees what the
@@ -1256,6 +1258,8 @@ describeModes('GET /oauth/authorize — CIMD (Client ID Metadata Documents)', ()
         // No registered protected resource (#1087): the client's list alone.
         protectedResources: { listByRealm: async () => [] },
         realmScopes: { listByRealm: async () => [] },
+        // No audience mapper (#703): the consent shows the client's own audience.
+        tokenMappers: { listForToken: async () => [] },
         oauthConsents: { findActive: vi.fn() },
         authorizationCodes: { create: vi.fn().mockResolvedValue({ id: 'code-1' }) },
         realmUpstreamProviders: { listByRealm: vi.fn(async () => []), find: vi.fn() },

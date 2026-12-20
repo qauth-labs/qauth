@@ -146,7 +146,21 @@ describe('token mappers (#703, real containers)', () => {
         },
       }
     );
-    expect(roles.ok && tier.ok).toBe(true);
+    // One token only: the access token, never the ID token or userinfo.
+    const channel = await app.repositories.tokenMappers.create(
+      realm.id,
+      { oauthClientId: client.id },
+      {
+        name: 'Channel',
+        definition: {
+          type: 'constant',
+          claim: ['channel'],
+          tokens: ['access_token'],
+          value: 'web',
+        },
+      }
+    );
+    expect(roles.ok && tier.ok && channel.ok).toBe(true);
     return {
       realmId: realm.id,
       userId,
@@ -221,8 +235,15 @@ describe('token mappers (#703, real containers)', () => {
     const tokens = await codeFlow(app, SCOPES);
     const access = decodeJwtClaims(tokens.access_token);
     const id = decodeJwtClaims(tokens.id_token);
-    expect(access).toMatchObject({ sub: seeded.userId, roles: ['admin'], order_tier: 'gold' });
+    expect(access).toMatchObject({
+      sub: seeded.userId,
+      roles: ['admin'],
+      order_tier: 'gold',
+      channel: 'web',
+    });
     expect(id).toMatchObject({ sub: seeded.userId, roles: ['admin'], order_tier: 'gold' });
+    // A mapper that names the access token alone stays out of the others.
+    expect(id).not.toHaveProperty('channel');
     expect(await userinfo(app, tokens.access_token)).toEqual({
       sub: seeded.userId,
       roles: ['admin'],

@@ -42,11 +42,16 @@ const APPLYING = new Set([
   'applyUpstreamClaimMapper',
   'resolveMappedClaims',
   'withMappedAudiences',
+  'mappedAudiencesFor',
+  'consentAudienceOf',
 ]);
 
 /** The files that may import each one, outside the mapper library itself. */
 const ALLOWED_IMPORTERS: Readonly<Record<string, readonly string[]>> = {
-  applyTokenMappers: ['apps/auth-server/src/app/helpers/token-claims.ts'],
+  applyTokenMappers: [
+    'apps/auth-server/src/app/helpers/mapped-audiences.ts',
+    'apps/auth-server/src/app/helpers/token-claims.ts',
+  ],
   addMappedClaims: [
     'apps/auth-server/src/app/routes/oauth/userinfo.ts',
     'libs/server/jwt/src/lib/jwt-service.ts',
@@ -58,6 +63,12 @@ const ALLOWED_IMPORTERS: Readonly<Record<string, readonly string[]>> = {
     'apps/auth-server/src/app/routes/oauth/userinfo.ts',
   ],
   withMappedAudiences: ['apps/auth-server/src/app/routes/oauth/token.ts'],
+  // The audience mappers' resources, which only the consent step shows.
+  mappedAudiencesFor: [],
+  consentAudienceOf: [
+    'apps/auth-server/src/app/helpers/authorization-interaction.ts',
+    'apps/auth-server/src/app/helpers/device-entry.ts',
+  ],
 };
 
 /** The claim step's result, as a token builder or the userinfo response may read it. */
@@ -94,7 +105,7 @@ interface Scan {
 /** Whether `node` is read as one of the allowed uses of a claim step's result. */
 function isAllowedRead(node: ts.Identifier): boolean {
   const parent = node.parent;
-  // `withMappedAudiences(aud, clientId, mapped, signing)`
+  // `withMappedAudiences(aud, clientId, mapped, grant)`
   if (ts.isCallExpression(parent) && parent.arguments.indexOf(node) === 2) {
     return ts.isIdentifier(parent.expression) && parent.expression.text === 'withMappedAudiences';
   }

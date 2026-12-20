@@ -56,6 +56,7 @@ import {
   type InteractionStep,
   type InteractionTransaction,
 } from './interaction-record';
+import { consentAudienceOf } from './mapped-audiences';
 import {
   grantRequestedScopes,
   registeredResourcesOf,
@@ -701,7 +702,16 @@ export async function finishDeviceInteraction(
     // ADR-020 §3: the consent step always follows, whatever the client may
     // skip elsewhere and whatever the account consented to before.
     const step = consentStep(record.scopes, record.resources, {
-      clientAudience: userGrantDefaultAudience(client),
+      // With the resources the realm's audience mappers add (#703), so the
+      // screen still names every place the token may be used.
+      clientAudience: await consentAudienceOf(fastify, {
+        realmId: realm.id,
+        client,
+        scopes: record.scopes,
+        registered,
+        defaultAudience: userGrantDefaultAudience(client),
+        resources: record.resources,
+      }),
       agent: isAgentClient(client),
       ssoMaxLifespan: realm.ssoMaxLifespan,
       resourceScope: (scope) =>
