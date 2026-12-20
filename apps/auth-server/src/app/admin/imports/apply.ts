@@ -2,7 +2,7 @@ import { randomBytes } from 'node:crypto';
 import { isDeepStrictEqual } from 'node:util';
 
 import type { RealmPolicyChange } from '@qauth-labs/fastify-plugin-realm-policy';
-import { realmFileResourceSchema, urlCredentialPaths } from '@qauth-labs/realm-file';
+import { mapperKeyOf, realmFileResourceSchema, urlCredentialPaths } from '@qauth-labs/realm-file';
 import { UniqueConstraintError } from '@qauth-labs/shared-errors';
 import type { FastifyInstance } from 'fastify';
 
@@ -26,6 +26,7 @@ import {
   storedGroupOf,
   type StoredGroupRole,
 } from './groups-section';
+import { canonicalDefinition } from './mappers-section';
 import { type ImportChange, type ImportPlan, maskUrlCredentials } from './plan';
 import {
   realmFileResourceOf as realmFileResourceOfStored,
@@ -90,11 +91,21 @@ import {
  *   which the clients step may just have created; a group carries roles by
  *   their key, which the roles step may just have created. Deleting a role
  *   or a group deletes its assignments and memberships with it.
+ * - **Then the token mappers** (#704): those the plan removes first, then
+ *   those it changes, then those it adds, so a client or a scope at its
+ *   limit takes a mapper in place of one removed. Each is attached to its
+ *   client or scope by its natural key, which the steps before may just
+ *   have created, and is checked again by the repository against the
+ *   resources registered in this transaction, the resources step's
+ *   included. A mapper the plan changes or removes must still hold what
+ *   the plan replaces, and is written at the version read: one that moved
+ *   meanwhile is not written. A client or a scope the plan deleted took its
+ *   mappers with it.
  * - **Events.** Each client created, changed or deleted gets the event the
  *   client operations of the admin API record, in the transaction; removing
  *   a client's first-party profile revokes its refresh tokens, as there. A
- *   role or group change has no event of its own: the import's admin audit
- *   row names it, as it names every change.
+ *   role, group, scope or mapper change has no event of its own: the
+ *   import's admin audit row names it, as it names every change.
  *
  * A failure anywhere throws, and the caller's transaction rolls back every
  * earlier write: {@link PlanChangedError} when the realm moved since the plan
@@ -169,7 +180,13 @@ export type ImportClientEvent =
 export interface ApplyPlanDependencies {
   readonly repositories: Pick<
     FastifyInstance['repositories'],
-    'oauthClients' | 'refreshTokens' | 'realmScopes' | 'roles' | 'groups' | 'protectedResources'
+    | 'oauthClients'
+    | 'refreshTokens'
+    | 'realmScopes'
+    | 'roles'
+    | 'groups'
+    | 'protectedResources'
+    | 'tokenMappers'
   >;
   readonly policyStore: Pick<FastifyInstance['policyStore'], 'update'>;
   /** The stored hash of a client secret: Argon2id, as the server verifies it. */
@@ -535,6 +552,46 @@ function deletedBefore(plan: ImportPlan): (role: StoredGroupRole) => boolean {
     (role.client_id !== undefined && clients.has(role.client_id));
 }
 
+/** A mapper of the plan: what it is attached to, by natural key, its name and its definition. */
+interface PlannedMapper {
+  readonly client_id?: string;
+  readonly scope?: string;
+  readonly name: string;
+  readonly definition: unknown;
+}
+
+/** The mapper of a plan's change, as its create gives it whole or its delete shows it. */
+function plannedMapper(key: string, value: unknown): PlannedMapper {
+  if (
+    !isRecord(value) ||
+    typeof value['name'] !== 'string' ||
+    (typeof value['client_id'] === 'string') === (typeof value['scope'] === 'string') ||
+    !isRecord(value['definition'])
+  ) {
+    throw new ImportApplyError(`The plan names the mapper ${key} with no mapper to store`);
+  }
+  const mapper = value as unknown as PlannedMapper;
+  if (mapperKeyOf(mapper) !== key) {
+    throw new ImportApplyError(`The plan names the mapper ${key} under another key`);
+  }
+  return mapper;
+}
+
+/** What a mapper's attachment and name are, from its key, as a change that only names it holds them. */
+function mapperOfKey(key: string): Pick<PlannedMapper, 'client_id' | 'scope' | 'name'> {
+  const match = /^(client|scope):([^/]*)\/(.*)$/su.exec(key);
+  if (match === null) throw new ImportApplyError(`The plan names no mapper by ${key}`);
+  const value = match[2].replaceAll('~1', '/').replaceAll('~0', '~');
+  return match[1] === 'client'
+    ? { client_id: value, name: match[3] }
+    : { scope: value, name: match[3] };
+}
+
+/** A token mapper row as the apply reads it. */
+type MapperRow = Awaited<
+  ReturnType<ApplyPlanDependencies['repositories']['tokenMappers']['listByAttachment']>
+>[number];
+
 /** Applies one plan: the steps of {@link applyPlan}, each with what it needs. */
 class PlanApplication {
   readonly secrets: CreatedClientSecret[] = [];
@@ -823,6 +880,141 @@ class PlanApplication {
         throw new PlanChangedError(`the role ${key} changed`);
       }
     }
+  }
+
+  async mappers(): Promise<void> {
+    const byKey = changesByKey(this.plan, 'mappers');
+    if (byKey.size === 0) return;
+    const steps: Array<{ key: string; change: ImportChange }> = [];
+    for (const [key, changes] of byKey) {
+      if (changes.length > 1) {
+        throw new ImportApplyError(`The plan changes the mapper ${key} more than once`);
+      }
+      steps.push({ key, change: changes[0] });
+    }
+    // Removed first, then changed, then added: a client or a scope at its
+    // limit takes a mapper in place of one the plan removes.
+    const order: Readonly<Record<ImportChange['op'], number>> = { delete: 0, update: 1, create: 2 };
+    steps.sort((a, b) => order[a.change.op] - order[b.change.op]);
+    for (const { key, change } of steps) {
+      if (change.op === 'create') await this.createMapper(key, change);
+      else if (change.op === 'delete') await this.deleteMapper(key, change);
+      else await this.updateMapper(key, change);
+    }
+  }
+
+  /** The client or the scope `mapper` names, as the repository attaches a mapper to it. */
+  private async mapperAttachment(
+    mapper: Pick<PlannedMapper, 'client_id' | 'scope'>
+  ): Promise<{ oauthClientId: string } | { realmScopeId: string }> {
+    if (mapper.client_id !== undefined) {
+      const client = await this.deps.repositories.oauthClients.findByClientId(
+        this.realmId,
+        mapper.client_id,
+        this.tx
+      );
+      if (client === undefined)
+        throw new PlanChangedError(`the client ${mapper.client_id} is gone`);
+      return { oauthClientId: client.id };
+    }
+    const scope = await this.deps.repositories.realmScopes.findByScope(
+      this.realmId,
+      mapper.scope ?? '',
+      this.tx
+    );
+    if (scope === undefined) throw new PlanChangedError(`the scope ${mapper.scope} is gone`);
+    return { realmScopeId: scope.id };
+  }
+
+  /** The mapper `key` the realm holds, as the step reads it. */
+  private async storedMapper(key: string): Promise<MapperRow> {
+    const named = mapperOfKey(key);
+    const rows = await this.deps.repositories.tokenMappers.listByAttachment(
+      this.realmId,
+      await this.mapperAttachment(named),
+      this.tx
+    );
+    const row = rows.find((candidate) => candidate.name === named.name);
+    if (row === undefined) throw new PlanChangedError(`the mapper ${key} is gone`);
+    return row;
+  }
+
+  /** A write the repository refused, as the apply says it. */
+  private refusedMapper(
+    key: string,
+    result: { readonly reason: string; readonly problems: readonly { readonly message: string }[] }
+  ): never {
+    if (result.reason === 'invalid') {
+      throw new ImportApplyError(
+        `The plan gives the mapper ${key} a definition the mapper language refuses: ${result.problems.map((problem) => problem.message).join('; ')}`
+      );
+    }
+    throw new PlanChangedError(
+      result.reason === 'not_found'
+        ? `the mapper ${key} changed`
+        : result.reason === 'name_taken'
+          ? `a mapper ${key} was added meanwhile`
+          : `the mappers of ${key.slice(0, key.indexOf('/'))} changed`
+    );
+  }
+
+  private async createMapper(key: string, change: ImportChange): Promise<void> {
+    const mapper = plannedMapper(key, change.after);
+    assertNoCredentials(mapper, `The mapper ${key}`);
+    const result = await this.deps.repositories.tokenMappers.create(
+      this.realmId,
+      await this.mapperAttachment(mapper),
+      { name: mapper.name, definition: structuredClone(mapper.definition) },
+      this.tx
+    );
+    if (!result.ok) this.refusedMapper(key, result);
+  }
+
+  private async deleteMapper(key: string, change: ImportChange): Promise<void> {
+    if (change.path !== '') {
+      throw new ImportApplyError(`The plan removes the mapper ${key}'s ${change.path}`);
+    }
+    const row = await this.storedMapper(key);
+    const current = { ...mapperOfKey(key), definition: canonicalDefinition(row.definition) };
+    if (!isDeepStrictEqual(maskUrlCredentials(current), change.before)) {
+      throw new PlanChangedError(`the mapper ${key} changed`);
+    }
+    if (
+      !(await this.deps.repositories.tokenMappers.delete(
+        this.realmId,
+        row.id,
+        row.version,
+        this.tx
+      ))
+    ) {
+      throw new PlanChangedError(`the mapper ${key} changed`);
+    }
+  }
+
+  private async updateMapper(key: string, change: ImportChange): Promise<void> {
+    if (change.path !== 'definition') {
+      throw new ImportApplyError(
+        `The plan changes the mapper ${key}'s ${change.path}, no field a mapper changes`
+      );
+    }
+    const row = await this.storedMapper(key);
+    if (
+      !isDeepStrictEqual(maskUrlCredentials(canonicalDefinition(row.definition)), change.before)
+    ) {
+      throw new PlanChangedError(`the mapper ${key}'s definition changed`);
+    }
+    if (!isRecord(change.after)) {
+      throw new ImportApplyError(`The plan gives the mapper ${key} a definition that is no mapper`);
+    }
+    assertNoCredentials(change.after, `The change of the mapper ${key}'s definition`);
+    const result = await this.deps.repositories.tokenMappers.update(
+      this.realmId,
+      row.id,
+      { name: row.name, definition: structuredClone(change.after) },
+      row.version,
+      this.tx
+    );
+    if (!result.ok) this.refusedMapper(key, result);
   }
 
   /** The role `key` the realm held when the step began, locked for the transaction. */
@@ -1219,8 +1411,9 @@ class PlanApplication {
 
 /**
  * Apply `plan` in `tx`, as `actor`: the realm's policies, then its clients,
- * then the resources the operator registers, then its scope catalog, then its roles and its groups, each against the value the plan replaces,
- * and nothing when any of it no longer holds or fails.
+ * then the resources the operator registers, then its scope catalog, then
+ * its roles and its groups, then its token mappers, each against the value
+ * the plan replaces, and nothing when any of it no longer holds or fails.
  *
  * @throws PlanChangedError when the realm moved since the plan was made
  * @throws ImportApplyError when the plan cannot be applied as it stands
@@ -1238,5 +1431,6 @@ export async function applyPlan(
   await application.scopes();
   await application.roles();
   await application.groups();
+  await application.mappers();
   return { createdClientSecrets: application.secrets };
 }

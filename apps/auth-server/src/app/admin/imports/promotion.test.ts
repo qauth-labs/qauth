@@ -80,6 +80,8 @@ function liveState(edit: Partial<ImportState> = {}): ImportState {
     groups: [],
     resources: [],
     unmanagedResources: new Map(),
+    approvedResources: new Set(),
+    mappers: [],
     reservedClientId: () => undefined,
     ...edit,
   };

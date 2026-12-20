@@ -19957,7 +19957,7 @@
       "post": {
         "operationId": "realms.imports.plan",
         "summary": "Plan the import of a realm file",
-        "description": "A dry run: answers every change importing the file would make to the realm's policies, to the clients the operator manages, to the resources the operator registers, and to its roles and groups, without applying it. Each change names its section, its item (a client's client_id, a role's name, a client role's as <client_id>/<name>, or a group's name) and its field, the value before and after, whether it tightens, loosens or neither (an unknown direction counts as loosening), and the class, effects, permissions and scopes of the single operation it equals: a policy change as realms.policies.update judges it, a client's field as clients.update does, creating or deleting a client is a security change, as clients.create and clients.delete are, creating a role is a write, as roles.create is, and every other change of a role and every change of a group is a security change. A role whose client the file neither holds nor creates, or whose client the import deletes, and a group carrying a role the realm will not hold, are refused (422). The plan's class is the strictest of its changes, and its digest, over the realm, the base policies version, the prune flag and the changes, is what the approval of the import binds to. A client, role or group the file leaves out stays unless prune is true; a client the import deletes takes its roles with it. A realm file never names an account: the members of a group and the roles an account holds stay as they are. secretsToSet names the secrets the file's choices need and the realm lacks, such as mail.smtp.password once the file selects smtp: they are set on the realm, never by an import. A file the format refuses (422, each member at fault under /file), one holding a section this release does not import (cimd_clients, system_client), one naming a resource server a developer registered (#605), one naming a client no realm file manages (a developer's, a self-registered or CIMD client, the system client, a service account's), and one that would create a client under the system client's client_id or a CIMD client_id are refused. It needs realms.import.plan, and realms.read, clients.read, resourceServers.read, roles.read and groups.read, since the plan shows the realm's policies, clients, resources, roles and groups as they stand; a change of a resource is a security change, as resourceServers.create, update and delete are, and a resource the file registers is approved; it applies nothing and shows no secret. A realm with more than 10000 clients is refused (422). Instead of a file, source may name the realm's paired sandbox: a promotion (ADR-019 Decision 11). The sandbox's realm file, as realms.export answers it, is planned against this realm, and every value that describes the sandbox's environment is withheld unless source.select names it: the environment ceiling, the mail transport and sender, the CIMD trust list, the CI issuers, a client's environment and back-channel logout URI, a client created or deleted whole that describes its environment, and each redirect URI that uses http or a loopback host. The plan lists each withheld value in withheld with its reason, the realm keeps its own value for it (a pruning promotion deletes nothing it names), and a change that promotes a selected one is marked selected. source.realmId must be this realm's paired sandbox (422 otherwise), and the caller needs realms.export on the sandbox (403 otherwise). No secret is read from the sandbox, so none is copied: secretsToSet names this realm's own. A refusal of the sandbox's file points under /source, a client named by its client_id; an index within a client's list counts in the list as the plan would write it. Only an operator-realm admin promotes: a realm-local admin acts on its own realm alone, never on its sandbox.",
+        "description": "A dry run: answers every change importing the file would make to the realm's policies, to the clients the operator manages, to the resources the operator registers, to its scope catalog, to its roles and groups, and to its token mappers, without applying it. Each change names its section, its item (a client's client_id, a role's name, a client role's as <client_id>/<name>, a group's name, or a token mapper's attachment and name, as client:<client_id>/<name> or scope:<scope>/<name>) and its field, the value before and after, whether it tightens, loosens or neither (an unknown direction counts as loosening), and the class, effects, permissions and scopes of the single operation it equals: a policy change as realms.policies.update judges it, a client's field as clients.update does, creating or deleting a client is a security change, as clients.create and clients.delete are, creating a role is a write, as roles.create is, and every other change of a role, every change of a group and every change of a token mapper is a security change, as mappers.create, mappers.update and mappers.delete are. A role whose client the file neither holds nor creates, or whose client the import deletes, a group carrying a role the realm will not hold, and a token mapper whose client or scope the realm will not hold, whose definition the mapper language refuses against the resources the realm registers and approves once the file is applied, or that leaves a client or a scope with more mappers than one holds, are refused (422). The plan's class is the strictest of its changes, and its digest, over the realm, the base policies version, the prune flag and the changes, is what the approval of the import binds to. A client, role, group or mapper the file leaves out stays unless prune is true; a client the import deletes takes its roles and mappers with it, and a scope its mappers. A realm file never names an account: the members of a group and the roles an account holds stay as they are. secretsToSet names the secrets the file's choices need and the realm lacks, such as mail.smtp.password once the file selects smtp: they are set on the realm, never by an import. A file the format refuses (422, each member at fault under /file), one holding a section this release does not import (cimd_clients, system_client), one naming a resource server a developer registered (#605), one naming a client no realm file manages (a developer's, a self-registered or CIMD client, the system client, a service account's), and one that would create a client under the system client's client_id or a CIMD client_id are refused. It needs realms.import.plan, and realms.read, clients.read, resourceServers.read, roles.read, groups.read and mappers.read, since the plan shows the realm's policies, clients, resources, roles, groups and mappers as they stand; a change of a resource is a security change, as resourceServers.create, update and delete are, and a resource the file registers is approved; it applies nothing and shows no secret. A realm with more than 10000 clients is refused (422). Instead of a file, source may name the realm's paired sandbox: a promotion (ADR-019 Decision 11). The sandbox's realm file, as realms.export answers it, is planned against this realm, and every value that describes the sandbox's environment is withheld unless source.select names it: the environment ceiling, the mail transport and sender, the CIMD trust list, the CI issuers, a client's environment and back-channel logout URI, a client created or deleted whole that describes its environment, and each redirect URI that uses http or a loopback host. The plan lists each withheld value in withheld with its reason, the realm keeps its own value for it (a pruning promotion deletes nothing it names), and a change that promotes a selected one is marked selected. source.realmId must be this realm's paired sandbox (422 otherwise), and the caller needs realms.export on the sandbox (403 otherwise). No secret is read from the sandbox, so none is copied: secretsToSet names this realm's own. A refusal of the sandbox's file points under /source, a client named by its client_id; an index within a client's list counts in the list as the plan would write it. Only an operator-realm admin promotes: a realm-local admin acts on its own realm alone, never on its sandbox.",
         "requestBody": {
           "required": true,
           "content": {
@@ -19993,7 +19993,8 @@
           "resourceServers.read",
           "scopes.read",
           "roles.read",
-          "groups.read"
+          "groups.read",
+          "mappers.read"
         ],
         "x-qauth-stability": "experimental",
         "responses": {
@@ -20114,7 +20115,7 @@
       "post": {
         "operationId": "realms.imports.apply",
         "summary": "Apply the import of a realm file",
-        "description": "Applies the plan the dry run answered for the same file and prune flag, which planDigest and If-Match name: the plan is made again from the file against the realm as it stands, and when its digest differs the answer is 409 plan_changed and nothing is applied. Each change needs the permissions the dry run lists for it, and the import needs them all, with realms.import.plan, realms.read, clients.read, resourceServers.read, roles.read and groups.read: a caller who lacks one is refused the whole import (403). A plan with a security change needs qauth:admin:security and an approval (403 approval_required), filed with approvals.create for this request, whose canonical request holds the file and the digest; where the realm makes any operation's second approval mandatory, an import of a security change needs a second admin's too. A plan with no security change needs only qauth:admin:write. The realm's policies are applied first, through the policy store at the plan's base version, then its clients, then the resources the operator registers, then its roles, then its groups, in one transaction: a failure anywhere applies nothing. A created client is managed by the operator, owned by no developer, and when it authenticates with a client secret gets a new one, answered once in createdClientSecrets: only its hash is stored, and no log or audit row holds it. A secret the realm needs (secretsToSet) is set on the realm, never by an import. A client the import writes must pass the checks clients.create and clients.update make (422), and a member no admin operation writes yet (audience, id_jag_targets, webauthn_allowed_origins, hosted_flows, registration_challenge) is neither changed nor set on a created client through this operation (422): the seed manifest sets them on the host, and a security plan whose every line the approval page cannot show in full is refused (422): import it in smaller files. The audit row holds the plan, every change with its values as the plan shows them, and which clients were given a secret. Applying the same file again answers an empty plan and changes nothing. A realm with more than 10000 clients is refused (422). A promotion (source instead of file) is applied the same way, with the same selection: its plan is made again from the sandbox as it stands, so a sandbox change that changes what the plan applies changes the digest (409 plan_changed), while a change to a value the promotion withholds and does not select applies nothing and changes no digest; its audit row also names the source, both realms, the selected paths and how many values it withheld. A selected path the sandbox no longer offers then is no refusal: the plan differs, and the apply answers 409 plan_changed.",
+        "description": "Applies the plan the dry run answered for the same file and prune flag, which planDigest and If-Match name: the plan is made again from the file against the realm as it stands, and when its digest differs the answer is 409 plan_changed and nothing is applied. Each change needs the permissions the dry run lists for it, and the import needs them all, with realms.import.plan, realms.read, clients.read, resourceServers.read, roles.read, groups.read and mappers.read: a caller who lacks one is refused the whole import (403). A plan with a security change needs qauth:admin:security and an approval (403 approval_required), filed with approvals.create for this request, whose canonical request holds the file and the digest; where the realm makes any operation's second approval mandatory, an import of a security change needs a second admin's too. A plan with no security change needs only qauth:admin:write. The realm's policies are applied first, through the policy store at the plan's base version, then its clients, then the resources the operator registers, then its roles, then its groups, then its token mappers, in one transaction: a failure anywhere applies nothing. A created client is managed by the operator, owned by no developer, and when it authenticates with a client secret gets a new one, answered once in createdClientSecrets: only its hash is stored, and no log or audit row holds it. A secret the realm needs (secretsToSet) is set on the realm, never by an import. A client the import writes must pass the checks clients.create and clients.update make (422), and a member no admin operation writes yet (audience, id_jag_targets, webauthn_allowed_origins, hosted_flows, registration_challenge) is neither changed nor set on a created client through this operation (422): the seed manifest sets them on the host, and a security plan whose every line the approval page cannot show in full is refused (422): import it in smaller files. The audit row holds the plan, every change with its values as the plan shows them, and which clients were given a secret. Applying the same file again answers an empty plan and changes nothing. A realm with more than 10000 clients is refused (422). A promotion (source instead of file) is applied the same way, with the same selection: its plan is made again from the sandbox as it stands, so a sandbox change that changes what the plan applies changes the digest (409 plan_changed), while a change to a value the promotion withholds and does not select applies nothing and changes no digest; its audit row also names the source, both realms, the selected paths and how many values it withheld. A selected path the sandbox no longer offers then is no refusal: the plan differs, and the apply answers 409 plan_changed.",
         "requestBody": {
           "required": true,
           "content": {
@@ -20160,6 +20161,7 @@
           "scopes.read",
           "roles.read",
           "groups.read",
+          "mappers.read",
           "realms.policies.write",
           "realms.policies.security",
           "clients.write",
@@ -20168,7 +20170,8 @@
           "scopes.security",
           "roles.write",
           "roles.security",
-          "groups.security"
+          "groups.security",
+          "mappers.security"
         ],
         "x-qauth-effects": [
           "credential-path",
@@ -20327,7 +20330,7 @@
       "get": {
         "operationId": "realms.export",
         "summary": "Export a realm as a realm file",
-        "description": "Answers the realm's configuration as a realm file (urn:qauth:realm-file:v1-rc.0): format, realm (the realm's name), policies (every field, a secret field such as mail.smtp.password left out with no marker) and clients (the clients the operator manages, sorted by client_id, without a client secret or a private key member), resources (the resources the operator registers, sorted by resource indicator, each with its scopes, their consent texts and who may ask for them, its name when it has one and its status when it is not approved; never one a developer registered), roles (realm roles and client roles, sorted by role, a client role's as <client_id>/<role>) and groups (sorted by name, each with its default flag, attributes and roles; never its members, and no role an account holds). A client a developer owns, a self-registered or CIMD client, the system client and a service account's are left out. Fields that describe the realm's environment, such as a client's environment, stay. The text is canonical (members in a fixed order, every set sorted): two exports of the same state are byte-identical, and importing the file into the realm plans no change. Content-Disposition names the file <realm>.realm.json. It needs realms.export; it writes nothing and shows no secret. A realm holding a value no realm file can hold, such as a stored URL with a user name or password, is refused (422), naming each client and member, never a value; so is a realm with more than 10000 clients.",
+        "description": "Answers the realm's configuration as a realm file (urn:qauth:realm-file:v1-rc.0): format, realm (the realm's name), policies (every field, a secret field such as mail.smtp.password left out with no marker) and clients (the clients the operator manages, sorted by client_id, without a client secret or a private key member), resources (the resources the operator registers, sorted by resource indicator, each with its scopes, their consent texts and who may ask for them, its name when it has one and its status when it is not approved; never one a developer registered), roles (realm roles and client roles, sorted by role, a client role's as <client_id>/<role>) and groups (sorted by name, each with its default flag, attributes and roles; never its members, and no role an account holds) and mappers (the token mappers of the clients the operator manages and of the catalog's scopes, sorted by client:<client_id>/<name> or scope:<scope>/<name>, each with its definition). A client a developer owns, a self-registered or CIMD client, the system client and a service account's are left out. Fields that describe the realm's environment, such as a client's environment, stay. The text is canonical (members in a fixed order, every set sorted): two exports of the same state are byte-identical, and importing the file into the realm plans no change. Content-Disposition names the file <realm>.realm.json. It needs realms.export; it writes nothing and shows no secret. A realm holding a value no realm file can hold, such as a stored URL with a user name or password, is refused (422), naming each client and member, never a value; so is a realm with more than 10000 clients.",
         "parameters": [
           {
             "schema": {
@@ -24850,131 +24853,6 @@
       }
     },
     "schemas": {
-      "AdminRealmRoleCreateRequestInput": {
-        "type": "object",
-        "properties": {
-          "name": {
-            "type": "string",
-            "maxLength": 100,
-            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,99}$"
-          },
-          "description": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 500
-          },
-          "client_id": {
-            "description": "The client_id of a client of the realm the operator manages, for a client role; left out for a realm role. A client the realm does not hold, or one no realm file names (a developer’s, a self-registered or CIMD client, the system client, a service account’s), is 422.",
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 255
-          }
-        },
-        "required": [
-          "name"
-        ],
-        "additionalProperties": false
-      },
-      "AdminRealmRolePatchInput": {
-        "type": "object",
-        "properties": {
-          "name": {
-            "type": "string",
-            "maxLength": 100,
-            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,99}$"
-          },
-          "description": {
-            "anyOf": [
-              {
-                "type": "string",
-                "minLength": 1,
-                "maxLength": 500
-              },
-              {
-                "type": "null"
-              }
-            ]
-          }
-        },
-        "additionalProperties": false
-      },
-      "AdminGroupCreateRequestInput": {
-        "type": "object",
-        "properties": {
-          "name": {
-            "type": "string",
-            "maxLength": 100,
-            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]*(?: [A-Za-z0-9._:-]+)*$"
-          },
-          "description": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 500
-          },
-          "attributes": {
-            "type": "object",
-            "propertyNames": {
-              "type": "string",
-              "pattern": "^[A-Za-z][A-Za-z0-9._:-]{0,63}$"
-            },
-            "additionalProperties": {
-              "type": "string",
-              "maxLength": 255
-            }
-          },
-          "default": {
-            "type": "boolean"
-          }
-        },
-        "required": [
-          "name"
-        ],
-        "additionalProperties": false
-      },
-      "AdminGroupPatchInput": {
-        "type": "object",
-        "properties": {
-          "name": {
-            "type": "string",
-            "maxLength": 100,
-            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]*(?: [A-Za-z0-9._:-]+)*$"
-          },
-          "description": {
-            "anyOf": [
-              {
-                "type": "string",
-                "minLength": 1,
-                "maxLength": 500
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "attributes": {
-            "anyOf": [
-              {
-                "type": "object",
-                "propertyNames": {
-                  "type": "string",
-                  "pattern": "^[A-Za-z][A-Za-z0-9._:-]{0,63}$"
-                },
-                "additionalProperties": {
-                  "type": "string",
-                  "maxLength": 255
-                }
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "default": {
-            "type": "boolean"
-          }
-        },
-        "additionalProperties": false
-      },
       "AdminTokenMapperAttributeInput": {
         "type": "object",
         "properties": {
@@ -25206,6 +25084,131 @@
           }
         ],
         "description": "The mapper, a document of the mapper language, never code: attribute, role, group, constant or audience (the token mappers reference page)."
+      },
+      "AdminRealmRoleCreateRequestInput": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 100,
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,99}$"
+          },
+          "description": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500
+          },
+          "client_id": {
+            "description": "The client_id of a client of the realm the operator manages, for a client role; left out for a realm role. A client the realm does not hold, or one no realm file names (a developer’s, a self-registered or CIMD client, the system client, a service account’s), is 422.",
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 255
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "additionalProperties": false
+      },
+      "AdminRealmRolePatchInput": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 100,
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,99}$"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 500
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "AdminGroupCreateRequestInput": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 100,
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]*(?: [A-Za-z0-9._:-]+)*$"
+          },
+          "description": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 500
+          },
+          "attributes": {
+            "type": "object",
+            "propertyNames": {
+              "type": "string",
+              "pattern": "^[A-Za-z][A-Za-z0-9._:-]{0,63}$"
+            },
+            "additionalProperties": {
+              "type": "string",
+              "maxLength": 255
+            }
+          },
+          "default": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "additionalProperties": false
+      },
+      "AdminGroupPatchInput": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 100,
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]*(?: [A-Za-z0-9._:-]+)*$"
+          },
+          "description": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 500
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "attributes": {
+            "anyOf": [
+              {
+                "type": "object",
+                "propertyNames": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z][A-Za-z0-9._:-]{0,63}$"
+                },
+                "additionalProperties": {
+                  "type": "string",
+                  "maxLength": 255
+                }
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "default": {
+            "type": "boolean"
+          }
+        },
+        "additionalProperties": false
       },
       "AdminRoleReferenceInput": {
         "anyOf": [
@@ -25521,6 +25524,122 @@
         ],
         "additionalProperties": false,
         "description": "Exactly one of file and source: the realm file, or the sandbox to promote."
+      },
+      "AdminTokenMapperCreateRequestInput": {
+        "type": "object",
+        "properties": {
+          "client_id": {
+            "description": "The client_id of the client of the realm the mapper is attached to: it applies to every token of the client that names an account. Exactly one of client_id and scope.",
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 255
+          },
+          "scope": {
+            "description": "The scope of the realm’s catalog the mapper is attached to: it applies only to a token the scope is granted to, of any client. Exactly one of client_id and scope.",
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 255
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100,
+            "description": "What an admin calls the mapper: 1 to 100 characters of one line, with no white space around it, unique among the mappers of its client or its scope. Never in a token."
+          },
+          "definition": {
+            "$ref": "#/components/schemas/AdminTokenMapperDefinitionInput"
+          }
+        },
+        "required": [
+          "name",
+          "definition"
+        ],
+        "additionalProperties": false
+      },
+      "AdminTokenMapperPatchInput": {
+        "type": "object",
+        "properties": {
+          "client_id": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 255
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "scope": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 255
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "name": {
+            "anyOf": [
+              {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 100,
+                "description": "What an admin calls the mapper: 1 to 100 characters of one line, with no white space around it, unique among the mappers of its client or its scope. Never in a token."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "definition": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AdminTokenMapperDefinitionInput"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "additionalProperties": false
+      },
+      "AdminTokenMapperDryRunRequestInput": {
+        "type": "object",
+        "properties": {
+          "userId": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+            "description": "The account of the realm the mapper is run for: its attributes, roles and groups are read as a token’s would be."
+          },
+          "definition": {
+            "$ref": "#/components/schemas/AdminTokenMapperDefinitionInput"
+          }
+        },
+        "required": [
+          "userId",
+          "definition"
+        ],
+        "additionalProperties": false
+      },
+      "AdminTokenMapperDeleteRequestInput": {
+        "description": "No body, or an empty object.",
+        "anyOf": [
+          {
+            "type": "object",
+            "properties": {},
+            "additionalProperties": false
+          },
+          {
+            "type": "null"
+          }
+        ]
       },
       "AdminPluginKeyImportRequestInput": {
         "type": "object",
@@ -26032,122 +26151,6 @@
         "additionalProperties": false
       },
       "AdminResourceServerDeleteRequestInput": {
-        "description": "No body, or an empty object.",
-        "anyOf": [
-          {
-            "type": "object",
-            "properties": {},
-            "additionalProperties": false
-          },
-          {
-            "type": "null"
-          }
-        ]
-      },
-      "AdminTokenMapperCreateRequestInput": {
-        "type": "object",
-        "properties": {
-          "client_id": {
-            "description": "The client_id of the client of the realm the mapper is attached to: it applies to every token of the client that names an account. Exactly one of client_id and scope.",
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 255
-          },
-          "scope": {
-            "description": "The scope of the realm’s catalog the mapper is attached to: it applies only to a token the scope is granted to, of any client. Exactly one of client_id and scope.",
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 255
-          },
-          "name": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 100,
-            "description": "What an admin calls the mapper: 1 to 100 characters of one line, with no white space around it, unique among the mappers of its client or its scope. Never in a token."
-          },
-          "definition": {
-            "$ref": "#/components/schemas/AdminTokenMapperDefinitionInput"
-          }
-        },
-        "required": [
-          "name",
-          "definition"
-        ],
-        "additionalProperties": false
-      },
-      "AdminTokenMapperPatchInput": {
-        "type": "object",
-        "properties": {
-          "client_id": {
-            "anyOf": [
-              {
-                "type": "string",
-                "minLength": 1,
-                "maxLength": 255
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "scope": {
-            "anyOf": [
-              {
-                "type": "string",
-                "minLength": 1,
-                "maxLength": 255
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "name": {
-            "anyOf": [
-              {
-                "type": "string",
-                "minLength": 1,
-                "maxLength": 100,
-                "description": "What an admin calls the mapper: 1 to 100 characters of one line, with no white space around it, unique among the mappers of its client or its scope. Never in a token."
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "definition": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/AdminTokenMapperDefinitionInput"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          }
-        },
-        "additionalProperties": false
-      },
-      "AdminTokenMapperDryRunRequestInput": {
-        "type": "object",
-        "properties": {
-          "userId": {
-            "type": "string",
-            "format": "uuid",
-            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
-            "description": "The account of the realm the mapper is run for: its attributes, roles and groups are read as a token’s would be."
-          },
-          "definition": {
-            "$ref": "#/components/schemas/AdminTokenMapperDefinitionInput"
-          }
-        },
-        "required": [
-          "userId",
-          "definition"
-        ],
-        "additionalProperties": false
-      },
-      "AdminTokenMapperDeleteRequestInput": {
         "description": "No body, or an empty object.",
         "anyOf": [
           {
@@ -29063,10 +29066,10 @@
         "properties": {
           "section": {
             "type": "string",
-            "description": "The section of the realm file: policies, clients, roles or groups."
+            "description": "The section of the realm file: policies, clients, resources, scopes, roles, groups or mappers."
           },
           "key": {
-            "description": "The item's natural key, such as a client's client_id, a role's name (a client role's as <client_id>/<name>) or a group's name; null for the policies, whose fields are matched by their path.",
+            "description": "The item's natural key, such as a client's client_id, a role's name (a client role's as <client_id>/<name>), a group's name or a token mapper's attachment and name (client:<client_id>/<name> or scope:<scope>/<name>); null for the policies, whose fields are matched by their path.",
             "type": [
               "string",
               "null"
@@ -29356,270 +29359,6 @@
           "warnings",
           "changes",
           "withheld"
-        ],
-        "additionalProperties": false
-      },
-      "AdminRealmRole": {
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "string",
-            "format": "uuid",
-            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
-            "description": "The id the admin API names the role by."
-          },
-          "name": {
-            "type": "string",
-            "description": "The role’s name: unique among the realm roles of the realm, or among the roles of its client. A mapper (#703) carries it into a token as a claim value."
-          },
-          "description": {
-            "description": "What the role is for, shown to admins; never in a token.",
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "client_id": {
-            "description": "The client_id of a client role’s client, a client of the realm; null for a realm role. It never changes: deleting the client deletes its roles.",
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "version": {
-            "type": "integer",
-            "minimum": 1,
-            "maximum": 9007199254740991,
-            "description": "Raised by one with every change: its ETag."
-          },
-          "createdAt": {
-            "type": "string",
-            "format": "date-time",
-            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
-          },
-          "updatedAt": {
-            "type": "string",
-            "format": "date-time",
-            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
-          }
-        },
-        "required": [
-          "id",
-          "name",
-          "description",
-          "client_id",
-          "version",
-          "createdAt",
-          "updatedAt"
-        ],
-        "additionalProperties": false
-      },
-      "AdminRealmRoleReference": {
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "string",
-            "format": "uuid",
-            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
-          },
-          "name": {
-            "type": "string"
-          },
-          "client_id": {
-            "description": "The client_id of a client role’s client; null for a realm role.",
-            "type": [
-              "string",
-              "null"
-            ]
-          }
-        },
-        "required": [
-          "id",
-          "name",
-          "client_id"
-        ],
-        "additionalProperties": false
-      },
-      "AdminGroup": {
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "string",
-            "format": "uuid",
-            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
-            "description": "The id the admin API names the group by."
-          },
-          "name": {
-            "type": "string",
-            "description": "The group’s name, unique in the realm."
-          },
-          "description": {
-            "description": "What the group is for, shown to admins; never in a token.",
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "attributes": {
-            "type": "object",
-            "propertyNames": {
-              "type": "string"
-            },
-            "additionalProperties": {
-              "type": "string"
-            },
-            "description": "Each a name and one string, at most 20. A mapper (#703) may carry one into the tokens of the group’s members."
-          },
-          "default": {
-            "type": "boolean",
-            "description": "Whether every account created in the realm joins the group as it is created: by sign-up, an upstream or wallet sign-in, an admin’s invitation or an import. Accounts that exist already do not, nor does a service account’s, whose roles an operator grants it alone."
-          },
-          "roles": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/AdminRealmRoleReference"
-            },
-            "description": "The roles the group carries, which every member holds: realm roles first, then client roles by client_id, each by name."
-          },
-          "version": {
-            "type": "integer",
-            "minimum": 1,
-            "maximum": 9007199254740991,
-            "description": "Raised by one with every change of the group: its name, description, attributes, default flag, and the roles it carries (a role it carries deleted too); not by a change of its members. Its ETag."
-          },
-          "createdAt": {
-            "type": "string",
-            "format": "date-time",
-            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
-          },
-          "updatedAt": {
-            "type": "string",
-            "format": "date-time",
-            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
-          }
-        },
-        "required": [
-          "id",
-          "name",
-          "description",
-          "attributes",
-          "default",
-          "roles",
-          "version",
-          "createdAt",
-          "updatedAt"
-        ],
-        "additionalProperties": false
-      },
-      "AdminGroupMember": {
-        "type": "object",
-        "properties": {
-          "userId": {
-            "type": "string",
-            "format": "uuid",
-            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
-            "description": "The account’s id."
-          },
-          "addedAt": {
-            "type": "string",
-            "format": "date-time",
-            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
-            "description": "When it joined the group."
-          }
-        },
-        "required": [
-          "userId",
-          "addedAt"
-        ],
-        "additionalProperties": false
-      },
-      "AdminHeldRole": {
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "string",
-            "format": "uuid",
-            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
-          },
-          "name": {
-            "type": "string"
-          },
-          "client_id": {
-            "description": "The client_id of a client role’s client; null for a realm role.",
-            "type": [
-              "string",
-              "null"
-            ]
-          },
-          "direct": {
-            "type": "boolean",
-            "description": "Whether the account holds it directly."
-          },
-          "groups": {
-            "type": "array",
-            "items": {
-              "type": "string",
-              "format": "uuid",
-              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
-            },
-            "description": "The ids of the account’s groups that carry it, in id order."
-          }
-        },
-        "required": [
-          "id",
-          "name",
-          "client_id",
-          "direct",
-          "groups"
-        ],
-        "additionalProperties": false
-      },
-      "AdminAccountAccess": {
-        "type": "object",
-        "properties": {
-          "groups": {
-            "type": "array",
-            "items": {
-              "type": "object",
-              "properties": {
-                "id": {
-                  "type": "string",
-                  "format": "uuid",
-                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
-                },
-                "name": {
-                  "type": "string"
-                },
-                "attributes": {
-                  "type": "object",
-                  "propertyNames": {
-                    "type": "string"
-                  },
-                  "additionalProperties": {
-                    "type": "string"
-                  }
-                }
-              },
-              "required": [
-                "id",
-                "name",
-                "attributes"
-              ],
-              "additionalProperties": false
-            },
-            "description": "The groups the account belongs to, by name."
-          },
-          "roles": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/AdminHeldRole"
-            },
-            "description": "Every role the account holds, directly or through a group, once each: realm roles first, then client roles by client_id, each by name. What a mapper (#703) builds its claims from."
-          }
-        },
-        "required": [
-          "groups",
-          "roles"
         ],
         "additionalProperties": false
       },
@@ -29954,6 +29693,270 @@
           "idToken",
           "userinfo",
           "audiences"
+        ],
+        "additionalProperties": false
+      },
+      "AdminRealmRole": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+            "description": "The id the admin API names the role by."
+          },
+          "name": {
+            "type": "string",
+            "description": "The role’s name: unique among the realm roles of the realm, or among the roles of its client. A mapper (#703) carries it into a token as a claim value."
+          },
+          "description": {
+            "description": "What the role is for, shown to admins; never in a token.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "client_id": {
+            "description": "The client_id of a client role’s client, a client of the realm; null for a realm role. It never changes: deleting the client deletes its roles.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9007199254740991,
+            "description": "Raised by one with every change: its ETag."
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "description",
+          "client_id",
+          "version",
+          "createdAt",
+          "updatedAt"
+        ],
+        "additionalProperties": false
+      },
+      "AdminRealmRoleReference": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          },
+          "name": {
+            "type": "string"
+          },
+          "client_id": {
+            "description": "The client_id of a client role’s client; null for a realm role.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "client_id"
+        ],
+        "additionalProperties": false
+      },
+      "AdminGroup": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+            "description": "The id the admin API names the group by."
+          },
+          "name": {
+            "type": "string",
+            "description": "The group’s name, unique in the realm."
+          },
+          "description": {
+            "description": "What the group is for, shown to admins; never in a token.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "attributes": {
+            "type": "object",
+            "propertyNames": {
+              "type": "string"
+            },
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "Each a name and one string, at most 20. A mapper (#703) may carry one into the tokens of the group’s members."
+          },
+          "default": {
+            "type": "boolean",
+            "description": "Whether every account created in the realm joins the group as it is created: by sign-up, an upstream or wallet sign-in, an admin’s invitation or an import. Accounts that exist already do not, nor does a service account’s, whose roles an operator grants it alone."
+          },
+          "roles": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AdminRealmRoleReference"
+            },
+            "description": "The roles the group carries, which every member holds: realm roles first, then client roles by client_id, each by name."
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9007199254740991,
+            "description": "Raised by one with every change of the group: its name, description, attributes, default flag, and the roles it carries (a role it carries deleted too); not by a change of its members. Its ETag."
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "description",
+          "attributes",
+          "default",
+          "roles",
+          "version",
+          "createdAt",
+          "updatedAt"
+        ],
+        "additionalProperties": false
+      },
+      "AdminGroupMember": {
+        "type": "object",
+        "properties": {
+          "userId": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+            "description": "The account’s id."
+          },
+          "addedAt": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+            "description": "When it joined the group."
+          }
+        },
+        "required": [
+          "userId",
+          "addedAt"
+        ],
+        "additionalProperties": false
+      },
+      "AdminHeldRole": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+          },
+          "name": {
+            "type": "string"
+          },
+          "client_id": {
+            "description": "The client_id of a client role’s client; null for a realm role.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "direct": {
+            "type": "boolean",
+            "description": "Whether the account holds it directly."
+          },
+          "groups": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+            },
+            "description": "The ids of the account’s groups that carry it, in id order."
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "client_id",
+          "direct",
+          "groups"
+        ],
+        "additionalProperties": false
+      },
+      "AdminAccountAccess": {
+        "type": "object",
+        "properties": {
+          "groups": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "string",
+                  "format": "uuid",
+                  "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "attributes": {
+                  "type": "object",
+                  "propertyNames": {
+                    "type": "string"
+                  },
+                  "additionalProperties": {
+                    "type": "string"
+                  }
+                }
+              },
+              "required": [
+                "id",
+                "name",
+                "attributes"
+              ],
+              "additionalProperties": false
+            },
+            "description": "The groups the account belongs to, by name."
+          },
+          "roles": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AdminHeldRole"
+            },
+            "description": "Every role the account holds, directly or through a group, once each: realm roles first, then client roles by client_id, each by name. What a mapper (#703) builds its claims from."
+          }
+        },
+        "required": [
+          "groups",
+          "roles"
         ],
         "additionalProperties": false
       },
@@ -32058,7 +32061,7 @@
           "type": "string"
         },
         "additionalProperties": {},
-        "description": "The realm file, format urn:qauth:realm-file:v1-rc.0, whose JSON Schema is https://docs.qauth.dev/schemas/realm-file-v1-rc.0.json: the realm's policies, a secret field left out, the clients the operator manages, the resources the operator registers, and the realm's roles and groups, in canonical order."
+        "description": "The realm file, format urn:qauth:realm-file:v1-rc.0, whose JSON Schema is https://docs.qauth.dev/schemas/realm-file-v1-rc.0.json: the realm's policies, a secret field left out, the clients the operator manages, the resources the operator registers, the realm's roles and groups, and its token mappers, in canonical order."
       },
       "AdminImportApplyResult": {
         "type": "object",
@@ -32263,6 +32266,28 @@
           "changes",
           "withheld",
           "createdClientSecrets"
+        ],
+        "additionalProperties": false
+      },
+      "AdminTokenMapperPage": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AdminTokenMapper"
+            }
+          },
+          "nextCursor": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "items",
+          "nextCursor"
         ],
         "additionalProperties": false
       },
@@ -36387,28 +36412,6 @@
           "roleId",
           "held",
           "changed"
-        ],
-        "additionalProperties": false
-      },
-      "AdminTokenMapperPage": {
-        "type": "object",
-        "properties": {
-          "items": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/AdminTokenMapper"
-            }
-          },
-          "nextCursor": {
-            "type": [
-              "string",
-              "null"
-            ]
-          }
-        },
-        "required": [
-          "items",
-          "nextCursor"
         ],
         "additionalProperties": false
       },

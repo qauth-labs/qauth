@@ -3,7 +3,7 @@ title: Admin API
 description: Every operation of the admin API, /admin/v1-rc.0, with its operation id, and where the OpenAPI document of each API family is served and published.
 sidebar:
   order: 4
-lastVerified: '2026-12-19'
+lastVerified: '2026-12-20'
 ---
 
 The admin API manages the deployment's realms and each realm: its hosts, its policies, its
@@ -385,6 +385,11 @@ approved at the write (422). A change and a deletion name the mapper's ETag in `
 its client or scope already holds is 409. `mappers.dryRun` needs `mappers.read` and `users.read`:
 it reads the account's attributes, roles and groups through the claim step and answers the claims
 only.
+
+The realm file holds the mappers of the clients the operator manages and of the catalog's scopes
+in its [`mappers` section](/reference/realm-file/#mappers): the export writes them, and an import
+plans each mapper it adds, changes or removes as the security change of `mappers.create`,
+`mappers.update` or `mappers.delete`.
 
 ## Webhook subscriptions
 

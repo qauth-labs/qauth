@@ -121,6 +121,35 @@ describe('parseSeedFile', () => {
     });
   });
 
+  it("refuses a file with a realm's token mappers, which only the admin API imports (#704)", () => {
+    expect(
+      issuesOf({
+        realm: 'master',
+        clients: [CLIENT],
+        mappers: [
+          {
+            client_id: CLIENT.client_id,
+            name: 'Roles',
+            definition: { type: 'role', claim: ['roles'], tokens: ['access_token'] },
+          },
+        ],
+      })
+    ).toEqual({
+      exitCode: 1,
+      issues: [
+        {
+          pointer: '/mappers',
+          message:
+            'the seed does not apply the mappers section: leave it out, and import the realm file through the admin API instead. Nothing was written.',
+        },
+      ],
+    });
+    // An export of a realm with no mapper writes it empty.
+    expect(parseSeedFile({ realm: 'master', clients: [CLIENT], mappers: [] }, {})).toMatchObject({
+      mappers: [],
+    });
+  });
+
   it('takes an empty roles or groups section, as the export of a realm with none writes it', () => {
     const file = parseSeedFile({ realm: 'master', clients: [CLIENT], roles: [], groups: [] }, {});
     expect(file.clients?.[0]).toMatchObject(CLIENT);

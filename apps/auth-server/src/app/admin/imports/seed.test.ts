@@ -66,6 +66,8 @@ function stateOf(
     groups: [],
     resources: [],
     unmanagedResources: new Map(),
+    approvedResources: new Set(),
+    mappers: [],
     reservedClientId: (clientId) =>
       clientId === 'system'
         ? 'the system client, which the system_client section describes'

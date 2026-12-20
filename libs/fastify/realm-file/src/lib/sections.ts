@@ -8,6 +8,16 @@ import {
 import { systemClientSpecSchema } from '@qauth-labs/infra-db/system-client';
 import { isSetDirection, REALM_POLICY_REGISTRY } from '@qauth-labs/server-realm-policy';
 import {
+  checkTokenMapper,
+  CLAIM_TRANSFORMS,
+  MAX_CLAIM_NAME_LENGTH,
+  MAX_CLAIM_PATH_DEPTH,
+  MAX_CONSTANT_VALUE_DEPTH,
+  MAX_CONSTANT_VALUE_LENGTH,
+  MAX_IDENTIFIER_LENGTH,
+  TOKEN_TARGETS,
+} from '@qauth-labs/shared-claim-mappers';
+import {
   ANY_CLIENT,
   catalogScopeClientsSchema,
   catalogScopeNameProblem,
@@ -224,6 +234,210 @@ export const realmFileScopeSchema = z
     }
   });
 
+/** The longest name of a mapper, as `token_mappers.name` holds it. */
+export const MAPPER_NAME_MAX_LENGTH = 100;
+
+/** A code point that is no part of one line of text: a control, or a line or paragraph separator. */
+const isLineBreaking = (character: string): boolean => {
+  const code = character.codePointAt(0) ?? 0;
+  return code < 0x20 || (code >= 0x7f && code <= 0x9f) || code === 0x2028 || code === 0x2029;
+};
+
+/** A claim path, as a mapper's `claim` names it. */
+const mapperClaimSchema = z
+  .array(z.string().min(1).max(MAX_CLAIM_NAME_LENGTH))
+  .min(1)
+  .max(MAX_CLAIM_PATH_DEPTH)
+  .describe(
+    `Where the value goes: 1 to ${MAX_CLAIM_PATH_DEPTH} member names, each 1 to ${MAX_CLAIM_NAME_LENGTH} printable ASCII characters with no space, quote, angle bracket, backslash or backquote. ["roles"] writes the claim roles; ["resource_access", "notes-web", "roles"] the member roles of the member notes-web of the claim resource_access. Its first name is never a claim the server sets itself.`
+  );
+
+/** The tokens a claim mapper writes to. */
+const mapperTokensSchema = z
+  .array(z.enum(TOKEN_TARGETS))
+  .min(1)
+  .max(TOKEN_TARGETS.length)
+  .describe(
+    'The tokens the mapper writes to, each once: access_token, id_token, userinfo (the userinfo response). A set.'
+  );
+
+const attributeMapperSchema = z.strictObject({
+  type: z.literal('attribute'),
+  claim: mapperClaimSchema,
+  tokens: mapperTokensSchema,
+  attribute: z
+    .string()
+    .min(1)
+    .max(64)
+    .describe(
+      "A field of the realm's user profile schema, in lower camelCase: its value is the claim. Never email."
+    ),
+  transform: z
+    .enum(CLAIM_TRANSFORMS)
+    .optional()
+    .describe(
+      'How the value is changed before it is written: trim, lowercase, uppercase, or first, the first item of a list. Left out: as it is.'
+    ),
+});
+
+const roleMapperSchema = z.strictObject({
+  type: z.literal('role'),
+  claim: mapperClaimSchema,
+  tokens: mapperTokensSchema,
+  client: z
+    .string()
+    .min(1)
+    .max(MAX_IDENTIFIER_LENGTH)
+    .optional()
+    .describe('The client_id whose client roles are written. Left out: the realm roles.'),
+});
+
+const groupMapperSchema = z.strictObject({
+  type: z.literal('group'),
+  claim: mapperClaimSchema,
+  tokens: mapperTokensSchema,
+});
+
+const constantMapperSchema = z.strictObject({
+  type: z.literal('constant'),
+  claim: mapperClaimSchema,
+  tokens: mapperTokensSchema,
+  value: z
+    .union(
+      [
+        z.string(),
+        z.number(),
+        z.boolean(),
+        z.array(z.unknown()),
+        z.record(z.string(), z.unknown()),
+      ],
+      {
+        error: (issue) =>
+          issue.input === undefined
+            ? 'is required'
+            : 'is one JSON value other than null: a string, a number, a boolean, a list or an object',
+      }
+    )
+    .describe(
+      `One JSON value, the same in every token: a string, a number, a boolean, a list or an object, at most ${MAX_CONSTANT_VALUE_LENGTH} characters as JSON and nesting at most ${MAX_CONSTANT_VALUE_DEPTH} lists or objects. null is not a value.`
+    ),
+});
+
+const audienceMapperSchema = z.strictObject({
+  type: z.literal('audience'),
+  resource: z
+    .string()
+    .min(1)
+    .max(MAX_IDENTIFIER_LENGTH)
+    .describe(
+      "The resource indicator (RFC 8707) of a resource the realm registers and approves once the file is applied: it is added to the access token's aud. Never a QAuth API's audience."
+    ),
+});
+
+/**
+ * A registry that holds every resource: the format leaves whether a resource
+ * is registered and approved to the import, which reads the realm.
+ */
+const ANY_RESOURCE: ReadonlySet<string> = new (class extends Set<string> {
+  override has(): boolean {
+    return true;
+  }
+})();
+
+/**
+ * A mapper's `definition` (#703, #704): one of the five types of the mapper
+ * language, told apart by `type`, with the members each type takes. The
+ * shape is the schema's; the mapper language's own check
+ * (`checkTokenMapper`) holds the rest, a claim the server sets itself among
+ * it, and each problem it finds is an issue at its member. Whether an
+ * audience mapper's resource is registered and approved only the realm
+ * says: the import checks it against the realm as the file leaves it.
+ */
+export const realmFileMapperDefinitionSchema = z
+  .discriminatedUnion('type', [
+    attributeMapperSchema,
+    roleMapperSchema,
+    groupMapperSchema,
+    constantMapperSchema,
+    audienceMapperSchema,
+  ])
+  .superRefine((definition, ctx) => {
+    const check = checkTokenMapper(definition, { registeredResources: ANY_RESOURCE });
+    if (check.ok) return;
+    for (const problem of check.problems) {
+      ctx.addIssue({ code: 'custom', path: [...problem.path], message: problem.message });
+    }
+  })
+  .describe(
+    'The mapper, a document of the mapper language, never code: attribute, role, group, constant or audience (the token mappers reference page).'
+  );
+
+/**
+ * A `mappers` entry (ADR-020 §2 E, #704): a token mapper attached to a
+ * client of the realm, by its `client_id`, or to a scope of its catalog, by
+ * its value, exactly one of the two, with its name and its definition.
+ * Matched by what it is attached to and its name: {@link mapperKeyOf}.
+ */
+export const realmFileMapperSchema = z
+  .strictObject({
+    client_id: roleClientIdSchema
+      .optional()
+      .describe(
+        "The client_id of the client the mapper is attached to: it applies to every token of the client that names an account. A client the operator manages, or one the file's clients section creates. Exactly one of client_id and scope."
+      ),
+    scope: z
+      .string()
+      .min(1)
+      .max(SCOPE_CATALOG_LIMITS.scopeMaxLength)
+      .optional()
+      .describe(
+        "The scope of the realm's catalog the mapper is attached to, or one the file's scopes section adds: it applies only to a token that scope was granted to, of any client. Exactly one of client_id and scope."
+      ),
+    name: z
+      .string()
+      .min(1)
+      .max(MAPPER_NAME_MAX_LENGTH)
+      .refine((name) => name.trim() === name && ![...name].some(isLineBreaking), {
+        message: 'is one line of text, with no white space around it',
+      })
+      .describe(
+        `What an admin calls the mapper: 1 to ${MAPPER_NAME_MAX_LENGTH} characters of one line, with no white space around it, unique among the mappers of its client or its scope. Never in a token.`
+      ),
+    definition: realmFileMapperDefinitionSchema,
+  })
+  .superRefine((entry, ctx) => {
+    if ((entry.client_id === undefined) === (entry.scope === undefined)) {
+      ctx.addIssue({
+        code: 'custom',
+        path: entry.client_id === undefined ? [] : ['scope'],
+        message:
+          'a mapper is attached to exactly one client (client_id) or one scope of the catalog (scope)',
+      });
+    }
+  });
+
+/** A JSON Pointer reference token (RFC 6901 §3): `~` written `~0` and `/` written `~1`. */
+const pointerToken = (value: string): string => value.replaceAll('~', '~0').replaceAll('/', '~1');
+
+/**
+ * The key a mapper is matched by: what it is attached to and its name,
+ * `client:<client_id>/<name>` or `scope:<scope>/<name>`. The `client_id` or
+ * scope is written as a JSON Pointer reference token, `/` as `~1` and `~`
+ * as `~0`, so the first `/` after it splits it from the name, which may hold
+ * any character of one line.
+ */
+export function mapperKeyOf(mapper: {
+  readonly client_id?: string | null;
+  readonly scope?: string | null;
+  readonly name: string;
+}): string {
+  const attachment =
+    typeof mapper.client_id === 'string'
+      ? `client:${pointerToken(mapper.client_id)}`
+      : `scope:${pointerToken(mapper.scope ?? '')}`;
+  return `${attachment}/${mapper.name}`;
+}
+
 /** One section of the realm file. */
 export interface RealmFileSection {
   /** Its top-level key. */
@@ -241,7 +455,8 @@ export interface RealmFileSection {
   /**
    * The key an entry is matched by, when the natural key alone does not name
    * it: a client role is named by its client and its name
-   * ({@link roleKeyOf}). The natural key's value by default.
+   * ({@link roleKeyOf}), a mapper by what it is attached to and its name
+   * ({@link mapperKeyOf}). The natural key's value by default.
    */
   readonly entryKey?: (entry: Record<string, unknown>) => string | undefined;
   /** One sentence on what it holds, for the JSON Schema and the docs page. */
@@ -405,6 +620,63 @@ function canonicalGroup(entry: unknown): unknown {
   return canonical;
 }
 
+/** A mapper's key, from an entry that may not be one. */
+function mapperEntryKey(entry: unknown): string {
+  if (!isRecord(entry) || typeof entry['name'] !== 'string') return '';
+  const clientId = typeof entry['client_id'] === 'string' ? entry['client_id'] : undefined;
+  const scope = typeof entry['scope'] === 'string' ? entry['scope'] : undefined;
+  if (clientId === undefined && scope === undefined) return '';
+  return mapperKeyOf({ client_id: clientId, scope, name: entry['name'] });
+}
+
+/**
+ * A constant value in canonical order: each object's members in code unit
+ * order, at any depth, since an object of a constant is a map whose keys the
+ * file chooses; a list's items stay in the order written, which the claim
+ * keeps.
+ */
+function canonicalConstant(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(canonicalConstant);
+  if (!isRecord(value)) return structuredClone(value);
+  return Object.fromEntries(
+    Object.keys(value)
+      .sort(byCodeUnit)
+      .map((member) => [member, canonicalConstant(value[member])])
+  );
+}
+
+/**
+ * A mapper in canonical order: its definition's `tokens`, a set, sorted, and
+ * a constant's value by {@link canonicalConstant}. A claim path stays as
+ * written: its order is the path.
+ */
+function canonicalMapper(entry: unknown): unknown {
+  if (!isRecord(entry)) return structuredClone(entry);
+  const canonical: Record<string, unknown> = {};
+  for (const [member, value] of Object.entries(entry)) {
+    if (member !== 'definition' || !isRecord(value)) {
+      canonical[member] = structuredClone(value);
+      continue;
+    }
+    const definition: Record<string, unknown> = {};
+    for (const [field, item] of Object.entries(value)) {
+      if (field === 'tokens' && isStringList(item)) definition[field] = sortedSet(item);
+      else if (field === 'value') definition[field] = canonicalConstant(item);
+      else definition[field] = structuredClone(item);
+    }
+    canonical[member] = definition;
+  }
+  return canonical;
+}
+
+/** Mappers sorted by their key, each in canonical order. */
+function sortedMappers(value: unknown): unknown {
+  if (!Array.isArray(value)) return structuredClone(value);
+  return value
+    .map((entry) => canonicalMapper(entry))
+    .sort((a, b) => byCodeUnit(mapperEntryKey(a), mapperEntryKey(b)));
+}
+
 /** The policies in canonical order: every field the registry declares a set, sorted. */
 function canonicalPolicies(value: unknown): unknown {
   const canonical = structuredClone(value);
@@ -485,6 +757,16 @@ export const REALM_FILE_SECTIONS: readonly RealmFileSection[] = Object.freeze([
       "The realm's flat groups (ADR-020 §2 D): each one's attributes, whether it is a default group every new account joins, and the roles it carries, matched by name. No group hierarchy; a group's members are never in a file.",
     schema: () => realmFileGroupSchema,
     canonical: (value) => sortedEntries(value, 'group', canonicalGroup),
+  },
+  {
+    name: 'mappers',
+    kind: 'list',
+    naturalKey: 'name',
+    entryKey: mapperEntryKey,
+    summary:
+      "The realm's token mappers (ADR-020 §2 E): each one attached to a client the operator manages, by client_id, or to a scope of the catalog, by scope, with its name and its definition in the mapper language, matched by what it is attached to and its name. No script mappers; a mapper of a client no realm file names is never in a file.",
+    schema: () => realmFileMapperSchema,
+    canonical: sortedMappers,
   },
   {
     name: 'system_client',

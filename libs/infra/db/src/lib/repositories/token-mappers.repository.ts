@@ -26,8 +26,9 @@ import { tokenMappers } from '../schema/token-mappers';
  * canonical form of a mapper that passed is what is stored. The claim step
  * checks every row again before it applies it.
  *
- * The admin operations of #704 call `create`, `update` and `delete`; the
- * token endpoint and the userinfo endpoint read `listForToken`.
+ * The admin operations of #704 call `create`, `update` and `delete`, and the
+ * realm-file import and export read `listByRealm`; the token endpoint and
+ * the userinfo endpoint read `listForToken`.
  */
 
 /** One token mapper of a realm. */
@@ -122,6 +123,11 @@ export interface TokenMappersRepository {
     page: { readonly limit: number; readonly after?: { readonly at: number; readonly id: string } },
     tx?: DbClient
   ): Promise<TokenMapperRecord[]>;
+  /**
+   * Every mapper of the realm, of every client and every scope, by id: what
+   * the realm-file import compares a file with and the export writes (#704).
+   */
+  listByRealm(realmId: string, tx?: DbClient): Promise<TokenMapperRecord[]>;
   /** The mapper `id` of the realm, or `undefined`. */
   findById(realmId: string, id: string, tx?: DbClient): Promise<TokenMapperRecord | undefined>;
   /**
@@ -301,6 +307,15 @@ export function createTokenMappersRepository(defaultDb: DbClient): TokenMappersR
         )
         .orderBy(asc(tokenMappers.createdAt), asc(tokenMappers.id))
         .limit(page.limit);
+    },
+
+    async listByRealm(realmId, tx) {
+      if (!isUuid(realmId)) return [];
+      return (tx ?? defaultDb)
+        .select()
+        .from(tokenMappers)
+        .where(eq(tokenMappers.realmId, realmId))
+        .orderBy(asc(tokenMappers.id));
     },
 
     async findById(realmId, id, tx) {

@@ -137,7 +137,7 @@ the server and the mappers that apply before it set nothing.
 The admin console shows a client's mappers and a scope's mappers on a Mappers tab of their pages,
 with an editor that refuses a reserved claim before it calls the API, showing the list, and a
 dry run for an account. The realm file holds a realm's mappers in its `mappers` section
-([Realm file](/reference/realm-file/)).
+([Realm file](/reference/realm-file/#mappers)).
 
 ## Identity-provider mappers
 

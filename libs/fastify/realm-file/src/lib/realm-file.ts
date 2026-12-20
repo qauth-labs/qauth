@@ -15,6 +15,7 @@ import {
   REALM_FILE_SECTIONS,
   realmFileClientSchema,
   realmFileGroupSchema,
+  realmFileMapperSchema,
   realmFileRoleSchema,
   realmFileScopeSchema,
   realmFileSystemClientSchema,
@@ -39,7 +40,8 @@ import {
  * by its name, which only advises (the caller chooses the target realm), a
  * client by its `client_id`, a protected resource by its `resource`, a scope
  * of the catalog by its value, a role
- * by its name and client (`roleKeyOf`), a group by its name. Which account
+ * by its name and client (`roleKeyOf`), a group by its name, a token mapper
+ * by what it is attached to and its name (`mapperKeyOf`). Which account
  * holds a role or belongs to a group is never in a file.
  */
 
@@ -55,6 +57,9 @@ export type RealmFileRole = z.output<typeof realmFileRoleSchema>;
 /** A `groups` entry, as parsed. */
 export type RealmFileGroup = z.output<typeof realmFileGroupSchema>;
 
+/** A `mappers` entry (#704), as parsed. */
+export type RealmFileMapper = z.output<typeof realmFileMapperSchema>;
+
 /** A `resources` entry (#1087), as a parsed file holds it. */
 export type RealmFileResource = ResourceSpec;
 
@@ -69,6 +74,7 @@ export interface RealmFile {
   readonly scopes?: readonly RealmFileScope[];
   readonly roles?: readonly RealmFileRole[];
   readonly groups?: readonly RealmFileGroup[];
+  readonly mappers?: readonly RealmFileMapper[];
   readonly system_client?: SystemClientSpec;
 }
 
@@ -118,7 +124,10 @@ function uniqueNaturalKeys(file: Record<string, unknown>, ctx: z.core.$Refinemen
       ctx.addIssue({
         code: 'custom',
         path: [...path, key],
-        message: `${key} "${name}" is listed at ${first} already: a ${key} names one item of the realm, so it appears once in a file`,
+        message:
+          section.entryKey === undefined
+            ? `${key} "${name}" is listed at ${first} already: a ${key} names one item of the realm, so it appears once in a file`
+            : `"${name}" is listed at ${first} already: an entry's key names one item of the realm, so it appears once in a file`,
       });
     }
   }
@@ -136,6 +145,7 @@ function buildSchema(policies: z.ZodType<RealmPolicies>) {
       scopes: z.array(realmFileScopeSchema).optional(),
       roles: z.array(realmFileRoleSchema).optional(),
       groups: z.array(realmFileGroupSchema).optional(),
+      mappers: z.array(realmFileMapperSchema).optional(),
       system_client: realmFileSystemClientSchema.optional(),
     })
     .superRefine(uniqueNaturalKeys);

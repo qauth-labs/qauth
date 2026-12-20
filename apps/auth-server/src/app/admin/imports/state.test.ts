@@ -4,7 +4,13 @@ import { describe, expect, it } from 'vitest';
 
 import type { OAuthClientRecord } from '../clients/representation';
 import { planImport } from './plan';
-import { normalizedClientOf, realmFileClientOf, unmanagedReason } from './state';
+import {
+  type ImportStateServer,
+  normalizedClientOf,
+  readImportState,
+  realmFileClientOf,
+  unmanagedReason,
+} from './state';
 
 /**
  * The realm as an import reads it (#518): a stored client becomes the entry a
@@ -133,6 +139,8 @@ describe('a stored client as a realm file lists it (#518)', () => {
         groups: [],
         resources: [],
         unmanagedResources: new Map(),
+        approvedResources: new Set<string>(),
+        mappers: [],
         reservedClientId: () => undefined,
       };
       const file = parseRealmFile({ realm: 'acme', clients: [entry] });
@@ -166,6 +174,8 @@ describe('a stored value the format normalizes (#518)', () => {
       groups: [],
       resources: [],
       unmanagedResources: new Map(),
+      approvedResources: new Set<string>(),
+      mappers: [],
       reservedClientId: () => undefined,
     };
     const file = parseRealmFile({ realm: 'acme', clients: [realmFileClientOf(stored)] });
@@ -200,5 +210,103 @@ describe('the clients no realm file may name (#518)', () => {
     ['an unprovisioned', row({ provisionedByOperator: false }), 'no operator provisioned'],
   ])('refuses %s client', (_, stored, why) => {
     expect(unmanagedReason(stored, context)).toContain(why);
+  });
+});
+
+describe('the token mappers an import reads (#704)', () => {
+  const developers = row({
+    id: '018f2d6e-8a8b-7c3d-9e0f-000000000002',
+    clientId: 'dev-app',
+    developerId: '018f2d6e-8a8b-7c3d-9e0f-0000000000d1',
+  });
+  const SCOPE_ID = '018f2d6e-8a8b-7c3d-9e0f-000000000005';
+  const ROLES = { type: 'role', claim: ['roles'], tokens: ['access_token'] };
+  const mapper = (name: string, attachment: Record<string, string | null>) => ({
+    id: `018f2d6e-8a8b-7c3d-9e0f-0000000001${name.length.toString().padStart(2, '0')}`,
+    realmId: REALM,
+    oauthClientId: null,
+    realmScopeId: null,
+    ...attachment,
+    name,
+    definition: ROLES,
+    version: 1,
+    createdAt: 1,
+    updatedAt: 1,
+  });
+
+  const server = {
+    policyStore: {
+      get: async () => ({
+        version: 1,
+        schemaVersion: '1',
+        policies: defaultsFromEnv({}),
+      }),
+    },
+    realmSecretStore: null,
+    repositories: {
+      oauthClients: { pageByRealm: async () => [row(), developers] },
+      serviceAccounts: { list: async () => [] },
+      roles: { listByRealm: async () => [] },
+      groups: { listByRealm: async () => [], listRoleLinks: async () => [] },
+      realmScopes: {
+        listByRealm: async () => [
+          {
+            id: SCOPE_ID,
+            scope: 'notes:read',
+            text: { en: 'Read your notes' },
+            sensitive: false,
+            anyClient: true,
+            clientIds: [],
+          },
+        ],
+      },
+      protectedResources: {
+        listByRealm: async () =>
+          [
+            { resource: 'https://ops.example.com/api', ownerUserId: null, status: 'pending' },
+            { resource: 'https://dev.example.com/api', ownerUserId: 'u1', status: 'approved' },
+          ].map((entry) => ({
+            ...entry,
+            scopes: [],
+            anyClient: true,
+            clientIds: [],
+            name: null,
+            accessTokenSigningAlg: null,
+          })),
+      },
+      tokenMappers: {
+        listByRealm: async () => [
+          mapper('Scope', { realmScopeId: SCOPE_ID }),
+          mapper('Portal', { oauthClientId: row().id }),
+          mapper('Developer', { oauthClientId: developers.id }),
+        ],
+      },
+    },
+  } as unknown as ImportStateServer;
+
+  it("reads the mappers of the operator's clients and the catalog's scopes, by key, and no developer's", async () => {
+    const state = await readImportState(
+      server,
+      { id: REALM, name: 'acme' },
+      { systemClientId: 'system', isCimdClientId: () => false },
+      undefined
+    );
+    expect(state.mappers).toEqual([
+      { client_id: 'portal', name: 'Portal', definition: ROLES },
+      { scope: 'notes:read', name: 'Scope', definition: ROLES },
+    ]);
+    // Approved, whoever registered it: what an audience mapper may name.
+    expect([...state.approvedResources]).toEqual(['https://dev.example.com/api']);
+  });
+
+  it('reads no mapper for the seed, which applies none', async () => {
+    const state = await readImportState(
+      server,
+      { id: REALM, name: 'acme' },
+      { systemClientId: 'system', isCimdClientId: () => false },
+      undefined,
+      []
+    );
+    expect(state.mappers).toEqual([]);
   });
 });

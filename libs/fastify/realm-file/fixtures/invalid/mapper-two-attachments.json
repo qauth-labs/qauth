@@ -1,0 +1,15 @@
+{
+  "realm": "master",
+  "mappers": [
+    {
+      "client_id": "notes-web",
+      "scope": "notes:read",
+      "name": "Roles",
+      "definition": {
+        "type": "role",
+        "claim": ["roles"],
+        "tokens": ["access_token"]
+      }
+    }
+  ]
+}

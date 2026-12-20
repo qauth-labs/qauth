@@ -5,36 +5,6 @@
  * while it differs from what the generator writes.
  */
 
-export interface AdminRealmRoleCreateRequestInput {
-  name: string;
-  description?: string;
-  /** The client_id of a client of the realm the operator manages, for a client role; left out for a realm role. A client the realm does not hold, or one no realm file names (a developer’s, a self-registered or CIMD client, the system client, a service account’s), is 422. */
-  client_id?: string;
-}
-
-export interface AdminRealmRolePatchInput {
-  name?: string;
-  description?: string | null;
-}
-
-export interface AdminGroupCreateRequestInput {
-  name: string;
-  description?: string;
-  attributes?: {
-    [key: string]: string;
-  };
-  default?: boolean;
-}
-
-export interface AdminGroupPatchInput {
-  name?: string;
-  description?: string | null;
-  attributes?: {
-    [key: string]: string;
-  } | null;
-  default?: boolean;
-}
-
 /** The value of the account's attribute, a field of the realm's user profile schema, as the claim. */
 export interface AdminTokenMapperAttributeInput {
   type: 'attribute';
@@ -93,6 +63,36 @@ export type AdminTokenMapperDefinitionInput =
   | AdminTokenMapperGroupInput
   | AdminTokenMapperConstantInput
   | AdminTokenMapperAudienceInput;
+
+export interface AdminRealmRoleCreateRequestInput {
+  name: string;
+  description?: string;
+  /** The client_id of a client of the realm the operator manages, for a client role; left out for a realm role. A client the realm does not hold, or one no realm file names (a developer’s, a self-registered or CIMD client, the system client, a service account’s), is 422. */
+  client_id?: string;
+}
+
+export interface AdminRealmRolePatchInput {
+  name?: string;
+  description?: string | null;
+}
+
+export interface AdminGroupCreateRequestInput {
+  name: string;
+  description?: string;
+  attributes?: {
+    [key: string]: string;
+  };
+  default?: boolean;
+}
+
+export interface AdminGroupPatchInput {
+  name?: string;
+  description?: string | null;
+  attributes?: {
+    [key: string]: string;
+  } | null;
+  default?: boolean;
+}
 
 /** A built-in role by name, or a custom role of the realm by id. */
 export type AdminRoleReferenceInput =
@@ -197,6 +197,32 @@ export interface AdminRealmImportApplyRequestInput {
   };
   source?: AdminRealmImportSourceInput;
 }
+
+export interface AdminTokenMapperCreateRequestInput {
+  /** The client_id of the client of the realm the mapper is attached to: it applies to every token of the client that names an account. Exactly one of client_id and scope. */
+  client_id?: string;
+  /** The scope of the realm’s catalog the mapper is attached to: it applies only to a token the scope is granted to, of any client. Exactly one of client_id and scope. */
+  scope?: string;
+  /** What an admin calls the mapper: 1 to 100 characters of one line, with no white space around it, unique among the mappers of its client or its scope. Never in a token. */
+  name: string;
+  definition: AdminTokenMapperDefinitionInput;
+}
+
+export interface AdminTokenMapperPatchInput {
+  client_id?: string | null;
+  scope?: string | null;
+  name?: string | null;
+  definition?: AdminTokenMapperDefinitionInput | null;
+}
+
+export interface AdminTokenMapperDryRunRequestInput {
+  /** The account of the realm the mapper is run for: its attributes, roles and groups are read as a token’s would be. */
+  userId: string;
+  definition: AdminTokenMapperDefinitionInput;
+}
+
+/** No body, or an empty object. */
+export type AdminTokenMapperDeleteRequestInput = Record<string, never> | null;
 
 export interface AdminPluginKeyImportRequestInput {
   /** The provider's id of the key, kept as its kid, such as the Key ID Apple shows for a Sign in with Apple key. */
@@ -312,32 +338,6 @@ export interface AdminResourceServerPatchInput {
 
 /** No body, or an empty object. */
 export type AdminResourceServerDeleteRequestInput = Record<string, never> | null;
-
-export interface AdminTokenMapperCreateRequestInput {
-  /** The client_id of the client of the realm the mapper is attached to: it applies to every token of the client that names an account. Exactly one of client_id and scope. */
-  client_id?: string;
-  /** The scope of the realm’s catalog the mapper is attached to: it applies only to a token the scope is granted to, of any client. Exactly one of client_id and scope. */
-  scope?: string;
-  /** What an admin calls the mapper: 1 to 100 characters of one line, with no white space around it, unique among the mappers of its client or its scope. Never in a token. */
-  name: string;
-  definition: AdminTokenMapperDefinitionInput;
-}
-
-export interface AdminTokenMapperPatchInput {
-  client_id?: string | null;
-  scope?: string | null;
-  name?: string | null;
-  definition?: AdminTokenMapperDefinitionInput | null;
-}
-
-export interface AdminTokenMapperDryRunRequestInput {
-  /** The account of the realm the mapper is run for: its attributes, roles and groups are read as a token’s would be. */
-  userId: string;
-  definition: AdminTokenMapperDefinitionInput;
-}
-
-/** No body, or an empty object. */
-export type AdminTokenMapperDeleteRequestInput = Record<string, never> | null;
 
 export interface AdminScopeCreateRequestInput {
   scope: string;
@@ -1121,9 +1121,9 @@ export interface AdminResourceServer {
 }
 
 export interface AdminImportChange {
-  /** The section of the realm file: policies, clients, roles or groups. */
+  /** The section of the realm file: policies, clients, resources, scopes, roles, groups or mappers. */
   section: string;
-  /** The item's natural key, such as a client's client_id, a role's name (a client role's as <client_id>/<name>) or a group's name; null for the policies, whose fields are matched by their path. */
+  /** The item's natural key, such as a client's client_id, a role's name (a client role's as <client_id>/<name>), a group's name or a token mapper's attachment and name (client:<client_id>/<name> or scope:<scope>/<name>); null for the policies, whose fields are matched by their path. */
   key: string | null;
   /** The dotted path of the field within the item, such as password.minScore or redirect_uris; empty when the change creates or deletes the whole item. */
   path: string;
@@ -1220,80 +1220,6 @@ export interface AdminImportPlan {
   }>;
 }
 
-export interface AdminRealmRole {
-  /** The id the admin API names the role by. */
-  id: string;
-  /** The role’s name: unique among the realm roles of the realm, or among the roles of its client. A mapper (#703) carries it into a token as a claim value. */
-  name: string;
-  /** What the role is for, shown to admins; never in a token. */
-  description: string | null;
-  /** The client_id of a client role’s client, a client of the realm; null for a realm role. It never changes: deleting the client deletes its roles. */
-  client_id: string | null;
-  /** Raised by one with every change: its ETag. */
-  version: number;
-  createdAt: string;
-  updatedAt: string;
-}
-
-export interface AdminRealmRoleReference {
-  id: string;
-  name: string;
-  /** The client_id of a client role’s client; null for a realm role. */
-  client_id: string | null;
-}
-
-export interface AdminGroup {
-  /** The id the admin API names the group by. */
-  id: string;
-  /** The group’s name, unique in the realm. */
-  name: string;
-  /** What the group is for, shown to admins; never in a token. */
-  description: string | null;
-  /** Each a name and one string, at most 20. A mapper (#703) may carry one into the tokens of the group’s members. */
-  attributes: {
-    [key: string]: string;
-  };
-  /** Whether every account created in the realm joins the group as it is created: by sign-up, an upstream or wallet sign-in, an admin’s invitation or an import. Accounts that exist already do not, nor does a service account’s, whose roles an operator grants it alone. */
-  default: boolean;
-  /** The roles the group carries, which every member holds: realm roles first, then client roles by client_id, each by name. */
-  roles: AdminRealmRoleReference[];
-  /** Raised by one with every change of the group: its name, description, attributes, default flag, and the roles it carries (a role it carries deleted too); not by a change of its members. Its ETag. */
-  version: number;
-  createdAt: string;
-  updatedAt: string;
-}
-
-export interface AdminGroupMember {
-  /** The account’s id. */
-  userId: string;
-  /** When it joined the group. */
-  addedAt: string;
-}
-
-export interface AdminHeldRole {
-  id: string;
-  name: string;
-  /** The client_id of a client role’s client; null for a realm role. */
-  client_id: string | null;
-  /** Whether the account holds it directly. */
-  direct: boolean;
-  /** The ids of the account’s groups that carry it, in id order. */
-  groups: string[];
-}
-
-export interface AdminAccountAccess {
-  /** The groups the account belongs to, by name. */
-  groups: Array<{
-    id: string;
-    name: string;
-    attributes: {
-      [key: string]: string;
-    };
-  }>;
-  /** Every role the account holds, directly or through a group, once each: realm roles first, then client roles by client_id, each by name. What a mapper (#703) builds its claims from. */
-  roles: AdminHeldRole[];
-}
-
 /** The value of the account's attribute, a field of the realm's user profile schema, as the claim. */
 export interface AdminTokenMapperAttribute {
   type: 'attribute';
@@ -1384,6 +1310,80 @@ export interface AdminTokenMapperDryRun {
   };
   /** The resource an audience mapper adds to the aud of an access token whose request named no resource: a resource the realm registered and approved. Empty for any other mapper. */
   audiences: string[];
+}
+
+export interface AdminRealmRole {
+  /** The id the admin API names the role by. */
+  id: string;
+  /** The role’s name: unique among the realm roles of the realm, or among the roles of its client. A mapper (#703) carries it into a token as a claim value. */
+  name: string;
+  /** What the role is for, shown to admins; never in a token. */
+  description: string | null;
+  /** The client_id of a client role’s client, a client of the realm; null for a realm role. It never changes: deleting the client deletes its roles. */
+  client_id: string | null;
+  /** Raised by one with every change: its ETag. */
+  version: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface AdminRealmRoleReference {
+  id: string;
+  name: string;
+  /** The client_id of a client role’s client; null for a realm role. */
+  client_id: string | null;
+}
+
+export interface AdminGroup {
+  /** The id the admin API names the group by. */
+  id: string;
+  /** The group’s name, unique in the realm. */
+  name: string;
+  /** What the group is for, shown to admins; never in a token. */
+  description: string | null;
+  /** Each a name and one string, at most 20. A mapper (#703) may carry one into the tokens of the group’s members. */
+  attributes: {
+    [key: string]: string;
+  };
+  /** Whether every account created in the realm joins the group as it is created: by sign-up, an upstream or wallet sign-in, an admin’s invitation or an import. Accounts that exist already do not, nor does a service account’s, whose roles an operator grants it alone. */
+  default: boolean;
+  /** The roles the group carries, which every member holds: realm roles first, then client roles by client_id, each by name. */
+  roles: AdminRealmRoleReference[];
+  /** Raised by one with every change of the group: its name, description, attributes, default flag, and the roles it carries (a role it carries deleted too); not by a change of its members. Its ETag. */
+  version: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface AdminGroupMember {
+  /** The account’s id. */
+  userId: string;
+  /** When it joined the group. */
+  addedAt: string;
+}
+
+export interface AdminHeldRole {
+  id: string;
+  name: string;
+  /** The client_id of a client role’s client; null for a realm role. */
+  client_id: string | null;
+  /** Whether the account holds it directly. */
+  direct: boolean;
+  /** The ids of the account’s groups that carry it, in id order. */
+  groups: string[];
+}
+
+export interface AdminAccountAccess {
+  /** The groups the account belongs to, by name. */
+  groups: Array<{
+    id: string;
+    name: string;
+    attributes: {
+      [key: string]: string;
+    };
+  }>;
+  /** Every role the account holds, directly or through a group, once each: realm roles first, then client roles by client_id, each by name. What a mapper (#703) builds its claims from. */
+  roles: AdminHeldRole[];
 }
 
 export interface AdminScope {
@@ -1862,7 +1862,7 @@ export interface AdminEventRetention {
   };
 }
 
-/** The realm file, format urn:qauth:realm-file:v1-rc.0, whose JSON Schema is https://docs.qauth.dev/schemas/realm-file-v1-rc.0.json: the realm's policies, a secret field left out, the clients the operator manages, the resources the operator registers, and the realm's roles and groups, in canonical order. */
+/** The realm file, format urn:qauth:realm-file:v1-rc.0, whose JSON Schema is https://docs.qauth.dev/schemas/realm-file-v1-rc.0.json: the realm's policies, a secret field left out, the clients the operator manages, the resources the operator registers, the realm's roles and groups, and its token mappers, in canonical order. */
 export type AdminRealmFile = {
   [key: string]: unknown;
 };
@@ -1929,6 +1929,11 @@ export interface AdminImportApplyResult {
     /** The client secret, shown this once: only its hash is stored, and no log or audit row holds it. */
     clientSecret: string;
   }>;
+}
+
+export interface AdminTokenMapperPage {
+  items: AdminTokenMapper[];
+  nextCursor: string | null;
 }
 
 export interface AdminPluginKey {
@@ -2735,11 +2740,6 @@ export interface AdminAccountRoleResult {
   held: boolean;
   /** Whether the call changed it: false when the account already held it (assign) or did not (remove). */
   changed: boolean;
-}
-
-export interface AdminTokenMapperPage {
-  items: AdminTokenMapper[];
-  nextCursor: string | null;
 }
 
 export interface AdminScopePage {

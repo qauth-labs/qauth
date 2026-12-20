@@ -6,7 +6,7 @@ import { z } from 'zod';
 import { URL_CREDENTIALS_PATTERN } from './credentials';
 import { REALM_FILE_FORMAT, REALM_FILE_SCHEMA_ID } from './format';
 import { realmFileSchema } from './realm-file';
-import { REALM_FILE_SECTIONS } from './sections';
+import { REALM_FILE_SECTIONS, realmFileMapperDefinitionSchema } from './sections';
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -70,6 +70,13 @@ export function realmFileJsonSchema(): Record<string, unknown> {
         jsonSchema.not = {
           anyOf: PRIVATE_JWK_MEMBERS.map((member) => ({ required: [member] })),
         };
+      }
+      // A mapper's types are told apart by `type`, a constant in each: no
+      // document matches two, so `anyOf` says what `oneOf` would, in the
+      // keyword every other union of the schema uses.
+      if (zodSchema === realmFileMapperDefinitionSchema && Array.isArray(jsonSchema.oneOf)) {
+        jsonSchema.anyOf = jsonSchema.oneOf;
+        delete jsonSchema.oneOf;
       }
     },
   }) as Record<string, unknown>;

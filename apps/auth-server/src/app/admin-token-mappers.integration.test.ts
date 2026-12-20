@@ -38,6 +38,10 @@ import { ADMIN_SCOPE_LIST } from './helpers/admin-scopes';
  * - A mapper, a client, a scope or an account of another realm answers 404.
  * - A group mapper added with an approval reaches the account's tokens, and
  *   each write leaves its audit row and its `admin.change_applied` event.
+ * - A realm file with a `mappers` section imports, exports and diffs: each
+ *   mapper a security change approved against the plan's digest, the export
+ *   of the result planning no change, and a reserved claim or an audience
+ *   the realm does not register refused before anything is applied.
  *
  * Locally the suite skips when no Docker daemon is reachable; on CI it fails
  * (`requireDockerOrSkip`).
@@ -51,6 +55,14 @@ const REDIRECT_URI = 'https://app.example.com/callback';
 const CLIENT_ID = 'orders-app';
 
 const GROUPS = { type: 'group', claim: ['groups'], tokens: ['access_token', 'id_token'] };
+
+/** A dry run's plan, as far as the suite reads it. */
+interface PlanBody {
+  digest: string;
+  class: string;
+  permissions: string[];
+  changes: { section: string; key: string | null; path: string; op: string }[];
+}
 
 interface AdminMapperBody {
   id: string;
@@ -519,5 +531,103 @@ describe("a realm's token mappers through the admin API (#704, real containers)"
       'mappers.delete',
     ]);
     expect(mapperEvents[0].target).toEqual({ type: 'token_mapper', id: mapper.id });
+  });
+
+  // Acceptance criterion (#704): a mappers section of the realm file, with
+  // its natural key and diff rules.
+  it('imports, exports and diffs a realm file with token mappers, each change approved', async () => {
+    await createClient(realm.id);
+    const viewer = await adminWith('viewer', 'qauth:admin:read');
+    const securityAdmin = await adminWith('security-admin');
+    const exported = async () => {
+      const response = await send(
+        'GET',
+        `/admin/v1-rc.0/realms/${realm.id}/realm-file`,
+        viewer.token
+      );
+      expect(response.statusCode, response.body).toBe(200);
+      return response.json<Record<string, unknown>>();
+    };
+    const dryRun = (file: Record<string, unknown>) =>
+      send('POST', `/admin/v1-rc.0/realms/${realm.id}/imports`, viewer.token, {
+        mode: 'dry-run',
+        prune: false,
+        file,
+      });
+    const plan = async (file: Record<string, unknown>) => {
+      const response = await dryRun(file);
+      expect(response.statusCode, response.body).toBe(200);
+      return response.json<PlanBody>();
+    };
+
+    const base = await exported();
+    expect(base['mappers']).toEqual([]);
+    const tier = { type: 'constant', claim: ['tier'], tokens: ['id_token'], value: 'gold' };
+    const file = {
+      ...base,
+      mappers: [
+        { client_id: CLIENT_ID, name: 'Groups', definition: GROUPS },
+        { scope: 'openid', name: 'Tier', definition: tier },
+      ],
+    };
+
+    // The diff: each mapper by its attachment and name, a security change.
+    const planned = await plan(file);
+    expect(planned.class).toBe('security');
+    expect(planned.permissions).toContain('mappers.security');
+    expect(planned.changes.map(({ section, key, op }) => [section, key, op])).toEqual([
+      ['mappers', `client:${CLIENT_ID}/Groups`, 'create'],
+      ['mappers', 'scope:openid/Tier', 'create'],
+    ]);
+
+    // The import, approved against the plan's digest.
+    const body = { mode: 'apply', prune: false, file, planDigest: planned.digest };
+    const applied = await send(
+      'POST',
+      `/admin/v1-rc.0/realms/${realm.id}/imports/apply`,
+      securityAdmin.token,
+      body,
+      {
+        'if-match': `"${planned.digest}"`,
+        'qauth-approval': await fileAndApprove(securityAdmin, 'realms.imports.apply', {}, body),
+      }
+    );
+    expect(applied.statusCode, applied.body).toBe(200);
+    expect(await mapperNames()).toEqual(['Groups', 'Tier']);
+
+    // The export names them as the file did, and plans no change; a change
+    // of one definition diffs as that change alone.
+    const after = await exported();
+    expect(after['mappers']).toEqual(file.mappers);
+    expect((await plan(after)).changes).toEqual([]);
+    const changed = await plan({
+      ...after,
+      mappers: [file.mappers[0], { ...file.mappers[1], definition: { ...tier, value: 'silver' } }],
+    });
+    expect(changed.changes.map(({ section, key, path, op }) => [section, key, path, op])).toEqual([
+      ['mappers', 'scope:openid/Tier', 'definition', 'update'],
+    ]);
+
+    // A reserved claim, and an audience the realm does not register, are
+    // refused before anything is planned.
+    const reserved = await dryRun({
+      ...after,
+      mappers: [
+        { client_id: CLIENT_ID, name: 'Subject', definition: { ...GROUPS, claim: ['sub'] } },
+      ],
+    });
+    expect(reserved.statusCode, reserved.body).toBe(422);
+    const audience = await dryRun({
+      ...after,
+      mappers: [
+        {
+          client_id: CLIENT_ID,
+          name: 'API',
+          definition: { type: 'audience', resource: 'https://unregistered.example.com/api' },
+        },
+      ],
+    });
+    expect(audience.statusCode, audience.body).toBe(422);
+    expect(await mapperNames()).toEqual(['Groups', 'Tier']);
   });
 });
