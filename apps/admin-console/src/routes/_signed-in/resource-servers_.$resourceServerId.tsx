@@ -299,6 +299,8 @@ function ResourceServerScreen({
         id="resource-server-heading"
         heading={resourceServerTitle(held)}
         body={t('admin.resource-servers.server.body', { realm: data.realm.name })}
+        // With no name, the heading is the resource indicator: a URL that breaks anywhere.
+        className="wrap-anywhere"
       />
       {data.done === null ? null : <DoneNotice done={data.done} />}
       {moved ? (
