@@ -119,7 +119,7 @@ initial: idle
 states:
   idle:
     title: Wait for a grant that names an account
-    source: apps/auth-server/src/app/helpers/token-claims.ts:91
+    source: apps/auth-server/src/app/helpers/token-claims.ts:92
     on:
       CLAIMS:
         target: listingMappers
@@ -131,17 +131,17 @@ states:
     description: >-
       The client's mappers first, then those of each granted scope the realm's catalog holds, each by creation. A
       scope the token was not granted brings none of its mappers.
-    source: apps/auth-server/src/app/helpers/token-claims.ts:96
+    source: apps/auth-server/src/app/helpers/token-claims.ts:97
     invoke: { external: tokenMappers }
     on:
       DONE:
         - guard: "mapper in ['none', 'otherScope']"
           target: nothing_added
           say: 'no mapper applies to this token'
-          source: apps/auth-server/src/app/helpers/token-claims.ts:100
+          source: apps/auth-server/src/app/helpers/token-claims.ts:101
         - target: readingAccount
           say: 'a mapper applies'
-          source: libs/infra/db/src/lib/repositories/token-mappers.repository.ts:285
+          source: libs/infra/db/src/lib/repositories/token-mappers.repository.ts:337
       FAIL.server:
         target: server_error.store
         say: 'the database fails'
@@ -153,13 +153,13 @@ states:
       The realm's resources registered and approved, always; the profile schema and the account's attribute rows
       only for an attribute mapper; the account's roles and groups, held directly or through a group, only for a role
       or group mapper. Read now, so a changed role, group or attribute reaches the next token.
-    source: apps/auth-server/src/app/helpers/token-claims.ts:106
+    source: apps/auth-server/src/app/helpers/token-claims.ts:159
     invoke: { external: accountData }
     on:
       DONE:
         target: checkingMapper
         say: "the account's data is read"
-        source: apps/auth-server/src/app/helpers/token-claims.ts:118
+        source: apps/auth-server/src/app/helpers/token-claims.ts:171
       FAIL.server:
         target: server_error.store
         say: 'the database or the realm policy store fails'
@@ -222,7 +222,7 @@ states:
       - guard: "resourceFit == 'resourceNamed'"
         target: nothing_added
         say: 'the token is for the resources its request named, which the consent named too'
-        source: apps/auth-server/src/app/helpers/token-claims.ts:205
+        source: apps/auth-server/src/app/helpers/token-claims.ts:251
       - guard: "resourceFit != 'fits'"
         target: nothing_added
         say: 'the resource would not accept the token or would read a scope not granted to it, or the token is for a QAuth API'
@@ -230,12 +230,12 @@ states:
       - target: audience_added
         effect: [addAudience]
         say: "the resource joins aud after the token's own audience"
-        source: apps/auth-server/src/app/helpers/token-claims.ts:209
+        source: apps/auth-server/src/app/helpers/token-claims.ts:255
 
   nothing_added:
     type: final
     title: Issue the token without the mapper's claim
-    source: apps/auth-server/src/app/helpers/token-claims.ts:166
+    source: apps/auth-server/src/app/helpers/token-claims.ts:212
 
   claims_added:
     type: final
@@ -267,13 +267,13 @@ assertions:
   - id: an-ungranted-scope-maps-nothing
     never: "(claimAdded or audienceAdded) and mapper in ['none', 'otherScope']"
     say: 'A mapper on a scope adds nothing to a token that scope was not granted to'
-    source: libs/infra/db/src/lib/repositories/token-mappers.repository.ts:285
+    source: libs/infra/db/src/lib/repositories/token-mappers.repository.ts:337
   - id: audience-only-where-it-fits
     never: "audienceAdded and (grant in ['exchange', 'jwtBearer', 'userinfo'] or resourceFit != 'fits')"
     say:
       'A resource joins the audience only of a code, device code or refresh access token whose request named no
       resource, and only when it would accept the token and read no scope it was not granted'
-    source: apps/auth-server/src/app/helpers/token-claims.ts:205
+    source: apps/auth-server/src/app/helpers/token-claims.ts:251
   - id: only-an-audience-mapper-widens-aud
     never: "audienceAdded and mapperType != 'audience'"
     say: 'Only an audience mapper adds to aud; a claim mapper never writes aud, which is reserved'

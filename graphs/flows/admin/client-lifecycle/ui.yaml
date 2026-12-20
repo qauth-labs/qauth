@@ -45,7 +45,7 @@ nodes:
         clientEnabled,
       ]
     frame: never
-    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:355
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:360
   # What the change before this page load did: a success alert that takes the focus.
   doneNotice:
     type: status
@@ -54,7 +54,7 @@ nodes:
     tone: success
     text: { oneOf: [ClientLifecycle.doneSuspended, ClientLifecycle.doneEnabled] }
     in: [clientSuspended, clientEnabled]
-    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:980
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:998
   # The client changed since the page loaded: a change was refused (412).
   movedNotice:
     type: alert
@@ -63,7 +63,7 @@ nodes:
     tone: warning
     text: { key: ClientLifecycle.moved }
     in: [dangerMoved]
-    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:266
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:271
   reloadLink:
     type: action
     component: LinkButton
@@ -72,7 +72,7 @@ nodes:
     text: { key: ClientLifecycle.reload }
     emits: RELOAD
     in: [dangerMoved]
-    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:268
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:273
   heading:
     type: text
     component: Heading
@@ -89,7 +89,7 @@ nodes:
         clientSuspended,
         clientEnabled,
       ]
-    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:916
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:934
 
   # Suspend, for a client that is not suspended.
   suspendHeading:
@@ -99,14 +99,14 @@ nodes:
     text: { key: ClientLifecycle.suspendHeading }
     when: "status != 'suspended'"
     in: [dangerShown, confirmingDelete, reviewing, steppingUp, notMade, dangerMoved, clientEnabled]
-    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:920
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:938
   suspendBody:
     type: text
     component: Text
     text: { key: ClientLifecycle.suspendBody }
     when: "status != 'suspended'"
     in: [dangerShown, confirmingDelete, reviewing, steppingUp, notMade, dangerMoved, clientEnabled]
-    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:921
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:939
   suspendButton:
     type: action
     component: Button
@@ -119,7 +119,7 @@ nodes:
     in: [dangerShown, confirmingDelete, reviewing, steppingUp, notMade, dangerMoved, clientEnabled]
     disabledIn: [confirmingDelete, reviewing, steppingUp, notMade, dangerMoved]
     disabledWhen: "version == 'none'"
-    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:923
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:941
 
   # Enable, for a suspended client, or one switched off that no developer owns.
   enableHeading:
@@ -130,7 +130,7 @@ nodes:
     when: "status == 'suspended' or (status == 'disabled' and not developerOwned)"
     in:
       [dangerShown, confirmingDelete, reviewing, steppingUp, notMade, dangerMoved, clientSuspended]
-    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:931
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:949
   enableBody:
     type: text
     component: Text
@@ -138,7 +138,7 @@ nodes:
     when: "status == 'suspended' or (status == 'disabled' and not developerOwned)"
     in:
       [dangerShown, confirmingDelete, reviewing, steppingUp, notMade, dangerMoved, clientSuspended]
-    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:932
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:950
   enableButton:
     type: action
     component: Button
@@ -151,7 +151,7 @@ nodes:
       [dangerShown, confirmingDelete, reviewing, steppingUp, notMade, dangerMoved, clientSuspended]
     disabledIn: [confirmingDelete, reviewing, steppingUp, notMade, dangerMoved]
     disabledWhen: "version == 'none'"
-    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:934
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:952
 
   # Delete, or for a document's client, that it is not deleted here.
   deleteHeading:
@@ -170,7 +170,7 @@ nodes:
         clientSuspended,
         clientEnabled,
       ]
-    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:941
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:959
   deleteBody:
     type: text
     component: Text
@@ -186,7 +186,7 @@ nodes:
         clientSuspended,
         clientEnabled,
       ]
-    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:942
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:960
   deleteButton:
     type: action
     component: Button
@@ -209,7 +209,7 @@ nodes:
       ]
     disabledIn: [confirmingDelete, reviewing, steppingUp, notMade, dangerMoved]
     disabledWhen: "version == 'none'"
-    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:945
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:963
 
   # The typed confirmation of the deletion (flows/admin/typed-confirmation/ui.yaml).
   confirmDialog:
@@ -225,13 +225,13 @@ nodes:
     role: heading
     text: { key: ClientLifecycle.confirmTitle, params: { clientId: clientId } }
     in: [confirmingDelete]
-    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:958
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:976
   confirmBody:
     type: text
     component: Text
     text: { key: ClientLifecycle.deleteBody }
     in: [confirmingDelete]
-    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:964
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:982
   phraseField:
     type: field
     component: TextField

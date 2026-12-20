@@ -64,7 +64,7 @@ nodes:
         accessRevoked,
       ]
     frame: never
-    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:355
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:360
   # What the change before this page load did: a success alert that takes the focus.
   doneNotice:
     type: status
@@ -73,7 +73,7 @@ nodes:
     tone: success
     text: { key: ClientSessions.doneRevoked }
     in: [accessRevoked]
-    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:988
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:1006
   # The client changed since the page loaded: the revocation of all was refused (412).
   movedNotice:
     type: alert
@@ -82,7 +82,7 @@ nodes:
     tone: warning
     text: { key: ClientSessions.moved }
     in: [tabMoved]
-    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:266
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:271
   reloadLink:
     type: action
     component: LinkButton
@@ -91,7 +91,7 @@ nodes:
     text: { key: ClientSessions.reload }
     emits: RELOAD
     in: [tabMoved]
-    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:268
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:273
   heading:
     type: text
     component: Heading
@@ -112,7 +112,7 @@ nodes:
         endedMeanwhile,
         accessRevoked,
       ]
-    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:630
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:648
   intro:
     type: text
     component: Text

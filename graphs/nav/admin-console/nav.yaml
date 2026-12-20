@@ -27,15 +27,18 @@
 #   new-client page flows/admin/client-create, and a client's page flows/admin/client-settings (its Settings and Access
 #   tabs, and the key form of its Credentials tab), flows/admin/client-secrets (the secrets of its Credentials tab),
 #   flows/admin/client-sessions (its Sessions tab), flows/admin/client-roles (its Roles tab) and
-#   flows/admin/client-lifecycle (its Danger zone tab) (#701).
+#   flows/admin/client-lifecycle (its Danger zone tab) (#701), and the Mappers tab of a client's page and of a scope's
+#   page flows/admin/mappers, with its preview flows/admin/mapper-preview (#704).
 # - An account's page has eight tabs, links that load the page again: the Overview (/users/{userId}), the Credentials
 #   tab (?tab=credentials), the Required actions tab (?tab=required-actions), the Sessions tab (?tab=sessions), the
 #   Consents tab (?tab=consents), the Linked accounts tab (?tab=linked-accounts), the Roles tab (?tab=roles) and the
 #   Groups tab (?tab=groups), each drawn as a page of its own. A group's page shows its required-action job on the
 #   same page (?job=).
-# - A client's page has six tabs, links that load the page again, drawn like an account's: the Settings tab
+# - A client's page has seven tabs, links that load the page again, drawn like an account's: the Settings tab
 #   (/clients/{clientId}), the Access tab (?tab=access), the Credentials tab (?tab=credentials), the Sessions tab
-#   (?tab=sessions), the Roles tab (?tab=roles) and the Danger zone tab (?tab=danger), each drawn as a page of its own.
+#   (?tab=sessions), the Roles tab (?tab=roles), the Mappers tab (?tab=mappers) and the Danger zone tab (?tab=danger),
+#   each drawn as a page of its own. A scope's page has two, drawn alike: the Settings tab (/scopes/{scopeId}) and the
+#   Mappers tab (?tab=mappers).
 # - The Sandbox/Live switch (ADM-06, ADR-019 Decision 11) sits in the shell of every signed-in page, for an
 #   operator-realm admin on a live realm with a paired sandbox, or on the sandbox: Live and Sandbox open the current
 #   page for each realm of the pair (?realm=<id>), and Promote to live opens the import page on the live realm with
@@ -56,7 +59,7 @@ summary: >-
   and each account's page, with its overview, its credentials, its sessions, its consents, its linked accounts, its
   roles and its groups, the realm's roles and its
   flat groups, each with its page, the realm's clients, a new client and each client's page, with its settings, its
-  access, its credentials, its sessions, its roles and its danger zone, the realm's scope catalog and each scope's page, its resource servers, with the queue of those waiting for approval, and each resource server's page, its user events and its admin
+  access, its credentials, its sessions, its roles, its token mappers and its danger zone, the realm's scope catalog and each scope's page, with its settings and its token mappers, its resource servers, with the queue of those waiting for approval, and each resource server's page, its user events and its admin
   events, the approval requests,
   the realm's admins, its admin roles and its two-admin rule, its settings (login, sign-in methods, password policy, brute force,
   environment, self-registration, resource server approval, sessions and tokens, email, event retention, brand, localization and the user profile schema) and the security headers, read-only, the realm file (its export, and the review and import of one) and, for an admin of the operator realm, the service accounts and the server info of the whole
@@ -198,7 +201,7 @@ pages:
     kind: screen
     frame: shell
     source: apps/admin-console/src/routes/_signed-in/groups_.$groupId.tsx:63
-  # The realm's clients (#701), the page that adds one, and the page of each, with its five other tabs. A tab's title
+  # The realm's clients (#701), the page that adds one, and the page of each, with its six other tabs. A tab's title
   # is the page's, Client.
   clients:
     route: /clients
@@ -217,38 +220,46 @@ pages:
     title: Nav.client
     kind: screen
     frame: shell
-    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:79
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:82
   clientAccess:
     route: /clients/{clientId}?tab=access
     title: Nav.client
     kind: screen
     frame: shell
-    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:369
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:374
   clientCredentials:
     route: /clients/{clientId}?tab=credentials
     title: Nav.client
     kind: screen
     frame: shell
-    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:377
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:382
   clientSessions:
     route: /clients/{clientId}?tab=sessions
     title: Nav.client
     kind: screen
     frame: shell
-    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:388
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:393
   clientRoles:
     route: /clients/{clientId}?tab=roles
     title: Nav.client
     kind: screen
     frame: shell
-    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:400
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:405
+  # The Mappers tab (#704).
+  clientMappers:
+    route: /clients/{clientId}?tab=mappers
+    title: Nav.client
+    kind: screen
+    frame: shell
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:414
   clientDanger:
     route: /clients/{clientId}?tab=danger
     title: Nav.client
     kind: screen
     frame: shell
-    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:409
-  # The realm's scope catalog (#702), and the page of each scope.
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:427
+  # The realm's scope catalog (#702), and the page of each scope, with its Mappers tab (#704). A tab's title is the
+  # page's, Scope.
   scopes:
     route: /scopes
     title: Nav.scopes
@@ -260,7 +271,13 @@ pages:
     title: Nav.scope
     kind: screen
     frame: shell
-    source: apps/admin-console/src/routes/_signed-in/scopes_.$scopeId.tsx:50
+    source: apps/admin-console/src/routes/_signed-in/scopes_.$scopeId.tsx:60
+  scopeMappers:
+    route: /scopes/{scopeId}?tab=mappers
+    title: Nav.scope
+    kind: screen
+    frame: shell
+    source: apps/admin-console/src/routes/_signed-in/scopes_.$scopeId.tsx:381
   # The realm's resource servers, with the queue of the ones waiting for an admin (#705), and the page of each.
   resourceServers:
     route: /resource-servers
@@ -1031,49 +1048,64 @@ entries:
     label: Nav.openNewClient
     data: true
     source: libs/ui/src/client-wizard/add-app-wizard.tsx:950
-  - from: [client, clientAccess, clientCredentials, clientSessions, clientRoles, clientDanger]
+  - from:
+      [
+        client,
+        clientAccess,
+        clientCredentials,
+        clientSessions,
+        clientRoles,
+        clientMappers,
+        clientDanger,
+      ]
     to: clients
     how: link
     label: Nav.backToClients
-    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:97
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:100
   # The tabs of a client's page.
-  - from: [clientAccess, clientCredentials, clientSessions, clientRoles, clientDanger]
+  - from:
+      [clientAccess, clientCredentials, clientSessions, clientRoles, clientMappers, clientDanger]
     to: client
     how: link
     label: Nav.settingsTab
-    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:341
-  - from: [client, clientCredentials, clientSessions, clientRoles, clientDanger]
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:346
+  - from: [client, clientCredentials, clientSessions, clientRoles, clientMappers, clientDanger]
     to: clientAccess
     how: link
     label: Nav.accessTab
-    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:341
-  - from: [client, clientAccess, clientSessions, clientRoles, clientDanger]
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:346
+  - from: [client, clientAccess, clientSessions, clientRoles, clientMappers, clientDanger]
     to: clientCredentials
     how: link
     label: Nav.clientCredentialsTab
-    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:341
-  - from: [client, clientAccess, clientCredentials, clientRoles, clientDanger]
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:346
+  - from: [client, clientAccess, clientCredentials, clientRoles, clientMappers, clientDanger]
     to: clientSessions
     how: link
     label: Nav.clientSessionsTab
-    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:341
-  - from: [client, clientAccess, clientCredentials, clientSessions, clientDanger]
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:346
+  - from: [client, clientAccess, clientCredentials, clientSessions, clientMappers, clientDanger]
     to: clientRoles
     how: link
     label: Nav.clientRolesTab
-    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:341
-  - from: [client, clientAccess, clientCredentials, clientSessions, clientRoles]
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:346
+  - from: [client, clientAccess, clientCredentials, clientSessions, clientRoles, clientDanger]
+    to: clientMappers
+    how: link
+    label: Nav.mappersTab
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:346
+  - from: [client, clientAccess, clientCredentials, clientSessions, clientRoles, clientMappers]
     to: clientDanger
     how: link
     label: Nav.dangerTab
-    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:341
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:346
   # A client role's page: each role of a client's Roles tab opens it.
   - from: clientRoles
     to: role
     how: link
     label: Nav.openRole
     data: true
-    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:775
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:793
   # A scope's page: each scope of the catalog opens it.
   - from: scopes
     to: scope
@@ -1081,11 +1113,22 @@ entries:
     label: Nav.openScope
     data: true
     source: apps/admin-console/src/routes/_signed-in/scopes.tsx:195
-  - from: scope
+  - from: [scope, scopeMappers]
     to: scopes
     how: link
     label: Nav.backToScopes
-    source: apps/admin-console/src/routes/_signed-in/scopes_.$scopeId.tsx:68
+    source: apps/admin-console/src/routes/_signed-in/scopes_.$scopeId.tsx:78
+  # The tabs of a scope's page (#704).
+  - from: scopeMappers
+    to: scope
+    how: link
+    label: Nav.settingsTab
+    source: apps/admin-console/src/routes/_signed-in/scopes_.$scopeId.tsx:331
+  - from: scope
+    to: scopeMappers
+    how: link
+    label: Nav.mappersTab
+    source: apps/admin-console/src/routes/_signed-in/scopes_.$scopeId.tsx:331
   # A resource server's page: each row of the queue and of the list opens it (#705).
   - from: resourceServers
     to: resourceServer
@@ -1596,6 +1639,10 @@ notModeled:
     unless that realm's catalog holds it; the page then links back to that realm's catalog"
   - "the scope catalog page and a scope's page say so in place of their content when the admin's role does not let
     them read the realm's catalog"
+  - "after a change on a client's or a scope's Mappers tab, the tab loads again with ?done=<what it did>, and its link
+    that loads a mapper that changed since is a link to the same tab; the tab says so in place of its list when the
+    admin's role does not let them read the realm's token mappers; its preview searches the realm's accounts and runs
+    a mapper on the same tab, with JavaScript (flows/admin/mapper-preview)"
   - "the resource server list's status filter is a GET form to the same page (?status=), and its Show every status,
     its next page and first page (?cursor=) and the queue's link to every resource server that waits
     (?status=pending) are links to the same page; after a decision or a change on a resource server's page, the page

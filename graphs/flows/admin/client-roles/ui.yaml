@@ -32,7 +32,7 @@ nodes:
     component: Page
     in: [rolesShown, createRefused, reviewing, savingRole, notMade, roleCreated]
     frame: never
-    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:355
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:360
   # What the change before this page load did: a success alert that takes the focus.
   doneNotice:
     type: status
@@ -41,27 +41,27 @@ nodes:
     tone: success
     text: { key: ClientRoles.doneCreated }
     in: [roleCreated]
-    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:990
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:1008
   heading:
     type: text
     component: Heading
     role: heading
     text: { key: ClientRoles.heading }
     in: [rolesShown, createRefused, reviewing, savingRole, notMade, roleCreated]
-    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:763
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:781
   body:
     type: text
     component: Text
     text: { key: ClientRoles.body }
     in: [rolesShown, createRefused, reviewing, savingRole, notMade, roleCreated]
-    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:766
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:784
   noneText:
     type: text
     component: Text
     text: { key: ClientRoles.none }
     when: "roles == 'none'"
     in: [rolesShown, createRefused, reviewing, savingRole, notMade]
-    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:770
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:788
   roleLink:
     type: action
     component: LinkButton
@@ -71,7 +71,7 @@ nodes:
     emits: OPEN_ROLE
     when: "roles == 'some'"
     in: [rolesShown]
-    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:775
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:793
 
   # The new client role's form, for a client an operator manages.
   newHeading:
@@ -81,7 +81,7 @@ nodes:
     text: { key: ClientRoles.newHeading }
     when: managed
     in: [rolesShown, createRefused, reviewing, savingRole, notMade]
-    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:794
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:812
   missingAlert:
     type: alert
     component: Alert
@@ -89,7 +89,7 @@ nodes:
     tone: danger
     text: { key: ClientRoles.required }
     in: [createRefused]
-    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:797
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:815
   nameField:
     type: field
     component: TextField
@@ -99,7 +99,7 @@ nodes:
     when: managed
     in: [rolesShown, createRefused, reviewing, savingRole, notMade]
     disabledIn: [reviewing, savingRole, notMade]
-    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:800
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:818
   descriptionField:
     type: field
     component: TextField
@@ -109,7 +109,7 @@ nodes:
     when: managed
     in: [rolesShown, createRefused, reviewing, savingRole, notMade]
     disabledIn: [reviewing, savingRole, notMade]
-    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:810
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:828
   createButton:
     type: action
     component: Button
@@ -121,14 +121,14 @@ nodes:
     when: managed
     in: [rolesShown, createRefused, reviewing, savingRole, notMade]
     disabledIn: [reviewing, savingRole, notMade]
-    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:819
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:837
   notManagedNote:
     type: text
     component: Text
     text: { key: ClientRoles.notManaged }
     when: 'not managed'
     in: [rolesShown]
-    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:826
+    source: apps/admin-console/src/routes/_signed-in/clients_.$clientId.tsx:844
 
   # The review of the new role (flows/admin/settings-change/ui.yaml).
   reviewHeading:

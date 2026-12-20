@@ -1,0 +1,247 @@
+# The preview of a token mapper, under the list of a client's or a scope's Mappers tab in the admin console (#704;
+# ADR-020 §2 E), as the console draws it (MapperPreview and PreviewClaims in
+# apps/admin-console/src/components/mappers.tsx).
+#
+# - The preview runs in the page's script, so it needs JavaScript (no `script`); without it, it says so.
+# - The search is a form with the role search, labelled; its field and Find accounts are drawn, not the form itself.
+# - An account found is drawn once, by its name and address: each is a choice of the same group. A disabled account
+#   is named so, and a note says when more accounts match than the search offers; neither is drawn.
+# - What a mapper adds is drawn for the access token: the ID token's and userinfo's blocks beside it are drawn alike,
+#   each its name, then its claims as JSON or that it adds nothing; the JSON itself is not drawn.
+# - Not drawn: the tab around it (flows/admin/mappers/ui.yaml); a mapper the editor holds is offered first, and as not
+#   complete yet, disabled, while its fields make none.
+schema: delurio-graph/0
+kind: ui
+id: admin.mapper-preview
+flow: admin.mapper-preview
+status: captured
+title: The preview of a token mapper in the admin console
+catalog: catalog/en.json
+locales: [en]
+task: { key: MapperPreview.task }
+changes: { key: MapperPreview.changes }
+samples:
+  mapper: department
+  account: 'Ada Lovelace (ada@example.com)'
+  reason: 'resource: the realm has not registered and approved this resource'
+
+nodes:
+  previewSection:
+    type: page
+    component: Page
+    in:
+      [
+        previewShown,
+        searching,
+        noAccount,
+        accountsShown,
+        dryRunning,
+        claimsShown,
+        previewFailed,
+        signedOut,
+      ]
+    frame: never
+    source: apps/admin-console/src/components/mappers.tsx:1392
+  heading:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: MapperPreview.heading }
+    in:
+      [
+        previewShown,
+        searching,
+        noAccount,
+        accountsShown,
+        dryRunning,
+        claimsShown,
+        previewFailed,
+        signedOut,
+      ]
+    source: apps/admin-console/src/components/mappers.tsx:1397
+  body:
+    type: text
+    component: Text
+    text: { key: MapperPreview.body }
+    in:
+      [
+        previewShown,
+        searching,
+        noAccount,
+        accountsShown,
+        dryRunning,
+        claimsShown,
+        previewFailed,
+        signedOut,
+      ]
+    source: apps/admin-console/src/components/mappers.tsx:1400
+  noMapperText:
+    type: text
+    component: Text
+    text: { key: MapperPreview.noMapper }
+    when: "mapper == 'none'"
+    in: [previewShown, searching, noAccount, accountsShown, previewFailed, signedOut]
+    source: apps/admin-console/src/components/mappers.tsx:1405
+  mapperSelect:
+    type: field
+    component: Select
+    role: combobox
+    text: { key: MapperPreview.mapper }
+    value: { key: MapperPreview.draft }
+    when: "mapper == 'chosen'"
+    in:
+      [
+        previewShown,
+        searching,
+        noAccount,
+        accountsShown,
+        dryRunning,
+        claimsShown,
+        previewFailed,
+        signedOut,
+      ]
+    source: apps/admin-console/src/components/mappers.tsx:1407
+  queryField:
+    type: field
+    component: TextField
+    role: searchbox
+    text: { key: MapperPreview.query }
+    value: { literal: '' }
+    in:
+      [
+        previewShown,
+        searching,
+        noAccount,
+        accountsShown,
+        dryRunning,
+        claimsShown,
+        previewFailed,
+        signedOut,
+      ]
+    source: apps/admin-console/src/components/mappers.tsx:1422
+  findButton:
+    type: action
+    component: Button
+    role: button
+    name: { key: MapperPreview.find }
+    text: { key: MapperPreview.find }
+    emits: FIND
+    in: [previewShown, searching, noAccount, accountsShown, dryRunning, claimsShown, previewFailed]
+    disabledIn: [searching, dryRunning]
+    source: apps/admin-console/src/components/mappers.tsx:1433
+  queryHelp:
+    type: text
+    component: Text
+    text: { key: MapperPreview.queryHelp }
+    in:
+      [
+        previewShown,
+        searching,
+        noAccount,
+        accountsShown,
+        dryRunning,
+        claimsShown,
+        previewFailed,
+        signedOut,
+      ]
+    source: apps/admin-console/src/components/mappers.tsx:1438
+  noAccountText:
+    type: text
+    component: Text
+    text: { key: MapperPreview.noAccount }
+    in: [noAccount]
+    source: apps/admin-console/src/components/mappers.tsx:1442
+  accountsLegend:
+    type: text
+    component: Text
+    text: { key: MapperPreview.accounts }
+    when: listed
+    in: [accountsShown, dryRunning, claimsShown, previewFailed]
+    source: apps/admin-console/src/components/mappers.tsx:1446
+  accountChoice:
+    type: field
+    component: Radio
+    role: radio
+    text: { key: MapperPreview.account, params: { account: account } }
+    emits: PICK
+    when: listed
+    in: [accountsShown, dryRunning, claimsShown, previewFailed]
+    source: apps/admin-console/src/components/mappers.tsx:1449
+  runButton:
+    type: action
+    component: Button
+    role: button
+    intent: confirm
+    name: { key: MapperPreview.run }
+    text: { key: MapperPreview.run }
+    emits: RUN
+    in: [previewShown, searching, noAccount, accountsShown, dryRunning, claimsShown, previewFailed]
+    disabledIn: [previewShown, searching, noAccount, dryRunning]
+    disabledWhen: "not picked or mapper == 'none'"
+    source: apps/admin-console/src/components/mappers.tsx:1469
+  # Why the search or the run could not be had.
+  errorAlert:
+    type: alert
+    component: Alert
+    role: alert
+    tone: danger
+    text:
+      {
+        oneOf:
+          [
+            MapperPreview.forbidden,
+            MapperPreview.gone,
+            MapperPreview.refused,
+            MapperPreview.failed,
+          ],
+        params: { reason: reason },
+      }
+    in: [previewFailed]
+    source: apps/admin-console/src/components/mappers.tsx:1477
+
+  # What the mapper adds, in a live region.
+  resultHeading:
+    type: text
+    component: Heading
+    role: heading
+    text: { key: MapperPreview.result, params: { mapper: mapper, account: account } }
+    in: [claimsShown]
+    source: apps/admin-console/src/components/mappers.tsx:1511
+  claimsOnly:
+    type: text
+    component: Text
+    text: { key: MapperPreview.claimsOnly }
+    in: [claimsShown]
+    source: apps/admin-console/src/components/mappers.tsx:1514
+  accessTokenLabel:
+    type: text
+    component: Text
+    text: { key: MapperPreview.accessToken }
+    in: [claimsShown]
+    source: apps/admin-console/src/components/mappers.tsx:1518
+  nothingText:
+    type: text
+    component: Text
+    text: { key: MapperPreview.nothing }
+    in: [claimsShown]
+    source: apps/admin-console/src/components/mappers.tsx:1520
+  audienceLabel:
+    type: text
+    component: Text
+    text: { key: MapperPreview.audience }
+    in: [claimsShown]
+    source: apps/admin-console/src/components/mappers.tsx:1529
+  noAudienceText:
+    type: text
+    component: Text
+    text: { key: MapperPreview.noAudience }
+    in: [claimsShown]
+    source: apps/admin-console/src/components/mappers.tsx:1531
+
+rules:
+  - id: claims-never-a-token
+    rule: 'The preview shows the claims a mapper would add, by token, and the audience: never a token, and nothing is signed or saved.'
+  - id: one-match-is-picked
+    rule: 'A search that finds one account picks it, so Preview the claims runs at once.'
+  - id: preview-needs-a-mapper-and-an-account
+    rule: 'Preview the claims is disabled until a mapper and an account are chosen.'
