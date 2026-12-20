@@ -483,9 +483,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   mails the owner the password-disabled notice, whose pass takes the
   hosted reset past the per-address send caps. Until the reset, every
   sign-in surface refuses the password as a wrong one, and the reset ends
-  the disable. Without the hosted pages, or a realm that cannot send the
-  notice, nothing changes: the 100th failure only logs a warning, as
-  before. An operator upgrading with the hosted pages on gets the disable
+  the disable. It reaches only a password whose address its mailbox
+  proved: the reset by mail refuses any other, such as an account an
+  operator verified, so that account keeps the waits alone. Without the
+  hosted pages, or a realm that cannot send the notice, nothing changes:
+  the 100th failure only logs a warning, as before. An operator upgrading with the hosted pages on gets the disable
   at once; a password guessed at for weeks may be disabled by its next
   wrong attempt. The authenticator app's hard action already ran only
   while the hosted pages are on.

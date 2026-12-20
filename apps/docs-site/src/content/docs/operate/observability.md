@@ -227,7 +227,10 @@ does not depend on the realm's `bruteForce` policy: a realm whose lock is off
   outside production). Otherwise every failure from the 100th on only logs
   the warning `password failure ladder reached its hard ceiling; the hard
   action is unarmed, so the password stays usable`, with the realm and the
-  user. A mark found while the hard action is unarmed is ignored, and the
+  user. Armed, it reaches only a password whose address its mailbox proved:
+  the reset by mail refuses any other, such as an account an operator
+  verified, so that account keeps the waits alone, and each failure from the
+  100th on logs a warning with `reason: "address_unproved"`. A mark found while the hard action is unarmed is ignored, and the
   next successful sign-in clears it and logs a warning.
 - **Recovery codes.** Wrong recovery codes have a counter of their own, keyed
   on the account (`sign-in-ladder:{<realm id>:user:<user id>}:recovery_code`),

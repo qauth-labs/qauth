@@ -129,7 +129,9 @@ export interface ServerHardActionSources {
  * unarmed: the ladder counts and makes attempts wait, the 100th consecutive
  * failure only logs a warning, and a disabled mark is ignored and cleared by
  * the next successful sign-in. The authenticator app's hard action is armed
- * only while the hosted pages are on too (`totp-sign-in.ts`).
+ * only while the hosted pages are on too (`totp-sign-in.ts`). Armed, it still
+ * reaches only a password whose address the mailbox proved, which the reset
+ * by mail reaches (`createPasswordHardAction`).
  */
 export function serverHardActionArming(sources: ServerHardActionSources): HardActionArmingSources {
   const { hostedPages, notices } = sources;

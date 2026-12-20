@@ -168,6 +168,10 @@ describe('serverHardActionArming (#615, ADR-017 Decision 7)', () => {
     function hardActionWith(hostedPages: boolean) {
       const notices = noticesThat(true);
       const credentials = {
+        // A password whose address the mailbox proved: one the reset reaches.
+        findByRealmProviderSub: vi.fn(async () => ({
+          credentialData: { password_hash: 'a-hash', email_verified: true },
+        })),
         setDisabledAt: vi.fn(async () => ({ id: 'credential-1' })),
         clearDisabledAt: vi.fn(async () => undefined),
       };
