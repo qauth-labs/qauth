@@ -53,7 +53,7 @@ describe('the rounds of an account interaction', () => {
   it('bind the start a mailed pass carries to its own engine client, which no event names either (#637)', () => {
     const state = {
       purpose: 'mailed_pass',
-      request: { flow: 'reset', passHash: 'h'.repeat(43) },
+      request: { flow: 'reset', passHash: 'h'.repeat(43), addressHmac: 'address-hmac' },
     } as unknown as Extract<InteractionState, { purpose: 'mailed_pass' }>;
     expect(engineClientIdOf(state)).toBe(MAILED_PASS_ENGINE_CLIENT_ID);
     expect(MAILED_PASS_ENGINE_CLIENT_ID).not.toBe(ACCOUNT_PAGES_ENGINE_CLIENT_ID);

@@ -506,7 +506,10 @@ export type InteractionFinished =
       readonly purpose: 'mailed_pass';
       /** The start the pass carried (#637). */
       readonly request: MailedPassRequest;
-      /** The account the start registered or reset: nobody signed in. */
+      /**
+       * The account the start registered or reset, or none when a
+       * registration found an account at its address: nobody signed in.
+       */
       readonly transaction: InteractionTransaction;
       readonly continuation: InteractionContinuation;
     };
@@ -1076,10 +1079,13 @@ export interface StartMailedPassInteractionInput {
  *
  * Its answers run that start on the sign-in engine, as the hosted pages run
  * a reset (#642) or a registration (#640), for no client: the Interaction
- * API binds its rounds to `MAILED_PASS_ENGINE_CLIENT_ID` and hands the pass's
- * hash to the send caps with the start's code. It finishes for the account it
- * reset or registered, with no browser session (`registered`); a cancel ends
- * it, and nothing is spent. A user switch is refused, as at every interaction
+ * API binds its rounds to `MAILED_PASS_ENGINE_CLIENT_ID`, mails only the
+ * address the pass is bound to, and hands the pass's hash to the send caps
+ * with every code of the start. It finishes for the account it reset or
+ * registered, with no browser session (`registered`), or, for a
+ * registration whose address an account holds by then, with none
+ * (`finished`); the pass is then spent. A cancel ends it, and nothing is
+ * spent. A user switch is refused, as at every interaction
  * that is not an authorization's.
  */
 export async function startMailedPassInteraction(

@@ -241,7 +241,7 @@ async function buildHarness(): Promise<Harness> {
   // As the landing of a mailed pass link starts one (#637).
   app.post('/start-mailed-pass', async (request, reply) =>
     startMailedPassInteraction(request, reply, {
-      request: { flow: 'reset', passHash: 'h'.repeat(43) },
+      request: { flow: 'reset', passHash: 'h'.repeat(43), addressHmac: 'address-hmac' },
       step: { name: stepUrn('password_reset'), params: {}, alternatives: [] },
     })
   );
@@ -3551,7 +3551,7 @@ describe('an interaction a mailed pass link opened (#637)', () => {
     );
     expect(record).toMatchObject({
       purpose: 'mailed_pass',
-      request: { flow: 'reset', passHash: 'h'.repeat(43) },
+      request: { flow: 'reset', passHash: 'h'.repeat(43), addressHmac: 'address-hmac' },
       step: PASSWORD_RESET,
       transaction: { amr: [] },
     });
@@ -3584,7 +3584,7 @@ describe('an interaction a mailed pass link opened (#637)', () => {
     expect(stepped.json()).toMatchObject({ kind: 'step', view: { step: EMAIL_CODE, revision: 1 } });
     expect(harness.decided[0]).toMatchObject({
       purpose: 'mailed_pass',
-      request: { flow: 'reset', passHash: 'h'.repeat(43) },
+      request: { flow: 'reset', passHash: 'h'.repeat(43), addressHmac: 'address-hmac' },
       step: PASSWORD_RESET,
     });
     // No "Not you?" beside it: there is no account to leave.
@@ -3601,7 +3601,7 @@ describe('an interaction a mailed pass link opened (#637)', () => {
     expect(finished.json()).toMatchObject({
       kind: 'finished',
       purpose: 'mailed_pass',
-      request: { flow: 'reset', passHash: 'h'.repeat(43) },
+      request: { flow: 'reset', passHash: 'h'.repeat(43), addressHmac: 'address-hmac' },
       transaction: { userId: USER_A, amr: [], registered: true, sessionEpoch: 3 },
     });
     // Nobody signed in: no session cookie, and the flow secret is gone.
@@ -3658,7 +3658,7 @@ describe('an interaction a mailed pass link opened (#637)', () => {
     expect(cancelled.json()).toEqual({
       kind: 'cancelled',
       purpose: 'mailed_pass',
-      request: { flow: 'reset', passHash: 'h'.repeat(43) },
+      request: { flow: 'reset', passHash: 'h'.repeat(43), addressHmac: 'address-hmac' },
     });
     expect(owner.cookies.has(FLOW_COOKIE)).toBe(false);
   });

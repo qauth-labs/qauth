@@ -37,6 +37,7 @@ function fakeRedis(reply: unknown = ['send', 0]) {
       values.set(key, value);
       return 'OK' as const;
     }),
+    del: vi.fn(async (key: string) => (values.delete(key) ? 1 : 0)),
   };
   return redis;
 }
@@ -51,8 +52,8 @@ const request = {
 describe('createRedisSendCaps (#637)', () => {
   it('reads each decision the script returns', async () => {
     const cases: [unknown, unknown][] = [
-      [['send', 0], { kind: 'send', passSpent: false }],
-      [['send', 1], { kind: 'send', passSpent: true }],
+      [['send', 0], { kind: 'send', passUsed: false }],
+      [['send', 1], { kind: 'send', passUsed: true }],
       [['quiet'], { kind: 'quiet' }],
       [
         ['refused', 'ceiling', 3_600_000, 1],
@@ -204,6 +205,25 @@ describe('createRedisSendCaps (#637)', () => {
       'x:login:9999999999999'
     );
     expect(await store.peekPass(REALM, 'q'.repeat(43))).toBeUndefined();
+  });
+
+  it('spends a pass by its hash, and splices no other key', async () => {
+    const redis = fakeRedis();
+    const store = createRedisSendCaps(redis, { now: () => NOW });
+    const pass = await store.mintPass({
+      realmId: REALM,
+      addressHmac: 'address-hmac',
+      flow: 'reset',
+    });
+
+    await store.spendPass(REALM, mailPassHash(pass));
+    expect(redis.del).toHaveBeenCalledWith(sendCapKey(REALM, 'pass', mailPassHash(pass)));
+    expect(await store.peekPass(REALM, pass)).toBeUndefined();
+    // Spending it again does nothing.
+    await store.spendPass(REALM, mailPassHash(pass));
+
+    await expect(store.spendPass(REALM, 'a:b')).rejects.toThrow('out of shape');
+    expect(redis.del).toHaveBeenCalledTimes(2);
   });
 
   it('claims a notice through its own script, per kind and address', async () => {

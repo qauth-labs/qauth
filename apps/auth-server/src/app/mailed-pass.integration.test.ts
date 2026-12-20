@@ -39,13 +39,16 @@ import { NOT_VALID_BEFORE_MARGIN_MS } from './helpers/account-validity';
  *   its code goes out past the ceiling with the pass, the password is
  *   replaced, nobody is signed in by it, and the browser goes on to a sign-in
  *   to the account page with the address, where the new password signs in.
- * - The pass is single use: a second interaction its link opened meets the
- *   ceiling again, and the link opens nothing once it is spent.
- * - The pass takes no other address past the ceiling, and is not spent by
- *   trying.
+ * - A send never spends the pass: another interaction its link opened takes
+ *   its code past the ceiling too, as a new code after a lost mail would.
+ *   The start it carries spends it once it finishes, and its link then opens
+ *   nothing.
+ * - The page mails only the address the pass is bound to: another address is
+ *   answered alike and mailed nothing, and the pass is not spent by it.
  * - A cancel goes to the account page and spends nothing.
  * - A registration pass registers its address while the realm offers sign-up,
- *   and nothing once it stops.
+ *   and nothing once it stops; an address an account holds by then is handed
+ *   over to a sign-in to that account, and nothing is created.
  *
  * The third party's sends are spent through the app's own engine mailer from
  * a stand-in route (`send-caps.integration.test.ts` proves the caps on it);
@@ -415,10 +418,12 @@ describe('the start a mailed pass carries, on the page its link opens (#637, rea
     });
     const code = await codeTo(OWNER, 0);
 
-    // Single use: the other interaction the link opened meets the ceiling.
-    const again = await answerJson(second, PASSWORD_RESET, { login_hint: OWNER });
-    expect(again.statusCode, again.body).toBe(429);
-    expect(await settle(OWNER, 'code', 1)).toHaveLength(1);
+    // A send spends nothing: the other interaction the link opened takes its
+    // code past the ceiling too, as a new code after a lost mail would.
+    const again = await answer(second, PASSWORD_RESET, { login_hint: OWNER });
+    expect(again.statusCode, again.body).toBe(303);
+    expect((await read(second.id)).step).toBe(EMAIL_CODE);
+    expect(await settle(OWNER, 'code', 2)).toHaveLength(2);
 
     const coded = await answer(flow, EMAIL_CODE, { otp: code });
     expect(coded.statusCode, coded.body).toBe(303);
@@ -450,15 +455,14 @@ describe('the start a mailed pass carries, on the page its link opens (#637, rea
     expect(locationOf(signedIn).startsWith('/ui/account'), locationOf(signedIn)).toBe(true);
     expect(next.jar.header() ?? '').toContain('__Host-qauth_session=');
 
-    // Spent: the link opens nothing now.
+    // The finished reset spent the pass: the link opens nothing now.
     expect((await openLink(pass)).statusCode).toBe(400);
   }, 180_000);
 
-  it('takes no other address past the ceiling, and is not spent by trying', async () => {
+  it('mails only the address its pass is bound to, and is not spent by another', async () => {
     await registerPasswordAccount(server(), OWNER);
     await registerPasswordAccount(server(), NEIGHBOUR);
     await spend(OWNER, 'reset', 100);
-    await spend(NEIGHBOUR, 'reset', 101);
     expect(
       (
         await server().inject({
@@ -471,15 +475,20 @@ describe('the start a mailed pass carries, on the page its link opens (#637, rea
     ).toBe(429);
     const pass = await noticedPass(OWNER, 'reset');
 
+    // Another address, under no cap of its own: answered as any address is,
+    // and mailed nothing from this page.
     const flow = await openPass(pass);
-    const other = await answerJson(flow, PASSWORD_RESET, { login_hint: NEIGHBOUR });
-    expect(other.statusCode, other.body).toBe(429);
-    expect(mailsTo(NEIGHBOUR, 'code')).toHaveLength(0);
-    // The interaction stays at its start, and the pass takes the owner's address.
-    expect((await read(flow.id)).step).toBe(PASSWORD_RESET);
-    const own = await answer(flow, PASSWORD_RESET, { login_hint: OWNER });
-    expect(own.statusCode, own.body).toBe(303);
+    const other = await answer(flow, PASSWORD_RESET, { login_hint: NEIGHBOUR });
+    expect(other.statusCode, other.body).toBe(303);
     expect((await read(flow.id)).step).toBe(EMAIL_CODE);
+    await new Promise((resolve) => setTimeout(resolve, 500));
+    expect(mailsTo(NEIGHBOUR, 'code')).toHaveLength(0);
+
+    // Not spent: the link opens the start again, and it takes the owner's address.
+    const own = await openPass(pass);
+    const started = await answer(own, PASSWORD_RESET, { login_hint: OWNER });
+    expect(started.statusCode, started.body).toBe(303);
+    expect((await read(own.id)).step).toBe(EMAIL_CODE);
     expect(await settle(OWNER, 'code', 1)).toHaveLength(1);
     expect(mailsTo(NEIGHBOUR, 'code')).toHaveLength(0);
   }, 180_000);
@@ -533,7 +542,8 @@ describe('the start a mailed pass carries, on the page its link opens (#637, rea
 
     it('registers its address past the ceiling while the realm offers sign-up, and signs nobody in', async () => {
       await realmAllowsSignUp(true);
-      const flow = await openPass(await registrationPass());
+      const pass = await registrationPass();
+      const flow = await openPass(pass);
       expect((await read(flow.id)).step).toBe(IDENTIFIER);
 
       const identified = await answer(flow, IDENTIFIER, { login_hint: NEWCOMER });
@@ -555,6 +565,44 @@ describe('the start a mailed pass carries, on the page its link opens (#637, rea
       expect(flow.jar.header() ?? '').not.toContain('__Host-qauth_session=');
       expect((await read(next.id)).step).toBe(IDENTIFIER);
       expect(await personalOf(next, IDENTIFIER)).toMatchObject({ login_hint: NEWCOMER });
+      // The finished registration spent the pass.
+      expect((await openLink(pass)).statusCode).toBe(400);
+    }, 180_000);
+
+    it('hands over to a sign-in when an account holds the address by then, and creates nothing', async () => {
+      await realmAllowsSignUp(true);
+      const pass = await registrationPass();
+      // The person registered meanwhile, elsewhere.
+      const userId = await registerPasswordAccount(server(), NEWCOMER);
+      const flow = await openPass(pass);
+
+      expect((await answer(flow, IDENTIFIER, { login_hint: NEWCOMER })).statusCode).toBe(303);
+      expect((await read(flow.id)).step).toBe(EMAIL_CODE);
+      // The code goes past the ceiling, with the notice that the account exists.
+      const [exists] = await settle(NEWCOMER, 'account_exists', 1);
+      if (exists?.mail.template !== 'account_exists' || exists.mail.code === undefined) {
+        throw new Error('no account_exists mail with a code');
+      }
+
+      // The mailbox is proved; the registration offers no sign-in of its own,
+      // and hands over to the account page's, the address its prefill.
+      const proved = await answer(flow, EMAIL_CODE, { otp: exists.mail.code });
+      const next: Flow = { jar: flow.jar, id: interactionIdOf(proved) };
+      expect(next.id).not.toBe(flow.id);
+      expect((await read(next.id)).step).toBe(IDENTIFIER);
+      expect(await personalOf(next, IDENTIFIER)).toMatchObject({ login_hint: NEWCOMER });
+
+      // Nothing was created or changed, and nobody signed in.
+      expect(
+        await query(
+          "SELECT user_id FROM user_credentials WHERE provider_type = 'password' AND external_sub = $1",
+          [NEWCOMER]
+        )
+      ).toEqual([{ user_id: userId }]);
+      expect(flow.jar.header() ?? '').not.toContain('__Host-qauth_session=');
+      expect(await eventClientsOf('user.signed_in', userId)).toEqual([]);
+      // The start is done: the pass is spent.
+      expect((await openLink(pass)).statusCode).toBe(400);
     }, 180_000);
 
     it('registers nothing once the realm stops offering sign-up', async () => {

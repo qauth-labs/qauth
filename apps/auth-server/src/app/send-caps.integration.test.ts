@@ -35,7 +35,8 @@ import {
  * "not sent" give one body at one timing floor; at the ceiling an existing
  * and an unknown address get the same 429; the ceiling alerts the operator
  * and sends at most one notice per account a day; the pass is single use,
- * bound to its address, valid 24 hours and not spent by opening its link; a
+ * bound to its address, valid 24 hours, not spent by opening its link nor by
+ * a send, only by the start it carries once that finishes; a
  * known IP of a verified account meets no per-address tier; and a third party
  * who spends an address's tiers from other IPs cannot stop the owner's reset.
  *
@@ -228,6 +229,14 @@ describe('the engine mail and its send caps (#637, real containers)', () => {
     return record?.purpose === 'mailed_pass' ? record.request.passHash : undefined;
   }
 
+  /** Spend a pass, as the interaction does once the start it carries finishes. */
+  async function spendPass(app: FastifyInstance, passHash: string): Promise<void> {
+    const { createRedisSendCaps } = await import('@qauth-labs/fastify-plugin-sign-in-engine');
+    const realm = await app.repositories.realms.findByName(E2E_REALM_NAME);
+    if (!realm) throw new Error('no realm');
+    await createRedisSendCaps(app.redis).spendPass(realm.id, passHash);
+  }
+
   const alerts = () =>
     logLines
       .map((line) => JSON.parse(line) as Record<string, unknown>)
@@ -316,7 +325,7 @@ describe('the engine mail and its send caps (#637, real containers)', () => {
     expect(registration[0]?.mail).toMatchObject({ flow: 'register' });
   }, 120_000);
 
-  it('takes one start past the ceiling with the pass, bound to its address, never spent by its link, for 24 hours', async () => {
+  it('takes one start past the ceiling with the pass, bound to its address, never spent by its link or a send, for 24 hours', async () => {
     const app = await boot();
     await registerPasswordAccount(app, OWNER);
     await spend(app, OWNER, 30, 100);
@@ -351,8 +360,15 @@ describe('the engine mail and its send caps (#637, real containers)', () => {
       200
     );
     expect(await settle(OWNER, 'code', before + 1)).toHaveLength(before + 1);
-    // Single use: the second start with it meets the ceiling, and its link opens nothing.
+    // A send spends nothing: a new code of the same start, after a lost mail, goes through too.
     expect((await sendCode(app, '203.0.113.23', { address: OWNER, passHash })).statusCode).toBe(
+      200
+    );
+    expect(await settle(OWNER, 'code', before + 2)).toHaveLength(before + 2);
+    // Single use: once the start it carries finishes and spends it, the next
+    // start with it meets the ceiling, and its link opens nothing.
+    await spendPass(app, passHash as string);
+    expect((await sendCode(app, '203.0.113.24', { address: OWNER, passHash })).statusCode).toBe(
       429
     );
     expect((await openPass(app, pass)).response.statusCode).toBe(400);

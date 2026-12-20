@@ -132,8 +132,7 @@ export function createMemorySendCaps(
       if (addressClientKey !== undefined) logs.get(addressClientKey)?.push(at);
       if (addressIpKey !== undefined) logs.get(addressIpKey)?.push(at);
     }
-    if (passOk && passKey !== undefined) passes.delete(passKey);
-    return { kind: 'send', passSpent: passOk };
+    return { kind: 'send', passUsed: passOk };
   };
 
   return {
@@ -162,6 +161,10 @@ export function createMemorySendCaps(
       if (binding === undefined || binding.expiresAt <= now()) return undefined;
       const { passHash, addressHmac, flow } = binding;
       return { passHash, addressHmac, flow };
+    },
+
+    async spendPass(realmId: string, passHash: string) {
+      passes.delete(`${realmId}:${passHash}`);
     },
 
     async claimNotice(input: { realmId: string; addressHmac: string; kind: OnceANoticeKind }) {

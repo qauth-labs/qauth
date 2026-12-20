@@ -438,12 +438,15 @@ export const MAILED_PASS_FLOWS = ['reset', 'register'] as const;
 
 /**
  * What a `mailed_pass` interaction holds (#637): the start its pass is for,
- * and the pass's hash (`mailPassHash`, base64url SHA-256), never the pass.
- * The start (#642, #644) hands the hash to the send caps, which spend it.
+ * the pass's hash (`mailPassHash`, base64url SHA-256), never the pass, and
+ * the address HMAC the pass is bound to, never the address. The start hands
+ * the hash to the send caps on every code it mails, and mails only that
+ * address; once it finishes, the pass is spent.
  */
 export const mailedPassRequestSchema = z.strictObject({
   flow: z.enum(MAILED_PASS_FLOWS),
   passHash: z.string().regex(/^[A-Za-z0-9_-]{43}$/),
+  addressHmac: z.string().regex(/^[A-Za-z0-9_-]{1,64}$/),
 });
 
 export type MailedPassRequest = z.infer<typeof mailedPassRequestSchema>;

@@ -967,6 +967,20 @@ async function decideAnswer(
     const { identifier } = result.signIn;
     answered.mailedPass(identifier === undefined ? {} : { loginHint: identifier });
   }
+  if (
+    state.purpose === 'mailed_pass' &&
+    state.request.flow === 'register' &&
+    result.kind === 'redirect'
+  ) {
+    // An account holds the address now, which none did when the pass was
+    // mailed: once its mailbox is proved, the registration has no first
+    // factor it may offer (MAILED_PASS_REGISTRATION_STEPS), and nothing was
+    // created. The start ends, and the person signs in to that account at
+    // the account page, the address filled in (#637).
+    const identifier = state.signInTransaction?.identifier;
+    answered.mailedPass(identifier === undefined ? {} : { loginHint: identifier });
+    return { kind: 'finished' };
+  }
   const decision = decisionOf(reply, result, answer.receivedAt);
   if (notice === undefined || decision.kind !== 'step') return decision;
   // The notice is shown once: by the JSON answer's result, or, after a form
@@ -1242,11 +1256,18 @@ export default async function (fastify: FastifyInstance) {
             request,
             reply,
             engine,
-            // The start a mailed pass carries takes its code past the
-            // per-address send tiers with the pass, once (#637).
+            // The start a mailed pass carries mails only the pass's address,
+            // past the per-address send tiers while the pass lives (#637).
             engines.sendCode(
               request,
-              state.purpose === 'mailed_pass' ? { passHash: state.request.passHash } : {}
+              state.purpose === 'mailed_pass'
+                ? {
+                    pass: {
+                      hash: state.request.passHash,
+                      addressHmac: state.request.addressHmac,
+                    },
+                  }
+                : {}
             ),
             { fields, encoding: parsed.encoding, receivedAt },
             state,
@@ -1348,6 +1369,15 @@ export default async function (fastify: FastifyInstance) {
             // set-up (#1388).
             if (mailedPass === undefined)
               throw new Error('a mailed pass start finished without its address');
+            // The start is done: the pass takes no other past the caps, and
+            // its link opens nothing. The reset or the registration stands
+            // whatever the store answers, so a failed spend is logged, and
+            // the pass lapses within its 24 hours.
+            await engines.mailer
+              .spendPass(requestRealm(request).id, result.request.passHash)
+              .catch((error: unknown) => {
+                request.log.warn({ err: error }, 'a spent mailed pass was not removed');
+              });
             return respond(request, reply, parsed.encoding, {
               location: await ceremonies.start(request, reply, {
                 intent: 'sign_in',

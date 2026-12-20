@@ -93,11 +93,12 @@ export interface CodeSendSource {
   /** The FiPA client the round came through, for the send caps' per-client tier. */
   readonly fipaClientId?: string;
   /**
-   * The hash of the mailed pass the interaction holds (#637; ADR-017
-   * Decision 5): the start it carries takes its code past every per-address
-   * tier, once, for the address the pass is bound to.
+   * The mailed pass the interaction holds (#637; ADR-017 Decision 5): its
+   * hash and the address HMAC it is bound to. The start it carries mails
+   * only that address, and every code of it goes past the per-address tiers
+   * while the pass lives; it is spent once the start finishes.
    */
-  readonly passHash?: string;
+  readonly pass?: { readonly hash: string; readonly addressHmac: string };
 }
 
 /** The engines of a process, one per verified-account policy of a realm (#528). */
@@ -211,7 +212,9 @@ function engineCodeSender(
       afterFirstFactor: mail.afterFirstFactor,
       ...(source.endUserIp === undefined ? {} : { endUserIp: source.endUserIp }),
       ...(source.fipaClientId === undefined ? {} : { fipaClientId: source.fipaClientId }),
-      ...(source.passHash === undefined ? {} : { passHash: source.passHash }),
+      ...(source.pass === undefined
+        ? {}
+        : { passHash: source.pass.hash, passAddressHmac: source.pass.addressHmac }),
     });
     return outcome.kind === 'capped'
       ? { kind: 'capped', retryAfterSeconds: outcome.retryAfterSeconds }
@@ -617,6 +620,21 @@ export function createInteractionEngines(
 }
 
 /**
+ * The steps a mailed pass's registration serves (#637): a password
+ * registration's, and the bot challenge. No passkey-only account, which
+ * would register an account but not the pass's address, and no sign-in: when
+ * an account holds the address by the time its mailbox is proved, the
+ * registration finds no first factor it may offer and ends with the engine's
+ * `redirect`, and the person signs in at the account page instead.
+ */
+export const MAILED_PASS_REGISTRATION_STEPS: NonNullable<RoundContext['serves']> = Object.freeze([
+  'identifier',
+  'email_code',
+  'new_password',
+  'captcha',
+]);
+
+/**
  * The flags of a sign-in round that the interaction's own request decides:
  * every round of an answer takes them, and so does the first round of a
  * sign-in a provider's callback starts again (#1106), so that a restart asks
@@ -625,7 +643,8 @@ export function createInteractionEngines(
  * (`qauth_action`, #1108) adds a fresh sign-in and the factor it binds, and
  * takes away the switch to a registration. The start a mailed pass carries
  * (#637) is its flow alone: a reset or a registration, never a sign-in, with
- * no switch between them.
+ * no switch between them; a registration serves only its own steps
+ * ({@link MAILED_PASS_REGISTRATION_STEPS}).
  */
 export function requestRoundFlagsOf(
   state: Extract<
@@ -633,8 +652,15 @@ export function requestRoundFlagsOf(
     { readonly purpose: 'authorization' | 'account' | 'mailed_pass' }
   >,
   linking: boolean
-): Pick<RoundContext, 'flow' | 'switchFlows' | 'freshSignIn' | 'withheldUpstream' | 'enrol'> {
-  if (state.purpose === 'mailed_pass') return { flow: state.request.flow };
+): Pick<
+  RoundContext,
+  'flow' | 'switchFlows' | 'freshSignIn' | 'withheldUpstream' | 'enrol' | 'serves'
+> {
+  if (state.purpose === 'mailed_pass') {
+    return state.request.flow === 'register'
+      ? { flow: 'register', serves: MAILED_PASS_REGISTRATION_STEPS }
+      : { flow: 'reset' };
+  }
   // The authorization request, when the interaction is for one; the hosted
   // account page's (#844) is for no client.
   const authorization = state.purpose === 'authorization' ? state.request : undefined;

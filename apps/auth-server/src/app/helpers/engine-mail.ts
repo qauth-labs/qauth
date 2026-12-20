@@ -42,8 +42,9 @@ import type { RealmRow } from './request-realm';
  *   account. A known IP of a verified account skips every per-address tier;
  *   a code after a correct first factor skips the ceiling and counts toward
  *   its own cap. The pass a mailed notice carries (its hash, from the
- *   interaction) takes one start past every per-address tier and is spent by
- *   it, never by opening its link.
+ *   interaction) takes one start past every per-address tier, every code of
+ *   it, and is spent once that start finishes, never by a send nor by
+ *   opening its link.
  * - **Mail with no code** ({@link EngineMailer.sendUncounted}) is not counted
  *   and never suppressed.
  * - **The notices that carry a pass**: the send-ceiling notice, at most one
@@ -99,6 +100,12 @@ export interface CappedSendInput {
   /** The hash of the mailed pass the interaction carries (`mailPassHash`). */
   readonly passHash?: string;
   /**
+   * The address HMAC the pass is bound to: the interaction a mailed pass
+   * opened mails only that address (#637). Any other address is answered as
+   * one that gets no mail, and nothing is counted or sent.
+   */
+  readonly passAddressHmac?: string;
+  /**
    * The end-user IP, when it is not the request's client address (a FiPA
    * assertion's). Absent, it is the request's (`ladderEndUserIp`).
    */
@@ -110,9 +117,11 @@ export type CappedSendOutcome =
   /**
    * Answer the same step: the mail went out, or was quietly dropped, or the
    * address gets none. The caller cannot tell which, and must not try.
-   * `passSpent`: the start used the pass, which no other start can use now.
+   * `passUsed`: the pass took the send past the per-address tiers. A send
+   * never spends it: the start it carries does, once it finishes
+   * (`spendPass`).
    */
-  | { readonly kind: 'accepted'; readonly passSpent: boolean }
+  | { readonly kind: 'accepted'; readonly passUsed: boolean }
   /** Answer 429 `temporarily_unavailable` with this `Retry-After`, whatever the address. */
   | { readonly kind: 'capped'; readonly retryAfterSeconds: number };
 
@@ -122,6 +131,11 @@ export interface EngineMailer {
   sendCode(request: FastifyRequest, input: CappedSendInput): Promise<CappedSendOutcome>;
   /** Mail with no code: not counted, never suppressed, dispatched after the answer. */
   sendUncounted(realm: MailRealm, address: string, mail: EngineMail): void;
+  /**
+   * Spend a mailed pass (#637): the reset or registration start it carried
+   * finished. Rejects when the store cannot be reached.
+   */
+  spendPass(realmId: string, passHash: string): Promise<void>;
   /** The failure ladder's password-disabled notice (#615), with its pass. */
   readonly passwordDisabledNotices: PasswordDisabledNotices;
   /**
@@ -310,6 +324,12 @@ export function createCappedMailer(deps: CappedMailerDependencies): EngineMailer
       }
       const realmId = realm.id;
       const addressHmac = await deps.digests.identifierDigest({ realmId, identifier: address });
+      if (input.passAddressHmac !== undefined && addressHmac !== input.passAddressHmac) {
+        // The page a mailed pass opened starts a reset or a registration for
+        // no client (#637): for the pass's own address only, so nobody uses it
+        // to reach another address past a client's own checks.
+        return { kind: 'accepted', passUsed: false };
+      }
       const endUserIp = input.endUserIp ?? ladderEndUserIp(request).endUserIp;
       const endUserIpHmac =
         endUserIp === undefined || endUserIp === ''
@@ -343,7 +363,11 @@ export function createCappedMailer(deps: CappedMailerDependencies): EngineMailer
       if (decision.kind === 'send' && mail !== undefined) {
         deps.tasks.run(() => send(realm, address, mail), 'a mailed code was not sent');
       }
-      return { kind: 'accepted', passSpent: decision.kind === 'send' && decision.passSpent };
+      return { kind: 'accepted', passUsed: decision.kind === 'send' && decision.passUsed };
+    },
+
+    spendPass(realmId: string, passHash: string): Promise<void> {
+      return deps.caps.spendPass(realmId, passHash);
     },
 
     sendUncounted(realm: MailRealm, address: string, mail: EngineMail): void {

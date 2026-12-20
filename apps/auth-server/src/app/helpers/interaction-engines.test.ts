@@ -10,7 +10,12 @@ import { describe, expect, it, vi } from 'vitest';
 vi.mock('../../config/env', () => ({ env: { NODE_ENV: 'test' } }));
 
 import type { InteractionState } from './interaction';
-import { codeMailOf, decisionOf, requestRoundFlagsOf } from './interaction-engines';
+import {
+  codeMailOf,
+  decisionOf,
+  MAILED_PASS_REGISTRATION_STEPS,
+  requestRoundFlagsOf,
+} from './interaction-engines';
 import { InteractionExpiredError } from './interaction-expired';
 import type { InteractionRequest } from './interaction-record';
 
@@ -342,13 +347,24 @@ describe('requestRoundFlagsOf: what the request asks of every round (#1106)', ()
     expect(requestRoundFlagsOf(account, false)).toEqual({});
   });
 
-  it('runs the flow a mailed pass carries, with no switch and no fresh sign-in (#637)', () => {
+  it('runs the flow a mailed pass carries, with no switch and no fresh sign-in, a registration on its own steps only (#637)', () => {
     const mailedPass = (flow: 'reset' | 'register') =>
-      ({ purpose: 'mailed_pass', request: { flow, passHash: 'h'.repeat(43) } }) as Extract<
-        InteractionState,
-        { purpose: 'mailed_pass' }
-      >;
+      ({
+        purpose: 'mailed_pass',
+        request: { flow, passHash: 'h'.repeat(43), addressHmac: 'address-hmac' },
+      }) as Extract<InteractionState, { purpose: 'mailed_pass' }>;
     expect(requestRoundFlagsOf(mailedPass('reset'), false)).toEqual({ flow: 'reset' });
-    expect(requestRoundFlagsOf(mailedPass('register'), false)).toEqual({ flow: 'register' });
+    expect(requestRoundFlagsOf(mailedPass('register'), false)).toEqual({
+      flow: 'register',
+      serves: MAILED_PASS_REGISTRATION_STEPS,
+    });
+    // No passkey-only account and no sign-in: an address an account holds
+    // ends the start with the engine's redirect.
+    expect(MAILED_PASS_REGISTRATION_STEPS).toEqual([
+      'identifier',
+      'email_code',
+      'new_password',
+      'captcha',
+    ]);
   });
 });
