@@ -400,6 +400,8 @@ describe('the start a mailed pass carries, on the page its link opens (#637, rea
     fields: Record<string, string>
   ): Promise<LightMyRequestResponse> {
     const first = await answer(flow, type, fields);
+    // An answer that went on to another page brought no challenge.
+    if (locationOf(first) !== `${CEREMONY_PAGE_PREFIX}${flow.id}`) return first;
     const offered = await read(flow.id);
     if (offered.step !== CAPTCHA) return first;
     const solution = await solveProofOfWork(
@@ -549,8 +551,15 @@ describe('the start a mailed pass carries, on the page its link opens (#637, rea
     const coded = await answer(flow, EMAIL_CODE, { otp: await codeTo(OWNER, 0) });
     expect(coded.statusCode, coded.body).toBe(303);
     expect((await read(flow.id)).step).toBe(NEW_PASSWORD);
-    const done = await answer(flow, NEW_PASSWORD, { new_password: NEW_PASSWORD_VALUE });
+    // The new password is a round on the account's run of failures too, so
+    // it may meet the challenge in this interaction.
+    const done = await answerPastChallenge(flow, NEW_PASSWORD, {
+      new_password: NEW_PASSWORD_VALUE,
+    });
     const next: Flow = { jar: flow.jar, id: interactionIdOf(done) };
+    if (next.id === flow.id) {
+      throw new Error(`the reset did not finish: ${JSON.stringify(await read(flow.id))}`);
+    }
     expect(await disabledAtOf(OWNER)).toBeNull();
     expect(await eventClientsOf('user.password_reset', userId)).toEqual([null]);
 
