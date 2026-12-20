@@ -7,6 +7,7 @@ import { registerDeveloperClientSecretRoutes } from './client-secrets';
 import { registerDeveloperClientSessionRoutes } from './client-sessions';
 import { registerDeveloperClientRoutes } from './clients';
 import { registerDeveloperConsentRoutes } from './consents';
+import { registerDeveloperRealmRoutes } from './realm';
 import { registerDeveloperResourceServerRoutes } from './resource-servers';
 import { registerDeveloperSearchRoutes } from './search';
 
@@ -17,7 +18,8 @@ import { registerDeveloperSearchRoutes } from './search';
  * until the account console takes them over (v0.4), their own consents, and
  * validates a Client ID Metadata Document before a client presents its URL
  * (#604); they search their clients and inspect their clients' tokens
- * (#607). Every
+ * (#607), and read the realm they work in, which the portal's flow test
+ * console runs in (#715). Every
  * route follows the API conventions (`reference/api-conventions.md`, #506):
  * RFC 3339 times, cursor paging on lists, `ETag` and `If-Match` on updates,
  * problem documents for errors.
@@ -62,4 +64,5 @@ export default async function (fastify: FastifyInstance) {
   registerDeveloperCimdRoutes(fastify);
   registerDeveloperResourceServerRoutes(fastify);
   registerDeveloperSearchRoutes(fastify);
+  registerDeveloperRealmRoutes(fastify);
 }

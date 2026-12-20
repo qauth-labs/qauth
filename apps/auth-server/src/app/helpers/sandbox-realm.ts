@@ -2,6 +2,7 @@ import type { RealmPolicySnapshot } from '@qauth-labs/fastify-plugin-realm-polic
 import { BadRequestError } from '@qauth-labs/shared-errors';
 import type { FastifyInstance } from 'fastify';
 
+import { type Environment, ENVIRONMENTS } from './environment-policy';
 import type { RealmRow } from './request-realm';
 
 /**
@@ -172,4 +173,28 @@ export async function sandboxPairingOf(
   }
   const sandbox = await realms.findSandboxOf(realm.id, tx);
   return { sandboxOf: null, sandbox: sandbox?.id ?? null };
+}
+
+const FLOW_TEST_LIVE_ENVIRONMENTS: readonly Environment[] = Object.freeze([
+  'development',
+  'staging',
+] as const);
+
+const FLOW_TEST_SANDBOX_ENVIRONMENTS: readonly Environment[] = Object.freeze([...ENVIRONMENTS]);
+
+/**
+ * The effective environments (ADR-008) whose clients the developer portal's
+ * flow test console runs in `realm` (ADR-020 §3, issue #715): `development`
+ * and `staging` in every realm, and `production` too in a paired sandbox,
+ * whose tokens name the sandbox's own issuer and so pass at no live resource
+ * server (ADR-019 Decision 11). The console must not become a way to mint a
+ * live realm's production tokens: the portal's server refuses a run of a
+ * client whose effective environment is not in this list.
+ */
+export function flowTestEnvironments(
+  realm: Pick<RealmRow, 'sandboxOfRealmId'>
+): readonly Environment[] {
+  return realm.sandboxOfRealmId === null
+    ? FLOW_TEST_LIVE_ENVIRONMENTS
+    : FLOW_TEST_SANDBOX_ENVIRONMENTS;
 }

@@ -7,6 +7,7 @@ import { updateRealmPolicies } from './realm-policy-update';
 import type { RealmRow } from './request-realm';
 import {
   createSandboxRealm,
+  flowTestEnvironments,
   SANDBOX_POLICY_PATCH,
   sandboxPairingOf,
   type SandboxRealmDependencies,
@@ -232,5 +233,30 @@ describe("updateRealmPolicies and a sandbox's ceiling", () => {
         }
       )
     ).rejects.toBe(error);
+  });
+});
+
+/**
+ * The environments whose clients the developer portal's flow test console
+ * runs (#715, ADR-020 §3): never a live realm's production client, whose
+ * tokens a live resource server accepts; a sandbox's production client too,
+ * since the sandbox's issuer is its own (ADR-019 Decision 11).
+ */
+describe('flowTestEnvironments', () => {
+  it('runs development and staging clients in a live realm, never production ones', () => {
+    expect(flowTestEnvironments({ sandboxOfRealmId: null })).toEqual(['development', 'staging']);
+  });
+
+  it('runs every client in a paired sandbox, production ones included', () => {
+    expect(
+      flowTestEnvironments({ sandboxOfRealmId: '0190b9f2-6a1e-7c3d-9a40-2b7d5e1f0a11' })
+    ).toEqual(['development', 'staging', 'production']);
+  });
+
+  it('answers a list no caller can change', () => {
+    const live = flowTestEnvironments({ sandboxOfRealmId: null });
+    expect(Object.isFrozen(live)).toBe(true);
+    expect(() => (live as string[]).push('production')).toThrow();
+    expect(flowTestEnvironments({ sandboxOfRealmId: null })).toEqual(['development', 'staging']);
   });
 });
