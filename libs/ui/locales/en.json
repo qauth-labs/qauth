@@ -755,6 +755,10 @@
     "message": "Results",
     "description": "The name screen readers give the palette's list of results."
   },
+  "ui.command-palette.hint": {
+    "message": "Type a name, an address, a client ID, a session ID or a token ID.",
+    "description": "Shown in the open palette before anything is typed: what can be searched."
+  },
   "ui.command-palette.searching": {
     "message": "Searching…",
     "description": "Announced, and shown, while a search runs."

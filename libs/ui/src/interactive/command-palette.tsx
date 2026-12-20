@@ -324,11 +324,11 @@ export function CommandPalette({
                     close();
                     onNavigate(href);
                   }}
-                  renderEmptyState={() =>
-                    announcement === '' ? null : (
-                      <p className="text-muted-foreground px-2 py-3 text-sm">{announcement}</p>
-                    )
-                  }
+                  renderEmptyState={() => (
+                    <p className="text-muted-foreground px-2 py-3 text-sm">
+                      {announcement === '' ? t('ui.command-palette.hint') : announcement}
+                    </p>
+                  )}
                 >
                   {groups.map((group) => (
                     <ListBoxSection key={group.id} id={group.id} className="flex flex-col">

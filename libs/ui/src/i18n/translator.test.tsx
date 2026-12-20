@@ -238,7 +238,8 @@ describe('the test locale', () => {
       // #603: the add-app wizard.
       app: 'A',
       environment: 'E',
-      uri: 'U',
+      uri: 'U',      // #607: the search box.
+      query: 'Q',
     };
     // The text a reader sees, character references read as one character.
     const shownText = (translator: Translator, key: MessageKey) =>
