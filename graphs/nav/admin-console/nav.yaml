@@ -1110,7 +1110,7 @@ entries:
     how: link
     label: Nav.openDeveloper
     data: true
-    source: apps/admin-console/src/components/resource-servers.tsx:493
+    source: apps/admin-console/src/components/resource-servers.tsx:506
   # In the empty state of an event viewer whose realm holds no event of its category yet: every event type QAuth records.
   - from: [userEvents, adminEvents]
     to: eventsReference

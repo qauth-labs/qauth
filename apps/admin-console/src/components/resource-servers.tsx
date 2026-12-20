@@ -480,16 +480,29 @@ export function ResourceServerOwner({
   owner,
   account,
   view,
+  labelled = true,
 }: {
   readonly owner: string | null;
   readonly account: AdminSchemas.AdminUserDetail | null | undefined;
   readonly view: ConsoleView;
+  /** Whether it says "Registered by" first: not where a label says so already. */
+  readonly labelled?: boolean;
 }) {
   const { t } = useTranslator();
-  if (owner === null) return <>{t('admin.resource-servers.owner.operator')}</>;
+  if (owner === null) {
+    return (
+      <>
+        {t(
+          labelled
+            ? 'admin.resource-servers.owner.operator'
+            : 'admin.resource-servers.owner.operator-alone'
+        )}
+      </>
+    );
+  }
   return (
     <>
-      {t('admin.resource-servers.owner.developer')}{' '}
+      {labelled ? `${t('admin.resource-servers.owner.developer')} ` : null}
       <Link href={usersHref(view, userPath(owner))} className="wrap-anywhere">
         {account === undefined || account === null ? owner : accountLabel(account)}
       </Link>

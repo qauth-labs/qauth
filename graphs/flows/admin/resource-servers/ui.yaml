@@ -212,7 +212,7 @@ nodes:
     text: { key: ResourceServers.ownerAccount, params: { account: account } }
     emits: NAVIGATE
     in: [listShown]
-    source: apps/admin-console/src/components/resource-servers.tsx:493
+    source: apps/admin-console/src/components/resource-servers.tsx:506
 
   # A resource server's page.
   serverPage:
@@ -452,11 +452,11 @@ nodes:
         disabled,
         updated,
       ]
-    source: apps/admin-console/src/components/resource-servers.tsx:493
+    source: apps/admin-console/src/components/resource-servers.tsx:506
   ownerOperator:
     type: text
     component: Text
-    text: { key: ResourceServers.ownerOperator }
+    text: { key: ResourceServers.ownerOperatorAlone }
     when: "owner == 'operator'"
     in:
       [
@@ -474,7 +474,7 @@ nodes:
         disabled,
         updated,
       ]
-    source: apps/admin-console/src/components/resource-servers.tsx:489
+    source: apps/admin-console/src/components/resource-servers.tsx:498
 
   # The decision its status allows: disabled while a preview or a review is open, and while the page holds no current
   # version.
@@ -496,7 +496,7 @@ nodes:
         serverMoved,
         updated,
       ]
-    source: apps/admin-console/src/routes/_signed-in/resource-servers_.$resourceServerId.tsx:397
+    source: apps/admin-console/src/routes/_signed-in/resource-servers_.$resourceServerId.tsx:404
   decisionBody:
     type: text
     component: Text
@@ -523,7 +523,7 @@ nodes:
         serverMoved,
         updated,
       ]
-    source: apps/admin-console/src/routes/_signed-in/resource-servers_.$resourceServerId.tsx:400
+    source: apps/admin-console/src/routes/_signed-in/resource-servers_.$resourceServerId.tsx:407
   approveButton:
     type: action
     component: Button
@@ -548,7 +548,7 @@ nodes:
       ]
     disabledIn: [previewing, reviewing, steppingUp, notMade, serverMoved]
     disabledWhen: "version == 'none'"
-    source: apps/admin-console/src/routes/_signed-in/resource-servers_.$resourceServerId.tsx:404
+    source: apps/admin-console/src/routes/_signed-in/resource-servers_.$resourceServerId.tsx:411
   rejectButton:
     type: action
     component: Button
@@ -573,7 +573,7 @@ nodes:
       ]
     disabledIn: [previewing, reviewing, steppingUp, notMade, serverMoved]
     disabledWhen: "version == 'none'"
-    source: apps/admin-console/src/routes/_signed-in/resource-servers_.$resourceServerId.tsx:404
+    source: apps/admin-console/src/routes/_signed-in/resource-servers_.$resourceServerId.tsx:411
   disableButton:
     type: action
     component: Button
@@ -598,7 +598,7 @@ nodes:
       ]
     disabledIn: [previewing, reviewing, steppingUp, notMade, serverMoved]
     disabledWhen: "version == 'none'"
-    source: apps/admin-console/src/routes/_signed-in/resource-servers_.$resourceServerId.tsx:404
+    source: apps/admin-console/src/routes/_signed-in/resource-servers_.$resourceServerId.tsx:411
 
   # The resource server form: disabled while a preview or a review is open, and while the page holds no current
   # version. The first scope's row stands for every row.
@@ -937,7 +937,7 @@ nodes:
         disabled,
         updated,
       ]
-    source: apps/admin-console/src/routes/_signed-in/resource-servers_.$resourceServerId.tsx:425
+    source: apps/admin-console/src/routes/_signed-in/resource-servers_.$resourceServerId.tsx:432
   deleteBody:
     type: text
     component: Text
@@ -958,7 +958,7 @@ nodes:
         disabled,
         updated,
       ]
-    source: apps/admin-console/src/routes/_signed-in/resource-servers_.$resourceServerId.tsx:427
+    source: apps/admin-console/src/routes/_signed-in/resource-servers_.$resourceServerId.tsx:434
   deleteButton:
     type: action
     component: Button
@@ -986,7 +986,7 @@ nodes:
       ]
     disabledIn: [previewing, reviewing, steppingUp, notMade, serverMoved]
     disabledWhen: "version == 'none'"
-    source: apps/admin-console/src/routes/_signed-in/resource-servers_.$resourceServerId.tsx:429
+    source: apps/admin-console/src/routes/_signed-in/resource-servers_.$resourceServerId.tsx:436
 
   # The typed confirmation.
   confirmDialog:
@@ -1003,13 +1003,13 @@ nodes:
     role: heading
     text: { key: ResourceServers.confirmTitle, params: { uri: uri } }
     in: [confirmingDelete]
-    source: apps/admin-console/src/routes/_signed-in/resource-servers_.$resourceServerId.tsx:441
+    source: apps/admin-console/src/routes/_signed-in/resource-servers_.$resourceServerId.tsx:448
   confirmBody:
     type: text
     component: Text
     text: { key: ResourceServers.deleteBody }
     in: [confirmingDelete]
-    source: apps/admin-console/src/routes/_signed-in/resource-servers_.$resourceServerId.tsx:447
+    source: apps/admin-console/src/routes/_signed-in/resource-servers_.$resourceServerId.tsx:454
   phraseField:
     type: field
     component: TextField

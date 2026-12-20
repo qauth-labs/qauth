@@ -328,7 +328,7 @@ states:
         guard: changeable
         effect: [chooseDelete]
         say: 'the admin presses Delete resource server'
-        source: apps/admin-console/src/routes/_signed-in/resource-servers_.$resourceServerId.tsx:433
+        source: apps/admin-console/src/routes/_signed-in/resource-servers_.$resourceServerId.tsx:440
       NAVIGATE:
         target: left
         say: "the admin leaves the page, by Back to the resource servers, the developer's account or the navigation"
@@ -384,7 +384,7 @@ states:
         guard: changeable
         effect: [chooseDelete]
         say: 'the admin presses Delete resource server'
-        source: apps/admin-console/src/routes/_signed-in/resource-servers_.$resourceServerId.tsx:433
+        source: apps/admin-console/src/routes/_signed-in/resource-servers_.$resourceServerId.tsx:440
       NAVIGATE:
         target: left
         say: 'the admin leaves the page'
@@ -471,7 +471,7 @@ states:
         guard: changeable
         effect: [chooseDelete]
         say: 'the admin presses Delete resource server'
-        source: apps/admin-console/src/routes/_signed-in/resource-servers_.$resourceServerId.tsx:433
+        source: apps/admin-console/src/routes/_signed-in/resource-servers_.$resourceServerId.tsx:440
       NAVIGATE:
         target: left
         say: 'the admin leaves the page'
@@ -484,7 +484,7 @@ states:
       resource indicator, which says the deletion takes the resource server's scopes and its indicator off the realm,
       so no token names it and its developer no longer sees it, and that it cannot be undone; and a field for the
       phrase, the resource indicator. Review the deletion stays disabled until the field holds it.
-    source: apps/admin-console/src/routes/_signed-in/resource-servers_.$resourceServerId.tsx:440
+    source: apps/admin-console/src/routes/_signed-in/resource-servers_.$resourceServerId.tsx:447
     on:
       TYPE:
         target: confirmingDelete
@@ -495,11 +495,11 @@ states:
         target: reviewing
         guard: phraseTyped
         say: 'the admin presses Review the deletion with the indicator typed: the dialog closes, and nothing is sent yet'
-        source: apps/admin-console/src/routes/_signed-in/resource-servers_.$resourceServerId.tsx:444
+        source: apps/admin-console/src/routes/_signed-in/resource-servers_.$resourceServerId.tsx:451
       CANCEL:
         target: serverShown
         say: 'Cancel or Escape close the dialog: nothing is sent'
-        source: apps/admin-console/src/routes/_signed-in/resource-servers_.$resourceServerId.tsx:445
+        source: apps/admin-console/src/routes/_signed-in/resource-servers_.$resourceServerId.tsx:452
 
   reviewing:
     title: Review the decision, the change or the deletion before saving it
@@ -607,7 +607,7 @@ states:
   approved:
     type: final
     title: Say the resource server was approved, on its page loaded again
-    source: apps/admin-console/src/routes/_signed-in/resource-servers_.$resourceServerId.tsx:489
+    source: apps/admin-console/src/routes/_signed-in/resource-servers_.$resourceServerId.tsx:496
     response:
       body:
         outcome: >-
@@ -617,7 +617,7 @@ states:
   rejected:
     type: final
     title: Say the resource server was rejected, on its page loaded again
-    source: apps/admin-console/src/routes/_signed-in/resource-servers_.$resourceServerId.tsx:491
+    source: apps/admin-console/src/routes/_signed-in/resource-servers_.$resourceServerId.tsx:498
     response:
       body:
         outcome: >-
@@ -627,7 +627,7 @@ states:
   disabled:
     type: final
     title: Say the resource server was disabled, on its page loaded again
-    source: apps/admin-console/src/routes/_signed-in/resource-servers_.$resourceServerId.tsx:493
+    source: apps/admin-console/src/routes/_signed-in/resource-servers_.$resourceServerId.tsx:500
     response:
       body:
         outcome: >-
@@ -637,7 +637,7 @@ states:
   updated:
     type: final
     title: Say the resource server was changed, on its page loaded again
-    source: apps/admin-console/src/routes/_signed-in/resource-servers_.$resourceServerId.tsx:495
+    source: apps/admin-console/src/routes/_signed-in/resource-servers_.$resourceServerId.tsx:502
     response:
       body:
         outcome: >-

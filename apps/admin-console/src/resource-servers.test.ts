@@ -151,7 +151,10 @@ describe('a resource server’s page', () => {
     expect(pending).not.toContain(`>${en.t('admin.resource-servers.disable.open')}</button>`);
 
     const approved = await page(`/resource-servers/${CALENDAR_SERVER_ID}`);
-    expect(approved).toContain(en.t('admin.resource-servers.owner.operator'));
+    // The details' row says "Registered by" once, and the owner without saying it again.
+    expect(approved).toContain(`>${en.t('admin.resource-servers.owner.operator-alone')}<`);
+    expect(approved).not.toContain(en.t('admin.resource-servers.owner.operator'));
+    expect(pending.split(en.t('admin.resource-servers.owner.developer')).length - 1).toBe(1);
     expect(approved).toContain('RS256');
     expect(approved).toContain(`>${en.t('admin.resource-servers.disable.open')}</button>`);
     expect(approved).not.toContain(`>${en.t('admin.resource-servers.reject.open')}</button>`);

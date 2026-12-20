@@ -40,6 +40,7 @@
   "ResourceServers.previewRefused": "The admin API refused the operation ({errorCode}).",
   "ResourceServers.details": "Details",
   "ResourceServers.ownerOperator": "Registered by an operator",
+  "ResourceServers.ownerOperatorAlone": "An operator",
   "ResourceServers.decisionHeading": "Decision",
   "ResourceServers.decisionPending": "A developer registered this resource server, and it waits for an admin. No token names it, and its scopes are granted to no one, until it is approved.",
   "ResourceServers.decisionApproved": "This resource server is in force: a token may name it, and its scopes are granted with the user's consent. Disabling it stops both at once.",

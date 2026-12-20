@@ -348,7 +348,14 @@ function ResourceServerScreen({
             {
               key: 'owner',
               label: t('admin.resource-servers.field.owner'),
-              value: <ResourceServerOwner owner={held.owner} account={data.owner} view={view} />,
+              value: (
+                <ResourceServerOwner
+                  owner={held.owner}
+                  account={data.owner}
+                  view={view}
+                  labelled={false}
+                />
+              ),
             },
             {
               key: 'scopes',

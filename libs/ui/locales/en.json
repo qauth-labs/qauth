@@ -9191,6 +9191,10 @@
     "message": "Registered by an operator",
     "description": "Shown for a resource server an operator registered with the admin API or the realm file."
   },
+  "admin.resource-servers.owner.operator-alone": {
+    "message": "An operator",
+    "description": "In the Registered by row of a resource server's details, for one an operator registered with the admin API or the realm file."
+  },
   "admin.resource-servers.status.pending": {
     "message": "Waiting for approval",
     "description": "The state of a resource server a developer registered that waits for an admin."
