@@ -812,7 +812,7 @@
     "description": "The answer for a token another realm or issuer signed, a forgery, or text that is no token. Nothing of the token is shown."
   },
   "ui.token-inspector.limited": {
-    "message": "Too many inspections. Wait a minute and try again.",
+    "message": "Too many inspections. Wait a moment and try again.",
     "description": "The answer when the caller inspected too many tokens in a short time."
   },
   "ui.token-inspector.failed": {

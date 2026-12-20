@@ -76,6 +76,8 @@ export interface CommandPaletteProps {
    * shortcut to one.
    */
   shortcut?: boolean;
+  /** The longest query the field takes: the search operations' own limit, 256 by default. */
+  maxQueryLength?: number;
 }
 
 /** How long the typing must pause before the palette searches, in ms. */
@@ -141,6 +143,7 @@ export function CommandPalette({
   onOpenChange,
   defaultQuery = '',
   shortcut = true,
+  maxQueryLength = 256,
 }: CommandPaletteProps) {
   const { t } = useTranslator();
   const [ownOpen, setOwnOpen] = useState(false);
@@ -311,6 +314,7 @@ export function CommandPalette({
                     placeholder={t('ui.command-palette.placeholder')}
                     autoComplete="off"
                     spellCheck={false}
+                    maxLength={maxQueryLength}
                     className="text-foreground placeholder:text-muted-foreground w-full bg-transparent text-base outline-none md:text-sm"
                   />
                 </SearchField>
