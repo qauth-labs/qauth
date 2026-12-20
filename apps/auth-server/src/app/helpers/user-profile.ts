@@ -31,7 +31,8 @@ import { UnprocessableContentError, type UnprocessableField } from './api-reques
  * admin never edits a field the person edits, nor the person one an admin
  * edits. A write keeps one row of the two sources per field
  * (`user_attributes_set_profile_value`, migration 0113), and claim resolution
- * reads only verified rows, so no value reaches a token. Removing a field
+ * reads only verified rows: a value reaches a token only through an
+ * attribute mapper the realm attaches (#703, `token-claims.ts`). Removing a field
  * from the schema deletes nothing: its rows stay, unread, and a field added
  * again under the name reads them.
  *

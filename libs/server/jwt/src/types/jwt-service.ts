@@ -129,6 +129,15 @@ export interface SignAccessTokenPayload {
    * backs. Never the Authority Tree's id, which is `tree_id` (ADR-014).
    */
   sid?: string;
+  /**
+   * The claims the realm's token mappers add (ADR-020 fork E, #703), the
+   * access token's share of what the claim step resolved. Added last, and
+   * only where the builder set nothing: a name the builder already set, and
+   * every claim the server sets itself (`isReservedClaim` of
+   * `@qauth-labs/shared-claim-mappers`), is skipped, so a mapper never
+   * replaces or forges a claim of the server's. Omitted, none is added.
+   */
+  additionalClaims?: Readonly<Record<string, unknown>>;
 }
 
 /**
@@ -215,12 +224,21 @@ export interface SignIdTokenPayload {
    * `tree_id` on agent access tokens (ADR-014).
    */
   sid?: string;
+  /**
+   * The claims the realm's token mappers add (ADR-020 fork E, #703), the
+   * ID token's share of what the claim step resolved. Added last, and
+   * only where the builder set nothing: a name the builder already set, and
+   * every claim the server sets itself (`isReservedClaim` of
+   * `@qauth-labs/shared-claim-mappers`), is skipped, so a mapper never
+   * replaces or forges a claim of the server's. Omitted, none is added.
+   */
+  additionalClaims?: Readonly<Record<string, unknown>>;
 }
 
 /**
  * JWT payload structure, including standard claims
  */
-export interface JWTPayload extends SignAccessTokenPayload {
+export interface JWTPayload extends Omit<SignAccessTokenPayload, 'additionalClaims'> {
   /** Issued at (timestamp) */
   iat?: number;
   /** Expiration time (timestamp) */

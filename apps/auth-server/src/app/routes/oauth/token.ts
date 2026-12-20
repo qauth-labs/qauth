@@ -133,6 +133,7 @@ import {
 import { highestAgentModeInScopes } from '../../helpers/scope-modes';
 import { serviceAccountRefusal } from '../../helpers/service-accounts';
 import { ensureMinimumResponseTime } from '../../helpers/timing';
+import { resolveMappedClaims, withMappedAudiences } from '../../helpers/token-claims';
 import { isJtiRevoked } from '../../helpers/token-revocation';
 import { realmHoldsActiveTokenKey } from '../../helpers/token-signing-key';
 import { inactiveSubjectTokenError } from '../../helpers/token-subject';
@@ -1674,6 +1675,19 @@ async function handleAuthorizationCode(
   // scope, in BOTH tokens. The access token is a JWT the client reads in the
   // same response as the ID token, so gating only the ID token gated nothing.
   const emailClaims = await resolveEmailClaimsForScopes(fastify, user, issuedScopes);
+  // The realm's token mappers (#703): the client's, and those of each
+  // granted scope of the catalog, resolved once for both tokens, so the two
+  // can never disagree about what a mapper said. A registered resource an
+  // audience mapper names joins the access token's `aud`, after every
+  // decision above was taken on the token's own.
+  const mapped = await resolveMappedClaims(fastify, {
+    realmId: ctx.realmId,
+    userId: user.id,
+    client,
+    scopes: issuedScopes,
+    registered,
+  });
+  const tokenAud = withMappedAudiences(aud, client.clientId, mapped, accessTokenSigning);
 
   // Signed before the transaction below, so that no database connection or
   // row lock is held while a hybrid token waits on the SLH-DSA signing pool
@@ -1694,10 +1708,11 @@ async function handleAuthorizationCode(
       clientId: client.clientId,
       ...clientNameClaim(client),
       scope: scopeString,
-      aud,
+      aud: tokenAud,
       ...dpopConfirmation(ctx),
       ...signIn,
       ...accountSessionClaim(aud, authCode.sessionId),
+      additionalClaims: mapped.accessToken,
       expiresInOverride: accessTokenExpiresIn,
     },
     accessTokenSigning
@@ -1752,6 +1767,8 @@ async function handleAuthorizationCode(
           // minted before migration 0042: the claim is then absent. Never on the access
           // token, the introspection response or the refresh row.
           sid: authCode.sessionId ?? undefined,
+          // The claims the realm's token mappers give the ID token (#703).
+          additionalClaims: mapped.idToken,
           // The realm's access token lifetime (#527), the `short` tier's
           // whatever the client's environment: an ID token is read once, at
           // sign-in, and the development tier is for access tokens alone.
@@ -1830,7 +1847,7 @@ async function handleAuthorizationCode(
       {
         grantType: body.grant_type,
         scopes: issuedScopes,
-        audience: audToArray(aud),
+        audience: audToArray(tokenAud),
         ...(effectiveResource.length > 0 ? { resources: effectiveResource } : {}),
         expiresIn: accessTokenExpiresIn,
         ...(refresh ? { refreshFamilyId: refresh.familyId } : {}),
@@ -2121,6 +2138,19 @@ async function issueDeviceCodeTokens(
   });
   const scopeString = issuedScopes.length > 0 ? issuedScopes.join(' ') : undefined;
   const emailClaims = await resolveEmailClaimsForScopes(fastify, user, issuedScopes);
+  // The realm's token mappers (#703): the client's, and those of each
+  // granted scope of the catalog, resolved once for both tokens, so the two
+  // can never disagree about what a mapper said. A registered resource an
+  // audience mapper names joins the access token's `aud`, after every
+  // decision above was taken on the token's own.
+  const mapped = await resolveMappedClaims(fastify, {
+    realmId: ctx.realmId,
+    userId: user.id,
+    client,
+    scopes: issuedScopes,
+    registered,
+  });
+  const tokenAud = withMappedAudiences(aud, client.clientId, mapped, accessTokenSigning);
 
   // Signed before the redemption, as for a code (#1248). The browser session
   // that approved is on the other device: neither token names it (`sid`).
@@ -2133,9 +2163,10 @@ async function issueDeviceCodeTokens(
       clientId: client.clientId,
       ...clientNameClaim(client),
       scope: scopeString,
-      aud,
+      aud: tokenAud,
       ...dpopConfirmation(ctx),
       ...signIn,
+      additionalClaims: mapped.accessToken,
       expiresInOverride: accessTokenExpiresIn,
     },
     accessTokenSigning
@@ -2153,6 +2184,7 @@ async function issueDeviceCodeTokens(
           amr: signIn.amr,
           upstream: signIn.upstream,
           ...resolveAcrClaims(approval.assuranceLevel),
+          additionalClaims: mapped.idToken,
           expiresInOverride: ctx.tokenLifetimes.accessTokenLifespanSeconds,
         },
         idTokenSigning
@@ -2207,7 +2239,7 @@ async function issueDeviceCodeTokens(
       {
         grantType: body.grant_type,
         scopes: issuedScopes,
-        audience: audToArray(aud),
+        audience: audToArray(tokenAud),
         ...(effectiveResource.length > 0 ? { resources: effectiveResource } : {}),
         expiresIn: accessTokenExpiresIn,
         ...(refresh ? { refreshFamilyId: refresh.familyId } : {}),
@@ -2958,6 +2990,16 @@ async function handleRefreshToken(
   // BREAKING (#229): trust-ordered resolution; omitted when unverified. Only
   // under the refreshed grant's `email` scope (ANT-2026-2O0T72HY).
   const emailClaims = await resolveEmailClaimsForScopes(fastify, user, issuedScopes);
+  // The realm's token mappers (#703), read again on every refresh, so a
+  // changed role, group or attribute reaches the next access token.
+  const mapped = await resolveMappedClaims(fastify, {
+    realmId: ctx.realmId,
+    userId: user.id,
+    client,
+    scopes: issuedScopes,
+    registered,
+  });
+  const tokenAud = withMappedAudiences(aud, client.clientId, mapped, accessTokenSigning);
 
   // Signed before the transaction below, so that no database connection or
   // row lock is held while a hybrid token waits on the SLH-DSA signing pool
@@ -2974,11 +3016,12 @@ async function handleRefreshToken(
       clientId: client.clientId,
       ...clientNameClaim(client),
       scope: scopeString,
-      aud,
+      aud: tokenAud,
       ...dpopConfirmation(ctx),
       // The family's sign-in, as the code exchange put it on the first
       // access token (#662), its upstream provider included (#1176).
       ...recordedSignIn(storedToken),
+      additionalClaims: mapped.accessToken,
       expiresInOverride: accessTokenExpiresIn,
     },
     accessTokenSigning
@@ -3034,7 +3077,7 @@ async function handleRefreshToken(
       {
         grantType: body.grant_type,
         scopes: issuedScopes,
-        audience: audToArray(aud),
+        audience: audToArray(tokenAud),
         ...(effectiveResource.length > 0 ? { resources: effectiveResource } : {}),
         expiresIn: accessTokenExpiresIn,
         refreshFamilyId: storedToken.familyId,
@@ -3535,6 +3578,15 @@ async function handleTokenExchange(
   // under the delegated (narrowed) scope's `email` (ANT-2026-2O0T72HY): an
   // agent learns the address only when the user's grant included it.
   const emailClaims = await resolveEmailClaimsForScopes(fastify, user, issuedScopes);
+  // The realm's token mappers (#703): the agent's, and those of each scope it
+  // is delegated. Their claims only: the delegated token's audience is the
+  // one the exchange narrowed to, and no mapper widens it.
+  const mapped = await resolveMappedClaims(fastify, {
+    realmId: ctx.realmId,
+    userId: user.id,
+    client,
+    scopes: issuedScopes,
+  });
 
   const accessToken = await issueAccessTokenWithSignature(
     fastify,
@@ -3551,6 +3603,7 @@ async function handleTokenExchange(
       // key, which for a bound subject token is the subject's own key (checked
       // above).
       ...dpopConfirmation(ctx),
+      additionalClaims: mapped.accessToken,
       expiresInOverride: accessTokenExpiresIn,
       // The clamp above read the clock before the awaits since; the signer reads
       // it again, so the subject's own `exp` caps the delegated one there too.
@@ -4409,6 +4462,14 @@ async function handleJwtBearer(
   // Only under the granted `email` scope (ANT-2026-2O0T72HY), like every other
   // grant: the assertion's scope, narrowed and capped by GATE 5, decides.
   const emailClaims = await resolveEmailClaimsForScopes(fastify, user, issuedScopes);
+  // The realm's token mappers (#703): their claims only. EMA §5.1 restricts
+  // the token to the assertion's one resource, so no mapper adds another.
+  const mapped = await resolveMappedClaims(fastify, {
+    realmId: ctx.realmId,
+    userId: user.id,
+    client,
+    scopes: issuedScopes,
+  });
   const accessToken = await issueAccessTokenWithSignature(
     fastify,
     requestRealm(request),
@@ -4420,6 +4481,7 @@ async function handleJwtBearer(
       scope: scopeString,
       aud,
       ...dpopConfirmation(ctx),
+      additionalClaims: mapped.accessToken,
       expiresInOverride: accessTokenExpiresIn,
     },
     accessTokenSigning

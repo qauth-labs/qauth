@@ -1076,9 +1076,11 @@ export type DynamicClientRegistrationResponse = z.infer<
  *
  * Claims kept consistent with the ID token and discovery `claims_supported`
  * (OIDC Core §5.3 / §5.1): `sub` always; `email`, `email_verified`, `name`
- * when available.
+ * when available. Beside them, the claims the realm's token mappers give the
+ * userinfo response (#703), whatever their names: the object is loose, so
+ * the serializer keeps them. No mapper writes a member named here.
  */
-export const userinfoResponseSchema = z.object({
+export const userinfoResponseSchema = z.looseObject({
   sub: z.string().min(1),
   email: z.email().optional(),
   email_verified: z.boolean().optional(),

@@ -132,6 +132,8 @@ async function buildApp(realmId?: string): Promise<TestServer> {
     oauthClients: {
       findByClientId: vi.fn().mockResolvedValue(CONFIDENTIAL_CLIENT),
     },
+    // No token mapper (#703): the claim step adds nothing.
+    tokenMappers: { listForToken: vi.fn().mockResolvedValue([]) },
     users: {
       findById: vi.fn().mockResolvedValue({
         id: USER_ID,
