@@ -72,6 +72,13 @@ export const MIN_RESPONSE_TIME_MS = {
    * prefix, and a now-forbidden client are indistinguishable by timing.
    */
   API_KEY_AUTH: 300,
+  /**
+   * The developer API's token inspection minimum response time (300ms,
+   * #607): a token of another realm, a forgery and a token of another
+   * developer's client are one answer, 404, and not told apart by how long
+   * the key lookup and the signature check took.
+   */
+  TOKEN_INSPECT: 300,
 } as const;
 
 /**

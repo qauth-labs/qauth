@@ -97,6 +97,7 @@ import { REALM_OPERATION_DEFINITIONS } from '../admin/realms/operations';
 import { RESOURCE_SERVER_OPERATION_DEFINITIONS } from '../admin/resource-servers/operations';
 import { ROLE_GROUP_OPERATION_DEFINITIONS } from '../admin/roles-groups/operations';
 import { SCOPE_OPERATION_DEFINITIONS } from '../admin/scopes/operations';
+import { SEARCH_OPERATION_DEFINITIONS } from '../admin/search/operations';
 import { SECRET_OPERATION_DEFINITIONS } from '../admin/secrets/operations';
 import { isSecretMemberPattern } from '../admin/secrets/secret-members';
 import { SERVER_INFO_OPERATION_DEFINITIONS } from '../admin/server-info/operations';
@@ -1174,6 +1175,7 @@ export const ADMIN_OPERATIONS: readonly AdminOperation[] = Object.freeze(
     ...REQUIRED_ACTION_OPERATION_DEFINITIONS,
     ...CLIENT_OPERATION_DEFINITIONS,
     ...CIMD_OPERATION_DEFINITIONS,
+    ...SEARCH_OPERATION_DEFINITIONS,
     ...RESOURCE_SERVER_OPERATION_DEFINITIONS,
     ...SCOPE_OPERATION_DEFINITIONS,
     ...ROLE_GROUP_OPERATION_DEFINITIONS,
