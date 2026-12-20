@@ -146,6 +146,8 @@ function makeAuthCodeStub(opts: {
       // No registered protected resource (#1087): the client's list alone.
       protectedResources: { listByRealm: async () => [] },
       realmScopes: { listByRealm: async () => [] },
+      // No token mapper (#703): the claim step adds nothing.
+      tokenMappers: { listForToken: vi.fn().mockResolvedValue([]) },
       oauthConsents: {
         findActive: vi.fn().mockResolvedValue({
           scopes: ['openid'],

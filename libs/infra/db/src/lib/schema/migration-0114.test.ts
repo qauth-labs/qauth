@@ -91,8 +91,11 @@ describe('migration 0114 (the scope catalog)', () => {
 
   it('keeps one row per realm and scope, and no scope of the qauth: namespace', () => {
     const config = getTableConfig(realmScopes);
+    // `realm_scopes_id_realm_id_unique` came with migration 0117 (#703), the
+    // target of a token mapper's composite foreign key.
     expect(config.uniqueConstraints.map((unique) => unique.name)).toEqual([
       'realm_scopes_realm_scope',
+      'realm_scopes_id_realm_id_unique',
     ]);
     const checks = config.checks.map((check) => check.name);
     expect(checks).toEqual(

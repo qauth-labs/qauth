@@ -164,6 +164,8 @@ const fastify = {
     // No registered protected resource (#1087): the client's list alone.
     protectedResources: { listByRealm: async () => [] },
     realmScopes: { listByRealm: async () => [] },
+    // No audience mapper (#703): the consent shows the client's own audience.
+    tokenMappers: { listForToken: async () => [] },
     oauthConsents: { upsertGrant },
     users: { findById: findUser },
     userSessionEpochs: { find: findEpoch },

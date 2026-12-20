@@ -1,3 +1,4 @@
+import { addMappedClaims } from '@qauth-labs/shared-claim-mappers';
 import { InvalidRequestError, JWTInvalidError } from '@qauth-labs/shared-errors';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { ZodTypeProvider } from 'fastify-type-provider-zod';
@@ -15,6 +16,7 @@ import { realmRateLimitKey } from '../../helpers/realm-rate-limit';
 import { realmIssuer } from '../../helpers/realm-url';
 import { requestRealm } from '../../helpers/request-realm';
 import { ensureMinimumResponseTime } from '../../helpers/timing';
+import { resolveMappedClaims } from '../../helpers/token-claims';
 import { inactiveSubjectError } from '../../helpers/token-subject';
 import { emitUserEvent, failureData, withEventReason } from '../../helpers/user-events';
 import { userinfoResponseSchema } from '../../schemas/oauth';
@@ -170,11 +172,18 @@ async function handleUserinfo(fastify: FastifyInstance, request: FastifyRequest)
       throw withEventReason(inactiveSubjectError(), accountRefusal);
     }
     // So does a token issued to a client before that client was last
-    // suspended, also once the suspension is lifted (#1111).
+    // suspended, also once the suspension is lifted (#1111). The client is
+    // read once, for that check and for its token mappers (#703).
+    const client =
+      typeof payload.clientId === 'string' && payload.clientId.length > 0
+        ? ((await fastify.repositories.oauthClients.findByClientId(realm.id, payload.clientId)) ??
+          undefined)
+        : undefined;
     const clientRefusal = await tokenClientRefusal(
       fastify.repositories.oauthClients,
       realm.id,
-      payload
+      payload,
+      client
     );
     if (clientRefusal !== null) {
       throw withEventReason(inactiveSubjectError(), clientRefusal);
@@ -192,6 +201,7 @@ async function handleUserinfo(fastify: FastifyInstance, request: FastifyRequest)
       email?: string;
       email_verified?: boolean;
       name?: string;
+      [claim: string]: unknown;
     } = {
       sub: user.id,
     };
@@ -209,6 +219,23 @@ async function handleUserinfo(fastify: FastifyInstance, request: FastifyRequest)
     // omitted when neither part is set. The ID token resolves it through the
     // same helper (#755), so the two release the same profile claims.
     Object.assign(responseBody, resolveProfileClaimsForScopes(user, grantedScopes));
+
+    // The claims the realm's token mappers give the userinfo response (#703):
+    // the token's client's mappers, and those of each scope it was granted,
+    // read now, so the response follows the account's current roles, groups
+    // and attributes. Added last, only where nothing above set the name, and
+    // never a claim the server sets itself. A token whose client the realm
+    // no longer holds gets none, and neither does the developer portal's
+    // sign-in token, whose own claims no mapper wrote (`/auth/login`).
+    if (client !== undefined && client.clientId !== systemClientId()) {
+      const mapped = await resolveMappedClaims(fastify, {
+        realmId: realm.id,
+        userId: user.id,
+        client,
+        scopes: grantedScopes,
+      });
+      addMappedClaims(responseBody, mapped.userinfo);
+    }
 
     await emitUserEvent(
       request,

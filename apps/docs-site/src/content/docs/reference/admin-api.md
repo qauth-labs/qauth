@@ -481,7 +481,8 @@ for an admin), and `users.update` takes `profile`, an object of field names and 
 fields an admin edits: `null` or an empty value clears one, and a field the person edits, a field
 the schema does not have, or a value its validators refuse is 422, with a pointer to each field,
 and nothing changes; a name no field could have (a letter, then up to 63 letters and digits) is a
-malformed body, 400. A value is never verified, so no token carries it. Removing a field from the
+malformed body, 400. A value is never verified; it reaches a token only through an attribute
+[token mapper](/reference/token-mappers/) the realm attaches (#703). Removing a field from the
 schema deletes no value: a field added again under the same name shows it.
 
 **Required actions** (#700). An admin requires of an account what it must do at its next sign-in:
@@ -566,8 +567,8 @@ is 404.
 
 `users.roles.list` answers the account's groups and every role it holds,
 directly or through a group, once each: the read a mapper builds role and group
-claims from ([#703](https://github.com/qauth-labs/qauth/issues/703)). No role
-or group reaches a token without one. A realm's roles and groups are also the
+claims from ([#703](https://github.com/qauth-labs/qauth/issues/703),
+[token mappers](/reference/token-mappers/)). No role or group reaches a token without one. A realm's roles and groups are also the
 `roles` and `groups` sections of its [realm file](/reference/realm-file/),
 which never names who holds a role or belongs to a group.
 

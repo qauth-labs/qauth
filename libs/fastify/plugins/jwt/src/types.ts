@@ -370,6 +370,12 @@ export interface IdTokenPayload {
    */
   sid?: string;
   /**
+   * The claims the realm's token mappers add (#703), added last and only
+   * where the builder set nothing, never a reserved claim. Duplicated from
+   * `SignIdTokenPayload` in `@qauth-labs/server-jwt`, as every member is.
+   */
+  additionalClaims?: Readonly<Record<string, unknown>>;
+  /**
    * The ID token's lifespan in seconds, in place of the configured access
    * token lifespan: the token endpoint passes the access token lifetime
    * of the token's realm (#527). Not a claim, so not part of
@@ -450,6 +456,13 @@ export interface JwtUtils {
        * read at signing cannot let the delegated token outlive it.
        */
       expiresNotAfter?: number;
+      /**
+       * The claims the realm's token mappers add (#703), added last and only
+       * where the builder set nothing, never a reserved claim. As
+       * `additionalClaims` of `SignAccessTokenPayload` in
+       * `@qauth-labs/server-jwt`.
+       */
+      additionalClaims?: Readonly<Record<string, unknown>>;
     },
     options?: AccessTokenSigningOptions
   ): Promise<string>;
@@ -499,6 +512,13 @@ export interface JwtUtils {
       expiresInOverride?: number;
       /** The latest `exp`, in epoch seconds, as for {@link signAccessToken}. */
       expiresNotAfter?: number;
+      /**
+       * The claims the realm's token mappers add (#703), added last and only
+       * where the builder set nothing, never a reserved claim. As
+       * `additionalClaims` of `SignAccessTokenPayload` in
+       * `@qauth-labs/server-jwt`.
+       */
+      additionalClaims?: Readonly<Record<string, unknown>>;
     },
     options?: AccessTokenSigningOptions
   ): Promise<HybridSignedToken>;

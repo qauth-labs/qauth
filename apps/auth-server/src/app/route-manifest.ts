@@ -173,6 +173,8 @@ export const ROUTE_MANIFEST: readonly RouteModule[] = [
       'realms',
       'refreshTokens',
       'sessions',
+      // The audience mappers the consent step lists (#703).
+      'tokenMappers',
       'userAttributes',
       'userCredentials',
       'userRecoveryCodes',
@@ -223,6 +225,8 @@ export const ROUTE_MANIFEST: readonly RouteModule[] = [
       'roles',
       'serviceAccounts',
       'sessions',
+      // The audience mappers the consent step lists (#703).
+      'tokenMappers',
       'userAttributes',
       'userCredentials',
       'userRecoveryCodes',
@@ -271,6 +275,8 @@ export const ROUTE_MANIFEST: readonly RouteModule[] = [
       'realms',
       'refreshTokens',
       'sessions',
+      // The audience mappers the consent step lists (#703).
+      'tokenMappers',
       'userAttributes',
       'userCredentials',
       'userRecoveryCodes',
@@ -588,6 +594,8 @@ export const ROUTE_MANIFEST: readonly RouteModule[] = [
       'realms',
       'refreshTokens',
       'sessions',
+      // The audience mappers the consent step lists (#703).
+      'tokenMappers',
       'userAttributes',
       'userCredentials',
       'userRecoveryCodes',
@@ -696,12 +704,17 @@ export const ROUTE_MANIFEST: readonly RouteModule[] = [
       'realmScopes',
       'realms',
       'refreshTokens',
+      // The roles and groups an account holds, for the role and group
+      // mappers of the claim step (#703).
+      'roles',
       // A `client_credentials` request reads the client's service account
       // (#522), whose token names its account.
       'serviceAccounts',
       // A code the administrative consent let through starts a refresh family
       // only while the browser session behind it is live (#958).
       'sessions',
+      // The token mappers of the client and of the granted scopes (#703).
+      'tokenMappers',
       'userAttributes',
       'userCredentials',
       'users',
@@ -713,7 +726,20 @@ export const ROUTE_MANIFEST: readonly RouteModule[] = [
     prefix: '/oauth',
     roles: ['api'],
     plugins: ['jwt'],
-    repositories: ['adminGrants', 'events', 'oauthClients', 'realms', 'userAttributes', 'users'],
+    repositories: [
+      'adminGrants',
+      'events',
+      'oauthClients',
+      // The claim step (#703): the resources an audience mapper may name,
+      // the roles and groups of the role and group mappers, and the token
+      // mappers of the token's client and scopes.
+      'protectedResources',
+      'realms',
+      'roles',
+      'tokenMappers',
+      'userAttributes',
+      'users',
+    ],
     load: () => import('./routes/oauth/userinfo'),
   },
   {
@@ -778,6 +804,8 @@ export const ROUTE_MANIFEST: readonly RouteModule[] = [
       'realms',
       'refreshTokens',
       'sessions',
+      // The audience mappers the consent step lists (#703).
+      'tokenMappers',
       'userAttributes',
       'userCredentials',
       'userRecoveryCodes',
@@ -802,6 +830,8 @@ export const ROUTE_MANIFEST: readonly RouteModule[] = [
       'realmScopes',
       'refreshTokens',
       'sessions',
+      // The audience mappers the consent step lists (#703).
+      'tokenMappers',
       'users',
     ],
     load: () => import('./routes/ui/consent'),
@@ -871,6 +901,8 @@ export const ROUTE_MANIFEST: readonly RouteModule[] = [
       'realms',
       'refreshTokens',
       'sessions',
+      // The audience mappers the consent step lists (#703).
+      'tokenMappers',
       'userAttributes',
       'userCredentials',
       'userRecoveryCodes',

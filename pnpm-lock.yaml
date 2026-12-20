@@ -713,6 +713,9 @@ importers:
       '@qauth-labs/server-config':
         specifier: workspace:*
         version: link:../../libs/server/config
+      '@qauth-labs/shared-claim-mappers':
+        specifier: workspace:*
+        version: link:../../libs/shared/claim-mappers
       '@qauth-labs/shared-errors':
         specifier: workspace:*
         version: link:../../libs/shared/errors
@@ -1719,6 +1722,9 @@ importers:
       '@qauth-labs/core-crypto':
         specifier: workspace:*
         version: link:../../core/crypto
+      '@qauth-labs/shared-claim-mappers':
+        specifier: workspace:*
+        version: link:../../shared/claim-mappers
       '@qauth-labs/shared-errors':
         specifier: workspace:*
         version: link:../../shared/errors
@@ -2166,6 +2172,9 @@ importers:
       '@qauth-labs/core-crypto':
         specifier: workspace:*
         version: link:../../core/crypto
+      '@qauth-labs/shared-claim-mappers':
+        specifier: workspace:*
+        version: link:../../shared/claim-mappers
       '@qauth-labs/shared-errors':
         specifier: workspace:*
         version: link:../../shared/errors
@@ -2505,6 +2514,12 @@ importers:
         version: 4.23.15
 
   libs/shared/admin-settings:
+    dependencies:
+      tslib:
+        specifier: 'catalog:'
+        version: 2.9.1
+
+  libs/shared/claim-mappers:
     dependencies:
       tslib:
         specifier: 'catalog:'

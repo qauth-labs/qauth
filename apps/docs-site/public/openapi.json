@@ -15554,7 +15554,7 @@
                   "required": [
                     "sub"
                   ],
-                  "additionalProperties": false
+                  "additionalProperties": {}
                 }
               }
             }
@@ -15650,7 +15650,7 @@
                   "required": [
                     "sub"
                   ],
-                  "additionalProperties": false
+                  "additionalProperties": {}
                 }
               }
             }

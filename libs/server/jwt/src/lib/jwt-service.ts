@@ -7,6 +7,7 @@ import {
   sign,
   type SignatureAlgorithm,
 } from '@qauth-labs/core-crypto';
+import { addMappedClaims } from '@qauth-labs/shared-claim-mappers';
 import { JWTExpiredError, JWTInvalidError } from '@qauth-labs/shared-errors';
 
 import type { JWTPayload, SignAccessTokenPayload, SignIdTokenPayload } from '../types/jwt-service';
@@ -161,6 +162,9 @@ export function buildAccessTokenClaims(payload: SignAccessTokenPayload): {
   if (typeof payload.sid === 'string' && payload.sid.length > 0) {
     claims['sid'] = payload.sid;
   }
+  // The claims of the realm's token mappers (#703), last: each only where
+  // nothing above set its name, and never one the server sets itself.
+  addMappedClaims(claims, payload.additionalClaims);
 
   // `aud` claim: array → multi-audience, string → single, otherwise fall back
   // to the client_id (OAuth 2.1 RFC 8707 light-mode default).
@@ -285,6 +289,9 @@ export function buildIdTokenClaims(payload: SignIdTokenPayload): {
   if (typeof payload.sid === 'string' && payload.sid.length > 0) {
     claims['sid'] = payload.sid;
   }
+  // The claims of the realm's token mappers (#703), last: each only where
+  // nothing above set its name, and never one the server sets itself.
+  addMappedClaims(claims, payload.additionalClaims);
   return { claims, audience: payload.audience };
 }
 

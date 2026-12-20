@@ -1,0 +1,258 @@
+import type { FastifyInstance } from 'fastify';
+import { describe, expect, it, vi } from 'vitest';
+
+import { mappedAudiencesFor } from './mapped-audiences';
+import { NO_MAPPED_CLAIMS, resolveMappedClaims, withMappedAudiences } from './token-claims';
+
+const REALM = '018f0000-0000-7000-8000-000000000001';
+const USER = '018f0000-0000-7000-8000-000000000002';
+const CLIENT = { id: '018f0000-0000-7000-8000-000000000003', clientId: 'orders-app' };
+const RESOURCE = 'https://api.example.com/orders';
+
+interface StubOptions {
+  readonly mappers: readonly unknown[];
+  readonly resources?: readonly Record<string, unknown>[];
+  readonly fields?: readonly { name: string; editor: 'user' | 'admin' }[];
+  readonly attributes?: readonly { key: string; source: string; value: string }[];
+}
+
+/** A server whose repositories answer from the options, each a spy. */
+function stub(options: StubOptions) {
+  const server = {
+    repositories: {
+      tokenMappers: {
+        listForToken: vi
+          .fn()
+          .mockResolvedValue(
+            options.mappers.map((definition, index) => ({ id: `m${index}`, definition }))
+          ),
+      },
+      protectedResources: {
+        listByRealm: vi.fn().mockResolvedValue(options.resources ?? []),
+      },
+      userAttributes: {
+        listForAccount: vi.fn().mockResolvedValue(options.attributes ?? []),
+      },
+      roles: {
+        effectiveAccessOf: vi.fn().mockResolvedValue({
+          groups: [
+            { id: 'g1', name: 'staff', attributes: {} },
+            { id: 'g2', name: 'berlin', attributes: {} },
+          ],
+          roles: [
+            { id: 'r1', name: 'admin', clientId: null },
+            { id: 'r2', name: 'viewer', clientId: null },
+            { id: 'r3', name: 'order-editor', clientId: 'orders-app' },
+            { id: 'r4', name: 'billing-admin', clientId: 'billing-app' },
+          ],
+        }),
+      },
+    },
+    policyStore: {
+      get: vi.fn().mockResolvedValue({
+        policies: { userProfile: { fields: options.fields ?? [] } },
+      }),
+    },
+    log: { warn: vi.fn() },
+  };
+  return { server, fastify: server as unknown as FastifyInstance };
+}
+
+const request = { realmId: REALM, userId: USER, client: CLIENT, scopes: ['openid', 'orders'] };
+
+describe('resolveMappedClaims (#703)', () => {
+  it('reads the mappers of the client and of the granted scopes, and nothing more when none applies', async () => {
+    const { server, fastify } = stub({ mappers: [] });
+    expect(await resolveMappedClaims(fastify, request)).toBe(NO_MAPPED_CLAIMS);
+    expect(server.repositories.tokenMappers.listForToken).toHaveBeenCalledWith(REALM, {
+      oauthClientId: CLIENT.id,
+      scopes: ['openid', 'orders'],
+    });
+    expect(server.repositories.roles.effectiveAccessOf).not.toHaveBeenCalled();
+    expect(server.repositories.userAttributes.listForAccount).not.toHaveBeenCalled();
+    expect(server.repositories.protectedResources.listByRealm).not.toHaveBeenCalled();
+  });
+
+  it("maps an attribute that is a field of the realm's profile schema, and no other", async () => {
+    const { server, fastify } = stub({
+      mappers: [
+        {
+          type: 'attribute',
+          claim: ['department'],
+          tokens: ['access_token', 'id_token'],
+          attribute: 'department',
+        },
+        { type: 'attribute', claim: ['nickname'], tokens: ['access_token'], attribute: 'nickname' },
+        { type: 'attribute', claim: ['tier'], tokens: ['access_token'], attribute: 'tier' },
+      ],
+      fields: [
+        { name: 'department', editor: 'admin' },
+        { name: 'tier', editor: 'admin' },
+      ],
+      attributes: [
+        { key: 'department', source: 'admin_reported', value: 'Sales' },
+        // A row under a name the schema does not hold is never read.
+        { key: 'nickname', source: 'self_reported', value: 'ada' },
+        // Nor the person's value of a field an admin took over since.
+        { key: 'tier', source: 'self_reported', value: 'gold' },
+      ],
+    });
+    const mapped = await resolveMappedClaims(fastify, request);
+    expect(mapped.accessToken).toEqual({ department: 'Sales' });
+    expect(mapped.idToken).toEqual({ department: 'Sales' });
+    expect(mapped.userinfo).toEqual({});
+    // No role or group mapper: the roles are not read.
+    expect(server.repositories.roles.effectiveAccessOf).not.toHaveBeenCalled();
+  });
+
+  it('maps the realm roles, one client’s roles and the groups the account holds', async () => {
+    const { server, fastify } = stub({
+      mappers: [
+        { type: 'role', claim: ['roles'], tokens: ['access_token'] },
+        { type: 'role', claim: ['orders_roles'], tokens: ['access_token'], client: 'orders-app' },
+        { type: 'group', claim: ['groups'], tokens: ['userinfo'] },
+      ],
+    });
+    const mapped = await resolveMappedClaims(fastify, request);
+    expect(mapped.accessToken).toEqual({
+      roles: ['admin', 'viewer'],
+      orders_roles: ['order-editor'],
+    });
+    expect(mapped.userinfo).toEqual({ groups: ['berlin', 'staff'] });
+    expect(server.repositories.roles.effectiveAccessOf).toHaveBeenCalledWith(REALM, USER);
+    expect(server.repositories.userAttributes.listForAccount).not.toHaveBeenCalled();
+  });
+
+  it('adds an audience only for a resource in force, open to the client and signed with the realm’s algorithm', async () => {
+    const resource = (overrides: Record<string, unknown>) => ({
+      resource: RESOURCE,
+      scopes: [],
+      anyClient: true,
+      clientIds: [],
+      accessTokenSigningAlg: null,
+      status: 'approved',
+      ...overrides,
+    });
+    const audienceOf = async (resources: Record<string, unknown>[]) =>
+      (
+        await resolveMappedClaims(
+          stub({ mappers: [{ type: 'audience', resource: RESOURCE }], resources }).fastify,
+          request
+        )
+      ).audiences;
+    expect(await audienceOf([resource({})])).toEqual([RESOURCE]);
+    expect(await audienceOf([resource({ anyClient: false, clientIds: ['orders-app'] })])).toEqual([
+      RESOURCE,
+    ]);
+    expect(await audienceOf([resource({ anyClient: false, clientIds: ['other'] })])).toEqual([]);
+    expect(await audienceOf([resource({ accessTokenSigningAlg: 'RS256' })])).toEqual([]);
+    expect(await audienceOf([resource({ status: 'pending' })])).toEqual([]);
+    // One that defines a scope the token carries: that scope was granted to
+    // the client's own list, never to the resource.
+    expect(
+      await audienceOf([resource({ scopes: [{ scope: 'openid', text: {}, sensitive: false }] })])
+    ).toEqual([]);
+    expect(await audienceOf([])).toEqual([]);
+  });
+
+  it('logs a stored mapper that fails its check now, and applies the rest', async () => {
+    const { server, fastify } = stub({
+      mappers: [
+        {
+          type: 'constant',
+          claim: ['email'],
+          tokens: ['access_token'],
+          value: 'forged@example.com',
+        },
+        { type: 'constant', claim: ['tier'], tokens: ['access_token'], value: 'gold' },
+      ],
+    });
+    const mapped = await resolveMappedClaims(fastify, request);
+    expect(mapped.accessToken).toEqual({ tier: 'gold' });
+    expect(server.log.warn).toHaveBeenCalledWith(
+      { realmId: REALM, clientId: 'orders-app', mappers: [{ id: 'm0', reason: 'reserved_claim' }] },
+      expect.any(String)
+    );
+  });
+
+  it('gives the consent step the audiences alone, reading nothing of the account', async () => {
+    const { server, fastify } = stub({
+      mappers: [
+        { type: 'audience', resource: RESOURCE },
+        { type: 'role', claim: ['roles'], tokens: ['access_token'] },
+      ],
+      resources: [
+        {
+          resource: RESOURCE,
+          scopes: [],
+          anyClient: true,
+          clientIds: [],
+          accessTokenSigningAlg: null,
+          status: 'approved',
+        },
+      ],
+    });
+    expect(await mappedAudiencesFor(fastify, request)).toEqual([RESOURCE]);
+    expect(server.repositories.roles.effectiveAccessOf).not.toHaveBeenCalled();
+    expect(server.repositories.userAttributes.listForAccount).not.toHaveBeenCalled();
+  });
+
+  it('uses the resources the caller read already', async () => {
+    const { server, fastify } = stub({ mappers: [{ type: 'audience', resource: RESOURCE }] });
+    const mapped = await resolveMappedClaims(fastify, {
+      ...request,
+      registered: [{ resource: RESOURCE, scopes: [], anyClient: true, clientIds: [] }],
+    });
+    expect(mapped.audiences).toEqual([RESOURCE]);
+    expect(server.repositories.protectedResources.listByRealm).not.toHaveBeenCalled();
+  });
+});
+
+describe('withMappedAudiences (#703)', () => {
+  const mapped = { audiences: [RESOURCE] };
+  /** A grant that named no resource, signed with the realm's own algorithm. */
+  const NONE = { signing: undefined, resources: [] };
+
+  it('adds the resources after the token’s own audience, each once', () => {
+    expect(withMappedAudiences('orders-app', 'orders-app', mapped, NONE)).toEqual([
+      'orders-app',
+      RESOURCE,
+    ]);
+    expect(withMappedAudiences(['a', RESOURCE], 'orders-app', mapped, NONE)).toEqual([
+      'a',
+      RESOURCE,
+    ]);
+    expect(withMappedAudiences(undefined, 'orders-app', mapped, NONE)).toEqual([
+      'orders-app',
+      RESOURCE,
+    ]);
+  });
+
+  it('leaves the audience alone with nothing to add', () => {
+    expect(withMappedAudiences('orders-app', 'orders-app', { audiences: [] }, NONE)).toBe(
+      'orders-app'
+    );
+  });
+
+  it('adds nothing to a token whose request, or the grant it continues, named a resource', () => {
+    expect(
+      withMappedAudiences('https://a.example', 'orders-app', mapped, {
+        signing: undefined,
+        resources: ['https://a.example'],
+      })
+    ).toBe('https://a.example');
+  });
+
+  it('adds nothing to a token signed with another algorithm, or to one for a QAuth API', () => {
+    expect(
+      withMappedAudiences('x', 'orders-app', mapped, { ...NONE, signing: { algorithm: 'RS256' } })
+    ).toBe('x');
+    expect(withMappedAudiences('urn:qauth:aud:account', 'orders-app', mapped, NONE)).toBe(
+      'urn:qauth:aud:account'
+    );
+    expect(withMappedAudiences(['x', 'urn:qauth:aud:admin'], 'orders-app', mapped, NONE)).toEqual([
+      'x',
+      'urn:qauth:aud:admin',
+    ]);
+  });
+});

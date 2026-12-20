@@ -153,6 +153,11 @@ function createFastifyStub() {
           suspended: false,
         }) as unknown as Mock,
       },
+      // The client's and the scopes' token mappers (#703): none, unless a
+      // case says otherwise.
+      tokenMappers: {
+        listForToken: vi.fn().mockResolvedValue([]) as unknown as Mock,
+      },
       // #229: email claims resolve from verified attributes under the email
       // scope; the default fixture mirrors the pre-#229 user values.
       userAttributes: {
@@ -294,6 +299,68 @@ describe('GET /userinfo route', () => {
       {},
       expect.objectContaining({ userId: 'user-1', clientId: 'client-1', actor: 'client' })
     );
+  });
+
+  it("adds the claims of the token's mappers, never over the server's own (#703)", async () => {
+    const { fastify, ctx } = createFastifyStub();
+    const warn = vi.fn();
+    Object.assign(fastify, { log: { warn } });
+    Object.assign(fastify.repositories, {
+      protectedResources: { listByRealm: vi.fn().mockResolvedValue([]) },
+      tokenMappers: {
+        listForToken: vi.fn().mockResolvedValue([
+          {
+            id: 'tier',
+            definition: { type: 'constant', claim: ['tier'], tokens: ['userinfo'], value: 'gold' },
+          },
+          {
+            id: 'access-only',
+            definition: { type: 'constant', claim: ['team'], tokens: ['access_token'], value: 'x' },
+          },
+          // A stored mapper the reserved list refuses now: it adds nothing.
+          {
+            id: 'forged',
+            definition: {
+              type: 'constant',
+              claim: ['email'],
+              tokens: ['userinfo'],
+              value: 'forged@example.com',
+            },
+          },
+        ]),
+      },
+    });
+    await userinfoRoute(fastify);
+    (fastify.repositories.users.findById as unknown as Mock).mockResolvedValue({
+      id: 'user-1',
+      enabled: true,
+    });
+
+    const result = await ctx.handler?.(
+      {
+        jwtPayload: { iss: ISSUER, ...OWN_AUDIENCE, sub: 'user-1', scope: 'openid email' },
+        ip: '127.0.0.1',
+        realm: REALM,
+        headers: { authorization: 'Bearer token', 'user-agent': 'vitest' },
+      } as unknown as FastifyRequest,
+      { send: (body: unknown) => body } as unknown as FastifyReply
+    );
+
+    expect(result).toEqual({
+      sub: 'user-1',
+      email: 'user@example.com',
+      email_verified: true,
+      tier: 'gold',
+    });
+    // The token's client's mappers, and those of the scopes it was granted.
+    expect(
+      (fastify.repositories as unknown as { tokenMappers: { listForToken: Mock } }).tokenMappers
+        .listForToken
+    ).toHaveBeenCalledWith(REALM.id, {
+      oauthClientId: undefined,
+      scopes: ['openid', 'email'],
+    });
+    expect(warn).toHaveBeenCalledTimes(1);
   });
 
   it('returns the name claim derived from first/last name', async () => {

@@ -42,6 +42,7 @@ import {
   createServiceAccountsRepository,
   createSessionsRepository,
   createSsfStreamsRepository,
+  createTokenMappersRepository,
   createUserAttributesRepository,
   createUserCredentialsRepository,
   createUserRecoveryCodesRepository,
@@ -75,6 +76,7 @@ import {
   type ServiceAccountsRepository,
   type SessionsRepository,
   type SsfStreamsRepository,
+  type TokenMappersRepository,
   type UserAttributesRepository,
   type UserCredentialsRepository,
   type UserRecoveryCodesRepository,
@@ -286,6 +288,13 @@ declare module 'fastify' {
        */
       groups: GroupsRepository;
       /**
+       * Each realm's token mappers (ADR-020 fork E, #703), attached to a
+       * client or to a scope of the catalog: the claim step of the token
+       * and userinfo endpoints reads the ones that apply to a token, and
+       * every write checks a mapper before it stores it.
+       */
+      tokenMappers: TokenMappersRepository;
+      /**
        * The service accounts of the admin API (ADR-019 Decision 7, #522):
        * the token endpoint reads a client's for every `client_credentials`
        * request, and the admin API reads a caller's on every call. No
@@ -350,6 +359,7 @@ const ALL_REPOSITORIES: Readonly<Record<RepositoryName, true>> = {
   realmScopes: true,
   roles: true,
   groups: true,
+  tokenMappers: true,
   serviceAccounts: true,
   webhookSubscriptions: true,
 };
@@ -471,6 +481,7 @@ export const databasePlugin = fp<DatabasePluginOptions>(
       realmScopes: () => createRealmScopesRepository(database.db),
       roles: () => createRolesRepository(database.db),
       groups: () => createGroupsRepository(database.db),
+      tokenMappers: () => createTokenMappersRepository(database.db),
       serviceAccounts: () => createServiceAccountsRepository(database.db),
       webhookSubscriptions: () => createWebhookSubscriptionsRepository(database.db),
     };

@@ -37,6 +37,7 @@ export * from './roles.repository';
 export * from './service-accounts.repository';
 export * from './sessions.repository';
 export * from './ssf-streams.repository';
+export * from './token-mappers.repository';
 export * from './user-attributes.repository';
 export * from './user-credentials.repository';
 export * from './user-recovery-codes.repository';

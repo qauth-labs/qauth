@@ -1,0 +1,282 @@
+import { readdirSync, readFileSync } from 'node:fs';
+import { join, relative, resolve } from 'node:path';
+
+import { isReservedClaim } from '@qauth-labs/shared-claim-mappers';
+import { SERVER_SET_CLAIMS } from '@qauth-labs/shared-user-profile';
+import * as ts from 'typescript';
+import { describe, expect, it } from 'vitest';
+
+/**
+ * NO MAPPER OUTPUT IS AN ACCOUNT IDENTIFIER (ADR-020 fork E, issue #703).
+ *
+ * A token mapper turns an account's data into claims; nothing may turn a
+ * mapped claim back into the account, a session or a client that a lookup
+ * finds. Two rules keep it so, and this file holds both:
+ *
+ * 1. Where the mapper output goes. Every production source file of `apps/`
+ *    and `libs/` is parsed (syntax only), and the mapper language's apply
+ *    functions and the claim step are imported only by the files that add
+ *    mapped claims to a token or a userinfo response. In those files, the
+ *    claim step's result is read only as the claims of a token
+ *    (`additionalClaims: mapped.accessToken`), of the userinfo response
+ *    (`addMappedClaims(…, mapped.userinfo)`) and as the audiences added to
+ *    `aud` (`withMappedAudiences(…, mapped, …)`); never anywhere a lookup
+ *    could read it.
+ * 2. What a token's reader takes. Every claim QAuth reads back from a token
+ *    to find an account, a session or a client is reserved, so no mapper
+ *    writes one: the token builders and the userinfo response add a mapped
+ *    claim only under a name the server does not set. The access token's
+ *    claim schema is held to the same rule in `@qauth-labs/server-jwt`.
+ *
+ * The scan reads the whole workspace, while this project's Nx `test` target
+ * hashes only its own inputs; CI's coverage job runs every unit test on each
+ * pull request without the Nx cache, so a change elsewhere is still checked.
+ */
+
+const WORKSPACE_ROOT = resolve(__dirname, '../../../..');
+
+/** The functions of the mapper language that produce or add mapped claims. */
+const APPLYING = new Set([
+  'applyTokenMappers',
+  'addMappedClaims',
+  'applyUpstreamClaimMapper',
+  'resolveMappedClaims',
+  'withMappedAudiences',
+  'mappedAudiencesFor',
+  'consentAudienceOf',
+]);
+
+/** The files that may import each one, outside the mapper library itself. */
+const ALLOWED_IMPORTERS: Readonly<Record<string, readonly string[]>> = {
+  applyTokenMappers: [
+    'apps/auth-server/src/app/helpers/mapped-audiences.ts',
+    'apps/auth-server/src/app/helpers/token-claims.ts',
+  ],
+  addMappedClaims: [
+    'apps/auth-server/src/app/routes/oauth/userinfo.ts',
+    'libs/server/jwt/src/lib/jwt-service.ts',
+  ],
+  // The identity-provider mappers (#713) have no caller yet.
+  applyUpstreamClaimMapper: [],
+  resolveMappedClaims: [
+    'apps/auth-server/src/app/routes/oauth/token.ts',
+    'apps/auth-server/src/app/routes/oauth/userinfo.ts',
+  ],
+  withMappedAudiences: ['apps/auth-server/src/app/routes/oauth/token.ts'],
+  // The audience mappers' resources, which only the consent step shows.
+  mappedAudiencesFor: [],
+  consentAudienceOf: [
+    'apps/auth-server/src/app/helpers/authorization-interaction.ts',
+    'apps/auth-server/src/app/helpers/device-entry.ts',
+    'apps/auth-server/src/app/routes/ui/consent.ts',
+  ],
+};
+
+/** The claim step's result, as a token builder or the userinfo response may read it. */
+const MAPPED_MEMBERS = new Set(['accessToken', 'idToken', 'userinfo']);
+
+function productionFiles(dir: string, found: string[] = []): string[] {
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    if (entry.name === 'node_modules' || entry.name === 'dist' || entry.name.startsWith('.')) {
+      continue;
+    }
+    const path = join(dir, entry.name);
+    if (entry.isDirectory()) productionFiles(path, found);
+    else if (
+      /\.(ts|tsx|mts)$/.test(entry.name) &&
+      !/\.(test|spec|integration\.test|e2e\.test)\.(ts|tsx|mts)$/.test(entry.name) &&
+      !entry.name.endsWith('.d.ts') &&
+      !path.includes(`${join('src', 'testing')}`)
+    ) {
+      found.push(path);
+    }
+  }
+  return found;
+}
+
+interface Scan {
+  /** `name -> files` that import one of {@link APPLYING}. */
+  readonly importers: Map<string, string[]>;
+  /** Each read of a claim step's result that is none of the allowed ones. */
+  readonly strayReads: { file: string; text: string }[];
+  /** The files that bind a claim step's result, with how many they bind. */
+  readonly bindings: { file: string; name: string }[];
+}
+
+/** Whether `node` is read as one of the allowed uses of a claim step's result. */
+function isAllowedRead(node: ts.Identifier): boolean {
+  const parent = node.parent;
+  // `withMappedAudiences(aud, clientId, mapped, grant)`
+  if (ts.isCallExpression(parent) && parent.arguments.indexOf(node) === 2) {
+    return ts.isIdentifier(parent.expression) && parent.expression.text === 'withMappedAudiences';
+  }
+  if (
+    !ts.isPropertyAccessExpression(parent) ||
+    parent.expression !== node ||
+    !MAPPED_MEMBERS.has(parent.name.text)
+  ) {
+    return false;
+  }
+  const use = parent.parent;
+  // `additionalClaims: mapped.accessToken` in a token's payload
+  if (ts.isPropertyAssignment(use) && use.initializer === parent) {
+    return ts.isIdentifier(use.name) && use.name.text === 'additionalClaims';
+  }
+  // `addMappedClaims(responseBody, mapped.userinfo)`
+  if (ts.isCallExpression(use) && use.arguments.indexOf(parent) === 1) {
+    return ts.isIdentifier(use.expression) && use.expression.text === 'addMappedClaims';
+  }
+  return false;
+}
+
+function scanSource(file: string, text: string, scan: Scan): void {
+  const source = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true);
+  const bound = new Set<string>();
+
+  const visitImports = (node: ts.Node) => {
+    if (
+      ts.isImportDeclaration(node) &&
+      node.importClause?.namedBindings &&
+      ts.isNamedImports(node.importClause.namedBindings)
+    ) {
+      for (const element of node.importClause.namedBindings.elements) {
+        const name = (element.propertyName ?? element.name).text;
+        if (APPLYING.has(name)) {
+          scan.importers.set(name, [...(scan.importers.get(name) ?? []), file]);
+        }
+      }
+    }
+    // `const mapped = await resolveMappedClaims(…)`
+    if (
+      ts.isVariableDeclaration(node) &&
+      ts.isIdentifier(node.name) &&
+      node.initializer !== undefined
+    ) {
+      const call = ts.isAwaitExpression(node.initializer)
+        ? node.initializer.expression
+        : node.initializer;
+      if (
+        ts.isCallExpression(call) &&
+        ts.isIdentifier(call.expression) &&
+        call.expression.text === 'resolveMappedClaims'
+      ) {
+        bound.add(node.name.text);
+        scan.bindings.push({ file, name: node.name.text });
+      }
+    }
+    ts.forEachChild(node, visitImports);
+  };
+  visitImports(source);
+  if (bound.size === 0) return;
+
+  const visitReads = (node: ts.Node) => {
+    if (
+      ts.isIdentifier(node) &&
+      bound.has(node.text) &&
+      !(ts.isVariableDeclaration(node.parent) && node.parent.name === node) &&
+      !(ts.isPropertyAccessExpression(node.parent) && node.parent.name === node) &&
+      !(ts.isPropertyAssignment(node.parent) && node.parent.name === node) &&
+      !isAllowedRead(node)
+    ) {
+      scan.strayReads.push({ file, text: node.parent.getText(source) });
+    }
+    ts.forEachChild(node, visitReads);
+  };
+  visitReads(source);
+}
+
+function scanWorkspace(): Scan {
+  const scan: Scan = { importers: new Map(), strayReads: [], bindings: [] };
+  for (const root of ['apps', 'libs']) {
+    for (const path of productionFiles(join(WORKSPACE_ROOT, root))) {
+      const file = relative(WORKSPACE_ROOT, path).split('\\').join('/');
+      // The mapper language itself defines and composes them.
+      if (file.startsWith('libs/shared/claim-mappers/')) continue;
+      scanSource(file, readFileSync(path, 'utf8'), scan);
+    }
+  }
+  return scan;
+}
+
+describe('no mapper output is an account identifier (#703)', () => {
+  const scan = scanWorkspace();
+
+  it('is produced and added only where a token or a userinfo response is built', () => {
+    for (const name of APPLYING) {
+      expect([...new Set(scan.importers.get(name) ?? [])].sort(), name).toEqual(
+        [...(ALLOWED_IMPORTERS[name] ?? [])].sort()
+      );
+    }
+  });
+
+  it('is read only as claims of a token or a userinfo response, and as audiences', () => {
+    expect(scan.bindings.map((binding) => binding.file).sort()).toEqual([
+      // The code, device code, refresh, token exchange and JWT bearer grants.
+      'apps/auth-server/src/app/routes/oauth/token.ts',
+      'apps/auth-server/src/app/routes/oauth/token.ts',
+      'apps/auth-server/src/app/routes/oauth/token.ts',
+      'apps/auth-server/src/app/routes/oauth/token.ts',
+      'apps/auth-server/src/app/routes/oauth/token.ts',
+      'apps/auth-server/src/app/routes/oauth/userinfo.ts',
+    ]);
+    expect(scan.strayReads).toEqual([]);
+  });
+
+  it('never takes a claim a reader of the token uses to find an account, a session or a client', () => {
+    // The identifiers: the account (`sub`), its address (`email`), the
+    // session (`sid`), the Authority Tree (`tree_id`), the client
+    // (`client_id`, `azp`), the actor chain (`act`), the token itself
+    // (`jti`), and the upstream provider a sign-in went through.
+    for (const claim of [
+      'sub',
+      'email',
+      'email_verified',
+      'sid',
+      'tree_id',
+      'client_id',
+      'azp',
+      'act',
+      'may_act',
+      'jti',
+      'qauth_upstream',
+      'aud',
+      'iss',
+    ]) {
+      expect(isReservedClaim(claim), claim).toBe(true);
+    }
+  });
+
+  it('never takes a claim the user profile keeps from its fields', () => {
+    for (const claim of SERVER_SET_CLAIMS) {
+      expect(isReservedClaim(claim), claim).toBe(true);
+    }
+  });
+
+  it('finds a stray read of the claim step’s result', () => {
+    const sample: Scan = { importers: new Map(), strayReads: [], bindings: [] };
+    scanSource(
+      'sample.ts',
+      `
+        async function ok(app) {
+          const mapped = await resolveMappedClaims(app, {});
+          const aud = withMappedAudiences('a', 'c', mapped, undefined);
+          await sign({ aud, additionalClaims: mapped.accessToken });
+          addMappedClaims(body, mapped.userinfo);
+        }
+        async function stray(app) {
+          const found = await resolveMappedClaims(app, {});
+          await app.repositories.users.findById(realm, found.accessToken.sub);
+          lookup(found);
+          const { userinfo } = found;
+        }
+      `,
+      sample
+    );
+    expect(sample.bindings.map((binding) => binding.name)).toEqual(['mapped', 'found']);
+    expect(sample.strayReads.map((read) => read.text)).toEqual([
+      'found.accessToken',
+      'lookup(found)',
+      '{ userinfo } = found',
+    ]);
+  });
+});
