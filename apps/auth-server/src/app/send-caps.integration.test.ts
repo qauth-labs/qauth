@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 
 import type { EngineMail } from '@qauth-labs/fastify-plugin-email';
+import { createRedisSendCaps } from '@qauth-labs/fastify-plugin-sign-in-engine';
 import { requireDockerOrSkip } from '@qauth-labs/shared-testing';
 import type { FastifyInstance, LightMyRequestResponse } from 'fastify';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -231,7 +232,6 @@ describe('the engine mail and its send caps (#637, real containers)', () => {
 
   /** Spend a pass, as the interaction does once the start it carries finishes. */
   async function spendPass(app: FastifyInstance, passHash: string): Promise<void> {
-    const { createRedisSendCaps } = await import('@qauth-labs/fastify-plugin-sign-in-engine');
     const realm = await app.repositories.realms.findByName(E2E_REALM_NAME);
     if (!realm) throw new Error('no realm');
     await createRedisSendCaps(app.redis).spendPass(realm.id, passHash);
