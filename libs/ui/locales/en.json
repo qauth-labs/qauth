@@ -8372,7 +8372,7 @@
     "description": "The heading of suspending a client."
   },
   "admin.clients.suspend.body": {
-    "message": "A suspended client gets no token, and every token and code it was issued before is refused, also once the suspension is lifted. Its owner cannot lift it.",
+    "message": "A suspended client gets no token, and QAuth refuses every token and code it was issued before, also once the suspension is lifted. A resource server that checks the client's access tokens itself, without introspection, still accepts them until they expire. Its owner cannot lift the suspension.",
     "description": "What suspending a client does."
   },
   "admin.clients.suspend.open": {
