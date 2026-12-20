@@ -12,8 +12,8 @@
  * approval request of the approvals screen is for, a realm's accounts
  * (`users.*`, #681: `fake-users.ts`), and its roles and groups (`roles.*`,
  * `users.roles.*` and `groups.*`, #683: `fake-roles-groups.ts`), and its scope catalog
- * with the clients its picker lists (`scopes.*` and `clients.list`, #702: `fake-scopes.ts`), and
- * its events, their types and its retention (`events.list`, `eventTypes.list` and
+ * with the clients its picker lists (`scopes.*` and `clients.list`, #702: `fake-scopes.ts`), its
+ * token mappers with their dry run (`mappers.*`, #704: `fake-mappers.ts`), and its events, their types and its retention (`events.list`, `eventTypes.list` and
  * `eventRetention.get`, #706: `fake-events.ts`), and its realm file, exported, planned and
  * imported, a promotion from its paired sandbox among them (`realms.export` and
  * `realms.imports.*`, #707: `fake-realm-files.ts`). It holds a few accounts,
@@ -30,6 +30,7 @@
 import { createFakeBrandLogos } from './fake-brand-logos.ts';
 import { clientsTitleOf, createFakeClients } from './fake-clients.ts';
 import { createFakeEvents } from './fake-events.ts';
+import { createFakeMappers, mappersTitleOf } from './fake-mappers.ts';
 import { createFakeRealmFiles, realmFilesTitleOf } from './fake-realm-files.ts';
 import { createFakeRealmPolicies } from './fake-realm-policies.ts';
 import {
@@ -303,6 +304,7 @@ const FIELD_LABELS: Readonly<Record<string, string>> = {
   scopeId: 'Scope',
   serviceAccountId: 'Service account',
   resourceServerId: 'Resource server',
+  mapperId: 'Token mapper',
 };
 
 /** The administration's state, seeded with fixed dates. */
@@ -538,6 +540,16 @@ export function createFakeAdministration(options: FakeAdministrationOptions): Fa
     operatorRealmId,
     tenantRealmId,
     policiesOf: (realmId) => policies.representation(realmId),
+  });
+  // Every realm's token mappers (#704), attached to its clients and scopes, run on its accounts.
+  const mappers = createFakeMappers({
+    operatorRealmId,
+    clientExists: (realmId, clientId) => clients.has(realmId, clientId),
+    scopeExists: (realmId, scope) => scopes.has(realmId, scope),
+    approvedResources: (realmId) => resourceServers.approved(realmId),
+    attributesOf: (realmId, userId) => users.attributesOf(realmId, userId),
+    groupsOf: (realmId, userId) => rolesGroups.groupsOf(realmId, userId),
+    rolesOf: (realmId, userId, clientId) => rolesGroups.rolesOf(realmId, userId, clientId),
   });
   // Every realm's realm file, with the paired sandboxes of Acme and Globex (#707).
   const realmFiles = createFakeRealmFiles({ operatorRealmId, tenantRealmId, emptyRealmId });
@@ -1012,12 +1024,14 @@ export function createFakeAdministration(options: FakeAdministrationOptions): Fa
     const logo = brandLogos.route(method, rest, realmId, body, headers);
     if (logo !== undefined) return read(logo.operation, logo.run);
     // A realm's realm file (#707), its events (#706), its clients (#701), its scope catalog
-    // (#702), its resource servers (#705), its roles and groups (#683), then its accounts (#681).
+    // (#702), its token mappers (#704), its resource servers (#705), its roles and groups (#683),
+    // then its accounts (#681).
     return (
       realmFiles.route(method, rest, realmId, body, headers) ??
       events.route(method, rest, realmId, query ?? new URLSearchParams()) ??
       clients.route(method, rest, realmId, body, headers, query ?? new URLSearchParams()) ??
       scopes.route(method, rest, realmId, body, headers) ??
+      mappers.route(method, rest, realmId, body, headers, query ?? new URLSearchParams()) ??
       resourceServers.route(method, rest, realmId, body, headers, query ?? new URLSearchParams()) ??
       rolesGroups.route(method, rest, realmId, body, headers, query) ??
       users.route(method, rest, realmId, body, headers, query)
@@ -1082,6 +1096,7 @@ export function createFakeAdministration(options: FakeAdministrationOptions): Fa
         ? TITLES[operation]
         : (rolesGroupsTitleOf(operation) ??
           scopesTitleOf(operation) ??
+          mappersTitleOf(operation) ??
           resourceServersTitleOf(operation) ??
           clientsTitleOf(operation) ??
           realmFilesTitleOf(operation)),

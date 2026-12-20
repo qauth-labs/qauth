@@ -38,6 +38,7 @@ import {
   useEnvironmentName,
 } from '../../components/clients';
 import { ConsoleShell, headTranslator, pageTitle } from '../../components/console-shell';
+import { MappersTab } from '../../components/mappers';
 import { previewOperation, runSecurityOperation, StepUpOutcome } from '../../components/step-up';
 import { usersHref } from '../../components/users';
 import {
@@ -67,7 +68,9 @@ const client = createServerOnlyFn(loadClient);
  * Credentials: how the client authenticates, its keys, and its secrets with
  * two-secret rotation (DEV-04). Sessions: who is signed in to it and its
  * refresh families, revoked one at a time or all at once (DEV-05). Roles: its
- * client roles. Danger zone: suspending, enabling and deleting it.
+ * client roles. Mappers: its token mappers, which add claims or an audience
+ * to its tokens, with their preview (#704). Danger zone: suspending, enabling
+ * and deleting it.
  *
  * Every change is reviewed before it runs: a change of its settings through
  * the admin API's preview (`clients.preview`), any other from the request it
@@ -136,6 +139,8 @@ function useTabName(): (tab: ClientTab) => string {
         return t('admin.clients.tab.sessions');
       case 'roles':
         return t('admin.clients.tab.roles');
+      case 'mappers':
+        return t('admin.clients.tab.mappers');
       case 'danger':
         return t('admin.clients.tab.danger');
     }
@@ -404,6 +409,19 @@ function ClientScreen({ data, view }: { readonly data: ShownClient; readonly vie
             roles={data.data.roles}
             locked={busy}
             onReview={(asked) => void reviewThenReload(asked, 'roles', 'role-created')}
+          />
+        ) : null}
+        {data.data.tab === 'mappers' ? (
+          <MappersTab
+            panel={data.data.mappers}
+            view={view}
+            realmId={data.realm.id}
+            hrefOf={(done) =>
+              usersHref(view, clientPath(held.id), {
+                tab: 'mappers',
+                ...(done === undefined ? {} : { done }),
+              })
+            }
           />
         ) : null}
         {data.data.tab === 'danger' ? (

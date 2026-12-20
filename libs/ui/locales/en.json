@@ -8119,6 +8119,10 @@
     "message": "Roles",
     "description": "A tab of a client's page."
   },
+  "admin.clients.tab.mappers": {
+    "message": "Mappers",
+    "description": "A tab of a client's page: its token mappers (#704)."
+  },
   "admin.clients.tab.danger": {
     "message": "Danger zone",
     "description": "A tab of a client's page: suspending, enabling and deleting it."
@@ -8790,6 +8794,18 @@
   "admin.scopes.done.deleted": {
     "message": "The scope was removed from the catalog.",
     "description": "Shown on the scope catalog page once a scope was deleted."
+  },
+  "admin.scopes.tabs": {
+    "message": "Scope sections",
+    "description": "The accessible name of the tabs of a scope's page."
+  },
+  "admin.scopes.tab.settings": {
+    "message": "Settings",
+    "description": "A tab of a scope's page: its consent texts, sensitive flag, clients and removal."
+  },
+  "admin.scopes.tab.mappers": {
+    "message": "Mappers",
+    "description": "A tab of a scope's page: its token mappers (#704)."
   },
   "admin.scopes.create.open": {
     "message": "New scope",
@@ -9474,6 +9490,490 @@
   "admin.resource-servers.delete.review": {
     "message": "Review the deletion of the resource server",
     "description": "The heading of the review of a resource server's deletion."
+  },
+  "admin.mappers.heading": {
+    "message": "Token mappers",
+    "description": "The heading of a client's or a scope's Mappers tab (#704)."
+  },
+  "admin.mappers.body.client": {
+    "message": "A mapper adds a claim, or an audience, to every token the client {client} is issued that names an account. They apply in the order listed: a claim the server or an earlier mapper set already is kept.",
+    "description": "The explanation of a client's Mappers tab. {client} is its client_id."
+  },
+  "admin.mappers.body.scope": {
+    "message": "A mapper adds a claim, or an audience, to every token the scope {scope} is granted to, whichever client asked for it. They apply in the order listed: a claim the server or an earlier mapper set already is kept.",
+    "description": "The explanation of a scope's Mappers tab. {scope} is the scope's value."
+  },
+  "admin.mappers.refused": {
+    "message": "Your role does not let you see this realm's token mappers.",
+    "description": "Shown when the admin API refuses the mappers of a client or a scope to the signed-in admin."
+  },
+  "admin.mappers.list": {
+    "message": "Mappers, in the order they apply",
+    "description": "The accessible name of the list of the mappers of a client or a scope."
+  },
+  "admin.mappers.none": {
+    "message": "No mapper yet: the tokens carry only what the server sets.",
+    "description": "Shown on a Mappers tab that lists no mapper."
+  },
+  "admin.mappers.more": {
+    "message": "There are more mappers than this tab shows.",
+    "description": "Shown under the list when the admin API holds more mappers than the tab read."
+  },
+  "admin.mappers.full": {
+    "message": "This holds the most mappers one client or scope holds, {count}: remove one before adding another.",
+    "description": "Shown under a disabled Add a mapper button. {count} is the limit."
+  },
+  "admin.mappers.moved": {
+    "message": "A mapper changed since this page loaded: what it shows may be out of date, and no change runs until it is loaded again.",
+    "description": "Shown when the admin API refused a mapper's change or removal because the mapper changed or went since the page read it."
+  },
+  "admin.mappers.entry": {
+    "message": "{count}. {mapper}",
+    "description": "The heading of one mapper of the list: {count} is its place in the order the mappers apply, {mapper} its name."
+  },
+  "admin.mappers.edit": {
+    "message": "Edit",
+    "description": "The button that opens the editor of a mapper."
+  },
+  "admin.mappers.edit-label": {
+    "message": "Edit {mapper}",
+    "description": "The accessible name of the Edit button of a mapper. {mapper} is its name."
+  },
+  "admin.mappers.field.attached": {
+    "message": "Attached to",
+    "description": "A label in the diff of a mapper: the client or the scope it is attached to."
+  },
+  "admin.mappers.field.name": {
+    "message": "Name",
+    "description": "The label of a mapper's name."
+  },
+  "admin.mappers.field.type": {
+    "message": "Type",
+    "description": "The label of a mapper's type."
+  },
+  "admin.mappers.field.claim": {
+    "message": "Target claim",
+    "description": "The label of the claim path a mapper writes."
+  },
+  "admin.mappers.field.tokens": {
+    "message": "Written to",
+    "description": "The label of the tokens a mapper writes to."
+  },
+  "admin.mappers.field.attribute": {
+    "message": "Profile field",
+    "description": "The label of the field of the realm's user profile schema an attribute mapper copies."
+  },
+  "admin.mappers.field.transform": {
+    "message": "Transform",
+    "description": "The label of how an attribute mapper changes the value before it writes it."
+  },
+  "admin.mappers.field.roles": {
+    "message": "Roles of",
+    "description": "The label of whose roles a role mapper writes: the realm or one client."
+  },
+  "admin.mappers.field.value": {
+    "message": "Value (JSON)",
+    "description": "The label of a constant mapper's value, typed as JSON."
+  },
+  "admin.mappers.field.resource": {
+    "message": "Resource",
+    "description": "The label of the resource an audience mapper adds to the access token."
+  },
+  "admin.mappers.attached.client": {
+    "message": "The client {client}",
+    "description": "What a mapper of a client is attached to, in its diff. {client} is the client's client_id."
+  },
+  "admin.mappers.attached.scope": {
+    "message": "The scope {scope}",
+    "description": "What a mapper of a scope is attached to, in its diff. {scope} is the scope's value."
+  },
+  "admin.mappers.type.attribute": {
+    "message": "An attribute of the account",
+    "description": "The type of a mapper that copies a field of the realm's user profile schema."
+  },
+  "admin.mappers.type.role": {
+    "message": "The account's roles",
+    "description": "The type of a mapper that writes the names of the account's roles."
+  },
+  "admin.mappers.type.group": {
+    "message": "The account's groups",
+    "description": "The type of a mapper that writes the names of the account's groups."
+  },
+  "admin.mappers.type.constant": {
+    "message": "A constant value",
+    "description": "The type of a mapper that writes one JSON value, the same in every token."
+  },
+  "admin.mappers.type.audience": {
+    "message": "An audience",
+    "description": "The type of a mapper that adds a registered resource to the access token's aud."
+  },
+  "admin.mappers.token.access": {
+    "message": "Access token",
+    "description": "A token a mapper writes to."
+  },
+  "admin.mappers.token.id": {
+    "message": "ID token",
+    "description": "A token a mapper writes to."
+  },
+  "admin.mappers.token.userinfo": {
+    "message": "Userinfo response",
+    "description": "The userinfo response, which a mapper writes to."
+  },
+  "admin.mappers.transform.none": {
+    "message": "None: the value as it is",
+    "description": "The choice of no transform for an attribute mapper."
+  },
+  "admin.mappers.transform.trim": {
+    "message": "Trim the spaces around it",
+    "description": "A transform of an attribute mapper."
+  },
+  "admin.mappers.transform.lowercase": {
+    "message": "Lower case",
+    "description": "A transform of an attribute mapper."
+  },
+  "admin.mappers.transform.uppercase": {
+    "message": "Upper case",
+    "description": "A transform of an attribute mapper."
+  },
+  "admin.mappers.transform.first": {
+    "message": "The first item of a list",
+    "description": "A transform of an attribute mapper."
+  },
+  "admin.mappers.roles.realm": {
+    "message": "The realm roles",
+    "description": "Whose roles a role mapper writes: the realm roles."
+  },
+  "admin.mappers.roles.client": {
+    "message": "The roles of the client {client}",
+    "description": "Whose roles a role mapper writes: one client's. {client} is its client_id."
+  },
+  "admin.mappers.roles.realm-option": {
+    "message": "The realm roles",
+    "description": "The choice of a role mapper that writes the realm roles."
+  },
+  "admin.mappers.roles.client-option": {
+    "message": "The roles of one client",
+    "description": "The choice of a role mapper that writes one client's roles."
+  },
+  "admin.mappers.roles.client-field": {
+    "message": "Client ID",
+    "description": "The label of the client_id whose roles a role mapper writes."
+  },
+  "admin.mappers.roles.client-help": {
+    "message": "The client_id whose client roles are written, held directly or through a group.",
+    "description": "The help of the client_id of a role mapper."
+  },
+  "admin.mappers.create.open": {
+    "message": "Add a mapper",
+    "description": "The button that opens the editor of a new mapper."
+  },
+  "admin.mappers.create.heading": {
+    "message": "New mapper",
+    "description": "The heading of the editor of a new mapper."
+  },
+  "admin.mappers.create.review": {
+    "message": "Review the new mapper",
+    "description": "The heading of the review of a new mapper."
+  },
+  "admin.mappers.create.effect": {
+    "message": "What the mapper writes reaches the tokens issued from now on. Adding it is a security change: a passkey approval runs it.",
+    "description": "What a new mapper does, in its review."
+  },
+  "admin.mappers.update.heading": {
+    "message": "Change the mapper {mapper}",
+    "description": "The heading of the editor of a mapper. {mapper} is its name."
+  },
+  "admin.mappers.update.review": {
+    "message": "Review the change of {mapper}",
+    "description": "The heading of the review of a mapper's change. {mapper} is its name."
+  },
+  "admin.mappers.update.effect": {
+    "message": "Tokens issued from now on carry what the mapper writes after the change; tokens already issued keep what they carry until they expire. A passkey approval runs it.",
+    "description": "What a mapper's change does, in its review."
+  },
+  "admin.mappers.delete.open": {
+    "message": "Delete",
+    "description": "The button that asks to delete a mapper."
+  },
+  "admin.mappers.delete.open-label": {
+    "message": "Delete {mapper}",
+    "description": "The accessible name of the Delete button of a mapper. {mapper} is its name."
+  },
+  "admin.mappers.delete.confirm-title": {
+    "message": "Delete the mapper {mapper}?",
+    "description": "The title of the typed confirmation of a mapper's deletion. {mapper} is its name, which the admin types."
+  },
+  "admin.mappers.delete.confirm": {
+    "message": "Review the deletion",
+    "description": "The button of the confirmation that opens the deletion's diff."
+  },
+  "admin.mappers.delete.review": {
+    "message": "Review the deletion of {mapper}",
+    "description": "The heading of the review of a mapper's deletion. {mapper} is its name."
+  },
+  "admin.mappers.delete.effect": {
+    "message": "Tokens issued from now on no longer carry what the mapper wrote; tokens already issued keep it until they expire. A passkey approval runs it.",
+    "description": "What a mapper's deletion does."
+  },
+  "admin.mappers.done.created": {
+    "message": "The mapper was added.",
+    "description": "Shown on a Mappers tab once a new mapper was added."
+  },
+  "admin.mappers.done.updated": {
+    "message": "The mapper was changed.",
+    "description": "Shown on a Mappers tab once a mapper's change ran."
+  },
+  "admin.mappers.done.deleted": {
+    "message": "The mapper was deleted.",
+    "description": "Shown on a Mappers tab once a mapper was deleted."
+  },
+  "admin.mappers.name-help": {
+    "message": "What admins call it: one line, unique among the mappers here. Never in a token.",
+    "description": "The help of a mapper's name."
+  },
+  "admin.mappers.type-help": {
+    "message": "Where the value comes from. Mappers are documents, never code.",
+    "description": "The help of a mapper's type."
+  },
+  "admin.mappers.attribute-help": {
+    "message": "A field of the realm's user profile schema: its value, as the field's editor set it, is the claim.",
+    "description": "The help of the profile field of an attribute mapper."
+  },
+  "admin.mappers.attribute-none": {
+    "message": "The realm's user profile schema has no field yet: type the name of one you will add, in lower camelCase.",
+    "description": "The help of the profile field of an attribute mapper on a realm whose profile schema holds none."
+  },
+  "admin.mappers.attribute-typed": {
+    "message": "The name of a field of the realm's user profile schema, in lower camelCase, such as department.",
+    "description": "The help of the profile field of an attribute mapper when the console could not read the realm's schema."
+  },
+  "admin.mappers.group-help": {
+    "message": "Writes the names of the account's groups, as a list in name order.",
+    "description": "What a group mapper writes, in its editor."
+  },
+  "admin.mappers.value-help": {
+    "message": "One JSON value, the same in every token: a string in quotes, a number, true or false, a list or an object. At most {count} characters as JSON, and never null.",
+    "description": "The help of a constant mapper's value. {count} is the most characters."
+  },
+  "admin.mappers.resource-help": {
+    "message": "A resource the realm registered and approved: it is added to the access token's aud.",
+    "description": "The help of the resource of an audience mapper."
+  },
+  "admin.mappers.resource-pick": {
+    "message": "Pick a resource",
+    "description": "The first choice of the resource of an audience mapper, before one is picked."
+  },
+  "admin.mappers.resource-none": {
+    "message": "The realm has no approved resource server: an audience mapper adds only one the realm registered and approved.",
+    "description": "Shown in place of the resource of an audience mapper when the realm approved none."
+  },
+  "admin.mappers.resource-typed": {
+    "message": "The resource indicator of a resource server the realm approved, such as https://api.example.com/orders.",
+    "description": "The help of the resource of an audience mapper when the console could not read the realm's resource servers."
+  },
+  "admin.mappers.claim-help": {
+    "message": "Where the value goes: a claim, then up to {count} names in all, each a member inside the one before. A name may hold a dot.",
+    "description": "The help of the claim path of a mapper. {count} is the most names."
+  },
+  "admin.mappers.claim.name": {
+    "message": "Claim",
+    "description": "The label of the first name of a claim path: the claim."
+  },
+  "admin.mappers.claim.member": {
+    "message": "Member {count} inside it",
+    "description": "The label of a further name of a claim path. {count} is its number."
+  },
+  "admin.mappers.claim.add": {
+    "message": "Add a member",
+    "description": "The button that adds a name to a claim path."
+  },
+  "admin.mappers.claim.remove": {
+    "message": "Remove",
+    "description": "The button that removes a name from a claim path."
+  },
+  "admin.mappers.claim.remove-label": {
+    "message": "Remove member {count}",
+    "description": "The accessible name of the button that removes a name from a claim path. {count} is its number."
+  },
+  "admin.mappers.claim.writes": {
+    "message": "Writes",
+    "description": "Before the claim path a mapper writes, joined with dots."
+  },
+  "admin.mappers.tokens-help": {
+    "message": "One or more.",
+    "description": "The help of the tokens a mapper writes to."
+  },
+  "admin.mappers.reserved.summary": {
+    "message": "Claims no mapper writes",
+    "description": "The summary of the list of the claims the server sets itself."
+  },
+  "admin.mappers.reserved.body": {
+    "message": "The server sets these claims itself, so no mapper writes them. Names are compared without case, _ or -: Email and auth-time are refused too.",
+    "description": "The explanation of the list of reserved claims."
+  },
+  "admin.mappers.reserved.list": {
+    "message": "Reserved claims",
+    "description": "The accessible name of the list of reserved claims."
+  },
+  "admin.mappers.reserved.prefixes": {
+    "message": "Nor any name of QAuth’s own, one that starts with {prefixes}.",
+    "description": "Under the list of reserved claims. {prefixes} are the reserved prefixes."
+  },
+  "admin.mappers.problem.name": {
+    "message": "Give the mapper a name of one line, of up to {count} characters.",
+    "description": "Shown when a mapper's name is missing or not one line."
+  },
+  "admin.mappers.problem.reserved": {
+    "message": "“{claim}” is the claim {reserved}, which the server sets itself: no mapper writes it. Pick another name.",
+    "description": "Shown when the claim a mapper writes is a reserved one, compared without case, _ or -. {claim} is the name typed, {reserved} the reserved claim it matches."
+  },
+  "admin.mappers.problem.reserved-prefix": {
+    "message": "“{claim}” starts with {reserved}, a name of QAuth’s own: no mapper writes it. Pick another name.",
+    "description": "Shown when the claim a mapper writes is in QAuth's own namespace. {claim} is the name typed, {reserved} the reserved prefix."
+  },
+  "admin.mappers.problem.reserved-claim": {
+    "message": "This is a claim the server sets itself: no mapper writes it.",
+    "description": "Shown when the mapper language refuses a reserved claim."
+  },
+  "admin.mappers.problem.claim": {
+    "message": "Each name of the claim path is 1 to {count} printable characters, with no space, quote, angle bracket, backslash or backquote.",
+    "description": "Shown when a name of the claim path is missing or holds a character a claim name may not hold."
+  },
+  "admin.mappers.problem.tokens": {
+    "message": "Pick at least one token.",
+    "description": "Shown when a mapper writes to no token."
+  },
+  "admin.mappers.problem.attribute": {
+    "message": "Pick a profile field: lower camelCase, a letter first, at most 64 characters.",
+    "description": "Shown when an attribute mapper's field is missing or not a field name."
+  },
+  "admin.mappers.problem.reserved-attribute": {
+    "message": "The server reads this attribute itself: no mapper copies it.",
+    "description": "Shown when an attribute mapper names an attribute the server reads itself, such as email."
+  },
+  "admin.mappers.problem.client": {
+    "message": "Type the client_id: printable characters, with no space.",
+    "description": "Shown when a role mapper's client_id is missing or not a client_id."
+  },
+  "admin.mappers.problem.value": {
+    "message": "Type one JSON value other than null, of up to {count} characters, nesting at most four lists or objects.",
+    "description": "Shown when a constant mapper's value is not JSON, or not a value a mapper writes. {count} is the most characters."
+  },
+  "admin.mappers.problem.resource": {
+    "message": "Name a resource: an absolute URI with no fragment.",
+    "description": "Shown when an audience mapper's resource is missing or not a resource indicator."
+  },
+  "admin.mappers.problem.reserved-audience": {
+    "message": "This is the audience of a QAuth API: no mapper adds it.",
+    "description": "Shown when an audience mapper names an audience of a QAuth API."
+  },
+  "admin.mappers.problem.unregistered": {
+    "message": "The realm has not registered and approved this resource.",
+    "description": "Shown when an audience mapper names a resource the realm has not registered and approved."
+  },
+  "admin.mappers.problem.other": {
+    "message": "The mapper language does not take this mapper.",
+    "description": "Shown for any other fault the mapper language finds."
+  },
+  "admin.mappers.preview.heading": {
+    "message": "Preview",
+    "description": "The heading of the preview of a mapper on a Mappers tab."
+  },
+  "admin.mappers.preview.body": {
+    "message": "Run a mapper for an account of the realm: the preview shows the claims it would add to the access token, the ID token and userinfo, and the audience it would add. It shows claims, never a token, and changes nothing.",
+    "description": "The explanation of the preview of a mapper."
+  },
+  "admin.mappers.preview.needs-script": {
+    "message": "The preview needs JavaScript.",
+    "description": "Shown in the preview when the browser runs no JavaScript."
+  },
+  "admin.mappers.preview.mapper": {
+    "message": "Mapper to preview",
+    "description": "The label of the choice of the mapper to preview."
+  },
+  "admin.mappers.preview.draft": {
+    "message": "The mapper in the editor",
+    "description": "The choice of the mapper being edited, not saved yet, in the preview."
+  },
+  "admin.mappers.preview.draft-incomplete": {
+    "message": "The mapper in the editor (not complete yet)",
+    "description": "The choice of the mapper being edited, while its fields make no mapper yet."
+  },
+  "admin.mappers.preview.no-mapper": {
+    "message": "Add a mapper, or open the editor, to preview one.",
+    "description": "Shown in the preview when there is no mapper to run."
+  },
+  "admin.mappers.preview.search": {
+    "message": "Find an account to preview for",
+    "description": "The accessible name of the preview's search of the realm's accounts."
+  },
+  "admin.mappers.preview.query": {
+    "message": "Find an account",
+    "description": "The label of the search of the realm's accounts in the preview."
+  },
+  "admin.mappers.preview.query-help": {
+    "message": "By name or address. Leave it empty to list the newest accounts.",
+    "description": "The help of the preview's search of the realm's accounts."
+  },
+  "admin.mappers.preview.find": {
+    "message": "Find accounts",
+    "description": "The button of the preview's search of the realm's accounts."
+  },
+  "admin.mappers.preview.accounts": {
+    "message": "Account",
+    "description": "The legend of the accounts the search found, of which the admin picks one."
+  },
+  "admin.mappers.preview.no-account": {
+    "message": "No account of the realm matches.",
+    "description": "Shown when the preview's search finds no account."
+  },
+  "admin.mappers.preview.disabled": {
+    "message": "{account}, disabled",
+    "description": "An account the search found that is disabled. {account} is its name and address."
+  },
+  "admin.mappers.preview.more": {
+    "message": "More accounts match than the first {count}: search for a longer part of the name or address.",
+    "description": "Shown under the accounts found when more match. {count} is how many are shown."
+  },
+  "admin.mappers.preview.run": {
+    "message": "Preview the claims",
+    "description": "The button that runs the dry run of the mapper for the picked account."
+  },
+  "admin.mappers.preview.result": {
+    "message": "What {mapper} adds for {account}",
+    "description": "The heading of what the dry run answered. {mapper} is the mapper's name, {account} the account's."
+  },
+  "admin.mappers.preview.claims-only": {
+    "message": "Claims only, never a token. A real token gets each of them only where the server and the mappers before this one set nothing.",
+    "description": "Under the heading of what the dry run answered."
+  },
+  "admin.mappers.preview.nothing": {
+    "message": "Adds nothing.",
+    "description": "Shown for a token the mapper adds nothing to, for this account."
+  },
+  "admin.mappers.preview.audience": {
+    "message": "Access token audience (aud)",
+    "description": "The heading of the audience the mapper adds."
+  },
+  "admin.mappers.preview.no-audience": {
+    "message": "Adds no audience.",
+    "description": "Shown when the mapper adds no audience."
+  },
+  "admin.mappers.preview.failed": {
+    "message": "The preview failed. Try again.",
+    "description": "Shown when the preview could not reach the admin API."
+  },
+  "admin.mappers.preview.forbidden": {
+    "message": "Your role does not let you preview a mapper: it reads the account, so it needs the right to read accounts too.",
+    "description": "Shown when the admin API refuses the preview to the signed-in admin."
+  },
+  "admin.mappers.preview.gone": {
+    "message": "The realm no longer holds the account. Search again.",
+    "description": "Shown when the account picked for the preview is no longer in the realm."
+  },
+  "admin.mappers.preview.refused": {
+    "message": "The admin API refused the mapper: {reason}",
+    "description": "Shown when the admin API refused the preview's mapper. {reason} is what it said."
   },
   "admin.resource-server-settings.title": {
     "message": "Resource server approval",

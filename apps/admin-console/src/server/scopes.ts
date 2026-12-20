@@ -17,13 +17,15 @@ import {
   type RealmSummary,
   requireSignedIn,
 } from './console-data';
+import { loadMappersPanel, type MappersPanel } from './mappers';
 import { currentRequest } from './request-context';
 
 /**
  * WHAT THE SCOPE CATALOG SCREENS LOAD (#702, ADR-020 §3), on the server only,
  * as the other signed-in pages do (`console-data.ts`): the realm's catalog
  * (`scopes.list`), one scope with its version (`scopes.get` and its ETag),
- * and the realm's clients the client picker offers (`clients.list`).
+ * the realm's clients the client picker offers (`clients.list`), and, on a
+ * scope's Mappers tab, its token mappers (#704, `mappers.ts`).
  *
  * A scope's change and its deletion name its version as the page read it
  * (`If-Match`), so a change made since is refused, never overwritten. Every
@@ -44,6 +46,19 @@ const CLIENT_PAGES = 5;
 export type ScopesDone = 'created' | 'updated' | 'deleted';
 
 const SCOPES_DONE: ReadonlySet<string> = new Set<ScopesDone>(['created', 'updated', 'deleted']);
+
+/** The tabs of a scope's page, in their order. */
+export const SCOPE_TABS = ['settings', 'mappers'] as const;
+
+export type ScopeTab = (typeof SCOPE_TABS)[number];
+
+/** The tab `?tab=` names, Settings by default. */
+export function scopeTabOf(url: URL | undefined): ScopeTab {
+  const tab = url?.searchParams.get('tab');
+  return tab !== null && tab !== undefined && (SCOPE_TABS as readonly string[]).includes(tab)
+    ? (tab as ScopeTab)
+    : 'settings';
+}
 
 /** A client the client picker offers: its client_id, and its name. */
 export interface ClientChoice {
@@ -83,11 +98,14 @@ export type ScopeView =
       /** The scope's version, which a change and a deletion name; `null` when the admin API gave none. */
       readonly etag: string | null;
       readonly done: Exclude<ScopesDone, 'deleted'> | null;
+      readonly tab: ScopeTab;
       /**
-       * The realm's clients for the client picker; `null` when the admin cannot read them, and for
-       * a system scope, which stays open to any client.
+       * The realm's clients for the client picker; `null` when the admin cannot read them, for
+       * a system scope, which stays open to any client, and on the Mappers tab, which has no picker.
        */
       readonly clients: ClientChoices | null;
+      /** The scope's token mappers, on its Mappers tab; `null` on its Settings tab. */
+      readonly mappers: MappersPanel | null;
       readonly security: SecurityMap;
     }
   /** The realm's catalog holds no scope with this id: unknown, deleted, or another realm's. */
@@ -169,8 +187,9 @@ export async function loadScopes(): Promise<ScopesView> {
 }
 
 /**
- * One scope of the realm's catalog (`scopes.get`) with its version, and, for a scope that is not a
- * system scope, the clients the client picker offers. Another realm's scope is not found.
+ * One scope of the realm's catalog (`scopes.get`) with its version, and what its tab shows: for a
+ * scope that is not a system scope, the clients the client picker offers on its Settings tab, and
+ * its token mappers on its Mappers tab. Another realm's scope is not found.
  */
 export async function loadScope(scopeId: string): Promise<ScopeView> {
   const view = await loadConsoleView();
@@ -180,8 +199,14 @@ export async function loadScope(scopeId: string): Promise<ScopeView> {
   const realmId = view.selected.id;
   try {
     const answer = await admin.scopes.get({ path: { realmId, scopeId: scopeId.toLowerCase() } });
+    const tab = scopeTabOf(url);
     // A system scope stays open to any client: its page offers no client picker.
-    const clients = answer.data.system ? null : await clientChoices(admin, realmId);
+    const clients =
+      tab !== 'settings' || answer.data.system ? null : await clientChoices(admin, realmId);
+    const mappers =
+      tab === 'mappers'
+        ? await loadMappersPanel(admin, realmId, { scope: answer.data.scope }, url)
+        : null;
     const done = doneOf(url);
     return {
       kind: 'shown',
@@ -189,7 +214,9 @@ export async function loadScope(scopeId: string): Promise<ScopeView> {
       scope: answer.data,
       etag: answer.etag ?? null,
       done: done === 'deleted' ? null : done,
+      tab,
       clients,
+      mappers,
       security: securityOf(SCOPES_OPERATIONS),
     };
   } catch (error) {

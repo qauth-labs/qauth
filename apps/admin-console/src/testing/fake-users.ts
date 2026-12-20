@@ -109,6 +109,8 @@ export interface FakeUsers {
   mails(): readonly FakeInvitationMail[];
   /** Whether the realm holds the account. */
   exists(realmId: string, userId: string): boolean;
+  /** The account's attributes, by key, as a token mapper reads them (#704); `undefined` for none. */
+  attributesOf(realmId: string, userId: string): Readonly<Record<string, string>> | undefined;
   /**
    * Require `action` of the account, as a group's required-action job asks it of one member
    * (#700): `added`, `pending` when it owed the action already, or `skipped` for a service
@@ -1568,6 +1570,12 @@ export function createFakeUsers(options: FakeUsersOptions): FakeUsers {
     mails: () => [...mails],
     exists: (realmId, userId) =>
       users.some((user) => user.id === userId && user.realmId === realmId),
+    attributesOf(realmId, userId) {
+      const user = users.find((entry) => entry.id === userId && entry.realmId === realmId);
+      return user === undefined
+        ? undefined
+        : Object.fromEntries(user.attributes.map((attribute) => [attribute.key, attribute.value]));
+    },
     requireAction(realmId, userId, action, requestedBy) {
       const user = users.find((entry) => entry.id === userId && entry.realmId === realmId);
       if (user === undefined || requiredActionRefusal(user) !== undefined) return 'skipped';

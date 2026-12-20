@@ -17,14 +17,15 @@ import {
   type RealmSummary,
   requireSignedIn,
 } from './console-data';
+import { loadMappersPanel, type MappersPanel } from './mappers';
 import { currentRequest } from './request-context';
 
 /**
  * WHAT THE CLIENT SCREENS LOAD (#701, ADR-020 §3), on the server only, as the
  * other signed-in pages do (`console-data.ts`): the realm's clients
  * (`clients.list`), one client with its version (`clients.get` and its ETag)
- * and what its tab shows: its secrets, its sessions and refresh families, or
- * its client roles. Beside a client, the realm's own limits its settings stay
+ * and what its tab shows: its secrets, its sessions and refresh families, its
+ * client roles, or its token mappers (#704, `mappers.ts`). Beside a client, the realm's own limits its settings stay
  * within: the environment ceiling and the token lifetimes (`realms.get`), and
  * the grants the deployment advertises in its discovery document, so a screen
  * offers the device grant and ID-JAG only where they exist.
@@ -56,6 +57,7 @@ export const CLIENT_TABS = [
   'credentials',
   'sessions',
   'roles',
+  'mappers',
   'danger',
 ] as const;
 
@@ -252,7 +254,9 @@ export type ClientTabData =
       readonly sessionsCursor: string | null;
       readonly familiesCursor: string | null;
     }
-  | { readonly tab: 'roles'; readonly roles: ClientTabPage<AdminSchemas.AdminRealmRole> };
+  | { readonly tab: 'roles'; readonly roles: ClientTabPage<AdminSchemas.AdminRealmRole> }
+  /** The client's token mappers, in the order they apply, and what their editor offers (#704). */
+  | { readonly tab: 'mappers'; readonly mappers: MappersPanel };
 
 /** One secret of a client, as `clients.secrets.list` answers it. */
 export interface SecretItem {
@@ -497,6 +501,11 @@ async function tabDataOf(
             ).data,
           'the console could not read the client’s roles'
         ),
+      };
+    case 'mappers':
+      return {
+        tab,
+        mappers: await loadMappersPanel(admin, realmId, { client_id: client.client_id }, url),
       };
     default:
       return { tab };
